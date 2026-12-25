@@ -135,6 +135,19 @@ export function createCodexDispatchReceiptCorrelation(
       }
       return taken
     },
+    /** Whether a turn/start still without its echo can have opened this turn. */
+    mayHaveOpened: (threadId: string, turnId: string): boolean => {
+      for (const { expected, turn } of armed.values()) {
+        if (
+          expected?.via === 'start' &&
+          expected.threadId === threadId &&
+          (!turn || (turn.threadId === threadId && turn.turnId === turnId))
+        ) {
+          return true
+        }
+      }
+      return false
+    },
     expect: (
       id: string,
       threadId: string,

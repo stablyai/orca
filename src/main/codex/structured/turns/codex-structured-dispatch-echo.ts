@@ -24,7 +24,10 @@ export type CodexDispatchRequestOrigin = {
 }
 
 /** Key by client message ID: coalesced sends share turns and can echo out of order. */
-export type CodexDispatchEchoes = {
+export type CodexDispatchEchoes = Pick<
+  ReturnType<typeof createCodexDispatchReceiptCorrelation>,
+  'expect' | 'receipt' | 'echoedVia' | 'mayHaveOpened'
+> & {
   /** Receipt order of provider replies and notifications. */
   tick: () => number
   /** Record an answer or timeout that names no turn. */
@@ -35,12 +38,9 @@ export type CodexDispatchEchoes = {
   heldSends: () => ReadonlySet<string>
   /** False at capacity preserves older pending sends. */
   arm: (clientMessageId: string, requestedAt?: number) => boolean
-  expect: ReturnType<typeof createCodexDispatchReceiptCorrelation>['expect']
-  receipt: ReturnType<typeof createCodexDispatchReceiptCorrelation>['receipt']
   /** How an armed send was written: into a running turn (`steer`) or as a turn start. A start
    *  echoed (`echoTurnId`) into a turn already running when it was written joined it: `steer`. */
   sentVia: (clientMessageId: string, echoTurnId?: string) => AgentJournalTurnJoin | null
-  echoedVia: ReturnType<typeof createCodexDispatchReceiptCorrelation>['echoedVia']
   /** True once, for a send this session armed and has not yet settled. */
   settle: (clientMessageId: string) => boolean
   /** Drops an armed send whose write never reached the provider. */
@@ -200,10 +200,7 @@ export function createCodexDispatchEchoes(
         return true
       })
     },
-    expect: receiptCorrelation.expect,
-    receipt: receiptCorrelation.receipt,
-    sentVia: receiptCorrelation.sentVia,
-    echoedVia: receiptCorrelation.echoedVia,
+    ...receiptCorrelation,
     settle: (clientMessageId) =>
       reporting(() => {
         const removed = forgetReceipt(clientMessageId)
