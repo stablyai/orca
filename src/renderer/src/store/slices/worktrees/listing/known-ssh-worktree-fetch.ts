@@ -20,6 +20,7 @@ import { getAuthoritativelyRemovedWorktreeIds } from './authoritative-worktree-r
 import type { WorktreeHostMatchOptions } from './worktree-slice-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
+import { MAX_KNOWN_WORKTREE_BATCH_REQUESTS } from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 
 export function appendMissingWorktreesForHost<
   T extends { id: string; hostId?: ExecutionHostId; runtimeOwnerEnvironmentId?: string }
@@ -97,7 +98,53 @@ export async function runKnownSshWorktreeFetch(
   if (typeof listKnown !== 'function') {
     return null
   }
-  const result = await listKnown({ repoId, executionHostId })
+  return admitKnownSshWorktreeResult(
+    set,
+    repoId,
+    executionHostId,
+    await listKnown({ repoId, executionHostId })
+  )
+}
+
+// Why: one IPC lets main build the persisted-metadata index once instead of once per connecting repo.
+export async function prefetchKnownSshWorktreesForRepos(
+  set: AppStoreSet,
+  requests: readonly { repoId: string; executionHostId: SshExecutionHostId }[]
+): Promise<Set<string>> {
+  const covered = new Set<string>()
+  if (requests.length === 0) {
+    return covered
+  }
+  const listKnownBatch = window.api.worktrees.listKnownForExecutionHosts
+  if (typeof listKnownBatch !== 'function') {
+    await Promise.all(
+      requests.map(async ({ repoId, executionHostId }) => {
+        if (await fetchKnownSshWorktreesForRepo(set, repoId, executionHostId)) {
+          covered.add(`${repoId}\0${executionHostId}`)
+        }
+      })
+    )
+    return covered
+  }
+  for (let offset = 0; offset < requests.length; offset += MAX_KNOWN_WORKTREE_BATCH_REQUESTS) {
+    const batch = requests.slice(offset, offset + MAX_KNOWN_WORKTREE_BATCH_REQUESTS)
+    const results = await listKnownBatch({ requests: [...batch] })
+    batch.forEach(({ repoId, executionHostId }, index) => {
+      const result = results?.[index]
+      if (result && admitKnownSshWorktreeResult(set, repoId, executionHostId, result)) {
+        covered.add(`${repoId}\0${executionHostId}`)
+      }
+    })
+  }
+  return covered
+}
+
+function admitKnownSshWorktreeResult(
+  set: AppStoreSet,
+  repoId: string,
+  executionHostId: SshExecutionHostId,
+  result: HostQualifiedKnownWorktreeResult
+): DetectedWorktreeListResult | null {
   if (!isAdmittedKnownSshWorktreeResult(result, repoId, executionHostId)) {
     return null
   }
