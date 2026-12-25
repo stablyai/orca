@@ -47,8 +47,8 @@ export function startDaemonJitDelivery(): void {
   const appVersion = environment.getVersion()
   const current = normalizeTagToVersion(appVersion)
   const helper = daemonJitHelper()
-  // Windows releases do not publish the file.
-  if (process.platform === 'win32' || !helper || !resolveBunAotTarget()) {
+  // Elsewhere the daemon runs on the bundled `orca-runtime`.
+  if (process.platform !== 'darwin' || !helper || !resolveBunAotTarget()) {
     return
   }
   const stop = new AbortController()
@@ -58,10 +58,9 @@ export function startDaemonJitDelivery(): void {
   let nextVersion: string | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
 
-  const isUsable = (): boolean => process.platform !== 'darwin' || isMacDaemonJitUsable()
   /** A failure of the running version says nothing about the next one. */
   const isWanted = (version: string): boolean =>
-    isUsable() &&
+    isMacDaemonJitUsable() &&
     (version === current
       ? daemonJitSelection() === 'on'
       : version === nextVersion && daemonJitSelection() !== 'off')

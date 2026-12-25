@@ -82,10 +82,9 @@ export function pendingSendsOutsideQueuedCards<
 export function pendingQueueSendsOnTheirWay(
   pending: readonly StructuredAgentSessionPendingSend[],
   heldIds: readonly string[],
-  isWorking: boolean,
   submissions: readonly AgentJournalSubmission[]
 ): StructuredAgentSessionPendingSend[] {
-  if (!isWorking || pending.length === 0) {
+  if (pending.length === 0) {
     return []
   }
   const recorded = handedOffQueuedMessageIds(submissions)

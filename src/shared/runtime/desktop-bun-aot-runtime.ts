@@ -100,15 +100,8 @@ export const DAEMON_JIT_HELPERS: Partial<Record<NodeJS.Platform, BunAotStagedHel
   win32: 'windows-daemon-v2'
 }
 
+/** The daemon-only runtime with a JIT, which only Macs download. */
 export const DAEMON_JIT_RUNTIME_NAME = 'orca-daemon-runtime'
-
-/** The daemon-only runtime with a JIT, for builds that bundle it beside `orca-runtime`. */
-export function daemonJitRuntimePathBeside(aotRuntimePath: string): string {
-  return join(
-    dirname(aotRuntimePath),
-    `${DAEMON_JIT_RUNTIME_NAME}${process.platform === 'win32' ? '.exe' : ''}`
-  )
-}
 
 export function resolveDaemonJitRuntimePath(env: NodeJS.ProcessEnv = process.env): string | null {
   const helper = DAEMON_JIT_HELPERS[process.platform]
