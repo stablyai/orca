@@ -23,7 +23,9 @@ import {
   senderSnapshot,
   serverLayout,
   serverTerminalTab,
+  sessionTabs,
   settle,
+  surface,
   WT
 } from './testing/server-layout-frames.test-fixture'
 
@@ -432,6 +434,40 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
       browser: ['tab-srv', 'tab-srv'],
       type: ['terminal', 'terminal']
     })
+  })
+
+  it('keeps the server’s agent status through the other desktop’s frames', async () => {
+    const { store, send } = open()
+    await send({ [WT]: serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'pty')]) })
+    const terminal = surface('host-tab-1', LEAF_ID, 'terminal-1')
+    mirrorSnapshot(store, ENV, {
+      ...sessionTabs([terminal], 2),
+      tabs: [
+        {
+          ...terminal,
+          agentStatus: {
+            state: 'working',
+            prompt: 'fix the build',
+            agentType: 'claude',
+            paneKey: `host-tab-1:${LEAF_ID}`,
+            worktreeId: WT,
+            connectionId: null,
+            updatedAt: NOW,
+            stateStartedAt: NOW,
+            stateHistory: []
+          }
+        }
+      ]
+    })
+    const status = () =>
+      store.getState().agentStatusByPaneKey.get(`web-terminal-host-tab-1:${LEAF_ID}`)
+    const working = { state: 'working', connectionId: null }
+    expect(status()).toMatchObject(working)
+
+    mirrorSnapshot(store, DESKTOP, desktopFrame([], 1))
+    expect(status()).toMatchObject(working)
+    mirrorSnapshot(store, DESKTOP, desktopFrame(['own'], 2))
+    expect(status()).toMatchObject(working)
   })
 
   it('takes no server tab from an older desktop while that tab is not drawn here yet', async () => {
