@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { Editor } from '@tiptap/core'
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { EditorMarkdownFileSurface } from './EditorMarkdownFileSurface'
+import type { FileContent } from '../loading/editor-panel-content-types'
+import { EditorEditFileSurface } from './EditorEditFileSurface'
 
 const anyApi = (): unknown =>
   new Proxy(() => () => {}, {
@@ -24,19 +25,35 @@ const file: OpenFile = {
   isDirty: false,
   mode: 'edit'
 }
-let finishReload: () => void
+const loaded: FileContent = { content: TEXT, isBinary: false }
+let setContent: (content: FileContent | undefined) => void
+const finishReload = (): void => setContent(loaded)
 
 function ReloadingPlan(): React.JSX.Element {
-  const [isStale, setIsStale] = useState(true)
+  const [content, setFileContent] = useState<FileContent | undefined>({ ...loaded, isStale: true })
   const [isDirty, setIsDirty] = useState(false)
-  finishReload = () => setIsStale(false)
+  setContent = setFileContent
   return (
-    <EditorMarkdownFileSurface
+    <EditorEditFileSurface
       activeFile={{ ...file, isDirty }}
       viewStateScopeId="file-1"
       editorViewStateKey="file-1"
-      currentContent={TEXT}
-      isContentStale={isStale}
+      diffViewStateKey="file-1"
+      pdfViewStateKey="file-1"
+      pdfPreferenceKey="file-1"
+      fileContent={content}
+      diffContent={undefined}
+      editBuffer={undefined}
+      activeConflictEntry={null}
+      monacoLanguage="markdown"
+      isMarkdown
+      isMermaid={false}
+      isCsv={false}
+      isNotebook={false}
+      isChangesMode={false}
+      sideBySide={false}
+      pendingEditorReveal={null}
+      getConflictNavigation={() => undefined}
       mdViewMode="rich"
       inlineMarkdownRenderState={{ renderMode: 'rich-editor', richModeUnsupportedMessage: null }}
       showMarkdownTableOfContents={false}
@@ -53,13 +70,21 @@ function ReloadingPlan(): React.JSX.Element {
       getMarkdownSourceLineOffset={() => 0}
       handleContentChange={() => {}}
       handleDirtyStateHint={setIsDirty}
-      monacoEditor={<div />}
+      handleSave={async () => true}
+      reloadContent={() => setFileContent(undefined)}
     />
   )
 }
 
 async function openPlanAtBudget(): Promise<Editor> {
   render(<ReloadingPlan />)
+  const editor = await findEditor()
+  await settle()
+  act(() => useAppStore.setState({ pendingMarkdownAnchor: { fileId: 'file-1', anchor: 'budget' } }))
+  return editor
+}
+
+async function findEditor(): Promise<Editor> {
   const dom = await waitFor(
     () => {
       const found = document.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror')
@@ -68,8 +93,6 @@ async function openPlanAtBudget(): Promise<Editor> {
     },
     { timeout: 10_000 }
   )
-  await settle()
-  act(() => useAppStore.setState({ pendingMarkdownAnchor: { fileId: 'file-1', anchor: 'budget' } }))
   return dom!.editor!
 }
 
@@ -118,4 +141,25 @@ it('leaves the caret where the user clicked while a reload holds the heading bac
   await type(editor, 'A')
 
   expect(editor.getText({ blockSeparator: '|' })).toBe('AIntro|Budget|money')
+})
+
+it.each([
+  { retry: 'automatic', expected: 'Intro|ABudget|money' },
+  { retry: 'clicked', expected: 'AIntro|Budget|money' }
+])('after a failed reload and $retry retry, types at $expected', async ({ retry, expected }) => {
+  await openPlanAtBudget()
+  act(() => setContent({ content: '', isBinary: false, loadError: 'access denied' }))
+  if (retry === 'clicked') {
+    const button = screen.getByRole('button', { name: 'Retry' })
+    fireEvent.pointerDown(button)
+    fireEvent.click(button)
+  } else {
+    act(() => setContent(undefined))
+  }
+  act(finishReload)
+  const editor = await findEditor()
+  await settle()
+  await type(editor, 'A')
+
+  expect(editor.getText({ blockSeparator: '|' })).toBe(expected)
 })

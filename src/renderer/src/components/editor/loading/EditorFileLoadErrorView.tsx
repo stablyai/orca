@@ -12,6 +12,9 @@ import {
 } from './editor-panel-content-types'
 import { useWslHostReadOutage } from '../../wsl-host-stopped/use-stopped-wsl-host'
 import { WslHostStoppedNotice } from '../../wsl-host-stopped/WslHostStoppedNotice'
+import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
+import { useDropHeldMarkdownAnchor } from '../markdown/navigation/useDropHeldMarkdownAnchor'
+import { usePendingMarkdownAnchor } from '../markdown/navigation/usePendingMarkdownAnchor'
 
 // Localize by machine code; stored English remains readable for logs without coupling upstream state checks to UI language.
 function localizeFileLoadError(
@@ -50,6 +53,7 @@ export function EditorFileLoadErrorView({
   message,
   code,
   worktreeId,
+  viewStateOwner,
   onRetry,
   onHostStarted
 }: {
@@ -57,12 +61,22 @@ export function EditorFileLoadErrorView({
   code?: string
   /** The file's workspace; a stopped or still-connecting WSL host there gets its notice instead of this error. */
   worktreeId?: string
+  /** The edit tab this stands in for, whose pending heading any input, Retry included, drops. */
+  viewStateOwner?: EditorTabViewStateOwner
   onRetry: () => void
   /** Reloads after Start without asking to wake again: the click already booted the host. */
   onHostStarted?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const wslHostOutage = useWslHostReadOutage(worktreeId)
+  // Not cleared on failure: an automatic retry should still land on the heading.
+  useDropHeldMarkdownAnchor(
+    usePendingMarkdownAnchor(
+      viewStateOwner?.fileId ?? '',
+      viewStateOwner?.tabId ?? '',
+      worktreeId ?? ''
+    )
+  )
   if (wslHostOutage) {
     return (
       <div className="flex h-full items-center justify-center bg-editor-surface p-6 text-sm">

@@ -33,7 +33,9 @@ it('keeps a Markdown heading, and only that, through the chat rewrite', () => {
     './한글%20%23draft.md#%EC%98%88%EC%82%B0',
     'file:///repo/plan.md#budget',
     'plan.md#l2-cache',
+    'plan.md#l2%2Dcache',
     'plan.md#L10-L20',
+    'plan.md#L10-L%32%30',
     'plan%23budget.md',
     'src/a.ts#budget'
   ].map((url) => {
@@ -47,6 +49,8 @@ it('keeps a Markdown heading, and only that, through the chat rewrite', () => {
     { ...file, pathText: './한글 #draft.md', anchor: '%EC%98%88%EC%82%B0' },
     { ...file, pathText: '/repo/plan.md', anchor: 'budget' },
     { ...file, pathText: 'plan.md', anchor: 'l2-cache' },
+    { ...file, pathText: 'plan.md', anchor: 'l2%2Dcache' },
+    { ...file, pathText: 'plan.md:10' },
     { ...file, pathText: 'plan.md:10' },
     { ...file, pathText: 'plan#budget.md' },
     { ...file, pathText: 'src/a.ts' }

@@ -85,8 +85,9 @@ function stripQueryAndHash(value: string): { pathText: string; hash: string } {
 /** The `#L` fragment wins for line and column, so a `:line(:col)` path suffix leaves the path. */
 function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
   const isMarkdown = MARKDOWN_PATH_PATTERN.test(pathText)
-  const fragment =
-    isMarkdown && LINE_LIKE_HEADING_PATTERN.test(hash) ? null : parseNativeChatLineFragment(hash)
+  const isLineLikeHeading =
+    isMarkdown && LINE_LIKE_HEADING_PATTERN.test(decodeURIComponentOrOriginal(hash))
+  const fragment = isLineLikeHeading ? null : parseNativeChatLineFragment(hash)
   if (!fragment) {
     return {
       kind: 'file',

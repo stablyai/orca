@@ -2,10 +2,10 @@ import { useCallback, useEffect, type RefObject } from 'react'
 import { appStoreActions } from '@/store/actions'
 import type { PendingMarkdownAnchor } from '@/store/slices/editor/types/pending-editor-reveal'
 
-/** Drops a heading held back by a reload once the user acts first; call the result for edits no input event announces. */
+/** Drops a heading held back by a reload or a failed read once the user acts first; call the result for edits no input event announces. */
 export function useDropHeldMarkdownAnchor(
   heldAnchor: PendingMarkdownAnchor | null,
-  surfaceRef: RefObject<HTMLDivElement | null>
+  surfaceRef?: RefObject<HTMLDivElement | null>
 ): () => void {
   const drop = useCallback(() => {
     if (heldAnchor) {
@@ -24,7 +24,7 @@ export function useDropHeldMarkdownAnchor(
       }
     }
     const onScrollInput = (event: Event): void => {
-      if (event.target instanceof Node && surfaceRef.current?.contains(event.target)) {
+      if (event.target instanceof Node && surfaceRef?.current?.contains(event.target)) {
         drop()
       }
     }
