@@ -30328,7 +30328,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}} a été ajouté à {{distro}}",
+    "addedNext": "Lancez les agents et les terminaux depuis la nouvelle entrée. Le contrôle de code source, les worktrees et les branches restent dans l’entrée Windows.",
+    "back": "Retour",
     "choice": "Garder sur {{drive}}, exécuter les agents dans {{distro}}",
+    "confirm": "Confirmer",
+    "done": "Terminé",
     "updateHost": "Mettez à jour Orca dans {{distro}} pour y exécuter des agents dans un dossier d’un lecteur Windows.",
     "warning": "Pour les agents et les terminaux uniquement. Le contrôle de code source, les worktrees et les branches restent dans l’entrée Windows. Les modifications faites depuis Windows apparaissent à l’actualisation. La recherche et l’ouverture rapide peuvent être lentes ou expirer sur les grands dossiers. Le Git que les agents exécutent eux-mêmes à cet endroit peut signaler de faux changements de fin de ligne et être lent."
   },
@@ -31464,7 +31469,7 @@
       "serveSimUnavailable": "serve-sim n’est pas disponible.",
       "serveSimNoEndpoints": "serve-sim n’a renvoyé aucun point de terminaison de diffusion.",
       "serveSimEndpointUnreachable": "serve-sim a démarré, mais son point de terminaison de diffusion est inaccessible.",
-      "deviceHubInputBlocked": "Device Hub de Xcode a pris le contrôle des entrées de ce simulateur : les touchers et la saisie ne lui parviendront pas. Quittez Device Hub, puis reconnectez le simulateur.",
+      "deviceHubInputBlocked": "Device Hub de Xcode ou un autre outil d’automatisation a pris le contrôle des entrées de ce simulateur : les touchers et la saisie risquent de ne pas lui parvenir. Quittez cet outil et reconnectez le simulateur, ou utilisez Réparer les entrées dans le panneau de l’émulateur.",
       "androidSdkMissing": "SDK Android introuvable. Installez Android Studio et définissez ANDROID_HOME.",
       "adbUnavailable": "adb n’est pas disponible.",
       "noAndroidDevices": "Aucun appareil Android ni AVD trouvé. Créez-en un dans Android Studio.",
@@ -31593,6 +31598,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "Sans cadre"
+    },
+    "repair": {
+      "title": "Réparer les entrées sur {{device}} ?",
+      "description": "Cette action redémarre l’interface système du simulateur et ferme les apps en cours : les données non enregistrées peuvent être perdues. Le simulateur reste allumé.",
+      "action": "Réparer les entrées",
+      "shared": "D’autres espaces de travail utilisent aussi ce simulateur et seront déconnectés.",
+      "restarted": "Les services d’entrée du simulateur ont été redémarrés. Touchez l’écran pour vérifier que les entrées fonctionnent.",
+      "failed": "Impossible de réparer les entrées du simulateur.",
+      "working": "Réparation des entrées et reconnexion…",
+      "open": "Réparer les entrées…"
     }
   },
   "ephemeralVm": {

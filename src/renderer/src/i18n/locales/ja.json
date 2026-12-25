@@ -2712,7 +2712,7 @@
           "runtimeScopeForbiddenTitle": "この接続は制限付き（モバイル）アクセスです",
           "runtimeScopeForbiddenDescription": "モバイル向けペアリングではワークスペースを使用できません。[設定] → [リモート Orca サーバー] → [この Orca サーバーを共有する] から、ブラウザ用リンクで再接続してください。",
           "createdWithoutParentNesting": "「{{value0}}」の配下にネストせずに作成しました",
-          "createdWithoutParentNestingUnnamed": "選択した親ワークツリーの配下にネストせずに作成しました",
+          "createdWithoutParentNestingUnnamed": "選択した親ワークスペースの配下にネストせずに作成しました",
           "createdWithoutParentNestingDetail": "親ワークスペースは利用できなくなりました。ワークスペースメニューから設定できます。",
           "c6cf133786": "このワークスペースは利用できなくなりました。",
           "a17f4d2e93": "このワークスペースを更新できませんでした。",
@@ -2739,7 +2739,7 @@
           "localBaseRefRefreshTurnOff": "チェックを無効化",
           "localBaseRefRefreshTurnOffHelp": "「チェックを無効化」の動作",
           "localBaseRefRefreshDisable": "無効化",
-          "localBaseRefRefreshDisableTooltip": "{{value0}} のチェックを停止",
+          "localBaseRefRefreshDisableTooltip": "{{value0}} の確認を停止",
           "localBaseRefClose": "閉じる",
           "localBaseRefRefreshTurnOffTooltip": "Orca の設定 {{value0}} をオフにします。ワークスペースの作成時に Orca はローカルの {{value1}} を更新しなくなり、この警告も表示されなくなります。新規ワークスペースには影響しません。設定 › Git とレビュー からいつでも再度オンにできます。",
           "localBaseRefUnshallow": "完全な履歴を取得",
@@ -2797,7 +2797,7 @@
           "presenceProfileOverflow": "{{names}} 他 {{count}} 件",
           "removeProjectFailed": "プロジェクトの削除に失敗しました",
           "wslFilesystemBoundaryTitle": "このプロジェクトは Windows ドライブに保存されています",
-          "wslFilesystemBoundaryDescription": "このプロジェクトの Git は {{distro}} で実行され、WSL ファイルシステムブリッジを介して Windows ドライブに到達します。 git は、{{distro}} 内に保存されたコピーよりも約 20 倍遅くなることが予想されます。",
+          "wslFilesystemBoundaryDescription": "このプロジェクトの Git は {{distro}} で実行され、WSL ファイルシステムブリッジを介して Windows ドライブにアクセスします。Git の動作は、{{distro}} 内に保存されたコピーを使う場合よりも約 20 倍遅くなることが予想されます。",
           "wslMappedDriveBoundaryTitle": "{{name}} はドライブ文字経由で開かれた {{distro}} 自身のファイルです",
           "wslMappedDriveBoundaryDescription": "{{drive}} はネットワーク共有経由で {{distro}} に割り当てられています。このプロジェクトの Git は {{gitDistro}} 内で /mnt/{{letter}} 経由で実行されるため動作が遅く、そのドライブがそこにマウントされていない場合は失敗します。",
           "wslMappedDriveBoundaryNoHost": "Git を本来のパスで実行するには、代わりに \\\\wsl.localhost\\{{distro}} から追加してください。",
@@ -3544,7 +3544,7 @@
           "codexCliNotFound": "Codex CLI が見つかりません",
           "codexHomeUnavailable": "Codex のホームディレクトリを利用できません",
           "codexNotSignedIn": "Codex にサインインしていません",
-          "codexRebuildingIndex": "Codex がセッションインデックスを再構築中のため、復旧が完了すると使用量が更新されます",
+          "codexRebuildingIndex": "Codex がセッションインデックスを再構築しています。復旧が完了すると使用量が更新されます",
           "codexResetFailedHttp": "Codex のリセットに失敗しました: HTTP {{status}}",
           "codexResetIdempotencyRequired": "Codex のリセットには冪等性キーが必要です",
           "codexResetUnknownOutcome": "Codex のリセット結果が不明です",
@@ -3591,7 +3591,7 @@
           "minimaxUnknownUsageError": "MiniMax の使用量の取得で不明なエラーが発生しました",
           "minimaxUsageFetchFailed": "MiniMax の使用量の取得に失敗しました（{{status}}）",
           "noCredentials": "認証情報がありません",
-          "noSubscriptionApiKeyBilling": "サブスクリプションプランなし — APIキーによる課金",
+          "noSubscriptionApiKeyBilling": "サブスクリプションプランなし — API キーによる課金",
           "opencodeInvalidWorkspaceId": "ワークスペース ID の形式が無効です",
           "opencodeNoAuthCookie": "認証 Cookie が見つかりません — opencode.ai の DevTools から Cookie ヘッダー全体を貼り付けてください",
           "opencodeNoWorkspaceId": "ワークスペース ID が見つかりません — 設定でワークスペース ID の上書きを設定してください",
@@ -3906,7 +3906,7 @@
         "refreshTask": "タスクを更新",
         "refreshTaskFailed": "このタスクを更新できませんでした。もう一度お試しください。",
         "refreshTaskUnsupported": "ここでタスクを更新するには、このサーバーの Orca をアップデートしてください。",
-        "3cd5ae5b7b": "ファイルは変更されませんでした。",
+        "3cd5ae5b7b": "変更されたファイルはありません。",
         "filesUnavailable": "変更されたファイルを読み込めませんでした。",
         "filesRetry": "再試行",
         "999b5ad7d9": "ファイル",
@@ -3954,7 +3954,7 @@
         "4812814bc8": "開始済み",
         "9c3ba11a05": "ステータス:",
         "934d87ab96": "チェックの詳細を読み込んでいます…",
-        "71c11aff84": "すべてのチェックを再実行します",
+        "71c11aff84": "すべてのチェックを再実行",
         "1b56e28faa": "再実行",
         "f4b1292569": "これらのチェックでデフォルトの AI Agent を開始します",
         "9a1004fc76": "チェックを更新",
@@ -3999,7 +3999,7 @@
         "5664681624": "上の行をさらに表示",
         "b1574e8ac2": "コードコンテキストをリセットする",
         "d43736d09c": "コードコンテキストコントロール",
-        "bd7be7b1fd": "コメントL",
+        "bd7be7b1fd": "コメント L",
         "db61d76cd5": "コードコンテキストを読み込み中…",
         "1257d1435d": "ファイルツリーを表示",
         "a341343303": "レビューコメントを追加しました。",
@@ -4082,9 +4082,9 @@
         },
         "checkActionRequiredHint": "マージのブロックを解除するには、GitHub 上での手動操作（例: 実行の承認）が必要です。",
         "e15a8b77ef": "このチェックではインライン詳細は利用できません。",
-        "e45324fbed": "チェックの詳細をロードできませんでした。",
+        "e45324fbed": "チェック詳細の読み込みに失敗しました。",
         "dcb3c546fe": "再試行",
-        "85a2b66f54": "GitHub 上のファイルを開く",
+        "85a2b66f54": "GitHub でファイルを開く",
         "86d84a17ca": "レビューコメントを追加する",
         "d9fa90b625": "差分の読み込みに失敗しました。",
         "4aecf121e7": "閉じる",
@@ -4323,13 +4323,13 @@
       },
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "既存のワークスペースを開く",
-        "f8728aa4f9": "注記",
+        "f8728aa4f9": "メモ",
         "0ee17638fe": "ワークスペース名",
         "2688050e4b": "名前",
         "f0470c7383": "詳細設定",
         "ba64270bdb": "Agent を構成する",
         "ab63f25397": "Agent 設定を開く",
-        "0c5d6a479c": "[オプション]",
+        "0c5d6a479c": "[任意]",
         "dccd26d4e4": "プロジェクトを選択",
         "d6b0a96f32": "プロジェクトを追加",
         "969a8bff66": "プロジェクト",
@@ -4341,7 +4341,7 @@
         "326a578923": "orca.yaml + ローカル",
         "ac3748dcda": "作成元",
         "f660aa1454": "接続中",
-        "addProjectBeforeWorkspace": "ワークスペースを作成する前にプロジェクトを追加します。",
+        "addProjectBeforeWorkspace": "ワークスペースを作成する前にプロジェクトを追加してください。",
         "connectProjectFirst": "先にこのプロジェクトに接続してください",
         "sshNotConnected": "SSH 未接続",
         "connectingSsh": "SSH に接続中…",
@@ -4371,7 +4371,7 @@
         "addRemoteOrcaServer": "リモート Orca サーバーを追加",
         "addRemoteOrcaServerHint": "別のコンピュータの Orca",
         "hostConnectionFailed": "接続に失敗しました",
-        "defaultBranchUpdateFailed": "プロジェクトのデフォルトブランチを更新できませんでした。再試行。",
+        "defaultBranchUpdateFailed": "プロジェクトのデフォルトブランチを更新できませんでした。もう一度お試しください。",
         "setLocation": "プロジェクトの場所を設定する",
         "setLocationOnHost": "{{host}} でプロジェクトの場所を設定",
         "setLocationTooltip": "フォルダーを選択するか、このプロジェクトを {{host}} にクローンします。",
@@ -4382,7 +4382,7 @@
         "setupConfigSetupScript": "セットアップスクリプト",
         "runDefaultTabCommands": "デフォルトタブのコマンドを実行",
         "runSetupAndDefaultTabCommands": "セットアップとデフォルトタブのコマンドを実行",
-        "runSetupCommand": "セットアップコマンドを実行",
+        "runSetupCommand": "セットアップを実行",
         "askRunDefaultTabCommands": "デフォルトタブのコマンドを今すぐ実行しますか？",
         "askRunSetupAndDefaultTabCommands": "セットアップとデフォルトタブのコマンドを今すぐ実行しますか？",
         "askRunSetup": "今すぐセットアップを実行しますか？",
@@ -4423,7 +4423,7 @@
       },
       "PullRequestPage": {
         "2560588245": "レビュアーのリクエストに失敗しました",
-        "6ad2c1ab9c": "ファイルは変更されませんでした。",
+        "6ad2c1ab9c": "変更されたファイルはありません。",
         "94d95cf1f7": "チェック",
         "9e8d45700e": "会話",
         "00b7b82329": "ヘッドブランチ",
@@ -4459,7 +4459,7 @@
         "76551b1161": "開始済み",
         "662bc2998d": "ステータス:",
         "d8e82b7f15": "チェックの詳細を読み込んでいます…",
-        "54cddd1858": "すべてのチェックを再実行します",
+        "54cddd1858": "すべてのチェックを再実行",
         "522d9353e1": "再実行",
         "0fa8b8faec": "これらのチェックでデフォルトの AI Agent を開始します",
         "5d0f42766d": "チェックを更新",
@@ -4547,7 +4547,7 @@
         "reopenPullRequestFailed": "PR の再オープンに失敗しました",
         "diffLoadTimedOut": "この差分の読み込みがタイムアウトしました。",
         "6b1d5ee3e4": "このチェックではインライン詳細は利用できません。",
-        "e04c027d98": "チェックの詳細をロードできませんでした。",
+        "e04c027d98": "チェック詳細の読み込みに失敗しました。",
         "5df7c41d2a": "再試行",
         "updatedRelativeTime": "{{time}} に更新",
         "resolvedThreadBy": "{{author}} の解決済みスレッド",
@@ -4694,7 +4694,7 @@
         "851017590d": "Linear アクセスを追加",
         "228b25028f": "ここから直接、割り当てられた Linear Issue を参照して作業を開始できます。",
         "6d56559467": "Linear アカウントを接続する",
-        "linearLoginUnreadableTitle": "Linear を再接続",
+        "linearLoginUnreadableTitle": "Linear に再接続",
         "linearLoginUnreadableBody": "保存された Linear のログイン情報を読み取れません。設定で再接続してください。",
         "eee68073b2": "Jira で開く",
         "9497f2787c": "ワークスペースを開始",
@@ -5954,7 +5954,7 @@
             "openFailed": "「{{value0}}」を開けませんでした。"
           },
           "TerminalQuickCommandsSubmenu": {
-            "3ccc7981bb": "ホストが利用不可",
+            "3ccc7981bb": "ホストを利用できません",
             "54f29b7c0d": "ホストを読み込み中…"
           },
           "TerminalRestoringPlaceholder": {
@@ -6251,7 +6251,7 @@
             "7ab2964bea": "未読の Agent 完了"
           },
           "TabBarQuickCommandHostLoadStatus": {
-            "82e294f3ca": "ホストが利用不可",
+            "82e294f3ca": "ホストを利用できません",
             "7c129b08ff": "ホストを読み込み中…"
           },
           "nativeChatCliFork": {
@@ -17523,10 +17523,10 @@
           "dd9c186a8b": "ワークスペースへのアクセスを追加",
           "c91a5782f1": "接続済み",
           "27743304b1": "Linear",
-          "af69f42372": "Enter を押して GitHub CLI 認証を実行します。ブラウザまたはデバイスのフローが完了したら、GitHub を再確認します。",
+          "af69f42372": "Enter を押して GitHub CLI 認証を実行します。ブラウザまたはデバイスのフローが完了したら、「再確認」をクリックしてください。",
           "f9d2e12d17": "GitHub サインインコマンド",
           "6d469169f2": "GitHub のセットアップ",
-          "bd5d976fb2": "ghをインストールする",
+          "bd5d976fb2": "gh をインストール",
           "50db38cf4b": "PR、Issue、チェックの状態。",
           "c1547656f0": "確認中…",
           "8405043962": "サインインが必要です",
@@ -17535,8 +17535,8 @@
           "4983ae7433": "Personal API キーを使用して Linear アクセスを追加します。フルアクセスキーは、キーの所有者がアクセスできるすべてのチームを表示できます。",
           "d6e5dba05a": "サインイン",
           "0b4a7d23ab": "サインイン中",
-          "linearWorkspacesLinkedSingular": "{{count}} 個のワークスペースがリンクされました。いつでも別のワークスペースを追加したり、制限付きキーを置き換えたりできます。",
-          "linearWorkspacesLinkedPlural": "{{count}} 個のワークスペースがリンクされました。いつでも別のワークスペースを追加したり、制限付きキーを置き換えたりできます。"
+          "linearWorkspacesLinkedSingular": "{{count}} 個のワークスペースがリンク済みです。いつでも別のワークスペースを追加したり、制限付きキーを置き換えたりできます。",
+          "linearWorkspacesLinkedPlural": "{{count}} 個のワークスペースがリンク済みです。いつでも別のワークスペースを追加したり、制限付きキーを置き換えたりできます。"
         },
         "NotificationStep": {
           "3bede04483": "テスト通知を送信する",
@@ -17550,7 +17550,7 @@
           "ac80d97e02": "カスタムファイルの変更",
           "56b836215c": "通知の権限を確認しています…",
           "fd84d3e9b8": "通知は有効です",
-          "4f7bce5644": "Agent の完了やターミナルの要対応時に macOS が通知します。",
+          "4f7bce5644": "Agent が完了したときや、ターミナルで対応が必要なときに macOS が通知します。",
           "95d99b52fa": "Orca の通知を許可",
           "4f6a1da718": "システム設定を開く",
           "90b5d2e363": "macOS が Orca の通知を配信していません"
@@ -17567,7 +17567,7 @@
           "f396db9f20": "自分好みにカスタマイズ",
           "198b148b3c": "デフォルトの Agent を選択",
           "windowsTerminalTitle": "Windows ターミナルの既定値を設定",
-          "windowsTerminalSubtitle": "新規ペインで使う既定のシェルと、ターミナルでの右クリックの動作を選びます。",
+          "windowsTerminalSubtitle": "新規ペインで使うデフォルトのシェルと、ターミナルでの右クリックの動作を選びます。",
           "stepOfTotal": "{{current}} / {{total}}"
         },
         "OnboardingFooter": {
@@ -17579,7 +17579,7 @@
         },
         "OnboardingSkipConfirmationDialog": {
           "9f47f345a4": "それほど時間はかかりません！",
-          "e4726b2d50": "オンボーディングをスキップしますか?"
+          "e4726b2d50": "オンボーディングをスキップしますか？"
         },
         "ThemeStep": {
           "a4b254779d": "macOS の Option キー",
@@ -17591,7 +17591,7 @@
           "ab2a583a97": "カーソル",
           "cc1858e19e": "フォント",
           "248c812283": "インポート",
-          "7ee9234e54": "Ghostty 構成が検出されました。",
+          "7ee9234e54": "Ghostty 設定が検出されました。",
           "78b6386140": "Ghostty からインポートしました。",
           "2c3aa538f8": "Ghostty 設定を検索中…",
           "ad192706e6": "ライト",
@@ -17620,7 +17620,7 @@
           "gitBashDescription": "Unix スタイルのシェル操作には Git for Windows の bash.exe を使います。",
           "gitBashUnavailable": "選択されていますが、このマシンでは Git Bash が検出されませんでした。",
           "wsl": "WSL",
-          "wslDescription": "Windows Subsystem for Linux の既定の環境で新規ターミナルペインを起動します。",
+          "wslDescription": "Windows Subsystem for Linux のデフォルトの環境で新規ターミナルペインを起動します。",
           "wslUnavailable": "選択されていますが、このマシンでは WSL が検出されませんでした。",
           "rightClickPaste": "右クリックで貼り付け",
           "rightClickPasteDescription": "右クリックでクリップボードを貼り付けます。Ctrl+右クリックでコンテキストメニューを開きます。",
@@ -17630,7 +17630,7 @@
           "defaultShell": "デフォルトのシェル",
           "defaultShellDescription": "Orca が Windows ターミナルの新規ペインで開くシェルを選びます。",
           "wslDistribution": "WSL ディストリビューション",
-          "wslDistributionDescription": "Windows の既定のディストリビューションを使うか、インストール済みの特定のディストリを選びます。",
+          "wslDistributionDescription": "Windows のデフォルトのディストリビューションを使うか、インストール済みの特定のディストリビューションを選びます。",
           "loadingDistros": "ディストリビューションを読み込んでいます",
           "windowsDefault": "Windows のデフォルト",
           "rightClickBehavior": "右クリックの動作",
@@ -17640,7 +17640,7 @@
           "notification": {
             "permission": {
               "card": {
-                "f696515944": "macOS のダイアログで許可をクリックします。",
+                "f696515944": "macOS のダイアログで「許可」をクリックします。",
                 "721d2bedb6": "システム設定で Orca の「通知を許可」をオンにします。"
               }
             }
@@ -17703,7 +17703,7 @@
             "jiraSelectBindFailed": "この Jira Issue をリンクできませんでした。該当するサイトを選択するか Jira に再接続してから、もう一度お試しください。",
             "emoji": "絵文字",
             "loadingLinearIssue": "Linear Issue を読み込み中…",
-            "linearLoginUnreadableTitle": "Linear を再接続",
+            "linearLoginUnreadableTitle": "Linear に再接続",
             "linearLoginUnreadableBody": "保存された Linear のログイン情報を読み取れません。設定で再接続してください。",
             "keepRepo": "{{name}} を維持",
             "switchToRepo": "{{name}} に切り替え",
@@ -17714,7 +17714,7 @@
           },
           "ProjectCombobox": {
             "empty": "検索条件に一致するプロジェクトはありません。",
-            "addProject": "新規プロジェクトを追加",
+            "addProject": "プロジェクトを追加",
             "label": "プロジェクト",
             "browse": "プロジェクトを参照",
             "listLabel": "プロジェクト",
@@ -21126,32 +21126,32 @@
       },
       "artifacts": {
         "ArtifactsPage": {
-          "deleteDescription": "「{{name}}」は公開リンクで利用できなくなります。",
+          "deleteDescription": "「{{name}}」はパブリックリンクで利用できなくなります。",
           "delete": "削除",
-          "signInAgain": "再度 Orca にサインインして、アーティファクトをロードします。",
-          "loadFailed": "アーティファクトをロードできませんでした。",
+          "signInAgain": "アーティファクトを読み込むには、再度 Orca にサインインしてください。",
+          "loadFailed": "アーティファクトを読み込めませんでした。",
           "deleteFailed": "アーティファクトを削除できませんでした。",
           "title": "アーティファクト",
           "refresh": "更新",
           "shareSignInHeading": "サインインしてアーティファクトを共有",
-          "shareSignInCopy": "Orca アカウントを使用して、アーティファクトをアップロードし、公開リンクを管理します。",
+          "shareSignInCopy": "Orca アカウントを使用して、アーティファクトをアップロードし、そのパブリックリンクを管理します。",
           "signIn": "Orca にサインイン",
           "empty": "共有アーティファクトなし",
           "emptyCopy": "HTML または Markdown ファイルを開き、「アーティファクトとして共有」を選択するか、Agent に共有するように依頼します。",
           "deleteArtifact": "アーティファクトの削除",
-          "moreAvailable": "さらに多くのアーティファクトが利用可能です",
-          "moreAvailableCopy": "続行するには次のページをロードしてください。",
-          "loadMoreFailed": "これ以上のアーティファクトをロードできませんでした。",
+          "moreAvailable": "ほかにもアーティファクトがあります",
+          "moreAvailableCopy": "続行するには次のページを読み込んでください。",
+          "loadMoreFailed": "アーティファクトをさらに読み込めませんでした。",
           "publishingOff": "公開はオフになっています",
           "publishingOffCopy": "このデバイスからはまだパブリックアーティファクトリンクを作成できません。[設定] → [アーティファクト] で公開を許可してから、開いている HTML または Markdown ファイルから共有するか、Agent に依頼してください。",
           "openArtifactsSettings": "アーティファクト設定",
           "retry": "再試行",
-          "reconnectHeading": "Orca に再度サインインします",
-          "reconnectCopy": "アカウントを通じて共有されたアーティファクトを表示および管理するには、再度サインインします。",
+          "reconnectHeading": "Orca に再度サインインしてください",
+          "reconnectCopy": "アカウントを通じて共有されたアーティファクトを表示および管理するには、再度サインインしてください。",
           "signInAgainAction": "再度サインイン",
           "unconfiguredCopy": "このマシンでは Orca アカウントのサインインがまだ設定されていません。",
           "openAccountSettings": "アカウント設定を開く",
-          "deleteManyDescription_other": "{{count}} 件のアーティファクトは、公開リンクで利用できなくなります。",
+          "deleteManyDescription_other": "{{count}} 件のアーティファクトは、パブリックリンクで利用できなくなります。",
           "deleteNamedFailed": "「{{name}}」を削除できませんでした。",
           "deleteBatchStopped_other": "「{{name}}」を削除できませんでした。残りの {{count}} 件は削除されていません。",
           "deleted_other": "{{count}} 件のアーティファクトを削除しました",
@@ -21162,13 +21162,13 @@
         "ArtifactPublishButton": {
           "a4a49da6af": "アーティファクトとして共有",
           "confirmTitle": "アーティファクトとして共有",
-          "confirmDescription": "これにより、現在のファイルが URL を知っている誰でも閲覧できるリンクに公開されます。",
+          "confirmDescription": "これにより、現在のファイルが、URL を知っている人なら誰でも閲覧できるリンクで公開されます。",
           "accountTitle": "Orca アカウント",
           "accountDescription": "このリンクを作成・管理するにはサインインしてください。",
           "signInAgain": "再度サインイン",
           "signIn": "サインイン",
           "publishingOffTitle": "アーティファクトの共有はオフになっています",
-          "publishingOffDescription": "公開リンクについて確認し、設定で共有を有効にしてください。",
+          "publishingOffDescription": "パブリックリンクについて確認し、設定で共有を有効にしてください。",
           "openSettings": "アーティファクト設定を開く",
           "sharing": "共有中…",
           "sharePublicLink": "リンクを生成",
@@ -21203,13 +21203,13 @@
         "openInBrowser": "ブラウザで開く",
         "preview": "アーティファクトのプレビュー",
         "previewUnavailable": "プレビューは利用できません",
-        "previewUnavailableDescription": "このアーティファクトをブラウザで開いて表示します。",
+        "previewUnavailableDescription": "このアーティファクトを表示するには、ブラウザで開いてください。",
         "actions": "アーティファクトの操作",
         "ArtifactActions": {
           "more": "その他のアーティファクト操作"
         },
         "ArtifactCollection": {
-          "loadMore": "さらにロードする",
+          "loadMore": "さらに読み込む",
           "noMatchingArtifacts": "一致するアーティファクトはありません"
         },
         "ArtifactDetailHeader": {
@@ -21976,7 +21976,7 @@
         "terminalTipCaption": "タブバーの <em>+</em> をクリックし、<em>(CLI)</em> と表示された Agent を選択します。チャット Agent の CLI がインストールされている場合は、その行にカーソルを合わせてターミナルアイコンをクリックすると CLI を使用できます。",
         "chatTip": "チャットも使いたい場合は、<em>設定 → チャット UI</em> でいつでもオンにできます。",
         "turnOnChat": "今すぐオンにする",
-        "opensInTerminal": "ターミナルで開く",
+        "opensInTerminal": "ターミナルで開きます",
         "notInstalled": "未インストール"
       },
       "agentSurface": {
@@ -24467,7 +24467,7 @@
           "workspaceCount_one": "{{count}} 件のワークスペース"
         },
         "scan": {
-          "progress": "ワークスペースのスキャン ({{value0}}/{{value1}})",
+          "progress": "ワークスペースをスキャン中 ({{value0}}/{{value1}})",
           "singleError": "{{value0}} を確認できませんでした: {{value1}}。一部のワークスペースが表示されていない可能性があります。更新して再試行してください。",
           "noWorkspaces": "ワークスペースが見つかりません。",
           "fallbackRepository": "リポジトリ",
@@ -25545,7 +25545,7 @@
       "startInTerminal": "ターミナルで {{value0}} を開始します"
     },
     "newWorkspace": {
-      "agentOptional": "Agent [オプション]",
+      "agentOptional": "Agent [任意]",
       "createDescription": "プロジェクトとワークスペース名を選択します。開始する場合は Agent を選択してください。",
       "setupCheckFailed": "セットアップ構成を確認できませんでした。もう一度お試しください。",
       "directSetup": {
@@ -27270,8 +27270,8 @@
       "itemMeta": "項目 {{number}} · {{bot}} · たった今",
       "activity": "アクティビティ",
       "activityAdded": "<b>{{bot}}</b> がこの項目を追加しました",
-      "activityWorker": "ワーカーが開始: <b>{{name}}</b>",
-      "activityMoved": "<b>{{who}}</b> がこれを <b>{{status}}</b> に移動しました",
+      "activityWorker": "ワーカーが起動しました: <b>{{name}}</b>",
+      "activityMoved": "<b>{{who}}</b> がこの項目のステータスを <b>{{status}}</b> に変更しました",
       "answering": "回答中:",
       "addComment": "コメントを追加…",
       "now": "たった今",
@@ -28186,7 +28186,7 @@
         "groupCantMove": "移動できません",
         "selectGroup": "{{group}} のセッションをすべて選択",
         "reasonWsl": "WSL ターミナル",
-        "reasonOwnFolder": "独自の Claude フォルダーを使用",
+        "reasonOwnFolder": "自分の Claude フォルダーを使用",
         "reasonUnknownAccount": "アカウント不明",
         "reasonNoSession": "再開できません",
         "notMovedOne": "他の 1 件のセッションは移動されませんでした。",
@@ -28209,8 +28209,8 @@
         "heldBusyAndFresh": "{{count}} 件のセッションは実行を継続しました（作業中 {{busy}} 件、再起動時に新規チャット開始 {{fresh}} 件）。",
         "heldBusyOne": "1 件のセッションは作業中のため継続しました。",
         "heldBusyOther": "{{count}} 件のセッションは作業中のため継続しました。",
-        "heldFreshOne": "1 件のセッションは再開できる会話がないため継続しました。",
-        "heldFreshOther": "{{count}} 件のセッションは再開できる会話がないため継続しました。",
+        "heldFreshOne": "1 件のセッションは再開できる保存済みチャットがないため継続しました。",
+        "heldFreshOther": "{{count}} 件のセッションは再開できる保存済みチャットがないため継続しました。",
         "restartNowOne": "今すぐ再起動",
         "restartNowOther": "{{count}} 件を再起動",
         "reasonHooksOff": "Claude のステータスフックがオフです",
@@ -29756,7 +29756,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}} を {{distro}} に追加しました",
+    "addedNext": "Agent とターミナルは新しい項目から起動してください。ソース管理、ワークツリー、ブランチは Windows 側の項目に残ります。",
+    "back": "戻る",
     "choice": "{{drive}} に置いたまま、{{distro}} で Agent を実行",
+    "confirm": "確認",
+    "done": "完了",
     "updateHost": "Windows ドライブ上のフォルダーで Agent を実行するには、{{distro}} の Orca を更新してください。",
     "warning": "Agent とターミナル専用です。ソース管理、ワークツリー、ブランチは Windows 側の項目に残ります。Windows 側での編集は更新時に反映されます。大きなフォルダーでは検索とクイックオープンが遅くなったり、タイムアウトしたりすることがあります。 Agent がそこで自ら実行する Git は、誤った改行コードの変更を報告したり、遅くなったりすることがあります。"
   },
@@ -30869,7 +30874,7 @@
       "serveSimUnavailable": "serve-sim を利用できません。",
       "serveSimNoEndpoints": "serve-sim からストリームのエンドポイントが返されませんでした。",
       "serveSimEndpointUnreachable": "serve-sim は起動しましたが、ストリームのエンドポイントにアクセスできません。",
-      "deviceHubInputBlocked": "Xcode の Device Hub がこのシミュレータの入力を占有しているため、タップや文字入力が届きません。Device Hub を終了してから、シミュレータを再接続してください。",
+      "deviceHubInputBlocked": "Xcode の Device Hub または別の自動化ツールがこのシミュレータの入力を占有しているため、タップや文字入力が届かない可能性があります。そのツールを終了してシミュレータを再接続するか、エミュレータペインの「入力を修復」を使ってください。",
       "androidSdkMissing": "Android SDK が見つかりません。Android Studio をインストールし、ANDROID_HOME を設定してください。",
       "adbUnavailable": "adb を利用できません。",
       "noAndroidDevices": "Android デバイスも AVD も見つかりません。Android Studio で作成してください。",
@@ -30998,6 +31003,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "フレームなし"
+    },
+    "repair": {
+      "title": "{{device}} の入力を修復しますか？",
+      "description": "シミュレータのシステム UI を再起動し、実行中のアプリを終了します。保存されていないアプリの状態は失われる可能性があります。シミュレータの電源は入ったままです。",
+      "action": "入力を修復",
+      "shared": "ほかのワークスペースもこのシミュレータを使用しており、それらの接続は切断されます。",
+      "restarted": "シミュレータの入力サービスを再起動しました。タップして入力が動作するか確認してください。",
+      "failed": "シミュレータの入力を修復できませんでした。",
+      "working": "入力を修復して再接続しています…",
+      "open": "入力を修復…"
     }
   },
   "ephemeralVm": {

@@ -22,7 +22,7 @@ vi.mock('node:timers/promises', async (load) => ({
   setTimeout: sleep
 }))
 
-vi.mock('./bot-structured-host', async (load) => ({
+vi.mock('./hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
     journalReads: () => ({

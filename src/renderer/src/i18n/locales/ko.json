@@ -29756,7 +29756,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}}을(를) {{distro}}에 추가했습니다",
+    "addedNext": "새 항목에서 에이전트와 터미널을 시작하세요. 소스 제어, 워크트리, 브랜치는 Windows 항목에 남습니다.",
+    "back": "뒤로",
     "choice": "{{drive}}에 두고 {{distro}}에서 에이전트 실행",
+    "confirm": "확인",
+    "done": "완료",
     "updateHost": "Windows 드라이브의 폴더에서 에이전트를 실행하려면 {{distro}}의 Orca를 업데이트하세요.",
     "warning": "에이전트와 터미널 전용입니다. 소스 제어, 워크트리, 브랜치는 Windows 항목에 남습니다. Windows에서 한 편집은 새로고침할 때 나타납니다. 큰 폴더에서는 검색과 빠른 열기가 느리거나 시간 초과될 수 있습니다. 에이전트가 그곳에서 직접 실행하는 Git은 잘못된 줄 끝 변경을 보고하거나 느릴 수 있습니다."
   },
@@ -30869,7 +30874,7 @@
       "serveSimUnavailable": "serve-sim을 사용할 수 없습니다.",
       "serveSimNoEndpoints": "serve-sim이 스트림 엔드포인트를 반환하지 않았습니다.",
       "serveSimEndpointUnreachable": "serve-sim이 시작되었지만 스트림 엔드포인트에 연결할 수 없습니다.",
-      "deviceHubInputBlocked": "Xcode의 Device Hub가 이 시뮬레이터의 입력을 가져가서 탭과 입력이 전달되지 않습니다. Device Hub를 종료한 다음 시뮬레이터를 다시 연결하세요.",
+      "deviceHubInputBlocked": "Xcode의 Device Hub 또는 다른 자동화 도구가 이 시뮬레이터의 입력을 가져가서 탭과 입력이 전달되지 않을 수 있습니다. 해당 도구를 종료하고 시뮬레이터를 다시 연결하거나 에뮬레이터 창에서 입력 복구를 사용하세요.",
       "androidSdkMissing": "Android SDK를 찾을 수 없습니다. Android Studio를 설치하고 ANDROID_HOME을 설정하세요.",
       "adbUnavailable": "adb를 사용할 수 없습니다.",
       "noAndroidDevices": "Android 기기나 AVD를 찾을 수 없습니다. Android Studio에서 생성하세요.",
@@ -30998,6 +31003,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "프레임 없음"
+    },
+    "repair": {
+      "title": "{{device}}의 입력을 복구할까요?",
+      "description": "시뮬레이터의 시스템 UI를 다시 시작하고 실행 중인 앱을 닫으므로 저장하지 않은 앱 상태가 손실될 수 있습니다. 시뮬레이터는 켜진 상태로 유지됩니다.",
+      "action": "입력 복구",
+      "shared": "다른 워크스페이스도 이 시뮬레이터를 사용 중이며 연결이 끊어집니다.",
+      "restarted": "시뮬레이터의 입력 서비스를 다시 시작했습니다. 탭해서 입력이 작동하는지 확인하세요.",
+      "failed": "시뮬레이터 입력을 복구하지 못했습니다.",
+      "working": "입력을 복구하고 다시 연결하는 중…",
+      "open": "입력 복구…"
     }
   },
   "ephemeralVm": {
