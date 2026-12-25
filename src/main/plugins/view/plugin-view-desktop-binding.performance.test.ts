@@ -33,11 +33,7 @@ afterEach(() => {
 
 it('routes outside files to main only after publication and never starts workspace discovery', async () => {
   class Runtime extends OrcaRuntimeService {
-    scans = 0
-    protected override async computeResolvedWorktrees() {
-      this.scans++
-      return super.computeResolvedWorktrees()
-    }
+    readonly scan = vi.spyOn(this.worktreeCatalog, 'compute')
     publishEmptyList() {
       return this.resolvedWorktrees.getSnapshot(
         async () => ({ worktrees: [], platformByRepoId: new Map() }),
@@ -58,5 +54,5 @@ it('routes outside files to main only after publication and never starts workspa
   ).rejects.toThrow('cannot resolve the workspace')
   await runtime.publishEmptyList()
   await expect(open()).resolves.toEqual({ key: 'main' })
-  expect(runtime.scans).toBe(0)
+  expect(runtime.scan).not.toHaveBeenCalled()
 })

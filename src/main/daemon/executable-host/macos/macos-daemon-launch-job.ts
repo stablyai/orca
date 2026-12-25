@@ -4,9 +4,9 @@ import {
   ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV
 } from '../../../../shared/runtime/desktop-bun-aot-runtime'
 import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract'
+import { JIT_DAEMON_MEMORY_ENV } from '../../launch/daemon-aot-runtime-relocation'
 import {
   buildDaemonScriptArgs,
-  JIT_DAEMON_MEMORY_ENV,
   type DaemonChildSpawnOptions
 } from '../../launch/daemon-launched-child-spawn'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'

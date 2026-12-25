@@ -19,14 +19,12 @@ import type {
   RuntimeMobileSessionCreateTerminalResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeWorktreeTerminalSleepResult } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   RUNTIME_GRAPH_RELOAD_TIMEOUT_MS,
   RuntimeGraphReloadLifecycle
 } from '../session-graph/runtime-graph-reload-lifecycle'
 import { ClientHostedPageReconciliationWindow } from '../browser/client-pages/client-hosted-page-reconciliation-window'
 import { ClientSessionTabSelectionStore } from '../client/navigation/client-session-tab-selection'
-import { WorktreeTerminalMutationLock } from '../workspaces/lifecycle/worktree-terminal-mutation-lock'
 import { WorktreeCreateIdempotencyLedger } from '../workspaces/creation/worktree-create-idempotency'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 
@@ -35,20 +33,16 @@ import { createMobileSessionTabsNotifyCoalescer } from '../session-lifecycle/pub
 
 import { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { createMobileSessionTabsAgentStatusHeartbeat } from '../session-lifecycle/publication/mobile-session-tabs-agent-status-heartbeat'
-import type {
-  PtyControllerInventory,
-  RuntimePtyController
-} from '../terminal/lifecycle/runtime-pty-controller-contract'
+import type { RuntimePtyController } from '../terminal/lifecycle/runtime-pty-controller-contract'
 import type {
   RuntimeLeafRecord,
-  PtyRegistrationClaim,
-  RuntimeWorktreeTerminalSleepState
+  PtyRegistrationClaim
 } from '../terminal/records/runtime-terminal-state-records'
 import { MailPointerRepointScheduler } from '../orchestration/mailbox/notifications/mail-pointer-repoint-scheduler'
 import { RuntimeTerminalWaiterRegistry } from '../terminal/wait/terminal-waiter-registry'
 import { writeRefused } from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { TerminalIntentionalStops } from '../terminal/stop/terminal-intentional-stops'
-import { WorktreeSleepStateMap } from '../terminal/stop/worktree-terminal-sleep-key'
+import { WorktreeTerminalLeases } from '../terminal/stop/worktree-terminal-leases'
 import {
   TerminalRunFactsRegister,
   type TerminalSpawnCommit
@@ -64,7 +58,6 @@ import {
 } from '../terminal/wait/terminal-idle-policy'
 import { LazyRuntimeTerminalWait, LazyRuntimeTerminalWriter } from './lazy-runtime-terminal-io'
 import type { PtyLivenessVerdict } from '../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import type { HostScopedWorktreeKey } from '../../../shared/worktree/host-qualified-identity'
 import type { TerminalHandleAccess } from '../agent-senders/runtime-agent-sender-associations'
 import type { MobileSessionTabSubscription } from './mobile-session-tab-subscription'
 export type { MobileSessionTabSubscription } from './mobile-session-tab-subscription'
@@ -87,7 +80,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected readonly store!: RuntimeStore | null
 
-  protected readonly clientSettings!: RuntimeClientSettingsController
+  readonly clientSettings!: RuntimeClientSettingsController
 
   protected readonly automation!: RuntimeAutomationController
 
@@ -194,18 +187,9 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     Promise<RuntimeMobileSessionCreateTerminalResult>
   >()
 
-  // Concurrent clients share one teardown per host + workspace, never bare workspace id.
-  protected terminalSleepByHostWorktree = new Map<
-    HostScopedWorktreeKey,
-    Promise<RuntimeWorktreeTerminalSleepResult>
-  >()
-
-  protected readonly terminalMutationLock = new WorktreeTerminalMutationLock()
-
-  protected terminalSleepStateByHostWorktree =
-    new WorktreeSleepStateMap<RuntimeWorktreeTerminalSleepState>()
-
-  protected terminalSleepGeneration = 0
+  protected readonly terminalLeases = new WorktreeTerminalLeases((event) =>
+    this.emitClientEvent(event)
+  )
 
   // Mobile connection migration and CLI timeout retries reuse the same mutation's worktree create.
   protected readonly worktreeCreateIdempotency = new WorktreeCreateIdempotencyLedger()
@@ -247,9 +231,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
       // Agent status is shown in the host's list alone (`scheduleSessionTabListAgentStatusHeartbeat`).
       (worktreeId) => this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
     )
-
-  protected pendingMobileSessionPtyAggregateInventoryRefresh: Promise<PtyControllerInventory | null> | null =
-    null
 
   /** Rank launch authority first, then foreground evidence for agents Orca did not launch. */
   getPaneTerminalAgent(ptyId: string | null | undefined): TerminalAgent | null {
@@ -323,16 +304,17 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     getPaneAgent: (ptyId) => this.getPaneAgentForTuiIdle(ptyId),
     getFirstPartyAgentStatus: (ptyId) =>
       (ptyId ? this.ptysById.get(ptyId)?.lastExplicitAgentStatus : null) ?? null,
-    getHookTurn: (ptyId, agent) => this.readTuiIdleHookTurnForPty(ptyId, agent),
+    getHookTurn: (ptyId, agent) => this.tuiIdleHookTurns.read(ptyId, agent),
     readScreenLines: (ptyId) => this.terminalScreens.readLines(ptyId),
     readRuledScreen: (ptyId) => this.terminalScreens.readRuled(ptyId),
     readCaughtUpRuledScreen: (ptyId) => this.terminalScreens.readCaughtUpRuled(ptyId),
-    getOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId),
+    getOutputClockAt: (ptyId) => this.reattachedAgentStatus.readOutputClockAt(ptyId),
     // Why the pane's own agent: a wait's caller types at once, without mail's probe of a hook-named one.
     isSettledForDelivery: (ptyId) =>
       this.getPaneTerminalAgent(ptyId) !== null && this.isAgentSettledForDelivery(ptyId),
     hasEmptyInputComposer: (ptyId) =>
-      this.readCaughtUpComposerTypedText(ptyId) === '' && !this.isPtyAwaitingUserInput(ptyId),
+      this.readCaughtUpComposerTypedText(ptyId) === '' &&
+      !this.terminalInputHolds.isAwaitingUserInput(ptyId),
     readCursorLineContext: (ptyId, rows) => this.readCaughtUpCursor(ptyId, rows),
     hasUnexpectedLaunchComposerText: (ptyId, readScreen) =>
       this.hasUnexpectedLaunchComposerText(ptyId, readScreen),
@@ -368,7 +350,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
               .then((screen) => screen?.lines.join('\n') ?? null)
           : null,
       resolve: (waiter, result) => this.terminalWaiters.resolve(waiter, result),
-      requestReattachedRepaint: (ptyId) => this.requestReattachedRepaint(ptyId),
+      requestReattachedRepaint: (ptyId) => this.reattachedAgentStatus.requestRepaint(ptyId),
       confirmRestTitle: (ptyId, agent) => this.confirmReattachedRestTitle(ptyId, agent)
     }
   )

@@ -444,7 +444,7 @@ it('changes nothing their devices read by viewing alone, and opens no Home for t
   await reads()
   // No Home Chat was opened for them: their own first call still opens it.
   expect(r.homeOf()).toBeNull()
-  expect(r.runtime.teammateListHeldTabs(view.K)).toBe(false)
+  expect(r.runtime.teammateWorkspaceFrames.hasHeldTabs(view.K)).toBe(false)
   const stream = await r.subscribe('mate-desk')
   expect(r.homeOf()).not.toBeNull()
   // A page of theirs open, and a terminal, then the owner looks again.

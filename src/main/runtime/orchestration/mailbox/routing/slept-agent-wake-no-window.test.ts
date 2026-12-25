@@ -77,7 +77,7 @@ it('wakes a slept agent addressed by its handle when no window is attached', asy
       leafId: pane.leafId,
       incarnationId: 'woken-incarnation'
     })
-    const name = runtime.sleptPaneHandleForSpawn(PANE_KEY)
+    const name = runtime.sleptAgents.handleForSpawn(PANE_KEY)
     if (name) {
       runtime.registerPreAllocatedHandleForPty(WOKEN_PTY_ID, name)
     }

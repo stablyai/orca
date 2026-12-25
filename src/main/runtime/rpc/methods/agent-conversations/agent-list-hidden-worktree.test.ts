@@ -87,8 +87,8 @@ async function listAgents(
     getAgentStatusSnapshot: () => catalog.agentWorktreeIds.map(agentRow)
   })
   vi.spyOn(
-    fake<{ listResolvedWorktreeSnapshot: () => Promise<unknown> }>(runtime),
-    'listResolvedWorktreeSnapshot'
+    fake<{ snapshot: () => Promise<unknown> }>(runtime.worktreeCatalog),
+    'snapshot'
   ).mockResolvedValue({
     worktrees: catalog.worktrees,
     platformByRepoId: new Map(repos.map((repo) => [repo.id, 'linux']))

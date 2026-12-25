@@ -9300,7 +9300,8 @@
           "deleteFailed": "Orca не удалось удалить это из Cloud.",
           "deleted": "Удалено из Cloud",
           "moreActions": "Другие действия для {{name}}",
-          "deletePackage": "Удалить из Cloud"
+          "deletePackage": "Удалить из Cloud",
+          "deleteWithLinks": "Удалить со всеми ссылками"
         },
         "SkillSharedLinksView": {
           "loading": "Загрузка общих ссылок…",
@@ -24893,9 +24894,6 @@
         "openTerminal": "Ответить в терминале",
         "recommended": "Рекомендуется",
         "stepOf": "{{value0}} из {{value1}}",
-        "answered": "Есть ответ",
-        "previous": "Предыдущий вопрос",
-        "nextQuestion": "Следующий вопрос",
         "back": "Назад",
         "skipAndSubmit": "Пропустить и отправить",
         "questionStepLabel": "{{value0}}, {{value1}} из {{value2}}",
