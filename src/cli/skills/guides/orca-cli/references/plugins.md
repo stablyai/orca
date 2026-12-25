@@ -157,8 +157,7 @@ ORCA plugin install https://github.com/acme/private-panel --json
 
 If that host's Git cannot read the repository, the command fails with `git_auth_failed`.
 `error.data` has `executionHost`, `transport` (`https` or `ssh`), `gitHost` and `nextSteps` for
-that host. If Git cannot reach the server, the code is `plugin_install_failed` instead and credentials
-are not the problem. Never put a token or password in the URL; Orca refuses it.
+that host. Never put a token or password in the URL; Orca refuses it.
 
 ## Approval
 
