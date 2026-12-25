@@ -160,7 +160,7 @@ describe('workspace cleanup folder-group and paired-host invariants', () => {
     }
   })
 
-  it('does not treat a stored worktree parent as a folder (#82016)', () => {
+  it('does not treat a stored worktree parent as a folder', () => {
     // Recheck listing holds only C; B (parent A) and A exist only in stored lineage.
     const raw = {
       getBots: () => [],
@@ -185,11 +185,11 @@ describe('workspace cleanup folder-group and paired-host invariants', () => {
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal test double implementing only the RuntimeStore methods read by buildFolderMembership.
     const store = raw as unknown as RuntimeStore
-    const c = {
+    const c: RuntimeWorktreePsSummary = {
       ...summary('wt-c', 'f-1'),
       workspaceLineage: undefined,
       parentWorktreeId: 'wt-b'
-    } as unknown as RuntimeWorktreePsSummary
+    }
     const membership = buildFolderMembership(store, [c])
     expect(membership.siblingsOf(c)).toEqual([])
     expect(membership.localFolderKeyOf(c)).toBeNull()

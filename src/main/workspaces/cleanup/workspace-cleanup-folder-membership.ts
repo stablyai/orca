@@ -79,8 +79,7 @@ export function buildFolderMembership(
       if (row?.isArchived) {
         return null
       }
-      // The stored lineage map also holds plain worktree parents; only a folder: key names a
-      // folder. A worktree: parent is climbed through parentEdges below instead (#82016).
+      // Stored lineage also holds plain worktree parents, which are climbed through parentEdges below.
       const storedKey = folderEdges[worktreeWorkspaceKey(id)]?.parentWorkspaceKey
       const folderKey = row
         ? row.workspaceLineage?.parentWorkspaceKey
