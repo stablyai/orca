@@ -24694,6 +24694,9 @@
       "startSessionSentence": "セッションを開始"
     },
     "terminalPane": {
+      "wslSlowStart": {
+        "waiting": "WSL の起動を待っています…"
+      },
       "TerminalContextMenu": {
         "copySessionId": "セッション ID をコピー",
         "copySessionIdSuccess": "セッション ID をコピーしました",

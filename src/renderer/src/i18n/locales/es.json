@@ -25009,6 +25009,9 @@
       "startSessionSentence": "Iniciar sesión"
     },
     "terminalPane": {
+      "wslSlowStart": {
+        "waiting": "Esperando a WSL…"
+      },
       "TerminalContextMenu": {
         "copySessionId": "Copiar ID de sesión",
         "copySessionIdSuccess": "ID de sesión copiado",

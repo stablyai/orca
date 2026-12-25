@@ -8,6 +8,7 @@ import { NewerDaemonHoldBanner } from '../session-restore/newer-daemon/NewerDaem
 import { ManualRecoveryBanner } from '../render-health/recovery/ManualRecoveryBanner'
 import { WorkerAutoCloseBanner } from '../worker-lifetime/WorkerAutoCloseBanner'
 import { WslDistroStoppedHoldCard } from '../session-restore/wsl-distro/WslDistroStoppedHoldCard'
+import { WslSlowStartCard } from '../pty-transport/recovery/wsl/WslSlowStartCard'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
 
 export function TerminalPaneCodexRestartPortals({
@@ -47,6 +48,11 @@ export function TerminalPaneCodexRestartPortals({
             />
             <WslDistroStoppedHoldCard
               key={`wsl-distro-stopped-hold-${pane.id}`}
+              tabId={tabId}
+              leafId={pane.leafId}
+            />
+            <WslSlowStartCard
+              key={`wsl-slow-start-${pane.id}`}
               tabId={tabId}
               leafId={pane.leafId}
             />

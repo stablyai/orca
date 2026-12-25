@@ -24694,6 +24694,9 @@
       "startSessionSentence": "세션 시작"
     },
     "terminalPane": {
+      "wslSlowStart": {
+        "waiting": "WSL을 기다리는 중…"
+      },
       "TerminalContextMenu": {
         "copySessionId": "세션 ID 복사",
         "copySessionIdSuccess": "세션 ID를 복사했습니다",

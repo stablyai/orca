@@ -25837,6 +25837,9 @@
       }
     },
     "terminalPane": {
+      "wslSlowStart": {
+        "waiting": "WSL bekleniyor…"
+      },
       "TerminalContextMenu": {
         "copySessionId": "Oturum Kimliğini Kopyala",
         "copySessionIdSuccess": "Oturum Kimliği kopyalandı",

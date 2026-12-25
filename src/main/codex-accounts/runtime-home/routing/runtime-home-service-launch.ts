@@ -251,7 +251,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     }
     const homePath = this.getWslCodexHomePathForSelection(wslTarget)
     // Drain potentially fresher retired-home credentials before the first direct-home spawn.
-    await this.startLegacyWslAuthDrain(wslTarget, { throwOnFailure: true })
+    await this.startLegacyWslAuthDrain(wslTarget, { throwOnFailure: true, launchEnv })
     // Codex must start on linked history (and the guest's sqlite_home line) in this home.
     await this.prepareWslAccountHistory(wslTarget, homePath)
     // WSL moves aren't counted, but an install with only WSL homes still reports how many.

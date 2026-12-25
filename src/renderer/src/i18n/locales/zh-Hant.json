@@ -25948,6 +25948,9 @@
       }
     },
     "terminalPane": {
+      "wslSlowStart": {
+        "waiting": "正在等待 WSL…"
+      },
       "TerminalContextMenu": {
         "copySessionId": "複製工作階段 ID",
         "copySessionIdSuccess": "已複製工作階段 ID",

@@ -27150,6 +27150,9 @@
       }
     },
     "terminalPane": {
+      "wslSlowStart": {
+        "waiting": "Aguardando o WSL…"
+      },
       "TerminalContextMenu": {
         "copySessionId": "Copiar ID da Sessão",
         "copySessionIdSuccess": "ID da sessão copiado",

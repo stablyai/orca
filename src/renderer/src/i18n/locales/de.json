@@ -25834,6 +25834,9 @@
       }
     },
     "terminalPane": {
+      "wslSlowStart": {
+        "waiting": "Warten auf WSL…"
+      },
       "TerminalContextMenu": {
         "copySessionId": "Sitzungs-ID kopieren",
         "copySessionIdSuccess": "Sitzungs-ID kopiert",

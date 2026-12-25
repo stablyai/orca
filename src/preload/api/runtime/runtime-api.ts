@@ -3,6 +3,7 @@ import type {
   RendererStatusPublication,
   RendererStatusAck
 } from '../../../shared/agent-status/renderer-status-publication'
+import type { WslSlowStartNotice } from '../../../shared/terminal/pty/wsl-slow-start-notice'
 import type { ManagedOrcadPreloadApi } from './managed-orcad-api'
 import type { RuntimePortForwardsPreloadApi } from './runtime-port-forwards-api'
 import type { WslHostsPreloadApi } from '../wsl/wsl-hosts-api'
@@ -223,6 +224,8 @@ export type RuntimeApi = {
     confirmUnregisteredDistro: (distro: string) => Promise<boolean>
     /** The `\\wsl.localhost\<distro>` spelling of a path on a drive mapped to a distro share; else null. */
     resolveMappedDrivePath: (path: string) => Promise<string | null>
+    /** A pane's start is waiting for a slow WSL start, or stopped waiting. Desktop only. */
+    onSlowStart?: (callback: (notice: WslSlowStartNotice) => void) => () => void
   }
   pwsh: {
     isAvailable: () => Promise<boolean>

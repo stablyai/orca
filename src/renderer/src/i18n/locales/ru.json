@@ -26931,6 +26931,9 @@
       }
     },
     "terminalPane": {
+      "wslSlowStart": {
+        "waiting": "Ожидание WSL…"
+      },
       "TerminalContextMenu": {
         "copySessionId": "Копировать ID сессии",
         "copySessionIdSuccess": "ID сессии скопирован",

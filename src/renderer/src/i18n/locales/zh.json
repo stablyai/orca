@@ -24711,6 +24711,9 @@
       "startSessionSentence": "开始会话"
     },
     "terminalPane": {
+      "wslSlowStart": {
+        "waiting": "正在等待 WSL…"
+      },
       "TerminalContextMenu": {
         "copySessionId": "复制会话 ID",
         "copySessionIdSuccess": "已复制会话 ID",

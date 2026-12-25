@@ -25802,6 +25802,9 @@
       "useKnownId": "Utiliser l’identifiant utilisateur connu « {{value0}} »"
     },
     "terminalPane": {
+      "wslSlowStart": {
+        "waiting": "En attente de WSL…"
+      },
       "TerminalContextMenu": {
         "copySessionId": "Copier l'ID de session",
         "copySessionIdSuccess": "ID de session copié",

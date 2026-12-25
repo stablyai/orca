@@ -1,4 +1,5 @@
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
+import type { WslSlowStartWait } from '../../wsl/execution/wsl-slow-start-wait'
 import type { Store } from '../../persistence/loading-store/store'
 import { CodexCredentialAbsenceGrace } from '../credentials/codex-credential-absence-grace'
 import { SharedCodexHomeLayout } from './shared-codex-home-layout'
@@ -138,12 +139,12 @@ export abstract class CodexRuntimeHomeState {
   ): string | null
   protected abstract startLegacyWslAuthDrain(
     target: CodexAccountSelectionTarget,
-    options?: { throwOnFailure?: boolean }
+    options?: { throwOnFailure?: boolean; launchEnv?: NodeJS.ProcessEnv }
   ): Promise<void>
   protected abstract resolveLegacyWslAuthDestination(
     distro: string,
     runtimeAuthContents: string,
-    mustRead: boolean
+    slowStart: WslSlowStartWait | undefined
   ): Promise<LegacyWslRuntimeAuthDestination | null>
   protected abstract joinWslPath(basePath: string, ...segments: string[]): string
   protected abstract resolveWslDefaultTarget(

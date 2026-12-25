@@ -1353,7 +1353,7 @@
 2 src/main/wsl/execution/wsl-interop-spawn-directory.ts
 2 src/main/wsl/execution/wsl-node-runtime-prefetch.ts
 4 src/main/wsl/execution/wsl-runner.ts
-1 src/main/wsl/execution/wsl-slow-start-step.ts # replaces five direct runWslProcess uses in the legacy auth drain and its login reader
+2 src/main/wsl/execution/wsl-slow-start-wait.ts # replaces five direct runWslProcess uses in the legacy auth drain and its login reader
 2 src/main/wsl/filesystem/unc-path-access.ts
 4 src/main/wsl/filesystem/wsl-automount-root.ts
 1 src/main/wsl/filesystem/wsl-drive-project-new-default.ts
