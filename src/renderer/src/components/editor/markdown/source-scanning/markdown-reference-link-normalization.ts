@@ -3,7 +3,10 @@ import {
   createMarkdownFenceTracker,
   getMarkdownFenceRanges
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
-import { createMarkdownCodeSpanScanner } from '../../../../../../shared/markdown/markdown-code-span-scanner'
+import {
+  createMarkdownCodeSpanScanner,
+  skipMarkdownBacktickRun
+} from '../../../../../../shared/markdown/markdown-code-span-scanner'
 import { encodeMarkdownSourceLinkDestination } from './markdown-link-destination'
 import { isWhitespaceCode } from '../../../../../../shared/text/whitespace-code'
 
@@ -131,12 +134,10 @@ function replaceReferenceLinks(
 
   while (index < markdown.length) {
     if (markdown[index] === '`' && !isInsideFence(index)) {
-      const spanEnd = codeSpans.findSpanEnd(index)
-      if (spanEnd !== null) {
-        result += markdown.slice(index, spanEnd)
-        index = spanEnd
-        continue
-      }
+      const spanEnd = codeSpans.findSpanEnd(index) ?? skipMarkdownBacktickRun(markdown, index)
+      result += markdown.slice(index, spanEnd)
+      index = spanEnd
+      continue
     }
     if (isInsideFence(index) || markdown[index] !== '[' || isEscaped(markdown, index)) {
       result += markdown[index]

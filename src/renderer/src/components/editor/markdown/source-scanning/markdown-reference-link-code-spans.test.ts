@@ -9,3 +9,10 @@ it('keeps reference-looking inline code literal while expanding adjacent prose r
     '`[docs]` and ``[docs][manual] ` example`` and [docs](https://example.com/docs)\n\n'
   )
 })
+
+it('does not pair the tail of an unmatched backtick run with a later code span', () => {
+  const source = '`` a ` [docs] ` [docs]\n\n[docs]: https://example.com/docs\n'
+  expect(encodeRawMarkdownHtmlForRichEditor(source, createRichMarkdownEditorCodec())).toBe(
+    '`` a ` [docs] ` [docs](https://example.com/docs)\n\n'
+  )
+})
