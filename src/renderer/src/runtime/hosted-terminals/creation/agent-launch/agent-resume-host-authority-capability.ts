@@ -13,7 +13,8 @@ import {
   AGENT_SESSION_OPENCODE2_RESUME_RUNTIME_CAPABILITY,
   AGENT_SESSION_HERMES_RESUME_RUNTIME_CAPABILITY,
   AGENT_SESSION_KIRO_RESUME_RUNTIME_CAPABILITY,
-  AGENT_SESSION_GEMINI_RESUME_RUNTIME_CAPABILITY
+  AGENT_SESSION_GEMINI_RESUME_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CODEM_RESUME_RUNTIME_CAPABILITY
 } from '../../../../../../shared/agent-session/lifecycle/resume/agent-session-resume-runtime-capabilities'
 import { AGENT_SESSION_OMP_RESUME_PATH_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RuntimeCapability } from '../../../../../../shared/remote-runtime/protocol/protocol-version'
@@ -50,8 +51,9 @@ const RESUME_HOST_AUTHORITY_CAPABILITY_BY_AGENT = {
   jcode: undefined,
   kiro: AGENT_SESSION_KIRO_RESUME_RUNTIME_CAPABILITY,
   hermes: AGENT_SESSION_HERMES_RESUME_RUNTIME_CAPABILITY,
-  // codem ships inside the agents that added its id, so no host capability gates it.
-  codem: undefined
+  // This PR is what added codem to the resume enum, so an older host advertises the generic probe
+  // and still rejects it with invalid_argument, which resume cannot retry as a legacy launch.
+  codem: AGENT_SESSION_CODEM_RESUME_RUNTIME_CAPABILITY
 } satisfies Record<ResumableTuiAgent, RuntimeCapability | undefined>
 
 export function agentResumeHostAuthorityCapability(

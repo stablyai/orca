@@ -10,6 +10,7 @@ import { isReasonixHeadlessOneShotCommand } from './reasonix-headless-command'
 import { isMiniMaxCodeNonInteractiveCommand } from './minimax-code-non-interactive-command'
 import { isOpenClaudeHeadlessCommand } from './openclaude-headless-command'
 import { isPrintModeHeadlessOneShotCommand } from './print-mode-headless-command'
+import { isCodemHeadlessOneShotCommand } from './codem-headless-command'
 import type { TerminalAgent } from '../identity/terminal-agent'
 
 // Agent-specific one-shot forms cannot accept pane prompts; DSH server/JSON-RPC modes must be excluded too.
@@ -32,7 +33,7 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   dsb: isDsbHeadlessOneShotCommand,
   reasonix: isReasonixHeadlessOneShotCommand,
   // `-p` and `--sse` run one prompt and exit; bare `codem` opens the TUI.
-  codem: isPrintModeHeadlessOneShotCommand
+  codem: isCodemHeadlessOneShotCommand
 }
 
 export function isHeadlessOneShotAgentCommand(
