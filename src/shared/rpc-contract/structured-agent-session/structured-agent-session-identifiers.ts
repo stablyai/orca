@@ -10,18 +10,9 @@ export const SessionId = lazyZodSchema(() =>
 
 /** Trailing spaces that belong to a filesystem name; leading whitespace stays invalid. */
 function trailingSpaceIdentity(value: string): string | null {
-  if (value !== value.trimStart()) {
-    return null
-  }
-  const withoutTrailingSpaces = value.replace(/ +$/, '')
-  if (
-    withoutTrailingSpaces.length === 0 ||
-    withoutTrailingSpaces === value ||
-    withoutTrailingSpaces !== withoutTrailingSpaces.trimEnd()
-  ) {
-    return null
-  }
-  return withoutTrailingSpaces
+  const trimmed = value.trimEnd()
+  const endsInSpacesOnly = /^ +$/.test(value.slice(trimmed.length))
+  return endsInSpacesOnly && value === value.trimStart() ? trimmed : null
 }
 
 /** `repo::path` ids keep a trailing space that belongs to the absolute path after `::`. */
@@ -67,18 +58,25 @@ function isPathBearingWorkspaceId(value: string): boolean {
   return withoutTrailingSpaces !== null && isRawPathBearingWorktreeId(withoutTrailingSpaces)
 }
 
+const boundedText = (message: string, maxLength: number) =>
+  z.string().min(1, message).max(maxLength, message)
+
 export const Identifier = (message: string, maxLength = MAX_ID_LENGTH) =>
-  z
-    .string()
-    .min(1, message)
-    .max(maxLength, message)
-    .refine(
-      (value) =>
-        value === value.trim() ||
-        (message === 'Invalid worktree selector' && isPathBearingWorktreeSelector(value)) ||
-        (message === 'Invalid workspace id' && isPathBearingWorkspaceId(value)),
-      message
-    )
+  boundedText(message, maxLength).refine((value) => value === value.trim(), message)
+
+export const WorktreeIdentifier = lazyZodSchema(() =>
+  boundedText('Invalid worktree selector', MAX_ID_LENGTH).refine(
+    (value) => value === value.trim() || isPathBearingWorktreeSelector(value),
+    'Invalid worktree selector'
+  )
+)
+
+export const WorkspaceIdentifier = lazyZodSchema(() =>
+  boundedText('Invalid workspace id', MAX_ID_LENGTH).refine(
+    (value) => value === value.trim() || isPathBearingWorkspaceId(value),
+    'Invalid workspace id'
+  )
+)
 
 export const JournalCursor = lazyZodSchema(() =>
   z
@@ -93,7 +91,7 @@ export const ContinuationContextParams = lazyZodSchema(() =>
   z
     .object({
       sessionId: SessionId,
-      workspaceId: Identifier('Invalid workspace id'),
+      workspaceId: WorkspaceIdentifier,
       expectedCursor: JournalCursor
     })
     .strict()
