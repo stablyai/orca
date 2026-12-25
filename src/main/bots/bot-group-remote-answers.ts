@@ -1,5 +1,5 @@
 import { ZodError } from 'zod'
-import type { BotGroupMessage } from '../../shared/bots/bot-group'
+import type { BotGroupMessage, BotGroupRemoteAsk } from '../../shared/bots/bot-group'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -63,49 +63,74 @@ export function presentPageAnswers(messages: readonly BotGroupMessage[]): BotGro
   return messages.map((message) => shown.get(message.id) ?? message)
 }
 
+/** The ask with `rows`, its mail in the order it came: each answer follows the text already saved, up
+ *  to the saved limit. An answer replaces a notice, never the reverse. Unchanged: the same ask. */
+function askWithMail(
+  ask: BotGroupRemoteAsk,
+  rows: readonly Pick<MessageRow, 'payload' | 'body'>[]
+): BotGroupRemoteAsk {
+  let reply = ask.reply
+  for (const row of rows) {
+    if (reply?.kind === 'answer' && reply.truncated) {
+      break
+    }
+    if (isBotAnswer(row, ask.requestId)) {
+      const whole = reply?.kind === 'answer' ? `${reply.text}\n\n${row.body}` : row.body
+      const text = sliceAtCodeUnitLimit(whole, SAVED_ANSWER_MAX)
+      reply = { kind: 'answer', text, ...(text.length < whole.length ? { truncated: true } : {}) }
+    }
+  }
+  reply ??= rows.length > 0 ? { kind: 'notice' } : undefined
+  return reply === ask.reply ? ask : { ...ask, state: 'sent', reply }
+}
+
 /**
  * Copies answers that came back by mail onto their posts. Only mail the relay brought home on this
  * room's own conversation with that computer counts; the other computer threads its answer and its
- * "won't answer" notice on the question's id, and the answer carries the bot's answer marker. An
- * answer replaces a notice, never the reverse. Each post is merged as it is stored now.
+ * "won't answer" notice on the question's id, and the answer carries the bot's answer marker. Each
+ * post is merged as it is stored now, and its mail marked read in the same write, so no answer is
+ * added twice. `mail`, just arrived for these posts, also reaches asks that already show an answer.
  */
 export function collectRemoteAnswers(
   groups: BotGroupRuntime,
-  messages: readonly BotGroupMessage[]
+  messages: readonly BotGroupMessage[],
+  mail?: readonly string[]
 ): BotGroupMessage[] {
-  const open = messages.filter((message) =>
-    message.remoteAsks?.some((ask) => ask.reply?.kind !== 'answer')
+  const open = messages.filter(
+    (message) => mail || message.remoteAsks?.some((ask) => ask.reply?.kind !== 'answer')
   )
   if (open.length === 0) {
     return [...messages]
   }
   const db = groups.runtime.getOrchestrationDb()
   const updated = new Map<string, BotGroupMessage>()
-  const read: string[] = []
+  const read = new Set(mail)
   // Keep the precheck and the merge on one snapshot, retaining mail for only one post at a time.
   groups.store.transaction(() => {
     for (const candidate of open) {
       if (!candidate.remoteAsks) {
         continue
       }
-      const askCache = new Map<string, { rows: MessageRow[]; answer: MessageRow | undefined }>()
+      const askCache = new Map<string, { rows: MessageRow[] }>()
       const lookupAsk = (address: string, environmentId: string, requestId: string) => {
         const key = JSON.stringify([address, environmentId, requestId])
         let entry = askCache.get(key)
         if (!entry) {
           const rows = db.listBotGroupRemoteAnswerMessages(address, environmentId, requestId)
-          entry = { rows, answer: rows.find((row) => isBotAnswer(row, requestId)) }
+          entry = { rows }
           askCache.set(key, entry)
         }
         return entry
       }
       const candidateAddress = botGroupRoomMailAddress(candidate.groupId)
+      const arrived = mail && db.listUnreadBotGroupRemoteAnswerMessages(candidateAddress, mail)
       const mayHaveRows = candidate.remoteAsks.some(
         (ask) =>
+          !arrived &&
           ask.reply?.kind !== 'answer' &&
           lookupAsk(candidateAddress, ask.environmentId, ask.requestId).rows.length > 0
       )
-      if (!mayHaveRows) {
+      if (!arrived && !mayHaveRows) {
         continue
       }
       const current = groups.store.message(candidate.id)
@@ -115,32 +140,23 @@ export function collectRemoteAnswers(
       const address = botGroupRoomMailAddress(current.groupId)
       let changed = false
       const remoteAsks = current.remoteAsks.map((ask) => {
-        if (ask.reply?.kind === 'answer') {
+        const answered = ask.reply?.kind === 'answer'
+        const own = arrived?.filter(
+          (row) => row.environment_id === ask.environmentId && row.thread_id === ask.requestId
+        )
+        if (own ? own.length === 0 : answered) {
           return ask
         }
-        const { rows, answer } = lookupAsk(address, ask.environmentId, ask.requestId)
+        const { rows } =
+          own && answered ? { rows: own } : lookupAsk(address, ask.environmentId, ask.requestId)
         for (const row of rows) {
           if (row.read === 0) {
-            read.push(row.id)
+            read.add(row.id)
           }
         }
-        if (answer) {
-          changed = true
-          return {
-            ...ask,
-            state: 'sent' as const,
-            reply: {
-              kind: 'answer' as const,
-              text: sliceAtCodeUnitLimit(answer.body, SAVED_ANSWER_MAX),
-              ...(answer.body.length > SAVED_ANSWER_MAX ? { truncated: true as const } : {})
-            }
-          }
-        }
-        if (rows.length > 0 && !ask.reply) {
-          changed = true
-          return { ...ask, state: 'sent' as const, reply: { kind: 'notice' as const } }
-        }
-        return ask
+        const next = askWithMail(ask, rows)
+        changed ||= next !== ask
+        return next
       })
       if (changed) {
         const next = { ...current, remoteAsks }
@@ -148,10 +164,10 @@ export function collectRemoteAnswers(
         updated.set(candidate.id, next)
       }
     }
+    if (read.size > 0) {
+      db.markAsRead([...read], { kind: 'orca' })
+    }
   })
-  if (read.length > 0) {
-    db.markAsRead(read, { kind: 'orca' })
-  }
   return messages.map((message) => updated.get(message.id) ?? message)
 }
 
@@ -231,8 +247,7 @@ export function remoteRoomMailArrived(groups: BotGroupRuntime, groupId: string):
     // One post at a time, so a post that can't be merged keeps no other answer back.
     for (const { post, mail } of posts.values()) {
       try {
-        collectRemoteAnswers(groups, [post])
-        settled.push(...mail)
+        collectRemoteAnswers(groups, [post], mail)
       } catch (error) {
         console.warn('[bot-groups] could not read a remote member answer', error)
       }

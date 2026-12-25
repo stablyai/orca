@@ -5,6 +5,7 @@ import * as roomMail from '../../../../../shared/bots/bot-group-room-mail'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import type { MessageRow } from '../orchestration-records'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
+import { MESSAGE_ID_UPDATE_BATCH_SIZE } from '../messages/message-read-mailboxes'
 
 const MessageRecordSchema = lazyZodSchema(() => BotGroupMessageSchema.omit({ sequence: true }))
 const ALIASED_MESSAGE_COLUMNS = MESSAGE_COLUMN_LIST.split(', ')
@@ -268,6 +269,36 @@ export function listBotGroupRemoteAnswerMessages(
        ORDER BY m.sequence`
     )
     .all(address, environmentId, address, requestId) as MessageRow[]
+}
+
+export type UnreadBotGroupRemoteAnswerRow = Pick<
+  MessageRow,
+  'id' | 'sequence' | 'thread_id' | 'payload' | 'body' | 'read'
+> & { environment_id: string }
+
+/** The still unread rows among `ids` that came back to this room, in the order they arrived; read by
+ *  id, so an ask's earlier answers cost a later one nothing. */
+export function listUnreadBotGroupRemoteAnswerMessages(
+  this: OrchestrationDb,
+  address: string,
+  ids: readonly string[]
+): UnreadBotGroupRemoteAnswerRow[] {
+  const rows: UnreadBotGroupRemoteAnswerRow[] = []
+  for (let offset = 0; offset < ids.length; offset += MESSAGE_ID_UPDATE_BATCH_SIZE) {
+    const batch = ids.slice(offset, offset + MESSAGE_ID_UPDATE_BATCH_SIZE)
+    const statement = this.db.prepare(
+      `SELECT m.id, m.sequence, m.thread_id, m.payload, m.body, m.read, c.environment_id
+       FROM messages m INDEXED BY idx_messages_id
+       CROSS JOIN peer_mail_messages p ON p.message_id = m.id
+       CROSS JOIN peer_mail_conversations c ON c.conversation_id = p.conversation_id
+       WHERE m.id IN (${batch.map(() => '?').join(',')}) AND m.to_handle = ? AND m.read = 0
+         AND c.role = 'home' AND c.local_party = ?`
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query projects exactly the narrow row shape.
+    const page = statement.all(...batch, address, address) as UnreadBotGroupRemoteAnswerRow[]
+    rows.push(...page)
+  }
+  return rows.sort((a, b) => a.sequence - b.sequence)
 }
 
 export function listUnreadBotGroupRoomMail(

@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { BotGroup, BotGroupMessage } from '../../shared/bots/bot-group'
 import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import { remoteRoomMailArrived, settleStoredRoomMail } from './bot-group-remote-answers'
+import {
+  collectRemoteAnswers,
+  remoteRoomMailArrived,
+  settleStoredRoomMail
+} from './bot-group-remote-answers'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { assertNotBotGroupHomeFolderWorkspace } from './bot-group-home-migration'
 import { BotGroupStore } from './bot-group-store'
@@ -295,4 +299,198 @@ it('discards malformed preview order without poisoning the next reply or pinning
   expect(groups.store.setLatest(group.id, latest, { post: 2 })).toBe(true)
   expect(groups.store.setLatest(group.id, { ...latest, text: 'Late' }, { post: 1 })).toBe(false)
   expect(groups.store.listing()[0].latest).toEqual(latest)
+})
+
+describe('a remote member that answers one question more than once', () => {
+  const MAX = 64_000
+  const threads = (rig: ReturnType<typeof room>) => {
+    let next = 0
+    return (body: string, options: { requestId?: string; marked?: boolean; id?: string } = {}) => {
+      const requestId = options.requestId ?? 'q-1'
+      const id = options.id ?? `later_${next++}`
+      rig.orchestration.insertPeerMailMessage({
+        conversationId: rig.orchestration.openHomePeerMailConversation({
+          environmentId: ATLAS.environmentId,
+          peerFingerprint: 'fp-s',
+          localParty: botGroupRoomMailAddress(rig.group.id),
+          localPaneKey: null
+        }).conversation_id,
+        remoteParty: 'orca_session_id:atlas',
+        message: {
+          id,
+          from: 'Atlas on Build Box',
+          to: botGroupRoomMailAddress(rig.group.id),
+          subject: 'Re: question',
+          body,
+          threadId: requestId,
+          payload:
+            options.marked === false
+              ? JSON.stringify({ botRequestNotice: requestId })
+              : JSON.stringify({ requestId, botAnswer: { answers: 'your question' } })
+        }
+      })
+      return id
+    }
+  }
+  const setUp = () => {
+    const rig = room()
+    return {
+      ...rig,
+      answer: threads(rig),
+      arrived: () => remoteRoomMailArrived(rig.groups, rig.group.id)
+    }
+  }
+  const text = (value: string) => ({ kind: 'answer', text: value })
+
+  it('keeps every answer already waiting, on arrival, at startup and on a room read', () => {
+    for (const collect of [
+      (rig: ReturnType<typeof setUp>) => rig.arrived(),
+      (rig: ReturnType<typeof setUp>) => settleStoredRoomMail(rig.groups),
+      (rig: ReturnType<typeof setUp>) =>
+        void collectRemoteAnswers(rig.groups, [rig.groups.store.message('post-1')!])
+    ]) {
+      const rig = setUp()
+      rig.answer('Started.', { marked: false })
+      rig.answer('One.')
+      rig.answer('Two.')
+      collect(rig)
+      expect(rig.reply('post-1')).toEqual(text('One.\n\nTwo.'))
+      expect(rig.unread()).toEqual([])
+    }
+  })
+
+  it('adds a later answer once, after the ones shown, equal words included', () => {
+    const { answer, arrived, reply, unread } = setUp()
+    answer('Working on it.')
+    arrived()
+    answer('Done.')
+    answer('Done.')
+    arrived()
+    arrived()
+    expect(reply('post-1')).toEqual(text('Working on it.\n\nDone.\n\nDone.'))
+    expect(unread()).toEqual([])
+  })
+
+  it('takes a notice only while no answer shows', () => {
+    const { answer, arrived, reply } = setUp()
+    answer('No reply.', { marked: false })
+    arrived()
+    expect(reply('post-1')).toEqual({ kind: 'notice' })
+    answer('Here after all.')
+    arrived()
+    answer('No reply.', { marked: false })
+    arrived()
+    expect(reply('post-1')).toEqual(text('Here after all.'))
+  })
+
+  it('reads only the arrived rows once an answer shows', () => {
+    const { answer, arrived, orchestration, reply } = setUp()
+    answer('One.')
+    arrived()
+    orchestration.listBotGroupRemoteAnswerMessages = () => {
+      throw new Error('reread the whole thread')
+    }
+    answer('Two.')
+    arrived()
+    expect(reply('post-1')).toEqual(text('One.\n\nTwo.'))
+  })
+
+  it('keeps the order of a backlog longer than one query', () => {
+    const { answer, arrived, reply } = setUp()
+    answer('first')
+    arrived()
+    const later = Array.from({ length: 1_100 }, (_, index) => {
+      answer(`${index}`, { id: `row_${(index * 7_919) % 100_003}` })
+      return `${index}`
+    })
+    arrived()
+    expect(reply('post-1')).toEqual(text(['first', ...later].join('\n\n')))
+  })
+
+  it('stops at the saved limit, says so, and then only settles mail', () => {
+    const { db, answer, arrived, reply, unread } = setUp()
+    answer('x'.repeat(MAX))
+    arrived()
+    expect(reply('post-1')).toEqual(text('x'.repeat(MAX)))
+    answer('more')
+    arrived()
+    expect(reply('post-1')).toEqual({ ...text('x'.repeat(MAX)), truncated: true })
+    db.exec(`CREATE TRIGGER no_write BEFORE UPDATE ON bot_group_messages
+      BEGIN SELECT RAISE(ABORT, 'rewritten'); END;`)
+    answer('even more')
+    arrived()
+    expect(unread()).toEqual([])
+  })
+
+  it('never cuts an emoji in half at the limit', () => {
+    const { answer, arrived, reply } = setUp()
+    answer('x'.repeat(MAX - 3))
+    arrived()
+    answer('😀')
+    arrived()
+    expect(reply('post-1')).toEqual({ ...text(`${'x'.repeat(MAX - 3)}\n\n`), truncated: true })
+  })
+
+  it('rolls the post back when its mail cannot be marked read, and adds the answer once after', () => {
+    const { db, answer, arrived, reply, unread } = setUp()
+    answer('One.')
+    arrived()
+    db.exec(`CREATE TRIGGER no_read BEFORE UPDATE OF read ON messages
+      BEGIN SELECT RAISE(ABORT, 'busy'); END;`)
+    answer('Two.')
+    arrived()
+    expect(reply('post-1')).toEqual(text('One.'))
+    expect(unread()).toHaveLength(1)
+    db.exec('DROP TRIGGER no_read')
+    arrived()
+    expect(reply('post-1')).toEqual(text('One.\n\nTwo.'))
+    expect(unread()).toEqual([])
+  })
+
+  it('leaves another member’s ask on the same post alone, and mail from another computer out', () => {
+    const { orchestration, groups, group, answer, arrived } = setUp()
+    groups.store.append({
+      id: 'post-2',
+      groupId: group.id,
+      author: { kind: 'owner' },
+      text: '@Atlas @Nova status?',
+      createdAt: 3,
+      turns: [],
+      remoteAsks: [
+        { ...ATLAS, requestId: 'q-a', state: 'sent' },
+        { ...ATLAS, botId: 'bot-1', name: 'Nova', requestId: 'q-n', state: 'sent' }
+      ]
+    })
+    answer('A1', { requestId: 'q-a' })
+    arrived()
+    answer('A2', { requestId: 'q-a' })
+    orchestration.insertPeerMailMessage({
+      conversationId: orchestration.openHomePeerMailConversation({
+        environmentId: 'env-other',
+        peerFingerprint: 'fp-other',
+        localParty: botGroupRoomMailAddress(group.id),
+        localPaneKey: null
+      }).conversation_id,
+      remoteParty: 'orca_session_id:other',
+      message: {
+        id: 'foreign',
+        from: 'Other',
+        to: botGroupRoomMailAddress(group.id),
+        subject: 'Re: question',
+        body: 'Not from Atlas.',
+        threadId: 'q-a',
+        payload: JSON.stringify({ requestId: 'q-a', botAnswer: { answers: 'your question' } })
+      }
+    })
+    arrived()
+    const asks = groups.store.message('post-2')!.remoteAsks!
+    expect(asks[0].reply).toEqual(text('A1\n\nA2'))
+    expect(asks[1]).toEqual({
+      ...ATLAS,
+      botId: 'bot-1',
+      name: 'Nova',
+      requestId: 'q-n',
+      state: 'sent'
+    })
+  })
 })
