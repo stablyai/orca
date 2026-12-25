@@ -43,6 +43,7 @@ export type TabBarItemActions = {
     pinned: boolean,
     home: boolean
   ) => { visibleTabId: string; unifiedTabId: string; side: 'left' | 'right' }
+  firstEdge: () => { visibleTabId: string; unifiedTabId: string; side: 'left' }
   activateTerminal: (tabId: string) => void
   activateFile: (fileId: string) => void
   activateBrowserTab: (tabId: string) => void
@@ -97,6 +98,10 @@ export function useTabBarItemActions(source: TabBarItemActionSource): TabBarItem
           unifiedTabId: edge.unifiedTabId,
           side: after ? 'right' : 'left'
         }
+      },
+      firstEdge: () => {
+        const first = latest.current.orderedItems[0]!
+        return { visibleTabId: first.id, unifiedTabId: first.unifiedTabId, side: 'left' }
       },
       activateTerminal: (tabId) => activateRealTab(() => latest.current.props.onActivate(tabId)),
       activateFile: (fileId) =>

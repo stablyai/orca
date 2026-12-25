@@ -8,6 +8,7 @@ export type TabDropZone = 'center' | TabSplitDirection
 export type TabDragItemData = {
   isPinned?: boolean
   pinEdge?: () => { visibleTabId: string; unifiedTabId: string; side: 'left' | 'right' }
+  firstEdge?: () => { visibleTabId: string; unifiedTabId: string; side: 'left' }
   kind: 'tab'
   worktreeId: string
   groupId: string
@@ -20,7 +21,7 @@ export type TabDragItemData = {
   agent?: TuiAgent | null
   /** Shared leading icon spec from the tab itself so the drag preview matches its resting icon and status. */
   leadingIcon?: TabLeadingIconSpec
-  /** A bot's Home: first in its group, so it does not drag and nothing drops before it. */
+  /** A bot's Home: first in its group, so it only drags to another split and nothing drops before it. */
   fixedFirst?: true
 }
 

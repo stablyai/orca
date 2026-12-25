@@ -175,6 +175,7 @@ function TabBarItemRow({
     kind: 'tab',
     isPinned: item.isPinned,
     pinEdge: () => actions.pinEdge(tabCount, item.isPinned, isBotChat),
+    firstEdge: actions.firstEdge,
     worktreeId,
     groupId,
     unifiedTabId: item.unifiedTabId,
