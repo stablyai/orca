@@ -204,6 +204,7 @@ it('reopens after restart without rewriting and remembers Back across restart', 
     place: null
   })
   expect(writes).not.toHaveBeenCalled()
+  seed(key, 'other-window')
   act(() => second.result.current.close())
   expect(second.result.current.uid).toBeNull()
   expect(localStorage.getItem(storage)).toBeNull()

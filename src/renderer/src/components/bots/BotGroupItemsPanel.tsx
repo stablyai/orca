@@ -180,7 +180,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const ownerAsked = owner !== null
   // Read through effect events: `close` and `members` change on unrelated renders, and re-running
   // the effect on those would cancel and repeat every ask.
-  const closeItem = useEffectEvent(() => void close())
+  const closeUnownedItem = useEffectEvent(() => void close({ automatic: true }))
   const memberHosts = useEffectEvent(() => [
     ...new Map(members.map((bot) => [bot.hostId, bot])).values()
   ])
@@ -193,7 +193,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     }
     const hosts = ownerAsked ? [] : memberHosts()
     if (hosts.length === 0) {
-      closeItem()
+      closeUnownedItem()
       return
     }
     let waiting = hosts.length
@@ -215,7 +215,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             live = false
             setOpenOwner({ uid: openUid, hostId: host.hostId, botId })
           } else if (waiting === 0) {
-            closeItem()
+            closeUnownedItem()
           }
         })
     }

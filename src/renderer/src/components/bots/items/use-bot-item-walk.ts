@@ -63,7 +63,7 @@ export type BotItemWalkState = {
   retry: () => void
   markGone: (uid: string) => void
   /** Closes the item; returns what it left, for Back's focus. */
-  close: () => { uid: string; walk: BotItemWalk | null } | null
+  close: (options?: { automatic: boolean }) => { uid: string; walk: BotItemWalk | null } | null
 }
 
 export type BotItemWalkController = BotItemWalkState & {
@@ -319,9 +319,9 @@ export function useBotItemWalk(
         commit({ ...prev, gone: true })
       }
     },
-    close: () => {
+    close: (options) => {
       const prev = liveRef.current
-      writeStoredOpenItem(botKey, null)
+      writeStoredOpenItem(botKey, null, options?.automatic ? (prev?.expected ?? null) : undefined)
       settle(null)
       return prev && prev.phase !== 'cold_deferred' ? { uid: prev.uid, walk: prev.walk } : null
     },

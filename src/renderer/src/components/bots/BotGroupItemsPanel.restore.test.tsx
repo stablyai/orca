@@ -310,6 +310,20 @@ it('closes it when its list was let go, and leaves the local members’ list usa
   expect(pane()?.dataset.room).toBe(group.id)
 })
 
+it('preserves another window’s newer selection when the paired owner becomes unavailable', async () => {
+  const group = makeGroup()
+  await openThenLeave(group, pairedItem.title)
+  expect(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY)).toContain(pairedItem.uid)
+  seedSavedGroupItem(group, localItem.uid, local)
+  const newer = localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY)
+
+  hosts('offline')
+  read(paired, evicted)
+  await act(async () => mount(group))
+  expect(pane()).toBeNull()
+  expect(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY)).toBe(newer)
+})
+
 it('cold-restores an off-page group item across mid-load remount and same-host reassignment without all-host fan-out', async () => {
   const group = makeGroup([{ botId: 'b', sessionId: 'room-b' }])
   seedSavedGroupItem(group, localItem.uid, local)
