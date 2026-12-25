@@ -64,7 +64,6 @@ it('suppresses the Oh-My-Zsh update prompt only for startup commands, keeping ca
 
 it('strips daemon AppImage launch bindings from user pane environments', () => {
   const env: Record<string, string> = {
-    ORCA_APPIMAGE_SOURCE_PATH: '/apps/orca.AppImage',
     ORCA_APPIMAGE_GENERATION_ROOT: '/cache/orca/appimage/ns/gen',
     ORCA_APPIMAGE_APP_VERSION: '1.4.316',
     orca_terminal_host_bin: '/durable/bin/orca-terminal-host',

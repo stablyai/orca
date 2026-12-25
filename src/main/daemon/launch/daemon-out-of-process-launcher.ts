@@ -79,8 +79,11 @@ export function createOutOfProcessLauncher(
         )
       try {
         const environment = getAppEnvironment()
-        const { appImage, bindingEnv: appImageBindingEnv } =
-          await appImageLaunch.resolveAppImageDaemonLaunchWithBinding(entryPath)
+        const appImage = appImageLaunch.resolveAppImageDaemonLaunch({
+          entryPath,
+          appPath: environment.getAppPath(),
+          appVersion: environment.getVersion()
+        })
         const resolveGeneration = () =>
           resolveAppImageGenerationDaemonLaunch({ entryPath, appVersion: environment.getVersion() })
         let generation = resolveGeneration()
@@ -161,7 +164,6 @@ export function createOutOfProcessLauncher(
               forkEntryPath: relocatedHost ? relocatedHost.entryPath : entryPath,
               relocatedExecPath: relocatedHost?.execPath,
               appImage: relocatedHost ? undefined : (appImage ?? undefined),
-              appImageBindingEnv,
               extractedGeneration: overrides.gen ?? undefined,
               fdClosingExec,
               rustPtyHostBin,

@@ -41,6 +41,7 @@ import {
 import { TERMINAL_SPAWN_ADMISSION_ARG } from '../admission/terminal-spawn-admission-mode'
 import { FD_CLOSING_EXEC_ARGS } from './daemon-fd-closing-exec'
 import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
+import { runningAppImageGenerationEnv } from '../../cli/appimage/appimage-running-generation'
 
 export { resolveAotDaemonExecutablePath }
 export { DAEMON_CHILD_STARTUP_TIMEOUT_MS } from './daemon-startup-timeout'
@@ -72,8 +73,6 @@ export type DaemonChildSpawnOptions = {
   relocatedAotRuntimePath?: string
   /** Opt out of the desktop Bun AOT binary (used by fail-open fallback when AOT startup fails). */
   disableDesktopBunAot?: boolean
-  /** Linux AppImage binding resolved asynchronously before the sync pre-spawn guard. */
-  appImageBindingEnv?: Record<string, string>
   /** Synchronous pre-spawn guard invoked right before creating the child process after async prep/probes. */
   beforeSpawn?: () => void
 }
@@ -141,6 +140,10 @@ export async function resolveAotDaemonRustPtyHostBin(
   return (await resolveRustPtyHostBinary()) ?? undefined
 }
 
+function isTerminalDaemon(forkEntryPath: string): boolean {
+  return resolveOrcaInternalChildName(forkEntryPath) === 'daemon-entry'
+}
+
 function resolveEffectiveDesktopAotDaemonRuntime(
   options: Pick<
     DaemonChildSpawnOptions,
@@ -161,10 +164,11 @@ function resolveEffectiveDesktopAotDaemonRuntime(
   ) {
     return null
   }
-  // Standalone Bun has no node-pty fallback; an AppImage fallback with no durable host runs standard Node.
+  // Bun cannot load node-pty, so without a durable host an AppImage's terminals need Node.
   if (
     process.platform === 'linux' &&
     !options.rustPtyHostBin &&
+    isTerminalDaemon(options.forkEntryPath) &&
     appImageEphemeralRootOf(process.execPath) !== null
   ) {
     return null
@@ -184,16 +188,7 @@ function resolveEffectiveDesktopAotDaemonRuntime(
 }
 
 export function usesBunAotForDaemonChild(
-  options: Pick<
-    DaemonChildSpawnOptions,
-    | 'forkEntryPath'
-    | 'relocatedExecPath'
-    | 'relocatedAotRuntimePath'
-    | 'appImage'
-    | 'extractedGeneration'
-    | 'disableDesktopBunAot'
-    | 'rustPtyHostBin'
-  >
+  options: Parameters<typeof resolveEffectiveDesktopAotDaemonRuntime>[0]
 ): boolean {
   const desktopAotRuntime = resolveEffectiveDesktopAotDaemonRuntime(options)
   return (
@@ -238,7 +233,6 @@ export function spawnDaemonChildProcess(
       ? resolveOrcaInternalChildName(forkEntryPath)
       : null
   const daemonV8Flags = 'bun' in process.versions ? [] : [...DAEMON_V8_FLAGS]
-  const appImageBindingEnv = extractedGeneration ? {} : (options.appImageBindingEnv ?? {})
   // Plain Node avoids Electron display initialization interfering with node-pty spawn-helper.
   const daemonEnv: NodeJS.ProcessEnv = {
     ...process.env,
@@ -247,8 +241,9 @@ export function spawnDaemonChildProcess(
     ...hostMallocTunablesDaemonEnv(),
     // The detached daemon lacks AppEnvironment; rcfiles must stay outside swept temporary directories.
     ORCA_USER_DATA_PATH: userDataPath,
-    // Bind the extracted generation resolved at launch; a mount daemon has APPIMAGE/APPDIR scrubbed.
-    ...appImageBindingEnv,
+    ...(!extractedGeneration && isTerminalDaemon(forkEntryPath)
+      ? runningAppImageGenerationEnv()
+      : {}),
     ...(desktopAotRuntime !== null && options.rustPtyHostBin && !process.env.ORCA_TERMINAL_HOST_BIN
       ? { ORCA_TERMINAL_HOST_BIN: options.rustPtyHostBin }
       : {}),

@@ -2,15 +2,12 @@ import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
 import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
+import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
 import {
-  isAppImageExecPath,
-  resolveRustPtyHostAppImageContext,
-  rustPtyHostBinaryName,
-  type RustPtyHostAppImageContext,
-  type RustPtyHostAppImageLookup
-} from './rust-pty-appimage-host'
+  isRunningAppImageGenerationReady,
+  runningAppImageGeneration
+} from '../../cli/appimage/appimage-running-generation'
 import {
   currentWorkerEntryLayout,
   resolveDevCheckoutRoot,
@@ -18,17 +15,9 @@ import {
   type WorkerEntryLayout
 } from '../../worker-threads/worker-thread-entry-path'
 
-export {
-  ORCA_APPIMAGE_APP_VERSION_ENV,
-  ORCA_APPIMAGE_GENERATION_ROOT_ENV,
-  ORCA_APPIMAGE_SOURCE_PATH_ENV,
-  appImageHostBindingEnv,
-  resolveRustPtyHostAppImageContext
-} from './rust-pty-appimage-host'
-export type {
-  RustPtyHostAppImageContext,
-  RustPtyHostAppImageLookup
-} from './rust-pty-appimage-host'
+function binaryName(): string {
+  return process.platform === 'win32' ? 'orca-terminal-host.exe' : 'orca-terminal-host'
+}
 
 function platformArchVariants(): string[] {
   const base = `${process.platform}-${process.arch}`
@@ -38,14 +27,15 @@ function platformArchVariants(): string[] {
   return [base]
 }
 
+function appImageGenerationHostPath(): string | null {
+  const generation = process.platform === 'linux' ? runningAppImageGeneration() : null
+  return generation && join(generation.rootPath, 'resources/bin', binaryName())
+}
+
 export function rustPtyHostCandidates(
-  layout: WorkerEntryLayout = currentWorkerEntryLayout(__dirname),
-  appImageHost: RustPtyHostAppImageContext = {
-    candidates: [],
-    appImageContext: process.platform === 'linux' && isAppImageExecPath(process.execPath)
-  }
+  layout: WorkerEntryLayout = currentWorkerEntryLayout(__dirname)
 ): string[] {
-  const binName = rustPtyHostBinaryName()
+  const binName = binaryName()
   const execDir = dirname(process.execPath)
   const scriptDir = resolveEntryScriptDir()
   const envBin = process.env.ORCA_TERMINAL_HOST_BIN?.trim()
@@ -83,9 +73,10 @@ export function rustPtyHostCandidates(
       ]
     : []
 
+  const generationHost = appImageGenerationHostPath()
   const candidates = [
     ...(envBin && isAbsolute(envBin) ? [envBin] : []),
-    ...appImageHost.candidates,
+    ...(generationHost ? [generationHost] : []),
     ...(layout.resourcesPath ? [join(layout.resourcesPath, 'bin', binName)] : []),
     ...macHelperBundleCandidates,
     ...appImageGenCandidates,
@@ -96,11 +87,9 @@ export function rustPtyHostCandidates(
     ...devCandidates
   ]
 
-  // A detached host outlives its daemon; one backed by an ephemeral AppImage path dies with it.
+  // A detached host outlives its daemon, so it must never run from a mount that goes away.
   return [...new Set(candidates)].filter(
-    (candidate) =>
-      !appImageHost.appImageContext ||
-      appImageEphemeralRootOf(candidate.replaceAll('\\', '/')) === null
+    (candidate) => process.platform !== 'linux' || appImageEphemeralRootOf(candidate) === null
   )
 }
 
@@ -112,17 +101,18 @@ export function isRustPtyHostEnabled(): boolean {
 }
 
 export async function resolveRustPtyHostBinaryCandidates(
-  layout?: WorkerEntryLayout,
-  lookup: RustPtyHostAppImageLookup = {}
+  layout?: WorkerEntryLayout
 ): Promise<string[]> {
   if (!isRustPtyHostEnabled()) {
     return []
   }
-  const mode =
-    (lookup.platform ?? process.platform) === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
-  const appImageHost = await resolveRustPtyHostAppImageContext(lookup)
+  const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
+  const generationHost = appImageGenerationHostPath()
   const found: string[] = []
-  for (const candidate of rustPtyHostCandidates(layout, appImageHost)) {
+  for (const candidate of rustPtyHostCandidates(layout)) {
+    if (candidate === generationHost && !(await isRunningAppImageGenerationReady())) {
+      continue
+    }
     try {
       await access(candidate, mode)
       found.push(candidate)

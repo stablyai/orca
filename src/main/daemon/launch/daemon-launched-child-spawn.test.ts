@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ProcessHost from '@orca/process-host'
 
@@ -12,181 +9,85 @@ vi.mock('@orca/process-host/fork-process', () => ({
   forkProcess: vi.fn(() => ({}))
 }))
 
-import { resolveAppImageExtractedRoot } from '../../cli/appimage/appimage-extracted-root'
-import {
-  appImageHostBindingEnv,
-  ORCA_APPIMAGE_APP_VERSION_ENV,
-  ORCA_APPIMAGE_GENERATION_ROOT_ENV,
-  ORCA_APPIMAGE_SOURCE_PATH_ENV
-} from '../../pty/rust-pty-host/rust-pty-binary-path'
+import { spawnProcess } from '@orca/process-host'
+import { forkProcess } from '@orca/process-host/fork-process'
 import {
   setInstalledBunAotRuntimePath,
   setStagedBunAotHelperResolver
 } from '../../../shared/runtime/desktop-bun-aot-runtime'
-import {
-  spawnDaemonChildProcess,
-  usesBunAotForDaemonChild,
-  type DaemonChildSpawnOptions
-} from './daemon-launched-child-spawn'
+import { setRunningAppImageGenerationRoot } from '../../cli/appimage/appimage-running-generation'
+import { spawnDaemonChildProcess } from './daemon-launched-child-spawn'
 
-const HOST_AOT_PATH =
+const BUN_RUNTIME =
   process.platform === 'win32' ? 'C:/orca/runtime/orca-runtime.exe' : '/opt/orca/orca-runtime'
+const savedExecPath = process.execPath
 
-const ENV_KEYS = [
-  'XDG_CACHE_HOME',
-  'APPIMAGE',
-  'APPDIR',
-  'ORCA_APPIMAGE_SOURCE_PATH',
-  'ORCA_APPIMAGE_GENERATION_ROOT',
-  'ORCA_APPIMAGE_APP_VERSION',
-  'ORCA_TERMINAL_HOST_BIN',
-  'ORCA_APP_RESOURCES_PATH',
-  'ORCA_DISABLE_BUN_AOT_RUNTIME',
-  'ORCA_DESKTOP_BUN_AOT_RUNTIME'
-] as const
-const savedEnv = new Map<string, string | undefined>()
-const savedPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
-const savedExecPath = Object.getOwnPropertyDescriptor(process, 'execPath')
-const tempRoots: string[] = []
-
-for (const key of ENV_KEYS) {
-  savedEnv.set(key, process.env[key])
+function setExecPath(value: string): void {
+  Object.defineProperty(process, 'execPath', { configurable: true, value })
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  setInstalledBunAotRuntimePath(null)
-  setStagedBunAotHelperResolver(() => HOST_AOT_PATH)
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  vi.stubEnv('ORCA_DISABLE_BUN_AOT_RUNTIME', '')
+  vi.stubEnv('ORCA_TERMINAL_HOST_BIN', '')
+  setInstalledBunAotRuntimePath(BUN_RUNTIME)
+  setStagedBunAotHelperResolver(() => BUN_RUNTIME)
 })
 
 afterEach(() => {
-  for (const key of ENV_KEYS) {
-    const value = savedEnv.get(key)
-    if (value === undefined) {
-      delete process.env[key]
-    } else {
-      process.env[key] = value
-    }
-  }
-  if (savedPlatform) {
-    Object.defineProperty(process, 'platform', savedPlatform)
-  }
-  if (savedExecPath) {
-    Object.defineProperty(process, 'execPath', savedExecPath)
-  }
+  setExecPath(savedExecPath)
   setInstalledBunAotRuntimePath(null)
   setStagedBunAotHelperResolver(null)
-  for (const root of tempRoots.splice(0)) {
-    rmSync(root, { recursive: true, force: true })
-  }
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
-function stubPlatform(platform: NodeJS.Platform, execPath?: string): void {
-  Object.defineProperty(process, 'platform', { configurable: true, value: platform })
-  if (execPath) {
-    Object.defineProperty(process, 'execPath', { configurable: true, value: execPath })
-  }
+function spawnedRuntime(entry: string, rustPtyHostBin?: string): string {
+  vi.mocked(spawnProcess).mockClear()
+  spawnDaemonChildProcess(
+    {
+      entryPath: `/entry/${entry}`,
+      forkEntryPath: `/entry/${entry}`,
+      userDataPath: '/data/user',
+      socketPath: '/run/orca/daemon.sock',
+      tokenPath: '/run/orca/daemon.token',
+      pidPath: '/run/orca/daemon.pid',
+      launchNonce: 'nonce-1',
+      macosLoginSessionWatch: false,
+      rustPtyHostBin
+    },
+    false
+  )
+  return vi.mocked(spawnProcess).mock.calls[0]?.[0].program ?? 'node'
 }
 
-function baseOptions(): DaemonChildSpawnOptions {
-  return {
-    entryPath: '/entry/daemon-entry.js',
-    forkEntryPath: '/entry/daemon-entry.js',
-    userDataPath: '/data/user',
-    socketPath: '/run/orca/daemon.sock',
-    tokenPath: '/run/orca/daemon.token',
-    pidPath: '/run/orca/daemon.pid',
-    launchNonce: 'nonce-1',
-    macosLoginSessionWatch: false
-  }
-}
+describe('daemon runtime from an AppImage', () => {
+  it('drops Bun only for a terminal daemon without a durable terminal host', () => {
+    setExecPath('/tmp/.mount_orca-Test01/orca-ide')
 
-describe('spawnDaemonChildProcess AppImage generation binding', () => {
-  it('binds the source, resolved generation and version for an AppImage daemon launch', async () => {
-    stubPlatform('linux')
-    const root = mkdtempSync(join(tmpdir(), 'orca-daemon-appimage-')).replaceAll('\\', '/')
-    tempRoots.push(root)
-    const appImagePath = `${root}/orca-linux.AppImage`
-    writeFileSync(appImagePath, 'appimage payload')
-    process.env.XDG_CACHE_HOME = `${root}/xdg-cache`
-    delete process.env.APPIMAGE
-    delete process.env.APPDIR
-    delete process.env.ORCA_APPIMAGE_SOURCE_PATH
-    delete process.env.ORCA_APPIMAGE_GENERATION_ROOT
-    delete process.env.ORCA_APPIMAGE_APP_VERSION
-    delete process.env.ORCA_TERMINAL_HOST_BIN
-
-    const extracted = resolveAppImageExtractedRoot({ appImagePath })
-    expect(extracted).not.toBeNull()
-
-    const options: DaemonChildSpawnOptions = {
-      ...baseOptions(),
-      entryPath: '/tmp/.mount_orca-Test01/resources/app.asar/out/main/daemon-entry.js',
-      forkEntryPath: '/tmp/.mount_orca-Test01/resources/app.asar/out/main/daemon-entry.js',
-      appImage: {
-        appImagePath,
-        entryPathInAppDir: 'resources/app.asar/out/main/daemon-entry.js',
-        appPathInAppDir: 'resources/app.asar',
-        appVersion: '1.4.316'
-      },
-      appImageBindingEnv: await appImageHostBindingEnv({
-        appImagePath,
-        appVersion: '1.4.316'
-      }),
-      userDataPath: '/home/user/.config/orca'
-    }
-    spawnDaemonChildProcess(options, false)
-    const { spawnProcess } = await import('@orca/process-host')
-    const calls = vi.mocked(spawnProcess).mock.calls
-    expect(calls).toHaveLength(1)
-    const env = calls[0]?.[0].env
-    expect(resolve(env?.[ORCA_APPIMAGE_SOURCE_PATH_ENV] ?? '')).toBe(resolve(appImagePath))
-    expect(resolve(env?.[ORCA_APPIMAGE_GENERATION_ROOT_ENV] ?? '')).toBe(
-      resolve(extracted?.rootPath ?? '')
+    expect(spawnedRuntime('daemon-entry.js')).toBe('node')
+    expect(spawnedRuntime('daemon-entry.js', '/gen/resources/bin/orca-terminal-host')).toBe(
+      BUN_RUNTIME
     )
-    expect(env?.[ORCA_APPIMAGE_APP_VERSION_ENV]).toBe('1.4.316')
-  })
-})
+    // The provider relay opens no terminals, so a missing host must not change its runtime.
+    expect(spawnedRuntime('daemon-relay-entry.js')).toBe(BUN_RUNTIME)
 
-describe('spawnDaemonChildProcess Bun AOT selection', () => {
-  it('runs an AppImage fallback without a durable host on the standard runtime, not Bun AOT', async () => {
-    stubPlatform('linux', '/tmp/appimage_extracted_abc123/orca-ide')
-    setInstalledBunAotRuntimePath(HOST_AOT_PATH)
-    spawnDaemonChildProcess(baseOptions(), false)
-
-    const { forkProcess } = await import('@orca/process-host/fork-process')
-    const { spawnProcess } = await import('@orca/process-host')
-    const forked = vi.mocked(forkProcess).mock.calls
-    expect(forked).toHaveLength(1)
-    expect(forked[0]?.[0].env?.ELECTRON_RUN_AS_NODE).toBe('1')
-    expect(vi.mocked(spawnProcess)).not.toHaveBeenCalled()
-    expect(usesBunAotForDaemonChild(baseOptions())).toBe(false)
+    setExecPath('/opt/Orca/orca-ide')
+    expect(spawnedRuntime('daemon-entry.js')).toBe(BUN_RUNTIME)
   })
 
-  it('keeps the Bun AOT runtime with a durable host or outside an AppImage launch', async () => {
-    setInstalledBunAotRuntimePath(HOST_AOT_PATH)
-    stubPlatform('linux', '/tmp/appimage_extracted_abc123/orca-ide')
-    spawnDaemonChildProcess(
-      { ...baseOptions(), rustPtyHostBin: '/durable/bin/orca-terminal-host' },
-      false
-    )
+  it('binds only the terminal daemon to the running extracted copy', () => {
+    setExecPath('/tmp/.mount_orca-Test01/orca-ide')
+    setRunningAppImageGenerationRoot('/cache/ns/gen')
 
-    const { spawnProcess } = await import('@orca/process-host')
-    const spawned = vi.mocked(spawnProcess).mock.calls
-    expect(spawned).toHaveLength(1)
-    expect(spawned[0]?.[0].program).toBe(HOST_AOT_PATH)
-    expect(spawned[0]?.[0].args).toContain('--orca-internal-child')
-    expect(
-      usesBunAotForDaemonChild({
-        ...baseOptions(),
-        rustPtyHostBin: '/durable/bin/orca-terminal-host'
-      })
-    ).toBe(true)
+    spawnedRuntime('daemon-entry.js')
+    const terminalEnv = vi.mocked(forkProcess).mock.calls[0]?.[0].env
+    expect(terminalEnv?.ORCA_APPIMAGE_GENERATION_ROOT).toBe('/cache/ns/gen')
 
-    vi.mocked(spawnProcess).mockClear()
-    stubPlatform('linux', '/usr/bin/orca-ide')
-    spawnDaemonChildProcess(baseOptions(), false)
-    expect(vi.mocked(spawnProcess).mock.calls[0]?.[0].program).toBe(HOST_AOT_PATH)
-    expect(usesBunAotForDaemonChild(baseOptions())).toBe(true)
+    spawnedRuntime('daemon-relay-entry.js')
+    const relayEnv = vi.mocked(spawnProcess).mock.calls[0]?.[0].env
+    expect(relayEnv).toBeDefined()
+    expect(relayEnv).not.toHaveProperty('ORCA_APPIMAGE_GENERATION_ROOT')
   })
 })
