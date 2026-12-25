@@ -156,25 +156,30 @@ export function createHistoryCatchUpBatch(revisions?: 'latest') {
     }
     record(serialized, expectedText, cost, expected)
   }
+  // Replacements still consume the budget. Only writes with the same guard may share a slot.
+  const slot = (id: string) => {
+    const at = revised?.get(id)
+    if (at === undefined) {
+      revised?.set(id, keys.length)
+    }
+    return at
+  }
   const stage = (
     mutation: JournalLifecycleIdentityMutationInput,
     expected?: ExpectedHistoryItem
   ) => {
     const serialized = JSON.stringify(mutation)
-    if (expected && revised) {
-      const guard = JSON.stringify(expected)
-      const at = revised.get(guard)
-      if (at !== undefined) {
-        admit(serialized)
-        serializedMutations[at] = serialized
-        return
-      }
-      revised.set(guard, keys.length)
+    const key = expected?.key ?? agentJournalItemKey(mutation.identity)
+    const at = slot(expected && revised ? JSON.stringify(expected) : key)
+    if (at !== undefined) {
+      admit(serialized)
+      serializedMutations[at] = serialized
+      return
     }
     admit(serialized, expected)
     compacted ||= importsCompaction(mutation, expected)
     serializedMutations.push(serialized)
-    keys.push(expected?.key ?? agentJournalItemKey(mutation.identity))
+    keys.push(key)
   }
   return {
     get size(): number {
@@ -205,6 +210,12 @@ export function createHistoryCatchUpBatch(revisions?: 'latest') {
       }
       compacted ||= group.compacted
       for (const entry of group.entries) {
+        const at = entry.key === null ? undefined : slot(entry.expectedText || entry.key)
+        if (at !== undefined) {
+          serializedMutations[at] = entry.serialized
+          record(entry.serialized, entry.expectedText, entry.cost)
+          continue
+        }
         record(entry.serialized, entry.expectedText, entry.cost, entry.expected)
         if (entry.key !== null) {
           serializedMutations.push(entry.serialized)
