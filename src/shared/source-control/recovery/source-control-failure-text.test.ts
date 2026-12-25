@@ -11,6 +11,7 @@ it('blames lint for a failed commit only when the linter says it failed', () => 
     lintKilled: '✖ tsc --noEmit\n✖ eslint --fix\n✖ Task killed: eslint --fix',
     eslintErrors: `> eslint .\n\u001b[31m✖ 12 problems (10 errors, 2 warnings)\u001b[39m\n${HUSKY_FAILED}`,
     oxlintErrors: `> oxlint\nFound 0 warnings and 1 error.\n${HUSKY_FAILED}`,
+    eslintInMonorepo: 'app:lint: ✖ 1 problem (1 error, 0 warnings)',
     eslintMaxWarnings: `✖ 1 problem (0 errors, 1 warning)\n\nESLint found too many warnings (maximum: 0).\n${HUSKY_FAILED}`,
     oxlintMaxWarnings: `Found 1 warning and 0 errors.\nExceeded maximum number of warnings. Found 1.\n${HUSKY_FAILED}`
   }
@@ -22,6 +23,7 @@ it('blames lint for a failed commit only when the linter says it failed', () => 
     ['lintKilled', 'Pre-commit hook failed.'],
     ['eslintErrors', 'Lint failed during commit.'],
     ['oxlintErrors', 'Lint failed during commit.'],
+    ['eslintInMonorepo', 'Lint failed during commit.'],
     ['eslintMaxWarnings', 'Lint failed during commit.'],
     ['oxlintMaxWarnings', 'Lint failed during commit.']
   ])
