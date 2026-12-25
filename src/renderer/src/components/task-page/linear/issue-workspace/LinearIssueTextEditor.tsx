@@ -124,7 +124,7 @@ export function LinearIssueTextEditor({
           if (mountedRef.current && lastIssueIdRef.current === issue.id) {
             setDraftState((current) => restoreRefusedLinearIssueText(current, issue, field, text))
           } else {
-            keepRefusedLinearIssueText(issue.id, field, text)
+            keepRefusedLinearIssueText(issue, field, text)
           }
         }
         toast.error(

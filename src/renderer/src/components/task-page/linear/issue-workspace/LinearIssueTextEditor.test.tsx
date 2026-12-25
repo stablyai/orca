@@ -169,3 +169,37 @@ it.each(['before the newer save', 'after the newer save'])(
     ])
   }
 )
+
+it.each(['stays open', 'was closed and is opened again'])(
+  "shows a teammate's newer text over refused text when the issue %s",
+  async (page) => {
+    const id = `teammate ${page}`
+    let refuse: () => void = () => {}
+    vi.mocked(linearUpdateIssue).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          refuse = () => resolve({ ok: false, error: 'No permission' })
+        })
+    )
+    let editor = render(view('* one', id))
+    act(() => {
+      descriptionBox().editor.commands.insertContentAt(3, 'typed ')
+    })
+    await clickInAndOut()
+    if (page !== 'stays open') {
+      editor.unmount()
+    }
+    await act(async () => refuse())
+    if (page !== 'stays open') {
+      editor = render(view('* one', id))
+    }
+    expect(descriptionBox().textContent).toBe('typed one')
+
+    editor.rerender(view('teammate rewrite', id))
+    expect(descriptionBox().textContent).toBe('teammate rewrite')
+    await clickInAndOut()
+    expect(vi.mocked(linearUpdateIssue).mock.calls.map(([, , updates]) => updates)).toEqual([
+      { description: '- typed one' }
+    ])
+  }
+)
