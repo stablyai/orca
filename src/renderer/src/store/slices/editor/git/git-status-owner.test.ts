@@ -3,6 +3,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
 import { refreshGitStatusForWorktree } from '@/components/right-sidebar/source-control/sync/git-status-refresh'
@@ -97,7 +98,7 @@ it('ignores a late Git snapshot from a removed same-host worktree instance', asy
     },
     worktrees: { updateMeta: async () => {} }
   })
-  const repo = { ...TEST_REPO, executionHostId: LOCAL_EXECUTION_HOST_ID }
+  const repo: Repo = { ...TEST_REPO, executionHostId: LOCAL_EXECUTION_HOST_ID }
   const original = makeWorktree({
     id: `${repo.id}::/repo1/task`,
     repoId: repo.id,
