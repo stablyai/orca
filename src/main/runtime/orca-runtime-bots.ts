@@ -1,3 +1,4 @@
+import type { RuntimeAutomationCommandSurface } from './integrations/automations/runtime-automation-command-surface'
 import type { BotSessionHooks } from '../bots/bot-turn-ended'
 import { UNSET_BOT_SESSION_HOOKS } from '../bots/bot-session-hooks-unset'
 import { join } from 'node:path'
@@ -9,10 +10,7 @@ import type { IMessageHost } from '../imessage/imessage-host'
 import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/automations/bot-automations-removal'
-import {
-  syncBotAutomationAgents,
-  type BotAutomationSync
-} from '../bots/automations/bot-automation-agent-sync'
+import { syncBotAutomationAgents } from '../bots/automations/bot-automation-agent-sync'
 import { BotController } from '../bots/bot-controller'
 import {
   BotLookAroundStore,
@@ -280,8 +278,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     }
   }
 
-  abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
-  abstract updateAutomations(entries: BotAutomationSync['entries']): BotAutomationSync['results']
+  declare deleteAutomation: RuntimeAutomationCommandSurface['deleteAutomation']
+  declare updateAutomations: RuntimeAutomationCommandSurface['updateAutomations']
   abstract notifyMcpServersChanged(): void
 
   protected abstract leaveBotGroups(botId: string): Promise<void>
