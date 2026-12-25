@@ -11,6 +11,7 @@ import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-own
 import { getDefaultWorkspaceSession } from '../../../../../../shared/orca-profiles/constants'
 import { workspaceIdentityOf } from '../../../../../../shared/window-ownership/window-claims'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import { createWindowOwnershipMoveInRehydrator } from '@/runtime/window-ownership/window-ownership-move-in-rehydrator'
 import {
@@ -264,6 +265,33 @@ it('opens the text of a gone workspace in another one of its project before the 
   await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
   expect(recovered()).toMatchObject({ 'gone on the server': 'there::/srv' })
   expect(origins).toEqual(['gone', 'docs', 'left'])
+})
+
+it('opens the text of a gone workspace in none of its project that is archived, a bare repository or on another host', async () => {
+  const row = (path: string, fields: Partial<Worktree> = {}) =>
+    makeWorktree({ id: `here::${path}`, repoId: 'here', path, hostId: 'local', ...fields })
+  const recoverWith = async (rows: Worktree[]): Promise<Record<string, string>> => {
+    useAppStore.setState({
+      openFiles: [],
+      editorDrafts: {},
+      worktreesByRepo: {
+        here: rows,
+        else: [makeWorktree({ id: 'else::/open', repoId: 'else', path: '/open', hostId: 'local' })]
+      },
+      activeWorktreeId: 'else::/open',
+      strandedEditorDrafts: { 'here::/gone': [draft('gone')] }
+    })
+    recoverStrandedEditorDrafts()
+    await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+    return recovered()
+  }
+  const bare = row('/bare', { isMainWorktree: true, isBare: true })
+  expect(await recoverWith([bare, row('/old', { isArchived: true }), row('/side')])).toEqual({
+    gone: 'here::/side'
+  })
+  expect(await recoverWith([row('/main'), row('/main', { hostId: SERVER })])).toEqual({
+    gone: 'else::/open'
+  })
 })
 
 it('waits for a list that is still loading', async () => {

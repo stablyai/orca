@@ -21,6 +21,7 @@ export function siblingOfGoneWorkspace(
     const executionHostId = row.hostId ?? getResolvedExecutionHostIdForWorktree(state, row.id)
     return executionHostId &&
       !row.isArchived &&
+      !row.isBare &&
       (!hostId || executionHostId === hostId) &&
       isWorkspaceOwnedByThisWindow(row.id, executionHostId)
       ? [{ row, executionHostId }]

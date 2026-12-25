@@ -14,6 +14,7 @@ import {
   type MarkdownDocumentTemplate
 } from '../markdown/documents/markdown-document-templates'
 import { requestMarkdownTemplateSelection } from '../markdown/documents/markdown-template-picker-request'
+import { clampUtf8TextPrefix, getUtf8ByteLength } from '../../../../../shared/text/utf8-byte-limits'
 import { basename, joinPath } from '../../path'
 import type { EditorFileOperationProvenance } from './editor-file-operation-provenance'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
@@ -28,6 +29,8 @@ export type UntitledMarkdownFileInfo = {
   mode: 'edit'
   operationProvenance?: EditorFileOperationProvenance
 }
+
+const MAX_ATTEMPTS = 100
 
 type CreateUntitledMarkdownOptions = {
   template?: MarkdownDocumentTemplate
@@ -56,7 +59,6 @@ export async function createUntitledMarkdownFile(
   const fileNameFor = recovered
     ? recoveredFileName(recovered.originalPath, recovered.from)
     : untitledFileNameWith(newFile?.extension ?? '.md')
-  const MAX_ATTEMPTS = 100
   const context = {
     target,
     worktreeId,
@@ -190,18 +192,25 @@ function untitledFileNameWith(extension: string): (attempt: number) => string {
 }
 
 const MAX_ORIGIN_LENGTH = 40
+const MAX_FILE_NAME_BYTES = 255
+const LAST_ATTEMPT_SUFFIX = ` ${MAX_ATTEMPTS}`
 
 function recoveredFileName(originalPath: string, from = ''): (attempt: number) => string {
-  // Every host's file system must take the name.
-  const origin = [...from.replace(/[\\/:*?"<>|\s\p{Cc}]+/gu, ' ').trim()]
-    .slice(0, MAX_ORIGIN_LENGTH)
-    .join('')
-    .trim()
-  const label = origin ? `recovered from ${origin}` : 'recovered'
   const name = basename(originalPath)
   const dot = name.lastIndexOf('.')
-  const stem = (dot > 0 ? name.slice(0, dot) : name) || 'untitled'
   const ext = dot > 0 ? name.slice(dot) : ''
+  const fit = (text: string, rest: string): string =>
+    clampUtf8TextPrefix(text, MAX_FILE_NAME_BYTES - getUtf8ByteLength(rest))
+  const stem = fit(
+    (dot > 0 ? name.slice(0, dot) : name) || 'untitled',
+    ` (recovered${LAST_ATTEMPT_SUFFIX})${ext}`
+  )
+  // Every host's file system must take the name.
+  const safeFrom = [...from.replace(/[\\/:*?"<>|\s\p{Cc}]+/gu, ' ').trim()]
+    .slice(0, MAX_ORIGIN_LENGTH)
+    .join('')
+  const origin = fit(safeFrom, `${stem} (recovered from ${LAST_ATTEMPT_SUFFIX})${ext}`).trim()
+  const label = origin ? `recovered from ${origin}` : 'recovered'
   return (attempt) => `${stem} (${label}${attempt === 1 ? '' : ` ${attempt}`})${ext}`
 }
 
