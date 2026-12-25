@@ -8,6 +8,7 @@ import type { PaneAgents } from '../../agent-session/status/pane-agents-contract
 import type { RuntimeCommands } from '../../construction/runtime-commands-contract'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { RuntimeEvents } from '../../events/runtime-events-contract'
+import type { AutomationChatSupport } from '../../integrations/automations/runtime-automation-default-surface'
 import type { AgentMail } from '../../orchestration/mailbox/agent-mail-contract'
 import type { RuntimeOrchestration } from '../../orchestration/runtime-orchestration-contract'
 import type { AgentWorkers } from '../../orchestration/workers/agent-workers-contract'
@@ -38,6 +39,7 @@ export type StructuredChatHost = {
   /** Defer host creation until profile paths are final and chat is used; reuse an admission-opened record store. */
   ensureStructuredAgentSessionHost(request?: StructuredAgentSessionHostRequest): Promise<void>
   getStructuredAgentSessionCreateSupport: StructuredSessionCreates['support']
+  supportsAutomationChat: AutomationChatSupport
 }
 
 export type StructuredChatHostDeps = {
