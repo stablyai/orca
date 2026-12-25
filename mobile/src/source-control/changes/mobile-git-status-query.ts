@@ -93,14 +93,11 @@ async function readGitStatus(
     const refusal = readMobileGitRefusal(reply)
     if (!refusal) {
       const status = gitStatusHostPayloadRead.interpret(reply)
-      return {
-        kind: 'ready',
-        status,
-        // Lists show no next step, so they skip the extra read.
-        heldUpstreamStatus: lineStats
-          ? await readHeldUpstreamStatus(client, worktreeId, status.upstreamStatus)
-          : undefined
-      }
+      // Lists show no next step, so they skip the extra read.
+      const heldUpstreamStatus = lineStats
+        ? await readHeldUpstreamStatus(client, worktreeId, status.upstreamStatus)
+        : undefined
+      return { kind: 'ready', status, ...(heldUpstreamStatus && { heldUpstreamStatus }) }
     }
     if (isMobileGitUnavailableReply(reply)) {
       return { kind: 'unavailable' }
