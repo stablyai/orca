@@ -12,6 +12,9 @@ const FRAME_CLOSE = '\x1b[?2026l'
 const FRAME_OPEN = '\x1b[?2026h'
 const WHEEL_ACTIVE_MS = 250
 const DROPPED_PAINT_MEMORY_MS = 500
+// A TUI answering the wheel sends about one frame per display frame; a flood sends dozens.
+const MAX_FRAMES_PER_DISPLAY_FRAME = 3
+const FLOOD_REST_MS = 500
 // Each early paint is followed by this many times its own duration without one.
 const PRESENT_REST_RATIO = 3
 
@@ -28,6 +31,8 @@ export function installCompletedFramePresent(
   let armedUntil = Number.NEGATIVE_INFINITY
   let restUntil = Number.NEGATIVE_INFINITY
   // The document timeline steps once per display frame and stands still in a hidden window.
+  let displayFrame: CSSNumberish | null = null
+  let framesInDisplayFrame = 0
   let displayFrameAtOpen: CSSNumberish | null = null
   let presentedDisplayFrame: CSSNumberish | null = null
   const element = terminal.element
@@ -63,12 +68,20 @@ export function installCompletedFramePresent(
       if (
         now - lastWheelAt > WHEEL_ACTIVE_MS ||
         terminal.buffer.active.type !== 'alternate' ||
-        !usesWebgl() ||
-        !hasQueuedPaint(terminal)
+        !usesWebgl()
       ) {
         return false
       }
-      displayFrameAtOpen = timeline?.currentTime ?? null
+      const current = timeline?.currentTime ?? null
+      framesInDisplayFrame = current === displayFrame ? framesInDisplayFrame + 1 : 1
+      displayFrame = current
+      if (framesInDisplayFrame > MAX_FRAMES_PER_DISPLAY_FRAME) {
+        restUntil = now + FLOOD_REST_MS
+      }
+      if (!hasQueuedPaint(terminal)) {
+        return false
+      }
+      displayFrameAtOpen = current
       if (canPresentAt(now)) {
         presentedDisplayFrame = displayFrameAtOpen
         paintReplacementCanvasNow(terminal)

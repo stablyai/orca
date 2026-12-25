@@ -71,3 +71,15 @@ it('leaves output that nobody is scrolling on the normal paint path', async () =
   expect(tui.shown()).not.toContain('frame')
   tui.terminal.dispose()
 })
+
+it('adds no paints while output floods in during a scroll', async () => {
+  const tui = await openFullscreenTui()
+  tui.wheel()
+  await losePaintDuringFrame(tui)
+  await tui.write(`${OPEN}flood${CLOSE}`.repeat(4))
+  tui.timeline.currentTime += 16
+
+  await tui.write(`${OPEN}frame three`)
+  expect(tui.shown()).not.toMatch(/frame|flood/)
+  tui.terminal.dispose()
+})
