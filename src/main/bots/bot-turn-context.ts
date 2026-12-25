@@ -18,6 +18,7 @@ import {
   NO_BOT_TURN_LINKED_SKILLS,
   relinkedSkills
 } from './bot-turn-linked-skills'
+import { withBotWorkerSkills } from './bot-worker-turn-skills'
 import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import {
@@ -222,7 +223,7 @@ export function createBotTurnContext(
     }
     return withOrcaRules(sessionId, entry, held, plan, id)
   }
-  return {
+  const chat: Omit<BotTurnContext, 'workerLaunched'> = {
     launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed, recordedKeys) => {
       if (!resumed) {
         turnEnd.clear(sessionId)
@@ -320,4 +321,5 @@ export function createBotTurnContext(
       }
     }
   }
+  return withBotWorkerSkills(chat, linkedSkills)
 }

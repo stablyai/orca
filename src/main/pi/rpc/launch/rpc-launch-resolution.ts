@@ -216,7 +216,7 @@ export function piRpcLaunchPart(
       ...(linkedRoot ? [linkedRoot.skillsRoot] : [])
     ]
     const instructions = await basis.instructions(
-      linkedSkillsSection(linked.projects, linkedRoot ? [] : linked.projects)
+      linkedSkillsSection(linked, linkedRoot ? [] : linked.projects)
     )
     const instructionsFile = instructions
       ? await writeAcpInstructionsFile(deps.dataDirectory, identity.sessionId, instructions)
