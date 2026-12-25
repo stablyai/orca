@@ -31,6 +31,7 @@ import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership
 import { getAgentPaneExecutionHost } from '../agent-status/pane-authority/agent-pane-execution-host'
 import { isExecutionHostForWorktree } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { isTabOnScreen } from '@/attention/agent-auto-ack-targets'
+import { shouldSuppressAcknowledgedBell } from '@/attention/acknowledged-bell-turn'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
 import {
   executionHostIdForNotificationOwner,
@@ -44,6 +45,7 @@ import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/vie
 import { getTerminalTabOwnerWorktreeId } from '../../terminals/ownership/terminal-tab-owner-index'
 import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
 import { hasUnreadAgentSessionTab } from '@/components/terminal-pane/notifications/unread-agent-session-membership'
+import { readNotificationPaneTitle } from '@/components/terminal-pane/notifications/read-notification-pane-title'
 
 const emptyTerminalTabs: AppState['tabsByWorktree'] = {}
 
@@ -139,9 +141,14 @@ export const createWorkspaceAttentionSlice: StateCreator<
       if (isWorkspaceNotificationMutedBySidebarFilters(state, statuses, worktreeId)) {
         return
       }
+      const bellNews = terminalBellBotSpawnedNews(
+        state,
+        paneKey,
+        readNotificationPaneTitle(state, worktreeId, paneKey) ?? undefined
+      )
       if (
         isBotSpawnedNewsMuted(
-          terminalBellBotSpawnedNews(state, paneKey),
+          bellNews,
           () =>
             readBotWorkspacePlace(state, worktreeId, {
               statuses,
@@ -150,6 +157,16 @@ export const createWorkspaceAttentionSlice: StateCreator<
               )
             }),
           () => canonicalOrchestrationForRow(state, paneKey)
+        )
+      ) {
+        return
+      }
+      if (
+        bellNews.agentState !== 'blocked' &&
+        bellNews.agentState !== 'waiting' &&
+        shouldSuppressAcknowledgedBell(
+          state.agentStatusByPaneKey.get(paneKey),
+          state.acknowledgedAgentsByPaneKey[paneKey]
         )
       ) {
         return
