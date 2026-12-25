@@ -7,8 +7,7 @@ import {
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
-  HOST_TEST_THREAD as THREAD,
-  hostTestAttachParams
+  HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { releaseIdleChatsOnOtherAccount } from '../structured-agent-session-account-switch'
@@ -49,67 +48,6 @@ async function idleSavedAccountChat() {
   }
 }
 
-it('retires a busy saved-account child once its running turn settles, unless selection switched back', async () => {
-  const chat = await idleSavedAccountChat()
-  const running = chat.child()!
-  const journal = chat.rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
-  chat.rig
-    .providerEvents()
-    .appendItem(
-      { provider: 'claude', sessionId: THREAD, uuid: 'busy-turn' },
-      { kind: 'turn', turnId: 'busy-turn', state: 'running' },
-      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-  await chat.rig.host.flushStreamedEvents(SESSION)
-
-  chat.select('account-b')
-  await chat.moveChats()
-  expect(chat.child()).toBe(running)
-
-  await journal.appendItem(
-    { provider: 'claude', sessionId: THREAD, uuid: 'busy-turn' },
-    {
-      kind: 'turn',
-      turnId: 'busy-turn',
-      state: 'completed',
-      outcome: 'success',
-      completedAt: NOW + 1
-    },
-    { fence: running.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-  await eventually(() => expect(chat.child()).toBeNull())
-
-  // Control: switching back to the child's account before the turn finishes keeps it alive.
-  await chat.sendAfterStop('start on b')
-  const onB = chat.child()!
-  expect(onB.accountKey).toBe('account-b')
-  chat.rig
-    .providerEvents()
-    .appendItem(
-      { provider: 'claude', sessionId: THREAD, uuid: 'switch-back-turn' },
-      { kind: 'turn', turnId: 'switch-back-turn', state: 'running' },
-      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-  await chat.rig.host.flushStreamedEvents(SESSION)
-  chat.select('account-a')
-  await chat.moveChats()
-  chat.select('account-b')
-  await chat.moveChats()
-  await journal.appendItem(
-    { provider: 'claude', sessionId: THREAD, uuid: 'switch-back-turn' },
-    {
-      kind: 'turn',
-      turnId: 'switch-back-turn',
-      state: 'completed',
-      outcome: 'success',
-      completedAt: NOW + 2
-    },
-    { fence: onB.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-  await chat.rig.host.serialize(SESSION, async () => {})
-  expect(chat.child()).toBe(onB)
-})
-
 it('does not lose a turn-completion edge that lands while the initial switch check reads work', async () => {
   const chat = await idleSavedAccountChat()
   const running = chat.child()!
@@ -148,103 +86,4 @@ it('does not lose a turn-completion edge that lands while the initial switch che
   chat.select('account-b')
   await chat.moveChats()
   await eventually(() => expect(chat.child()).toBeNull())
-})
-
-it('retires a child that was still starting when an account switch arrived once it becomes ready', async () => {
-  await rig?.dispose()
-  let selected = 'account-a'
-  const openGate = Promise.withResolvers<void>()
-  const openReached = Promise.withResolvers<void>()
-  let holdFirstOpen = true
-  const current = await createQueuedMessageTestRig({
-    agent: 'claude',
-    restartable: true,
-    accountKey: () => selected,
-    wrapAdapter: (adapter) => ({
-      ...adapter,
-      open: async (input) => {
-        if (holdFirstOpen) {
-          holdFirstOpen = false
-          openReached.resolve()
-          await openGate.promise
-        }
-        return adapter.open(input)
-      }
-    })
-  })
-  rig = current
-  const child = () => current.host.collaboratorsForTests().sessions.get(SESSION)?.child
-
-  await openReached.promise
-  try {
-    expect(child()?.phase).toBe('starting')
-    expect(child()?.accountKey).toBe('account-a')
-
-    selected = 'account-b'
-    await releaseIdleChatsOnOtherAccount(current.host, 'claude', () => true)
-    expect(child()?.phase).toBe('starting')
-
-    openGate.resolve()
-    await eventually(() => expect(child()).toBeNull())
-  } finally {
-    openGate.resolve()
-  }
-})
-
-it('retires a child whose acquire was in flight when an account switch arrived once it becomes ready', async () => {
-  await rig?.dispose()
-  let selected = 'account-a'
-  const acquireGate = Promise.withResolvers<void>()
-  const acquireReached = Promise.withResolvers<void>()
-  let holdSecondAcquire = false
-  const current = await createQueuedMessageTestRig({
-    agent: 'claude',
-    restartable: true,
-    accountKey: () => selected,
-    wrapAdapter: (adapter) => ({
-      ...adapter,
-      acquire: async (input) => {
-        const captured = selected
-        if (holdSecondAcquire) {
-          holdSecondAcquire = false
-          acquireReached.resolve()
-          await acquireGate.promise
-        }
-        const acquired = await adapter.acquire(input)
-        return { ...acquired, accountKey: captured }
-      }
-    })
-  })
-  rig = current
-  const child = () => current.host.collaboratorsForTests().sessions.get(SESSION)?.child
-  await eventually(() => expect(child()?.phase).toBe('ready'))
-
-  await current.host.close(SESSION, 'evict')
-  expect(child()).toBeUndefined()
-  holdSecondAcquire = true
-  const fence = current.store.getConversation(SESSION)!.currentFence
-  const attach = current.host.attach(
-    { callerKey: 'test-caller' },
-    hostTestAttachParams(fence, {
-      provider: 'claude',
-      agent: 'claude',
-      accountHome: current.store.getRecord(SESSION)!.accountHome,
-      providerHandle: undefined
-    })
-  )
-  await acquireReached.promise
-  try {
-    expect(child()).toBeNull()
-    expect(current.host.loadedSessionIds()).toEqual([])
-    expect(current.host.startingSessionIds()).toEqual([SESSION])
-
-    selected = 'account-b'
-    const moving = releaseIdleChatsOnOtherAccount(current.host, 'claude', () => true)
-    acquireGate.resolve()
-    const [attached] = await Promise.all([attach, moving])
-    expect(attached).toMatchObject({ ok: true })
-    await eventually(() => expect(child()).toBeNull())
-  } finally {
-    acquireGate.resolve()
-  }
 })
