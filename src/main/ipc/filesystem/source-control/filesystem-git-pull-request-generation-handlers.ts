@@ -2,7 +2,6 @@ import {
   textGenerationFailure,
   textGenerationFailureCodeFields
 } from '../../../../shared/text-generation/text-generation-failure-copy'
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../../shared/source-control/ai/source-control-ai-operation-resolution'
@@ -33,7 +32,7 @@ import {
 
 export function registerFilesystemGitPullRequestGenerationHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store, commitMessageAgentEnv } = context
   ipc.handle(

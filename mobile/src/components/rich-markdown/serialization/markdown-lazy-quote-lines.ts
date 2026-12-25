@@ -1,7 +1,33 @@
 import MarkdownIt from 'markdown-it'
+import { scanInlineCodeSpans } from './markdown-block-code-spans'
+import { listLineText, SETEXT_UNDERLINE, type ListBlockLine } from './markdown-list-parse'
 import { isTableSeparator } from './markdown-table-rows'
 
 const QUOTE_PREFIX = /^(?: {0,3}>[ \t]?)*/
+
+// Each unmarked run renders on its own, so backticks cannot pair across quote boundaries.
+function codeContinuationLines(lines: string[], first: number): Set<number> | null {
+  let last = first
+  while (last < lines.length && !lines[last]!.match(QUOTE_PREFIX)?.[0]) {
+    last += 1
+  }
+  if (last <= first + 1) {
+    return null
+  }
+  const rows = new Set<number>()
+  let row = first
+  let offset = 0
+  scanInlineCodeSpans(lines.slice(first, last).join('\n'), false, (start, end) => {
+    while (offset < end) {
+      if (offset > start) {
+        rows.add(row)
+      }
+      offset += lines[row]!.length + 1
+      row += 1
+    }
+  })
+  return rows
+}
 
 function expandPrefixTabs(line: string): string {
   const run = line.match(/^[ >\t]*/)?.[0] ?? ''
@@ -73,19 +99,39 @@ const blockMarkdown = new MarkdownIt({ html: true }).disable([
   'text_join'
 ])
 
-// Make only paragraph continuations explicit; fences, HTML and reference definitions cannot be lazy.
-export function explicitQuoteLines(markdown: string): {
+export type MarkdownSource = string | ListBlockLine[]
+
+// A paragraph or underlined heading may continue a quote without repeating the marker.
+export function readBlockLines(raw: MarkdownSource): {
   lines: string[]
+  headingLengths: ReadonlyMap<number, number>
+  quoteEnds: ReadonlySet<number>
   source: ReadonlyMap<number, string> | null
 } {
-  const lines = markdown.split('\n')
+  // A lazy list continuation may look like an underline. Ignore it for block boundaries only.
+  const markdown =
+    typeof raw === 'string'
+      ? raw.replace(/\r\n?/g, '\n')
+      : raw.map((line) => (typeof line === 'string' ? line : 'text')).join('\n')
+  const lines = typeof raw === 'string' ? markdown.split('\n') : raw.map(listLineText)
   let source: Map<number, string> | null = null
-  if (!/^ {0,3}>/m.test(markdown)) {
-    return { lines, source: null }
+  const headingLengths = new Map<number, number>()
+  const quoteEnds = new Set<number>()
+  if (!/^(?:[ \t]*>[^\n]*\n[ \t]*[^ \t\n]| {0,3}(?:=+|-+)[ \t]*$)/m.test(markdown)) {
+    return { lines, headingLengths, quoteEnds, source: null }
   }
   let quoteDepth = 0
   let listDepth = 0
   for (const token of blockMarkdown.parse(markdown, {})) {
+    const setext = token.type === 'heading_open' && (token.markup === '=' || token.markup === '-')
+    // Items parse their own blocks after removing the marker's indentation.
+    if (setext && !listDepth && token.map) {
+      headingLengths.set(token.map[0], token.map[1] - token.map[0])
+    }
+    // Bare or closed quote blocks cannot absorb a following unindented paragraph.
+    if (listDepth && token.type === 'blockquote_open' && token.map) {
+      quoteEnds.add(token.map[1])
+    }
     if (token.type === 'list_item_open') {
       listDepth += 1
     } else if (token.type === 'list_item_close') {
@@ -94,7 +140,7 @@ export function explicitQuoteLines(markdown: string): {
       quoteDepth += 1
     } else if (token.type === 'blockquote_close' && listDepth === 0) {
       quoteDepth -= 1
-    } else if (token.type === 'paragraph_open' && quoteDepth > 0 && token.map) {
+    } else if ((token.type === 'paragraph_open' || setext) && quoteDepth > 0 && token.map) {
       const paragraph = lines.slice(token.map[0], token.map[1])
       for (let index = 0; index < paragraph.length; index += 1) {
         paragraph[index] = expandPrefixTabs(paragraph[index] ?? '')
@@ -105,9 +151,27 @@ export function explicitQuoteLines(markdown: string): {
           quoteDepth ||
         paragraph.every(
           (line) => (line.match(QUOTE_PREFIX)?.[0].match(/>/g)?.length ?? 0) >= quoteDepth
-        ) ||
+        )
+      ) {
+        continue
+      }
+      if (
+        typeof raw === 'string' &&
+        !setext &&
         paragraph.some((line) => /^[ \t]*(?:=+|-+)[ \t]*$/.test(line.replace(QUOTE_PREFIX, '')))
       ) {
+        // Preserve the top-level quote boundary while list continuations stay in their quote.
+        let literal: Set<number> | null = null
+        let start = 0
+        for (const [index, line] of paragraph.entries()) {
+          if (line.match(QUOTE_PREFIX)?.[0]) {
+            start = index + 1
+            literal = codeContinuationLines(paragraph, start)
+          } else if (index > start && !literal?.has(index) && SETEXT_UNDERLINE.test(line)) {
+            headingLengths.set(token.map[0] + start, index - start + 1)
+            start = index + 1
+          }
+        }
         continue
       }
       for (let index = token.map[0]; index < token.map[1]; index += 1) {
@@ -132,5 +196,5 @@ export function explicitQuoteLines(markdown: string): {
       }
     }
   }
-  return { lines, source }
+  return { lines, headingLengths, quoteEnds, source }
 }

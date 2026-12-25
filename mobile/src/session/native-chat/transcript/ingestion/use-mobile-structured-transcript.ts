@@ -93,8 +93,8 @@ export function useMobileStructuredTranscript(
     onClearSent,
     transcriptItems,
     messages,
-    subagentRows,
-    subagentRoster: state.subagentRoster,
+    // Passed through whole to the session's contract.
+    subagents: { subagentRows, subagentRoster: state.subagentRoster },
     receipts: questionTranscript(transcriptItems).receipts
   }
 }

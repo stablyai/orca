@@ -10,6 +10,7 @@ import {
   resolveMobileNativeChat,
   type MobileNativeChatTab
 } from '../../conversation/mobile-native-chat-eligibility'
+import { isRecord } from '../../../../../../src/shared/validation/record'
 
 // Bump when a stored shape changes: other versions read as a miss.
 // 2: structured copies hold subagents' rows; a v1 copy holds the chat agent's own, and resuming at its cursor would never fetch the rest.
@@ -25,7 +26,7 @@ export type StoredTerminalChatTranscript = {
   beforeOffset: number | null
 }
 
-// Only the journal: what the agent is doing now (K1) comes from the live read.
+// Only the journal: what the agent is doing now comes from the live read.
 export type StoredStructuredJournal = Pick<
   StructuredAgentSessionState,
   'epoch' | 'cursor' | 'fence' | 'items' | 'submissions' | 'hasOlder'
@@ -83,10 +84,6 @@ export function storedTabChatTranscriptIdentity(
 // Identities carry worktree paths and transcript paths, so the key is a hash; the store already fences hosts.
 export function chatTranscriptStoreKey(identity: string): string {
   return `transcript:${bytesToHex(sha256(identity))}`
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function readStoredValue(raw: string): StoredChatTranscript | null {

@@ -152,7 +152,7 @@ export function recordStopProofSettlement(
         outcome.interrupted &&
         !current.task_settled_here &&
         currentRemoteAttempt(db, current.task_id)?.dispatch_id === record.dispatch_id &&
-        db.getTask(current.task_id)?.status === 'dispatched'
+        db.tasks.getTask(current.task_id)?.status === 'dispatched'
       ) {
         reconcileTaskAfterDispatchInterruption(db, current.task_id, record.dispatch_id)
       }

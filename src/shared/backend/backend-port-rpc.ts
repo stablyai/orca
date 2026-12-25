@@ -11,6 +11,7 @@ export {
   defaultBackendRpcChannel,
   type BackendChannelLimits,
   type BackendPort,
+  type BackendPortRpcCallOptions,
   type BackendPortRpcOptions,
   type BackendPortRpcValidator
 } from './backend-port-rpc-core'

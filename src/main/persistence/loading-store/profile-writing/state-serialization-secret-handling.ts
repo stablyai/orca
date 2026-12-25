@@ -69,7 +69,7 @@ function withDependentSaveDomains(domains: ReadonlySet<string>): ReadonlySet<str
 
 type StateSerializationSecretHandlingOperationsRuntime = Pick<
   StoreRuntimeState,
-  'protectedSecrets' | 'state' | 'originalExperimentalNativeChat'
+  'protectedSecrets' | 'state' | 'load'
 >
 
 export class StateSerializationSecretHandlingOperations {
@@ -323,7 +323,7 @@ export class StateSerializationSecretHandlingOperations {
       // Older builds change only the legacy flag. A stale false would mask their next opt-in.
       showThreadsSection: settings.showThreadsSection || undefined,
       experimentalThreadsView: settings.showThreadsSection === true,
-      ...this.runtime.originalExperimentalNativeChat,
+      ...this.runtime.load.originalExperimentalNativeChat,
       opencodeSessionCookie: encrypt(
         PROTECTED_SECRET_SLOT.opencodeSessionCookie,
         settings.opencodeSessionCookie

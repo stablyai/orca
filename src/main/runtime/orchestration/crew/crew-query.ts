@@ -80,7 +80,9 @@ const remoteAssignmentJoins = `JOIN runs r ON r.id = rd.run_id
 
 export function readCrewAssignments(db: OrchestrationDb, now: number): CrewAssignmentRow[] {
   const cutoff = new Date(now - AGENT_STATUS_STALE_AFTER_MS).toISOString()
-  const sessionIds = db.listSessionDispatchesForPresentation(now).map(({ dispatch }) => dispatch.id)
+  const sessionIds = db.dispatchLookup
+    .listSessionDispatchesForPresentation(now)
+    .map(({ dispatch }) => dispatch.id)
   return CrewAssignment.array().parse(
     db.db
       .prepare(`
@@ -281,14 +283,14 @@ export function readCrewRuns(db: OrchestrationDb, addresses: string[]) {
 export function readCrewOwnedRunAddresses(
   db: OrchestrationDb,
   party: OrchestrationCoordinatorKey,
-  legacyOwner?: () => ReturnType<OrchestrationDb['getLegacyAdoptedRunMailboxOwner']>
+  legacyOwner?: () => ReturnType<OrchestrationDb['runs']['getLegacyAdoptedRunMailboxOwner']>
 ): string[] {
   const ids = new Set(
     party.terminalHandle
-      ? db.getRunMailboxOwnerIdsForHandle(party.terminalHandle, legacyOwner?.())
+      ? db.runs.getRunMailboxOwnerIdsForHandle(party.terminalHandle, legacyOwner?.())
       : []
   )
-  for (const run of db.runsBoundToCoordinator(party)) {
+  for (const run of db.runs.runsBoundToCoordinator(party)) {
     ids.add(run.id)
   }
   return [...ids].map((id) => `run:${id}`)

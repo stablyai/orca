@@ -23,7 +23,6 @@ import {
   agentSessionConversationCommandFields,
   type AgentSessionConversationCommandResult
 } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
-import '../../agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import { STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING as DISPATCH_DOUBT_SUBMISSION_MISSING } from '../../../../shared/agent-session/requests/structured-agent-session-send-evidence'
 import type { StructuredAgentSessionBackgroundStopInput } from '../termination/structured-agent-session-background-stop'
 import {

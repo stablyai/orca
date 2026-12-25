@@ -54,6 +54,7 @@ export class WebRuntimeRequestRegistry {
       responseTimeoutMs?: number
       signal?: AbortSignal
       expectedConnectionEpoch?: number
+      beforeSend?: () => void
       onDispatched?: () => void
     }
   ): Promise<RuntimeRpcResponse<unknown>> {
@@ -67,6 +68,7 @@ export class WebRuntimeRequestRegistry {
     ) {
       throw new RuntimeConnectionChangedBeforeSendError(RUNTIME_CONNECTION_CHANGED_MESSAGE)
     }
+    callOptions?.beforeSend?.()
     return new Promise((resolve, reject) => {
       const id = this.options.nextId()
       const timeoutMs =

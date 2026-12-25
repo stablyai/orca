@@ -9,6 +9,7 @@ import {
   requireGitHubWorkItemTargetDetails,
   type GitHubWorkItemTarget
 } from '../../../../../shared/github/work-items/work-item-target'
+import { keepLoadedDescription } from '../../../../../shared/github/work-items/keep-loaded-description'
 import {
   githubTaskRpcOptions,
   type GitHubTaskTarget
@@ -153,17 +154,18 @@ export async function settleWorkItemDetailsFetch(
     })
     return { status: 'failed', error: error ?? WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE } as const
   }
+  const details = keepLoadedDescription(result, prev.details)
   touchWorkItemDetailsCache(detailsCacheKey, {
     ...prev,
-    details: result,
+    details,
     pending: undefined,
     error: undefined,
     errorCode: undefined,
     rereadOwed: undefined,
     fetchedAt: Date.now()
   })
-  args.onAccepted?.(result)
-  return { status: 'accepted', details: result } as const
+  args.onAccepted?.(details)
+  return { status: 'accepted', details } as const
 }
 
 export function ensureWorkItemDetailsFetch(

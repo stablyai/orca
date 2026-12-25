@@ -91,7 +91,7 @@ const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
   gcTime: 0,
   fetch: async (client, target, _input, _previous, { queryKey }) => {
     const worktree = `id:${target.worktree}`
-    // Only the user's Refresh or Retry may start a member's stopped WSL distro (E9).
+    // Only the user's Refresh or Retry may start a member's stopped WSL distro.
     const wake = takeUserOpen(taskStatusRefreshKey(target.worktree ?? ''))
     const info = await client.sendRequest('worktree.show', { worktree })
     if (!info.ok) {
@@ -185,7 +185,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
     retry: false,
     gcTime: 0,
     queryFn: async () => {
-      // Only the tap that opened the diff, or Refresh/Retry, may start a stopped WSL distro (E9).
+      // Only the tap that opened the diff, or Refresh/Retry, may start a stopped WSL distro.
       const wake = takeUserOpen(diffOpenKey)
       if (!client || !selected || !change) {
         return ''

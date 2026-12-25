@@ -1,3 +1,8 @@
+import {
+  isWorkspaceCleanupHeadLanded,
+  type WorkspaceCleanupMergeEvidence,
+  type WorkspaceCleanupReason
+} from '../../../shared/workspace-cleanup/workspace-cleanup'
 import type { Worktree } from '../../../shared/worktree/types'
 import { isValidResolvedWorktreeLineageEdge } from '../../../shared/worktree/lineage/resolved-worktree-lineage'
 import { normalizeLocalBranchName } from '../../runtime/workspaces/catalog/runtime-worktree-selection'
@@ -78,4 +83,15 @@ function resolveReleasedWorker(
         ? coordinatorBranch
         : null
   }
+}
+
+/** A workspace a worker start created, whose worker was released, and whose commits already landed or live on a remote. */
+export function getWorkspaceCleanupOrchestrationWorkerReasons(
+  releasedWorker: boolean,
+  merge: WorkspaceCleanupMergeEvidence | undefined,
+  headOnRemote = false
+): WorkspaceCleanupReason[] {
+  return releasedWorker && (isWorkspaceCleanupHeadLanded(merge) || headOnRemote)
+    ? ['orchestration-worker']
+    : []
 }

@@ -1,4 +1,5 @@
 import {
+  AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
   AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SUBAGENT_ROWS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
@@ -30,6 +31,7 @@ import { withTimeout } from '../../../../../src/shared/concurrency/promise-timeo
 export type HostSubscribeCapabilities = {
   textAppend: AgentSessionTextAppendCapabilities | null
   promptSuggestions: boolean
+  liveTextViewer: boolean
   subscribeInstallsHost: boolean
   /** History reads may ask for every agent's rows. */
   subagentRows: boolean
@@ -42,6 +44,7 @@ function decodeSubscribeCapabilities(advertised: readonly string[]): HostSubscri
       toolOutputAppend: advertised.includes(AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY)
     }),
     promptSuggestions: advertised.includes(AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY),
+    liveTextViewer: advertised.includes(AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY),
     subscribeInstallsHost: advertised.includes(
       AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY
     ),

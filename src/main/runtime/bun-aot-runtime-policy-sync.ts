@@ -16,6 +16,7 @@ import {
 } from './bun-aot-runtime-early-safety'
 import type { createBunAotRuntimeLifecycleController } from './bun-aot-runtime-lifecycle'
 import type { BunAotRuntimeManager } from './bun-aot-runtime-manager'
+import { reportStagedBunAotHelperTrips } from './bun-aot-staged-rollout'
 
 type LifecycleController = ReturnType<typeof createBunAotRuntimeLifecycleController>
 
@@ -175,6 +176,7 @@ export function startBunAotBootHousekeeping(options: {
   syncMarker: (knownBinaryPresent?: boolean) => Promise<void>
   onBootInitialized: (binaryPresent: boolean) => void
 }): () => void {
+  reportStagedBunAotHelperTrips()
   if (options.immediate) {
     void options.syncMarker(options.bootActive && !options.disabledAfterFailure)
     options.onBootInitialized(options.bootActive)

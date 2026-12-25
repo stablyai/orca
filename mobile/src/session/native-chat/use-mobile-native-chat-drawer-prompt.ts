@@ -6,6 +6,10 @@ import {
   type MobileNativeChatCollapsedPrompt
 } from './input/prompts/MobileNativeChatPromptStrip'
 import type { MobileNativeChatSubagentsProp } from './transcript/rows/MobileNativeChatSubagentSheetHost'
+import {
+  useMobileNativeChatSubagentOpenValue,
+  useMobileNativeChatSubagentViewProp
+} from './transcript/rows/use-mobile-native-chat-subagent-sheet'
 import type { MobileChatPermission } from './input/prompts/mobile-native-chat-permission'
 import type { MobileChatQuestion } from './input/prompts/mobile-native-chat-question'
 
@@ -71,5 +75,20 @@ export function useMobileNativeChatDrawerPrompt({
         : null,
       waiting
     })
+  }
+}
+
+/** The chat's subagent drawer: its rows, what a subagent row may open, and which prompt it owns. */
+export function useMobileNativeChatSubagentDrawer(
+  scope: Parameters<typeof useMobileNativeChatSubagentViewProp>[0],
+  surfaceId: string,
+  prompts: Omit<Parameters<typeof useMobileNativeChatDrawerPrompt>[0], 'subagents' | 'surfaceId'>
+) {
+  const subagents = useMobileNativeChatSubagentViewProp(scope)
+  const openSubagent = useMobileNativeChatSubagentOpenValue(subagents)
+  return {
+    subagents,
+    openSubagent,
+    drawer: useMobileNativeChatDrawerPrompt({ subagents, surfaceId, ...prompts })
   }
 }

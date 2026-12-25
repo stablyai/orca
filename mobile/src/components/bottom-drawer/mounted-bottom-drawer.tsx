@@ -34,7 +34,12 @@ import {
   subscribeSoftKeyboard
 } from '../../platform/keyboard/keyboard-occlusion'
 import { hostOs } from '../../platform/host-os'
-import { hideDrawer, showDrawer, useBottomDrawerDrag } from './use-bottom-drawer-drag'
+import {
+  hideDrawer,
+  showDrawer,
+  useBottomDrawerDrag,
+  useDrawerDismissal
+} from './use-bottom-drawer-drag'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useThemedStyles } from '../../theme/themed-styles'
 
@@ -44,6 +49,8 @@ const HANDLE_AREA_HEIGHT = spacing.sm + 5 + spacing.md
 export type MountedBottomDrawerProps = {
   visible: boolean
   onClose: () => void
+  /** A user dismissal starts or the drawer reopens by drag or request. */
+  onDismissChange?: (dismissing: boolean) => void
   onHidden: () => void
   children: ReactNode
   dragContentToDismiss?: boolean
@@ -71,6 +78,7 @@ export type MountedBottomDrawerProps = {
 export function MountedBottomDrawer({
   visible,
   onClose,
+  onDismissChange,
   onHidden,
   children,
   dragContentToDismiss = true,
@@ -200,14 +208,16 @@ export function MountedBottomDrawer({
     }
   }, [visible, interactive, insets.bottom, fillAvailable])
 
+  const dismissal = useDrawerDismissal(visible, onDismissChange)
   const dismiss = useCallback(() => {
     // Never restart hide mid-close: cancellation prevents onHidden and leaves invisible Modal swallowing taps (Android Back).
     if (!visible || !dismissible) {
       return
     }
     Keyboard.dismiss()
+    dismissal?.begin()
     hideDrawer(motion, onClose)
-  }, [dismissible, onClose, motion, visible])
+  }, [dismissible, onClose, dismissal, motion, visible])
 
   const back = (): void => {
     if (!(visible && dismissible && onBack?.())) {
@@ -227,7 +237,16 @@ export function MountedBottomDrawer({
   useBottomDrawerModalHostBackClaim(visible && interactive ? back : null)
 
   const { scrollHandler, scrollGesture, handlePanGesture, contentPanGesture } = useBottomDrawerDrag(
-    { ...motion, sheetHeight, screenHeight, scrollOffsetY, onDismiss: onClose, dismissible }
+    {
+      ...motion,
+      sheetHeight,
+      screenHeight,
+      scrollOffsetY,
+      onDismiss: onClose,
+      onDragDismissChange: dismissal?.onDrag,
+      // A gesture in progress must not cancel the committed hide and strand its Modal.
+      dismissible: visible && dismissible
+    }
   )
 
   const drawerStyle = useAnimatedStyle(() => {
