@@ -1,3 +1,4 @@
+import type { AgentTurnFailure } from '../../../../shared/agent-status/lifecycle/main-agent-status'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 
 const CLAUDE_API_ERROR_STATUS_PATTERNS = [
@@ -124,7 +125,8 @@ export function isUpstreamNonAuthErrorText(text: string): boolean {
 export function claudeAuthFailureKind(
   message: Record<string, unknown>,
   text: string,
-  externalAuth: boolean
+  externalAuth: boolean,
+  source: 'chat' | 'stopFailure' = 'chat'
 ): 'notSignedIn' | 'providerResponseFailed' {
   if (isFirstPartySignInApiError(message)) {
     return 'notSignedIn'
@@ -145,7 +147,8 @@ export function claudeAuthFailureKind(
   ) {
     return 'providerResponseFailed'
   }
-  if (externalAuth) {
+  // StopFailure has no assistant frame or final result to corroborate a bare error tag.
+  if (externalAuth || (source === 'stopFailure' && status === null)) {
     // An unstatused local no-credential notice (no request sent) still asks the user to sign in.
     if (status === null && (apiError === 'no_credential' || LOCAL_NOT_LOGGED_IN_TEXT.test(text))) {
       return 'notSignedIn'
@@ -153,6 +156,23 @@ export function claudeAuthFailureKind(
     return 'providerResponseFailed'
   }
   return 'notSignedIn'
+}
+
+export function claudeStopFailureAuthKind(
+  failure: AgentTurnFailure | undefined
+): 'notSignedIn' | 'denied' | null {
+  if (!failure) {
+    return null
+  }
+  const message = { api_error: failure.error }
+  if (failure.error !== 'authentication_failed' && !isFirstPartySignInApiError(message)) {
+    return null
+  }
+  const text = failure.message ?? ''
+  if (claudeAuthFailureKind(message, text, false, 'stopFailure') === 'notSignedIn') {
+    return 'notSignedIn'
+  }
+  return claudeMessageHttpStatus(message, text) === 403 ? 'denied' : null
 }
 
 export function claudeAssistantText(message: Record<string, unknown>): string {

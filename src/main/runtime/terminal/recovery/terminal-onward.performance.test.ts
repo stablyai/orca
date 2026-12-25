@@ -33,7 +33,10 @@ it.each([100, 1000])('does no pending switch scan across %i panes', (count) => {
       state: 'done',
       outcome: 'failure',
       stateStartedAt: NOW,
-      failure: { error: 'authentication_failed', message: 'signed out' }
+      failure: {
+        error: 'authentication_failed',
+        message: 'API Error: 401'
+      }
     }
   })
   for (let i = 0; i < count; i++) {

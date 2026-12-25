@@ -2,6 +2,10 @@ import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { createRootDispatch } from '../../runtime/orchestration/db/root-dispatch-test-fixture'
+import { TerminalWorkerTurnStops } from '../../runtime/orchestration/workers/turn-stops/terminal-worker-turn-stops'
+import { unrefTimer } from '../../runtime/construction/orca-runtime-terminal-worker-restart-resume'
 import { AgentHookServer } from './agent-hook-server'
 import {
   buildBody,
@@ -175,7 +179,14 @@ function remember(pending: Pending) {
     cut
   )
 }
-function signedOut(pending: Pending, paneKey: string) {
+function signedOut(
+  pending: Pending,
+  paneKey: string,
+  failure: { error: string; message?: string } = {
+    error: 'authentication_failed',
+    message: 'API Error: 401'
+  }
+) {
   return takeTerminalOnward(
     pending,
     paneKey,
@@ -185,12 +196,76 @@ function signedOut(pending: Pending, paneKey: string) {
         state: 'done',
         stateStartedAt: NOW,
         outcome: 'failure',
-        failure: { error: 'authentication_failed', message: 'signed out' }
+        failure
       }
     }),
     { provider: 'claude', terminal: {} }
   )
 }
+
+it('requires evidence before treating a Claude hook as a sign-out', () => {
+  const pending = new Map()
+  const onward = (error: string, message?: string) => {
+    remember(pending)
+    return signedOut(pending, PANE, { error, message })
+  }
+  expect(onward('authentication_failed')).toBeNull()
+  expect(onward('authentication_failed', 'API Error: 401 Bad Gateway')).toBeNull()
+  expect(onward('token_revoked', 'API Error: 403')).toMatchObject({ accountId: 'b' })
+  expect(onward('api_key_auth_disabled', 'API Error: 403')).toMatchObject({ accountId: 'b' })
+})
+
+it('stops a moved Claude worker on a denied conversation and reports the refusal once', async () => {
+  const pending = new Map()
+  remember(pending)
+  await report()
+  await postHookEvent(
+    server,
+    buildBody({
+      session_id: session.providerSession.id,
+      hook_event_name: 'StopFailure',
+      error: 'authentication_failed',
+      last_assistant_message: 'API Error: 403 This conversation belongs to another organization.'
+    })
+  )
+  const row = server.getStatusSnapshotForPane(PANE)[0]!
+  expect(row.mainAgent?.failure?.error).toBe('authentication_failed')
+  expect
+    .soft(takeTerminalOnward(pending, PANE, row, { provider: 'claude', terminal: {} }))
+    .toBeNull()
+  expect(pending.size).toBe(0)
+
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const run = db.createRun({
+      objective: 'work',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: GOOD_PANE
+    })
+    createRootDispatch(db, db.createTask({ spec: 'read', runId: run.id }).id, 'term_worker', PANE)
+    const stops = new TerminalWorkerTurnStops({
+      getDb: () => db,
+      getHandle: () => 'term_worker',
+      getProcessIncarnation: () => 'pty:inc',
+      readHookRow: () => row,
+      setTimer: unrefTimer,
+      isWaitingForMail: () => false,
+      readScreen: async () => {
+        throw new Error('disconnected')
+      },
+      takeOpenApproval: async () => null,
+      markApprovalReported: () => {},
+      notify: () => {}
+    })
+    await stops.reportRestingPane(PANE)
+    await stops.reportRestingPane(PANE)
+    const mail = db.getUnreadRunMailbox(run.id, 10, ['escalation'])
+    expect(mail).toHaveLength(1)
+    expect(mail[0].body).toContain('Claude refused this conversation on this account')
+  } finally {
+    db.close()
+  }
+})
 
 async function startCodex(transcript?: string, exported: string = PANE) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })

@@ -1,3 +1,4 @@
+import { claudeStopFailureAuthKind } from '../../../claude/structured/journal/claude-auth-error-classification'
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -58,20 +59,19 @@ export function takeTerminalOnward(
   }
   const key = paneIdentityKey(paneKey)
   const pending = map.get(key)
-  if (!pending) {
-    return null
-  }
   map.delete(key)
   if (
+    !pending ||
     !adapter?.terminal ||
     row.turnEndDisposition === 'ambiguous' ||
     pending.provider !== adapter.provider
   ) {
     return null
   }
-  const err = row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure?.error : undefined
+  const failure = row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure : undefined
+  const err = failure?.error
   const isSignedOut =
-    (adapter.provider === 'claude' && err === 'authentication_failed') ||
+    (adapter.provider === 'claude' && claudeStopFailureAuthKind(failure) === 'notSignedIn') ||
     (adapter.provider === 'codex' && err === 'unauthorized') ||
     (adapter.provider === 'antigravity' &&
       (err === 'authentication_failed' || err === 'unauthorized' || err === 'unauthenticated'))
