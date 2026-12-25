@@ -45,11 +45,10 @@ function isUntrackedCacheEnabled(values: ReadonlyMap<StampedGitConfigKey, string
     return isGitConfigTrue(cache)
   }
   // feature.manyFiles turns the cache on unless core.untrackedCache says otherwise.
-  const manyFiles = values.get('feature.manyfiles')
-  return isGitConfigTrue(manyFiles)
+  return isGitConfigTrue(values.get('feature.manyfiles'))
 }
 
-export function isGitConfigTrue(value: string | undefined): boolean {
+function isGitConfigTrue(value: string | undefined): boolean {
   if (value === undefined) {
     return false
   }

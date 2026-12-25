@@ -159,8 +159,7 @@ function getFoldedKeyMap<T>(
 // Exact and composed spellings always win first; case-folding only runs when Git reports ignoreCase.
 export function getPathDecoration<T>(
   byPath: ReadonlyMap<string, T>,
-  relativePath: string,
-  ignoreCase = ignoreCaseMaps.has(byPath)
+  relativePath: string
 ): T | null {
   if (byPath.size === 0) {
     return null
@@ -176,7 +175,7 @@ export function getPathDecoration<T>(
       return composedHit
     }
   }
-  if (!ignoreCase) {
+  if (!ignoreCaseMaps.has(byPath)) {
     return null
   }
   const matchedKey = getFoldedKeyMap(byPath).get(foldPathCase(relativePath))
