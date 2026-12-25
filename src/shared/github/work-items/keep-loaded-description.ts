@@ -35,7 +35,16 @@ function keepLoadedPRComments(
   details: GitHubWorkItemDetails,
   loaded: GitHubWorkItemDetails
 ): GitHubWorkItemDetails {
-  return details.commentsLoaded === false && loaded.commentsLoaded !== false
-    ? { ...details, comments: loaded.comments, commentsLoaded: loaded.commentsLoaded }
-    : { ...details, comments: keepKnownReviewThreads(details.comments, loaded.comments) }
+  const comments = keepKnownReviewThreads(details.comments, loaded.comments)
+  if (details.commentsLoaded !== false) {
+    return { ...details, comments }
+  }
+  const readIds = new Set(comments.map((comment) => comment.id))
+  return {
+    ...details,
+    commentsLoaded: loaded.commentsLoaded,
+    comments: [...loaded.comments.filter((comment) => !readIds.has(comment.id)), ...comments].sort(
+      (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)
+    )
+  }
 }
