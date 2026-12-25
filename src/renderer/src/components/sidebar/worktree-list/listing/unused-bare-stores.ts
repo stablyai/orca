@@ -40,7 +40,7 @@ function bareRowsOf(worktreesByRepo: AppState['worktreesByRepo']): readonly Work
   return rows
 }
 
-/** Host identities of bare repositories with nothing open, running or unread in them: Git storage, not checkouts (#16553). */
+/** Host identities of bare repositories that are not pinned and have nothing open, running or unread in them: Git storage, not checkouts (#16553). */
 export function selectUnusedBareStores(
   state: BareStoreState,
   ownership: WindowOwnershipLookup
@@ -55,8 +55,9 @@ export function selectUnusedBareStores(
     getVisibleWorktreeTerminalActivityTabs(state.tabsByWorktree),
     getAgentStatusEpochNow(state.agentStatusEpoch)
   )
-  const hasOpenWork = ({ id, repoId, hostId, isUnread }: Worktree): boolean =>
+  const hasOpenWork = ({ id, repoId, hostId, isUnread, isPinned }: Worktree): boolean =>
     isUnread ||
+    isPinned ||
     [state.tabsByWorktree, state.unifiedTabsByWorktree, state.browserTabsByWorktree].some(
       (tabs) => (tabs[id]?.length ?? 0) > 0
     ) ||
