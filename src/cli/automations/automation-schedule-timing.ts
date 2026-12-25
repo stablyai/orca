@@ -16,7 +16,7 @@ export function formatScheduleTiming(
     return ['schedule status: paused']
   }
   if (owner?.selector.kind === 'orphan') {
-    return ['schedule status: unavailable (no host can run this automation)']
+    return ['schedule status: unavailable here (another host may schedule this automation)']
   }
   if (automation.nextRunAt > now) {
     return []
@@ -33,7 +33,17 @@ export function formatScheduleTiming(
 }
 
 export function formatRunStartLag(run: AutomationRun): string {
-  if (run.trigger !== 'scheduled' || run.startedAt == null) {
+  if (run.trigger !== 'scheduled' || run.startedAt == null || run.notStarted) {
+    return ''
+  }
+  // A refusal can stamp startedAt too. A skipped precheck did run the scheduled check.
+  const hasStart =
+    run.status === 'skipped_precheck' ||
+    run.status === 'dispatching' ||
+    run.status === 'dispatched' ||
+    run.status === 'completed' ||
+    (run.status === 'dispatch_failed' && run.launchedAt != null)
+  if (!hasStart) {
     return ''
   }
   const lagSeconds = (run.startedAt - run.scheduledFor) / 1000
