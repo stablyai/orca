@@ -21,6 +21,17 @@ export type RenderableFolderWorkspace = {
   projectGroup: ProjectGroup
 }
 
+export function withSidebarFolderHost(
+  folder: FolderWorkspace,
+  projectGroups: readonly ProjectGroup[]
+): FolderWorkspace {
+  if (folder.executionHostId) {
+    return folder
+  }
+  const hostId = getFolderWorkspaceHostId(folder, projectGroups)
+  return hostId === LOCAL_EXECUTION_HOST_ID ? folder : { ...folder, executionHostId: hostId }
+}
+
 /** Resolve membership before grouping so every mode renders the same folder workspaces (#15362); modes choose lanes only. */
 export function getRenderableFolderWorkspaces(
   folderWorkspaces: readonly FolderWorkspace[],
@@ -50,20 +61,21 @@ export function getRenderableFolderWorkspaces(
     if (!projectGroup) {
       continue
     }
-    // Stamp an unstamped folder the way catalog adoption does, so its card, label and section name
-    // the host it runs on (folder-workspace-execution-host.ts).
-    const hostId = folderWorkspace.executionHostId
-      ? null
-      : getFolderWorkspaceHostId(folderWorkspace, projectGroups)
     renderable.push({
-      folderWorkspace:
-        hostId && hostId !== LOCAL_EXECUTION_HOST_ID
-          ? { ...folderWorkspace, executionHostId: hostId }
-          : folderWorkspace,
+      folderWorkspace: withSidebarFolderHost(folderWorkspace, projectGroups),
       projectGroup
     })
   }
   return renderable
+}
+
+export function resolveSidebarFolderHosts(
+  folders: readonly FolderWorkspace[],
+  projectGroups: readonly ProjectGroup[]
+): readonly FolderWorkspace[] {
+  return folders.some((folder) => !folder.executionHostId)
+    ? folders.map((folder) => withSidebarFolderHost(folder, projectGroups))
+    : folders
 }
 
 /** Switch exhaustively so new grouping modes cannot silently hide folder workspaces again. */

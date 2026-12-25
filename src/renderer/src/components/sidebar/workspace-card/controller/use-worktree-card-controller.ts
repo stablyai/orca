@@ -1,4 +1,9 @@
 import { useCallback, useState } from 'react'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import {
+  isSidebarArchived,
+  sidebarArchiveIndex
+} from '../../../../../../shared/sidebar-list/selection/sidebar-archive'
 import { useWorkspaceReferenceDetails } from '../review/use-workspace-reference-details'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { summarizeWorkspaceReviewChecks } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
@@ -17,6 +22,12 @@ import { useAutoNameFailure } from '../identity/use-auto-name-failure'
 export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   const { worktree, repo, compactLine, renameRowKey } = props
   const isWindowMarker = Boolean(props.windowMarkerOwnerKey || props.windowMarkerLabel)
+  const archivedInSidebar = useAppStoreKeyWhen(
+    props.activationRowKey !== undefined && !isWindowMarker,
+    'sidebarArchivedWorkspaceKeys',
+    (keys) => isSidebarArchived(worktree, sidebarArchiveIndex(keys)),
+    false
+  )
   const effectiveIsActive = isWindowMarker ? false : props.isActive
   const effectiveIsActiveSurface = isWindowMarker ? false : props.isActiveSurface
   const foundation = useWorktreeCardFoundation({ worktree, repo, compactLine, renameRowKey })
@@ -196,6 +207,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
 
   return {
     ...props,
+    archivedInSidebar,
     isActive: effectiveIsActive,
     isActiveSurface: effectiveIsActiveSurface,
     ...foundation,

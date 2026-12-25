@@ -79,19 +79,11 @@ function parseProjectOrderBy(value: unknown): PersistedUIState['projectOrderBy']
   return value === 'manual' || value === 'recent' ? value : undefined
 }
 
-function parseCollapsedGroups(value: unknown): string[] | undefined {
+export function parseDistinctStrings(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) {
     return undefined
   }
-  const seen = new Set<string>()
-  const groups: string[] = []
-  for (const item of value) {
-    if (typeof item === 'string' && !seen.has(item)) {
-      seen.add(item)
-      groups.push(item)
-    }
-  }
-  return groups
+  return [...new Set(value.filter((item): item is string => typeof item === 'string'))]
 }
 
 /** Parse and sanitize a persisted or IPC-supplied per-window UI chrome record; returns undefined when empty or invalid. */
@@ -193,7 +185,14 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   if (isPlainRecord(raw.botChatFolds)) {
     out.botChatFolds = normalizeBotChatFolds(raw.botChatFolds)
   }
-  const collapsedGroups = parseCollapsedGroups(raw.collapsedGroups)
+  const archivedKeys = parseDistinctStrings(raw.sidebarArchivedWorkspaceKeys)
+  if (archivedKeys !== undefined) {
+    out.sidebarArchivedWorkspaceKeys = archivedKeys
+  }
+  if (typeof raw.showArchivedWorkspaces === 'boolean') {
+    out.showArchivedWorkspaces = raw.showArchivedWorkspaces
+  }
+  const collapsedGroups = parseDistinctStrings(raw.collapsedGroups)
   if (collapsedGroups !== undefined) {
     out.collapsedGroups = collapsedGroups
   }

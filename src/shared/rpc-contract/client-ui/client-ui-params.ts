@@ -190,6 +190,8 @@ export const UiUpdateFields = lazyZodSchema(() =>
       showDotfilesByWorktree: z.record(z.string(), z.boolean()).optional(),
       notificationsMutedByWorktree: z.record(z.string(), z.boolean()).optional(),
       collapsedGroups: StringArray.optional(),
+      sidebarArchivedWorkspaceKeys: StringArray.optional(),
+      showArchivedWorkspaces: z.boolean().optional(),
       uiZoomLevel: z.number().finite().optional(),
       editorFontZoomLevel: z.number().finite().optional(),
       nativeChatFontSize: z.number().finite().optional(),

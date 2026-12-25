@@ -12,6 +12,8 @@ import {
 } from '../../../../../../shared/sidebar-list/project-window-scope'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
+import { withoutArchivedSidebarRows } from '../../../../../../shared/sidebar-list/selection/sidebar-archive'
+import { useHiddenSidebarArchive } from './use-hidden-sidebar-archive'
 import { useSidebarHostVisibleScope } from './use-host-visible-scope'
 import { useSidebarSectionRows } from './use-section-rows'
 import { useFolderWorkspaceOrder } from './use-folder-workspace-order'
@@ -33,6 +35,11 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
   } = args
   const folderWorkspaces = useFolderWorkspaceOrder(unsortedFolderWorkspaces, sortBy)
   const isTabScope = projectWindowScope?.kind === 'tab'
+  const hiddenArchive = useHiddenSidebarArchive(projectWindowScope)
+  const forcedVisibleWorktreeIds = useMemo(
+    () => (args.agentSendTargetWorktreeId ? [args.agentSendTargetWorktreeId] : undefined),
+    [args.agentSendTargetWorktreeId]
+  )
   const skipBotHiddenFilter = shouldSkipBotHiddenFilter(projectWindowScope)
   const effectiveFilterState = useMemo(
     () => getWindowSidebarFilters(filterState, projectWindowScope),
@@ -69,7 +76,11 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     () =>
       scopeWorktreesForProjectWindow({
         scope: projectWindowScope,
-        allWorktrees: rawVisibleWorktrees,
+        allWorktrees: withoutArchivedSidebarRows(
+          rawVisibleWorktrees,
+          hiddenArchive,
+          forcedVisibleWorktreeIds
+        ),
         repoOf,
         defaultHostId,
         worktreeLineageById: args.worktreeLineageById,
@@ -78,6 +89,8 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     [
       projectWindowScope,
       rawVisibleWorktrees,
+      hiddenArchive,
+      forcedVisibleWorktreeIds,
       repoOf,
       defaultHostId,
       args.worktreeLineageById,
@@ -96,11 +109,22 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     () =>
       scopeFolderWorkspacesForProjectWindow({
         scope: projectWindowScope,
-        folderWorkspaces,
+        folderWorkspaces: withoutArchivedSidebarRows(
+          folderWorkspaces,
+          hiddenArchive,
+          forcedVisibleWorktreeIds
+        ),
         projectGroups: args.projectGroups,
         scopedRepos
       }),
-    [folderWorkspaces, args.projectGroups, projectWindowScope, scopedRepos]
+    [
+      folderWorkspaces,
+      hiddenArchive,
+      forcedVisibleWorktreeIds,
+      args.projectGroups,
+      projectWindowScope,
+      scopedRepos
+    ]
   )
   const visibleScope = useSidebarHostVisibleScope({
     filterState: effectiveFilterState,

@@ -47,6 +47,7 @@ import { withWindowCreations } from './window-worktree-creations'
 import { selectPendingWorktreeCreationKeys as creationKeys } from './pending-worktree-creation-keys'
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
+import { useHiddenSidebarArchive } from './use-hidden-sidebar-archive'
 import { useMainVisibleRepos } from './use-main-visible-repos'
 import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
@@ -171,6 +172,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   })
   const { importedWorktreesByRepo, newExternalWorktreesInboxByRepo } = externalWorktreeCards
   const relayedWslCopies = useRelayedWslCopies()
+  const hiddenSidebarArchive = useHiddenSidebarArchive(args.projectWindowScope)
+  const sendTarget = args.agentSendTargetWorktreeId
   const needsWindowOwnership = !filterState.showSleepingWorkspaces || hidePoppedOutWorkspaces
   const windowOwnershipForPlan = needsWindowOwnership ? ownershipIndex : undefined
   const thisWindowKeyForPlan = needsWindowOwnership ? thisWindowKey : undefined
@@ -178,11 +181,10 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     () =>
       planSidebarFeedRows(domains, index, catalog, view, rankedIds, {
         doneLaneOrder,
-        forcedVisibleWorktreeIds: args.agentSendTargetWorktreeId
-          ? [args.agentSendTargetWorktreeId]
-          : undefined,
+        forcedVisibleWorktreeIds: sendTarget ? [sendTarget] : undefined,
         botListedWorktreeIdentities,
         relayedWslCopies,
+        hiddenSidebarArchive,
         importedWorktreesByRepo,
         newExternalWorktreesInboxByRepo,
         projectWindowScope: args.projectWindowScope,
@@ -197,9 +199,10 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       view,
       rankedIds,
       doneLaneOrder,
-      args.agentSendTargetWorktreeId,
+      sendTarget,
       botListedWorktreeIdentities,
       relayedWslCopies,
+      hiddenSidebarArchive,
       importedWorktreesByRepo,
       newExternalWorktreesInboxByRepo,
       args.projectWindowScope,
@@ -244,7 +247,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     occurrencePlan: planned.plan.occurrencePlan,
     hostScopedGroups: planned.hostScoped,
     collapsedGroups: args.collapsedGroups,
-    agentSendTargetWorktreeId: args.agentSendTargetWorktreeId,
+    agentSendTargetWorktreeId: sendTarget,
     groupBy,
     pinnedDisplayPolicy: args.pinnedDisplayPolicy,
     worktrees: planned.visibleWorktrees,

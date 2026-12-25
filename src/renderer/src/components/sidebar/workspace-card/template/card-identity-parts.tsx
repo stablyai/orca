@@ -1,4 +1,5 @@
 import React from 'react'
+import { Folder } from 'lucide-react'
 import CacheTimer from '../activity/CacheTimer'
 import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
@@ -12,6 +13,7 @@ import {
   WorktreeCardRuntimeHostMark,
   WorktreeCardSparseBadge
 } from '../identity/worktree-card-header-items'
+import { WorktreeCardArchivedBadge } from '../identity/WorktreeCardArchivedBadge'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
 import { WorktreeCardWslBridgeOfflineBadge } from '../identity/WorktreeCardWslBridgeOfflineBadge'
 import { Badge } from '@/components/ui/badge'
@@ -253,9 +255,22 @@ function CardTitlePrSlot({
   )
 }
 
+const repoChip = part(['hasHoverDetails'], (props, _children, card) =>
+  card.repo ? (
+    <WorktreeCardRepoChip
+      repo={card.repo}
+      card={card}
+      hasHoverDetails={props.hasHoverDetails === true}
+    />
+  ) : card.isFolder ? (
+    <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+  ) : null
+)
+
 export const CARD_IDENTITY_PARTS = {
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <>
+      {card.archivedInSidebar && <WorktreeCardArchivedBadge />}
       <CardTitle props={props} card={card} />
       {card.pinnedFolderGroupName &&
         !card.titleRenaming &&
@@ -294,15 +309,7 @@ export const CARD_IDENTITY_PARTS = {
       <WindowMarkerBadge windowKey={card.windowMarkerOwnerKey} variant="icon" />
     ) : null
   ),
-  RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
-    card.repo ? (
-      <WorktreeCardRepoChip
-        repo={card.repo}
-        card={card}
-        hasHoverDetails={props.hasHoverDetails === true}
-      />
-    ) : null
-  ),
+  RepoChip: repoChip,
   ProjectNameBadge: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (
       <WorktreeCardProjectNameBadge
@@ -359,15 +366,7 @@ export const CARD_IDENTITY_PARTS = {
       onClick={card.handleWorkspaceQuickAction}
     />
   )),
-  MetaRepoBadge: part(['hasHoverDetails'], (props, _children, card) =>
-    card.repo ? (
-      <WorktreeCardRepoChip
-        repo={card.repo}
-        card={card}
-        hasHoverDetails={props.hasHoverDetails === true}
-      />
-    ) : null
-  ),
+  MetaRepoBadge: repoChip,
   HostBadge: part(['label', 'dropAtNarrow'], (props, _children, card) => (
     <CardHostBadge
       card={card}

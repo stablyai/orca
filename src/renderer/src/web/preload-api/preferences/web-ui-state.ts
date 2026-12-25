@@ -75,6 +75,8 @@ export function mergeHostWebUIState(
   const pinned = {
     automationHostFilter: local.automationHostFilter,
     hideWorkspacesFromOtherDevices: local.hideWorkspacesFromOtherDevices === true,
+    sidebarArchivedWorkspaceKeys: local.sidebarArchivedWorkspaceKeys,
+    showArchivedWorkspaces: local.showArchivedWorkspaces === true,
     hidePoppedOutWorkspaces: local.hidePoppedOutWorkspaces === true,
     manualRepoOrder: local.manualRepoOrder,
     workspaceHostOrder: local.workspaceHostOrder,

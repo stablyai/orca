@@ -21,7 +21,7 @@ import type {
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { AutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
-import type { WorkspaceStatusDefinition } from '../../../../../shared/worktree/types'
+import type { WorkspaceStatusDefinition, Worktree } from '../../../../../shared/worktree/types'
 import type { WorkspacePortScanResult } from '../../../../../shared/workspace/ports/workspace-ports'
 import type { CustomPet } from '../../../../../shared/pets/pet-types'
 import type { ReleaseChannel } from '../../../../../shared/updater/release-channel'
@@ -94,6 +94,10 @@ export type UISlicePreferences = {
   setHideWorkspacesFromOtherDevices: (v: boolean) => void
   hidePoppedOutWorkspaces: boolean
   setHidePoppedOutWorkspaces: (v: boolean) => void
+  sidebarArchivedWorkspaceKeys: string[]
+  setWorkspacesArchivedInSidebar: (worktrees: readonly Worktree[], archived: boolean) => void
+  showArchivedWorkspaces: boolean
+  setShowArchivedWorkspaces: (show: boolean) => void
   alwaysShowDefaultBranchWorkspace: boolean
   setAlwaysShowDefaultBranchWorkspace: (v: boolean) => void
   explorerDisplayRootByWorktree: Record<string, string>
