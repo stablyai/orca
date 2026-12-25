@@ -86,6 +86,8 @@ export function scheduleAppRelaunchExit(
 ): void {
   setTimeout(async () => {
     await runBeforeRelaunchCleanup(beforeExit)
+    // app.exit skips will-quit, which stops it on a normal quit; before the save, so the save stays last.
+    await stopSpeechBeforeExit()
     // The relay can accept settings writes between the preflight save and the committed fence.
     await runBeforeRelaunchCleanup(() =>
       withinProfilePersistenceDeadline(
@@ -98,8 +100,6 @@ export function scheduleAppRelaunchExit(
         WILL_QUIT_TEARDOWN_DEADLINE_MS
       )
     )
-    // app.exit skips will-quit, which stops it on a normal quit.
-    await stopSpeechBeforeExit()
     app.exit(0)
   }, 150)
 }
