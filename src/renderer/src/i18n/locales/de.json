@@ -25811,6 +25811,7 @@
       "signInFirst": "Melde dich zuerst bei diesem Konto an.",
       "busy": "Ein anderer Neustart oder ein anderes Terminal nutzt diese Unterhaltung. Versuche es gleich noch einmal oder beende zuerst Claude im anderen Terminal.",
       "otherProgram": "In diesem Terminal läuft ein anderes Programm. Beende es und versuche es dann erneut.",
+      "unsentText": "In der Eingabe dieses Terminals steht noch nicht gesendeter Text. Sende oder lösche ihn und versuche es dann erneut.",
       "restartFailed": "Das Terminal konnte nicht neu starten. Starte es erneut, um die Unterhaltung fortzusetzen.",
       "historyElsewhere": "Diese Unterhaltung liegt in einem Claude-Ordner, den Orca nicht verwaltet, daher kann ein anderes Konto sie nicht fortsetzen.",
       "historyUnreachable": "Dieses Konto sieht den Verlauf dieser Unterhaltung nicht und kann sie daher nicht fortsetzen.",

@@ -25000,6 +25000,7 @@
       "signInFirst": "Inicia sesión primero en esa cuenta.",
       "busy": "Otro reinicio u otro terminal está usando esta conversación. Inténtalo de nuevo en un momento o detén primero Claude en ese otro terminal.",
       "otherProgram": "Otro programa se está ejecutando en este terminal. Ciérralo e inténtalo de nuevo.",
+      "unsentText": "La entrada de este terminal tiene texto sin enviar. Envíalo o bórralo e inténtalo de nuevo.",
       "restartFailed": "El terminal no pudo reiniciarse. Vuelve a iniciarlo para retomar la conversación.",
       "historyElsewhere": "Esta conversación está guardada en una carpeta de Claude que Orca no gestiona, así que otra cuenta no puede retomarla.",
       "historyUnreachable": "Esa cuenta no puede ver el historial de esta conversación, así que no puede retomarla.",

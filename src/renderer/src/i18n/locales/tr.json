@@ -25814,6 +25814,7 @@
       "signInFirst": "Önce o hesapta oturum açın.",
       "busy": "Bu konuşmayı başka bir yeniden başlatma veya terminal kullanıyor. Biraz sonra tekrar deneyin ya da önce o terminaldeki Claude'u durdurun.",
       "otherProgram": "Bu terminalde başka bir program çalışıyor. Kapatıp yeniden deneyin.",
+      "unsentText": "Bu terminalin giriş alanında gönderilmemiş metin var. Gönderin veya silin, sonra yeniden deneyin.",
       "restartFailed": "Terminal yeniden başlatılamadı. Konuşmayı sürdürmek için terminali tekrar başlatın.",
       "historyElsewhere": "Bu konuşma Orca'nın yönetmediği bir Claude klasöründe kayıtlı, bu yüzden başka bir hesap onu sürdüremez.",
       "historyUnreachable": "Bu hesap bu konuşmanın geçmişini göremiyor, bu yüzden onu sürdüremez.",
