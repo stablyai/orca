@@ -31,6 +31,7 @@ import {
   lookupDeviceKeyRow,
   type DeviceEntry,
   type DeviceOrcaAccount,
+  type TokenDeviceEntry,
   type DeviceKeyLookup,
   withPushRegistration
 } from './device-entry'
@@ -135,6 +136,18 @@ export class DeviceRegistry {
       }
       return kept
     })
+  }
+
+  /** A bootstrap pairing's row, minted before this host existed with its own id and token. False
+   *  when that id already has a row, so a restart never re-adds one a client used or an admin removed. */
+  adoptBootstrapDevice(entry: TokenDeviceEntry): boolean {
+    this.store.adoptExternalEdits({ fresh: true })
+    if (this.store.getDevice(entry.deviceId)) {
+      return false
+    }
+    this.store.save([...this.store.devices, entry])
+    this.sessionTokens.keep(entry.deviceId, entry.token)
+    return true
   }
 
   removeDevice(deviceId: string): boolean {
