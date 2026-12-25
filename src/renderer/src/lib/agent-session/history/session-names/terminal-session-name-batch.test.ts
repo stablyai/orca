@@ -1,5 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { startTerminalSessionNameSync } from './terminal-session-name-sync'
 import {
   batchTerminalSessionNameWrites,
   getSavedTerminalSessionName,
@@ -159,5 +163,103 @@ describe('batched terminal session name writes', () => {
     save('v', 'Later')
 
     expect(getSavedTerminalSessionName('local', 'claude', 's')).toBeNull()
+  })
+})
+
+describe('a named tab whose session is swapped', () => {
+  const LEAF = '00000000-0000-4000-8000-000000000001'
+  const PANE = `tab-1:${LEAF}`
+
+  function runSession(id: string): void {
+    useAppStore.setState({
+      agentStatusByPaneKey: acceptedAgentStatuses([
+        [
+          PANE,
+          {
+            state: 'done',
+            prompt: '',
+            updatedAt: 1,
+            stateStartedAt: 1,
+            agentType: 'claude',
+            paneKey: PANE,
+            tabId: 'tab-1',
+            worktreeId: 'wt-1',
+            providerSession: { key: 'session_id', id },
+            stateHistory: []
+          }
+        ]
+      ])
+    })
+  }
+
+  it('keeps each name with its own session through /clear and /resume', () => {
+    useAppStore.setState({
+      activeWorktreeId: 'wt-1',
+      activeWorkspaceExecutionHostId: 'local',
+      tabsByWorktree: {
+        'wt-1': [
+          {
+            id: 'tab-1',
+            ptyId: null,
+            worktreeId: 'wt-1',
+            title: 'claude',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 0
+          }
+        ]
+      },
+      terminalLayoutsByTabId: {
+        'tab-1': {
+          root: { type: 'leaf', leafId: LEAF },
+          activeLeafId: LEAF,
+          expandedLeafId: null
+        }
+      },
+      getKnownWorktreeById: (id: string) =>
+        id === 'wt-1' ? makeWorktree({ id, repoId: 'repo-1', path: '/repo' }) : undefined
+    })
+    runSession('first')
+    const store = useAppStore.getState()
+    const tabName = () => useAppStore.getState().tabsByWorktree['wt-1'][0].customTitle
+    const savedName = (id: string) => getSavedTerminalSessionName('local', 'claude', id)
+    let due: (() => void)[] = []
+    const settle = () => {
+      while (due.length > 0) {
+        const run = due
+        due = []
+        run.forEach((callback) => callback())
+      }
+    }
+    const stop = startTerminalSessionNameSync({
+      getState: useAppStore.getState,
+      subscribe: useAppStore.subscribe,
+      retitleTab: (tabId, title) =>
+        store.setTabCustomTitle(tabId, title, { recordInteraction: false, followsSession: true }),
+      scheduleReconcile: (callback) => {
+        due.push(callback)
+        return () => {}
+      }
+    })
+    try {
+      settle()
+      store.setTabCustomTitle('tab-1', 'Auth work')
+      settle()
+
+      runSession('cleared')
+      settle()
+      expect(tabName()).toBeNull()
+      expect(savedName('cleared')).toBeNull()
+      expect(savedName('first')).toBe('Auth work')
+
+      runSession('first')
+      settle()
+      expect(tabName()).toBe('Auth work')
+      expect(savedName('first')).toBe('Auth work')
+    } finally {
+      stop()
+      useAppStore.setState(useAppStore.getInitialState(), true)
+    }
   })
 })

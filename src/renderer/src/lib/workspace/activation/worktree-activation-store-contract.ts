@@ -24,6 +24,7 @@ export type WorktreeActivationStore = Partial<WorktreeRuntimeOwnerState> & {
       launchAgent?: TuiAgent
       recordInteraction?: boolean
       viewMode?: Tab['viewMode']
+      quickCommandLabel?: string | null
       activate?: boolean
       pendingStartup?: {
         command: string

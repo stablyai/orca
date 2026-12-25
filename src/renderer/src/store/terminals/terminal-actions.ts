@@ -156,6 +156,8 @@ export type TerminalActions = {
     title: string | null,
     opts?: {
       recordInteraction?: boolean
+      /** The tab takes its new session's saved name; not a rename, so no saved name changes. */
+      followsSession?: true
     }
   ) => void
   setTabColor: (tabId: string, color: string | null, opts?: { recordInteraction?: boolean }) => void

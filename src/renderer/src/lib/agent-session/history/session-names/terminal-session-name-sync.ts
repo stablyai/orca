@@ -16,6 +16,7 @@ type SyncDependencies = {
   getState: () => AppState
   subscribe: (listener: (state: AppState, previous: AppState) => void) => () => void
   scheduleReconcile: (callback: () => void) => () => void
+  retitleTab: (tabId: string, title: string | null) => void
   setTimer?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>
   clearTimer?: (timer: ReturnType<typeof setTimeout>) => void
   now?: () => number
@@ -158,6 +159,9 @@ export function startTerminalSessionNameSync(dependencies: SyncDependencies): ()
       index: conversationIndex
     })
     hostSkipped = result.hostSkipped
+    for (const { tabId, title } of result.retitles) {
+      dependencies.retitleTab(tabId, title)
+    }
     if (recheckTimer !== null) {
       clearTimer(recheckTimer)
       recheckTimer = null

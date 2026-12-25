@@ -13,6 +13,10 @@ export function TerminalSessionNameSyncGate(): null {
       startTerminalSessionNameSync({
         getState: useAppStore.getState,
         subscribe: useAppStore.subscribe,
+        retitleTab: (tabId, title) =>
+          useAppStore
+            .getState()
+            .setTabCustomTitle(tabId, title, { recordInteraction: false, followsSession: true }),
         scheduleReconcile: (callback) =>
           scheduleAfterInputQuiet(callback, {
             delayMs: SYNC_DELAY_MS,

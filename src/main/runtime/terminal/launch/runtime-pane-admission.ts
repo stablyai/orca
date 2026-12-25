@@ -78,6 +78,7 @@ function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
     ...(args.index !== undefined ? { index: args.index } : {}),
     ...(row?.viewMode ? { viewMode: row.viewMode } : {}),
     ...(row?.customTitle ? { title: row.customTitle } : {}),
+    ...(row?.quickCommandLabel ? { quickCommandLabel: row.quickCommandLabel } : {}),
     ...(args.cwd || args.launchAgent || args.launchRuntime?.pty.shellOverride
       ? {
           creation: {

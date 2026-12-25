@@ -47,7 +47,8 @@ export const deferredByTabId = new Map<string, DeferredObservation>()
 // starting). Kept until the tab's session is known or the tab closes, however long that takes.
 export const renamedFromByTabId = new Map<string, string>()
 // What the last pass saw on each bound tab, so a pass can tell a rename made while bound.
-export const lastSeenByTabId = new Map<string, { key: string; name: string }>()
+export type SeenTabName = { key: string; paneKey: string; name: string }
+export const lastSeenByTabId = new Map<string, SeenTabName>()
 
 export function bindingOf(
   state: AppState,
@@ -98,7 +99,7 @@ export function namesClearedBy(
 }
 
 /** Replaces what the last pass saw; a map shared by reference, so it is refilled in place. */
-export function replaceLastSeen(next: ReadonlyMap<string, { key: string; name: string }>): void {
+export function replaceLastSeen(next: ReadonlyMap<string, SeenTabName>): void {
   lastSeenByTabId.clear()
   for (const [tabId, seen] of next) {
     lastSeenByTabId.set(tabId, seen)

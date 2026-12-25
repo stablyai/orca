@@ -19,6 +19,7 @@ export type WorktreeProvisionTerminalOptions = TerminalSurfacing & {
   leafId?: string
   cwd?: string
   title?: string
+  quickCommandLabel?: string
   command?: string
   env?: Record<string, string>
   activate?: boolean
@@ -274,7 +275,7 @@ export async function provisionWorktreeTerminals(
       }
       const setupTerminal = await host.createTerminal(args.worktreeSelector, {
         ...(args.setup.cwd ? { cwd: args.setup.cwd } : {}),
-        title: host.getSetupTerminalTitle?.() ?? 'Setup',
+        quickCommandLabel: host.getSetupTerminalTitle?.() ?? 'Setup',
         command,
         env,
         // Keep failed setup in its pane to show the failure.

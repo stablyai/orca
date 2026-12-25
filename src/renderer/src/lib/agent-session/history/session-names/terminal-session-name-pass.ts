@@ -17,6 +17,7 @@ import {
   hasTerminalSessionNames,
   normalizeTerminalSessionName,
   saveTerminalSessionName,
+  terminalSessionNameEntries,
   terminalSessionNamesOwnedBy
 } from './terminal-session-names'
 import {
@@ -29,7 +30,9 @@ import {
   pendingHostRenameByTabId,
   renamedFromByTabId,
   replaceLastSeen,
-  tabIsOpen
+  tabIsOpen,
+  type Binding,
+  type SeenTabName
 } from './terminal-session-name-state'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 
@@ -38,6 +41,8 @@ export type TerminalSessionNamePassResult = {
   hostSkipped: boolean
   /** When a write held back by the grace window becomes due, if any. */
   recheckAt: number | null
+  /** Tabs whose pane moved to another session: that session's saved name, or null for none. */
+  retitles: { tabId: string; title: string | null }[]
 }
 
 function tabsNamed(state: AppState): boolean {
@@ -104,6 +109,32 @@ type TerminalSessionNamePassOptions = {
   index?: AgentPaneConversationIndex<AiVaultAgent>
 }
 
+/** `/clear` or `/resume` swapped the pane's session: the tab takes the new session's saved name, and
+ *  its old name stays saved with the old one. False when no swap moved the tab's own name. */
+function followSwappedSession(
+  tabId: string,
+  binding: Binding,
+  name: string,
+  previous: SeenTabName,
+  now: number,
+  result: TerminalSessionNamePassResult
+): boolean {
+  if (previous.paneKey !== binding.paneKey || previous.key === binding.key) {
+    return false
+  }
+  const saved = terminalSessionNameEntries()
+  const next = saved.get(binding.key)?.title ?? ''
+  if (name ? saved.get(previous.key)?.title !== name : !next) {
+    return false
+  }
+  if (next !== name) {
+    // Holds later passes off the old name until the tab shows this one.
+    localNameWriteByTabId.set(tabId, { at: now, name: next, replacedNames: [name] })
+    result.retitles.push({ tabId, title: next || null })
+  }
+  return true
+}
+
 function reconcileNames(
   state: AppState,
   now: number,
@@ -111,7 +142,8 @@ function reconcileNames(
 ): TerminalSessionNamePassResult {
   const result: TerminalSessionNamePassResult = {
     hostSkipped: false,
-    recheckAt: null
+    recheckAt: null,
+    retitles: []
   }
   const only = options.onlyTabIds
   for (const [tabId, write] of localNameWriteByTabId) {
@@ -159,7 +191,7 @@ function reconcileNames(
   } else {
     conversations = collectAgentPaneConversations(state, isAiVaultAgent)
   }
-  const seen = new Map<string, { key: string; name: string }>()
+  const seen = new Map<string, SeenTabName>()
   for (const conversation of conversations) {
     const tab = findLastTabWithId(state.tabsByWorktree, conversation.worktreeId, conversation.tabId)
     const binding = bindingOf(state, conversation)
@@ -173,7 +205,7 @@ function reconcileNames(
     const entry = getTerminalSessionNameEntry(binding.executionHostId, binding.providerSession.id)
     const name = normalizeTerminalSessionName(tab.customTitle)
     const previous = lastSeenByTabId.get(tab.id)
-    seen.set(tab.id, { key: binding.key, name })
+    seen.set(tab.id, { key: binding.key, paneKey: binding.paneKey, name })
     const owned = entry?.tabId === tab.id
     const write = localNameWriteByTabId.get(tab.id)
     if (write && write.name !== name) {
@@ -192,6 +224,9 @@ function reconcileNames(
       continue
     }
     deferredByTabId.delete(tab.id)
+    if (!only && previous && followSwappedSession(tab.id, binding, name, previous, now, result)) {
+      continue
+    }
     // The session is known now; what the tab showed before renames made while starting decides
     // below whether it takes the session's saved name.
     const renamedFrom = renamedFromByTabId.get(tab.id)
