@@ -2,15 +2,14 @@ import { setRendererUiLanguage } from '@/i18n/i18n'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { ResumeCandidate, ResumeFailure } from '../tree/native-chat-resume-on-restart-grouping'
 import type { ResumeRun } from '../runs/native-chat-resume-run'
-import { resumeToastView } from './native-chat-resume-toast-view'
+import { resumeToastView, type ResumeToastView } from './native-chat-resume-toast-view'
 import { NativeChatResumeToast } from './NativeChatResumeToast'
 
 const NOW = 1_800_000_000_000
 const noop = (): void => {}
 const actions = {
   onResume: noop,
-  onRowAction: noop,
-  onOpenSettings: noop,
+  onOpen: noop,
   onClose: noop,
   nameFor: (_sessionId: string, fallback: string) => fallback
 }
@@ -50,205 +49,76 @@ const notAttached: ResumeFailure = {
   retryable: true
 }
 
-function finishedRun(
-  chats: readonly ResumeCandidate[],
-  startedBy: ResumeRun['startedBy']
-): ResumeRun {
+function finishedRun(chats: readonly ResumeCandidate[]): ResumeRun {
   return {
     startedAt: NOW,
-    startedBy,
+    startedBy: 'launch',
     entries: chats.map((candidate) => ({ candidate })),
     inFlight: false,
     continued: chats.map((candidate) => ({ sessionId: candidate.sessionId, outcome: 'continued' }))
   }
 }
 
+/** The toaster's narrowest width, min(26rem, 100vw - 2rem) = 328 px, plus the frame's 16 px padding a side. */
 const NARROW = 360
+/** The toast at its real 26rem (416 px). */
+const WIDE = 448
 
-export const offerManualDetails = defineFixture({
-  width: NARROW,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(null, twelve.slice(0, 3), new Map())}
-      listedAt={NOW}
-      onDismissAll={noop}
-      defaultExpanded
-      {...actions}
-    />
+type FixtureLanguage = 'de' | 'ru' | 'es' | 'fr' | 'ja' | 'ko' | 'pt' | 'tr' | 'zh' | 'zh-Hant'
+
+function scene(
+  view: () => ResumeToastView,
+  {
+    width = NARROW,
+    open = false,
+    language,
+    machineName
+  }: { width?: number; open?: boolean; language?: FixtureLanguage; machineName?: string } = {}
+) {
+  return defineFixture({
+    width,
+    render: () => (
+      <NativeChatResumeToast
+        view={view()}
+        machineName={machineName}
+        defaultExpanded={open}
+        onDismissAll={noop}
+        {...actions}
+      />
+    ),
+    interact: language
+      ? async () => {
+          await setRendererUiLanguage(language)
+          await new Promise((resolve) => setTimeout(resolve, 300))
+        }
+      : undefined
+  })
+}
+
+function failure(candidate: ResumeCandidate, retryable: boolean): ResumeFailure {
+  return { ...notAttached, ...candidate, retryable }
+}
+
+/** Twelve tried: three failed (one retryable) and one left waiting on an approval. */
+const failedView = (): ResumeToastView =>
+  resumeToastView(
+    finishedRun(twelve.slice(0, 11)),
+    [waitingOnApproval(11)],
+    new Map(
+      [failure(twelve[0]!, true), failure(twelve[1]!, false), failure(twelve[2]!, false)].map(
+        (entry) => [entry.sessionId, entry]
+      )
+    )
   )
-})
-
-export const resuming = defineFixture({
-  width: NARROW,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(
-        { ...finishedRun(twelve.slice(0, 3), 'launch'), inFlight: true, continued: undefined },
-        twelve.slice(0, 3),
-        new Map()
-      )}
-      listedAt={NOW}
-      {...actions}
-    />
+const offerView = (): ResumeToastView => resumeToastView(null, twelve.slice(0, 8), new Map())
+const doneView = (): ResumeToastView =>
+  resumeToastView(finishedRun(twelve.slice(0, 8)), [], new Map())
+const resumingView = (): ResumeToastView =>
+  resumeToastView(
+    { ...finishedRun(twelve.slice(0, 3)), inFlight: true, continued: undefined },
+    twelve.slice(0, 3),
+    new Map()
   )
-})
-
-export const allResumed = defineFixture({
-  width: NARROW,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(finishedRun(twelve.slice(0, 3), 'launch'), [], new Map())}
-      listedAt={NOW}
-      {...actions}
-    />
-  )
-})
-
-/** One agent, longest name: the whole report is one line. */
-export const oneResumed = defineFixture({
-  width: NARROW,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(finishedRun(twelve.slice(0, 1), 'launch'), [], new Map())}
-      listedAt={NOW}
-      {...actions}
-    />
-  )
-})
-
-export const oneResuming = defineFixture({
-  width: NARROW,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(
-        { ...finishedRun(twelve.slice(0, 1), 'launch'), inFlight: true, continued: undefined },
-        twelve.slice(0, 1),
-        new Map()
-      )}
-      listedAt={NOW}
-      {...actions}
-    />
-  )
-})
-
-export const oneFailed = defineFixture({
-  width: NARROW,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(
-        finishedRun(twelve.slice(0, 1), 'launch'),
-        [],
-        new Map([[notAttached.sessionId, notAttached]])
-      )}
-      listedAt={NOW}
-      {...actions}
-    />
-  )
-})
-
-export const allResumedDetails = defineFixture({
-  width: NARROW,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(finishedRun(twelve.slice(0, 3), 'launch'), [], new Map())}
-      listedAt={NOW}
-      defaultExpanded
-      {...actions}
-    />
-  )
-})
-
-export const threeOneFailed = defineFixture({
-  width: NARROW,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(
-        finishedRun(twelve.slice(0, 3), 'launch'),
-        [],
-        new Map([[notAttached.sessionId, notAttached]])
-      )}
-      listedAt={NOW}
-      {...actions}
-    />
-  )
-})
-
-/** Worst case: twelve chats with long names, one needing the person, Details open. */
-export const twelveOneNeedsYou = defineFixture({
-  width: NARROW,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(
-        finishedRun(twelve, 'launch'),
-        [],
-        new Map([[notAttached.sessionId, notAttached]])
-      )}
-      listedAt={NOW}
-      defaultExpanded
-      {...actions}
-    />
-  )
-})
-
-export const remoteServer = defineFixture({
-  width: NARROW,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(null, [chat(1, 'quit'), chat(2, 'quit')], new Map())}
-      machineName="build-server-02"
-      listedAt={NOW}
-      {...actions}
-    />
-  )
-})
-
-export const remoteOneResumed = defineFixture({
-  width: NARROW,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(finishedRun(twelve.slice(0, 1), 'user'), [], new Map())}
-      machineName="build-server-02"
-      listedAt={NOW}
-      {...actions}
-    />
-  )
-})
-
-export const remoteOneFailed416 = defineFixture({
-  width: 448,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(
-        finishedRun(twelve.slice(0, 3), 'user'),
-        [],
-        new Map([[notAttached.sessionId, notAttached]])
-      )}
-      machineName="build-server-02"
-      listedAt={NOW}
-      {...actions}
-    />
-  )
-})
-
-export const remoteOneFailedGerman = defineFixture({
-  width: NARROW,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(
-        finishedRun(twelve.slice(0, 3), 'user'),
-        [],
-        new Map([[notAttached.sessionId, notAttached]])
-      )}
-      machineName="build-server-02"
-      listedAt={NOW}
-      {...actions}
-    />
-  ),
-  interact: async () => {
-    await setRendererUiLanguage('de')
-    await new Promise((resolve) => setTimeout(resolve, 300))
-  }
-})
 
 /** Launch auto-resume leaves an agent waiting on an approval for the person; nothing failed. */
 function waitingOnApproval(index: number): ResumeCandidate {
@@ -258,173 +128,113 @@ function waitingOnApproval(index: number): ResumeCandidate {
   }
 }
 
-export const twoResumedOneLeftForPerson = defineFixture({
-  width: NARROW,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(
-        finishedRun(twelve.slice(1, 3), 'launch'),
-        [waitingOnApproval(0)],
-        new Map()
-      )}
-      listedAt={NOW}
-      {...actions}
-    />
-  )
-})
-
-export const twoResumedOneLeftForPersonRemoteTurkish = defineFixture({
-  width: NARROW,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(
-        finishedRun(twelve.slice(1, 3), 'user'),
-        [waitingOnApproval(0)],
-        new Map()
-      )}
-      machineName="build-server-02"
-      listedAt={NOW}
-      {...actions}
-    />
-  ),
-  interact: async () => {
-    await setRendererUiLanguage('tr')
-    await new Promise((resolve) => setTimeout(resolve, 300))
+export const failed = scene(failedView)
+export const failedOpen = scene(failedView, { open: true })
+export const failedOpen416 = scene(failedView, { open: true, width: WIDE })
+export const offer = scene(offerView)
+export const offerOpen = scene(offerView, { open: true })
+export const offerOpen416 = scene(offerView, { open: true, width: WIDE })
+/** "Show all" hands keyboard focus to the first row it reveals. */
+export const offerShowAll = defineFixture({
+  ...scene(offerView, { open: true }),
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('ul + button')?.click()
+    if (!document.activeElement?.textContent?.includes('Write release notes')) {
+      throw new Error('Show all did not focus the first revealed row')
+    }
   }
 })
+export const done = scene(doneView)
+export const resuming = scene(resumingView)
+export const resumingOpen = scene(resumingView, { open: true })
+export const remoteOffer = scene(offerView, { machineName: 'build-server-02' })
+export const remoteFailed = scene(failedView, { machineName: 'build-server-02' })
 
-export const oneLeftForPerson = defineFixture({
-  width: NARROW,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(finishedRun([], 'launch'), [waitingOnApproval(0)], new Map())}
-      listedAt={NOW}
-      {...actions}
-    />
+/** One agent: the title names it. */
+export const oneResumed = scene(() =>
+  resumeToastView(finishedRun(twelve.slice(0, 1)), [], new Map())
+)
+export const oneResuming = scene(() =>
+  resumeToastView(
+    { ...finishedRun(twelve.slice(0, 1)), inFlight: true, continued: undefined },
+    twelve.slice(0, 1),
+    new Map()
   )
-})
+)
+export const oneFailedOpen = scene(
+  () =>
+    resumeToastView(
+      finishedRun(twelve.slice(0, 1)),
+      [],
+      new Map([[notAttached.sessionId, notAttached]])
+    ),
+  { open: true }
+)
+export const leftForPersonOpen = scene(
+  () => resumeToastView(finishedRun(twelve.slice(1, 3)), [waitingOnApproval(0)], new Map()),
+  { open: true }
+)
 
-/** The host refused one without filing a failure while it is still offered: a failure, open only. */
-export const refusedStillOffered = defineFixture({
-  width: NARROW,
-  render: () => {
-    const run = finishedRun(twelve.slice(0, 3), 'launch')
-    return (
-      <NativeChatResumeToast
-        view={resumeToastView(
-          {
-            ...run,
-            continued: run.continued?.map((entry, index) =>
-              index === 0 ? { ...entry, outcome: 'refused' as const } : entry
-            )
-          },
-          [twelve[0]!],
-          new Map()
-        )}
-        listedAt={NOW}
-        defaultExpanded
-        {...actions}
-      />
+/** Refused without a failure record opens; a terminal worker's row cannot be opened. */
+export const refusedAndTerminalOpen = scene(
+  () => {
+    const run = finishedRun(twelve.slice(0, 3))
+    return resumeToastView(
+      {
+        ...run,
+        continued: run.continued?.map((entry, index) =>
+          index < 2 ? { ...entry, outcome: 'refused' as const } : entry
+        ),
+        entries: run.entries.map((entry, index) =>
+          index === 1 ? { candidate: { ...entry.candidate, surface: 'terminal' as const } } : entry
+        )
+      },
+      [twelve[0]!],
+      new Map()
     )
-  }
-})
+  },
+  { open: true }
+)
 
-type FixtureLanguage =
-  | 'en'
-  | 'de'
-  | 'ru'
-  | 'es'
-  | 'fr'
-  | 'ja'
-  | 'ko'
-  | 'pt'
-  | 'tr'
-  | 'zh'
-  | 'zh-Hant'
-
-/** The toaster's narrowest width, min(26rem, 100vw - 2rem) = 328 px in a 360 px window, plus the frame's padding. */
-const NARROWEST = 360
-
-function twelveOneNeedsYouIn(language: FixtureLanguage, width = NARROWEST) {
-  return defineFixture({
-    width,
-    render: () => (
-      <NativeChatResumeToast
-        view={resumeToastView(
-          finishedRun(twelve, 'launch'),
-          [],
-          new Map([[notAttached.sessionId, notAttached]])
-        )}
-        listedAt={NOW}
-        defaultExpanded
-        {...actions}
-      />
-    ),
-    interact: async () => {
-      await setRendererUiLanguage(language)
-      await new Promise((resolve) => setTimeout(resolve, 300))
-    }
-  })
+// Every bundled locale at the narrowest width, for title fit. The failed title is English until its words are final.
+const LANGUAGES: Record<string, FixtureLanguage> = {
+  German: 'de',
+  Russian: 'ru',
+  Spanish: 'es',
+  French: 'fr',
+  Japanese: 'ja',
+  Korean: 'ko',
+  Portuguese: 'pt',
+  Turkish: 'tr',
+  Chinese: 'zh',
+  ChineseTraditional: 'zh-Hant'
 }
-
-export const twelveOneNeedsYouGerman = twelveOneNeedsYouIn('de')
-export const twelveOneNeedsYouRussian = twelveOneNeedsYouIn('ru')
-
-/** The frame pads 16 px a side, so this renders the toast at its real 26rem (416 px). */
-const TOAST_WIDTH = 448
-export const twelveOneNeedsYouEnglish416 = twelveOneNeedsYouIn('en', TOAST_WIDTH)
-export const twelveOneNeedsYouGerman416 = twelveOneNeedsYouIn('de', TOAST_WIDTH)
-export const twelveOneNeedsYouRussian416 = twelveOneNeedsYouIn('ru', TOAST_WIDTH)
-
-export const offerManualDetails416 = defineFixture({
-  width: TOAST_WIDTH,
-  render: () => (
-    <NativeChatResumeToast
-      view={resumeToastView(null, twelve.slice(0, 3), new Map())}
-      listedAt={NOW}
-      onDismissAll={noop}
-      defaultExpanded
-      {...actions}
-    />
+const byLanguage = (view: () => ResumeToastView, machineName?: string) =>
+  Object.fromEntries(
+    Object.entries(LANGUAGES).map(([name, language]) => [
+      name,
+      scene(view, { language, machineName })
+    ])
   )
-})
-
-function offerManualDetailsIn(language: FixtureLanguage) {
-  return defineFixture({
-    width: TOAST_WIDTH,
-    render: () => (
-      <NativeChatResumeToast
-        view={resumeToastView(null, twelve.slice(0, 3), new Map())}
-        listedAt={NOW}
-        onDismissAll={noop}
-        defaultExpanded
-        {...actions}
-      />
-    ),
-    interact: async () => {
-      await setRendererUiLanguage(language)
-      await new Promise((resolve) => setTimeout(resolve, 300))
-    }
-  })
-}
-
-export const offerManualDetailsGerman416 = offerManualDetailsIn('de')
-export const offerManualDetailsRussian416 = offerManualDetailsIn('ru')
-
-// Every bundled locale at the real toast width, for fit and copy review.
-export const twelveOneNeedsYouSpanish416 = twelveOneNeedsYouIn('es', TOAST_WIDTH)
-export const twelveOneNeedsYouFrench416 = twelveOneNeedsYouIn('fr', TOAST_WIDTH)
-export const twelveOneNeedsYouJapanese416 = twelveOneNeedsYouIn('ja', TOAST_WIDTH)
-export const twelveOneNeedsYouKorean416 = twelveOneNeedsYouIn('ko', TOAST_WIDTH)
-export const twelveOneNeedsYouPortuguese416 = twelveOneNeedsYouIn('pt', TOAST_WIDTH)
-export const twelveOneNeedsYouTurkish416 = twelveOneNeedsYouIn('tr', TOAST_WIDTH)
-export const twelveOneNeedsYouChinese416 = twelveOneNeedsYouIn('zh', TOAST_WIDTH)
-export const twelveOneNeedsYouChineseTraditional416 = twelveOneNeedsYouIn('zh-Hant', TOAST_WIDTH)
-export const offerManualDetailsSpanish416 = offerManualDetailsIn('es')
-export const offerManualDetailsFrench416 = offerManualDetailsIn('fr')
-export const offerManualDetailsJapanese416 = offerManualDetailsIn('ja')
-export const offerManualDetailsKorean416 = offerManualDetailsIn('ko')
-export const offerManualDetailsPortuguese416 = offerManualDetailsIn('pt')
-export const offerManualDetailsTurkish416 = offerManualDetailsIn('tr')
-export const offerManualDetailsChinese416 = offerManualDetailsIn('zh')
-export const offerManualDetailsChineseTraditional416 = offerManualDetailsIn('zh-Hant')
+const offerIn = byLanguage(offerView, 'build-server-02')
+const doneIn = byLanguage(doneView)
+export const remoteOfferGerman = offerIn.German
+export const remoteOfferRussian = offerIn.Russian
+export const remoteOfferSpanish = offerIn.Spanish
+export const remoteOfferFrench = offerIn.French
+export const remoteOfferJapanese = offerIn.Japanese
+export const remoteOfferKorean = offerIn.Korean
+export const remoteOfferPortuguese = offerIn.Portuguese
+export const remoteOfferTurkish = offerIn.Turkish
+export const remoteOfferChinese = offerIn.Chinese
+export const remoteOfferChineseTraditional = offerIn.ChineseTraditional
+export const doneGerman = doneIn.German
+export const doneRussian = doneIn.Russian
+export const doneSpanish = doneIn.Spanish
+export const doneFrench = doneIn.French
+export const doneJapanese = doneIn.Japanese
+export const doneKorean = doneIn.Korean
+export const donePortuguese = doneIn.Portuguese
+export const doneTurkish = doneIn.Turkish
+export const doneChinese = doneIn.Chinese
+export const doneChineseTraditional = doneIn.ChineseTraditional
