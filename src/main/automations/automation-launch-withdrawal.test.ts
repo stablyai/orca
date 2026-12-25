@@ -53,7 +53,7 @@ const restart = vi.hoisted(() => {
   const alerts: string[] = []
   return { alerts }
 })
-vi.mock('../bots/bot-could-not-finish', async (actual) => ({
+vi.mock('../bots/automations/bot-could-not-finish', async (actual) => ({
   ...(await actual<object>()),
   runtimeBotRunsNotLaunched: () => (automation: { name: string }) =>
     restart.alerts.push(automation.name)

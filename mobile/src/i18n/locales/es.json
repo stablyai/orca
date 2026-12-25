@@ -1723,7 +1723,28 @@
       "taskCount_many": "{{count}} tareas",
       "workerCount_one": "{{count}} worker",
       "workerCount_other": "{{count}} workers",
-      "workerCount_many": "{{count}} workers"
+      "workerCount_many": "{{count}} workers",
+      "workflow": "Flujo de trabajo",
+      "doneCount": "Completados: {{count}}",
+      "endedTitle": "Finalizado",
+      "workflowsSection": "Flujos de trabajo",
+      "workflowFailed": "Fallido",
+      "workflowRunning": "En ejecución",
+      "workflowQueued": "En cola",
+      "workflowStopped": "Detenido",
+      "workflowUnknown": "Estado desconocido",
+      "workflowNotRun": "No ejecutado",
+      "workflowDone": "Completado",
+      "workflowAgents": "Agentes",
+      "workflowMore": "+{{count}} más",
+      "workflowRunFailed": "La ejecución falló",
+      "workflowProgress": "{{done}} de {{total}} agentes asignados completados",
+      "workflowCount_one": "{{count}} flujo de trabajo",
+      "workflowCount_other": "{{count}} flujos de trabajo",
+      "workflowPhaseNumber": "Fase {{number}}",
+      "workflowNotListed": "{{count}} más sin listar",
+      "workflowPhasePosition": "Fase {{position}}/{{phases}}",
+      "workflowCount_many": "{{count}} flujos de trabajo"
     },
     "liveLine": {
       "waitingOnCommands_one": "Esperando a que termine {{count}} comando",
@@ -5444,7 +5465,8 @@
     },
     "commitRunners": {
       "actionFailed": "No se pudo realizar la acción de control de código fuente",
-      "commitFailed": "No se pudo hacer commit"
+      "commitFailed": "No se pudo hacer commit",
+      "unconfirmed": "Sin confirmar. Revisa los commits antes de volver a hacer commit."
     },
     "conflictAbort": {
       "abortMerge": "Cancelar fusión",
@@ -5620,6 +5642,7 @@
       "discardButton": "Descartar",
       "discardConfirmMessage": "¿Descartar los cambios de \"{{path}}\"? Esta acción no se puede deshacer.",
       "discardTitle": "Descartar cambio",
+      "loadBranchesFailed": "No se pudieron cargar las ramas",
       "openPrMessage": "¿Abrirla en tu navegador?",
       "openPrWithWarning": "¿Abrirla en tu navegador?\n\n{{warning}}",
       "prCreatedTitle": "Solicitud de extracción creada",
@@ -6555,6 +6578,7 @@
     "listErrors": {
       "connectJiraFailed": "Error al conectar Jira",
       "connectLinearFailed": "Error al conectar Linear",
+      "createIssueUnconfirmed": "Sin confirmar. Revisa las incidencias antes de volver a crearla.",
       "createLinearIssueFailed": "Error al crear el problema de Linear",
       "createProviderIssueFailed": "Error al crear el problema de {{provider}}",
       "createTaskFailed": "Error al crear la tarea",

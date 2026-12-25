@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { trailOf } from './route-trail'
 import {
   isAtHome,
   launchPlaceToRestore,
@@ -18,6 +19,18 @@ const inHostStack = (name: string, params: object, key = 'screen') => ({
   routes: [{ name: 'index' }, { name: 'h', state: { index: 0, routes: [{ key, name, params }] } }]
 })
 const NO_PAGES = new Map<string, string>()
+
+it('restores a pending Home Chat check beneath another screen without replaying the tap', () => {
+  const name = '[hostId]/session/[worktreeId]'
+  const trail = trailOf([
+    {
+      name,
+      params: { hostId: 'mac', worktreeId: 'w1', homeChat: 'bot/chat', paneKey: 'chat:chat' }
+    },
+    { name, params: { hostId: 'mac', worktreeId: 'w2' } }
+  ])
+  expect(trail).toEqual(['/h/mac/session/w1?homeChat=bot%2Fchat', '/h/mac/session/w2'])
+})
 
 describe('placeHrefOf', () => {
   it('names the session the page shows, not the host list it runs in', () => {

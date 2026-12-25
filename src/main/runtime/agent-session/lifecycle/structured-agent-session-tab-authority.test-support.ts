@@ -113,7 +113,7 @@ export class AuthorityRuntime extends OrcaRuntimeService {
     return this.legacyStructuredSessionTabIds
   }
   live(id: string) {
-    return this.hasCurrentLocalStructuredSessionTab(id)
+    return this.localChatTabs.isPresented(id)
   }
 }
 
