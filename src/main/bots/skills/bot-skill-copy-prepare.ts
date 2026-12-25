@@ -13,7 +13,7 @@ import {
 import { readSkillTreeDigestFast, shouldPersistStatUpdate } from './bot-skill-copy-stat-cache'
 import { fingerprintSkillTree, inspectPathState, sameSkillPath } from './bot-skill-copy-tree'
 
-export type PrepareManagedCopyResult =
+type PrepareManagedCopyResult =
   | { status: 'staged'; copy: StagedManagedSkillCopy }
   | { status: 'unchanged'; updatedEntry?: ManagedSkillCopyEntry }
   | { status: 'missing' }
@@ -224,13 +224,4 @@ export async function stageManagedSkillCopy(
       await removeStagedDirContained(home, realHome, agentSkillsDir, agentSkillsDirIdentity, staged)
     }
   }
-}
-
-/** Inspects one skill copy using stat fast-paths and stages a contained copy when needed,
- *  without touching the manifest so all changed skills commit in O(1) durable writes. */
-export async function prepareManagedSkillCopy(
-  args: PrepareManagedCopyArgs
-): Promise<PrepareManagedCopyResult> {
-  const inspected = await inspectManagedSkillCopy(args)
-  return inspected.status === 'needs-stage' ? stageManagedSkillCopy(args, inspected) : inspected
 }

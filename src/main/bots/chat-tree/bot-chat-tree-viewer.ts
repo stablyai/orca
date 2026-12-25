@@ -30,8 +30,6 @@ export type BotChatTreeViewer = {
   teammateReads?: true
 }
 
-export { OWNER_UNMADE_HOME_ID }
-
 /** A person's Home not made yet, by its id on the host. */
 function unmadeHomeId(of: BotHomeOf): string {
   return of === 'owner' ? NO_HOME_CHAT_ID : botHomePlaceholderId(of.accountId)
