@@ -21,13 +21,13 @@ import {
   startAndOpenBotChat
 } from '@/components/bots/bot-session-open'
 import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
+import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
 import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
 import {
   openRoutedBotItemFile,
   showBotItemFileOpenFailedToast
 } from '@/components/bots/items/bot-item-file-open'
-import { botOfHomeWorkspace, isBotHome } from '../../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace, isBotHome } from '../../../../shared/bots/workspaces/bot-homes'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
@@ -110,7 +110,7 @@ async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Prom
   const reveal =
     target.kind === 'item'
       ? () => openBotItem(bot, target.uid)
-      : (await import('@/components/bots/BotHoverNeedsYou')).revealBotHome
+      : (await import('@/components/bots/needs-you/BotHoverNeedsYou')).revealBotHome
   if (signal?.aborted || !runFromOwnerRouting(() => openBotHome(bot))) {
     return false
   }
