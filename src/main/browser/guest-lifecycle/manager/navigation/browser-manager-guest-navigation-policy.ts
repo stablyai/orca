@@ -27,7 +27,7 @@ import {
   noteBrowserStartedLoadCommitted
 } from '../../prompts/browser-external-app-launch'
 import { isSameExtensionNavigation } from '../../../../../shared/browser/extensions/browser-extension-url'
-import { browserNavigationLeavesFaviconOrigin } from '../../../../../shared/browser/browser-favicon-url'
+import { browserNavigationLeavesFaviconOrigin } from '#shared/browser/browser-favicon-url'
 
 import { WindowPageRows } from '../window-page-rows'
 
@@ -177,7 +177,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       // Like the tab strip: a load that fails on the new origin never commits to clear it.
       if (
         !isInPlace &&
-        publishedUrl !== null &&
+        this.remoteTabFaviconUrlByGuestId.has(guest.id) &&
         browserNavigationLeavesFaviconOrigin(guest.getURL(), url)
       ) {
         this.remoteTabFaviconUrlByGuestId.set(guest.id, null)
@@ -218,7 +218,10 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         noteBrowserStartedLoadCommitted(guest)
       }
       // A redirect can still land on another origin.
-      if (publishedUrl !== null && browserNavigationLeavesFaviconOrigin(publishedUrl, url)) {
+      if (
+        this.remoteTabFaviconUrlByGuestId.has(guest.id) &&
+        browserNavigationLeavesFaviconOrigin(publishedUrl, url)
+      ) {
         this.remoteTabFaviconUrlByGuestId.set(guest.id, null)
       }
       publishedUrl = redactKagiSessionToken(guest.getURL())
