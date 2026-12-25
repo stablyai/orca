@@ -39,6 +39,7 @@ import { useBotGoogleReach } from '../google/google-connect-client'
 import { useBotAccessPlace } from './use-bot-access-place'
 import { useBotNewChatPermission } from '../use-bot-new-chat-permission'
 import { useBotConnectorPaged } from '../connectors/bot-connector-page'
+import { DingTalkIcon } from '../../icons/DingTalkIcon'
 
 const copy = (t: Translate, id: BotAccessCopyId, values: Record<string, unknown> = {}): string =>
   t(`bots.access.${id}`, BOT_ACCESS_COPY[id], values)
@@ -148,7 +149,8 @@ const CONNECTOR_ICON: Record<BotAccessConnector, React.ElementType> = {
   github: GitPullRequest,
   discord: MessageSquare,
   telegram: MessageSquare,
-  lark: MessageSquare
+  lark: MessageSquare,
+  dingtalk: DingTalkIcon
 }
 
 function reachWords(

@@ -119,6 +119,8 @@ export function whoCanAskConnectors({
     slack: [],
     linear: [],
     ...chatAppConnectors({ client, bot, hostName, t, titled, ...chatApps }),
+    // DingTalk people are picked on the desktop for now.
+    dingtalk: [],
     github: []
   }
 
