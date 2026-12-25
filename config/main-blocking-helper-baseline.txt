@@ -866,10 +866,9 @@
 1 src/main/persistence/loading-store/project-catalog/repo-lifecycle-operations.ts
 1 src/main/persistence/loading-store/store-runtime-state.ts
 1 src/main/persistence/loading-store/user-data-path.ts
-2 src/main/persistence/loading-store/workspace-sessions/session-snapshot-operations.ts
 1 src/main/persistence/loading-store/workspace-sessions/terminal-session-cleanup.ts
 2 src/main/persistence/loading-store/workspace-sessions/workspace-session-snapshot-publication.ts
-5 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence.ts
+3 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence.ts
 10 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-installers.ts
 26 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-staging.ts
 6 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-staged-file.ts

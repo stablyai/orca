@@ -6,6 +6,7 @@ import {
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
 
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { WorkspaceLineage, WorktreeLineage } from '../../../../shared/worktree/lineage-types'
 import { toWorkspaceLineageRow } from '../../../../shared/worktree/lineage/worktree-lineage-workspace-row'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
@@ -292,8 +293,8 @@ export class MetadataLineageOperations {
     this.scheduling.scheduleSave(domains)
   }
 
-  removeWorkspaceLineageForRemovedFolder(folderWorkspaceId: string): void {
-    const folderKey = folderWorkspaceKey(folderWorkspaceId)
+  removeWorkspaceLineageForRemovedFolder(folder: Pick<FolderWorkspace, 'id'>): void {
+    const folderKey = folderWorkspaceKey(folder.id)
     // A cross-store record moves or drops with its child only.
     delete this.runtime.state.crossStoreLineageByChildKey?.[folderKey]
     this.removeWorkspaceLineage((lineage) => lineage.parentWorkspaceKey === folderKey)

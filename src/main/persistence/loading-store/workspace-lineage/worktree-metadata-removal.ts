@@ -109,7 +109,7 @@ export function removeWorktreeMetaRowsBatch(
         fencedKeys.add(worktreeId)
       }
     }
-    sessions.removeWorkspaceSessionOwnersInPartition(ownerKeys, partition, {
+    sessions.removeWorkspaceSessionOwnersInPartition(partition, ownerKeys, {
       advanceTerminalTopologyRevision: (id) => fencedKeys.has(id)
     })
   }

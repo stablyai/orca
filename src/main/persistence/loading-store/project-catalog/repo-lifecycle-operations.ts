@@ -219,13 +219,13 @@ export class RepoLifecycleOperations {
     return this.catalog.updateRepo(target, updates)
   }
 
-  pruneMobileClientTabSelections(matchesWorktreeId: (worktreeId: string) => boolean): void {
+  pruneMobileClientTabSelections(isRemoved: (worktreeId: string) => boolean): void {
     const { state } = this.runtime
     for (const [clientNavigationId, selectionsByWorktree] of Object.entries(
       state.mobileClientTabSelectionsByDeviceId ?? {}
     )) {
       for (const worktreeId of Object.keys(selectionsByWorktree)) {
-        if (matchesWorktreeId(worktreeId)) {
+        if (isRemoved(worktreeId)) {
           delete selectionsByWorktree[worktreeId]
         }
       }

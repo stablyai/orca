@@ -143,7 +143,7 @@ export class SessionHostPartitionOperations {
       return
     }
     for (const [resolved, ownerKeys] of groupTargetsBySessionPartition(targets)) {
-      this.removeWorkspaceSessionOwnersInPartition(ownerKeys, resolved, options)
+      this.removeWorkspaceSessionOwnersInPartition(resolved, ownerKeys, options)
     }
     for (const target of targets) {
       notifyWorkspaceOwnershipGone(target.hostId, target.id)
@@ -215,8 +215,8 @@ export class SessionHostPartitionOperations {
   }
 
   removeWorkspaceSessionOwnersInPartition(
-    worktreeIds: Iterable<string>,
     resolved: WorkspaceSessionPartitionId,
+    worktreeIds: Iterable<string>,
     options: WorkspaceSessionOwnerRemovalOptions = {}
   ): void {
     if (!this.hasPersistedWorkspaceSession(resolved)) {
