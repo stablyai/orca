@@ -4,14 +4,13 @@ import { hookLeadTurnState } from '../../../shared/agent-status/lifecycle/hook-l
 const leadTurn = (row: AgentHookEventPayload | undefined) =>
   row ? hookLeadTurnState(row.payload) : null
 
-/** Which part of a pane's saved row a restart restores changed: a removed or replaced launch token
- *  (gaining one is counted by persisted authority when it changes), or its lead turn. Either must
- *  survive a crash, so neither waits for the batched save. */
+/** Which part of a pane's saved row a restart restores changed: its authority (launch token) or
+ *  its lead turn. Either must survive a crash, so neither waits for the batched save. */
 function restoredStateEdge(
   before: AgentHookEventPayload | undefined,
   after: AgentHookEventPayload | undefined
 ): 'authority' | 'turn' | null {
-  if (before?.launchToken && before.launchToken !== after?.launchToken) {
+  if (before?.launchToken !== after?.launchToken) {
     return 'authority'
   }
   return leadTurn(before) !== leadTurn(after) ? 'turn' : null
