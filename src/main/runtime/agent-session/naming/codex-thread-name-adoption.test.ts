@@ -25,8 +25,7 @@ it('adopts each Codex rename once, and never over a name the user gave or a fork
   const chat = (
     sessionId: string,
     thread: string,
-    rest: Pick<AgentSessionRecord, 'conversationName' | 'conversationNameSource' | 'forkedFrom'>,
-    origin: 'adopted' | 'created' = 'adopted'
+    rest: Pick<AgentSessionRecord, 'conversationName' | 'conversationNameSource' | 'forkedFrom'>
   ) =>
     agentSessionRecordFixture({
       sessionId,
@@ -35,7 +34,7 @@ it('adopts each Codex rename once, and never over a name the user gave or a fork
       providerHandleChain: [
         {
           linkId: thread,
-          origin,
+          origin: 'adopted',
           mintedAtFence: 1,
           observedAt: 1,
           handle: codexProviderHandle(thread)
@@ -52,13 +51,7 @@ it('adopts each Codex rename once, and never over a name the user gave or a fork
           conversationNameSource: 'user'
         }),
         chat('chat-fork', 'thread-c', { conversationName: 'Name in Orca', forkedFrom }),
-        // A cleared or portable fork runs a thread of its own, which inherits no name.
-        chat(
-          'chat-fork-own-thread',
-          'thread-d',
-          { conversationName: 'Name in Orca', forkedFrom },
-          'created'
-        )
+        chat('chat-fork-unnamed', 'thread-d', { conversationName: 'Name in Orca', forkedFrom })
       ]
     })
     const store = await openTestAgentSessionRecordStore(home)
@@ -77,21 +70,20 @@ it('adopts each Codex rename once, and never over a name the user gave or a fork
         'chat-auto',
         'chat-mine',
         'chat-fork',
-        'chat-fork-own-thread'
+        'chat-fork-unnamed'
       ])
     const nameOf = (sessionId: string) => store.getRecord(sessionId)?.conversationName
 
     await renameInCodex('thread-a', 'Atlas release checklist')
     await renameInCodex('thread-b', 'Renamed in Codex')
-    await renameInCodex('thread-c', "The source's Codex name")
-    await renameInCodex('thread-d', 'Fork renamed in Codex')
+    await renameInCodex('thread-c', 'Atlas release checklist')
     await read()
     expect([nameOf('chat-auto'), nameOf('chat-mine')]).toEqual([
       'Atlas release checklist',
       'My name'
     ])
     expect(nameOf('chat-fork')).toBe('Name in Orca')
-    expect(nameOf('chat-fork-own-thread')).toBe('Fork renamed in Codex')
+    expect(nameOf('chat-fork-unnamed')).toBe('Name in Orca')
 
     // The write Regenerate name makes.
     await store.compareAndSetConversationName('chat-auto', 'Regenerated', undefined, null)
@@ -100,9 +92,11 @@ it('adopts each Codex rename once, and never over a name the user gave or a fork
 
     await renameInCodex('thread-a', 'Atlas launch')
     await renameInCodex('thread-c', 'Fork launch')
+    await renameInCodex('thread-d', 'First name in Codex')
     await read()
     expect(nameOf('chat-auto')).toBe('Atlas launch')
     expect(nameOf('chat-fork')).toBe('Fork launch')
+    expect(nameOf('chat-fork-unnamed')).toBe('First name in Codex')
   } finally {
     await closeTestAgentSessionDatabase(home)
     await rm(home, { recursive: true, force: true })

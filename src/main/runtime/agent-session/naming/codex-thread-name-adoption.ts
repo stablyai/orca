@@ -37,9 +37,16 @@ export async function adoptCodexThreadNames(
       if (!title || (seen?.providerSessionId === threadId && seen.title === title)) {
         continue
       }
-      // Codex copies the source's name onto a fork, so a fork's first title is no rename.
-      const adopted = record?.forkedFrom && record.providerHandleChain[0]
-      if (seen || adopted?.origin !== 'adopted' || adopted.handle.nativeId !== threadId) {
+      // Codex copies a named source's title onto its fork, so that title on a first read is no rename.
+      const source =
+        !seen && record?.forkedFrom ? store.getRecord(record.forkedFrom.sessionId) : undefined
+      const sourceThreadId =
+        source && agentSessionProviderHandleChainHead(source.providerHandleChain)?.handle.nativeId
+      const inherited =
+        source?.providerConversationTitle?.title === title ||
+        (!!sourceThreadId &&
+          normalizeAgentSessionConversationName(titles.get(sourceThreadId)) === title)
+      if (!inherited) {
         await conversationNaming.setProviderName(sessionId, title)
       }
       await store.updateRecord(sessionId, {
