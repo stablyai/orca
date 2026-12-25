@@ -7,7 +7,8 @@ import { JOURNAL_READER_REPLY_BYTE_LIMIT } from '../sql-reader/journal-sql-reade
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type History = Extract<JournalSqlPointReadResult, { kind: 'pi-history' | 'codex-history' }>
-type Collection = string[] | Set<string> | Map<string, string | null>
+type Value = string | null | { id: string; label: string | null }[]
+type Collection = string[] | Set<string> | Map<string, Value>
 export type HistoryChunk = { field: string; values: Collection }
 const budget = JOURNAL_READER_REPLY_BYTE_LIMIT / 8
 
@@ -36,7 +37,7 @@ function empty(source: Collection): Collection {
   return Array.isArray(source) ? [] : source instanceof Map ? new Map() : new Set()
 }
 
-function append(target: Collection, key: string | number, value: string | null) {
+function append(target: Collection, key: string | number, value: Value) {
   if (target instanceof Map && typeof key === 'string') {
     target.set(key, value)
   } else if (target instanceof Set && typeof key === 'string') {
@@ -49,8 +50,11 @@ function append(target: Collection, key: string | number, value: string | null) 
 }
 
 // Count UTF-16 plus framing without serializing an oversized aggregate just to measure it.
-function cost(key: string | number, value: string | null) {
-  return 32 + 2 * ((typeof key === 'string' ? key.length : 0) + (value?.length ?? 0))
+function cost(key: string | number, value: Value): number {
+  const bytes = Array.isArray(value)
+    ? value.reduce((n, { id, label }) => n + cost(id, label), 0)
+    : 2 * (value?.length ?? 0)
+  return 32 + 2 * (typeof key === 'string' ? key.length : 0) + bytes
 }
 
 function large(history: History['history']) {

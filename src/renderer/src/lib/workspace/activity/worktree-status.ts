@@ -20,6 +20,8 @@ import {
 } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { containsAgentSpinnerGlyph } from '../../../../../shared/agent-status/title/agent-title-glyphs'
 import { isSyntheticAgentPermissionTitle } from '../../../../../shared/agent-status/title/synthetic-agent-title'
+import { hasOwnBrowserActivity } from './worktree-activity-state'
+import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode,
@@ -77,7 +79,7 @@ const STATUS_LABELS: Record<WorktreeStatus, string> = {
 
 export function getWorktreeStatus(
   tabs: readonly Pick<TerminalTab, 'id' | 'title' | 'launchAgent'>[],
-  browserTabs: readonly { id: string }[],
+  browserTabs: readonly Pick<BrowserWorkspace, 'id' | 'isPairedDesktopPage'>[],
   ptyIdsByTabId: Record<string, string[]>,
   runtimePaneTitlesByTabId: Record<string, Record<number, string>> = {},
   options: WorktreeStatusHeuristicOptions = {}
@@ -98,7 +100,7 @@ export function getWorktreeStatus(
   if (options.liveAgentStatus === 'monitoring') {
     return 'monitoring'
   }
-  if (liveTabs.length > 0 || browserTabs.length > 0 || options.hasStructuredChat) {
+  if (liveTabs.length > 0 || hasOwnBrowserActivity(browserTabs) || options.hasStructuredChat) {
     // Why: browser-only and chat-only worktrees (no PTY) are still active from the user's point of view.
     return 'active'
   }
@@ -258,7 +260,7 @@ export function getWorktreeStatusLabel(status: WorktreeStatus): string {
  */
 type ResolveWorktreeStatusArgs = {
   tabs: readonly Pick<TerminalTab, 'id' | 'title' | 'launchAgent'>[]
-  browserTabs: readonly { id: string }[]
+  browserTabs: readonly Pick<BrowserWorkspace, 'id' | 'isPairedDesktopPage'>[]
   hasStructuredChat?: boolean
   ptyIdsByTabId: Record<string, string[]>
   runtimePaneTitlesByTabId?: Record<string, Record<number, string>>

@@ -15873,6 +15873,7 @@
           "nothingNew": "Rien de nouveau à ajouter.",
           "notReflected": "Modifié ou supprimé sur la version plus ancienne ; le serveur conserve sa propre copie",
           "cancel": "Annuler",
+          "pathConflict": "Rien n’a été déplacé : {{path}} existe déjà sur le serveur Orca de cet hôte en tant qu’autre projet. Pour utiliser le projet du serveur, fermez cette fenêtre et choisissez « Conserver la version du serveur… » dans le menu de l’hôte.",
           "confirm": "Déplacer les nouveaux projets",
           "kind": {
             "repository": "Dépôt {{name}}",

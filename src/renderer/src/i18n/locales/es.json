@@ -15217,6 +15217,7 @@
           "nothingNew": "No hay nada nuevo que agregar.",
           "notReflected": "Modificado o eliminado en la versión anterior; el servidor conserva su propia copia",
           "cancel": "Cancelar",
+          "pathConflict": "No se movió nada: {{path}} ya está en el servidor de Orca de este host como un proyecto distinto. Para usar el proyecto del servidor, cierra esto y elige «Conservar la versión del servidor…» en el menú del host.",
           "confirm": "Mover proyectos nuevos",
           "kind": {
             "repository": "Repositorio {{name}}",
