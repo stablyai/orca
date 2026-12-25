@@ -10,6 +10,7 @@ import type {
   JiraUser
 } from '../../shared/jira/jira-types'
 import { buildJiraCreateTextAdf } from '../../shared/jira/jira-create-adf'
+import { adfDateText } from './adf-text-marks'
 import { adfToMarkdownText, type AdfToMarkdownOptions } from './adf-markdown'
 import { isAdfInlineNode } from './adf-nodes'
 import {
@@ -27,6 +28,7 @@ export const ISSUE_FIELDS = [
   'project',
   'issuetype',
   'status',
+  'resolution',
   'assignee',
   'reporter',
   'priority',
@@ -49,6 +51,7 @@ export const ISSUE_SUMMARY_FIELDS = [
   'project',
   'issuetype',
   'status',
+  'resolution',
   'created',
   'updated'
 ]
@@ -166,14 +169,17 @@ export function mapPriority(value: unknown): JiraPriority | undefined {
   }
 }
 
-export function mapStatus(value: unknown): JiraStatus {
+export function mapStatus(value: unknown, resolved = false): JiraStatus {
   const status = asRecord(value)
   const category = asRecord(status.statusCategory)
+  const categoryKey = asString(category.key)
+  // Older Jira Server omits statusCategory; a non-empty resolution marks those issues done.
+  const inferredDone = !categoryKey && resolved
   return {
     id: asString(status.id),
     name: asString(status.name, 'Unknown'),
-    categoryKey: asString(category.key, 'undefined'),
-    categoryName: asString(category.name, 'No Category'),
+    categoryKey: categoryKey || (inferredDone ? 'done' : 'undefined'),
+    categoryName: asString(category.name, inferredDone ? 'Done' : 'No Category'),
     colorName: asString(category.colorName) || undefined
   }
 }
@@ -209,7 +215,11 @@ function adfPlainText(node: unknown): string {
     return '\n'
   }
   if (!Array.isArray(content)) {
-    // Mentions, emoji and inline cards keep their text in attrs, as adf-text-marks.ts reads them.
+    // Dates, mentions, emoji and inline cards keep their text in attrs, as adf-text-marks.ts reads them.
+    const dateText = adfDateText(node)
+    if (dateText !== null) {
+      return dateText
+    }
     const { text: label, shortName, url } = asRecord(attrs)
     return asString(text) || asString(label) || asString(shortName) || asString(url)
   }
@@ -266,6 +276,7 @@ export function mapJiraIssue(
 ): JiraIssue {
   const fields = asRecord(raw.fields)
   const key = asString(raw.key)
+  const resolution = asRecord(fields.resolution)
   return {
     id: asString(raw.id, key),
     key,
@@ -276,7 +287,7 @@ export function mapJiraIssue(
     url: issueUrl(site, key),
     project: mapProject(fields.project, site),
     issueType: mapIssueType(fields.issuetype),
-    status: mapStatus(fields.status),
+    status: mapStatus(fields.status, Boolean(asString(resolution.id) || asString(resolution.name))),
     labels: asStringArray(fields.labels),
     assignee: mapUser(fields.assignee),
     reporter: mapUser(fields.reporter),

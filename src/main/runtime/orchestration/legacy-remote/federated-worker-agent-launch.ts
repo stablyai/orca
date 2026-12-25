@@ -55,6 +55,7 @@ export async function launchFederatedWorkerAgent(args: {
     )
   }
   const agent = args.agent
+  const terminalTitle = params.taskDisplayName || `worker-${params.taskId}`
   let created: { id: string } | undefined
   let terminalCreation: RuntimeTerminalCreate | undefined
   let createWarning: string | undefined
@@ -120,6 +121,7 @@ export async function launchFederatedWorkerAgent(args: {
           observeSetupCompletion: true,
           createdWithAgent: agent,
           startupAgent: agent,
+          startupTitle: terminalTitle,
           startupLaunchSource: 'orchestration',
           startupSuppressUpdatePrompt: true,
           ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {}),
@@ -147,7 +149,8 @@ export async function launchFederatedWorkerAgent(args: {
           id: result.worktree.id,
           name: result.worktree.displayName,
           createdAt: result.worktree.createdAt ?? Date.now(),
-          hostScope: repoWorktreeHostScope(repoInfo)
+          hostScope: repoWorktreeHostScope(repoInfo),
+          baseRef: result.worktree.baseRef
         })
         db.recordRemoteAttachmentStage({
           dispatchId: params.dispatchId,
@@ -158,7 +161,12 @@ export async function launchFederatedWorkerAgent(args: {
         })
         const setup: WorkerSetupReceipt = {
           requested: params.setup ?? 'inherit',
-          effective: result.setupTrustMismatch ? 'skip' : setupLaunch.decision,
+          effective:
+            result.setupTrustMismatch ||
+            result.setupReceipt?.state === 'skipped' ||
+            result.setupReceipt?.unapprovedSharedSetupSkipped
+              ? 'skip'
+              : setupLaunch.decision,
           source: args.setupSource,
           hookFound: result.setupReceipt?.hookFound ?? false,
           startupPolicy: result.setupReceipt?.startupPolicy ?? 'start-immediately',
@@ -201,7 +209,7 @@ export async function launchFederatedWorkerAgent(args: {
           launchSource: 'orchestration',
           suppressStartupUpdatePrompt: true,
           ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
-          title: `worker-${params.taskId}`,
+          title: terminalTitle,
           presentation: 'background'
         })
         effects.push({ kind: 'terminal', role: 'agent', action: 'created', id: terminal.handle })

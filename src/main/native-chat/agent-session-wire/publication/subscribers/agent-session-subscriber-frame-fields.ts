@@ -1,4 +1,4 @@
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionObservedWork } from '../../observations/structured-agent-session-observed-work'
 import type { AgentSessionPublishedWork } from '../../observations/agent-session-published-work'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -16,6 +16,7 @@ import { rememberSubscriberHostWork } from './agent-session-subscriber-live-text
 
 export type SubscriberFieldState = {
   commandsOnRequest?: boolean
+  commandsPending?: boolean
   sessionId: string
   cursor?: AgentJournalCursor
   /** Every frame to fit a phone's bridge frame; see `boundedFrames`. */
@@ -55,6 +56,7 @@ export type BackgroundTaskLaneRead =
     }
 
 export type SubscriberFieldHooks = {
+  commandsPending?: (sessionId: string) => boolean
   readCommands?: (
     sessionId: string,
     commandsOnRequest?: boolean
@@ -76,6 +78,7 @@ type SubscriberFrame = {
   frames: AgentSessionSubscribeEvent[]
   /** Last observed inventory also deduplicates bounded command-change hints. */
   commands: AgentSessionSlashCommand[] | null | undefined
+  commandsPending: boolean
   attachedQueued: boolean
   queued: QueuePublication | undefined
   backgroundTasks: string | undefined
@@ -100,6 +103,9 @@ async function buildSubscriberFrame(
     subscriber.boundedFrames && !subscriber.commandsOnRequest
       ? undefined
       : (hooks.readCommands?.(subscriber.sessionId, subscriber.commandsOnRequest) ?? null)
+  const commandsPending =
+    subscriber.commandsOnRequest === true && hooks.commandsPending?.(subscriber.sessionId) === true
+  const pendingChanged = commandsPending !== !!subscriber.commandsPending
   const includeCommands =
     !subscriber.boundedFrames &&
     hooks.readCommands !== undefined &&
@@ -135,13 +141,17 @@ async function buildSubscriberFrame(
             index === 0 &&
             frame.type !== 'end' &&
             subscriber.commandsOnRequest &&
-            (event.type !== 'batch' || event.commandsChanged || commands !== subscriber.commands)
+            (event.type !== 'batch' ||
+              event.commandsChanged ||
+              pendingChanged ||
+              commands !== subscriber.commands)
               ? { ...frame, commandsChanged: true }
               : frame
         )
       : [
           {
             ...event,
+            ...(pendingChanged && event.type !== 'end' ? { commandsChanged: true as const } : {}),
             ...(includeCommands ? { commands: commands ?? null } : {}),
             ...(sideQueued
               ? {
@@ -154,6 +164,7 @@ async function buildSubscriberFrame(
           }
         ],
     commands,
+    commandsPending,
     attachedQueued,
     queued,
     backgroundTasks:
@@ -207,8 +218,10 @@ export function subscriberCommandsChanged(
   return (
     (!subscriber.boundedFrames || subscriber.commandsOnRequest === true) &&
     hooks.readCommands !== undefined &&
-    (hooks.readCommands(subscriber.sessionId, subscriber.commandsOnRequest) ?? null) !==
-      subscriber.commands
+    ((hooks.readCommands(subscriber.sessionId, subscriber.commandsOnRequest) ?? null) !==
+      subscriber.commands ||
+      (subscriber.commandsOnRequest === true &&
+        (hooks.commandsPending?.(subscriber.sessionId) === true) !== !!subscriber.commandsPending))
   )
 }
 
@@ -253,6 +266,7 @@ export async function emitSubscriberFrame(
     subscriber.requestVersion = marker.version
   }
   subscriber.commands = built.commands
+  subscriber.commandsPending = built.commandsPending
   if (built.attachedQueued) {
     subscriber.queuePublication = built.queued
   }

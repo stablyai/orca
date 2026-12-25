@@ -7,6 +7,7 @@ import { writeCredentialFileAtomic } from '../credentials/integration-credential
 import { readPrivateWindowsCredentialFile } from '../../shared/secure-storage/windows-credential-file-io'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import type { AntigravityCredentialBackend } from './native-account-service'
+import { isDefaultMacOSKeychainLocked } from './macos-default-keychain-lock'
 import {
   exchangeAntigravityCredential,
   supportsAntigravityCredentialExchange
@@ -63,41 +64,42 @@ export async function antigravityUsesFileStoreAsync(
   return CONTAINER_OR_WSL_MARKERS.some(([, pattern], index) => pattern.test(texts[index] ?? ''))
 }
 
-const FILE_STORE_ENV_KEYS = [
-  'SSH_TTY',
-  'SSH_CLIENT',
-  'SSH_CONNECTION',
-  'WSL_DISTRO_NAME',
-  'WSL_INTEROP'
-] as const
-const FILE_STORE_ENV_KEY_SET: ReadonlySet<string> = new Set(FILE_STORE_ENV_KEYS)
+const FORCE_KEY = 'AGY_CLI_FORCE_FILE_TOKEN_STORAGE'
+const SSH_ENV_KEYS = ['SSH_TTY', 'SSH_CLIENT', 'SSH_CONNECTION']
+const WSL_ENV_KEYS = ['WSL_DISTRO_NAME', 'WSL_INTEROP']
 
-const isForcedFileStorage = (value: string | undefined): boolean =>
-  /^(?:1|true)$/i.test(value ?? '')
-
-/** agy keeps its login in a file, not a keyring, in a remote or WSL session or when told to. */
+/** `env` alone makes agy keep its login in a file, not a keyring. On macOS, SSH_* doesn't: see
+ *  `antigravityStoreFollowsKeychainLock`. */
 export function forcesAntigravityFileStore(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
 ): boolean {
+  const sessionKeys = platform === 'darwin' ? WSL_ENV_KEYS : [...SSH_ENV_KEYS, ...WSL_ENV_KEYS]
   // agy 1.5.23 accepts only `1` or `true` in any case for AGY_CLI_FORCE_FILE_TOKEN_STORAGE.
-  return platform !== 'win32'
-    ? isForcedFileStorage(env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE) ||
-        FILE_STORE_ENV_KEYS.some((name) => Boolean(env[name]))
-    : Object.entries(env).some(([key, value]) =>
-        key.toUpperCase() === 'AGY_CLI_FORCE_FILE_TOKEN_STORAGE'
-          ? isForcedFileStorage(value)
-          : Boolean(value) && FILE_STORE_ENV_KEY_SET.has(key.toUpperCase())
-      )
+  const forces = (key: string, value = ''): boolean =>
+    key === FORCE_KEY ? /^(?:1|true)$/i.test(value) : value !== '' && sessionKeys.includes(key)
+  return platform === 'win32'
+    ? Object.entries(env).some(([key, value]) => forces(key.toUpperCase(), value))
+    : [FORCE_KEY, ...sessionKeys].some((key) => forces(key, env[key]))
 }
 
-/** `isAntigravityFileStorageHost` without blocking. */
+/** Under SSH_* on macOS, agy uses the keychain while it is unlocked and its token file otherwise. */
+export const antigravityStoreFollowsKeychainLock = (
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): boolean =>
+  platform === 'darwin' &&
+  SSH_ENV_KEYS.some((name) => Boolean(env[name])) &&
+  !forcesAntigravityFileStore(env, platform)
+
+/** `isAntigravityFileStorageHost` without blocking, plus the macOS keychain's lock state. */
 export async function isAntigravityFileStorageHostAsync(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
 ): Promise<boolean> {
   return (
     forcesAntigravityFileStore(env, platform) ||
+    (antigravityStoreFollowsKeychainLock(env, platform) && isDefaultMacOSKeychainLocked()) ||
     (platform === 'linux' &&
       sessionBusAddressMissing(env) &&
       stat(sessionBusSocket()).then(
@@ -107,6 +109,7 @@ export async function isAntigravityFileStorageHostAsync(
   )
 }
 
+/** Not for a host where `antigravityStoreFollowsKeychainLock`. */
 export function isAntigravityFileStorageHost(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
@@ -156,7 +159,7 @@ async function readPrivatePosixCredentialFile(path: string): Promise<string | nu
       throw new Error('unsafe credential file')
     }
     const bytes = await readPrivateHandleBounded(handle, metadata.size)
-    return decodeUtf8CredentialBytes(bytes)
+    return bytes.length ? decodeUtf8CredentialBytes(bytes) : null
   } finally {
     await handle.close()
   }
@@ -166,7 +169,7 @@ export async function readAntigravityCredentialFile(path: string): Promise<strin
   try {
     if (process.platform === 'win32') {
       const raw = await readPrivateWindowsCredentialFile(path, MAX_ANTIGRAVITY_CREDENTIAL_BYTES)
-      return raw ? decodeUtf8CredentialBytes(raw) : null
+      return raw?.length ? decodeUtf8CredentialBytes(raw) : null
     }
     return await readPrivatePosixCredentialFile(path)
   } catch {
@@ -267,15 +270,15 @@ export function createAntigravityFileCredentialBackend(
   return {
     automaticSelection: async () => true,
     read: () => inCredentialFileOrder(`${path}.mutation`, () => readForOperation()),
-    async write(contents, expected, beforeWrite) {
-      return inCredentialFileOrder(`${path}.mutation`, async () => {
+    write: (contents, expected, beforeWrite) =>
+      inCredentialFileOrder(`${path}.mutation`, async () => {
         parseCredential(contents)
-        const current = await readForOperation(expected)
-        if (current?.contents !== (expected ?? undefined)) {
+        if ((await readForOperation(expected))?.contents !== (expected ?? undefined)) {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
         if (
           beforeWrite &&
+          expected !== null &&
           process.platform === 'linux' &&
           (await supportsAntigravityCredentialExchange())
         ) {
@@ -319,6 +322,5 @@ export function createAntigravityFileCredentialBackend(
           throw markPublishedError(error)
         }
       })
-    }
   }
 }

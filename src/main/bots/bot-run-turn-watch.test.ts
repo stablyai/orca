@@ -3,16 +3,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
-import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/journal-domain-dispatch'
-import { applyJournalDomainItem } from '../native-chat/agent-session-journal/journal-domain-item'
+import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch'
+import { applyJournalDomainItem } from '../native-chat/agent-session-journal/items/journal-domain-item'
 import {
   readJournalDomainOperationWindow,
   type JournalOperationWindowAnchors
-} from '../native-chat/agent-session-journal/journal-domain-operation-window'
-import { JournalSqlScope } from '../native-chat/agent-session-journal/journal-sql-scope'
+} from '../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
+import { JournalSqlScope } from '../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import type { ResolveDispatchInput } from '../native-chat/agent-session-journal/journal-store-contracts'
 import {
   codexAcceptedSend,
@@ -40,6 +40,7 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
+import { turnFailed } from './automations/bot-background-run'
 import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
 import { structuredAgentSessionRefusalLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
@@ -428,6 +429,41 @@ it("a run whose Codex never started says why, not only that the turn didn't fini
     "Codex couldn't start: failed to load configuration: url is not supported for stdio in `mcp_servers.notion`"
   )
 })
+it('a run whose turn was cut before recording an outcome ends interrupted, not unread', async () => {
+  const echoes = createCodexDispatchEchoes()
+  echoes.arm('run')
+  echoes.expect('run', 'thread', 'start', 'turn-1')
+  const journal = chatJournal('codex', codexTurnLifecycleIdentity('chat', 'turn-1'))
+  const fingerprint = journal.admit('run')
+  journal.dispatch({
+    clientMessageId: 'run',
+    state: 'pending',
+    turnScope: { kind: 'thread' },
+    fence: 1
+  })
+  journal.accept('run', codexAcceptedSend('chat', codexEcho(0), echoes.sentVia('run')))
+  // As the host records a turn whose agent exited with Orca.
+  journal.writeTurn('interrupted', undefined, agentJournalSubmissionKey('run'))
+  const host = {
+    subscribeTurnCompletions: () => () => {},
+    subscribe: async () => () => {},
+    currentWork: async () => null,
+    journalReads: async () => ({
+      queue: async () => ({ kind: 'get' as const, card: null }),
+      operationWindow: async () => journal.window()
+    })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every host read the watch makes; its journal reads are the real ones
+  const ended = await watchBotTurnEnds(host as never).next({
+    sessionId: 'chat',
+    clientMessageId: 'run',
+    fingerprint
+  })
+  expect(ended).toEqual({ outcome: 'failure', message: '', interrupted: true })
+  // A cut turn never pushed a failure, so background runs don't count it as alerted.
+  expect(turnFailed(ended)).toBe(false)
+})
+
 it('a bot-run wake reads the operation window without tool output', async () => {
   const journal = chatJournal('codex', codexTurnLifecycleIdentity('chat', 'turn-1'))
   const fingerprint = journal.admit('run')

@@ -53,6 +53,7 @@ export type MobileNativeChatController = {
   showNativeChat: boolean
   showNativeChatRef: MutableRefObject<boolean>
   nativeChatAgent: string | null
+  nativeChatPreWorkAgent: string | null
   nativeChatSessionLive: boolean
   chatComposerScopeKey?: string | null
   reportQueuedEditError?: (message: string) => void
@@ -67,6 +68,8 @@ export type MobileNativeChatController = {
   nativeChatItemSource: MobileNativeChatVisualSource | null
   /** The paired desktop's CI result lines setting; false until it reports one. */
   nativeChatShowsCiResultLines: boolean
+  /** The paired desktop's choice to link bare `#123`; true until it answers. */
+  nativeChatLinksBareGitHubReferences: boolean
   /** Working or waiting on the reader: keeps the turn clock running. */
   nativeChatTurnActive: boolean
   nativeChatAwaitingInput: NativeChatAwaitingInput | null

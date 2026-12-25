@@ -6,6 +6,13 @@ import { getByLabelText, getByRole, queryByLabelText, queryByRole } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NativeChatQuestionCard, type NativeChatQuestionCardProps } from './NativeChatQuestionCard'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useNativeChatComposerMount } from '../composer/focus/native-chat-composer-mount'
+import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
+import { noteComposerKey } from './native-chat-prompt-card-draft-handoff'
+import {
+  NATIVE_CHAT_DOCK_FIT_ATTRIBUTE,
+  runNativeChatDockFit
+} from '../pane/dock/native-chat-dock-fit'
 
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 
@@ -50,6 +57,23 @@ function pressKey(init: KeyboardEventInit, target: EventTarget = document.body):
     target.dispatchEvent(event)
   })
   return event
+}
+
+const draftInput: NativeChatComposerInput = {
+  value: 'now rename step',
+  selectionStart: 0,
+  selectionEnd: 0,
+  disabled: false,
+  focus: () => {},
+  select: () => {},
+  setSelectionRange: () => {},
+  contains: (node) => node instanceof HTMLTextAreaElement
+}
+const notComposing = (): boolean => false
+
+function ComposerWithDraft(): React.JSX.Element {
+  useNativeChatComposerMount('scope', draftInput, notComposing, false)
+  return <textarea autoFocus onKeyDownCapture={noteComposerKey} />
 }
 
 const tabsOrSpaces: AskPrompt = {
@@ -182,7 +206,9 @@ describe('NativeChatQuestionCard', () => {
     pressKey({ key: '2' }, rows[0]!)
     act(() => rows[1]!.click())
     act(() => vi.runAllTimers())
-    expect(container.querySelector('pre')?.textContent).toBe('| nav |\n| main |')
+    expect(container.querySelector('button[aria-pressed="true"] + div')?.textContent).toBe(
+      '| nav |\n| main |'
+    )
     expect(document.activeElement).toBe(rows[1])
     expect(onAnswer).not.toHaveBeenCalled()
     pressKey({ key: 'ArrowUp' }, rows[1]!)
@@ -294,6 +320,81 @@ describe('NativeChatQuestionCard', () => {
       { indices: [1], other: '' },
       { indices: [0], other: '' }
     ])
+  })
+
+  // The wrong option would go to the agent, with no way to take it back.
+  it('does not answer with a digit of the draft it interrupted, only with one meant for the card', () => {
+    vi.useFakeTimers()
+    const onAnswer = vi.fn()
+    const type = (text: string): void => {
+      for (const key of text) {
+        pressKey({ key }, document.activeElement!)
+        act(() => vi.advanceTimersByTime(300))
+      }
+    }
+    const openOverDraft = (prompt = tabsOrSpaces): void => {
+      container.setAttribute('data-native-chat-root', 'true')
+      act(() => root.render(<ComposerWithDraft />))
+      type('p')
+      renderCard({ prompt, onAnswer })
+      expect(document.activeElement).toBe(card())
+    }
+    openOverDraft()
+    type('2 to setup')
+    act(() => vi.advanceTimersByTime(2000))
+    type('2 and 1')
+    expect(onAnswer).not.toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(3000))
+    type('2')
+    expect(onAnswer.mock.calls).toEqual([[[{ indices: [1], other: '' }]]])
+
+    openOverDraft()
+    pressKey({ key: 'ArrowDown' }, card())
+    type('2')
+    expect(onAnswer).toHaveBeenCalledTimes(2)
+
+    openOverDraft()
+    act(() => card().dispatchEvent(new Event('pointerdown', { bubbles: true })))
+    type('a2')
+    expect(onAnswer).toHaveBeenCalledTimes(3)
+
+    openOverDraft({ questions: [question('One'), ...tabsOrSpaces.questions] })
+    pressKey({ key: 'ArrowRight' }, card())
+    type('2')
+    expect(onAnswer).toHaveBeenCalledTimes(4)
+  })
+
+  it('answers at once over a draft nobody is typing, also after a card whose wait was ended', () => {
+    vi.useFakeTimers()
+    const onAnswer = vi.fn()
+    container.setAttribute('data-native-chat-root', 'true')
+    act(() => root.render(<ComposerWithDraft />))
+    pressKey({ key: 'p' }, document.activeElement!)
+    act(() => vi.advanceTimersByTime(3000))
+    renderCard({ prompt: tabsOrSpaces, onAnswer })
+    pressKey({ key: '2' }, card())
+    act(() => vi.advanceTimersByTime(300))
+    expect(onAnswer).toHaveBeenCalledTimes(1)
+
+    act(() => root.render(<ComposerWithDraft />))
+    pressKey({ key: 'p' }, document.activeElement!)
+    renderCard({ prompt: tabsOrSpaces, onAnswer })
+    act(() => card().dispatchEvent(new Event('pointerdown', { bubbles: true })))
+    act(() => root.render(<ComposerWithDraft />))
+    renderCard({ prompt: tabsOrSpaces, onAnswer })
+    pressKey({ key: '2' }, card())
+    act(() => vi.advanceTimersByTime(300))
+    expect(onAnswer).toHaveBeenCalledTimes(2)
+  })
+
+  it('answers with a digit right after a letter when no draft was interrupted', () => {
+    vi.useFakeTimers()
+    const onAnswer = vi.fn()
+    renderCard({ prompt: tabsOrSpaces, onAnswer })
+    pressKey({ key: 'a' }, card())
+    pressKey({ key: '2' }, card())
+    act(() => vi.runAllTimers())
+    expect(onAnswer.mock.calls).toEqual([[[{ indices: [1], other: '' }]]])
   })
 
   it('steps with the header arrows, marks an answered step and moves back from step 2', () => {
@@ -408,3 +509,160 @@ function question(header: string): AskPrompt['questions'][number] {
     options: [{ label: `${header} A` }, { label: `${header} B` }]
   }
 }
+
+describe('NativeChatQuestionCard in a short dock', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    document.head.querySelector('#dock-fit-overflow')?.remove()
+  })
+
+  // At level "card" the card is 120px tall: its scroll region is 0..64 (content 130px) and its
+  // pinned footer sits inside the card at 64..120. Without options, the scroll region stays
+  // overflow-hidden until "transcript", so it gives up the transcript floor before hiding the answer.
+  function fitLevelFor(prompt: AskPrompt, opts: { footerClipped?: boolean } = {}): string | null {
+    const style = document.createElement('style')
+    style.id = 'dock-fit-overflow'
+    style.textContent =
+      '.overflow-y-auto{overflow-y:auto}[data-native-chat-root]:not([data-native-chat-dock-fit~="transcript"]) [data-native-chat-dock] .native-chat-question-card-scroll[data-native-chat-typed-only]{overflow-y:hidden}'
+    document.head.append(style)
+    container.setAttribute('data-native-chat-root', 'true')
+    act(() => {
+      root.render(
+        <TooltipProvider>
+          <div data-native-chat-dock>
+            <NativeChatQuestionCard prompt={prompt} onAnswer={() => {}} onCancel={() => {}} />
+          </div>
+        </TooltipProvider>
+      )
+    })
+    const level = (): string => container.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE) ?? ''
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fitting reads only `length`, which a one-rect array has.
+      () => [new DOMRect()] as unknown as DOMRectList
+    )
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (!this.hasAttribute('data-native-chat-dock-clip')) {
+        return 0
+      }
+      return level().includes('transcript') ? 130 : 64
+    })
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this.hasAttribute('data-native-chat-dock-clip') ? 130 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const roomy = level().includes('transcript')
+      const cardBottom = roomy ? 186 : 120
+      if (this.hasAttribute('data-native-chat-dock')) {
+        return new DOMRect(0, 0, 100, roomy ? 400 : 120)
+      }
+      if (this.hasAttribute('data-native-chat-question-card')) {
+        return new DOMRect(0, 0, 100, cardBottom)
+      }
+      if (this.hasAttribute('data-native-chat-dock-clip')) {
+        return new DOMRect(0, 0, 100, roomy ? 130 : 64)
+      }
+      if (this.classList.contains('native-chat-question-card-footer')) {
+        return opts.footerClipped && !roomy
+          ? new DOMRect(0, 130, 100, 56)
+          : new DOMRect(0, cardBottom - 56, 100, 56)
+      }
+      return new DOMRect(0, 0, 100, 40)
+    })
+    const dock = container.querySelector<HTMLElement>('[data-native-chat-dock]')!
+    runNativeChatDockFit(container, dock)
+    return container.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)
+  }
+
+  it('gives up the transcript floor before hiding a typed-only answer', () => {
+    expect(
+      fitLevelFor({
+        questions: [{ question: 'Which build is on the phone?', multiSelect: false, options: [] }]
+      })
+    ).toBe('queue composer card history transcript')
+  })
+
+  it('lets a card with options scroll inside its upper region while keeping its footer pinned', () => {
+    expect(fitLevelFor(tabsOrSpaces)).toBe('queue composer card')
+    // A clipped pinned footer never passes at level "card".
+    expect(fitLevelFor(tabsOrSpaces, { footerClipped: true })).toBe(
+      'queue composer card history transcript'
+    )
+    const scrollRegion = container.querySelector('.native-chat-question-card-scroll')!
+    const footer = container.querySelector('.native-chat-question-card-footer')!
+    expect(scrollRegion.hasAttribute('data-native-chat-dock-clip')).toBe(true)
+    expect(scrollRegion.contains(footer)).toBe(false)
+  })
+
+  it('resets the unified scroll region to the top on step change and preserves paste and Enter contracts', () => {
+    const onAnswer = vi.fn()
+    renderCard({
+      prompt: { questions: [question('One'), question('Two')] },
+      onAnswer
+    })
+    const scrollRegion = container.querySelector<HTMLElement>('.native-chat-question-card-scroll')!
+    const field = container.querySelector<HTMLTextAreaElement>('textarea')!
+    // Single-line paste flattens line breaks to spaces; Enter advances to step 2.
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      setter.call(field, 'first line\nsecond line')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(field.value).toBe('first line second line')
+    scrollRegion.scrollTop = 90
+    pressKey({ key: 'Enter' }, field)
+    expect(container.textContent).toContain('2 of 2')
+    expect(scrollRegion.scrollTop).toBe(0)
+  })
+
+  it('keeps long typed-only answers scrollable outside the main dock such as in a subagent sheet', () => {
+    const style = document.createElement('style')
+    style.id = 'dock-fit-overflow'
+    style.textContent =
+      '.overflow-y-auto{overflow-y:auto}[data-native-chat-root]:not([data-native-chat-dock-fit~="transcript"]) [data-native-chat-dock] .native-chat-question-card-scroll[data-native-chat-typed-only]{overflow-y:hidden}'
+    document.head.append(style)
+    container.setAttribute('data-native-chat-root', 'true')
+    // Active main dock without the transcript token; sheet prompt sits outside data-native-chat-dock.
+    container.setAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE, 'queue composer card')
+    const longAnswer = Array.from({ length: 16 }, (_, i) => `Line ${i + 1} detail`).join('\n')
+    act(() => {
+      root.render(
+        <TooltipProvider>
+          <div data-native-chat-subagent-sheet="">
+            <NativeChatQuestionCard
+              prompt={{
+                questions: [{ question: 'Short question?', multiSelect: false, options: [] }]
+              }}
+              freeTextInputs={[{ multiline: true, initialValue: longAnswer }]}
+              onAnswer={() => {}}
+              onCancel={() => {}}
+            />
+          </div>
+        </TooltipProvider>
+      )
+    })
+    const scrollRegion = container.querySelector<HTMLElement>('.native-chat-question-card-scroll')!
+    const field = container.querySelector<HTMLTextAreaElement>('textarea')!
+    expect(field.value.split('\n')).toHaveLength(16)
+    expect(getComputedStyle(scrollRegion).overflowY).toBe('auto')
+  })
+
+  it('guards multi-step header floating by container width and clears block markdown', () => {
+    renderCard({
+      prompt: { questions: [question('One'), question('Two')] }
+    })
+    const header = container.querySelector('[data-native-chat-dock-pinned]')!
+    const title = container.querySelector('[data-testid="native-chat-question-card-title"]')!
+    const actions = container.querySelector('[data-native-chat-question-step]')!.parentElement!
+    expect(header.className).toContain('@container/question-header')
+    expect(actions.className).toContain('@[25rem]/question-header:float-end')
+    expect(actions.className).not.toMatch(/(?:^|\s)float-end(?:\s|$)/)
+    expect(title.className).toContain('[&_pre]:clear-both')
+    expect(title.className).toContain('[&_table]:clear-both')
+  })
+})

@@ -8,6 +8,12 @@ import { stateOf } from './wsl-move-orchestrator.test-support'
 import { stage2Harness, type Stage2Harness } from './wsl-move-orchestrator-stage2.test-support'
 import { WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS } from './wsl-move-orchestrator-away'
 
+// A fixed percent keeps an install outside the rollout to test with.
+vi.mock('../../../../shared/wsl-move/wsl-move-rollout-stage', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT: 50
+}))
+
 describe('a bridge-only distro opened while the user is at the computer', () => {
   let h: Stage2Harness
   let away: boolean
@@ -32,7 +38,7 @@ describe('a bridge-only distro opened while the user is at the computer', () => 
     away = true
     await h.ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
     await h.orchestrator().whenIdle()
-    expect(h.connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true })
+    expect(h.connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true, background: true })
     expect(h.ports.start).toHaveBeenCalledTimes(1)
     expect(stateOf(h.orchestrator(), 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
   })

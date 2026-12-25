@@ -58,6 +58,80 @@ function setupCoordinator() {
   return { db, runtime, run, harness, reconciler, send, take, endTurn, reply }
 }
 
+function setupTerminalCoordinator() {
+  const harness = createOrchestrationRpcHarness()
+  const { db, runtime } = harness.setup(false)
+  const handle = 'term_coordinator'
+  const paneKey = 'tab_c:leaf_c'
+  const terminal = {
+    ptyId: 'pty-c',
+    paneKeys: [paneKey],
+    asking: false,
+    takesInput: true,
+    working: false
+  }
+  const { reconciler, stop } = startRestingQuestionReconciler(
+    db,
+    async (taker) => workerAskNotices(runtime, taker),
+    { terminal: (id) => (id === handle ? terminal : null) }
+  )
+  onTestFinished(() => {
+    stop()
+    harness.cleanup()
+  })
+  function createRun() {
+    return db.createRun({
+      objective: 'Review',
+      coordinatorHandle: handle,
+      coordinatorPaneKey: paneKey
+    })
+  }
+  async function takeAsk(run: ReturnType<typeof createRun>) {
+    const task = db.createTask({ spec: 'Ship', runId: run.id })
+    const askerHandle = `term_worker_${task.id}`
+    const dispatch = createRootDispatch(db, task.id, askerHandle)
+    const { message } = db.createQuestion({
+      runId: run.id,
+      dispatchId: dispatch.id,
+      askerHandle,
+      question: 'Ship?'
+    })
+    db.markAsRead([message.id], { kind: 'terminal', handle })
+    await Promise.resolve()
+    await reconciler.settled()
+    return message.id
+  }
+  async function observe(working: boolean) {
+    terminal.working = working
+    reconciler.terminalChanged(`terminal:${handle}`, working)
+    await reconciler.settled()
+  }
+  return { db, createRun, takeAsk, observe }
+}
+
+it('waits for the terminal turn that read the ask before reporting an unanswered question', async () => {
+  const { db, createRun, takeAsk, observe } = setupTerminalCoordinator()
+  const run = createRun()
+  const answered = await takeAsk(run)
+  await observe(false)
+  expect(db.getQuestion(answered)?.told).toBeNull()
+  await observe(true)
+  db.answerQuestion({
+    messageId: answered,
+    runId: run.id,
+    consumerGeneration: run.consumer_generation,
+    body: 'Yes'
+  })
+  await observe(false)
+  expect(db.getQuestion(answered)).toMatchObject({ status: 'answered', told: null })
+
+  const unanswered = await takeAsk(run)
+  expect(db.getQuestion(unanswered)?.told).toBeNull()
+  await observe(true)
+  await observe(false)
+  expect(db.getQuestion(unanswered)?.told).toBe('unanswered')
+})
+
 type Hold = 'threaded' | 'unthreaded' | 'question' | 'none'
 
 function setup() {
