@@ -196,7 +196,7 @@ export function accountHoldVerdict({
   }
 }
 
-export function isAccountHoldReady({
+export function accountHoldReadiness({
   hold,
   record,
   scope,
@@ -210,19 +210,19 @@ export function isAccountHoldReady({
   now: number
   notBefore: number
   movedFree: boolean
-}): boolean {
+}) {
   if (hold.awaitingRoom || hold.unknownReset) {
     if (hold.unknownReset) {
       scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)
     }
-    return false
+    return 'reading_unknown_reset'
   }
   const waitUntil = hold.resetsAt + (hold.releasedByRoom || movedFree ? 0 : GRACE_MS)
-  if (now < Math.max(waitUntil, notBefore)) {
-    return false
+  if (now < waitUntil || now < notBefore) {
+    return now < waitUntil ? 'reading_spent' : 'send_refused'
   }
   if (movedFree) {
-    return true
+    return 'ready'
   }
   const refresh = scope?.account?.refresh ?? scope?.bootstrap
   if (
@@ -234,5 +234,5 @@ export function isAccountHoldReady({
   ) {
     record.refreshedFor = hold.resetsAt
   }
-  return !hold.awaitingReading
+  return hold.awaitingReading ? 'reading_stale' : 'ready'
 }

@@ -76,7 +76,7 @@ const fixedDiffQuery = defineHostQuery({
   fetch: fetchReviewDiff
 })
 
-// Fills the entry the open file reads. The user has not picked this file, so it never starts a distro (E9).
+// Fills the entry the open file reads. The user has not picked this file, so it never starts a distro.
 const neighbourDiffQuery = defineHostQuery({
   ...fixedDiffQuery,
   fetch: (client: RpcClient, target: HostQueryTarget, input: MobileReviewDiffInput) =>

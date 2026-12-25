@@ -5,7 +5,8 @@ import type {
 } from '../../shared/shell/launch/shell-path-hydration-types'
 import {
   hydrateShellPath,
-  mergePathSegments
+  mergePathSegments,
+  type ShellPathForce
 } from '../startup/shell-environment/hydrate-shell-path'
 import { getAzureDevOpsAuthStatus } from '../azure-devops/client'
 import { getBitbucketAuthStatus } from '../bitbucket/client'
@@ -128,7 +129,7 @@ export type RefreshAgentsResult = {
 export async function refreshShellPathAndDetectAgents(
   context?: PreflightRuntimeContext,
   options?: InstalledAgentDetectionOptions,
-  force: boolean | 'if-idle' = true
+  force: ShellPathForce = true
 ): Promise<RefreshAgentsResult> {
   const wslTarget = getPreflightWslTarget(context)
   if (wslTarget) {
@@ -286,7 +287,7 @@ async function executePreflightCheck(
   previousLocalStatus: PreflightStatus | undefined
 ): Promise<PreflightStatus> {
   if (wslTarget) {
-    // Mounts and polls must not start a stopped distro (E9); window focus and retry clicks wake it.
+    // Mounts and polls must not start a stopped distro; window focus and retry clicks wake it.
     await assertWslDistroRunningForExec(wslTarget.distro)
   }
   // A CLI installer may have added its directory to the PATH since the last probe.

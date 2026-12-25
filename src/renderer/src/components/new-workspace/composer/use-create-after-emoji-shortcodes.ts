@@ -1,22 +1,29 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import {
-  completeWorkspaceEmojiShortcodesTypedBeforeLoad,
-  isAwaitingWorkspaceEmojiShortcodes,
+  PendingWorkspaceEmojiShortcodes,
   waitForWorkspaceEmojiShortcodes
-} from '@/lib/workspace/display/workspace-emoji-shortcodes'
+} from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
 /** Holds a create while a typed shortcode waits for its dataset, then creates with the emoji name. */
 export function useCreateAfterEmojiShortcodes(
   { name, onNameValueChange }: Pick<NewWorkspaceComposerCardProps, 'name' | 'onNameValueChange'>,
   createDisabled: boolean,
-  createNow: () => Promise<void>
-): { createBlocked: boolean; handleCreate: () => void } {
+  createNow: () => Promise<void>,
+  prefilled?: PendingWorkspaceEmojiShortcodes
+): {
+  createBlocked: boolean
+  handleCreate: () => void
+  pendingEmojiShortcodes: PendingWorkspaceEmojiShortcodes
+} {
+  const [pendingEmojiShortcodes] = useState(
+    () => prefilled ?? new PendingWorkspaceEmojiShortcodes()
+  )
   const [phase, setPhase] = useState<'idle' | 'waiting' | 'named'>('idle')
 
   const finishWaiting = useLatestHandler(() => {
-    const completed = completeWorkspaceEmojiShortcodesTypedBeforeLoad(name)
+    const completed = pendingEmojiShortcodes.complete(name)
     if (completed) {
       onNameValueChange(completed.value)
     }
@@ -33,13 +40,13 @@ export function useCreateAfterEmojiShortcodes(
   }, [phase])
 
   const handleCreate = useCallback((): void => {
-    if (isAwaitingWorkspaceEmojiShortcodes(name)) {
+    if (pendingEmojiShortcodes.isAwaited(name)) {
       setPhase('waiting')
       void waitForWorkspaceEmojiShortcodes().then(finishWaiting)
       return
     }
     void createNow()
-  }, [createNow, finishWaiting, name])
+  }, [createNow, finishWaiting, name, pendingEmojiShortcodes])
 
-  return { createBlocked: createDisabled || phase !== 'idle', handleCreate }
+  return { createBlocked: createDisabled || phase !== 'idle', handleCreate, pendingEmojiShortcodes }
 }

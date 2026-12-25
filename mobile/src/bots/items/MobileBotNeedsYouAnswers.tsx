@@ -3,7 +3,7 @@
 // worker's approval answer (MobileBotWorkerApprovalAnswers).
 import { useRef } from 'react'
 import { Text, View } from 'react-native'
-import { isOpenBotItemStatus, type BotItem } from '../../../../src/shared/bots/bot-items'
+import { isOpenBotItemStatus, type BotItem } from '../../../../src/shared/bots/items/bot-items'
 import {
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY

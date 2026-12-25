@@ -5,6 +5,7 @@ import type { RouteHandoff } from '../../navigation/route-handoff'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useMobileCommitMessageGeneration } from '../commits/use-mobile-commit-message-generation'
+import { UnconfirmedCommitError } from '../commits/unconfirmed-commit'
 import { useMobileSourceControlCommitRunners } from '../commits/use-mobile-source-control-commit-runners'
 import { useMobileSourceControlActionSheetRunners } from './use-mobile-source-control-action-sheet-runners'
 import { useMobileLocalBranchesLoader } from './use-mobile-local-branches-loader'
@@ -33,7 +34,7 @@ type Params = {
   unstageablePaths: string[]
   router: RouteHandoff
   sendGitRequest: SendGitRequest
-  sendCommitRequest: (message: string) => Promise<unknown>
+  sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
   runGitSyncSteps: () => Promise<void>
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   mountedRef: MutableRefObject<boolean>
@@ -116,7 +117,7 @@ export function useMobileSourceControlRunners(params: Params) {
         triggerError()
         const text = translate('sourceControl.runners.actionFailed', 'Source control action failed')
         setActionError(err instanceof Error ? err.message : text)
-        if (options?.refreshOnError) {
+        if (options?.refreshOnError || err instanceof UnconfirmedCommitError) {
           // Keep the reason visible: a successful reload clears the action error by default.
           await loadStatus({
             force: true,

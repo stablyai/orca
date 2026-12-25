@@ -147,7 +147,9 @@ async function commitDelta(
 ): Promise<OrcadDeltaMoveResult> {
   const { userDataPath, store, target } = args
   // Clear the changed mark and freeze source for the move.
-  store.updateSshTarget(target.id, { orcadFence: { environmentId: plan.environmentId } })
+  store.parts.sshTargets.updateSshTarget(target.id, {
+    orcadFence: { environmentId: plan.environmentId }
+  })
   await args.claims.flush()
   // Record before any new/resumed commit so rollback cannot cross the migration.
   await recordManagedOrcadMigration(userDataPath, plan.environmentId, now().toISOString())
@@ -211,7 +213,7 @@ async function restoreChangedMark(
   cutover: OrcadMigrationSourceCutover,
   changedAt: string
 ): Promise<void> {
-  args.store.updateSshTarget(cutover.sshTargetId, {
+  args.store.parts.sshTargets.updateSshTarget(cutover.sshTargetId, {
     orcadFence: { environmentId: cutover.destinationEnvironmentId, sourceChangedAt: changedAt }
   })
   await args.claims.flush()
@@ -241,7 +243,7 @@ export async function keepOrcadServerVersion(args: {
     // Explicit reconcile accepts the current retained source as the new baseline.
     sourceBaselineFingerprint: orcadCatalogFingerprint(current)
   })
-  args.store.updateSshTarget(args.target.id, { orcadFence: { environmentId } })
+  args.store.parts.sshTargets.updateSshTarget(args.target.id, { orcadFence: { environmentId } })
   await args.claims.flush()
 }
 

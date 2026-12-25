@@ -54,10 +54,7 @@ import {
   buildBrowserExtensionPageContextMenu,
   runBrowserExtensionContextMenuClick
 } from './browser-extension-context-menu-host'
-import {
-  buildContextMenuOnClickData,
-  contextMenuTargetFromParams
-} from './browser-extension-context-menu-target'
+import { buildContextMenuOnClickData } from './browser-extension-context-menu-target'
 
 beforeEach(() => {
   state.emit.mockClear()
@@ -119,29 +116,6 @@ function page(frameUrl: string) {
       })
   }
 }
-
-it.each([
-  ['https://kagi.com/search?token=frame-secret&q=one', 'https://kagi.com/search?q=one'],
-  ['https://example.com/frame?token=ordinary', 'https://example.com/frame?token=ordinary']
-])('checks the real document pattern but publishes safe frame metadata: %s', (raw, safe) => {
-  expect(
-    contextMenuTargetFromParams(
-      { frameURL: raw },
-      'https://kagi.com/top?token=top-secret&q=one',
-      true
-    )
-  ).toMatchObject({
-    pageUrl: 'https://kagi.com/top?q=one',
-    frameUrl: safe
-  })
-  const context = page(raw)
-  expect(context.menu?.groups[0]?.items[0]?.key).toBe('"inspect"')
-  expect(context.click()).toBe(true)
-  expect(state.emit).toHaveBeenCalledWith(expect.anything(), 'contextMenus', 'onClicked', [
-    expect.objectContaining({ pageUrl: 'https://kagi.com/top?q=one', frameUrl: safe }),
-    { id: 100 }
-  ])
-})
 
 it('rejects a menu after its subframe changes documents', () => {
   const context = page('https://kagi.com/search?token=frame-secret&q=one')

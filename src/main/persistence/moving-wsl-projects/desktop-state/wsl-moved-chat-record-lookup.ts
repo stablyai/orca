@@ -130,7 +130,7 @@ export function rowlessWslMovedProject(
 /**
  * `rowlessWslMovedProject` for a workspace key or worktree id, as session readers hold them. A
  * worktree must sit at a path this computer reached the project by (UNC on the recorded distro, or
- * a drive the move mapped to it):
+ * a drive the move mapped to it) or a Windows folder the move took:
  * the host's own workspaces share the repo id but carry its Linux paths.
  */
 export function rowlessWslMovedProjectForWorkspace(
@@ -142,12 +142,13 @@ export function rowlessWslMovedProjectForWorkspace(
     return project
   }
   const worktreePath = splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
+  const fence = readableWslMoveFence()
   const distro = worktreePath
     ? parseWslUncPath(
-        toWslDistroUncPath(
-          worktreePath,
-          readableWslMoveFence()?.hostMappedDrives.get(project.id) ?? []
-        )
+        toWslDistroUncPath(worktreePath, [
+          ...(fence?.hostMappedDrives.get(project.id) ?? []),
+          ...(fence?.hostDriveFolders.get(project.id) ?? [])
+        ])
       )?.distro
     : undefined
   return distro?.toLowerCase() === project.distro.toLowerCase() ? project : null

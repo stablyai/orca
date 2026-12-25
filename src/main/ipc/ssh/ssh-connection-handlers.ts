@@ -33,7 +33,7 @@ export function registerSshConnectionHandlers(handle: RegisterSshRequest): void 
     isTransportConnected: (targetId) =>
       connectionManager?.getState(targetId)?.status === 'connected',
     connectAutomatic: (targetId) => dialTarget(targetId, { automatic: true }),
-    publishAutomationsLeftDisabled: (targetId, environmentId, count) => {
+    publishAutomationsLeftDisabled: (targetId, environmentId, automationsLeftDisabled) => {
       const state = connectionManager?.getState(targetId)
       const current = getSshHostServerStatus(targetId)
       if (
@@ -44,7 +44,7 @@ export function registerSshConnectionHandlers(handle: RegisterSshRequest): void 
       }
       publishHostServerStatus(targetId, {
         ...(current ?? { kind: 'managed', environmentId }),
-        automationsLeftDisabled: count
+        automationsLeftDisabled
       })
     }
   })

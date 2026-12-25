@@ -5,16 +5,16 @@ import {
   type BotProviderSwitchSyncOptions
 } from './bot-provider-switch-sync'
 import { BoundedMap } from '../../shared/collections/bounded-map'
-import type { KnownPairedBotRoster } from './paired-bot-rosters'
+import type { KnownPairedBotRoster } from './hosts/paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
-import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
-import { createBotContextClearedHook } from './bot-home-clear'
-import type { botEffectiveLaunchOptions } from './bot-start-options'
+import { botHomeFolder, localBotHomeFilesystem } from './workspaces/bot-home'
+import { createBotContextClearedHook } from './workspaces/bot-home-clear'
+import type { botEffectiveLaunchOptions } from './chats/bot-start-options'
 import type { NewChatPermissionSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
-import type { BotLookAroundStore } from './bot-look-around-store'
-import type { BotTurnNoteRead } from './bot-idle-items-note'
+import type { BotLookAroundStore } from './look-around/bot-look-around-store'
+import type { BotTurnNoteRead } from './items/bot-idle-items-note'
 import {
   createSessionLaunchedToolsStore,
   sessionHostMcpChanges,
@@ -23,22 +23,26 @@ import {
   sessionMcpLaunchTools
 } from '../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
-import { createBotTurnContext } from './bot-turn-context'
+import { createBotTurnContext } from './turns/bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
-import type { BotChatJournal } from './bot-turn-rows'
-import { createBotOwnSkillsTurnSync } from './bot-own-skills-turn-sync'
-import type { BotTurnNotes } from './bot-turn-notes'
-import { botFirstRun } from './bot-first-run'
-import { botOwnSkillFolders } from './bot-own-skills'
-import { botTurnChatApps, createBotSessionInstructionsResolver } from './bot-session-instructions'
-import { createBotSessionMentions } from './bot-session-mentions'
+import type { BotChatJournal } from './turns/bot-turn-rows'
+import { createBotOwnSkillsTurnSync } from './skills/bot-own-skills-turn-sync'
+import type { BotTurnNotes } from './turns/bot-turn-notes'
+import { botFirstRun } from './turns/bot-first-run'
+import { botOwnSkillFolders } from './skills/bot-own-skills'
+import {
+  botTurnChatApps,
+  createBotSessionInstructionsResolver,
+  isWorkerSession
+} from './bot-session-instructions'
+import { createBotSessionMentions } from './turns/bot-session-mentions'
 import type { BotController } from './bot-controller'
-import type { BotWorkRecord } from './bot-work-record'
+import type { BotWorkRecord } from './work/bot-work-record'
 import {
   botLinkedSkillsFolder,
   linkedSkillListing,
   linkedSkillProjects
-} from './bot-skill-projects'
+} from './skills/bot-skill-projects'
 import { linkedSkillsSection, NO_LINKED_SKILLS } from '../native-chat/native-chat-skill-roots'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
@@ -47,11 +51,9 @@ import {
   mergeBotEffectiveSkillRepoIds,
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
-} from './bot-project-runtime-env'
-import {
-  appendBotBoundProjectInstructions,
-  getBotMcpWorkspaceKey
-} from './bot-project-session-context'
+} from './workspaces/bot-project-runtime-env'
+import { getBotMcpWorkspaceKey } from './workspaces/bot-project-session-context'
+import type { SessionPartyReader } from '../runtime/orchestration/addressing/session-party-reader'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -95,6 +97,8 @@ export function botStructuredSessionWiring(
     scrubToolSecrets?: (bot: Bot, agent?: BotAgent) => Promise<void>
     /** Connected iMessage bot id on this host, if paired. */
     imessageBotId?: () => string | null
+    /** The orchestration database, once one exists: it names the workers started in a bot's home. */
+    orchestrationDb?: () => SessionPartyReader | null
   }
 ): Required<
   Pick<
@@ -163,12 +167,12 @@ export function botStructuredSessionWiring(
       launchScanned: (sessionId) => launchScans.get(sessionId)?.ids ?? null,
       disabledSkills: (id) => disabledOf(botById(id)),
       launchDisabledSkills: (sessionId) => launchScans.get(sessionId)?.disabled,
-      listed: async (botId, projects, sessionId) => {
+      listed: async (botId, projects, sessionId, forWorker) => {
         const store = deps.store()
         const disabled = disabledOf(botById(botId), store)
         if (!liveSkills.has(sessionId)) {
           const linked = await linkedSkillListing(projects, store.getRepos(), disabled)
-          return linkedSkillsSection(linked, linked)
+          return linkedSkillsSection({ projects: linked, forWorker }, linked)
         }
         // The running agent rereads the folder, so it is brought up to date before the names go.
         const linked = await linkedSkillProjects(
@@ -177,7 +181,7 @@ export function botStructuredSessionWiring(
           botLinkedSkillsFolder(botId),
           disabled
         )
-        return linkedSkillsSection(linked.projects, [], true)
+        return linkedSkillsSection({ ...linked, forWorker }, [], true)
       }
     },
     deps.recentChats,
@@ -209,14 +213,12 @@ export function botStructuredSessionWiring(
     }
   }
   const mentions = createBotSessionMentions({ botById, ...deps })
-  const baseInstructions = createBotSessionInstructionsResolver(turnContext, deps.imessageBotId)
+  const sessionInstructions = createBotSessionInstructionsResolver(turnContext, deps)
   return {
-    resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
-      const bot = ownSkills.noteSession(record)
-      const base = await baseInstructions(bot, record, launchDirectory, linkedSkills, eachStart)
-      return appendBotBoundProjectInstructions(base, bot, deps.store())
-    },
-    resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
+    resolveSessionInstructions: (record, ...launch) =>
+      sessionInstructions(ownSkills.noteSession(record), record, ...launch),
+    resolveSessionEnv: (record, launch) =>
+      resolveBotSessionEnv(botOfRecord(record), deps.store(), record.provider, launch),
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {
       // Later links reach it as a list with paths; an empty folder left it nothing to resend.
@@ -291,7 +293,7 @@ export function botStructuredSessionWiring(
         } else {
           liveSkills.delete(record.sessionId)
         }
-        return linked
+        return { ...linked, forWorker: isWorkerSession(record.sessionId, deps.orchestrationDb) }
       } catch (error) {
         // The chat starts without the folder; its turns list the skills instead.
         console.warn('[bots] linked project skills could not be prepared', bot.id, error)

@@ -1,6 +1,7 @@
 import type { ManagedPaneInternal } from '@/lib/pane-manager/pane-manager-types'
 import { requestStablePaneFit } from '@/lib/pane-manager/terminal-fit/pane-fit-resize-observer'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 const FOREGROUND_GRID_DRIFT_CHECK_MIN_MS = 250
 // Backstop for drift no resize/reveal signal reports once a probe has matched the fit.
@@ -16,8 +17,18 @@ export type ForegroundGridDriftProbe = {
   scheduleForegroundGridDriftCheck: (force?: boolean) => void
 }
 
+type ForegroundGridDriftProbeSession = PaneSessionBase &
+  ForegroundGridDriftProbe &
+  Pick<
+    ConnectPanePtySession,
+    | 'shouldSuppressDesktopPtyResize'
+    | 'terminalSelectionFitGuard'
+    | 'measureTerminalGridFitDrift'
+    | 'ptySizeReassertion'
+  >
+
 // Repairs xterm grids that drifted from the fit without a pane resize, throttled on foreground output.
-export function installForegroundGridDriftProbe(session: ConnectPanePtySession): void {
+export function installForegroundGridDriftProbe(session: ForegroundGridDriftProbeSession): void {
   session.pendingForegroundGridDriftCheckRaf = null
   session.lastForegroundGridDriftCheckAt = Number.NEGATIVE_INFINITY
   // Why: proposeDimensions() forces style/layout; after a matching probe, wait for a geometry signal or the backstop.
