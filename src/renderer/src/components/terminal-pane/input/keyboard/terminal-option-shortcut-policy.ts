@@ -97,9 +97,6 @@ export function resolveTerminalOptionShortcutAction(
   if (!context.isMac || event.metaKey || event.ctrlKey || !event.altKey) {
     return null
   }
-  if (event.isComposing === true) {
-    return null
-  }
   const isLeftOption = (context.optionKeyLocations & 1) !== 0
   const isRightOption = (context.optionKeyLocations & 2) !== 0
   const shouldActAsMeta =
@@ -110,7 +107,11 @@ export function resolveTerminalOptionShortcutAction(
     context.macOptionAsAlt === 'false' ||
     (context.macOptionAsAlt === 'left' && !isLeftOption && isRightOption) ||
     (context.macOptionAsAlt === 'right' && isLeftOption && !isRightOption)
-  const metaOwnsDeadKey = event.key === 'Dead' && shouldActAsMeta && !event.shiftKey
+  const metaOwnsDeadKey =
+    event.key === 'Dead' &&
+    shouldActAsMeta &&
+    !event.shiftKey &&
+    !(context.macOptionAsAlt === 'true' && event.isComposing === true)
   const flags = context.getKittyKeyboardFlags()
   if (event.key === 'Dead' && context.macOptionAsAlt !== 'true' && !metaOwnsDeadKey) {
     return (flags & KITTY_REPORT_EVENT_TYPES) === 0 ? null : { type: 'trackNativeOptionDeadKey' }

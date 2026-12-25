@@ -125,18 +125,19 @@ describe('resolveTerminalOptionShortcutAction dead-key handling (#11540)', () =>
     ).toEqual({ type: 'trackNativeOptionDeadKey' })
   })
 
-  it('never claims active IME composition dead keys across macOptionAsAlt modes', () => {
-    for (const macOptionAsAlt of ['true', 'left', 'false'] as const) {
-      expect(
-        resolveOptionKey(
-          { isComposing: true },
-          {
-            macOptionAsAlt,
-            optionKeyLocations: 1,
-            kittyFlags: KITTY_REPORT_EVENT_TYPES
-          }
-        )
-      ).toBeNull()
-    }
+  it('leaves composing dead keys to the IME only when macOptionAsAlt is true', () => {
+    const resolveComposing = (macOptionAsAlt: MacOptionAsAlt) =>
+      resolveOptionKey(
+        { isComposing: true },
+        { macOptionAsAlt, kittyFlags: KITTY_REPORT_EVENT_TYPES }
+      )
+    expect(resolveComposing('true')).toBeNull()
+    expect(resolveComposing('left')).toEqual({
+      type: 'sendInput',
+      data: '\x1b`',
+      consumeOptionKeyUp: true
+    })
+    expect(resolveComposing('right')).toEqual({ type: 'trackNativeOptionDeadKey' })
+    expect(resolveComposing('false')).toEqual({ type: 'trackNativeOptionDeadKey' })
   })
 })
