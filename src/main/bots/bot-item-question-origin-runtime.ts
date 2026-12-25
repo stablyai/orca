@@ -124,8 +124,10 @@ export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSl
     enabled: () => runtime.requireStore().getSettings().experimentalSlackQuestionCards === true,
     existingStore: () => runtime.botItems.existingStore(false),
     accountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
+    knownAccountId: () => runtime.getConnectorCloud()?.knownAccount() ?? null,
     hostId: resolveBotItemRuntimeHostId,
     cloudFeatures: () => runtime.getConnectorCloud()?.cloudFeatures() ?? null,
+    hasActiveHello: () => runtime.getConnectorCloud()?.hasActiveHello() === true,
     bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
     linkOfChat: async (botId, chatId) => {
       const bot = runtime.bots.list().find((entry) => entry.id === botId)

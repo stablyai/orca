@@ -97,3 +97,20 @@ describe('getTightestUsageResetAt', () => {
     expect(getTightestUsageResetAt(limits, headline!)).toBe(passed)
   })
 })
+
+describe('getTightestUsageSection', () => {
+  it('names a live 0% limit over one whose reset passed', () => {
+    const limits: ProviderRateLimits = {
+      provider: 'codex',
+      session: win(0, NOW, 300),
+      weekly: win(0, NOW + DAY, 10_080),
+      updatedAt: NOW,
+      error: null,
+      status: 'ok'
+    }
+    expect(getTightestUsageSection(limits, undefined, 'primary', NOW)?.window).toBe(limits.weekly)
+    expect(getTightestUsageSection(limits, undefined, 'primary', NOW - 1)?.window).toBe(
+      limits.session
+    )
+  })
+})

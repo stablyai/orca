@@ -36,7 +36,7 @@ export function prepareIdleMemo(
   sessionId: string,
   own: readonly IdleCandidate[],
   recordedIdle?: string | null
-): { fresh: number[]; idleKey?: string; given: () => void } | null {
+): { fresh: number[]; idleKey?: string; given: () => void; unsay: () => void } | null {
   const said = memo.get(sessionId) ?? parseIdleMemo(recordedIdle)
   const fresh = own
     .filter((item) => !alreadyReminded(item, said.get(item.number)))
@@ -61,5 +61,14 @@ export function prepareIdleMemo(
       memo.delete(memo.keys().next().value ?? '')
     }
   }
-  return { fresh, ...(suffix ? { idleKey: `[${suffix}]` } : {}), given }
+  const unsay = (): void => {
+    const now = memo.get(sessionId)
+    if (now) {
+      memo.set(
+        sessionId,
+        new Map([...now].filter(([n, key]) => !fresh.includes(n) || next.get(n) !== key))
+      )
+    }
+  }
+  return { fresh, ...(suffix ? { idleKey: `[${suffix}]` } : {}), given, unsay }
 }

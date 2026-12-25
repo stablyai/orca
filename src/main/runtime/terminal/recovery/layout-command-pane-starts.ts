@@ -3,6 +3,7 @@
 import type {
   LayoutEffects,
   LayoutCommand,
+  LayoutCommandResult,
   LayoutStoppedPty
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
@@ -20,16 +21,22 @@ import type { LayoutCommandRunOptions, WindowLayoutCommand } from '../layout/run
 /** Mark non-recordOnly slept panes as sleeping once sleep commits so layout streams publish sleeping and startPane wakes them. */
 export function sleepLayoutCommandRun(
   command: WindowLayoutCommand,
-  paneStartStatuses: PaneStartStatuses
+  paneStartStatuses: PaneStartStatuses,
+  onStopPtyId?: (ptyId: string) => void
 ): LayoutCommandRunOptions | undefined {
   if (command.type !== 'sleep' || command.recordOnly) {
     return undefined
   }
   const sleptPaneKeys = command.paneKeys ?? command.records.map((record) => record.paneKey)
   return {
-    onEffects: () => {
+    onEffects: (effects) => {
       for (const paneKey of sleptPaneKeys) {
         markPaneSleeping(paneStartStatuses, paneKey)
+      }
+      if (onStopPtyId) {
+        for (const ptyId of effects.stopPtyIds) {
+          onStopPtyId(ptyId)
+        }
       }
     }
   }
@@ -131,8 +138,8 @@ export function withClosedTabPtyCleanup(
   const previous = run?.onEffects
   return {
     ...run,
-    onEffects: (effects: LayoutEffects) => {
-      previous?.(effects)
+    onEffects: (effects: LayoutEffects, result: LayoutCommandResult) => {
+      previous?.(effects, result)
       const targets: readonly LayoutStoppedPty[] =
         effects.stoppedPtys ??
         effects.stopPtyIds.map((ptyId) => ({ ptyId, worktreeId: command.workspace }))
@@ -150,7 +157,7 @@ export function runLayoutPaneStarts(
   start: LayoutPaneStart,
   paneStartStatuses?: PaneStartStatuses
 ): void {
-  if (!startsPanes(command)) {
+  if (effects.heldPaneStart || !startsPanes(command)) {
     return
   }
   if (command.type === 'startPane' && effects.startPaneKeys.length === 0 && command.paneKey) {

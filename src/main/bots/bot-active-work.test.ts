@@ -6,7 +6,8 @@ import {
 } from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import type { BotItemLinkView } from '../../shared/bots/bot-items'
-import { botActiveWorkSection, botIdleItemsNote } from './bot-active-work'
+import { botActiveWorkSection } from './bot-active-work'
+import { botIdleItemsNote } from './bot-idle-items-note'
 import { createBotActiveWorkReader } from './bot-active-work-read'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { botNeedsYouInChatNote } from './bot-unanswered-question-note'
@@ -199,10 +200,19 @@ describe('an In progress item nothing runs for', () => {
 
   it('is said again when the turn that had it never delivered it', () => {
     const memo = new Map<string, Map<number, string>>()
-    const idle7 = [{ number: 7, key: 'e10', chatId: 'chat' }]
-    const sessionForChat = (id: string) => id
-    expect(botIdleItemsNote(memo, 'chat', idle7, sessionForChat)?.text).toContain('Item 7')
-    expect(botIdleItemsNote(memo, 'chat', idle7, sessionForChat)?.text).toContain('Item 7')
+    const note = (key: string) =>
+      botIdleItemsNote(
+        memo,
+        'chat',
+        [{ number: 7, key, statusEvent: 'e9', chatId: 'chat' }],
+        (id) => id
+      )
+    const first = note('e10')
+    expect(note('e10')).not.toBeNull()
+    first?.given()
+    expect(note('e11')).toBeNull()
+    first?.unsay?.()
+    expect(note('e11')).not.toBeNull()
   })
 
   it('remembers an unchanged item across a live wake, another delivery and restart', () => {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { BotLarkApp } from '../../../../../shared/bot-types'
 import { botConnectorEntries } from '../../../../../shared/bots/bot-connector-entries'
-import { botConnectorEntries as desktopBotConnectorEntries } from '../bot-connector-entries'
-import { localConnectorAvailable } from '../bot-connectors'
+import { botConnectorEntries as desktopBotConnectorEntries } from '../connectors/bot-connector-entries'
+import { localConnectorAvailable } from '../connectors/bot-connectors'
 import { larkCardFace } from './bot-lark-card-face'
 
 const APP: BotLarkApp = {
@@ -312,7 +312,7 @@ describe('larkCardFace', () => {
     })
   })
 
-  it('offers local connectors in Add apps only when ready or reporting a local startup failure (B2)', () => {
+  it('offers local connectors in Add apps only when ready or reporting a local startup failure', () => {
     expect(localConnectorAvailable({ status: 'ready' })).toBe(true)
     expect(localConnectorAvailable({ status: 'failed', error: 'credentials_unreadable' })).toBe(
       true

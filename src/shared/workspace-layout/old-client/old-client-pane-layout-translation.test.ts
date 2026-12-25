@@ -60,7 +60,7 @@ function translate(model: WorkspaceLayoutModel, tabId: string, params: ReturnTyp
   return translateUpdatePaneLayout(WS, model.workspaces[WS]!, terminalTab(model, tabId), params)
 }
 
-describe('translateUpdatePaneLayout (rule 11)', () => {
+describe('translateUpdatePaneLayout', () => {
   it('sends nothing for the tree it already has', () => {
     const { model, tabId } = threePanes()
     const root = terminalTab(model, tabId).panes.root

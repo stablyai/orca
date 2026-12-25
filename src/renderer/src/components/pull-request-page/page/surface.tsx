@@ -20,6 +20,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { PullRequestPageProps } from '../page-types'
 import { GitHubWorkItemTargetContext } from '@/components/github-item-dialog/load-item-details/github-work-item-target-context'
 import { useGitHubWorkItemDetails } from '@/components/github-item-dialog/load-item-details/use-github-work-item-details'
+import { WorkItemDetailsErrorPane } from '@/components/github-item-dialog/load-item-details/work-item-details-error-pane'
 import { GHEditSection } from '../edit/section'
 import { usePullRequestStateActions } from '../actions/pull-request-state-actions'
 import { PRStatusStrip } from '../actions/status-strip'
@@ -94,6 +95,7 @@ function PullRequestPageItem({
     displayWorkItem,
     pendingViewedPaths,
     invalidateCurrentDetailsCache,
+    retryStartingWsl,
     handlePRFileViewedChange
   } = useGitHubWorkItemDetails({
     workItem,
@@ -238,6 +240,7 @@ function PullRequestPageItem({
   const stateActions = usePullRequestStateActions({
     item: statusItem,
     headSha: details?.headSha,
+    verdictReady: detailsLoaded && !!details?.headSha && !filesUnavailable,
     repoPath,
     repoId: effectiveRepoId,
     sourceContext,
@@ -266,6 +269,7 @@ function PullRequestPageItem({
         localState={localState}
         Icon={Icon}
         stateActions={stateActions}
+        viewerReview={details?.viewerReview}
         onOpenOrUsePR={handleOpenOrUsePR}
         onUseWorkItem={handleUseWorkItem}
       />
@@ -289,7 +293,7 @@ function PullRequestPageItem({
 
       <div className="min-h-0 flex-1">
         {error ? (
-          <div className="px-4 py-6 text-[12px] text-destructive wrap-anywhere">{error}</div>
+          <WorkItemDetailsErrorPane error={error} onRetryStartingWsl={retryStartingWsl} />
         ) : (
           <PullRequestPageTabs
             tab={tab}
@@ -329,6 +333,8 @@ function PullRequestPageItem({
                   localState={localState}
                   checks={checks}
                   actions={stateActions}
+                  viewerReview={details?.viewerReview}
+                  approveReady={stateActions.verdictReady}
                   canFixChecks={Boolean(effectiveRepoId)}
                   fixChecksPending={fixChecksRequested || fixingChecks}
                   onFixChecks={() => {

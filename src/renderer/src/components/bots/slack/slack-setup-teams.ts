@@ -4,7 +4,6 @@ import { readSharedBotHostAccount } from '@/lib/bot-host-orca-account'
 import {
   readBotSlack,
   readBotSlackOnDemand,
-  readCachedBotSlack,
   slackTeamState,
   type BotSlackView
 } from '@/lib/bot-slack-state'
@@ -15,10 +14,9 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 /** Prefer the bot's own host. The desktop can supply candidates only for the same account. */
 export async function setupTeams(
   bot: Bot,
-  named: string | undefined,
   signal?: AbortSignal
 ): Promise<{ teamIds: string[]; sharedAccountId?: string }> {
-  const teamIds = named ? [named] : otherSlackTeams(readHostBots(bot.hostId), bot)
+  const teamIds = otherSlackTeams(readHostBots(bot.hostId), bot)
   if (teamIds.length || bot.hostId === LOCAL_EXECUTION_HOST_ID) {
     return { teamIds }
   }
@@ -76,7 +74,7 @@ export function useDesktopSlackTeamNames(
           firstBot.set(teamId, bot)
         }
       }
-      add(cached, readCachedBotSlack(bot))
+      add(cached, readBotSlack(bot))
     }
     setNames(cached)
     const missing = new Set<Bot>()
@@ -96,7 +94,7 @@ export function useDesktopSlackTeamNames(
         if (!botSlackApps(bot).some(({ teamId }) => wanted.has(teamId) && !known.has(teamId))) {
           continue
         }
-        const current = readCachedBotSlack(bot)
+        const current = readBotSlack(bot)
         const view = current.status === 'ready' ? current : await readBotSlackOnDemand(bot)
         if (closed) {
           return
