@@ -9,7 +9,6 @@ import {
   resolvePullRequestRepo,
   type ItemDialogTab
 } from '@/components/github/github-work-item-identity'
-import { useConversationTabKeepsDrafts } from '@/components/github/use-conversation-tab-keeps-drafts'
 import { canUseGitHubRepoContext } from '@/lib/work-items/github/github-source-runtime-context'
 import { useTranslate } from '@/i18n/use-translate'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
@@ -84,7 +83,6 @@ export function GitHubItemDialogPRTabs({
   onViewedChange: (path: string, viewed: boolean) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
-  const keepConversation = useConversationTabKeepsDrafts(tab, detailsCacheKey)
   const body = details?.body ?? ''
   const comments = details?.comments ?? []
   const timelineItems = details?.timelineItems ?? []
@@ -150,11 +148,7 @@ export function GitHubItemDialogPRTabs({
       </TabsList>
 
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
-        <TabsContent
-          value="conversation"
-          forceMount={keepConversation}
-          className="mt-0 data-[state=inactive]:hidden"
-        >
+        <TabsContent value="conversation" className="mt-0">
           <ConversationTab
             key={detailsCacheKey}
             item={displayWorkItem ?? workItem}
