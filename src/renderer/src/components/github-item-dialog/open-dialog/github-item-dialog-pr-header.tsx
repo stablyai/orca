@@ -10,6 +10,12 @@ import {
   GitPullRequest
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  SendToBotMenuItem,
+  TaskStartSplit
+} from '@/components/bots/send-task-to-bot/TaskStartSplit'
+import { githubSendTarget } from '@/components/bots/send-task-to-bot/send-task-to-bot-open'
+import { useBotPresence, useBotsEnabled } from '@/lib/bot-catalog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -46,6 +52,7 @@ export function GitHubItemDialogPRHeader({
   handleCopyWorkItemLink: () => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
+  const hasBots = useBotPresence(useBotsEnabled())
   const intlLocale = useIntlLocale()
   const Icon = workItem.type === 'pr' ? GitPullRequest : CircleDot
 
@@ -113,16 +120,24 @@ export function GitHubItemDialogPRHeader({
         </div>
         <div className="flex shrink-0 items-center justify-end gap-1">
           {workItem.type === 'pr' && (
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => onUse(workItem)}
-              className="gap-1.5 whitespace-nowrap"
-              aria-label={t('auto.components.GitHubItemDialog.0caac1a18f', 'Start workspace')}
+            <TaskStartSplit
+              size="icon-sm"
+              menuLabel={t('bots.sendTask.moreWorkspaceActions', 'More workspace actions')}
+              menu={
+                hasBots ? <SendToBotMenuItem target={githubSendTarget(workItem, 'detail')} /> : null
+              }
             >
-              {t('auto.components.GitHubItemDialog.0caac1a18f', 'Start workspace')}
-              <ArrowRight className="size-3.5" />
-            </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => onUse(workItem)}
+                className="gap-1.5 whitespace-nowrap"
+                aria-label={t('auto.components.GitHubItemDialog.0caac1a18f', 'Start workspace')}
+              >
+                {t('auto.components.GitHubItemDialog.0caac1a18f', 'Start workspace')}
+                <ArrowRight className="size-3.5" />
+              </Button>
+            </TaskStartSplit>
           )}
           <Tooltip>
             <TooltipTrigger asChild>

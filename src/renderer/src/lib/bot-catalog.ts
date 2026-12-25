@@ -98,9 +98,10 @@ export function useBots(
 const readHasAnyBot = (): boolean => readBots().length > 0
 const readFalse = (): boolean => false
 
-/** Starts the listing, like useBots, and follows whether it contains any bots. */
-export function useBotPresence(): boolean {
-  return useCatalogRead(readHasAnyBot)
+/** Starts the listing, like useBots, and follows whether it contains any bots; reads nothing while disabled. */
+export function useBotPresence(enabled = true): boolean {
+  const read = enabled ? readHasAnyBot : readFalse
+  return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
 
 /** Whether any listed bot is synced to Slack, GitHub or Discord. Passive: follows bots another

@@ -1,0 +1,69 @@
+// A task's start control with its attached menu part, and the menu's Send to bot…, for every task source.
+import React from 'react'
+import { ChevronDown } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
+import { Button } from '@/components/ui/button'
+import { ButtonGroup } from '@/components/ui/button-group'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { useTranslate } from '@/i18n/use-translate'
+import { openSendTaskToBot, type SendTaskToBotTarget } from './send-task-to-bot-open'
+
+/** Render only while the user has a bot; the surface reads that once, not each row. */
+export function SendToBotMenuItem({ target }: { target: SendTaskToBotTarget }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <DropdownMenuItem onSelect={() => openSendTaskToBot(target)}>
+      <BotFaceIcon className="size-4" />
+      {t('bots.sendTask.menu', 'Send to bot…')}
+    </DropdownMenuItem>
+  )
+}
+
+/** `children` is the start button; without a `menu` it is all there is. Clicks stay here, since a task
+ *  row opens on click. */
+export function TaskStartSplit({
+  children,
+  menu,
+  menuLabel,
+  groupClassName,
+  chevronClassName = 'size-3.5',
+  ...trigger
+}: {
+  children: React.ReactNode
+  menu: React.ReactNode | null
+  menuLabel: string
+  groupClassName?: string
+  chevronClassName?: string
+} & Pick<
+  React.ComponentProps<typeof Button>,
+  'variant' | 'size' | 'className'
+>): React.JSX.Element {
+  if (menu === null) {
+    return <>{children}</>
+  }
+  return (
+    <DropdownMenu modal={false}>
+      <ButtonGroup className={groupClassName}>
+        {children}
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            {...trigger}
+            onClick={(event) => event.stopPropagation()}
+            aria-label={menuLabel}
+          >
+            <ChevronDown className={chevronClassName} />
+          </Button>
+        </DropdownMenuTrigger>
+      </ButtonGroup>
+      <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
+        {menu}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
