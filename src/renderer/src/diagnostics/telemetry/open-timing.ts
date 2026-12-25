@@ -127,8 +127,8 @@ function createOpenPaintWatch(opts: {
 
   document.addEventListener('visibilitychange', onVisibilityChange)
   timeoutId = window.setTimeout(() => {
-    // Drop when content was already ready (only the frame is missing) or the timer fired far late (sleep/suspend).
-    if (paintScheduled || performance.now() - opts.startedAt > OPEN_STALE_MS) {
+    // Drop only when the timer fired far late (sleep/suspend); a visible page without a frame after 10 s counts as a stall.
+    if (performance.now() - opts.startedAt > OPEN_STALE_MS) {
       dispose()
       return
     }

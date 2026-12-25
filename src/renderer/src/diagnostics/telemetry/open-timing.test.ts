@@ -126,12 +126,13 @@ describe('open-timing renderer rules', () => {
     vi.advanceTimersByTime(10_000)
     stopSlow()
 
-    // Ready chat with missing frame drops instead of timing out; late timer or paint (sleep) drops too.
+    // Ready chat with no frame after 10 s counts as timed_out (even if an overdue frame arrives later); sleep (> 15 s) drops.
     const noFrame = makeOwner()
     const stopNoFrame = beginChatOpen('chat-no-frame', noFrame, true, true)!()
     noFrame.emit({ status: 'ready', epoch: 'ep-nf' })
-    now += 10_000
+    now += 12_000
     vi.advanceTimersByTime(10_000)
+    flushPaint()
     stopNoFrame()
 
     const sleptTimer = makeOwner()
@@ -159,6 +160,7 @@ describe('open-timing renderer rules', () => {
     expect(sent).toEqual([
       { kind: 'chat', band: 'lt_300ms' },
       { kind: 'chat_failed', reason: 'unreadable' },
+      { kind: 'chat_failed', reason: 'timed_out' },
       { kind: 'chat_failed', reason: 'timed_out' }
     ])
   })
@@ -197,7 +199,7 @@ describe('open-timing renderer rules', () => {
     useAppStore.setState({ activeWorktreeId: 'wt-2' })
     flushPaint()
 
-    // Repeat switch to wt-1 stalls at >= 10s, while missing frame or sleep (> 15s) drops.
+    // Repeat switch stalls at >= 10 s whether frame or 10 s timer runs first, while sleep (> 15 s) drops.
     now = 2_000
     const finishStalled = beginWorkspaceOpen('wt-1', undefined, 'user-open')!
     useAppStore.setState({ activeWorktreeId: 'wt-1' })
@@ -209,10 +211,11 @@ describe('open-timing renderer rules', () => {
     const finishNoFrame = beginWorkspaceOpen('wt-2', undefined, 'user-open')!
     useAppStore.setState({ activeWorktreeId: 'wt-2' })
     finishNoFrame({ opened: { primaryTabId: null } })
-    now = 23_000
+    now = 25_000
     vi.advanceTimersByTime(10_000)
+    flushPaint()
 
-    now = 24_000
+    now = 26_000
     const finishSlept = beginWorkspaceOpen('wt-1', undefined, 'user-open')!
     useAppStore.setState({ activeWorktreeId: 'wt-1' })
     finishSlept({ opened: { primaryTabId: null } })
@@ -247,6 +250,7 @@ describe('open-timing renderer rules', () => {
 
     expect(sent).toEqual([
       { kind: 'workspace', first: true, band: 'lt_100ms', workspaceCountBucket: '1_5' },
+      { kind: 'workspace_failed', reason: 'stalled' },
       { kind: 'workspace_failed', reason: 'stalled' },
       { kind: 'workspace', first: false, band: 'lt_100ms', workspaceCountBucket: '1_5' },
       { kind: 'workspace_failed', reason: 'missing' },
