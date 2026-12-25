@@ -8,7 +8,6 @@
 13 src/main/ai-vault/parse-cache/session-scope-cwds-table.ts
 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
 2 src/main/automations/fleet/fleet-trigger-sightings.ts
-26 src/main/bots/bot-items-reads.ts
 2 src/main/bots/chats/bot-launch-sync.ts
 16 src/main/bots/host-bot-copies/host-bot-copy-store.ts
 8 src/main/bots/items/bot-items-edits.ts
@@ -268,9 +267,8 @@
 5 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-settlement.ts
 8 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-stage.ts
 11 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-start.ts
-13 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-stop.ts
+17 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-stop.ts
 18 src/main/runtime/orchestration/db/worker-dispatch/worker-restart-resume.ts
-4 src/main/runtime/orchestration/db/worker-dispatch/worker-stop-unknown.ts
 2 src/main/runtime/orchestration/db/worker-dispatch/worker-terminal-claim.ts
 6 src/main/runtime/orchestration/db/worker-dispatch/worker-terminal-recovery.ts
 8 src/main/runtime/orchestration/db/worker-dispatch/worker-transfer-store.ts
