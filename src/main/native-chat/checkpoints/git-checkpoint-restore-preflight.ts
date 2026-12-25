@@ -294,12 +294,19 @@ export async function preflightSubmoduleCheckpoints(
     if (!subCommitOid || subCommitOid === commitOid) {
       continue
     }
-    // Likewise a submodule's worktree; two submodules can share a commit, so check the Git dir.
-    const hostCwd = subCwd.startsWith('/') ? toHostFsPath(subCwd, wslDistro) : subCwd
-    if (!submodules.includes(subCwd) && (await isLocalLinkedWorktree(hostCwd))) {
-      continue
-    }
     submodulesToRestore.push({ cwd: subCwd, required, commitOid: subCommitOid })
   }
-  return submodulesToRestore
+  // Likewise a submodule's worktree elsewhere resolves that submodule's checkpoint, not its own.
+  const nestedWorktrees = new Set<string>()
+  for (const { cwd, commitOid: subCommitOid } of submodulesToRestore) {
+    const sharesCheckpoint = submodulesToRestore.some(
+      (other) => other.cwd !== cwd && other.commitOid === subCommitOid
+    )
+    // Two submodules can also share a commit, so check the Git dir.
+    const hostCwd = cwd.startsWith('/') ? toHostFsPath(cwd, wslDistro) : cwd
+    if (sharesCheckpoint && !submodules.includes(cwd) && (await isLocalLinkedWorktree(hostCwd))) {
+      nestedWorktrees.add(cwd)
+    }
+  }
+  return submodulesToRestore.filter((sub) => !nestedWorktrees.has(sub.cwd))
 }
