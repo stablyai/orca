@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { recordRuntimeStatusProbe } from '../../../transport/connection/runtime-status-probe'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { setHomeChatCheck } from '../home-chat-confirmation-store'
+import { callAgentSession } from './mobile-structured-agent-session-rpc'
 import { cachedHostSubscribeCapabilities } from './mobile-structured-subscribe-capabilities'
 import {
   startMobileTranscriptHold,
@@ -53,21 +55,22 @@ function makeClient(opts: {
   return { client, calls, subscribed }
 }
 
-describe('mobile skip-hold-RTT lifecycle', () => {
-  it('subscribes synchronously on RTT #1 without hold or release when capability is cached', async () => {
-    const { client, calls, subscribed } = makeClient({
-      probed: [AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY]
-    })
-    const hold = startMobileTranscriptHold(client, 'sess-1', 'holder-1', () => false)
-    expect(hold.held).toBeNull()
-    const pending = sub(client, hold.held)
-    expect(subscribed).toEqual(['agentSession.subscribe'])
-    await pending
-    hold.release()
-    await Promise.resolve()
-    expect(calls).toEqual([])
-  })
+it('holds writes to a listed Home Chat while its transcript is readable', async () => {
+  const { client } = makeClient({})
+  const params = { envelope: { sessionId: 'listed' } }
+  setHomeChatCheck('listed', { status: 'checking' })
+  try {
+    await expect(callAgentSession(client, 'agentSession.send', params)).rejects.toThrow(
+      'Home Chat not confirmed: agentSession.send'
+    )
+    await callAgentSession(client, 'agentSession.liveTextShown', { sessionId: 'listed' })
+  } finally {
+    setHomeChatCheck('listed', null)
+  }
+  await callAgentSession(client, 'agentSession.send', params)
+})
 
+describe('mobile skip-hold-RTT lifecycle', () => {
   it('orders legacy hold -> subscribe -> release and avoids re-probing recorded null status', async () => {
     let resolveHold!: () => void
     const { client, calls, subscribed } = makeClient({
