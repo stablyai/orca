@@ -21,17 +21,26 @@ function drawsFirstTab({ currentGroups, nextGroups }: WorktreeRecordsContext): b
   )
 }
 
-/** The host answers with no tab to select, so a page that waited for it is the first one drawn. */
-export function drawsWaitingTabFirst(context: WorktreeRecordsContext): boolean {
+/** The host names no tab to select, so a paired desktop's page its group shows is the selection. */
+export function selectsPairedDesktopPage(
+  { nextActiveUnifiedTabId, nextGroups, nextUnifiedTabs, nextBrowserTabs }: WorktreeRecordsContext,
+  activeGroupId: string | null
+): boolean {
+  if (nextActiveUnifiedTabId !== null) {
+    return false
+  }
+  const shownTabId = nextGroups?.find((group) => group.id === activeGroupId)?.activeTabId
+  const shownTab = nextUnifiedTabs?.find((tab) => tab.id === shownTabId)
   return (
-    context.placesWaitingTabs && context.nextActiveUnifiedTabId === null && drawsFirstTab(context)
+    nextBrowserTabs?.some((tab) => tab.isPairedDesktopPage && tab.id === shownTab?.entityId) ===
+    true
   )
 }
 
 /** The workspace's own and, when it is on screen, the window's selection after a paired desktop's
  *  frame. They can differ, so each is decided separately: as it was, unless the frame took its
- *  active browser tab away or brought the workspace's first tab. Then the group's active tab
- *  follows it. */
+ *  active browser tab away, brought the workspace's first tab or left only a paired page to show.
+ *  Then the group's active tab follows it. */
 export function selectionAfterPairedDesktopFrame(
   context: WorktreeRecordsContext,
   activeGroupId: string | null
@@ -56,8 +65,8 @@ export function selectionAfterPairedDesktopFrame(
   const windowLosesTab = isActiveWorktree && isTakenAway(shown.browser)
   const workspaceLosesTab =
     isTakenAway(workspace.browser) || (workspace.browser === null && windowLosesTab)
-  const isFirstTab = drawsFirstTab(context)
-  if (!windowLosesTab && !workspaceLosesTab && !isFirstTab) {
+  const followsGroup = drawsFirstTab(context) || selectsPairedDesktopPage(context, activeGroupId)
+  if (!windowLosesTab && !workspaceLosesTab && !followsGroup) {
     return { workspace, shown }
   }
   const {
@@ -77,7 +86,7 @@ export function selectionAfterPairedDesktopFrame(
     file: surface.activeFileId,
     type: surface.activeTabType
   }
-  if (isFirstTab) {
+  if (followsGroup) {
     return { workspace: successor, shown: isActiveWorktree ? successor : shown }
   }
   const workspaceType = workspace.type ?? (isActiveWorktree ? shown.type : null)

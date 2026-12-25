@@ -10,9 +10,9 @@ import {
 } from '../placement/tab-group-layout-tree'
 import { selectionAfterFrame } from './frame-selection'
 import {
-  drawsWaitingTabFirst,
   pairedDesktopFrameKeepsActiveGroup,
-  selectionAfterPairedDesktopFrame
+  selectionAfterPairedDesktopFrame,
+  selectsPairedDesktopPage
 } from './paired-desktop-frame-selection'
 
 type ActiveStateContext = ReturnType<typeof applyWorktreeRecordUpdates>
@@ -136,7 +136,7 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
     context.batchContext
   )
   const { workspace, shown } =
-    keepsSelection || drawsWaitingTabFirst(context)
+    keepsSelection || selectsPairedDesktopPage(context, nextActiveGroupId)
       ? selectionAfterPairedDesktopFrame(context, nextActiveGroupId)
       : selectionAfterFrame(context)
   const nextActiveTabIdByWorktree = withActiveIdEntry(

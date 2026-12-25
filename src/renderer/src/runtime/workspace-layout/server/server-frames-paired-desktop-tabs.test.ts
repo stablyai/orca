@@ -298,6 +298,38 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
     expect(rows().groups).toEqual([[HOST_GROUP, ['web-terminal-host-tab-1', 'row-page']]])
   })
 
+  it.each([HOST_GROUP, 'g2'])(
+    'leaves one pane when the server drops its split while the page is in %s',
+    async (groupId) => {
+      const { store, send, rows } = open()
+      await send({
+        [WT]: {
+          ...layoutWithDesktopTab(['host-tab-1', 'host-tab-2'], 'page'),
+          groups: [
+            { id: HOST_GROUP, tabIds: ['host-tab-1'] },
+            { id: 'g2', tabIds: ['host-tab-2'] }
+          ],
+          groupLayout: {
+            type: 'split',
+            direction: 'horizontal',
+            first: { type: 'leaf', groupId: HOST_GROUP },
+            second: { type: 'leaf', groupId: 'g2' }
+          }
+        }
+      })
+      store.setState({ activeGroupIdByWorktree: { [WT]: groupId } })
+      mirrorSnapshot(store, DESKTOP, desktopFrame(['page'], 1))
+      expect(rows().groups).toHaveLength(2)
+      expect(rows().groups.find(([id]) => id === groupId)?.[1]).toContain('row-page')
+
+      await send({
+        [WT]: { ...layoutWithDesktopTab([], 'page'), groups: [], groupLayout: undefined }
+      })
+      expect(rows().groups).toEqual([[groupId, ['row-page']]])
+      expect(store.getState().layoutByWorktree[WT]).toEqual({ type: 'leaf', groupId })
+    }
+  )
+
   it('drops the tab once its desktop is unpaired or the server removes the workspace', async () => {
     const { store, send, rows } = open()
     await send({ [WT]: serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'pty')]) })
@@ -773,6 +805,22 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
       expect(drawnGroups(store)).toEqual([[expect.any(String), ['row-page'], 'row-page']])
       const { activeTabType, activeBrowserTabId } = store.getState()
       expect([activeTabType, activeBrowserTabId]).toEqual(['browser', 'tab-page'])
+    })
+
+    it('selects the page left alone once the server’s last terminal closes', () => {
+      const store = undrawnStore()
+      receive(store, ENV, sessionTabs([surface('host-tab-1', LEAF_ID, 'terminal-1')], 1))
+      receive(store, DESKTOP, desktopFrame(['page'], 1))
+      expect(store.getState().activeTabType).toBe('terminal')
+
+      receive(store, ENV, { ...emptyFrame(), snapshotVersion: 2 })
+      expect(drawnGroups(store)).toEqual([[expect.any(String), ['row-page'], 'row-page']])
+      const { activeTabType, activeBrowserTabId, activeTabId } = store.getState()
+      expect([activeTabType, activeBrowserTabId, activeTabId]).toEqual([
+        'browser',
+        'tab-page',
+        null
+      ])
     })
 
     it('draws a moved-in split as saved when the other desktop’s frame came first', () => {
