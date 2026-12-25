@@ -13,6 +13,7 @@ import { requireStructuredHost, runtimeBotChats } from '../../../bots/bot-chat-s
 import type { BotRunFields } from '../../../bots/bot-run-message-body'
 import { chatThatTookIt } from '../../../bots/bot-automation-sessions'
 import { automationRunMemoryLabel } from '../../../bots/bot-turn-source'
+import { savedEventRefusal } from '../../../automations/bot-automation-github-repos'
 import { ownerOnly } from './bots-caller-gates'
 import { defineMethod, InvalidArgumentError } from '../core'
 
@@ -58,6 +59,8 @@ async function runBodies(
 
 export type RunSendAgainDependencies = {
   host: Pick<StructuredAgentSessionHost, 'conversation'>
+  /** Why the bot no longer takes the run's event, in words; asked before anything is spent. */
+  refusal: (run: NotStarted['run']) => string | null
   /** Spends the run's one Send again in one durable write; false once it was ever spent. */
   claim: (runId: string, sessionId: string) => boolean
   send: (text: string, run: BotRunFields) => Promise<{ sessionId: string }>
@@ -80,6 +83,10 @@ export function sendRunAgain(
     }
     if (!found || found.run.automation.bot?.botId !== input.botId) {
       throw new InvalidArgumentError('run_not_found')
+    }
+    const refusal = deps.refusal(found.run)
+    if (refusal) {
+      throw new InvalidArgumentError(refusal)
     }
     // The durable claim is what makes it once, ever: the journal reads above can miss a copy that
     // moves from the queue to the transcript between them.
@@ -111,6 +118,14 @@ export const BOT_RUN_SEND_AGAIN_METHOD = defineMethod({
     return sendRunAgain(
       {
         host: await requireStructuredHost(runtime),
+        refusal: (run) => {
+          const current = runtime.bots.list().find((entry) => entry.id === botId)
+          // The run's own row says more of where the event happened than the card, while it is kept.
+          const saved = runtime
+            .listAutomationRuns(run.automation.id)
+            .find((entry) => entry.id === run.runId)
+          return current ? savedEventRefusal(current, saved?.event ?? run.event) : 'bot_not_found'
+        },
         claim: (id, chat) => runtime.getOrchestrationDb().claimBotRunResend(id, chat),
         send: async (text, run) => {
           try {

@@ -99,6 +99,7 @@ describe('runOnceDue expiry without a deadline', () => {
     const dispatched: AutomationRun[] = []
     const ctx = stubTriggerContext({
       store: {
+        getBots: () => [],
         listAutomations: () => [automation],
         listAutomationRuns: () => runs,
         getLatestAutomationOccurrence: () => null,

@@ -22,6 +22,7 @@ import type {
   AutomationRunTargetResult
 } from '../ownership/run-target-resolution'
 import type { AutomationBotRunTarget } from '../bot-run-target'
+import { savedEventRefusal } from '../bot-automation-github-repos'
 import { withAutomationRerunContext } from '../automation-rerun'
 import {
   canDispatchTo,
@@ -116,7 +117,10 @@ export async function requestAutomationDispatch(
     ) {
       return { ok: false, ...automationRunFailure('destinationChanged') }
     }
-    return target
+    // Every start passes here, a replayed event's too: the owner may have taken its repository off since.
+    const eventRefusal =
+      target.ok && 'bot' in target ? savedEventRefusal(target.bot, run.event) : null
+    return eventRefusal ? { ok: false, error: eventRefusal } : target
   }
   const refuse = (failure: AutomationRunFailure) => {
     ctx.onRunRefused?.(automation, failure.error)

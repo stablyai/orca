@@ -103,8 +103,8 @@ export function triggerRunEvent(
   delivery: Pick<TriggerDelivery, 'automationId' | 'triggerId' | 'botId' | 'event'> &
     Partial<Pick<TriggerDelivery, 'conversation' | 'inThread' | 'owner'>>
 ): AutomationRunEvent | null {
-  // The PR's head is not part of the run's event.
-  const { actorId, fromOwner, onOwnerMessage, webhook, pr: _head, ...event } = delivery.event
+  // Of the PR's head, the run's event keeps only the repository.
+  const { actorId, fromOwner, onOwnerMessage, webhook, pr, ...event } = delivery.event
   const automation = automations.find((entry) => entry.id === delivery.automationId)
   const bot = bots.find((entry) => entry.id === delivery.botId)
   const trigger =
@@ -131,6 +131,7 @@ export function triggerRunEvent(
   }
   const run = {
     ...event,
+    ...(pr ? { repoId: pr.repoId } : {}),
     triggerId: trigger.id,
     source: trigger.source,
     event: trigger.event,

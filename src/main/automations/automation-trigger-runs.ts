@@ -10,6 +10,7 @@ import {
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
 import { onceClaimed, onceHasRetryableStartFailure } from '../../shared/automation-once'
+import { onceRunsBotTakes } from './bot-automation-github-repos'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
  *  run, and its deletion after the run. */
@@ -27,6 +28,7 @@ export type AutomationTriggerRunContext = {
     | 'listAutomationRuns'
     | 'getLatestAutomationOccurrence'
     | 'getAutomationScheduleSpreadMs'
+    | 'getBots'
   > &
     Partial<Pick<Store, 'listAutomationRunsByAutomation'>>
   runs: AutomationRunWriter
@@ -193,7 +195,11 @@ async function admitEvent(
   const existingRuns = automation?.once ? ctx.store.listAutomationRuns(automationId) : null
   if (
     !automation ||
-    (existingRuns && (onceClaimed(existingRuns) || onceHasRetryableStartFailure(existingRuns)))
+    (existingRuns &&
+      (onceClaimed(existingRuns) ||
+        onceHasRetryableStartFailure(
+          onceRunsBotTakes(ctx.store.getBots(), automation, existingRuns)
+        )))
   ) {
     return null
   }

@@ -8,7 +8,7 @@ import {
 import type { Store } from '../persistence/loading-store/store'
 import { isSlashCommandPrompt } from './automation-event-prompt'
 import { latestAutomationEvent } from './automation-trigger-runs'
-import { assertBotTakesSavedEvent, botTakesSavedEvent } from './bot-automation-github-repos'
+import { botTakesSavedEvent, savedEventRefusal } from './bot-automation-github-repos'
 import type { AutomationRunWriter } from './run-history/run-writer'
 
 type ManualRunOccurrence =
@@ -31,8 +31,9 @@ export function manualRunOccurrence(
     return [Date.now(), 'manual', event, undefined, startedBy]
   }
   const source = automationRerunSource(store, automation.id, rerunRunId)
-  if (bot && source.event) {
-    assertBotTakesSavedEvent(bot, source.event)
+  const refusal = bot && savedEventRefusal(bot, source.event)
+  if (refusal) {
+    throw new Error(refusal)
   }
   const due = getAutomationRunOccurrenceAt(source)
   return [due, 'manual', source.event, undefined, startedBy, source]

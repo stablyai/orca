@@ -8,6 +8,7 @@ import {
   onceRunFinished,
   onceStartRetryState
 } from '../../shared/automation-once'
+import { onceRunsBotTakes } from './bot-automation-github-repos'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
 import { runScheduledOccurrence, type AutomationTriggerRunContext } from './automation-trigger-runs'
@@ -33,14 +34,15 @@ export async function runDueAutomations(input: {
     if (!input.isActive()) {
       break
     }
-    const onceRuns = automation.once
+    const allOnceRuns = automation.once
       ? waitRuns
         ? (waitRuns.get(automation.id) ?? [])
         : ctx.store.listAutomationRuns(automation.id)
       : undefined
-    if (automation.once && (await removeFinishedWait(ctx, automation.id, onceRuns))) {
+    if (automation.once && (await removeFinishedWait(ctx, automation.id, allOnceRuns))) {
       continue
     }
+    const onceRuns = allOnceRuns && onceRunsBotTakes(ctx.store.getBots(), automation, allOnceRuns)
     const retryDue = onceRuns !== undefined && onceStartRetryState(onceRuns, now).kind === 'retry'
     if (
       !automation.enabled ||
@@ -164,7 +166,10 @@ export async function runOnceDue(
     if (!automation?.enabled || dueAt === null) {
       return null
     }
-    const runs = prefetchedRuns ?? ctx.store.listAutomationRuns(automationId)
+    // Read with the bot as saved now: its owner may have just taken a repository off, or put it back.
+    const liveRuns = () =>
+      onceRunsBotTakes(ctx.store.getBots(), automation, ctx.store.listAutomationRuns(automationId))
+    const runs = prefetchedRuns ?? liveRuns()
     const retry = onceStartRetryState(runs, now)
     if (retry.kind === 'claimed' || retry.kind === 'waiting' || retry.kind === 'exhausted') {
       return null
@@ -197,7 +202,7 @@ export async function runOnceDue(
       return null
     }
     if (prefetchedRuns) {
-      const latestRetry = onceStartRetryState(ctx.store.listAutomationRuns(automationId), now)
+      const latestRetry = onceStartRetryState(liveRuns(), now)
       if (
         latestRetry.kind === 'claimed' ||
         latestRetry.kind === 'waiting' ||
