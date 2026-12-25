@@ -1,5 +1,8 @@
 import { sourceRefsForTarget } from '../../../shared/git/branches/git-branch-cleanup-fetch'
-import { getGitConfigValue } from '../../../shared/git/remotes/git-configured-branch-target'
+import {
+  getConfiguredBranchRemoteUpstream,
+  getGitConfigValue
+} from '../../../shared/git/remotes/git-configured-branch-target'
 import type { GitCommandRunner } from '../../../shared/git/remotes/git-effective-upstream'
 import { isUnmappedUpstreamError } from '../../../shared/git/remotes/git-remote-error'
 import { resolveGitDefaultPushRemote } from '../../../shared/git/remotes/preferred-git-remote'
@@ -55,11 +58,7 @@ async function readUnmappedUpstream(runGit: GitCommandRunner): Promise<RemoteBra
     return null
   } catch (error) {
     const branch = isUnmappedUpstreamError(error) ? await getGitCurrentBranchName(runGit) : null
-    const remoteName = branch && (await getGitConfigValue(runGit, `branch.${branch}.remote`))
-    const mergeRef = branch && (await getGitConfigValue(runGit, `branch.${branch}.merge`))
-    return remoteName && mergeRef?.startsWith('refs/heads/')
-      ? { remoteName, branchName: mergeRef.slice('refs/heads/'.length) }
-      : null
+    return branch ? getConfiguredBranchRemoteUpstream(runGit, branch, async () => true) : null
   }
 }
 
@@ -103,17 +102,33 @@ async function pruneUnmappedBranches(
     return
   }
   const prefix = `refs/remotes/${remoteName}/`
-  const { stdout } = await runGit(['for-each-ref', '--format=%(refname)', prefix])
-  const hasUnmappedRef = stdout
-    .split(/\r?\n/)
-    .some(
-      (ref) =>
-        ref &&
-        ref !== `${prefix}HEAD` &&
-        ref !== `${prefix}${current?.branchName}` &&
-        sourceRefsForTarget(refspecs, ref).length === 0
+  // A wildcard prune would also delete live refs that another remote stores under this folder.
+  const sharesFolder = [...rules].some(
+    ([name, specs]) =>
+      name !== remoteName &&
+      (name.startsWith(`${remoteName}/`) ||
+        specs.some((spec) => {
+          const [folder, ...rest] = (spec.split(':')[1] ?? '').split('*')
+          return folder.startsWith(prefix) || (rest.length > 0 && prefix.startsWith(folder))
+        }))
+  )
+  if (sharesFolder) {
+    return
+  }
+  const { stdout } = await runGit(['for-each-ref', '--format=%(refname)', 'refs/heads/', prefix])
+  const refs = new Set(stdout.split(/\r?\n/))
+  // Pruning lists every ref on the server, so skip it while a local branch holds the name anyway.
+  const hasLeftoverRef = [...refs].some((ref) => {
+    const name = ref.startsWith(prefix) ? ref.slice(prefix.length) : ''
+    return (
+      name &&
+      name !== 'HEAD' &&
+      name !== current?.branchName &&
+      !refs.has(`refs/heads/${name}`) &&
+      sourceRefsForTarget(refspecs, ref).length === 0
     )
-  if (hasUnmappedRef) {
+  })
+  if (hasLeftoverRef) {
     const pruneArgs = ['remote', 'prune', '--end-of-options', remoteName]
     await runGit(['-c', `remote.${remoteName}.fetch=${wildcard}`, ...pruneArgs])
   }
@@ -131,7 +146,8 @@ export async function refreshUnmappedBranch(
     // A leftover `feature` record would block fetching `feature/x` below.
     await pruneUnmappedBranches(runGit, branch)
   }
-  if (!branch || !(await isUnmappedRemoteBranch(runGit, worktreePath, branch))) {
+  // Without a target, Git already said it keeps no record; that includes a URL-valued branch remote.
+  if (!branch || (target && !(await isUnmappedRemoteBranch(runGit, worktreePath, branch)))) {
     return
   }
   const trackingRef = `refs/remotes/${branch.remoteName}/${branch.branchName}`
