@@ -3,7 +3,7 @@ import type { AgentExitEvidence } from './agent-exit-evidence'
 import type { LastStatusDocument } from './last-status-document'
 import type { LaunchAuthority } from './launch-authority'
 import type { RevisionedMap } from './revisioned-map'
-import { hookLeadTurnState } from '#shared/agent-status/lifecycle/hook-lead-turn-state'
+import { noteRestoredStateEdge, type RestoredStateEdges } from './status-restored-state'
 import {
   STATUS_FLUSH_BUSY_TIMEOUT_MS,
   STATUS_PERSIST_MIN_INTERVAL_MS,
@@ -22,7 +22,7 @@ export class StatusPersistence {
 
   private readonly dirtyKeys = new Set<string>()
   private readonly removedKeys = new Set<string>()
-  private readonly turnKeys = new Set<string>()
+  private readonly edges: RestoredStateEdges = { authority: 0, turnKeys: new Set() }
 
   private store: LastStatusStore | null = null
   private storePath: string | null = null
@@ -68,11 +68,7 @@ export class StatusPersistence {
         this.removedKeys.add(key)
       }
     }
-    const previousTurn = before ? hookLeadTurnState(before.payload) : null
-    const nextTurn = after ? hookLeadTurnState(after.payload) : null
-    if (previousTurn !== nextTurn) {
-      this.turnKeys.add(key)
-    }
+    noteRestoredStateEdge(this.edges, key, before, after)
   }
 
   markDirty(paneKey: string): void {
@@ -86,13 +82,13 @@ export class StatusPersistence {
     }
     const now = Date.now()
     // Persist authority changes immediately to preserve spool replay filtering after a crash.
-    const urgent = this.parts.authority.revision !== this.savedAuthorityFingerprint
+    const urgent = this.authorityFingerprint() !== this.savedAuthorityFingerprint
     // A restart that skips quit restores a reattached agent's turn from disk, so a turn edge
     // saves within a second; coalescing keeps many agents' edges to one write.
     // A wall-clock rollback must not defer persistence indefinitely.
     const throttledAt = urgent
       ? now
-      : this.turnKeys.size > 0
+      : this.edges.turnKeys.size > 0
         ? Math.min(
             this.lastSaveStartedAt + STATUS_TURN_EDGE_PERSIST_INTERVAL_MS,
             now + STATUS_TURN_EDGE_PERSIST_INTERVAL_MS
@@ -146,10 +142,10 @@ export class StatusPersistence {
       return false
     }
     const now = Date.now()
-    const fingerprint = this.parts.authority.revision
+    const fingerprint = this.authorityFingerprint()
     const turnOnly =
       !flush &&
-      this.turnKeys.size > 0 &&
+      this.edges.turnKeys.size > 0 &&
       fingerprint === this.savedAuthorityFingerprint &&
       now < this.lastFullSaveStartedAt + STATUS_PERSIST_MIN_INTERVAL_MS &&
       now >= this.lastFullSaveStartedAt
@@ -192,7 +188,7 @@ export class StatusPersistence {
       this.parts.authority.markSaved()
       this.parts.exits.dirtyKeys.clear()
       this.savedExitRevision = this.parts.exits.revision
-      this.turnKeys.clear()
+      this.edges.turnKeys.clear()
     } catch (err) {
       // The batch stays owed, so its retry is a full save even right after the last good one.
       this.lastFullSaveStartedAt = Number.NEGATIVE_INFINITY
@@ -205,7 +201,7 @@ export class StatusPersistence {
 
   /** The edged panes' rows only; every other dirty row stays pending for the batch. */
   private runTurnEdges(store: LastStatusStore, busyTimeoutMs: number): boolean {
-    const keys = [...this.turnKeys]
+    const keys = [...this.edges.turnKeys]
     try {
       const changes = new Map<string, string | null>()
       for (const key of keys) {
@@ -220,7 +216,7 @@ export class StatusPersistence {
       )
       store.patch(changes, () => this.parts.document.build(), busyTimeoutMs, reinsertKeys)
       for (const key of keys) {
-        this.turnKeys.delete(key)
+        this.edges.turnKeys.delete(key)
         this.dirtyKeys.delete(key)
         this.removedKeys.delete(key)
       }
@@ -253,7 +249,7 @@ export class StatusPersistence {
   }
 
   private clearDebt(): void {
-    this.turnKeys.clear()
+    this.edges.turnKeys.clear()
     this.dirtyKeys.clear()
     this.removedKeys.clear()
     this.parts.authority.markSaved()
@@ -287,6 +283,11 @@ export class StatusPersistence {
       this.storePath = filePath
     }
     return this.store
+  }
+
+  /** Revision counters and live tokens avoid per-event hashing or serialization. */
+  private authorityFingerprint(): string {
+    return `${this.parts.authority.revision}:${this.edges.authority}`
   }
 
   private cancelTimer(): void {
