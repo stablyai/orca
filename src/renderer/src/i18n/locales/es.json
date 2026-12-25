@@ -30328,7 +30328,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}} se añadió a {{distro}}",
+    "addedNext": "Inicia agentes y terminales desde la nueva entrada. El control de código fuente, los worktrees y las ramas permanecen en la entrada de Windows.",
+    "back": "Atrás",
     "choice": "Mantener en {{drive}} y ejecutar agentes en {{distro}}",
+    "confirm": "Confirmar",
+    "done": "Listo",
     "updateHost": "Actualiza Orca en {{distro}} para ejecutar agentes allí en una carpeta de una unidad de Windows.",
     "warning": "Solo para agentes y terminales. El control de código fuente, los worktrees y las ramas permanecen en la entrada de Windows. Los cambios hechos desde Windows aparecen al actualizar. La búsqueda y la apertura rápida pueden ser lentas o agotar el tiempo en carpetas grandes. El Git que los agentes ejecutan allí por su cuenta puede informar cambios de fin de línea falsos y ser lento."
   },
