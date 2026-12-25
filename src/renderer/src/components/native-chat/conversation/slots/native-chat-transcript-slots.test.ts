@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { nativeChatTurnDiffs } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import {
   buildNativeChatTranscript,
   buildNativeChatTranscriptSlots
@@ -170,16 +171,13 @@ it('builds again when a streamed answer becomes, or stops being, only the marker
   expect(withStreamedRows(build(marker), marker, growing('NO_REPLY then more'))).toBeNull()
 })
 
-it('charges the action row to the latest reply, and to earlier ones only where nothing hovers', () => {
+it('charges the unified in-flow action row to both latest and earlier replies', () => {
   const reply = say('reply', 'assistant', 'Done, six tests added.')
-  const estimateOf = (
-    rows: NativeChatMessage[],
-    extra: { inSubagentSheet?: boolean; noHover?: boolean } = {}
-  ) => {
+  const estimateOf = (rows: NativeChatMessage[], extra: { inSubagentSheet?: boolean } = {}) => {
     let turn = ''
     return buildNativeChatTranscriptSlots({
       inSubagentSheet: extra.inSubagentSheet,
-      typography: { ...DEFAULT_ROW_TYPOGRAPHY, noHover: extra.noHover },
+      typography: DEFAULT_ROW_TYPOGRAPHY,
       messages: rows,
       turnKeys: rows.map((message) => (turn = message.role === 'user' ? message.id : turn)),
       liveTurnKey: undefined,
@@ -193,13 +191,93 @@ it('charges the action row to the latest reply, and to earlier ones only where n
   }
   const ask = say('ask', 'user', 'Add tests for the date helpers.')
   const later = [say('next', 'user', 'Thanks.'), say('next-reply', 'assistant', 'You are welcome.')]
-  // The one-line reply's 24px minimum and its 20px action row.
-  expect(estimateOf([ask, reply])).toBe(24 + 20)
-  // A prompt alone leaves the reply the latest one.
-  expect(estimateOf([ask, reply, later[0]!])).toBe(24 + 20)
-  // A later reply leaves it showing its row over the gap below, where a pointer hovers.
-  expect(estimateOf([ask, reply, ...later])).toBe(24)
-  expect(estimateOf([ask, reply, ...later], { noHover: true })).toBe(24 + 20)
+  // The one-line reply's 24px minimum plus its 28px in-flow action row (mt-2 + h-5).
+  expect(estimateOf([ask, reply])).toBe(24 + 28)
+  expect(estimateOf([ask, reply, later[0]!])).toBe(24 + 28)
+  expect(estimateOf([ask, reply, ...later])).toBe(24 + 28)
   // A subagent's sheet draws no action row, so its replies are not charged one.
   expect(estimateOf([ask, reply], { inSubagentSheet: true })).toBe(24)
 })
+
+const edit = (id: string) =>
+  row(id, 'assistant', [
+    { type: 'tool-call', name: 'Diff', input: { path: 'page.html' } },
+    { type: 'tool-result', output: '@@ -1 +1 @@\n-old\n+new' }
+  ])
+
+function editedTurn() {
+  const rows = [say('ask', 'user', 'Update the page.'), edit('change')]
+  const turnKeys = ['ask', 'ask']
+  return {
+    messages: rows,
+    turnKeys,
+    liveTurnKey: 'ask',
+    receipts: new Map(),
+    turnStatuses: { active: null, completedByTurn: {} },
+    turnDiffs: nativeChatTurnDiffs(rows, turnKeys),
+    expandedTurnKeys: new Set(['ask']),
+    isWorking: true,
+    lifecycleWorking: false,
+    typography: DEFAULT_ROW_TYPOGRAPHY
+  }
+}
+
+it('reserves no height for changed files while the reply streams', () => {
+  const input = editedTurn()
+  input.messages.push(say('reply', 'assistant', 'I updated'))
+  input.turnKeys.push('ask')
+  const live = buildNativeChatTranscriptSlots(input).at(-1)
+  const withoutEdits = buildNativeChatTranscriptSlots({ ...input, turnDiffs: new Map() }).at(-1)
+  expect(live).toMatchObject({
+    activeTurnIsWorking: true,
+    turnDiff: undefined,
+    estimatedHeight: withoutEdits?.estimatedHeight
+  })
+  expect(buildNativeChatTranscriptSlots({ ...input, isWorking: false }).at(-1)).toMatchObject({
+    turnDiff: { added: 1 }
+  })
+})
+
+it('shows changed files on a tool-only tail when lifecycle work clears without a new row', () => {
+  const input = { ...editedTurn(), isWorking: false }
+  expect(buildNativeChatTranscriptSlots({ ...input, lifecycleWorking: true }).at(-1)).toMatchObject(
+    { turnDiff: undefined }
+  )
+  expect(buildNativeChatTranscriptSlots(input).at(-1)).toMatchObject({
+    message: { id: 'change' },
+    turnDiff: { added: 1 }
+  })
+})
+
+it('reveals the previous edits when the queued prompt takes ownership and keeps them during new edits', () => {
+  const input = editedTurn()
+  input.messages.push(say('next', 'user', 'Update it again.'))
+  input.turnKeys.push('next')
+  const summaries = () =>
+    buildNativeChatTranscriptSlots(input).flatMap((slot) =>
+      slot.kind === 'message' && slot.turnDiff ? [slot.message.id] : []
+    )
+  expect(summaries()).toEqual([])
+  input.liveTurnKey = 'next'
+  expect(summaries()).toEqual(['change'])
+  input.messages.push(edit('another'))
+  input.turnKeys.push('next')
+  input.turnDiffs = nativeChatTurnDiffs(input.messages, input.turnKeys)
+  expect(summaries()).toEqual(['change'])
+})
+
+it.each(['cancellation', 'interruption', 'failure'] as const)(
+  'keeps recorded edits after %s',
+  (verdict) => {
+    const input = editedTurn()
+    expect(buildNativeChatTranscriptSlots(input).at(-1)).toMatchObject({ turnDiff: undefined })
+    const status = { startedAt: 0, thinking: false, workedSeconds: 2, verdict }
+    const settled = buildNativeChatTranscriptSlots({
+      ...input,
+      isWorking: false,
+      liveTurnKey: undefined,
+      turnStatuses: { active: null, completedByTurn: { ask: status } }
+    })
+    expect(settled.at(-1)).toMatchObject({ turnDiff: { added: 1 } })
+  }
+)

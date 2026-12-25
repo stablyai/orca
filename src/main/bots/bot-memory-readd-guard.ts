@@ -3,7 +3,8 @@
 // unless its owner's own words in that turn ask for it.
 import { join } from 'node:path'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { botMemoryDate, parseBotMemoryFacts } from '../../shared/bot-memory-lines'
+import { botMemoryLineFact } from '../../shared/bot-memory-line-fact'
+import { botMemoryDate } from '../../shared/bot-memory-lines'
 import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
 import type { BotHomeFilesystem } from './bot-home'
 import type { BotMemoryRecord } from './bot-memory-record'
@@ -17,11 +18,22 @@ const SAME_LINE = 0.8
 /** Share of the line's key words the owner's own words must hold for the owner to have asked. */
 const OWNER_ASKED = 0.5
 
-/** A line's words for matching; its whole text when it has none, never empty for a real line. */
-const plain = (line: string): string => {
-  const text = parseBotMemoryFacts(line)[0]?.text ?? line
-  return lineWords(text).join(' ') || text.replace(/\s+/g, ' ').trim().toLowerCase()
-}
+/** A fact's words for matching; its whole text when it has none, never empty for a real line. */
+const plainText = (text: string): string =>
+  lineWords(text).join(' ') || text.replace(/\s+/g, ' ').trim().toLowerCase()
+
+/** What a near match compares: the whole line, and the fact without its source mark. The fact's date
+ *  counts as one word that any date matches. */
+const matchWords = (line: string, text: string) => ({
+  line: keyWords(line),
+  fact: keyWords(text).add('<date>'),
+  numbers: new Set<string>(text.match(/\p{N}+/gu))
+})
+
+/** Each fact has a number the other lacks, like another PR number or value. A number on one side
+ *  only is a detail added or dropped, such as the date on a line copied back from the archive. */
+const numbersConflict = (x: ReadonlySet<string>, y: ReadonlySet<string>): boolean =>
+  [...x].some((number) => !y.has(number)) && [...y].some((number) => !x.has(number))
 
 /** The lines of `added` a tidy-up moved out of MEMORY.md in the last two weeks, by their words or
  *  near enough, that `ownerWords` doesn't ask for. */
@@ -37,14 +49,23 @@ export function linesToKeepOut(
   if (moved.length === 0) {
     return []
   }
-  const words = new Set(moved.map(plain).filter((word) => word !== ''))
-  const movedWords = moved.map(keyWords)
+  const movedFacts = moved.map((line) => ({ line, text: botMemoryLineFact(line).text }))
+  const words = new Set(movedFacts.map(({ text }) => plainText(text)).filter((word) => word !== ''))
+  const movedWords = movedFacts.map(({ line, text }) => matchWords(line, text))
   return added.filter((line) => {
-    const mine = keyWords(line)
+    const { date, text } = botMemoryLineFact(line)
+    const mine = matchWords(line, text)
     return (
-      (words.has(plain(line)) ||
-        movedWords.some((old) => wordSimilarity(old, mine) >= SAME_LINE)) &&
-      lineCoverage(parseBotMemoryFacts(line)[0]?.text ?? line, ownerWords) < OWNER_ASKED
+      (words.has(plainText(text)) ||
+        movedWords.some(
+          (old) =>
+            !numbersConflict(old.numbers, mine.numbers) &&
+            wordSimilarity(old.line, mine.line) >= SAME_LINE &&
+            // A shared source mark alone can't make two facts alike. An undated line skips this: no
+            // tidy-up would take it out again.
+            (date === null || wordSimilarity(old.fact, mine.fact) >= SAME_LINE)
+        )) &&
+      lineCoverage(text, ownerWords) < OWNER_ASKED
     )
   })
 }
@@ -67,7 +88,9 @@ export async function readdGuard(
     return undefined
   }
   return async (added) => {
-    const owner = ownerTypedWords([{ title: null, lines: ownerChatLines(turn, 0) }])
+    // Only the owner's lines are read, and those need no turn records.
+    const lines = ownerChatLines({ items: turn, submissions: [] }, 0)
+    const owner = ownerTypedWords([{ title: null, lines }])
     const rows = await record.history(botId).catch(() => [])
     const out = linesToKeepOut(added, rows, owner.flat().join('\n'), now)
     const today = botMemoryDate(new Date(now))

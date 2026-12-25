@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
+import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import {
   mcpMoveRemovesFrom,
   type DiscoveredMcpServer
@@ -189,7 +189,7 @@ export function McpAddServerRow({
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-dashed border-muted-foreground/50 text-muted-foreground">
           <Plus className="size-4" />
         </span>
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{label}</span>
+        <span className="min-w-0 flex-1 wrap-anywhere text-sm font-medium">{label}</span>
       </span>
     </button>
   )

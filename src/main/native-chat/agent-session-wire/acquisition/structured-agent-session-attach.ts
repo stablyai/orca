@@ -1,3 +1,4 @@
+import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { JournalSqlForkCopy } from '../../agent-session-journal/journal-sql-fork-copy'
 import type { NativeCopyOrigin } from '../../agent-session-journal/context-epochs/journal-history-origin'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
@@ -36,6 +37,7 @@ import {
   agentSessionFingerprintConflict,
   computeAgentSessionPayloadFingerprint
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { agentSessionProviderHandleLinkId } from '../../../runtime/agent-session/ownership/agent-session-provider-handle-link-id'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
@@ -104,6 +106,28 @@ export function attachFingerprintFields(params: AgentSessionAttachParams): Recor
     adoptedProviderHandle: params.adopt?.providerHandle,
     expectedRuntimeFence: params.envelope.expectedRuntimeFence
   }
+}
+
+export function attachParamsForRecord(
+  record: Pick<AgentSessionConversationView, 'sessionId' | 'location' | 'provider' | 'accountHome'>,
+  input: { clientOperationId: string; expectedRuntimeFence: number }
+): AgentSessionAttachParams {
+  const { sessionId, location, provider, accountHome } = record
+  const params: AgentSessionAttachParams = {
+    envelope: { ...input, sessionId, payloadFingerprint: '' },
+    location,
+    provider,
+    agent: provider,
+    accountHome,
+    runtimeKind: 'native'
+  }
+  const fields = attachFingerprintFields(params)
+  const payloadFingerprint = computeAgentSessionPayloadFingerprint({
+    method: 'agentSession.attach',
+    sessionId,
+    fields
+  })
+  return { ...params, envelope: { ...params.envelope, payloadFingerprint } }
 }
 
 export function admitAttachOrRefuse(
@@ -192,7 +216,8 @@ function adoptedProviderHandleLink(
   observedAt: number
 ): AgentSessionProviderHandleLink {
   return {
-    linkId: agentSessionProviderHandleLinkId(handle.agent, ADOPTED_HANDLE_FENCE, handle.nativeId),
+    // The first resume shares this fence and mints its own link id from the agent name.
+    linkId: agentSessionProviderHandleLinkId('adopted', ADOPTED_HANDLE_FENCE, handle.nativeId),
     handle,
     origin: 'adopted',
     mintedAtFence: ADOPTED_HANDLE_FENCE,
@@ -253,7 +278,7 @@ export function classifyStoreFailure(
   currentFence: number | null,
   record: AgentSessionRecord | null = null
 ): AgentSessionWireRefusal {
-  const rawCode = error instanceof Error ? error.message : String(error)
+  const rawCode = errorMessage(error)
   if (!isAgentSessionWireRefusalCode(rawCode)) {
     throw error
   }

@@ -2,6 +2,8 @@
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   WSL_MOVE_CUTOVER_PHASES,
+  wslMoveCutoverScope,
+  wslMoveRewriteDrives,
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type {
@@ -9,6 +11,7 @@ import type {
   WslMoveRecordStoreRewrittenRequest,
   WslMoveRecordStoreRewrittenResult
 } from '../../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { wslHostsServing } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import {
   listWslMoveCutovers,
@@ -43,8 +46,11 @@ export function wslMoveDesktopRewriteContext(
     cutover,
     rewritePath: createUncToLinuxPathRewriter(
       cutover.manifest.source.distro,
-      cutover.mappedDrives,
-      { linuxRoots: wslMoveScopeRootPaths(cutover.manifest) }
+      wslMoveRewriteDrives(cutover),
+      {
+        linuxRoots: wslMoveScopeRootPaths(cutover.manifest),
+        unmovedPaths: cutover.unmovedWorktreePaths
+      }
     ),
     destinationHostId: toRuntimeExecutionHostId(cutover.destinationEnvironmentId),
     recordSeededHostWorkspaceIds: (workspaceIds) =>
@@ -166,7 +172,9 @@ async function runPass(options: WslMoveDesktopRewritePassOptions): Promise<void>
       .filter((cutover) => cutover.phase === 'destination-committed')
       .map((cutover) => cutover.migrationId)
   } catch (error) {
-    warn(`[wsl-move] Could not read the move journal for the desktop rewrite: ${describe(error)}`)
+    warn(
+      `[wsl-move] Could not read the move journal for the desktop rewrite: ${errorMessage(error)}`
+    )
     return
   }
   for (const migrationId of committed) {
@@ -174,7 +182,7 @@ async function runPass(options: WslMoveDesktopRewritePassOptions): Promise<void>
       await rewriteMainStores(options, migrationId)
     } catch (error) {
       // Missing ledger entries make failed stores retry next pass.
-      warn(`[wsl-move] Desktop rewrite of move ${migrationId} paused: ${describe(error)}`)
+      warn(`[wsl-move] Desktop rewrite of move ${migrationId} paused: ${errorMessage(error)}`)
     }
   }
   // A store that rewrote window-owned state held the window; it reads the result from disk now.
@@ -192,11 +200,13 @@ export function runWslMoveDesktopRewritePass(
   return next
 }
 
-/** After a move commits: a no-op unless the internal WSL hosts gate is open. */
+/** Deferred maintenance can race or outlive a failed startup import. */
 export function runGatedWslMoveDesktopRewritePass(
   options: WslMoveDesktopRewritePassOptions
 ): Promise<void> {
-  return wslHostsServing() ? runWslMoveDesktopRewritePass(options) : Promise.resolve()
+  return wslHostsServing() && isWslMoveDesktopRewriteRegistryComplete()
+    ? runWslMoveDesktopRewritePass(options)
+    : Promise.resolve()
 }
 
 const COMMITTED_PHASE_INDEX = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
@@ -224,6 +234,8 @@ export function listPendingWslMoveRendererRewrites(
               .map((store) => store.id)
           : []
       const { source } = cutover.manifest
+      const scope = wslMoveCutoverScope(cutover)
+      const rewriteDrives = wslMoveRewriteDrives(cutover)
       return [
         {
           migrationId: cutover.migrationId,
@@ -231,15 +243,18 @@ export function listPendingWslMoveRendererRewrites(
           destinationEnvironmentId: cutover.destinationEnvironmentId,
           destinationHostId: toRuntimeExecutionHostId(cutover.destinationEnvironmentId),
           distro: source.distro,
-          scopeRepoIds: [...source.scopeRepoIds],
-          scopeFolderWorkspaceIds: [...source.scopeFolderWorkspaceIds],
+          scopeRepoIds: scope.repoIds,
+          scopeFolderWorkspaceIds: scope.folderWorkspaceIds,
           scopeRootPaths: wslMoveScopeRootPaths(cutover.manifest),
-          ...(cutover.mappedDrives?.length ? { mappedDrives: cutover.mappedDrives } : {})
+          ...(rewriteDrives.length ? { mappedDrives: rewriteDrives } : {}),
+          ...(cutover.unmovedWorktreePaths?.length
+            ? { unmovedWorktreePaths: cutover.unmovedWorktreePaths }
+            : {})
         }
       ]
     })
   } catch (error) {
-    console.warn(`[wsl-move] Could not list pending renderer rewrites: ${describe(error)}`)
+    console.warn(`[wsl-move] Could not list pending renderer rewrites: ${errorMessage(error)}`)
     return []
   }
 }
@@ -270,18 +285,14 @@ export function recordWslMoveRendererStoreRewritten(
     flushRendererStorage()
     appendLedgerEntry(userDataPath, cutover, store.id)
   } catch (error) {
-    console.warn(`[wsl-move] Could not record a renderer rewrite: ${describe(error)}`)
+    console.warn(`[wsl-move] Could not record a renderer rewrite: ${errorMessage(error)}`)
     return { recorded: false, reason: 'failed' }
   }
   try {
     advanceWhenRewritten(userDataPath, request.migrationId)
   } catch (error) {
     // The entry is durable; the next pass retries the advance.
-    console.warn(`[wsl-move] Could not finish the desktop rewrite: ${describe(error)}`)
+    console.warn(`[wsl-move] Could not finish the desktop rewrite: ${errorMessage(error)}`)
   }
   return { recorded: true }
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

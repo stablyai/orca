@@ -48,6 +48,75 @@ export type DurableProfileStateMutation<T> = {
   writtenWorkspaces?: ReadonlyMap<WorkspaceSessionPartitionId, ReadonlySet<string>>
 }
 
+/**
+ * Return type for opt-in batchable durable mutations (`{ batchable: true }`, without
+ * `keepOnWriteFailure`).
+ *
+ * Exact-reference rule: every mutating branch MUST provide a `rollback` that restores the exact
+ * object references this mutation replaced so reverse-order chunk rollback leaves memory identical
+ * to before the chunk. Non-mutating refusals (`persist: false`) and durability-only no-op fences
+ * (`persist: 'if-dirty'`) have nothing to roll back.
+ */
+export type BatchableDurableProfileStateMutation<T> =
+  | (DurableProfileStateMutation<T> & {
+      /** Must restore the exact object references this mutation replaced ("exact-reference rule"). */
+      rollback: () => void
+    })
+  | (DurableProfileStateMutation<T> & {
+      /** Reserved for non-mutating refusals (`false`) and non-mutating durability fences (`'if-dirty'`). */
+      persist: false | 'if-dirty'
+      rollback?: () => void
+    })
+
+export type BatchableDurableMutationOptions = {
+  /** Opt into main-owned group commit; requires exact-reference rollback on every mutating branch. */
+  batchable: true
+  keepOnWriteFailure?: false
+}
+
+export type KeepOnWriteFailureDurableMutationOptions = {
+  batchable?: boolean
+  /** Keep applied state on write failure (no rollback); batches only with other keepOnWriteFailure entries. */
+  keepOnWriteFailure: true
+}
+
+export type SoloDurableMutationOptions = {
+  batchable?: false
+  keepOnWriteFailure?: false
+  writeBehind?: false
+}
+
+export type WriteBehindDurableMutationOptions = {
+  /** Commit in memory and reply immediately; coalesce disk persistence on an ordered write-behind queue. */
+  writeBehind: true
+  batchable?: false
+  keepOnWriteFailure?: false
+}
+
+export type NonBatchableDurableMutationOptions =
+  | SoloDurableMutationOptions
+  | KeepOnWriteFailureDurableMutationOptions
+  | WriteBehindDurableMutationOptions
+
+export type DurableMutationOptions =
+  | BatchableDurableMutationOptions
+  | NonBatchableDurableMutationOptions
+
+export type RunDurableMutationFn = {
+  <T>(
+    mutate: () => BatchableDurableProfileStateMutation<T>,
+    options: BatchableDurableMutationOptions
+  ): Promise<T>
+  <T>(
+    mutate: () => DurableProfileStateMutation<T>,
+    options?: NonBatchableDurableMutationOptions
+  ): Promise<T>
+  <T>(
+    mutate: () => BatchableDurableProfileStateMutation<T>,
+    options?: DurableMutationOptions
+  ): Promise<T>
+}
+
 export type StoreRuntimeOptions = {
   dataFile?: string
   storageAuthority?: AutomationStorageAuthority
@@ -60,7 +129,7 @@ export class StoreRuntimeState {
   state!: PersistedState
   readonly dataFile: string
   readonly storageAuthority: AutomationStorageAuthority
-  readonly profileStateAuthority: ProfileStatePersistenceAuthority | undefined
+  profileStateAuthority: ProfileStatePersistenceAuthority | undefined
   readonly paneShellPath: (defaultShell: string | undefined) => string
   readonly deferredShellHistoryWorktreeIds = new Set<string>()
   automationListProjectionCache: AutomationListProjectionCache | null = null
@@ -71,6 +140,7 @@ export class StoreRuntimeState {
   /** Retain exported scrollback blobs until their in-flight migrations finish reading. */
   readonly retainedScrollbackRefsByMigrationId = new Map<string, ReadonlySet<string>>()
   writeTimer: ReturnType<typeof setTimeout> | null = null
+  writeTimerKind: 'layout' | 'default' | null = null
   pendingWrite: Promise<void> | null = null
   pendingSnapshotFileWork: Promise<void> | null = null
   writeGeneration = 0
@@ -80,10 +150,13 @@ export class StoreRuntimeState {
   profileMaintenancePending = false
   pendingProfileMaintenance: Promise<void> | null = null
   readonly pendingProfileFlushes = new Set<Promise<void>>()
+  quitPending = false
   quitFlushStarted = false
   quitFlushPromise: Promise<void> | null = null
   lastWrittenStateHash: string | null = null
   lastDurableWriteGeneration = -1
+  /** Highest writeGeneration touched by a non-layout-write-behind session edit. */
+  lastNonLayoutSessionWriteGeneration = -1
   /** Required durable generation for locally committed migrations; disk-loaded receipts have no entry. */
   readonly orcadMigrationCommitWriteGenerations = new Map<string, number>()
   firstPendingSaveAt: number | null = null
@@ -106,9 +179,14 @@ export class StoreRuntimeState {
   readonly gitUsernameCache = new Map<string, string>()
   readonly protectedSecrets: ProtectedSecretPersistence
   loadNeedsSave = false
+  /** As of the load's sweeps: a later failed record read must not reopen what they purged. */
+  loadProvedReposUnmoved = false
   originalExperimentalNativeChat?: { readonly experimentalNativeChat: unknown }
   flushOrThrow!: () => void
-  runDurableMutation!: <T>(mutate: () => DurableProfileStateMutation<T>) => Promise<T>
+  runDurableMutation!: RunDurableMutationFn
+  readonly settingsAppliedListeners = new Set<
+    (previous: GlobalSettings, next: GlobalSettings) => void
+  >()
   settingsChangeListeners = new Set<
     (
       updates: Partial<GlobalSettings>,
@@ -119,9 +197,9 @@ export class StoreRuntimeState {
   uiChangeListeners = new Set<(ui: PersistedState['ui']) => void>()
   readonly workspaceSessionWriteListeners = new Set<WorkspaceSessionWriteListener>()
   readonly workspaceSessionOperationListeners = new Set<WorkspaceSessionOperationListener>()
-  /** In-memory host/leaf binding generations; layout-owner builds only. */
+  /** In-memory host/leaf binding generations. */
   readonly ptyBindingGenerations = new Map<string, number>()
-  /** In-memory editor views by partition; layout-owner builds only. */
+  /** In-memory editor views by partition. */
   readonly heldLayouts = new Map<WorkspaceSessionPartitionId, PartitionHeldLayout>()
   readonly stateWriteListeners = new Set<StateWriteListener>()
   readonly worktreeMetaWriteListeners = new Set<WorktreeMetaWriteListener>()

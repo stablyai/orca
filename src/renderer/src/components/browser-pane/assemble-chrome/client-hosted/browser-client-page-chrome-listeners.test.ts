@@ -1,0 +1,165 @@
+// @vitest-environment happy-dom
+import { expect, it, vi } from 'vitest'
+import { acceptBrowserGuestMetadata } from '../../host-guest/metadata/browser-guest-metadata-cache'
+import { bindBrowserClientPageChromeListeners } from './browser-client-page-chrome-listeners'
+
+const PNG_16 =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR4nGNQcEj4TwlmGDVg1IBRA4aLAQDSpr8QjSLELAAAAABJRU5ErkJggg=='
+const PNG_32 =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAMElEQVR4nO3OIQEAAAgDMKIQhSj0LwExbibmVz17SSUgICAgICAgICAgICAgIJAOPKKj/FvygFBLAAAAAElFTkSuQmCC'
+const PAGE_URL = 'http://127.0.0.1:3773/app'
+let nextGuestId = 1
+
+function loopbackGuest() {
+  const webContentsId = nextGuestId++
+  const answers: ((answer: unknown) => void)[] = []
+  const webview = Object.assign(document.createElement('webview'), {
+    getWebContentsId: () => webContentsId,
+    executeJavaScript: () => new Promise<unknown>((resolve) => answers.push(resolve))
+  })
+  let revision = 0
+  const setUrl = (url: string): void => {
+    revision += 1
+    acceptBrowserGuestMetadata({
+      browserPageId: 'page-1',
+      webContentsId,
+      revision,
+      navigationRevision: revision,
+      kind: 'navigation',
+      url,
+      title: '',
+      loading: false,
+      canGoBack: false,
+      canGoForward: false,
+      errorPage: false,
+      loadError: null,
+      hasCertificateFailure: false
+    })
+  }
+  setUrl(PAGE_URL)
+  const bind = () => {
+    const shown: unknown[] = []
+    const reported: unknown[] = []
+    const unbind = bindBrowserClientPageChromeListeners(webview, {
+      browserPageId: 'page-1',
+      updatePageState: (_pageId, updates) => shown.push(updates.faviconUrl),
+      reportGuestReadFavicon: (_documentUrl, faviconUrl) => reported.push(faviconUrl),
+      dismissAddressBarSuggestions: () => {},
+      applyViewportPreset: () => {}
+    })
+    return { shown, reported, unbind }
+  }
+  const emitIcon = (): void => {
+    webview.dispatchEvent(
+      Object.assign(new Event('page-favicon-updated'), {
+        favicons: ['http://127.0.0.1:3773/favicon.ico']
+      })
+    )
+  }
+  const navigate = (url: string): void => {
+    webview.dispatchEvent(
+      Object.assign(new Event('did-start-navigation'), { isMainFrame: true, isInPlace: false, url })
+    )
+    setUrl(url)
+  }
+  // Electron repeats no icon event here: the reloaded page has the same icon list.
+  const commitReload = (): void => {
+    webview.dispatchEvent(
+      Object.assign(new Event('did-start-navigation'), {
+        isMainFrame: true,
+        isInPlace: false,
+        url: PAGE_URL
+      })
+    )
+    webview.dispatchEvent(Object.assign(new Event('did-navigate'), { url: PAGE_URL }))
+  }
+  const finishLoad = (): void => {
+    webview.dispatchEvent(new Event('did-finish-load'))
+  }
+  return { answers, bind, emitIcon, navigate, commitReload, finishLoad }
+}
+
+it('never clears the icon while a guest read is pending or cached', async () => {
+  const guest = loopbackGuest()
+  const pane = guest.bind()
+  guest.emitIcon()
+  expect(pane.shown).toEqual([])
+  guest.answers[0]?.(PNG_16)
+  await vi.waitFor(() => expect(pane.shown).toEqual([PNG_16]))
+  guest.emitIcon()
+  await vi.waitFor(() => expect(pane.shown).toEqual([PNG_16, PNG_16]))
+  expect(pane.reported).toEqual([PNG_16, PNG_16])
+  expect(guest.answers).toHaveLength(1)
+  pane.unbind()
+})
+
+it('ignores an icon that arrives after the page left its origin', async () => {
+  const guest = loopbackGuest()
+  const pane = guest.bind()
+  guest.emitIcon()
+  guest.navigate('https://example.com/')
+  guest.answers[0]?.(PNG_16)
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(pane.shown).toEqual([null])
+  expect(pane.reported).toEqual([])
+  pane.unbind()
+})
+
+it('shows an icon whose pane closed during the read once a pane returns', async () => {
+  const guest = loopbackGuest()
+  const closed = guest.bind()
+  guest.emitIcon()
+  closed.unbind()
+  const reopened = guest.bind()
+  guest.answers[0]?.(PNG_16)
+  await vi.waitFor(() => expect(reopened.shown).toEqual([PNG_16]))
+  expect(closed.shown).toEqual([])
+  expect(guest.answers).toHaveLength(1)
+  reopened.unbind()
+})
+
+it('reads the icon again once per reloaded document, keeping the shown one until then', async () => {
+  const guest = loopbackGuest()
+  const pane = guest.bind()
+  guest.emitIcon()
+  guest.finishLoad()
+  expect(guest.answers).toHaveLength(1)
+  guest.answers[0]?.(null)
+  await vi.waitFor(() => expect(pane.shown).toEqual([null]))
+
+  guest.commitReload()
+  expect(guest.answers).toHaveLength(1)
+  guest.finishLoad()
+  expect(guest.answers).toHaveLength(2)
+  guest.answers[1]?.(PNG_16)
+  await vi.waitFor(() => expect(pane.shown).toEqual([null, PNG_16]))
+
+  guest.finishLoad()
+  await vi.waitFor(() => expect(pane.shown).toEqual([null, PNG_16, PNG_16]))
+  expect(guest.answers).toHaveLength(2)
+
+  guest.commitReload()
+  guest.finishLoad()
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(guest.answers).toHaveLength(3)
+  expect(pane.shown).toEqual([null, PNG_16, PNG_16])
+  guest.answers[2]?.(PNG_32)
+  await vi.waitFor(() => expect(pane.shown).toEqual([null, PNG_16, PNG_16, PNG_32]))
+  expect(pane.reported).toEqual([null, PNG_16, PNG_16, PNG_32])
+  pane.unbind()
+})
+
+it('does not wait for a read whose document a reload replaced', async () => {
+  const guest = loopbackGuest()
+  const pane = guest.bind()
+  guest.emitIcon()
+  guest.commitReload()
+  guest.finishLoad()
+  expect(guest.answers).toHaveLength(2)
+  guest.answers[0]?.(null)
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(pane.shown).toEqual([])
+  guest.answers[1]?.(PNG_16)
+  await vi.waitFor(() => expect(pane.shown).toEqual([PNG_16]))
+  pane.unbind()
+})

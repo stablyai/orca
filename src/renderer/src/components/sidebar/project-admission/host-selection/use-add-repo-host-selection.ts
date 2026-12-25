@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import {
   getSettingsFocusedExecutionHostId,
@@ -17,7 +18,7 @@ import {
   pickerExecutionHosts
 } from '../../../../../../shared/execution-host/managed-orcad-execution-host'
 import { translate } from '@/i18n/i18n'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { extractIpcErrorMessage, readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
@@ -56,10 +57,10 @@ export function useAddRepoHostSelection({
   /** False when the host did not connect (the failure is already toasted). */
   handleConnectAddProjectHost: (hostId: ExecutionHostId) => Promise<boolean>
 } {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const setSshConnectionState = appStoreActions.setSshConnectionState
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const { hostOptions } = useSidebarHostScopeOptions()
   const isWebClient = isWebClientLocation()
   const ephemeralRuntimeEnvironmentIds = useMemo(
@@ -173,12 +174,11 @@ export function useAddRepoHostSelection({
           return true
         } catch (err) {
           toast.error(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'auto.components.sidebar.useAddRepoHostSelection.wslConnectionFailed',
-                  'Couldn’t start the WSL host.'
-                )
+            readIpcErrorDetail(err) ??
+              translate(
+                'auto.components.sidebar.useAddRepoHostSelection.wslConnectionFailed',
+                'Couldn’t start the WSL host.'
+              )
           )
           return false
         }

@@ -10,7 +10,10 @@ import {
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
-import { structuredAgentSessionMessageSendMutation } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  structuredAgentSessionMessageSendMutation,
+  type StructuredAgentSessionTargetSelection
+} from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   dispatchPreambleSendOptions,
@@ -35,7 +38,9 @@ export type StructuredSessionTurn = {
   expectedRuntimeFence: number
   /** Refuses fresh admission if the conversation's public epoch changed before this write ran. */
   expectedEpoch?: string
+  steerIntoTurnItemId?: string
   delivery: AgentTurnDelivery
+  targetSelection?: StructuredAgentSessionTargetSelection
   /** Host-local admission for an automated send. */
   beforeRun?: () => void
   /** A pure check asked again inside the admission write, right before it commits; throws to refuse. */
@@ -78,7 +83,12 @@ export type TerminalTurn = {
 /** The writer's opt-in options a terminal turn may carry. */
 type TerminalTurnWriteOptions = Pick<
   RuntimeAgentPromptWriteOptions,
-  'signal' | 'onPermission' | 'expectedBinding' | 'withholdSubmitOnDialog'
+  | 'signal'
+  | 'onPermission'
+  | 'expectedBinding'
+  | 'withholdSubmitOnDialog'
+  | 'refuseComposerDraft'
+  | 'onHeldPromptRetry'
 >
 
 /** Method syntax on purpose: the runtime's own signature takes the wider write options. */
@@ -125,7 +135,9 @@ export function sendAgentTurn<TReceipt>(
         ...(send.signal ? { signal: send.signal } : {}),
         ...(send.onPermission ? { onPermission: send.onPermission } : {}),
         ...(send.expectedBinding ? { expectedBinding: send.expectedBinding } : {}),
-        ...(send.withholdSubmitOnDialog ? { withholdSubmitOnDialog: true } : {})
+        ...(send.withholdSubmitOnDialog ? { withholdSubmitOnDialog: true } : {}),
+        ...(send.refuseComposerDraft ? { refuseComposerDraft: true } : {}),
+        ...(send.onHeldPromptRetry ? { onHeldPromptRetry: send.onHeldPromptRetry } : {})
       })
   }
 }
@@ -155,12 +167,14 @@ async function sendStructuredSessionTurn(
     clientOperationId: turn.operationId,
     expectedRuntimeFence: turn.expectedRuntimeFence,
     body: turn.body,
-    delivery: turn.delivery === 'queue' ? 'queue-if-active' : undefined
+    delivery: turn.delivery === 'queue' ? 'queue-if-active' : undefined,
+    ...(turn.targetSelection ? { targetSelection: turn.targetSelection } : {})
   })
   const result = await send.host.send(
     { callerKey: send.callerKey },
     {
       ...message,
+      ...(turn.steerIntoTurnItemId ? { steerIntoTurnItemId: turn.steerIntoTurnItemId } : {}),
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
       ...(turn.admitting ? { admitting: turn.admitting } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),

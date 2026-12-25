@@ -18,6 +18,7 @@ import type {
   AgentLaunchTabViewerRule,
   AgentLaunchTabPublishRequest
 } from '../../../shared/agent-launch/contracts/agent-launch-tab-publication'
+import type { UiActivateWorktreePayload } from './ui-activate-worktree-payload'
 import type { AgentLaunchPaneVerdictEvent } from '../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
 import type { PaneLaunchRecipe } from '../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
 import type {
@@ -38,13 +39,9 @@ import type {
   ProjectMovePauseResponse
 } from '../../../shared/project/move/project-move-pause'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
-import type {
-  WorktreeDefaultTabsLaunch,
-  WorktreeSetupLaunch,
-  WorktreeStartupLaunch
-} from '../../../shared/worktree/creation/launch-types'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { KeybindingActionId } from '../../../shared/keybindings/types'
+import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
 import type { BrowserFindSource } from '../../../shared/browser/guest-lifecycle/browser-find-source'
 import type {
   BrowserHistoryNavigateCommand,
@@ -77,10 +74,14 @@ import type {
   RemoteCliBrowserScopeQuery,
   RemoteCliBrowserScopeReply
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { OpenInMainWindowRequest } from '../../../shared/window-ownership/main-window-view-request'
+import type { AgentHeldForUnsentTextEvent } from '../../../shared/agent-accounts/usage-limited-switch'
 
 export type CloseActiveTabPayload = { sourceId: string }
 
 export type UiCommandEventApi = {
+  /** Desktop only. */
+  onAgentHeldForUnsentText?: (callback: (event: AgentHeldForUnsentTextEvent) => void) => () => void
   getJiraQuickFilters?: () => Promise<JiraQuickFilterState>
   setJiraQuickFilters?: (state: JiraQuickFilterState) => Promise<JiraQuickFilterState>
   getJiraSavedFilters?: () => Promise<JiraSavedFilterState>
@@ -96,6 +97,9 @@ export type UiCommandEventApi = {
   onStateChanged: (callback: (ui: PersistedUIState) => void) => () => void
   onOpenSettings: (callback: () => void) => () => void
   consumePendingOpenSettings: () => Promise<boolean>
+  openInMainWindow?: (request: OpenInMainWindowRequest) => Promise<{ ok: boolean }>
+  onOpenMainView?: (callback: (request: OpenInMainWindowRequest) => void) => () => void
+  consumePendingOpenMainView?: () => Promise<OpenInMainWindowRequest | null>
   /** Main confirmed Quit Completely; consume the request before acting. */
   onQuitAndStopAllSessions: (callback: () => void) => () => void
   /** Consumes the one-shot Quit Completely request; true at most once per request. */
@@ -124,7 +128,7 @@ export type UiCommandEventApi = {
   onTerminalShortcutCaptured: (
     callback: (data: { actionId: KeybindingActionId }) => void
   ) => () => void
-  onOpenQuickOpen: (callback: () => void) => () => void
+  onToggleQuickOpen: (callback: () => void) => () => void
   onToggleQuickCommandsMenu: (callback: () => void) => () => void
   onOpenNewWorkspace: (callback: () => void) => () => void
   onOpenWorkspaceBoard: (callback: () => void) => () => void
@@ -185,21 +189,13 @@ export type UiCommandEventApi = {
   onCtrlTabKeyDown: (callback: (data: { shiftKey: boolean }) => void) => () => void
   onCtrlTabKeyUp: (callback: () => void) => () => void
   onToggleStatusBar: (callback: () => void) => () => void
+  onMoveActiveTabToNewWindow: (callback: () => void) => () => void
   onDictationKeyDown: (callback: () => void) => () => void
   onExportPdfRequested: (callback: () => void) => () => void
   onAppMenuPaste: (callback: () => void) => () => void
-  onAppMenuSelectionAction: (callback: (action: 'copy' | 'select-all') => void) => () => void
+  onAppMenuSelectionAction: (callback: (action: AppMenuSelectionAction) => void) => () => void
   onEditableContextPaste: (callback: (data: { plainTextOnly: boolean }) => void) => () => void
-  onActivateWorktree: (
-    callback: (data: {
-      repoId: string
-      worktreeId: string
-      setup?: WorktreeSetupLaunch
-      startup?: WorktreeStartupLaunch
-      defaultTabs?: WorktreeDefaultTabsLaunch
-      providesInitialSurface?: boolean
-    }) => void
-  ) => () => void
+  onActivateWorktree: (callback: (data: UiActivateWorktreePayload) => void) => () => void
   onCreateTerminal: (
     callback: (data: {
       requestId?: string
@@ -251,6 +247,7 @@ export type UiCommandEventApi = {
   onSetPaneTitle?: (
     callback: (data: { tabId: string; leafId: string; title: string | null }) => void
   ) => () => void
+  onDismissWorkspaceOverlays?: (callback: () => void) => () => void
   onFocusTerminal: (
     callback: (data: {
       tabId: string

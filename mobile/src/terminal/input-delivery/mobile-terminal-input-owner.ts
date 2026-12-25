@@ -4,6 +4,11 @@ import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-req
 import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { TERMINAL_LIVE_INPUT_MAX_BYTES } from '../live-input/terminal-live-input'
+import { TERMINAL_GESTURE_INPUT_MAX_PENDING_SEQUENCES } from '../session/input-controls/terminal-gesture-input-policy'
+import {
+  countTerminalScrollInputSequences,
+  takeLastTerminalScrollSequences
+} from '../pointer-input/terminal-gesture-input'
 
 export type TerminalInputEnqueueOptions = {
   onAdmission?: (accepted: boolean) => void
@@ -20,6 +25,8 @@ export type Caller = {
   resolveOnFinish?: boolean
   options: TerminalInputEnqueueOptions
   cleanup: () => void
+  // The caller's own bytes in a merged batch, so stale scroll can leave without its neighbours.
+  text?: string
 }
 export type Batch = {
   params: Params
@@ -39,6 +46,7 @@ export type Owner = {
   active: Set<Batch>
   opening: boolean
   failed: boolean
+  canceled?: boolean
 }
 export const refused = (terminal: string): RpcResponse => ({
   id: 'terminal-input-retired',
@@ -47,6 +55,15 @@ export const refused = (terminal: string): RpcResponse => ({
 })
 export const epoch = (client: RpcClient) =>
   `${client.getGeneration?.() ?? 0}:${client.getLastConnectedAt() ?? 0}`
+
+export const isTerminalInputOwnerConnected = (owner: Owner): boolean =>
+  owner.client.getState() === 'connected' && owner.epoch === epoch(owner.client)
+
+export const isTerminalInputOwnerCurrent = (owner: Owner): boolean =>
+  !owner.failed && isTerminalInputOwnerConnected(owner)
+
+export const isTerminalInputBatchCurrent = (batch: Batch): boolean =>
+  batch.callers.every(({ options }) => !options.signal?.aborted && options.isCurrent?.() !== false)
 
 export function canMergeTerminalInputBatch(
   tail: Batch | undefined,
@@ -69,6 +86,37 @@ export function canMergeTerminalInputBatch(
     tail.params.client?.type === params.client?.type &&
     getTerminalInputByteLength(tail.params.text ?? '') + bytes <= TERMINAL_LIVE_INPUT_MAX_BYTES
   )
+}
+
+/** Latest scroll wins: removes queued scroll past its deadline or beyond the newest 32 reports, so a slow host never replays a finished swipe. */
+export function dropStaleQueuedTerminalScroll(batch: Batch, now: number): Pick<Batch, 'callers'> {
+  if (batch.kind !== 'gesture') {
+    return { callers: [] }
+  }
+  let budget = TERMINAL_GESTURE_INPUT_MAX_PENDING_SEQUENCES
+  const kept: Caller[] = []
+  const dropped: Caller[] = []
+  let trimmed = false
+  for (let index = batch.callers.length - 1; index >= 0; index--) {
+    const caller = batch.callers[index]
+    const deadline = caller.options.gestureDeadline ?? Infinity
+    const scrollReports = countTerminalScrollInputSequences(caller.text ?? '') ?? 0
+    if (scrollReports > 0 && (deadline < now || budget === 0)) {
+      dropped.push(caller)
+      continue
+    }
+    if (scrollReports > budget) {
+      caller.text = takeLastTerminalScrollSequences(caller.text ?? '', budget)
+      trimmed = true
+    }
+    budget -= Math.min(scrollReports, budget)
+    kept.push(caller)
+  }
+  if (dropped.length > 0 || trimmed) {
+    batch.callers = kept.toReversed()
+    batch.params = { ...batch.params, text: batch.callers.map((caller) => caller.text).join('') }
+  }
+  return { callers: dropped }
 }
 
 export function acquireTerminalInputOwner(

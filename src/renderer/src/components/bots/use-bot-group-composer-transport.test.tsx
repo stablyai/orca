@@ -27,6 +27,11 @@ vi.mock('./use-bot-host-label', () => ({
   useBotHostLabel: () => 'Remote Mac'
 }))
 
+const hostOutage = vi.hoisted((): { current: unknown } => ({ current: null }))
+vi.mock('../native-chat/host-access/use-native-chat-host-outage', () => ({
+  useNativeChatHostOutage: () => hostOutage.current
+}))
+
 import { useBotGroupComposerTransport } from './use-bot-group-composer-transport'
 
 const remoteGroup: BotGroup = {
@@ -53,6 +58,56 @@ function makeServerMessage(id: string, text: string, images: string[]): BotGroup
     turns: []
   }
 }
+
+it('sends /compact as a post, and refuses it on a host that would read it as words', async () => {
+  const bots = [makeTestBot({ id: 'bot-1', name: 'Scout' })]
+  const dispatch = (text: string) => {
+    const { result } = renderHook(() =>
+      useBotGroupComposerTransport({
+        roomId: remoteGroup.id,
+        threadId: undefined,
+        group: remoteGroup,
+        bots,
+        chosen: undefined,
+        onSent: vi.fn(),
+        onError: vi.fn()
+      })
+    )
+    return result.current.transport.dispatchCommand(text)
+  }
+  for (const text of ['/compact', '@Scout /compact', '@everyone /compact keep /tmp/notes.md']) {
+    capabilityStateMock.mockReturnValue('supported')
+    expect(await dispatch(text)).toMatchObject({ handled: false })
+    for (const state of ['unsupported', 'unknown']) {
+      capabilityStateMock.mockReturnValue(state)
+      expect(await dispatch(text)).toMatchObject({ handled: true, accepted: false })
+    }
+  }
+  capabilityStateMock.mockReturnValue('supported')
+  expect(await dispatch('/clear')).toMatchObject({ handled: true, accepted: false })
+})
+
+it('passes leading paths through but refuses commands with path arguments', async () => {
+  const { result } = renderHook(() =>
+    useBotGroupComposerTransport({
+      roomId: remoteGroup.id,
+      threadId: undefined,
+      group: remoteGroup,
+      bots: [],
+      chosen: undefined,
+      onSent: vi.fn(),
+      onError: vi.fn()
+    })
+  )
+  const { dispatchCommand } = result.current.transport
+  expect(await dispatchCommand('/Users/example/notes.md summarize this')).toMatchObject({
+    handled: false
+  })
+  expect(await dispatchCommand('/clear /tmp/notes.md')).toMatchObject({
+    handled: true,
+    accepted: false
+  })
+})
 
 describe('useBotGroupComposerTransport staged remote uploads', () => {
   beforeEach(() => {
@@ -444,5 +499,35 @@ describe('useBotGroupComposerTransport quoted replies', () => {
     expect(addressReply?.('why?', 'bot-1')).toEqual({ text: '@Sage why?' })
     expect(addressReply?.('why?', 'bot-gone')).toEqual({ text: 'why?' })
     expect(addressReply?.('why?')).toEqual({ text: 'why?' })
+  })
+})
+
+describe('useBotGroupComposerTransport host outage', () => {
+  it('holds Send while the room host is reconnecting or offline, and releases it on reconnect', () => {
+    const outage = (kind: 'reconnecting' | 'offline') => ({
+      kind,
+      environmentId: 'ssh:remote-1',
+      hostLabel: 'Remote Mac',
+      canReconnect: kind === 'offline'
+    })
+    hostOutage.current = outage('reconnecting')
+    const { result, rerender } = renderHook(() =>
+      useBotGroupComposerTransport({
+        roomId: remoteGroup.id,
+        threadId: undefined,
+        group: remoteGroup,
+        bots: [],
+        chosen: undefined,
+        onSent: vi.fn(),
+        onError: vi.fn()
+      })
+    )
+    expect(result.current.transport.sendBlockedReason).toBe('Remote Mac is reconnecting…')
+    hostOutage.current = outage('offline')
+    rerender()
+    expect(result.current.transport.sendBlockedReason).toBe('Remote Mac is offline')
+    hostOutage.current = null
+    rerender()
+    expect(result.current.transport.sendBlockedReason).toBeUndefined()
   })
 })

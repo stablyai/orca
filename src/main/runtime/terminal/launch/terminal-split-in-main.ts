@@ -2,14 +2,10 @@
 import { OrcaRuntimeWithSplitPtyBackedTerminal } from './terminal-split-surface'
 import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { mainOwnsTabLayout } from './main-owned-tab-layout'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import {
-  recordPtySurface,
-  spawnSurfaceClaimSequence
-} from '../surface/pty-recorded-surface-topology'
+import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placement'
 import { spawnInAdmittedPane } from './runtime-pane-admission'
-import type { PtyGridSize } from '../../../ipc/pty/delivery/pty-first-size'
+import type { PtyGridSize } from '../../../pty/pane/pty-first-size'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { randomUUID } from 'node:crypto'
 import { paneStartFailure } from '../surface/pane-start-statuses'
@@ -75,7 +71,7 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
         return null
       })
       if (reply?.ok) {
-        this.paneStartStatuses?.set(
+        this.paneStartStatuses.set(
           makePaneKey(source.tabId, opts.newLeafId),
           paneStartFailure(error)
         )
@@ -119,8 +115,8 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
     source: SplitPaneSource,
     opts: SplitPaneInMainOptions
   ): Promise<RuntimeTerminalSplit> {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || !this.ownsTabLayout(source.worktreeId, source.tabId)) {
-      // The window then splits it as before (a paired server's tab, or the window-owned build).
+    if (!this.ownsTabLayout(source.worktreeId, source.tabId)) {
+      // The window then splits it as before (a paired server's tab).
       throw new Error('host_not_owned')
     }
     return this.splitPaneInMain(
@@ -182,6 +178,9 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
         )
         launch.workspace = workspace
         const cwd = opts.cwd ?? (await this.inheritedSplitCwd(source, opts.inheritCwd))
+        await this.checkFreshTerminalStart(workspace, cwd || workspace.path, source.tabId, {
+          command: opts.command
+        })
         return {
           cwd: cwd || workspace.path,
           env: this.buildTerminalWorkspaceEnv(workspace, {
@@ -211,14 +210,8 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       recordFreshLaunch(createdPty)
       awaitTerminalLaunchPaint(createdPty, opts.command)
     }
-    recordPtySurface(
-      this.terminalIdentity,
-      createdPty,
-      source.tabId,
-      makePaneKey(source.tabId, leafId),
-      spawnSurfaceClaimSequence(this.graphSequence)
-    )
-    this.publishPtyBackedMobileSessionTerminal(source.worktreeId, createdPty, {
+    recordPtySurface(this.terminalIdentity, createdPty)
+    this.ptyBackedSessionTabs.publish(source.worktreeId, createdPty, {
       tabId: source.tabId,
       leafId,
       title: null,

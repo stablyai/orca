@@ -8,10 +8,7 @@ import type { ParsedAgentStatusPayload } from '../../../../../shared/agent-statu
 import type { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type {
-  PaneExternalDropHandler,
-  PaneExternalDropResolver
-} from '@/lib/pane-manager/pane-manager-types'
+import type { BeginExternalPaneDrag } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { EffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/detect-option-as-alt'
 import type { PaneCwdMap } from '../layout/split/resolve-split-cwd'
@@ -76,6 +73,8 @@ export type UseTerminalPaneLifecycleDeps = {
   >
   onPtyErrorClearedRef?: React.RefObject<(paneId: number, message?: string) => void>
   onPaneProcessDied?: (processExit: PaneProcessExit) => void
+  /** Retires the pane's notice; with `ptyId`, only one about that PTY. */
+  clearPaneProcessExit?: (paneId: number, ptyId?: string) => void
   onPtyRecoveryStateRef?: React.RefObject<
     (paneId: number, state: PtyTransportRecoveryState | null) => void
   >
@@ -120,6 +119,7 @@ export type UseTerminalPaneLifecycleDeps = {
   syncExpandedLayout: () => void
   restructureWhileUnzoomed: (restructure: () => void) => void
   persistLayoutSnapshot: () => void
+  suppressLayoutPersistRef?: React.RefObject<boolean>
   showPaneTitle: (paneId: number, title: string | null) => void
   setPaneTitles: React.Dispatch<React.SetStateAction<Record<number, string>>>
   paneTitlesRef: React.RefObject<Record<number, string>>
@@ -128,8 +128,7 @@ export type UseTerminalPaneLifecycleDeps = {
   setPaneCount: React.Dispatch<React.SetStateAction<number>>
   // Why: same pane count != same geometry (drag-reorder moves without resizing).
   setPaneLayoutRevision: React.Dispatch<React.SetStateAction<number>>
-  resolveExternalPaneDropTarget?: PaneExternalDropResolver
-  onExternalPaneDrop?: PaneExternalDropHandler
+  beginExternalPaneDrag?: BeginExternalPaneDrag
   detachPaneToNewTab?: DetachTerminalPaneToNewTab
 }
 

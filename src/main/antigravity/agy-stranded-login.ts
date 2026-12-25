@@ -10,17 +10,23 @@ import { join } from 'node:path'
 import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import { isNativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 import {
+  antigravityUsesFileStoreAsync,
   createAntigravityFileCredentialBackend,
-  forcesAntigravityFileStore,
   readAntigravityCredentialFile
 } from './native-file-credentials'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
-import { readAntigravityMacOSCredentialPresence } from './native-macos-credentials'
-import { AGY_UNIFIED_SESSION_FLAG, agyKeychainUnifiedLogin } from './agy-unified-session'
+import {
+  macosCredentialTargetForSlot,
+  readAntigravityMacOSCredentialPresence
+} from './native-macos-credentials'
+import {
+  ANTIGRAVITY_UNIFIED_SESSION_FILE,
+  resolveActiveAntigravitySlot
+} from './native-credential-slot'
 
 const TOKEN_FILE = 'antigravity-oauth-token'
-/** Left where Orca starts agy with no login file. A login beside one is agy's own fallback write;
- *  one without is a copy Orca made, whenever it made it. */
+/** Left where Orca starts agy on its legacy login with no login file. A login beside one is agy's
+ *  own fallback write, to recover; one without is never recovered, whoever wrote it. */
 export const AGY_NO_LOGIN_MARKER = `${TOKEN_FILE}.orca-empty`
 const STAT_BATCH = 64
 
@@ -29,8 +35,8 @@ type KeychainItem = 'present' | 'absent' | 'locked'
 type Outcome = 'published' | 'none' | 'unpublished'
 
 // Elsewhere agy's keyring writes don't race, and on a file-store host a slot's login is Orca's copy.
-const strandsLoginsHere = (): boolean =>
-  process.platform === 'darwin' && !forcesAntigravityFileStore(process.env)
+const strandsLoginsHere = async (env: NodeJS.ProcessEnv): Promise<boolean> =>
+  process.platform === 'darwin' && !(await antigravityUsesFileStoreAsync(env))
 
 const mtimeMs = (path: string): Promise<number | null> =>
   stat(path).then(
@@ -41,8 +47,11 @@ const mtimeMs = (path: string): Promise<number | null> =>
 const marker = (folder: string): string => join(folder, AGY_NO_LOGIN_MARKER)
 
 /** Records that Orca left no login in `folder`, so one found there later is agy's own. */
-export async function markAgyLoginAbsent(folder: string): Promise<void> {
-  if (!strandsLoginsHere()) {
+export async function markAgyLoginAbsent(
+  folder: string,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<void> {
+  if (!(await strandsLoginsHere(env))) {
     return
   }
   await writeFile(marker(folder), '', { flag: 'wx', mode: 0o600 }).catch(
@@ -54,7 +63,8 @@ export async function markAgyLoginAbsent(folder: string): Promise<void> {
   )
 }
 
-/** For a login Orca is about to copy into `folder`. */
+/** For a `folder` whose later login isn't to be recovered: a copy Orca is about to make, or what
+ *  agy on its unified login strands there. */
 export async function unmarkAgyLoginAbsent(folder: string): Promise<void> {
   if (process.platform === 'darwin') {
     await rm(marker(folder), { force: true, maxRetries: 3 })
@@ -82,7 +92,7 @@ async function strandedLogins(folders: readonly string[]): Promise<string[]> {
     // Not where agy ran on its unified login: what a fallback of that one writes isn't known.
     return writtenAt !== null &&
       (await mtimeMs(marker(folder))) !== null &&
-      (await mtimeMs(join(folder, AGY_UNIFIED_SESSION_FLAG))) === null
+      (await mtimeMs(join(folder, ANTIGRAVITY_UNIFIED_SESSION_FILE))) === null
       ? { folder, writtenAt }
       : null
   })
@@ -120,15 +130,22 @@ function claimed(folders: readonly string[]): Promise<string[]> {
 // Folders whose marker a publish holds claimed and may yet put back.
 const claiming = new Set<string>()
 
-/** Whether agy has a login in the keychain that every chat reads: its item, or the unified one
- *  `agy login` keeps, which a published token file would override. */
-async function agyKeychainLogin(userHome: string): Promise<KeychainItem> {
-  const item = await readAntigravityMacOSCredentialPresence()
-  if (item !== 'absent') {
-    return item === 'timeout' ? 'locked' : item
+/** Whether agy has a login in the keychain that every chat reads: the item of the slot its
+ *  unified session flag selects. */
+async function agyKeychainLogin(
+  userHome: string,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<KeychainItem> {
+  const slot = await resolveActiveAntigravitySlot({ userHome, keyringBypassed: false, env })
+  if (slot === 'unreadable') {
+    return 'locked'
   }
-  const unified = await agyKeychainUnifiedLogin(userHome, process.env)
-  return unified === 'active' ? 'present' : unified === 'unknown' ? 'locked' : 'absent'
+  const item = await readAntigravityMacOSCredentialPresence(macosCredentialTargetForSlot(slot))
+  if (item === 'timeout' || item === 'locked') {
+    return 'locked'
+  }
+  // agy on its unified login never reads a legacy one, so there is none to recover.
+  return slot === 'unified' ? 'present' : item
 }
 
 const agyLoginFile = (userHome: string): string =>
@@ -142,7 +159,8 @@ const inTurn = <T>(userHome: string, run: () => Promise<T>): Promise<T> =>
 async function publishInTurn(
   folders: readonly string[],
   userHome: string,
-  keychainItem: () => Promise<KeychainItem>
+  keychainItem: () => Promise<KeychainItem>,
+  env: NodeJS.ProcessEnv = process.env
 ): Promise<Outcome> {
   const target = agyLoginFile(userHome)
   try {
@@ -180,7 +198,9 @@ async function publishInTurn(
           ))
       // Left for the next check, unless agy's token file was written meanwhile.
       if (!published && (await mtimeMs(target)) === null) {
-        await Promise.all(mine.map((folder) => markAgyLoginAbsent(folder).catch(() => undefined)))
+        await Promise.all(
+          mine.map((folder) => markAgyLoginAbsent(folder, env).catch(() => undefined))
+        )
       }
       return published ? 'published' : 'unpublished'
     } finally {
@@ -198,11 +218,13 @@ async function publishInTurn(
 export async function publishStrandedAgyLogin(
   folders: readonly string[],
   userHome: string,
-  keychainItem: () => Promise<KeychainItem> = () => agyKeychainLogin(userHome)
+  keychainItem?: () => Promise<KeychainItem>,
+  env: NodeJS.ProcessEnv = process.env
 ): Promise<Outcome> {
-  if (!strandsLoginsHere()) {
+  if (!(await strandsLoginsHere(env))) {
     return 'none'
   }
+  const checkKeychain = keychainItem ?? (() => agyKeychainLogin(userHome, env))
   // Unqueued when nothing is stranded, as at nearly every chat start. A folder mid-publish waits
   // its turn, so Orca never copies a login in just before the marker is put back.
   if (
@@ -211,7 +233,7 @@ export async function publishStrandedAgyLogin(
   ) {
     return 'none'
   }
-  return inTurn(userHome, () => publishInTurn(folders, userHome, keychainItem))
+  return inTurn(userHome, () => publishInTurn(folders, userHome, checkKeychain, env))
 }
 
 export const antigravitySessionSlotsRoot = (dataDirectory: string): string =>
@@ -222,9 +244,10 @@ export const antigravitySessionSlotsRoot = (dataDirectory: string): string =>
 export async function publishStrandedAgyLoginFromSlots(
   dataDirectory: string,
   userHome: string,
-  keychainItem: 'absent' | 'present'
+  keychainItem: 'absent' | 'present',
+  env: NodeJS.ProcessEnv = process.env
 ): Promise<boolean> {
-  if (!strandsLoginsHere()) {
+  if (!(await strandsLoginsHere(env))) {
     return false
   }
   const slotsRoot = antigravitySessionSlotsRoot(dataDirectory)
@@ -234,7 +257,7 @@ export async function publishStrandedAgyLoginFromSlots(
       // Dirents read the entry itself, so a linked folder is never followed.
       .filter((entry) => entry.isDirectory() && isNativeChatScratchFolderName(entry.name))
       .map((entry) => join(slotsRoot, entry.name))
-    const found = await publishInTurn(folders, userHome, async () => keychainItem)
+    const found = await publishInTurn(folders, userHome, async () => keychainItem, env)
     // Signed out with nothing to recover: a login a chat still running keeps in memory and
     // strands here later is one the person signed out of.
     if (keychainItem === 'absent' && found === 'none') {

@@ -7,7 +7,6 @@ import {
   EAGER_RPC_METHODS
 } from '../methods/eager-rpc-method-registry'
 import type { RpcTransport } from '../transport'
-import type { WebSocket } from 'ws'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import { RuntimeClientConnectionLog } from './runtime-rpc-client-connection-log'
@@ -39,17 +38,10 @@ import {
   type RuntimeMetadataOwnershipWatch,
   RUNTIME_METADATA_OWNERSHIP_POLL_MS
 } from './runtime-metadata-ownership-watch'
-import {
-  AGENT_WAIT_LONG_POLL_CAP,
-  ASK_LONG_POLL_SHARE,
-  BROWSER_HOST_LONG_POLL_SHARE,
-  KEEPALIVE_INTERVAL_MS,
-  LONG_POLL_CAP,
-  SPECIALIZED_LONG_POLL_SHARE
-} from './runtime-rpc-long-poll'
+import { LongPollAdmission } from './long-poll-admission'
+import { KEEPALIVE_INTERVAL_MS, LONG_POLL_CAP } from './runtime-rpc-long-poll'
 
 import {
-  type MobilePairingOffer,
   type MobileRelayPairingProvider,
   type OrcaRuntimeRpcServerOptions,
   type PairingOfferUnavailable,
@@ -86,13 +78,8 @@ export class RuntimeRpcState {
   protected stopping = false
   protected readonly authToken = randomBytes(24).toString('hex')
   protected readonly keepaliveIntervalMs: number
-  protected readonly longPollCap: number
-  protected readonly agentWaitLongPollCap: number
+  protected readonly longPolls: LongPollAdmission
   protected readonly metadataOwnershipPollMs: number
-  protected readonly askLongPollCap: number
-  protected readonly browserHostLongPollCap: number
-  protected readonly browserHostLongPollCapPerDevice: number
-  protected readonly specializedLongPollCap: number
   protected readonly relayRevokeOutbox: RelayRevokeOutbox
   protected readonly pushUnregisterOutbox: PushUnregisterOutbox
   protected readonly phoneCredentialOutbox: BotSharePhoneCredentialOutbox
@@ -119,15 +106,6 @@ export class RuntimeRpcState {
   protected readonly authenticatedSourceRecorder: AuthenticatedSourceRecorder
   // Why: lets an automatic mint install a provider whose launch-time construction failed.
   protected mobileRelayPairingProviderInstaller: (() => Promise<unknown>) | null = null
-  protected mobileRelayPairingOfferQueue: Promise<void> = Promise.resolve()
-  protected mobileRelayPairingOfferInFlight: {
-    generation: number
-    createdByDeviceId: string | undefined
-    address: string | null
-    rotate: boolean
-    request: Promise<MobilePairingOffer>
-  } | null = null
-  protected mobilePairingOfferGeneration = 0
   protected onUnpairedDeviceAuthFailure: (() => void) | null = null
   protected onDesktopPairingNotification:
     | ((notification: DesktopPairingNotification) => void)
@@ -143,17 +121,6 @@ export class RuntimeRpcState {
   protected onPairedDevicesChanged: (() => void) | null = null
   protected unpairedDeviceAuthThrottle: UnpairedDeviceAuthThrottle | null = null
   protected readonly binaryMessageRouter = new RuntimeBinaryMessageRouter()
-  protected readonly wsDispatchAbortStates = new Map<
-    WebSocket,
-    { controllers: Set<AbortController>; abortOnClose: () => void }
-  >()
-  // Count long-running dispatches separately from socket maxConnections (design §§3.1, 7).
-  protected activeLongPolls = 0
-  protected activeAgentWaitLongPolls = 0
-  // Why: subset of activeLongPolls held by orchestration.ask, fenced by askLongPollCap.
-  protected activeAskLongPolls = 0
-  protected activeBrowserHostLongPolls = 0
-  protected readonly activeBrowserHostLongPollsByDevice = new Map<string, number>()
   protected clientRequestsInFlight = 0
   protected lastClientRequestAt = Date.now()
   // Set once an idle stop commits: from then on no client message is dispatched.
@@ -206,17 +173,8 @@ export class RuntimeRpcState {
     this.onRemoteRuntimeClientReady = onRemoteRuntimeClientReady
     this.webClientRoot = webClientRoot
     this.keepaliveIntervalMs = keepaliveIntervalMs
-    this.longPollCap = longPollCap
-    this.agentWaitLongPollCap = AGENT_WAIT_LONG_POLL_CAP
+    this.longPolls = new LongPollAdmission(longPollCap)
     this.metadataOwnershipPollMs = metadataOwnershipPollMs
-    // Derive reservation from any caller-selected cap; do not make it independently configurable.
-    this.askLongPollCap = Math.max(1, Math.floor(longPollCap * ASK_LONG_POLL_SHARE))
-    this.browserHostLongPollCap = Math.max(
-      1,
-      Math.floor(longPollCap * BROWSER_HOST_LONG_POLL_SHARE)
-    )
-    this.browserHostLongPollCapPerDevice = Math.max(1, Math.floor(this.browserHostLongPollCap / 2))
-    this.specializedLongPollCap = Math.max(1, Math.floor(longPollCap * SPECIALIZED_LONG_POLL_SHARE))
     this.relayRevokeOutbox = new RelayRevokeOutbox(userDataPath)
     this.pushUnregisterOutbox = new PushUnregisterOutbox(userDataPath)
     this.phoneCredentialOutbox = new BotSharePhoneCredentialOutbox(

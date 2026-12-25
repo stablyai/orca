@@ -1,14 +1,14 @@
 import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
+import { NativeChatPiGoalEventRow } from './NativeChatPiGoalEventRow'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
-import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
+import { BotTidyUpLine } from '@/components/bots/soul-memory/BotTidyUpLine'
 import { BotTurnedOffLine } from '@/components/bots/BotTurnedOffLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
 import { NativeChatPermissionNextMessageRow } from './NativeChatPermissionNextMessageRow'
 import { AlertCircle, AlertTriangle, Globe, Info, Notebook } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
 import { NativeChatAutomaticSwitchRow } from '../reasoning/NativeChatSwitchingAccountsLine'
@@ -17,6 +17,8 @@ import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
+import { NativeChatChecklist } from '../../tools/tasks/NativeChatTaskList'
+import * as PlanChecklist from '../../../../../../shared/native-chat/input/task-lists/native-chat-plan-checklist'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
@@ -71,6 +73,19 @@ function toneClass(tone: NativeChatNoticeTone): string {
       : 'text-chat-foreground-faint'
 }
 
+function planMarkdown(content: string, rowKey?: string): React.JSX.Element {
+  return (
+    <NativeChatMarkdown
+      rowKey={rowKey}
+      content={content}
+      variant="document"
+      renderCodeBlock={NativeChatCodeBlock}
+      className="text-sm text-chat-foreground"
+      linkifyFilePaths
+    />
+  )
+}
+
 export function NativeChatNoticeRow({
   block,
   messageId,
@@ -90,7 +105,6 @@ export function NativeChatNoticeRow({
   suppressUsageLimitRow?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const orcaStopView = useNativeChatOrcaStopView()
 
@@ -154,18 +168,15 @@ export function NativeChatNoticeRow({
   }
   if (block.botContext) {
     const { botId, changed } = block.botContext
+    const text = changed.map((change) => BOT_CONTEXT_WORDS[change]()).join(' · ')
     return (
       <NativeChatEventRow
         icon={<Notebook aria-hidden className="size-3.5" />}
+        label={text}
         timestamp={timestamp}
+        onOpen={() => openBotSettings(botId, changed.length === 1 ? changed[0] : undefined)}
       >
-        <button
-          type="button"
-          onClick={() => openBotSettings(botId, changed.length === 1 ? changed[0] : undefined)}
-          className="truncate rounded-sm text-left hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {changed.map((change) => BOT_CONTEXT_WORDS[change]()).join(' · ')}
-        </button>
+        {text}
       </NativeChatEventRow>
     )
   }
@@ -183,6 +194,7 @@ export function NativeChatNoticeRow({
     return <NativeChatPermissionNextMessageRow look={look} />
   }
   if (look.kind === 'plan') {
+    const checklist = PlanChecklist.planDocumentChecklist(block.text)
     return (
       <Card className="gap-3 py-3 shadow-xs">
         <CardHeader className="px-4">
@@ -191,16 +203,26 @@ export function NativeChatNoticeRow({
           </CardTitle>
         </CardHeader>
         <CardContent className="px-4 text-sm leading-relaxed text-foreground">
-          <NativeChatMarkdown
-            rowKey={messageId === undefined ? undefined : `plan:${messageId}`}
-            content={block.text}
-            variant="document"
-            renderCodeBlock={NativeChatCodeBlock}
-            className="text-sm text-chat-foreground"
-            linkifyFilePaths
-          />
+          {checklist ? (
+            <NativeChatChecklist
+              list={checklist}
+              renderLabel={(text) => planMarkdown(PlanChecklist.planStepLabelMarkdown(text))}
+            />
+          ) : (
+            planMarkdown(block.text, messageId === undefined ? undefined : `plan:${messageId}`)
+          )}
         </CardContent>
       </Card>
+    )
+  }
+  if (look.kind === 'pi-goal-event') {
+    return (
+      <NativeChatPiGoalEventRow
+        event={look.event}
+        fallbackText={block.text}
+        messageId={messageId}
+        timestamp={timestamp}
+      />
     )
   }
   if (look.kind === 'auto-review-denied') {
@@ -212,29 +234,45 @@ export function NativeChatNoticeRow({
       />
     )
   }
-  if (look.kind === 'settled-permission') {
+  if (look.kind === 'settled-permission' || look.kind === 'codex-notice') {
     const agent = agentName ?? look.agent
     const summary =
-      look.decision === 'approved'
-        ? t(
-            'components.native-chat.notices.safetyReviewApproved',
-            '{{agent}} approved this action. View details.',
-            { agent }
-          )
-        : look.decision === 'denied'
+      look.kind === 'codex-notice'
+        ? look.label === 'configuration'
           ? t(
-              'components.native-chat.notices.permissionDenied',
-              '{{agent}} denied permission. View details.',
+              'components.native-chat.notices.configurationWarning',
+              '{{agent}} configuration warning. View details.',
               { agent }
             )
           : t(
-              'components.native-chat.notices.safetyReview',
-              '{{agent}} reported a safety review warning. View details.',
+              'components.native-chat.notices.deprecationNotice',
+              '{{agent}} deprecation notice. View details.',
               { agent }
             )
+        : look.decision === 'approved'
+          ? t(
+              'components.native-chat.notices.safetyReviewApproved',
+              '{{agent}} approved this action. View details.',
+              { agent }
+            )
+          : look.decision === 'denied'
+            ? t(
+                'components.native-chat.notices.permissionDenied',
+                '{{agent}} denied permission. View details.',
+                { agent }
+              )
+            : t(
+                'components.native-chat.notices.safetyReview',
+                '{{agent}} reported a safety review warning. View details.',
+                { agent }
+              )
     const payload = block.providerFrame?.payload
     return (
-      <Details.NativeChatDetailsDisclosure summary={summary} bodyClassName={toneClass(look.tone)}>
+      <Details.NativeChatDetailsDisclosure
+        summary={summary}
+        bodyClassName={toneClass(look.tone)}
+        revealChevronOnHover
+      >
         {block.text}
         {payload ? '\n\n' : ''}
         {payload?.truncated
@@ -306,6 +344,7 @@ export function NativeChatNoticeRow({
         block={block}
         detail={shownDetail}
         summary={t('components.native-chat.notices.details', 'Details')}
+        revealChevronOnHover
       />
     ) : null
   const row = (resolved: boolean): React.JSX.Element => (
@@ -355,6 +394,7 @@ export function NativeChatNoticeRow({
               block={block}
               detail={signInDetail}
               summary={t('components.native-chat.notices.details', 'Details')}
+              revealChevronOnHover
             />
           ) : null
         }

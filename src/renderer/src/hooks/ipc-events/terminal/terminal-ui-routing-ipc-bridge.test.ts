@@ -1,15 +1,31 @@
 // @vitest-environment happy-dom
 // The host focuses a chat it just made (a new Home in the old one's place) before the window lists it.
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type * as RuntimeLayoutClientModule from '@/runtime/workspace-layout/frames/runtime-layout-client'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useWorkspaceBoardPanel } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import { useAppStore } from '@/store/index'
-import { applyStructuredSessionTabSnapshots } from '@/runtime/local-structured-session-tabs-sync/snapshot-apply'
+import { applyLocalStructuredSessionTabSnapshots } from '@/runtime/local-structured-session-tabs-sync/snapshot-apply'
+import { applyWebSessionTabsStorePatch } from '@/runtime/web-session-tabs-sync/snapshots/store-patch'
 import { localStructuredSessionVersionByWorktree } from '@/runtime/local-structured-session-tabs-sync/inventory-generation-fence'
 import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
+import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import {
+  diffPublishedLayouts,
+  indexPublishedLayout
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import {
   makeSnapshot,
   resetWebSessionTabsSyncTestState
 } from '@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
 import { registerTerminalUiRoutingIpcBridge } from './terminal-ui-routing-ipc-bridge'
+
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof RuntimeLayoutClientModule>()),
+  subscribeRuntimeLayout: () => ({ close: () => {} })
+}))
 
 const HOME = 'repo-1::/bots/home'
 type Listener = (payload: unknown) => void
@@ -37,6 +53,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  cleanup()
   for (const unsub of unsubs) {
     unsub()
   }
@@ -48,33 +65,47 @@ afterEach(() => {
 /** The host's chat list for the home: these chats, in this order, `active` being the host's own pick. */
 function hostLists(sessionIds: string[], snapshotVersion: number, active?: string): void {
   const ids = sessionIds.map((sessionId) => `agent-session:${sessionId}`)
-  applyStructuredSessionTabSnapshots([
-    makeSnapshot(
-      sessionIds.map((sessionId, index) => ({
-        type: 'agent-session' as const,
-        id: ids[index]!,
-        sessionId,
-        agent: 'claude' as const,
-        title: sessionId,
-        isActive: sessionId === active
-      })),
-      {
-        worktree: HOME,
-        publicationEpoch: 'structured:1',
-        snapshotVersion,
-        activeGroupId: 'host-group',
-        activeTabId: active ? `agent-session:${active}` : null,
-        activeTabType: active ? 'agent-session' : null,
-        tabGroups: [
-          {
-            id: 'host-group',
-            activeTabId: active ? `agent-session:${active}` : null,
-            tabOrder: ids
-          }
-        ]
-      }
-    )
-  ])
+  const snapshot = makeSnapshot(
+    sessionIds.map((sessionId, index) => ({
+      type: 'agent-session' as const,
+      id: ids[index]!,
+      sessionId,
+      agent: 'claude' as const,
+      title: sessionId,
+      isActive: sessionId === active
+    })),
+    {
+      worktree: HOME,
+      publicationEpoch: 'structured:1',
+      snapshotVersion,
+      activeGroupId: 'host-group',
+      activeTabId: active ? `agent-session:${active}` : null,
+      activeTabType: active ? 'agent-session' : null,
+      tabGroups: [
+        {
+          id: 'host-group',
+          activeTabId: active ? `agent-session:${active}` : null,
+          tabOrder: ids
+        }
+      ]
+    }
+  )
+  // Drive snapshot mirror application directly without layout-owner frame suppression.
+  applyWebSessionTabsStorePatch(
+    (state, changedAgentPaneKeys) =>
+      applyLocalStructuredSessionTabSnapshots(
+        state,
+        [snapshot],
+        undefined,
+        undefined,
+        undefined,
+        changedAgentPaneKeys
+      ),
+    { frames: [] },
+    undefined,
+    false,
+    [HOME]
+  )()
 }
 
 const shown = () => {
@@ -146,4 +177,135 @@ it('leaves a chat the user picked before the new Home was listed', () => {
   pick('other')
   hostLists(['side', 'other', 'new-home'], 2, 'new-home')
   expect(shown()).toBe('other')
+})
+
+it('closes the Dashboard drawer and Workspace Board on a dismissal, never on a plain focus', () => {
+  useAppStore.setState({ ...homeShown, agentDashboardDrawerOpen: true })
+  hostLists(['side'], 1)
+  const { result: board } = renderHook(() => useWorkspaceBoardPanel())
+  act(() => board.current.openWorkspaceBoard())
+  const overlays = () => ({
+    drawer: useAppStore.getState().agentDashboardDrawerOpen,
+    board: board.current.workspaceBoardOpen
+  })
+
+  act(() => {
+    listeners.get('onFocusTerminal')!({ worktreeId: HOME, tabId: 'term-1', leafId: null })
+    listeners.get('onFocusEditorTab')!({
+      worktreeId: HOME,
+      tabId: 'agent-session:side',
+      userInitiated: true
+    })
+  })
+  expect(shown()).toBe('side')
+  expect(overlays()).toEqual({ drawer: true, board: true })
+
+  act(() => listeners.get('onDismissWorkspaceOverlays')!(undefined))
+  expect(overlays()).toEqual({ drawer: false, board: false })
+})
+
+function publishedHomeLayout(sessionIds: string[]): PublishedWorkspaceLayout {
+  const tabIds = sessionIds.map((sessionId) => `agent-session:${sessionId}`)
+  return {
+    worktreeId: HOME,
+    groups: [{ id: 'host-group', tabIds }],
+    groupLayout: { type: 'leaf', groupId: 'host-group' },
+    tabs: sessionIds.map((sessionId, index) => ({
+      id: `agent-session:${sessionId}`,
+      kind: 'agent-session' as const,
+      entityId: sessionId,
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      createdAt: index + 1,
+      customTitle: null,
+      color: null,
+      agentSessionAgent: 'claude' as const
+    })),
+    editorFiles: [],
+    browserTabs: []
+  }
+}
+
+describe('main-owned layout frames', () => {
+  let frameSync: ReturnType<typeof openWorkspaceLayoutFrameSync> | null = null
+  let lastPublished: PublishedWorkspaceLayout | null = null
+  let seq = 0
+
+  beforeEach(() => {
+    lastPublished = null
+    seq = 0
+    frameSync = openWorkspaceLayoutFrameSync(useAppStore, {
+      target: { kind: 'local' },
+      draws: () => (key) => key === HOME
+    })
+    frameSync.start()
+  })
+
+  afterEach(() => {
+    frameSync?.close()
+    frameSync = null
+  })
+
+  async function frameLists(sessionIds: string[]): Promise<void> {
+    const next = publishedHomeLayout(sessionIds)
+    seq += 1
+    if (lastPublished === null) {
+      frameSync!.receive({
+        type: 'snapshot',
+        epoch: 'frame:1',
+        seq,
+        workspaces: [{ key: HOME, layout: next }]
+      })
+    } else {
+      const change = diffPublishedLayouts(
+        HOME,
+        indexPublishedLayout(lastPublished),
+        indexPublishedLayout(next),
+        next
+      )
+      if (change) {
+        frameSync!.receive({
+          type: 'records',
+          epoch: 'frame:1',
+          seq,
+          workspaces: [change]
+        })
+      }
+    }
+    lastPublished = next
+    await Promise.resolve()
+  }
+
+  it.each([
+    ['shows the home', 'before', homeShown],
+    ['shows the home', 'after', homeShown],
+    ['shows another workspace', 'before', otherShown],
+    ['shows another workspace', 'after', otherShown],
+    ['shows Settings over the home', 'before', settingsShown],
+    ['shows Settings over the home', 'after', settingsShown]
+  ])(
+    'a window that %s gets the new Home in the old one’s place via frames and stays put, focused %s it is listed',
+    async (_, order, view) => {
+      useAppStore.setState(view)
+      await frameLists(['side', 'old-home'])
+      pick('side')
+      pick('old-home')
+      await frameLists(['side'])
+      expect(shown()).toBe('side')
+
+      if (order === 'after') {
+        await frameLists(['side', 'new-home'])
+        focusInPlace('new-home')
+      } else {
+        focusInPlace('new-home')
+        await frameLists(['side', 'new-home'])
+      }
+
+      expect(shown()).toBe('new-home')
+      expect(useAppStore.getState()).toMatchObject(view)
+      const newHome = useAppStore
+        .getState()
+        .unifiedTabsByWorktree[HOME]!.find((tab) => tab.entityId === 'new-home')!
+      expect(newHome.lastFocusedAt).toBeUndefined()
+    }
+  )
 })

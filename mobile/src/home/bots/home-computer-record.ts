@@ -1,15 +1,49 @@
 // A paired computer's answers as Home draws them: each computer's latest good answer, fresh or kept.
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { BotGroup } from '../../../../src/shared/bots/bot-group'
-import type { KeptComputerAnswer, KeptComputerBots } from '../../bots/kept-computer-bots'
-import { hostBotsKey } from '../../bots/host-bots-read'
+import type { KeptComputerAnswer, KeptComputerBots } from '../../bots/hosts/kept-computer-bots'
+import { hostBotsKey } from '../../bots/core/host-bots-read'
 import type { HomeComputerBots } from './home-bots-query'
 
 /** How Home holds a computer's answer: read on this connection, kept while it may answer again, or
  *  kept while it (or the route to it) is down. */
 export type HomeComputerMode = 'live' | 'pending' | 'offline'
 
-export type HomeComputerEntry = KeptComputerAnswer & { mode: HomeComputerMode }
+export type HomeComputerEntry = KeptComputerAnswer & {
+  mode: HomeComputerMode
+  /** A settled failure can still hold a kept answer, just like a read in progress. */
+  readFailed?: true
+}
+
+export type HomeComputerProblem = 'update' | 'off' | 'unreachable' | 'failed' | 'discovery'
+
+export function homeComputerProblem(
+  entry: HomeComputerEntry,
+  discoveryFailed: boolean
+): HomeComputerProblem | null {
+  const { answer } = entry
+  const own = entry.executionHost === LOCAL_EXECUTION_HOST_ID
+  // One failure for the server list, not a separate failure for each kept server.
+  if (entry.readFailed) {
+    return own || !discoveryFailed ? 'failed' : null
+  }
+  if (answer.kind === 'no-capability') {
+    return 'update'
+  }
+  if (answer.kind === 'unreachable') {
+    return 'unreachable'
+  }
+  if (answer.kind !== 'bots') {
+    return null
+  }
+  if (!answer.enabled) {
+    return 'off'
+  }
+  if (entry.mode === 'offline' && answer.bots.length === 0) {
+    return 'unreachable'
+  }
+  return own && discoveryFailed ? 'discovery' : null
+}
 
 const succeeded = (entry: Pick<KeptComputerAnswer, 'answer'>): boolean =>
   entry.answer.kind === 'bots' || entry.answer.kind === 'no-capability'
@@ -25,6 +59,7 @@ export function foldComputerRead(
   answers: KeptComputerAnswer[]
   entries: HomeComputerEntry[]
   groupsByKey: Record<string, readonly BotGroup[]>
+  inventoryFailed: boolean
 } {
   const inventoryKey = hostBotsKey(pairedHostId, 'relay-inventory')
   const inventoryFailed = read.answers.some((entry) => entry.key === inventoryKey)
@@ -64,6 +99,7 @@ export function foldComputerRead(
       answers.push(retained)
       entries.push({
         ...retained,
+        ...(entry.answer.kind === 'unreadable' ? { readFailed: true as const } : {}),
         mode: entry.answer.kind === 'unreachable' ? 'offline' : 'pending'
       })
       if (last.answer.kind === 'bots' && kept?.groupsByKey[last.key] !== undefined) {
@@ -71,29 +107,58 @@ export function foldComputerRead(
       }
     } else {
       // Nothing to keep: the entry still says this computer can't be reached or read.
-      entries.push({ ...entry, readAt: read.readAt, mode: 'live' })
+      entries.push({
+        ...entry,
+        readAt: read.readAt,
+        mode: 'live',
+        ...(entry.answer.kind === 'unreadable' ? { readFailed: true as const } : {})
+      })
     }
   }
   if (inventoryFailed) {
     for (const last of kept?.answers ?? []) {
       if (!seen.has(last.key) && last.executionHost !== LOCAL_EXECUTION_HOST_ID) {
         answers.push(last)
-        entries.push({ ...last, mode: 'pending' })
+        entries.push({ ...last, mode: 'pending', readFailed: true })
         if (last.answer.kind === 'bots' && kept?.groupsByKey[last.key] !== undefined) {
           groupsByKey[last.key] = kept.groupsByKey[last.key]
         }
       }
     }
   }
-  return { answers, entries, groupsByKey }
+  return { answers, entries, groupsByKey, inventoryFailed }
+}
+
+/** A paired computer with no answer yet and nothing kept: Runs on still lists it, disabled. */
+export function placeholderComputerEntry(
+  pairedHostId: string,
+  mode: 'pending' | 'offline',
+  installationId?: string
+): HomeComputerEntry {
+  return {
+    key: hostBotsKey(pairedHostId),
+    pairedHostId,
+    executionHost: LOCAL_EXECUTION_HOST_ID,
+    ...(installationId ? { installationId } : {}),
+    readAt: 0,
+    answer: { kind: mode === 'offline' ? 'unreachable' : 'unreadable' },
+    mode
+  }
 }
 
 /** A computer with no fresh read: its kept answers, as they were or dimmed. */
 export function keptComputerEntries(
   kept: KeptComputerBots,
-  mode: Exclude<HomeComputerMode, 'live'>
+  mode: Exclude<HomeComputerMode, 'live'>,
+  ownInstallationId?: string
 ): HomeComputerEntry[] {
-  return kept.answers.map((entry) => ({ ...entry, mode }))
+  return kept.answers.map((entry) => ({
+    ...entry,
+    ...(ownInstallationId && !entry.installationId && entry.key === hostBotsKey(entry.pairedHostId)
+      ? { installationId: ownInstallationId }
+      : {}),
+    mode
+  }))
 }
 
 const MODE_RANK: Record<HomeComputerMode, number> = { live: 2, pending: 1, offline: 0 }
@@ -119,11 +184,17 @@ export function bestHomeRoutes(entries: readonly HomeComputerEntry[]): HomeCompu
       ? 1
       : 0
   const better = (a: HomeComputerEntry, b: HomeComputerEntry): boolean => {
-    const order = [
-      Number(succeeded(a)) - Number(succeeded(b)),
-      MODE_RANK[a.mode] - MODE_RANK[b.mode],
+    const aOk = succeeded(a)
+    const bOk = succeeded(b)
+    const directDiff =
       Number(a.executionHost === LOCAL_EXECUTION_HOST_ID) -
-        Number(b.executionHost === LOCAL_EXECUTION_HOST_ID),
+      Number(b.executionHost === LOCAL_EXECUTION_HOST_ID)
+    const modeDiff = MODE_RANK[a.mode] - MODE_RANK[b.mode]
+    const order = [
+      Number(aOk) - Number(bOk),
+      // Good answers rank freshness before directness; failed entries carry no live bots,
+      // so direct pairing wins first while freshness still breaks ties between two relays.
+      ...(aOk && bOk ? [modeDiff, directDiff] : [directDiff, modeDiff]),
       creates(a) - creates(b),
       a.readAt - b.readAt
     ]

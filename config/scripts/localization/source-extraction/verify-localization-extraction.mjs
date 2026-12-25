@@ -5,10 +5,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
 import { collectSourceFiles } from '../catalog-validation/verify-localization-catalog.mjs'
-import {
-  collectSearchKeywordDiagnostics,
-  reportSearchKeywordTranslatorAliases
-} from '../catalog-validation/verify-localization-catalog-search-keywords.mjs'
+import { collectSearchKeywordReferences } from '../catalog-validation/verify-localization-catalog-search-keywords.mjs'
 
 const EN_CATALOG_PATH = path.join('src', 'renderer', 'src', 'i18n', 'locales', 'en.json')
 const PLACEHOLDER_RE = /\{\{[^}]+\}\}/g
@@ -66,17 +63,17 @@ function collapseCountOnlyKeys(extracted, english) {
   return extracted
 }
 
-export function compareExtraction(extractedCatalog, englishCatalog, keywordSpecs = []) {
+export function compareExtraction(extractedCatalog, englishCatalog, searchKeywords = []) {
   const english = flattenCatalog(englishCatalog)
   const extracted = collapseCountOnlyKeys(flattenCatalog(extractedCatalog), english)
-  for (const spec of keywordSpecs) {
-    if (typeof spec.fallback === 'string') {
-      const existing = extracted.get(spec.key)
-      if (existing === undefined || existing === '' || existing === english.get(spec.key)) {
-        extracted.set(spec.key, spec.fallback)
+  for (const { key, fallback } of searchKeywords) {
+    if (typeof fallback === 'string') {
+      const existing = extracted.get(key)
+      if (existing === undefined || existing === '' || existing === english.get(key)) {
+        extracted.set(key, fallback)
       }
-    } else if (!extracted.has(spec.key)) {
-      extracted.set(spec.key, '')
+    } else if (!extracted.has(key)) {
+      extracted.set(key, '')
     }
   }
   const dynamicDefaults = [...extracted.entries()]
@@ -123,20 +120,26 @@ export function collectKeyLiterals(sourceText, evidence) {
   return evidence
 }
 
+const SOURCE_READ_CONCURRENCY = 64
+
 async function collectSourceKeyEvidence(root) {
   const evidence = {
     literals: new Set(),
     dynamicPrefixes: new Set(),
-    translatorAliases: [],
-    keywordSpecs: []
+    searchKeywords: []
   }
-  for (const file of await collectSourceFiles(root, path.join(root, KEY_LITERAL_SCAN_ROOT))) {
-    const sourceText = await fs.readFile(file, 'utf8')
-    collectKeyLiterals(sourceText, evidence)
-    const diagnostics = collectSearchKeywordDiagnostics(file, sourceText, root)
-    evidence.translatorAliases.push(...diagnostics.translatorAliases)
-    evidence.keywordSpecs.push(...diagnostics.keywordSpecs)
-  }
+  const files = await collectSourceFiles(root, path.join(root, KEY_LITERAL_SCAN_ROOT))
+  let index = 0
+  await Promise.all(
+    Array.from({ length: Math.min(SOURCE_READ_CONCURRENCY, files.length) }, async () => {
+      while (index < files.length) {
+        const file = files[index++]
+        const sourceText = await fs.readFile(file, 'utf8')
+        collectKeyLiterals(sourceText, evidence)
+        evidence.searchKeywords.push(...collectSearchKeywordReferences(file, sourceText, root))
+      }
+    })
+  )
   return evidence
 }
 
@@ -186,15 +189,18 @@ async function extractToTemporaryCatalog(root, tempDir) {
   const cliPath = path.join(root, 'node_modules', 'i18next-cli', 'dist', 'esm', 'cli.js')
   const outputPattern = path.join(tempDir, '{{language}}.json')
   // Treat extraction as check evidence, not another committed catalog feature authors must synchronize.
-  const [{ runProcessSync }, { describeProcessFailure }, { resolvePinnedBunExecutable }] =
-    await Promise.all([
-      import('@orca/process-host'),
-      import('../../tool-invocation/process-failure-message.mjs'),
-      import('../../tool-invocation/pinned-bun-executable.mjs')
-    ])
+  const [
+    { runProcess, runProcessSync },
+    { describeProcessFailure },
+    { resolvePinnedBunExecutable }
+  ] = await Promise.all([
+    import('@orca/process-host'),
+    import('../../tool-invocation/process-failure-message.mjs'),
+    import('../../tool-invocation/pinned-bun-executable.mjs')
+  ])
   // Missing or unusable optional Bun keeps the existing parent runtime.
   const program = resolvePinnedBunExecutable(root, runProcessSync) ?? process.execPath
-  const result = runProcessSync({
+  const result = await runProcess({
     program,
     args: [cliPath, '--config', 'config/i18next.config.ts', 'extract', '--sync-primary', '--quiet'],
     cwd: root,
@@ -220,7 +226,7 @@ export async function main(root = process.cwd()) {
       fs.readFile(path.join(root, EN_CATALOG_PATH), 'utf8').then(JSON.parse),
       collectSourceKeyEvidence(root)
     ])
-    const result = compareExtraction(extractedCatalog, englishCatalog, keyEvidence.keywordSpecs)
+    const result = compareExtraction(extractedCatalog, englishCatalog, keyEvidence.searchKeywords)
     const unreferenced = findUnreferencedKeys(result.orphans, result.extracted, keyEvidence)
 
     console.log(
@@ -228,9 +234,6 @@ export async function main(root = process.cwd()) {
     )
 
     let failed = false
-    if (reportSearchKeywordTranslatorAliases(keyEvidence.translatorAliases)) {
-      failed = true
-    }
     if (result.missingFromEnglish.length > 0 || result.placeholderMismatches.length > 0) {
       printKeys('Extracted keys missing from en.json', result.missingFromEnglish)
       printKeys('Extracted defaults with incompatible placeholders', result.placeholderMismatches)

@@ -2,7 +2,7 @@ import type { RuntimeHostStatusSnapshot } from './runtime-host-status'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 
 /** Separate live answers, unverifiable probes, refusals and retired pairings: nullable store status conflates them.
- * Loss of contact never proves exit; only refusal/retirement positively withdraw prior facts (ssh-execution-boundary.md). */
+ * Loss of contact never proves exit; only refusal/retirement positively withdraw prior facts (docs/agents-md-refs/ssh-execution-boundary.md). */
 export type RuntimeHostContact =
   | { verdict: 'live'; status: RuntimeStatus }
   | {
@@ -20,16 +20,6 @@ export type RuntimeHostContactUnverifiableReason =
   | 'probe-failed'
   | 'transport-connecting'
   | 'transport-down'
-
-/** Retain the last host answer across contact loss; null only if none exists. Callers decide which facts remain usable. */
-export function lastRuntimeHostAnswer(contact: RuntimeHostContact): RuntimeStatus | null {
-  return contact.verdict === 'live' ? contact.status : contact.lastAnswer
-}
-
-/** The answer only while it is current, for decisions that must not act on a stale fact. */
-export function liveRuntimeHostStatus(contact: RuntimeHostContact): RuntimeStatus | null {
-  return contact.verdict === 'live' ? contact.status : null
-}
 
 /** True only for the host's own terminal verdicts — the one state that may withdraw a fact. */
 export function isRuntimeHostContactRevokedVerdict(contact: RuntimeHostContact): boolean {

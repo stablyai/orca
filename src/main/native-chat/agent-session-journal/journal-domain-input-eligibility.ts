@@ -21,6 +21,7 @@ export function journalDomainInputEligibility(
   context = new JournalSqlStatusContext(scope),
   work = readJournalSqlCurrentWork(context, authority)
 ) {
+  const activeTurn = work.activeTurn()
   const record = journalDomainInputRecord(scope, context)
   const prompts = [...context.select({ kind: 'pending-prompts' })].flatMap(({ item }) => {
     const displayed = work.isCurrentItem(item.itemId) ? context.displayed(item.itemId) : null
@@ -34,7 +35,8 @@ export function journalDomainInputEligibility(
     prompts,
     pending: context.firstQueuedInput(),
     handover: [...context.enteredSubmissions()].filter((send) => work.owesSend(send)),
-    activeTurnId: work.activeTurn()?.turnId
+    activeTurnId: activeTurn?.turnId,
+    activeTurnItemId: activeTurn?.item.itemId
   }
 }
 
@@ -72,7 +74,8 @@ export function journalDomainResolvedInputEligibility(
     prompts: work.actionablePrompts,
     pending: context.firstQueuedInput(),
     handover: work.owedEnteredSubmissions,
-    activeTurnId: work.activeTurn?.turnId
+    activeTurnId: work.activeTurn?.turnId,
+    activeTurnItemId: work.activeTurn?.item.itemId
   }
 }
 
@@ -96,10 +99,16 @@ export function selectJournalEligibleQueueCard(
   allowSteer: boolean,
   resolved?: Omit<ReturnType<typeof journalDomainInputEligibility>, 'work'>,
   childAcceptsInput = true,
-  mailJoinsTurn = true,
+  mailJoinsTurn: boolean | 'urgent' = true,
   picks?: JournalQueuePicks,
-  takesSendNow = false
-): JournalDomainQueuePick & { steer: boolean; command: boolean } {
+  takesSendNow = false,
+  queueBoundary?: 'drain' | 'hold'
+): JournalDomainQueuePick & {
+  steer: boolean
+  command: boolean
+  /** The chat's record, read in the same transaction as the card. */
+  chat?: ReturnType<typeof journalDomainInputRecord>
+} {
   const state = resolved ?? journalDomainInputEligibility(scope, authority)
   const none = { kind: 'selected' as const, card: null, steer: false, command: false }
   const steer = state.activeTurnId !== undefined
@@ -117,18 +126,21 @@ export function selectJournalEligibleQueueCard(
       scope.db,
       scope,
       {
-        reopenFloor: facts.reopenFloor,
+        ...facts,
         now,
         steer,
+        activeTurnItemId: state.activeTurnItemId,
         automatic: true,
-        mail: facts.mail,
         mailOnly,
         mailJoinsTurn,
+        // Gate boundary drain on !owed so a second follow-up cannot claim while the first is in handover.
+        ...(queueBoundary ? { queueBoundary: owed ? ('hold' as const) : queueBoundary } : {}),
         ...(picks ? { picks } : {})
       },
       state.context.inputHead
     ),
     steer,
+    chat: state.record,
     command: state.activeTurnId?.startsWith('compact:') === true
   }
 }

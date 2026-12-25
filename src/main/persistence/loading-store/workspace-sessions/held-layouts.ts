@@ -10,7 +10,11 @@ import {
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import {
+  isMarkdownPreviewOwnedBy,
+  parseMarkdownPreviewFileId
+} from '../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { LayoutEditorView } from '../../../../shared/workspace-layout/editor-tabs/layout-editor-view'
 import type {
   WorkspaceLayout,
@@ -35,18 +39,14 @@ export type PartitionHeldLayout = Readonly<Record<string, WorkspaceHeldLayout>>
 
 type ViewsRuntime = Pick<StoreRuntimeState, 'heldLayouts'>
 
-/** Window-owned builds retain no main-process views. */
 export function partitionHeldLayoutOf(
   runtime: ViewsRuntime,
   hostId: WorkspaceSessionPartitionId
-): PartitionHeldLayout | undefined {
-  return ORCA_LAYOUT_OWNER_IS_MAIN ? (runtime.heldLayouts.get(hostId) ?? {}) : undefined
+): PartitionHeldLayout {
+  return runtime.heldLayouts.get(hostId) ?? {}
 }
 
 export function heldLayoutOfModel(model: WorkspaceLayoutModel): PartitionHeldLayout {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return {}
-  }
   const held: Record<string, WorkspaceHeldLayout> = {}
   for (const [key, workspace] of Object.entries(model.workspaces)) {
     const views =
@@ -62,25 +62,19 @@ export function heldLayoutOfModel(model: WorkspaceLayoutModel): PartitionHeldLay
   return held
 }
 
+/** Only a lone chooser can outlive every saved record of its workspace. */
+export const isLoneChooser = (entry: WorkspaceHeldLayout | undefined): boolean =>
+  Boolean(entry?.emptyGroups?.[0] && !entry.emptyGroups[0].split)
+
 /** A load context reading the partition's held views and empty groups. */
 export function heldLayoutLoadContext(
   held: PartitionHeldLayout | undefined
 ): Pick<WorkspaceLayoutLoadContext, 'editorViewsOf' | 'emptyGroupsOf' | 'emptyGroupKeys'> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return {
-      editorViewsOf: () => undefined,
-      emptyGroupsOf: () => undefined,
-      emptyGroupKeys: () => []
-    }
-  }
   return {
     editorViewsOf: (key) => held?.[key]?.views,
     emptyGroupsOf: (key) => held?.[key]?.emptyGroups,
-    // Only a lone chooser can outlive every saved record of its workspace.
     emptyGroupKeys: () =>
-      Object.entries(held ?? {}).flatMap(([key, entry]) =>
-        entry.emptyGroups?.[0] && !entry.emptyGroups[0].split ? [key] : []
-      )
+      Object.entries(held ?? {}).flatMap(([key, entry]) => (isLoneChooser(entry) ? [key] : []))
   }
 }
 
@@ -90,9 +84,6 @@ export function forgetHeldLayouts(
   runtime: ViewsRuntime,
   removed: (hostId: WorkspaceSessionPartitionId, key: string) => boolean
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   let forgot = false
   for (const [hostId, partition] of runtime.heldLayouts) {
     const kept = Object.entries(partition).filter(([key]) => !removed(hostId, key))
@@ -110,9 +101,6 @@ export function forgetHeldWorktrees(
   hostId: WorkspaceSessionPartitionId,
   worktreeIds: Iterable<string>
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   const keys = new Set([...worktreeIds].flatMap((id) => [id, worktreeWorkspaceKey(id)]))
   return forgetHeldLayouts(runtime, (heldHostId, key) => heldHostId === hostId && keys.has(key))
 }
@@ -123,9 +111,6 @@ export function keepPartitionHeldLayout(
   hostId: WorkspaceSessionPartitionId,
   views: PartitionHeldLayout
 ): () => void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return () => {}
-  }
   const before = runtime.heldLayouts.get(hostId) ?? {}
   runtime.heldLayouts.set(hostId, views)
   return () => {
@@ -139,9 +124,6 @@ export function keepPartitionHeldLayout(
 export function refileHeldLayouts(
   runtime: Pick<StoreRuntimeState, 'heldLayouts' | 'state'>
 ): ReadonlySet<WorkspaceSessionPartitionId> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return new Set()
-  }
   if (runtime.heldLayouts.size === 0) {
     return new Set()
   }
@@ -180,9 +162,13 @@ export function refileHeldLayouts(
         }
       }
       for (const [tabId, view] of Object.entries(held.views ?? {})) {
-        if (!holdsEditorTab(session, key, tabId)) {
+        const tab = heldEditorTab(session, key, tabId)
+        const owned = withPreviewOwner(view, tab, key)
+        if (!tab) {
           strays.push([tabId, view])
           delete editable(hostId)[key]?.views[tabId]
+        } else if (owned !== view) {
+          editable(hostId)[key]!.views[tabId] = owned
         }
       }
     }
@@ -194,7 +180,9 @@ export function refileHeldLayouts(
     if (place && !holder?.[place.key]?.views?.[tabId]) {
       const partition = editable(place.hostId)
       const entry = partition[place.key]
-      partition[place.key] = { ...entry, views: { ...entry?.views, [tabId]: view } }
+      const tab = heldEditorTab(sessionOf(runtime, place.hostId), place.key, tabId)
+      const owned = withPreviewOwner(view, tab, place.key)
+      partition[place.key] = { ...entry, views: { ...entry?.views, [tabId]: owned } }
     }
   }
   for (const [hostId, partition] of edited) {
@@ -243,16 +231,25 @@ function savedGroupsOf(session: WorkspaceSessionState | undefined, key: string):
   }
 }
 
-function holdsEditorTab(
+function heldEditorTab(
   session: WorkspaceSessionState | undefined,
   key: string,
   tabId: string
-): boolean {
-  return (
-    session?.unifiedTabs?.[key]?.some(
-      (tab) => tab.id === tabId && tab.contentType !== 'terminal'
-    ) ?? false
+): Tab | undefined {
+  return session?.unifiedTabs?.[key]?.find(
+    (tab) => tab.id === tabId && tab.contentType !== 'terminal'
   )
+}
+
+/** A renamed workspace's preview ids follow it; the view held for one still names the old owner. */
+function withPreviewOwner(view: LayoutEditorView, tab: Tab | undefined, key: string) {
+  const owner =
+    view.view.mode === 'markdown-preview' &&
+    tab &&
+    !isMarkdownPreviewOwnedBy(tab.entityId, view.file.worktreeId ?? key)
+      ? parseMarkdownPreviewFileId(tab.entityId)?.worktreeId
+      : undefined
+  return owner ? { ...view, file: { ...view.file, worktreeId: owner } } : view
 }
 
 function placesHolding(
@@ -263,7 +260,7 @@ function placesHolding(
   return [...hostIds].flatMap((hostId) => {
     const session = sessionOf(runtime, hostId)
     return Object.keys(session?.unifiedTabs ?? {})
-      .filter((key) => holdsEditorTab(session, key, tabId))
+      .filter((key) => heldEditorTab(session, key, tabId))
       .map((key) => ({ hostId, key }))
   })
 }

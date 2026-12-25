@@ -1,26 +1,28 @@
-// In layout-owner builds propose per-workspace rename IDs to main; its frame atomically rekeys drafts/buffers/autosave gate. Refusal changes nothing.
+// Propose per-workspace rename IDs to main; its frame atomically rekeys drafts/buffers/autosave gate. Refusal changes nothing.
 
 import {
   isTwinWorkspace,
   runtimeEnvironmentIdUnlessTwin
 } from '@/lib/workspace/ownership/resolve-owner'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
+import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import {
   expectContentRekey,
   framesShowTabRekeys,
   type TabRekey
 } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
 import type { EditorFileRename } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { AppState } from '../../../types'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import type { OpenFilePathRekey, RekeyOpenFilesResult } from '../types/open-file-path-rekey'
 import { isEditorTabContentType } from './editor-tab-content-type'
 import { restorableEditorFile } from './editor-tab-layout-owner'
 import { layoutEditorViewOfOpenFile } from './open-file-layout-view'
 import { editorFileWorkspaces } from './workspace-editor-files'
+import { rekeyVideoTabNotes } from '@/components/editor/document-media/video-tab-notes'
 import { rekeyEditorBytesDocuments } from '@/components/editor/save/bytes/editor-bytes-document-boxes'
 import { handOffRenamedEditorModels } from '@/components/editor/model-lifetime/identity/editor-model-rename-handoff'
+import { editorNavigationHistory } from '@/lib/editor/navigation/navigation-history'
 
 /** Main's renames in `workspaceId`: an owned edit-mode file's record moves from its old path; a view takes the new one. */
 function renamesOf(
@@ -68,8 +70,8 @@ function tabRekeysOf(
 
 /** Preflight current store, then atomically rename all main-owned workspaces with one durable write per partition. Send twins alone to isolate paired host_not_owned refusal; paired workspaces use direct window rekey. */
 export function renameEditorFilesThroughLayoutOwner(
-  set: EditorSet,
-  get: EditorGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   rekeys: readonly OpenFilePathRekey[],
   moveOperationId: string | undefined,
   /** The window's pure rekey (rekey-open-files-action), passed in so neither module imports the other. */
@@ -93,7 +95,9 @@ export function renameEditorFilesThroughLayoutOwner(
     }
     // Why here: this runs as the rename lands, so the old tab's close never frees its bytes.
     rekeyEditorBytesDocuments(own)
+    rekeyVideoTabNotes(own)
     handOffRenamedEditorModels(s, own)
+    editorNavigationHistory.rekeyOpenFiles(before, own)
     return next.patch
   }
   const byWorktree = new Map<string, OpenFilePathRekey[]>()
@@ -111,19 +115,28 @@ export function renameEditorFilesThroughLayoutOwner(
     }
   }
   const mains: RenamePart[] = []
+  const remoteByEnv = new Map<string, RenamePart[]>()
   const send = (parts: readonly RenamePart[]) =>
     sendRenames(set, get, state, parts, rekeyHere, (worktreeId, own) =>
       renamesOf(worktreeId, own, before, after)
     )
   for (const [worktreeId, own] of byWorktree) {
-    if (runtimeEnvironmentIdUnlessTwin(state, worktreeId)) {
-      set(rekeyHere(own)(get()))
+    const envId = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
+    if (envId) {
+      if (isRemoteClientLayoutWorkspace(envId, worktreeId)) {
+        remoteByEnv.set(envId, [...(remoteByEnv.get(envId) ?? []), { worktreeId, own }])
+      } else {
+        set(rekeyHere(own)(get()))
+      }
     } else if (isTwinWorkspace(state, worktreeId)) {
       // Why alone: main's host_not_owned for a twin would refuse every workspace sent with it.
       send([{ worktreeId, own }])
     } else {
       mains.push({ worktreeId, own })
     }
+  }
+  for (const parts of remoteByEnv.values()) {
+    send(parts)
   }
   if (mains.length > 0) {
     send(mains)
@@ -135,8 +148,8 @@ type RenamePart = { worktreeId: string; own: OpenFilePathRekey[] }
 
 /** One rename command over `parts`, its content rekey applied by the frame that shows it. */
 function sendRenames(
-  set: EditorSet,
-  get: EditorGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   state: AppState,
   [first, ...rest]: readonly RenamePart[],
   rekeyHere: (own: readonly OpenFilePathRekey[]) => (s: AppState) => Partial<AppState>,
