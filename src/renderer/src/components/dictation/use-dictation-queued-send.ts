@@ -41,7 +41,7 @@ export function useSendAfterDictation<Intent>(
   sendMessage: (intent?: Intent) => void,
   scopeKey?: string
 ): (intent?: Intent) => void {
-  const [pending, setPending] = useState<{ intent?: Intent; scopeKey?: string } | null>(null)
+  const [pending, setPending] = useState<{ send: () => void } | null>(null)
   const released = useRef<typeof pending>(null)
   const waiting = useRef(false)
   const queued = useRef(false)
@@ -63,25 +63,25 @@ export function useSendAfterDictation<Intent>(
   useInsertionEffect(() => {
     if (pending && released.current !== pending) {
       released.current = pending
-      if (pending.scopeKey !== scopeKey) {
-        return
-      }
+      // The send closure was captured when the send was queued, so it targets the chat
+      // that took the Enter even if this composer is now another chat's.
       // The send updates state, which an insertion effect may not.
       queueMicrotask(() => {
         if (waiting.current) {
           waiting.current = false
-          sendMessage(pending.intent)
+          pending.send()
         }
       })
     }
-  }, [pending, scopeKey, sendMessage])
+  }, [pending])
   return (intent) => {
     const queue = (): void => {
       queued.current = false
       if (!waiting.current) {
         return
       }
-      setPending({ intent, scopeKey })
+      const send = () => sendMessage(intent)
+      setPending({ send })
     }
     const cancel = (): void => {
       if (queued.current) {
