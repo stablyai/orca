@@ -24,6 +24,14 @@ type EndedCallCandidate = ClaudeToolRequestFields & {
 
 const MAX_ENDED_PLUGIN_TOOL_CALLS = 32
 
+export function isToolResultBoundary(eventName: unknown): boolean {
+  return (
+    eventName === 'PostToolUse' ||
+    eventName === 'PostToolUseFailure' ||
+    eventName === 'PostToolBatch'
+  )
+}
+
 /** PermissionRequest omits tool_use_id; it asks about a PreToolUse with the same owner, tool and input. */
 export function claudePermissionNamesToolUse(
   toolUse: ClaudeToolRequestFields,
@@ -96,18 +104,16 @@ export function recordEndedPluginToolCalls(
 }
 
 // Turn-less entries cannot separate a late plugin request from the next turn's lead request.
-export function pruneTurnlessEndedPluginCalls(
+export function pruneEndedPluginToolCalls(
   state: HookListenerState,
   paneKey: string,
-  sessionId: string
+  shouldPrune: (entry: ClaudeEndedPluginToolCall) => boolean
 ): void {
   const existing = state.claudeEndedPluginToolCallsByPaneKey.get(paneKey)
   if (!existing) {
     return
   }
-  const kept = existing.filter(
-    (entry) => entry.sessionId !== sessionId || entry.promptId !== undefined
-  )
+  const kept = existing.filter((entry) => !shouldPrune(entry))
   if (kept.length > 0) {
     state.claudeEndedPluginToolCallsByPaneKey.set(paneKey, kept)
   } else {

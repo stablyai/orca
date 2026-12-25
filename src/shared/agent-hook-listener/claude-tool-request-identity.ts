@@ -10,7 +10,8 @@ import { CLAUDE_NEW_SESSION_START_SOURCES } from './providers/claude/lifecycle/c
 import {
   claudePermissionNamesToolUse,
   hasEndedPluginToolCallMatch,
-  pruneTurnlessEndedPluginCalls,
+  isToolResultBoundary,
+  pruneEndedPluginToolCalls,
   recordEndedPluginToolCalls,
   type ClaudeEndedPluginToolCall,
   type ClaudeToolRequestFields
@@ -133,17 +134,25 @@ export function withClaudeToolRequestId(
       open.push(entry)
     }
   }
-  if (removed.length > 0) {
+  // Completed calls (Post*/batch) cannot emit a late PermissionRequest; only boundary-ended plugin calls stay.
+  if (removed.length > 0 && !isToolResultBoundary(eventName)) {
     recordEndedPluginToolCalls(state, paneKey, removed)
   }
-  if (
+  if (ended === 'all') {
+    pruneEndedPluginToolCalls(state, paneKey, (entry) => entry.promptId === undefined)
+  } else if (
     fields.sessionId !== undefined &&
     fields.toolAgentId === undefined &&
-    (opensTurn ||
-      (eventName === 'UserPromptSubmit' && isExplicitUserPrompt(hookPayload)) ||
-      (eventName === 'SessionStart' && CLAUDE_NEW_SESSION_START_SOURCES.has(hookPayload.source)))
+    (opensTurn || (eventName === 'UserPromptSubmit' && isExplicitUserPrompt(hookPayload)))
   ) {
-    pruneTurnlessEndedPluginCalls(state, paneKey, fields.sessionId)
+    pruneEndedPluginToolCalls(
+      state,
+      paneKey,
+      (entry) =>
+        entry.promptId === undefined &&
+        entry.toolAgentId === undefined &&
+        entry.sessionId === fields.sessionId
+    )
   }
   if (eventName === 'Elicitation') {
     // An MCP dialog waits on the user too; batches never list it, so only its own result or a boundary ends it.
@@ -190,7 +199,10 @@ export function withClaudeToolRequestId(
       })
     }
   }
-  const kept = boundOpenToolUses(open)
+  const { kept, evicted } = boundOpenToolUses(open)
+  if (evicted.length > 0) {
+    recordEndedPluginToolCalls(state, paneKey, evicted)
+  }
   if (kept.length > 0) {
     state.claudeOpenToolUsesByPaneKey.set(paneKey, kept)
   } else {
@@ -253,13 +265,20 @@ function isSameOwnedWait(entry: ClaudeUserWait, wait: ClaudeUserWait): boolean {
 }
 
 // Evicting a call that waits on the user would read as settled, so the bound drops only calls nobody is asked about.
-function boundOpenToolUses(open: ClaudeToolRequest[]): ClaudeToolRequest[] {
+function boundOpenToolUses(open: ClaudeToolRequest[]): {
+  kept: ClaudeToolRequest[]
+  evicted: ClaudeToolRequest[]
+} {
   const idle = open.filter((entry) => entry.kind === 'tool' && !entry.awaitingUser)
   if (idle.length <= MAX_OPEN_TOOL_USES) {
-    return open
+    return { kept: open, evicted: [] }
   }
-  const evicted = new Set(idle.slice(0, idle.length - MAX_OPEN_TOOL_USES))
-  return open.filter((entry) => !evicted.has(entry))
+  const evictedEntries = idle.slice(0, idle.length - MAX_OPEN_TOOL_USES)
+  const evictedSet = new Set(evictedEntries)
+  return {
+    kept: open.filter((entry) => !evictedSet.has(entry)),
+    evicted: evictedEntries
+  }
 }
 
 function endedRequests(

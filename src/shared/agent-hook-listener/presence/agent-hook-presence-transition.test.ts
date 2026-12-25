@@ -748,4 +748,120 @@ describe('previewHookPresence owner session updates', () => {
       })
     ).toBe(false)
   })
+
+  it('records capacity-evicted plugin calls within the ended-call bound (#78008)', () => {
+    const promptId = '11111111-1111-4111-8111-111111111111'
+    const state = createHookListenerState()
+    const evictedInput = { command: 'echo evicted' }
+    const pre = (
+      s: ReturnType<typeof createHookListenerState>,
+      id: string,
+      input: Record<string, unknown>
+    ) =>
+      withClaudeToolRequestId(s, PANE_KEY, 'PreToolUse', {
+        session_id: 'S1',
+        prompt_id: promptId,
+        tool_name: 'Bash',
+        tool_input: input,
+        tool_use_id: id
+      })
+
+    pre(state, 'toolu_plugin_evicted', evictedInput)
+    for (let i = 0; i < 32; i += 1) {
+      pre(state, `toolu_lead_${i}`, { command: `echo lead-${i}` })
+    }
+    expect(
+      hasClaudePluginPermissionOrigin(state, PANE_KEY, 'PermissionRequest', {
+        session_id: 'S1',
+        prompt_id: promptId,
+        tool_name: 'Bash',
+        tool_input: evictedInput
+      })
+    ).toBe(true)
+
+    const capped = createHookListenerState()
+    for (let i = 0; i < 65; i += 1) {
+      pre(capped, `toolu_plugin_cap_${i}`, { command: `echo plugin-${i}` })
+    }
+    expect(capped.claudeEndedPluginToolCallsByPaneKey.get(PANE_KEY)).toHaveLength(32)
+  })
+
+  it('skips tool-result completions and prunes turn-less ended plugin calls across SessionStart (#78008)', () => {
+    const promptId = '11111111-1111-4111-8111-111111111111'
+    const pwdInput = { command: 'pwd' }
+    const hasOrigin = (
+      s: ReturnType<typeof createHookListenerState>,
+      payload: Record<string, unknown>
+    ) => hasClaudePluginPermissionOrigin(s, PANE_KEY, 'PermissionRequest', payload)
+
+    for (const [event, extra] of [
+      ['PostToolUse', { tool_use_id: 'toolu_plugin_done' }],
+      ['PostToolUseFailure', { tool_use_id: 'toolu_plugin_done' }],
+      ['PostToolBatch', { tool_calls: [{ tool_use_id: 'toolu_plugin_done' }] }]
+    ] as const) {
+      const s = createHookListenerState()
+      const base = {
+        session_id: 'S1',
+        prompt_id: promptId,
+        tool_name: 'Bash',
+        tool_input: pwdInput
+      }
+      withClaudeToolRequestId(s, PANE_KEY, 'PreToolUse', {
+        ...base,
+        tool_use_id: 'toolu_plugin_done'
+      })
+      withClaudeToolRequestId(s, PANE_KEY, event, {
+        session_id: 'S1',
+        prompt_id: promptId,
+        ...extra
+      })
+      expect(hasOrigin(s, base)).toBe(false)
+    }
+
+    // SessionStart(clear) for S2 prunes S1's turn-less entries while preserving prompt-tagged ones.
+    const s = createHookListenerState()
+    const subInput = { command: 'echo sub' }
+    const send = (event: string, payload: Record<string, unknown>) =>
+      withClaudeToolRequestId(s, PANE_KEY, event, payload)
+    send('PreToolUse', {
+      session_id: 'S1',
+      tool_name: 'Bash',
+      tool_input: pwdInput,
+      tool_use_id: 'toolu_plugin_s1_turnless'
+    })
+    send('PreToolUse', {
+      session_id: 'S1',
+      prompt_id: promptId,
+      tool_name: 'Bash',
+      tool_input: pwdInput,
+      tool_use_id: 'toolu_plugin_s1_tagged'
+    })
+    send('PreToolUse', {
+      session_id: 'S1',
+      agent_id: 'sub-1',
+      tool_name: 'Bash',
+      tool_input: subInput,
+      tool_use_id: 'toolu_plugin_sub'
+    })
+    send('Stop', { session_id: 'S1' })
+    send('SubagentStop', { session_id: 'S1', agent_id: 'sub-1' })
+    send('UserPromptSubmit', { session_id: 'S1', prompt: 'continue' })
+    expect(hasOrigin(s, { session_id: 'S1', tool_name: 'Bash', tool_input: pwdInput })).toBe(false)
+    expect(
+      hasOrigin(s, { session_id: 'S1', agent_id: 'sub-1', tool_name: 'Bash', tool_input: subInput })
+    ).toBe(true)
+
+    send('SessionStart', { source: 'clear', session_id: 'S2' })
+    expect(
+      hasOrigin(s, { session_id: 'S1', agent_id: 'sub-1', tool_name: 'Bash', tool_input: subInput })
+    ).toBe(false)
+    expect(
+      hasOrigin(s, {
+        session_id: 'S1',
+        prompt_id: promptId,
+        tool_name: 'Bash',
+        tool_input: pwdInput
+      })
+    ).toBe(true)
+  })
 })
