@@ -296,6 +296,9 @@ importers:
       expo-task-manager:
         specifier: ~58.0.15
         version: 58.0.15(expo@58.1.3)(react-native@0.88.2(patch_hash=421ceb99c80d69a601533b52fddf89690883eec999872e23e6d55ee25da30665)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))
+      expo-web-browser:
+        specifier: ~58.1.0
+        version: 58.1.0(expo@58.1.3)(react-native@0.88.2(patch_hash=421ceb99c80d69a601533b52fddf89690883eec999872e23e6d55ee25da30665)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))
       fflate:
         specifier: 0.8.4
         version: 0.8.4
@@ -4979,6 +4982,19 @@ packages:
       expo: '*'
     peerDependenciesMeta:
       '@types/expo':
+        optional: true
+
+  expo-web-browser@58.1.0:
+    resolution: {integrity: sha512-WNMMTyrXkKQt6Id7u4GnwrWO8UFw/cVl7oSUUwyo1X14lKdc7uE+1poW9VCuXzOog7QOjmQytBclWdeDW75K1A==}
+    peerDependencies:
+      '@types/expo': '*'
+      '@types/react-native': '*'
+      expo: '*'
+      react-native: '*'
+    peerDependenciesMeta:
+      '@types/expo':
+        optional: true
+      '@types/react-native':
         optional: true
 
   expo@58.1.3:
@@ -12403,6 +12419,11 @@ snapshots:
   expo-updates-interface@58.0.1(expo@58.1.3):
     dependencies:
       expo: 58.1.3(0664416b6d2b8de66a8167b62a0fedba)
+
+  expo-web-browser@58.1.0(expo@58.1.3)(react-native@0.88.2(patch_hash=421ceb99c80d69a601533b52fddf89690883eec999872e23e6d55ee25da30665)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1)):
+    dependencies:
+      expo: 58.1.3(0664416b6d2b8de66a8167b62a0fedba)
+      react-native: 0.88.2(patch_hash=421ceb99c80d69a601533b52fddf89690883eec999872e23e6d55ee25da30665)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1)
 
   expo@58.1.3(0664416b6d2b8de66a8167b62a0fedba):
     dependencies:

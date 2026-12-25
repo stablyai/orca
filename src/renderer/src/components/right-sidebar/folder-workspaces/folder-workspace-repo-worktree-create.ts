@@ -122,38 +122,17 @@ async function createWhileStillInFolder(
     return
   }
   try {
-    await store.createWorktree(
-      repo.id,
+    await store.createWorktree({
+      repoId: repo.id,
       name,
-      undefined,
-      confirmedSetup.setupDecision,
-      undefined,
-      'sidebar',
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      {
+      setupDecision: confirmedSetup.setupDecision,
+      telemetrySource: 'sidebar',
+      options: {
         executionHostId: hostId,
         branchIntent: 'create-exact',
         ...pickApprovedSetupHashes(confirmedSetup)
       }
-    )
+    })
     toast.success(
       translate(
         'auto.components.rightSidebar.FolderWorkspaceEmptyState.created',
