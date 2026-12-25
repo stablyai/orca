@@ -10,6 +10,10 @@ export type PRCommentGroupActionState = 'open' | 'conversation' | 'resolved'
 /** Whether Orca knows this thread is still open on the host. */
 export function getPRCommentGroupActionState(group: PRCommentGroup): PRCommentGroupActionState {
   const root = getPRCommentGroupRoot(group)
+  if (root.hiddenReason) {
+    // It has its own fold, and can still be opened and queued by hand.
+    return 'conversation'
+  }
   if (root.isResolved === true) {
     return 'resolved'
   }
@@ -22,6 +26,11 @@ export function getPRCommentGroupActionState(group: PRCommentGroup): PRCommentGr
 /** Groups the agent can address via the resolve-comments workflow. */
 export function isPRCommentGroupQueueableForAI(group: PRCommentGroup): boolean {
   return getPRCommentGroupActionState(group) !== 'resolved'
+}
+
+/** Whether "send all" includes the group; a comment hidden on GitHub must be picked by hand. */
+export function isPRCommentGroupSentWithAll(group: PRCommentGroup): boolean {
+  return isPRCommentGroupQueueableForAI(group) && !getPRCommentGroupRoot(group).hiddenReason
 }
 
 export function partitionPRCommentGroupsForTriage(groups: readonly PRCommentGroup[]): {

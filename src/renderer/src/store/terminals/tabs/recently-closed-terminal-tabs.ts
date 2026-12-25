@@ -83,8 +83,12 @@ export const createRecentlyClosedTerminalTabsSlice: StateCreator<
       return false
     }
 
+    const needsImmediateMutation = Boolean(
+      snapshot.customTitle || snapshot.color || snapshot.position
+    )
     const tab = get().createTab(worktreeId, snapshot.position?.groupId, snapshot.shellOverride, {
       ...(snapshot.startupCwd ? { startupCwd: snapshot.startupCwd } : {}),
+      ...(needsImmediateMutation ? { drawLocally: true } : {}),
       activate: true
     })
     if (snapshot.customTitle) {

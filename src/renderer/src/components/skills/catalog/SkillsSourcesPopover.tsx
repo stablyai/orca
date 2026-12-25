@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { skillSourceLabelText } from '@/lib/host-copy/host-copy-text'
 import { sourceCountLabel } from '../presentation/skill-display-labels'
 import type { SkillSourceInventoryEntry, SkillSourceStatus } from './skill-source-inventory'
 
@@ -49,7 +50,7 @@ export function SkillsSourcesPopover({
               <div key={entry.source.id} className="px-3 py-2">
                 <div className="flex items-baseline gap-2">
                   <span className="min-w-0 flex-1 truncate text-xs font-medium">
-                    {entry.source.label}
+                    {skillSourceLabelText(entry.source, t)}
                   </span>
                   <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
                     {status ?? entry.skillCount}

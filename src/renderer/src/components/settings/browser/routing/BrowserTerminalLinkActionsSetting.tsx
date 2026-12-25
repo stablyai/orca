@@ -33,7 +33,7 @@ export function BrowserTerminalLinkActionsSetting({
   )
   const description = t(
     'auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV3',
-    'Control clicks on detected file paths and URLs printed in terminal panes and chat transcripts.'
+    'Choose how links and file paths open in terminals and chats.'
   )
   const behavior = terminalLinkClickBehaviorFor(settings)
   const plainClickLabel = t(
@@ -42,7 +42,7 @@ export function BrowserTerminalLinkActionsSetting({
   )
   const plainClickDescription = t(
     'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickDescriptionV2',
-    'Choose whether a left-click shows actions, opens the link, or uses default behavior. Cmd/Ctrl-click always opens directly.'
+    'Choose what a click does. Cmd/Ctrl-click always opens the link directly.'
   )
   const plainClickAriaLabel = t(
     'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickAriaLabelV2',
@@ -72,6 +72,24 @@ export function BrowserTerminalLinkActionsSetting({
     'auto.components.settings.BrowserTerminalLinkActionsSetting.defaultBehaviorLabel',
     'Use default behavior'
   )
+  const plainClickNoneLabel = isMac
+    ? t(
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.requireCmdClickForFilesLabel',
+        'Require ⌘-click for files'
+      )
+    : t(
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.requireCtrlClickForFilesLabel',
+        'Require Ctrl-click for files'
+      )
+  const plainClickNoneHint = isMac
+    ? t(
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickNoneWebLinkHintMac',
+        'Terminal web links also need ⌘-click. Web links in chats still open on a plain click.'
+      )
+    : t(
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickNoneWebLinkHintNonMac',
+        'Terminal web links also need Ctrl-click. Web links in chats still open on a plain click.'
+      )
 
   return (
     <SearchableSetting
@@ -82,8 +100,16 @@ export function BrowserTerminalLinkActionsSetting({
     >
       <SettingsGroup title={title} description={description}>
         <SettingsRow
+          className="[&>div:first-child]:basis-48"
           label={plainClickLabel}
           description={plainClickDescription}
+          note={
+            behavior === 'none' ? (
+              <p role="note" className="mt-1 select-text text-xs text-muted-foreground">
+                {plainClickNoneHint}
+              </p>
+            ) : undefined
+          }
           alignTop
           control={
             <SettingsSegmentedControl<TerminalLinkClickBehavior>
@@ -91,15 +117,17 @@ export function BrowserTerminalLinkActionsSetting({
               onChange={(value) => updateSettings({ terminalLinkClickBehavior: value })}
               ariaLabel={plainClickAriaLabel}
               size="sm"
+              wrap
               options={[
                 { value: 'actions', label: actionsLabel },
                 { value: 'open', label: openLinkLabel },
-                { value: 'none', label: defaultBehaviorLabel }
+                { value: 'none', label: plainClickNoneLabel }
               ]}
             />
           }
         />
         <SettingsRow
+          className="[&>div:first-child]:basis-48"
           label={middleClickLabel}
           description={middleClickDescription}
           control={
@@ -108,6 +136,7 @@ export function BrowserTerminalLinkActionsSetting({
               onChange={(value) => updateSettings({ terminalUrlMiddleClickBehavior: value })}
               ariaLabel={middleClickAriaLabel}
               size="sm"
+              wrap
               options={[
                 { value: 'actions', label: actionsLabel },
                 { value: 'open', label: openLinkLabel },

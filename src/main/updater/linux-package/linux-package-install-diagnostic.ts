@@ -1,16 +1,8 @@
 import os from 'node:os'
+import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 const MAX_DIAGNOSTIC_LENGTH = 1_024
-// Alternatives in order: CSI; string sequences whose payload must also be dropped; remaining two-byte escapes.
-const ANSI_ESCAPE = new RegExp(
-  [
-    String.raw`\u001b\[[0-9;?]*[ -/]*[@-~]`,
-    String.raw`\u001b[\]P^_X][^\u0007\u001b]*(?:\u0007|\u001b\\)?`,
-    String.raw`\u001b[@-~]`
-  ].join('|'),
-  'g'
-)
 const CONTROL_CHARACTERS = new RegExp(String.raw`[\u0000-\u001f\u007f]`, 'g')
 const MIN_REDACTED_USERNAME_LENGTH = 3
 
@@ -55,7 +47,7 @@ export function redactLinuxPackageInstallText(
   if (raw.length === 0) {
     return null
   }
-  let text = raw.replace(ANSI_ESCAPE, '').replace(CONTROL_CHARACTERS, ' ')
+  let text = stripAnsiEscapeSequences(raw).replace(CONTROL_CHARACTERS, ' ')
   if (packagePath) {
     text = replaceAllLiteral(text, packagePath, '<package>')
   }

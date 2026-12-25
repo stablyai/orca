@@ -70,6 +70,12 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.xsm
   },
+  titleRowFlush: {
+    minHeight: 24,
+    gap: spacing.sm,
+    paddingHorizontal: 0,
+    paddingVertical: 0
+  },
   titleMark: {
     width: PROMPT_CARD_MARK_SLOT,
     height: type.rowTitle.lineHeight,
@@ -88,6 +94,8 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     marginStart: -spacing.sm,
     marginEnd: -(MIN_TOUCH_TARGET - 16) / 2
   },
+  // Over foldButton: the box ends where the fold chevron's begins.
+  cancelButton: { marginEnd: -(spacing.md - spacing.sm) },
   title: {
     ...type.rowTitle,
     fontWeight: '600',
@@ -131,8 +139,11 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.separator
   },
   // Off a sheet, a field takes the translucent grey that reads on any surface (composer-input's filledFill).
+  // Keep it borderless with the group's radius even when actions sit below, avoiding an extra hairline inside the card.
   other: {
     marginTop: spacing.sm,
+    borderWidth: 0,
+    borderRadius: radii.surface,
     backgroundColor: colors.translucentFill
   },
   footer: {
@@ -163,6 +174,8 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   stopText: { color: colors.statusRed },
   progress: {
     ...type.meta,
+    flexShrink: 1,
+    textAlign: 'center',
     color: colors.textSecondary
   },
   // A failed answer, quiet in the bar rather than a banner over the card.

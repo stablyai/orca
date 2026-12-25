@@ -47,7 +47,7 @@ type PackRepackMaintenanceArgs = {
   signal: AbortSignal
   span: RefMaintenanceSpan
   canWrite: () => boolean
-  /** When true (agent active on this repo), only repack at >= PACK_REPACK_SEVERE_THRESHOLD and defer 128..511. */
+  /** When true (agent active on this repo), only repack at >= PACK_REPACK_SEVERE_THRESHOLD and skip 128..511. */
   severeOnly?: boolean
   /** Reports the admitted writer's termination promise so shutdown can await exit. */
   onActiveWriter?: (termination: Promise<void>) => void
@@ -198,7 +198,7 @@ export async function repackRepoPacks(
     }
     if (args.severeOnly) {
       if (probe.eligiblePackCountExact < PACK_REPACK_SEVERE_THRESHOLD) {
-        return outcome('deferred')
+        return outcome('below_severe_threshold')
       }
       span.setAttribute('git.pack_repack_severe_fallback', true)
     }

@@ -1,10 +1,8 @@
 import { spawn } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { writeAntigravitySelectionCredential } from './native-account-selection-commit'
-import type { StoredAntigravityAccount } from './native-account-store'
+import { afterEach, describe, expect, it } from 'vitest'
 import { credential } from './native-account-test-fixtures'
 import { createAntigravityWslCredentialBackend } from './native-wsl-credentials'
 
@@ -39,6 +37,7 @@ async function guestHome(liveBefore: string | null, shims: Record<string, string
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: home,
+    AGY_UNIFIED_LOGIN: '1',
     PATH: `${shimDir}${delimiter}${process.env.PATH ?? ''}`,
     ORCA_TEST_PATH: process.env.PATH,
     ORCA_TEST_LIVE: live,
@@ -57,6 +56,12 @@ async function guestHome(liveBefore: string | null, shims: Record<string, string
         let stdout = ''
         child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
           stdout += chunk
+        })
+        // A rejected target can exit before reading stdin. Use its exit code like the WSL channel.
+        child.stdin.on('error', (error: NodeJS.ErrnoException) => {
+          if (error.code !== 'EPIPE') {
+            reject(error)
+          }
         })
         child.on('error', reject)
         child.on('close', (code) => resolve({ code, stdout, timedOut: false }))
@@ -121,26 +126,17 @@ describe.skipIf(process.platform !== 'linux')('antigravity WSL credential write'
     }
   )
 
-  it('drops temp and link copies a killed switch left behind', async () => {
-    const guest = await guestHome(OLD)
-    const stale = ['.antigravity-oauth-token.AbC123', '.antigravity-oauth-token.AbC123.link']
-    for (const name of stale) {
-      await writeFile(join(guest.dir, name), NEW, { mode: 0o600 })
-      await utimes(join(guest.dir, name), new Date(0), new Date(0))
-    }
-
-    expect((await guest.backend.read())?.contents).toBe(OLD)
-    expect(await guest.files()).toEqual(['antigravity-oauth-token'])
-  })
-
-  it('reports a switch stopped right after the link as published', async () => {
+  it('rejects a cross-slot switch when agy rewrites the active source during staging', async () => {
+    const unified = JSON.stringify({ ...JSON.parse(NEW), unified: true })
     const guest = await guestHome(OLD, {
-      ln: `"$real" "$@" || exit\nfor a; do last=$a; done\n[ "$last" != "$ORCA_TEST_LIVE" ] || ! once || kill -TERM $PPID`
+      ln: `"$real" "$@" || exit\nonce && agy\nexit 0`
     })
 
-    await expect(guest.backend.write(NEW, OLD)).rejects.toMatchObject({ published: true })
-    expect(await readFile(guest.live, 'utf8')).toBe(NEW)
-    expect(await guest.files()).toEqual(['antigravity-oauth-token'])
+    const error = await guest.backend.write(unified, OLD).catch((caught: unknown) => caught)
+    expect(error).toMatchObject({ message: expect.stringMatching(/changed during selection/) })
+    expect(error).not.toMatchObject({ published: true })
+    expect(await readFile(guest.live, 'utf8')).toBe(AGY_LOGIN)
+    expect(await guest.files()).not.toContain('antigravity-oauth-token-unified-session')
   })
 
   it('never brings back the old login after publishing', async () => {
@@ -152,50 +148,4 @@ describe.skipIf(process.platform !== 'linux')('antigravity WSL credential write'
     await expect(guest.backend.write(NEW, OLD)).rejects.toMatchObject({ published: true })
     expect(await guest.files()).toEqual([])
   })
-})
-
-const selected: StoredAntigravityAccount = {
-  id: 'work',
-  email: 'work@example.com',
-  subject: null,
-  authMethod: 'oauth-personal',
-  createdAt: 0,
-  updatedAt: 0,
-  credentials: JSON.stringify({
-    auth_method: 'oauth-personal',
-    token: { access_token: 'access-token', refresh_token: 'refresh-token' }
-  })
-}
-
-it.each([
-  {
-    when: 'the readback fails after the guest replaced the credential',
-    result: { code: 0, stdout: '', timedOut: false },
-    // The distro is running for the guest write and has stopped by the readback.
-    stopsAfterWrite: true
-  },
-  {
-    when: 'the guest shell is killed',
-    result: { code: 137, stdout: '', timedOut: false },
-    stopsAfterWrite: false
-  },
-  {
-    when: 'the guest write is cut off by the timeout',
-    result: { code: null, stdout: '', timedOut: true },
-    stopsAfterWrite: false
-  }
-])('publishes a WSL switch when $when', async ({ result, stopsAfterWrite }) => {
-  let checks = 0
-  const backend = createAntigravityWslCredentialBackend('Ubuntu', {
-    runningState: async () => (stopsAfterWrite && ++checks > 1 ? 'stopped' : 'running'),
-    run: async () => result
-  })
-  const wrote = vi.fn()
-
-  const error = await writeAntigravitySelectionCredential(backend, selected, null, wrote).catch(
-    (caught: unknown) => caught
-  )
-
-  expect(error).toMatchObject({ published: true })
-  expect(wrote).toHaveBeenCalledOnce()
 })

@@ -5,13 +5,24 @@ import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverAppendSystemPromptInstructions } from '../acp/launch/acp-instructions'
 import { loadAuggieSkillRoots } from '../acp/launch/acp-skill-roots'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import type { StructuredAgentSessionHistory } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import {
+  resumeInvocationFromOptions,
+  sessionFileResumeTargetMatches,
+  type StructuredAgentSessionHistory
+} from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
-// Session History doesn't list Auggie's sessions, so no history row or terminal resume maps to a chat.
+// Session History doesn't list Auggie's sessions, but a terminal resume still reaches the chat's
+// `sessions-v2` store. `--session` names a file path or an ID prefix.
 const AUGGIE_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowAgents: [],
+  resumeAgents: ['aug'],
   rowSessionId: (link) => link.handle.nativeId,
-  parseResumeArgs: () => null
+  parseResumeArgs: (args) =>
+    resumeInvocationFromOptions(args, {
+      targetless: ['-c', '--continue', '-r', '--resume'],
+      markers: ['--session']
+    }),
+  resumeTargetMatches: sessionFileResumeTargetMatches
 }
 
 export const AUGGIE_LAUNCH_SPEC: AcpLaunchSpec = {

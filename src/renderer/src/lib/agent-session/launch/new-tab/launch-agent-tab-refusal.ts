@@ -2,6 +2,7 @@ import {
   withheldHostRecoveryMessage,
   notifyAgentLaunchFailure
 } from '@/lib/agent-session/launch/failure/agent-launch-failure'
+import { translate } from '@/i18n/i18n'
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
 import type { LaunchAgentInNewTabArgs } from './launch-agent-in-new-tab-args'
 import type { AgentTabLaunchOutcome } from './launch-agent-in-new-tab-host-agents'
@@ -37,7 +38,24 @@ export function refuseUnavailableAgentTabLaunch(
   return refuseAgentTabLaunch(
     args,
     recovery,
-    () => notifyAgentLaunchFailure(args.agent, recovery),
+    () => notifyAgentLaunchFailure(args.agent, recovery, wakeAction(unavailable)),
     notifyFailure
   )
+}
+
+/** A relayed host its machine stopped idle: the refusal never wakes it; the person's Wake does. */
+function wakeAction(
+  unavailable: Extract<ExecutionHostPlatformFact, { kind: 'withheld' }>
+): { label: string; onClick: () => void } | undefined {
+  const environmentId = unavailable.wakeEnvironmentId
+  if (unavailable.recovery !== 'wakeHost' || !environmentId) {
+    return undefined
+  }
+  return {
+    label: translate('hosts.relayedWsl.wake', 'Wake'),
+    onClick: () =>
+      void import('@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake').then(
+        ({ wakeIdleRelayedWslHostForUserAct }) => wakeIdleRelayedWslHostForUserAct(environmentId)
+      )
+  }
 }

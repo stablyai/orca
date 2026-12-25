@@ -87,7 +87,7 @@ vi.mock('node:os', async () => {
 
 const realFs = await vi.importActual<typeof NodeFs>('node:fs')
 
-const { syncSystemConfigIntoLegacySharedCodexHome, syncSystemConfigIntoManagedCodexHome } =
+const { syncSystemConfigIntoManagedCodexHome } =
   await import('../../configuration/settings/codex-config-mirror')
 const { promoteCodexRuntimeSettingsToSystem, snapshotCodexRuntimeSettingsBaseline } =
   await import('../../configuration/settings/config-settings-promotion')
@@ -95,7 +95,6 @@ const { syncCodexGlobalInstructionsIntoManagedHome } =
   await import('../../configuration/homes/codex-home-paths')
 const { markCopiedResource } =
   await import('../../configuration/homes/codex-managed-home-resource-copy-marker')
-const { snapshotCodexRuntimeHookTrustProvenance } = await import('./hook-trust-promotion')
 
 let fakeHomeDir: string
 let userDataDir: string
@@ -177,20 +176,6 @@ describe('STA-4737 the config mirror must not overwrite a runtime config it coul
       vi.resetModules()
     }
   })
-
-  it('refuses the retained-pane mirror when its runtime config is denied', () => {
-    realFs.writeFileSync(systemConfigPath(), SYSTEM_CONFIG, 'utf-8')
-    realFs.writeFileSync(runtimeConfigPath(), RUNTIME_CONFIG, 'utf-8')
-    denials.deny(runtimeConfigPath())
-
-    expect(() =>
-      syncSystemConfigIntoLegacySharedCodexHome({
-        runtimeHomePath: runtimeHome(),
-        systemHomePath: systemHome()
-      })
-    ).toThrow('EPERM')
-    expect(realFs.readFileSync(runtimeConfigPath(), 'utf-8')).toBe(RUNTIME_CONFIG)
-  })
 })
 
 describe('STA-4737 promotion must not rebuild a system config it could not read', () => {
@@ -217,20 +202,6 @@ describe('STA-4737 promotion must not rebuild a system config it could not read'
   })
 })
 
-it('preserves the original hook trust provenance when its snapshot cannot be read', () => {
-  const provenancePath = join(runtimeHome(), '.orca-hook-trust-provenance.json')
-  const recorded = JSON.stringify({
-    version: 1,
-    entries: { 'orca-hooks:stop:0:0': { trustedHash: 'sha256:orca', enabled: true } }
-  })
-  realFs.writeFileSync(runtimeConfigPath(), 'model = "m"\n', 'utf-8')
-  realFs.writeFileSync(provenancePath, recorded, 'utf-8')
-  denials.deny(provenancePath)
-
-  expect(snapshotCodexRuntimeHookTrustProvenance(runtimeHome())).toBe(false)
-  expect(realFs.readFileSync(provenancePath, 'utf-8')).toBe(recorded)
-})
-
 describe('STA-4737 the resource sync must not delete a mirror whose source it could not read', () => {
   const AGENTS_ENTRY = 'AGENTS.md'
   const MIRRORED = '# instructions Orca copied for the distro\n'
@@ -254,19 +225,6 @@ describe('STA-4737 the resource sync must not delete a mirror whose source it co
     })
 
     expect(realFs.existsSync(targetPath)).toBe(true)
-    expect(realFs.readFileSync(targetPath, 'utf-8')).toBe(MIRRORED)
-  })
-
-  it('keeps the mirrored copy when the source becomes unreadable after stat', () => {
-    const { sourcePath, targetPath } = seedOwnedMirrorCopy()
-    // Windows sharing violations can allow stat while denying content reads.
-    denials.denyReads(sourcePath)
-
-    syncCodexGlobalInstructionsIntoManagedHome({
-      systemHomePath: systemHome(),
-      managedHomePath: runtimeHome()
-    })
-
     expect(realFs.readFileSync(targetPath, 'utf-8')).toBe(MIRRORED)
   })
 

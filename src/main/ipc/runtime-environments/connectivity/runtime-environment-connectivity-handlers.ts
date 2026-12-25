@@ -46,7 +46,7 @@ import {
 import {
   answerSharedHostFirst,
   sharedHostEndedAnswer
-} from '../requests/runtime-environment-shared-hosts'
+} from '../../../bots/shared-with-me/runtime-environment-shared-hosts'
 import {
   prepareSharedHostOutboundParams,
   scopeSharedHostWindowResponse
@@ -93,13 +93,15 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
   ipcMain.handle('runtimeEnvironments:getStatusSnapshots', () =>
     getRuntimeEnvironmentStatusSnapshots()
   )
-  ipcMain.handle('runtimeEnvironments:listRelayedWslHosts', () =>
-    listRelayedWslHosts(getUserDataPath())
+  ipcMain.handle(
+    'runtimeEnvironments:listRelayedWslHosts',
+    (_event, pairedEnvironmentId?: string) =>
+      listRelayedWslHosts(getUserDataPath(), pairedEnvironmentId)
   )
-  onRelayedWslHostListStale(() => {
+  onRelayedWslHostListStale((pairedEnvironmentId) => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
-        window.webContents.send(RELAYED_WSL_HOST_LIST_STALE_CHANNEL)
+        window.webContents.send(RELAYED_WSL_HOST_LIST_STALE_CHANNEL, pairedEnvironmentId)
       }
     }
   })

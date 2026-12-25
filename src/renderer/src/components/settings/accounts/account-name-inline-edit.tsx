@@ -5,22 +5,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { useBlurSaveOnUnmount } from '@/lib/text-input/focus/use-blur-save-on-unmount'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { Input } from '../../ui/input'
-
-function returnFocusToCard(input: HTMLInputElement): void {
-  const card = input.closest('[data-account-card]')
-  if (!card) {
-    return
-  }
-  requestAnimationFrame(() => {
-    if (!card.isConnected) {
-      return
-    }
-    const active = document.activeElement
-    if (!active || active === document.body) {
-      card.querySelector<HTMLElement>('[data-account-card-primary]')?.focus({ preventScroll: true })
-    }
-  })
-}
+import { returnFocusToCard } from './account-card-focus'
 
 function stopEvent(event: React.SyntheticEvent): void {
   event.stopPropagation()

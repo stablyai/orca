@@ -1,4 +1,4 @@
-import type { RemoteTerminalViewer } from '../../../terminal/layout/terminal-view-presence'
+import type { RemoteTerminalViewer } from '../../../terminal/view/remote-terminal-viewers'
 import type { z } from 'zod'
 import type { RpcContext } from '../../core'
 import type {
@@ -24,6 +24,7 @@ export type TerminalMultiplexConnectionBase = {
   runtime: RpcContext['runtime']
   connectionId: string
   pairedDeviceId: RpcContext['pairedDeviceId']
+  getDesktopBridgeRequesterPeerKey?: () => string | undefined
   // The authenticated device, whose departure ends this connection's views.
   viewer: RemoteTerminalViewer
   sendBinary: NonNullable<RpcContext['sendBinary']>

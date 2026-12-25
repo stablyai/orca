@@ -27,7 +27,10 @@ import {
   type AntigravityHistoryIndex
 } from './antigravity-history-prompt'
 import { antigravitySessionOrigin } from '../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { antigravityAcpSessionMetadataPath } from './session-scanner-antigravity-paths'
+import {
+  antigravityAcpSessionMetadataPath,
+  isAntigravitySessionSlotTranscriptPath
+} from './session-scanner-antigravity-paths'
 
 function isDeterministicMetadataReadMiss(error: unknown): boolean {
   if (error instanceof NodeFileReadTooLargeError || error instanceof NodeFileNotRegularError) {
@@ -70,10 +73,10 @@ export async function readLocalAntigravityHistory(
     }
   } catch (error) {
     throwIfAiVaultScanCancelled(signal)
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw error
-    }
-    if (error instanceof WslTranscriptFsError) {
+    if (
+      (error instanceof Error && error.name === 'AbortError') ||
+      error instanceof WslTranscriptFsError
+    ) {
       throw error
     }
     if (!isDeterministicMetadataReadMiss(error)) {
@@ -104,6 +107,8 @@ export type AntigravityWorkspaceResolverOptions = {
     filePath: string,
     onError?: () => void
   ) => Promise<AiVaultSession['antigravityOpeningPrompt']>
+  /** Known workspace cwd from Orca's journal for active isolated slot conversations. */
+  slotJournalCwd?: (historyPath: string, sessionId: string) => string | null
 }
 
 export type AntigravityWorkspaceTarget = Pick<
@@ -151,14 +156,10 @@ export function createAntigravityWorkspaceResolver(
   const acpCwds = new Map<string, Promise<string | null>>()
 
   async function loadWorkspaceIndex(historyPath: string): Promise<AntigravityWorkspaceIndex> {
-    const fingerprint = options?.fingerprintMetadata
-      ? await options.fingerprintMetadata(historyPath)
-      : null
-    if (fingerprint !== null) {
-      const cached = options?.indexCache?.get(historyPath, fingerprint)
-      if (cached) {
-        return cached
-      }
+    const fingerprint = (await options?.fingerprintMetadata?.(historyPath)) ?? null
+    const cached = fingerprint !== null ? options?.indexCache?.get(historyPath, fingerprint) : null
+    if (cached) {
+      return cached
     }
     let readFailed = false
     const onReadError = (): void => {
@@ -211,10 +212,7 @@ export function createAntigravityWorkspaceResolver(
     })
     cache.set(key, pending)
     if (cache === acpCwds && cache.size > 1_024) {
-      const oldest = cache.keys().next().value
-      if (oldest !== undefined) {
-        cache.delete(oldest)
-      }
+      cache.delete(cache.keys().next().value!)
     }
     return pending
   }
@@ -286,6 +284,12 @@ export function createAntigravityWorkspaceResolver(
           const resolved = typeof metadata?.cwd === 'string' ? metadata.cwd.trim() : ''
           return resolved && resolved.length <= 4096 ? resolved : null
         })
+        return cwd
+          ? { ...session, cwd }
+          : enrichFromSummary(session, historyPath, EMPTY_ALREADY_RESOLVED)
+      }
+      if (isAntigravitySessionSlotTranscriptPath(session.filePath)) {
+        const cwd = options?.slotJournalCwd?.(historyPath, session.sessionId)
         return cwd
           ? { ...session, cwd }
           : enrichFromSummary(session, historyPath, EMPTY_ALREADY_RESOLVED)

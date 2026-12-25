@@ -7,11 +7,13 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { BotTeamShareOffer } from '../../../shared/bots/bot-team-share-seal'
 import { BotShareIdSchema, type BotShareAnswered } from '../../../shared/bots/bot-team-shares'
+import { ResumeCredential } from './shared-bot-resume-credential'
+import { SharedBotRenewals } from './shared-bot-renewals'
 import { writeSecureFileAsync } from '../../../shared/secure-storage/secure-file-async-write'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import nacl from 'tweetnacl'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { isMissingFileError } from '../../runtime/rpc/server/pairing/device-registry-corruption'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 export const SHARED_BOT_HOSTS_FILENAME = 'shared-bot-hosts.json'
 
@@ -33,16 +35,6 @@ export const SharedBotHeldMessage = lazyZodSchema(() =>
   })
 )
 export type SharedBotHeldMessage = z.infer<typeof SharedBotHeldMessage>
-
-const ResumeCredential = lazyZodSchema(() =>
-  z.looseObject({
-    token: Text,
-    hash: Text,
-    version: z.number().int().positive(),
-    // Where the host's relay is now: it can move cells after the invite.
-    relay: z.looseObject({ cellUrl: Text, relayHostId: Text })
-  })
-)
 
 /** The host's last status answer, kept so a host away reads as it last said after a restart too. */
 const KeptStatus = lazyZodSchema(() =>
@@ -93,6 +85,8 @@ const SharedBotHostEntry = lazyZodSchema(() =>
     // When Accept on this computer put its row in the sidebar: it sorts there as a bot made then.
     // Absent on a share accepted before, or on another device, which keeps its old order.
     placedAt: z.number().int().nonnegative().optional(),
+    // Viewer-local sidebar order for this shared agent, kept on this computer instead of the owner's host.
+    sidebarOrder: z.number().int().nonnegative().optional(),
     // The home an older build kept on this computer; removed at startup (shared-bot-home-cleanup.ts).
     homeWorkspaceId: Text.optional(),
     status: KeptStatus.optional(),
@@ -185,9 +179,10 @@ function parseFile(text: string): ParsedFile | null {
 
 const NOTHING_KEPT: ParsedFile['kept'] = { shares: [], declined: [], top: {} }
 
-function shareIdOf(raw: unknown): unknown {
-  return typeof raw === 'object' && raw !== null && 'shareId' in raw ? raw.shareId : undefined
-}
+const shareIdOf = (raw: unknown): string | undefined =>
+  typeof raw === 'object' && raw !== null && 'shareId' in raw && typeof raw.shareId === 'string'
+    ? raw.shareId
+    : undefined
 
 /** Read once at start; every change is kept in memory at once and written behind, in order. */
 export class SharedBotHostStore {
@@ -200,6 +195,9 @@ export class SharedBotHostStore {
   // The file is there but not one this build reads: it is never written over.
   private unreadable = false
   private writes: Promise<void> = Promise.resolve()
+  private readonly renewals = new SharedBotRenewals(() => this.write(this.entries))
+  private writeSeq = 0
+  private unsaved = false
   // Hosts whose share ended this launch: their calls still answer, as no longer shared.
   private readonly removed = new Set<string>()
   private readonly removedListeners = new Set<() => void>()
@@ -215,7 +213,7 @@ export class SharedBotHostStore {
       file = parseFile(await readFile(this.path, 'utf8'))
     } catch (error) {
       // No file is no shares.
-      if (isMissingFileError(error)) {
+      if (isFileMissing(error)) {
         this.entries = []
         this.unreadable = false
         this.readWhole = true
@@ -268,19 +266,11 @@ export class SharedBotHostStore {
 
   /** Share ids of the entries this build can't read. */
   unreadShareIds(): string[] {
-    return this.kept.shares.flatMap((raw) => {
-      const shareId = shareIdOf(raw)
-      return typeof shareId === 'string' ? [shareId] : []
-    })
+    return this.kept.shares.flatMap((raw) => shareIdOf(raw) ?? [])
   }
 
   put(entry: SharedBotHostEntry): void {
-    if (this.hasUnread(entry.shareId)) {
-      console.warn('[shared-agents] not keeping a second entry for a share this Orca cannot read')
-      return
-    }
-    this.removed.delete(entry.environmentId)
-    this.write([...this.entries.filter((other) => other.shareId !== entry.shareId), entry])
+    this.update({ put: [entry] })
   }
 
   /** Keeps the host's status answer with its share; written only when it changed. */
@@ -293,20 +283,42 @@ export class SharedBotHostStore {
   }
 
   remove(shareIds: ReadonlySet<string>): void {
-    for (const entry of this.entries.filter((candidate) => shareIds.has(candidate.shareId))) {
-      this.removed.add(entry.environmentId)
+    this.update({ remove: shareIds })
+  }
+
+  /** Applies removals and puts in a single store write, or none when nothing changed. */
+  update(changes: {
+    remove?: ReadonlySet<string>
+    put?: readonly SharedBotHostEntry[]
+    order?: readonly string[]
+  }): void {
+    const byId = new Map(this.entries.map((entry) => [entry.shareId, entry]))
+    const take = (id: string) => {
+      const entry = byId.get(id)
+      return entry && byId.delete(id) ? [entry] : []
     }
+    const removed = [...(changes.remove ?? [])].flatMap(take)
+    removed.forEach((entry) => this.removed.add(entry.environmentId))
     // An ended share's unread entry goes with it: its keys open nothing any more.
-    const unread = this.kept.shares.filter((raw) => {
-      const shareId = shareIdOf(raw)
-      return typeof shareId !== 'string' || !shareIds.has(shareId)
+    const isRemoved = (id?: string) => id !== undefined && Boolean(changes.remove?.has(id))
+    const unread = this.kept.shares.filter((raw) => !isRemoved(shareIdOf(raw)))
+    const anyRemoved = removed.length > 0 || unread.length !== this.kept.shares.length
+    this.kept = anyRemoved ? { ...this.kept, shares: unread } : this.kept
+    const puts = (changes.put ?? []).filter((entry) => !this.hasUnread(entry.shareId))
+    if (puts.length !== (changes.put?.length ?? 0)) {
+      console.warn('[shared-agents] not keeping a second entry for a share this Orca cannot read')
+    }
+    puts.forEach((entry) => {
+      this.removed.delete(entry.environmentId)
+      byId.set(entry.shareId, entry)
     })
-    const unreadGone = unread.length !== this.kept.shares.length
-    this.kept = { ...this.kept, shares: unread }
-    if (unreadGone || this.entries.some((entry) => shareIds.has(entry.shareId))) {
-      this.write(this.entries.filter((entry) => !shareIds.has(entry.shareId)))
-      for (const listener of this.removedListeners) {
-        listener()
+    const ordered = (changes.order ?? []).flatMap(take)
+    const next = [...byId.values(), ...ordered]
+    const reordered = next.some((entry, i) => entry.shareId !== this.entries[i]?.shareId)
+    if (anyRemoved || puts.length > 0 || reordered || this.unsaved) {
+      this.write(next)
+      if (anyRemoved) {
+        this.removedListeners.forEach((listener) => listener())
       }
     }
   }
@@ -336,8 +348,13 @@ export class SharedBotHostStore {
     return this.removed.has(environmentId)
   }
 
+  noteRenewed(shareId: string, renewedAt: number): void {
+    this.entries = this.renewals.record(this.entries, shareId, renewedAt)
+  }
+
   /** Every write so far is on disk. */
   flushed(): Promise<void> {
+    this.renewals.flush()
     return this.writes
   }
 
@@ -349,16 +366,17 @@ export class SharedBotHostStore {
     }
     this.entries = entries
     const declined = [...this.declinedAt.values(), ...this.kept.declined]
-    const contents = JSON.stringify(
-      { ...this.kept.top, v: 1, shares: [...entries, ...this.kept.shares], declined },
-      null,
-      2
-    )
+    const payload = { ...this.kept.top, v: 1, shares: [...entries, ...this.kept.shares], declined }
+    const contents = JSON.stringify(payload, null, 2)
+    this.renewals.includedInWrite()
+    const seq = ++this.writeSeq
+    this.unsaved = false
+    const onError = (error: unknown) => {
+      this.unsaved = this.unsaved || seq === this.writeSeq
+      console.warn('[shared-agents] could not save shared agents', error)
+    }
     this.writes = this.writes
       .then(() => writeSecureFileAsync(this.path, contents))
-      .then(
-        () => undefined,
-        (error: unknown) => console.warn('[shared-agents] could not save shared agents', error)
-      )
+      .then(() => undefined, onError)
   }
 }

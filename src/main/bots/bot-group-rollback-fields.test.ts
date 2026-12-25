@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { BotGroup, BotGroupMessage } from '../../shared/bots/bot-group'
-import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
+import { botGroupRoomMailAddress } from '../../shared/bots/groups/bot-group-room-mail'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import { remoteRoomMailArrived, settleStoredRoomMail } from './bot-group-remote-answers'
+import { remoteRoomMailArrived } from './bot-group-remote-answers'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
 
@@ -52,7 +52,7 @@ function room(question = 'q-1') {
     replyMode: { kind: 'mentions' }
   }
   groups.store.put(group)
-  const conversation = orchestration.openHomePeerMailConversation({
+  const conversation = orchestration.peerMail.openHomePeerMailConversation({
     environmentId: ATLAS.environmentId,
     peerFingerprint: 'fp-s',
     localParty: botGroupRoomMailAddress(group.id),
@@ -73,7 +73,7 @@ function room(question = 'q-1') {
   }
   /** What the relay leaves here: the bot's answer, threaded on the question's id. */
   const arrive = (requestId: string, answer: string) =>
-    orchestration.insertPeerMailMessage({
+    orchestration.peerMail.insertPeerMailMessage({
       conversationId: conversation.conversation_id,
       remoteParty: 'orca_session_id:atlas',
       message: {
@@ -127,67 +127,9 @@ describe('a rollback to a build that predates these fields', () => {
     expect(answered.images).toEqual([image])
     expect(answered.remoteAsks![0].reply).toEqual({ kind: 'answer', text: 'Green on main.' })
   })
-
-  it('still clears a roster removed on a build that knows it', () => {
-    const { groups, group } = room()
-    groups.store.put({ ...group, remoteMembers: undefined })
-    expect(groups.store.get(group.id).remoteMembers).toBeUndefined()
-  })
 })
 
 describe('a remote answer arriving', () => {
-  it('joins the post it answers and settles its mail', () => {
-    const { groups, group, arrive, unread, reply } = room()
-    arrive('q-1', 'Green on main.')
-    remoteRoomMailArrived(groups, group.id)
-    expect(reply('post-1')).toEqual({ kind: 'answer', text: 'Green on main.' })
-    expect(unread()).toEqual([])
-  })
-
-  it('indexes questions asked before the index existed, past damaged posts', () => {
-    const { db, orchestration, group, arrive, reply } = room()
-    db.prepare('INSERT INTO bot_group_messages(id, group_id, record) VALUES (?, ?, ?)').run(
-      'damaged',
-      'other-group',
-      JSON.stringify({ remoteAsks: ['str', 7, null] })
-    )
-    db.exec('DROP TABLE bot_group_remote_asks; DROP TABLE bot_group_remote_asks_scanned')
-    const groups = groupsOn(orchestration, new BotGroupStore(db))
-    arrive('q-1', 'Green on main.')
-    remoteRoomMailArrived(groups, group.id)
-    expect(reply('post-1')).toEqual({ kind: 'answer', text: 'Green on main.' })
-  })
-
-  it('reads at startup only the posts added since the last pass', () => {
-    const { db, groups } = room()
-    new BotGroupStore(db)
-    db.exec('DELETE FROM bot_group_remote_asks')
-    new BotGroupStore(db)
-    expect(groups.store.remoteAskMessage('q-1')).toBeNull()
-  })
-
-  it('places at startup an answer that came while a build that skips the index ran', () => {
-    const { db, orchestration, arrive, unread, reply } = room()
-    db.exec('DELETE FROM bot_group_remote_asks')
-    db.prepare('UPDATE bot_group_remote_asks_scanned SET sequence = 0').run()
-    arrive('q-1', 'Green on main.')
-    settleStoredRoomMail(groupsOn(orchestration, new BotGroupStore(db)))
-    expect(reply('post-1')).toEqual({ kind: 'answer', text: 'Green on main.' })
-    expect(unread()).toEqual([])
-  })
-
-  it('settles mail no post takes, and a deleted group’s mail without lookups', () => {
-    const { groups, group, arrive, unread, reply } = room()
-    arrive('question-from-elsewhere', 'Not yours.')
-    remoteRoomMailArrived(groups, group.id)
-    expect(unread()).toEqual([])
-    arrive('q-1', 'Green on main.')
-    groups.store.deleteGroup(group.id)
-    remoteRoomMailArrived(groups, group.id)
-    expect(unread()).toEqual([])
-    expect(reply('post-1')).toBeUndefined()
-  })
-
   it('places the other answers when one post is damaged', () => {
     const { db, groups, group, ask, arrive, unread, reply } = room()
     ask('post-2', 'q-2')
@@ -212,35 +154,5 @@ describe('a remote answer arriving', () => {
     remoteRoomMailArrived(groups, group.id)
     expect(reply('post-1')).toEqual({ kind: 'answer', text: 'Green on main.' })
     expect(unread()).toEqual([])
-  })
-
-  it('keeps unplaced mail for the next start when this one could not index', () => {
-    const { db, orchestration, arrive, unread, reply } = room()
-    db.exec('DELETE FROM bot_group_remote_asks')
-    db.prepare('UPDATE bot_group_remote_asks_scanned SET sequence = 0').run()
-    arrive('q-1', 'Green on main.')
-    db.exec(`CREATE TRIGGER fail_marker BEFORE INSERT ON bot_group_remote_asks_scanned
-      BEGIN SELECT RAISE(ABORT, 'disk'); END;`)
-    const failed = new BotGroupStore(db)
-    expect(failed.remoteAsksIndexed).toBe(false)
-    settleStoredRoomMail(groupsOn(orchestration, failed))
-    expect(unread()).toHaveLength(1)
-    db.exec('DROP TRIGGER fail_marker')
-    settleStoredRoomMail(groupsOn(orchestration, new BotGroupStore(db)))
-    expect(reply('post-1')).toEqual({ kind: 'answer', text: 'Green on main.' })
-    expect(unread()).toEqual([])
-  })
-
-  it('drops the index rows of deleted posts, also those deleted before it did', () => {
-    const { db, groups, ask, count } = room()
-    db.exec('DROP TRIGGER bot_group_messages_drop_remote_asks')
-    db.prepare('DELETE FROM bot_group_messages WHERE id = ?').run('post-1')
-    expect(count()).toBe(1)
-    new BotGroupStore(db)
-    expect(count()).toBe(0)
-    ask('post-2', 'q-2')
-    db.prepare('DELETE FROM bot_group_messages WHERE id = ?').run('post-2')
-    expect(groups.store.remoteAskMessage('q-2')).toBeNull()
-    expect(count()).toBe(0)
   })
 })

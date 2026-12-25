@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { ShellReadyState } from './daemon-rpc-contract'
 import type { TerminalSnapshot } from './terminal-snapshot'
@@ -9,6 +10,7 @@ import type { RustPtyHostLaunchStatus } from '../../pty/rust-pty-host/pty-backen
 
 export type DaemonCreateOrAttachResult = {
   isNew: boolean
+  appliedCell?: PtyCellSize
   snapshot: TerminalSnapshot | null
   pid: number | null
   shellState: ShellReadyState

@@ -30,6 +30,8 @@ export type WslMovePreviewBodyProps = {
   preview: WslMovePreview | null
   /** Listed by the whole-distro preview but not moved, each with why. */
   notMoving: WslMoveNotMovingLine[]
+  /** "Not moving" lists refusals, whose copy may ask to check again. */
+  notMovingRefused: boolean
   /** Repairs a refused repo's worktree links, then checks the distro again. */
   onRepair?: (repoId: string) => Promise<void>
   blockers: WslMoveBlockerView[]
@@ -132,12 +134,12 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
         ) : null}
       </div>
       <DialogFooter>
-        {blockers.length > 0 || preview?.outcome === 'refused' ? (
+        {blockers.length > 0 || preview?.outcome === 'refused' || props.notMovingRefused ? (
           <Button
             type="button"
             variant="outline"
             className="sm:mr-auto"
-            disabled={preview === null}
+            disabled={preview === null && selected.length > 0}
             onClick={props.onRecheck}
           >
             {t('wslMove.preview.checkAgain', 'Check again')}
@@ -174,9 +176,24 @@ export function wslMoveNotMovingLines(
 ): WslMoveNotMovingLine[] {
   const refused = preview.refused?.map((entry) => ({
     name: nameOf({ kind: entry.kind === 'repo' ? 'repo' : 'folder', id: entry.id }),
-    why: wslMoveScopeRefusalReason(entry.reason, t),
+    why: wslMoveScopeRefusalReason(entry, t),
+    ...(entry.details ? { details: entry.details } : {}),
+    ...(entry.kind === 'repo' && entry.outsideFolders
+      ? { outside: { repoId: entry.id, ...entry.outsideFolders } }
+      : {}),
     ...(entry.kind === 'repo' && wslMoveRefusalRepairable(entry.reason)
       ? { repairRepoId: entry.id }
+      : {}),
+    ...(entry.hostPath
+      ? {
+          leftOut: {
+            kind: entry.kind === 'repo' ? ('repo' as const) : ('folder' as const),
+            id: entry.id,
+            hostPath: entry.hostPath,
+            onHost: entry.reason === 'host-path-conflict',
+            ...(entry.outsideFolders || entry.outsideWorkspaces ? { hasOutsideFolders: true } : {})
+          }
+        }
       : {})
   }))
   if (preview.outcome !== 'ready') {

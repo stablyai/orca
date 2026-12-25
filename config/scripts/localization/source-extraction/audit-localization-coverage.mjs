@@ -12,7 +12,9 @@ import {
   expressionNameText,
   findAncestor,
   hasAncestorObjectPropertyName,
+  isDeferredScopeBoundary,
   isInsideConditionalConditionOrElementKey,
+  isSearchKeywordTupleText,
   nearestAncestorObjectPropertyName,
   nearestObjectPropertyName,
   propertyNameText
@@ -284,7 +286,8 @@ function classifyStringNode(node, includeNativeDialogFields = false) {
       node,
       (ancestor) =>
         ts.isBinaryExpression(ancestor) &&
-        !COPY_PRESERVING_BINARY_OPERATORS.has(ancestor.operatorToken.kind)
+        !COPY_PRESERVING_BINARY_OPERATORS.has(ancestor.operatorToken.kind),
+      isDeferredScopeBoundary
     )
   ) {
     return undefined
@@ -370,7 +373,11 @@ export function collectLocalizationCandidates(
 
   function pushReport(node, kind, text, dynamic = false) {
     const value = compactText(text)
-    if (!hasHumanLanguageText(value) || isInsideLocalizationCall(node)) {
+    if (
+      !hasHumanLanguageText(value) ||
+      isInsideLocalizationCall(node) ||
+      isSearchKeywordTupleText(node)
+    ) {
       return
     }
     if (kind.startsWith('catalog-data:') && options.catalogEnglish?.has(value)) {
@@ -391,6 +398,11 @@ export function collectLocalizationCandidates(
   }
 
   function visit(node) {
+    if (ts.isExpressionWithTypeArguments(node)) {
+      visit(node.expression)
+      return
+    }
+
     if (ts.isTypeNode(node)) {
       return
     }

@@ -265,7 +265,7 @@ export function ProjectSettingsSubpageView(
           </Button>
         </div>
       ) : null}
-      <div className="space-y-8">{content}</div>
+      <div className="space-y-10">{content}</div>
     </div>
   )
 }

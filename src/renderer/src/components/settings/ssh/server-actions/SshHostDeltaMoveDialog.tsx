@@ -5,6 +5,7 @@ import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -145,7 +146,7 @@ export function SshHostDeltaMoveDialog({
         ) : error ? null : (
           <Loader2 className="size-4 animate-spin text-muted-foreground" />
         )}
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {error ? <p className="text-sm text-destructive wrap-anywhere">{error}</p> : null}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={running}>
             {t('auto.components.settings.deltaMove.cancel', 'Cancel')}
@@ -164,5 +165,5 @@ export function SshHostDeltaMoveDialog({
 }
 
 function messageOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
+  return readIpcErrorDetail(cause) ?? String(cause)
 }

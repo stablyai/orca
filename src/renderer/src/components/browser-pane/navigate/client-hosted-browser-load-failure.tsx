@@ -1,4 +1,4 @@
-import { useAppStore } from '@/store'
+import { useBrowserCertificateFailure } from './use-browser-certificate-failure'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { BrowserLoadFailureOverlay } from './browser-load-failure-overlay'
 import {
@@ -16,9 +16,7 @@ export function ClientHostedBrowserLoadFailure({
   isActive: boolean
   onRetry: () => void
 }): React.JSX.Element | null {
-  const certificateFailure = useAppStore(
-    (s) => s.browserCertificateFailuresByPageId[browserTab.id] ?? null
-  )
+  const certificateFailure = useBrowserCertificateFailure(browserTab.id)
   if (!browserTab.loadError) {
     return null
   }

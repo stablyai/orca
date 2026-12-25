@@ -24,10 +24,10 @@ import {
 import type { OrcadShutdownTrigger } from '../host-lifecycle/orcad-lifecycle'
 import type { downloadAndExtractOrcadRelease } from './orcad-release-archive'
 import type { LinuxServerArch, resolveOrcadReleaseTarget } from './orcad-release-source'
-import type {
-  gcStandaloneOrcadSlots,
-  stageAndPreflightOrcadRelease
-} from './orcad-remote-updater-staging'
+import type { stageAndPreflightOrcadRelease } from './orcad-remote-updater-staging'
+import type { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { setRemoteServerUpdaterUnavailable } from '../../runtime/hosts/management/remote-server-updater'
 import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
 import {
   ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
@@ -38,7 +38,8 @@ export function asLinuxServerArch(platform: NodeJS.Platform, arch: string): Linu
   if (platform !== 'linux') {
     return null
   }
-  return arch === 'x64' || arch === 'arm64' ? arch : null
+  // arm64 stays gated off until tested on an arm64 Linux machine.
+  return arch === 'x64' ? arch : null
 }
 
 /** The slot store may not exist yet; its nearest existing ancestor decides. */
@@ -70,9 +71,10 @@ export async function probeOrcadRemoteStoreWritable(
   }
 }
 
-/** Base tarballs (`node-tarball`, `standalone-bun`) and `activated-slot` are eligible for supervised updates; `none` is not. */
+/** Every kind but `none` is eligible for supervised updates. */
 export type StandaloneOrcadInstallKind =
   | 'node-tarball'
+  | 'package-template'
   | 'activated-slot'
   | 'standalone-bun'
   | 'none'
@@ -96,6 +98,15 @@ export async function classifyStandaloneOrcadInstall(
   const remoteRoot = resolve(join(userDataPath, ORCAD_REMOTE_DIRNAME))
   // The server resolves its own install root through links; the data root keeps its configured spelling.
   const real = (path: string): Promise<string> => realpath(path).catch(() => path)
+  // The package's serve unpacks its server to <data>/orcad-artifacts/<target>/<build>.
+  if (
+    (await real(dirname(parentDir))) ===
+    (await real(resolve(join(userDataPath, 'orcad-artifacts'))))
+  ) {
+    return (await stat(join(installRoot, ORCAD_STANDALONE_POSIX_EXECUTABLE)).catch(() => null))
+      ? 'standalone-bun'
+      : 'package-template'
+  }
   if ((await real(parentDir)) !== (await real(remoteRoot))) {
     return 'none'
   }
@@ -126,9 +137,7 @@ export type OrcadRemoteUpdaterController = {
 export function requireOrcadUpdatePin(version: string | undefined): string {
   const pin = version?.trim()
   if (!pin) {
-    throw new Error(
-      'This server update must come from a desktop that holds the team update policy.'
-    )
+    throw new Error('remote_update_manual_required')
   }
   return pin
 }
@@ -154,16 +163,16 @@ export type OrcadRemoteUpdaterSetupOptions = {
 
 /**
  * The cheap launch facts an automatic update needs: Linux, a supervisor that performs cutovers,
- * and neither a managed slot nor an AppImage. Nothing heavier may load unless this passes.
+ * and not a managed slot. Nothing heavier may load unless this passes.
  */
 export function orcadRemoteUpdaterLaunchArch(launch: {
   platform: NodeJS.Platform
   arch: string
   supervisorOwned: boolean
+  supervised?: boolean
   managed: boolean
-  appImage: boolean
 }): LinuxServerArch | null {
-  return launch.supervisorOwned && !launch.managed && !launch.appImage
+  return launch.supervisorOwned && !launch.managed
     ? asLinuxServerArch(launch.platform, launch.arch)
     : null
 }
@@ -176,20 +185,33 @@ export async function configureOrcadRemoteUpdaterForLaunch(
     'userDataPath' | 'installRoot' | 'getShutdownTrigger'
   >
 ): Promise<boolean> {
+  const markManualStandalone = (): void => {
+    if (!launch.managed) {
+      if (launch.supervisorOwned || launch.supervised) {
+        setRemoteServerUpdaterUnavailable('updater-unavailable', { manualOnly: true })
+      } else {
+        setRemoteServerUpdaterUnavailable('manual-service-update-required')
+      }
+    }
+  }
   const arch = orcadRemoteUpdaterLaunchArch(launch)
   if (!arch) {
+    markManualStandalone()
     return false
   }
-  const kind = await classifyStandaloneOrcadInstall(options.installRoot, options.userDataPath)
-  if (
-    (kind !== 'node-tarball' && kind !== 'activated-slot') ||
-    !(await probeOrcadRemoteStoreWritable(options.userDataPath))
-  ) {
-    return false
+  try {
+    const kind = await classifyStandaloneOrcadInstall(options.installRoot, options.userDataPath)
+    if (kind === 'none' || !(await probeOrcadRemoteStoreWritable(options.userDataPath))) {
+      markManualStandalone()
+      return false
+    }
+    const { configureOrcadRemoteUpdater } = await import('./orcad-remote-updater')
+    await configureOrcadRemoteUpdater({ ...options, arch })
+    return true
+  } catch (error) {
+    markManualStandalone()
+    throw error
   }
-  const { configureOrcadRemoteUpdater } = await import('./orcad-remote-updater')
-  await configureOrcadRemoteUpdater({ ...options, arch })
-  return true
 }
 
 export function defaultOrcadAppVersion(): string {

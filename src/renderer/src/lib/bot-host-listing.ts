@@ -36,7 +36,6 @@ import {
 } from './bot-catalog-snapshot'
 import {
   markKeptBotHostDirty,
-  readKeptBotHostIds,
   readKeptBotHostList,
   retainKeptBotHostLists,
   setKeptBotHomesReader
@@ -45,7 +44,7 @@ import { keptBotHomes } from './bot-host-kept-homes'
 import { retainListedBotGroupHosts } from './bot-group-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from './bots-changed-window-event'
 import { advanceBotHostGeneration, noteBotHostCameBack } from './bot-host-link-read'
-import type { SharedBotHostView } from '../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { sharedBotPlaceholder } from './shared-bot-placeholder'
 import {
   readSharedBotHosts,
@@ -114,7 +113,7 @@ export function computeBotHostListing(
   for (const shared of sharedBotHosts) {
     hosts.push({
       hostId: toRuntimeExecutionHostId(shared.environmentId),
-      state: shared.link === 'live' ? 'live' : shared.accepting ? 'connecting' : 'offline',
+      state: sharedBotHostState(shared),
       placeholder: sharedBotPlaceholder(shared)
     })
   }
@@ -124,12 +123,19 @@ export function computeBotHostListing(
 const NO_DROPPED_HOSTS: ReadonlySet<ExecutionHostId> = new Set()
 let lastMachinePairings: ReadonlyMap<string, string> = new Map()
 
+function sharedBotHostState(shared: SharedBotHostView): BotHostState {
+  if (shared.link === 'live') {
+    return 'live'
+  }
+  return shared.hostFull ? 'full' : shared.accepting ? 'connecting' : 'offline'
+}
+
 /**
  * Keeps the bot hosts in step with the app store. A server that comes back, or is newly listed,
  * re-reads through its own bots-changed event, so every bot view reads that one server again.
  */
 export function syncBotHostListing(input: BotHostListingInput, webClient: boolean): void {
-  let keptHostIds: readonly ExecutionHostId[]
+  let keptHostIds: readonly ExecutionHostId[] | undefined
   let droppedHostIds: ReadonlySet<ExecutionHostId> = NO_DROPPED_HOSTS
   const repairedMachines = new Set<string>()
   if (input.runtimeEnvironmentCatalogHydrated && (input.sharedBotHostsHydrated ?? true)) {
@@ -167,8 +173,6 @@ export function syncBotHostListing(input: BotHostListingInput, webClient: boolea
     )
     keptHostIds = retained.keptHostIds
     droppedHostIds = retained.droppedHostIds
-  } else {
-    keptHostIds = readKeptBotHostIds()
   }
   const listing = computeBotHostListing(
     input,
@@ -186,7 +190,11 @@ export function syncBotHostListing(input: BotHostListingInput, webClient: boolea
   )
   // It may have changed while away: no view acts on a read from before, or one still out from then.
   // Counted before the listing shows it live, so a read sent as it publishes is one of this return.
-  const becameLive = setBotHostListing(listing, (hosts) => hosts.forEach(advanceBotHostGeneration))
+  const becameLive = setBotHostListing(
+    listing,
+    (hosts) => hosts.forEach(advanceBotHostGeneration),
+    input.runtimeEnvironmentCatalogHydrated && (input.sharedBotHostsHydrated ?? true)
+  )
   retainListedBotGroupHosts()
   for (const hostId of becameLive) {
     noteBotHostCameBack(hostId, true)

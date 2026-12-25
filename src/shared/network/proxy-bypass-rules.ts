@@ -46,6 +46,17 @@ export function matchesProxyBypassRules(
   return decisive === undefined ? implicit : decisive !== '<-loopback>'
 }
 
+// Expands each NO_PROXY host into the exact and subdomain rules Chromium needs for the same match.
+export function noProxyRulesForChromium(rules: string): string {
+  return rules
+    .split(';')
+    .map((rule) => {
+      const [, host = '', port = ''] = /^(?:\*?\.)?([^*:/[\]<>]+)(:\d+)?$/.exec(rule) ?? []
+      return host && isIP(host) === 0 ? `${host}${port};*.${host}${port}` : rule
+    })
+    .join(';')
+}
+
 const SCHEME_PORTS: Record<string, string> = { http: '80', ws: '80', https: '443', wss: '443' }
 
 function matchesBypassRule(

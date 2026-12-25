@@ -7,9 +7,12 @@ import {
 import type { Bot } from '../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../shared/bots/workspaces/bot-homes'
 import { findLinkForSession } from '../external-conversations/external-conversation-links'
-import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
+import {
+  journalSqlReads,
+  personSentAfter
+} from '../native-chat/agent-session-journal/journal-sql-reads'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
@@ -26,7 +29,7 @@ import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { isBotBackgroundRun } from './bot-background-run-records'
+import { isBotBackgroundRun } from './automations/bot-background-run-records'
 import {
   hasQueuedRecoverableSubmission,
   isProtectedBackgroundRun
@@ -158,11 +161,10 @@ export async function taskChatInUse(
   }
   try {
     // A reader-pool read: host.journalReads would open an unloaded conversation.
-    const sentAt = await journalSqlReads(
-      host.deps.journalDatabase.readers,
-      sessionId
-    ).latestPersonAcceptedAt()
-    return sentAt !== null && sentAt > closedAt
+    return await personSentAfter(
+      journalSqlReads(host.deps.journalDatabase.readers, sessionId),
+      closedAt
+    )
   } catch {
     // Also a legacy chat not yet converted to SQL ("needs conversion"): its sends are unknown, so
     // it stays open until conversion.
@@ -266,8 +268,10 @@ export async function closeIdleFinishedChat(
     )
   }
   const outcome = await closeStructuredAgentSessionChild(sessionId, {
+    evictedBy: 'bot-chat-finished',
     runtime,
-    admitClose: (work) => work.state === 'idle' && recheck()
+    admitClose: (work) => work.state === 'idle' && recheck(),
+    keepPersonInputAfter: taskClosedAt ?? undefined
   })
   return outcome.stopped
 }
