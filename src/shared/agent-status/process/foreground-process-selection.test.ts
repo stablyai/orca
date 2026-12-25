@@ -5,7 +5,13 @@ import { selectForegroundProcessCandidate } from './foreground-process-selection
 it.each([
   ['node /opt/homebrew/bin/openclaude -p hi', 'openclaude', null],
   ['node /opt/homebrew/bin/openclaude', 'openclaude', 'openclaude'],
-  ['node /opt/homebrew/bin/openclaude -p hi', 'openclaude --model fast', 'openclaude']
+  ['node /opt/homebrew/bin/openclaude -p hi', 'openclaude --model fast', 'openclaude'],
+  [
+    'node /opt/homebrew/bin/openclaude --prefill Fix the build: mkdir -p dist fails',
+    'openclaude',
+    'openclaude'
+  ],
+  ['node /opt/homebrew/bin/openclaude why does -p fail', 'openclaude', 'openclaude']
 ])('selects through the launcher %s above %s', (launcher, inner, agent) => {
   const rows = [
     { pid: 10, ppid: 1, command: '-zsh', depth: 0, stat: 'Ss' },
