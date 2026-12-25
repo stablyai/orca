@@ -62,6 +62,8 @@ type ProjectSettingsSubpageViewProps = {
     updates: ProjectUpdateArgs['updates']
   ) => void | Promise<unknown>
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
+  sourceControlAiPromptDiscardSignal?: number
+  onRepositoryAiPromptDirtyChange?: (dirty: boolean) => void
   refreshRepoWorktrees: (repoId: string) => void | Promise<unknown>
   onBack?: () => void
 }
@@ -249,6 +251,8 @@ export function ProjectSettingsSubpageView(
             repo={repo}
             updateRepo={updateSelectedRepo}
             writeSourceControlAiSettings={props.writeSourceControlAiSettings}
+            discardSignal={props.sourceControlAiPromptDiscardSignal}
+            onDraftDirtyChange={props.onRepositoryAiPromptDirtyChange}
           />
         </>
       ) : null

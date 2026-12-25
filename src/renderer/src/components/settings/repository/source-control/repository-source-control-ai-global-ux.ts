@@ -3,7 +3,6 @@ import type {
   HostedReviewDefaultKey,
   UseRepositorySourceControlAiGlobalUxArgs
 } from './repository-source-control-ai-global-ux-types'
-import { liftActionPermissionArgs } from '../../../../../../shared/source-control/ai/recipes/source-control-action-permission-lift'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -16,29 +15,32 @@ import type {
 } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
-  clearActionTextDraftIfUnchanged,
   composeDisplayRepoAi,
   computeActionDirtyById,
-  hasOwnActionOverride,
   retainCustomCommandDraft,
   retainDivergentActionTextDrafts,
   withRepoAiActionMode,
-  withRepoAiActionRecipeText,
   withRepoAiCustomCommand,
   withRepoAiEnabled,
   withRepoAiHostedReviewDefault
 } from './repository-source-control-ai-draft'
-import {
-  readActionRecipeTextDraft,
-  type ActionRecipeTextDraft
-} from './repository-source-control-ai-recipe-text'
+import type { ActionRecipeTextDraft } from './repository-source-control-ai-recipe-text'
 import { ACTION_MODE_INHERIT, DEFAULT_AGENT_VALUE } from './repository-source-control-ai-labels'
 import { createRepoAiPersistQueue } from './repository-source-control-ai-persist-queue'
+import {
+  discardRepositoryAiActionRecipeText,
+  saveRepositoryAiActionRecipeText
+} from './repository-source-control-ai-action-save'
 import { withRepoAiActionAgent } from './repository-source-control-ai-action-agent-draft'
 import {
   createRepoActionTextDraftEditors,
   resetActionDraftLaunchPreferences
 } from './repository-source-control-ai-text-draft'
+import {
+  isRepositoryAiDraftDirty,
+  useRepositoryAiDiscardReset,
+  useRepositorySourceControlAiDraftDirty
+} from './use-repository-source-control-ai-draft-dirty'
 
 /** Simple controls save immediately; arguments and templates stay drafts until Save. */
 export function useRepositorySourceControlAiGlobalUx({
@@ -46,7 +48,9 @@ export function useRepositorySourceControlAiGlobalUx({
   persistedRepoAi,
   settings,
   source,
-  updateRepo
+  updateRepo,
+  onDraftDirtyChange,
+  discardSignal
 }: UseRepositorySourceControlAiGlobalUxArgs) {
   const mountedRef = useMountedRef()
   const persistedSerialized = useMemo(() => JSON.stringify(persistedRepoAi), [persistedRepoAi])
@@ -67,6 +71,11 @@ export function useRepositorySourceControlAiGlobalUx({
     Partial<Record<SourceControlActionId, ActionRecipeTextDraft>>
   >({})
   const [customCommandDraft, setCustomCommandDraft] = useState<string | null>(null)
+  // Same approval signal as the global prompt drafts: an approved discard drops repository drafts too.
+  useRepositoryAiDiscardReset(discardSignal, () => {
+    setActionTextDrafts({})
+    setCustomCommandDraft(null)
+  })
   const [savingActionIds, setSavingActionIds] = useState<
     Partial<Record<SourceControlActionId, boolean>>
   >({})
@@ -234,60 +243,28 @@ export function useRepositorySourceControlAiGlobalUx({
     () => computeActionDirtyById(immediateRepoAi, baselineRepoAi, actionTextDrafts),
     [actionTextDrafts, baselineRepoAi, immediateRepoAi]
   )
+  const draftDirty = isRepositoryAiDraftDirty(persistedRepoAi, customCommandDraft, actionDirtyById)
+  useRepositorySourceControlAiDraftDirty(draftDirty, onDraftDirtyChange)
 
-  const saveActionRecipeText = async (actionId: SourceControlActionId): Promise<void> => {
-    if (!actionDirtyById[actionId] || savingActionIds[actionId]) {
-      return
-    }
-    const draft = liftActionPermissionArgs(
-      {
-        ...(actionTextDrafts[actionId] ??
-          readActionRecipeTextDraft(immediateRepoAiRef.current, actionId)),
-        agentId: immediateRepoAiRef.current.actionOverrides?.[actionId]?.agentId
-      },
-      true,
-      actionId
-    )
-    setSavingActionIds((current) => ({ ...current, [actionId]: true }))
-    const repoIdForWrite = beginWrite()
-    try {
-      const ok = await queueRef.current.persistTransform((base) => {
-        let next = base
-        if (!hasOwnActionOverride(next.actionOverrides, actionId)) {
-          next = withRepoAiActionMode(next, settings, actionId, 'override')
-        }
-        return withRepoAiActionRecipeText(next, settings, actionId, draft, repoIdForWrite)
-      })
-      if (repoIdRef.current !== repoIdForWrite || !mountedRef.current || !ok) {
-        return
-      }
-      // Built outside a state updater: replaying the menu edits reads the store's current settings.
-      commitImmediate(
-        withRepoAiActionRecipeText(
-          immediateRepoAiRef.current,
-          settings,
-          actionId,
-          draft,
-          repoIdForWrite
-        )
-      )
-      setActionTextDrafts((current) =>
-        clearActionTextDraftIfUnchanged(current, actionId, actionTextDrafts[actionId] ?? draft)
-      )
-    } finally {
-      pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1)
-      if (mountedRef.current && repoIdRef.current === repoIdForWrite) {
-        setSavingActionIds((current) => ({ ...current, [actionId]: false }))
-      }
-    }
-  }
-
-  const discardActionRecipeText = (actionId: SourceControlActionId): void => {
-    setActionTextDrafts((current) => {
-      const { [actionId]: _removed, ...rest } = current
-      return rest
+  const saveActionRecipeText = (actionId: SourceControlActionId): Promise<void> =>
+    saveRepositoryAiActionRecipeText(actionId, {
+      settings,
+      actionTextDrafts,
+      actionDirtyById,
+      savingActionIds,
+      immediateRepoAiRef,
+      queueRef,
+      repoIdRef,
+      mountedRef,
+      pendingWritesRef,
+      beginWrite,
+      commitImmediate,
+      setSavingActionIds,
+      setActionTextDrafts
     })
-  }
+
+  const discardActionRecipeText = (actionId: SourceControlActionId): void =>
+    discardRepositoryAiActionRecipeText(setActionTextDrafts, actionId)
 
   const displayRepoAi = useMemo(
     () => composeDisplayRepoAi(immediateRepoAi, customCommandDraft, actionTextDrafts, settings),

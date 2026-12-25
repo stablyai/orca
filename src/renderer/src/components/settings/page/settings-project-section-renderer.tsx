@@ -7,7 +7,10 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { showsProjectRuntimeSetting } from '../repository/runtime/project-runtime-setting-visibility'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
-import { getProjectSubPageTitle } from '../repository/project/ProjectSettingsHub'
+import {
+  getProjectSubPageTitle,
+  type ProjectSettingsSubpage
+} from '../repository/project/ProjectSettingsHub'
 import { RepositoryPane } from '../repository/RepositoryPane'
 import {
   formatProjectHeaderSummary,
@@ -40,6 +43,13 @@ export function renderProjectSettingsSections(
       label: t('settings.breadcrumb.projectSettings', 'Project Settings')
     }),
     onBack: () => void actions.scrollToSection(PROJECT_SETTINGS_SECTION_ID)
+  }
+  // Back, hub cards and the subpage list pass through the same discard check as rail and pane navigation.
+  const changeProjectSubPage = async (page: ProjectSettingsSubpage | null): Promise<void> => {
+    if (!(await interactions.confirmDiscardSourceControlAiPromptChanges())) {
+      return
+    }
+    model.setProjectSubPage(page)
   }
   return (
     <>
@@ -121,7 +131,7 @@ export function renderProjectSettingsSections(
                     label: t('settings.breadcrumb.back', 'Back to {{label}}', {
                       label: projectTitle
                     }),
-                    onBack: () => model.setProjectSubPage(null)
+                    onBack: () => void changeProjectSubPage(null)
                   }
                 : projectSettingsBack
             }
@@ -169,8 +179,10 @@ export function renderProjectSettingsSections(
                   model.updateProject(projectId, updates, getRepoExecutionHostId(repo))
                 }
                 writeSourceControlAiSettings={interactions.writeSourceControlAiSettings}
+                sourceControlAiPromptDiscardSignal={model.sourceControlAiPromptDiscardSignal}
+                onRepositoryAiPromptDirtyChange={interactions.setHasUnsavedRepoAiPromptChanges}
                 subPage={model.projectSubPage}
-                onSubPageChange={model.setProjectSubPage}
+                onSubPageChange={(page) => void changeProjectSubPage(page)}
               />
             ) : null}
           </SettingsSection>

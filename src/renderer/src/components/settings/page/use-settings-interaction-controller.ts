@@ -3,7 +3,6 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useSta
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { useAppStore } from '../../../store/index'
-import { translate } from '@/i18n/i18n'
 import { mergeFontSuggestions } from '../appearance/fonts/font-suggestions'
 import {
   listInstalledFontFamilies,
@@ -11,6 +10,7 @@ import {
 } from '../appearance/fonts/installed-font-list'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import { registerSettingsLeaveGuard } from './settings-leave-guard'
+import { useSourceControlAiPromptDiscardGuard } from './use-source-control-ai-prompt-discard-guard'
 import type { SettingsDeepLinkTargetWatch } from '../navigation/settings-deep-link-target-watcher'
 import {
   applySettingsTargetHighlightBleed,
@@ -62,18 +62,10 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
   const {
     activeSectionId,
     closeSettingsPage,
-    confirm,
-    hasUnsavedBranchPromptChanges,
-    hasUnsavedChatPromptChanges,
-    hasUnsavedCommitPromptChanges,
     highlightedSettingsTarget,
     setFontSuggestions,
-    setHasUnsavedBranchPromptChanges,
-    setHasUnsavedChatPromptChanges,
-    setHasUnsavedCommitPromptChanges,
     setHighlightedSettingsTarget,
     setSettingsSearchQuery,
-    setSourceControlAiPromptDiscardSignal,
     settings,
     updateSettingsOrThrow
   } = model
@@ -103,12 +95,6 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
   const shortcutsEscapeConfirmUntilRef = useRef(0)
   const sourceControlAiWriteQueueRef = useRef<Promise<void>>(RESOLVED_WRITE_QUEUE)
 
-  const hasUnsavedSourceControlAiPromptChanges =
-    hasUnsavedCommitPromptChanges || hasUnsavedBranchPromptChanges || hasUnsavedChatPromptChanges
-  // The once-registered close guard reads current dirty state through a ref.
-  const hasUnsavedSourceControlAiPromptChangesRef = useRef(hasUnsavedSourceControlAiPromptChanges)
-  hasUnsavedSourceControlAiPromptChangesRef.current = hasUnsavedSourceControlAiPromptChanges
-
   const writeSourceControlAiSettingsOrThrow = useCallback(
     (patch: SourceControlAiSettingsPatch): Promise<void> => {
       const next = sourceControlAiWriteQueueRef.current
@@ -121,7 +107,9 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
 
           const latestConfig = readSourceControlAiSettings(latestSettings)
           const resolvedPatch = typeof patch === 'function' ? patch(latestConfig) : patch
-          await updateSettingsOrThrow({ sourceControlAi: { ...latestConfig, ...resolvedPatch } })
+          await updateSettingsOrThrow({
+            sourceControlAi: { ...latestConfig, ...resolvedPatch }
+          })
         })
       sourceControlAiWriteQueueRef.current = next
       return next
@@ -158,7 +146,10 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     // Cancel pending subsection jumps so stale frames cannot run after close.
     cancelPendingSettingsSubsectionScrollFrame(pendingSubsectionScrollFrameRef)
     cancelPendingSettingsDeepLinkTargetWatch(pendingScrollTargetWatchRef)
-    cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
+    cancelPendingSettingsTargetFocus({
+      pendingFocusTargetRef,
+      pendingFocusWatchRef
+    })
   }, [])
 
   // A section still waiting for its host outranks the fallback shown meanwhile.
@@ -241,49 +232,13 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
       })
   }, [setFontSuggestions])
 
-  // Ask without clearing drafts because a later close guard may still veto.
-  const promptDiscardSourceControlAiPromptChanges = useCallback(
-    (signal?: AbortSignal): Promise<boolean> => {
-      return confirm({
-        signal,
-        title: translate(
-          'auto.components.settings.Settings.17bdee4ff1',
-          'Discard unsaved AI settings?'
-        ),
-        description: translate(
-          'auto.components.settings.Settings.43b68e10f0',
-          'You have unsaved AI settings. Leaving will discard them.'
-        ),
-        confirmLabel: translate('auto.components.settings.Settings.65358016ea', 'Discard'),
-        confirmVariant: 'destructive'
-      })
-    },
-    [confirm]
-  )
-
-  const confirmDiscardSourceControlAiPromptChanges = useCallback(
-    async (signal?: AbortSignal): Promise<boolean> => {
-      if (!hasUnsavedSourceControlAiPromptChanges) {
-        return true
-      }
-      const shouldDiscard = await promptDiscardSourceControlAiPromptChanges(signal)
-      if (shouldDiscard) {
-        setSourceControlAiPromptDiscardSignal((signal) => signal + 1)
-        setHasUnsavedCommitPromptChanges(false)
-        setHasUnsavedBranchPromptChanges(false)
-        setHasUnsavedChatPromptChanges(false)
-      }
-      return shouldDiscard
-    },
-    [
-      promptDiscardSourceControlAiPromptChanges,
-      hasUnsavedSourceControlAiPromptChanges,
-      setSourceControlAiPromptDiscardSignal,
-      setHasUnsavedCommitPromptChanges,
-      setHasUnsavedBranchPromptChanges,
-      setHasUnsavedChatPromptChanges
-    ]
-  )
+  const {
+    hasUnsavedChanges: hasUnsavedSourceControlAiPromptChanges,
+    hasUnsavedChangesRef: hasUnsavedSourceControlAiPromptChangesRef,
+    promptDiscard: promptDiscardSourceControlAiPromptChanges,
+    confirmDiscard: confirmDiscardSourceControlAiPromptChanges,
+    setHasUnsavedRepoAiPromptChanges
+  } = useSourceControlAiPromptDiscardGuard(model)
 
   // Lets rail navigation outside Settings ask the same discard question before leaving: one registration per
   // mount, always calling the latest committed check so drafts dirtied after mount are still asked about.
@@ -328,6 +283,7 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     requestFontSuggestions,
     promptDiscardSourceControlAiPromptChanges,
     confirmDiscardSourceControlAiPromptChanges,
+    setHasUnsavedRepoAiPromptChanges,
     closeSettingsPageWithPromptGuard
   }
 }
