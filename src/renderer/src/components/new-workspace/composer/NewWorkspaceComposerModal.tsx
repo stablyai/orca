@@ -282,7 +282,12 @@ function QuickTabBody({
     cardProps,
     parentBranchPrefill
   ])
-  const createNew = useCreateAfterEmojiShortcodes(cardProps, createDisabled, createNow)
+  const createNew = useCreateAfterEmojiShortcodes(
+    cardProps,
+    createDisabled,
+    createNow,
+    modalData.prefilledNameShortcodes
+  )
   // Opening saves no name, so it never waits for emoji shortcodes.
   const { createBlocked, handleCreate } = existingPr.opening
     ? { createBlocked: !existingPr.selected, handleCreate: () => void existingPr.open() }
@@ -346,6 +351,7 @@ function QuickTabBody({
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
+        pendingEmojiShortcodes={createNew.pendingEmojiShortcodes}
         projectLocked={modalData.lockProject === true}
         // Chips list offered agents, keeping a pick whose chat is still being learned.
         detectedAgentIds={chipAgentIds}
