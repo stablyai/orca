@@ -293,8 +293,9 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     }
   >()
 
-  protected readonly mailPointerRepointScheduler = new MailPointerRepointScheduler((handle) =>
-    this.repointPendingMessagesForHandle(handle)
+  protected readonly mailPointerRepointScheduler = new MailPointerRepointScheduler(
+    (handle) => this.repointPendingMessagesForHandle(handle),
+    (handle) => this.repointRestoredMessagesForHandle(handle)
   )
 
   protected abstract readonly syntheticTerminalHandles: TerminalIdentitySource['synthetic']
