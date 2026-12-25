@@ -129,11 +129,10 @@ it('reads origin past a deleted upstream, without trusting a remembered number t
   git('remote', 'add', 'upstream', 'https://github.com/gone/app.git')
   pulls.set(8, { owner: 'acme', sha: forkHead })
   expect(await shown(repo)).toBe(8)
+  const unreadable = { kind: 'upstream-error', errorType: 'repo_unavailable' }
+  expect(await shown(repo, 9)).toMatchObject(unreadable)
 
   pulls.clear()
   pulls.set(9, { owner: 'acme', sha: forkHead, ref: 'other' })
-  expect(await shown(repo, 9)).toMatchObject({
-    kind: 'upstream-error',
-    errorType: 'repo_unavailable'
-  })
+  expect(await shown(repo, 9)).toMatchObject(unreadable)
 })

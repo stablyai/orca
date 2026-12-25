@@ -10,9 +10,9 @@ import {
   ownerRepoFromPullRequestUrl,
   type HostedReviewLocalGitOptions
 } from './../github-exec-scope'
-import { prRefreshUpstreamError } from './../gh-error-predicates'
 import {
   isMergedImplicitPR,
+  isSettledPROtherThanRemembered,
   shouldHideMergedImplicitPR,
   getCurrentHeadOid,
   pullRequestHeadRepository,
@@ -23,7 +23,10 @@ import {
 import { lookupPRByBranchName } from './pr-branch-lookup'
 import { lookupPRByNumber } from './pr-number-lookup'
 import { derivePRRefreshData } from './branch-lookup-derived-data'
-import { assemblePRRefreshFoundOutcome } from './pr-refresh-outcome-assembly'
+import {
+  assemblePRRefreshFoundOutcome,
+  assemblePRRefreshWithoutPROutcome
+} from './pr-refresh-outcome-assembly'
 import { branchHeadKey, getConfiguredPushHead, getTrackedUpstreamHead } from './branch-review-heads'
 import { lookupCheckedOutPR, readCheckedOutPR } from './checked-out-pull-request'
 import {
@@ -246,17 +249,11 @@ export async function resolvePRForBranchOutcome(input: {
       dataRepo = fallbackLookup.dataRepo
     }
   }
-  if (!data) {
-    if (branchLookupErrors.length > 0) {
-      return prRefreshUpstreamError(branchLookupErrors[0])
-    }
-    return {
-      kind: 'no-pr',
-      fetchedAt: Date.now(),
-      ...(implicitPRPolicy.rejectedPRUrls.size > 0
-        ? { rejectedPRUrls: [...implicitPRPolicy.rejectedPRUrls] }
-        : {})
-    }
+  if (
+    !data ||
+    (branchLookupErrors.length > 0 && isSettledPROtherThanRemembered(data, fallbackPRNumber))
+  ) {
+    return assemblePRRefreshWithoutPROutcome(branchLookupErrors, implicitPRPolicy.rejectedPRUrls)
   }
   dataHeadRepo = pullRequestHeadRepository(data, dataRepo) ?? dataHeadRepo
   const headDivergedFromMergedPRAtOid = await linkedMergedPRDivergedHeadOid(
@@ -285,7 +282,7 @@ export async function resolvePRForBranchOutcome(input: {
       hideMergedImplicitPR
     })
   ) {
-    return { kind: 'no-pr', fetchedAt: Date.now() }
+    return assemblePRRefreshWithoutPROutcome(branchLookupErrors)
   }
 
   const { mergeable, stack, stackMergeMetadata, conflictSummary } = await derivePRRefreshData({

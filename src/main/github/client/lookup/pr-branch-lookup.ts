@@ -178,7 +178,7 @@ export async function lookupPRByBranchName(args: {
           (!args.policy || (await args.policy.accepts(data, candidate))) &&
           pullRequestMatchesHeadRepository(data, candidate, args.headRepo)
         ) {
-          return { data, dataRepo: candidate }
+          return { data, dataRepo: candidate, ...(hasPendingError ? { pendingError } : {}) }
         }
       } catch (err) {
         // A deleted or private upstream must not hide the review on the next candidate.
