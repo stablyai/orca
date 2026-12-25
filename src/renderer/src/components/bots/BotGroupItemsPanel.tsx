@@ -12,14 +12,14 @@ import {
   botGroupItemSource,
   botGroupNeedSource,
   type BotGroupItemsScope
-} from '../../../../shared/bots/bot-group-items-scope'
+} from '../../../../shared/bots/groups/bot-group-items-scope'
 import { BOT_ITEM_GROUP_IDS, type BotItemFilter } from '../../../../shared/bots/bot-item-groups'
-import type { BotItem } from '../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../shared/bots/items/bot-items'
 import { botNeedsYouCount } from '../../../../shared/bots/bot-now'
-import { BotGroupItemsFilteredEmpty } from './BotGroupItemsFilteredEmpty'
-import { BotGroupPanelHeader } from './BotGroupPanelHeader'
+import { BotGroupItemsFilteredEmpty } from './groups/BotGroupItemsFilteredEmpty'
+import { BotGroupPanelHeader } from './groups/BotGroupPanelHeader'
 import { shareGroupAvatarUploads } from './avatars/bot-avatar-image'
-import { useBotGroupMembers } from './use-bot-group-members'
+import { useBotGroupMembers } from './groups/use-bot-group-members'
 import { BotItemsFilterButton } from './items/BotItemsFilter'
 import { renderBotGroupItemsAllClear } from './items/BotItemsAllClear'
 import { BotItemsList } from './items/BotItemsList'
@@ -32,13 +32,14 @@ import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
 import { BotItemRoomContext } from './items/bot-item-link-context'
 import { BotItemOwnerCheck } from './items/use-bot-item-view'
-import { useGroupItemOwnerCheck, type GroupItemOwner } from './bot-group-items-scope'
+import { useGroupItemOwnerCheck, type GroupItemOwner } from './groups/bot-group-items-scope'
 import { useBotItemsHeldView } from './items/use-bot-items-held-view'
 import { useBotItemOpenRequest } from './items/bot-item-open'
-import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
+import { botItemWalkReturnRow } from '../../../../shared/bots/items/bot-item-walk'
 import { loadedBotItemWalkList, useBotItemWalk } from './items/use-bot-item-walk'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
-import { useBotGroupItems } from './use-bot-group-items'
+import { useBotGroupItems } from './groups/use-bot-group-items'
+import { useBotGroupItemsScope } from './groups/use-bot-group-items-scope'
 import type { BotNeedView } from './use-bot-now'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
 
@@ -59,7 +60,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     }
   }, [walkKey, heldKey])
   const members = useBotGroupMembers(group, heldKey)
-  const [scope, setScopeState] = useState<BotGroupItemsScope>('group')
+  const [scope, setScopeState] = useBotGroupItemsScope(group)
   const [botIds, setBotIds] = useState<readonly string[] | null>(null)
   const [needsYouOnly, setNeedsYouOnly] = useState(false)
   // Keyed on session IDs so new chat posts/previews do not recompute filters or lists.
@@ -340,6 +341,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             countedSessions={merged.countedSessions}
             next={merged.next}
             now={clock}
+            onReturnToGroup={scope === 'all' ? () => setScope('group') : undefined}
             filter={
               members.length > 0 ? (
                 <BotItemsFilterButton

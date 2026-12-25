@@ -4,8 +4,8 @@ import type { TeammateHomeBots } from '../records/agent-session-record-home-name
 
 import type { PRWatchService } from '../../../github/pr-watch/pr-watch-service'
 import type { PRWatchWorkspace } from '../../../github/pr-watch/pr-watch-types'
-import type { JournalWriterCommit } from '../../../native-chat/agent-session-journal/journal-writer-changes'
-import type { AgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-store'
+import type { JournalWriterCommit } from '../../../native-chat/agent-session-journal/writing/journal-writer-changes'
+import type { AgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {

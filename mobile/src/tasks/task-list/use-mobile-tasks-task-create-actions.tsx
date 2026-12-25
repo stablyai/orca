@@ -75,7 +75,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         }
         const operation = createSource === 'github' ? githubIssueCreate : gitlabIssueCreate
         const selector = `id:${repo.id}`
-        const reply = await sendRememberedWrite(
+        const { reply } = await sendRememberedWrite(
           client,
           { method: operation.operation.method, repo: selector },
           (host, clientWriteId) =>
@@ -129,7 +129,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         if (!team) {
           throw new Error('Select a Linear team first.')
         }
-        const reply = await sendRememberedWrite(
+        const { reply } = await sendRememberedWrite(
           client,
           { method: linearIssueCreate.operation.method },
           (host, clientWriteId) =>
@@ -185,7 +185,9 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
           ),
           unconfirmed: true
         })
-        readGitHubListsFresh(client)
+        if (createSource === 'github') {
+          readGitHubListsFresh(client)
+        }
         return
       }
       const reason =

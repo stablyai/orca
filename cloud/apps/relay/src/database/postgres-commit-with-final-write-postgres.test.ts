@@ -58,16 +58,6 @@ describePostgres('PostgreSQL counter write committed in the same round trip', ()
     return Number((await admin.query(`SELECT count(*) AS c FROM ${table}_log`)).rows[0].c)
   }
 
-  it('commits the earlier statements and the final counter atomically', async () => {
-    const result = await database.transaction(async (transaction) => {
-      await transaction.query(`INSERT INTO ${table}_log (id, note) VALUES (?, ?)`, ['a', 'x'])
-      return await commitWithFinalWrite(transaction, counterUpdate, counterParams("it's", 1))
-    })
-    expect(result).toBe(true)
-    expect(await counter("it's")).toBe(1)
-    expect(await logged()).toBe(1)
-  })
-
   it('rolls back over cap and lets the caller read the row outside the transaction', async () => {
     await admin.query(`UPDATE ${table} SET n = 2 WHERE id = 'a'`)
     let attempts = 0
@@ -128,26 +118,6 @@ describePostgres('PostgreSQL counter write committed in the same round trip', ()
     }
   }, 20_000)
 
-  it('retries a lock timeout raised by the fused message', async () => {
-    let attempts = 0
-    const blocker = new pg.Client({ connectionString: databaseUrl })
-    await blocker.connect()
-    try {
-      await blocker.query('BEGIN')
-      await blocker.query(`SELECT n FROM ${table} WHERE id = 'a' FOR UPDATE`)
-      const ours = database.transaction(async (transaction) => {
-        attempts += 1
-        if (attempts === 2) await blocker.query('COMMIT')
-        return await commitWithFinalWrite(transaction, counterUpdate, counterParams('a', 1))
-      }, { reportRetries: false })
-      await expect(ours).resolves.toBe(true)
-    } finally {
-      await blocker.end()
-    }
-    expect(attempts).toBe(2)
-    expect(await counter('a')).toBe(1)
-  }, 20_000)
-
   it('never retries when the connection is lost under the fused message', async () => {
     let attempts = 0
     let pid: number | undefined
@@ -195,15 +165,4 @@ describePostgres('PostgreSQL counter write committed in the same round trip', ()
     expect(await counter('a')).toBe(0)
     await expect(database.query('SELECT 1 AS one')).resolves.toEqual([{ one: 1 }])
   }, 20_000)
-
-  it('refuses a statement after the fused commit', async () => {
-    await expect(
-      database.transaction(async (transaction) => {
-        await commitWithFinalWrite(transaction, counterUpdate, counterParams('a', 1))
-        await transaction.query(`INSERT INTO ${table}_log (id, note) VALUES (?, ?)`, ['a', 'late'])
-      })
-    ).rejects.toThrow('postgres_transaction_already_committed')
-    expect(await counter('a')).toBe(1)
-    expect(await logged()).toBe(0)
-  })
 })

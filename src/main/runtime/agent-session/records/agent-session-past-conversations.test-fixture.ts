@@ -64,7 +64,7 @@ export function releasedChat(
 export function attachStoreHost(store: object) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise only these host members.
   setStructuredAgentSessionHost({
-    deps: { store, adapter: { copyConversation: async () => ({ sessionId: 'copy-1' }) } },
+    deps: { store },
     hasSession: () => false,
     isSessionTabVisible: () => false,
     serialize: (_id: string, work: () => unknown) => work(),

@@ -16,6 +16,8 @@ export const TS_COMMON_DEFINITIONS = `
   (type_alias_declaration value: (object_type [(method_signature name: (property_identifier) @outline_name) (property_signature name: (property_identifier) @outline_name)]))
   (public_field_definition name: (property_identifier) @name)
   (public_field_definition name: (private_property_identifier) @name)
+  (required_parameter [(accessibility_modifier) (override_modifier) "readonly"] pattern: (identifier) @name)
+  (optional_parameter [(accessibility_modifier) (override_modifier) "readonly"] pattern: (identifier) @name)
   (variable_declarator name: (identifier) @name)
   (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
   (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))

@@ -140,6 +140,8 @@ export type AiVaultSession = {
   messageCount: number
   totalTokens: number
   previewMessages: AiVaultSessionPreviewMessage[]
+  /** The preview is empty because nothing read it, not because the conversation has no messages. */
+  previewMessagesUnread?: boolean
   /** The opening ask fell outside the newest-N window; first-prompt readers must not search the surviving preview. */
   previewMessagesTruncated?: boolean
   /** Bounded opening-prompt identity for Antigravity history joins; never a rolling preview. */

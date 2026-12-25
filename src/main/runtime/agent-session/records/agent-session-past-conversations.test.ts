@@ -3,13 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import {
-  historyRowOwnershipLookup,
-  resumeCommandOwners
-} from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
-import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
-import { copyStructuredChatConversation } from '../../../ai-vault/structured-sessions/structured-chat-conversation-copy'
-import { historyRowsOfChatsNamed } from '../../../ai-vault/structured-sessions/structured-chat-name-search'
+import { historyRowOwnershipLookup } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
 import {
   assertLegacyAiVaultResumeAllowed,
   findResumeOwnership,
@@ -19,7 +13,7 @@ import {
 import { historySession } from '../../../ai-vault/structured-sessions/structured-session-ownership.test-support'
 import { runJournalTransaction } from '../../../native-chat/agent-session-journal/database/journal-database'
 import { journalDomainDatabasePath } from '../../../native-chat/agent-session-journal/database/journal-host-database'
-import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/journal-writer-store-effect'
+import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/writing/journal-writer-store-effect'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_SESSION,
@@ -144,9 +138,6 @@ const listed = (...sessions: ReturnType<typeof historySession>[]) =>
 const opened = (...ids: string[]) =>
   listed(...ids.map(claudeRow)).map((row) => `${row.sessionId}:${row.structuredSession?.sessionId}`)
 
-const namedRows = (query: string) =>
-  historyRowsOfChatsNamed(query).map(({ agent, sessionId }) => `${agent}:${sessionId}`)
-
 describe('past conversations of a chat', () => {
   it('keeps every conversation a switch, /clear or rewind leaves, through a restart', async () => {
     const piId = '019fd532-7c11-7a90-b6de-4e1a2c3d5f99'
@@ -243,25 +234,8 @@ describe('past conversations of a chat', () => {
     expect(await savedLinks()).toEqual(['chat-switch:c-1'])
   })
 
-  it('removes the links of a deleted or cleaned-up chat, and no other', async () => {
-    const chats = ['chat-deleted', 'chat-cleaned', 'chat-kept'].map((id) =>
-      releasedChat(id, 'codex', [`x-${id}`], { pastConversations: claudePast('shared', `c-${id}`) })
-    )
-    const store = await storeOf(...chats)
-    expect(await deleteOrcaChat(deleteRuntime, 'chat-deleted')).toEqual({ outcome: 'deleted' })
-    expect(await savedLinks()).toEqual([
-      'chat-cleaned:shared',
-      'chat-cleaned:c-chat-cleaned',
-      'chat-kept:shared',
-      'chat-kept:c-chat-kept'
-    ])
-    const forget = { sessionId: 'chat-cleaned', location: chats[1]!.location, idleBefore: NOW }
-    expect(await store.forgetIdleChat(forget, async () => true)).toBe(true)
-    expect(await savedLinks()).toEqual(['chat-kept:shared', 'chat-kept:c-chat-kept'])
-  })
-
-  it('drops links an older build left behind, but keeps those of a chat it cannot read', async () => {
-    const records = ['deleted-by-older', 'chat-unreadable', 'chat-kept'].map((id) =>
+  it('drops the links of a deleted chat, here or by an older build, and no others', async () => {
+    const records = ['deleted-by-older', 'chat-unreadable', 'chat-kept', 'chat-deleted'].map((id) =>
       releasedChat(id, 'codex', [], { pastConversations: claudePast(`c-${id}`) })
     )
     await seedTestAgentSessionRecordStore(dir, { records })
@@ -272,6 +246,12 @@ describe('past conversations of a chat', () => {
       )
     })
     await openStore()
+    expect(await savedLinks()).toEqual([
+      'chat-unreadable:c-chat-unreadable',
+      'chat-kept:c-chat-kept',
+      'chat-deleted:c-chat-deleted'
+    ])
+    expect(await deleteOrcaChat(deleteRuntime, 'chat-deleted')).toEqual({ outcome: 'deleted' })
     expect(await savedLinks()).toEqual([
       'chat-unreadable:c-chat-unreadable',
       'chat-kept:c-chat-kept'
@@ -366,77 +346,19 @@ describe('past conversations of a chat', () => {
     expect(await table()).toEqual(before)
   })
 
-  it('folds an old row into its chat, or keeps how its own file looks when it is alone', async () => {
+  it('never lets History start a second writer on a conversation a chat has left', async () => {
     await storeOf(
       releasedChat('chat-one', 'codex', ['x-1'], { pastConversations: claudePast('c-1') })
     )
-    const row = { ...claudeRow('c-1'), model: 'opus', updatedAt: '2026-01-01T00:00:00.000Z' }
-    const active = historySession({
-      id: 'local:codex:x-1',
-      agent: 'codex',
-      sessionId: 'x-1',
-      filePath: '/x/x-1.jsonl'
-    })
-    expect(listed(row, active).map(({ sessionId }) => sessionId)).toEqual(['x-1'])
-    expect(listed(row)).toEqual([
-      {
-        ...row,
-        accountHome: undefined,
-        accountWslDistro: null,
-        structuredSession: { sessionId: 'chat-one', workspaceId: 'workspace-1', agent: 'codex' }
-      }
-    ])
-
-    // A resume typed in a terminal checks active links only; History's own never starts a second writer.
-    expect(resumeCommandOwners(parseResumeInvocations('claude --resume c-1'))).toEqual([])
-    const resume = { executionHostId: 'local', codexHome: null, agent: 'claude' } as const
-    for (const sessionId of ['c-1', 'some-other-id']) {
-      expect(() =>
-        assertLegacyAiVaultResumeAllowed({ ...resume, sessionId, filePath: row.filePath })
-      ).toThrow('agent_session_ownership_unknown')
-    }
-  })
-
-  it('refuses to copy a conversation the chat has left to a new CLI', async () => {
-    await storeOf(
-      releasedChat('chat-one', 'claude', ['c-now'], {
-        pastConversations: [{ provider: 'opencode', nativeId: 'oc-left' }]
-      })
-    )
-    const row = { agent: 'opencode', sessionId: 'oc-left', filePath: '' } as const
-    await expect(
-      copyStructuredChatConversation({
-        ...row,
+    expect(() =>
+      assertLegacyAiVaultResumeAllowed({
         executionHostId: 'local',
         codexHome: null,
-        fork: true
+        agent: 'claude',
+        sessionId: 'c-1',
+        filePath: '/c/c-1.jsonl'
       })
-    ).rejects.toThrow('This chat cannot be copied to a new CLI.')
-  })
-
-  it("finds a chat's name by its active conversations, or by its latest past one when it has none", async () => {
-    await storeOf(
-      releasedChat('alpha-active', 'codex', ['x-1'], {
-        conversationName: 'Alpha',
-        pastConversations: claudePast('c-hidden')
-      }),
-      releasedChat('alpha-cleared', 'claude', [], {
-        conversationName: 'Alpha',
-        pastConversations: claudePast('c-older', 'c-latest')
-      }),
-      releasedChat('alpha-shared', 'claude', [], {
-        conversationName: 'Alpha',
-        pastConversations: claudePast('c-only', 'c-shared')
-      }),
-      releasedChat('beta-chat', 'claude', ['c-shared'], { conversationName: 'Beta' })
-    )
-    expect(namedRows('Alpha')).toEqual([
-      'codex:x-1',
-      'claude:c-latest',
-      'codex:alpha-active',
-      'claude:alpha-cleared',
-      'claude:alpha-shared'
-    ])
+    ).toThrow('agent_session_ownership_unknown')
   })
 
   it('gives a shared conversation to its active chat, and hides it only with its last chat', async () => {

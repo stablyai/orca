@@ -6,7 +6,7 @@ import type { JournalSqlDatabase } from '../../../native-chat/agent-session-jour
 import type {
   AutomationQueuedCard,
   AutomationQueuedPrompts
-} from '../../../native-chat/agent-session-journal/journal-message-chats'
+} from '../../../native-chat/agent-session-journal/chat-reads/journal-message-chats'
 import { DeletedChats, type DeletedChat } from '../../../native-chat/chat-deletion/deleted-chats'
 import type { AgentSessionChatForget, AgentSessionIdleForget } from './agent-session-record-forget'
 import {

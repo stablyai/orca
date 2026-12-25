@@ -1,5 +1,6 @@
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneStreamAdmission } from '../pane-session-field-groups'
 
 export type RendererOrderedSequence = {
   rendererOrderedPtyId: string | null
@@ -15,7 +16,17 @@ export type RendererOrderedSequence = {
   ) => string | null
 }
 
-export function bindRendererOrderedSequence(session: ConnectPanePtySession): void {
+type RendererOrderedSequenceSession = RendererOrderedSequence &
+  PaneStreamAdmission &
+  Pick<
+    ConnectPanePtySession,
+    | 'transport'
+    | 'restoredSnapshotBaselinePtyId'
+    | 'clearRestoredSnapshotBaseline'
+    | 'getChunkDataAfterSnapshot'
+  >
+
+export function bindRendererOrderedSequence(session: RendererOrderedSequenceSession): void {
   session.recordRendererOrderedSeq = function (meta?: Pick<PtyDataMeta, 'seq'>): void {
     if (typeof meta?.seq !== 'number') {
       return
