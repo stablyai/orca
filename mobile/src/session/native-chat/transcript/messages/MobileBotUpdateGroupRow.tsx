@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import { Bot, Brain, ListTodo, Notebook, Send, Wrench, Zap } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { agentMessagePrimarySender } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
@@ -9,6 +9,7 @@ import {
 } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
+import { useWindowSafeAreaInsets } from '../../../../layout/side-safe-area'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
@@ -145,6 +146,11 @@ export function MobileBotUpdateGroupRow({
   )
 }
 
+/** The drawer's margins and handle (57) and its fixed header (52). */
+const SHEET_CHROME = 109
+/** A day label and a row, on a screen too short for more. */
+const MIN_LIST_HEIGHT = 120
+
 /** Every update in the group, by day, in a sheet that scrolls, so a long group never fills the chat. */
 function MobileBotUpdateSheet({
   updates,
@@ -163,20 +169,26 @@ function MobileBotUpdateSheet({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const time = useMobileMessageTime()
+  const { height } = useWindowDimensions()
+  const insets = useWindowSafeAreaInsets()
+  // Only the list may scroll: if the drawer did too, it would carry the stuck day label away.
+  const room = height - insets.top - insets.bottom - SHEET_CHROME
   const [visible, setVisible] = useState(true)
   const close = () => setVisible(false)
-  const days = dayLabels(updates, time)
   // One flat list: only the scroll view's own children can stick, and a null among them shifts the web's count.
   const list: ReactNode[] = []
   const dayIndices: number[] = []
+  let lastDay = ''
   for (const row of updates) {
-    const day = days.get(row.id)
-    if (day) {
+    const date = new Date(row.timestamp ?? Number.NaN)
+    const day = Number.isNaN(date.getTime()) ? lastDay : date.toDateString()
+    if (day !== lastDay) {
+      lastDay = day
       dayIndices.push(list.length)
       list.push(
         <View key={`day-${row.id}`} style={[styles.day, list.length === 0 && styles.firstDay]}>
           <Text accessibilityRole="header" style={[styles.dayLabel, chatMetaType(fontScale)]}>
-            {day}
+            {time.day(date.getTime())}
           </Text>
         </View>
       )
@@ -192,7 +204,7 @@ function MobileBotUpdateSheet({
       <BottomDrawer visible={visible} onClose={close} onAfterClose={onClose}>
         <SheetHeader title={title} subtitle={subtitle} onClose={close} />
         <ScrollView
-          style={styles.scroll}
+          style={[styles.scroll, { maxHeight: Math.max(MIN_LIST_HEIGHT, Math.min(520, room)) }]}
           contentContainerStyle={styles.list}
           stickyHeaderIndices={dayIndices}
         >
@@ -201,27 +213,6 @@ function MobileBotUpdateSheet({
       </BottomDrawer>
     </MobileNativeChatSheetLinks>
   )
-}
-
-/** By the id of each update that opens a day. */
-function dayLabels(
-  updates: readonly NativeChatMessage[],
-  time: MobileMessageTime
-): ReadonlyMap<string, string> {
-  const labels = new Map<string, string>()
-  let last = ''
-  for (const { id, timestamp } of updates) {
-    const date = new Date(timestamp ?? Number.NaN)
-    if (timestamp === null || Number.isNaN(date.getTime())) {
-      continue
-    }
-    const day = date.toDateString()
-    if (day !== last) {
-      labels.set(id, time.day(timestamp))
-      last = day
-    }
-  }
-  return labels
 }
 
 function ListedUpdate({
@@ -247,7 +238,7 @@ function ListedUpdate({
 const stylesSheet = themedStyleSheet((colors) => ({
   row: { paddingHorizontal: spacing.lg },
   // Rows bring 16 pt; 4 less at the sheet's edge lines marks and times up with the close glyph.
-  scroll: { maxHeight: 520, marginHorizontal: -spacing.xs },
+  scroll: { marginHorizontal: -spacing.xs },
   list: { paddingBottom: spacing.xl },
   // Opaque: rows pass under it while it sticks.
   day: {

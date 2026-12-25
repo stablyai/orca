@@ -130,6 +130,8 @@ export function MobileNativeChatNotificationRow({
         </View>
         {listed ? (
           <ListedWords
+            styles={styles}
+            rowType={rowType}
             title={title}
             state={trailing}
             preview={preview}
@@ -191,6 +193,8 @@ export function MobileNativeChatNotificationRow({
 
 /** A listed row's words: its title, then a state such as "Not taken yet", then its detail. */
 function ListedWords({
+  styles,
+  rowType,
   title,
   state,
   preview,
@@ -201,14 +205,15 @@ function ListedWords({
 }: Pick<
   MobileNativeChatNotificationRowProps,
   'title' | 'preview' | 'warning' | 'dimmed' | 'fontScale'
-> & { state?: string | null; failed: boolean }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
+> & {
+  styles: ReturnType<typeof stylesSheet.resolve>
+  rowType: ReturnType<typeof chatRowType>
+  state?: string | null
+  failed: boolean
+}): React.JSX.Element {
   return (
     <View style={styles.listedWords}>
-      <Text
-        numberOfLines={2}
-        style={[styles.title, chatRowType(fontScale), dimmed && styles.dimmed]}
-      >
+      <Text numberOfLines={2} style={[styles.title, rowType, dimmed && styles.dimmed]}>
         {title}
       </Text>
       {state ? <Text style={[styles.listedDetail, chatMetaType(fontScale)]}>{state}</Text> : null}
