@@ -1,31 +1,25 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import {
-  isLegacyAgentSessionAccountHome,
-  type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
 import * as cdCodec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
   automaticAccountSwitchAfter,
-  readAutomaticAccountSwitchHandledCuts,
-  type AutomaticAccountSwitchSettings
+  readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import {
   usageLimitContinueIdentity,
   type HostUsageLimitCut
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
-import {
-  initialSwitchStop,
-  hasClaudeNonSubscriptionSettingsEnv,
-  type RecoveryTranscriptReader
-} from './account-recovery-history'
+import { initialSwitchStop, hasClaudeNonSubscriptionSettingsEnv } from './account-recovery-history'
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
+import type {
+  AccountSwitchStatePatch,
+  AutomaticAccountSwitchDeps
+} from './automatic-account-switch-deps'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { resolveNextHostAccountLogged } from './next-account-resolution'
 import {
@@ -62,29 +56,8 @@ export type AutomaticAccountSwitchRequest = Omit<HostAutomaticAccountSwitchReque
   /** Cuts whose source limit is recorded but which never move the selection (pinned workspaces). */
   sourceOnlyCuts?: readonly AutomaticAccountSwitchCut[]
 }
-export type AccountSwitchStatePatch = Pick<
-  AutomaticAccountSwitchSettings,
-  'accountCooldowns' | 'automaticAccountSwitchHandledCuts' | 'accountFallbackCooldowns'
->
 export { MANAGED_ACCOUNT_LANES }
-type Deps = {
-  lane: ManagedAccountLane
-  settings: () => AccountSwitchSettings
-  saveState: (patch: AccountSwitchStatePatch) => void
-  rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
-  hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
-  markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
-  launchEnv: () => NodeJS.ProcessEnv
-  launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
-  hostLaunchHome?: () => Promise<AgentSessionAccountHome | null>
-  transcript: RecoveryTranscriptReader
-  canPrepare: () => boolean
-  select: (
-    id: string,
-    beforeCommit: (stillIdle: () => boolean) => void
-  ) => Promise<{ activeAccountId: string | null } | undefined> | undefined
-  now: () => number
-}
+export type { AccountSwitchStatePatch }
 
 export const automaticSwitchCutIdentity = (
   id: string,
@@ -92,8 +65,15 @@ export const automaticSwitchCutIdentity = (
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
 export async function switchAccountAfterLimit(
-  { provider, cuts, isCurrent, sourceOnlyCuts = [], commitAtCut, stop }: AutomaticAccountSwitchRequest,
-  deps: Deps
+  {
+    provider,
+    cuts,
+    isCurrent,
+    sourceOnlyCuts = [],
+    commitAtCut,
+    stop
+  }: AutomaticAccountSwitchRequest,
+  deps: AutomaticAccountSwitchDeps
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   let settings = deps.settings()
   const now = deps.now()
