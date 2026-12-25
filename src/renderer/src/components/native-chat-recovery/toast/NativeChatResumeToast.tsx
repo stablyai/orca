@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
-import { AlertCircle, CheckCircle2, ChevronDown, Loader2, RotateCcw, X } from 'lucide-react'
+import { AlertCircle, CheckCircle2, ChevronDown, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { ResumeToastRow, ResumeToastView } from './native-chat-resume-toast-view'
 import { NativeChatResumeToastList } from './NativeChatResumeToastList'
@@ -99,6 +100,7 @@ export function NativeChatResumeToast({
   const [expanded, setExpanded] = useState(defaultExpanded)
   const titleId = useId()
   const listId = useId()
+  const machineId = useId()
   const offering = view.phase === 'offer'
   const rowName = (row: ResumeToastRow): string =>
     nameFor(
@@ -149,9 +151,13 @@ export function NativeChatResumeToast({
   return (
     <section
       aria-labelledby={titleId}
-      className="w-full rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-floating"
+      className="relative w-full rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-floating"
     >
-      <div className="flex min-w-0 items-center gap-2 py-1 pl-2">
+      <NoticeCloseButton
+        label={t('auto.components.NativeChatResumeToast.close', 'Close')}
+        onClick={onClose}
+      />
+      <div className="flex min-w-0 items-center gap-2 py-1 pr-4 pl-2">
         <HeadlineIcon view={view} />
         {/* The status line is what changes, so it alone is announced; it stays mounted across phases. */}
         <div role="status" className="min-w-0 flex-1 text-[13px] leading-snug font-medium">
@@ -160,6 +166,7 @@ export function NativeChatResumeToast({
               type="button"
               aria-expanded={expanded}
               aria-controls={listId}
+              aria-describedby={machineName ? machineId : undefined}
               className="max-w-full rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => setExpanded(!expanded)}
             >
@@ -169,7 +176,11 @@ export function NativeChatResumeToast({
             <p>{titleText}</p>
           )}
           {machineName && (
-            <p className="truncate text-xs font-normal text-muted-foreground" title={machineName}>
+            <p
+              id={machineId}
+              className="truncate text-xs font-normal text-muted-foreground"
+              title={machineName}
+            >
               {machineName}
             </p>
           )}
@@ -179,14 +190,6 @@ export function NativeChatResumeToast({
             {action.label}
           </Button>
         )}
-        <Button
-          variant="ghost-muted"
-          size="icon-xs"
-          aria-label={t('auto.components.NativeChatResumeToast.close', 'Close')}
-          onClick={onClose}
-        >
-          <X aria-hidden="true" />
-        </Button>
       </div>
       {hasList && (
         <div id={listId} hidden={!expanded}>
