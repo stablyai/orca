@@ -1,6 +1,6 @@
 /** Paired launches move the requesting connection's view, whatever the target.
- * A created workspace's Setup tab is the window's own active tab, so host-wide activation of the agent alone would not survive the window's republish.
- * In-process callers retain host navigation; folder creation activates nothing. */
+ * A created workspace's Setup tab is the window's own active tab, so its chat is also selected in the window, in place.
+ * In-process callers retain host navigation. */
 
 import type { AgentLaunchResult as AgentLaunchPublishedSurface } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 
@@ -18,7 +18,7 @@ export function agentLaunchCallerNavigationId(context: Pick<RpcContext, 'caller'
 
 /** Bookkeeping, never a gate: the agent already runs, so a failure here only leaves the view as it was. */
 async function selectAgentLaunchTabForCaller(
-  runtime: Pick<OrcaRuntimeService, 'selectCreatedMobileSessionTabForClient'>,
+  runtime: Pick<OrcaRuntimeService, 'clientTabNavigation'>,
   surface: AgentLaunchPublishedSurface,
   clientNavigationId: string
 ): Promise<void> {
@@ -35,7 +35,7 @@ async function selectAgentLaunchTabForCaller(
   }
   try {
     if (
-      !(await runtime.selectCreatedMobileSessionTabForClient(
+      !(await runtime.clientTabNavigation.selectCreated(
         surface.worktreeId,
         selector,
         clientNavigationId
@@ -53,11 +53,20 @@ export async function selectLaunchedTab(
   context: Pick<RpcContext, 'runtime' | 'caller' | 'clientKind'>,
   surface: AgentLaunchPublishedSurface,
   presentation: AgentLaunchParams['presentation'],
-  callerNavigationId: string | null
+  callerNavigationId: string | null,
+  createdWorkspace = false
 ): Promise<void> {
   if (callerNavigationId !== null) {
     if (presentation !== 'background') {
       await selectAgentLaunchTabForCaller(context.runtime, surface, callerNavigationId)
+      // As a window's own create opens on its chat; in place, so the window stays where it is.
+      if (createdWorkspace && surface.outcome.kind === 'structured') {
+        context.runtime.focusLaunchedChatInHostWindow(
+          surface.worktreeId,
+          surface.outcome.sessionId,
+          { inPlace: true }
+        )
+      }
     }
     return
   }

@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { XTERM_PREFIXES } from './pr-xterm-patch-prefixes.mjs'
 import { prAddsPackageImport } from './pr-added-package-imports.mjs'
 import {
-  isCloudTestRunnerInput,
+  isCloudStaticAnalysisInput,
   isWindowsBoundaryPath,
   LINUX_PACKAGE_PREFIXES,
   WINDOWS_PACKAGE_PREFIXES
@@ -75,6 +75,7 @@ const DEPENDENCY_ISOLATION_PREFIXES = [
   'config/tsconfig',
   'src/packages/',
   'native/windows-notifications/package.json',
+  'native/windows-power/package.json',
   'native/windows-registry/package.json',
   'native/windows-security/package.json'
 ]
@@ -114,6 +115,12 @@ const MOBILE_WEB_APP_PREFIXES = [
   'src/shared/native-chat/visuals/'
 ]
 
+// The page's builder, not its content: these can break on Windows alone, so Windows packaging builds its own copy.
+const MOBILE_WEB_BUILDER_PREFIXES = [
+  'config/scripts/build/mobile-web-app/',
+  'config/scripts/mobile-web-app/mobile-web-app-'
+]
+
 function changesMobileWebApp(changedFiles) {
   return changedFiles.some((file) => matchesPrefix(file, MOBILE_WEB_APP_PREFIXES))
 }
@@ -124,14 +131,14 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/main/ssh/legacy-relay/',
   'config/scripts/stable-release-tags',
   'config/scripts/release/versioning/stable-release-tags',
-  // The R1 daemon protocol crossing gate runs in this job.
+  // The daemon protocol crossing gate runs in this job.
   'config/scripts/daemon-protocol-facts',
   'config/scripts/daemon-protocol/schema-facts/daemon-protocol-facts',
   'config/scripts/daemon-protocol/schema-facts/daemon-protocol-revision-facts',
   'config/scripts/runtime-verification/daemon-lifecycle/git-baseline-sources',
   'config/scripts/check-daemon-protocol-crossing',
   'config/scripts/daemon-protocol/admission/check-daemon-protocol-crossing',
-  // R3 runtime launcher protocol ratchet; a bump always routes here via the protocol file.
+  // Runtime launcher protocol ratchet; a bump always routes here via the protocol file.
   'config/scripts/check-runtime-launcher-protocol-ratchet',
   'config/scripts/daemon-protocol/admission/check-runtime-launcher-protocol-ratchet',
   'src/main/daemon/protocol/daemon-protocol-version.ts',
@@ -285,6 +292,7 @@ const NATIVE_CACHE_PREFIXES = [
   'config/patches/@vscode__windows-process-tree',
   // The vendored addons' sources: build/ and bin/ beside them are ignored, so nothing else lands here.
   'native/windows-notifications/',
+  'native/windows-power/',
   'native/windows-registry/',
   'native/windows-security/'
 ]
@@ -297,6 +305,14 @@ const DESKTOP_IRRELEVANT_PREFIXES = [
   '.github/workflows/mobile-ios-release.yml',
   '.github/workflows/mobile-android-release.yml'
 ]
+
+// The main and preload builds read these from inside otherwise skipped trees.
+const MAIN_BUNDLE_PREFIXES = [
+  'src/renderer/src/i18n/locales/',
+  'cloud/packages/connector-contract/'
+]
+
+const MAIN_BUNDLE_IRRELEVANT_PREFIXES = [...DESKTOP_IRRELEVANT_PREFIXES, 'src/renderer/', 'tests/']
 
 const STATIC_ANALYSIS_AUDIT_SCRIPTS = [
   'lint:js-plugins',
@@ -420,8 +436,14 @@ export function classifyPrJobs(
   jobs.static_analysis =
     jobs.static_analysis ||
     changedFiles.some((file) => isStaticAnalysisScannedPath(file) || isFormatCheckedPath(file))
+  // code quality hosts the main bundle build, so it must run whenever the build does.
+  const mainBundle = forceAll || changedFiles.some(isMainBundleInput)
+  jobs.static_analysis = jobs.static_analysis || mainBundle
   // Page-bundle gate must bypass desktop should_run or mobile-only diffs skip the very build they change.
   jobs.mobile_web_app = jobs.mobile_web_app || changesMobileWebApp(changedFiles)
+  const mobileWebBuilder =
+    forceAll || changedFiles.some((file) => isPackageInput(file, MOBILE_WEB_BUILDER_PREFIXES))
+  jobs.package_windows = jobs.package_windows || mobileWebBuilder
   return {
     should_run: shouldRun,
     // Relay contracts exercise host/cloud code; any input outside the renderer keeps them.
@@ -430,6 +452,8 @@ export function classifyPrJobs(
       (forceAll ||
         changedFiles.some((file) => !file.startsWith('src/renderer/') && !isDocsOnlyPath(file))),
     native_cache_changed: shouldRun && (emptyDiff || changedFiles.some(isNativeCacheInputPath)),
+    main_bundle: mainBundle,
+    mobile_web_builder: mobileWebBuilder,
     mobile_dependencies:
       (shouldRun || jobs.static_analysis) && needsMobileDependencies(changedFiles),
     ...jobs
@@ -472,6 +496,16 @@ function isCrossVersionWireInput(file) {
   return !isTestFile(file) && matchesPrefix(file, CROSS_VERSION_WIRE_PREFIXES)
 }
 
+function isMainBundleInput(file) {
+  if (isTestFile(file) || isDocsOnlyPath(file)) {
+    return false
+  }
+  return (
+    matchesPrefix(file, MAIN_BUNDLE_PREFIXES) ||
+    !matchesPrefix(file, MAIN_BUNDLE_IRRELEVANT_PREFIXES)
+  )
+}
+
 function isPackageInput(file, prefixes) {
   return !isTestFile(file) && matchesPrefix(file, prefixes)
 }
@@ -501,7 +535,7 @@ function isStaticAnalysisScannedPath(file) {
   return (
     STATIC_ANALYSIS_SCAN_PREFIXES.length === 0 ||
     matchesPrefix(file, STATIC_ANALYSIS_SCAN_PREFIXES) ||
-    isCloudTestRunnerInput(file)
+    isCloudStaticAnalysisInput(file)
   )
 }
 

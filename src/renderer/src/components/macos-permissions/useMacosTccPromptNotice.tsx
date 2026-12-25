@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { isPluginUiLanguage } from '../../../../shared/i18n/ui-language'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   usePluginLanguagePackStore,
   usePluginLanguagePacks
@@ -23,7 +23,7 @@ import { appStoreActions } from '@/store/actions'
 export function useMacosTccPromptNotice(): void {
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
-  const uiLanguage = useAppStore((s) => s.settings?.uiLanguage ?? null)
+  const uiLanguage = useAppStoreKey('settings', (settings) => settings?.uiLanguage ?? null)
   const pluginLanguagePacks = usePluginLanguagePacks()
   const pluginLanguagePacksLoaded = usePluginLanguagePackStore((s) => s.loaded)
   const { i18n } = useTranslation()

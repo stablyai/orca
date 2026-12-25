@@ -28,9 +28,20 @@ const WHITESPACE = /\s+/u
 // `<flag>\t<from>:<to>\t<summary> (<reason>)`. Flags: ` ` fast-forward, `+` forced, `*` new ref.
 // `-` deleted, `!` rejected and `=` up to date updated nothing, so they never match.
 const HUMAN_LINE =
-  /^ ([ +*]) (\[new [a-z]+\]|[0-9a-f]+\.\.\.?[0-9a-f]+) +(\S+) -> (\S+)(?: \(.*\))?$/u
+  /^ ([ +*]) (\[new branch\]|[0-9a-f]+\.\.\.?[0-9a-f]+) +(\S+) -> (\S+)(?: \(.*\))?$/u
 const PORCELAIN_LINE =
-  /^([ +*])\t[^\t:]*:(\S+)\t(\[new [a-z]+\]|[0-9a-f]+\.\.\.?[0-9a-f]+)(?: \(.*\))?$/u
+  /^([ +*])\t[^\t:]*:(\S+)\t(\[new branch\]|[0-9a-f]+\.\.\.?[0-9a-f]+)(?: \(.*\))?$/u
+export function isGitPushOutputLine(raw: string): boolean {
+  if (raw.startsWith('To ')) {
+    return true
+  }
+  if (raw[0] !== ' ' && raw[1] !== '\t') {
+    return false
+  }
+  const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw
+  return HUMAN_LINE.test(line) || PORCELAIN_LINE.test(line)
+}
+
 const SUMMARY_NEW_SHA = /^[0-9a-f]+\.\.\.?([0-9a-f]+)$/u
 // `To git@github.com:owner/repo.git`, `To https://github.com/owner/repo`,
 // `To ssh://git@host:22/owner/repo.git`: scheme, user and port dropped, host kept.

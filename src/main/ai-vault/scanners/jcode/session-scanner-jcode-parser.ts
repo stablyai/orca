@@ -77,20 +77,6 @@ export async function parseJcodeSessionFile(
   return step.value
 }
 
-export function parseJcodeSessionContent(
-  file: FileWithMtime,
-  content: string,
-  platform: NodeJS.Platform = process.platform,
-  options: ParserSessionOptions = {}
-): AiVaultSession | null {
-  const fold = foldJcodeSessionContent(file, content, platform, options)
-  let step = fold.next()
-  while (!step.done) {
-    step = fold.next()
-  }
-  return step.value
-}
-
 function* foldJcodeSessionContent(
   file: FileWithMtime,
   content: string,

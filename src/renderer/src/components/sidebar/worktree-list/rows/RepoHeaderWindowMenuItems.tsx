@@ -9,7 +9,9 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { describeRendererWindowClaim } from '@/lib/workspace/ownership/describe-window-claim'
+import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
@@ -23,11 +25,10 @@ import {
 } from '../../../../../../shared/window-ownership/window-claims'
 import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import {
-  MENU_WINDOW_DESTINATIONS_TIMEOUT_MS,
   claimWindowItem,
   currentWindowKey,
-  fetchWindowMoveDestinations,
   focusWindowByKey,
+  getWindowMoveDestinations,
   releaseWindowItem
 } from '@/lib/workspace/ownership/window-ownership-client'
 
@@ -38,29 +39,30 @@ export type ResolvedProjectWindowEntry = {
   readonly resolved: WindowMoveDestinationsResult
 }
 
-export async function fetchProjectHeaderWindowEntries(
+export function getProjectHeaderWindowEntries(
   repo: Repo,
   hostRepos?: ReadonlyMap<string, Repo>
-): Promise<readonly ResolvedProjectWindowEntry[]> {
+): readonly ResolvedProjectWindowEntry[] {
   const candidates: readonly Repo[] =
     hostRepos && hostRepos.size > 1 ? [...hostRepos.values()] : [repo]
-  const rawEntries = await Promise.all(
-    candidates.map(async (hostRepo) => {
-      const hostId = getRepoExecutionHostId(hostRepo)
-      const claim: ProjectWindowClaim = { kind: 'project', hostId, repoId: hostRepo.id }
-      const resolved = await fetchWindowMoveDestinations(claim, {
-        timeoutMs: MENU_WINDOW_DESTINATIONS_TIMEOUT_MS
-      })
-      return resolved ? { hostId, repoId: hostRepo.id, claim, resolved } : null
+  const entries: ResolvedProjectWindowEntry[] = []
+  for (const hostRepo of candidates) {
+    const hostId = getRepoExecutionHostId(hostRepo)
+    const claim: ProjectWindowClaim = { kind: 'project', hostId, repoId: hostRepo.id }
+    const resolved = getWindowMoveDestinations(claim, {
+      describeClaim: (candidate) => describeRendererWindowClaim(candidate, useAppStore.getState())
     })
-  )
-  return rawEntries.filter((entry): entry is ResolvedProjectWindowEntry => entry !== null)
+    if (resolved) {
+      entries.push({ hostId, repoId: hostRepo.id, claim, resolved })
+    }
+  }
+  return entries
 }
 
 function useHostLabelResolver(): (hostId: ExecutionHostId) => string {
   const t = useTranslate()
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   return (hostId: ExecutionHostId): string => {
     if (hostId === LOCAL_EXECUTION_HOST_ID) {
       return t('sidebar.windowMenu.thisComputer', 'This computer')
@@ -162,7 +164,7 @@ export function RepoHeaderWindowMenuItems({
         {releaseDestination ? (
           <DropdownMenuItem onSelect={() => moveProjectBack(releaseDestination.releaseWindowKey)}>
             <LogIn className="size-3.5 rotate-180" />
-            {t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')}
+            {t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')}
           </DropdownMenuItem>
         ) : null}
       </>
@@ -204,13 +206,9 @@ export function RepoHeaderWindowMenuItems({
                     >
                       <LogIn className="size-3.5 rotate-180" />
                       <span className="max-w-48 truncate">
-                        {t(
-                          'sidebar.windowMenu.moveHostBackToMain',
-                          '{{host}} (Move Back to Main)',
-                          {
-                            host: hostLabel
-                          }
-                        )}
+                        {t('sidebar.windowMenu.moveHostBackToMain', '{{host}} (Move to Main)', {
+                          host: hostLabel
+                        })}
                       </span>
                     </DropdownMenuItem>
                   ) : null}

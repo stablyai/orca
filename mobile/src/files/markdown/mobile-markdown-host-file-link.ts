@@ -1,9 +1,10 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import {
   isRuntimePathAbsolute,
   isWindowsAbsolutePathLike
 } from '../../../../src/shared/file-access/cross-platform-path'
+import { workspaceRouteParams } from '../../navigation/workspace-execution-host'
 import { translate } from '../../i18n/mobile-i18n'
-import { splitFilePathLineSuffix } from '../../components/markdown/links/markdown-file-path-detection'
 import {
   terminalArtifactPathResolve,
   type MobileFilePreviewRpcSender
@@ -14,6 +15,7 @@ import {
   type MobileFilePreviewHref,
   type MobileFilePreviewRouteParams
 } from '../preview/mobile-file-preview-route'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 const TIMEOUT_PATTERN = /timed?\s*out|\bETIMEDOUT\b/i
 const RAW_TRANSPORT_DETAIL_PATTERN =
@@ -22,6 +24,12 @@ const UNC_PATH_PATTERN = /^(\\\\|\/\/)([^\\/]+)[\\/]([^\\/]+)(?:[\\/](.*))?$/
 const WINDOWS_DRIVE_PATTERN = /^([A-Za-z]:)([\\/])(.*)$/
 const WINDOWS_DRIVE_RELATIVE_PATTERN = /^[A-Za-z]:(?![\\/])/
 const HOST_SPECIAL_PREFIX_PATTERN = /^(?:~(?:\/|$)|[A-Za-z]:)/
+
+export type MobileMarkdownHostPathTarget = {
+  path: string
+  line: number | null
+  column: number | null
+}
 
 export type MobileMarkdownHostPathRequest = {
   requestPath: string
@@ -34,10 +42,6 @@ export type MobileMarkdownHostFileLinkResult =
   | { ok: true; href: MobileFilePreviewHref }
   | { ok: false; kind: 'invalid' | 'directory' | 'not-found' | 'error'; message: string }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
 function nonEmptyString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null
 }
@@ -45,7 +49,7 @@ function nonEmptyString(value: unknown): string | null {
 function openFailed(
   path: string,
   kind: 'invalid' | 'error' = 'error'
-): MobileMarkdownHostFileLinkResult {
+): Extract<MobileMarkdownHostFileLinkResult, { ok: false }> {
   return {
     ok: false,
     kind,
@@ -123,9 +127,9 @@ export function relativePathFromWorktreeRoot(
 
 export function buildMobileMarkdownHostPathRequest(
   params: Pick<MobileFilePreviewRouteParams, 'source' | 'relativePath' | 'absolutePath'>,
-  pathText: string
+  target: MobileMarkdownHostPathTarget
 ): MobileMarkdownHostPathRequest | null {
-  const { path, line, column } = splitFilePathLineSuffix(pathText)
+  const { path, line, column } = target
   if (!path || path.includes('\0')) {
     return null
   }
@@ -136,19 +140,26 @@ export function buildMobileMarkdownHostPathRequest(
     const cwd = parentDirectoryOfAbsolutePath(params.absolutePath)
     return cwd ? { requestPath: path, cwd, line, column } : null
   }
-  // Chat attachments live in Orca's internal store, so relative links resolve against the chat's workspace root.
-  if (params.source === 'chatAttachment') {
+  if (params.relativePath) {
+    const requestPath = relativePathFromWorktreeRoot(params.relativePath, path)
+    return requestPath ? { requestPath, line, column } : null
+  }
+  // Chat attachments and worktree-rooted links (bot item comments) resolve against the workspace root.
+  if (params.source === 'chatAttachment' || params.source === 'worktree') {
     if (WINDOWS_DRIVE_RELATIVE_PATTERN.test(path)) {
       return null
     }
     const requestPath = relativePathFromWorktreeRoot('', path)
     return requestPath ? { requestPath, line, column } : null
   }
-  if (params.relativePath) {
-    const requestPath = relativePathFromWorktreeRoot(params.relativePath, path)
-    return requestPath ? { requestPath, line, column } : null
-  }
   return null
+}
+
+function cleanHostMessage(message: unknown): string | null {
+  const trimmed = typeof message === 'string' ? message.trim() : ''
+  return trimmed && !RAW_TRANSPORT_DETAIL_PATTERN.test(trimmed) && trimmed.length <= 160
+    ? trimmed
+    : null
 }
 
 function transportErrorMessage(error: unknown, path: string): string {
@@ -160,23 +171,27 @@ function transportErrorMessage(error: unknown, path: string): string {
       ? translate('files.markdownFileLink.timedOut', 'Timed out opening {{path}}', { path })
       : translate('files.markdownFileLink.timedOutHost', 'Timed out waiting for the host')
   }
-  if (raw && !RAW_TRANSPORT_DETAIL_PATTERN.test(raw) && raw.length <= 160) {
-    return raw
-  }
-  return path
-    ? translate('files.markdownFileLink.openFailed', "Couldn't open {{path}}", { path })
-    : translate('files.filePreviewScreen.openFailed', 'Unable to open file')
+  return cleanHostMessage(raw) ?? openFailed(path).message
 }
 
 /** Resolve a Markdown file link on the file-owning execution host and return an in-app preview href. */
 export async function resolveMobileMarkdownHostFileLink(
   client: MobileFilePreviewRpcSender,
   params: MobileFilePreviewRouteParams,
-  pathText: string
+  target: MobileMarkdownHostPathTarget
 ): Promise<MobileMarkdownHostFileLinkResult> {
-  const request = buildMobileMarkdownHostPathRequest(params, pathText)
+  const request = buildMobileMarkdownHostPathRequest(params, target)
   if (!request) {
-    return openFailed(pathText, 'invalid')
+    return openFailed(target.path, 'invalid')
+  }
+  if (params.confined === '1') {
+    return {
+      ok: false,
+      kind: 'invalid',
+      message: translate('bots.items.link.fileOutside', "{{path}} isn't in this bot's folder", {
+        path: request.requestPath
+      })
+    }
   }
 
   let response: Awaited<ReturnType<typeof terminalArtifactPathResolve.request>>
@@ -196,7 +211,7 @@ export async function resolveMobileMarkdownHostFileLink(
   }
 
   if (!response.ok) {
-    const message = response.error.message.trim()
+    const message = cleanHostMessage(response.error.message)
     return message ? { ok: false, kind: 'error', message } : openFailed(request.requestPath)
   }
 
@@ -241,13 +256,32 @@ export async function resolveMobileMarkdownHostFileLink(
     }
     resolvedWorktreeId = resolved.worktree.trim()
   }
+  const relayed =
+    params.executionHost && params.executionHost !== LOCAL_EXECUTION_HOST_ID
+      ? params.executionHost
+      : undefined
   const resolvedWorktreeName =
     resolvedWorktreeId === params.worktreeId ? params.worktreeName : undefined
-  const locationParams = {
+  const sharedParams = {
+    hostId: params.hostId,
+    ...workspaceRouteParams(relayed),
+    worktreeId: resolvedWorktreeId,
     ...(request.line !== null ? { line: String(request.line) } : {}),
     ...(request.column !== null ? { column: String(request.column) } : {}),
     ...(resolvedWorktreeName ? { worktreeName: resolvedWorktreeName } : {})
   }
+  const worktreeResult = (relativePath: string | null): MobileMarkdownHostFileLinkResult =>
+    relativePath
+      ? {
+          ok: true,
+          href: createMobileFilePreviewHref({
+            ...sharedParams,
+            source: 'worktree',
+            relativePath,
+            name: displayNameFromPreviewPath(relativePath)
+          })
+        }
+      : openFailed(request.requestPath)
 
   if (resolved.openTarget !== undefined) {
     if (!isRecord(resolved.openTarget)) {
@@ -265,52 +299,26 @@ export async function resolveMobileMarkdownHostFileLink(
       return {
         ok: true,
         href: createMobileFilePreviewHref({
-          hostId: params.hostId,
-          worktreeId: resolvedWorktreeId,
+          ...sharedParams,
           source: 'terminalArtifact',
           absolutePath: targetAbsolutePath,
           grantId: targetGrantId,
           ...(openTarget.readOnly === true ? { readOnly: '1' as const } : {}),
           pathText: request.requestPath,
           ...(request.cwd ? { cwd: request.cwd } : {}),
-          name: displayNameFromPreviewPath(targetAbsolutePath),
-          ...locationParams
+          name: displayNameFromPreviewPath(targetAbsolutePath)
         })
       }
     }
     if (openTarget.kind === 'worktree-file') {
-      const targetRelativePath = nonEmptyString(openTarget.relativePath)
-      if (!targetRelativePath) {
-        return openFailed(request.requestPath)
-      }
-      return {
-        ok: true,
-        href: createMobileFilePreviewHref({
-          hostId: params.hostId,
-          worktreeId: resolvedWorktreeId,
-          source: 'worktree',
-          relativePath: targetRelativePath,
-          name: displayNameFromPreviewPath(targetRelativePath),
-          ...locationParams
-        })
-      }
+      return worktreeResult(nonEmptyString(openTarget.relativePath))
+    }
+    if (openTarget.kind === 'unsupported') {
+      const message = cleanHostMessage(openTarget.reason)
+      return message ? { ok: false, kind: 'error', message } : openFailed(request.requestPath)
     }
     return openFailed(request.requestPath)
   }
 
-  const fallbackRelativePath = nonEmptyString(resolved.relativePath)
-  if (!fallbackRelativePath) {
-    return openFailed(request.requestPath)
-  }
-  return {
-    ok: true,
-    href: createMobileFilePreviewHref({
-      hostId: params.hostId,
-      worktreeId: resolvedWorktreeId,
-      source: 'worktree',
-      relativePath: fallbackRelativePath,
-      name: displayNameFromPreviewPath(fallbackRelativePath),
-      ...locationParams
-    })
-  }
+  return worktreeResult(nonEmptyString(resolved.relativePath))
 }

@@ -1,3 +1,4 @@
+import type { MobileDiffReviewMutation } from '../../../../shared/file-review/diff-comment-types'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import type { GitPushTarget, WorkspaceBotOwner, Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
@@ -42,9 +43,9 @@ type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
     /** Write only while the current parent is this workspace key; else refuse, so a newer move stands. */
     ifParentWorkspace?: string
   }
-}
+} & MobileDiffReviewMutation
 
-type Ports = {
+export type RuntimeManagedWorktreeMetadataPorts = {
   resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
   /** The parent by its real kind; throws `selector_not_found` when absent. */
   resolveParent: (
@@ -63,7 +64,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   selector: string
   updates: Updates
   store: RuntimeStore
-  ports: Ports
+  ports: RuntimeManagedWorktreeMetadataPorts
 }): Promise<Worktree> {
   const worktree = await args.ports.resolveWorktree(args.selector)
   const { lineage, handedOverBotOwner, ...metaUpdates } = args.updates
@@ -178,8 +179,8 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   }
   const metadataUpdates = stripOrcaProvenanceMetaUpdates(persisted)
   if (handedOverBotOwner) {
-    const { installationId, botId } = handedOverBotOwner
-    metadataUpdates.botOwner = { installationId, botId, how: 'handed-over' }
+    const { placement: _placement, released: _released, ...stamp } = handedOverBotOwner
+    metadataUpdates.botOwner = { ...stamp, how: 'handed-over' }
   } else if (lineage?.noParent === true) {
     metadataUpdates.botOwner = undefined
   }
@@ -263,7 +264,7 @@ function recordFolderParent(
 }
 
 function recordWorktreeParent(
-  args: { store: RuntimeStore; ports: Ports },
+  args: { store: RuntimeStore; ports: RuntimeManagedWorktreeMetadataPorts },
   target: HostTarget,
   worktree: ResolvedWorktree,
   parent: ResolvedWorktree

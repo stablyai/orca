@@ -2,6 +2,10 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 import { structuredAgentSessionImmediatePermission } from '../options/structured-agent-session-launch-permission'
 import { canFirstStartAutoFallBack } from './structured-agent-session-refused-auto-fallback'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  noteProviderChildStartingMcpServers,
+  sameProviderChild
+} from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import {
   settleStructuredAgentSessionProviderStarted,
@@ -100,17 +104,27 @@ async function openAndSettle(
   if (acquisitionGeneration === null) {
     throw new Error('An unopened provider child has no acquisition generation')
   }
+  const liveChild = context.sessions.get(sessionId)?.child
+  const accountHome =
+    liveChild && sameProviderChild(liveChild, child) ? liveChild.accountHome : undefined
   const result = await waitForPromiseWithSignal(
     context.deps.adapter.open({
       sessionId,
       fence: child.fence,
       acquisitionGeneration,
       signal,
+      ...(accountHome ? { accountHome } : {}),
       permissionMode: () => {
         const record = context.deps.store.getRecord(sessionId)
         return record ? structuredAgentSessionImmediatePermission(context.deps, record) : null
       },
-      allowAutoFallback: canFirstStartAutoFallBack(context.deps, sessionId)
+      allowAutoFallback: canFirstStartAutoFallBack(context.deps, sessionId),
+      onStartingMcpServers: (names) => {
+        const session = context.sessions.get(sessionId)
+        if (session && noteProviderChildStartingMcpServers(session, child, names)) {
+          context.publishStatus?.(sessionId)
+        }
+      }
     }),
     signal
   )

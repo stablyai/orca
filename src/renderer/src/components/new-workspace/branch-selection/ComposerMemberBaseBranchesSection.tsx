@@ -1,20 +1,31 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
+import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import type { ProjectMember } from '../../../../../shared/project/project-types'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   clearComposerMemberBaseBranches,
-  getComposerMemberBaseBranchesSnapshot,
+  getComposerMemberDraft,
   setComposerMemberBaseBranch,
+  setComposerGitMembers,
   subscribeComposerMemberBaseBranches
-} from './composer-member-base-branches-draft'
+} from '@/lib/workspace/creation/composer-member-base-branches-draft'
 
 type ComposerMemberBaseBranchesSectionProps = {
   projectId: string | null | undefined
   repoId: string
   executionHostId?: string | null
+  isVm: boolean
 }
 
 function defaultPlaceholderForMember(member: ProjectMember, defaultLabel: string): string {
@@ -29,12 +40,13 @@ function defaultPlaceholderForMember(member: ProjectMember, defaultLabel: string
 export function ComposerMemberBaseBranchesSection({
   projectId,
   repoId,
-  executionHostId
+  executionHostId,
+  isVm
 }: ComposerMemberBaseBranchesSectionProps): React.JSX.Element | null {
   const t = useTranslate()
-  const projects = useAppStore((state) => state.projects)
-  const setups = useAppStore((state) => state.projectHostSetups)
-  const repos = useAppStore((state) => state.repos)
+  const projects = useAppStoreKey('projects')
+  const setups = useAppStoreKey('projectHostSetups')
+  const repos = useAppStoreKey('repos')
 
   const resolvedProject = useMemo(() => {
     if (projectId) {
@@ -48,25 +60,44 @@ export function ComposerMemberBaseBranchesSection({
     return setup ? (projects.find((entry) => entry.id === setup.projectId) ?? null) : null
   }, [projectId, repoId, executionHostId, projects, setups])
 
-  const anchorRepo = useMemo(() => repos.find((entry) => entry.id === repoId), [repos, repoId])
+  const anchorRepo = useMemo(
+    () =>
+      repos.find(
+        (entry) =>
+          entry.id === repoId &&
+          (!executionHostId || getRepoExecutionHostId(entry) === executionHostId)
+      ),
+    [repos, repoId, executionHostId]
+  )
 
-  const gitMembers = useMemo(() => {
+  const { gitMembers, anchor } = useMemo(() => {
     if (!resolvedProject?.members) {
-      return []
+      return { gitMembers: [], anchor: undefined }
     }
     const folderAnchor = anchorRepo ? isFolderRepo(anchorRepo) : false
     if (!folderAnchor && resolvedProject.members.length <= 1) {
-      return []
+      return { gitMembers: [], anchor: undefined }
     }
-    return resolvedProject.members.filter((member) => member.kind === 'git')
-  }, [resolvedProject, anchorRepo])
+    const members = resolvedProject.members.filter((member) => member.kind === 'git')
+    const anchorPath = anchorRepo && normalizeRuntimePathForComparison(anchorRepo.path)
+    const anchor =
+      members.find((member) => member.repoId === repoId) ??
+      members.find(
+        (member) =>
+          member.sourcePath && normalizeRuntimePathForComparison(member.sourcePath) === anchorPath
+      )
+    return {
+      gitMembers: anchor ? [anchor, ...members.filter((member) => member !== anchor)] : members,
+      anchor
+    }
+  }, [resolvedProject, anchorRepo, repoId])
 
   const activeProjectId = resolvedProject?.id ?? null
   const [expanded, setExpanded] = useState(false)
   const drafts = useSyncExternalStore(
     subscribeComposerMemberBaseBranches,
-    () => getComposerMemberBaseBranchesSnapshot(activeProjectId),
-    () => getComposerMemberBaseBranchesSnapshot(null)
+    () => getComposerMemberDraft(activeProjectId),
+    () => getComposerMemberDraft(null)
   )
   const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
   useEffect(() => () => clearComposerMemberBaseBranches(activeProjectId), [activeProjectId])
@@ -75,66 +106,118 @@ export function ComposerMemberBaseBranchesSection({
     return null
   }
 
-  const overrideCount = gitMembers.filter((member) => Boolean(drafts[member.id]?.trim())).length
-
+  const selectable =
+    !isVm &&
+    !isWebClientLocation() &&
+    anchorRepo &&
+    getRepoExecutionHostId(anchorRepo) === LOCAL_EXECUTION_HOST_ID &&
+    gitMembers.length > 1
+  const selected = new Set(drafts.selectedGitMemberIds ?? gitMembers.map((member) => member.id))
+  const included = gitMembers.filter((member) => selected.has(member.id))
+  const overrideCount = included.filter((member) => drafts.memberBaseBranches?.[member.id]).length
+  const count = included.length
   return (
-    <div className="rounded-lg border border-border/70 bg-muted/20 px-2.5 py-1.5">
-      <button
+    <div className="rounded-lg border border-border bg-muted/20">
+      <Button
         type="button"
+        variant="ghost"
+        size="toolbar"
+        aria-expanded={expanded}
         onClick={() => setExpanded((current) => !current)}
-        className="flex w-full items-center justify-between gap-2 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
+        className="w-full justify-between"
       >
-        <span className="flex items-center gap-1.5 font-medium">
+        <span className="flex min-w-0 items-center gap-1.5">
           {expanded ? (
             <ChevronDown className="size-3.5 shrink-0" />
           ) : (
             <ChevronRight className="size-3.5 shrink-0" />
           )}
-          <GitBranch className="size-3 shrink-0 opacity-75" />
-          <span>
-            {t('newWorkspace.memberBaseBranches.title', 'Member base branches ({{count}})', {
-              count: gitMembers.length
-            })}
+          <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate">
+            {selectable
+              ? t('newWorkspace.memberBaseBranches.choose', 'Repos')
+              : t('newWorkspace.memberBaseBranches.title', 'Member base branches ({{count}})', {
+                  count
+                })}
           </span>
         </span>
-        {overrideCount > 0 ? (
-          <span className="text-2xs font-medium text-primary">
-            {t('newWorkspace.memberBaseBranches.overrideCount', '{{count}} overridden', {
-              count: overrideCount
-            })}
-          </span>
-        ) : (
-          <span className="text-2xs text-muted-foreground/80">
-            {t('newWorkspace.memberBaseBranches.usingDefaults', 'Project defaults')}
-          </span>
-        )}
-      </button>
-
-      {expanded ? (
-        <div className="mt-2 space-y-1.5 border-t border-border/60 pt-2">
-          {gitMembers.map((member) => (
-            <div key={member.id} className="flex items-center justify-between gap-2">
-              <span className="min-w-0 truncate text-xs font-medium text-foreground">
-                {member.displayName}
-              </span>
-              <input
-                type="text"
-                value={drafts[member.id] ?? ''}
-                onChange={(event) => {
-                  setComposerMemberBaseBranch(activeProjectId, member.id, event.target.value)
-                }}
-                placeholder={defaultPlaceholderForMember(member, defaultPlaceholder)}
-                className="h-6 w-40 shrink-0 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-                aria-label={t(
-                  'newWorkspace.memberBaseBranches.memberInputAria',
-                  'Base branch for {{name}}',
-                  { name: member.displayName }
-                )}
-              />
-            </div>
-          ))}
+        <span className="flex shrink-0 items-center gap-2 text-2xs font-normal text-muted-foreground">
+          {overrideCount > 0
+            ? t('newWorkspace.memberBaseBranches.overrideCount', '{{count}} overridden', {
+                count: overrideCount
+              })
+            : !selectable
+              ? t('newWorkspace.memberBaseBranches.usingDefaults', 'Project defaults')
+              : null}
+          {selectable && (
+            <span className="rounded-full border bg-background px-2 py-0.5 tabular-nums text-foreground">
+              {t('newWorkspace.memberBaseBranches.selected', '{{count}} of {{total}}', {
+                count,
+                total: gitMembers.length
+              })}
+            </span>
+          )}
+        </span>
+      </Button>
+      {expanded && (
+        <div className="max-h-56 space-y-1.5 overflow-y-auto border-t px-2.5 py-2 scrollbar-sleek">
+          {gitMembers.map((member) => {
+            const checked = selected.has(member.id)
+            const required = member === anchor || (checked && count === 1)
+            return (
+              <div key={member.id} className="flex items-center justify-between gap-2">
+                <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium">
+                  {selectable && (
+                    <Checkbox
+                      aria-label={t('newWorkspace.memberBaseBranches.include', 'Include {{name}}', {
+                        name: member.displayName
+                      })}
+                      checked={checked}
+                      disabled={required}
+                      onCheckedChange={(value) => {
+                        const next = new Set(selected)
+                        if (value === true) {
+                          next.add(member.id)
+                        } else {
+                          next.delete(member.id)
+                        }
+                        setComposerGitMembers(
+                          activeProjectId,
+                          gitMembers.filter((entry) => next.has(entry.id)).map((entry) => entry.id)
+                        )
+                      }}
+                    />
+                  )}
+                  <span
+                    className={checked ? 'truncate' : 'truncate text-muted-foreground'}
+                    title={member.sourcePath ?? member.displayName}
+                  >
+                    {member.displayName}
+                  </span>
+                </label>
+                <Input
+                  type="text"
+                  density="compact"
+                  variant="code"
+                  disabled={!checked}
+                  spellCheck={false}
+                  value={drafts.memberBaseBranches?.[member.id] ?? ''}
+                  onChange={(event) =>
+                    setComposerMemberBaseBranch(activeProjectId, member.id, event.target.value)
+                  }
+                  placeholder={defaultPlaceholderForMember(member, defaultPlaceholder)}
+                  className="w-2/5 max-w-48"
+                  aria-label={t(
+                    'newWorkspace.memberBaseBranches.memberInputAria',
+                    'Base branch for {{name}}',
+                    { name: member.displayName }
+                  )}
+                />
+              </div>
+            )
+          })}
         </div>
-      ) : null}
+      )}
     </div>
   )
 }

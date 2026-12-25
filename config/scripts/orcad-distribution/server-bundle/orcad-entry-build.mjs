@@ -35,11 +35,15 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
   botsDbWorker: 'src/main/bots/db-worker/bots-db-worker-entry.ts',
   orchestrationReader:
     'src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts',
+  pageMetadataWorker: 'src/main/network/page-metadata/page-metadata-worker-entry.ts',
   portScanCommandWorker: 'src/main/ports/port-scan-command-worker-entry.ts',
-  commandPathDirectoryWorker: 'src/main/ipc/command-path/command-path-directory-worker-entry.ts',
+  commandPathDirectoryWorker: 'src/main/command-path/command-path-directory-worker-entry.ts',
   sessionScanner: 'src/main/ai-vault/scan-service/session-scanner-service-entry.ts',
+  wslTranscriptFs:
+    'src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-entry.ts',
   workerThreadChildProcess:
     'src/main/worker-thread-child-process/worker-thread-child-process-entry.ts',
+  speechMigration: 'src/main/speech/speech-migration-worker-entry.ts',
   claudeProfileSetup:
     'src/main/claude-accounts/profiles/setup/claude-profile-setup-worker-entry.ts',
   codexHistoryDiskUsage:
@@ -73,17 +77,21 @@ export const ORCAD_EXTERNAL_MODULES = ['electron', 'node-pty', '@parcel/watcher'
 const ORCAD_BUILD_MODE =
   process.env.ORCA_E2E_BUILD === '1' && !process.env.ORCA_BUILD_IDENTITY ? 'e2e' : 'production'
 
+export const ORCAD_PRODUCTION_DEFINES = {
+  'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
+  // Slot-only natives (the registry binding) fail closed instead of searching parent node_modules.
+  'process.env.ORCA_ORCAD_SLOT_BUNDLE': JSON.stringify('1'),
+  // Define every dark switch explicitly so shipped orcad builds fold dark-switch branches to false.
+  ...darkBuildDefines()
+}
+
 export const ORCAD_COMMONJS_MODULE_OPTIONS = {
   banner: {
     js: 'var __orcadModuleUrl = require("node:url").pathToFileURL(__filename).href;'
   },
   define: {
     'import.meta.url': '__orcadModuleUrl',
-    'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
-    // Slot-only natives (the registry binding) fail closed instead of searching parent node_modules.
-    'process.env.ORCA_ORCAD_SLOT_BUNDLE': JSON.stringify('1'),
-    // Define every dark switch explicitly so shipped orcad builds fold dark-switch branches to false.
-    ...darkBuildDefines()
+    ...ORCAD_PRODUCTION_DEFINES
   },
   logOverride: { 'empty-import-meta': 'error' }
 }
@@ -127,11 +135,38 @@ const claudeSdkAsciiDeviceNames = {
   }
 }
 
+// undici's runtime feature table lazily probes node:sqlite for its unused cache store.
+const undiciDisableNodeSqliteProbe = {
+  name: 'undici-disable-node-sqlite-probe',
+  setup(pluginBuild) {
+    pluginBuild.onLoad(
+      { filter: /[\\/]undici[\\/]lib[\\/]util[\\/]runtime-features\.js$/ },
+      async ({ path }) => {
+        const source = await readFile(path, 'utf8')
+        const probe = "'node:sqlite': () => require('node:sqlite')"
+        if (!source.includes(probe)) {
+          throw new Error(
+            `${path} no longer contains ${probe}; update undiciDisableNodeSqliteProbe`
+          )
+        }
+        return {
+          contents: source.replace(
+            probe,
+            "'node:sqlite': () => { const err = new Error('disabled'); err.code = 'ERR_UNKNOWN_BUILTIN_MODULE'; throw err }"
+          ),
+          resolveDir: dirname(path)
+        }
+      }
+    )
+  }
+}
+
 // Every orcad bundle (server, children, CLI) must share these, or one ships a UMD build that cannot load (#33592).
 export const ORCAD_BUNDLE_PLUGINS = [
   jsoncParserEsm,
   externalNativeAddons,
-  claudeSdkAsciiDeviceNames
+  claudeSdkAsciiDeviceNames,
+  undiciDisableNodeSqliteProbe
 ]
 
 // One non-ASCII character makes V8 store the ~11MB bundle as ~21MB two-byte text; esbuild escapes strings but leaves regex/tagged-template literals.

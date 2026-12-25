@@ -75,6 +75,7 @@ export function reapplyPendingTaskPageGitHubMutationsToCache(args: {
       item.id,
       {
         state: merged.state,
+        ...(merged.type === 'issue' ? { stateReason: merged.stateReason } : {}),
         assignees: merged.assignees,
         reviewRequests: merged.reviewRequests,
         autoMergeEnabled: merged.autoMergeEnabled
@@ -88,7 +89,7 @@ export function reapplyPendingTaskPageGitHubMutationsToCache(args: {
   }
 }
 
-/** Full-replace flat list: overlay + retain pending/confirmed-omitted rows (K18). */
+/** Full-replace flat list: overlay + retain pending/confirmed-omitted rows. */
 export function materializeTaskPageItemList(args: {
   networkItems: readonly GitHubWorkItem[]
   previousItems: readonly GitHubWorkItem[]

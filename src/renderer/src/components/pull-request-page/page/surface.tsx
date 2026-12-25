@@ -11,7 +11,8 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { findGithubPrWorkspaceAttachment } from '@/lib/work-items/github/github-work-item-workspace-attachment'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,7 +20,9 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { PullRequestPageProps } from '../page-types'
 import { GitHubWorkItemTargetContext } from '@/components/github-item-dialog/load-item-details/github-work-item-target-context'
 import { useGitHubWorkItemDetails } from '@/components/github-item-dialog/load-item-details/use-github-work-item-details'
+import { WorkItemDetailsErrorPane } from '@/components/github-item-dialog/load-item-details/work-item-details-error-pane'
 import { GHEditSection } from '../edit/section'
+import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { usePullRequestStateActions } from '../actions/pull-request-state-actions'
 import { PRStatusStrip } from '../actions/status-strip'
 import { PullRequestPageHeader } from './header'
@@ -93,6 +96,7 @@ function PullRequestPageItem({
     displayWorkItem,
     pendingViewedPaths,
     invalidateCurrentDetailsCache,
+    retryStartingWsl,
     handlePRFileViewedChange
   } = useGitHubWorkItemDetails({
     workItem,
@@ -161,10 +165,10 @@ function PullRequestPageItem({
       return
     }
 
-    const result = activateAndRevealWorktree(currentAttached.id, {
+    const result = activateAndRevealWorktreeWithOutcome(currentAttached.id, {
       navigationIntent: 'user-open'
     })
-    if (result === false) {
+    if (!workspaceNavigationRequested(result)) {
       toast.error(
         translate(
           'auto.components.PullRequestPage.61bfc81ada',
@@ -234,15 +238,18 @@ function PullRequestPageItem({
   }, [workItem])
 
   const statusItem = displayWorkItem ?? workItem
+  const { announce, statusRegion } = useIsolatedStatusAnnouncement()
   const stateActions = usePullRequestStateActions({
     item: statusItem,
     headSha: details?.headSha,
+    verdictReady: detailsLoaded && !!details?.headSha && !filesUnavailable,
     repoPath,
     repoId: effectiveRepoId,
     sourceContext,
     projectOrigin,
     localState,
     onStateChange: setLocalState,
+    announce,
     onMutated: invalidateCurrentDetailsCache
   })
   // Why: Fix checks opens the Checks tab's own dialog, so the bar leaves a request for that tab to take on mount.
@@ -252,6 +259,7 @@ function PullRequestPageItem({
 
   const content = (
     <div className="flex h-full min-h-0 flex-col">
+      {statusRegion}
       <PullRequestPageHeader
         workItem={workItem}
         displayWorkItem={displayWorkItem}
@@ -265,6 +273,7 @@ function PullRequestPageItem({
         localState={localState}
         Icon={Icon}
         stateActions={stateActions}
+        viewerReview={details?.viewerReview}
         onOpenOrUsePR={handleOpenOrUsePR}
         onUseWorkItem={handleUseWorkItem}
       />
@@ -288,7 +297,7 @@ function PullRequestPageItem({
 
       <div className="min-h-0 flex-1">
         {error ? (
-          <div className="px-4 py-6 text-[12px] text-destructive wrap-anywhere">{error}</div>
+          <WorkItemDetailsErrorPane error={error} onRetryStartingWsl={retryStartingWsl} />
         ) : (
           <PullRequestPageTabs
             tab={tab}
@@ -328,6 +337,8 @@ function PullRequestPageItem({
                   localState={localState}
                   checks={checks}
                   actions={stateActions}
+                  viewerReview={details?.viewerReview}
+                  approveReady={stateActions.verdictReady}
                   canFixChecks={Boolean(effectiveRepoId)}
                   fixChecksPending={fixChecksRequested || fixingChecks}
                   onFixChecks={() => {

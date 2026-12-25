@@ -11,7 +11,7 @@ import { readWindowsProcessRowsWithCim } from './windows-process-table-cim-scan'
 import { WindowsProcessTableTimeoutError } from './windows-process-table-timeout-error'
 import { projectIdentityRows, toIdentityRow } from './windows-process-identity-rows'
 
-/** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times, which the addon reads from its process snapshot without opening any process; Memory stays off. See docs/reference/windows-process-enumeration.md. */
+/** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times, which the addon reads from its process snapshot without opening any process; Memory stays off. */
 
 /** PID/parent/name identity, with native creation time when available. */
 export type WindowsProcessIdentityRow = {
@@ -24,8 +24,10 @@ export type WindowsProcessIdentityRow = {
 
 /** Adds the kernel-supplied command line. Only ask for this if you read it. */
 export type WindowsProcessRow = WindowsProcessIdentityRow & {
-  /** Full command line. Empty when the process denied a query handle. */
+  /** Full command line. Empty when the process denied a query handle (or falls back to `name` under CIM). */
   command: string
+  /** True when CIM had no CommandLine and substituted `name` as a recognition fallback. */
+  commandLineUnavailable?: true
 }
 
 type NativeProcessInfo = {
@@ -316,11 +318,16 @@ export function isWindowsProcessTableAvailable(): boolean {
 }
 
 /** PID-reuse protection requires the binary's creation-time capability: pnpm can patch the JS enum while retaining a prebuilt that ignores flag4. */
-export function isWindowsProcessStartTimeAvailable(): boolean {
+export function isWindowsProcessStartTimeAvailable({
+  requireCompleteWalk = false
+}: { requireCompleteWalk?: boolean } = {}): boolean {
   const native = moduleLoader()
   return (
     native !== null &&
-    ((native.supportedProcessDataFlags ?? 0) & PROCESS_DATA_FLAG.CreationTime) !== 0
+    ((native.supportedProcessDataFlags ?? 0) & PROCESS_DATA_FLAG.CreationTime) !== 0 &&
+    // A complete walk lets a missing PID prove absence. getProcessList rejects truncated walks
+    // since #54295, and this export landed later (#61659), so it marks such a binary.
+    (!requireCompleteWalk || typeof native.getSnapshotProcessCreationTime === 'function')
   )
 }
 
