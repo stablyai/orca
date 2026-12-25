@@ -25,6 +25,7 @@ import { useMobileNativeChatMentionBots } from './menus/use-mobile-native-chat-m
 import { shownDictationPreview } from './menus/mobile-native-chat-bot-mention-display'
 import { mobileNativeChatComposerStylesSheet as stylesSheet } from './field/mobile-native-chat-composer-styles'
 import { composerInputStylesSheet as inputStylesSheet } from '../../../components/composer-input/composer-input-styles'
+import { InputFocusBackdrop } from '../../../components/composer-input/InputFocusBackdrop'
 import { MobileNativeChatComposerSendSlot } from './delivery/MobileNativeChatComposerSendSlot'
 import { useMobileNativeChatComposerSend } from './delivery/use-mobile-native-chat-composer-send'
 import { useMobileNativeChatHiddenCharacters } from './hidden-characters/use-mobile-native-chat-hidden-characters'
@@ -33,7 +34,7 @@ import {
   MobileNativeChatContextLimitLine,
   mobileNativeChatContextNearLimit
 } from './commands/MobileNativeChatContextUsage'
-import * as Modes from './commands/mobile-native-chat-composer-modes'
+import { mobileNativeChatComposerModes } from './commands/mobile-native-chat-composer-modes'
 import type { MobileNativeChatSendIntent } from './delivery/mobile-native-chat-send'
 import { MobileNativeChatComposerMic } from './dictation/MobileNativeChatComposerMic'
 import {
@@ -104,7 +105,6 @@ export function MobileNativeChatComposer({
   steerHead
 }: Props): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
-  sessionOptions = Modes.useMobileComposerSessionOptions(sessionOptions, editSession !== undefined)
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
@@ -136,6 +136,7 @@ export function MobileNativeChatComposer({
   })
   const menu = useMobileNativeChatComposerMenu({
     value,
+    attached: { draft: draftScopeKey, images: attachments },
     onChangeText: (text) => {
       if (editSession && draftScopeKey) {
         pruneMobileNativeChatDraftSkills(
@@ -177,6 +178,7 @@ export function MobileNativeChatComposer({
     focusField: () => fieldRef.current?.focus()
   })
   const suggestions = readOnly ? [] : menu.rows
+  const editable = !readOnly && !editSession?.locked
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey,
     value,
@@ -189,7 +191,6 @@ export function MobileNativeChatComposer({
     getComposerEditGeneration
   })
   const sending = delivery.sending
-  const sessionOptionDispatching = sessionOptions?.controller.pendingId != null
   const filesUploading = files.some((file) => file.path === null)
   const micLive = micActive || micStarting === true || micProcessing === true
   // An attachment alone is a valid send (desktop parity), so it rides even with no text.
@@ -201,7 +202,7 @@ export function MobileNativeChatComposer({
     !isAttaching &&
     !filesUploading &&
     !micLive &&
-    !sessionOptionDispatching
+    sessionOptions?.controller.pendingId == null
 
   const handleSend = async (
     intent?: MobileNativeChatSendIntent,
@@ -231,7 +232,7 @@ export function MobileNativeChatComposer({
     )
   }
 
-  const modes = Modes.mobileNativeChatComposerModes({
+  const modes = mobileNativeChatComposerModes({
     options: readOnly ? undefined : sessionOptions?.controller,
     structured: structured !== null,
     editing: editSession !== undefined,
@@ -314,6 +315,7 @@ export function MobileNativeChatComposer({
               onRemoveFile={readOnly || editSession?.locked ? undefined : structured?.onRemoveFile}
             />
             <Animated.View style={[collapse.field, collapse.fade]}>
+              {collapsed && editable ? <InputFocusBackdrop inputRef={fieldRef} /> : null}
               <MobileNativeChatComposerPromptSuggestionSurface
                 ref={fieldRef}
                 {...{ collapsed, fieldPlaceholder, mentionBots, draftScopeKey }}
@@ -347,7 +349,7 @@ export function MobileNativeChatComposer({
                   dictation.readSelection(menu.dictationAnchor(e))
                   menu.onSelectionChange(e.nativeEvent.selection)
                 }}
-                editable={!readOnly && !editSession?.locked}
+                editable={editable}
               />
             </Animated.View>
             <View

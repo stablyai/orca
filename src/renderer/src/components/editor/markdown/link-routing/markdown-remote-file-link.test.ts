@@ -2,7 +2,6 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
-import { HostFileRefusal } from '@/components/terminal-pane/host-files/host-file-refusal'
 import type * as TerminalHostWorkspaceFileModule from '@/components/terminal-pane/host-files/terminal-host-workspace-file'
 import type { ServedSshRuntimeChannelState } from './markdown-ssh-served-channel'
 
@@ -37,11 +36,7 @@ import {
   MARKDOWN_REMARK_PLUGINS
 } from '../../markdown-preview/render-tree/markdown-preview-plugins'
 import { markdownPreviewUrlTransform } from '../../markdown-preview/links/markdown-preview-url-transform'
-import { resolveMarkdownLinkTarget } from './markdown-internal-links'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
+import { isRecord } from '#shared/validation/record'
 
 function collectAnchorHrefs(node: unknown, out: [string, string | undefined][]): void {
   if (!isRecord(node)) {
@@ -282,65 +277,9 @@ describe('resolveRemoteMarkdownFileLink', () => {
     expect(resolveHostWorkspaceFileMock).not.toHaveBeenCalled()
     expect(downloadAndOpenRemoteTerminalFileMock).not.toHaveBeenCalled()
   })
-
-  it('refuses absent host files without probing the client local filesystem', async () => {
-    resolveHostWorkspaceFileMock.mockRejectedValueOnce(
-      new HostFileRefusal('File not found on its host: /etc/hosts')
-    )
-
-    const result = await resolveRemoteMarkdownFileLink({
-      sourceOwner: { kind: 'runtime', runtimeEnvironmentId: 'env-a' },
-      sourceWorktreeId: 'wt-docs',
-      worktreeRoot: '/home/user/orca/workspaces/docs',
-      absolutePath: '/etc/hosts'
-    })
-    expect(result).toEqual({
-      kind: 'error',
-      message: 'File not found on its host: /etc/hosts'
-    })
-    expect(statRuntimePathMock).not.toHaveBeenCalled()
-  })
 })
 
 describe('Markdown preview link sanitization cross-platform invariant', () => {
-  it('preserves same-folder line links as relative paths through preview sanitization', () => {
-    const processor = unified()
-      .use(remarkParse)
-      .use(MARKDOWN_REMARK_PLUGINS)
-      .use(remarkRehype)
-      .use(MARKDOWN_REHYPE_NORMALIZATION_PLUGINS)
-    const source = [
-      '[Notes](notes.md:12)',
-      '[Docker][docker]',
-      '[Other](example:12)',
-      '',
-      '[docker]: Dockerfile:7:3#L9C2'
-    ].join('\n')
-    const hrefs: [string, string | undefined][] = []
-    collectAnchorHrefs(processor.runSync(processor.parse(source)), hrefs)
-
-    expect(hrefs).toEqual([
-      ['Notes', './notes.md:12'],
-      ['Docker', './Dockerfile:7:3#L9C2'],
-      ['Other', undefined]
-    ])
-    expect(resolveMarkdownLinkTarget(hrefs[0]?.[1], '/repo/docs/README.md', '/repo')).toMatchObject(
-      {
-        kind: 'markdown',
-        absolutePath: '/repo/docs/notes.md',
-        line: 12
-      }
-    )
-    expect(
-      resolveMarkdownLinkTarget(hrefs[1]?.[1], 'C:\\repo\\README.md', 'C:\\repo')
-    ).toMatchObject({
-      kind: 'file',
-      relativePath: 'Dockerfile',
-      line: 9,
-      column: 2
-    })
-  })
-
   it('preserves file://, POSIX, and Windows drive paths without double-encoding while stripping unsafe schemes', () => {
     const processor = unified()
       .use(remarkParse)

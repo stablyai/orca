@@ -15,7 +15,7 @@ import {
   useNativeChatMessageRevealAnswer,
   type NativeChatRevealMessage
 } from '../native-chat/composer/reply/native-chat-reply-context'
-import { useBotTranscriptReaderAnchor } from './use-bot-transcript-reader-anchor'
+import { useBotTranscriptReaderAnchor } from './chats/use-bot-transcript-reader-anchor'
 import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 
 function noop(): void {}
@@ -176,6 +176,7 @@ export function useBotTranscriptFollow({
     showJump: scroll.showJump,
     jumpToLatest: scroll.scrollToBottom,
     repinIfFollowing: scroll.repinIfFollowing,
+    isFollowingEnd: scroll.isFollowingEnd,
     readerAtEnd: scroll.readerAtEnd,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,

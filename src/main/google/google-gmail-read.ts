@@ -115,8 +115,7 @@ async function gmailAttachmentData(
   return answer.data
 }
 
-/** The message's text: its plain parts, else its HTML as text, either of which Gmail may store
- * behind an attachment id. */
+/** The message's text from its body parts, any of which Gmail may store behind an attachment id. */
 export async function gmailBodyText(
   api: GoogleApi,
   message: Message,
@@ -127,7 +126,7 @@ export async function gmailBodyText(
     const { data, attachmentId } = part.body ?? {}
     const stored =
       !data && attachmentId ? await gmailAttachmentData(api, message.id, attachmentId) : data
-    texts.push(partText(part, stored))
+    texts.push(await partText(part, stored))
   }
   const text = texts.join('\n')
   return options.preserveWhitespace ? text : text.trim()

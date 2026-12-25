@@ -17,6 +17,8 @@ export type FilesystemHandlerContext = {
   store: Store
   /** Before a local file save: what records it once it lands (a bot's MEMORY.md); null for others. */
   beforeEditorSave?: (path: string) => Promise<((saved: string) => void) | null>
+  /** Moves an authorized local path to the OS trash; Electron main uses `shell.trashItem`, backend uses `runtime-ipc.host`. */
+  trashItem?: (path: string) => Promise<void>
   commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers
   activeTextSearches: Map<string, ChildProcess>
   downloadSessions: Map<string, DownloadSession>

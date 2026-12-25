@@ -1,3 +1,4 @@
+import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -59,7 +60,7 @@ export class AgentSessionResumeClaims {
     const held = this.find(session)
     if (held) {
       // Why: overlapping opens of one pane resume alongside each other (claimSleepRecordForPane).
-      if (exclusive || held.exclusive || held.paneKey !== paneKey) {
+      if (exclusive || held.exclusive || !isEquivalentPaneKey(held.paneKey, paneKey)) {
         return null
       }
       held.unsettled += 1
@@ -90,6 +91,17 @@ export class AgentSessionResumeClaims {
         }
       }) ?? null
     return this.share(hold, request)
+  }
+
+  holdsPty(ptyId: string): boolean {
+    for (const group of this.holds.values()) {
+      for (const hold of group) {
+        if (hold.ptys.has(ptyId)) {
+          return true
+        }
+      }
+    }
+    return false
   }
 
   private find(session: ResumedAgentSession, releaseCovered = true): Hold | undefined {
@@ -171,6 +183,7 @@ export class AgentSessionResumeClaims {
           return
         }
         if (dispatched && !exitedDuringStart) {
+          hold.exclusive = false
           // Held until a retry of the same request binds the create it reconciles, or forever.
           if (request) {
             open = false

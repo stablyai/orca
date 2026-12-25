@@ -4,11 +4,14 @@ import {
   type NativeChatImageRuntimeContext
 } from './native-chat-image-runtime-context'
 import { useNativeChatFileLinkContext } from '../../links/actions/use-native-chat-file-link-context'
+import { useWslMovedChatFileLinkContext } from '../../links/actions/wsl-moved-chat-file-link-context'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 
 export type NativeChatMarkdownImageOwner = {
   fileLinkContext: NativeChatFileLinkContext | null
+  /** Its file links alone reach the host its project moved to; the chat itself still runs here. */
+  wslMovedFileLinkContext?: NativeChatFileLinkContext | null
   runtimeContext: NativeChatImageRuntimeContext
   isVisible: boolean
   sessionId?: string | null
@@ -23,10 +26,11 @@ export function useNativeChatTabMarkdownImageOwner(
   sessionId: string | null
 ): NativeChatMarkdownImageOwner {
   const fileLinkContext = useNativeChatFileLinkContext(tabId)
+  const wslMovedFileLinkContext = useWslMovedChatFileLinkContext(tabId)
   const runtimeContext = useNativeChatImageRuntimeContext(tabId)
   return useMemo(
-    () => ({ fileLinkContext, runtimeContext, isVisible, sessionId }),
-    [fileLinkContext, runtimeContext, isVisible, sessionId]
+    () => ({ fileLinkContext, wslMovedFileLinkContext, runtimeContext, isVisible, sessionId }),
+    [fileLinkContext, wslMovedFileLinkContext, runtimeContext, isVisible, sessionId]
   )
 }
 

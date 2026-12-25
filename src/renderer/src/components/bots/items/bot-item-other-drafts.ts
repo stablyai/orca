@@ -10,13 +10,13 @@ import {
   botItemSplitMultiAnswer,
   type BotItemDecision,
   type BotItemQuestionShape
-} from '../../../../../shared/bots/bot-item-ask'
+} from '../../../../../shared/bots/items/bot-item-ask'
 import {
   botItemHeldAnswerIsReply,
   type BotItemHeldAnswer
-} from '../../../../../shared/bots/bot-item-held-answers'
-import type { BotItemPendingIntent } from '../../../../../shared/bots/bot-item-pending-comments'
-import { botItemQuestionLineRecords } from '../../../../../shared/bots/bot-item-question-line-records'
+} from '../../../../../shared/bots/items/bot-item-held-answers'
+import type { BotItemPendingIntent } from '../../../../../shared/bots/items/bot-item-pending-comments'
+import { botItemQuestionLineRecords } from '../../../../../shared/bots/items/bot-item-question-line-records'
 import { useNativeChatDraft } from '../../native-chat/drafts/use-native-chat-draft'
 import {
   readNativeChatDraftCache,

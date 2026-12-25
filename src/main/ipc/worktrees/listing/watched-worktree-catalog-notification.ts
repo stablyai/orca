@@ -3,15 +3,21 @@ import {
   type BroadcastableWindow
 } from '../../../host/full-window-broadcast-port'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { WorkspaceChangeNotices } from '../../../runtime/workspaces/catalog/workspace-change-notices'
 import { notifyWorktreesChanged } from '../worktree-change-notifications'
-import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 
 type WorktreeCatalogRemoteClientNotifier = Pick<
   OrcaRuntimeService,
-  | 'notifyWorktreeCatalogChangedForRemoteClients'
-  | 'notifyWorktreeHeadsPatchedForRemoteClients'
-  | 'notifyGitStatusChangedForRemoteClients'
->
+  'enrichMissingRepoGitRemoteIdentities'
+> & {
+  readonly workspaceChanges: Pick<
+    WorkspaceChangeNotices,
+    | 'notifyWorktreeCatalogChangedForRemoteClients'
+    | 'notifyWorktreeHeadsPatchedForRemoteClients'
+    | 'notifyGitStatusChangedForRemoteClients'
+  >
+}
 
 let remoteClientNotifier: WorktreeCatalogRemoteClientNotifier | null = null
 
@@ -53,7 +59,7 @@ export function notifyWatchedWorktreeHeadsMoved(repoId: string): void {
 /** Notify remote clients after spawn-free head reads patched the cached catalog in place. */
 export function notifyWatchedWorktreeHeadsPatched(repoId: string): void {
   try {
-    remoteClientNotifier?.notifyWorktreeHeadsPatchedForRemoteClients(repoId)
+    remoteClientNotifier?.workspaceChanges.notifyWorktreeHeadsPatchedForRemoteClients(repoId)
   } catch (error) {
     console.error('[worktrees] failed to notify remote clients of patched worktree heads', error)
   }
@@ -61,7 +67,7 @@ export function notifyWatchedWorktreeHeadsPatched(repoId: string): void {
 
 function notifyRemoteClientsOfWatchedCatalogChange(repoId: string): void {
   try {
-    remoteClientNotifier?.notifyWorktreeCatalogChangedForRemoteClients(repoId)
+    remoteClientNotifier?.workspaceChanges.notifyWorktreeCatalogChangedForRemoteClients(repoId)
   } catch (error) {
     // Remote fanout failure must not block host renderer refresh.
     console.error('[worktrees] failed to notify remote clients of watched catalog change', error)
@@ -73,8 +79,20 @@ export function notifyGitStatusChangedForRemoteClients(
   worktreePaths: readonly string[] | null
 ): void {
   try {
-    remoteClientNotifier?.notifyGitStatusChangedForRemoteClients(repoId, worktreePaths)
+    remoteClientNotifier?.workspaceChanges.notifyGitStatusChangedForRemoteClients(
+      repoId,
+      worktreePaths
+    )
   } catch (error) {
     console.error('[worktrees] failed to notify remote clients of git status change', error)
+  }
+}
+
+/** A project's shared Git config may have changed, for example by `git remote add`. */
+export function recheckWatchedRepoGitRemote(repoId: string): void {
+  try {
+    remoteClientNotifier?.enrichMissingRepoGitRemoteIdentities(repoId)
+  } catch (error) {
+    console.error('[worktrees] failed to re-check a project for a new Git remote', error)
   }
 }
