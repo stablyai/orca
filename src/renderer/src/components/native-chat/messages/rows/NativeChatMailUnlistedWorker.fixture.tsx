@@ -11,6 +11,7 @@ import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
 
 const NO_WORKERS: readonly OrchestrationSessionWorker[] = []
 const workspace = 'unlisted-worker-fixture'
+const now = Date.now()
 const leaf = '11111111-1111-4111-8111-111111111111'
 const session = (digit: string) => `orca_session_id:${digit.repeat(8)}-1111-4111-8111-111111111111`
 const rows = [
@@ -35,8 +36,8 @@ for (const { id, state } of rows) {
         agentType: 'codex',
         state,
         prompt: id,
-        updatedAt: 1_800_000_000_000,
-        stateStartedAt: 1_800_000_000_000,
+        updatedAt: now,
+        stateStartedAt: now,
         stateHistory: []
       }
     ]
