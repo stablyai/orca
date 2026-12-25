@@ -14,8 +14,10 @@ import {
   type BackendRuntimeCallParams,
   type JiraImageGrantSnapshot
 } from '../../../shared/backend/backend-runtime-contract'
+import type { BackendPortRpcCallOptions } from '../../../shared/backend/backend-port-rpc'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { handleDesktopHostAction, routeBackendHostSend } from './backend-desktop-host-actions'
 import { DesktopRuntimeSenderLifecycle } from './desktop-runtime-sender-lifecycle'
 
@@ -24,7 +26,7 @@ export type BackendRuntimeControlClient = {
     method: string,
     params: unknown,
     signal?: AbortSignal,
-    options?: { idleExempt?: boolean }
+    options?: BackendPortRpcCallOptions
   ): Promise<unknown>
 }
 
@@ -108,17 +110,28 @@ export function createBackendRuntimeForwarder(
           if (event.senderFrame !== event.sender.mainFrame) {
             throw new Error('Runtime RPC call must originate from the current main frame')
           }
+          if (event.sender.isDestroyed()) {
+            return backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
+          }
+          const lifetime = abortWhenRendererGone(event.sender)
           try {
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private backend control peer returns the RpcDispatcher's RuntimeRpcResponse directly.
-            return (await backend.callRuntimeControl(BACKEND_RUNTIME_CALL_METHOD, {
-              method: args.method,
-              params: args.params,
-              connectionId: senders.connectionIdFor(event.sender),
-              windowKey: windowOfSender(event.sender)?.windowKey,
-              ...(args.orchestration ? { orchestration: args.orchestration } : {})
-            })) as RuntimeRpcResponse<unknown>
+            return (await backend.callRuntimeControl(
+              BACKEND_RUNTIME_CALL_METHOD,
+              {
+                method: args.method,
+                params: args.params,
+                connectionId: senders.connectionIdFor(event.sender),
+                windowKey: windowOfSender(event.sender)?.windowKey,
+                ...(args.orchestration ? { orchestration: args.orchestration } : {})
+              },
+              undefined,
+              { waitSignal: lifetime.signal }
+            )) as RuntimeRpcResponse<unknown>
           } catch {
             return backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
+          } finally {
+            lifetime.dispose()
           }
         }
       )

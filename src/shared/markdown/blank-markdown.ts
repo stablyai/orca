@@ -5,7 +5,7 @@ type MarkdownParser = { parse(value: string): Nodes }
 let markdownLoader: Promise<MarkdownParser> | null = null
 
 // GFM, as replies render: table cells end inline code at a pipe.
-function loadMarkdownParser(): Promise<MarkdownParser> {
+export function loadMarkdownParser(): Promise<MarkdownParser> {
   markdownLoader ??= Promise.all([import('unified'), import('remark-parse'), import('remark-gfm')])
     .then(([{ unified }, { default: remarkParse }, { default: remarkGfm }]) =>
       unified().use(remarkParse).use(remarkGfm)

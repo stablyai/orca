@@ -1,10 +1,11 @@
 // `bots.items.owner.*`: the owner's panel, on the desktop or a paired phone; an agent's CLI is refused.
-// Every comment and status change mails the item's chat, one mail per action and chat; a snooze mails none.
+// Every comment and status change mails the item's chat (an answer: the chat that asked), one mail per
+// action and chat; a snooze mails none.
 import {
   BOT_ITEM_LIMITS,
   botItemEventId,
   parseBotItemEventId
-} from '../../../../shared/bots/bot-items'
+} from '../../../../shared/bots/items/bot-items'
 import {
   BotItemsOwnerList,
   BotItemsOwnerMark,
@@ -13,13 +14,14 @@ import {
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus
 } from '../../../../shared/rpc-contract/bots-items-params'
+import { botItemCommentMail } from '../../../bots/bot-item-comment-mail'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { readOwnerStatusCloseInputs } from '../../../bots/bot-item-passive-wake'
 import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
 import {
   BOT_ITEM_ACTIVITY_MARKS_PER_BOT,
   mergeBotItemActivityMarks
-} from '../../../../shared/bots/bot-item-activity-marks'
+} from '../../../../shared/bots/items/bot-item-activity-marks'
 import { defineMethod } from '../core'
 import {
   currentBotItemMarkFacts,
@@ -28,7 +30,7 @@ import {
   withBotItemMarkWrites
 } from './bots-items-owner-mark-prune'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import {
   assertItemsOfBot,
   itemsSeenOf,
@@ -52,6 +54,9 @@ const LIST = defineMethod({
   handler: listOwnerItems
 })
 
+// Enough to find a comment just sent; one under more events shows no waiting card.
+const RECENT_EVENTS = 10
+
 const SHOW = defineMethod({
   name: 'bots.items.owner.show',
   permission: 'workspace',
@@ -68,10 +73,15 @@ const SHOW = defineMethod({
       throw new BotItemError('invalid_argument', 'after and before take an event id such as e41.')
     }
     const limit = BOT_ITEM_LIMITS.eventsPage
-    const [item] = botItemsForClient(
-      await botItems.views([record], false, true, itemsViewerOf(context)),
-      context
-    )
+    const [views, recent] = await Promise.all([
+      botItems.views([record], false, true, itemsViewerOf(context)),
+      botItems.eventsBefore(record.uid, 0, RECENT_EVENTS)
+    ])
+    const commentMail = botItemCommentMail(recent, context.runtime.getOrchestrationDb())
+    const [item] = botItemsForClient(views, context)
+    if (commentMail && item) {
+      item.commentMail = commentMail
+    }
     if (params.newest) {
       // The newest page; `earlierCursor` pages back from its oldest event.
       const events = await botItems.eventsBefore(record.uid, before, limit + 1)

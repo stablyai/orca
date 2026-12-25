@@ -8,7 +8,6 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
 import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { applyFreshWebSessionTabsSnapshots } from '../snapshots/snapshot-api'
 import { hasMaterializedWebRuntimeBrowserPage } from '../../browser/creation/web-runtime-browser-materialization'
-import { setFrameDrawnServerWorkspaces } from '../frame-drawn/frame-drawn-server-workspace-set'
 import {
   LEAF_ID,
   NOW,
@@ -71,20 +70,6 @@ function frame(
   })
 }
 
-const hostTerminal: RuntimeMobileSessionTabsResult['tabs'][number] = {
-  type: 'terminal',
-  id: `shell::${LEAF_ID}`,
-  parentTabId: 'shell',
-  leafId: LEAF_ID,
-  title: 'shell',
-  isActive: true,
-  status: 'ready',
-  terminal: 'shell-handle'
-}
-
-const terminalsOf = (state: Partial<WebSessionTabsSyncState>, worktree: string) =>
-  (state.tabsByWorktree?.[worktree] ?? []).map((tab) => [tab.id, tab.ptyId])
-
 const pagesOf = (state: Partial<WebSessionTabsSyncState>, worktree: string) =>
   (state.browserTabsByWorktree?.[worktree] ?? []).map((tab) => tab.id)
 
@@ -96,7 +81,6 @@ describe('session tab frames from a workspace’s non-owner', () => {
   })
   afterEach(() => {
     vi.restoreAllMocks()
-    setFrameDrawnServerWorkspaces(SSH_HOST, new Set())
     useAppStore.setState({ repos: [], worktreesByRepo: {} })
   })
 
@@ -128,29 +112,10 @@ describe('session tab frames from a workspace’s non-owner', () => {
     // One line per pair, however many frames it skips.
     expect(info).toHaveBeenCalledTimes(1)
     expect(String(info.mock.calls[0]![0])).toContain(`owned by ${RELAYED}`)
-    // Another desktop's copy too, though the host is not relayed through it.
-    expect(
-      applyFreshWebSessionTabsSnapshots(
-        owned,
-        [frame(WSL_WT, [browserTab('other-desktop-page')], 1)],
-        'other-desktop',
-        NOW
-      )
-    ).toBe(owned)
-  })
-
-  it("still applies the machine's frames for its own workspaces", () => {
-    const next = applyFreshWebSessionTabsSnapshots(
-      makeState(),
-      [frame(MACHINE_WT, [browserTab('machine-page')], 1)],
-      MACHINE,
-      NOW
-    )
-    expect(pagesOf(next, MACHINE_WT)).toEqual(['machine-page'])
   })
 
   // #77165: only the paired desktop knows its own page in a shared SSH host's workspace.
-  it("shows a paired desktop's page beside the SSH host's terminals, and retires only that page", () => {
+  it("shows a paired desktop's page beside the SSH host's rows, and writes only that page", () => {
     setOwners(ownedBy('ssh-repo', SSH_WT, SSH_HOST))
     let state = makeState()
     const receive = (environmentId: string, snapshot: RuntimeMobileSessionTabsResult) => {
@@ -159,35 +124,37 @@ describe('session tab frames from a workspace’s non-owner', () => {
         ...applyFreshWebSessionTabsSnapshots(state, [snapshot], environmentId, NOW)
       }
     }
-    receive(SSH_HOST, frame(SSH_WT, [hostTerminal], 1))
-    const terminals = terminalsOf(state, SSH_WT)
-    expect(terminals).toEqual([['web-terminal-shell', 'remote:ssh-host-server@@shell-handle']])
+    const shell = (parentTabId: string) => ({
+      type: 'terminal' as const,
+      id: `${parentTabId}::${LEAF_ID}`,
+      parentTabId,
+      leafId: LEAF_ID,
+      title: parentTabId,
+      isActive: true,
+      status: 'pending-handle' as const,
+      terminal: null
+    })
+    const terminalIds = () => (state.tabsByWorktree[SSH_WT] ?? []).map((tab) => tab.id)
+    receive(SSH_HOST, frame(SSH_WT, [shell('shell')], 1))
+    // As a server's layout frames leave it: a terminal with no handle and no mirror record.
+    resetWebSessionTabsSyncTestState()
+    const layout = state.layoutByWorktree[SSH_WT]
 
-    receive(MACHINE, frame(SSH_WT, [browserTab('desktop-page')], 1))
+    receive(MACHINE, {
+      ...frame(SSH_WT, [browserTab('desktop-page'), shell('desktop-shell')], 1),
+      navigationIntent: 'follow',
+      tabGroups: [{ id: 'desktop-group', activeTabId: null, tabOrder: ['desktop-page'] }],
+      tabGroupLayout: { type: 'leaf', groupId: 'desktop-group' }
+    })
     expect(pagesOf(state, SSH_WT)).toEqual(['desktop-page'])
-    expect(terminalsOf(state, SSH_WT)).toEqual(terminals)
     expect(state.remoteBrowserPageHandlesByPageId['desktop-page']?.environmentId).toBe(MACHINE)
-
-    receive(SSH_HOST, frame(SSH_WT, [hostTerminal], 2))
-    expect(pagesOf(state, SSH_WT)).toEqual(['desktop-page'])
+    expect(terminalIds()).toEqual(['web-terminal-shell'])
+    expect(state.layoutByWorktree[SSH_WT]).toEqual(layout)
+    expect(state.activeTabTypeByWorktree[SSH_WT]).toBe('terminal')
 
     receive(MACHINE, Object.assign(frame(SSH_WT, [], 2), { removed: true }))
     expect(pagesOf(state, SSH_WT)).toEqual([])
-    expect(terminalsOf(state, SSH_WT)).toEqual(terminals)
-  })
-
-  it("leaves a workspace its server's layout frames draw to that server", () => {
-    setOwners(ownedBy('ssh-repo', SSH_WT, SSH_HOST))
-    setFrameDrawnServerWorkspaces(SSH_HOST, new Set([SSH_WT]))
-    const state = makeState()
-    expect(
-      applyFreshWebSessionTabsSnapshots(
-        state,
-        [frame(SSH_WT, [browserTab('desktop-page')], 1)],
-        MACHINE,
-        NOW
-      )
-    ).toBe(state)
+    expect(terminalIds()).toEqual(['web-terminal-shell'])
   })
 
   it('takes the new owner’s first frame once a workspace moves hosts, and applies when no owner is known', () => {

@@ -96,7 +96,7 @@ async function prepareHostedReviewBase(
     if (blocked && !blocked.ok && blocked.code === 'auth_required') {
       return blocked
     }
-    // Unavailable lookup can hide a real review; refuse duplicate creation (invariant 8).
+    // Unavailable lookup can hide a real review; refuse duplicate creation.
     if (eligibility.reviewLookupOutcome === 'unavailable') {
       return {
         ok: false,
@@ -127,6 +127,11 @@ export async function getHostedReviewCreationEligibility(
     executionHostId: args.executionHostId,
     ...hostedReviewExecutionContext(args)
   })
+  // Read before the lookup, so credentials that arrive during it still count as new.
+  const pendingCredentials =
+    provider === 'gitea'
+      ? await (await import('../gitea/first-credentials')).pendingFirstGiteaCredentials()
+      : null
   // Preview may replace a local-only parent candidate with a remotely resolvable default.
   const requestedBase = args.base?.trim()
   const baseProbe = requestedBase
@@ -227,6 +232,10 @@ export async function getHostedReviewCreationEligibility(
   }
   if ((args.behind ?? 0) > 0) {
     return { ...baseResult, canCreate: false, blockedReason: 'needs_sync', nextAction: 'sync' }
+  }
+  // Every answer below needs the token, and new credentials can also turn the lookup above around.
+  if (await pendingCredentials?.changed) {
+    return getHostedReviewCreationEligibility(args, baseProbe ?? undefined)
   }
   const authenticated = await isProviderAuthenticated(
     provider,
