@@ -196,7 +196,28 @@
         "installLockWaitHolderGone": "此發行版中的另一個 Orca 安裝已停止。Orca 將在幾秒內接手。",
         "restartGaveUp_one": "嘗試 {{count}} 次後仍無法重新啟動 {{distro}} 中的 Orca 伺服器",
         "installLockWait_one": "正在等待此發行版中的另一個 Orca 安裝完成。若未完成，Orca 將在約 {{count}} 分鐘後接手。",
-        "installLockWaitGivesUp_one": "正在等待此發行版中的另一個 Orca 安裝完成。若未完成，Orca 將在約 {{count}} 分鐘後停止等待。"
+        "installLockWaitGivesUp_one": "正在等待此發行版中的另一個 Orca 安裝完成。若未完成，Orca 將在約 {{count}} 分鐘後停止等待。",
+        "setAsideServerRunning": "{{distro}} 中仍有一個 Orca 伺服器在執行（處理程序 {{pid}}）。請關閉其他所有連線到 {{distro}} 的 Orca。如果伺服器仍在執行，請在 {{distro}} 中使用 `kill {{pid}}` 將其停止。這也會結束其開啟的終端機和代理程式。然後再試一次。",
+        "setAsidePortHere": "{{distro}} 中的某個程式正在使用連接埠 {{port}}。請將其關閉，然後再試一次。",
+        "setAsidePortOtherDistro": "另一個 WSL 發行版中的某個程式正在使用連接埠 {{port}}。請將其關閉，然後再試一次。",
+        "setAsidePortInUse": "{{distro}} 或另一個 WSL 發行版中的某個程式正在使用連接埠 {{port}}。請將其關閉，然後再試一次。",
+        "setAsideHolderUnproven": "Orca 無法確認上一個使用此資料的伺服器已停止。請關閉其他所有連線到 {{distro}} 的 Orca，然後再試一次。",
+        "setAsideOtherDisk": "{{distro}} 的 Orca 資料位於另一個發行版可能正在使用的獨立磁碟上。請將 {{folder}} 移到該發行版自己的磁碟，然後再試一次。",
+        "setAsideNoNetworkList": "Orca 無法檢查 {{distro}}：無法讀取其網路連線。未變更任何內容。如果問題仍然存在，請嘗試在 Windows 中執行 `wsl --shutdown`，然後重新連線。這也會停止所有其他發行版和 Docker Desktop。",
+        "setAsideNoProcessList": "Orca 無法檢查 {{distro}}：無法讀取其執行中的程式。未變更任何內容。如果問題仍然存在，請嘗試在 Windows 中執行 `wsl --shutdown`，然後重新連線。這也會停止所有其他發行版和 Docker Desktop。",
+        "setAsideContainer": "Orca 無法檢查 {{distro}}：Orca 也在其中的容器裡執行。未變更任何內容。請在容器中將其關閉，然後再試一次。",
+        "setAsideUnanswered": "Orca 無法檢查 {{distro}}：先前的伺服器沒有給出明確的回應。未變更任何內容。請在其他所有連線到 {{distro}} 的位置關閉 Orca，然後再試一次。如果問題仍然存在，請在 Windows 中執行 `wsl --shutdown`，然後重新連線。這也會停止所有其他發行版和 Docker Desktop。",
+        "setAsideMoveFailed": "Orca 無法檢查 {{distro}}：無法移動舊檔案。未變更任何內容。請確認其磁碟未滿且不是唯讀，然後再試一次。",
+        "setAsideUnfinished": "Orca 無法檢查 {{distro}}：檢查期間發生了變化。未變更任何內容。請再試一次。"
+      },
+      "setAside": {
+        "button": "將舊伺服器檔案移到一旁…",
+        "accessibleLabel": "將 {{distro}} 中的舊伺服器檔案移到一旁…",
+        "needed": "Orca 無法確定 {{distro}} 中先前的伺服器是否已停止。",
+        "title": "將舊伺服器檔案移到一旁？",
+        "description": "Orca 無法確定 {{distro}} 中先前的伺服器是否已停止。如果已停止，Orca 會將該伺服器遺留的檔案移到一旁並連線。不會刪除任何內容，也不會停止任何執行中的項目。",
+        "cancel": "取消",
+        "action": "移到一旁並連線"
       }
     },
     "agentSummary": {
@@ -7939,7 +7960,6 @@
             "earlierReading": "較早的讀數：{{time}}",
             "modelWeeklyLimit": "{{model}} 每週上限：{{usage}}",
             "resetsIn": "{{duration}}後重設",
-            "resetsNow": "現在重設",
             "refreshProvider": "重新整理 {{provider}} 用量",
             "refreshing": "重新整理中…",
             "apiSpendTokens": "{{tokens}} token",
@@ -8109,8 +8129,6 @@
             "accounts": "帳戶"
           },
           "InlineUsageBars": {
-            "now": "現在",
-            "resetsNow": "現在重設",
             "resetsIn": "{{duration}}後重設"
           },
           "UsageDisplayToggle": {
@@ -19172,6 +19190,7 @@
           "description": "它會登出 Orca，且無法再開啟你的電腦。",
           "remove": "移除",
           "removedHere": "已從這台電腦移除",
+          "signOutUnsaved": "Orca 尚無法將這支手機登出，因此它仍可開啟你的其他電腦。Orca 會繼續嘗試，但你結束 Orca 後就會停止。",
           "stillSignedIn": "Orca 尚無法將這支手機登出，因此它仍可開啟你的其他電腦。Orca 會繼續嘗試。",
           "pairedDescription": "重新配對之前，它無法連線。",
           "removed": "手機已移除",
@@ -23900,10 +23919,8 @@
         "retryReasonNetworkError": "網路錯誤"
       },
       "backgroundTasks": {
-        "monitoring": "監控背景任務",
         "stop": "停止",
         "stopTask": "停止 {{value0}}",
-        "stopAll": "停止背景任務",
         "agent": "背景代理程式",
         "workflow": "背景工作流程",
         "command": "背景命令",
@@ -23911,7 +23928,6 @@
         "task": "背景任務",
         "outputFile": "輸出：{{value0}}",
         "detailsUnavailable": "無法取得此工作階段的任務詳細資訊。",
-        "countShellCommandOne": "1 個 Shell 命令",
         "stateWorking": "工作中",
         "stateMonitoring": "監控中",
         "stateWaiting": "等待",
@@ -23926,41 +23942,7 @@
         "groupMonitors": "監控項目",
         "groupWorkflows": "工作流程",
         "groupTasks": "任務",
-        "countAgents_other": "{{count}} 個代理程式",
-        "countShell_other": "{{count}} 個 Shell",
-        "countMonitors_other": "{{count}} 個監控項目",
-        "countWorkflows_other": "{{count}} 個工作流程",
-        "countTasks_other": "{{count}} 個任務",
-        "headerTotal_other": "{{count}} 個背景任務",
-        "stateWorkingCount_other": "處理中：{{value0}}",
-        "stateMonitoringCount_other": "監控中：{{value0}}",
-        "stateWaitingCount_other": "等待中：{{value0}}",
-        "stateBlockedCount_other": "受阻：{{value0}}",
-        "stateDoneCount_other": "已完成：{{value0}}",
-        "stateIdleCount_other": "已停止：{{value0}}",
-        "stateUnverifiableCount_other": "狀態不可用：{{value0}}",
-        "headerTotal": "{{value0}} 個背景任務",
-        "stateBlockedCount": "受阻：{{value0}}",
-        "stateDoneCount": "已完成：{{value0}}",
-        "stateIdleCount": "已停止：{{value0}}",
-        "stateMonitoringCount": "監控中：{{value0}}",
-        "stateUnverifiableCount": "狀態不可用：{{value0}}",
-        "stateWaitingCount": "等待中：{{value0}}",
-        "stateWorkingCount": "處理中：{{value0}}",
-        "openAgent": "開啟 {{value0}}",
-        "countAgents_one": "{{count}} 個代理程式",
-        "countShell_one": "{{count}} 個 Shell",
-        "countMonitors_one": "{{count}} 個監控項目",
-        "countWorkflows_one": "{{count}} 個工作流程",
-        "countTasks_one": "{{count}} 個任務",
-        "headerTotal_one": "{{count}} 個背景任務",
-        "stateWorkingCount_one": "處理中：{{value0}}",
-        "stateMonitoringCount_one": "監控中：{{value0}}",
-        "stateWaitingCount_one": "等待中：{{value0}}",
-        "stateBlockedCount_one": "受阻：{{value0}}",
-        "stateDoneCount_one": "已完成：{{value0}}",
-        "stateIdleCount_one": "已停止：{{value0}}",
-        "stateUnverifiableCount_one": "狀態不可用：{{value0}}"
+        "openAgent": "開啟 {{value0}}"
       },
       "jumpToLatest": "跳到最新訊息",
       "newRowsAnnouncement": "你離開期間有新訊息",
@@ -27195,6 +27177,23 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "若要將手機與此伺服器配對，請開啟終端機並執行 `orca pair --mobile`。"
+      }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "已安裝 {{name}}",
+        "addedToPhotos": "已將 {{name}} 加入照片",
+        "savedToDownloads": "已將 {{name}} 儲存到下載項目",
+        "adding": "正在加入到 {{device}}…",
+        "addingFile": "正在加入 {{name}}…",
+        "addingFileOfMany": "正在加入 {{name}}…（{{position}}/{{total}}）",
+        "unknownSource": "請從檔案總管拖曳這些檔案以加入。",
+        "serverCannotReceive": "無法將檔案複製到執行此裝置的電腦。不支援 SSH 主機上的工作區。",
+        "otherComputer": "這些檔案與此裝置不在同一部電腦上，因此無法加入。",
+        "addedCount": "已加入 {{count}} 個檔案",
+        "addedCount_one": "已加入 {{count}} 個檔案",
+        "addedCount_other": "已加入 {{count}} 個檔案",
+        "moreFailures": "…還有 {{count}} 個"
       }
     }
   },
@@ -31004,7 +31003,15 @@
       "scrcpyDownloadFailed": "無法下載 scrcpy 伺服器：{{detail}}",
       "scrcpyServerInvalid": "下載的 scrcpy 伺服器無效或不完整。",
       "simulatorNotResponding": "模擬器已停止回應（simctl {{command}} 逾時）。請重新啟動模擬器，然後再試一次。",
-      "noAppForUrl": "此裝置上沒有可以開啟該連結的應用程式。"
+      "simulatorChanged": "此工作區已不再使用該模擬器，因此未做任何變更。請在目前的模擬器上重試。",
+      "noAppForUrl": "此裝置上沒有可以開啟該連結的應用程式。",
+      "foldersUnsupported": "無法將資料夾加入裝置。",
+      "uninstallableFile": "無法在此安裝 {{extension}} 檔案。",
+      "androidAppOnIos": "Android 應用程式無法在 iOS Simulator 上執行。",
+      "iosAppOnAndroid": "iOS 應用程式無法在 Android 模擬器上執行。",
+      "droppedFileMissing": "找不到檔案。",
+      "noFilesStorage": "此模擬器沒有「檔案」儲存空間。",
+      "mediaScanFailed": "已儲存 {{name}}，但媒體掃描失敗，照片中可能不會顯示。"
     },
     "pane": {
       "listDevicesFailed": "無法列出模擬器裝置。",
@@ -31056,6 +31063,22 @@
       "keywordCopy": "複製",
       "keywordAndroid": "Android"
     },
+    "boot": {
+      "androidGpu": "Android 圖形",
+      "androidGpuDescription": "Orca 啟動的 Android 虛擬裝置所用的轉譯器。「AVD 設定」一律依照各裝置本身的圖形模式。「自動」也是如此，但在 macOS 上，若裝置的模式為自動或未設定，則使用主機 GPU。",
+      "gpuAuto": "自動",
+      "gpuHost": "主機 GPU",
+      "gpuAvd": "AVD 設定",
+      "androidGpuSearch": "選擇是否使用主機 GPU 轉譯 Android 虛擬裝置。",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "轉譯器"
+    },
+    "iosClipboard": {
+      "label": "從 iOS Simulator 複製到此電腦",
+      "description": "將之後開啟的模擬器中複製的文字同步到此電腦。",
+      "searchDescription": "將在 iOS 模擬器上複製的文字放到此電腦的剪貼簿。",
+      "keywordIos": "ios 模擬器"
+    },
     "control": {
       "updateServer": "請更新 {{host}} 上的 Orca 以使用此功能。",
       "updateOrca": "請重新啟動 Orca 以使用此功能。"
@@ -31083,6 +31106,21 @@
       "recent": "最近的連結",
       "clearRecent": "清除",
       "invalid": "請輸入不含空格的完整連結，例如 https://example.com 或 myapp://path。"
+    },
+    "keyboard": {
+      "menu": "鍵盤",
+      "failed": "無法變更模擬器的鍵盤。",
+      "sendEscape": "傳送 Escape",
+      "toggleSoftware": "切換軟體鍵盤",
+      "simulateHardware": "模擬硬體鍵盤",
+      "capture": "鍵盤擷取"
+    },
+    "frame": {
+      "label": "裝置外框",
+      "match": "符合裝置",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "無外框"
     }
   },
   "ephemeralVm": {
@@ -32133,6 +32171,7 @@
       "sortSmartDescription": "先顯示需要你處理的 bots，再依最近活動排序。",
       "manualSortSwitchDescription": "手動排序會將 bots 保留在你拖放的位置。",
       "hidePaused": "隱藏已暫停的 bots",
+      "workerDisplay": "工作者顯示選項",
       "hideSleepingWorkers": "隱藏休眠中的工作者",
       "hideSleepingWorkersAria": "隱藏 bot 底下未在執行工作的工作者工作區",
       "hidePoppedOut": "隱藏已彈出至獨立視窗的 bots",
@@ -36419,5 +36458,13 @@
     "noticeSettingsLink": "設定 › 代理程式",
     "turnOff": "關閉",
     "gotIt": "知道了"
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "複製會在儲存存放庫的目標機器上以非互動模式（BatchMode=yes）執行，使用目標機器上的 SSH 金鑰和代理程式，而非本機的金鑰和代理程式。",
+      "sshPassphrase": "受金鑰密碼保護的金鑰無法在目標機器上提示輸入金鑰密碼。請在目標機器上將金鑰載入代理程式（ssh-add），然後重試。",
+      "untrustedHostKey": "目標機器尚未信任此主機金鑰。請從目標機器的 shell 連線一次，將金鑰記錄到該機器的 known_hosts 中。",
+      "httpsSignIn": "此複製作業無法提示你登入，因此 Git 需要在執行複製的機器上儲存此主機的憑證（對於 GitHub，請先用 gh auth login 登入，再執行 gh auth setup-git）。若已儲存多個帳戶，請在 URL 中指定要使用的帳戶：https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }

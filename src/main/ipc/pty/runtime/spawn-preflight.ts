@@ -3,7 +3,7 @@ import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
-import { getProvider } from '../provider/registry'
+import { getProvider } from '../../../providers/pty/registry'
 import {
   isClaudeLaunchCommand,
   recoverFreshSpawnProviderRouting,

@@ -73,7 +73,7 @@ const statusOk = (machineName: string, installationId: string) => ({
 const okR = (result: unknown) => ({ id: 'r', ok: true as const, result })
 const er = (code: string, m = 'n') => ({ id: 'e', ok: false as const, error: { code, message: m } })
 
-describe('paired-server-host-query and Part 2a mobile plumbing', () => {
+describe('paired-server-host-query and mobile plumbing', () => {
   beforeEach(() => {
     catalogRows.length = 0
     mobilePairedServerHostStore.prune(new Set())
