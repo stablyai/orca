@@ -429,6 +429,7 @@ describe('native chat visual open-image protocol', () => {
       'data:image/svg+xml;charset=utf-8,<svg width="99999em"></svg>',
       'data:image/svg+xml;charset=utf-8,<svg width="400in"></svg>',
       'data:image/svg+xml;charset=utf-8,<svg width="10000%"></svg>',
+      `data:image/svg+xml;charset=utf-8,<svg width="1${' '.repeat(3500)}!"></svg>`,
       OVERSIZED_PNG_DATA_URI,
       OVERSIZED_AVIF_DATA_URI,
       OVERSIZED_AVIF_GRID_DATA_URI,

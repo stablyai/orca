@@ -4,8 +4,7 @@ const SVG_PROLOG = /^(?:\s|<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>[]*(?:\[[^
 const SVG_SPACE = /[ \t\r\n]/
 const SVG_ATTR_END = /[ \t\r\n=/>'"]/
 const SVG_MAX_PERCENT = 1000
-const SVG_LENGTH_RE =
-  /^\s*(\+?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s*(%|px|in|cm|mm|pt|pc|q)?\s*$/i
+const SVG_LENGTH_RE = /^(\+?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s*(%|px|in|cm|mm|pt|pc|q)?$/i
 
 const SVG_UNIT_TO_PX: Record<string, number> = {
   '': 1,
@@ -43,7 +42,8 @@ function parseSvgLength(raw: string): ParsedSvgLength {
   if (decoded === null) {
     return { kind: 'invalid' }
   }
-  const match = SVG_LENGTH_RE.exec(decoded)
+  const trimmed = decoded.trim()
+  const match = SVG_LENGTH_RE.exec(trimmed)
   if (!match) {
     return { kind: 'invalid' }
   }
