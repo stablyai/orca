@@ -177,6 +177,10 @@ it('moves a replaced Home Chat its open requests once, telling no sender', async
   expect([pointedRow?.id, pointedRow?.read]).toEqual([pointed, 0])
   expect(notice?.body).toContain('handoff msg_read from Asker "Subject of msg_read"')
   expect(notice?.body).not.toContain(pointed)
+  // The notice only names it, so it must say how to read what was asked.
+  expect(notice?.body).toContain(
+    `orca orchestration inbox --terminal ${formatOrcaSessionAddress(NEW_HOME)} --full`
+  )
   expect(db.getMessageById(answered)?.to_handle).toBe(formatOrcaSessionAddress(OLD_HOME))
   expect(db.getMessageById(otherChat)?.to_handle).not.toBe(formatOrcaSessionAddress(NEW_HOME))
   // The answer still ends it for its sender, from the Chat that has it now.

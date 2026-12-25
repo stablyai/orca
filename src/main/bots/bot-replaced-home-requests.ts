@@ -214,11 +214,8 @@ export function readRequestsLine(read: readonly ReadBotRequest[], mailbox: strin
         `${purpose} ${id}${sender ? ` from ${sender}` : ''}${subject ? ` "${subject}"` : ''}`
     )
     .join(', ')
-  const more =
-    read.length > LISTED
-      ? ` (+${read.length - LISTED} more: \`orca orchestration inbox --terminal ${mailbox}\`)`
-      : ''
-  return `Incoming requests you already read there and haven't answered: ${shown}${more}. They are not sent again and may already be done, so check before redoing any; answer each with \`orca orchestration reply --id <msg> --body '<answer>'\`.`
+  const more = read.length > LISTED ? ` (+${read.length - LISTED} more)` : ''
+  return `Incoming requests you already read there and haven't answered: ${shown}${more}. They are not sent again: read them in full with \`orca orchestration inbox --terminal ${mailbox} --full\`. They may already be done, so check before redoing any; answer each with \`orca orchestration reply --id <msg> --body '<answer>'\`.`
 }
 
 /** Call before the replaced Chat's Runs move, while they still name it. Requests that could not move
