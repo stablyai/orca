@@ -170,8 +170,8 @@
 5 src/main/daemon/process-scopes/daemon-cgroup-scope.ts
 1 src/main/daemon/process-scopes/terminal-scopes-runtime.ts
 2 src/main/daemon/process-scopes/terminal-scopes.ts
-1 src/main/daemon/providers/adapter/daemon-pty-daemon-recovery.ts
-1 src/main/daemon/providers/adapter/daemon-pty-session-inventory.ts
+1 src/main/daemon/providers/adapter/daemon-pty-adapter.ts # moved from daemon-pty-session-inventory.ts
+1 src/main/daemon/providers/adapter/daemon-pty-identity-audit.ts # moved from daemon-pty-daemon-recovery.ts
 2 src/main/daemon/pty-subprocess/spawn-preflight.ts
 1 src/main/daemon/shell-readiness/shell-ready.ts
 1 src/main/daemon/transport/client/daemon-client-token.ts
