@@ -277,7 +277,7 @@ export function createDocumentCommentMarkdownComponents(
           onClick={(e) => handleMarkdownAnchorClick(e, href, onLinkClick)}
           onAuxClick={(e) => handleMarkdownAnchorAuxClick(e, href, onLinkClick)}
         >
-          <InsideMarkdownAnchorContext value={true}>{children}</InsideMarkdownAnchorContext>
+          <InsideMarkdownAnchorContext value>{children}</InsideMarkdownAnchorContext>
         </a>
       ),
     code: CommentMarkdownDocumentCode,

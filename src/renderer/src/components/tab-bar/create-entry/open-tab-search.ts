@@ -26,7 +26,6 @@ import type {
 } from '@/lib/simulator/search/simulator-palette-search-types'
 import { getUnifiedTabPaletteExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
-import '@/lib/workspace/search/tabs/workspace-tab-search-types'
 import { searchWorkspaceTabs } from '@/lib/workspace/search/tabs/workspace-tab-palette-results'
 import type {
   SearchableWorkspaceTab,

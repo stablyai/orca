@@ -28,7 +28,12 @@ describe('a share-path repo with Git-for-Windows worktrees', () => {
   )
 
   const scopeWith = async (running: boolean) => {
-    const catalog = { repos: [repo], folderWorkspaces: [], projectGroups: [] }
+    const catalog = {
+      repos: [repo],
+      folderWorkspaces: [],
+      projectGroups: [],
+      savedTabs: { tabsByWorktree: {} }
+    }
     const drives = await readWslMoveSourceDrives(
       { windowsGitVerdict: verdict, isDistroRunning: async () => running },
       catalog,

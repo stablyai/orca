@@ -27,7 +27,7 @@ function desktopPanes(layout: PublishedWorkspaceLayout | undefined) {
 }
 
 describe('server layout frames: a bound server pane whose handle has not arrived', () => {
-  // Shown unbound, the pane would create its own terminal and drop the keys typed into it (C5-L312).
+  // Shown unbound, the pane would create its own terminal and drop the keys typed into it.
   it('waits as starting, then binds the terminalHandle the server frame delivers', () => {
     const translator = createServerLayoutFrameTranslator(ENV)
     const server = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty')])
@@ -263,7 +263,7 @@ describe('server layout apply routing', () => {
     ])
   })
 
-  it('consumes PublishedPane.terminalHandle directly and uses a bounded wait when ptyId has no handle yet on layout.remoteClient.v1 frames (S3)', () => {
+  it('consumes PublishedPane.terminalHandle directly and uses a bounded wait when ptyId has no handle yet on layout.remoteClient.v1 frames', () => {
     let clock = 5_000
     const translator = createServerLayoutFrameTranslator(ENV, () => clock)
     const withHandle = serverLayout([
@@ -289,7 +289,7 @@ describe('server layout apply routing', () => {
     }
     expect(translator.handleWaitDeadline()).toBeNull()
 
-    // S3: pane with ptyId but no terminalHandle yet draws starting (preventing duplicate terminal spawn)
+    // Pane with ptyId but no terminalHandle yet draws starting (preventing duplicate terminal spawn)
     // and expires to unbound/startable after SERVER_HANDLE_WAIT_MS if no handle ever arrives (dead persisted ptyId).
     const noHandleYet = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'pty-pending')])
     const snapPending = translator.translate({

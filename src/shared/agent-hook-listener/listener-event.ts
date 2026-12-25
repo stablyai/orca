@@ -35,6 +35,8 @@ export type AgentHookEventPayload = {
   hasExplicitPrompt?: boolean
   /** The emitted nonterminal state is backed only by child state restored from disk. */
   restoredUnconfirmed?: true
+  /** Orca started a new process for this restored conversation, so its open turn died with the old one; in-process only. */
+  relaunched?: true
   /** Distinguish duplicate delivery from same-text reruns when provider evidence permits. */
   promptInteractionKey?: string
   /** Raw agent hook event name, used by main-process transition guards. */
