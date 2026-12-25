@@ -190,9 +190,9 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     )
 
     expect(sentToHandle(receipt)).toBe(`dispatch:${parent.dispatchId}`)
-    expect(h.db.inbox.getUnreadMessages(`dispatch:${parent.dispatchId}`).map((m) => m.subject)).toEqual([
-      'Need clarification'
-    ])
+    expect(
+      h.db.inbox.getUnreadMessages(`dispatch:${parent.dispatchId}`).map((m) => m.subject)
+    ).toEqual(['Need clarification'])
     expect(h.db.inbox.getUnreadMessages(`run:${runId}`).map((m) => m.subject)).not.toContain(
       'Need clarification'
     )
@@ -253,7 +253,7 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     )
     await Promise.resolve()
 
-    const handed = h.db
+    const handed = h.db.inbox
       .getUnreadMessages(`run:${runId}`)
       .find((message) => message.subject === 'Need clarification')
     expect(h.db.dispatches.getDispatchContextById(parent.dispatchId)?.status).toBe('completed')
@@ -362,14 +362,16 @@ describe('orchestration.send omitting --to from a nested worker', () => {
 
     const sendResponse = await sendPromise
     expect(
-      h.db.inbox.getUnreadMessages(`dispatch:${parent.dispatchId}`).map((message) => message.subject)
+      h.db.inbox
+        .getUnreadMessages(`dispatch:${parent.dispatchId}`)
+        .map((message) => message.subject)
     ).not.toContain('Need clarification')
 
     const receipt = resultOf(sendResponse)
     expect(sentToHandle(receipt)).toBe(`run:${runId}`)
-    expect(h.db.inbox.getUnreadMessages(`run:${runId}`).map((message) => message.subject)).toContain(
-      'Need clarification'
-    )
+    expect(
+      h.db.inbox.getUnreadMessages(`run:${runId}`).map((message) => message.subject)
+    ).toContain('Need clarification')
   })
 
   it('does not reject a finished nested omitted question when the parent settles during send', async () => {
@@ -413,11 +415,13 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     const sendResponse = await sendPromise
     const receipt = resultOf(sendResponse)
     expect(sentToHandle(receipt)).toBe(`run:${runId}`)
-    expect(h.db.inbox.getUnreadMessages(`run:${runId}`).map((message) => message.subject)).toContain(
-      'Late clarification'
-    )
     expect(
-      h.db.inbox.getUnreadMessages(`dispatch:${parent.dispatchId}`).map((message) => message.subject)
+      h.db.inbox.getUnreadMessages(`run:${runId}`).map((message) => message.subject)
+    ).toContain('Late clarification')
+    expect(
+      h.db.inbox
+        .getUnreadMessages(`dispatch:${parent.dispatchId}`)
+        .map((message) => message.subject)
     ).not.toContain('Late clarification')
   })
 
@@ -444,15 +448,15 @@ describe('orchestration.send omitting --to from a nested worker', () => {
         'Need nested coordinator'
       )
     )
-    const stored = h.db
+    const stored = h.db.inbox
       .getUnreadMessages(`run:${nestedRunId}`)
       .find((message) => message.subject === 'Need nested coordinator')
 
     expect(sentToHandle(receipt)).toBe(`run:${nestedRunId}`)
     expect(stored).toBeTruthy()
     expect(stored?.run_id).toBe(nestedRunId)
-    expect(h.db.inbox.getUnreadMessages(`run:${runId}`).map((message) => message.subject)).not.toContain(
-      'Need nested coordinator'
-    )
+    expect(
+      h.db.inbox.getUnreadMessages(`run:${runId}`).map((message) => message.subject)
+    ).not.toContain('Need nested coordinator')
   })
 })
