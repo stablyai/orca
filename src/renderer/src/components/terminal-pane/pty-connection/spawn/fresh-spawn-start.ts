@@ -4,12 +4,10 @@ import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { useAppStore } from '@/store/index'
 import { hasPtySerializer } from '../../snapshots/pty-buffer-serializer'
-import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 
 import { settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
-import { STARTUP_CWD_FALLBACK_NOTICE } from '../../../../../../shared/shell/launch/startup-cwd-fallback'
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pending-pane-spawn'
-import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
+import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
 import { runPaneResumeAttempt } from '../startup/in-place-resume-hold'
 import type {
@@ -196,7 +194,8 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
             null,
             coldRestoreOverride,
             outputCallbacks.generation,
-            outputCallbacks.launchContext
+            outputCallbacks.launchContext,
+            options.onPassiveWslHold !== undefined
           )
           session.finishReattachLiveDataDeferral(accepted, outputCallbacks.generation)
           const gen = await preSignalPromise
@@ -230,11 +229,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           cleanupUnbound()
           return null
         }
-        if (connectResult?.startupCwdFallback?.kind === 'worktree') {
-          writeTerminalOutput(session.pane.terminal, STARTUP_CWD_FALLBACK_NOTICE, {
-            foreground: shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
-          })
-        }
+        writeStartupCwdFallbackNotice(session, connectResult)
         if (connectResult?.agentResumeUnavailable) {
           // Dropped resume argv starts a new session; do not claim the previous session was restored.
           options.onAgentResumeUnavailable?.()

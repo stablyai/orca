@@ -145,10 +145,9 @@ function connectDeferredSessionReattach(
   session.transportConnectInFlightSince = Date.now()
   session.pendingSpawnDeferral = null
   const requestedUserResume = session.deps.isVisibleRef.current === true || options.userAct === true
-  const wslArgs = wslRestoreStartArgs(
-    session,
-    options.userAct === true || options.wslUserAct === true
-  )
+  const userAct = options.userAct === true || options.wslUserAct === true
+  const wslArgs = wslRestoreStartArgs(session, userAct)
+  const passiveRestore = wslArgs.wslPassiveRestore === true
   const reattachPromise = session.transport.connect({
     url: '',
     cols: session.cols,
@@ -171,7 +170,7 @@ function connectDeferredSessionReattach(
   const abandonPendingSerializer = (): Promise<void> =>
     pendingSerializer.abandon(outputCallbacks.generation)
   const startFreshInstead = (): Promise<HeldPaneReopenOutcome> =>
-    reopenPaneAfterMissingReattach(session, coldRestoreStartup, resumedAgent)
+    reopenPaneAfterMissingReattach(session, coldRestoreStartup, resumedAgent, passiveRestore)
   const retrySameTarget = (extra?: ReattachOptions): Promise<HeldPaneReopenOutcome> =>
     connectDeferredSessionReattach(session, deferredReattachSessionId, { ...options, ...extra })
   const retryHeldPane = (): Promise<boolean> => retrySameTarget().then(({ reopened }) => reopened)
@@ -192,8 +191,7 @@ function connectDeferredSessionReattach(
       if (deferral) {
         await abandonPendingSerializer()
         if (isCurrentReattach()) {
-          const extra =
-            wslArgs.wslPassiveRestore !== true ? { ...options, wslUserAct: true as const } : options
+          const extra = passiveRestore ? options : { ...options, wslUserAct: true as const }
           session.enterSpawnDeferredSleep(
             deferral,
             coldRestoreStartup,
@@ -269,7 +267,8 @@ function connectDeferredSessionReattach(
         deferredReattachSessionId,
         coldRestoreStartup,
         outputCallbacks.generation,
-        outputCallbacks.launchContext
+        outputCallbacks.launchContext,
+        passiveRestore
       )
       if (accepted && isCurrentReattach()) {
         writeStartupCwdFallbackNotice(session, result)

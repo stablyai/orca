@@ -8,6 +8,7 @@ import { parseExecutionHostId } from '../../../../../shared/execution-host/execu
 import { workspaceOwnerHostId } from '../../../lib/workspace/ownership/workspace-row-owner-host'
 import type { AppState } from '../../../store/types'
 import { useAppStore } from '../../../store/index'
+import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
 /**
@@ -123,8 +124,16 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
     if (entry !== focusEntry) {
       focusEntry = entry
       if (typeof api.focusHost === 'function') {
-        void api.focusHost({ environmentId: focusedHost ?? null }).catch((error) => {
-          console.error('Failed to report the focused WSL host:', error)
+        const workspaceKey = state.activeWorktreeId
+        // An activation notes its user's pick right after this store write.
+        queueMicrotask(() => {
+          const byUser =
+            focusedHost !== undefined &&
+            workspaceKey !== null &&
+            takeRecentWorkspaceSwitchWake(workspaceKey, 'wsl-host-focus')
+          void api.focusHost({ environmentId: focusedHost ?? null, byUser }).catch((error) => {
+            console.error('Failed to report the focused WSL host:', error)
+          })
         })
       }
     }

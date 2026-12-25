@@ -32,6 +32,10 @@ export type ExistingLivePtySession = PaneSessionBase &
     | 'captureTransportOutputCallbacks'
     | 'reportError'
     | 'startFreshSpawn'
+    | 'runtimeEnvironmentId'
+    | 'transportStreamGeneration'
+    | 'writeReplayData'
+    | 'waitTeardowns'
   >
 
 export function attachExistingLivePanePty(
@@ -63,7 +67,7 @@ export function attachExistingLivePanePty(
   } catch (err) {
     session.reportError(errorMessage(err))
     session.deps.clearTabPtyId(session.deps.tabId, attachPtyId)
-    session.startFreshSpawn()
+    session.startFreshSpawn(undefined, passiveFreshStartOptions(session))
   }
 }
 
