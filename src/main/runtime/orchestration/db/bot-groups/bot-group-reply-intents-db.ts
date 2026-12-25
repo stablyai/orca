@@ -1,4 +1,4 @@
-import type { OrchestrationDbConnection } from '../orchestration-db'
+import type Database from '../../../../sqlite/sync-database'
 import { runBotGroupTransaction } from './bot-group-messages-db'
 
 export type BotGroupReplyIntent = {
@@ -19,7 +19,7 @@ export function replyOrderSeed(at: number): number {
   return Number.isSafeInteger(at) && at > 0 && at <= REBASE_ABOVE ? at : 0
 }
 
-function hasReplyIntents({ db }: OrchestrationDbConnection): boolean {
+function hasReplyIntents(db: Database.Database): boolean {
   return (
     db
       .prepare(
@@ -29,7 +29,7 @@ function hasReplyIntents({ db }: OrchestrationDbConnection): boolean {
   )
 }
 
-export function ensureBotGroupReplyIntents({ db }: OrchestrationDbConnection): void {
+export function ensureBotGroupReplyIntents(db: Database.Database): void {
   db.exec(`CREATE TABLE IF NOT EXISTS bot_group_reply_intents (
       reply_order INTEGER PRIMARY KEY, session_id TEXT NOT NULL, turn_id TEXT NOT NULL,
       group_id TEXT NOT NULL, thread_id TEXT, after_sequence INTEGER NOT NULL, ended_at INTEGER NOT NULL,
@@ -45,16 +45,15 @@ export function ensureBotGroupReplyIntents({ db }: OrchestrationDbConnection): v
         LIMIT 1`)
       .get(REBASE_ABOVE, REBASE_ABOVE)
   ) {
-    rebaseReplyOrders({ db })
+    rebaseReplyOrders(db)
   }
 }
 
 // Rank extreme ties and intent rowids together, leaving all ordinary reservations intact.
-function rebaseReplyOrders(conn: OrchestrationDbConnection): number {
-  const { db } = conn
+function rebaseReplyOrders(db: Database.Database): number {
   const now = replyOrderSeed(Date.now())
   let last = now
-  runBotGroupTransaction.call(conn, () => {
+  runBotGroupTransaction(db, () => {
     db.exec('CREATE TEMP TABLE bot_reply_orders(old INTEGER PRIMARY KEY, fresh INTEGER NOT NULL)')
     db.prepare(`WITH orders(old) AS (
         SELECT reply_order FROM bot_group_reply_intents WHERE reply_order > ?
@@ -102,52 +101,6 @@ function intentFromRow(row: Record<string, unknown>): BotGroupReplyIntent {
   }
 }
 
-export function reserveBotGroupReplyIntent(
-  this: OrchestrationDbConnection,
-  intent: BotGroupReplyIntent,
-  nativeTurnId?: string
-): BotGroupReplyIntent | undefined {
-  const { sessionId, turnId, groupId, threadId, after, reply, endedAt } = intent
-  if (!Number.isSafeInteger(reply) || reply <= 0 || reply > MAX_REPLY_ORDER) {
-    throw new RangeError('Invalid group reply order.')
-  }
-  if (nativeTurnId !== undefined) {
-    this.db
-      .prepare(`UPDATE OR IGNORE bot_group_reply_intents SET turn_id = ?, after_sequence = ?, ended_at = ?
-      WHERE reply_order = ? AND ended_at = 0`)
-      .run(nativeTurnId, after, endedAt, reply)
-    return intent
-  }
-  const row = this.db
-    .prepare(`INSERT INTO bot_group_reply_intents(${INTENT_COLUMNS})
-    SELECT ?, ?, ?, ?, ?, ?, ? WHERE ? > 0 OR EXISTS (SELECT 1 FROM bot_group_mail_reply_wakes WHERE session_id = ?)
-    ON CONFLICT(session_id, turn_id) DO UPDATE SET turn_id = excluded.turn_id RETURNING ${INTENT_COLUMNS}`)
-    .get(sessionId, turnId, groupId, threadId ?? null, after, reply, endedAt, endedAt, sessionId)
-  return row && intentFromRow(row)
-}
-
-export function listBotGroupReplyIntents(
-  this: OrchestrationDbConnection,
-  afterOrder: number,
-  recoverWake = false
-): BotGroupReplyIntent[] {
-  const select = recoverWake
-    ? `SELECT w.id AS reply_order, w.session_id, 'wake:' || o.operation_id AS turn_id,
-        m.group_id, m.sequence AS after_sequence, json_extract(m.record, '$.threadId') AS thread_id,
-        0 AS ended_at
-      FROM bot_group_mail_reply_wakes w JOIN bot_group_messages m ON m.id = w.message_id
-      JOIN bot_group_operations o ON o.operation_id = json_extract(m.record, '$.turns[0].operationId')
-      WHERE w.id > ? AND NOT EXISTS (SELECT 1 FROM bot_group_reply_intents i
-        WHERE i.session_id = w.session_id AND i.turn_id = 'wake:' || o.operation_id)
-      ORDER BY w.id LIMIT 32`
-    : `SELECT ${INTENT_COLUMNS} FROM bot_group_reply_intents WHERE reply_order > ? ORDER BY reply_order LIMIT 32`
-  return this.db.prepare(select).all(afterOrder).map(intentFromRow)
-}
-
-export function deleteBotGroupReplyIntent(this: OrchestrationDbConnection, order: number): void {
-  this.db.prepare('DELETE FROM bot_group_reply_intents WHERE reply_order = ?').run(order)
-}
-
 // SQLite sorts text after numbers, so even a numeric string can pin the sidebar indefinitely.
 function validOrderField(field: 'sequence' | 'tie' | 'replyTie', minimum = 0): string {
   return `(json_type(latest, '$.${field}') = 'integer'
@@ -159,23 +112,68 @@ export const validLatestOrder = `CASE WHEN json_valid(latest) THEN
   AND (json_type(latest, '$.replyTie') IS NULL OR ${validOrderField('replyTie')})
 END`
 
-export function storedBotGroupReplyOrder(this: OrchestrationDbConnection): number {
-  const sidebar = this.db
-    .prepare(
-      `SELECT max(max(json_extract(latest, '$.tie'), coalesce(json_extract(latest, '$.replyTie'), 0))) AS reply_order
+export class BotGroupReplyIntentStore {
+  constructor(private readonly db: Database.Database) {}
+
+  reserveBotGroupReplyIntent(
+    intent: BotGroupReplyIntent,
+    nativeTurnId?: string
+  ): BotGroupReplyIntent | undefined {
+    const { sessionId, turnId, groupId, threadId, after, reply, endedAt } = intent
+    if (!Number.isSafeInteger(reply) || reply <= 0 || reply > MAX_REPLY_ORDER) {
+      throw new RangeError('Invalid group reply order.')
+    }
+    if (nativeTurnId !== undefined) {
+      this.db
+        .prepare(`UPDATE OR IGNORE bot_group_reply_intents SET turn_id = ?, after_sequence = ?, ended_at = ?
+      WHERE reply_order = ? AND ended_at = 0`)
+        .run(nativeTurnId, after, endedAt, reply)
+      return intent
+    }
+    const row = this.db
+      .prepare(`INSERT INTO bot_group_reply_intents(${INTENT_COLUMNS})
+    SELECT ?, ?, ?, ?, ?, ?, ? WHERE ? > 0 OR EXISTS (SELECT 1 FROM bot_group_mail_reply_wakes WHERE session_id = ?)
+    ON CONFLICT(session_id, turn_id) DO UPDATE SET turn_id = excluded.turn_id RETURNING ${INTENT_COLUMNS}`)
+      .get(sessionId, turnId, groupId, threadId ?? null, after, reply, endedAt, endedAt, sessionId)
+    return row && intentFromRow(row)
+  }
+
+  listBotGroupReplyIntents(afterOrder: number, recoverWake = false): BotGroupReplyIntent[] {
+    const select = recoverWake
+      ? `SELECT w.id AS reply_order, w.session_id, 'wake:' || o.operation_id AS turn_id,
+        m.group_id, m.sequence AS after_sequence, json_extract(m.record, '$.threadId') AS thread_id,
+        0 AS ended_at
+      FROM bot_group_mail_reply_wakes w JOIN bot_group_messages m ON m.id = w.message_id
+      JOIN bot_group_operations o ON o.operation_id = json_extract(m.record, '$.turns[0].operationId')
+      WHERE w.id > ? AND NOT EXISTS (SELECT 1 FROM bot_group_reply_intents i
+        WHERE i.session_id = w.session_id AND i.turn_id = 'wake:' || o.operation_id)
+      ORDER BY w.id LIMIT 32`
+      : `SELECT ${INTENT_COLUMNS} FROM bot_group_reply_intents WHERE reply_order > ? ORDER BY reply_order LIMIT 32`
+    return this.db.prepare(select).all(afterOrder).map(intentFromRow)
+  }
+
+  deleteBotGroupReplyIntent(order: number): void {
+    this.db.prepare('DELETE FROM bot_group_reply_intents WHERE reply_order = ?').run(order)
+  }
+
+  storedBotGroupReplyOrder(): number {
+    const sidebar = this.db
+      .prepare(
+        `SELECT max(max(json_extract(latest, '$.tie'), coalesce(json_extract(latest, '$.replyTie'), 0))) AS reply_order
        FROM bot_group_sidebar WHERE ${validLatestOrder}`
-    )
-    .get()
-  const stored = hasReplyIntents(this)
-    ? this.db
-        .prepare(
-          `SELECT max(
+      )
+      .get()
+    const stored = hasReplyIntents(this.db)
+      ? this.db
+          .prepare(
+            `SELECT max(
             coalesce((SELECT max(reply_order) FROM bot_group_reply_intents WHERE reply_order <= ?), 0),
             coalesce((SELECT max(reply_tie) FROM bot_group_posted_replies WHERE reply_tie <= ?), 0)
           ) AS reply_order`
-        )
-        .get(MAX_REPLY_ORDER, MAX_REPLY_ORDER)
-    : undefined
-  const last = Math.max(Number(sidebar?.reply_order ?? 0), Number(stored?.reply_order ?? 0))
-  return stored && last > REBASE_ABOVE ? rebaseReplyOrders(this) : last
+          )
+          .get(MAX_REPLY_ORDER, MAX_REPLY_ORDER)
+      : undefined
+    const last = Math.max(Number(sidebar?.reply_order ?? 0), Number(stored?.reply_order ?? 0))
+    return stored && last > REBASE_ABOVE ? rebaseReplyOrders(this.db) : last
+  }
 }

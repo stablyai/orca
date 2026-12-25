@@ -29,8 +29,8 @@ import {
   sendStructuredAgentSessionMessage,
   stopStructuredAgentSessionSends
 } from '../../session/structured/delivery/structured-agent-session-message-sender'
-import { getStructuredAgentSessionPendingSends } from '../../session/structured/delivery/structured-agent-session-pending-sends'
-import { noteStructuredAgentSessionFence } from '../../session/structured/delivery/structured-agent-session-send-attempt'
+import { getStructuredAgentSessionPendingSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 
 type SentBody = { blocks: { type: string; text?: string }[] }
 type Upload = { finish: () => void; fail: () => void }

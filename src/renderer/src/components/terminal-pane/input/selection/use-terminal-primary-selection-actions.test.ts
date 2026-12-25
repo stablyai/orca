@@ -35,15 +35,16 @@ describe('terminal middle-click autoscroll ownership', () => {
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub exposes only the pane lookup the hook reads.
     const managerRef = { current: manager as never }
-    const view = renderHook(() =>
-      useTerminalPrimarySelectionActions({
-        managerRef,
-        paneTransportsRef: { current: new Map() },
-        setTerminalError: () => {},
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the middle-click behavior setting is read.
-        settingsRef: { current: null as never },
-        tabId: 'tab-1'
-      })
+    const view = renderHook(
+      () =>
+        // oxlint-disable typescript/consistent-type-assertions -- SAFETY: stubs carry only the group fields the hook reads.
+        useTerminalPrimarySelectionActions({
+          tabSurface: { tabId: 'tab-1' } as never,
+          paneHost: { managerRef, paneTransportsRef: { current: new Map() } } as never,
+          errors: { setTerminalError: () => {} } as never,
+          preferences: { settingsRef: { current: null } } as never
+        })
+      // oxlint-enable typescript/consistent-type-assertions
     )
 
     let prevented = 0

@@ -194,10 +194,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     })
   }, [activeTerminalTabId, hiddenTerminalPrewarm, prewarmTabIds, worktreeId])
 
-  if (!worktreePath) {
-    return null
-  }
-
   return (
     <>
       {terminalTabs.map((terminalTab) => {
@@ -217,6 +213,9 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
               <TerminalRestoringPlaceholder />
             </RetainedPaneHost>
           ) : null
+        }
+        if (!worktreePath) {
+          return null
         }
         const isActive = Boolean(isVisible && assignment?.groupId === activeGroupId)
         const activityTerminalPortal = findActivityTerminalPortal(activityTerminalPortals, {

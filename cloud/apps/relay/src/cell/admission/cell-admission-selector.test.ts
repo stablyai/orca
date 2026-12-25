@@ -2,12 +2,8 @@ import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
 import { RelayAssignmentStore } from '../../assignment/assignment-store.js'
 import { encodeMembership } from './cell-admission-selector.js'
-import {
-  openInMemoryRelayDatabase,
-  type RelayDatabase,
-  type RelayLockOptions,
-  type SqlRow
-} from '../../database/database.js'
+import type { RelayDatabase, RelayLockOptions, SqlRow } from '../../database/database.js'
+import { openInMemoryRelayDatabase } from '../../database/open-relay-database.js'
 
 const CELLS = [
   { id: 'c1', url: 'https://c1.example.com', capacityRequests: 20 },

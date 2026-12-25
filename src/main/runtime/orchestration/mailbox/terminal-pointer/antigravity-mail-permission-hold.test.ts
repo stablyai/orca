@@ -110,7 +110,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
 
         expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'prompt' })
         expect(write).not.toHaveBeenCalled()
-        expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+        expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
 
         runtime.onPtyData(PTY_ID, composer(), 3)
         await runtime.serializeMainTerminalBuffer(PTY_ID)
@@ -118,7 +118,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
 
         expect(pointerCount(write)).toBe(1)
         expect(enterCount(write)).toBe(1)
-        expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+        expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
       } finally {
         db.close()
       }
@@ -155,7 +155,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
 
       // Enter must remain withheld while the prompt stays open.
       expect(enterCount(write)).toBe(0)
-      expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+      expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
 
       // Prompt clears back to the composer still holding the staged pointer with NO title change
       // (no observeAgentIdle edge): the armed delivery recheck must resume the deferred Enter
@@ -174,7 +174,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
 
       expect(pointerCount(write)).toBe(1)
       expect(enterCount(write)).toBe(1)
-      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+      expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
     } finally {
       db.close()
     }
@@ -224,7 +224,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       expect(enterCount(write)).toBe(0)
 
       // Hand mailbox M over to PTY B while PTY A remains blocked (not taking input).
-      db.bindRun({
+      db.runBindings.bindRun({
         runId: run.id,
         coordinatorHandle: SECOND_TERMINAL_HANDLE,
         coordinatorPaneKey: SECOND_PANE_KEY
@@ -258,7 +258,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       expect(
         write.mock.calls.filter(([id, payload]) => id === PTY_ID && payload === '\r')
       ).toHaveLength(0)
-      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+      expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
     } finally {
       db.close()
     }

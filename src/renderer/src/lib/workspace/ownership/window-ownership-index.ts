@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import type { Bot } from '../../../../../shared/bot-types'
-import { resolveTabSourceHostId } from '../../../../../shared/bots/workspace-agent-resolution'
+import { resolveTabSourceHostId } from '../../../../../shared/bots/work/workspace-agent-resolution'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId

@@ -7,12 +7,16 @@ import {
   type BotItemCommentImage,
   type BotItemLinkKind,
   type BotItemStatus
-} from '../../shared/bots/bot-items'
-import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
-import { BotItemError } from './bot-item-error'
-import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
-import type { BotItemSlackOrigin } from './bot-item-slack-origin'
+} from '../../shared/bots/items/bot-items'
+import {
+  BotItemAskSchema,
+  botItemAskText,
+  type BotItemAsk
+} from '../../shared/bots/items/bot-item-ask'
+import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
+import { BotItemError } from './items/bot-item-error'
+import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './items/bot-items-schema'
+import type { BotItemSlackOrigin } from './items/bot-item-slack-origin'
 
 /** A bot writing from one of its own chats; the author is always the caller's bot. */
 export type BotItemBotActor = Extract<BotItemActor, { kind: 'bot' }>

@@ -1,5 +1,6 @@
 /* eslint-disable max-lines */
 
+import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
 import { resolveTaskFolderForCheckout } from '../../runtime/workspaces/task-folder/task-folder-initial-commits'
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
 import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
@@ -22,7 +23,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getEffectiveHooksAsync } from '../../workspace-hooks/hooks'
 import { shouldRunSetupForCreate } from '../../workspace-hooks/effective-hook-config'
 import { notifyWorktreesChanged } from './worktree-change-notifications'
-import { extendOrcaWorktreeSettle } from './listing/orca-worktree-mutation-echo'
+import { extendOrcaWorktreeSettle } from '../../workspaces/catalog/orca-worktree-mutation-echo'
 import { computeWorkspaceRootAsync } from '../../workspaces/paths/worktree-logic'
 import { notifyLineageRepos } from '../../workspaces/catalog/worktree-lineage-change-notification'
 import { composeWorktreeId, getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
@@ -426,13 +427,18 @@ async function adoptExistingForkRemoteForBranch(
     !(await forkRemoteTrackingRefExists(execGit, repoPath, target.remoteName, target.branchName))
   ) {
     // Bound this network fetch like the full-mint path.
-    await gitExecFileAsync(
+    await fetchDespiteSubmoduleFailure(
       [
         'fetch',
         target.remoteName,
         buildNarrowForkFetchRefspec(target.remoteName, target.branchName)
       ],
-      { cwd: repoPath, ...gitOptions, timeout: DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS }
+      (args) =>
+        gitExecFileAsync(args, {
+          cwd: repoPath,
+          ...gitOptions,
+          timeout: DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS
+        })
     )
   }
   const restored = await restoreUpstreamAfterMaterialize(execGit, repoPath, target)

@@ -1,6 +1,6 @@
 // What a session's saved options become when its bot's launch is edited.
 import { unpickedFastModeIsOff } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import { seatOptionsAfterLaunchEdit } from '../../../../shared/bots/bot-launch'
+import { seatOptionsAfterLaunchEdit } from '../../../../shared/bots/chats/bot-launch'
 import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { shallowOptionsEqual } from '../../../runtime/agent-session/records/agent-session-record-options'
 

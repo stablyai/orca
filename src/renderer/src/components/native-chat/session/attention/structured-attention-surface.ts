@@ -10,12 +10,12 @@ import { isTabOnScreen, isWorkspaceOnScreen } from '@/attention/agent-auto-ack-t
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { StructuredTab } from '../status/structured-agent-session-tabs'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import {
   findTabByChatPaneKey,
   isStructuredTab
 } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
-import { readBotBackgroundSessionTabs } from '../../../bots/bot-background-sessions'
+import { readBotBackgroundSessionTabs } from '../../../bots/chats/bot-background-sessions'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 type StoreSnapshot = ReturnType<typeof useAppStore.getState>

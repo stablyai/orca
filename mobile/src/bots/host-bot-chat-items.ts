@@ -5,8 +5,8 @@ import {
   botOwnChatTree,
   type BotChatFold
 } from '../../../src/shared/bots/bot-chat-tree'
-import { buildBotSidebarTree } from '../../../src/shared/bots/bot-sidebar-tree'
-import type { BotLineLive } from '../../../src/shared/bots/bot-sidebar-chat-groups'
+import { buildBotSidebarTree } from '../../../src/shared/bots/sidebar/bot-sidebar-tree'
+import type { BotLineLive } from '../../../src/shared/bots/sidebar/bot-sidebar-chat-groups'
 import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import type { MobileBotChatLineFacts } from './host-bot-row-facts'
 import type { HostBotWorkerBranch } from './work/host-bot-worker-lines'
