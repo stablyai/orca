@@ -1425,6 +1425,8 @@
       "outcomeUnknownReturned": "Orca가 대화가 이 메시지로 돌아갔는지 확인하지 못했습니다. 메시지가 입력창으로 돌아왔으며, Orca는 다음 메시지가 전송되기 전에 대화를 확인합니다.",
       "timeout": "이 메시지로 돌아간 후 채팅이 업데이트되지 않았습니다. 최신 내용을 보려면 다시 여세요.",
       "pending": "대화가 이전 메시지로 돌아갈 때까지 기다리세요.",
+      "folderUnverified": "Orca가 이 드라이브가 가리키는 위치를 확인하지 못했습니다. 변경된 사항은 없습니다. 다시 시도하세요. 문제가 계속되면 Orca를 다시 시작하거나 업데이트하세요.",
+      "folderChanged": "Orca가 이 드라이브 문자가 여전히 스냅샷을 만든 폴더를 가리키는지 확인할 수 없습니다. 변경된 사항은 없습니다.",
       "checkpointUnavailable": "이 메시지의 파일 스냅샷을 더 이상 사용할 수 없습니다. 변경된 사항은 없습니다.",
       "workspaceBusy": "이 워크스페이스에서 다른 채팅이 실행 중입니다. 파일을 되돌리려면 먼저 해당 채팅을 중지하거나 파일 변경 사항을 유지하세요.",
       "gitIndexLocked": "이 워크스페이스에서 Git이 작업 중입니다(.git/index.lock 잠김). 다른 Git 작업이 완료될 때까지 기다린 후 다시 시도하세요.",
@@ -1433,6 +1435,8 @@
       "unavailableWorkspaceBusy": "이 워크스페이스에서 다른 채팅이 실행 중입니다. 파일을 되돌리려면 먼저 해당 채팅을 중지하세요.",
       "unavailableCaptureFailed": "이 메시지의 파일 스냅샷을 저장하지 못했습니다.",
       "unavailableNoCheckpoint": "이 메시지에 저장된 파일 스냅샷이 없습니다.",
+      "unavailableFolderUnverified": "Orca가 이 드라이브가 가리키는 위치를 확인하지 못했습니다. 다시 시도하세요. 문제가 계속되면 Orca를 다시 시작하거나 업데이트하세요.",
+      "unavailableFolderChanged": "Orca가 이 드라이브 문자가 여전히 스냅샷을 만든 폴더를 가리키는지 확인할 수 없습니다.",
       "unavailableExpired": "이 메시지의 파일 스냅샷을 더 이상 사용할 수 없습니다.",
       "confirmationBase": "이 메시지와 이후의 모든 내용을 버립니다. 메시지가 입력창으로 돌아와 편집한 뒤 다시 보낼 수 있습니다.",
       "confirmWithFiles": "채팅 및 파일 되감기",
@@ -1440,6 +1444,7 @@
       "restoreFilesDescription": "이 턴 이후에 에이전트와 사용자가 직접 수정한 파일 변경 사항을 모두 되돌립니다.",
       "checkingSnapshot": "파일 스냅샷 확인 중...",
       "filesRestoreFailedAfterRewind": "채팅은 되돌렸지만 워크스페이스 파일을 복원하지 못했습니다. 디스크의 파일 변경 사항은 유지되었습니다.",
+      "filesPartlyRestored": "채팅은 되돌렸지만 {{folder}}의 파일은 일부만 복원되었을 수 있습니다. 이전 파일의 백업이 {{backupDir}}에 보관되었습니다.",
       "filesRestorePartialAfterRewind": "채팅은 되돌렸지만 워크스페이스 파일 복원 및 롤백이 완전히 끝나지 않았습니다. 이전 파일의 백업이 디스크에 보관되었습니다."
     },
     "urlRequest": {
@@ -3403,6 +3408,7 @@
       "unchecked": "변경 사항을 확인할 수 없습니다",
       "ignoredNamesMore": "{{names}} 외",
       "ignoredNamesCount": "{{names}} 외 {{value0}}개",
+      "archiveHookOnlyInCheckout": "아카이브 스크립트가 실행되지 않습니다: 체크아웃의 orca.yaml에 있지만 프로젝트 루트에는 orca.yaml이 없습니다.",
       "ignoredUnchecked": "무시된 파일을 모두 확인하지 못했습니다",
       "removeTitle": "워크스페이스 제거",
       "removeFolderMessage": "Orca에서 \"{{name}}\"을(를) 제거하시겠습니까? 디스크의 폴더는 그대로 유지됩니다."
@@ -3425,7 +3431,8 @@
       "status": "상태",
       "handOff": "넘기기",
       "handOffToAgent": "에이전트에게",
-      "handOffToBot": "봇에게"
+      "handOffToBot": "봇에게",
+      "workspaceKept": "\"{{name}}\"을(를) 유지했습니다"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "체크: 실패",
@@ -3539,7 +3546,9 @@
       "removeHostFailed": "호스트를 제거할 수 없습니다. 다시 시도하세요."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "아카이브 스크립트를 신뢰하도록 설정하지 못했습니다."
+      "trustArchiveScriptFailed": "아카이브 스크립트를 신뢰하도록 설정하지 못했습니다.",
+      "keptUnconfirmed": "Git에서 확인할 수 없어 Orca가 워크스페이스를 유지했습니다.",
+      "keptListed": "Git에 이 경로의 체크아웃이 등록되어 있어 Orca가 워크스페이스를 유지했습니다."
     }
   },
   "navigation": {
@@ -7134,6 +7143,11 @@
                 "message": "Orca가 실행 중인 컴퓨터의 터미널에서 cursor-agent login을 실행한 뒤 사용량을 다시 시도하세요."
               }
             },
+            "copilot": {
+              "cached": {
+                "label": "캐시된 사용량"
+              }
+            },
             "usage": {
               "noSubscription": {
                 "label": "구독 없음"
@@ -7260,6 +7274,11 @@
           "copilotNoWslSignIn": "WSL({{distro}})에서 GitHub Copilot CLI 로그인을 찾을 수 없습니다 — 해당 환경에서 `copilot login`을 실행하세요.",
           "copilotUnexpectedUsageResponse": "GitHub Copilot 사용량 API에서 예기치 않은 응답을 받았습니다.",
           "copilotCreditsNotReadYet": "Copilot CLI 로그인은 찾았지만 AI 크레딧을 아직 읽지 못했습니다. Copilot CLI 명령을 실행하거나 `gh auth login`으로 같은 계정에 로그인하세요.",
+          "copilotCachedGhSignedOut": "Copilot CLI의 캐시된 사용량을 표시하는 중입니다. 새로 고치려면 `gh auth login`으로 로그인하세요.",
+          "copilotCachedGhMissing": "Copilot CLI의 캐시된 사용량을 표시하는 중입니다. GitHub CLI를 설치하고 로그인하면 새로 고칠 수 있습니다.",
+          "copilotCachedGhMismatch": "@{{copilotLogin}}의 Copilot CLI 캐시된 사용량을 표시하는 중입니다. GitHub CLI는 @{{ghLogin}}(으)로 로그인되어 있습니다.",
+          "copilotCachedRefreshFailed": "GitHub CLI가 Copilot CLI의 캐시된 사용량을 새로 고치지 못했습니다.",
+          "copilotCachedWslGhSetup": "WSL({{distro}})의 Copilot CLI 캐시된 사용량을 표시하는 중입니다. Windows GitHub CLI에 @{{login}}(으)로 로그인하면 새로 고칠 수 있습니다.",
           "grokRefreshCancelled": "Grok 사용량 새로고침이 취소되었습니다.",
           "grokCapabilityCheckFailed": "Grok CLI 기능 확인 실패",
           "grokUsageTimedOut": "Grok 사용량 요청 시간이 초과되었습니다",
@@ -8041,7 +8060,19 @@
     },
     "connectorOffer": {
       "paused": "{{host}}에서 Orca에 로그인할 때까지 일시 중지됩니다.",
-      "connect": "{{service}} 연결"
+      "connect": "{{service}} 연결",
+      "slackWhy": "Slack에서 {{bot}}에게 메시지를 보낼 수 있습니다.",
+      "googleWhy": "{{bot}}이(가) 메일, 캘린더, 파일을 사용할 수 있게 됩니다.",
+      "linearWhy": "Linear 이슈를 {{bot}}에게 맡길 수 있습니다.",
+      "githubWhy": "이슈와 PR에서 {{bot}}을(를) 멘션할 수 있습니다.",
+      "ghSignedOut": "{{host}}에서 GitHub에 로그인되어 있지 않습니다",
+      "ghRunLogin": "해당 컴퓨터에서 gh auth login을 실행하세요.",
+      "copyCommand": "명령 복사",
+      "addAccess": "액세스 추가",
+      "addMore": "{{bot}}에게 {{service}} 액세스 더 부여",
+      "moreGitHub": "더 많은 저장소 또는 조직",
+      "moreWorkspaces": "다른 워크스페이스",
+      "connectedCapsule": "{{service}} 연결됨"
     },
     "section": {
       "title": "Bots",
