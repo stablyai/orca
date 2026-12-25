@@ -25,7 +25,14 @@ export const ORCHESTRATION_OUTCOMES_COUNT_KEYS = [
   'workers_failed_terminal_readying',
   'workers_failed_agent_readiness',
   'workers_failed_dispatch_input',
-  'workers_failed_turn_observation'
+  'workers_failed_turn_observation',
+  'workers_failed_process_exited',
+  'workers_failed_agent_session_lost',
+  'workers_failed_released',
+  'workers_failed_accepted',
+  'workers_failed_retained_chat_before_brief',
+  'workers_failed_remote_attach',
+  'workers_failed_worktree_resolve'
 ] as const
 
 export const AUTOMATION_RUNS_COUNT_KEYS = [

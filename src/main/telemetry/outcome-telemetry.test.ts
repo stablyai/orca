@@ -229,6 +229,13 @@ describe('outcome telemetry invariants', () => {
     addWorker('t_wt', 'failed', 'worktree_create', 'failed')
     addWorker('t_bad', 'succeeded', 'settled', 'completed', { raw: '{malformed' })
     addWorker('t_ri', 'failed', 'agent_readiness', 'failed', { agent: 'claude' })
+    addWorker('t_pe', 'failed', 'process_exited', 'failed')
+    addWorker('t_asl', 'failed', 'agent_session_lost', 'failed')
+    addWorker('t_rel', 'failed', 'released', 'failed')
+    addWorker('t_acc', 'failed', 'accepted', 'failed')
+    addWorker('t_rcb', 'failed', 'retained_chat_before_brief', 'failed')
+    addWorker('t_ra', 'failed', 'remote_attach', 'failed')
+    addWorker('t_wr', 'failed', 'worktree_resolve', 'failed')
     addWorker('t_corr', 'failed', 'settled', 'failed', { rev: DAY1_START }, DAY2_START)
 
     const day1 = readOrchestrationDailyOutcomes(db, {
@@ -248,11 +255,18 @@ describe('outcome telemetry invariants', () => {
       questions_taken: 1,
       questions_unread_without_taker: 1,
       workers_succeeded: 1,
-      workers_failed: 2,
+      workers_failed: 9,
       workers_stopped: 2,
       workers_failed_circuit_broken: 0,
       workers_failed_worktree_creating: 1,
       workers_failed_agent_readiness: 1,
+      workers_failed_process_exited: 1,
+      workers_failed_agent_session_lost: 1,
+      workers_failed_released: 1,
+      workers_failed_accepted: 1,
+      workers_failed_retained_chat_before_brief: 1,
+      workers_failed_remote_attach: 1,
+      workers_failed_worktree_resolve: 1,
       win32_claude_terminal_workers: 2,
       win32_claude_terminal_brief_fetched: 1,
       win32_claude_terminal_readiness_or_input_failed: 1
