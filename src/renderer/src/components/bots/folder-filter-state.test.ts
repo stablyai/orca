@@ -130,6 +130,66 @@ describe('workingBotIds', () => {
   })
 })
 
+describe('workingBotIds — restoredUnconfirmed rows (CR4-1 same rule as useFolderRunning)', () => {
+  /** Same store shape as viewWithSessions, one row per {state, restoredUnconfirmed}. */
+  function viewWithFlags(sessions: Record<string, { state: AgentStatusState; restored?: boolean }[]>): AppStateView {
+    const tabsByWorktree: Record<string, unknown[]> = {}
+    const rows: [string, AgentStatusEntry][] = []
+    let n = 0
+    for (const [homeId, list] of Object.entries(sessions)) {
+      const wk = folderWorkspaceKey(homeId)
+      const tabId = `tab-${homeId}`
+      const leaves = list.map(() => leaf(++n))
+      tabsByWorktree[wk] = [
+        {
+          id: tabId,
+          title: 'agent',
+          kind: 'terminal',
+          worktreeId: wk,
+          groupId: 'g',
+          executionHostId: 'local',
+          panes: leaves.map((id) => ({ id }))
+        }
+      ]
+      list.forEach(({ state, restored }, i) => {
+        const paneKey = `${tabId}:${leaves[i]}`
+        rows.push([
+          paneKey,
+          {
+            paneKey,
+            worktreeId: wk,
+            state,
+            prompt: '',
+            stateStartedAt: 1,
+            updatedAt: 1,
+            stateHistory: [],
+            ...(restored ? { restoredUnconfirmed: true } : {})
+          }
+        ])
+      })
+    }
+    const store = createTestStore()
+    store.setState({
+      tabsByWorktree: tabsByWorktree as never,
+      agentStatusByPaneKey: acceptedAgentStatuses(rows)
+    })
+    return store as unknown as AppStateView
+  }
+
+  it('a restoredUnconfirmed working row is not a working hit under the filter', () => {
+    const view = viewWithFlags({ 'h-r': [{ state: 'working', restored: true }] })
+    expect(workingBotIds(view, [bot('R', 'h-r')]).size).toBe(0)
+  })
+
+  it('counter-case: a confirmed working row on the same home is a hit; a mixed home keeps the confirmed one', () => {
+    const view = viewWithFlags({
+      'h-c': [{ state: 'working' }],
+      'h-m': [{ state: 'working', restored: true }, { state: 'working' }]
+    })
+    expect([...workingBotIds(view, [bot('C', 'h-c'), bot('M', 'h-m')])]).toEqual(['C', 'M'])
+  })
+})
+
 describe('hitFolderIds', () => {
   it('names every folder that holds a working bot, and only those', () => {
     const view = viewWithSessions({ 'h-a': ['working'], 'h-b': ['done'], 'h-p': ['working'] })

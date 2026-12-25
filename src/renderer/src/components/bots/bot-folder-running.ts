@@ -12,6 +12,7 @@ import {
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { botHomeFeedAgentStatusEntries } from './home-chat/bot-feed-home-status'
+import { isConfirmedWorking } from './folder-filter-state'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
@@ -22,7 +23,9 @@ import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-b
  *  source `useBotHomeStatus` reads) and the unread-completion markers keyed by the same pane keys:
  *  `sessions` are live rows in state `working`, `runningBots` are the bots with at least one of
  *  them (one per bot, main chat included), and `doneUnread` are rows in state `done` that still
- *  carry a marker. */
+ *  carry a marker. A row restored across a host restart (`restoredUnconfirmed: true`) is not a
+ *  live working row — the projection's activity flags skip it too — so it never counts as working
+ *  here, though it still claims its pane key in `seen`. */
 export type FolderRunning = { sessions: number; runningBots: number; doneUnread: number }
 
 type BotHomeGroup = {
@@ -95,14 +98,14 @@ function folderRunningReader(view: AppStateView, groups: readonly RunningGroup[]
     const workingBots = new Set<string>()
     for (const group of groups) {
       for (const entry of homeEntries(group, statuses)) {
-        if (entry.state === 'working') {
+        if (isConfirmedWorking(entry)) {
           workingBots.add(group.memberId)
         }
         if (seen.has(entry.paneKey)) {
           continue
         }
         seen.add(entry.paneKey)
-        if (entry.state === 'working') {
+        if (isConfirmedWorking(entry)) {
           sessions += 1
         } else if (entry.state === 'done' && unreadDone[entry.paneKey]) {
           doneUnread += 1

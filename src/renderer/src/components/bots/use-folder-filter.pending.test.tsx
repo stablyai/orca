@@ -1,0 +1,177 @@
+// @vitest-environment happy-dom
+// CR4-4: a failed restore leaves `pending`; 全部收起 (collapse all) must drop it, or the
+// layout subscription retries the stale restore once the collapse lands and re-opens the folder.
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import { useBotFolders, saveFolders } from './folders/bot-folder-storage'
+import type { FolderLayout, FolderRow } from './folders/bot-sidebar-folders'
+import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
+import type { FolderFilterBar } from './FolderFilterBar'
+import { useFolderFilter } from './use-folder-filter'
+
+const KEY = 'orca.botSidebarFolders.v1'
+const leaf = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+
+// a, b, c all hold a working bot (G hits).
+const N_FOLDS: Record<string, boolean> = { 'f-a': false, 'f-b': true, 'f-c': true }
+const BOT_HOMES: Record<string, string> = { a1: 'h-a1', b1: 'h-b1', c1: 'h-c1' }
+const STATE_OF: Record<string, 'working' | 'done'> = { 'h-a1': 'working', 'h-b1': 'working', 'h-c1': 'working' }
+
+const BOTS: Record<string, Entry> = Object.fromEntries(
+  Object.entries(BOT_HOMES).map(([id, homeId]) => [
+    id,
+    {
+      kind: 'bot',
+      id,
+      bot: makeTestBot({ id, name: id, folderWorkspaceId: homeId, paused: false }),
+      home: makeFolderWorkspace({ id: homeId, folderPath: `/bots/${id}` })
+    } as Entry
+  ])
+)
+
+function writeLayout(folds: Record<string, boolean>): void {
+  const folders = [
+    { id: 'f-a', keys: ['a1'] },
+    { id: 'f-b', keys: ['b1'] },
+    { id: 'f-c', keys: ['c1'] }
+  ].map(({ id, keys }) => ({ id, name: id, icon: 'Layers', folded: folds[id]!, keys }))
+  localStorage.setItem(KEY, JSON.stringify({ folders, loose: [] }))
+}
+
+function statusEntries(): [string, AgentStatusEntry][] {
+  const out: [string, AgentStatusEntry][] = []
+  let n = 0
+  for (const homeId of Object.values(BOT_HOMES)) {
+    const paneKey = `tab-${homeId}:${leaf(++n)}`
+    out.push([
+      paneKey,
+      {
+        paneKey,
+        worktreeId: folderWorkspaceKey(homeId),
+        state: STATE_OF[homeId]!,
+        prompt: '',
+        stateStartedAt: 1,
+        updatedAt: 1,
+        stateHistory: []
+      }
+    ])
+  }
+  return out
+}
+
+const rowsOf = (layout: FolderLayout): FolderRow<Entry>[] =>
+  layout.folders.map((folder) => ({
+    kind: 'folder' as const,
+    id: `folder:${folder.id}`,
+    folder,
+    members: folder.keys.map((key) => BOTS[key]!).filter(Boolean)
+  }))
+
+const folds = (layout: FolderLayout): Record<string, boolean> =>
+  Object.fromEntries(layout.folders.map((f) => [f.id, f.folded]))
+
+// The lock request is switched to fail (armed) to reproduce the failed restore of CR4-4.
+let failNextLock = false
+function stubWindow(): void {
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: async (_: string, run: () => boolean) => {
+        if (failNextLock) {
+          failNextLock = false
+          throw new Error('save failed')
+        }
+        return run()
+      }
+    }
+  })
+  vi.stubGlobal('api', { ui: { set: async () => {} } })
+}
+
+function mountFilter() {
+  const hook = renderHook(() => {
+    const layout = useBotFolders(true)
+    const rows = rowsOf(layout)
+    return { layout, filter: useFolderFilter(rows) }
+  })
+  const current = () => hook.result.current!
+  const rowOf = (id: string): FolderRow<Entry> => rowsOf(current().layout).find((r) => r.folder.id === id)!
+  const barProps = () =>
+    current().filter.filterBar as React.ReactElement<React.ComponentProps<typeof FolderFilterBar>>
+  const propsFor = (id: string) => current().filter.folderProps(rowOf(id))
+  const run = async (fn: () => void): Promise<void> => {
+    await act(async () => {
+      fn()
+    })
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+  }
+  return { ...hook, current, barProps, propsFor, run }
+}
+
+async function expectFolds(
+  h: ReturnType<typeof mountFilter>,
+  want: Record<string, boolean>,
+  what: string
+): Promise<void> {
+  await vi.waitFor(() => expect(folds(h.current().layout), what).toEqual(want), {
+    timeout: 2000,
+    interval: 10
+  })
+}
+
+beforeEach(() => {
+  stubWindow()
+  failNextLock = false
+  localStorage.clear()
+  writeLayout(N_FOLDS)
+  useAppStore.setState({
+    agentStatusByPaneKey: acceptedAgentStatuses(statusEntries()) as never,
+    collapsedGroups: new Set<string>()
+  })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  localStorage.clear()
+})
+
+describe('CR4-4: collapseAll drops a failed restore pending so it cannot re-open a folder', () => {
+  it('F(a)+G → clear G fails restore → 全部收起 → later layout change keeps every folder folded', async () => {
+    const h = mountFilter()
+    await h.run(() => h.propsFor('f-a').onToggleFolder())
+    await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true }, 'after F(a)')
+    await h.run(() => h.propsFor('f-a').onToggleGlobal())
+    await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false }, 'after G+F(a)')
+
+    // Clear G with the save failing: the restore target (A open, B/C folded) stays pending.
+    failNextLock = true
+    await h.run(() => h.barProps().props.onClearGlobal())
+    await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false }, 'failed restore left folds as they were')
+    expect(h.barProps().props).toMatchObject({ global: false, folders: [{ id: 'f-a', name: 'f-a' }] })
+
+    // 全部收起 rewrites the snapshots to COL and drops pending; collapse lands folded.
+    await h.run(() => h.current().filter.collapseAllFolders())
+    await expectFolds(h, { 'f-a': true, 'f-b': true, 'f-c': true }, 'after 全部收起')
+
+    // A later layout change triggers the retry effect. With pending cleared the stale restore
+    // (A open, B/C folded) must not run; the list stays all folded.
+    await act(async () => {
+      await saveFolders((layout) => ({
+        ...layout,
+        folders: layout.folders.map((f) => ({ ...f, folded: true }))
+      }))
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    await expectFolds(h, { 'f-a': true, 'f-b': true, 'f-c': true }, 'stale restore must not re-open A')
+  })
+})

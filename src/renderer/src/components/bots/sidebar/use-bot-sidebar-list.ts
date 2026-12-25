@@ -13,7 +13,7 @@ import { folderLayoutHere, withoutFoldersElsewhere } from '../folders/bot-folder
 import type { BotAskPanes } from '../folders/bot-folder-attention'
 import { arrangeFolders } from '../folders/bot-sidebar-folders'
 import { askSet } from '@/lib/bot-catalog-attention'
-import { arrangePins, canPin, useBotPins } from './ordering/bot-pins'
+import { arrangePins, canPin, useBotPins, visibleTopCount } from './ordering/bot-pins'
 import { botSidebarEntryKey, poppedOutBotEntryKeys } from '../hosts/bot-sidebar-entry-keys'
 import {
   botPreviewSignal,
@@ -177,7 +177,7 @@ export function useBotSidebarList(
     grouped,
     pinned,
     shown: rows.length > 0 || pinned !== null,
-    topCount: pinned?.topCount ?? 0,
+    topCount: visibleTopCount(visibleRows, pinned?.topIds),
     /** The folder a row is drawn in; a separate pin is drawn in none. */
     folderOf: (id: string) => (pinned?.own.has(id) ? undefined : grouped?.byKey.get(id)),
     canPin: foldersEnabled && canPin(),

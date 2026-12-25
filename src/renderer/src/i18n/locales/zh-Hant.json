@@ -32767,8 +32767,8 @@
       },
       "filter": {
         "clearAll": "清除篩選",
-        "clearGlobal": "清除全域篩選",
-        "clearFolder": "清除本目錄篩選",
+        "clearGlobal": "清除篩選 · 全域篩選",
+        "clearFolder": "清除篩選 · 資料夾篩選",
         "label": "篩選項目",
         "needsYou": "只看需要你",
         "remove": "移除篩選 {{name}}",

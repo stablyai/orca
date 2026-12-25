@@ -19,7 +19,9 @@ const leaf = (n: number): string => `00000000-0000-4000-8000-${String(n).padStar
 
 /** Installs the given sessions on the real app store (same shape as viewWithSessions in
  *  folder-filter-state.test.ts); returns the pane keys per home in the order given. */
-function seedSessions(sessions: Record<string, AgentStatusState[]>): Record<string, string[]> {
+type SeedState = AgentStatusState | { readonly state: AgentStatusState; readonly restoredUnconfirmed?: boolean }
+
+function seedSessions(sessions: Record<string, SeedState[]>): Record<string, string[]> {
   const tabsByWorktree: Record<string, unknown[]> = {}
   const rows: [string, AgentStatusEntry][] = []
   const keysByHome: Record<string, string[]> = {}
@@ -39,11 +41,22 @@ function seedSessions(sessions: Record<string, AgentStatusState[]>): Record<stri
         panes: leaves.map((id) => ({ id }))
       }
     ]
-    keysByHome[homeId] = states.map((state, i) => {
+    keysByHome[homeId] = states.map((seed, i) => {
       const paneKey = `${tabId}:${leaves[i]}`
+      const state = typeof seed === 'string' ? seed : seed.state
+      const restoredUnconfirmed = typeof seed === 'string' ? undefined : seed.restoredUnconfirmed
       rows.push([
         paneKey,
-        { paneKey, worktreeId: wk, state, prompt: '', stateStartedAt: 1, updatedAt: 1, stateHistory: [] }
+        {
+          paneKey,
+          worktreeId: wk,
+          state,
+          prompt: '',
+          stateStartedAt: 1,
+          updatedAt: 1,
+          stateHistory: [],
+          ...(restoredUnconfirmed ? { restoredUnconfirmed: true } : {})
+        }
       ])
       return paneKey
     })
@@ -111,6 +124,37 @@ describe('useFolderRunning counts from the status rows', () => {
     })
     // same rows, unpaused bot counts (proves the zero above is the paused skip, not missing rows).
     expect(mount([bot('p', 'h-p')]), 'unpaused bot same rows').toEqual({
+      sessions: 1,
+      runningBots: 1,
+      doneUnread: 0
+    })
+  })
+
+  it('a restoredUnconfirmed working row is not counted (CR4-1), and a confirmed working row is', () => {
+    seedSessions({ 'h-r': [{ state: 'working', restoredUnconfirmed: true }] })
+    expect(mount([bot('r', 'h-r')]), 'restored working row never counts').toEqual({
+      sessions: 0,
+      runningBots: 0,
+      doneUnread: 0
+    })
+    // counter-case: the same row without restoredUnconfirmed counts as working.
+    seedSessions({ 'h-r': ['working'] })
+    expect(mount([bot('r', 'h-r')]), 'confirmed working row counts').toEqual({
+      sessions: 1,
+      runningBots: 1,
+      doneUnread: 0
+    })
+  })
+
+  it('a home with one restoredUnconfirmed and one confirmed working row counts only the confirmed one', () => {
+    seedSessions({
+      'h-r': [
+        { state: 'working', restoredUnconfirmed: true },
+        'working'
+      ]
+    })
+    // Each session has its own paneKey; only the confirmed row counts.
+    expect(mount([bot('r', 'h-r')]), 'one restored + one confirmed row on distinct panes').toEqual({
       sessions: 1,
       runningBots: 1,
       doneUnread: 0

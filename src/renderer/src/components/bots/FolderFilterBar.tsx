@@ -38,7 +38,7 @@ export function FolderFilterBar({
             type="button"
             variant="link"
             size="inlineText"
-            aria-label={t('bots.items.filter.clearGlobal', 'Clear global filter')}
+            aria-label={t('bots.items.filter.clearGlobal', 'Clear filters · global filter')}
             onClick={onClearGlobal}
           >
             {t('bots.items.filter.clearAll', 'Clear filters')}
@@ -56,7 +56,7 @@ export function FolderFilterBar({
             type="button"
             variant="link"
             size="inlineText"
-            aria-label={`${t('bots.items.filter.clearFolder', 'Clear folder filter')} · ${folder.name}`}
+            aria-label={`${t('bots.items.filter.clearFolder', 'Clear filters · folder filter')}: ${folder.name}`}
             onClick={() => onClearFolder(folder.id)}
           >
             {t('bots.items.filter.clearAll', 'Clear filters')}

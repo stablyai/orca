@@ -10,6 +10,7 @@ import {
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { botHomeFeedAgentStatusEntries } from './home-chat/bot-feed-home-status-projection'
 import type { Bot } from '../../../../shared/bot-types'
+import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { FolderRow } from './folders/bot-sidebar-folders'
 import type { BotAskPermissions } from './folders/bot-folder-attention'
 import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
@@ -134,7 +135,16 @@ export function rowMembers(row: FolderListRow): readonly Entry[] {
   return (row as { all?: Entry[] }).all ?? row.members
 }
 
-/** Bots whose home has a working status row; paused bots never run. A home this window does not
+/** A row is a live `working` row only when it is not a restart-restored placeholder: hydrated
+ *  nonterminal rows are immediately stale (`restoredUnconfirmed`), and the projection's activity
+ *  flags skip them too. One rule for the folder dot (`useFolderRunning`) and the G/F filter. */
+export function isConfirmedWorking(
+  row: { readonly state: AgentStatusEntry['state']; readonly restoredUnconfirmed?: boolean }
+): boolean {
+  return row.state === 'working' && row.restoredUnconfirmed !== true
+}
+
+/** Bots whose home has a live working status row; paused bots never run. A home this window does not
  *  own keeps no rows in this store, so its rows are read from the host's live session feed — the
  *  same split `useFolderRunning` (the folder dot badge) uses, so the dot and the filter agree. */
 export function workingBotIds(
@@ -155,7 +165,7 @@ export function workingBotIds(
           getStructuredAgentSessionStatusFeed(botHostTarget(member.bot.hostId)).getSnapshot(),
           homeKey
         )
-    if (rows.some((row) => row.state === 'working')) {
+    if (rows.some(isConfirmedWorking)) {
       out.add(member.id)
     }
   }

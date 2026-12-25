@@ -157,7 +157,25 @@ export function arrangePins<T extends { id: string; kind: string }>(
     folded,
     reached: [...reached],
     topCount: top.length,
+    topIds: new Set(top.map(({ id }) => id)),
     rows: shown,
     visible: shown.filter((row): row is T => !isFolder(row))
   }
+}
+
+/** How many leading rows of a (possibly filtered) list still sit in the pinned top block: the gap
+ *  the pinned rows leave before the loose rows, and the offset `dragIndex` counts from. Filtering
+ *  can drop pinned rows (a pinned idle bot under G), so the unfiltered `topCount` is too large. */
+export function visibleTopCount(
+  rows: readonly { readonly id: string }[],
+  topIds: ReadonlySet<string> | undefined
+): number {
+  if (!topIds?.size) {
+    return 0
+  }
+  let count = 0
+  while (count < rows.length && topIds.has(rows[count]!.id)) {
+    count += 1
+  }
+  return count
 }

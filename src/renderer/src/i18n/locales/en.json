@@ -34565,8 +34565,8 @@
       },
       "filter": {
         "clearAll": "Clear filters",
-        "clearGlobal": "Clear global filter",
-        "clearFolder": "Clear folder filter",
+        "clearGlobal": "Clear filters · global filter",
+        "clearFolder": "Clear filters · folder filter",
         "label": "Filter items",
         "needsYou": "Needs you only",
         "remove": "Remove filter {{name}}",

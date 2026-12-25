@@ -225,7 +225,7 @@ export function useFolderFilter(
       for (const id of state.folders) {
         snapF.set(id, col)
       }
-      commit({ ...state, snapN: col, snapG: state.global ? col : null, snapF, col: true })
+      commit({ ...state, snapN: col, snapG: state.global ? col : null, snapF, col: true, pending: null })
     }
     collapseAllFoldWrites(rows)
   }, [commit, snapshotNow, rows])

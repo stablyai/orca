@@ -32644,8 +32644,8 @@
       },
       "filter": {
         "clearAll": "清除筛选",
-        "clearGlobal": "清除全局筛选",
-        "clearFolder": "清除本目录筛选",
+        "clearGlobal": "清除筛选 · 全局筛选",
+        "clearFolder": "清除筛选 · 文件夹筛选",
         "label": "筛选事项",
         "needsYou": "只看需要你",
         "remove": "移除筛选条件 {{name}}",
