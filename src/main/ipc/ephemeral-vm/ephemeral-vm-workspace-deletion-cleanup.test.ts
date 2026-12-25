@@ -1,15 +1,22 @@
 import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import {
   listEphemeralVmRuntimes,
   upsertEphemeralVmRuntime
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import type {
   EphemeralVmCleanupOwner,
+  EphemeralVmRuntimeRecord,
   EphemeralVmWorkspaceDeletion
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { addManagedOrcadEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import {
+  closeEnvironmentStore,
+  useInlineEnvironmentStoreForCli
+} from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
+import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
 import { Store } from '../../persistence/loading-store/store'
@@ -40,6 +47,9 @@ const B = 'repo::/workspace/b'
 let root: string
 let handlers: Map<string, IpcHandleListener>
 
+beforeAll(() => useInlineEnvironmentStoreForCli())
+afterAll(() => closeEnvironmentStore())
+
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'orca-vm-workspace-deletion-'))
   environment.userDataPath = join(root, 'profile')
@@ -57,7 +67,12 @@ afterEach(async () => {
   await removeTempDirs([root])
 })
 
-function seedVm(checkout: 'worktree' | 'provisioned-root' = 'worktree'): void {
+function seedVm(
+  checkout: 'worktree' | 'provisioned-root' = 'worktree',
+  server: Pick<EphemeralVmRuntimeRecord, 'runtimeEnvironmentId' | 'sshTargetId'> = {
+    runtimeEnvironmentId: 'env'
+  }
+): void {
   const connection = {
     type: 'ssh' as const,
     projectRoot: '/workspace',
@@ -69,7 +84,7 @@ function seedVm(checkout: 'worktree' | 'provisioned-root' = 'worktree'): void {
     recipeId: 'dev',
     recipe: { id: 'dev', name: 'Dev', create: 'create', destroy: 'echo destroyed > destroyed.txt' },
     workspaceId: A,
-    runtimeEnvironmentId: 'env',
+    ...server,
     status: 'running',
     cleanupStatus: 'not_started',
     createdAt: 1,
@@ -108,6 +123,32 @@ it('destroys a VM only when its last workspace is deleted, whichever created it'
   expect(await cleanup({ workspaceId: A })).toEqual({ destroyed: false, owner: B })
   vmLists([])
   expect(await cleanup({ workspaceId: B })).toMatchObject({ destroyed: true })
+})
+
+it('asks the managed server of a VM recorded only by its SSH target', async () => {
+  seedVm('worktree', { sshTargetId: 'runtime-ssh-vm' })
+  await addManagedOrcadEnvironment(environment.userDataPath, {
+    id: 'managed',
+    name: 'VM',
+    pairingCode: encodePairingOffer({
+      v: 2,
+      endpoint: 'ws://127.0.0.1:41000/runtime',
+      publicKeyB64: Buffer.alloc(32, 1).toString('base64'),
+      deviceToken: 'token'
+    }),
+    orcadDeployment: {
+      sshTargetId: 'runtime-ssh-vm',
+      sshTargetGeneration: 1,
+      localPort: 41000,
+      remotePort: 6768
+    }
+  })
+  vmLists([B])
+  expect(await cleanup({ workspaceId: A })).toEqual({ destroyed: false, owner: B })
+  expect(listEphemeralVmRuntimes(environment.userDataPath)[0]?.runtimeEnvironmentId).toBe('managed')
+  seedVm('worktree', { sshTargetId: 'runtime-ssh-vm' })
+  vmLists([])
+  expect(await cleanup({ workspaceId: A })).toMatchObject({ destroyed: true })
 })
 
 it('keeps a VM that cannot list its workspaces and hands it to one the desktop shows', async () => {

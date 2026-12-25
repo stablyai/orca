@@ -184,10 +184,8 @@ export function registerEphemeralVmRuntimeHandlers(
       if (!kept) {
         return cleanupOwnedEphemeralVmRuntime(store, userDataPath, runtimeId, owner)
       }
-      return kept.nextWorkspaceId
-        ? updateEphemeralVmRuntimeStatus(userDataPath, runtimeId, {
-            workspaceId: kept.nextWorkspaceId
-          })
+      return kept.nextOwner
+        ? updateEphemeralVmRuntimeStatus(userDataPath, runtimeId, kept.nextOwner)
         : kept.runtime
     }
   )

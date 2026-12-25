@@ -7,6 +7,7 @@ import type {
   EphemeralVmWorkspaceDeletion
 } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { listVmRuntimeEnvironments } from './vm-runtime-environments'
 
 export type CallVmEnvironment = (
   environmentId: string,
@@ -61,7 +62,13 @@ export async function findVmKeptAfterDeletion(
   /** Null once the saved server was replaced: its list then describes another VM. */
   pairingRevision: number | null | undefined,
   call: CallVmEnvironment
-): Promise<{ runtime: EphemeralVmRuntimeRecord; nextWorkspaceId?: string } | undefined> {
+): Promise<
+  | {
+      runtime: EphemeralVmRuntimeRecord
+      nextOwner?: Pick<EphemeralVmRuntimeRecord, 'workspaceId' | 'runtimeEnvironmentId'>
+    }
+  | undefined
+> {
   const runtime = (await listEphemeralVmRuntimesAsync(userDataPath)).find(
     (entry) => entry.id === runtimeId
   )
@@ -77,12 +84,20 @@ export async function findVmKeptAfterDeletion(
   if (pairingRevision === null) {
     return { runtime }
   }
-  const remaining = runtime.runtimeEnvironmentId
-    ? await listRemainingVmWorkspaceIds(call, runtime.runtimeEnvironmentId, workspaceId).catch(
+  const runtimeEnvironmentId =
+    runtime.runtimeEnvironmentId ??
+    (await listVmRuntimeEnvironments(userDataPath, runtime).catch(() => []))[0]?.id
+  const remaining = runtimeEnvironmentId
+    ? await listRemainingVmWorkspaceIds(call, runtimeEnvironmentId, workspaceId).catch(
         () => undefined
       )
     : undefined
-  return remaining?.length === 0
-    ? undefined
-    : { runtime, nextWorkspaceId: remaining?.[0] ?? lastSeenWorkspaceId }
+  if (remaining?.length === 0) {
+    return undefined
+  }
+  const nextWorkspaceId = remaining?.[0] ?? lastSeenWorkspaceId
+  return {
+    runtime,
+    nextOwner: nextWorkspaceId ? { workspaceId: nextWorkspaceId, runtimeEnvironmentId } : undefined
+  }
 }
