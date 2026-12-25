@@ -162,7 +162,6 @@ it.each(['before the newer save', 'after the newer save'])(
 
     render(<OpenedIssue opened={{ ...opened, description: '- better one' }} />)
     expect(descriptionBox().textContent).toBe('better one')
-    expect(screen.queryByText('Failed to update description')).toBeNull()
     await clickInAndOut()
     expect(vi.mocked(linearUpdateIssue).mock.calls.map(([, , updates]) => updates)).toEqual([
       { description: '- typed one' },

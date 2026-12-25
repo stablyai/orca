@@ -7,7 +7,6 @@ type LinearIssueText = Record<LinearIssueTextField, string>
 export type LinearIssueTextDraftState = LinearIssueText & {
   issueId: string
   source: LinearIssueText
-  refused: Partial<LinearIssueText>
 }
 
 // Text refused after its editor closed; the next editor of that issue shows it once.
@@ -26,8 +25,7 @@ export function createLinearIssueTextDraftState(
   issue: LinearIssueTextDraftSource
 ): LinearIssueTextDraftState {
   const source = getLinearIssueText(issue)
-  const refused = refusedAfterClose.get(issue.id) ?? {}
-  return { issueId: issue.id, source, refused, ...source, ...refused }
+  return { issueId: issue.id, source, ...source, ...refusedAfterClose.get(issue.id) }
 }
 
 export function resolveLinearIssueTextDraftState(
@@ -57,22 +55,11 @@ export function restoreRefusedLinearIssueText(
   field: LinearIssueTextField,
   text: string
 ): LinearIssueTextDraftState {
-  if (state.issueId !== issue.id) {
+  if (state.issueId !== issue.id || state[field] !== state.source[field]) {
     return state
   }
-  const refused = { ...state.refused, [field]: text }
-  if (state[field] !== state.source[field]) {
-    return { ...state, refused }
-  }
   const source = { ...state.source, [field]: getLinearIssueText(issue)[field] }
-  return { ...state, source, refused, [field]: text }
-}
-
-export function isRefusedLinearIssueText(
-  state: LinearIssueTextDraftState,
-  field: LinearIssueTextField
-): boolean {
-  return state[field] === state.refused[field] && state[field] !== state.source[field]
+  return { ...state, source, [field]: text }
 }
 
 export function startLinearIssueTextSave(

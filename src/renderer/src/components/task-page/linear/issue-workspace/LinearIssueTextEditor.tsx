@@ -26,7 +26,6 @@ import {
   endLinearIssueTextSave,
   forgetRefusedLinearIssueText,
   isLatestLinearIssueTextSave,
-  isRefusedLinearIssueText,
   keepRefusedLinearIssueText,
   resolveLinearIssueTextDraftState,
   restoreRefusedLinearIssueText,
@@ -70,14 +69,7 @@ export function LinearIssueTextEditor({
   const titleDraft = resolvedDraftState.title
   const [attempted, setAttempted] = useSubmitAttempt(!issueChanged && !titleDraft.trim())
   const titleError = useFieldError(
-    attempted
-      ? t('auto.components.LinearIssueTextEditor.1e08a1ec80', 'Title is required')
-      : isRefusedLinearIssueText(resolvedDraftState, 'title') &&
-          t('taskProviders.linear.titleUpdateFailed', 'Failed to update title')
-  )
-  const descriptionError = useFieldError(
-    isRefusedLinearIssueText(resolvedDraftState, 'description') &&
-      t('taskProviders.linear.descriptionUpdateFailed', 'Failed to update description')
+    attempted && t('auto.components.LinearIssueTextEditor.1e08a1ec80', 'Title is required')
   )
   const descriptionDraft = resolvedDraftState.description
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
@@ -235,7 +227,6 @@ export function LinearIssueTextEditor({
             disabled={savingField === 'description'}
             submitShortcutLabel={submitShortcutLabel}
           />
-          {descriptionError.hint}
         </div>
       ) : null}
     </div>
