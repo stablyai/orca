@@ -47,10 +47,10 @@ function tellUnansweredAskers(runtime: OrcaRuntimeService, environmentId: string
     )
     .all(environmentId)
   for (const row of unanswered) {
-    const message = db.getMessageById(String(row.message_id))
+    const message = db.inbox.getMessageById(String(row.message_id))
     if (message) {
       tellSender(runtime, db, message, 'dropped', 'unpaired', undefined, () =>
-        db.markAsRead([message.id], { kind: 'dropped', why: 'unpaired' })
+        db.inbox.markAsRead([message.id], { kind: 'dropped', why: 'unpaired' })
       )
     }
   }
