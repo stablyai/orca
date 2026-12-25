@@ -13,6 +13,7 @@ import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-serve
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import { pathEnvRelativeTo } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { withCodexThreadModel } from './codex-thread-model-selection'
 import {
   assertStructuredAgentResolutionCurrent,
   resolutionSignal,
@@ -156,8 +157,7 @@ export function withLaunchModel(
   if (options === undefined) {
     return resolved
   }
-  const { model: _savedNextModel, ...settings } = resolved
-  return { ...settings, ...(options.model ? { model: options.model } : {}) }
+  return withCodexThreadModel(resolved, options.model)
 }
 
 /** Derive resume identity from the durable record and the account from the selection. */
