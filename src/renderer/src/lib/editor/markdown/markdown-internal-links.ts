@@ -99,8 +99,11 @@ export function repositoryRootHref(
   if (!worktreeRoot || !/^\/(?![\\/])/.test(rawHref)) {
     return null
   }
+  // `new URL` keeps an encoded slash, so `/docs%2F..%2F..` still holds `..` once decoded.
   const isInWorktree = (path: string | null): boolean =>
-    path !== null && relativePathInsideRoot(worktreeRoot, path) !== null
+    path !== null &&
+    !path.split(/[\\/]/).includes('..') &&
+    relativePathInsideRoot(worktreeRoot, path) !== null
   const rootHref = `${toFileUrl(worktreeRoot).replace(/\/+$/, '')}${rawHref}`
   // An absolute path into the workspace is already right, and `/../` leaves the repository.
   return isInWorktree(sourceFilePath) &&

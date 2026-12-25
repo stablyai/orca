@@ -91,6 +91,8 @@ it.each([
   ['/repo/docs/a.md', '/repo/x.md', '/repo', null],
   ['/C:/repo/docs/a.md', String.raw`C:\repo\x.md`, String.raw`C:\repo`, null],
   ['/../main/a.md', '/repo/x.md', '/repo', null],
+  ['/docs%2F..%2F..%2Fmain/a.md', '/repo/x.md', '/repo', null],
+  ['/docs%5C..%5C..%5Cmain/a.md', String.raw`C:\repo\x.md`, String.raw`C:\repo`, null],
   ['/docs/a.md', '/notes/x.md', '/repo', null],
   ['//example.com/a.md', '/repo/x.md', '/repo', null],
   ['docs/a.md', '/repo/x.md', '/repo', null]
