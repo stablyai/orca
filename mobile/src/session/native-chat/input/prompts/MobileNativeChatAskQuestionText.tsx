@@ -32,55 +32,49 @@ export function MobileNativeChatAskQuestionText({
   const lines = parts ? (keyboardUp ? 1 : 3) : keyboardUp ? 3 : 6
   const perLine = Math.floor((width - spacing.xxl * 2) / (CHARACTER_WIDTH * fontScale))
   // CJK characters are about twice as wide.
-  const long = exceedsLines(lead.replace(/[\u2e80-\uffef]/g, '··'), lines, perLine)
-  const hidden = open ? '' : (parts?.after ?? '')
-  const toggle =
-    long || parts?.after ? (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        aria-expanded={open}
-        onPress={() => setOpen(!open)}
-        style={({ pressed }) => [styles.more, pressed && pressedStyle]}
-      >
-        <Text style={styles.moreText}>
-          {open ? t('chat.permission.showLess', 'Less') : t('chat.permission.showMore', 'More')}
-        </Text>
-      </Pressable>
-    ) : null
+  const cuts = (text: string, max: number): boolean =>
+    exceedsLines(text.replace(/[\u2e80-\uffef]/g, '··'), max, perLine)
+  const leadCut = cuts(lead, lines)
+  const afterCut = cuts(parts?.after ?? '', 1)
+  const passage = (text: string, max: number, cut: boolean) =>
+    cut && !open ? (
+      <Text style={styles.explanation} numberOfLines={max}>
+        {markdownPlainText(text)}
+      </Text>
+    ) : (
+      <MobileNativeChatQuestionText
+        title
+        tone={parts || cut ? 'explanation' : undefined}
+        content={text}
+      />
+    )
+  const toggle = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      aria-expanded={open}
+      onPress={() => setOpen(!open)}
+      style={({ pressed }) => [styles.more, pressed && pressedStyle]}
+    >
+      <Text style={styles.moreText}>
+        {open ? t('chat.permission.showLess', 'Less') : t('chat.permission.showMore', 'More')}
+      </Text>
+    </Pressable>
+  )
   return (
     <View style={styles.question}>
       <PromptCardAskerLine flush />
       {lead ? (
-        <View nativeID={parts ? undefined : askId}>
-          {long && !open ? (
-            <Text style={styles.explanation} numberOfLines={lines}>
-              {markdownPlainText(lead)}
-            </Text>
-          ) : (
-            <MobileNativeChatQuestionText
-              title
-              tone={parts || long ? 'explanation' : undefined}
-              content={lead}
-            />
-          )}
-        </View>
+        <View nativeID={parts ? undefined : askId}>{passage(lead, lines, leadCut)}</View>
       ) : null}
-      {lead ? toggle : null}
+      {leadCut ? toggle : null}
       {parts ? (
-        // While text after the ask is folded, a screen reader still hears it here.
-        <View
-          nativeID={askId}
-          accessible={hidden !== ''}
-          accessibilityLabel={hidden ? markdownPlainText(`${parts.ask} ${hidden}`) : undefined}
-        >
+        <View nativeID={askId}>
           <MobileNativeChatQuestionText title content={parts.ask} />
         </View>
       ) : null}
-      {parts?.after && open ? (
-        <MobileNativeChatQuestionText title tone="explanation" content={parts.after} />
-      ) : null}
-      {lead ? null : toggle}
+      {parts?.after ? passage(parts.after, 1, afterCut) : null}
+      {afterCut && !leadCut ? toggle : null}
     </View>
   )
 }

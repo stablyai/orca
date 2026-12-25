@@ -54,7 +54,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   tabTextActive: {
     color: colors.textPrimary
   },
-  // A picked row's fill reaches past the text edge; the end padding sits under the fade.
+  // A picked row's fill reaches past the text edge.
   scrollContent: {
     paddingHorizontal: spacing.sm,
     paddingTop: spacing.lg,

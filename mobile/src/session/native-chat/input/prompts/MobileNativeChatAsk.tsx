@@ -33,10 +33,7 @@ import {
 } from './use-mobile-native-chat-ask-answers'
 import { MobileNativeChatAskOptionRow } from './MobileNativeChatAskOptionRow'
 import { MobileNativeChatOptionPreviewSheet } from '../session-options/MobileNativeChatOptionPreviewSheet'
-import {
-  ASK_CARD_PADDING,
-  mobileNativeChatAskStylesSheet as stylesSheet
-} from './MobileNativeChatAsk.styles'
+import { mobileNativeChatAskStylesSheet as stylesSheet } from './MobileNativeChatAsk.styles'
 import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-scroll'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileNativeChatAskHold } from './use-mobile-native-chat-ask-hold'
@@ -81,6 +78,8 @@ type Props = {
 
 // Sentinel index for the free-text "Other…" row (never a real option index).
 const OTHER = -1
+// One option row, so a cut between two rows still dims the last one's words.
+const FADE_HEIGHT = 44
 
 export function MobileNativeChatAsk({
   prompt,
@@ -108,9 +107,8 @@ export function MobileNativeChatAsk({
   const micLive = isAskMicLive(askDictation)
   const [index, setIndex] = useState(() => drafts?.step ?? 0)
   const questionKey = questionKeys?.[index] ?? String(index)
-  const { scrollRef, inputRef, revealReply, scrollProps } = useMobileNativeChatReplyScroll(
-    askDictation?.activeQuestionKey === questionKey
-  )
+  const { scrollRef, inputRef, revealReply, scrollProps, moreBelow } =
+    useMobileNativeChatReplyScroll(askDictation?.activeQuestionKey === questionKey)
   const [viewedOption, setViewedOption] = useState<number | null>(null)
   // Which footer control started the in-flight operation, so its busy state lands there.
   const [busyControl, setBusyControl] = useState<'confirm' | 'cancel'>('confirm')
@@ -388,7 +386,9 @@ export function MobileNativeChatAsk({
         {askFiles?.strip(submitting)}
       </ScrollView>
       <View>
-        <MobileEdgeFade edge="bottom" size={ASK_CARD_PADDING} color={colors.answerCardSurface} />
+        {moreBelow ? (
+          <MobileEdgeFade edge="bottom" size={FADE_HEIGHT} color={colors.answerCardSurface} />
+        ) : null}
       </View>
 
       <View style={styles.footer}>

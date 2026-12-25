@@ -72,7 +72,11 @@ export function MobileNativeChatAskOptionRow({
           <Text style={card.rowTitle}>
             {shown.shown}
             {recommended || shown.recommended ? (
-              <Text style={styles.recommended}> {t('chat.ask.recommended', 'Recommended')}</Text>
+              <>
+                {/* An en space: 8 pt at this size. */}
+                {'\u2002'}
+                <Text style={styles.recommended}>{t('chat.ask.recommended', 'Recommended')}</Text>
+              </>
             ) : null}
           </Text>
           {/* A tap only picks (Send answers), so the picked row shows its whole hint. */}

@@ -64,7 +64,7 @@ export function MobileNativeChatPromptStrip({
         <Pressable
           testID="prompt-strip-discard"
           accessibilityRole="button"
-          accessibilityLabel={t('common.cancel', 'Cancel')}
+          accessibilityLabel={t('bots.items.activity.discard', 'Discard')}
           style={({ pressed }) => [styles.discard, pressed && pressedStyle]}
           onPress={() => {
             triggerSelection()
@@ -102,8 +102,9 @@ export function MobileNativeChatPromptStrip({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   action: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
-  // As tall as the strip, its padding included.
+  // As tall as the strip, and clear of the expand row's hitSlop.
   discard: {
+    marginLeft: spacing.sm,
     width: 44,
     height: 44,
     marginVertical: -spacing.xs,

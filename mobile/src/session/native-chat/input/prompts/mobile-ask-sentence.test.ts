@@ -28,7 +28,11 @@ describe('splitAskingSentence', () => {
     ['a list', 'Ship it?\n\n- now\n- later'],
     ['a code block', 'Run this?\n\n```sh\nls\n```'],
     ['a cut inside bold', '**Tests pass. Ship it?**'],
-    ['a cut inside a link', '[Tests pass. Ship it?](https://a.test)']
+    ['a cut inside a link', '[Tests pass. Ship it?](https://a.test)'],
+    ['a cut inside an HTML link', '<a href="https://a.test">Tests pass. Ship it? Yes.</a>'],
+    // Quadratic matching would run past the test timeout on these.
+    ['a long run of periods', `${'.'.repeat(200_000)}x`],
+    ['a long run of CJK stops', `${'。'.repeat(200_000)}"x`]
   ])('leaves a question with %s whole', (_name, question) => {
     expect(splitAskingSentence(question)).toBeNull()
   })
