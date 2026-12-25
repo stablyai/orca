@@ -7,10 +7,9 @@ import type {
   PureClientDesktopOverlayPatch,
   PureClientTabSelection
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import { drawsServerWorkspaceFrames } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { trackDraftChanges } from './ended-editor-drafts'
+import { knowsStoredText, noteTextsHadAtDisconnect } from './stored-texts-known-here'
 import {
   diffBrowserOverlayEntries,
   diffDraftOverlayEntries,
@@ -121,8 +120,7 @@ export function createPureClientDesktopOverlaySync(
         state,
         environmentId,
         sentDrafts,
-        // Only the main window reads the stored texts at start; elsewhere a clean file may have one waiting.
-        !initializedSent && currentWindowKey() === MAIN_WINDOW_KEY,
+        (tabKey) => !initializedSent && knowsStoredText(environmentId, tabKey),
         endedDrafts,
         startedDrafts
       )
@@ -280,6 +278,9 @@ export function createPureClientDesktopOverlaySync(
       }
       if (flushBeforeDispose) {
         void flush(flushBeforeDispose)
+      }
+      if (initializedSent) {
+        noteTextsHadAtDisconnect(environmentId, sentDrafts.keys())
       }
       clearTimer()
       pendingState = null
