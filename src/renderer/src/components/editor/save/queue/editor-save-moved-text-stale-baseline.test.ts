@@ -1,11 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { writeLocalTextFileWithDiskPrecondition } from '../../../../../../main/filesystem/local-file-io/local-disk-write-precondition'
 import { getDefaultWorkspaceSession } from '../../../../../../shared/orca-profiles/constants'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
-import { FILE_WRITE_IF_UNCHANGED_METHOD } from '../../../../../../shared/file-write/file-write-disk-precondition'
+import {
+  compareDiskWritePrecondition,
+  FILE_WRITE_IF_UNCHANGED_METHOD
+} from '../../../../../../shared/file-write/file-write-disk-precondition'
 import { FileWriteIfUnchanged } from '../../../../../../shared/rpc-contract/filesystem/files-mutation-params'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { buildHydratedEditorSessionState } from '@/store/slices/editor/hydration/hydrated-editor-session-state'
@@ -22,16 +21,13 @@ const storeRef = vi.hoisted((): { current: ReturnType<typeof createEditorStore> 
 }))
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => storeRef.current?.getState() } }))
 
-const dir = mkdtempSync(join(tmpdir(), 'orca-moved-text-save-'))
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true })
-  vi.unstubAllGlobals()
-})
+const WORKTREE = 'repo::/srv/app'
+const PATH = '/srv/app/a.txt'
+
+afterEach(() => vi.unstubAllGlobals())
 
 it("refuses to save a moved text over the server's newer file", async () => {
-  const path = join(dir, 'a.txt')
-  const worktreeId = `repo::${dir}`
-  writeFileSync(path, 'SERVER-TEXT')
+  let onServer = 'SERVER-TEXT'
   stubEditorWindowWithDisk()
   const called: string[] = []
   const call = async (sent: { method: string; params: unknown }) => {
@@ -41,29 +37,34 @@ it("refuses to save a moved text over the server's newer file", async () => {
       return status
     }
     const write = FileWriteIfUnchanged.parse(sent.params)
-    const result = await writeLocalTextFileWithDiskPrecondition(
-      join(dir, write.relativePath),
-      write.content,
-      write.diskPrecondition
+    const diskConflict = compareDiskWritePrecondition(
+      write.diskPrecondition,
+      onServer,
+      write.content
     )
-    return { ...status, result }
+    if (!diskConflict) {
+      onServer = write.content
+    }
+    return { ...status, result: diskConflict ? { ok: false, diskConflict } : { ok: true } }
   }
   Object.assign(window.api, { runtimeEnvironments: { call } })
   const store = createEditorStore()
   storeRef.current = store
   store.setState({
     worktreesByRepo: {
-      repo: [makeWorktree({ id: worktreeId, repoId: 'repo', path: dir, hostId: 'runtime:env-1' })]
+      repo: [
+        makeWorktree({ id: WORKTREE, repoId: 'repo', path: '/srv/app', hostId: 'runtime:env-1' })
+      ]
     },
     ...buildHydratedEditorSessionState(
       {
         ...getDefaultWorkspaceSession(),
         openFilesByWorktree: {
-          [worktreeId]: [
+          [WORKTREE]: [
             {
-              filePath: path,
+              filePath: PATH,
               relativePath: 'a.txt',
-              worktreeId,
+              worktreeId: WORKTREE,
               language: 'plaintext',
               runtimeEnvironmentId: 'env-1',
               dirtyDraftContent: 'MOVED-TEXT',
@@ -72,8 +73,8 @@ it("refuses to save a moved text over the server's newer file", async () => {
           ]
         }
       },
-      new Set([worktreeId]),
-      worktreeId
+      new Set([WORKTREE]),
+      WORKTREE
     ).state
   })
   const [file] = store.getState().openFiles
@@ -86,7 +87,7 @@ it("refuses to save a moved text over the server's newer file", async () => {
   }
 
   expect(called).toContain(FILE_WRITE_IF_UNCHANGED_METHOD)
-  expect(readFileSync(path, 'utf8')).toBe('SERVER-TEXT')
+  expect(onServer).toBe('SERVER-TEXT')
   expect(store.getState().openFiles[0]).toMatchObject({
     isDirty: true,
     externalMutation: 'changed'
