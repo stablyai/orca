@@ -1,7 +1,6 @@
 // Activity inbox's per-bot Needs you items read: one shared read per bot between ActivityInbox and the rail's
 // mark pruner, calling `bots.items.owner.list` with `needsYouOnly: true` and `summary: true` so the host skips
 // non-needs-you open items, Closed pages, counts, item links, worker joins and `.git/HEAD` reads.
-import { useCallback, useSyncExternalStore } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotChangeKind, BotChangeScope } from '../../../../../shared/bots/bot-change-scope'
@@ -111,31 +110,6 @@ export function useBotNeedsYouItems(
   const read = useBotHostRead(needsYouItemsRead, bot, undefined, NEEDS_YOU_ITEMS_KINDS, rereadHeld)
   const pending = useBotHostReadPending(needsYouItemsRead, bot)
   return { read, ...useBotHostReadState(needsYouItemsRead, bot), pending }
-}
-
-const NO_SUBSCRIPTION = (): (() => void) => () => {}
-
-/** The bot's Needs you list as its reader holds it: follows that read and never asks for one. */
-export function useHeldBotNeedsYouItems(bot: Bot | null): {
-  read: BotNeedsYouItemsRead | null
-  landed: boolean
-  pending: boolean
-  refreshFailed: boolean
-} {
-  const botId = bot?.id ?? null
-  const hostId = bot?.hostId ?? null
-  const key = bot ? botRefKey(bot) : null
-  const subscribe = useCallback(
-    (listener: () => void) =>
-      botId && hostId
-        ? needsYouItemsRead.subscribe({ hostId, id: botId }, listener)
-        : NO_SUBSCRIPTION(),
-    [botId, hostId]
-  )
-  const read = useSyncExternalStore(subscribe, () => (key ? needsYouItemsRead.snapshot(key) : null))
-  const { landed, refreshFailed } = useBotHostReadState(needsYouItemsRead, bot)
-  const pending = useBotHostReadPending(needsYouItemsRead, bot)
-  return { read, landed, pending, refreshFailed }
 }
 
 /** Whether `read` is the bot's Needs you list as of now, without subscribing. */

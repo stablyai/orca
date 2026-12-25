@@ -2,7 +2,6 @@
 import { recomputeOn } from '@/lib/recompute-on'
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
-  readBotHostState,
   readBotNeedsYouOthersLast,
   readBots,
   subscribeToBotChanges
@@ -22,7 +21,6 @@ import {
   subscribeToBotsAndSeen,
   type ActivityInboxBot
 } from './activity-inbox'
-import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { botItemsInNeedsYou } from './activity-inbox-bot-item-reads'
 import { useLiveAccessRequests } from './use-live-access-requests'
 
@@ -55,20 +53,6 @@ export function useActivityInboxBotSources(): ActivityInboxBotSources {
   )
   const requests = useLiveAccessRequests()
   return { bots, requests: botsEnabled ? requests : NO_REQUESTS }
-}
-
-/** The opened item's bot as listed now; null when it is counted, deleted, or its host isn't live: nothing to read. */
-export function useKeptItemBot(
-  opened: ActivityInboxEntry | null,
-  countedBotsByKey: ReadonlyMap<string, Bot>
-): Bot | null {
-  const botsEnabled = useAppStore(selectBotsEnabled)
-  const bot = botsEnabled && opened?.kind === 'item' ? opened.bot : null
-  return useSyncExternalStore(subscribeToBotChanges, () =>
-    bot && !countedBotsByKey.has(botRefKey(bot)) && readBotHostState(bot.hostId) === 'live'
-      ? (readBots().find(({ id, hostId }) => id === bot.id && hostId === bot.hostId) ?? null)
-      : null
-  )
 }
 
 /**

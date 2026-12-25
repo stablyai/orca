@@ -35,11 +35,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
 import { withOpenedEntry } from './activity-inbox-opened'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
-import {
-  ActivityInboxBotItemsReader,
-  useActivityInboxBotSources,
-  useKeptItemBot
-} from './ActivityInboxBotRows'
+import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
 import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
@@ -68,7 +64,6 @@ import { appStoreActions } from '@/store/actions'
 type OpenItem = { key: string; worktreeId: string | null; windowed: boolean }
 
 const NO_BOTS: readonly Bot[] = []
-const IGNORE_ITEMS = (): void => {}
 // Title, two body lines and the context line; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 96
 const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
@@ -104,6 +99,11 @@ export default function ActivityInbox({
   if (popoverItem && popoverItem.worktreeId !== activeWorktreeId) {
     setPopoverItem(null)
   }
+  // Bots were switched off: a kept question must not open again.
+  if (!botsEnabled && opened?.kind === 'item') {
+    setOpened(null)
+    setPopoverItem(null)
+  }
   const popoverItemKey =
     popoverItem && popoverItem.worktreeId === activeWorktreeId ? popoverItem.key : null
   const focusedPaneKey = useAppStore((s) =>
@@ -135,12 +135,6 @@ export default function ActivityInbox({
   const countedBotsByKey = useMemo(
     () => new Map(sources.bots.map(({ bot }) => [botRefKey(bot), bot])),
     [sources.bots]
-  )
-  // An opened item outlives its bot's count: the bot's reader stays with it, not with a row that can scroll away.
-  const keptItemBot = useKeptItemBot(opened, countedBotsByKey)
-  const readerBots = useMemo(
-    () => [...countedBotsByKey.values(), ...(keptItemBot ? [keptItemBot] : [])],
-    [countedBotsByKey, keptItemBot]
   )
   const entries = useMemo(
     () =>
@@ -217,7 +211,7 @@ export default function ActivityInbox({
   // Crossing back to natural flow remounts the open reply and rereads it from the host.
   const windowed = shownEntries.length >= VIRTUALIZED_LIST_MIN_ROWS
   if (unreadsOnly && popoverItem && !popoverItem.windowed && windowed) {
-    setPopoverItem({ ...popoverItem, windowed })
+    setPopoverItem((current) => current && { ...current, windowed })
   }
 
   const [selection] = useState(createActivityInboxSelection)
@@ -319,6 +313,15 @@ export default function ActivityInbox({
   )
   const closePopover = useCallback(() => setPopoverItem(null), [])
   const firstRowKey = shownEntries[0]?.key ?? null
+  // Under Unreads only the reply an item left under reads the bot's list for it; after that the inbox's own list tells.
+  const keptBotKey =
+    unreadsOnly && opened?.kind === 'item' && (popoverItemKey !== openedKey || opened.gone)
+      ? botRefKey(opened.bot)
+      : null
+  const keptLeft =
+    keptBotKey === null
+      ? undefined
+      : countedBotsByKey.has(keptBotKey) && itemsByBot.get(keptBotKey)?.current === true
   const renderRow = useCallback(
     (entry: ActivityInboxEntry) => (
       <ActivityInboxEntryRow
@@ -327,6 +330,7 @@ export default function ActivityInbox({
         isFirst={entry.key === firstRowKey}
         selected={entry.key === selectedKey}
         popoverOpen={entry.key === popoverItemKey}
+        keptLeft={entry.kind === 'item' && entry.gone ? keptLeft : undefined}
         onPopoverOpenChange={handlePopoverOpenChange}
         onClosePopover={closePopover}
         onOpened={keyboard.onOpened}
@@ -337,6 +341,7 @@ export default function ActivityInbox({
       firstRowKey,
       selectedKey,
       popoverItemKey,
+      keptLeft,
       handlePopoverOpenChange,
       closePopover,
       keyboard.onOpened,
@@ -369,14 +374,8 @@ export default function ActivityInbox({
         target={countTarget}
         pending={itemsPending}
       />
-      {readerBots.map((bot) => (
-        <ActivityInboxBotItemsReader
-          key={botRefKey(bot)}
-          bot={bot}
-          // It lists no rows, so its reports must not rebuild the inbox.
-          onItems={bot === keptItemBot ? IGNORE_ITEMS : onItems}
-          offerRetry={bot !== keptItemBot}
-        />
+      {sources.bots.map(({ bot }) => (
+        <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
       {hasRows || statusFilter !== 'all' ? (
         <ActivityInboxToolbar
