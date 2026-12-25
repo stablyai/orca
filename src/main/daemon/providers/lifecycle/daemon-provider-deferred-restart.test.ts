@@ -19,17 +19,21 @@ import {
   getDaemonSocketPath,
   getDaemonTokenPath
 } from '../../launch/daemon-spawner'
+import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { relayRuntimeDirFor } from '../../provider-relay/lazy-relay-daemon-host'
 import { DaemonRelayServer } from '../../server/daemon-relay-server'
+import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { deferredDaemonPreviewToken, resolveDaemonPreviewNonce } from './daemon-deferred-preview'
 import { DaemonServer } from '../../server/daemon-server'
+import { createRecordingMockSubprocess } from '../testing/daemon-pty-adapter-harness.test-fixture'
 import { initDaemonPtyProvider } from './daemon-provider-init'
 import { cleanupCurrentProtocolRelayDaemon } from './daemon-provider-deferred-restart'
 import { restartDaemon } from './daemon-provider-restart'
 import {
   ensureDaemonPtyProviderInitialized,
   getDaemonProvider,
+  listLiveDaemonPtyIds,
   registerDeferredDaemonProviderInitializer,
   shutdownDaemon
 } from './daemon-provider-state'
@@ -298,6 +302,77 @@ it('requires confirmation when a restart joins startup after a live session impo
       adopted: result.adopted
     })
   } finally {
+    launch.mockRestore()
+    await shutdownDaemon()
+    setLocalPtyProvider(fallback)
+    await Promise.all(servers.map((server) => server.shutdown()))
+  }
+})
+
+it('keeps an older daemon terminal attached when the current daemon fails to start', async () => {
+  const fallback = getLocalPtyProvider()
+  const dir = getDaemonRuntimeDir()
+  const servers: DaemonServer[] = []
+  const serve = async (protocolVersion: number, launchNonce: string): Promise<DaemonServer> => {
+    const server = new DaemonServer({
+      protocolVersion,
+      socketPath: getDaemonSocketPath(dir, protocolVersion),
+      tokenPath: getDaemonTokenPath(dir, protocolVersion),
+      pidPath: getDaemonPidPath(dir, protocolVersion),
+      launchNonce,
+      hostTerminalLedgerDir: join(dir, `terminals-${protocolVersion}`),
+      spawnSubprocess: () => createRecordingMockSubprocess(),
+      ptySpawnHealthCheck: async () => {}
+    })
+    servers.push(server)
+    await server.start()
+    return server
+  }
+  let failing = true
+  const launch = vi
+    .spyOn(launcher, 'createOutOfProcessLauncher')
+    .mockImplementation(() => async ({ launchNonce }) => {
+      if (failing) {
+        throw new Error('protocol-mismatch')
+      }
+      const server = await serve(PROTOCOL_VERSION, launchNonce!)
+      return { launchNonce, inheritedSessions: true, shutdown: () => server.shutdown() }
+    })
+  const session = { sessionId: 'older-session', cols: 80, rows: 24 }
+  const client = new DaemonClient({
+    protocolVersion: PROTOCOL_VERSION - 1,
+    socketPath: getDaemonSocketPath(dir, PROTOCOL_VERSION - 1),
+    tokenPath: getDaemonTokenPath(dir, PROTOCOL_VERSION - 1)
+  })
+  const failures: unknown[] = []
+  const onOnlyOlderDaemonsAdopted = (error: unknown) => void failures.push(error)
+  try {
+    await expect(initDaemonPtyProvider(undefined, { onOnlyOlderDaemonsAdopted })).rejects.toThrow(
+      'protocol-mismatch'
+    )
+    await serve(PROTOCOL_VERSION - 1, 'older')
+    await client.ensureConnected()
+    await client.request('createOrAttach', session)
+
+    await initDaemonPtyProvider(undefined, { onOnlyOlderDaemonsAdopted })
+    expect(failures).toEqual([new Error('protocol-mismatch')])
+    const provider = getDaemonProvider()
+    if (!(provider instanceof DegradedDaemonPtyProvider)) {
+      throw new Error('Expected the older daemon to be adopted alone')
+    }
+    await expect(provider.spawn({ ...session, attachOnly: true })).resolves.toMatchObject({
+      id: 'older-session',
+      isReattach: true
+    })
+    // The daemon that never answered may run others: this list must not authorize cleanup.
+    await expect(listLiveDaemonPtyIds()).resolves.toBeNull()
+
+    failing = false
+    await expect(restartDaemon()).resolves.toMatchObject({ status: 'confirmation-required' })
+    await expect(provider.recoverFreshSpawnRouting()).resolves.toBe(true)
+    await expect(listLiveDaemonPtyIds()).resolves.toEqual(['older-session'])
+  } finally {
+    client.disconnect()
     launch.mockRestore()
     await shutdownDaemon()
     setLocalPtyProvider(fallback)

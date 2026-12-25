@@ -35,11 +35,18 @@ export function getAllDaemonAdapters(provider: DaemonProvider): readonly DaemonP
     : [provider]
 }
 
+/** False while the current daemon never started: no inventory then says what it may run. */
+export const inventoriesCurrentDaemon = (provider: DaemonProvider): boolean =>
+  !(provider instanceof DegradedDaemonPtyProvider && provider.isCurrentUnavailable)
+
 // Partial generation inventories cannot authorize cleanup.
 export async function listEveryDaemonGeneration<T>(
   provider: DaemonProvider,
   list: (adapter: DaemonPtyAdapter) => Promise<T[]>
 ): Promise<T[] | null> {
+  if (!inventoriesCurrentDaemon(provider)) {
+    return null
+  }
   const results = await Promise.allSettled(getAllDaemonAdapters(provider).map(list))
   return results.every((r) => r.status === 'fulfilled')
     ? results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))

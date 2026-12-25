@@ -4,6 +4,7 @@ import {
   isStartupDiagnosticsEnabled,
   logStartupDiagnostic
 } from '../../../startup/diagnostics/startup-diagnostics'
+import { getHostDaemonLaunchSignal } from '../../../startup/quit/host-shutdown-state'
 import { checkDaemonHealth } from '../../health/daemon-health'
 import {
   collectPinnedDaemonVersions,
@@ -48,6 +49,10 @@ import {
   createCurrentDaemonAdapter,
   noteDaemonIncarnationLeasedAtInit
 } from './daemon-current-adapter'
+import {
+  adoptOlderDaemonsAfter,
+  mayAdoptOlderDaemonsAfter
+} from './daemon-older-generation-adoption'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import { isDaemonRestartInFlight, isElevatedDaemonRestartInFlight } from './daemon-restart-state'
@@ -74,6 +79,8 @@ export type InitDaemonPtyProviderOptions = DaemonLaunchPolicy & {
   shouldInstall?: () => boolean
   shouldKillOnAbort?: () => boolean
   onCommitted?: () => void
+  /** Opts into serving live older daemons alone when the current one fails to start; gets that failure. */
+  onOnlyOlderDaemonsAdopted?: (error: unknown) => void
 }
 
 export async function initDaemonPtyProvider(
@@ -81,6 +88,7 @@ export async function initDaemonPtyProvider(
   options: InitDaemonPtyProviderOptions = {}
 ): Promise<void> {
   const startShutdownSeq = getFullDaemonShutdownSeq()
+  const launchSignal = getHostDaemonLaunchSignal()
   const isInstallCanceled = (): boolean =>
     Boolean(signal?.aborted) ||
     options.shouldInstall?.() === false ||
@@ -114,7 +122,9 @@ export async function initDaemonPtyProvider(
   let newAdapter: DaemonPtyAdapter | null = null
   let legacyAdapters: DaemonPtyAdapter[] = []
   let routedAdapter: DaemonProvider | undefined
+  let currentReady = false
   let committed = false
+  let startFailure: { error: unknown } | null = null
   try {
     const info = await newSpawner.ensureRunning(signal, options.manualRestart ? null : undefined)
     // Reclaim superseded hosts after every adoption or spawn, retaining current and live-pinned versions.
@@ -132,6 +142,7 @@ export async function initDaemonPtyProvider(
     noteDaemonIncarnationLeasedAtInit(newSpawner, handle?.observedIdentity)
     // Overlap temporary and permanent leases so adoption never leaves a gap.
     await newAdapter.establishLifecycleLease()
+    currentReady = true
     releaseDaemonAdoptionLease(newSpawner.getHandle())
     if (isInstallCanceled()) {
       return
@@ -229,6 +240,11 @@ export async function initDaemonPtyProvider(
     if (process.platform === 'darwin' && newSpawner.getHandle()?.adopted) {
       void reportDaemonAdoption(runtimeDir, info.socketPath, info.tokenPath, newAdapter)
     }
+  } catch (error) {
+    if (currentReady || !mayAdoptOlderDaemonsAfter(error, launchSignal, options)) {
+      throw error
+    }
+    startFailure = { error }
   } finally {
     unregisterActiveSpawner()
     if (!committed) {
@@ -250,6 +266,10 @@ export async function initDaemonPtyProvider(
         }
       }
     }
+  }
+  if (startFailure) {
+    await adoptOlderDaemonsAfter(startFailure.error, newSpawner, runtimeDir, isInstallCanceled)
+    options.onOnlyOlderDaemonsAdopted?.(startFailure.error)
   }
 }
 
