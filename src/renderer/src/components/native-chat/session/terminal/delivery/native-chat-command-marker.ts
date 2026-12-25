@@ -11,7 +11,7 @@ export type NativeChatCommandMarker = {
   id: string
   command: string
   sentAt: number
-  /** For `/clear`: hides transcript rows up to this time; null hides none. */
+  /** For `/clear`: hides transcript rows up to this time; null when no row had one. */
   clearsThrough: number | null
   /** What the host answered, for a command the agent never saw. */
   output?: string
@@ -114,7 +114,7 @@ export function applyCommandMarkerBoundaries(
   return messages.filter((message) => {
     // The launch prompt's synthetic row is stamped here, not by the transcript's host.
     const boundary = message.source === 'transcript' ? clearsThrough : clearSentAt
-    return boundary === null || (message.timestamp !== null && message.timestamp > boundary)
+    return message.timestamp !== null && (boundary === null || message.timestamp > boundary)
   })
 }
 

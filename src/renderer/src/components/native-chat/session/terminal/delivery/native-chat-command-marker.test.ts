@@ -10,7 +10,7 @@ const SENT_AT = 1_000_000
 
 function row(
   id: string,
-  timestamp: number,
+  timestamp: number | null,
   source: NativeChatMessage['source'] = 'transcript'
 ): NativeChatMessage {
   return { id, role: 'user', blocks: [{ type: 'text', text: id }], timestamp, source }
@@ -79,4 +79,10 @@ it('hides retained rows from a host clock ahead while the read is loading', () =
   const retained = [row('retained', SENT_AT + 59_000)]
   const markers = clear('ahead-reveal', remote(retained, 'loading'))
   expect(visibleIds([...retained, row('new', SENT_AT + 61_000)], markers)).toEqual(['new'])
+})
+
+it('hides remote history without timestamps, which sets no boundary', () => {
+  const history = [row('old', null)]
+  const markers = clear('unstamped', remote(history))
+  expect(visibleIds([...history, row('new', SENT_AT)], markers)).toEqual(['new'])
 })
