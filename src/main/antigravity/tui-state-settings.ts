@@ -97,12 +97,6 @@ async function withUnlockedCasSettings(
       if (options?.shouldContinue?.() === false) {
         break
       }
-      if ((await lstat(settingsPath).catch(() => null))?.isSymbolicLink()) {
-        if (options?.rethrowErrors) {
-          throw new Error(`Refusing to modify symlinked settings: ${settingsPath}`)
-        }
-        return
-      }
       try {
         const snapshot = await readFile(settingsPath, 'utf-8').then(
           (raw) => ({ raw, config: parseHooksJsonText(raw) }),

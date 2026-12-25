@@ -28,8 +28,6 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { pairedServerAskRowText } from '../../session/native-chat/input/prompts/paired-server-ask-prompt'
 import { MobileBotRowAge } from './MobileBotItemRow'
 
-export type { PhoneAskOwner }
-
 type Row = { key: string; approval: boolean; ask?: PhoneAsk; item?: BotItem }
 
 const NEED_GLYPH = { size: 17, strokeWidth: 2.1 } as const
