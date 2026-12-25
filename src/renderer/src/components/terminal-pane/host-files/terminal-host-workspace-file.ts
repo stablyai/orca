@@ -20,6 +20,7 @@ import {
   TERMINAL_PATH_CROSS_WORKSPACE_RUNTIME_CAPABILITY,
   type RuntimeTerminalPathResolution
 } from '../../../../../shared/terminal/runtime-terminal-file-path'
+import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import { HostFileRefusal, hostAbsentRefusal } from './host-file-refusal'
 import { grantPreviewsInPlace } from '@/runtime/files/grants/in-place-file-preview'
 import type { ExplicitFileOpenDestination } from '../links/files/terminal-file-open-failure'
@@ -150,7 +151,12 @@ async function resolveInClickedWorkspace(
   if (grantServesInPlace(grant)) {
     return inPlace
   }
-  return (await previewsInPlace(grant.absolutePath))
+  // Why: through a symlink the grant names the target, a path the holder's file watch never reports.
+  const sameSpelling =
+    holder.absolutePath !== null &&
+    normalizeRuntimePathForComparison(grant.absolutePath) ===
+      normalizeRuntimePathForComparison(holder.absolutePath)
+  return sameSpelling && (await previewsInPlace(grant.absolutePath))
     ? { ...inPlace, openTarget: { ...grant, readOnly: true } }
     : holder
 }
