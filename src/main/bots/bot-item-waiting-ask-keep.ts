@@ -7,15 +7,19 @@ import type SyncDatabase from '../sqlite/sync-database'
 import {
   botItemQuestionPairing,
   botItemWaitingAsk
-} from '../../shared/bots/bot-item-question-answers'
+} from '../../shared/bots/items/bot-item-question-answers'
 import {
   BOT_ITEM_ASK_LIMITS,
   botItemAskOf,
   botItemQuestionLine,
   botItemQuestionShape,
   type BotItemAsk
-} from '../../shared/bots/bot-item-ask'
-import { botItemEventId, parseBotItemEventId, type BotItemActor } from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-item-ask'
+import {
+  botItemEventId,
+  parseBotItemEventId,
+  type BotItemActor
+} from '../../shared/bots/items/bot-items'
 import { BotItemError } from './bot-item-error'
 import type { BotItemBotActor, BotItemSetInput } from './bot-items-input'
 import { eventRecordOf, eventViewOf, optionalInteger } from './bot-items-rows'

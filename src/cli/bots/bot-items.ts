@@ -2,12 +2,12 @@
 // host checks.
 import { access } from 'node:fs/promises'
 import { z } from 'zod'
-import type { BotItemStatus } from '../../shared/bots/bot-items'
-import { terminalWorkerTargetOfRef } from '../../shared/bots/bot-item-terminal-ref'
+import type { BotItemStatus } from '../../shared/bots/items/bot-items'
+import { terminalWorkerTargetOfRef } from '../../shared/bots/items/bot-item-terminal-ref'
 import {
   BOTS_ITEM_KEEP_UNANSWERED_RUNTIME_CAPABILITY,
   BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY
-} from '../../shared/bots/bot-item-version-capability'
+} from '../../shared/bots/items/bot-item-version-capability'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
@@ -28,7 +28,7 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
 import { callBots, findBot } from './bot'
-import { botItemAskAdviceWithout } from '../../shared/bots/bot-item-ask-advice'
+import { botItemAskAdviceWithout } from '../../shared/bots/items/bot-item-ask-advice'
 import { botItemAskFromFlags, botItemAskParams } from './bot-item-ask-flags'
 import { BOT_ITEM_ASK_BOOLEAN_FLAGS } from '../specs/bot-items'
 import {
