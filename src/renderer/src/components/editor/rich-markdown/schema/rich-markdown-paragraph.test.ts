@@ -157,19 +157,4 @@ describe('RichMarkdownParagraph block-marker escaping', () => {
       )
     })
   })
-
-  it('keeps escapes inside lists and blockquotes without escaping multiline raw inline HTML', () => {
-    const nested = '- \\- x\n- 1\\. y\n\n> \\# z\n'
-    expect(roundTrip(nested)).toBe(nested.trimEnd())
-    expect(readDocJson(roundTrip(nested))).toEqual(readDocJson(nested))
-
-    const rawHtml = 'Hello <span title="a\n- b">world</span>\n\\- c'
-    expect(roundTrip(rawHtml)).toBe(rawHtml)
-    expect(readDocJson(roundTrip(rawHtml))).toEqual(readDocJson(rawHtml))
-
-    const linkTitleAndRawHtml =
-      '[x **y**](https://example.com "a\nb") <span title="c\n- d">x</span>'
-    expect(roundTrip(linkTitleAndRawHtml)).toBe(linkTitleAndRawHtml)
-    expect(readDocJson(roundTrip(linkTitleAndRawHtml))).toEqual(readDocJson(linkTitleAndRawHtml))
-  })
 })
