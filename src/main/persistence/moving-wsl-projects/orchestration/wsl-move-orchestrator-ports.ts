@@ -42,6 +42,7 @@ export type WslMoveOrchestratorEvent =
   | { kind: 'notice-shown' }
   | { kind: 'notice-seen' }
   | { kind: 'host-unverified' }
+  | { kind: 'backoff-over-a-day' }
 
 /** A move's result, and whether it paused the user's terminals (only that spends an attempt). */
 export type WslMoveStartResult = WslMoveResult & { paused?: true }
@@ -66,7 +67,8 @@ export type WslMoveOrchestratorPorts = {
    * Readies the distro's host for an automatic step, only if the distro is confirmed running:
    * connects or adds its host then, and never boots it. A failed running-distro read is
    * `unverifiable`, never `not-running`: losing contact is no evidence either way.
-   * `nobodyActed`: a host set not to connect at launch is left alone too.
+   * `nobodyActed`: a host set not to connect at launch is left alone too. False only when the user
+   * opens a project while their own move waits; for Orca's own, that asks for no move.
    * `connectOnly` (settling an earlier move): a distro without a host gets none and, when nobody
    * acted, a host stopped idle or waiting for an update is left alone as well.
    */
@@ -90,7 +92,12 @@ export type WslMoveOrchestratorPorts = {
    */
   presence: () => WslMovePresence
   /** `userAsked`: the user's own step may finish a committed earlier move now, reloading the window. */
-  preview: (distro: string, userAsked: boolean) => Promise<WslMovePreview>
+  preview: (
+    distro: string,
+    userAsked: boolean,
+    /** As for `start`. */
+    initiator: WslMoveInitiator
+  ) => Promise<WslMovePreview>
   /**
    * Runs the move. `stillWanted` turns false once the user released or snoozed the distro, or for
    * Orca's own move once Stage 2 is switched off; the port checks it after its own waits (the

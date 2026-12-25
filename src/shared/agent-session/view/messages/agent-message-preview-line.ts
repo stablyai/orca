@@ -3,6 +3,24 @@ import { replaceInlineCodeSpans } from '../../../markdown/markdown-inline-code-s
 
 /** Longer lines are cut: the row truncates far sooner, and the whole line is its button's name. */
 const PREVIEW_MAX_CHARS = 200
+// Code spans stand aside as numbered placeholders while marks are stripped, so their text stays as written.
+const OPEN = String.fromCharCode(1)
+const CLOSE = String.fromCharCode(2)
+const PLACEHOLDER = new RegExp(`${OPEN}(\\d+)${CLOSE}`, 'g')
+const DELIMITERS = new RegExp(`[${OPEN}${CLOSE}]`, 'g')
+// Quote marks come off first: a quoted line can carry its own list or heading mark.
+const LEADING_QUOTE_MARKS = /^(?:>+\s+)+/
+const LEADING_LIST_OR_HEADING_MARK = /^(?:#{1,6}|[-*+]|\d+[.)])\s+/
+// Single emphasis, as in *Done* or *`x`*, but not a lone star such as 5 * 3.
+const SINGLE_STAR_EMPHASIS = new RegExp(
+  String.raw`(^|[^\w*])\*(?=[\p{L}\p{N}${OPEN}])([^*]*?[\p{L}\p{N}${CLOSE}])\*(?![\w*])`,
+  'gu'
+)
+// Single underscore emphasis, as in _Done_, but not the underscores inside names such as term_0.
+const SINGLE_UNDERSCORE_EMPHASIS = new RegExp(
+  String.raw`(^|[^\p{L}\p{N}_])_(?=[\p{L}\p{N}${OPEN}])([^_]*?[\p{L}\p{N}${CLOSE}])_(?![\p{L}\p{N}_])`,
+  'gu'
+)
 
 export type AgentMessagePreviewLine = {
   /** The first line with words, as plain text; empty when the message has none outside code. */
@@ -33,8 +51,14 @@ export function agentMessagePreviewLine(text: string): AgentMessagePreviewLine {
 }
 
 function plainMarkdownLine(line: string): string {
-  const unmarked = line
-    .replace(/^(?:#{1,6}|>+|[-*+]|\d+[.)])\s+/, '')
+  const spans: string[] = []
+  const masked = replaceInlineCodeSpans(
+    line.replace(DELIMITERS, ''),
+    (code) => `${OPEN}${spans.push(code) - 1}${CLOSE}`
+  )
+  const unmarked = masked
+    .replace(LEADING_QUOTE_MARKS, '')
+    .replace(LEADING_LIST_OR_HEADING_MARK, '')
     .replace(/^\[[ xX]\]\s+/, '')
     // Images and links keep their words; their addresses (which may hold parentheses) stay in
     // the open message.
@@ -46,18 +70,12 @@ function plainMarkdownLine(line: string): string {
       /(?<![\p{L}\p{N}_])__(?=[^\s*/])((?:(?!__).)+?)(?<=[^\s*/])__(?!_*[\p{L}\p{N}])/gu,
       '$1'
     )
-  return (
-    replaceInlineCodeSpans(unmarked, (code) => code)
-      // Single emphasis, as in *Done*, but not a lone star such as 5 * 3.
-      .replace(/(^|[^\w*])\*(?=[\p{L}\p{N}])([^*]*?[\p{L}\p{N}])\*(?![\w*])/gu, '$1$2')
-      // Single underscore emphasis, as in _Done_, but not the underscores inside names such as term_0.
-      .replace(
-        /(^|[^\p{L}\p{N}_])_(?=[\p{L}\p{N}])([^_]*?[\p{L}\p{N}])_(?![\p{L}\p{N}_])/gu,
-        '$1$2'
-      )
-      .replace(/\s+/g, ' ')
-      .trim()
-  )
+    .replace(SINGLE_STAR_EMPHASIS, '$1$2')
+    .replace(SINGLE_UNDERSCORE_EMPHASIS, '$1$2')
+  return unmarked
+    .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 /** Cuts on a code-point boundary so a clipped emoji never leaves a lone surrogate. */

@@ -1,8 +1,8 @@
 // `bots.asks`: the calling bot's newest asks across its chats, each with whether it was answered,
 // answered but not delivered, or cancelled and why.
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotAskRow } from '../../../../shared/bots/bot-ask-row'
-import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
+import type { BotAskRow } from '../../../../shared/bots/needs-you/bot-ask-row'
+import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
 import { BotAsks } from '../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'

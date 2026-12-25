@@ -2,12 +2,8 @@ import type {
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
-import {
-  buildRipgrepExcludePattern,
-  createTimedLruCache,
-  mapWithBoundedConcurrency,
-  selectRankedCrossFileCandidates
-} from './definition-candidate-ranking'
+import { resolveCrossFileDefinitions } from './cross-file-definition-resolver'
+import { createTimedLruCache } from './definition-candidate-ranking'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
 import { toModuleStartTarget } from './import-candidate-paths'
 import {
@@ -16,7 +12,6 @@ import {
   resolveImportTargetPath
 } from './import-path-resolver'
 import {
-  getFamilyIncludePattern,
   resolveGrammarForFile,
   type LanguageFamilyId,
   type TreeSitterGrammarId
@@ -24,7 +19,7 @@ import {
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
 import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
 import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
-import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
+import type { SymbolDefinitionSite } from './tree-sitter-runtime'
 
 export type SymbolDefinitionTarget = {
   filePath: string
@@ -81,9 +76,6 @@ export type ResolveDefinitionRequest = {
   signal?: AbortSignal
 }
 
-const MAX_RIPGREP_RESULTS = 200
-const MAX_CANDIDATE_FILES = 24
-const READ_CONCURRENCY = 6
 const CACHE_MAX_ENTRIES = 64
 const CACHE_TTL_MS = 5_000
 const PARSED_IMPORT_TEXT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
@@ -262,77 +254,14 @@ export async function resolveSymbolDefinitions(
   }
 
   // 4. Cross-file grep-then-parse via ripgrep + tree-sitter.
-  const includePattern = getFamilyIncludePattern(grammar.family)
-  const searchResult = await host
-    .searchFiles(
-      {
-        query: request.symbolName,
-        rootPath: request.worktreePath,
-        caseSensitive: true,
-        wholeWord: true,
-        includePattern: includePattern || undefined,
-        excludePattern: buildRipgrepExcludePattern(request.relativePath, request.worktreePath),
-        maxResults: MAX_RIPGREP_RESULTS,
-        searchLane: 'navigation'
-      },
-      request.signal
-    )
-    .catch(() => null)
-
-  if (!searchResult || searchResult.files.length === 0 || request.signal?.aborted) {
+  const crossFile = await resolveCrossFileDefinitions(request, grammar.family, host, findDefs)
+  if (!crossFile || request.signal?.aborted) {
     return []
   }
-
-  const candidates = selectRankedCrossFileCandidates(
-    searchResult.files,
-    request.filePath,
-    request.relativePath,
-    request.worktreePath,
-    grammar.family,
-    request.symbolName,
-    MAX_CANDIDATE_FILES
-  )
-  if (candidates.length === 0) {
-    return []
+  if (!incomplete && (crossFile.targets.length > 0 || !crossFile.hadReadFailure)) {
+    resolutionCache.set(cacheKey, crossFile.targets)
   }
-
-  let hadReadFailure = false
-  const perCandidateResults = await mapWithBoundedConcurrency(
-    candidates,
-    READ_CONCURRENCY,
-    async (candidate): Promise<SymbolDefinitionTarget[]> => {
-      if (request.signal?.aborted) {
-        return []
-      }
-      const fileData = await host.readFile(candidate.filePath).catch(() => {
-        hadReadFailure = true
-        return null
-      })
-      if (
-        !fileData ||
-        fileData.isBinary ||
-        fileData.content.length > MAX_PARSE_BYTES ||
-        request.signal?.aborted
-      ) {
-        return []
-      }
-      const sites = await findDefs(candidate.grammar.id, fileData.content, request.symbolName)
-      return sites.map((site) => ({
-        filePath: candidate.filePath,
-        relativePath: candidate.relativePath,
-        ...site
-      }))
-    }
-  )
-
-  if (request.signal?.aborted) {
-    return []
-  }
-  const results = perCandidateResults.flat()
-  if (!incomplete && (results.length > 0 || !hadReadFailure)) {
-    resolutionCache.set(cacheKey, results)
-  }
-  return results
+  return crossFile.targets
 }
 
 function buildCacheKey(request: ResolveDefinitionRequest): string {

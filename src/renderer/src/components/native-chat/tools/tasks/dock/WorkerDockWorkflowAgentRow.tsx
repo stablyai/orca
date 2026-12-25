@@ -1,6 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { ActivityRowButton } from '@/components/bots/ActivityRowButton'
+import { ActivityRowButton } from '@/components/bots/work/ActivityRowButton'
 import { formatAgentToolPreviewLine } from '../../../../../../../shared/agent-status/presentation/agent-tool-preview'
 import type { WorkflowRunAgent } from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
 import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-turn-status'

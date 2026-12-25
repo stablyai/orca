@@ -34,9 +34,12 @@ import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-ins
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environment-id'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import {
-  holdWslMoveWindowWrites,
-  reloadWslMoveWindowWithWritesHeld
+  isWslMoveWindowWriteHeld,
+  lockWslMoveWindows,
+  reloadWslMoveWindowsNow,
+  unlockWslMoveWindows
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+import { unsavedFilesReloadLoses } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 
@@ -91,6 +94,7 @@ export function movedWslDistros(userDataPath: string): string[] {
 
 type NewHostStore = Pick<
   Store,
+  | 'getWorkspaceSession'
   | 'getRepos'
   | 'getFolderWorkspaces'
   | 'listAutomations'
@@ -195,10 +199,18 @@ export function releaseWslMovesForNewHostNow(
           .filter(isLocalWslMoveRow)
           .map(({ id }) => wslMoveRowKey({ kind: 'folder', id }))
       ]),
-    reloadWindow: () =>
-      new Promise<void>((resolve) => {
-        holdWslMoveWindowWrites()
-        reloadWslMoveWindowWithWritesHeld(resolve)
-      })
+    lockWindow: async () => {
+      const { saved, unsavedFiles } = await lockWslMoveWindows('give-back')
+      // A later window save can remove an earlier draft, so the store has the last word.
+      if (
+        !saved ||
+        isWslMoveWindowWriteHeld() ||
+        unsavedFilesReloadLoses(unsavedFiles, store.getWorkspaceSession()).length > 0
+      ) {
+        throw new Error('window_not_saved')
+      }
+    },
+    unlockWindow: unlockWslMoveWindows,
+    reloadWindow: reloadWslMoveWindowsNow
   })
 }
