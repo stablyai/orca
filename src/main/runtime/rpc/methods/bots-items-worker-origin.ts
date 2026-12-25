@@ -5,6 +5,7 @@ import { isOpenBotItemStatus } from '../../../../shared/bots/bot-items'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { assertBotItemLinkRoom } from '../../../bots/bot-items-input'
 import { lineageAncestors } from '../../../bots/bot-item-dispatch-facts'
+import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
 import { itemsWriter } from './bots-items-caller'
@@ -13,7 +14,13 @@ import { resolveItem } from './bots-items-write-support'
 export const BOT_ITEM_ORIGIN_PREFIX = 'bot-item:'
 
 /** What worker-start's receipt names, so a wrong `--item` number is seen at once. */
-export type LinkedBotItem = { number: number; title: string; chatTitle: string | null }
+export type LinkedBotItem = {
+  number: number
+  title: string
+  chatTitle: string | null
+  /** Set when a Needs-you ask keeps the item put: the reworking bot moves it itself. */
+  openQuestion?: string
+}
 
 /** The checked origin to record, `bot-item:<uid>`, and the item it links; refused for anything else. */
 export async function checkedWorkerOrigin(
@@ -48,15 +55,32 @@ export async function checkedWorkerOrigin(
   if (!links.some((link) => link.kind === 'dispatch' && continues.includes(link.ref))) {
     assertBotItemLinkRoom(links.length)
   }
+  const owner = item.ownerBotId === writer.bot.id
+  const openQuestion =
+    owner && item.status === 'needs_you'
+      ? (await openNeedsYouAsk(store, item))
+        ? `Item ${item.number} stays Needs you until its question is answered; to hand the rework to this worker now, run \`orca bot item set ${item.number} --status in-progress\`.`
+        : undefined
+      : undefined
   return {
     origin: `${BOT_ITEM_ORIGIN_PREFIX}${item.uid}`,
     itemUid: item.uid,
     linkedItem: {
       number: item.number,
       title: item.title,
-      chatTitle: context.runtime.botItems.owningChat(item).title
+      chatTitle: context.runtime.botItems.owningChat(item).title,
+      ...(openQuestion ? { openQuestion } : {})
     }
   }
+}
+
+/** A Needs you whose ask still waits on the owner: the thing that keeps a linked worker from picking the item up. */
+async function openNeedsYouAsk(
+  store: Pick<BotItemsRemote, 'viewRows'>,
+  item: { uid: string }
+): Promise<boolean> {
+  const asks = await store.viewRows([item.uid], true)
+  return asks.waitingAsks[item.uid] !== undefined
 }
 
 /** Stamps the checked origin onto worker-start params and defaults a new task's title to the item's title. */
