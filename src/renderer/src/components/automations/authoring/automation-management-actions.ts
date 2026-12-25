@@ -129,7 +129,7 @@ export function createAutomationManagementActions(context: AutomationsPageAction
     await deleteAutomation(target)
   }
 
-  const bulkActions = createAutomationBulkActions(context, requestDeleteAutomation)
+  const bulkActions = createAutomationBulkActions(context)
 
   return {
     toggleAutomation,
