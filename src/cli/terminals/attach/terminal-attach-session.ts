@@ -8,7 +8,7 @@ import {
   type AttachInputPart,
   type AttachInputScan
 } from './terminal-attach-input-scanner'
-import { LocalTtySession } from './local-tty-session'
+import { ATTACHED_MODES_RESET, LocalTtySession } from './local-tty-session'
 import { TerminalAttachInput } from './terminal-attach-input'
 
 export type TerminalAttachOutcome =
@@ -46,17 +46,23 @@ function localViewport(): { cols: number; rows: number } {
 
 const DETACH_FLUSH_LIMIT_MS = 1_000
 const CTRL_C = '\u0003'
-// An attached program leaving its alternate screen must not leave ours, or the rest lands in the user's own screen and scrollback.
+// An attached program leaving its alternate screen, or resetting the terminal (RIS), must not leave ours, or the rest lands in the user's own screen and scrollback.
 // oxlint-disable-next-line no-control-regex -- matches the ESC that starts the mode change
-const PRIVATE_MODE_RESET_RE = /\u001b\[\?([0-9;]*)l/g
+const SCREEN_LEAVE_RE = /\u001b\[\?([0-9;]*)l|\u001bc/g
+// RIS within the attachment: its modes, charset and screen, but not the user's screen it would clear. Starts with ESC, like the RIS it replaces, so an ESC already written at a frame's end still starts it.
+const ATTACHED_RESET = `\u001b(B${ATTACHED_MODES_RESET}\u001b[H\u001b[2J`
 const ALT_SCREEN_MODES: ReadonlySet<string> = new Set(['47', '1047', '1049'])
-// A leave split across frames: the private-mode start that ends one frame, never a whole leave.
+// A leave or RIS split across frames: the private-mode start or lone ESC that ends one frame, never a whole leave.
 // oxlint-disable-next-line no-control-regex -- matches the ESC that starts the mode change
 const ALT_SCREEN_LEAVE_START_RE = /\u001b(?:\[(?:\?[0-9;]{0,64})?)?$/
 
-function reenterAltScreenAfterLeave(output: string): string {
-  return output.replace(PRIVATE_MODE_RESET_RE, (reset: string, modes: string) =>
-    modes.split(';').some((mode) => ALT_SCREEN_MODES.has(mode)) ? `${reset}\u001b[?1049h` : reset
+function keepAltScreen(output: string): string {
+  return output.replace(SCREEN_LEAVE_RE, (leave: string, modes: string | undefined) =>
+    modes === undefined
+      ? ATTACHED_RESET
+      : modes.split(';').some((mode) => ALT_SCREEN_MODES.has(mode))
+        ? `${leave}\u001b[?1049h`
+        : leave
   )
 }
 
@@ -92,7 +98,7 @@ export async function runTerminalAttach(
       const joined = outputTail + chunk
       const written = outputTail.length
       outputTail = ALT_SCREEN_LEAVE_START_RE.exec(joined)?.[0] ?? ''
-      process.stdout.write(reenterAltScreenAfterLeave(joined).slice(written))
+      process.stdout.write(keepAltScreen(joined).slice(written))
     } else if (type === 'scrollback') {
       outputTail = ''
       process.stdout.write('\u001b[0m\u001b[H\u001b[2J\u001b[3J')

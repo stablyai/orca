@@ -76,3 +76,23 @@ it('keeps a paste end marker and a reply fragment whole across the flush delay, 
     detach: false
   })
 })
+
+it('keeps the detach armed across kitty release, repeat and modifier events, and takes an explicit kitty press', () => {
+  expect(new AttachInputScanner().scan('\u001b[92;5:1uq').detach).toBe(true)
+
+  const events = new AttachInputScanner()
+  expect(events.scan('\u001b[92;5u\u001b[92;5:2u\u001b[92;5:3')).toEqual({
+    parts: [keys('\u001b[92;5:2u')],
+    detach: false
+  })
+  expect(events.scan('u\u001b[57442;1:3u\u001b[57441;2u\u001b[113;2u')).toEqual({
+    parts: [keys('\u001b[92;5:3u\u001b[57442;1:3u\u001b[57441;2u')],
+    detach: true
+  })
+
+  const other = new AttachInputScanner()
+  expect(other.scan('\u001b[92;5u\u001b[97;1u')).toEqual({
+    parts: [keys('\u001c\u001b[97;1u')],
+    detach: false
+  })
+})

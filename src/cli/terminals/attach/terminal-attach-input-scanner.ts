@@ -3,7 +3,14 @@ import { terminalQueryReplyEnd } from '../../../shared/terminal/protocol/queries
 // Ctrl-\ then q detaches; Ctrl-\ twice sends one Ctrl-\. Ctrl-\ is rarely bound and, unlike Ctrl-A/Ctrl-B, no shell or multiplexer leans on it.
 const PREFIX = '\u001c'
 // The attached program's keyboard modes reach this terminal too: kitty CSI-u and xterm modifyOtherKeys re-encode Ctrl-\.
-const PREFIX_ENCODINGS = [PREFIX, '\u001b[92;5u', '\u001b[27;5;92~'] as const
+const PREFIX_ENCODINGS = [PREFIX, '\u001b[27;5;92~'] as const
+// Kitty's Ctrl-\ press, with or without an explicit press event type.
+// oxlint-disable-next-line no-control-regex -- matches the ESC that starts the key
+const KITTY_PREFIX_RE = /\u001b\[92(?::[0-9]*)*;5(?::1)?u/y
+// One kitty CSI-u key event: its key code, then its event type when it has one.
+// oxlint-disable-next-line no-control-regex -- matches the ESC that starts the key
+const KITTY_KEY_RE = /\u001b\[([0-9]+)(?::[0-9]*)*(?:;[0-9]*(?::([0-9]))?)?(?:;[0-9:]*)?u/y
+const KITTY_MODIFIER_KEYS = { first: 57441, last: 57452 }
 const ESC = '\u001b'
 // q or Q (Shift) as kitty's report-all-keys mode encodes it, press events only.
 // oxlint-disable-next-line no-control-regex -- matches the ESC that starts the key
@@ -30,7 +37,7 @@ export const HELD_SEQUENCE_FLUSH_MS = 200
 
 export type AttachInputPart = { kind: 'keys' | 'reply'; text: string }
 export type AttachInputScan = { parts: AttachInputPart[]; detach: boolean }
-type Token = { kind: 'prefix' | 'reply' | 'paste' | 'key'; text: string }
+type Token = { kind: 'prefix' | 'reply' | 'paste' | 'key' | 'passive'; text: string }
 
 /** Splits local input into keys and the terminal's query replies across reads, and spots the detach keys. Pastes pass through untouched. */
 export class AttachInputScanner {
@@ -87,7 +94,7 @@ export class AttachInputScanner {
         break
       }
       index += token.text.length
-      if (this.armed && token.kind !== 'reply') {
+      if (this.armed && token.kind !== 'reply' && token.kind !== 'passive') {
         this.armed = false
         if (token.text === 'q' || token.text === 'Q') {
           return { parts, detach: true }
@@ -113,6 +120,10 @@ export class AttachInputScanner {
     if (prefix) {
       return { kind: 'prefix', text: prefix }
     }
+    KITTY_PREFIX_RE.lastIndex = index
+    if (KITTY_PREFIX_RE.test(text)) {
+      return { kind: 'prefix', text: text.slice(index, KITTY_PREFIX_RE.lastIndex) }
+    }
     if (text[index] !== ESC) {
       return { kind: 'key', text: text[index] }
     }
@@ -123,11 +134,27 @@ export class AttachInputScanner {
     if (replyEnd !== -1) {
       return { kind: 'reply', text: text.slice(index, replyEnd) }
     }
+    const passive = kittyPassiveKeyAt(text, index)
+    if (passive) {
+      return { kind: 'passive', text: passive }
+    }
     const rest = text.slice(index)
     return !final && rest.length <= MAX_HELD && UNFINISHED_SEQUENCE_RE.test(rest)
       ? null
       : { kind: 'key', text: ESC }
   }
+}
+
+/** A kitty repeat or release event, or a modifier key alone: none of them is the key after the prefix. */
+function kittyPassiveKeyAt(text: string, index: number): string | null {
+  KITTY_KEY_RE.lastIndex = index
+  const match = KITTY_KEY_RE.exec(text)
+  if (!match) {
+    return null
+  }
+  const code = Number(match[1])
+  const modifierKey = code >= KITTY_MODIFIER_KEYS.first && code <= KITTY_MODIFIER_KEYS.last
+  return modifierKey || match[2] === '2' || match[2] === '3' ? match[0] : null
 }
 
 function mayBeTypedEscape(held: string): boolean {

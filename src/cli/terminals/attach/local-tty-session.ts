@@ -2,8 +2,8 @@ import { writeSync } from 'node:fs'
 import { constants } from 'node:os'
 
 const ENTER = '\u001b[?1049h\u001b[H\u001b[2J'
-// Undo every mode the attached program may have turned on in this terminal, then leave the alternate screen.
-const RESTORE = [
+// Undo every mode the attached program may have turned on in this terminal.
+export const ATTACHED_MODES_RESET = [
   '\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1005l\u001b[?1006l\u001b[?1015l\u001b[?1016l',
   '\u001b[?2004l',
   '\u001b[?1004l',
@@ -12,9 +12,10 @@ const RESTORE = [
   '\u001b[>4;0m',
   '\u001b[r',
   '\u001b[0m',
-  '\u001b[?25h',
-  '\u001b[?1049l'
+  '\u001b[?7h',
+  '\u001b[?25h'
 ].join('')
+const RESTORE = `${ATTACHED_MODES_RESET}\u001b[?1049l`
 
 const EXIT_SIGNALS: readonly NodeJS.Signals[] =
   process.platform === 'win32' ? ['SIGINT', 'SIGBREAK', 'SIGHUP'] : ['SIGINT', 'SIGTERM', 'SIGHUP']
