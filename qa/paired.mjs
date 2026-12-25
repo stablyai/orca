@@ -62,6 +62,28 @@ Object.assign(cases, { async removedpanel() {
   if (b.buttons?.includes('Retry')) { log('press Retry ' + await press('/^Retry$/')); log(`RESULT after Retry: ${short(await gates('after Retry', 15000))}`) } else { log('Refresh ' + await refreshFiles()); log(`RESULT after Refresh: ${short(await gates('after Refresh', 15000))}`) }
   log('RESULT next message ' + short(await C.say('turn-1 edit-4', 12000))); await pic('panel-end')
 } })
+// #79989: a tab closed on the paired computer while its access is revoked must stay closed after pairing again
+const strip = (X, w) => X.js(`const k=Object.keys(g().tabsByWorktree).find(k=>k.endsWith('/'+A.w+'/cw'));return {on:g().activeWorktreeId===k,tabs:(g().tabsByWorktree[k]||[]).map(t=>[t.id.slice(-6),t.title,(g().ptyIdsByTabId[t.id]||[]).length]),strip:[...document.querySelectorAll('[data-tab-id]')].filter(e=>e.offsetParent).map(e=>e.getAttribute('data-tab-id').slice(-6)+' '+e.innerText.trim().replace(/\\n+/g,' ').slice(0,40)),toasts:[...document.querySelectorAll('[data-sonner-toast]')].map(e=>e.innerText.slice(0,200))}`, { w }).catch(String)
+const shells = () => root(`pgrep -fc 'shell-ready/bash/[r]cfile'`)
+const tabs = async (t, ms = 0) => { const t0 = Date.now(); let last = '', v; do { v = { client: await strip(C, W0), desktop: await strip(H, W0), shellsInDistro: shells() }; const s = short(v, 2500); if (s !== last) { log(`${t} +${Math.round((Date.now() - t0) / 1000)} s ${s}`); last = s } await sleep(2000) } while (Date.now() - t0 < ms); return v }
+const revokedClose = async (how) => {
+  log('desktop shows the project ' + short(await H.js(`const x=Object.values(g().worktreesByRepo).flat().find(x=>x.path==='/home/u/'+A.w+'/cw');if(!x)return 'no';g().setActiveView('terminal');g().setActiveWorktree(x.id,x.hostId);await zz(6000);return x.path`, { w: W0 }).catch(String)))
+  for (let i = 0; i < 2; i++) log('new terminal on the client ' + short(await C.js(`const t=await g().createTab(g().activeWorktreeId);await zz(6000);return typeof t==='object'?t?.id:t`).catch(String)))
+  const a = await tabs(`${how}, before`, 10000); await pic(how + '-before'); if ((a.client?.tabs?.length ?? 0) < 2) return log('SETUP: not two terminal tabs on the client, case not run')
+  const n = a.client.tabs.length, id = a.client.tabs.at(-1)[0], inHost = (v) => (v.desktop?.tabs?.length ?? '?')
+  for (const [d] of (await H.js('return (await window.api.mobile.listRuntimeAccessGrants()).grants.map(g=>[g.deviceId])'))) log('revoked ' + short(await H.js('return await window.api.mobile.revokeRuntimeAccess({deviceId:A.d})', { d })))
+  await watch('revoked', 30000); await tabs(how + ', revoked'); await pic(how + '-revoked')
+  const W = await C.win(), at = await W.ev(`const e=[...document.querySelectorAll('[data-tab-id]')].find(e=>e.offsetParent&&e.getAttribute('data-tab-id').endsWith(A.id));if(!e)return null;e.scrollIntoView({inline:'nearest'});const r=e.getBoundingClientRect();return [r.x+Math.min(30,r.width/3),r.y+r.height/2]`, { id })
+  if (!Array.isArray(at)) { W.close(); return log('SETUP: the tab to close is not on screen after the revoke, case not run') }
+  for (const type of ['mousePressed', 'mouseReleased']) await W.send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'right', clickCount: 1 }); await sleep(1200)
+  log(`close tab ${id}: ` + await C.click(C.rect(`[...document.querySelectorAll('[role=menuitem]')].find(e=>e.offsetParent&&/^Close(\\s|$)/.test(e.innerText.trim()))`))); await sleep(1500); log('question ' + short(await C.js(`return [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,300))`))); log('answer ' + await press('/^(Close|Close tab|Close anyway|Stop)$/')); W.close(); await sleep(3000)
+  const b = await tabs(how + ', closed while revoked', 6000); await pic(how + '-closed'); if (b.client?.tabs?.length !== n - 1) return log(`RESULT ${how}: the tab did not close while revoked (${b.client?.tabs?.length} of ${n} left), case not run`)
+  if (how === 'restart') { await sleep(6000); await step('client quit', () => C.quitApp()); await C.killApp().catch(() => ''); await sleep(2000); await step('client start', () => C.startApp('pc' + W0, OFF)); await sleep(8000); await openOnClient(W0); await tabs(how + ', client started again, still revoked', 10000); await pic(how + '-started') }
+  log('pair again ' + short(await pair('repair'))); await sleep(4000); await openOnClient(W0); const c = await tabs(how + ', paired again', 75000); await pic(how + '-paired-again')
+  const back = c.client?.tabs?.some((t) => t[0] === id); log(`RESULT ${how}: after pairing again the client has ${c.client?.tabs?.length} tabs (was ${n}, one closed), the closed one is ${back ? 'BACK' : 'away'}; the desktop shows ${inHost(a)} -> ${inHost(c)} tabs; shells in the distro ${a.shellsInDistro} -> ${c.shellsInDistro}`)
+  await type('after pairing again')
+}
+Object.assign(cases, { closerevoked: () => revokedClose('open'), closerevokedrestart: () => revokedClose('restart') })
 // #82572: an open chat asks for the host's permissions again when Claude's mode changes in Settings while the host is removed
 Object.assign(cases, { async removedperm() {
   if (!await chatOnClient()) return log('SETUP: no working chat on the client, case not run'); await gates('before', 5000)
