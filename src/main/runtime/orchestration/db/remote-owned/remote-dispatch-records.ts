@@ -49,16 +49,16 @@ export function isRemoteDispatchTerminal(
     : SETTLED_WORKER_STATES.includes(record.worker_state)
 }
 
-/** Counted as a local Dispatch would be: active while its Dispatch is pending or dispatched there. */
-/** A prior a retry may follow, by the local rule: its worker settled there, or it was abandoned here. */
+/** A retryable prior: settled there or abandoned here, never circuit_broken. */
 export function isRemoteAttemptSettledForRetry(
   record: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'task_settled_here'>
 ): boolean {
   return (
-    record.task_settled_here === ABANDONED_HERE ||
-    (record.worker_state === null
-      ? record.status === 'failed'
-      : ['failed', 'stopped', 'abandoned'].includes(record.worker_state))
+    record.status !== 'circuit_broken' &&
+    (record.task_settled_here === ABANDONED_HERE ||
+      (record.worker_state === null
+        ? record.status === 'failed'
+        : ['failed', 'stopped', 'abandoned'].includes(record.worker_state)))
   )
 }
 

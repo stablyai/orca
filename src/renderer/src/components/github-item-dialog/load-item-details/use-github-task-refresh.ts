@@ -1,5 +1,6 @@
 import { useGitHubItemTargetIdentity } from './github-work-item-target-context'
 import { toast } from 'sonner'
+import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { translate } from '@/i18n/i18n'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { getGitHubSourceRuntimeHost } from '@/lib/work-items/github/github-source-runtime-context'
@@ -18,6 +19,7 @@ import {
   useState
 } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -46,9 +48,9 @@ export function useGitHubTaskRefresh({
   projectOrigin?: GitHubOwnerRepo
   onAccepted?: (item: GitHubWorkItem) => void
 }) {
-  const registeredRepo = useAppStore((s) =>
+  const registeredRepo = useAppStoreKey('repos', (repos) =>
     workItem
-      ? getWorkItemRepo(s.repos, {
+      ? getWorkItemRepo(repos, {
           ...workItem,
           repoHostId: workItem.repoHostId ?? sourceContext?.hostId
         })
@@ -63,7 +65,7 @@ export function useGitHubTaskRefresh({
         : null,
     [workItem, sourceContext, registeredRepo]
   )
-  const cache = useAppStore((s) => s.githubTaskCache)
+  const cache = useAppStoreKey('githubTaskCache')
   const { binding } = useMemo(
     () => ({
       executionIdentity,
@@ -210,7 +212,9 @@ export function useGitHubTaskRefresh({
           continue
         }
         // Each failed click reports once here; the entry keeps whatever it already showed.
-        if (outcome.status !== 'accepted') {
+        if (outcome.status === 'failed' && isWslDistroNotRunningRefusal(outcome.error)) {
+          toast.error(outcome.error)
+        } else if (outcome.status !== 'accepted') {
           toast.error(
             translate(
               'auto.components.GitHubItemDialog.refreshTaskFailed',

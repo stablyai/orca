@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { Button } from '@/components/ui/button'
@@ -42,7 +43,7 @@ function openCleanupSetting(): void {
 export async function requestOldOrcaChatDeletion(previewId: string): Promise<OldOrcaChatsDeletion> {
   const timeoutMs = DELETE_OLD_ORCA_CHATS_REPLY_MS
   return withTimeout(
-    callRuntimeRpc<OldOrcaChatsDeletion>(
+    callRuntimeRpc(
       runtimeTargetForOwnerEnvironment(null),
       'workspaceCleanup.deleteOldOrcaChats',
       { previewId, replyBy: Date.now() + timeoutMs },
@@ -178,7 +179,7 @@ async function deleteOldChats(previewId: string): Promise<void> {
 
 export default function DeleteOldOrcaChatsDialog(): React.JSX.Element | null {
   const t = useTranslate()
-  const { previewId, chats, bytes } = useAppStore((state) => state.modalData)
+  const { previewId, chats, bytes } = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
   if (typeof previewId !== 'string' || typeof chats !== 'number' || typeof bytes !== 'number') {
     return null

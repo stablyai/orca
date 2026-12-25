@@ -100,6 +100,7 @@ CREATE TABLE journal_items (
   sequence_index INTEGER NOT NULL,
   owner_fence INTEGER NOT NULL,
   execution_owner INTEGER,
+  launch_account_json TEXT,
   hidden INTEGER NOT NULL DEFAULT 0,
   root INTEGER NOT NULL DEFAULT 1,
   subagent_row INTEGER NOT NULL DEFAULT 0,

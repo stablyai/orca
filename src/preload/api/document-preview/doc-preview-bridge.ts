@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
   DOC_PREVIEW_EXTERNAL_LINK_CHANNEL,
   DOC_PREVIEW_LOAD_FAILURE_CHANNEL,
@@ -21,13 +22,11 @@ export const docPreviewApi = {
   onExternalLink: (callback: (payload: DocPreviewExternalLink) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: DocPreviewExternalLink): void =>
       callback(payload)
-    ipcRenderer.on(DOC_PREVIEW_EXTERNAL_LINK_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(DOC_PREVIEW_EXTERNAL_LINK_CHANNEL, listener)
+    return subscribeToIpc(DOC_PREVIEW_EXTERNAL_LINK_CHANNEL, listener)
   },
   onLoadFailure: (callback: (payload: DocPreviewFailure) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: DocPreviewFailure): void =>
       callback(payload)
-    ipcRenderer.on(DOC_PREVIEW_LOAD_FAILURE_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(DOC_PREVIEW_LOAD_FAILURE_CHANNEL, listener)
+    return subscribeToIpc(DOC_PREVIEW_LOAD_FAILURE_CHANNEL, listener)
   }
 } satisfies PreloadApi['docPreview']

@@ -13,13 +13,31 @@ export function blockingAiVaultScanIssue(result: AiVaultScanIssueView): AiVaultS
   return result.issues.find((issue) => issue.kind === 'host') ?? null
 }
 
+/** Stable identity for deduplicating and dismissing user-visible scan notices per host and severity. */
+export function aiVaultScanNoticeKey(issue: AiVaultScanIssue): string {
+  return `${issue.executionHostId ?? 'local'}:${issue.kind ?? 'notice'}:${issue.message}`
+}
+
 // Host/scope failures need their own rows: one unreachable host or locked database can hide many transcripts.
 export function aiVaultScanNoticeIssues(result: AiVaultScanIssueView): AiVaultScanIssue[] {
   if (!result) {
     return []
   }
   const blocking = blockingAiVaultScanIssue(result)
-  return result.issues.filter((issue) => Boolean(issue.kind) && issue !== blocking)
+  const seen = new Set<string>(blocking ? [aiVaultScanNoticeKey(blocking)] : [])
+  const notices: AiVaultScanIssue[] = []
+  for (const issue of result.issues) {
+    if (!issue.kind || issue === blocking) {
+      continue
+    }
+    const key = aiVaultScanNoticeKey(issue)
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    notices.push(issue)
+  }
+  return notices
 }
 
 // Include message identity: one host may report multiple notices for the same path.

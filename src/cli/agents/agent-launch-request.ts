@@ -4,12 +4,12 @@ import { randomUUID } from 'node:crypto'
 import type {
   AgentLaunchPrompt,
   AgentLaunchResult
-} from '../../shared/agent-launch/contracts/agent-launch-intent'
+} from '#shared/agent-launch/contracts/agent-launch-intent'
 import {
   AGENT_LAUNCH_SURFACES,
   type AgentLaunchSurface
-} from '../../shared/agent-launch/contracts/agent-launch-surface'
-import { checkAgentLaunchModelPreferences } from '../../shared/agent-launch/choices/agent-launch-model-preferences'
+} from '#shared/agent-launch/contracts/agent-launch-surface'
+import { checkAgentLaunchModelPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
 import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY,
@@ -18,12 +18,12 @@ import {
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY
-} from '../../shared/agent-launch/contracts/agent-launch-runtime-capability'
-import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import { parseAgentSessionOperationTimestamp } from '../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
+} from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   getOptionalPromptFlag,
   getOptionalStringFlag,
@@ -32,7 +32,8 @@ import {
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { withMemberSelectionCheck } from '../workspaces/worktree-create-capabilities'
 import { withCliAgentLaunchRecovery } from './agent-launch-recovery'
 
 type Flags = Map<string, string | boolean>
@@ -178,7 +179,13 @@ export async function callAgentLaunch(
     launchSource: 'cli'
   }
   const result = await withCliAgentLaunchRecovery(
-    client.call<AgentLaunchResult>(operationId ? 'agent.launchReplay' : 'agent.launch', params),
+    client.call<AgentLaunchResult>(
+      operationId ? 'agent.launchReplay' : 'agent.launch',
+      params,
+      request.target.kind === 'create-worktree'
+        ? withMemberSelectionCheck(request.target.create, params)
+        : undefined
+    ),
     { operationId, replayed: launch.operationId !== undefined, rawArgs, params }
   )
   return { ...result, result: { ...result.result, ...(operationId ? { operationId } : {}) } }

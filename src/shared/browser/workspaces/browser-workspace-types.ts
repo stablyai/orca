@@ -168,6 +168,12 @@ export type BrowserSessionProfile = {
   owner?: ManagedBrowserProfileOwner
 }
 
+export type BrowserProfileSetDefaultResult = {
+  defaultProfileId: string | null
+  profileId: string
+  profileLabel: string
+}
+
 export type LinuxCookieKeyFailure = 'secret-tool-missing' | 'keyring-locked' | 'key-unavailable'
 
 export type BrowserCookieImportSummary = {

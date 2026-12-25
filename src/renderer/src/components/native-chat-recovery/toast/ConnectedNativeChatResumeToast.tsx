@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { structuredChatShownName } from '@/runtime/native-chat/naming/structured-chat-shown-name'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useBotsEnabled, useHostBots } from '@/lib/bot-catalog'
 import type { Bot } from '../../../../../shared/bot-types'
-import { workspaceMayHaveAgent } from '../../../../../shared/bots/workspace-agent-resolution'
+import { workspaceMayHaveAgent } from '../../../../../shared/bots/work/workspace-agent-resolution'
 import type { ResumeCandidate } from '../tree/native-chat-resume-on-restart-grouping'
 import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from '../../settings/chat/native-chat-resume-setting-target'
 import {
@@ -53,19 +53,19 @@ export function ConnectedNativeChatResumeToast({
   const { candidates, failed, listedAt } = useNativeChatRestartOffer(true, store)
   const run = useNativeChatRestartRun(store)
   const failureBySession = useMemo(() => resumeRunFailures(run, failed), [run, failed])
+  const remote = store.target.kind === 'environment'
   const view = useMemo(
-    () => resumeToastView(run, candidates, failureBySession),
-    [run, candidates, failureBySession]
+    () => resumeToastView(run, candidates, failureBySession, remote),
+    [run, candidates, failureBySession, remote]
   )
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
-  const remote = store.target.kind === 'environment'
   // Read here, so a server renamed while its report is open updates in place.
   const environmentId = store.target.kind === 'environment' ? store.target.environmentId : null
-  const machineName = useAppStore((state) =>
+  const machineName = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
     environmentId === null
       ? undefined
-      : state.runtimeEnvironments.find((environment) => environment.id === environmentId)?.name
+      : runtimeEnvironments.find((environment) => environment.id === environmentId)?.name
   )
   const close = useCallback(() => snoozeResumeToast(store), [store])
 
@@ -178,6 +178,8 @@ export function ConnectedNativeChatResumeToast({
             openSettingsTarget({
               pane: 'chat',
               repoId: null,
+              // The machine that resumed these chats, whatever host the Settings picker last showed.
+              hostScope: store.target,
               sectionId: NATIVE_CHAT_RESUME_SETTING_SECTION_ID
             })
           }}

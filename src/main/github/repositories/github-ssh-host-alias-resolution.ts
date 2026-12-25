@@ -163,11 +163,3 @@ export async function classifyGitHubOwnerRepoFromRemoteUrl(
     ? { kind: 'github', ownerRepo }
     : { kind: 'not-github', cacheWithGitConfigSignature: false }
 }
-
-export async function resolveGitHubOwnerRepoFromRemoteUrl(
-  remoteUrl: string,
-  context: SshConfigResolutionContext = { repoPath: '' }
-): Promise<GitHubOwnerRepo | null> {
-  const result = await classifyGitHubOwnerRepoFromRemoteUrl(remoteUrl, context)
-  return result.kind === 'github' ? result.ownerRepo : null
-}

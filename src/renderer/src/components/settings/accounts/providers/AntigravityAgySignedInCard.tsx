@@ -3,8 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { AccountCard } from '../account-card'
 
-/** agy holds a login these rows haven't read: one in the keychain not yet shown (`onShow`), or
- *  the one `agy login` keeps apart, which agy refuses Orca's own sign-in over. */
+/** agy holds a login in the keychain these rows haven't read yet. */
 export function AntigravityAgySignedInCard({
   error,
   busy,
@@ -12,34 +11,27 @@ export function AntigravityAgySignedInCard({
 }: {
   error: React.ReactNode
   busy?: boolean
-  onShow?: () => void
+  onShow: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <AccountCard
-      title={t('accounts.antigravity.signedInUnread', 'agy is signed in')}
+      title={t('accounts.antigravity.signedInUnread', 'Signed in')}
       detail={
         error ?? (
           <span className="min-w-0">
-            {onShow
-              ? t(
-                  'accounts.antigravity.unreadDetail',
-                  'Show the account to see which one. macOS may ask you to allow keychain access.'
-                )
-              : t(
-                  'accounts.antigravity.unifiedLoginDetail',
-                  'Signed in with agy login. Run agy login in a terminal to change accounts.'
-                )}
+            {t(
+              'accounts.antigravity.unreadDetail',
+              'Show the account to see which one. macOS may ask you to allow keychain access.'
+            )}
           </span>
         )
       }
       actions={
-        onShow ? (
-          <Button size="xs" variant="ghost-muted" disabled={busy} onClick={onShow}>
-            <Eye />
-            {t('accounts.antigravity.showAccount', 'Show account')}
-          </Button>
-        ) : undefined
+        <Button size="xs" variant="ghost-muted" disabled={busy} onClick={onShow}>
+          <Eye />
+          {t('accounts.antigravity.showAccount', 'Show account')}
+        </Button>
       }
     />
   )

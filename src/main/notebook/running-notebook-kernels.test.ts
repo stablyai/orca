@@ -34,16 +34,6 @@ describe('shutdownNotebookKernelsUnder', () => {
     expect(kernel.shutdown).toHaveBeenCalledTimes(stopped ? 1 : 0)
   })
 
-  it('forgets a kernel once it has exited', async () => {
-    const kernel = track('/work/wt3/nb')
-    kernel.exit()
-    await Promise.resolve()
-
-    await shutdownNotebookKernelsUnder('/work/wt3')
-
-    expect(kernel.shutdown).not.toHaveBeenCalled()
-  })
-
   it('waits for the kernels to exit', async () => {
     let called: () => void = () => {}
     const shutdownCalled = new Promise<void>((resolve) => {

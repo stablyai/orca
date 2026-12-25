@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import type { WslHostAutomationDue, WslHostAutomationSchedule } from './wsl-host-automation-wake'
 
 const FILE_NAME = 'wsl-host-automation-wakes.json'
@@ -71,5 +72,6 @@ export function writeWslHostAutomationWakes(
   userDataPath: string,
   due: Record<string, WslHostAutomationDue>
 ): void {
-  writeFileSync(join(userDataPath, FILE_NAME), JSON.stringify(due))
+  // A failed save must not truncate the file and lose every learned wake time.
+  writeFileAtomically(join(userDataPath, FILE_NAME), JSON.stringify(due))
 }

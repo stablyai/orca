@@ -69,5 +69,6 @@ export async function planPaneAgentLaunch(ctx: PtyIpcSpawnState): Promise<void> 
   const planned = await launch.runtime.planAgentPaneLaunch(worktree, options, sessionOptions)
   launch.launchRuntime = planned.launchRuntime
   ctx.startupFollowup = planned.startupFollowup
+  ctx.launchSessionOptions = planned.appliedSessionOptions
   ctx.args = withPlannedLaunch(args, planned)
 }

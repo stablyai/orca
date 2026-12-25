@@ -27,6 +27,8 @@ export const hostedReviewCreateFailedSchema = z.looseObject({
   ok: z.literal(false),
   error: z.string(),
   code: z.string().optional(),
+  /** Absent from older hosts; the phone then shows `error`. */
+  reason: salvagedOptional('reason', z.string()),
   existingReview: salvagedOptional('existingReview', hostedReviewSummarySchema)
 })
 

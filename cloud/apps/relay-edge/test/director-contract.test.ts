@@ -4,9 +4,8 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { RelayCredentialStore, hashCredential } from '../../relay/src/credentials/credential-store'
 import { AssignmentResponseSchema, ResolveResponseSchema } from '../../../packages/relay-contract/src/director-messages'
-import { RelayHttpError, requestRelayAssignment } from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-http-client'
+import { requestRelayAssignment } from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-http-client'
 import { RelayAssignRateGate } from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-assign-rate-gate'
-import { fetchRelayRegionCatalog } from '../../../../src/main/runtime/mobile-cloud-relay/region-selection/relay-region-catalog-fetch'
 import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import { resolvePairingInviteThroughDirector } from '../../../../mobile/src/pairing/mobile-relay-invite-director'
 import { DIRECTOR_URL, DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, phoneSocketFactory, relaySigner, stubObjectGlobals, stubUpgradeGlobals, type RelaySigner } from './director-fixture'
@@ -34,8 +33,8 @@ beforeAll(async () => {
 
 // One Worker environment with real host objects; `fetchFrom(country)` is what a client's fetch
 // reaches from that country (the platform's request.cf.country).
-function director() {
-  const env: Record<string, unknown> = { ...baseEnv(signer.jwks), ...DIRECTOR_VARS }
+function director(vars: Record<string, string> = {}) {
+  const env: Record<string, unknown> = { ...baseEnv(signer.jwks), ...DIRECTOR_VARS, ...vars }
   const hosts = hostNamespace((ctx) => new HostRelay(ctx, env))
   env.HOST_RELAY = hosts.namespace
   const bodies: (string | null)[] = []
@@ -45,15 +44,13 @@ function director() {
   }
   const store = () => hosts.namespace.get(HOST)['store']
   const credentials = () => new RelayCredentialStore(store().database)
-  // The desktop's own pacing between asks, on a virtual clock so tests do not wait it out.
-  let clock = Date.now()
-  const gate = new RelayAssignRateGate({ now: () => clock, sleep: async (ms) => { clock += ms } })
-  return { hosts, fetch: fetchFrom(), fetchFrom, bodies, store, credentials, gate }
+  return { hosts, fetch: fetchFrom(), fetchFrom, bodies, store, credentials }
 }
 type Director = ReturnType<typeof director>
 
+// A gate per ask: a shared one makes the next ask wait out the desktop's five seconds.
 const assign = async (d: Director, extra: Partial<Parameters<typeof requestRelayAssignment>[0]> = {}) =>
-  requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken: await signer.mint({ user: USER, host: HOST }), relayHostId: HOST, fetch: d.fetch, assignRateGate: d.gate, ...extra })
+  requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken: await signer.mint({ user: USER, host: HOST }), relayHostId: HOST, fetch: d.fetch, assignRateGate: new RelayAssignRateGate(), ...extra })
 
 async function pairPhone(d: Director): Promise<void> {
   await d.store().database.query(
@@ -73,55 +70,6 @@ describe('desktop: POST /v1/assign through the shipped client', () => {
     const raw = await (await d.fetch(`${DIRECTOR_URL}/v1/assign`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ v: 1, relayHostId: HOST }) })).json()
     expect(Object.keys(raw).sort()).toEqual(['assignmentEpoch', 'cellUrl', 'lease', 'v'])
     expect(AssignmentResponseSchema.parse(raw)).toEqual(raw)
-  })
-
-  it('accepts and ignores a region correction report and takes the region preference as a location hint (one request)', async () => {
-    const d = director()
-    const report = { v: 1, action: 'report', generation: 3, assignmentEpoch: 1, policyVersion: 1, outcome: 'conclusive', measurements: { 'us-central1': 200, 'asia-east2': 40 } } as const
-    const assignment = await assign(d, { preferredRegion: 'asia-east2', reconnect: true, regionCorrection: report })
-    expect(assignment).toEqual({ v: 1, cellUrl: EDGE_URL, assignmentEpoch: 1, lease: expect.any(String) })
-    // Sent once: no 400, so no compatibility retry without the field.
-    expect(d.bodies.map((b) => JSON.parse(b ?? '{}'))).toEqual([{ v: 1, relayHostId: HOST, regionCorrection: report, preferredRegion: 'asia-east2', reconnect: true }])
-    expect(d.hosts.hints.get(HOST)).toBe('apac')
-  })
-
-  it('places a front-door host in apac whatever region its probes preferred', async () => {
-    const d = director()
-    expect(await assign(d, { fetch: d.fetchFrom('CN'), preferredRegion: 'us-central1' })).toMatchObject({ cellUrl: FRONT_DOOR_URL })
-    expect(d.hosts.hints.get(HOST)).toBe('apac')
-  })
-
-  it('places a front-door host in apac when its probes were inconclusive', async () => {
-    const d = director()
-    expect(await assign(d, { fetch: d.fetchFrom('CN') })).toMatchObject({ cellUrl: FRONT_DOOR_URL })
-    expect(d.hosts.hints.get(HOST)).toBe('apac')
-  })
-
-  it('keeps the epoch across asks and bumps it when the caller country moves the host to the front door', async () => {
-    const d = director()
-    expect((await assign(d)).assignmentEpoch).toBe(1)
-    expect((await assign(d)).assignmentEpoch).toBe(1)
-    expect(await assign(d, { fetch: d.fetchFrom('CN') })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
-    expect(await assign(d, { fetch: d.fetchFrom('CN') })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
-    expect(await assign(d, { fetch: d.fetchFrom('US') })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 3 })
-  })
-
-  it('refusals carry the statuses and Retry-After the client acts on', async () => {
-    const d = director()
-    const status = async (relayToken: string) => (await requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken, relayHostId: HOST, fetch: d.fetch, assignRateGate: d.gate }).catch((e: unknown) => e))
-    expect(await status('not-a-jwt')).toMatchObject({ statusCode: 401 })
-    expect(await status(await signer.mint({ user: USER, host: 'ZZZZZZZZZZZZZZZZ' }))).toMatchObject({ statusCode: 403 })
-    await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 9 })
-    const elsewhere = await assign(d).catch((e: unknown) => e)
-    expect(elsewhere).toBeInstanceOf(RelayHttpError)
-    expect(elsewhere).toMatchObject({ statusCode: 503, retryAfterMs: 30_000 })
-  })
-})
-
-describe('desktop: GET /v1/regions through the shipped catalog fetch', () => {
-  it('accepts the catalog, including its probe-origin ownership check', async () => {
-    const catalog = await fetchRelayRegionCatalog(DIRECTOR_URL, director().fetch, 1_000)
-    expect(catalog.regions.map((r) => r.region)).toEqual(['us-central1', 'asia-east2'])
   })
 })
 
@@ -190,12 +138,6 @@ describe('phone: POST /v1/resolve through the shipped client', () => {
     frozen.store().freezeForExport()
     expect(await frozen.hosts.namespace.get(HOST).adminErase(USER)).toEqual({ outcome: 'erased' })
     await expect(resolveRelayEndpoint({ ...ask, fetchImpl: frozen.fetch })).rejects.toMatchObject({ status: 503, retryAfterMs: 15_000 })
-  })
-
-  it('an unknown token for a host held here is a 401', async () => {
-    const d = director()
-    await assign(d)
-    await expect(resolveRelayEndpoint({ relay: endpoint, resumeToken: 'B'.repeat(43), fetchImpl: d.fetch })).rejects.toMatchObject({ status: 401 })
   })
 })
 

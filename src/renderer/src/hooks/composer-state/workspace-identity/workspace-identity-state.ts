@@ -4,14 +4,19 @@ import type { ComposerAgentRows } from '../card-projection/composer-agent-rows-t
 type WorkspaceIdentityStateInput = Pick<
   ComposerModel,
   | 'initialBaseBranch'
+  | 'initialBaseBranchStartPoint'
   | 'initialParentWorktreeId'
   | 'initialLinearBranchName'
+  | 'initialRepoId'
+  | 'initialWorkspaceTarget'
   | 'initialLinkedWorkItem'
   | 'linkedWorkItem'
   | 'linkedWorkItemSeedIdentity'
   | 'name'
   | 'newWorkspaceDraft'
   | 'persistDraft'
+  | 'selectedEphemeralVmRecipeId'
+  | 'selectedRepo'
   | 'selectedRepoConnectionId'
   | 'selectedRepoRuntimeEnvironmentId'
   | 'settings'
@@ -34,10 +39,11 @@ import {
   isTuiAgentEnabled
 } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useAgentMenuLaunchFacts } from '@/components/agent/launch-menu/agent-menu-launch-facts'
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { appStoreActions } from '@/store/actions'
+import { useComposerBaseBranch } from '../workspace-start-point/parent-branch-start-point'
 
 /** Older drafts lack naming intent; restore baseBranch as the branch pick it represented when saved. */
 export function resolveDraftBaseBranchNamesWorkspace(args: {
@@ -51,14 +57,19 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
   const {
     agentLaunchWorkspace,
     initialBaseBranch,
+    initialBaseBranchStartPoint,
     initialParentWorktreeId,
     initialLinearBranchName,
     initialLinkedWorkItem,
+    initialRepoId,
+    initialWorkspaceTarget,
     linkedWorkItem,
     linkedWorkItemSeedIdentity,
     name,
     newWorkspaceDraft,
     persistDraft,
+    selectedEphemeralVmRecipeId,
+    selectedRepo,
     selectedRepoConnectionId,
     selectedRepoRuntimeEnvironmentId,
     settings
@@ -109,15 +120,24 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
     return initialLinkedWorkItem?.type === 'mr' ? initialLinkedWorkItem.number : null
   })
 
-  const [baseBranch, setBaseBranch] = useState<string | undefined>(
-    persistDraft ? newWorkspaceDraft?.baseBranch : initialBaseBranch
-  )
+  const { baseBranch, setBaseBranch, parentBranchPrefill } = useComposerBaseBranch({
+    initialBaseBranch,
+    initialBaseBranchStartPoint,
+    initialRepoId,
+    initialWorkspaceTarget,
+    newWorkspaceDraft,
+    persistDraft,
+    selectedEphemeralVmRecipeId,
+    selectedRepo
+  })
   // Branch-as-name selections get source pills; checkout-base picks must not hide the typed name.
-  const [baseBranchNamesWorkspace, setBaseBranchNamesWorkspace] = useState(() =>
-    resolveDraftBaseBranchNamesWorkspace({
-      persistDraft,
-      draftValue: newWorkspaceDraft?.baseBranchNamesWorkspace
-    })
+  const [baseBranchNamesWorkspace, setBaseBranchNamesWorkspace] = useState(
+    () =>
+      !initialBaseBranchStartPoint &&
+      resolveDraftBaseBranchNamesWorkspace({
+        persistDraft,
+        draftValue: newWorkspaceDraft?.baseBranchNamesWorkspace
+      })
   )
 
   const [compareBaseRef, setCompareBaseRef] = useState<string | undefined>(
@@ -201,15 +221,18 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
   // Server-owned connection IDs name the server’s SSH target; ask that server to probe agents.
   const isRemote = typeof connectionId === 'string' && !runtimeEnvironmentId
 
-  const detectedAgentList = useAppStore((s) => {
-    if (isRemote) {
-      return s.remoteDetectedAgentIds[connectionId] ?? null
+  const detectedAgentList = useAppStoreFields(
+    ['remoteDetectedAgentIds', 'runtimeDetectedAgentIds', 'detectedAgentIds'],
+    (s) => {
+      if (isRemote) {
+        return s.remoteDetectedAgentIds[connectionId] ?? null
+      }
+      if (runtimeEnvironmentId) {
+        return s.runtimeDetectedAgentIds[runtimeEnvironmentId] ?? null
+      }
+      return s.detectedAgentIds
     }
-    if (runtimeEnvironmentId) {
-      return s.runtimeDetectedAgentIds[runtimeEnvironmentId] ?? null
-    }
-    return s.detectedAgentIds
-  })
+  )
 
   const ensureDetectedAgents = appStoreActions.ensureDetectedAgents
 
@@ -233,6 +256,7 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
     setLinkedGitLabMR,
     baseBranch,
     setBaseBranch,
+    parentBranchPrefill,
     baseBranchNamesWorkspace,
     setBaseBranchNamesWorkspace,
     compareBaseRef,
