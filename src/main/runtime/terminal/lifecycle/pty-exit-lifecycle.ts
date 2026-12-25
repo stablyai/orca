@@ -1,6 +1,7 @@
 import { isSshOwnedPtyId } from '../../session-lifecycle/projection/runtime-owned-pty-id'
 import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
 import { RuntimeReplacedPaneStop } from './replaced-pane-stop'
+import type { RuntimeOrcadMigrationImport } from '../../hosts/migration/runtime-orcad-migration-import'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
@@ -28,7 +29,23 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
   /** Its process ended on its own: no close, kill, sleep or restart, nor a lost host or replayed exit. */
   protected abstract notePtyEndedOnItsOwn(pty: RuntimePtyWorktreeRecord): void
 
-  async onPtyExit(
+  protected abstract readonly orcadMigration: RuntimeOrcadMigrationImport
+
+  /** Ends the terminal; the later steps run in the same tick, before the returned promise settles. */
+  onPtyExit(...args: Parameters<typeof this.endPty>): ReturnType<typeof this.endPty> {
+    const activity = this.sidebarFacts?.workspaceActivity
+    // Read first: the exit may prune the PTY's record.
+    const shownIn = activity?.workspacesOfPty(args[0])
+    const worktreeId = this.ptysById.get(args[0])?.worktreeId
+    const ended = this.endPty(...args)
+    if (worktreeId) {
+      this.orcadMigration.installDeferredShellHistory(worktreeId)
+    }
+    activity?.refreshWorkspaces(shownIn ?? [])
+    return ended
+  }
+
+  private async endPty(
     ptyId: string,
     exitCode: number,
     exitIncarnationId?: PtyIncarnationId,

@@ -13,7 +13,11 @@ import type {
 import { track } from './client'
 import type { WslMoveOrchestratorEvent } from '../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
-import { wslMoveLeftOutReasonProps, wslMovePauseReasonProps } from './wsl-move-telemetry'
+import {
+  wslMoveLeftOutReasonProps,
+  wslMovePauseReasonProps,
+  wslMoveRefusalReason
+} from './wsl-move-telemetry'
 
 type Props = EventProps<'wsl_move_orchestrator'>
 
@@ -94,7 +98,9 @@ export function wslMoveOrchestratorEventProps(
   const resetReason =
     cause?.outcome === 'reset' || cause?.outcome === 'waiting-for-host'
       ? wslMoveResetReason(cause.detail, cause.errorCode)
-      : 'none'
+      : cause?.outcome === 'refused'
+        ? wslMoveRefusalReason(cause)
+        : 'none'
   return {
     trigger:
       trigger === 'project-opened' || trigger === 'project-restored' ? 'project_opened' : trigger,

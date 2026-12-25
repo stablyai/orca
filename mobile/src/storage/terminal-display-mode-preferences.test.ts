@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createInMemoryAsyncStorage } from '../test-support/in-memory-async-storage'
+import type { createInMemoryAsyncStorage } from '../test-support/in-memory-async-storage'
 
 const memory = vi.hoisted(
   (): { current: ReturnType<typeof createInMemoryAsyncStorage> | null } => ({ current: null })

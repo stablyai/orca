@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createInMemoryAsyncStorage } from '../../../test-support/in-memory-async-storage'
+import type { createInMemoryAsyncStorage } from '../../../test-support/in-memory-async-storage'
 import type { MobileDisplayMode } from '../mobile-terminal-model'
 import type { MobileSessionTerminalSubscriptionModel } from './use-mobile-session-terminal-subscription'
 
