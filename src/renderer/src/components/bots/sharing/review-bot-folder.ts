@@ -145,7 +145,7 @@ export async function folderDecisions(
     if (
       missingAsk ||
       publishedAsks > needs.length ||
-      (!needs.length && permissions.has(key)) ||
+      (permissions.get(key) ?? 0) > needs.filter((n) => n.kind !== 'paired-ask').length ||
       (results[i] !== null && !results[i]?.length && itemCount > 0)
     ) {
       decisions.push({ key, open: () => openNeed(bot, undefined, signal) })
