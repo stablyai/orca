@@ -8,6 +8,7 @@ import {
   createLiveAgentWorktreeIdsSelector,
   sameWorktreeIdSet
 } from '@/lib/workspace/activity/worktree-activity-state'
+import { splitWindowsElsewhere } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
@@ -55,19 +56,20 @@ export function selectUnusedBareStores(
     getVisibleWorktreeTerminalActivityTabs(state.tabsByWorktree),
     getAgentStatusEpochNow(state.agentStatusEpoch)
   )
-  const hasOpenWork = ({ id, repoId, hostId, isUnread, isPinned }: Worktree): boolean =>
-    isUnread ||
-    isPinned ||
-    [state.tabsByWorktree, state.unifiedTabsByWorktree, state.browserTabsByWorktree].some(
-      (tabs) => (tabs[id]?.length ?? 0) > 0
-    ) ||
-    liveAgentWorktreeIds.has(id) ||
-    // Another window's tabs are not in this store, so its workspaces count as open.
-    getWorkspaceMarkerWindowKey(
-      id,
-      getWorktreeExecutionHostId({ hostId }, repoMap.get(repoId)),
-      ownership
-    ) !== null
+  const hasOpenWork = ({ id, repoId, hostId, isUnread, isPinned }: Worktree): boolean => {
+    const executionHostId = getWorktreeExecutionHostId({ hostId }, repoMap.get(repoId))
+    return (
+      isUnread ||
+      isPinned ||
+      [state.tabsByWorktree, state.unifiedTabsByWorktree, state.browserTabsByWorktree].some(
+        (tabs) => (tabs[id]?.length ?? 0) > 0
+      ) ||
+      liveAgentWorktreeIds.has(id) ||
+      // Another window's tabs are not in this store, so its workspaces and popped-out tabs count as open.
+      getWorkspaceMarkerWindowKey(id, executionHostId, ownership) !== null ||
+      splitWindowsElsewhere(id, executionHostId, ownership.snapshot).length > 0
+    )
+  }
   const unused = new Set(rows.filter((row) => !hasOpenWork(row)).map(getWorktreeHostIdentity))
   if (!sameWorktreeIdSet(lastUnusedBareStores, unused)) {
     lastUnusedBareStores = unused
