@@ -202,18 +202,25 @@ export class AdvertisedUrlWatcher {
   }
 
   lookup(worktreeId: string, port: number, currentListenerPid?: number): AdvertisedUrl | undefined {
-    const entry = this.cache.get(cacheKey(worktreeId, port))
+    const key = cacheKey(worktreeId, port)
+    const entry = this.cache.get(key)
     if (entry && currentListenerPid !== undefined) {
       if (entry.validatedListenerPid === undefined || entry.pendingReprint) {
         entry.validatedListenerPid = currentListenerPid
         entry.pendingReprint = false
       } else if (entry.validatedListenerPid !== currentListenerPid) {
-        // A changed listener PID invalidates the old banner.
-        this.invalidate(worktreeId, port)
+        // A changed listener PID invalidates the old banner during a scan; do not trigger a rescan.
+        this.evictEntry(key)
         return undefined
       }
     }
     return entry
+  }
+
+  private evictEntry(key: CacheKey): void {
+    this.cache.delete(key)
+    this.validationBaselines.delete(key)
+    this.startupAbsentAllowances.delete(key)
   }
 
   invalidate(worktreeId: string, port: number): void {
@@ -252,8 +259,6 @@ export class AdvertisedUrlWatcher {
     source: AdvertisedUrlScanSnapshot['source'],
     observations: ReadonlyMap<string, Map<number, number | undefined>>
   ): void {
-    const removedEvents: AdvertisedUrlChangeEvent[] = []
-
     for (const [key, entry] of this.cache) {
       const worktreeId = worktreeIdFromCacheKey(key, entry.port)
       const observedByPort = observations.get(worktreeId)
@@ -271,19 +276,14 @@ export class AdvertisedUrlWatcher {
           startupAbsentAllowances: this.startupAbsentAllowances
         })
       ) {
-        this.cache.delete(key)
-        this.validationBaselines.delete(key)
-        this.startupAbsentAllowances.delete(key)
-        removedEvents.push({ worktreeId, port: entry.port })
+        // The scanner itself is dropping this entry before enriching its result; do not trigger another scan.
+        this.evictEntry(key)
       } else if (entry.validatedListenerPid === undefined) {
         this.validationBaselines.set(key, current)
       }
     }
 
     updateAdvertisedUrlScanSnapshots(this.scanSnapshots, source, observations)
-    for (const event of removedEvents) {
-      this.emitChange(event)
-    }
   }
 
   hasLocalScanEvidence(): boolean {
@@ -312,7 +312,7 @@ export class AdvertisedUrlWatcher {
       cache: this.cache,
       validationBaselines: this.validationBaselines,
       startupAbsentAllowances: this.startupAbsentAllowances,
-      onEvict: (worktreeId) => this.emitChange({ worktreeId, port })
+      onEvict: () => undefined
     })
   }
 

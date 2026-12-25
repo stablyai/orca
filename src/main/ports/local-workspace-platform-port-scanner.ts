@@ -170,7 +170,10 @@ async function scanDarwinLsofPorts(
     if (pidsNeedingMetadata.size === 0) {
       return { ports: hydrated, metadataAvailable: true }
     }
-    const metadata = await loadDarwinProcessMetadata(pidsNeedingMetadata, options.deadline)
+    const metadata = await loadDarwinProcessMetadata(pidsNeedingMetadata, options.deadline, {
+      background: options.background,
+      freshArgv: options.requireMetadata
+    })
     return {
       ports: hydrated.map((port) => ({ ...metadata.get(port.pid ?? -1), ...port })),
       metadataAvailable: true
