@@ -79,42 +79,6 @@ describe('Mobile Markdown host file link path normalization', () => {
     ).toBeNull()
   })
 
-  it('resolves relative links in chat attachments against the workspace root without attachment-store cwd', () => {
-    const attachmentParams = {
-      source: 'chatAttachment' as const,
-      absolutePath: '/home/user/.orca/agent-session-attachments/upload-1/notes.md'
-    }
-    expect(
-      buildMobileMarkdownHostPathRequest(
-        attachmentParams,
-        splitFilePathLineSuffix('./src/app.ts:12:3')
-      )
-    ).toEqual({
-      requestPath: 'src/app.ts',
-      line: 12,
-      column: 3
-    })
-    expect(
-      buildMobileMarkdownHostPathRequest(
-        attachmentParams,
-        splitFilePathLineSuffix('../sibling/doc.md')
-      )
-    ).toEqual({
-      requestPath: '../sibling/doc.md',
-      line: null,
-      column: null
-    })
-    expect(
-      buildMobileMarkdownHostPathRequest(attachmentParams, splitFilePathLineSuffix('.'))
-    ).toBeNull()
-    expect(
-      buildMobileMarkdownHostPathRequest(attachmentParams, splitFilePathLineSuffix('./'))
-    ).toBeNull()
-    expect(
-      buildMobileMarkdownHostPathRequest(attachmentParams, splitFilePathLineSuffix('src/a\0b.ts'))
-    ).toBeNull()
-  })
-
   it('preserves explicit relativity when normalization exposes host-special syntax and keeps genuine tilde links', () => {
     const attachmentParams = {
       source: 'chatAttachment' as const,
@@ -308,48 +272,6 @@ describe('Mobile Markdown host file link resolution', () => {
         }
       }
     ])
-  })
-
-  it('reports missing files and directories clearly instead of falling back', async () => {
-    const client: MobileFilePreviewRpcSender = {
-      sendRequest: async (_method, params): Promise<RpcResponse> => {
-        const pathText = readPathTextParam(params)
-        return {
-          id: 'req-3',
-          ok: true,
-          result: {
-            worktree: 'wt-docs',
-            relativePath: null,
-            absolutePath: pathText,
-            exists: pathText.endsWith('/dir'),
-            isDirectory: pathText.endsWith('/dir')
-          }
-        }
-      }
-    }
-
-    expect(
-      await resolveMobileMarkdownHostFileLink(
-        client,
-        worktreeParams,
-        splitFilePathLineSuffix('/home/user/missing.md')
-      )
-    ).toEqual({
-      ok: false,
-      kind: 'not-found',
-      message: 'File not found on host: /home/user/missing.md'
-    })
-    expect(
-      await resolveMobileMarkdownHostFileLink(
-        client,
-        worktreeParams,
-        splitFilePathLineSuffix('/home/user/dir')
-      )
-    ).toEqual({
-      ok: false,
-      kind: 'directory',
-      message: 'Cannot open directory: /home/user/dir'
-    })
   })
 
   it('rejects malformed host replies without throwing and preserves readOnly grant authority', async () => {

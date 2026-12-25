@@ -159,7 +159,10 @@ const chatsHere = () =>
 
 let uninstall = (): void => {}
 
-async function hydrate(): Promise<void> {
+async function hydrate(
+  onHost = () => partition(HOST, ['host-1', 'host-2']),
+  local = () => partition('local', ['kept'])
+): Promise<void> {
   const group: ProjectGroup = {
     id: 'g',
     name: 'g',
@@ -197,8 +200,7 @@ async function hydrate(): Promise<void> {
   })
   const read = await fetchWorkspaceSessionWithRuntimeHostOwners(
     wslMovedSessionReadApi([moved], {
-      get: async (hostId) =>
-        hostId ? partition(HOST, ['host-1', 'host-2']) : partition('local', ['kept'])
+      get: async (hostId) => (hostId ? onHost() : local())
     }),
     [],
     [HOST]
@@ -211,6 +213,7 @@ async function hydrate(): Promise<void> {
     )
   }
   useAppStore.getState().hydrateWorkspaceSession(read.session, { ...read, ...options })
+  useAppStore.getState().hydrateEditorSession(read.session)
   useAppStore.getState().hydrateTabsSession(read.session, options)
 }
 
@@ -257,6 +260,60 @@ describe('a moved folder workspace', () => {
         .filter((id) => id !== 'tab-kept')
     ).toEqual(['tab-host-2', 'tab-host-1', 'tab-host-3'])
     expect(chatsHere().flat()).toContain('tab-kept')
+  })
+
+  it('shows the unsaved text the move handed to the host, beside the chat kept here', async () => {
+    const NOTE = '/home/dev/notes/note.txt'
+    const environment = 'wsl:Ubuntu'
+    const note = { relativePath: 'note.txt', worktreeId: KEY, language: 'plaintext' }
+    const onHost = partition(HOST, ['host-1'])
+    onHost.unifiedTabs![KEY]!.push({
+      ...onHost.unifiedTabs![KEY]![0]!,
+      id: 'tab-note',
+      entityId: NOTE,
+      contentType: 'editor',
+      label: 'note.txt',
+      sortOrder: 1
+    })
+    onHost.tabGroups![KEY]![0]!.tabOrder.push('tab-note')
+    onHost.openFilesByWorktree = {
+      [KEY]: [
+        {
+          ...note,
+          filePath: NOTE,
+          runtimeEnvironmentId: environment,
+          dirtyDraftContent: 'typed',
+          fromProjectMove: true
+        }
+      ]
+    }
+    const local = partition('local', ['kept'])
+    // What this computer keeps on disk for a downgrade.
+    local.openFilesByWorktree = {
+      [KEY]: [{ ...note, filePath: `${moved.path}\\note.txt`, dirtyDraftContent: 'typed' }]
+    }
+    const layout = hostLayout('host-1')
+    const listed: PublishedTab = { ...hostChat('note'), kind: 'editor', entityId: NOTE }
+    mocks.server = createFakeServerMain(mocks.streams!, {
+      [KEY]: {
+        ...layout,
+        tabs: [...layout.tabs, listed],
+        groups: [{ ...layout.groups[0]!, tabIds: ['tab-host-1', 'tab-note'] }],
+        editorFiles: [{ filePath: NOTE, relativePath: 'note.txt', language: 'plaintext' }]
+      }
+    })
+    const texts = () => {
+      const { openFiles, editorDrafts } = useAppStore.getState()
+      return openFiles.map(({ id, filePath }) => [filePath, editorDrafts[id]])
+    }
+    await hydrate(
+      () => onHost,
+      () => local
+    )
+    expect(texts()).toEqual([[NOTE, 'typed']])
+    await connect()
+    expect(texts()).toEqual([[NOTE, 'typed']])
+    expect(chatsHere()).toEqual([['tab-host-1', 'tab-note', 'tab-kept']])
   })
 
   it('saves the kept chat in no host partition, on quit or as tabs change', async () => {

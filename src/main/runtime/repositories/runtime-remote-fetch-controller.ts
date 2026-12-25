@@ -9,6 +9,7 @@ import {
   setRepoRefMaintenanceBusyProbe
 } from '../../git/refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { abortSignalWithTimeout } from '../../lib/abort-signal-with-timeout'
 import { setBoundedMapEntry } from './remote-fetch-cache'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import { probeExactCommitRef } from '../../git/worktrees/creation/worktree-base-ref-probe'
@@ -129,7 +130,8 @@ export class RuntimeRemoteFetchController {
           gitExecFileAsync(['fetch', remote], {
             cwd: repoPath,
             ...gitOptions,
-            timeout: REMOTE_FETCH_TIMEOUT_MS
+            timeout: REMOTE_FETCH_TIMEOUT_MS,
+            admissionSignal: AbortSignal.timeout(REMOTE_FETCH_TIMEOUT_MS)
           })
       )
         .then((): RemoteFetchResult => {
@@ -238,7 +240,9 @@ export class RuntimeRemoteFetchController {
     gitOptions: LocalGitExecOptions & Pick<GitExecOptions, 'signal' | 'canStart'>,
     timeout = REMOTE_FETCH_TIMEOUT_MS
   ): Promise<RemoteFetchResult> {
-    return runRemoteTrackingBaseFetch(repoPath, base, gitOptions, timeout)
+    // `timeout` starts at spawn; a stalled lock holder must not block the remote's queue forever.
+    const admissionSignal = abortSignalWithTimeout(gitOptions.signal, timeout)
+    return runRemoteTrackingBaseFetch(repoPath, base, { ...gitOptions, admissionSignal }, timeout)
       .then((): RemoteFetchResult => {
         this.rememberFreshFetchCompletedAt(key)
         return { ok: true }
