@@ -5,7 +5,11 @@ import { extractExecError } from '../../git/command-runner/process-capture/exec-
 import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { DEFAULT_GITLAB_HOSTS, normalizeGitLabHost } from './project-ref-parser'
-import { parseGlabAuthStatusHostHeader, parseGlabHostSubfolders } from './glab-auth-status-parsing'
+import {
+  parseGlabAuthStatusHostHeader,
+  parseGlabHostWebLocations,
+  type GlabHostWebLocation
+} from './glab-auth-status-parsing'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 
 export type LocalGitExecOptions = {
@@ -24,8 +28,11 @@ const knownHostsFailureBackoff = new Map<
   { retryAt: number; delayMs: number; hosts: readonly string[] }
 >()
 const knownHostsInFlightByExecutionContext: CoalescedProbes<readonly string[]> = new Map()
-// Relative URL roots per host, read from the same auth status output as the host inventory.
-const hostSubfoldersByExecutionContext = new BoundedMap<string, ReadonlyMap<string, string>>({
+// Read from the same auth status output as the host inventory.
+const hostWebLocationsByExecutionContext = new BoundedMap<
+  string,
+  ReadonlyMap<string, GlabHostWebLocation>
+>({
   maxEntries: KNOWN_HOSTS_CACHE_MAX_ENTRIES
 })
 const unauthenticatedHostExpiries = new Map<string, number>()
@@ -45,7 +52,7 @@ export function _resetKnownHostsCache(): void {
   knownHostsCacheByExecutionContext.clear()
   knownHostsInFlightByExecutionContext.clear()
   knownHostsFailureBackoff.clear()
-  hostSubfoldersByExecutionContext.clear()
+  hostWebLocationsByExecutionContext.clear()
   unauthenticatedHostExpiries.clear()
 }
 
@@ -111,36 +118,31 @@ export function rememberGlabKnownHost(
   rememberGlabKnownHosts([host], connectionId, localGitOptions)
 }
 
-export function getGlabHostSubfolder(
+/** SSH remotes carry neither the scheme, port nor mount of the host's web UI; glab does. */
+export function getGlabHostWebLocation(
   host: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
-): string | undefined {
-  return hostSubfoldersByExecutionContext
+): GlabHostWebLocation | undefined {
+  return hostWebLocationsByExecutionContext
     .get(knownHostsExecutionKey(connectionId, localGitOptions))
     ?.get(normalizeGitLabHost(host))
 }
 
-export function rememberGlabHostSubfolders(
+export function rememberGlabHostWebLocations(
   authStatusOutput: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): void {
-  const parsed = parseGlabHostSubfolders(authStatusOutput)
+  const parsed = parseGlabHostWebLocations(authStatusOutput)
   if (parsed.size === 0) {
     return
   }
   const key = knownHostsExecutionKey(connectionId, localGitOptions)
-  const subfolders = new Map(hostSubfoldersByExecutionContext.peek(key))
-  for (const [host, subfolder] of parsed) {
-    // A host block without a subfolder means the instance is now served from the root.
-    if (subfolder) {
-      subfolders.set(host, subfolder)
-    } else {
-      subfolders.delete(host)
-    }
-  }
-  hostSubfoldersByExecutionContext.set(key, subfolders)
+  hostWebLocationsByExecutionContext.set(
+    key,
+    new Map([...(hostWebLocationsByExecutionContext.peek(key) ?? []), ...parsed])
+  )
 }
 
 // A completed push must not wait for another glab auth probe.
@@ -243,7 +245,7 @@ async function probeGlabKnownHosts(
       knownHostsFailureBackoff.delete(key)
       knownHostsCacheByExecutionContext.set(key, merged)
       trimKnownHostsCache()
-      rememberGlabHostSubfolders(output, connectionId, localGitOptions)
+      rememberGlabHostWebLocations(output, connectionId, localGitOptions)
     }
     return merged
   } catch (error) {
@@ -253,7 +255,7 @@ async function probeGlabKnownHosts(
       const output = `${stdout}\n${stderr}`
       rememberKnownHostsFailure(key, completed ? parseGlabAuthenticatedHosts(output) : [])
       if (completed) {
-        rememberGlabHostSubfolders(output, connectionId, localGitOptions)
+        rememberGlabHostWebLocations(output, connectionId, localGitOptions)
       }
     }
     return knownHostsCacheByExecutionContext.get(key) ?? [...DEFAULT_GITLAB_HOSTS]
