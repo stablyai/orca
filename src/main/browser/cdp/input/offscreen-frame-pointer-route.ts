@@ -29,8 +29,8 @@ import { assertFrameAnswered, assertFrameResponsive } from './cross-site-frame-h
 import { PAGE_ROUTE, resolvePointerRoute } from './cross-site-frame-pointer-route'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
-// Why: Chromium can't hit-test out-of-process frames on offscreen pages, so page-level CDP mouse
-// input over a cross-site frame lands in its parent. Send it to the frame's own session instead.
+// Why: page-level CDP mouse input over a cross-site frame lands in its parent (on offscreen pages
+// and on visible tabs too). Send it to the cross-site frame's own session instead.
 
 // A press keeps its frame until release, as Chromium's mouse capture does for a drag.
 const pressedRouteByGuest = new WeakMap<WebContents, PointerRoute>()
