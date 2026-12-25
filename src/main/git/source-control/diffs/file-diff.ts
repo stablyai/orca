@@ -6,6 +6,7 @@ import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-prom
 import { gitReportedPath } from '../git-pathspec'
 import { gitDiffReadOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe, settledDiffCache } from '../git-read-cache-invalidation'
+import { readTrackedLetterCase } from '../tracked-letter-case'
 import { addGitattributesStampPaths } from '../input-stamps/gitattributes-stamp-paths'
 import { readStampedGitConfig } from '../input-stamps/stamped-git-config'
 import {
@@ -255,10 +256,18 @@ async function loadDiff(
       // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
       // WSL Git can use a Linux cwd while Node needs its Win32 spelling.
       const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
-      blobs = await Promise.all([
+      const readGitSide = (gitPath: string): Promise<GitBlobReadResult> =>
         compareAgainstHead
-          ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
-          : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
+          ? readGitBlobAtOidPath(worktreePath, 'HEAD', gitPath, options, conversion)
+          : readGitBlobAtIndexPath(worktreePath, gitPath, options, conversion)
+      blobs = await Promise.all([
+        readGitSide(filePath).then(async (blob) => {
+          const trackedPath =
+            blob.exists || blob.failed
+              ? null
+              : await readTrackedLetterCase(worktreePath, filePath, options)
+          return trackedPath === null ? blob : readGitSide(trackedPath)
+        }),
         hostWorktreePath
           ? readWorkingTreeFile(
               joinWslUncGitPath(

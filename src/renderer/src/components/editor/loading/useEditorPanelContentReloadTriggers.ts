@@ -6,7 +6,10 @@ import {
   isReloadableSingleFileDiffTab,
   shouldReloadDiffOnGitStatusChange
 } from './editor-panel-diff-reload'
-import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
+import {
+  worktreeHostFoldsUnicodeSpellings,
+  worktreeHostIgnoresLetterCase
+} from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { listedPathSpelling } from '../../../../../shared/git/status/git-path-decoration'
 import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 
@@ -50,7 +53,14 @@ export function useEditorPanelContentReloadTriggers({
       (spelling) => changesStatusEntries.some((entry) => entry.path === spelling),
       () => worktreeHostFoldsUnicodeSpellings(activeFileWorktreeId, activeFilePath)
     )
-    return changesStatusEntries.filter((entry) => entry.path === gitPath)
+    const lowerCasedPath = worktreeHostIgnoresLetterCase(activeFileWorktreeId, activeFilePath)
+      ? gitPath.toLowerCase()
+      : null
+    return changesStatusEntries.filter(
+      (entry) =>
+        entry.path === gitPath ||
+        (lowerCasedPath !== null && entry.path.toLowerCase() === lowerCasedPath)
+    )
   }, [activeFileRelativePath, activeFileWorktreeId, activeFilePath, changesStatusEntries])
   const activeFileGitStatusSignature = useMemo(() => {
     if (!activeFileGitStatusEntries) {

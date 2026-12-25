@@ -94,11 +94,27 @@ function composedVariant(relativePath: string): string | null {
   return composed === relativePath ? null : composed
 }
 
+const spellingsByLowerCase = new WeakMap<
+  ReadonlyMap<string, unknown>,
+  ReadonlyMap<string, string>
+>()
+
+function letterCaseVariant(byPath: ReadonlyMap<string, unknown>, path: string): string | undefined {
+  let spellings = spellingsByLowerCase.get(byPath)
+  if (!spellings) {
+    spellings = new Map(Array.from(byPath.keys(), (listed) => [listed.toLowerCase(), listed]))
+    spellingsByLowerCase.set(byPath, spellings)
+  }
+  return spellings.get(path.toLowerCase())
+}
+
 // Why: macOS lists names as stored, often decomposed (NFD), while Git reports them composed (NFC).
 // Only the lookup key is composed; on byte-exact hosts the listed path still wins when present.
+// Where the host ignores letter case, Git also keeps the case it first tracked after a rename.
 export function getPathDecoration<T>(
   byPath: ReadonlyMap<string, T>,
-  relativePath: string
+  relativePath: string,
+  ignoresLetterCase: () => boolean
 ): T | null {
   if (byPath.size === 0) {
     return null
@@ -107,8 +123,13 @@ export function getPathDecoration<T>(
   if (direct !== undefined) {
     return direct
   }
-  const composed = composedVariant(relativePath)
-  return composed === null ? null : (byPath.get(composed) ?? null)
+  const composed = composedVariant(relativePath) ?? relativePath
+  const listed = byPath.get(composed)
+  if (listed !== undefined) {
+    return listed
+  }
+  const variant = letterCaseVariant(byPath, composed)
+  return variant !== undefined && ignoresLetterCase() ? (byPath.get(variant) ?? null) : null
 }
 
 const UNICODE_TWIN_FORMS: readonly ('NFC' | 'NFD')[] = ['NFC', 'NFD']
