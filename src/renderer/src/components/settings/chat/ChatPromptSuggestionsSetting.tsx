@@ -8,11 +8,7 @@ import {
 } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import {
-  NATIVE_CHAT_PROMPT_SUGGESTION_KEEP_CHOICES,
-  nativeChatPromptSuggestionKeep,
-  nativeChatShowsPromptSuggestions
-} from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { nativeChatShowsPromptSuggestions } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import {
   HISTORY_CLEAN_SIDECAR_PREDICTORS,
   type PromptSuggestionPredictorConfig
@@ -26,11 +22,7 @@ import { getCommitMessageAgentSpec } from '../../../../../shared/source-control/
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
-import {
-  SettingsRow,
-  SettingsSegmentedControl,
-  SettingsSwitchRow
-} from '../form-controls/SettingsFormControls'
+import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
@@ -40,6 +32,7 @@ import {
   useSettingsHostLabel,
   type HostSetting
 } from '../host-scope/use-host-setting'
+import { ChatPromptSuggestionKeepSetting } from './ChatPromptSuggestionKeepSetting'
 
 const PREDICTOR_AUTO_VALUE = 'auto'
 
@@ -89,7 +82,6 @@ export function ChatPromptSuggestionsSetting({
   description
 }: ChatPromptSuggestionsSettingProps): React.JSX.Element {
   const t = useTranslate()
-  const keepLabelId = useId()
   const predictorLabelId = useId()
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
@@ -197,34 +189,7 @@ export function ChatPromptSuggestionsSetting({
         onChange={() => updateSettings({ nativeChatPromptSuggestions: !masterEnabled })}
       />
       {masterEnabled ? (
-        <div className="ml-2 border-l border-border/60 pl-4">
-          <SettingsRow
-            label={t(
-              'components.settings.nativeChat.promptSuggestionKeepTitle',
-              'Remove unused suggestions after'
-            )}
-            description={t(
-              'components.settings.nativeChat.promptSuggestionKeepCopy',
-              'Number of messages you send in the chat. Until then the suggestion stays above the message box, even while you type something else.'
-            )}
-            labelId={keepLabelId}
-            control={
-              <SettingsSegmentedControl
-                size="sm"
-                ariaLabelledBy={keepLabelId}
-                value={nativeChatPromptSuggestionKeep(settings)}
-                onChange={(value) => updateSettings({ nativeChatPromptSuggestionKeep: value })}
-                options={NATIVE_CHAT_PROMPT_SUGGESTION_KEEP_CHOICES.map((value) => ({
-                  value,
-                  label:
-                    value === 'never'
-                      ? t('components.settings.nativeChat.promptSuggestionKeepNever', 'Never')
-                      : value
-                }))}
-              />
-            }
-          />
-        </div>
+        <ChatPromptSuggestionKeepSetting settings={settings} updateSettings={updateSettings} />
       ) : null}
       {showHostControls ? (
         <div className="ml-2 border-l border-border/60 pl-4">

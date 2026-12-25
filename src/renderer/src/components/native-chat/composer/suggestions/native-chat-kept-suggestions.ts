@@ -1,8 +1,10 @@
 // Suggested prompts each chat keeps after its composer stops showing them, in this window's memory only.
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
+  nativeChatPromptSuggestionKeep,
   nativeChatShowsPromptSuggestions,
   type NativeChatPromptSuggestionKeep
 } from '#shared/native-chat/settings/native-chat-appearance-settings'
@@ -31,6 +33,13 @@ const NONE: KeptSuggestions = { items: [], latestId: null, dismissedId: null, ep
 
 const chats = new Map<string, KeptSuggestions>()
 const listeners = new Map<string, Set<() => void>>()
+let stopWatchingKeep: (() => void) | null = null
+
+function notify(scopeKey: string): void {
+  for (const listener of listeners.get(scopeKey) ?? []) {
+    listener()
+  }
+}
 
 function write(scopeKey: string, next: KeptSuggestions): void {
   chats.delete(scopeKey)
@@ -46,8 +55,22 @@ function write(scopeKey: string, next: KeptSuggestions): void {
     chats.delete(oldest![0])
   }
   for (const key of [scopeKey, ...evicted]) {
-    for (const listener of listeners.get(key) ?? []) {
-      listener()
+    notify(key)
+  }
+}
+
+/** Removes rather than hides, in every chat, so raising the setting again brings nothing back. */
+function expireOnLoweredKeep(): void {
+  const { settings } = useAppStore.getState()
+  if (!settings) {
+    return
+  }
+  const keep = nativeChatPromptSuggestionKeep(settings)
+  for (const [key, kept] of chats) {
+    const items = kept.items.filter((item) => keep === 'never' || item.sends < keep)
+    if (items.length < kept.items.length) {
+      chats.set(key, { ...kept, items })
+      notify(key)
     }
   }
 }
@@ -64,6 +87,7 @@ export function keepNativeChatSuggestion(
   if (kept.latestId === suggestion.id) {
     return
   }
+  stopWatchingKeep ??= subscribeAppStoreKeys(['settings'], expireOnLoweredKeep)
   const others = kept.items.filter((item) => item.text !== suggestion.text)
   write(scopeKey, {
     ...kept,

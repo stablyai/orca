@@ -1,10 +1,7 @@
 import { Lightbulb, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  nativeChatPromptSuggestionKeep,
-  nativeChatShowsPromptSuggestions
-} from '#shared/native-chat/settings/native-chat-appearance-settings'
+import { nativeChatShowsPromptSuggestions } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import type { NativeChatComposerInput } from '../editor/native-chat-composer-input'
 import { appendNativeChatPromptSuggestion } from '../editor/native-chat-prompt-suggestion-accept'
 import {
@@ -30,10 +27,7 @@ export function NativeChatKeptSuggestions({
   const t = useTranslate()
   const { items } = useNativeChatKeptSuggestions(scopeKey ?? '')
   const shows = useAppStoreKey('settings', nativeChatShowsPromptSuggestions)
-  const keep = useAppStoreKey('settings', nativeChatPromptSuggestionKeep)
-  const listed = shows
-    ? items.filter((item) => item.text !== shownInBox && (keep === 'never' || item.sends < keep))
-    : []
+  const listed = shows ? items.filter((item) => item.text !== shownInBox) : []
   if (scopeKey === null || listed.length === 0) {
     return null
   }
