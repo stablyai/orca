@@ -138,6 +138,22 @@ export function createAppCommandHandlers(
         })
     ],
     [
+      'sidebar.bots.toggleAllRows',
+      () => {
+        const button = document.querySelector<HTMLButtonElement>(
+          '[data-bots-collapse-toggle="bound"] button'
+        )
+        if (
+          !button ||
+          hasVisibleOverlay() ||
+          document.querySelector('[data-shortcut-recorder-active]')
+        ) {
+          return false
+        }
+        return claim('sidebar.bots.toggleAllRows', () => button.click())
+      }
+    ],
+    [
       'sidebar.sleepingWorkspaces.toggle',
       () =>
         claim('sidebar.sleepingWorkspaces.toggle', () => {

@@ -37,6 +37,14 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'sidebar.bots.toggleAllRows',
+    title: 'Collapse / Expand All Bot Rows',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['sidebar', 'bots', 'collapse', 'expand', 'all', 'chats', 'workspaces'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'sidebar.projects.toggleCollapse',
     title: 'Collapse / Expand All Projects',
     group: 'Global',
