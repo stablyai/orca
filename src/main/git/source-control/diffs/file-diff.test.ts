@@ -77,6 +77,11 @@ it('finds the committed file under the letter case Git tracks when the host igno
     originalContent: 'old\n',
     modifiedContent: 'new\n'
   })
+  // A diff tab opened by path compares the index to the disk file, so its index side needs the same spelling.
+  expect(await getDiff(dir, 'Components/Card.tsx', false, false)).toMatchObject({
+    originalContent: 'old\n',
+    modifiedContent: 'new\n'
+  })
   expect(await getBlame(dir, 'Components/Card.tsx')).toMatchObject({
     kind: 'ready',
     headText: 'old\n',
@@ -88,6 +93,31 @@ it('finds the committed file under the letter case Git tracks when the host igno
   expect(await getDiff(dir, 'Components/Card.tsx', false, true)).toMatchObject({
     originalContent: '',
     modifiedContent: 'new\n'
+  })
+  expect(await getDiff(dir, 'Components/Card.tsx', false, false)).toMatchObject({
+    originalContent: '',
+    modifiedContent: 'new\n'
+  })
+})
+
+it('reads the staged sides under the letter case Git tracks when the host ignores case', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  await git(['config', 'core.ignorecase', 'true'])
+  await mkdir(join(dir, 'components'))
+  await writeFile(join(dir, 'components', 'Card.tsx'), 'old\n')
+  await git(['add', '.'])
+  await commitFixture(git)
+  await writeFile(join(dir, 'components', 'Card.tsx'), 'staged\n')
+  await git(['add', 'components/Card.tsx'])
+  await rename(join(dir, 'components'), join(dir, 'Components'))
+  await writeFile(join(dir, 'Components', 'Card.tsx'), 'new\n')
+
+  expect(await getDiff(dir, 'Components/Card.tsx', true)).toMatchObject({
+    originalContent: 'old\n',
+    modifiedContent: 'staged\n'
   })
 })
 
