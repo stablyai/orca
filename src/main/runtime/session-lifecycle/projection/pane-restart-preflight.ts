@@ -10,6 +10,7 @@ import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-r
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { localAgentHostPlatform } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { resolveRecordedFreshAntigravityRestartCommand } from './antigravity-fresh-restart-command'
+import { movedConversationLaunchConfig } from './manual-pane-recovery'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
@@ -268,7 +269,13 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
           ? this.resolveMobileSessionResumeCommand(workspace, {
               ...session,
               providerSession,
-              launchConfig: pty.launchConfig ?? undefined
+              launchConfig: movedConversationLaunchConfig(
+                pty,
+                { agent: session.agent, providerSession },
+                this.getAgentProviderSessionRowsForPaneFn?.(this.paneOfPty(pty).paneKey ?? ''),
+                this.getWorkspaceSessionForWorktree(pty.worktreeId)
+                  ?.sleepingAgentSessionsByPaneKey?.[this.paneOfPty(pty).paneKey ?? '']
+              )
             })
           : ((this.store &&
               resolveRecordedFreshAntigravityRestartCommand(

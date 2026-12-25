@@ -4,10 +4,38 @@ import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WorktreeSleepResumeCapture } from '../../terminal/stop/worktree-sleep-resume-records'
 import type { PaneRestartSession } from './restart-agent-pane-types'
-import { launchStatement } from '../../terminal/launch/launch-evidence'
-import { isResumableTuiAgent } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { conversationLaunchStatement, launchStatement } from '../../terminal/launch/launch-evidence'
+import {
+  isResumableTuiAgent,
+  type AgentProviderSessionMetadata,
+  type SleepingAgentLaunchConfig,
+  type SleepingAgentSessionRecord
+} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+
+/** The settings a moved conversation resumes with: a report or saved row that names it decides, and
+ *  the terminal's own launch only when neither does. */
+export function movedConversationLaunchConfig(
+  pty: RuntimePtyWorktreeRecord,
+  moved: { agent: string; providerSession: AgentProviderSessionMetadata },
+  rows: readonly AgentStatusIpcPayload[] | undefined,
+  saved: SleepingAgentSessionRecord | undefined
+): SleepingAgentLaunchConfig | undefined {
+  const names = (agent?: string, session?: AgentProviderSessionMetadata): boolean =>
+    agent === moved.agent && agentProviderSessionsEqual(agent, session, moved.providerSession)
+  const row = rows?.find((candidate) => names(candidate.agentType, candidate.providerSession))
+  const stated = row && conversationLaunchStatement(pty, row)
+  if (stated !== undefined) {
+    return stated ?? undefined
+  }
+  if (saved && names(saved.agent, saved.providerSession)) {
+    return saved.launchConfig
+  }
+  return row ? undefined : (pty.launchConfig ?? undefined)
+}
+
 // A detached pane can have exact adapter evidence but no hook row left to capture.
 export function retainManualResume(
   capture: WorktreeSleepResumeCapture | null,

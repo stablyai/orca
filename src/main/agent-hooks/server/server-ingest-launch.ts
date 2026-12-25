@@ -94,6 +94,7 @@ export abstract class AgentHookServerIngestLaunch extends AgentHookServerModelWa
       ...(worktreeId ? { worktreeId } : {}),
       connectionId: null,
       providerSession: event.providerSession,
+      ...(event.launchToken ? { launchToken: event.launchToken } : {}),
       providerSessionOnly: true,
       // Hydration must retain this identity even if no first turn occurs before restart.
       retainedForLiveness: true,

@@ -2,7 +2,7 @@ import type { TerminalIdentityReadContext } from '../query/terminal-identity-rea
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { sleepingRecordsEquivalentIgnoringCaptureTime } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
 import { OrcaRuntimeWithStopTerminalsForWorktree } from './worktree-terminal-stop'
-import { launchStatement } from '../launch/launch-evidence'
+import { conversationLaunchStatement, launchStatement } from '../launch/launch-evidence'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
   applyWorktreeSleepResumeRecords,
@@ -14,10 +14,10 @@ import {
   matchesHookStatusClear,
   quitResumeRecords,
   resumeStatusFromHookRow,
+  type HookResumeStatus,
   type PaneLaunchConfigOf,
   type TrackedHookStatus
 } from './hook-status-resume-records'
-import type { ResumeRecordStatus } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { AgentGeneratedTabTitles } from '../layout/agent-generated-tab-titles'
 import { applyWindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type {
@@ -177,8 +177,8 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
   ): RuntimePtyWorktreeRecord | null
 
   /** Main's word on the Orca launch running in this pane now; the one check every saved note passes. */
-  getLaunchStatementForPaneKey: PaneLaunchConfigOf = (paneKey, agent) =>
-    launchStatement(this.getPtyRecordForPaneKey(paneKey), agent)
+  getConversationLaunchStatement: PaneLaunchConfigOf = (report) =>
+    conversationLaunchStatement(this.getPtyRecordForPaneKey(report.paneKey), report)
 
   /** The same word for a pane whose PTY the caller already resolved. */
   getLaunchStatementForPty(ptyId: string, agent: string | null | undefined) {
@@ -195,7 +195,9 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
       ...status,
       stateStartedAt: row.stateStartedAt
     })
-    this.inResumeRecordOrder(() => this.writeHookStatusResume(status)).catch((error) =>
+    // Read before queueing: a launch replacing this one must not cost its report the settings.
+    const statement = this.getConversationLaunchStatement(status)
+    this.inResumeRecordOrder(() => this.writeHookStatusResume(status, statement)).catch((error) =>
       console.warn('[runtime] could not record an agent resume record', error)
     )
   }
@@ -226,7 +228,10 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
     }
   }
 
-  private async writeHookStatusResume(status: ResumeRecordStatus): Promise<void> {
+  private async writeHookStatusResume(
+    status: HookResumeStatus,
+    statement: ReturnType<PaneLaunchConfigOf>
+  ): Promise<void> {
     const tabId = parsePaneKey(status.paneKey)?.tabId
     const worktreeId = status.worktreeId ?? this.getTerminalWorktreeIdForPaneKey(status.paneKey)
     if (!tabId || !worktreeId || !this.store?.getWorkspaceSession) {
@@ -243,7 +248,7 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
       status,
       session: this.store.getWorkspaceSession(hostId),
       worktreeId,
-      launchConfigOf: this.getLaunchStatementForPaneKey
+      launchConfigOf: () => statement
     })
     if (command) {
       // Not this.applyLayoutCommand: this runs inside the resume-record queue, which that would await.
@@ -291,8 +296,8 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
       statuses,
       session,
       worktreeIdOf: (paneKey) => this.getTerminalWorktreeIdForPaneKey(paneKey),
-      launchConfigOf: (paneKey, agent) =>
-        launchStatement(this.getPtyRecordForPaneKey(paneKey, context), agent),
+      launchConfigOf: (report) =>
+        conversationLaunchStatement(this.getPtyRecordForPaneKey(report.paneKey, context), report),
       capturedAt: Date.now()
     })
   }

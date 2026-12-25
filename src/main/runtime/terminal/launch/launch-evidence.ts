@@ -1,6 +1,7 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
+import { sameOpenCodeStatusAgent } from '../../../../shared/agent-status/identity/agent-status-identity'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
 
@@ -8,7 +9,12 @@ import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-no
  *  identity fences an async check; never persisted, so a main restart starts unknown. */
 export type LaunchEvidence =
   | { readonly kind: 'unknown' }
-  | { readonly kind: 'gone'; readonly incarnationId: PtyIncarnationId | null }
+  | {
+      readonly kind: 'gone'
+      readonly incarnationId: PtyIncarnationId | null
+      /** The launch that ended in this process; an agent typed after it inherits its token. */
+      readonly token?: string
+    }
   | {
       readonly kind: 'held'
       readonly incarnationId: PtyIncarnationId | null
@@ -38,7 +44,7 @@ export function heldLaunchConfig(
     // A launch recorded before its process id was known belongs to the process until a replacement.
     (evidence.incarnationId === null || evidence.incarnationId === pty?.incarnationId) &&
     agent &&
-    sameAgentIdentity(evidence.agent, agent)
+    (sameAgentIdentity(evidence.agent, agent) || sameOpenCodeStatusAgent(evidence.agent, agent))
     ? evidence.config
     : undefined
 }
@@ -65,6 +71,22 @@ export function launchStatement(
 ): SleepingAgentLaunchConfig | null | undefined {
   const kind = pty?.launchEvidence?.kind ?? 'unknown'
   return kind === 'unknown' ? undefined : (heldLaunchConfig(pty, agent) ?? null)
+}
+
+/** Main's word on the launch behind a reported conversation. The report's own token names that launch,
+ *  so a report from another launch, or a held launch it does not name, leaves main unable to tell. */
+export function conversationLaunchStatement(
+  pty: PtyLaunchFacts | null | undefined,
+  report: { agentType?: string | null; launchToken?: string }
+): SleepingAgentLaunchConfig | null | undefined {
+  const evidence = pty?.launchEvidence
+  if (!evidence || evidence.kind === 'unknown') {
+    return undefined
+  }
+  const named = report.launchToken?.trim()
+  return named === evidence.token || (!named && evidence.kind === 'gone')
+    ? launchStatement(pty, report.agentType)
+    : undefined
 }
 
 export function holdLaunch(
@@ -96,7 +118,12 @@ export function retireLaunch(
   pty: PtyLaunchFacts,
   incarnationId: PtyIncarnationId | null = pty.incarnationId
 ): void {
-  pty.launchEvidence = { kind: 'gone', incarnationId }
+  const ended = pty.launchEvidence
+  const token =
+    ended && ended.kind !== 'unknown' && ended.incarnationId === incarnationId
+      ? ended.token
+      : undefined
+  pty.launchEvidence = { kind: 'gone', incarnationId, ...(token ? { token } : {}) }
   pty.launchConfig = null
 }
 

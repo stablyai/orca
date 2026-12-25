@@ -60,7 +60,6 @@ export function registryEntryMatchesStatus(args: {
   terminalHandle: string | undefined
   launchToken: string | undefined
   providerSession: AgentProviderSessionMetadata | undefined
-  existingProviderSession: AgentProviderSessionMetadata | undefined
   providerSessionChanged: boolean
 }): boolean {
   const entry = args.entry
@@ -103,13 +102,6 @@ export function registryEntryMatchesStatus(args: {
   if (identity.terminalHandle !== undefined) {
     return true
   }
-  if (args.existingProviderSession && args.providerSession) {
-    return agentProviderSessionsEqual(
-      args.agentType,
-      args.existingProviderSession,
-      args.providerSession
-    )
-  }
   return false
 }
 
@@ -128,7 +120,6 @@ export function getLaunchConfigForEntry(
       terminalHandle: entry.terminalHandle,
       launchToken: undefined,
       providerSession: entry.providerSession,
-      existingProviderSession: entry.providerSession,
       providerSessionChanged: false
     })
       ? registryEntry?.launchConfig
@@ -155,23 +146,29 @@ export function invocationLaunchConfig(args: {
   if (args.registry || !record?.launchConfig || record.agent !== agentType) {
     return args.registry
   }
-  return args.launchAttested ||
-    (!!providerSession &&
-      agentProviderSessionsEqual(agentType, record.providerSession, providerSession))
+  return providerSession &&
+    agentProviderSessionsEqual(agentType, record.providerSession, providerSession)
     ? record.launchConfig
     : undefined
 }
 
-/** A statement (note or null) replaces the owner's word; anything else keeps the same agent's. */
+/** A statement (note or null) replaces the owner's word; anything else keeps the same conversation's. */
 export function ownerLaunchAttested(
   statement: SleepingAgentLaunchConfig | null | undefined,
   existing: AgentStatusEntry | undefined,
-  agentType: AgentStatusEntry['agentType']
+  agentType: AgentStatusEntry['agentType'],
+  providerSession: AgentProviderSessionMetadata | undefined
 ): boolean | undefined {
   if (statement !== undefined) {
     return statement !== null
   }
-  return existing && existing.agentType === agentType ? existing.launchAttested : undefined
+  return existing &&
+    existing.agentType === agentType &&
+    (!providerSession ||
+      !existing.providerSession ||
+      agentProviderSessionsEqual(agentType, existing.providerSession, providerSession))
+    ? existing.launchAttested
+    : undefined
 }
 
 /** The owner's word turned to none: a later none (an inherited fact) must not erase a newer launch. */

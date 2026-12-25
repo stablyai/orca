@@ -11,7 +11,7 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { isWorkspaceSleepRecord } from '../../../../shared/workspace/lifecycle/workspace-sleep'
-import { launchStatement, type PtyLaunchFacts } from '../launch/launch-evidence'
+import { conversationLaunchStatement, type PtyLaunchFacts } from '../launch/launch-evidence'
 import { agentPaneSleepStatus } from '../../../../shared/agent-status/lifecycle/agent-pane-sleep-status'
 import { agentVerdictFields } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 
@@ -98,7 +98,9 @@ export async function captureWorktreeSleepResumeRecords(args: {
         retiredPaneKeys.push(paneKey)
         continue
       }
-      const statement = launchStatement(launch, agent)
+      const statement = identity.fromSavedRecord
+        ? undefined
+        : conversationLaunchStatement(launch, row)
       launchUnknown ||= statement === undefined
       const launchConfig = statement ?? undefined
       records.push({

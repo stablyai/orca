@@ -6,6 +6,8 @@ import { agentMainAgentVerdict } from '../../../shared/agent-status/lifecycle/ag
 
 export type PaneAgentIdentity = {
   status: AgentStatusIpcPayload
+  /** Read from the saved record, whose settings are its own; no launch speaks for it. */
+  fromSavedRecord?: true
   /** The agent left the pane; its identity names what to retire, not what to resume. */
   ended: boolean
   /** Ended, but no user ended it (a signal, a power-off): its conversation still resumes. */
@@ -93,6 +95,7 @@ export function paneAgentIdentity(args: {
       agentType: saved.agent,
       ...(saved.lastAssistantMessage ? { lastAssistantMessage: saved.lastAssistantMessage } : {})
     },
+    fromSavedRecord: true,
     // The promotion restamps its clock; the exit must postdate the record as saved.
     ended: endedSince(args, saved.updatedAt)
   })

@@ -143,7 +143,7 @@ describe('backend agentStatus IPC & hook intake routing', () => {
       getAgentStatusTerminalHandleForPaneKey: () => undefined,
       getAgentStatusOrchestrationContextForPaneKey: () => undefined,
       getTerminalProcessIncarnation: () => undefined,
-      getLaunchStatementForPaneKey: () => undefined,
+      getConversationLaunchStatement: () => undefined,
       ptyOfStatusPane: () => null,
       terminalWorkerRestartOffers: { list: () => [] },
       applyAgentListUpdate,

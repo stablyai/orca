@@ -28,9 +28,12 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 export type PreviousHookStatus = Pick<
   ResumeRecordStatus,
   'agentType' | 'state' | 'providerSession' | 'executionHost'
->
+> & { launchToken?: string }
 
-export type TrackedHookStatus = ResumeRecordStatus & { stateStartedAt?: number }
+/** A hook status with the token of the launch that reported its conversation. */
+export type HookResumeStatus = ResumeRecordStatus & { launchToken?: string }
+
+export type TrackedHookStatus = HookResumeStatus & { stateStartedAt?: number }
 
 /** Whether a clear event forgets `status`, matching both connection-wide and conditional refused-resume clears. */
 export function matchesHookStatusClear(
@@ -53,10 +56,9 @@ export function matchesHookStatusClear(
   )
 }
 
-/** Main's word on a pane's launch as `agent`: its note, null for none, undefined when main can't tell. */
+/** Main's word on the launch behind a report: its note, null for none, undefined when main can't tell. */
 export type PaneLaunchConfigOf = (
-  paneKey: string,
-  agent: ResumeRecordStatus['agentType']
+  report: Pick<HookResumeStatus, 'paneKey' | 'agentType' | 'launchToken'>
 ) => SleepingAgentLaunchConfig | null | undefined
 
 /** Main's word on the launch, else the pane's earlier record of this session when main can't tell. */
@@ -90,13 +92,15 @@ function keepsSleepSnapshot(
 export function resumeStatusFromHookRow(
   row: AgentStatusIpcPayload,
   previous: PreviousHookStatus | undefined
-): ResumeRecordStatus | null {
+): HookResumeStatus | null {
   if (row.providerSessionOnly || row.structuredHost) {
     return null
   }
   const own = normalizeAgentProviderSession(row.providerSession)
   const reused = !own && canReuseStatusProviderSession(previous, row)
   const providerSession = own ?? (reused ? previous.providerSession : undefined)
+  // A borrowed conversation keeps the launch that reported it.
+  const launchToken = reused ? previous.launchToken : row.launchToken
   return {
     paneKey: row.paneKey,
     agentType: row.agentType,
@@ -104,6 +108,7 @@ export function resumeStatusFromHookRow(
     prompt: row.prompt,
     updatedAt: row.receivedAt,
     ...(providerSession ? { providerSession } : {}),
+    ...(launchToken ? { launchToken } : {}),
     // Why: the SSH host boundary keeps the id; a WSL relay tag is local transport.
     connectionId: isLocalHookConnectionId(row.connectionId) ? null : row.connectionId,
     lastAssistantMessage: row.lastAssistantMessage,
@@ -131,7 +136,7 @@ function tabOf(
  * partition holds, by the window's rule; null when the record stays as it is.
  */
 export function hookStatusResumeCommand(args: {
-  status: ResumeRecordStatus
+  status: HookResumeStatus
   session: WorkspaceSessionState
   worktreeId: string
   launchConfigOf: PaneLaunchConfigOf
@@ -143,7 +148,7 @@ export function hookStatusResumeCommand(args: {
   }
   const existing = session.sleepingAgentSessionsByPaneKey?.[status.paneKey]
   const retainsResumableIdentity = statusRetainsResumableIdentity(status, status.providerSession)
-  const statement = args.launchConfigOf(status.paneKey, status.agentType)
+  const statement = args.launchConfigOf(status)
   if (keepsSleepSnapshot(statement, existing, status)) {
     return null
   }
@@ -172,7 +177,7 @@ export function hookStatusResumeCommand(args: {
 
 /** The quit capture's records for the panes of one workspace the partition holds. */
 export function quitResumeRecords(args: {
-  statuses: readonly ResumeRecordStatus[]
+  statuses: readonly HookResumeStatus[]
   session: WorkspaceSessionState
   worktreeIdOf: (paneKey: string) => string | null
   launchConfigOf: PaneLaunchConfigOf
@@ -181,7 +186,7 @@ export function quitResumeRecords(args: {
   const tabs = new Map<string, Map<string, ResumeRecordTab>>()
   return args.statuses.flatMap((status) => {
     const existing = args.session.sleepingAgentSessionsByPaneKey?.[status.paneKey]
-    const statement = args.launchConfigOf(status.paneKey, status.agentType)
+    const statement = args.launchConfigOf(status)
     if (keepsSleepSnapshot(statement, existing, status)) {
       return []
     }
