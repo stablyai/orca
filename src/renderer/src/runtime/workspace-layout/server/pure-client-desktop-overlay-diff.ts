@@ -14,7 +14,10 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { buildPersistedBrowserPagesByWorkspace } from '@/lib/workspace/persistence/workspace-session-browser-tabs'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
-import { frameDrawnServerWorkspaceIds } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import {
+  drawsServerWorkspaceFrames,
+  frameDrawnServerWorkspaceIds
+} from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import { heldDraftEntries, type DraftState } from './held-draft-entries'
 import { areDesktopPages } from './desktop-own-browser-tab'
@@ -69,7 +72,8 @@ export function goneWorkspaces(
   const hostId = toRuntimeExecutionHostId(environmentId)
   return [...sent].filter(
     (key) =>
-      state.groupsByWorktree?.[key] === undefined && isWorkspaceOwnedByThisWindow(key, hostId)
+      !drawsServerWorkspaceFrames(state.groupsByWorktree, environmentId, key) &&
+      isWorkspaceOwnedByThisWindow(key, hostId)
   )
 }
 

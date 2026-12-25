@@ -9,6 +9,7 @@ import type {
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import { drawsServerWorkspaceFrames } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { trackDraftChanges } from './ended-editor-drafts'
 import {
   diffBrowserOverlayEntries,
@@ -162,7 +163,15 @@ export function createPureClientDesktopOverlaySync(
         ? { workspacesGone: [...workspacesGone] }
         : {})
     }
-    workspacesGone.clear()
+    for (const key of workspacesGone) {
+      // A workspace whose texts leave with a later change is still missing then.
+      if (
+        patch.workspacesGone ||
+        drawsServerWorkspaceFrames(state.groupsByWorktree, environmentId, key)
+      ) {
+        workspacesGone.delete(key)
+      }
+    }
     initializedSent = true
     if (Object.keys(patch).length === 0) {
       return

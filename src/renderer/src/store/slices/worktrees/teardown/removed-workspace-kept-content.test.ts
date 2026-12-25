@@ -11,6 +11,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
 const ENV = 'server'
 const HOST = `runtime:${ENV}` as const
 const WORKTREE = 'repo::/srv/feature'
+const NESTED = `${WORKTREE}/nested`
 const group = {
   id: 'group',
   name: 'group',
@@ -60,15 +61,27 @@ type Store = ReturnType<typeof createTestStore>
 it.each([
   [
     'a worktree of a server that is away',
-    WORKTREE,
+    [WORKTREE],
     (store: Store) =>
       store
         .getState()
         .removeWorktree({ id: WORKTREE, executionHostId: HOST }, false, { mode: 'forget-local' })
   ],
   [
+    'a worktree with the ones nested in it',
+    [WORKTREE, NESTED],
+    (store: Store) =>
+      store.getState().removeWorktree({ id: WORKTREE, executionHostId: HOST }, true, {
+        mode: 'forget-local',
+        approvedNestedWorktrees: [
+          { path: '/srv/feature/nested', head: 'a', branch: 'nested' },
+          { path: '/srv/feature', head: 'b', branch: 'feature' }
+        ]
+      })
+  ],
+  [
     'a folder workspace',
-    'folder:folder',
+    ['folder:folder'],
     (store: Store) =>
       store
         .getState()
@@ -76,10 +89,10 @@ it.each([
   ],
   [
     'a project group with its folder workspaces',
-    'folder:folder',
+    ['folder:folder'],
     (store: Store) => store.getState().deleteProjectGroup('group', { hostId: HOST })
   ]
-])('tells main that the user removed %s', async (_name, key, remove) => {
+])('tells main that the user removed %s', async (_name, keys, remove) => {
   const store = createTestStore()
   seedStore(store, {
     runtimeEnvironments: [runtimeEnvironment(ENV, 'r1', 1)],
@@ -101,5 +114,5 @@ it.each([
     folderWorkspaces: [folder]
   })
   await remove(store)
-  expect(save).toHaveBeenCalledWith(ENV, { workspacesRemoved: [key] })
+  expect(save).toHaveBeenCalledWith(ENV, { workspacesRemoved: keys })
 })

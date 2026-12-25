@@ -2,19 +2,23 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import {
   pureClientDraftTabKey,
   type PureClientDesktopOverlayPatch
 } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
+import { registerRepoCatalogHandlers } from '../../ipc/repos/repo-catalog-handlers'
+import { Store } from '../../persistence/loading-store/store'
 import { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import {
   snapshotMapFromRemoteCache,
   extractRemoteStructuralDelta
 } from './remote-server-layout-types'
 import { applyRemoteDesktopOverlayPatch } from './remote-server-overlay-drafts'
-import { forgetRemovedProjectWorkspaces } from './remote-server-removed-project'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
 
 const ENV = 'env-missing'
@@ -161,15 +165,69 @@ it.each(['before', 'after'])(
   }
 )
 
-it('deletes the texts of a project removed here while its server is away, and only those', () => {
+it('deletes the texts of a project removed here while its server is away, and only those', async () => {
   const OTHER = 'other-repo::/there'
   send({ draftsSet: { [keyOf(OTHER)]: { ...file(OTHER), dirtyDraftContent: 'other' } } })
-  forgetRemovedProjectWorkspaces(
-    { cacheFor: () => undefined, shareForWindow: () => ({ kind: 'all' }), partitions },
-    ENV,
-    'repo'
-  )
+  installFakeAppEnvironment({ getPath: () => profileDir })
+  const state = getDefaultPersistedState(profileDir)
+  const executionHostId = `runtime:${ENV}` as const
+  state.repos = [
+    { id: 'repo', path: '/repo', displayName: 'repo', badgeColor: '', addedAt: 1, executionHostId }
+  ]
+  const authority = { readSerializedState: () => undefined, writeSerializedState: () => {} }
+  const store = new Store({
+    dataFile: join(profileDir, 'orca-state.json'),
+    profileStateAuthority: authority,
+    initialAuthorityState: { authority, takeParsedState: () => state },
+    skipLayoutOwnerLoadRepairs: true
+  })
+  onTestFinished(() => store.freezeWritesAsync())
+  const handlers = new Map<string, Parameters<IpcHandleRegistrar['handle']>[1]>()
+  const remoteServerLayouts = {
+    cacheFor: () => undefined,
+    shareForWindow: () => ({ kind: 'all' }),
+    partitions
+  }
+  Reflect.apply(registerRepoCatalogHandlers, undefined, [
+    null,
+    store,
+    { remoteServerLayouts },
+    {
+      handle: (name: string, handler: Parameters<IpcHandleRegistrar['handle']>[1]) =>
+        handlers.set(name, handler)
+    }
+  ])
+  await Reflect.apply(handlers.get('repos:removeForHost')!, undefined, [
+    undefined,
+    { repoId: 'repo', hostId: executionHostId }
+  ])
   expect(keptTexts()).toEqual({ [OTHER]: 'other' })
+})
+
+it('deletes what a window lets go of when the host still listed the removed workspace for a while', () => {
+  send({ workspacesRemoved: [AWAY] })
+  hostListsWithFiles('epoch-1', [HERE, AWAY], [AWAY])
+  send({ draftsSet: { [keyOf(AWAY)]: { ...file(AWAY), dirtyDraftContent: 'typed meanwhile' } } })
+  hostLists('epoch-1', HERE)
+  send({ draftsRemove: [keyOf(AWAY)], workspacesGone: [AWAY] })
+  expect(keptTexts()).toEqual({ [HERE]: `typed in ${HERE}` })
+})
+
+it('keeps a new text after a workspace was removed while missing and made anew', () => {
+  hostLists('epoch-1', HERE)
+  send({ workspacesRemoved: [AWAY] })
+  hostLists('epoch-1', HERE, AWAY)
+  send({ draftsSet: { [keyOf(AWAY)]: { ...file(AWAY), dirtyDraftContent: 'new' } } })
+  send({ draftsRemove: [keyOf(AWAY)], workspacesGone: [AWAY] })
+  expect(keptTexts()[AWAY]).toBe('new')
+})
+
+it('forgets a text that waited to be reopened once the window no longer holds it', () => {
+  const waiting = { ...file(AWAY), dirtyDraftContent: 'waiting', waiting: true as const }
+  send({ draftsSet: { [keyOf(AWAY)]: waiting } })
+  hostLists('epoch-1', HERE)
+  send({ draftsRemove: [keyOf(AWAY)], workspacesGone: [AWAY] })
+  expect(keptTexts()).toEqual({ [HERE]: `typed in ${HERE}` })
 })
 
 it('keeps a text again once a workspace removed here was made anew', () => {
