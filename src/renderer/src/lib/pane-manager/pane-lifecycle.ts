@@ -97,7 +97,10 @@ export function openTerminal(
 
   pane.focusClassSyncCleanup = attachDomRendererFocusClassSync(terminal.element)
   pane.domBlockFillCleanup = attachDomBlockFill(terminal)
-  pane.completedFramePresentDisposable = installCompletedFramePresent(terminal)
+  pane.completedFramePresentDisposable = installCompletedFramePresent(
+    terminal,
+    () => pane.webglAddon != null
+  )
 
   // Configure the first atlas with ligatures instead of immediately rebuilding it.
   if (ligatures) {

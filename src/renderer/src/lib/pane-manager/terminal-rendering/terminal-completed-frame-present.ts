@@ -1,43 +1,100 @@
 import type { IDisposable, Terminal } from '@xterm/xterm'
-import { guardParserHandler } from '@/components/terminal-pane/emulation/terminal-parser-handler-guard'
-import { presentCompletedFrameNow } from './terminal-render-pause-release'
+import { guardParserHandler } from '@/lib/pane-manager/terminal-protocol/terminal-parser-handler-guard'
+import { queuedByTerminal } from '../terminal-output/pane-terminal-output-queue-registry'
+import {
+  hasQueuedPaint,
+  paintReplacementCanvasNow,
+  readWriteBeingParsed
+} from './terminal-render-pause-release'
 
 const SYNCHRONIZED_OUTPUT_MODE = 2026
-const SLOW_PRESENT_MS = 64
-const SLOW_PRESENT_BACKOFF = 4
+const FRAME_CLOSE = '\x1b[?2026l'
+const FRAME_OPEN = '\x1b[?2026h'
+const WHEEL_ACTIVE_MS = 250
+const DROPPED_PAINT_MEMORY_MS = 500
+// Each early paint is followed by this many times its own duration without one.
+const PRESENT_REST_RATIO = 3
 
 /**
- * xterm paints on the next animation frame and skips that paint while DEC 2026 is open. A TUI that
- * repaints continuously has often opened its next frame by then, so the finished one never shows.
+ * xterm drops its animation-frame paint while DEC 2026 is open. A fullscreen TUI redrawing at the
+ * display rate can lose many in a row that way, so wheel scrolling freezes. Once a paint was lost
+ * during a wheel gesture, paint the finished frame just before the next one opens.
  */
-export function installCompletedFramePresent(terminal: Terminal): IDisposable {
-  // At most one early paint per animation frame; a hidden window gets no frames, so it stops there.
-  let presented = false
-  let resumeAt = Number.NEGATIVE_INFINITY
-  return terminal.parser.registerCsiHandler(
+export function installCompletedFramePresent(
+  terminal: Terminal,
+  usesWebgl: () => boolean
+): IDisposable {
+  let lastWheelAt = Number.NEGATIVE_INFINITY
+  let armedUntil = Number.NEGATIVE_INFINITY
+  let restUntil = Number.NEGATIVE_INFINITY
+  // The document timeline steps once per display frame and stands still in a hidden window.
+  let displayFrameAtOpen: CSSNumberish | null = null
+  let presentedDisplayFrame: CSSNumberish | null = null
+  const element = terminal.element
+  const timeline = element?.ownerDocument.timeline
+
+  const noteWheel = (): void => {
+    lastWheelAt = performance.now()
+  }
+  element?.addEventListener('wheel', noteWheel, { capture: true, passive: true })
+
+  const canPresentAt = (now: number): boolean => {
+    if (now >= armedUntil || now < restUntil || presentedDisplayFrame === displayFrameAtOpen) {
+      return false
+    }
+    const write = readWriteBeingParsed(terminal)
+    // With more output waiting, or the next frame already complete, painting now only slows it down.
+    return (
+      write !== null &&
+      write.isLast &&
+      !queuedByTerminal.has(terminal) &&
+      write.data.lastIndexOf(FRAME_OPEN) > write.data.lastIndexOf(FRAME_CLOSE)
+    )
+  }
+
+  const opened = terminal.parser.registerCsiHandler(
     { prefix: '?', final: 'h' },
-    guardParserHandler('completed-frame-present', (params: (number | number[])[]) => {
-      const startedAt = performance.now()
+    guardParserHandler('completed-frame-open', (params: (number | number[])[]) => {
+      if (!params.includes(SYNCHRONIZED_OUTPUT_MODE)) {
+        return false
+      }
+      displayFrameAtOpen = null
+      const now = performance.now()
       if (
-        presented ||
-        startedAt < resumeAt ||
-        !params.includes(SYNCHRONIZED_OUTPUT_MODE) ||
-        !presentCompletedFrameNow(terminal)
+        now - lastWheelAt > WHEEL_ACTIVE_MS ||
+        terminal.buffer.active.type !== 'alternate' ||
+        !usesWebgl() ||
+        !hasQueuedPaint(terminal)
       ) {
         return false
       }
-      presented = true
-      requestAnimationFrame(() => {
-        presented = false
-        // The second frame also sees the layout cost. Slow paints back off, or heavy output would crawl.
-        requestAnimationFrame(() => {
-          const elapsed = performance.now() - startedAt
-          if (elapsed > SLOW_PRESENT_MS) {
-            resumeAt = performance.now() + elapsed * SLOW_PRESENT_BACKOFF
-          }
-        })
-      })
+      displayFrameAtOpen = timeline?.currentTime ?? null
+      if (canPresentAt(now)) {
+        presentedDisplayFrame = displayFrameAtOpen
+        paintReplacementCanvasNow(terminal)
+        const presentedAt = performance.now()
+        restUntil = presentedAt + (presentedAt - now) * PRESENT_REST_RATIO
+      }
       return false
     })
   )
+  const closed = terminal.parser.registerCsiHandler(
+    { prefix: '?', final: 'l' },
+    guardParserHandler('completed-frame-close', (params: (number | number[])[]) => {
+      if (params.includes(SYNCHRONIZED_OUTPUT_MODE) && displayFrameAtOpen !== null) {
+        if (timeline?.currentTime !== displayFrameAtOpen) {
+          armedUntil = performance.now() + DROPPED_PAINT_MEMORY_MS
+        }
+        displayFrameAtOpen = null
+      }
+      return false
+    })
+  )
+  return {
+    dispose(): void {
+      element?.removeEventListener('wheel', noteWheel, { capture: true })
+      opened.dispose()
+      closed.dispose()
+    }
+  }
 }

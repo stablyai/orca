@@ -21,6 +21,7 @@ type TerminalWithRenderService = {
   rows?: number
   _core?: {
     _renderService?: MaybePausableRenderService
+    _writeBuffer?: { _writeBuffer?: unknown[]; _bufferOffset?: number }
     _inputHandler?: { onRequestRefreshRows?: (listener: () => void) => { dispose: () => void } }
     coreService?: { decPrivateModes?: { synchronizedOutput?: boolean } }
     _coreService?: { decPrivateModes?: { synchronizedOutput?: boolean } }
@@ -274,18 +275,17 @@ export function presentFullViewportNow(terminal: unknown): boolean {
   }
 }
 
-/** Paints now if a paint is queued for the next animation frame, before a new DEC 2026 frame makes xterm skip it. */
-export function presentCompletedFrameNow(terminal: unknown): boolean {
-  const service = getRenderService(terminal)
-  if (
-    !service ||
-    service._isPaused ||
-    service._renderDebouncer?._rowStart === undefined ||
-    isSynchronizedOutputHeld(terminal)
-  ) {
-    return false
-  }
-  return presentFullViewportNow(terminal)
+/** True while rows wait for xterm's next animation-frame paint. */
+export function hasQueuedPaint(terminal: unknown): boolean {
+  return getRenderService(terminal)?._renderDebouncer?._rowStart !== undefined
+}
+
+/** Called from a parser handler: the write xterm is parsing, and whether it is the last one it holds. */
+export function readWriteBeingParsed(terminal: unknown): { data: string; isLast: boolean } | null {
+  const buffer = (terminal as TerminalWithRenderService | null)?._core?._writeBuffer
+  const { _writeBuffer: writes, _bufferOffset: offset } = buffer ?? {}
+  const data = writes?.[offset ?? -1]
+  return typeof data === 'string' ? { data, isLast: writes?.length === (offset ?? 0) + 1 } : null
 }
 
 /** A new or resized WebGL canvas holds no frame to keep, so DEC 2026 must not leave it blank until the frame closes. A paused one paints on its reveal present instead. */
