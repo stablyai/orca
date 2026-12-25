@@ -1,7 +1,10 @@
-import { botGroupCompletedReply, botGroupTurnEndFields } from '../../../shared/bots/bot-group'
-import { indexBotGroupTurnStretches } from '../../../shared/bots/bot-group-journal'
-import { botGroupTurnContinued } from '../../../shared/bots/bot-group-turn-operations'
-import type { BotGroupTakesOver } from '../../../shared/bots/bot-group-turn-takeovers'
+import {
+  botGroupCompletedReply,
+  botGroupTurnEndFields
+} from '../../../shared/bots/groups/bot-group'
+import { indexBotGroupTurnStretches } from '../../../shared/bots/groups/bot-group-journal'
+import { botGroupTurnContinued } from '../../../shared/bots/groups/bot-group-turn-operations'
+import type { BotGroupTakesOver } from '../../../shared/bots/groups/bot-group-turn-takeovers'
 import { isQuietBotResult } from '../../../shared/bot-quiet-result'
 import type { BotGroupRuntime } from './bot-group-runtime'
 

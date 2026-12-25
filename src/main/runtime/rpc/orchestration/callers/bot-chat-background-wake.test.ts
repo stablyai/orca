@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeTestBot } from '../../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../../bots/core/bot.test-fixture'
 import { sessionsOf } from '../../methods/orchestration/messaging/bot-recipient.test-fixture'
 import {
   createSessionCallerHarness,
@@ -26,7 +26,7 @@ vi.mock(
       .botSessionTabsMock
 )
 vi.mock(
-  '../../../../bots/bot-chat-session',
+  '../../../../bots/chats/bot-chat-session',
   async () =>
     (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botChatSessionMock

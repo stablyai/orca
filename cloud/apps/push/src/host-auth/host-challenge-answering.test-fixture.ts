@@ -51,7 +51,9 @@ function parseTranscript(transcript: Uint8Array): Map<string, Uint8Array> | null
       offset += nameLength
       const valueLength = view.getUint32(offset, false)
       offset += 4
-      if (fields.has(name) || offset + valueLength > transcript.byteLength) return null
+      if (fields.has(name) || offset + valueLength > transcript.byteLength) {
+        return null
+      }
       fields.set(name, transcript.slice(offset, offset + valueLength))
       offset += valueLength
     }
@@ -62,7 +64,9 @@ function parseTranscript(transcript: Uint8Array): Map<string, Uint8Array> | null
 }
 
 function readUint64(value: Uint8Array | undefined): number | null {
-  if (!value || value.byteLength !== 8) return null
+  if (!value || value.byteLength !== 8) {
+    return null
+  }
   const parsed = new DataView(value.buffer, value.byteOffset, value.byteLength).getBigUint64(
     0,
     false
@@ -119,7 +123,9 @@ function validateTranscript(
     ['hostPublicKey', equal(fields.get('hostPublicKey'), context.keypair.publicKey)]
   ]
   const failed = checks.filter(([, ok]) => !ok).map(([name]) => name)
-  if (failed.length === 0) return true
+  if (failed.length === 0) {
+    return true
+  }
   context.onInvalid?.(`transcript:${failed.join('+')}`)
   return false
 }
@@ -153,9 +159,13 @@ export function answerPushHostChallenge(
   ).getUint32(0, false)
   const transcriptStart = domain.byteLength + 4
   const secretStart = transcriptStart + transcriptLength
-  if (secretStart + 32 !== plaintext.byteLength) return null
+  if (secretStart + 32 !== plaintext.byteLength) {
+    return null
+  }
   const transcript = plaintext.slice(transcriptStart, secretStart)
-  if (!validateTranscript(transcript, challenge, context, gatewayKey, nonce)) return null
+  if (!validateTranscript(transcript, challenge, context, gatewayKey, nonce)) {
+    return null
+  }
   return createHmac('sha256', plaintext.slice(secretStart))
     .update(textEncoder.encode(`${PUSH_HOST_PROOF_TRANSCRIPT_DOMAIN}\0ack\0`))
     .update(transcript)
