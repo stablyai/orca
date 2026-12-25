@@ -67,7 +67,9 @@ function decode(data: string | undefined): string {
   return data ? Buffer.from(data, 'base64url').toString('utf-8') : ''
 }
 
-const isPlain = (part: Part): boolean => part.mimeType === 'text/plain'
+// A plain version with no payload must not hide the HTML one.
+const isPlain = (part: Part): boolean =>
+  part.mimeType === 'text/plain' && Boolean(part.body?.data || part.body?.attachmentId)
 
 /** RFC 2387: the root is the part `start` names, else the first. */
 function relatedRootFirst(related: Part): Part[] {
