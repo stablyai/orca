@@ -17,7 +17,8 @@ import {
   wslMoveCutoverScope,
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
+import type { WslMoveKeptEditsSetting } from '../../../../shared/wsl-move/wsl-move-kept-edit'
+import { composeWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import { worktreeDisplayName } from '../../../workspaces/catalog/worktree-metadata-merge'
 import {
@@ -25,15 +26,15 @@ import {
   scanWslMoveCutovers
 } from '../cutover-recovery/wsl-move-cutover-journal'
 import { createUncToLinuxPathRewriter } from '../manifest-scope/wsl-move-path-rewriter'
+import { wslMoveKeptEditId } from './wsl-move-kept-edits'
 import { wslMoveUnsavedEdits } from './wsl-move-unsaved-edits'
 
 export type StayingHandOverPorts = {
   userDataPath: string
-  profile: Pick<Store, 'getWorkspaceSession' | 'getWorktreeMetaForHost'>
-  overlay: Pick<
-    RemoteServerDesktopOverlayStore,
-    'ready' | 'stageMovedDrafts' | 'hasTakenMovedDrafts'
-  >
+  profile: Pick<Store, 'getWorkspaceSession' | 'getWorktreeMetaForHost'> & {
+    getSettings: () => WslMoveKeptEditsSetting
+  }
+  overlay: Pick<RemoteServerDesktopOverlayStore, 'ready' | 'stageMovedDrafts' | 'isMoveHandedOver'>
   /** Throws when the host did not answer; never starts or connects it. */
   setHostName: (environmentId: string, worktreeId: string, displayName: string) => Promise<void>
 }
@@ -68,6 +69,25 @@ type HandOverPart = 'text' | 'name'
 // A migration id holds no colon.
 const handOverId = (migrationId: string, part: HandOverPart, hostWorktreeId: string): string =>
   `${migrationId}:${part}:${hostWorktreeId}`
+
+/** Whether the text of a workspace saved here under `owner` went over; `handedOver`: the host's ids. */
+export function hasStayingTextGoneOver(
+  handedOver: readonly string[],
+  cutover: Readonly<WslMoveCutover>,
+  owner: string
+): boolean {
+  const local = splitWorktreeId(normalizeWorkspaceSessionKeyToWorkspaceId(owner))
+  const prefix = handOverId(cutover.migrationId, 'text', '')
+  return handedOver.some((id) => {
+    const onHost = id.startsWith(prefix) ? splitWorktreeId(id.slice(prefix.length)) : null
+    return (
+      onHost !== null &&
+      onHost.repoId === local?.repoId &&
+      comparable(toWindowsWslPath(onHost.worktreePath, cutover.manifest.source.distro)) ===
+        comparable(local.worktreePath)
+    )
+  })
+}
 
 const stagedInThisRun = new Set<string>()
 const inFlight = new Set<string>()
@@ -152,7 +172,7 @@ async function once(
   run: () => Drafts | Promise<Drafts>
 ): Promise<void> {
   const id = handOverId(target.migrationId, part, target.listed.id)
-  if (inFlight.has(id) || overlay.hasTakenMovedDrafts(target.environmentId, id)) {
+  if (inFlight.has(id) || overlay.isMoveHandedOver(target.environmentId, id)) {
     return
   }
   inFlight.add(id)
@@ -187,6 +207,8 @@ function unsavedText(
   localIds: readonly string[]
 ): Drafts {
   const { distro } = owner.manifest.source
+  const { destinationEnvironmentId } = owner
+  const answered = new Set(profile.getSettings().wslMoveKeptEditsAnswered)
   const rewrite = createUncToLinuxPathRewriter(distro, [
     ...(owner.mappedDrives ?? []),
     ...DRIVE_LETTERS.map((letter) => ({
@@ -199,7 +221,10 @@ function unsavedText(
     isShownWorktree: () => true,
     worktreeId: () => listed.id,
     path: (path) => rewrite.path(path, 'absolute'),
-    destinationEnvironmentId: owner.destinationEnvironmentId
+    destinationEnvironmentId,
+    // The user already opened these from the kept edits, or hid them.
+    leavesOut: (worktreeId, text) =>
+      answered.has(wslMoveKeptEditId(destinationEnvironmentId, { ...text, worktreeId }))
   })
 }
 

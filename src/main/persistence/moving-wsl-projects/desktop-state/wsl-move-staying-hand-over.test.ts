@@ -32,6 +32,8 @@ let handOver: typeof HandOver
 let journal: typeof Journal
 let following: ReturnType<typeof FollowUp.followStayingWorkspaces>
 let savedText: string | undefined
+let savedFiles: PersistedOpenFile[] | null
+let answered: string[]
 /** What the host answers when it is asked again; null when it is not connected. */
 let hostAnswer: RuntimeRpcResponse<unknown> | null
 let askHost: ReturnType<typeof vi.fn<FollowUp.StayingFollowUpPorts['askHost']>>
@@ -68,8 +70,11 @@ const runHandOver: FollowUp.StayingFollowUpPorts['handOver'] = (listing) =>
       profile: {
         getWorkspaceSession: () => ({
           ...getDefaultWorkspaceSession(),
-          openFilesByWorktree: { [LOCAL_ID]: [{ ...typed, dirtyDraftContent: savedText }] }
+          openFilesByWorktree: {
+            [LOCAL_ID]: savedFiles ?? [{ ...typed, dirtyDraftContent: savedText }]
+          }
         }),
+        getSettings: () => ({ wslMoveKeptEditsAnswered: answered }),
         getWorktreeMetaForHost: () =>
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the name is read.
           ({ displayName: 'My name', displayNameIsPinned: true }) as WorktreeMeta
@@ -138,6 +143,8 @@ beforeEach(async () => {
   profileDir = mkdtempSync(join(tmpdir(), 'wsl-move-staying-'))
   setHostName = vi.fn(async () => {})
   savedText = typed.dirtyDraftContent
+  savedFiles = null
+  answered = []
   hostAnswer = null
   askHost = vi.fn(async (environmentId) =>
     hostAnswer ? readHostWorktreeListing(environmentId, hostAnswer) : null
@@ -289,4 +296,30 @@ it('keeps folders apart that differ only in case inside the distro', async () =>
   await launch()
   expect(textsOnHost()).toEqual([])
   expect(setHostName).not.toHaveBeenCalled()
+})
+
+it('leaves out a text the user already opened from the kept edits, then offers neither again', async () => {
+  const { listWslMoveKeptEdits } = await import('./wsl-move-kept-edits')
+  const other = { ...typed, filePath: 'Z:\\trees\\wt\\b.txt', relativePath: 'b.txt' }
+  savedFiles = [typed, { ...other, dirtyDraftContent: 'other' }]
+  const kept = () =>
+    listWslMoveKeptEdits(
+      {
+        getWorkspaceSession: () => ({
+          ...getDefaultWorkspaceSession(),
+          openFilesByWorktree: { [LOCAL_ID]: savedFiles ?? [] }
+        })
+      },
+      profileDir,
+      () => true,
+      (move, owner) => handOver.hasStayingTextGoneOver(overlay.handedOverMoves(ENV), move, owner)
+    )
+  answered = kept().flatMap(({ id, file }) => (file.relativePath === 'b.txt' ? [id] : []))
+  expect(kept()).toHaveLength(2)
+
+  await hostLists()
+  expect(kept()).toEqual([])
+  await launch()
+  expect(textsOnHost()).toEqual([[HOST_FILE, 'typed before the move']])
+  expect(kept()).toEqual([])
 })

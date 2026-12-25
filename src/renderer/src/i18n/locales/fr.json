@@ -31207,6 +31207,20 @@
       "giveBackTitle": "Préparation de vos projets pour un nouveau déplacement…",
       "description": "Votre texte non enregistré est conservé. Vous pourrez de nouveau écrire dans un instant. Les terminaux et les discussions continuent."
     },
+    "keptEdits": {
+      "answerNotSaved": "Orca n’a pas pu enregistrer votre choix, cet avis reste donc affiché. Réessayez.",
+      "openFailed": "Certaines modifications n’ont pas pu être ouvertes. Ouvrez un espace de travail et réessayez.",
+      "label": "Modifications non enregistrées d’avant un déplacement vers WSL",
+      "title_one": "{{count}} modification non enregistrée trouvée",
+      "title_many": "{{count}} de modifications non enregistrées trouvées",
+      "title_other": "{{count}} modifications non enregistrées trouvées",
+      "fromProjects": "D’avant le déplacement vers WSL : {{projects}}. Ouvrir ajoute chacune comme nouveau fichier dans son propre espace de travail, ou dans l’espace actuel s’il n’est pas disponible, nommé d’après l’original. Vos fichiers enregistrés ne changent pas.",
+      "fromMove": "D’avant le déplacement vers WSL. Ouvrir ajoute chacune comme nouveau fichier dans son propre espace de travail, ou dans l’espace actuel s’il n’est pas disponible, nommé d’après l’original. Vos fichiers enregistrés ne changent pas.",
+      "openSome": "Ouvrir {{n}}",
+      "open": "Ouvrir",
+      "later": "Plus tard",
+      "hide": "Ne plus afficher"
+    },
     "leftOut": {
       "remove": "Retirer de cet ordinateur",
       "nowOnHost": "Son dossier est maintenant un projet sur l’hôte {{distro}}.",
