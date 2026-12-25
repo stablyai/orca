@@ -35,7 +35,7 @@ import { pruneLineageForMissingRepoWorktrees } from '../../../workspaces/catalog
 import {
   canPruneAuthoritativeLocalMetadata,
   pruneMetadataMissingFromAuthoritativeLocalScan
-} from '../../../ipc/worktrees/listing/authoritative-local-worktree-metadata-pruning'
+} from '../../../workspaces/catalog/authoritative-local-worktree-metadata-pruning'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachments'
 import { scanRuntimeWorktreesUntilNotOvertaken } from './runtime-witnessed-worktree-scan'

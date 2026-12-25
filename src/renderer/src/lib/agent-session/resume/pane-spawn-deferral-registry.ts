@@ -2,8 +2,11 @@ import { useCallback, useSyncExternalStore } from 'react'
 import type { SpawnDeferralReason } from '../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 
+/** Why a pane sleeps: its host deferred the restore, or the user put the workspace to sleep. */
+export type PaneSleepReason = SpawnDeferralReason | 'workspace_slept'
+
 export type PaneSpawnDeferral = {
-  reason: SpawnDeferralReason
+  reason: PaneSleepReason
   resume: () => void
   /** The retry is in flight; the pane still owns the session but shows no overlay. */
   resuming?: true

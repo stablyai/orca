@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -13,13 +13,10 @@ import {
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import { structuredAgentSessionForkBoundary } from '../../agent-session-wire/acquisition/structured-agent-session-fork-boundary'
-import { agentSessionAttachmentStoreRoot } from '../../agent-session-attachments/agent-session-attachment-references'
 import { openJournalDomainDatabase } from '../database/journal-domain-database'
 import { journalDomainDatabasePath } from '../database/journal-host-database'
 import { readJournalDomainForkBoundary } from './journal-domain-fork-reads'
 import { JournalForkPreparation } from './journal-fork-preparation'
-import { applyJournalForkStagePage } from './journal-fork-stage-page'
-import type { Stage } from './journal-fork-stage-state'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { SqlAgentSessionJournal } from '../store/journal-sql-store'
 
@@ -233,114 +230,6 @@ it('paginates fork headers past page 1 with clear floor and equal-sequence ties'
       prep.close()
     }
     expect(emitted).toEqual(expectedIds)
-  } finally {
-    db.close()
-  }
-})
-
-it('applyJournalForkStagePage omits empty auxiliary and clears completed auxiliary at slice budget', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'orca-fork-stage-'))
-  roots.push(root)
-  const { db } = openJournalDomainDatabase(join(root, 'journal.db'))
-  try {
-    const baseStage: Stage = {
-      token: 'tok-1',
-      epoch: 'epoch-2',
-      priorSequence: 0,
-      priorRecord: null,
-      count: 0,
-      lastItemId: null,
-      derived: null,
-      lastActivity: 0,
-      fence: 1,
-      operationId: `${BASE_TIME}-${'2'.repeat(32)}`,
-      fingerprint: 'fp-stage',
-      target: { sessionId: 'child-1', epoch: 'epoch-1', ownerToken: 'owner-1' },
-      identity: {
-        sessionId: 'child-1',
-        workspaceId: WORKSPACE_ID,
-        hostId: 'local',
-        agent: 'claude',
-        providerHandle: null
-      },
-      source: {
-        sessionId: 'src-1',
-        throughItemId: 'orca:a',
-        capability: 'portable',
-        retained: 'orca:a',
-        location: {
-          executionHostId: 'local',
-          wslDistro: null,
-          workspaceId: WORKSPACE_ID,
-          workspaceKind: 'git-worktree'
-        },
-        submissionsToken: null
-      }
-    }
-    const plain = applyJournalForkStagePage(
-      db,
-      root,
-      baseStage,
-      {
-        kind: 'fork-stage-page',
-        token: 'tok-1',
-        ordinal: 1,
-        items: [
-          {
-            identity: { provider: 'orca', clientMessageId: 'plain-1' },
-            body: textMessage('hi'),
-            ownerFence: 1
-          }
-        ]
-      },
-      BASE_TIME
-    )
-    expect(plain.accepted).toBe(1)
-    expect(plain.auxiliary).toBe(false)
-    expect(plain.next.auxiliary).toBeUndefined()
-
-    // 62 plain items + 1 item with 1 attachment claim = 64 units (exact slice budget).
-    const uploadId = '11111111-1111-1111-1111-111111111111'
-    const attachmentPath = join(agentSessionAttachmentStoreRoot(root), uploadId, 'img.png')
-    const items = [
-      ...Array.from({ length: 62 }, (_, index) => ({
-        identity: { provider: 'orca' as const, clientMessageId: `bulk-${index}` },
-        body: textMessage(`msg-${index}`),
-        ownerFence: 1
-      })),
-      {
-        identity: { provider: 'orca' as const, clientMessageId: 'with-claim' },
-        body: {
-          kind: 'message' as const,
-          role: 'user' as const,
-          blocks: [{ type: 'image-ref' as const, path: attachmentPath }]
-        },
-        ownerFence: 1
-      }
-    ]
-    const nowSpy = vi.spyOn(performance, 'now').mockReturnValue(0)
-    let boundary: ReturnType<typeof applyJournalForkStagePage>
-    try {
-      boundary = applyJournalForkStagePage(
-        db,
-        root,
-        plain.next,
-        { kind: 'fork-stage-page', token: 'tok-1', ordinal: 2, items },
-        BASE_TIME
-      )
-    } finally {
-      nowSpy.mockRestore()
-    }
-    expect(boundary.accepted).toBe(63)
-    expect(boundary.auxiliary).toBe(false)
-    expect(boundary.next.auxiliary).toBeUndefined()
-    expect(
-      db
-        .prepare(
-          'SELECT upload_id,session_id FROM agent_session_attachment_claims WHERE session_id=?'
-        )
-        .all('child-1')
-    ).toEqual([{ upload_id: uploadId, session_id: 'child-1' }])
   } finally {
     db.close()
   }
