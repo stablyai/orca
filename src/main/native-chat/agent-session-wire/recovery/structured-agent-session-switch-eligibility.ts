@@ -1,4 +1,8 @@
-import { isDeepStrictEqual } from 'node:util'
+import { agentSessionLeaseIsReleased } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { readAgyConversationBackend } from '../../../antigravity/agy-conversation-backend'
+import { agyQuotaGroup } from '../../../antigravity/agy-quota-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import {
   isEligibleSwitchChain,
@@ -16,6 +20,48 @@ import type {
   AutomaticAccountSwitchResult,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
+
+// Selection changes the account only. The next launch reads the latest resume point from the store.
+function sameSwitchConversation(record: AgentSessionRecord, live: AgentSessionRecord) {
+  const before = record.providerHandleChain.at(-1)?.handle
+  const after = live.providerHandleChain.at(-1)?.handle
+  if (!before || !after) {
+    return before === after
+  }
+  if (agentSessionProviderHandleRoot(before) !== agentSessionProviderHandleRoot(after)) {
+    return false
+  }
+  if (record.provider !== 'antigravity' || before.resumeCursor === after.resumeCursor) {
+    return true
+  }
+  // This adapter also derives account eligibility and cooldown scope from its cursor.
+  const source = readAgyConversationBackend(before.resumeCursor)
+  const current = readAgyConversationBackend(after.resumeCursor)
+  return (
+    source?.auth === 'agy-login' &&
+    current?.auth === 'agy-login' &&
+    agyQuotaGroup(source.model) === agyQuotaGroup(current.model)
+  )
+}
+
+export function switchRuntimeCurrent(
+  record: AgentSessionRecord,
+  live: AgentSessionRecord,
+  attributionCurrent: () => boolean
+): boolean | 'defer' {
+  if (!sameSwitchConversation(record, live)) {
+    return false
+  }
+  if (live.lease?.runtimeFence === record.lease?.runtimeFence) {
+    return true
+  }
+  // Retiring the old agent after a peer moved invalidates attribution, not the pending verdict.
+  return agentSessionLeaseIsReleased(live.lease) &&
+    live.lease.deathEvidence?.ownerFence === record.lease.runtimeFence &&
+    !attributionCurrent()
+    ? 'defer'
+    : false
+}
 
 export function eligibleAccountSwitchCut(
   deps: StructuredAgentSessionMutationContext['deps'],
@@ -133,29 +179,4 @@ export function takeDeferredSwitchCuts(
   )
   deferred.forEach((key) => deferredKeys.add(key))
   return candidates.filter((_, i) => !deferred.has(candidateKeys[i]))
-}
-
-export function deferStaleBatch(
-  batch: readonly AutomaticAccountSwitchCut[],
-  store: StructuredAgentSessionMutationContext['deps']['store'],
-  retrying: ReadonlySet<string>,
-  retry: Set<string>,
-  deferredKeys: Set<string>
-): boolean {
-  const stale = batch.some(({ id, record }) => {
-    const live = record && store.getRecord(id)
-    return live && !isDeepStrictEqual(live.providerHandleChain, record.providerHandleChain)
-  })
-  if (!stale) {
-    return false
-  }
-  // A resume save can invalidate the entire selection. Allow one fresh attempt per cut.
-  for (const { id, cut } of batch) {
-    const key = switchVerdictCutKey(id, cut)
-    if (!retrying.has(key)) {
-      retry.add(key)
-      deferredKeys.add(key)
-    }
-  }
-  return true
 }

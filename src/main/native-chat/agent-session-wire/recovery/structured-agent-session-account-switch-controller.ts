@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import {
@@ -25,7 +24,7 @@ import {
 
 import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import {
-  deferStaleBatch,
+  switchRuntimeCurrent,
   switchVerdictCutKey,
   takeDeferredSwitchCuts
 } from './structured-agent-session-switch-eligibility'
@@ -67,7 +66,6 @@ export function createAccountSwitchController(
   const limits = new AutomaticSwitchLimitReachedDeduper()
   const verdicts = createAccountSwitchVerdicts(context, reobserveTurnEnd, warn, readLoadedCut)
   const notes = createAutomaticSwitchNoteWriter(host, (id) => isUsageLimitChatOpen(store, id), warn)
-  let retrying = new Set<string>()
   const begin = (
     isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean,
     attributionCurrent: (id: string) => boolean,
@@ -97,7 +95,7 @@ export function createAccountSwitchController(
     let acquireCommit:
       | { id: string; provider: AutomaticSwitchProvider; signal?: AbortSignal }
       | undefined
-    const isCurrent = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
+    const check = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
       const live = record ? store.getRecord(id) : null
       return (
         record !== undefined &&
@@ -109,7 +107,6 @@ export function createAccountSwitchController(
         live.location.executionHostId === record.location.executionHostId &&
         live.location.workspaceId === record.location.workspaceId &&
         live.location.wslDistro === record.location.wslDistro &&
-        live.lease?.runtimeFence === record.lease?.runtimeFence &&
         live.launchedAccount?.fence === record.launchedAccount?.fence &&
         live.launchedAccount?.accountId === record.launchedAccount?.accountId &&
         (live.launchedAccount?.accountHome === record.launchedAccount?.accountHome ||
@@ -121,7 +118,6 @@ export function createAccountSwitchController(
             ))) &&
         sameAccountHome(live.accountHome, record.accountHome) &&
         live.launchDirectory === record.launchDirectory &&
-        isDeepStrictEqual(live.providerHandleChain, record.providerHandleChain) &&
         live.options?.model === record.options?.model &&
         isUsageLimitChatOpen(store, id) &&
         !cancelsCut(live.usageLimitContinueCancel, cut) &&
@@ -134,9 +130,11 @@ export function createAccountSwitchController(
           live.location.workspaceId,
           live.location.executionHostId,
           live.sleptAt === undefined
-        )
+        ) &&
+        switchRuntimeCurrent(record, live, () => attributionCurrent(id))
       )
     }
+    const isCurrent = (candidate: AutomaticAccountSwitchCut) => check(candidate) === true
     return {
       collect: (id: string, cut: HostUsageLimitCut) => {
         const entry = eligibleAccountSwitchCut(
@@ -160,15 +158,17 @@ export function createAccountSwitchController(
         const released = new Set<string>()
         const deferredKeys = new Set<string>()
         const processedKeys = new Set<string>()
-        const retry = new Set<string>()
         let movedAny = false
         for (const { provider, adapter, cuts: batch } of switchBatches(adapters, cuts)) {
           const currentAfter = adapter.after()
-          const defer = () => deferStaleBatch(batch, store, retrying, retry, deferredKeys)
-          const candidates = batch.filter(
-            (candidate) => candidate.cut.turnEndedAt > currentAfter && isCurrent(candidate)
-          )
-          if ((candidates.length !== batch.length && defer()) || !candidates.length || !active()) {
+          const candidates = batch.filter((candidate) => {
+            const current = candidate.cut.turnEndedAt > currentAfter && check(candidate)
+            if (current === 'defer') {
+              deferredKeys.add(switchVerdictCutKey(candidate.id, candidate.cut))
+            }
+            return current === true
+          })
+          if (!candidates.length || !active()) {
             skipped.delete(provider)
             continue
           }
@@ -189,8 +189,13 @@ export function createAccountSwitchController(
             const changed = verdicts.recordCandidates(
               batchCuts,
               moved,
-              (c) =>
-                isCurrent(c) && (attributionCurrent(c.id) ? isMovedBySwitch(c.id, c.cut) : 'defer'),
+              (c) => {
+                const current = check(c)
+                if (current !== true) {
+                  return current
+                }
+                return attributionCurrent(c.id) ? isMovedBySwitch(c.id, c.cut) : 'defer'
+              },
               deferredKeys,
               processedKeys,
               released,
@@ -276,10 +281,6 @@ export function createAccountSwitchController(
               await notes.writeResult(moved, adapter.label, canNote)
             }
           } else {
-            if (defer()) {
-              skipped.delete(provider)
-              continue
-            }
             if (wroteReasons && adapter.idle() && (failed || adapter.after() === currentAfter)) {
               skipped.set(provider, {
                 report,
@@ -293,8 +294,7 @@ export function createAccountSwitchController(
         await verdicts.reconcilePass(pendingAtStart, processedKeys, deferredKeys, released, {
           scopedSessionIds
         })
-        retrying = retry
-        return movedAny || retry.size > 0
+        return movedAny
       }
     }
   }

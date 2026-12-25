@@ -758,7 +758,37 @@ it('keeps the verdict pending when Claude saves its resume point during attribut
     ctx.setSwitch(async ({ cuts }) => ({ ...cuts[0], movedTo: 'B', handled: cuts }))
     const turn = await ctx.failWithUsageLimit('late', NOW + 10)
     expect(await host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('moved')
-    expect(store.getRecord(SESSION)?.providerHandleChain[0]?.handle.resumeCursor).toBe(leaf)
+    await ctx.settleContinuations()
+    const chain = store.getRecord(SESSION)!.providerHandleChain
+    expect(chain[0].handle.resumeCursor).toBe(leaf)
+    expect(chain.at(-1)).toMatchObject({
+      origin: 'resumed',
+      handle: { nativeId: chain[0].handle.nativeId }
+    })
+    expect(ctx.completions).toEqual([])
+  } finally {
+    await ctx.rig.dispose()
+  }
+})
+
+it('follows the selected account when its old agent retires during attribution', async () => {
+  const ctx = await setupQuietSwitchRig('claude')
+  const { host } = ctx.rig
+  try {
+    await ctx.startTurn('late')
+    ctx.selectOther()
+    const launch = host.deps.launchAccountHome!
+    host.deps.launchAccountHome = async (record) => {
+      host.deps.launchAccountHome = launch
+      await host.serialize(SESSION, () =>
+        host.collaboratorsForTests().lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+      )
+      return launch(record)
+    }
+    const turn = await ctx.failWithUsageLimit('late', NOW + 10)
+    expect(await host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('moved')
+    await ctx.settleContinuations()
+    expect(ctx.completions).toEqual([])
   } finally {
     await ctx.rig.dispose()
   }
