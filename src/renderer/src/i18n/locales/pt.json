@@ -17910,7 +17910,8 @@
           "deleteFailed": "O Orca não conseguiu excluir isto do Cloud.",
           "deleted": "Excluído do Cloud",
           "moreActions": "Mais ações para {{name}}",
-          "deletePackage": "Excluir do Cloud"
+          "deletePackage": "Excluir do Cloud",
+          "deleteWithLinks": "Excluir com todos os links"
         },
         "SkillsSelectionHeader": {
           "exit": "Sair da seleção",
@@ -28879,7 +28880,7 @@
       "chatBillingDetail": "pagamento por uso",
       "chatBillingShort": "GCP",
       "loginNow": "Login atual do agy",
-      "signedInUnread": "O agy está conectado",
+      "signedInUnread": "Conectado",
       "unreadDetail": "Mostre a conta para ver qual é. O macOS pode pedir que você permita o acesso às Chaves.",
       "showAccount": "Mostrar conta",
       "agyCli": "agy CLI",

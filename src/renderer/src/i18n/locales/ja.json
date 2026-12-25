@@ -7660,7 +7660,8 @@
           "deleteFailed": "Orca はこれをクラウドから削除できませんでした。",
           "deleted": "クラウドから削除しました",
           "moreActions": "{{name}} のその他の操作",
-          "deletePackage": "クラウドから削除"
+          "deletePackage": "クラウドから削除",
+          "deleteWithLinks": "すべてのリンクごと削除"
         },
         "SkillSharedLinksView": {
           "loading": "共有リンクを読み込み中…",
@@ -28097,7 +28098,7 @@
       "chatBillingDetail": "従量課金",
       "chatBillingShort": "GCP",
       "loginNow": "現在の agy のログイン",
-      "signedInUnread": "agy はサインイン済みです",
+      "signedInUnread": "サインイン済み",
       "unreadDetail": "どのアカウントかを確認するにはアカウントを表示してください。macOS がキーチェーンへのアクセス許可を求めることがあります。",
       "showAccount": "アカウントを表示",
       "agyCli": "agy CLI",

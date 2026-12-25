@@ -8786,7 +8786,8 @@
           "deleteFailed": "Orca konnte dieses Element nicht aus der Cloud löschen.",
           "deleted": "Aus der Cloud gelöscht",
           "moreActions": "Weitere Aktionen für {{name}}",
-          "deletePackage": "Aus der Cloud löschen"
+          "deletePackage": "Aus der Cloud löschen",
+          "deleteWithLinks": "Mit allen Links löschen"
         },
         "SkillSharedLinksView": {
           "loading": "Geteilte Links werden geladen…",
@@ -28339,7 +28340,7 @@
       "chatBillingDetail": "nutzungsbasiert",
       "chatBillingShort": "GCP",
       "loginNow": "Aktuelle agy-Anmeldung",
-      "signedInUnread": "agy ist angemeldet",
+      "signedInUnread": "Angemeldet",
       "unreadDetail": "Zeige das Konto an, um zu sehen, welches es ist. macOS fragt eventuell nach Zugriff auf den Schlüsselbund.",
       "showAccount": "Konto anzeigen",
       "agyCli": "agy-CLI",

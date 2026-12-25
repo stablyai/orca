@@ -8491,7 +8491,8 @@
           "deleteFailed": "Orca n'a pas pu supprimer cet élément du Cloud.",
           "deleted": "Supprimé du Cloud",
           "moreActions": "Autres actions pour {{name}}",
-          "deletePackage": "Supprimer du Cloud"
+          "deletePackage": "Supprimer du Cloud",
+          "deleteWithLinks": "Supprimer avec tous les liens"
         },
         "SkillSharedLinksView": {
           "loading": "Chargement des liens partagés…",
@@ -28628,7 +28629,7 @@
       "chatBillingDetail": "paiement à l’usage",
       "chatBillingShort": "GCP",
       "loginNow": "Connexion agy actuelle",
-      "signedInUnread": "agy est connecté",
+      "signedInUnread": "Connecté",
       "unreadDetail": "Affichez le compte pour savoir lequel c’est. macOS peut vous demander d’autoriser l’accès au trousseau.",
       "showAccount": "Afficher le compte",
       "agyCli": "agy CLI",

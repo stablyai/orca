@@ -7769,7 +7769,8 @@
           "deleteFailed": "Orca 无法从云端删除此内容",
           "deleted": "已从云端删除",
           "moreActions": "{{name}} 的更多操作",
-          "deletePackage": "从云端删除"
+          "deletePackage": "从云端删除",
+          "deleteWithLinks": "连同所有链接一起删除"
         },
         "SkillSharedLinksView": {
           "loading": "正在加载分享链接…",
@@ -28267,7 +28268,7 @@
       "chatBillingDetail": "按量付费",
       "chatBillingShort": "GCP",
       "loginNow": "agy 当前的登录",
-      "signedInUnread": "agy 已登录",
+      "signedInUnread": "已登录",
       "unreadDetail": "显示账户以查看是哪一个。macOS 可能会要求你允许访问钥匙串。",
       "showAccount": "显示账户",
       "agyCli": "agy CLI",

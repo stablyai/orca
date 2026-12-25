@@ -6,6 +6,7 @@ import {
 import { botGroupRoomPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { BridgePageReaders } from '../mobile-web-shell/host-bridge/bridge-page-readers'
+import { navigateToHostStackRoute } from '../navigation/host-stack-navigation'
 import { isSameScreen } from '../navigation/host-stack-route-match'
 import { getNotificationNavigationTarget } from '../notifications/navigation/notification-routing'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -78,7 +79,7 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
     )
   })
 
-  it('rejects explicit invalid executionHost values instead of falling back to the desktop', () => {
+  it('opens an SSH workspace’s room on the desktop and rejects invalid executionHost values', () => {
     expect(parseGroupRouteExecutionHost(undefined)).toEqual({
       kind: 'local',
       executionHost: undefined
@@ -91,7 +92,10 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
       kind: 'runtime',
       executionHost: SERVER
     })
-    expect(parseGroupRouteExecutionHost('ssh:lab')).toEqual({ kind: 'invalid' })
+    expect(parseGroupRouteExecutionHost('ssh:lab')).toEqual({
+      kind: 'local',
+      executionHost: undefined
+    })
     expect(parseGroupRouteExecutionHost('invalid')).toEqual({ kind: 'invalid' })
   })
 
@@ -129,6 +133,13 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
         executionHost: 'ssh:lab',
         paneKey: botGroupRoomPaneKey('g1')
       })?.sessionTarget
+    ).toEqual({ name: '[hostId]/group/[groupId]', params: { hostId: 'desktop', groupId: 'g1' } })
+    expect(
+      getNotificationNavigationTarget({
+        hostId: 'desktop',
+        executionHost: 'invalid',
+        paneKey: botGroupRoomPaneKey('g1')
+      })?.sessionTarget
     ).toBeNull()
     expect(
       getNotificationNavigationTarget({
@@ -152,5 +163,44 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
         { name: '[hostId]/group/[groupId]', params: { hostId: 'desktop', groupId: 'g1' } }
       )
     ).toBe(false)
+  })
+
+  it('takes an SSH workspace’s room for the desktop’s, but keeps its session apart', () => {
+    const matches = (name: string, segments: Record<string, string>, focusedHost: string) =>
+      isSameScreen(
+        { name, params: { hostId: 'desktop', ...segments, executionHost: focusedHost } },
+        { name, params: { hostId: 'desktop', ...segments } }
+      )
+    expect(matches('[hostId]/group/[groupId]', { groupId: 'g1' }, 'ssh:lab')).toBe(true)
+    expect(matches('[hostId]/group/[groupId]', { groupId: 'g1' }, SERVER)).toBe(false)
+    expect(matches('[hostId]/session/[worktreeId]', { worktreeId: 'w1' }, 'ssh:lab')).toBe(false)
+  })
+
+  it('clears the open thread when its main room opens in place', () => {
+    const name = '[hostId]/group/[groupId]'
+    const params = { hostId: 'desktop', groupId: 'g1', threadId: 't1' }
+    const dispatch = vi.fn()
+    const push = vi.fn()
+    navigateToHostStackRoute(
+      {
+        addListener: () => () => {},
+        dispatch,
+        getState: () => ({
+          routes: [
+            { name: 'h', state: { key: 'host-stack', routes: [{ key: 'room', name, params }] } }
+          ]
+        })
+      },
+      { push, replace: push },
+      'desktop',
+      { name, params: { hostId: 'desktop', groupId: 'g1' } }
+    )
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'SET_PARAMS',
+      target: 'host-stack',
+      source: 'room',
+      payload: { params: { hostId: 'desktop', groupId: 'g1', threadId: '' } }
+    })
+    expect(push).not.toHaveBeenCalled()
   })
 })

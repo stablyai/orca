@@ -7660,7 +7660,8 @@
           "deleteFailed": "Orca가 클라우드에서 이 항목을 삭제할 수 없습니다.",
           "deleted": "클라우드에서 삭제됨",
           "moreActions": "{{name}}에 대한 추가 작업",
-          "deletePackage": "클라우드에서 삭제"
+          "deletePackage": "클라우드에서 삭제",
+          "deleteWithLinks": "모든 링크와 함께 삭제"
         },
         "SkillSharedLinksView": {
           "loading": "공유 링크 로드 중…",
@@ -28097,7 +28098,7 @@
       "chatBillingDetail": "사용량 과금",
       "chatBillingShort": "GCP",
       "loginNow": "현재 agy 로그인",
-      "signedInUnread": "agy에 로그인되어 있습니다",
+      "signedInUnread": "로그인됨",
       "unreadDetail": "어떤 계정인지 보려면 계정을 표시하세요. macOS가 키체인 접근 허용을 요청할 수 있습니다.",
       "showAccount": "계정 표시",
       "agyCli": "agy CLI",
