@@ -29,6 +29,9 @@ export type MobileMarkdownHostPathTarget = {
   path: string
   line: number | null
   column: number | null
+  /** Read a plain link such as `/docs/a.md` in a workspace document from the repository root, as
+   *  GitHub does. */
+  rootRelative?: boolean
 }
 
 export type MobileMarkdownHostPathRequest = {
@@ -132,6 +135,11 @@ export function buildMobileMarkdownHostPathRequest(
   const { path, line, column } = target
   if (!path || path.includes('\0')) {
     return null
+  }
+  // `/../` leaves the repository.
+  if (target.rootRelative) {
+    const rooted = relativePathFromWorktreeRoot('', path)
+    return rooted && !/^\.\.(?:\/|$)/.test(rooted) ? { requestPath: rooted, line, column } : null
   }
   if (isRuntimePathAbsolute(path) || isWindowsAbsolutePathLike(path) || /^~[\\/]/.test(path)) {
     return { requestPath: path, line, column }
