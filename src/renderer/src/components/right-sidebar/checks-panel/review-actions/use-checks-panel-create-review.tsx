@@ -285,7 +285,7 @@ export function useChecksPanelCreateReview(
     generationKey: activePullRequestGenerationKey,
     repo
   })
-  return { handlePullRequestCreated, handleCreatePullRequest }
+  return { handleCreatePullRequest }
 }
 
 export type ChecksPanelCreateReviewState = ReturnType<typeof useChecksPanelCreateReview>
