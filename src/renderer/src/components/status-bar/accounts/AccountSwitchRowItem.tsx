@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react'
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -16,8 +16,11 @@ export function AccountSwitchRowItem({
   children,
   action,
   className,
+  disabled,
+  onSelect,
   onFocus,
   onBlur,
+  onKeyDown,
   ...props
 }: Omit<React.ComponentProps<typeof DropdownMenuItem>, 'children'> & {
   label: string
@@ -34,6 +37,10 @@ export function AccountSwitchRowItem({
 }): React.JSX.Element {
   const t = useTranslate()
   const [keyboardFocused, setKeyboardFocused] = useState(false)
+  const resumeRef = useRef<HTMLButtonElement>(null)
+  const canResume = paused && onResume !== undefined
+  // Why: arrow keys skip a disabled row, so it stays focusable to Radix and hands focus to its resume button.
+  const resumeOnly = canResume && disabled === true
   return (
     // Why the wrapper owns the fill: the row and its action are two menu items that must hover as one.
     <div
@@ -44,9 +51,23 @@ export function AccountSwitchRowItem({
       <DropdownMenuItem
         title={detail ? `${label}\n${detail}` : label}
         {...props}
+        {...(resumeOnly ? { 'aria-disabled': true, 'data-disabled': '' } : { disabled })}
+        onSelect={resumeOnly ? (event) => event.preventDefault() : onSelect}
+        onKeyDown={(event) => {
+          onKeyDown?.(event)
+          // Why: a key held on resume lands here once the button goes, and must not switch accounts.
+          if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault()
+          } else if (canResume && event.key === 'ArrowDown') {
+            event.preventDefault()
+            resumeRef.current?.focus()
+          }
+        }}
         onFocus={(event) => {
           onFocus?.(event)
-          if (paused) {
+          if (resumeOnly) {
+            resumeRef.current?.focus()
+          } else if (paused) {
             setKeyboardFocused(isKeyboardOrVirtualFocus())
           }
         }}
@@ -96,7 +117,9 @@ export function AccountSwitchRowItem({
           </div>
         ) : null}
       </DropdownMenuItem>
-      {paused && onResume ? <ResumeAccountItem accountLabel={label} onResume={onResume} /> : null}
+      {canResume ? (
+        <ResumeAccountItem ref={resumeRef} accountLabel={label} onResume={onResume} />
+      ) : null}
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>
   )
