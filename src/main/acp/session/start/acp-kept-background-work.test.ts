@@ -6,7 +6,7 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/jou
 import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { backgroundTaskJournalBody } from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { isBackgroundTaskBlock } from '../../../../shared/native-chat/native-chat-types'
-import { readTestJournalItems } from '../../../native-chat/agent-session-journal/journal-observation.test-support'
+import { readTestJournalItems } from '../../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { createTrackedJournalOpener } from '../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { createLegacyProviderTimelineIdentityScheme } from '../../../native-chat/agent-session-timeline/provider-timeline-identity'
 import { providerTimelineSink } from '../../../native-chat/agent-session-timeline/provider-timeline-plan'

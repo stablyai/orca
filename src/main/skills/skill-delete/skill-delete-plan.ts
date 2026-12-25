@@ -32,14 +32,20 @@ import type { SkillScanRoot } from '../discovery/skill-discovery-sources'
 
 type IndexedSkillPlacement = { candidate: SkillPlacementCandidate; ordinal: number }
 
-/** Deduplicate overlapping roots or the second stage rename fails and rolls the skill back. */
+/** Deduplicate overlapping or linked roots or the second stage rename fails and rolls the skill back. */
 function dedupePlacements(
   placements: readonly ClassifiedPlacement[],
+  realRootPaths: ReadonlyMap<SkillScanRoot, string>,
   semantics: SkillPathSemantics
 ): ClassifiedPlacement[] {
+  const api = semantics.sep === '\\' ? pathWin32 : pathPosix
   const seen = new Set<string>()
-  return placements.filter((placement) => {
-    const key = normalizedSkillPath(placement.path, semantics)
+  return placements.filter(({ path, root }) => {
+    const realRootPath = realRootPaths.get(root) ?? root.path
+    const key = normalizedSkillPath(
+      api.join(realRootPath, api.relative(root.path, path)),
+      semantics
+    )
     if (seen.has(key)) {
       return false
     }
@@ -96,6 +102,9 @@ export async function buildSkillDeletePlan(
     semantics,
     roots: await resolvedRoots(roots, input.filesystem, toFilesystemPath)
   }
+  const realRootPaths = new Map(
+    roots.map((root, index) => [root, canonicalContext.roots[index].path] as const)
+  )
   const requested = input.request.skills
   // Inspect only owned paths; asking the guest about outside paths would throw before returning unowned.
   const inspectable = requested.filter(
@@ -154,6 +163,7 @@ export async function buildSkillDeletePlan(
         .sort((left, right) => left.ordinal - right.ordinal)
         .map(({ candidate }) => classifySkillPlacement(candidate, canonicalPath, context))
         .filter((placement): placement is ClassifiedPlacement => placement !== null),
+      realRootPaths,
       semantics
     )
     if (placements.length === 0) {

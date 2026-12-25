@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { JournalHistoryItem } from '../../native-chat/agent-session-journal/journal-history-items'
+import type { JournalHistoryItem } from '../../native-chat/agent-session-journal/history/journal-history-items'
 import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
 import {
