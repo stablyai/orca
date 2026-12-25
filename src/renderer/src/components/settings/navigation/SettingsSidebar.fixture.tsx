@@ -259,6 +259,26 @@ export const rest = defineFixture({
   }
 })
 
+export const signedInAccount = defineFixture({
+  width: 520,
+  store: {
+    orcaProfileAuthStatus: {
+      activeProfileId: 'local-default',
+      configured: true,
+      state: 'connected',
+      persistence: 'encrypted',
+      cloud: {
+        cloudProfileId: 'cloud-1',
+        userId: 'user-1',
+        email: 'mara@northwind.dev',
+        displayName: 'Mara Lin',
+        linkedAt: 1
+      }
+    }
+  },
+  render: () => <SidebarShell height={760} />
+})
+
 export const scrolled = defineFixture({
   width: 520,
   render: () => <SidebarShell />,

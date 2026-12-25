@@ -3147,6 +3147,9 @@
         "browserBlockGuidanceMany": "End the browser processes (PIDs {{pids}}), then retry. Their servers keep running."
       }
     },
+    "orcaAccount": {
+      "optional": "(optional)"
+    },
     "linkedAccounts": {
       "unlink": "Unlink",
       "linkAccount": "Link account",
@@ -3156,6 +3159,7 @@
       "cancel": "Cancel",
       "none": "Not linked",
       "title": "Linked accounts",
+      "description": "Lets bots shared with you know it’s you on each service.",
       "signedOutOnHost": "Sign {{host}} in to Orca again.",
       "signedOut": "Sign in to Orca again.",
       "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
@@ -3579,8 +3583,7 @@
       "appearance": "Appearance",
       "notifications": "Notifications",
       "keyboardShortcuts": "Keyboard shortcuts",
-      "privacySecurity": "Privacy & security",
-      "usageAccounts": "Usage & accounts"
+      "privacySecurity": "Privacy & security"
     },
     "openIn": {
       "labelRequired": "Enter a menu label to save this app.",
@@ -15643,11 +15646,11 @@
           "reportingDisclosure": "The Devices view shows your Orca version, release channel, device name, platform, update status, required plugins Orca couldn’t install, and when the device last reported.",
           "benefitsTitle": "Included with your account",
           "artifactsTitle": "Artifact sharing",
-          "artifactsDescription": "Publish HTML and Markdown files, then manage every shared link from Orca.",
+          "artifactsDescription": "Publish HTML and Markdown files as links anyone can open.",
           "relayTitle": "Orca Relay",
-          "relayDescription": "Connect Orca Mobile to this desktop across cellular or any Wi-Fi.",
+          "relayDescription": "Reach this desktop from your phone on any network.",
           "skillsTitle": "Skill sharing",
-          "skillsDescription": "Share skills through an unlisted link and install them on other devices.",
+          "skillsDescription": "Send skills by link and install them on other devices.",
           "keywordAccount": "account",
           "keywordLogin": "login",
           "keywordLogout": "logout",
