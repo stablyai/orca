@@ -7835,7 +7835,8 @@
           "deleteFailed": "Orca no pudo eliminar esto de la nube.",
           "deleted": "Eliminado de la nube",
           "moreActions": "Otras acciones para {{name}}",
-          "deletePackage": "Eliminar de la nube"
+          "deletePackage": "Eliminar de la nube",
+          "deleteWithLinks": "Eliminar con todos los enlaces"
         },
         "SkillSharedLinksView": {
           "loading": "Cargando enlaces compartidos…",

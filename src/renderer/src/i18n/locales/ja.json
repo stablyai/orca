@@ -7660,7 +7660,8 @@
           "deleteFailed": "Orca はこれをクラウドから削除できませんでした。",
           "deleted": "クラウドから削除しました",
           "moreActions": "{{name}} のその他の操作",
-          "deletePackage": "クラウドから削除"
+          "deletePackage": "クラウドから削除",
+          "deleteWithLinks": "すべてのリンクごと削除"
         },
         "SkillSharedLinksView": {
           "loading": "共有リンクを読み込み中…",

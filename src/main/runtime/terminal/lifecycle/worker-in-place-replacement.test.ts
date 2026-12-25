@@ -327,13 +327,13 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       const sendPrompt = stopForMainRestart(runtime)
       await runtime.onPtyExit(PTY_ID, -1, 'mailbox-incarnation')
       const resumeClaim = { bind: vi.fn(), settleFailure: vi.fn() }
+      vi.spyOn(runtime['paneOwnedResume'], 'resolveStartup').mockResolvedValue({
+        command: `claude --resume ${SESSION_ID}`,
+        launchAgent: 'claude',
+        resumeProviderSession: { key: 'session_id', id: SESSION_ID },
+        resumeClaim
+      })
       Object.assign(runtime, {
-        resolvePaneOwnedResumeStartup: async () => ({
-          command: `claude --resume ${SESSION_ID}`,
-          launchAgent: 'claude',
-          resumeProviderSession: { key: 'session_id', id: SESSION_ID },
-          resumeClaim
-        }),
         createRuntimeOwnedMobileSessionTerminal: async (
           _worktreeId: string,
           _targetsHost: boolean,
@@ -666,6 +666,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       }
       let retrying = false
       const activity = runtime['getAgentPromptActivity'].bind(runtime)
+      vi.spyOn(runtime['providerSessionHolders'], 'isLiveInAnotherPane').mockResolvedValue(false)
       Object.assign(runtime, {
         waitForFreshWorkerComposer: async () => ({ satisfied: true, status: 'ready' }),
         readLaunchedAgentForeground: async () => {
@@ -685,7 +686,6 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         resolveMobileSessionResumeCommand: async () => ({
           command: `${agent} --resume ${SESSION_ID}`
         }),
-        isProviderSessionLiveInAnotherPane: async () => false,
         captureAgentRestartHistorySeed: async () => {
           if (scenario === 'stop') {
             db.beginWorkerStop(dispatchId, runtime.getRuntimeId())

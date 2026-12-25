@@ -58,12 +58,7 @@ import {
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
-import {
-  NO_ACTIVITY_INBOX_RANKS,
-  orderActivityInboxEntries,
-  sameActivityInboxRanks,
-  type ActivityInboxRanks
-} from './activity-inbox-order'
+import { orderActivityInboxEntries } from './activity-inbox-order'
 import { appStoreActions } from '@/store/actions'
 
 type OpenItem = { key: string; worktreeId: string | null; windowed: boolean }
@@ -74,9 +69,8 @@ const ROW_HEIGHT_ESTIMATE_PX = 96
 const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
 
 /**
- * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, unread
- * above read and newest first in each. A bot's own chats and workspaces show as that bot; dispatched child
- * workers never show.
+ * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, newest
+ * first. A bot's own chats and workspaces show as that bot; dispatched child workers never show.
  */
 export default function ActivityInbox({
   actionsTarget,
@@ -187,29 +181,11 @@ export default function ActivityInbox({
   const statusFilter = useAppStoreKey('activityInboxStatusFilter')
   const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
   const [searchQuery, setSearchQuery] = useState('')
-  // Unread above read, each row keeping its group for the visit: reading one never moves it (see the order).
-  // The groups are React state, moved on only once a render commits, so a render React discards changes none.
-  const [committedRanks, setCommittedRanks] = useState<ActivityInboxRanks>(NO_ACTIVITY_INBOX_RANKS)
   const setUnreadsOnly = useCallback(
-    (on: boolean) => {
-      // Flipping the view regroups the rows.
-      setCommittedRanks(NO_ACTIVITY_INBOX_RANKS)
-      setReadFilter(on ? 'unread' : 'all')
-    },
+    (on: boolean) => setReadFilter(on ? 'unread' : 'all'),
     [setReadFilter]
   )
-  // On every entry, filtered or not, so a filter or search never drops a row's group.
-  const ordering = useMemo(
-    () => orderActivityInboxEntries(committedRanks, entries, unreadsOnly),
-    [committedRanks, entries, unreadsOnly]
-  )
-  useEffect(() => {
-    // Only a change commits: committing equal ranks would render again for nothing.
-    if (!sameActivityInboxRanks(committedRanks, ordering.ranks)) {
-      setCommittedRanks(ordering.ranks)
-    }
-  }, [committedRanks, ordering.ranks])
-  const orderedEntries = ordering.ordered
+  const orderedEntries = useMemo(() => orderActivityInboxEntries(entries), [entries])
   // Unreads is a filter too: clearing leaves nothing hiding rows.
   const clearFilters = useCallback(() => {
     setStatusFilter('all')

@@ -30,11 +30,6 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
 
   protected abstract resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void
 
-  protected abstract cancelPendingDriverMutations(ptyId: string): void
-
-  protected abstract flushRetainedPaneGrid(ptyId: string): Promise<void> | undefined
-  protected abstract dropLayoutQueue(ptyId: string): void
-
   protected abstract rememberPtyLivenessVerdict(ptyId: string, verdict: PtyLivenessVerdict): void
 
   /** Its process ended on its own: no close, kill, sleep or restart, nor a lost host or replayed exit. */
@@ -173,16 +168,16 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
         addExactSurface(pty.worktreeId, recorded.tabId, parsedPaneKey.leafId)
       }
       advertisedUrlWatcher.unbindPty(ptyId)
-      this.mobileSubscribers.delete(ptyId)
+      this.terminalSizes.phones.subscribers.delete(ptyId)
       this.terminalViewSubscribers.clearSubscribers(ptyId)
       this.mainDaemonAttachments.forget(ptyId)
       this.mobileDisplayModes.forget(ptyId)
-      this.resizeListeners.delete(ptyId)
-      this.lastRendererSizes.delete(ptyId)
-      this.releaseRecentPtyOutput(ptyId, pty)
+      this.terminalSizes.events.forgetResizeListeners(ptyId)
+      this.terminalSizes.records.rendererSizes.delete(ptyId)
+      this.recentPtyOutputs.release(ptyId, pty)
       this.launchComposerReadyByPtyId.delete(ptyId)
       this.setupCompletionTokenByPtyId.delete(ptyId)
-      this.clearWaitBlockedCheckState(ptyId)
+      this.waitBlockedChecks.forget(ptyId)
       this.ptyOutputSequenceById.delete(ptyId)
       this.providerSequenceInitializedPtys.delete(ptyId)
       this.providerSequenceOffsetByPtyId.delete(ptyId)
@@ -192,7 +187,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
       this.providerModeTrackersByPtyId.delete(ptyId)
       this.providerBuffers.forget(ptyId)
       this.forgetProviderVisibleState(ptyId)
-      this.agentPromptExplicitStatusFloorByPtyId.delete(ptyId)
+      this.agentPromptLifecycles.forgetExplicitStatusFloor(ptyId)
       this.ptyLifecycleGenerationById.delete(ptyId)
       this.agentStatusOscProcessorsByPtyId.delete(ptyId)
       this.agentStatusPublisher.forgetLiveFacet(ptyId)
@@ -207,14 +202,14 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
       if (exitedTeamLeaderHandle) {
         this.claudeAgentTeams.removeTeamForLeaderHandle(exitedTeamLeaderHandle)
       }
-      this.layouts.delete(ptyId)
+      this.terminalSizes.records.layouts.delete(ptyId)
       // Capture the sleeping pane's binding before cleanup. Replacements must discard the pending grid.
       if (retainsPane && !isReplacedIntentionalStop(intentionalStops)) {
-        retirement = this.flushRetainedPaneGrid(ptyId)
+        retirement = this.terminalSizes.phoneFits.flushPane(ptyId)
       }
-      this.dropLayoutQueue(ptyId)
-      this.freshSubscribeGuard.clear(ptyId)
-      this.cancelPendingDriverMutations(ptyId)
+      this.terminalSizes.dropLayouts(ptyId)
+      this.terminalSizes.records.freshLayouts.clear(ptyId)
+      this.terminalSizes.phones.cancelPendingChanges(ptyId)
       // Cold restore can reuse ids during delayed Enter; revoke it before it injects into a replacement.
       this.orchestrationMailboxNotifications.retirePty(ptyId)
       this.clearDeferredWorkerAgentExit(ptyId)
@@ -232,16 +227,16 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
         }
       }
 
-      if (this.terminalFitOverrides.delete(ptyId)) {
+      if (this.terminalSizes.records.fitOverrides.delete(ptyId)) {
         if (isOwnerPty(ptyId, pty)) {
           this.notifier?.terminalFitOverrideChanged(ptyId, 'desktop-fit', 0, 0)
         }
-        this.notifyFitOverrideListeners(ptyId, 'desktop-fit', 0, 0)
+        this.terminalSizes.events.notifyFit(ptyId, 'desktop-fit', 0, 0)
       }
       // Clear and notify driver state so dead panes cannot retain mobile lock banners.
       this.terminalDrivers.clear(ptyId)
       this.remoteDesktopFloor.clearPty(ptyId)
-      this.disposeHeadlessTerminalOnExit(ptyId)
+      this.headlessRetention.disposeOnExit(ptyId)
       this.trustDialogStatus.forget(ptyId)
       const newlyExited =
         processDeathCertified &&

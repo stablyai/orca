@@ -51,21 +51,21 @@ export function registerRuntimeWindowLifecycle(
     'agentStatus:listVerdicts',
     (event: Electron.IpcMainEvent, update: AgentListVerdictUpdate | null) => {
       if (event.sender === mainWebContents && event.senderFrame === mainWebContents.mainFrame) {
-        runtime.applyAgentListUpdate(update)
+        runtime.agentList.apply(update)
       }
     }
   )
   const releaseSleepingMailAvailability = registerSleepingMailAvailability(mainWindow, runtime)
   registerRendererDocumentNavigation(mainWebContents, () => {
     rendererNotifications.onMainFrameReloadStarted()
-    runtime.withholdAgentList()
+    runtime.agentList.withhold()
     const fence = runtime.markRendererReloading(mainWindow.id)
     return () => {
       if (fence && runtime.markRendererReloadCancelled(mainWindow.id, fence)) {
         rendererNotifications.onMainFrameReloadCancelled()
       }
       // The surviving document only re-sends on change.
-      runtime.restoreAgentList()
+      runtime.agentList.restore()
     }
   })
   mainWebContents.on('did-finish-load', () => {
@@ -75,12 +75,12 @@ export function registerRuntimeWindowLifecycle(
   })
   mainWebContents.on('render-process-gone', () => {
     rendererNotifications.onRendererProcessGone()
-    runtime.setAgentListPublication(null)
+    runtime.agentList.set(null)
   })
   mainWindow.on('closed', () => {
     releaseAgentListVerdicts()
     releaseSleepingMailAvailability()
-    runtime.setAgentListPublication(null)
+    runtime.agentList.set(null)
     rendererNotifications.close()
     runtime.markGraphUnavailable(mainWindow.id)
     trackedWindows.removeMainWindow(mainWindow.id)

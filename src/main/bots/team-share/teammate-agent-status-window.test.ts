@@ -343,7 +343,7 @@ it('closes a teammate’s terminal by its handle without telling the owner’s w
   const handles = issued as Map<string, NonNullable<ReturnType<typeof issued.get>>>
   const record = handles.get(matesTerminal.terminal)!
   handles.set('mate-draft', { ...record, handle: 'mate-draft', tabId: matesTerminal.tabId })
-  expect(r.runtime['resolveNativeChatLaunchDraftOwner']('mate-draft')?.worktreeId).toBe(K)
+  expect(r.runtime['nativeChatLaunchDraftOwner'].resolve('mate-draft')?.worktreeId).toBe(K)
   handles.delete('mate-draft')
   // Its pane, as the launch records it.
   Object.assign(r.runtime['ptysById'].get(matesTerminal.ptyId)!, {
