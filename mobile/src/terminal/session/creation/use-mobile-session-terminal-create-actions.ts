@@ -1,3 +1,4 @@
+import type { MobileSessionTerminalCreateScope } from './mobile-session-terminal-create-scope'
 import type { RpcSuccess } from '../../../transport/rpc/rpc-wire-types'
 import { sessionTabCreateTerminal } from '../../../session/tabs/mobile-session-tab-write-operations'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
@@ -15,7 +16,6 @@ import {
 } from './mobile-chat-fork-create-feedback'
 import type { MobileSessionTab } from '../../../session/tabs/mobile-session-tabs'
 import type { TerminalRecord as Terminal } from '../inventory/mobile-terminal-records'
-import type { MobileSessionAttachmentsModel } from '../../../files/attachments/use-mobile-session-attachments'
 import { useMobileTerminalCreateRouteOwner } from './use-mobile-terminal-create-route-owner'
 import { launchMobileSessionQuickCommand } from '../../quick-commands/mobile-session-quick-command-launch'
 import type { TerminalQuickCommand } from '../../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
@@ -40,32 +40,20 @@ import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
 import { placeCreatedSessionTab } from '../../../../../src/shared/workspace-layout/tab-groups/session-tab-placement'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
-import type { MobileSessionTerminalCreateScope } from './mobile-session-terminal-create-scope'
 
 export function useMobileSessionTerminalCreateActions(scope: MobileSessionTerminalCreateScope) {
-  const {
-    worktreeId,
-    client,
-    hostCapabilities,
-    setTerminals,
-    terminalsRef,
-    setSessionTabs,
-    setActiveHandle,
-    activeSessionTabId,
-    setActiveSessionTabId,
-    setCreating,
-    creatingTerminalRef,
-    setCreateError,
-    deviceTokenRef,
-    activeHandleRef,
-    activeSessionTabTypeRef,
-    pendingSelectionRef,
-    scheduleDelayedAction,
-    showToast,
-    unsubscribeTerminal,
-    subscribeToTerminal,
-    fetchSessionTabs
-  } = scope
+  const { worktreeId } = scope.route
+  const { client, hostCapabilities } = scope.connection
+  const { setTerminals, terminalsRef } = scope.terminalState
+  const { setSessionTabs, setActiveHandle, activeSessionTabId, setActiveSessionTabId } =
+    scope.tabState
+  const { setCreating, creatingTerminalRef, setCreateError } = scope.creation
+  const { deviceTokenRef } = scope.connectionRefs
+  const { activeHandleRef, activeSessionTabTypeRef, pendingSelectionRef } = scope.selection
+  const { scheduleDelayedAction, showToast } = scope.feedback
+  const { unsubscribeTerminal } = scope.subscriptions
+  const { subscribeToTerminal } = scope.terminalSubscriber
+  const { fetchSessionTabs } = scope.tabReconciliation
   const captureCreateOwner = useMobileTerminalCreateRouteOwner(scope)
   const hostUpdate = useHostUpdateToast()
 
@@ -125,7 +113,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
           activeSessionTabId,
           pendingSelectionRef,
           fetchSessionTabs,
-          getSessionTabs: () => scope.sessionTabsRef.current,
+          getSessionTabs: () => scope.tabState.sessionTabsRef.current,
           showToast,
           reportCreateFailure,
           setCreateError
@@ -194,10 +182,14 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         unsubscribeTerminal(prev)
       }
       if (sourceFork || options?.terminalView) {
-        scope.nativeChatController.setTabView(created.id, 'terminal')
+        scope.nativeChat.nativeChatController.setTabView(created.id, 'terminal')
       }
       // Protect the new tab until host snapshots catch up or the pane can blank.
-      armCreatedSelection(scope, created, afterTabId)
+      armCreatedSelection(
+        { pendingSelectionRef, sessionTabsRef: scope.tabState.sessionTabsRef },
+        created,
+        afterTabId
+      )
       activeSessionTabTypeRef.current = 'terminal'
       setActiveSessionTabId(created.id)
       // Forks and older hosts need the host snapshot's order, including its pin partition.
@@ -312,6 +304,3 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       launchMobileSessionQuickCommand(scope, handleCreateTerminal, command)
   }
 }
-
-export type MobileSessionTerminalCreateActionsModel = MobileSessionAttachmentsModel &
-  ReturnType<typeof useMobileSessionTerminalCreateActions>
