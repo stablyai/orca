@@ -3,14 +3,17 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import type { JiraIssue, JiraMutationResult } from '../../../../../../shared/jira/jira-types'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   deferred,
   flushPromises,
+  initialSource,
   jiraIssue,
   runtimeMocks,
   StoreBackedWorkspace
 } from '../../../__mocks__/jira-issue-workspace-edit-fixture'
 import { buildJiraBranchName } from './jira-issue-workspace-actions'
+import JiraIssueWorkspace from './JiraIssueWorkspace'
 
 describe('buildJiraBranchName', () => {
   it('drops the hyphen left at the end when the title is cut after a word', () => {
@@ -81,5 +84,49 @@ it('sends the removal of a label that was still being added', async () => {
   expect(requests.map(({ labelOperations }) => labelOperations)).toEqual([
     { add: ['frontend'], remove: [] },
     { add: [], remove: ['frontend'] }
+  ])
+})
+
+it('keeps a label removal on one issue when Jira refuses the save of another', async () => {
+  const refused = deferred<JiraMutationResult>()
+  const first = jiraIssue('First', { labels: ['backend'] })
+  const second = jiraIssue('Second', { key: 'ENG-2', labels: ['backend', 'frontend'] })
+  runtimeMocks.jiraGetIssueForTarget.mockResolvedValue(null)
+  runtimeMocks.jiraUpdateIssueForTarget
+    .mockReturnValueOnce(refused.promise)
+    .mockResolvedValue({ ok: true })
+  const workspace = (issue: JiraIssue) =>
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(JiraIssueWorkspace, {
+        issue,
+        sourceContext: initialSource,
+        onUse: () => {},
+        onClose: () => {}
+      })
+    )
+  const view = render(workspace(first))
+  const typeLabels = (value: string): void => {
+    fireEvent.change(screen.getByLabelText('Labels'), { target: { value } })
+  }
+  const save = (): void => {
+    const field = screen.getByLabelText('Labels')
+    fireEvent.click(field.nextElementSibling ?? field)
+  }
+
+  typeLabels('backend, frontend')
+  save()
+  view.rerender(workspace(second))
+  typeLabels('backend')
+  await act(async () => refused.resolve({ ok: false, error: 'Refused' }))
+  await flushPromises()
+  save()
+  await flushPromises()
+
+  const requests = runtimeMocks.jiraUpdateIssueForTarget.mock.calls
+  expect(requests.map(([, key, updates]) => [key, updates.labelOperations])).toEqual([
+    ['ENG-1', { add: ['frontend'], remove: [] }],
+    ['ENG-2', { add: [], remove: ['frontend'] }]
   ])
 })
