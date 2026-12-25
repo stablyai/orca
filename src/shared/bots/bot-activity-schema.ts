@@ -30,7 +30,7 @@ const DOT_STATES = hostUnionArms<AgentDotState>({
   permission: true
 })
 
-export const AUTOMATION_RUN_STATUSES = hostUnionArms<AutomationRunStatus>({
+const AUTOMATION_RUN_STATUSES = hostUnionArms<AutomationRunStatus>({
   pending: true,
   dispatching: true,
   dispatched: true,
@@ -173,8 +173,6 @@ export const BotActivityViewSchema = lazyZodSchema(() =>
 export type BotActivityView = z.output<typeof BotActivityViewSchema>
 /** Activity as its host read it; `readAt` is taken before its automations are, absent from older hosts. */
 export type BotActivityRead = BotActivity & { readAt?: number }
-export type BotActivityViewRow = z.output<typeof activityRowSchema>
-export type BotActivityViewOrigin = z.output<typeof originSchema>
 export type BotAutomationView = z.output<typeof BotAutomationViewSchema>
 
 /** Compiles only while every host row fits the view, so a model change cannot silently drop rows. */

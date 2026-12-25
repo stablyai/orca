@@ -10,11 +10,14 @@ import type { MobileNativeChatTurnRow } from '../projection/use-mobile-native-ch
 export function useMobileNativeChatTurnEffects(
   {
     rows,
+    setupRows = rows,
     turnKeys,
     inLiveWorkingTurn,
     isWorking
   }: {
     rows: readonly NativeChatMessage[]
+    /** Draw-ordered rows before note/image folds (neither touches Google setup status lines). */
+    setupRows?: readonly NativeChatMessage[]
     turnKeys: readonly (string | undefined)[]
     inLiveWorkingTurn: (index: number) => boolean
     isWorking: boolean
@@ -60,7 +63,7 @@ export function useMobileNativeChatTurnEffects(
       ),
     [rows, turnKeys, replyActionIndices, undrawn, quietIds, receipts]
   )
-  const earlierSetupRows = useMemo(() => mobileNativeChatEarlierSetupRows(rows), [rows])
+  const earlierSetupRows = useMemo(() => mobileNativeChatEarlierSetupRows(setupRows), [setupRows])
   const undrawnRows = useMemo(
     () =>
       effects.hidden.size + earlierSetupRows.size > 0

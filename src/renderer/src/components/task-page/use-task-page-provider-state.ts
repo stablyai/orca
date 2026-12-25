@@ -75,7 +75,14 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   const [gitlabLoading, setGitlabLoading] = useState(false)
   const [gitlabError, setGitlabError] = useState<string | null>(null)
   // `user` counts the user's Refresh, which may start stopped WSL distros; `itemsChanged` never does.
-  const [gitlabReloads, setGitlabReloads] = useState({ user: 0, itemsChanged: 0 })
+  const [gitlabReloads, setGitlabReloads] = useState<{
+    user: number
+    itemsChanged: number
+    changedRepos?: ReadonlyMap<string, number>
+  }>({
+    user: 0,
+    itemsChanged: 0
+  })
   const gitlabDialogItem = pageData.openGitLabWorkItem ?? null
 
   const [gitlabView, setGitlabView] = useState<'issues' | 'mrs' | 'todos'>('mrs')

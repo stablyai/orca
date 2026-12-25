@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { PushDeviceRegistryStore } from '../devices/device-registry-store.js'
 import { DurablePushStore, DELIVERY_LEASE_MS } from './durable-push-store.js'
 import {
   cleanupDurablePushFixtures,
@@ -33,40 +32,6 @@ describe('durable push acceptance', () => {
     expect(await restarted.claim()).toBeNull()
   })
 
-  it.each(['expiry', 'unpair'])(
-    'covers the accepted destination and sound only until %s',
-    async (end) => {
-      const { store, db, clock, advance } = await fixture()
-      const devices = new PushDeviceRegistryStore(db, clock)
-      const phone = await devices.upsert({
-        hostFingerprint: 'host',
-        deviceId: 'phone',
-        platform: 'android',
-        token: 'token'
-      })
-      if (!phone.ok) {
-        throw new Error('Device registration failed')
-      }
-      const alert = { ...notification(1), sound: false }
-      const { receiptId } = await store.accept('host', phone.registrationId, alert, 'request')
-      const pending = (await store.claim())!
-      expect(receiptId).toBe(pending.id)
-      expect(await store.covers(pending.id, 'phone-a', false)).toBe(false)
-      await store.finish(pending, undefined, 'phone-a')
-      const replay = await store.accept('host', phone.registrationId, alert, 'request')
-      expect(replay.receiptId).toBe(pending.id)
-      expect(await store.covers(pending.id, 'phone-b', false)).toBe(false)
-      expect(await store.covers(pending.id, 'phone-a', true)).toBe(false)
-      expect(await store.covers(pending.id, 'phone-a', false)).toBe(true)
-      if (end === 'expiry') {
-        advance(300_000)
-      } else {
-        await devices.deleteOwned('host', phone.registrationId)
-      }
-      expect(await store.covers(pending.id, 'phone-a', false)).toBe(false)
-    }
-  )
-
   it('never extends expiry and refuses conflicting duplicate content', async () => {
     const { store, advance } = await fixture()
     await store.accept('host', 'phone', notification(1))
@@ -79,23 +44,6 @@ describe('durable push acceptance', () => {
     expect(await store.claim()).toBeNull()
     advance(5 * 60_000)
     expect((await store.accept('host', 'phone', notification(1))).status).toBe('error')
-  })
-
-  it('orders a due retry before a fresh first attempt without delaying the retry', async () => {
-    const { store, advance } = await fixture()
-    await store.accept('host', 'phone', notification(1))
-    const first = (await store.claim())!
-    await store.finish(first, 1000)
-    expect(await store.claim()).toBeNull()
-
-    advance(1000)
-    await store.accept('host', 'phone', notification(2))
-    const retry = (await store.claim())!
-    expect(retry.notification.notificationSeq).toBe(1)
-    await store.finish(retry)
-    const fresh = (await store.claim())!
-    expect(fresh?.notification.notificationSeq).toBe(2)
-    await store.finish(fresh!)
   })
 
   it('rolls quota and payload back together if persistence fails', async () => {

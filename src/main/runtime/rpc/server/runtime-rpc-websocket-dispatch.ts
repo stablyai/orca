@@ -1,8 +1,7 @@
 import type { WebSocket } from 'ws'
 import { callerScopeOf, devicePrincipalOf } from './pairing/device-principal'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
-import type { RpcContext, RpcRequest } from '../core'
-import type { DeviceEntry } from './pairing/device-entry'
+import type { RpcRequest } from '../core'
 import type { WebSocketTransport } from '../transports/websocket/ws-transport'
 import { RuntimeRpcShareDispatch } from './runtime-rpc-share-dispatch'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
@@ -16,6 +15,7 @@ import {
   runtimeClientRelayCapabilities
 } from './runtime-client-relay-dispatch'
 import { WorktreeRemove } from '../../../../shared/rpc-contract/workspaces/worktree-params'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { routeOwnerDeviceViewRequest } from '../../../bots/team-share/teammate-peer-view-request'
 
 export class RuntimeRpcWebSocketDispatch extends RuntimeRpcShareDispatch {
@@ -50,7 +50,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcShareDispatch {
         }
       } catch (error) {
         // Ambiguous ownership must answer the phone instead of leaving it waiting.
-        return refuse('invalid_argument', error instanceof Error ? error.message : String(error))
+        return refuse('invalid_argument', errorMessage(error))
       }
     }
     // Phone workspace tags cannot choose routing; only this Mac's table does.
@@ -267,12 +267,5 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcShareDispatch {
       },
       this.pairedDeviceContext(device, authenticatedSocket, ws)
     )
-  }
-
-  // Pairing lives above this class in the server chain; RuntimeRpcMobilePairing provides it.
-  protected delegatedPhoneServerOffers(
-    _device: DeviceEntry
-  ): RpcContext['delegatedPhoneServerOffers'] {
-    return undefined
   }
 }

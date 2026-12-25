@@ -1,7 +1,9 @@
 import { useContext, useEffect, useState } from 'react'
 import { Image, Pressable, StyleSheet, Text } from 'react-native'
 import { ImageFadeIn } from '../../motion/ImageFadeIn'
+import { MobileImageViewer } from '../../../files/media/presentation/MobileImageViewer'
 import { MarkdownLinkHandlerContext } from '../links/markdown-link-handler'
+import { MarkdownTableContext } from './MobileMarkdownEdgeFadeScroll'
 import { stylesSheet } from '../mobile-markdown-styles'
 import { pressedStyle } from '../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../theme/themed-styles'
@@ -9,7 +11,7 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 type Size = { width: number; height: number }
 
 /** An https image in GitHub text (PR bodies, comments, Tasks), at its authored width or its own,
- *  never wider than the text; a tap opens it like a link. One that can't load stays a link. */
+ *  never wider than the text. Table thumbnails zoom, failed images stay links. */
 export function MobileMarkdownRemoteImage({
   uri,
   alt,
@@ -19,6 +21,8 @@ export function MobileMarkdownRemoteImage({
   alt: string
   width?: number
 }) {
+  const inTable = useContext(MarkdownTableContext)
+  const [expanded, setExpanded] = useState(false)
   const markdownStyles = useThemedStyles(stylesSheet)
   const [size, setSize] = useState<Size | 'failed' | null>(null)
   const onOpenLink = useContext(MarkdownLinkHandlerContext)
@@ -42,19 +46,24 @@ export function MobileMarkdownRemoteImage({
     )
   }
   return (
-    <Pressable
-      accessibilityRole="imagebutton"
-      accessibilityLabel={alt || undefined}
-      style={({ pressed }) => [
-        styles.frame,
-        { maxWidth: width ?? size?.width },
-        pressed && pressedStyle
-      ]}
-      disabled={!size}
-      onPress={() => onOpenLink(uri)}
-    >
-      <ImageFadeIn uri={uri} aspectRatio={size ? size.width / size.height : undefined} />
-    </Pressable>
+    <>
+      <Pressable
+        accessibilityRole="imagebutton"
+        accessibilityLabel={alt || undefined}
+        style={({ pressed }) => [
+          styles.frame,
+          { maxWidth: width ?? size?.width },
+          pressed && pressedStyle
+        ]}
+        disabled={!size}
+        onPress={() => (inTable ? setExpanded(true) : onOpenLink(uri))}
+      >
+        <ImageFadeIn uri={uri} aspectRatio={size ? size.width / size.height : undefined} />
+      </Pressable>
+      {expanded && (
+        <MobileImageViewer uri={uri} label={alt || uri} onClose={() => setExpanded(false)} />
+      )}
+    </>
   )
 }
 

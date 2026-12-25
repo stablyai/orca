@@ -4,7 +4,7 @@ import type { GlobalSettings } from '../../shared/settings/global-settings-types
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botAutomationSetup, botOnSetup } from '../../shared/bots/bot-agent-setup'
-import { botsBlockedByTeam } from '../bots/bot-team-policy'
+import { botsBlockedByTeam } from '../bots/access/bot-team-policy'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
   automationRunFailure,
