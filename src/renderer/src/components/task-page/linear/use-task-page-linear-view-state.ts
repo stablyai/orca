@@ -42,6 +42,8 @@ export function useTaskPageLinearViewState(
     'taskPage' | 'repoCatalog' | 'providerStatus' | 'accountScope' | 'sourceHosts'
   >
 ) {
+  const { settings } = groups.taskPage
+  const { linearTaskSourceContext } = groups.sourceHosts
   const { allWorktrees, folderWorkspaces } = groups.repoCatalog
   const { linearStatus } = groups.providerStatus
   const { selectedLinearWorkspaceId } = groups.accountScope
@@ -95,8 +97,7 @@ export function useTaskPageLinearViewState(
     inOrcaLinkedLinearRefsRef.current = inOrcaLinkedLinearRefs
   }, [inOrcaLinkedLinearRefs])
 
-  const source =
-    groups.sourceHosts.linearTaskSourceContext ?? defaultScopeSource(groups.taskPage.settings)
+  const source = linearTaskSourceContext ?? defaultScopeSource(settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
   const scope = recomputeOn([scopeKey], () => getLinearSourceScope(source))
   const linearIssueResult = useLinearIssueListResult<LinearIssue[]>(

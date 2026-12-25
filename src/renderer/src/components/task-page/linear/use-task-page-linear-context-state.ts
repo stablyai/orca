@@ -15,6 +15,8 @@ import { LINEAR_ITEM_LIMIT } from '../task-page-source-context'
 export function useTaskPageLinearContextState(
   groups: Pick<TaskPageGroups, 'taskPage' | 'sourceHosts'>
 ) {
+  const { settings } = groups.taskPage
+  const { linearTaskSourceContext } = groups.sourceHosts
   const [linearCustomViewsResult, setLinearCustomViewsResult] = useState<
     LinearCollectionResult<LinearCustomViewSummary>
   >({
@@ -35,8 +37,7 @@ export function useTaskPageLinearContextState(
   >({
     items: []
   })
-  const source =
-    groups.sourceHosts.linearTaskSourceContext ?? defaultScopeSource(groups.taskPage.settings)
+  const source = linearTaskSourceContext ?? defaultScopeSource(settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
   const linearCustomViewIssueResult = useLinearIssueListResult<LinearCollectionResult<LinearIssue>>(
     JSON.stringify([

@@ -49,6 +49,8 @@ export function TaskPageJiraIssueDialog({
   const descriptionFieldId = useId()
   const customFieldIdPrefix = useId()
   const { submitShortcutLabel } = groups.taskPage
+  const { providerRuntimeContextKey } = groups.providerStatus
+  const { jiraTaskSourceContext } = groups.sourceHosts
   const {
     availableJiraIssueTypes,
     jiraIssueTypesLoading,
@@ -266,14 +268,14 @@ export function TaskPageJiraIssueDialog({
                       {field.name}
                     </label>
                     {isJiraScalarUserCreateField(field) && !field.allowedValues?.length ? (
-                      groups.sourceHosts.jiraTaskSourceContext ? (
+                      jiraTaskSourceContext ? (
                         <TaskPageJiraIssueUserField
                           key={JSON.stringify([
-                            groups.providerStatus.providerRuntimeContextKey,
+                            providerRuntimeContextKey,
                             newJiraIssueTargetProjectSelectionKey,
                             newJiraIssueTargetType?.id
                           ])}
-                          providerSettings={groups.sourceHosts.jiraTaskSourceContext}
+                          providerSettings={jiraTaskSourceContext}
                           siteId={newJiraIssueTargetProject?.siteId}
                           value={fieldValue}
                           onChange={setFieldValue}

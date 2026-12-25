@@ -124,6 +124,7 @@ export function TaskPageGitHubListChrome({
     handleResetGithubTaskSearch,
     handleTaskSearchKeyDown
   } = groups.githubSearchActions
+  const { filteredDraftResumeRef } = groups.githubPaging
   const { githubTasksBusy } = groups.githubActivity
   const { setTaskResumeState, setIssueSourcePreference } = appStoreActions
   const searchPlaceholder =
@@ -190,7 +191,7 @@ export function TaskPageGitHubListChrome({
                 label={label}
                 active={highlightedPreset === id}
                 onSelect={() => {
-                  groups.githubPaging.filteredDraftResumeRef.current = null
+                  filteredDraftResumeRef.current = null
                   setTaskSearchInput(query)
                   setAppliedTaskSearch(query)
                   setActiveTaskPreset(id)

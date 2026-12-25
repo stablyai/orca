@@ -59,6 +59,14 @@ export function TaskPageJiraFilters({
     activeJiraPreset,
     setActiveJiraPreset
   } = groups.jiraSearch
+  const { jiraProjectFilter, setJiraProjectFilter } = groups.jiraProjectPick
+  const {
+    selectedJiraStatuses,
+    jiraQuickFiltersError,
+    jiraQuickFiltersLoading,
+    jiraQuickFiltersPending,
+    retryJiraQuickFilters
+  } = groups.jiraQuickFilterState
   const { jiraLoading, setJiraRefreshNonce } = groups.jiraLoad
   const { jiraProjectsLoading } = groups.jiraProjectList
   const {
@@ -101,8 +109,8 @@ export function TaskPageJiraFilters({
       scope={
         <JiraProjectPicker
           projects={sortedAvailableJiraProjects}
-          value={groups.jiraProjectPick.jiraProjectFilter}
-          onChange={groups.jiraProjectPick.setJiraProjectFilter}
+          value={jiraProjectFilter}
+          onChange={setJiraProjectFilter}
           label={t('components.jiraProjectPicker.label', 'Jira project')}
           emptyLabel={t('components.jiraProjectPicker.all', 'All Jira projects')}
           triggerClassName="h-7 min-w-0 max-w-52 shrink"
@@ -132,10 +140,9 @@ export function TaskPageJiraFilters({
               const draft = useAppStore.getState().newJiraIssueDraft
               setNewJiraIssueTitle(draft?.title ?? '')
               setNewJiraIssueBody(draft?.body ?? '')
-              const projectFilter = groups.jiraProjectPick.jiraProjectFilter
-              const defaultProject = projectFilter
+              const defaultProject = jiraProjectFilter
                 ? sortedAvailableJiraProjects.find((project) =>
-                    matchesJiraProject(project, projectFilter)
+                    matchesJiraProject(project, jiraProjectFilter)
                   )
                 : null
               const project = defaultProject ?? sortedAvailableJiraProjects[0]
@@ -190,9 +197,7 @@ export function TaskPageJiraFilters({
           {!jiraHasWorkspace ? (
             <Popover>
               <PopoverTrigger asChild>
-                <RailPageFilterButton
-                  activeCount={groups.jiraQuickFilterState.selectedJiraStatuses.length}
-                />
+                <RailPageFilterButton activeCount={selectedJiraStatuses.length} />
               </PopoverTrigger>
               <PopoverContent align="end" className="w-80">
                 <div className="p-3">
@@ -274,25 +279,21 @@ export function TaskPageJiraFilters({
         </>
       }
       notices={
-        jiraSavedFiltersError ||
-        (!jiraHasWorkspace && groups.jiraQuickFilterState.jiraQuickFiltersError) ? (
+        jiraSavedFiltersError || (!jiraHasWorkspace && jiraQuickFiltersError) ? (
           <>
             {jiraSavedFiltersError ? (
               <p role="alert" className="text-xs text-destructive">
                 {jiraSavedFiltersError}
               </p>
             ) : null}
-            {!jiraHasWorkspace && groups.jiraQuickFilterState.jiraQuickFiltersError ? (
+            {!jiraHasWorkspace && jiraQuickFiltersError ? (
               <div role="alert" className="flex items-center gap-2 text-xs text-destructive">
-                <span>{groups.jiraQuickFilterState.jiraQuickFiltersError}</span>
+                <span>{jiraQuickFiltersError}</span>
                 <Button
                   variant="ghost"
                   size="xs"
-                  disabled={
-                    groups.jiraQuickFilterState.jiraQuickFiltersLoading ||
-                    groups.jiraQuickFilterState.jiraQuickFiltersPending
-                  }
-                  onClick={groups.jiraQuickFilterState.retryJiraQuickFilters}
+                  disabled={jiraQuickFiltersLoading || jiraQuickFiltersPending}
+                  onClick={retryJiraQuickFilters}
                 >
                   {t('jira.savedFilters.retry', 'Retry')}
                 </Button>
