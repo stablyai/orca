@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { StrictMode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { Toaster } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type {
@@ -23,6 +23,8 @@ const detect = (agents: AgentHookEdit['agents'], all = true) =>
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   Object.defineProperty(window, 'api', { value: originalApi, configurable: true, writable: true })
 })
 
@@ -95,7 +97,9 @@ it('copies every failed agent’s path, and shows a mixed batch as one toast wit
   await fail([claude, { ...broken('codex', '/qa/.codex/hooks.json'), failureKind: undefined }])
   const [toast, ...others] = await screen.findAllByRole('alertdialog')
   expect(others).toEqual([])
-  expect(toast.textContent).toBe('Couldn’t turn on live status for Claude and CodexTry again')
+  expect(toast.textContent).toBe(
+    'Couldn’t turn on live status for Claude and CodexShow detailsTry again'
+  )
 })
 
 it('names two failed agents and counts three', async () => {
@@ -132,19 +136,66 @@ it.each<[Partial<AgentHookInstallStatus>, string]>([
   [{ errorCode: 'EDQUOT' }, 'Your disk is full.'],
   [{ skipReason: 'cli_not_found', configPath: '' }, 'Orca couldn’t find Codex on this computer.'],
   [{ failureKind: 'version' }, 'This Codex version doesn’t support live status.'],
-  // A cause Orca cannot name, or a file it cannot point at, leaves the title alone.
-  [{}, ''],
-  [{ errorCode: 'EBUSY' }, ''],
-  [{ failureKind: 'race' }, ''],
-  [{ skipReason: 'cli_presence_unknown' }, ''],
-  [{ errorCode: 'EACCES', configPath: '' }, ''],
-  [{ failureKind: 'read', configPath: '' }, '']
+  // A cause Orca cannot name, or a file it cannot point at, shows only its details.
+  [{}, 'Show details'],
+  [{ errorCode: 'EBUSY' }, 'Show details'],
+  [{ failureKind: 'race' }, 'Show details'],
+  [{ skipReason: 'cli_presence_unknown' }, 'Show details'],
+  [{ errorCode: 'EACCES', configPath: '' }, 'Show details'],
+  [{ failureKind: 'read', configPath: '' }, 'Show details']
 ])('explains %j as "%s"', async (cause, sentence) => {
   const { fail } = mount()
   await fail([failedWith('codex', cause)])
   expect((await screen.findByRole('alertdialog')).textContent).toBe(
     `Couldn’t turn on live status for Codex${sentence}Try again`
   )
+})
+
+it('copies exactly the shown details of an unnamed error, closed for each new failure and absent when named or blank', async () => {
+  const resized: (() => void)[] = []
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        resized.push(callback)
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+  )
+  const { copied, fail } = mount()
+  const long = `EBUSY: resource busy or locked, rename '/qa/${'x'.repeat(600)}'`
+  await fail([
+    failedWith('claude', { errorCode: 'EIO', detail: 'read failed' }),
+    failedWith('codex', { errorCode: 'EBUSY', detail: long })
+  ])
+  await screen.findByRole('alertdialog', { name: /Claude and Codex/ })
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Show details' })))
+  const shown = screen.getByRole('region', { name: 'Details' }).textContent ?? ''
+  expect(shown).toMatch(/^Claude\nEIO\nread failed\n\nCodex\nEBUSY: resource busy .*x…$/)
+  expect(shown).toHaveLength(500)
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy details' })))
+  expect(copied).toEqual([shown])
+
+  // The box grew, so the same failure is shown again to be measured.
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(80)
+  await act(async () => resized.forEach((callback) => callback()))
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve)))
+  expect(screen.getByRole('region', { name: 'Details' }).textContent).toBe(shown)
+
+  await fail([failedWith('codex', { errorCode: 'EBUSY', detail: long })])
+  await screen.findByRole('alertdialog', { name: 'Couldn’t turn on live status for Codex' })
+  expect(screen.getByRole('button', { name: 'Show details' })).toBeTruthy()
+  expect(screen.queryByRole('region', { name: 'Details' })).toBeNull()
+
+  await fail([failedWith('claude', { detail: '  ' })])
+  await screen.findByRole('alertdialog', { name: 'Couldn’t turn on live status for Claude' })
+  expect(screen.queryByRole('button', { name: /details/ })).toBeNull()
+
+  await fail([failedWith('codex', { errorCode: 'EACCES', detail: long })])
+  await screen.findByText(/Orca doesn’t have permission/)
+  expect(screen.queryByRole('button', { name: /details/ })).toBeNull()
 })
 
 it('says when the edit itself was not saved', async () => {
@@ -166,9 +217,9 @@ it.each<[Partial<AgentHookInstallStatus>, Partial<AgentHookInstallStatus>, strin
   ],
   [{ failureKind: 'read' }, { failureKind: 'read' }, 'Orca couldn’t read their settings files.'],
   [{ errorCode: 'ENOSPC' }, { errorCode: 'EDQUOT' }, 'Your disk is full.'],
-  [{ errorCode: 'EACCES' }, { failureKind: 'read' }, ''],
-  [{ errorCode: 'EACCES' }, {}, ''],
-  [{ errorCode: 'EACCES' }, { errorCode: 'EACCES', configPath: '' }, '']
+  [{ errorCode: 'EACCES' }, { failureKind: 'read' }, 'Show details'],
+  [{ errorCode: 'EACCES' }, {}, 'Show details'],
+  [{ errorCode: 'EACCES' }, { errorCode: 'EACCES', configPath: '' }, 'Show details']
 ])('gives two agents failing with %j and %j "%s"', async (claude, codex, sentence) => {
   const { fail } = mount()
   await fail([failedWith('claude', claude), failedWith('codex', codex)])
