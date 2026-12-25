@@ -142,6 +142,9 @@ export async function handleEphemeralVmProvision(
         error: 'The VM recipe changed since approval. Retry to review the current recipe.'
       })
     }
+    if (args.fromVmShortcut && recipe.checkoutMode !== 'provisioned-root') {
+      return provisionFailure({ error: 'VM shortcut requires a provisioned-root recipe.' })
+    }
     releaseProvisionSlot = await provisionSlots.acquire(0, signal).catch(() => undefined)
     if (!releaseProvisionSlot || signal?.aborted) {
       return provisionFailure(ephemeralVmFailure('provisionCancelled'))

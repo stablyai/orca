@@ -100,7 +100,10 @@ async function createVmWorkspace(): Promise<void> {
       )
     )
   }
-  const recipes = result.hooks?.environmentRecipes ?? []
+  const recipes =
+    result.hooks?.environmentRecipes?.filter(
+      (recipe) => recipe.checkoutMode === 'provisioned-root'
+    ) ?? []
   if (recipes.length === 0) {
     if (stillFocused()) {
       openVmSetup(source.id)
