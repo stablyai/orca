@@ -31,6 +31,7 @@ import { unaskedOwnerPostIds } from './BotGroupUnaskedLine'
 import { NativeChatTranscriptColumn } from '../native-chat/NativeChatTranscriptColumn'
 import { BOT_GROUP_TRANSCRIPT_COLUMN_CLASS } from '../native-chat/appearance/native-chat-appearance-style'
 import { NativeChatTranscriptViewport } from '../native-chat/NativeChatTranscriptViewport'
+import { useNativeChatViewState } from '../native-chat/pane/ownership/native-chat-view-memory'
 import { NativeChatDock, NativeChatDockTranscript } from '../native-chat/pane/dock/NativeChatDock'
 import { useNativeChatSurface } from '../native-chat/use-native-chat-surface'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
@@ -220,6 +221,22 @@ export function BotGroupChat({
   )
 
   const { jumpToLatest, scrollMessageToTop } = follow
+  // This visit takes a notification click's request from the tab, so leaving the room ends it.
+  const [asked, setAsked] = useNativeChatViewState<object | null>('bot-group-show-latest', null)
+  const [latestAsked, setLatestAsked] = useState<object | null>(null)
+  const isFront = isVisible && isFocusedGroup
+  useEffect(() => {
+    if (asked) {
+      setAsked((current) => (current === asked ? null : current))
+    }
+    if (asked || !isFront) {
+      setLatestAsked(isFront ? asked : null)
+    }
+  }, [asked, isFront, setAsked])
+  const showLatest = useCallback(() => {
+    jumpToLatest()
+    setLatestAsked(null)
+  }, [jumpToLatest])
   const onSent = useCallback(
     (message: BotGroupMessage) => {
       apply({ kind: 'sent', message })
@@ -313,6 +330,7 @@ export function BotGroupChat({
                       isFollowingEnd={follow.isFollowingEnd}
                       readerAtEnd={follow.readerAtEnd}
                       leaveEnd={follow.leaveEnd}
+                      showLatest={isFront && latestAsked ? showLatest : null}
                       ownerRows={ownerRows}
                       roomContext={roomContext}
                       fileContexts={fileContexts}
