@@ -289,10 +289,10 @@ export function useMobileBotGroupTranscript(
       data?.group.members.flatMap((member) => {
         const bot = bots.find((entry) => entry.id === member.botId)
         const list = turns.get(member.sessionId)
+        // Prefer the earliest usable turn: a session keeps its provider, while later turns on older hosts can be mis-stamped.
+        const turnAgent = list?.find((turn) => !turn.frozenItems && turn.error === undefined)?.agent
         const agent =
-          member.agent ??
-          list?.at(-1)?.agent ??
-          (bot && isBotAgent(bot.agent) ? bot.agent : undefined)
+          member.agent ?? turnAgent ?? (bot && isBotAgent(bot.agent) ? bot.agent : undefined)
         const operationIds = list?.map((turn) => turn.operationId) ?? []
         return agent
           ? [{ sessionId: member.sessionId, agent, operationIds, personOperationIds }]
