@@ -142,7 +142,7 @@ export function createHostSwitchHandoverHooks(
         await flushPendingModelChange(input, sessionId, session, record)
         return 'ready'
       }
-      if (derived && !(await isIndependentTargetlessTurn(session, submission))) {
+      if (derived && !(await isIndependentTargetlessTurn(sessionId, session, submission))) {
         return 'ready'
       }
       let target: StructuredAgentSessionTargetSelection | undefined = candidate

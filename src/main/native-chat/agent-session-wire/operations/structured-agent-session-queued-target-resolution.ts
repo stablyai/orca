@@ -10,12 +10,16 @@ import { agentSessionFailureWords } from '../../../../shared/agent-session/failu
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   restoreJournalSqlFailure,
   type JournalWriterSettled
 } from '../../agent-session-journal/journal-sql-failure'
-import { queuedByPersonInOrca } from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
+  queuedByPersonInOrca,
+  queuedForSavedAgent
+} from '../../agent-session-journal/queued-messages/queued-message-table'
 import { clearMatchingStagedTargetOnSwitchFailure } from './structured-agent-session-target-selection'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import {
@@ -121,6 +125,7 @@ export async function failSwitch(
 }
 
 export async function isIndependentTargetlessTurn(
+  sessionId: string,
   session: StructuredAgentSessionHostSession,
   submission: AgentJournalSubmission
 ): Promise<boolean> {
@@ -142,11 +147,15 @@ export async function isIndependentTargetlessTurn(
     if (body.origin !== undefined) {
       return body.origin !== 'restart-continuation'
     }
-    // The queue sends a person's card on without its sender, which only the card still names.
+    // The queue sends a card on without its sender, which only the card still names.
     const card = submission.queuedMessageId
       ? await session.journal.queuedMessages.get(submission.queuedMessageId)
       : null
-    return Boolean(card && queuedByPersonInOrca(card) && card.recovers === undefined)
+    return Boolean(
+      card &&
+      queuedForSavedAgent(card) &&
+      (queuedByPersonInOrca(card) || isBotGroupMemberSession(sessionId))
+    )
   }
   return true
 }
