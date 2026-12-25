@@ -80,7 +80,7 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
       : null
   if (shouldRefreshAgentTeamsEnv && ctx.preAllocatedHandle && runtime) {
     // Agent Teams tokens are process-local; regenerate them for the new leader PTY.
-    const prepared = await runtime.claudeAgentTeamLeads.prepareForHandle({
+    const prepared = await runtime.prepareClaudeAgentTeamsLeaderForHandle({
       handle: ctx.preAllocatedHandle,
       baseEnv: ctx.baseEnv ?? {}
     })

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import type * as ShimEnv from '../launch/claude-agent-teams-shim-env'
+import type * as ShimEnv from './claude-agent-teams-shim-env'
 
-vi.mock('../launch/claude-agent-teams-shim-env', async (importOriginal) => ({
+vi.mock('./claude-agent-teams-shim-env', async (importOriginal) => ({
   ...(await importOriginal<typeof ShimEnv>()),
   ensureClaudeAgentTeamsShimDir: async () => '/shim',
   resolveClaudeAgentTeamsShimBin: () => '/bin/orca'
@@ -18,7 +18,7 @@ describe('Claude Agent Teams leader auth', () => {
       })
     })
 
-    const launch = await runtime.claudeAgentTeamLeads.prepareForHandle({
+    const launch = await runtime.prepareClaudeAgentTeamsLeaderForHandle({
       handle: 'term-1',
       baseEnv: { CLAUDE_CODE_OAUTH_TOKEN: 'account-a', ANTHROPIC_AUTH_TOKEN: 'gateway' },
       prepareAuth: true
