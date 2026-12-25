@@ -68,6 +68,17 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
     expect(output).toContain('\x1b]133;C\x07')
   })
 
+  it('keeps $_ pointing at the previous command argument', () => {
+    const output = run(
+      '',
+      'mkdir -p "$HOME/new-feature"\ncd $_\npwd\ntouch notes.txt\ncp notes.txt $_.bak\nls notes.txt.bak\nexit 0\n'
+    )
+
+    expect(output).toContain(join(home, 'new-feature'))
+    expect(output).toContain('notes.txt.bak')
+    expect(output).not.toContain('__orca_osc133_preexec')
+  })
+
   it('marks readiness before an exec in a file the profile sources, and restores functrace', () => {
     const zsh = stubShell()
     writeFileSync(join(home, '.bashrc'), `exec "${zsh}"\n`)

@@ -100,6 +100,18 @@ PROMPT_COMMAND=(__status_a __status_b)
     expectLifecycle(output)
   })
 
+  itWithBash('keeps $_ pointing at the previous command argument', () => {
+    const output = runInteractiveBash(
+      '',
+      tempHome,
+      'mkdir -p "$HOME/new-feature"\ncd $_\npwd\ntouch notes.txt\ncp notes.txt $_.bak\nls notes.txt.bak\nexit 0\n'
+    )
+
+    expect(output).toContain(join(tempHome, 'new-feature'))
+    expect(output).toContain('notes.txt.bak')
+    expect(output).not.toContain('__orca_osc133_preexec')
+  })
+
   itWithBash('keeps a scalar ending in an odd backslash isolated from Orca hooks', () => {
     const profile = String.raw`PROMPT_COMMAND='printf "PROMPT_BACKSLASH:<%s>\n" safe \'
 `
@@ -152,7 +164,7 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
       // Why: recursion then fails fast with a nesting error instead of exhausting the stack.
       'FUNCNEST=100',
       // Why: wait for Orca's preexec to exist; earlier, every rcfile command runs the system command-not-found handler.
-      `trap 'declare -F __orca_osc133_preexec >/dev/null && trap '\\''__orca_osc133_preexec'\\'' DEBUG 2>/dev/null; printf "PRIVATE_TRAP\\n"' DEBUG`,
+      `trap 'declare -F __orca_osc133_preexec >/dev/null && trap '\\''__orca_osc133_preexec "$_"'\\'' DEBUG 2>/dev/null; printf "PRIVATE_TRAP\\n"' DEBUG`,
       'PROMPT_COMMAND=\'printf "HOOK_PRIVATE\\n"\''
     ].join('\n')
     const output = runInteractiveBash(profile, tempHome)
