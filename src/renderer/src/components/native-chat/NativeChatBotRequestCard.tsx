@@ -138,6 +138,8 @@ function KnownBotRequestCard({
     chatId && chatId !== bot.chatSessionId ? openBotSession(bot, chatId) : void openBotHomeTab(bot)
   const view = botRequestCardView(card, reading, status, say)
   const subject = view.sent ? card.subject : ''
+  // Bot chats fold reply mail into this card; project chats already show the reply separately.
+  const showAnswer = view.answer !== null && (reading.mailIds?.length ?? 0) > 0
   return (
     <NativeChatEventRow
       icon={REQUEST_ICON}
@@ -145,6 +147,7 @@ function KnownBotRequestCard({
       label={[`${view.heading} ${bot.name}`, subject].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
+      defaultOpen={showAnswer}
       details={
         view.sent ? (
           view.answer ? (

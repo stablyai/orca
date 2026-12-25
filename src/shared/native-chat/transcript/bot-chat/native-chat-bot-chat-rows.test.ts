@@ -63,7 +63,8 @@ it('folds mail, worker starts, automation runs and terse cards as updates', () =
                 toBotName: 'Review',
                 purpose: 'handoff',
                 subject: 'PR 892: review fixes',
-                messageId: 'msg-1'
+                messageId: 'msg-1',
+                client: { installationId: 'inst-1', computer: 'Studio Mac' }
               }
             }
           ]
