@@ -327,8 +327,8 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
       ) : (
         <SettingsNote>
           {t(
-            'tasks.tasksCreateDrawers.keySecurityHint',
-            'Your key is stored on the computer selected for Tasks on your paired host.'
+            'tasks.tasksCreateDrawers.tasksComputerKeyHint',
+            'Your key is stored on the computer Orca uses for Tasks.'
           )}
         </SettingsNote>
       )}

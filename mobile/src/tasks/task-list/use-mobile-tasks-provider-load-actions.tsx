@@ -2,7 +2,8 @@ import type { RuntimeHydrationModel } from '../screen-state/use-mobile-tasks-run
 import {
   saveJiraAccount,
   readJiraConnection,
-  reconcileJiraConnection
+  reconcileJiraConnection,
+  type JiraRefreshOutcome
 } from '../providers/jira/jira-mobile-connection'
 import {
   CROSS_REPO_DISPLAY_LIMIT,
@@ -80,23 +81,30 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
   // Mobile needs explicit status refreshes to observe desktop connection changes.
   // Untagged like the issue lists, so both follow the same host; only a fresh connect reads its own.
   const refreshJiraConnection = useCallback(
-    async (statusClient?: RpcClient, mode?: 'retry'): Promise<void> => {
+    async (statusClient?: RpcClient, mode?: 'retry'): Promise<JiraRefreshOutcome> => {
       if (!client || connState !== 'connected' || !tasksSupported) {
-        return
+        return 'unavailable'
       }
       const requestId = ++jiraStatusRequestIdRef.current
-      const next = await readJiraConnection(statusClient ?? client)
-      // A delayed retry can verify the saved host after Tasks has moved elsewhere.
+      const read = await readJiraConnection(statusClient ?? client).catch((error: unknown) => ({
+        error
+      }))
+      // Checked even after a failed read: the saved computer may be offline because Tasks left it.
       if (
         mode === 'retry' &&
         statusClient &&
         !(await isCurrentTrackerTarget(client, statusClient))
       ) {
-        return
+        return 'moved'
       }
-      if (clientRef.current === client && jiraStatusRequestIdRef.current === requestId) {
-        setJiraConnection((current) => reconcileJiraConnection(current, next))
+      if ('error' in read) {
+        throw read.error
       }
+      if (clientRef.current !== client || jiraStatusRequestIdRef.current !== requestId) {
+        return 'unavailable'
+      }
+      setJiraConnection((current) => reconcileJiraConnection(current, read))
+      return 'refreshed'
     },
     [client, clientRef, connState, tasksSupported, setJiraConnection, jiraStatusRequestIdRef]
   )

@@ -3,6 +3,9 @@ import type { TextInputInstance } from 'react-native'
 import type { ConnectionPresentationModel } from '../../screen-state/use-mobile-tasks-connection-presentation'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
+import { MobileDictationStatusAnnouncement } from '../../../dictation/MobileDictationStatusAnnouncement'
+import { useAccessibilityAnnouncer } from '../../../platform/accessibility/accessibility-announcer'
+import type { JiraRefreshOutcome } from './jira-mobile-connection'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { groupFieldStylesSheet } from '../../../components/composer-input/composer-input-styles'
@@ -210,8 +213,8 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
       ) : (
         <SettingsNote>
           {t(
-            'tasks.jiraConnect.storageHint',
-            'Your token is stored on the computer selected for Tasks on your paired host.'
+            'tasks.jiraConnect.tasksComputerStorageHint',
+            'Your token is stored on the computer Orca uses for Tasks.'
           )}
         </SettingsNote>
       )}
@@ -229,9 +232,14 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
   )
 }
 
-function JiraSavedNotice({ check, dismiss }: { check: () => Promise<void>; dismiss: () => void }) {
+type JiraSavedNoticeProps = { check: () => Promise<JiraRefreshOutcome>; dismiss: () => void }
+
+function JiraSavedNotice({ check, dismiss }: JiraSavedNoticeProps) {
   const t = useMobileTranslation()
+  const announce = useAccessibilityAnnouncer()
+  const [liveText, setLiveText] = useState({ text: '', id: 0 })
   const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<'moved' | 'unavailable' | null>(null)
   const current = useRef(true)
   useLayoutEffect(() => {
     current.current = true
@@ -239,30 +247,45 @@ function JiraSavedNotice({ check, dismiss }: { check: () => Promise<void>; dismi
       current.current = false
     }
   }, [])
+  const problemText = {
+    moved: t(
+      'tasks.jiraConnect.savedTargetMoved',
+      'Jira is saved, but Tasks now uses another computer.'
+    ),
+    unavailable: t('tasks.jiraConnect.refreshStillFailed', "Still couldn't refresh Jira.")
+  }
   const retry = async () => {
     setBusy(true)
-    try {
-      await check()
-      if (current.current) {
-        dismiss()
-      }
-    } catch {
-      setBusy(false)
+    const outcome = await check().catch(() => 'unavailable' as const)
+    if (!current.current) {
+      return
+    }
+    if (outcome === 'refreshed') {
+      dismiss()
+      return
+    }
+    setBusy(false)
+    setProblem(outcome)
+    // Said on every try: a second failure leaves the words on screen unchanged.
+    const text = problemText[outcome]
+    if (!(await announce(text)) && current.current) {
+      setLiveText(({ id }) => ({ text, id: id + 1 }))
     }
   }
+  const done = t('common.done', 'Done')
+  const moved = problem === 'moved'
+  const firstText = t('tasks.jiraConnect.refreshFailed', "Couldn't refresh Jira yet.")
   return (
     <ConfirmModal
       visible
       title={t('tasks.jiraConnect.savedTitle', 'Jira account saved')}
-      message={t(
-        'tasks.jiraConnect.refreshFailed',
-        'Couldn’t refresh Jira. Check the connection again without entering your token.'
-      )}
-      confirmLabel={t('components.jiraConnectPrompt.checkAgain', 'Check again')}
-      cancelLabel={t('common.done', 'Done')}
+      message={problem ? problemText[problem] : firstText}
+      details={<MobileDictationStatusAnnouncement liveText={liveText} />}
+      confirmLabel={moved ? done : t('components.jiraConnectPrompt.checkAgain', 'Check again')}
+      cancelLabel={moved ? null : done}
       confirmInSheet={{ ready: true, busy }}
       onCancel={dismiss}
-      onConfirm={() => void retry()}
+      onConfirm={moved ? dismiss : () => void retry()}
     />
   )
 }

@@ -118,6 +118,9 @@ export function jiraSiteLabel(site: JiraSite): string {
   return site.siteUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '')
 }
 
+/** `moved`: Tasks now uses another computer. `unavailable`: nothing was updated. */
+export type JiraRefreshOutcome = 'refreshed' | 'moved' | 'unavailable'
+
 export async function saveJiraAccount(
   target: RpcClient,
   args: { siteUrl: string; email: string; apiToken: string },
