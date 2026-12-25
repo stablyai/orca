@@ -1,7 +1,8 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { AgentDashboardSidebarHost } from './sidebar-lazy-sections'
 
 const BotDashboardSidebarHost = lazyWithRetry(() => import('../bots/dashboard/BotDashboardDrawer'))
@@ -22,6 +23,12 @@ export function SidebarBoardHosts({
   statusBarVisible: boolean
 }): React.JSX.Element {
   const botsEnabled = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], selectBotsEnabled)
+  const agentDashboardDrawerOpen = useAppStoreKey('agentDashboardDrawerOpen')
+  useEffect(() => {
+    if (!showAgentDashboard && agentDashboardDrawerOpen) {
+      appStoreActions.setAgentDashboardDrawerOpen(false)
+    }
+  }, [agentDashboardDrawerOpen, showAgentDashboard])
   return (
     <>
       {showAgentDashboard ? (
