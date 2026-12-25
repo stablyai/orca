@@ -1,14 +1,25 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useState } from 'react'
 import { NativeChatApprovalCard } from '../native-chat/prompts/NativeChatApprovalCard'
+import { NativeChatQuestionCard } from '../native-chat/prompts/NativeChatQuestionCard'
 import { NativeChatStructuredQuestionCard } from '../native-chat/prompts/NativeChatStructuredQuestionCard'
 import { chatApprovalFromJournal } from '../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { sayNativeChatApprovalTranslated } from '../native-chat/prompts/native-chat-interactive-prompt'
 import { agentSessionPromptQuestions } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { formatAskAnswer } from '../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+import type { StructuredPromptItem } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
+import { asyncQuestionCardKeys } from '../native-chat/prompts/NativeChatStructuredAsyncQuestion'
 import { useStructuredPromptResponseHold } from '../native-chat/prompts/use-structured-prompt-response-hold'
-import type { BotGroupSession } from './BotGroupSessionReader'
-import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { useBots } from '@/lib/bot-catalog'
+import type { BotGroupSession } from './groups/BotGroupSessionReader'
+import { useBotGroupHeldAnswers } from './groups/use-bot-group-held-answers'
+import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
+import type { Bot } from '../../../../shared/bot-types'
+import { botGroupAnswerDraft } from '../../../../shared/bots/groups/bot-group-answer-draft'
+import { botFailure, botFailureText } from '../../../../shared/bots/bot-failure-copy'
+import {
+  useBotLinkItemTarget,
+  useBotLinkPrompt
+} from '@/lib/agent-session/open/bot-link-item-target'
 import {
   Select,
   SelectContent,
@@ -17,30 +28,75 @@ import {
   SelectValue
 } from '@/components/ui/select'
 
+type DockGroup = Pick<BotGroup, 'members' | 'replyMode' | 'remoteMembers'>
+
+const NO_PROMPTS: readonly StructuredPromptItem[] = []
+
 export function BotGroupApprovalDock({
   group,
-  sessions
+  messages,
+  sessions,
+  bots,
+  post,
+  isPosting,
+  onError
 }: {
-  group: Pick<BotGroup, 'hostId' | 'members'>
+  group: DockGroup
+  messages: readonly BotGroupMessage[]
   sessions: ReadonlyMap<string, BotGroupSession>
+  /** The room's members on its own host. */
+  bots: readonly Bot[]
+  post: (text: string) => Promise<BotGroupMessage | null>
+  isPosting: boolean
+  onError: (error: string | null) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const bots = useBots()
   const { members } = group
-  // Ids are random per host; the room's members are its own host's bots.
   const memberName = (botId: string): string | undefined =>
-    bots.find((bot) => bot.id === botId && bot.hostId === group.hostId)?.name
-  const waiting = members.filter((member) => sessions.get(member.sessionId)?.prompts.length)
+    bots.find((bot) => bot.id === botId)?.name
+  const waiting = members.filter((member) => {
+    const session = sessions.get(member.sessionId)
+    return Boolean(session?.prompts.length || session?.asyncQuestion)
+  })
+  const answers = useBotGroupHeldAnswers(sessions, messages)
   const [selected, setSelected] = useState<string | null>(null)
-  const member = waiting.find((member) => member.botId === selected) ?? waiting[0]
+  // A Needs you Open of one of this room's members replaces a member picked here.
+  const linked = useBotLinkItemTarget((state) =>
+    members.some((member) => member.sessionId === state.prompt?.sessionId) ? state.prompt : null
+  )
+  const [seenLink, setSeenLink] = useState(linked)
+  if (seenLink !== linked) {
+    setSeenLink(linked)
+    if (linked) {
+      setSelected(null)
+    }
+  }
+  const member =
+    waiting.find((member) => member.botId === selected) ??
+    waiting.find((member) => member.sessionId === linked?.sessionId) ??
+    waiting.find((member) => sessions.get(member.sessionId)?.prompts.length) ??
+    waiting[0]
   const session = member && sessions.get(member.sessionId)
+  const prompt = useBotLinkPrompt(member?.sessionId ?? '', session?.prompts ?? NO_PROMPTS)
   if (!member || !session) {
     return null
+  }
+  const { asyncQuestion } = session
+  const cardKeys = asyncQuestion && asyncQuestionCardKeys(asyncQuestion)
+  const answer = (promptKey: string, text: string): void => {
+    const addressed = botGroupAnswerDraft(member.botId, text, group, bots)
+    if (addressed === null) {
+      onError(botFailureText(botFailure('groupMentionAmbiguous'), t))
+    } else {
+      void answers.send(member.sessionId, promptKey, () => post(addressed))
+    }
   }
   return (
     <div
       className={
-        session.prompts[0]?.body.kind === 'question' ? 'flex min-h-0 shrink flex-col' : undefined
+        prompt?.body.kind === 'question' || asyncQuestion
+          ? 'flex min-h-0 shrink flex-col'
+          : undefined
       }
     >
       {waiting.length > 1 ? (
@@ -63,16 +119,36 @@ export function BotGroupApprovalDock({
           {memberName(member.botId)} {t('bots.groups.needsYou', '· Needs you')}
         </div>
       )}
-      <Request key={member.sessionId} session={session} />
+      {prompt ? (
+        <Request key={member.sessionId} session={session} prompt={prompt} />
+      ) : asyncQuestion && cardKeys ? (
+        <NativeChatQuestionCard
+          key={cardKeys.promptKey}
+          prompt={asyncQuestion.prompt}
+          memoryKey={cardKeys.memoryKey}
+          isSubmitting={
+            asyncQuestion.answerPending ||
+            isPosting ||
+            answers.holds(member.sessionId, cardKeys.promptKey)
+          }
+          onAnswer={(selections) =>
+            answer(cardKeys.promptKey, formatAskAnswer(asyncQuestion.prompt, selections))
+          }
+          onCancel={asyncQuestion.dismiss}
+        />
+      ) : null}
     </div>
   )
 }
-function Request({ session }: { session: BotGroupSession }): React.JSX.Element | null {
+
+function Request({
+  session,
+  prompt
+}: {
+  session: BotGroupSession
+  prompt: StructuredPromptItem
+}): React.JSX.Element | null {
   const hold = useStructuredPromptResponseHold(session.respond)
-  const prompt = session.prompts[0]
-  if (!prompt) {
-    return null
-  }
   const cancel = () => {
     void session.cancel(session.turnId ?? undefined, {
       itemId: prompt.itemId,

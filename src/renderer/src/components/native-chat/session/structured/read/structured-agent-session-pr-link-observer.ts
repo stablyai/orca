@@ -4,7 +4,7 @@ import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/sessio
 import type { AgentSessionSubscribeEvent } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { createTerminalGitHubPRLinkDetector } from '../../../../../../../shared/terminal/links/terminal-github-pr-link-detector'
-import { getStructuredAgentSessionTabs } from '../../status/structured-agent-session-tabs'
+import { getStructuredAgentSessionTabs } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 
 /** Records PRs a chat's tools print (e.g. `gh pr create`) on its workspace, like terminal output. */
 export function createStructuredAgentSessionPRLinkObserver(

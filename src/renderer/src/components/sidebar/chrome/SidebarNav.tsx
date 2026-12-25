@@ -67,8 +67,10 @@ const LazySidebarTaskNavButton = lazyWithRetry(
 )
 
 const SidebarNav = React.memo(function SidebarNav({
+  searchAccessory,
   projectScoped = false
 }: {
+  searchAccessory?: React.ReactNode
   projectScoped?: boolean
 }) {
   const t = useTranslate()
@@ -132,49 +134,52 @@ const SidebarNav = React.memo(function SidebarNav({
       className="flex flex-col gap-0.5 px-2 pt-2 pb-1"
       data-contextual-tour-target="sidebar-navigation"
     >
-      <button
-        type="button"
-        onClick={() => openModal('worktree-palette')}
-        onPointerEnter={WorktreeJumpPalette.preload}
-        onFocus={WorktreeJumpPalette.preload}
-        aria-label={
-          projectName
-            ? t('sidebar.projectWindow.searchProject', 'Search {{project}}', {
-                project: projectName
-              })
-            : botsEnabled
-              ? t('bots.palette.sidebarSearchLabel', 'Search bots, workspaces, and browser tabs')
-              : t(
-                  'auto.components.sidebar.SidebarNav.0c3395fd32',
-                  'Search worktrees and browser tabs'
-                )
-        }
-        className="group flex w-full items-center gap-2 rounded-md bg-worktree-sidebar-foreground/5 px-2 py-1.5 text-left text-[13px] font-medium tracking-tight text-worktree-sidebar-foreground/60 transition-colors hover:bg-worktree-sidebar-foreground/8"
-      >
-        <Search
-          className={`size-4 shrink-0 ${SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME}`}
-          strokeWidth={1.75}
-        />
-        <span className="min-w-0 flex-1 truncate">
-          {projectName
-            ? t('sidebar.projectWindow.searchProject', 'Search {{project}}', {
-                project: projectName
-              })
-            : t('auto.components.sidebar.SidebarNav.80611a8b10', 'Search')}
-        </span>
-        <span className="pointer-events-none hidden shrink-0 items-center gap-1 group-hover:flex group-focus-within:flex">
-          {worktreePaletteShortcutCombos.map((combo) => (
-            <ShortcutKeyCombo
-              key={combo.keys.join('-')}
-              keys={combo.keys}
-              doubleTap={combo.doubleTap}
-              className="inline-flex gap-0.5"
-              keyCapClassName="min-w-4 border-worktree-sidebar-border/80 bg-worktree-sidebar-foreground/8 px-1 py-px text-[9px] text-worktree-sidebar-foreground/55 shadow-none"
-              separatorClassName="text-[9px] text-worktree-sidebar-foreground/45"
-            />
-          ))}
-        </span>
-      </button>
+      <div className="flex min-w-0 items-center gap-1">
+        <button
+          type="button"
+          onClick={() => openModal('worktree-palette')}
+          onPointerEnter={WorktreeJumpPalette.preload}
+          onFocus={WorktreeJumpPalette.preload}
+          aria-label={
+            projectName
+              ? t('sidebar.projectWindow.searchProject', 'Search {{project}}', {
+                  project: projectName
+                })
+              : botsEnabled
+                ? t('bots.palette.sidebarSearchLabel', 'Search bots, workspaces, and browser tabs')
+                : t(
+                    'auto.components.sidebar.SidebarNav.0c3395fd32',
+                    'Search worktrees and browser tabs'
+                  )
+          }
+          className="group flex min-w-0 flex-1 items-center gap-2 rounded-md bg-worktree-sidebar-foreground/5 px-2 py-1.5 text-left text-[13px] font-medium tracking-tight text-worktree-sidebar-foreground/60 transition-colors hover:bg-worktree-sidebar-foreground/8"
+        >
+          <Search
+            className={`size-4 shrink-0 ${SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME}`}
+            strokeWidth={1.75}
+          />
+          <span className="min-w-0 flex-1 truncate">
+            {projectName
+              ? t('sidebar.projectWindow.searchProject', 'Search {{project}}', {
+                  project: projectName
+                })
+              : t('auto.components.sidebar.SidebarNav.80611a8b10', 'Search')}
+          </span>
+          <span className="pointer-events-none hidden shrink-0 items-center gap-1 group-hover:flex group-focus-visible:flex">
+            {worktreePaletteShortcutCombos.map((combo) => (
+              <ShortcutKeyCombo
+                key={combo.keys.join('-')}
+                keys={combo.keys}
+                doubleTap={combo.doubleTap}
+                className="inline-flex gap-0.5"
+                keyCapClassName="min-w-4 border-worktree-sidebar-border/80 bg-worktree-sidebar-foreground/8 px-1 py-px text-[9px] text-worktree-sidebar-foreground/55 shadow-none"
+                separatorClassName="text-[9px] text-worktree-sidebar-foreground/45"
+              />
+            ))}
+          </span>
+        </button>
+        {searchAccessory}
+      </div>
       {projectScoped ? null : (
         <>
           <SetupGuideSidebarEntry />

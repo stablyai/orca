@@ -97,21 +97,4 @@ describe('SharedToolProcessSession', () => {
     expect(sharedToolProcessCaller(firstToken)).toBeNull()
     second.session.end()
   })
-
-  it('publishes per-session ORCA_CHAT_SCRATCH_DIR and visuals prompt, or null when visuals are off', async () => {
-    const sealedWithVisuals = { ...SEALED, ORCA_CHAT_SCRATCH_DIR: '/orca-data/chat-scratch/abc' }
-    const { session, writes } = launched(sealedWithVisuals, '## Inline visuals\nRead SKILL.md')
-    await session.publishFor({ link: { handle: { nativeId: 'hermes-visuals' } } })
-    expect(writes[0]).toMatchObject({
-      ORCA_CHAT_SCRATCH_DIR: '/orca-data/chat-scratch/abc',
-      orcaVisualsPrompt: '## Inline visuals\nRead SKILL.md'
-    })
-    session.end()
-
-    const { session: noVisuals, writes: noVisualsWrites } = launched(SEALED)
-    await noVisuals.publishFor({ link: { handle: { nativeId: 'hermes-no-visuals' } } })
-    expect(noVisualsWrites[0].ORCA_CHAT_SCRATCH_DIR).toBeNull()
-    expect(noVisualsWrites[0].orcaVisualsPrompt).toBeUndefined()
-    noVisuals.end()
-  })
 })

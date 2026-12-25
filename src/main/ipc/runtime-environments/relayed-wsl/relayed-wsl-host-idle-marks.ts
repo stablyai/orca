@@ -1,6 +1,6 @@
 // The relayed WSL hosts each paired machine last listed as stopped idle. A window call to one is
 // sent idle-passive unless a person asked for it (`wake`), so a caller that forgot to tag its call
-// can't wake the host (E9): the machine's relay refuses such a call instead of waking the host.
+// can't wake the host: the machine's relay refuses such a call instead of waking the host.
 import type { RelayedWslHostView } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import {
   toRelayedWslHostEnvironmentId,
@@ -52,8 +52,4 @@ export function isRelayedWslHostListedIdle(target: RelayedWslHostTarget): boolea
 /** The host itself answered, so it runs: its calls count as use again until it is listed idle. */
 export function clearRelayedWslHostIdleMark(target: RelayedWslHostTarget): void {
   idleByMachine.get(target.pairedEnvironmentId)?.delete(toRelayedWslHostEnvironmentId(target))
-}
-
-export function clearRelayedWslHostIdleMarksForTests(): void {
-  idleByMachine.clear()
 }

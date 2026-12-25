@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ExternalLink, RefreshCw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -105,6 +106,13 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
           <span className="ml-auto rounded-full border border-border/50 bg-background px-2 py-0.5 text-[11px]">
             {visibleTable?.totalCount ?? table.totalCount}
           </span>
+          {visibleTable?.hiddenRows && visibleTable.rows.length > 0 ? (
+            <span className="text-[11px] text-muted-foreground">
+              {t('projectViews.hiddenByRepoScope', '{{count}} hidden by repository scope', {
+                count: visibleTable.hiddenRows.unmatched + visibleTable.hiddenRows.unselected
+              })}
+            </span>
+          ) : null}
           {selectedViewUrl ? (
             <Button
               variant="outline"
@@ -152,10 +160,15 @@ function ProjectSearchInput({
     'GitHub search, e.g. assignee:@me is:open'
   )
   const applied = appliedOverride !== undefined ? appliedOverride : viewFilter
-  const [value, setValue] = useState(applied)
+  // Null follows the view's filter, which arrives after the input mounts on a cold load.
+  const [draft, setDraft] = useState<string | null>(null)
+  const value = draft ?? applied
   const inputRef = useRef<HTMLInputElement>(null)
   const dirty = value !== applied
-  const apply = (next: string): void => onApply(next === viewFilter ? undefined : next)
+  const apply = (next: string): void => {
+    setDraft(null)
+    onApply(next === viewFilter ? undefined : next)
+  }
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -204,19 +217,23 @@ function ProjectSearchInput({
         data-github-project-search-input
         aria-label={searchLabel}
         value={value}
-        onChange={(event) => setValue(event.target.value)}
+        onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
             event.preventDefault()
             apply(value)
           } else if (event.key === 'Escape') {
-            setValue(applied)
+            event.preventDefault()
+            // Why: blur() runs onBlur at once; without the flush it saves the edit.
+            flushSync(() => setDraft(null))
             event.currentTarget.blur()
           }
         }}
         onBlur={() => {
           if (dirty) {
             apply(value)
+          } else {
+            setDraft(null)
           }
         }}
         placeholder={viewFilter || searchLabel}
@@ -242,10 +259,7 @@ function ProjectSearchInput({
             'Clear search'
           )}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            setValue('')
-            apply('')
-          }}
+          onClick={() => apply('')}
           className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
         >
           <X className="size-3.5" />
