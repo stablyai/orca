@@ -23669,11 +23669,11 @@
           "ultracode": "Ultracode",
           "fast": "快速",
           "minimal": "最小",
-          "low": "低",
-          "medium": "中",
-          "high": "高",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High",
           "xhigh": "極高",
-          "max": "最大",
+          "max": "Max",
           "ultra": "極致",
           "persistent": "持續",
           "standard": "標準"
@@ -23711,7 +23711,7 @@
         "commandAttachmentsUnsupported": "使用聊天工作階段命令前，請先移除附件。",
         "optionValueShort": {
           "minimal": "最小",
-          "medium": "中",
+          "medium": "Med",
           "xhigh": "極高"
         },
         "imageUnavailable": "無法預覽",
@@ -27665,10 +27665,10 @@
       "configDefault": "設定中的預設值"
     },
     "thinking": {
-      "high": "高",
-      "low": "低",
-      "max": "最大",
-      "medium": "中",
+      "high": "High",
+      "low": "Low",
+      "max": "Max",
+      "medium": "Medium",
       "minimal": "最小",
       "off": "關閉",
       "xhigh": "極高"

@@ -22333,11 +22333,11 @@
           "off": "关闭",
           "fast": "快速",
           "minimal": "最小",
-          "low": "低",
-          "medium": "中",
-          "high": "高",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High",
           "xhigh": "极高",
-          "max": "最大",
+          "max": "Max",
           "ultra": "极致",
           "persistent": "持续",
           "standard": "标准",
@@ -22394,7 +22394,7 @@
         "commandAttachmentsUnsupported": "使用聊天会话命令前，请先移除附件",
         "optionValueShort": {
           "minimal": "最小",
-          "medium": "中",
+          "medium": "Med",
           "xhigh": "极高"
         },
         "sessionAttachmentsFailed": "{{agent}} 聊天无法打开，请在聊天中点击重试，然后重新附加文件",
@@ -27663,10 +27663,10 @@
     "thinking": {
       "off": "关闭",
       "minimal": "最小",
-      "low": "低",
-      "medium": "中",
-      "high": "高",
-      "max": "最大",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "max": "Max",
       "xhigh": "极高"
     },
     "variables": {
