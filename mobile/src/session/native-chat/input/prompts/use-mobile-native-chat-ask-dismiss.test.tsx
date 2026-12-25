@@ -27,9 +27,10 @@ function Chat(props: { ask: AskPrompt | null; startedAt: number | null; statusKn
 
 it('keeps an unsent terminal answer for the wait it was typed in, and only that one', () => {
   const saved = (startedAt: number | null) => mobileNativeChatAskDrafts(key, startedAt)?.saved
-  const tree = create(null)
-  const show = (shown: AskPrompt | null, startedAt: number | null, statusKnown: boolean): void =>
+  const tree = create(<Chat ask={null} startedAt={null} statusKnown={false} />)
+  const show = (shown: AskPrompt | null, startedAt: number | null, statusKnown: boolean): void => {
     act(() => tree.update(<Chat ask={shown} startedAt={startedAt} statusKnown={statusKnown} />))
+  }
 
   show(ask, 100, true)
   mobileNativeChatAskDrafts(key, 100)?.onChange(typed)
