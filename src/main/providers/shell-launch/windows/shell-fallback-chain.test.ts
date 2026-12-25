@@ -42,25 +42,39 @@ describe('Windows PowerShell agent prompt quotes', () => {
         attempt.startupCommand ?? startupCommand
       ])
 
-  it.each([
-    ['gemini -i \'say "hi" now\'', `gemini -i '"say ""hi"" now"'`],
-    ["& 'C:\\a b\\codex.exe' 'in C:\\my dir\\'", `& 'C:\\a b\\codex.exe' '"in C:\\my dir\\\\"'`],
+  it.each<[TuiAgent, string, string]>([
     [
-      withFreshOmpLaunch('omp', 'powershell', ` -- 'say "hi"'`),
-      withFreshOmpLaunch('omp', 'powershell', ` -- '"say ""hi"""'`)
+      'gemini',
+      'gemini --prompt-interactive \'say "hi" now\'',
+      `gemini --prompt-interactive '"say ""hi"" now"'`
+    ],
+    [
+      'codex',
+      "& 'C:\\a b\\codex.exe' '--' 'in C:\\my dir\\'",
+      `& 'C:\\a b\\codex.exe' '--' '"in C:\\my dir\\\\"'`
+    ],
+    ['opencode', `opencode run '--' 'say "hi"'`, `opencode run '--' '"say ""hi"""'`],
+    ['droid', `droid 'say "hi"'`, `droid '"say ""hi"""'`],
+    [
+      'omp',
+      withFreshOmpLaunch('omp', 'powershell', ` '--' 'say "hi"'`),
+      withFreshOmpLaunch('omp', 'powershell', ` '--' '"say ""hi"""'`)
     ]
-  ])('escapes %j only for Windows PowerShell 5.1', (command, escaped) => {
-    const lines = Object.fromEntries(powershellLines(command, 'gemini'))
+  ])('escapes the %s prompt only for Windows PowerShell 5.1', (agent, command, escaped) => {
+    const lines = Object.fromEntries(powershellLines(command, agent))
     expect(lines['powershell.exe']).toBe(escaped)
     expect(lines['pwsh.exe']).toBe(command)
   })
 
   it.each<[string, string, TuiAgent | undefined]>([
-    ['a prompt 5.1 already delivers', "gemini -i 'it''s $5 in C:\\x'", 'gemini'],
-    ['an agent whose Orca wrapper escapes', 'claude \'say "hi"\'', 'claude'],
-    ['a line PowerShell evaluates', 'gemini $(Get-Date) \'say "hi"\'', 'gemini'],
+    ['a prompt 5.1 already delivers', "gemini --prompt-interactive 'it''s $5 in C:\\x'", 'gemini'],
+    ['an agent whose Orca wrapper escapes', `claude '--' 'say "hi"'`, 'claude'],
+    ['an override that may run that wrapper', `cx '--' 'say "hi"'`, 'codex'],
+    ['a line PowerShell evaluates', `gemini $(Get-Date) --prompt-interactive 'say "hi"'`, 'gemini'],
     ['an agent whose prompt is typed after start', 'aider --read \'a "b"\'', 'aider'],
-    ['a line the user wrote', 'gemini -i \'say \\"hi\\"\'', undefined]
+    ['a hand-escaped argument without a prompt', `copilot --cfg '{\\"a\\":1}'`, 'copilot'],
+    ['an agent whose prompt is in the environment', `hermes --cfg '{\\"a\\":1}'`, 'hermes'],
+    ['a line the user wrote', 'gemini --prompt-interactive \'say \\"hi\\"\'', undefined]
   ])('keeps %s', (_label, command, launchAgent) => {
     expect(powershellLines(command, launchAgent).map(([, line]) => line)).toEqual([
       command,

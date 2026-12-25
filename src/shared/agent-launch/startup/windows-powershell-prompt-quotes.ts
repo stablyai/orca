@@ -1,5 +1,6 @@
 import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { AGENT_PROMPT_FLAGS } from '../catalog/agent-prompt-flags'
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import { unwrapAgentCommandSlice } from './agent-command-setup-prefix'
 import { freshOmpPowerShellCallSlice } from './omp-fresh-launch'
@@ -9,17 +10,41 @@ import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 // Orca's own `claude` and `codex` functions already escape their arguments.
 const ESCAPING_WRAPPERS = new Set(['claude', 'codex'])
 
+function mayRunEscapingWrapper(program: string, launchAgent: TuiAgent): boolean {
+  // A bare override such as `cx` can be the user's alias for the wrapped name.
+  return ESCAPING_WRAPPERS.has(launchAgent)
+    ? !/[\\/]|\.(?:exe|cmd|bat|ps1)$/i.test(program)
+    : ESCAPING_WRAPPERS.has(program.toLowerCase())
+}
+
+/** Whether the planner put a prompt last on the line, judged by the token it writes before one. */
+function endsWithPrompt(tokens: readonly string[], launchAgent: TuiAgent): boolean {
+  const config = TUI_AGENT_CONFIG[launchAgent]
+  const mode = config.promptInjectionMode
+  const marker = tokens.at(-2)
+  if (mode === 'stdin-after-start' || mode === 'hermes-query') {
+    return false
+  }
+  if (mode !== 'argv') {
+    // `opencode run` takes its message after `--`.
+    return marker === AGENT_PROMPT_FLAGS[mode] || (mode === 'flag-prompt' && marker === '--')
+  }
+  // Pi and Droid prompts have no marker.
+  return (
+    !config.argvPromptSeparator ||
+    config.argvPromptSeparatorDashPromptsOnly === true ||
+    marker === config.argvPromptSeparator ||
+    marker === config.draftPromptFlag
+  )
+}
+
 /** Windows PowerShell 5.1 passes `"` to native programs unescaped, which splits an agent's prompt (#61481).
- * Quote the prompt, the last argument of the line Orca builds, the way the program will parse it. */
+ * Quote the prompt, which Orca puts last on the line, the way the program will parse it. */
 export function escapeWindowsPowerShellPrompt(
   command: string,
   launchAgent: TuiAgent | undefined
 ): string {
-  // An agent that gets its prompt typed after start has only the user's own arguments on the line.
-  if (
-    !isTuiAgent(launchAgent) ||
-    TUI_AGENT_CONFIG[launchAgent].promptInjectionMode === 'stdin-after-start'
-  ) {
+  if (!isTuiAgent(launchAgent)) {
     return command
   }
   const { start, end } =
@@ -32,7 +57,8 @@ export function escapeWindowsPowerShellPrompt(
     parsed.tokens.length < 2 ||
     parsed.tokens.includes('--%') ||
     parsed.spans.some((span) => span.divergesFromShell) ||
-    ESCAPING_WRAPPERS.has(parsed.tokens[0].toLowerCase())
+    mayRunEscapingWrapper(parsed.tokens[0], launchAgent) ||
+    !endsWithPrompt(parsed.tokens, launchAgent)
   ) {
     return command
   }

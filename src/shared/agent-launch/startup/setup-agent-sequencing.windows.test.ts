@@ -13,9 +13,12 @@ import {
 } from './setup-runner-command'
 
 // Why native: the gate always runs Windows PowerShell 5.1, whose argv marshalling is what splits the prompt.
-it.skipIf(process.platform !== 'win32').each(['claude', 'gemini'] as const)(
+it.skipIf(process.platform !== 'win32').each([
+  ['claude', '--'],
+  ['gemini', '--prompt-interactive']
+] as const)(
   'delivers a prompt with embedded quotes to %s once setup finishes',
-  async (agent) => {
+  async (agent, marker) => {
     const prompt = 'say "hello there" now\n$HOME `b "" C:\\dir\\" end \\'
     const root = await mkdtemp(join(tmpdir(), 'orca-setup-gate-'))
     try {
@@ -29,7 +32,7 @@ it.skipIf(process.platform !== 'win32').each(['claude', 'gemini'] as const)(
       await writeFile(join(root, 'setup.cmd'), '@exit /b 0\r\n')
       const sequenced = createSequencedSetupAgentCommands({
         runnerScriptPath: join(root, 'setup.cmd'),
-        startupCommand: `${agent} ${quotePowerShellLiteral(capture)} ${quotePowerShellLiteral(prompt)}`,
+        startupCommand: `${agent} ${[capture, marker, prompt].map(quotePowerShellLiteral).join(' ')}`,
         launchAgent: agent,
         platform: 'windows'
       })
@@ -46,7 +49,7 @@ it.skipIf(process.platform !== 'win32').each(['claude', 'gemini'] as const)(
         const result = await runProcess({ program, args, cwd: root, env })
         expect(result.code, JSON.stringify(result)).toBe(0)
       }
-      expect(JSON.parse(await readFile(join(root, 'argv.json'), 'utf8'))).toEqual([prompt])
+      expect(JSON.parse(await readFile(join(root, 'argv.json'), 'utf8'))).toEqual([marker, prompt])
     } finally {
       await rm(root, { recursive: true, force: true })
     }
