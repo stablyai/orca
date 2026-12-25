@@ -135,8 +135,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
       orchestrationByPaneKey: this.agentOrchestrationByPaneKey(),
       getSummary,
       conversationName: this.orchestrationSenderNames.agentRowNamer(),
-      agentList: this.readAgentListPublication(),
-      agentListFallbacks: this.readAgentListFallbacks(),
+      agentList: this.agentList.read(),
+      agentListFallbacks: this.agentList.readFallbacks(),
       hostMarks: hostReadMarks ? this.readWindowlessMarks() : null
     })
 

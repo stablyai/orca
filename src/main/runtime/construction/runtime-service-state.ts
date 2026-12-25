@@ -75,7 +75,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   })
 
   protected readonly nativeChatDraftResolutions = new RuntimeNativeChatDraftResolutions({
-    resolveOwner: (handle) => this.resolveNativeChatLaunchDraftOwner(handle),
+    resolveOwner: (handle) => this.nativeChatLaunchDraftOwner.resolve(handle),
     listMobileSnapshots: () => this.mobileSessionTabsByWorktree,
     setMobileSnapshot: (worktreeId, snapshot) =>
       this.storeMobileSessionSnapshot(worktreeId, snapshot),

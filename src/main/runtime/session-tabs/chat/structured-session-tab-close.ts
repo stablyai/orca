@@ -36,7 +36,7 @@ import {
 import type { StructuredSessionTabPublicationInput as ChatPublication } from './structured-session-tab-publication'
 import type { StructuredSessionSurface } from '../../agent-session/lifecycle/structured-agent-session-close'
 import { windowOwns } from '../person/person-workspace-target'
-import type { WindowTarget } from '../../client/events/runtime-notifier-binding'
+import type { WindowTarget } from '../../client/runtime-client-state'
 
 export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends OrcaRuntimeWithCloseMobileSessionTab {
   protected abstract getMobileTerminalLeafPtyIds(

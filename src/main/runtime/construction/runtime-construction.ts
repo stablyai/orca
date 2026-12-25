@@ -102,7 +102,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
   declare protected readonly agentSessionClaimSigner: HostServices['agentSessionClaimSigner']
   readonly agentCliAutoUpdate = agentCliAutoUpdate
   declare protected readonly store: IdentityState['store']
-  declare protected readonly clientSettings: IdentityState['clientSettings']
+  declare readonly clientSettings: IdentityState['clientSettings']
   declare protected readonly automation: IdentityState['automation']
   declare protected readonly orchestrationEnvironmentTransport: IdentityState['orchestrationEnvironmentTransport']
   declare protected readonly orchestrationFederation: IdentityState['orchestrationFederation']

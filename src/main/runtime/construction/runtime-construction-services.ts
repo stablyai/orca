@@ -1,3 +1,4 @@
+import type { NativeChatLaunchDraftOwner } from '../agent-session/launch/native-chat-launch-draft-owner'
 import type { AutomationsChangedPayload } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { TabListRef } from '../../bots/team-share/teammate-rules'
 import { RuntimeAgentStatusReadContract } from './runtime-agent-status-read-contract'
@@ -155,10 +156,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract flushPendingWaitBlockedCheck(ptyId: string): void
   protected abstract makeDecorativeTitleGateKey(rawTitle: string, normalizedTitle: string): string
   protected abstract refreshTerminalSideEffectConsumerAvailability(): void
-  protected abstract resolveNativeChatLaunchDraftOwner(handle: string): {
-    tabId: string
-    worktreeId: string
-  } | null
+  protected abstract readonly nativeChatLaunchDraftOwner: NativeChatLaunchDraftOwner
   protected abstract scheduleMobileSessionTabsChanged(worktreeId: string): void
   protected abstract emitClientEvent: RuntimeClientEventBus['emit']
   protected abstract getOrchestrationDbIfAvailable(): OrchestrationDb | null
