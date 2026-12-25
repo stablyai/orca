@@ -45,12 +45,8 @@ import {
   signInOnHost
 } from './bot-tool-host-sign-in'
 
-export {
-  botToolSignInFailure,
-  botToolSignInOutcome,
-  openBotToolSignInPage
-} from './bot-tool-sign-in-state'
-export { botToolHostName, signInOnHost, useBotToolHostSignIn } from './bot-tool-host-sign-in'
+export { botToolSignInFailure, openBotToolSignInPage } from './bot-tool-sign-in-state'
+export { useBotToolHostSignIn } from './bot-tool-host-sign-in'
 
 /** The host's own words for a refused tool change (a taken name, a wrong address), or this window's for a refused paste, else the generic line. */
 export function botToolErrorMessage(error: unknown): string {
@@ -278,7 +274,7 @@ function watchSignIn(bot: BotRef, name: string): () => void {
   }
 }
 
-export type BotToolSignInView = {
+type BotToolSignInView = {
   /** This window started the tool's sign-in, and it hasn't ended. */
   active: boolean
   /** How the last one from this window ended; undefined while it runs or if none did. */
