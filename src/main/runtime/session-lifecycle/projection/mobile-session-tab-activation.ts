@@ -5,10 +5,8 @@ import {
   isHeadlessTerminalRow,
   type HeadlessTerminalActivation
 } from '../../session-tabs/layout/headless-terminal-activation'
-import type { OrcaRuntimeWithCreateMobileSessionTerminal as MobileTerminalStartup } from '../../terminal/launch/mobile-terminal-create'
-import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as PtyExitFloor } from '../../terminal/layout/terminal-input-floor'
+import type { OrcaRuntimeWithMobileTerminals as MobileTerminals } from '../../terminal/launch/mobile-terminals-runtime'
 import { AgentSessionResumeClaims } from './agent-session-resume-claims'
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as MobileSessionPublication } from '../../session-tabs/publication/session-tabs-change-publication'
 import { resolveLocalStructuredSessionSnapshotKey } from '../../session-tabs/restoration/mobile-session-structured-alias-merge'
 import {
   toWireTabList,
@@ -38,18 +36,9 @@ export abstract class OrcaRuntimeWithMobileSessionTabActivation extends OrcaRunt
   ): RuntimeMobileSessionTabsResult
 
   protected abstract resolveMobileSessionResumeCommand(
-    ...args: Parameters<MobileTerminalStartup['resolveMobileSessionResumeCommand']>
-  ): ReturnType<MobileTerminalStartup['resolveMobileSessionResumeCommand']>
-  abstract subscribeToPtyExit(
-    ...args: Parameters<PtyExitFloor['subscribeToPtyExit']>
-  ): ReturnType<PtyExitFloor['subscribeToPtyExit']>
+    ...args: Parameters<MobileTerminals['resolveMobileSessionResumeCommand']>
+  ): ReturnType<MobileTerminals['resolveMobileSessionResumeCommand']>
   protected abstract readonly headlessTerminalActivation: HeadlessTerminalActivation
-  protected abstract override createMobileSessionTabsDelivery(
-    ...args: Parameters<MobileSessionPublication['createMobileSessionTabsDelivery']>
-  ): ReturnType<MobileSessionPublication['createMobileSessionTabsDelivery']>
-  protected abstract emitMobileSessionTabsSnapshotToClient(
-    ...args: Parameters<MobileSessionPublication['emitMobileSessionTabsSnapshotToClient']>
-  ): ReturnType<MobileSessionPublication['emitMobileSessionTabsSnapshotToClient']>
 
   protected readonly agentSessionResumeClaims = new AgentSessionResumeClaims({
     reported: (hold) =>
@@ -92,9 +81,9 @@ export abstract class OrcaRuntimeWithMobileSessionTabActivation extends OrcaRunt
     getSelections: () => this.clientSessionTabSelections,
     tabListOf: (...client) => this.sessionTabListOwners.listNameOf(...client),
     getListeners: () => this.mobileSessionTabListeners,
-    getListenersOf: (worktreeId) => this.selectMobileSessionTabsListeners(worktreeId),
-    createDelivery: (list) => this.createMobileSessionTabsDelivery(list),
-    emitToClient: (...frame) => this.emitMobileSessionTabsSnapshotToClient(...frame),
+    getListenersOf: (worktreeId) => this.mobileSessionTabListeners.select(worktreeId),
+    createDelivery: (list) => this.sessionTabsPublication.createDelivery(list),
+    emitToClient: (...frame) => this.sessionTabsPublication.sendToClient(...frame),
     withHolds: (...frame) => this.withSessionTabsHolds(...frame),
     readListOfClient: (...client) => this.clientTabLists.readFor(...client),
     resolveChatRowsKey: (worktreeId) =>
