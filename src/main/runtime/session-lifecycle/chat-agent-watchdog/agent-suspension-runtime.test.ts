@@ -6,7 +6,7 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
-import type * as HostProcessReader from '../../../agent-hooks/server/windows-hook-agent-process'
+import type * as HostProcessReader from '../../../agent-hooks/server/exits/windows-hook-agent-process'
 import { readAgentProcess } from '../../../../shared/agent-status/process/agent-process-presence-probe'
 import type { AgentProcessIdentity } from '../../../../shared/agent-status/process/agent-process-presence'
 import { agentProcessStartedBefore, stopMomentNow } from './agent-process-start-order'
@@ -17,7 +17,7 @@ vi.mock('../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => 
 /** Pids a test puts in front of their terminal: a test runner has no terminal whose foreground group it could hand
  *  a process, so only that fact is stood in for; the process itself is read for real. */
 const inFront = new Set<number>()
-vi.mock('../../../agent-hooks/server/windows-hook-agent-process', async (importOriginal) => {
+vi.mock('../../../agent-hooks/server/exits/windows-hook-agent-process', async (importOriginal) => {
   const real = await importOriginal<typeof HostProcessReader>()
   return {
     ...real,

@@ -14,7 +14,7 @@ import {
   type AgentProcessIdentity
 } from '../../../../shared/agent-status/process/agent-process-presence'
 import { probeAgentProcessPresence } from '../../../../shared/agent-status/process/agent-process-presence-probe'
-import { readHostAgentProcess } from '../../../agent-hooks/server/windows-hook-agent-process'
+import { readHostAgentProcess } from '../../../agent-hooks/server/exits/windows-hook-agent-process'
 import {
   agentProcessStartedBefore,
   stopMomentNow,
