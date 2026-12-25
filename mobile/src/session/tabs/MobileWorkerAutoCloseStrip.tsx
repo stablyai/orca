@@ -82,7 +82,11 @@ export const MobileWorkerAutoCloseStrip = memo(function MobileWorkerAutoCloseStr
           </View>
           <Pressable
             style={({ pressed }) => [styles.keepTarget, pressed && pressedStyle]}
-            onPress={keepOpen}
+            onPress={() => {
+              // If Keep open fails, the countdown that returns is said again.
+              announcedRef.current = null
+              keepOpen()
+            }}
             accessibilityRole="button"
           >
             <View style={styles.keep}>
