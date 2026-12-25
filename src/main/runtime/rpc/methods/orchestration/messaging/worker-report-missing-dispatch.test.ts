@@ -40,7 +40,7 @@ it('refuses an unknown explicit completion without settling the live worker or m
   }
 })
 
-it('sends mail to the Dispatch it is addressed to when the payload names the own Dispatch', async () => {
+it("delivers mail to the addressed Dispatch when its payload names the sender's own Dispatch", async () => {
   const { db, runtime, call, startWorker } = createWorkerReleaseFixture()
   vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
     runtime.getTerminalPaneKey(handle)
