@@ -1,7 +1,7 @@
 // Local RPC: `bots.chats.continueInConnector` — push a native Bot chat into the owner's paired local IM DM topic.
 import { isNativeChatAgent } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
-import { actsForOwner } from '../../../../shared/bots/bot-acts-for'
+import { actsForOwner } from '../../../../shared/bots/access/bot-acts-for'
 import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
 import { BotChatContinueInConnector } from '../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
