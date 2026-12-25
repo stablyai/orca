@@ -6,7 +6,10 @@ import { makeBot } from '../../automations/automations-page-fixtures'
 import type { GoogleHostView } from '../google/google-connect-client'
 import { useConnectorSetup } from './ConnectorSetupDialogs'
 
-const google = vi.hoisted(() => ({ reads: [] as ((view: GoogleHostView) => void)[] }))
+const google = vi.hoisted(() => {
+  const reads: ((view: GoogleHostView) => void)[] = []
+  return { reads }
+})
 vi.mock('../google/google-connect-client', () => ({
   refreshGoogle: () => new Promise((resolve) => google.reads.push(resolve)),
   importGoogleApp: vi.fn()
