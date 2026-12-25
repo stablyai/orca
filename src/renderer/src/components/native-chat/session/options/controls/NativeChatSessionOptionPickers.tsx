@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { sortNativeChatSessionOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-snapshot'
 import {
   sessionOptionDispatchUnconfirmed,
@@ -146,8 +147,10 @@ function SessionOptionPopover(props: {
   const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
   const queuedSwitch = harnessSwitch?.queuedSwitch ?? null
   const shownAgent = harnessSwitch?.selectedAgent
-  const labelAgent = shownAgent ?? (model.valueSource === 'unknown' ? props.agent : null)
-  const shownAgentLabel = labelAgent ? structuredAgentLabel(labelAgent) : null
+  const fallbackAgent = model.valueSource === 'unknown' ? (props.agent ?? null) : null
+  const shownAgentLabel = shownAgent
+    ? structuredAgentLabel(shownAgent)
+    : fallbackAgent && formatAgentTypeLabel(fallbackAgent)
   const modelLabel =
     harnessSwitch?.targetModelLabel ??
     harnessSwitch?.pickedTargetSelection?.options?.model ??
@@ -158,9 +161,6 @@ function SessionOptionPopover(props: {
   const optionsLabel = harnessSwitch
     ? harnessSwitchOptionsLabel(pendingSwitch, liveOptionsLabel, say)
     : liveOptionsLabel
-  const effortLabel = effortChoice
-    ? nativeChatSessionChoiceLabel(effortChoice, say, 'effort')
-    : null
   const pendingSwitchHint = harnessSwitch?.hidePendingSwitchNotice
     ? null
     : pendingSwitch
@@ -180,7 +180,7 @@ function SessionOptionPopover(props: {
     Boolean(knownModel),
     pendingSwitch,
     pendingSwitchHint,
-    effortLabel,
+    effortChoice ? nativeChatSessionChoiceLabel(effortChoice, say, 'effort') : null,
     modelTitle,
     nativeChatOptionsPillTitle(options, say),
     t,
