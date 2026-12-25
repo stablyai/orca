@@ -39,7 +39,6 @@ import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictN
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
 import type { AutomationCreateDestinationControl } from './use-automation-create-destination'
-<<<<<<< HEAD
 import { AutomationDraftDecision, type DraftDecision } from './AutomationDraftDecision'
 import { AutomationAgentHint } from './AutomationAgentHint'
 import { automationDraftKey, type AutomationEditBaseline } from './automation-draft-key'
