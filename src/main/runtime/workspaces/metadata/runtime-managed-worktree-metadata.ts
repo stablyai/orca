@@ -46,7 +46,7 @@ type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
   }
 } & MobileDiffReviewMutation
 
-type Ports = {
+export type RuntimeManagedWorktreeMetadataPorts = {
   resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
   /** The parent by its real kind; throws `selector_not_found` when absent. */
   resolveParent: (
@@ -65,7 +65,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   selector: string
   updates: Updates
   store: RuntimeStore
-  ports: Ports
+  ports: RuntimeManagedWorktreeMetadataPorts
   /** Runs right before the write, with no await between; a throw leaves the metadata unchanged. */
   beforeCommit?: () => void
   /** Runs once the store accepted the write, before the re-read and notifications. */
@@ -271,7 +271,7 @@ function recordFolderParent(
 }
 
 function recordWorktreeParent(
-  args: { store: RuntimeStore; ports: Ports },
+  args: { store: RuntimeStore; ports: RuntimeManagedWorktreeMetadataPorts },
   target: HostTarget,
   worktree: ResolvedWorktree,
   parent: ResolvedWorktree
