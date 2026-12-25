@@ -235,7 +235,8 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
         : isCoreNonAttachVerb(verb)
           ? await coreChatActionArgs(verb, flags, cwd)
           : {}
-      if (args.download && isLocalChatAppSource(reg.source) && client.isRemote) {
+      const isLocal = isLocalChatAppSource(reg.source)
+      if (args.download && isLocal && client.isRemote) {
         throw new RuntimeClientError(
           'invalid_environment',
           `Downloading ${CHAT_APPS[reg.source].label} files only works on the machine running the Orca host.`
@@ -253,7 +254,10 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
           command: reg.command,
           explainRefusal: (params, failure) =>
             reg.explainRefusal?.(params, failure) ??
-            (params.verb === 'read' && params.args.download && failure.refusal === 'unsupported'
+            (isLocal &&
+            params.verb === 'read' &&
+            params.args.download &&
+            failure.refusal === 'unsupported'
               ? oldAppDownloadError()
               : null)
         }
@@ -267,9 +271,7 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
           filePath: _path,
           ...file
         } = result.download
-        const download = isLocalChatAppSource(reg.source)
-          ? result.download
-          : { ...result.download, filePath: undefined }
+        const download = isLocal ? result.download : { ...result.download, filePath: undefined }
         const savedTo = await saveDownload(cwd, out, download, undefined, {
           command: reg.command,
           label: CHAT_APPS[reg.source].label
@@ -280,7 +282,12 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
         return
       }
       if (args.download) {
-        throw oldAppDownloadError()
+        throw isLocal
+          ? oldAppDownloadError()
+          : new RuntimeClientError(
+              'cloud_lacks_direct_files',
+              "Orca Cloud didn't send the file; nothing was saved."
+            )
       }
       const shown = result.matches
         ? { ...result, matches: result.matches.filter((match) => isRefOf(reg.source, match.ref)) }

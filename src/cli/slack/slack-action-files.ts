@@ -6,9 +6,13 @@ import { createReadStream, openAsBlob } from 'node:fs'
 import { open, realpath, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
 import { isCommittedAgentSessionAttachmentPath } from '../../shared/agent-session/agent-session-attachments'
-import { escapeWindowsDeviceName } from '../../shared/browser/downloads/browser-download-filename'
+import {
+  downloadFilenameLimit,
+  normalizeIncomingDownloadFilename
+} from '../../shared/browser/downloads/browser-download-filename'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import { slackHtmlUploadBytes } from '../../shared/connectors/slack-html-upload'
+import { insertBoundedFilenameSuffix } from '../../shared/file-names/bounded-filename-suffix'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { getWslCallerDistro, toWslCallerPath } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -121,17 +125,16 @@ async function openDownload(
     const path = resolveCallerFilePath(out, cwd)
     return { path, handle: await open(path, 'wx').catch(refuseExisting(path)) }
   }
-  // The last segment of either separator, with no control characters or any Windows refuses in a
-  // name, and no trailing dots or spaces, which Windows drops (so the printed path is the real one).
-  const safe = [...(file.name.split(/[/\\]/).pop() ?? '')]
-    .map((char) => (char < ' ' || '<>:"|?*'.includes(char) ? '_' : char))
-    .join('')
-    .replace(/[. ]+$/, '')
-  const name = escapeWindowsDeviceName(safe || file.id, process.platform)
-  const ext = extname(name)
-  const stem = name.slice(0, name.length - ext.length)
+  // A name of only dots, spaces or folders says nothing, so the file goes by its id.
+  const named = /[^/\\.\s][^/\\]*$/.test(file.name)
+  const name = normalizeIncomingDownloadFilename(named ? file.name : file.id, process.platform)
+  const stemEnd = name.length - extname(name).length
+  const limit = downloadFilenameLimit(process.platform)
   for (let n = 1; ; n++) {
-    const path = resolve(cwd, n === 1 ? name : `${stem}-${n}${ext}`)
+    const path = resolve(
+      cwd,
+      n === 1 ? name : insertBoundedFilenameSuffix(name, stemEnd, `-${n}`, limit)
+    )
     try {
       return { path, handle: await open(path, 'wx') }
     } catch (error) {

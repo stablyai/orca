@@ -283,6 +283,20 @@ describe('orca discord CLI registration and /files/discord download streaming', 
     }
   )
 
+  it("never blames this computer's Orca when Orca Cloud can't download", async () => {
+    const flags = { ref: MSG_REF, download: FILE_ID }
+    const message = "read isn't available in discord yet."
+    await expect(
+      runDiscordRead(flags, { ok: false, refusal: 'unsupported', message })
+    ).rejects.toMatchObject({ code: 'unsupported', message })
+    await expect(
+      runDiscordRead(flags, { ok: true, result: { messages: [] } })
+    ).rejects.toMatchObject({
+      code: 'cloud_lacks_direct_files',
+      message: "Orca Cloud didn't send the file; nothing was saved."
+    })
+  })
+
   it('refuses cross-app refs and forwarded shells before RPC', async () => {
     await expect(runDiscordRead({ ref: 'slack:T1:C1' }, {})).rejects.toMatchObject({
       code: 'wrong_source',
