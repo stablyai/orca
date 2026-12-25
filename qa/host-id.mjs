@@ -1,0 +1,57 @@
+// #81868: a host server that started without the distro's Windows registration id
+import * as q from './lib.mjs'
+import { spawn, spawnSync } from 'node:child_process'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { cpus } from 'node:os'
+import { app } from './repoint.mjs'
+import { openIt } from './drafts.mjs'
+const { step, log, js, guest } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }
+const unc = (w, p = 'cw') => `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\${p}`
+const root = (script) => { const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', 'root', '--exec', 'bash', '-s'], { input: script + '\n', encoding: 'utf8', timeout: 30000, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
+const registryId = () => q.ps(`Get-ChildItem HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss | ? { $_.GetValue('DistributionName') -eq 'qarun' } | % { $_.PSChildName.Trim('{','}').ToLower() }`)
+// pid and id of every server process; the id itself is only compared
+const server = (t) => { const id = registryId(), out = root(`for p in $(pgrep -f '[o]rcad'); do tr '\\0' '\\n' < /proc/$p/environ 2>/dev/null | grep -q '^ORCA_WSL_ORCAD_HOST=' && h=wsl-host || h=no-host-mark; g=$(tr '\\0' '\\n' < /proc/$p/environ 2>/dev/null | sed -n 's/^ORCA_WSL_DISTRO_GUID=//p'); echo "$p $(cat /proc/$p/comm) $h id=$g"; done`)
+  const l = out.split('\n').map((x) => x.replace(/id=(.*)$/, (_, g) => 'id ' + (!g ? 'NOT SET' : g.trim().toLowerCase() === id ? 'SET, same as the registry' : 'SET, DIFFERENT'))); log(`SERVER ${t}: ${l.join(' | ') || 'none'}`); return { pids: l.map((x) => x.split(' ')[0]).join(','), text: l.join(' | ') } }
+const KEY = "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\reg.exe"
+const regBroken = (on) => { const r = on ? q.ps(`New-Item -Path '${KEY}' -Force | Out-Null; Set-ItemProperty -Path '${KEY}' -Name Debugger -Value 'C:\\Windows\\System32\\where.exe'`) : q.ps(`Remove-Item -Path '${KEY}' -Recurse -Force -ErrorAction SilentlyContinue`); const t = q.sh('reg.exe', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss']); log(`reg.exe ${on ? 'made to fail' : 'works again'}: ${r} -> ${t.replace(/\s+/g, ' ').slice(0, 120)}`); return on ? /exit/.test(t) : !/exit/.test(t) }
+const status = () => js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>[x.distro,x.state,x.detail,x.deferredUpdate])`)
+const ready = async () => { let s; for (let i = 0; i < 60; i++) { try { s = await status(); if (s.some((x) => x[1] === 'ready')) break } catch {} await q.sleep(2000) } await q.sleep(12000); s = await status().catch(String); log('HOST ' + JSON.stringify(s).slice(0, 900)); return s }
+const row = async (name) => { const r = await js(`g().openSettingsPage();g().openSettingsTarget({pane:'servers',repoId:null,sectionId:'wsl-hosts'});await zz(3500);const s=document.querySelector('[data-settings-section="wsl-hosts"]');return {row:s?.innerText.replace(/\\n+/g,' | ').slice(-900),buttons:[...(s?.querySelectorAll('button')||[])].map(b=>b.innerText.trim()||b.getAttribute('aria-label'))}`); log(`ROW ${name} ` + JSON.stringify(r)); await q.shot(name); return r }
+const paths = () => js(`return Object.values(g().worktreesByRepo).flat().map(w=>w.path)`)
+const slept = () => readdirSync(q.out).filter((f) => /^app-.*\.log$/.test(f)).reduce((n, f) => n + (readFileSync(join(q.out, f), 'utf8').match(/Slept terminal history/g) || []).length, 0)
+const move = async (t, w, p) => { const n = slept(); const r = await step(`move, ${t}`, () => q.moveAll('qarun'), 300); log(`MOVE ${t}: ` + JSON.stringify(r).slice(-2200)); const l = await paths(); const ok = l.includes(`/home/u/${w}/${p}`); log(`MOVED ${t}: ${ok}; terminal pauses logged during it: ${slept() - n}; ${JSON.stringify(l)}`); await q.leaveSettings().catch(() => {}); return ok }
+const start = (t) => step(t, () => q.startApp(T, OFF)), quit = () => step('quit', async () => (await q.quitApp()).slice(0, 60)), kill = () => step('kill', async () => (await q.killApp()).slice(0, 40))
+const add = (p) => step('add ' + p, () => js(`const r=await g().addRepoPath(A.p,'git');await zz(4000);return g().worktreesByRepo[r.id].map(w=>w.path)`, { p }))
+const shells = (d) => root(`for p in $(pgrep -x bash); do [ "$(readlink /proc/$p/cwd)" = "${d}" ] && printf '%s ' $p; done`)
+let T
+async function begin(tag, w) {
+  T = tag; regBroken(false); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 'unused' + w, '', '')); q.ps(`New-Item -ItemType Directory -Force C:\\${w}o | Out-Null; Set-Content C:\\${w}o\\o.txt 'base'; git -C C:\\${w}o init -q -b main; git -C C:\\${w}o -c user.name=qa -c user.email=qa@example.invalid add -A; git -C C:\\${w}o -c user.name=qa -c user.email=qa@example.invalid commit -qm base`)
+  await start('start app'); await step('settings', q.basics); await add(unc(w)); await add(`C:\\${w}o`); await step('add host', () => q.addHost('qarun'), 300)
+}
+// the app is closed: the server ends, reg.exe fails while the app starts a new one, so that one has no id
+async function withoutId(t) { log('server ended: ' + root(`pkill -f '[o]rcad'; sleep 2; pgrep -fc '[o]rcad'`)); if (!regBroken(true)) { log('SETUP: reg.exe still works'); regBroken(false); return false } await start(`start, ${t}`); await ready(); const s = server(`${t}: started while reg.exe failed`); regBroken(false); return /NOT SET/.test(s.text) }
+const cases = {
+  async ids(tag, w) {
+    await begin(tag, w); await ready(); const a = server('case 1, after Add host'); await quit(); await start('start again'); await ready(); const b = server('case 1, next connect'); log(`RESULT case 1: id set ${/SET, same/.test(b.text)}, same pid ${a.pids === b.pids}`)
+    await quit(); if (!(await withoutId('nothing running'))) return void (log('SETUP: the server has an id, cases 2 to 4 not run'), await kill())
+    await row(tag + '-2-without-id'); await q.leaveSettings(); const c = server('case 2, before the restart'); await quit(); await start('case 2, start with reg.exe working'); await ready(); const d = server('case 2, after the restart'); await row(tag + '-2-after'); await q.leaveSettings(); log(`RESULT case 2: new pid ${c.pids !== d.pids}, id set ${/SET, same/.test(d.text)}, moved ${await move('case 2', w, 'cw')}`); server('case 2, after the move')
+    if (!(await paths()).includes(`/home/u/${w}/cw`)) return void (log('cases 3 and 4 need a project on the host: not run'), await kill())
+    await quit(); if (!(await withoutId('for the terminal case'))) return void (log('SETUP: the server has an id, cases 3 and 4 not run'), await kill())
+    await step('open the moved project', () => openIt(`/home/u/${w}/cw`)); await step('terminal on the host', async () => { const f = await js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path===A.p);if(!(g().tabsByWorktree[w.id]||[]).length){g().createTab(w.id);await zz(6000)}const t=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);t?.focus();return !!t`, { p: `/home/u/${w}/cw` }); await q.type('sleep 54321'); const W = await q.win(); await W.press('Enter', 13); await q.sleep(500); await W.send('Input.dispatchKeyEvent', { type: 'char', text: '\r' }); W.close(); await q.sleep(3000); return [f, busy()] })
+    const e = server('case 3, before the restart'); await quit(); await start('case 3, start with reg.exe working'); await ready(); const f = server('case 3, after the restart'), r = await row(tag + '-3-row'); await q.leaveSettings(); log(`RESULT case 3: pid kept ${e.pids === f.pids}, offers restart ${r.buttons.includes('Restart as WSL host')}, still running ${busy()}`)
+    await add(unc(w, 'ok')); await step('open ok', () => openIt(unc(w, 'ok'))); await q.sleep(6000); const s0 = shells(`/home/u/${w}/ok`); const m = await move('case 3', w, 'ok'); log(`RESULT case 3: moved ${m} (must be refused), shells in ok before [${s0}] after [${shells(`/home/u/${w}/ok`)}], host terminal ${busy()}`)
+    await row(tag + '-4-before'); log('Restart as WSL host: ' + await q.click(q.rect(`[...document.querySelectorAll('[data-settings-section="wsl-hosts"] button')].find(b=>/^Restart as WSL host$/.test(b.innerText.trim()))`))); await q.sleep(2500); await q.shot(tag + '-4-asks'); log('it asks ' + JSON.stringify(await js(`return [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(e=>[e.innerText.replace(/\\n+/g,' | '),[...e.querySelectorAll('button')].map(b=>b.innerText.trim())])`))); log('confirm: ' + await q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].filter(b=>/Restart/.test(b.innerText)).pop()`)))
+    await q.sleep(8000); await ready(); const h = server('case 4, after Restart as WSL host'); await row(tag + '-4-after'); await q.leaveSettings(); log(`RESULT case 4: new pid ${f.pids !== h.pids}, id set ${/SET, same/.test(h.text)}, host terminal [${busy()}], moved ${await move('case 4', w, 'ok')}`); await kill()
+  },
+  async stopped(tag, w) {
+    await begin(tag, w); log('Connect on launch ' + JSON.stringify(await js(`const h=window.api.runtimeEnvironments.wslHosts;await h.setConnectOnLaunch({environmentId:'wsl:qarun',enabled:true});return await h.getConnectOnLaunch()`))); await step('open the C: project', () => openIt(`c:/${w}o`)); await q.sleep(3000); await quit()
+    for (let i = 0; i < 4 && q.running().includes('qarun'); i++) await step('stop the distro', () => q.stopDistro('qarun')); await start('case 5, start with the distro stopped'); let seen = false; for (let i = 0; i < 60; i++) { seen ||= q.running().includes('qarun'); await q.sleep(3000) } log(`RESULT case 5: distro seen running in 3 minutes: ${seen}`); await row(tag + '-5'); await kill()
+  },
+  async load(tag, w) {
+    const n = cpus().length * 3, kids = Array.from({ length: n }, () => spawn(process.execPath, ['-e', 'for(;;);'], { stdio: 'ignore', windowsHide: true })); log(`${n} busy processes on ${cpus().length} cores`)
+    try { await begin(tag, w); await ready(); server('case 6, after Add host under load'); log(`RESULT case 6: moved ${await move('case 6', w, 'cw')}`); server('case 6, after the move') } finally { for (const k of kids) k.kill() } await kill()
+  }
+}
+const busy = () => q.wsl('-d', 'qarun', '-u', 'u', '--', 'pgrep', '-af', '^sleep 54321')
+export async function run(...list) { app(); let i = 0; for (const [n, ...a] of list) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; log(`##### ${n} ${a}`); try { await cases[n]('hi' + id, 'h' + id, ...a) } catch (e) { log(`CASE ${n} THREW ${e.stack}`); regBroken(false); try { await q.killApp() } catch {} } } regBroken(false); process.exit(0) }
