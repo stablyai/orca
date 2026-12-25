@@ -80,6 +80,9 @@ function claudeAliasLabel(
   return `${qualified} ${suffix}`
 }
 
+/** Aliases that run another model in plan mode, so they never stand in for the one the CLI says they resolve to. */
+const PLAN_MODE_ALIAS = /^(?:haiku|opusplan(?:\[1m\])?)$/
+
 export type ClaudeListingRow<T> = { entry: T; id: string; label: string; isDefault: boolean }
 
 /** Rows for every Claude list_models parser: keyed by claudeListedRowId so a pick saves the id the CLI reports after a turn,
@@ -104,15 +107,23 @@ export function claudeListingRows<
   const labelledAliases = choices.filter(({ id, label, resolvedModel }) => {
     const runs = claudeListedRowId(id, resolvedModel)
     return (
-      runs !== id && labelledModels.has(runs) && customLabel(id, label) && customLabel(runs, label)
+      runs !== id &&
+      !PLAN_MODE_ALIAS.test(id) &&
+      labelledModels.has(runs) &&
+      customLabel(id, label) &&
+      customLabel(runs, label)
     )
   })
+  const aliasedModels = new Set(
+    labelledAliases.map(({ id, resolvedModel }) => claudeListedRowId(id, resolvedModel))
+  )
   const rows: ClaudeListingRow<T>[] = []
   for (const entry of choices) {
     const id = claudeListedRowId(entry.id, entry.resolvedModel)
     if (
       id !== 'default' &&
       !labelledAliases.includes(entry) &&
+      !(PLAN_MODE_ALIAS.test(entry.id) && aliasedModels.has(id)) &&
       !rows.some((row) => row.id === id)
     ) {
       const label = id === entry.id ? entry.label : claudeListedModelLabel(id)
