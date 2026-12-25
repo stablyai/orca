@@ -28,14 +28,12 @@ import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-c
 import {
   focusPluginPanelGuest,
   measurePluginPanelGuest,
-  supersedePluginPanelFocus,
-  takePluginPanelFocusTicket,
-  type PluginPanelFocusTicket,
   measurePluginPanelSurface,
   nextPaintedFrames,
   waitForColorScheme,
   waitForPluginPanelDraw
 } from './plugin-view-panel-settle'
+import type { PluginPanelFocusTicket } from './plugin-view-focus-ticket'
 import { restoreActedPanel, settleAndActOnPanel } from './plugin-view-capture-acts'
 import { pluginPanelNotShownReason } from './plugin-view-shown'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
@@ -95,23 +93,7 @@ function showWorkspace(requestId: string, leaveSettings: boolean): Failure | nul
 
 type OpenPanelRequest = Extract<PluginViewRequest, { kind: 'open-panel' }>
 
-async function openPanel(request: OpenPanelRequest): Promise<PluginViewReply> {
-  // Why on arrival: a later open, or the person's own input during the catalog wait, must win.
-  if (!request.focus) {
-    if (!request.capture?.ifShown) {
-      supersedePluginPanelFocus()
-    }
-    return showPanel(request, null)
-  }
-  const ticket = takePluginPanelFocusTicket()
-  try {
-    return await showPanel(request, ticket)
-  } finally {
-    ticket.end()
-  }
-}
-
-async function showPanel(
+async function openPanel(
   request: OpenPanelRequest,
   ticket: PluginPanelFocusTicket | null
 ): Promise<PluginViewReply> {
@@ -273,12 +255,13 @@ async function openEditor(
 }
 
 export async function handlePluginViewRequest(
-  request: PluginViewRequest
+  request: PluginViewRequest,
+  ticket: PluginPanelFocusTicket | null
 ): Promise<PluginViewReply> {
   try {
     switch (request.kind) {
       case 'open-panel':
-        return await openPanel(request)
+        return await openPanel(request, ticket)
       case 'open-editor':
         return await openEditor(request)
       case 'replay-panel':

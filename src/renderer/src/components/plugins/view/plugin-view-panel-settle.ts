@@ -4,6 +4,7 @@ import {
   subscribePluginPanelDraw,
   type PluginPanelDrawStatus
 } from '../../right-sidebar/plugin-panels/health/plugin-panel-draw-status'
+import type { PluginPanelFocusTicket } from './plugin-view-focus-ticket'
 import type { PluginPanelActDriver } from '../../right-sidebar/plugin-panels/health/plugin-panel-act-driver'
 
 // Why a fallback: a hidden window may not tick animation frames, and a capture must not hang.
@@ -62,34 +63,6 @@ export function measurePluginPanelSurface(
   }
   const { x, y, width, height } = surface.getBoundingClientRect()
   return width > 0 && height > 0 ? { x, y, width, height } : null
-}
-
-let focusTurn = 0
-
-/** A later open of any panel ends a focus that still waits for its guest. */
-export function supersedePluginPanelFocus(): void {
-  focusTurn++
-}
-
-/** One `open --focus`, from its arrival: a later open, the person's own input or the deadline ends it. */
-export type PluginPanelFocusTicket = { current(): boolean; end(): void }
-
-export function takePluginPanelFocusTicket(timeoutMs = 5_000): PluginPanelFocusTicket {
-  const turn = ++focusTurn
-  const giveUpAt = performance.now() + timeoutMs
-  let moved = false
-  const onInput = (): void => {
-    moved = true
-  }
-  window.addEventListener('pointerdown', onInput, true)
-  window.addEventListener('keydown', onInput, true)
-  return {
-    current: () => turn === focusTurn && !moved && performance.now() < giveUpAt,
-    end: () => {
-      window.removeEventListener('pointerdown', onInput, true)
-      window.removeEventListener('keydown', onInput, true)
-    }
-  }
 }
 
 function guestAttached(guest: Electron.WebviewTag): boolean {
