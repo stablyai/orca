@@ -44,6 +44,8 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Ru
   }
 
   protected flushScheduledMobileSessionTabsChanged(worktreeId: string): void {
+    // Whichever deadline fires first delivers both changes and consumes the pending sequence.
+    this.browserMetadataChanges.flush(worktreeId)
     const changeSequence = this.pendingMobileSessionTabsChangeSequenceByWorktree.get(worktreeId)
     if (changeSequence === undefined) {
       return

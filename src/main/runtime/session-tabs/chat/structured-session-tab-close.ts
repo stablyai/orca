@@ -127,8 +127,10 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
       this.clientBrowserPageSaves.save(worktreeId)
     },
     getRows: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
-    publish: (...rows) =>
-      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(...rows))
+    publish: (worktreeId, rows) => {
+      this.browserMetadataChanges.cancel(worktreeId)
+      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, rows))
+    }
   })
 
   private readonly unattributedTabClose = new UnattributedSessionTabClose({

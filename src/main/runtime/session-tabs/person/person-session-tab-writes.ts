@@ -16,6 +16,7 @@ import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtim
 import { HeldPageStarts, heldPageOf } from './teammate-workspace-surfaces'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as Projection } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as Publication } from '../publication/session-tabs-change-publication'
+import { createKeyedTrailingEdgeCoalescer } from '../../client/events/keyed-trailing-edge-coalescer'
 import { chatTabPersonOf, sharedHomeAgent } from '../../../bots/team-share/chat-tab-person'
 import type { ClientPageList } from '../../browser/client-pages/runtime-browser-client-page'
 import {
@@ -84,7 +85,7 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
   ): { worktreeId: string; tabId: string } | null
 
   abstract restoreStructuredAgentSessionTabs(): Promise<void>
-  abstract notifyMobileSessionTabsChanged(worktreeId?: string): void
+  abstract notifyMobileSessionTabsChanged(worktreeId?: string, change?: 'metadata'): void
 
   abstract projectStructuredAgentSessionTab(input: StructuredSessionRawPublicationInput): void
   protected abstract changeWindowlessChatTabs(
@@ -226,9 +227,29 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     return homeTabListOf(person, worktreeId, this.store?.getBots?.() ?? [])
   }
 
+  protected readonly browserMetadataChanges = createKeyedTrailingEdgeCoalescer(
+    (list) => {
+      try {
+        this.notifyMobileSessionTabsChanged(list, 'metadata')
+      } catch (error) {
+        // Deferred work no longer has the RPC handler's error boundary.
+        console.warn('[browser-host-lease] metadata publication failed:', error)
+      }
+    },
+    { flushMs: 50, maxWaitMs: 100 }
+  )
+
+  flushBrowserMetadataChanges(): void {
+    this.browserMetadataChanges.flushAll()
+  }
+
   /** The one way a browser page's change is announced, from every page write and client-page path:
    *  only the list that holds the page (its workspace) hears, and saves it. */
-  notifyBrowserPageList(page: ClientPageList): void {
+  notifyBrowserPageList(page: ClientPageList, change?: 'metadata'): void {
+    if (change === 'metadata') {
+      this.browserMetadataChanges.schedule(page.workspaceId)
+      return
+    }
     this.notifyMobileSessionTabsChanged(page.workspaceId)
   }
 
