@@ -3,6 +3,7 @@ import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
 import { isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 
 const FIRST_RETRY_MS = 2_000
@@ -34,8 +35,8 @@ async function untilSessionSaves(): Promise<void> {
     return
   }
   await new Promise<void>((resolve) => {
-    const stop = useAppStore.subscribe((state) => {
-      if (shouldPersistWorkspaceSession(state)) {
+    const stop = subscribeAppStoreKeys(['workspaceSessionReady', 'hydrationSucceeded'], () => {
+      if (shouldPersistWorkspaceSession(useAppStore.getState())) {
         stop()
         resolve()
       }

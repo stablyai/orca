@@ -25,7 +25,6 @@ import { refusesWindowWrites } from '../persistence/window-session-write'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view-session-read-projection'
-import { withoutRecoveredTexts } from '../persistence/restoring-sessions/missing-workspace-unsaved-texts'
 import { recoveredTextsSchema } from '../../shared/workspace-session/recovered-text'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
@@ -232,15 +231,8 @@ export function registerSessionReadAndFlushHandlers(
       return
     }
     for (const hostId of store.getAllWorkspaceSessionPartitionIds()) {
-      const left = isSessionPartitionFenced(store, runtime, hostId)
-        ? undefined
-        : withoutRecoveredTexts(store.getWorkspaceSession(hostId), texts.data)
-      if (left) {
-        store.parts.sessionSnapshots.patchWorkspaceSession(
-          { openFilesByWorktree: left.openFilesByWorktree },
-          hostId,
-          { workspaces: left.changed }
-        )
+      if (!isSessionPartitionFenced(store, runtime, hostId)) {
+        store.parts.sessionSnapshots.retireRecoveredTexts(texts.data, hostId)
       }
     }
   })
