@@ -164,15 +164,15 @@ export class UpdaterSetup {
     return hasServeUpdateSupervisor() ? 'supervised-headless-serve' : 'unsupported-headless-serve'
   }
 
-  getLinuxPackageInstallInstructions(): Promise<LinuxPackageInstallInstructions> {
+  async getLinuxPackageInstallInstructions(): Promise<LinuxPackageInstallInstructions> {
     return this.linuxPackageRecovery.getLinuxPackageInstallInstructions()
   }
 
-  showLinuxPackage(): Promise<void> {
+  async showLinuxPackage(): Promise<void> {
     return this.linuxPackageRecovery.showLinuxPackage()
   }
 
-  listAvailableReleaseBuilds(
+  async listAvailableReleaseBuilds(
     channel: ReleaseChannel,
     options?: ReleaseBuildListOptions
   ): Promise<ReleaseBuild[]> {
