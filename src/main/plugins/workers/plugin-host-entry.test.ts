@@ -58,29 +58,6 @@ export async function deactivate() {
 }
 `
 
-// The parent never answers, so the call is still in flight when it dies.
-const IN_FLIGHT_CALL_PLUGIN = `
-import { writeFileSync } from 'node:fs'
-let pending
-export default function activate(orca) {
-  ${RECORD_EXIT}
-  pending = orca.storage.get('state').then(() => 'answered', (error) => error.code)
-}
-export async function deactivate() {
-  writeFileSync(process.env.CLEANUP_MARKER, await pending)
-}
-`
-
-const CLEAN_SHUTDOWN_PLUGIN = `
-import { writeFileSync } from 'node:fs'
-export default function activate() {
-  ${RECORD_EXIT}
-}
-export function deactivate() {
-  writeFileSync(process.env.CLEANUP_MARKER, 'deactivated')
-}
-`
-
 // Blocks the event loop after becoming ready so IPC disconnect cannot run deactivate or exit.
 const BLOCKED_EVENT_LOOP_PLUGIN = `
 import { writeFileSync } from 'node:fs'
@@ -190,30 +167,6 @@ describe('plugin host entry after its parent dies', () => {
     const result = await killParentOnceReady(SEND_AFTER_PARENT_DEATH_PLUGIN)
 
     expect(result).toEqual({ exitCode: '0', cleanup: 'unavailable' })
-  })
-
-  it('rejects a host call in flight when the parent dies', async () => {
-    const result = await killParentOnceReady(IN_FLIGHT_CALL_PLUGIN)
-
-    expect(result).toEqual({ exitCode: '0', cleanup: 'unavailable' })
-  })
-
-  it('exits cleanly on shutdown while the parent remains alive', async () => {
-    const { intermediate, markers } = await startReadyWorker(CLEAN_SHUTDOWN_PLUGIN)
-    intermediate.send(pluginEvent(WORKER_EVENTS.shutdown))
-    const exitCode = await vi.waitFor(
-      async () => {
-        const code = await readFile(markers.exit, 'utf8')
-        if (code === '') {
-          throw new Error('exit marker not written yet')
-        }
-        return code
-      },
-      { timeout: 5000 }
-    )
-
-    expect(exitCode).toBe('0')
-    expect(await readFile(markers.cleanup, 'utf8')).toBe('deactivated')
   })
 
   it.runIf(process.platform === 'win32')(

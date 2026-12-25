@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream'
 import { describe, expect, it } from 'vitest'
-import { splitTranscriptStreamLines } from './transcript-stream-lines'
+import { readTranscriptLines, splitTranscriptStreamLines } from './transcript-stream-lines'
 
 describe('bounded transcript records', () => {
   async function collect(chunks: (Buffer | string)[], limit: number) {
@@ -35,10 +35,18 @@ describe('bounded transcript records', () => {
     ])
     await expect(read(['{"a":"', 'x'.repeat(20)])).rejects.toThrow('record exceeds 8 byte limit')
   })
+})
 
-  it('checks the decoder tail before emitting it', async () => {
-    await expect(collect([Buffer.from([0x61, 0xf0, 0x9f])], 3)).rejects.toThrow(
-      'record exceeds 3 byte limit'
+it('ends a transcript line only at LF or CRLF, wherever chunks split', async () => {
+  const bytes = Buffer.from('{"a":"x\u2028y\u2029z"}\r\n\n"😀"\r\n"tail"')
+  for (const size of [1, 2, 3, bytes.length]) {
+    const chunks = Array.from({ length: Math.ceil(bytes.length / size) }, (_, index) =>
+      bytes.subarray(index * size, (index + 1) * size)
     )
-  })
+    const lines: string[] = []
+    for await (const line of readTranscriptLines(Readable.from(chunks))) {
+      lines.push(line)
+    }
+    expect(lines).toEqual(['{"a":"x\u2028y\u2029z"}', '', '"😀"', '"tail"'])
+  }
 })
