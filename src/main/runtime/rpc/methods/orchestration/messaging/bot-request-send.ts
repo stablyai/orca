@@ -120,7 +120,6 @@ async function admitBotRequestMail(
 ): Promise<unknown> {
   const { runtime, db, params, receiving, acting, teammate } = args
   const chain = botRequestChain(db, acting.sessionId, acting.turn)
-  const inGroup = isBotGroupMemberSession(acting.sessionId)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = (landsInOtherChat: boolean) => {
     assertOwnGroupSeat(runtime, acting.worker ? null : acting.sessionId, receiving)
@@ -134,7 +133,7 @@ async function admitBotRequestMail(
           type: params.type,
           fromWorker: acting.worker !== undefined,
           pairedSenderBot: args.pairedSender ? (args.pairedSender.botName ?? '') : null,
-          inGroup
+          inGroup: isBotGroupMemberSession(acting.sessionId)
         })
       : botNotFound(receiving.bot.name, runtime.bots.list())
     if (refusal || !bot || !isBotRequestPurpose(params.type)) {
