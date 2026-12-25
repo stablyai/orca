@@ -171,12 +171,12 @@ export async function real(tag, w, move = true) {
   } finally { delete off.ORCA_BACKGROUND_LAUNCH; N?.p.kill(); N?.other.kill(); N = null; await kill().catch(() => {}); q.wantFocus(true) }
 }
 // no move: the target file's editor does not exist yet when the workspace is switched while another app is in front
-export async function firstmount(tag, w, hidden = 'editor', times = 3, ways = ['front', 'behind', 'sidebar']) {
+export async function firstmount(tag, w, hidden = 'editor', times = 3, ways = ['front', 'behind', 'sidebar'], from = 'wt') {
   log(`hidden element: ${hidden}, each way ${times} times`)
   q.wantFocus(false); off.ORCA_BACKGROUND_LAUNCH = undefined
   try {
     if (!existsSync(join(q.root, 'out/cli/index.js'))) log('build of the CLI: ' + q.sh('cmd', ['/c', 'pnpm run build:cli'], 400000).slice(-300)); await openNative()
-    const P = await begin(tag, w, true, showApp), cw = P[0][1], wt = P[2][1]; const id = (p) => js(`return Object.values(g().worktreesByRepo).flat().find(w=>w.path.replace(/\\\\/g,'/').toLowerCase()===A.p.replace(/\\\\/g,'/').toLowerCase())?.id`, { p })
+    const P = await begin(tag, w, true, showApp), cw = P[0][1], wt = P.find((x) => x[0] === from)[1]; const id = (p) => js(`return Object.values(g().worktreesByRepo).flat().find(w=>w.path.replace(/\\\\/g,'/').toLowerCase()===A.p.replace(/\\\\/g,'/').toLowerCase())?.id`, { p })
     const cli = async (p) => { const d = q.stateFiles(tag).find((f) => /orca-dev/.test(f)), dir = d?.slice(0, d.indexOf('orca-dev') + 8), r = spawnSync('node', [join(q.root, 'out/cli/index.js'), 'worktree', 'activate', '--worktree', 'id:' + await id(p), '--json'], { encoding: 'utf8', timeout: 60000, windowsHide: true, env: { ...process.env, ORCA_USER_DATA_PATH: dir } }); return `CLI exit ${r.status} ${(r.stdout + r.stderr).replace(/\s+/g, ' ').slice(0, 300)}` }
     const inputs = () => js(`return [...document.querySelectorAll('.ProseMirror,[contenteditable=true]')].map(e=>[!!e.offsetParent,e.innerText.slice(0,80)])`), first = hidden === 'editor' ? VIEW : hidden === 'terminal' ? `[...document.querySelectorAll('.xterm')].find(e=>e.offsetParent)` : 'composer()'
     if (hidden === 'terminal') { await openIt(wt); log('terminal tab ' + await q.click(q.rect(`[...document.querySelectorAll('[data-tab-id]')].find(e=>e.offsetParent&&!/a\\.txt/.test(e.innerText))`))) }
