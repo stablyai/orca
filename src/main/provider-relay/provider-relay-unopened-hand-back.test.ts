@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import type { ManagedProviderProcess } from '../provider-process/managed-provider-process'
 import { ProviderRelayHost } from '../daemon/provider-relay/provider-relay-host'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
@@ -139,7 +140,7 @@ async function harness() {
     return Array.isArray(payload?.acks) ? { results: applied } : applied[0]
   }
   const client = {
-    connectedListeners: new Set<() => void>(),
+    connectedListeners: new DaemonClientListeners<() => void>(),
     isConnected: () => true,
     ensureConnected: async () => {},
     ensureConnectedWithin: async () => {},

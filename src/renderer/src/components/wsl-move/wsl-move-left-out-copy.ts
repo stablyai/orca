@@ -42,3 +42,11 @@ export function wslMoveAddOnHostConfirm(
         { distro }
       )
 }
+
+export function wslMoveOutsideFoldersStay(distro: string, t: Translate = translate): string {
+  return t(
+    'wslMove.leftOut.outsideFoldersStay',
+    'Its folders outside {{distro}} don’t come along either. Orca leaves them untouched on disk.',
+    { distro }
+  )
+}
