@@ -98,8 +98,11 @@ export async function listAiVaultSessions(
       : key
   const workspaceOwner = workspaceScopeOwnerFromListArgs(args)
   const checkOwnership = workspaceOwner?.sharesPath === true
+  const initialOwnedSessionKeys = checkOwnership
+    ? (listWorkspaceOwnedSessionKeys(workspaceOwner) ?? undefined)
+    : undefined
   const initialOwnedSessionKeysKey = checkOwnership
-    ? ownedSessionKeysFingerprint(listWorkspaceOwnedSessionKeys(workspaceOwner))
+    ? ownedSessionKeysFingerprint(initialOwnedSessionKeys)
     : null
   const cachedList =
     args?.force === true
@@ -121,8 +124,12 @@ export async function listAiVaultSessions(
   const wslScan = startAiVaultWslSessionScan()
   let progress: LocalAiVaultScanProgressHandle | null = null
   return scanCoordinator.run({
-    // Isolate invalidated scans without changing the key used by progress readers.
-    key: JSON.stringify({ scanKey, generation: startGeneration }),
+    // Isolate invalidated and differently owned scans without changing the key used by progress readers.
+    key: JSON.stringify({
+      scanKey,
+      generation: startGeneration,
+      ownedSessionKeysKey: initialOwnedSessionKeysKey
+    }),
     force: args?.force,
     signal: options.signal,
     onCreate: (scanId) => {
@@ -151,13 +158,8 @@ export async function listAiVaultSessions(
           scanProgress.partialSessions?.(aliased)
         }
       }
-      const scopeOwnedSessionKeys =
-        workspaceOwner?.sharesPath === true
-          ? (listWorkspaceOwnedSessionKeys(workspaceOwner) ?? undefined)
-          : undefined
-      const startOwnedSessionKeysKey = checkOwnership
-        ? ownedSessionKeysFingerprint(scopeOwnedSessionKeys)
-        : null
+      const scopeOwnedSessionKeys = initialOwnedSessionKeys
+      const startOwnedSessionKeysKey = initialOwnedSessionKeysKey
       const scanned = await scanAiVaultSessionsInBackground(
         {
           includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
