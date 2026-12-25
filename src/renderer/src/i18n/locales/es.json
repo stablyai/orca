@@ -14062,7 +14062,7 @@
           "ad47a33f72": "Cargando…",
           "b2c3d4e5f6": "Sesión iniciada",
           "e5f6a7b8c9": "No has iniciado sesión en Grok CLI",
-          "f6a7b8c9d0": "Para ver el uso, ejecuta grok login en el equipo donde se ejecuta Orca. Para los chats, puedes usar una clave de API en lugar de iniciar sesión.",
+          "f6a7b8c9d0": "Para ver el uso, ejecuta grok login.",
           "3325d996cb": "Actualizar uso",
           "a8f3e2c1b4": "Créditos semanales",
           "b7e2d9f0a3": "El mismo porcentaje de créditos semanales que la pantalla grok /usage en la terminal.",
