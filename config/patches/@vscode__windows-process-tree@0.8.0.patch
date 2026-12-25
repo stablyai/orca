@@ -21,7 +21,7 @@ index 11a5e71..12cc7a6 100644
            ],
 -          "include_dirs": [],
 +          "include_dirs": ["deps/node-addon-api"],
-+          "defines": ["NAPI_CPP_EXCEPTIONS", "_HAS_EXCEPTIONS=1"],
++          "defines": ["NAPI_CPP_EXCEPTIONS", "NODE_API_SWALLOW_UNTHROWABLE_EXCEPTIONS", "_HAS_EXCEPTIONS=1"],
            "libraries": [ 'psapi.lib' ],
 -          "msvs_configuration_attributes": {
 -            "SpectreMitigation": "Spectre"
