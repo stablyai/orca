@@ -35,6 +35,7 @@ import { BotItemOwnerCheck } from './items/use-bot-item-view'
 import { useGroupItemOwnerCheck, type GroupItemOwner } from './bot-group-items-scope'
 import { useBotItemsHeldView } from './items/use-bot-items-held-view'
 import { useBotItemOpenRequest } from './items/bot-item-open'
+import { ownerForOpenedItem } from './items/bot-item-comment-reveal'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { loadedBotItemWalkList, useBotItemWalk } from './items/use-bot-item-walk'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
@@ -125,7 +126,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   )
   const openItem = (uid: string, ownerBotId?: string, ownerHostId?: string): void => {
     setReturnTo(null)
-    setOpenOwner(ownerBotId ? { uid, botId: ownerBotId, hostId: ownerHostId } : null)
+    setOpenOwner(ownerForOpenedItem(openOwner, walk.uid, uid, ownerBotId, ownerHostId))
     walk.open(uid)
   }
   useBotItemOpenRequest(group, openItem)
