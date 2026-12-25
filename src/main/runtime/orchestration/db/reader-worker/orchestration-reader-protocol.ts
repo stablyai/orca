@@ -1,4 +1,5 @@
 // Electron-free: shared by the orchestration reader thread and its client.
+import type { selectRunTraceRows } from '../runs/run-trace-rows'
 import type { ConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import type {
   WorkerTerminalListPageReadArgs,
@@ -94,6 +95,10 @@ export type OrchestrationReads = {
       reports: Map<string, LinkedWorkerState['report']>
       reasons: Map<string, string>
     }
+  }
+  runTraceRows: {
+    args: Parameters<typeof selectRunTraceRows>[1]
+    value: ReturnType<typeof selectRunTraceRows>
   }
   inboxReply: {
     args: InboxReplyArgs

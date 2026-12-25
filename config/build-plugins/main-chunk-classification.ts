@@ -89,38 +89,37 @@ export function classifyMainBuildModule(
   if (normalizedId.includes('/node_modules/yaml/')) {
     return `${UNPACKED_CHUNK_PREFIX}yaml`
   }
-  if (
-    sets.watchdogWorkerIds.has(id) &&
-    (sets.daemonIds.has(id) ||
-      sets.cliIds.has(id) ||
-      sets.unpackedWorkerIds.has(id) ||
-      sets.sessionScannerIds.has(id) ||
-      sets.zodFreeWorkerIds.has(id) ||
-      sets.zodLightWorkerIds.has(id) ||
-      sets.zodIsolatedWorkerIds.has(id))
-  ) {
+  const sharedWithOtherEntries =
+    sets.daemonIds.has(id) ||
+    sets.cliIds.has(id) ||
+    sets.unpackedWorkerIds.has(id) ||
+    sets.sessionScannerIds.has(id) ||
+    sets.zodFreeWorkerIds.has(id) ||
+    sets.zodLightWorkerIds.has(id) ||
+    sets.zodIsolatedWorkerIds.has(id)
+  if (sets.watchdogWorkerIds.has(id) && sharedWithOtherEntries) {
     return `${UNPACKED_CHUNK_PREFIX}worker-watchdog`
   }
   // The journal reader also imports parse5. Keep it off unrelated workers' startup paths.
   if (sets.pageMetadataParserIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}worker-page-parser`
   }
-  if (
-    sets.lightweightWorkerIds.has(id) &&
-    (sets.daemonIds.has(id) ||
-      sets.cliIds.has(id) ||
-      sets.unpackedWorkerIds.has(id) ||
-      sets.sessionScannerIds.has(id) ||
-      sets.zodFreeWorkerIds.has(id) ||
-      sets.zodLightWorkerIds.has(id) ||
-      sets.zodIsolatedWorkerIds.has(id))
-  ) {
+  if (sets.lightweightWorkerIds.has(id) && sharedWithOtherEntries) {
     return `${UNPACKED_CHUNK_PREFIX}worker-shared`
   }
   if (sets.sessionScannerIds.has(id) && sets.daemonIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`
   }
-  if (sets.sessionScannerIds.has(id) && sets.zodFreeWorkerIds.has(id)) {
+  // Keep light SQLite readers off the orchestration SQL chunk. Markdown also needs the scanner.
+  const sharedReader =
+    sets.zodFreeWorkerIds.has(id) &&
+    (sets.zodLightWorkerIds.has(id) ||
+      normalizedId.endsWith('/src/main/imessage/imessage-switch.ts') ||
+      normalizedId.endsWith('/src/shared/imessage-address.ts'))
+  if (
+    (sets.sessionScannerIds.has(id) && sets.zodFreeWorkerIds.has(id)) ||
+    (sharedReader && normalizedId.includes('/src/shared/markdown/'))
+  ) {
     return `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`
   }
   if (sets.sessionScannerIds.has(id)) {
@@ -134,7 +133,8 @@ export function classifyMainBuildModule(
   // The daemon's shared helpers (and backend bootstrap's Zod-free lock deps) stay Zod-free.
   if (
     (sets.daemonIds.has(id) && (sets.zodFreeWorkerIds.has(id) || sets.zodLightWorkerIds.has(id))) ||
-    (sets.backendStaticIds.has(id) && sets.zodFreeWorkerIds.has(id))
+    (sets.backendStaticIds.has(id) && sets.zodFreeWorkerIds.has(id)) ||
+    sharedReader
   ) {
     return `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`
   }

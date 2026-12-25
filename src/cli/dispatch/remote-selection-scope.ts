@@ -1,4 +1,40 @@
+import { ORCHESTRATION_TRACE_RUN_ID } from '#shared/orchestration/orchestration-run-pagination'
+import type { ParsedArgs } from '../arguments/args'
+import { RuntimeClientError } from '../runtime/connection/types'
 import { PLUGIN_AUTHORING_KEYS } from '../plugins/plugin-handler-groups'
+
+// Extra positional arguments enter the command path, which help and normal errors can echo.
+function isRunTrace({
+  commandPath,
+  flags
+}: {
+  commandPath: readonly string[]
+  flags?: ReadonlyMap<string, string | boolean>
+}): boolean {
+  return flags?.has('otlp') === true && commandPath.includes('orchestration')
+}
+
+export function checkTrace(parsed: ParsedArgs, commandArgv: readonly string[]) {
+  if (!isRunTrace(parsed)) {
+    return
+  }
+  const id = parsed.flags.get('id')
+  // The normal parser keeps the last selector. Never silently switch a trace export to another Run.
+  if (
+    typeof id !== 'string' ||
+    !ORCHESTRATION_TRACE_RUN_ID.test(id) ||
+    parsed.flags.get('otlp') !== true ||
+    ['help', 'json', 'full', 'removed', 'cursor'].some((flag) => parsed.flags.has(flag)) ||
+    commandArgv.filter((arg) => /^--id(?:=|$)/.test(arg)).length !== 1 ||
+    commandArgv.filter((arg) => /^--(?:environment|pairing-code)(?:=|$)/.test(arg)).length > 1 ||
+    commandArgv.filter((arg) => /^--otlp(?:=|$)/.test(arg)).length !== 1
+  ) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Supply one Run ID, at most one host selector and no other output flags.'
+    )
+  }
+}
 
 /** Commands that act only on this machine: dispatch ignores --environment / --pairing-code for them, and help does not offer them. */
 export function ignoresRemoteSelection(
@@ -10,6 +46,10 @@ export function ignoresRemoteSelection(
     commandPath[0] === 'auth' ||
     commandPath[0] === 'artifacts' ||
     commandPath[0] === 'environment' ||
+    // A trace reads only this host unless the user explicitly selected another one.
+    (isRunTrace({ commandPath, flags }) &&
+      !flags?.has('environment') &&
+      !flags?.has('pairing-code')) ||
     // Google sign-ins belong to this machine's Orca; the handler refuses explicit remote flags.
     commandPath[0] === 'google' ||
     // Paired servers come from the local store; routing SSH lookup would mix two machines in one list.

@@ -33,6 +33,7 @@ export const RunShowParams = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing --id'),
     from: OptionalString,
+    trace: z.boolean().optional(),
     // Lists removed work 200 entries per page; older hosts strip both and return no removedWork.
     removed: OptionalBoolean,
     cursor: z.string().min(1).optional()

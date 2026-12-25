@@ -62,8 +62,13 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['orchestration', 'run-show'],
     summary: 'Show one lightweight orchestration Run',
     rootHelp: { section: 'Orchestration', order: -2 },
-    usage: 'orca orchestration run-show --id <run_id> [--removed] [--cursor <cursor>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'removed', 'cursor']
+    usage:
+      'orca orchestration run-show --id <run_id> [--otlp | [--removed] [--cursor <cursor>] [--json]]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'removed', 'cursor', 'otlp'],
+    booleanFlags: ['otlp'],
+    notes: [
+      '--otlp writes one OTLP trace for this host without sending it. Use it without --json, --full, --removed or --cursor.'
+    ]
   },
   ORCHESTRATION_SEND_COMMAND_SPEC,
   {

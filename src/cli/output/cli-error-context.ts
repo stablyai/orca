@@ -16,4 +16,5 @@ export type CliErrorContext = {
   remoteServer?: RemoteServerSelection
   /** Concise orchestration failures: compact JSON plus one `error: <code>: <message>` stderr line. */
   conciseOrchestration?: boolean
+  otlp?: boolean
 }

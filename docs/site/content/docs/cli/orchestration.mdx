@@ -39,6 +39,69 @@ Completion authority comes from the active dispatch context. Worker completion m
 
 Task IDs printed in terminals, such as `task_...`, are clickable links. Clicking one asks the Orca runtime for the task's current dispatch and focuses the assigned terminal, including when the task lives in a remote or SSH runtime.
 
+## Export a Run trace
+
+`orca orchestration run-show --id <runId> --otlp` prints one [OTLP/HTTP JSON](https://opentelemetry.io/docs/specs/otlp/) request to stdout. It never submits the trace. Specify the Run ID once and use at most one host selector. Use `--otlp` without `--help`, `--json`, `--full`, `--removed` or `--cursor`. Trace reads default to the local runtime even if your environment selects a remote host. Select a different host explicitly with `--environment` or `--pairing-code` and use the Run ID from that host. If you select a pairing code, unset `ORCA_ENVIRONMENT` for that invocation to avoid a conflicting selector.
+
+### Read the timeline
+
+The Run groups settled Worker attempts by Task. Each Dispatch spans its recorded creation to settlement. Starts normally have second precision, so durations may be overstated by nearly a second and retries may appear to overlap. Parent windows cover only the included attempts.
+
+- A failed or circuit-broken Dispatch gets Error. A completed Dispatch gets OK for a succeeded Worker and Unset otherwise.
+- `orca.task.status` records the current Task state, which can change after a Worker settles. Neither Task state nor Worker success establishes acceptance or process exit.
+
+Within this Run, `orca.link.kind` tells you why two attempts are related. One history gap hides **all** links, even valid retries. Eligible attempts stay grouped under their Task.
+
+- `retry` points to the preceding attempt on this Task.
+- `started_by` identifies the attempt that started this Dispatch. A caller can start a pre-existing Task.
+- `follow_up` identifies the attempt being continued by a native worker follow-up. A different caller can start it. Both links can be present.
+
+### Check coverage
+
+- `orca.task.authorship_available` is always false on the Run span. A Task stores no permanent author Dispatch ID. Neither link establishes Task authorship.
+- `orca.run.history_incomplete` warns of partial or inconsistent evidence. Only timed, settled attempts with a retained Task and Worker appear. Unstarted Tasks alone do not indicate missing history.
+- `orca.run.has_active_dispatches` flags active or unresolved local work. `orca.run.removed_work_may_be_active` flags removals. Neither proves a process is running.
+- `orca.run.has_remote_holds` flags a remote reservation or result still due at home. Remote mirrors alone never become spans. Select the host with the Worker records.
+- `orca.run.remote_work_unverified` flags remote or uncertain ownership. Consistent SSH metadata on a PTY permits local links. Federated work, older remote attachments, peer Runs, Runs homed elsewhere, conflicting scopes or a structured Worker on SSH or WSL make history incomplete.
+
+### Why attempts or links can be missing
+
+- **Startup.** `orca orchestration dispatch` (including `--inject`) creates no Worker row. Its attempt is omitted with a warning. A later `worker-start` retry can still appear. A failed start before terminal assignment can keep its retry link. A provisional Worker handle alone or a one-sided late federated assignment can cause omission with a warning.
+- **Ownership.** A creator outside the selected Run, a restart without `--retry-of`, a terminal or session shared by creator and child, or a changed chat address after `/clear` can hide links. Chat creators can match by recorded session ID without exporting it.
+- **Transfers.** The host checks the order of terminal owners and matching release states. An external resource cannot have a prior owner. An earlier owner outside this Run, an incomplete list, a reversed settlement or a resource last updated before its previous owner settled can hide links. A retry or follow-up proves that previous terminal owners already settled, even at equal timestamps. A terminal transfer alone creates no link.
+- **Timing.** A child started before its creator was stopped can keep its link. The host checks terminal assignments across Tasks. Whole-second reuse can look like an overlap. Terminal creation alone cannot establish handover. Missing or conflicting Dispatch timestamps, missing evidence of handover, corrected reports, inconsistent failure counts or revocation recorded over one millisecond after settlement can hide links.
+- **History.** A manually settled Task with no Dispatch, a missing or reassigned observed Dispatch, an unresolved retry or history predating removal tracking can hide links. The host cannot reconstruct deleted evidence.
+- **Lookup limits.** Sampling 101 Task and Dispatch pairs marks history incomplete. Creator checks stop at 101 matching assignments per handle set, pane suffix or session across Runs, including the creator. The pane bound applies separately to remote attachments. A potentially live match at child creation can also hide links.
+
+### When there is no payload
+
+- The host lacks support, no attempt qualifies, or one Run exceeds 100 retained Dispatches (including active ones), 100 remote placements or 100 mirrored remote attempts.
+- Settled identities conflict, a terminal Worker still has an active Dispatch, or the same local Dispatch ID occurs in a remote mirror or legacy attachment. A selected Dispatch with an observation naming another Task also blocks export.
+- A retry points to another Task or Run in a local Dispatch, its remote mirror when the local record is absent, or a placement found for this Run. An unrelated placement without a mirror or local Dispatch stays outside the read.
+- A Task was created after its Dispatch or a Worker was created outside its Dispatch interval, allowing for timestamp precision. The host uses the recorded creation time and narrows it with the dispatch timestamp only when both agree and permit settlement. Reversed intervals are omitted.
+
+### Inspect and optionally forward
+
+Review the output privately. Derived IDs are pseudonyms. They can be correlated across exports and the short native IDs may be recoverable. Times, statuses and relationships can also be sensitive. Repeated uploads can duplicate spans.
+
+To send a synthetic Run to a trusted local [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/configuration/), enable its OTLP HTTP receiver on `127.0.0.1:4318` and use a traces pipeline with the `debug` exporter set to `verbosity: detailed`. In a private POSIX shell, set `RUN_ID` to the Run ID. Capture the trace once and inspect the printed JSON.
+
+```bash
+unset orca_trace_json
+orca_trace_json=$(orca orchestration run-show --environment local --id "$RUN_ID" --otlp) &&
+  printf '%s\n' "$orca_trace_json" || unset orca_trace_json
+```
+
+Only if you want to share the inspected trace, send that same snapshot in the same shell.
+
+```bash
+test -n "${orca_trace_json:-}" &&
+  printf '%s\n' "$orca_trace_json" | curl --disable --noproxy '*' --fail --max-time 5 \
+    -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:4318/v1/traces
+```
+
+Clear the variable with `unset orca_trace_json` when finished. Check the response for rejected spans and verify the trace in the Collector. Configure any onward destination and its credentials on the Collector.
+
 ## Preferred supervised loop
 
 ```bash
