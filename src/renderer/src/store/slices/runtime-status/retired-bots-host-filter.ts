@@ -1,9 +1,12 @@
-// #68266 QA: the Bots Hosts menu lists a computer only while it runs a bot. A pruned Bots filter left
-// naming none of those (say, only Local with no bots) read as "1 filter active" with nothing to
-// uncheck, and hid every bot of a machine paired again. So it falls back to All hosts instead.
+// #68266 QA: the Bots Hosts menu lists a computer only while it runs a bot, or Local while another one
+// does. A pruned Bots filter left naming none of those (say, only Local with no bots anywhere) read as
+// "1 filter active" with nothing to uncheck, and hid every bot of a machine paired again. So it falls
+// back to All hosts instead.
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { botSidebarListedHostIds } from '#shared/bots/sidebar/bot-sidebar-host-filter'
 import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
@@ -18,16 +21,17 @@ import type { VisibleWorkspaceHostIds } from '../../../../../shared/ui-chrome/ui
 export type BotsMenuListsHost = (hostId: ExecutionHostId) => boolean
 
 /**
- * The hosts the Bots menu lists, as botSidebarHostOptions picks them: one that runs a bot or bot
- * group of this account (a shared agent's host never), a managed server's row by either of its ids.
+ * The hosts the Bots menu lists, as botSidebarHostOptions picks them from this account's bots
+ * and bot groups (a shared agent's host never), a managed server's row by either of its ids.
  */
 export function readBotsMenuListsHost(
   environments: readonly ManagedOrcadEnvironmentSummary[]
 ): BotsMenuListsHost {
-  const running = new Set<ExecutionHostId>(
+  const listed = botSidebarListedHostIds(
     [...readBots(), ...readBotGroups()]
       .map((owner) => owner.hostId)
-      .filter((hostId) => !isSharedBotHost(hostId))
+      .filter((hostId) => !isSharedBotHost(hostId)),
+    !isPairedWebClientWindow()
   )
   const sameMachine = new Map<ExecutionHostId, ExecutionHostId>()
   for (const environment of environments) {
@@ -41,7 +45,7 @@ export function readBotsMenuListsHost(
   }
   return (hostId) => {
     const other = sameMachine.get(hostId)
-    return running.has(hostId) || (other !== undefined && running.has(other))
+    return listed.has(hostId) || (other !== undefined && listed.has(other))
   }
 }
 

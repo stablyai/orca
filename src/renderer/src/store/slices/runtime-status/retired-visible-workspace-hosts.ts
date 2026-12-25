@@ -1,6 +1,7 @@
 // The sidebar's saved host filter must not outlive a removed host: a stale id reads as a filter in
 // force, and a machine paired again (under a new id) would have its hosts hidden by it.
 import { workspaceHostScopeForVisibleHosts } from '../../../../../shared/workspace-view/workspace-host-visibility'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isRemovedRuntimeHostId } from '../../host-catalog/removed-runtime-host-rows'
 import type { AppState } from '../../types'
 import type { VisibleWorkspaceHostIds } from '../../../../../shared/ui-chrome/ui-chrome-types'
@@ -47,7 +48,13 @@ export function pruneAgentsAndBotsHostFilters(
   if (agents !== undefined) {
     state.setAgentsVisibleHostIds?.(agents)
   }
-  const bots = visibleHostIdsWithoutRemoved(state.botsVisibleHostIds ?? null, removedEnvironmentIds)
+  const savedBots = state.botsVisibleHostIds ?? null
+  // Hiding the removed host left only Local, which the menu may no longer list without that host.
+  const onlyLocal =
+    removedEnvironmentIds.size > 0 && savedBots?.every((id) => id === LOCAL_EXECUTION_HOST_ID)
+  const bots = onlyLocal
+    ? savedBots
+    : visibleHostIdsWithoutRemoved(savedBots, removedEnvironmentIds)
   if (bots !== undefined) {
     state.setBotsVisibleHostIds?.(botsHostFilterAfterPrune(bots, botsMenuListsHost()))
   }
