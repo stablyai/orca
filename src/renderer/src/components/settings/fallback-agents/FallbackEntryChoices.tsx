@@ -19,9 +19,11 @@ import { fallbackChoiceRepeats, fallbackRowModelChoices } from './fallback-agent
 import { FallbackCustomModelInput } from './FallbackCustomModelInput'
 import { useFallbackDiscoveredModels } from './use-fallback-discovered-models'
 
-// Radix Select items cannot hold an empty value, so Default and Custom have tokens of their own.
-const DEFAULT = '__default__'
-const CUSTOM = '__custom__'
+// Radix Select items cannot hold an empty value, so Default and Custom have tokens of their own;
+// model values carry a prefix so a model id can never read as one of them.
+const DEFAULT = 'default'
+const CUSTOM = 'custom'
+const modelValue = (model: string): string => `model:${model}`
 
 type Props = {
   list: readonly FallbackAgentEntry[]
@@ -66,6 +68,7 @@ function EntryChoices({
         list={list}
         index={index}
         agentName={agentName}
+        disabled={disabled}
         onSave={(model) => {
           setTyping(false)
           onModel(model)
@@ -87,10 +90,12 @@ function EntryChoices({
   return (
     <>
       <Select
-        value={entry.model ?? DEFAULT}
+        value={entry.model === undefined ? DEFAULT : modelValue(entry.model)}
         disabled={disabled}
         onValueChange={(value) =>
-          value === CUSTOM ? setTyping(true) : onModel(value === DEFAULT ? undefined : value)
+          value === CUSTOM
+            ? setTyping(true)
+            : onModel(value.startsWith('model:') ? value.slice('model:'.length) : undefined)
         }
       >
         <SelectTrigger
@@ -109,7 +114,7 @@ function EntryChoices({
             {defaultLabel}
           </SelectItem>
           {models.map((model) => (
-            <SelectItem key={model.id} value={model.id} disabled={repeats(model.id)}>
+            <SelectItem key={model.id} value={modelValue(model.id)} disabled={repeats(model.id)}>
               {model.label}
             </SelectItem>
           ))}

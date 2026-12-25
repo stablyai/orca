@@ -22,11 +22,16 @@ export function runsOnEntry(record: AgentSessionRecord): UsageLimitFallbackFrom 
 export async function keepMovedModel(
   deps: Pick<UsageLimitContinueDeps, 'host' | 'now'>,
   sessionId: string,
-  to: UsageLimitFallbackEntry
+  to: UsageLimitFallbackEntry,
+  before: AgentSessionRecord['options']
 ): Promise<void> {
   const { store } = deps.host
   const current = store.getRecord(sessionId)
   if (!current || current.provider !== to.agent || !to.model || !store.replaceSessionOptions) {
+    return
+  }
+  const moved = fallbackEntryTarget(to).options
+  if (!sameModel(current.options, before) && !sameModel(current.options, moved)) {
     return
   }
   const { model: _model, effort: _effort, ...rest } = current.options ?? {}
@@ -34,7 +39,7 @@ export async function keepMovedModel(
     .replaceSessionOptions({
       sessionId,
       fence: current.lease.runtimeFence,
-      options: { ...rest, ...fallbackEntryTarget(to).options },
+      options: { ...rest, ...moved },
       now: Math.max(deps.now(), current.updatedAt + 1),
       expectedUpdatedAt: current.updatedAt,
       expectedOptions: current.options ?? {}
@@ -46,4 +51,11 @@ export async function keepMovedModel(
         error
       })
     })
+}
+
+function sameModel(
+  a: Record<string, string> | undefined,
+  b: Record<string, string> | undefined
+): boolean {
+  return a?.model === b?.model && a?.effort === b?.effort
 }

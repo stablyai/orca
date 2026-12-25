@@ -141,7 +141,7 @@ export async function sendUsageLimitProviderFallback(args: {
     })
     if (result.ok) {
       if (to.agent === record.provider) {
-        await keepMovedModel(deps, id, to)
+        await keepMovedModel(deps, id, to, record.options)
       }
       fallback.sent?.(record, mutation.envelope.clientOperationId)
       attempts.set(id, { ...attempt, sent: true })
