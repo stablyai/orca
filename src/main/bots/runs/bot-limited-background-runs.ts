@@ -1,6 +1,6 @@
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { botHomes } from '../../../shared/bots/bot-home-of'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import { botHomes } from '../../../shared/bots/chats/bot-home-of'
 import type { BotRunReconcile } from '../../automations/bot-automation-launch'
 import type { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readSavedUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'

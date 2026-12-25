@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
-import { Check, MessageCircleQuestion } from 'lucide-react-native'
+import { Check } from 'lucide-react-native'
 import type {
   NativeChatAnswerSendHooks,
   NativeChatAnswerSource,
@@ -35,8 +35,7 @@ import { MobileNativeChatAskOptionRow } from './MobileNativeChatAskOptionRow'
 import { MobileNativeChatOptionPreviewSheet } from '../session-options/MobileNativeChatOptionPreviewSheet'
 import {
   mobileNativeChatAskStylesSheet as stylesSheet,
-  PROMPT_CARD_TEXT_INSET,
-  TITLE_GLYPH_SIZE
+  PROMPT_CARD_TEXT_INSET
 } from './MobileNativeChatAsk.styles'
 import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-scroll'
 import { useThemedStyles } from '../../../../theme/themed-styles'
@@ -326,13 +325,6 @@ export function MobileNativeChatAsk({
 
       <ScrollView {...scrollProps} style={styles.scroll} keyboardShouldPersistTaps="always">
         <MobileNativeChatPromptCardTitle
-          icon={
-            <MessageCircleQuestion
-              size={TITLE_GLYPH_SIZE}
-              color={colors.agentQuestion}
-              strokeWidth={2}
-            />
-          }
           onFold={collapse}
           onCancel={prompt.replyAsMessage && onCancel && (() => void cancel('cancel'))}
           foldDisabled={hold.sending}

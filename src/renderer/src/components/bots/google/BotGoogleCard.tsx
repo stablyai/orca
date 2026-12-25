@@ -8,7 +8,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BotConnectorDetails, BotConnectorRowFrame } from '../connectors/BotConnectorRow'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import {
   startGoogleSetupInChat,
   stopGoogleSetup,

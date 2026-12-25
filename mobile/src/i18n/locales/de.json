@@ -1410,7 +1410,13 @@
       "importDone": {
         "title": "{{name}} wurde aus {{app}} übernommen",
         "unchanged": "In {{app}} wurde nichts geändert.",
-        "soulOnComputer": "Öffne Seele und Gedächtnis in Orca auf deinem Computer."
+        "soulOnComputer": "Öffne Seele und Gedächtnis in Orca auf deinem Computer.",
+        "automations_one": "{{count}} Automatisierung",
+        "automations_other": "{{count}} Automatisierungen",
+        "pausedTitle": "{{things}} pausiert",
+        "pausedWhy": "Wieder aktivieren, sobald der alte {{name}} ausgeschaltet ist.",
+        "openAutomations": "Automatisierungen öffnen",
+        "stayedUnchanged": "Unverändert in {{app}} verblieben: {{things}}."
       },
       "composio": {
         "setUpTitle": "{{app}} braucht eine einmalige Einrichtung in Composio",
@@ -1448,7 +1454,20 @@
         "sampleCall": "Beispielaufruf",
         "send": "Senden"
       },
-      "finishOnComputer": "In Orca auf deinem Computer abschließen"
+      "finishOnComputer": "In Orca auf deinem Computer abschließen",
+      "importPlan": {
+        "bringAgain": "{{name}} erneut aus {{app}} übernehmen",
+        "bring": "{{name}} aus {{app}} übernehmen",
+        "things": "{{count}} Elemente werden übernommen.",
+        "nothingPicked": "Nichts ausgewählt.",
+        "pick": "Auswählen, was übernommen wird",
+        "bringOver": "Übernehmen",
+        "bringing": "{{name}} wird übernommen",
+        "neverCopied": "Schlüssel und Anmeldedaten werden nie kopiert.",
+        "leftOutTitle": "Ausgelassen",
+        "alreadyTitle": "Bereits vorhanden",
+        "staysTitle": "Bleibt in {{app}}"
+      }
     },
     "eventRow": {
       "running": "Wird ausgeführt",
@@ -6501,8 +6520,6 @@
     "hostedReview": {
       "priorityUrgent": "Dringend",
       "noReviewers": "Keine Reviewer",
-      "unknownHead": "unbekannter Head",
-      "base": "Basis",
       "closePullRequestTitle": "Pull Request schließen",
       "closePrConfirm": "PR #{{number}} schließen?",
       "closePrLabel": "PR schließen",

@@ -24,9 +24,6 @@ import {
   type MovedInRuntimeWorkspace
 } from './window-ownership-move-in-detection'
 
-export { collectMovedInRuntimeWorkspaces, isEmptyDefaultWorkspaceSession }
-export type { MovedInRuntimeWorkspace }
-
 export const DEFAULT_REHYDRATION_RETRY_DELAYS_MS: readonly number[] = [100, 300, 900]
 /** Bounds an unsettled `session:get` to match main's 5 s rehydration barrier TTL. */
 export const DEFAULT_REHYDRATION_REQUEST_TIMEOUT_MS = 5_000
