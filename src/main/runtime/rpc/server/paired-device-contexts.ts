@@ -95,7 +95,10 @@ export class PairedDeviceContexts {
                   params
                 ),
               declareMobileIdentity: (identity) =>
-                void this.host.identity.deviceRegistry?.setMobileIdentity(device.deviceId, identity),
+                void this.host.identity.deviceRegistry?.setMobileIdentity(
+                  device.deviceId,
+                  identity
+                ),
               ...this.desktopAccountSelf(device, authenticatedSocket.connectionId)
             }
           : undefined,
