@@ -225,7 +225,11 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     <div
       className="pointer-events-none absolute inset-0 z-10 [container-type:size]"
       onPointerLeave={close}
-      onWheel={browse}
+      onWheel={(event) => {
+        if (!search) {
+          browse(event)
+        }
+      }}
     >
       <div
         ref={railRef}

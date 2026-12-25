@@ -2,19 +2,15 @@ import { useState, type Ref } from 'react'
 import { Presence } from 'radix-ui/internal'
 import { MENU_SURFACE_CLASS } from '@/components/ui/menu-surface'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  formatUiNarrowDuration,
-  formatUiNarrowRelativeTime,
-  getUiRelativeTimeFormatter
-} from '@/i18n/relative-time-format'
 import { useElementSize } from '@/hooks/use-element-size'
-import { useNow } from '@/lib/window-activity/use-now'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { shallow } from '@/store/shallow'
 import type { NativeChatRailItem } from './native-chat-message-rail-items'
 import { nativeChatRailItemLabel } from './native-chat-rail-item-label'
+import { NativeChatRailPromptAge } from './NativeChatRailPromptAge'
 import { NativeChatRailSearch, type RailSearch } from './NativeChatRailSearch'
+import { NativeChatRailSearchList } from './NativeChatRailSearchList'
 import { nativeChatRailRowDisplay, type NativeChatRailResult } from './native-chat-rail-filter'
 
 const NEIGHBORS = 3
@@ -79,7 +75,7 @@ export function NativeChatRailPreview({
   const half = halfOf(textHeight)
   // Shrinking under a wheeling pointer would hand the wheel to the transcript behind.
   const [held, setHeld] = useState<BoxExtent | null>(null)
-  if (held && !open) {
+  if (held && (!open || search)) {
     setHeld(null)
   }
   const box: BoxExtent = {
@@ -114,12 +110,25 @@ export function NativeChatRailPreview({
             : 'pointer-events-none animate-out fade-out-0 motion-safe:slide-out-to-right-1'
         )}
         style={{ top, height: `min(100%, ${height})` }}
-        onWheel={() => setHeld((current) => (shallow(current, box) ? current : box))}
+        onWheel={() => {
+          if (!search) {
+            setHeld((current) => (shallow(current, box) ? current : box))
+          }
+        }}
         onPointerLeave={() => setHeld(null)}
         onPointerDown={(event) => {
-          if (!(event.target instanceof HTMLInputElement)) {
-            event.preventDefault()
+          if (event.target instanceof HTMLInputElement) {
+            return
           }
+          const target = event.target
+          if (
+            target instanceof HTMLElement &&
+            target.getAttribute('role') === 'listbox' &&
+            event.clientX >= target.getBoundingClientRect().left + target.clientWidth
+          ) {
+            return
+          }
+          event.preventDefault()
         }}
       >
         <div
@@ -142,69 +151,59 @@ export function NativeChatRailPreview({
               }}
             />
           )}
-          <div
-            className="relative min-h-0 flex-1 overflow-hidden"
-            id={search ? `${search.panelId}-list` : undefined}
-            role={search ? 'listbox' : undefined}
-            aria-label={search ? t('components.native-chat.railLabel', 'Your messages') : undefined}
-          >
-            {items.length ? (
-              <div
-                className="absolute inset-x-1.5 -translate-y-1/2 motion-safe:transition-[top,height] motion-safe:duration-200 motion-safe:ease-out"
-                style={{
-                  top: `clamp(min(50%, ${half}), ${anchor}, max(50%, 100% - ${half}))`,
-                  height: `calc(2 * ${half})`
-                }}
-              >
-                <PreviewReel
-                  key={search?.query.trim() ?? ''}
-                  search={search}
-                  measure={measure}
-                  above={above}
-                  below={below}
-                  matches={matches}
-                  items={items}
-                  index={index}
-                  reply={reply}
-                  onPick={onPick}
-                />
-              </div>
+          {search ? (
+            items.length ? (
+              <NativeChatRailSearchList
+                items={items}
+                index={index}
+                matches={matches}
+                search={search}
+                onPick={onPick}
+              />
             ) : (
-              <p className="flex h-full items-center justify-center text-xs text-muted-foreground">
+              <p
+                id={`${search.panelId}-list`}
+                role="listbox"
+                aria-label={t('components.native-chat.railLabel', 'Your messages')}
+                className="flex min-h-0 flex-1 items-center justify-center text-xs text-muted-foreground"
+              >
                 {t('components.native-chat.railNoMatches', 'No messages match')}
               </p>
-            )}
-          </div>
+            )
+          ) : (
+            <div className="relative min-h-0 flex-1 overflow-hidden">
+              {items.length ? (
+                <div
+                  className="absolute inset-x-1.5 -translate-y-1/2 motion-safe:transition-[top,height] motion-safe:duration-200 motion-safe:ease-out"
+                  style={{
+                    top: `clamp(min(50%, ${half}), ${anchor}, max(50%, 100% - ${half}))`,
+                    height: `calc(2 * ${half})`
+                  }}
+                >
+                  <PreviewReel
+                    key=""
+                    search={null}
+                    measure={measure}
+                    above={above}
+                    below={below}
+                    matches={matches}
+                    items={items}
+                    index={index}
+                    reply={reply}
+                    onPick={onPick}
+                  />
+                </div>
+              ) : (
+                <p className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                  {t('components.native-chat.railNoMatches', 'No messages match')}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </Presence.Presence>
   )
-}
-
-function PromptAge({ date }: { date: Date }): React.JSX.Element {
-  const locale = useIntlLocale()
-  const now = useNow(30_000)
-  return <time dateTime={date.toISOString()}>{promptAge(date.getTime(), now, locale)}</time>
-}
-
-function promptAge(timestamp: number, now: number, locale: string): string {
-  const minutes = Math.max(0, Math.floor((now - timestamp) / 60_000))
-  const days = Math.floor(minutes / 1440)
-  const hours = Math.floor(minutes / 60) % 24
-  const parts = [
-    [days, 'day'],
-    [hours, 'hour'],
-    [minutes % 60, 'minute']
-  ] as const
-  const [first, second] = parts.filter(([value]) => value > 0)
-  if (!first) {
-    return getUiRelativeTimeFormatter(locale).format(0, 'second')
-  }
-  // Other locales may place the relative word before the duration.
-  if (second && /^en(-|$)/i.test(locale)) {
-    return `${formatUiNarrowDuration(first[0], first[1], locale)} ${formatUiNarrowRelativeTime(-second[0], second[1], locale)}`
-  }
-  return formatUiNarrowRelativeTime(-first[0], first[1], locale)
 }
 
 type Slide = { item: NativeChatRailItem; index: number; reply: string; position: number }
@@ -395,7 +394,7 @@ function PreviewReel({
             sideOffset={12}
             className="max-w-[var(--radix-tooltip-content-available-width)]"
           >
-            <PromptAge date={date} />
+            <NativeChatRailPromptAge date={date} />
           </TooltipContent>
         )}
       </Tooltip>
