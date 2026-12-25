@@ -142,6 +142,7 @@ export type NativeChatToolResultBlock = {
   editPatch?: NativeChatEditPatch
   /** The journal item to fetch when `output` is only a head of what the tool returned. */
   fullOutputItemId?: string
+  incompletePrEvidence?: true
 }
 
 /** Local path or remote URL, exactly one populated; optional alt text. */

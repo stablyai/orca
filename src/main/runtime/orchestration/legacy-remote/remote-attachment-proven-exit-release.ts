@@ -47,7 +47,7 @@ export async function settleProvenExitedRemoteAttachmentRelease(args: {
     if (liveness !== 'exited') {
       return null
     }
-    const settled = db.settleDeadRemoteAttachmentTerminalRelease({
+    const settled = db.remoteReleases.settleDeadRemoteAttachmentTerminalRelease({
       dispatchId,
       resourceId: resource.id,
       processIncarnation: incarnation,
@@ -69,7 +69,7 @@ export async function settleProvenExitedRemoteAttachmentRelease(args: {
     }
     const output = await readRemoteAttachmentOutputIfAvailable({
       runtime,
-      attachment: db.getRemoteDispatchAttachment(dispatchId) ?? attachment,
+      attachment: db.remoteAttachments.getRemoteDispatchAttachment(dispatchId) ?? attachment,
       liveness: 'exited'
     })
     return {
@@ -92,7 +92,7 @@ export async function settleProvenExitedRemoteAttachmentRelease(args: {
   if (liveness.terminal !== null || !liveness.exact || liveness.status !== 'exited') {
     return null
   }
-  const settled = db.settleDeadRemoteAttachmentTerminalRelease({
+  const settled = db.remoteReleases.settleDeadRemoteAttachmentTerminalRelease({
     dispatchId,
     resourceId: null,
     processIncarnation: attachment.process_incarnation,
@@ -121,7 +121,8 @@ export async function trySettleHomeSettledExitedRemoteAttachment(args: {
     return null
   }
   const db = runtime.getOrchestrationDb()
-  const resource = db.getWorkerTerminalResourceByOwner(attachment.dispatch_id) ?? null
+  const resource =
+    db.workerTerminals.getWorkerTerminalResourceByOwner(attachment.dispatch_id) ?? null
   const expectedAttempt = resource ? readWorkerTerminalReleaseAttempt(db, resource.id) : undefined
   return settleProvenExitedRemoteAttachmentRelease({
     runtime,
@@ -216,12 +217,12 @@ export function remoteAttachmentLeaseIsCurrent(
     attachment.terminal_handle === resource.terminal_handle &&
     resource.owner_dispatch_id === attachment.dispatch_id &&
     resource.ownership_state === 'owned' &&
-    db.isRemoteAttachmentProcessCurrent({
+    db.remoteAuthority.isRemoteAttachmentProcessCurrent({
       dispatchId: attachment.dispatch_id,
       paneKey: runtime.getTerminalPaneKey(resource.terminal_handle),
       processIncarnation: runtime.getTerminalProcessIncarnation(resource.terminal_handle)
     }) &&
-    !db.workerTerminalResourceHasIdentityConflict(resource.id)
+    !db.terminalTransfers.workerTerminalResourceHasIdentityConflict(resource.id)
   )
 }
 

@@ -112,24 +112,41 @@ export function withWslMovedFolderChatsOnHosts(
   projects: readonly WslMovedProject[]
 ): HostSessionSlices {
   const local = slices[LOCAL_EXECUTION_HOST_ID]
-  if (!local) {
+  if (!local?.unifiedTabs || projects.length === 0) {
+    return slices
+  }
+  const moved = new Set<string>(
+    projects.flatMap(({ kind, id }) => (kind === 'folder' && id ? [folderWorkspaceKey(id)] : []))
+  )
+  if (moved.size === 0) {
+    return slices
+  }
+  const keys = Object.keys(local.unifiedTabs).filter((key) => moved.has(key))
+  if (keys.length === 0) {
     return slices
   }
   const next = { ...slices }
   const placed = new Set<string>()
-  for (const [key, tabs] of Object.entries(local.unifiedTabs ?? {})) {
-    if (movedProjectForKey(projects, key)?.kind !== 'folder') {
+  // The first runtime partition naming a folder owns it.
+  for (const id of Object.keys(slices)) {
+    if (placed.size === keys.length) {
+      break
+    }
+    const host = parseExecutionHostId(id)
+    if (host?.kind !== 'runtime') {
       continue
     }
-    const hostId = Object.keys(slices)
-      .map((id) => parseExecutionHostId(id))
-      .find((host) => {
-        const slice = host?.kind === 'runtime' ? slices[host.id] : undefined
-        return slice !== undefined && workspaceIdsNamedByPartition(slice).has(key)
-      })?.id
-    if (hostId) {
-      next[hostId] = withChatsInTabBar(next[hostId]!, local, key, tabs)
-      placed.add(key)
+    const session = slices[host.id]
+    if (!session) {
+      continue
+    }
+    const named = workspaceIdsNamedByPartition(session)
+    const folders = keys.filter((key) => !placed.has(key) && named.has(key))
+    if (folders.length > 0) {
+      next[host.id] = withChatsInTabBars(session, local, folders)
+      for (const key of folders) {
+        placed.add(key)
+      }
     }
   }
   return placed.size > 0
@@ -137,34 +154,39 @@ export function withWslMovedFolderChatsOnHosts(
     : slices
 }
 
-function withChatsInTabBar(
+function withChatsInTabBars(
   host: WorkspaceSessionState,
   local: WorkspaceSessionState,
-  key: string,
-  tabs: readonly Tab[]
+  keys: readonly string[]
 ): WorkspaceSessionState {
-  const groups = host.tabGroups?.[key] ?? []
-  const group = groups.find(({ id }) => id === host.activeGroupIdByWorktree?.[key]) ?? groups[0]
-  const chats = tabs.map((tab): Tab => ({
-    ...tab,
-    groupId: group?.id ?? tab.groupId
-  }))
-  const layout = local.tabGroupLayouts?.[key]
-  return {
-    ...host,
-    unifiedTabs: { ...host.unifiedTabs, [key]: [...(host.unifiedTabs?.[key] ?? []), ...chats] },
-    tabGroups: {
-      ...host.tabGroups,
-      [key]: group
-        ? groups.map((entry) =>
-            entry === group
-              ? { ...group, tabOrder: [...group.tabOrder, ...chats.map(({ id }) => id)] }
-              : entry
-          )
-        : (local.tabGroups?.[key] ?? [])
-    },
-    ...(!group && layout ? { tabGroupLayouts: { ...host.tabGroupLayouts, [key]: layout } } : {})
+  if (keys.length === 0) {
+    return host
   }
+  const unifiedTabs = { ...host.unifiedTabs }
+  const tabGroups = { ...host.tabGroups }
+  let tabGroupLayouts: WorkspaceSessionState['tabGroupLayouts']
+  for (const key of keys) {
+    const groups = tabGroups[key] ?? []
+    const group = groups.find(({ id }) => id === host.activeGroupIdByWorktree?.[key]) ?? groups[0]
+    const chats = (local.unifiedTabs?.[key] ?? []).map((tab): Tab => ({
+      ...tab,
+      groupId: group?.id ?? tab.groupId
+    }))
+    unifiedTabs[key] = [...(unifiedTabs[key] ?? []), ...chats]
+    tabGroups[key] = group
+      ? groups.map((entry) =>
+          entry === group
+            ? { ...group, tabOrder: [...group.tabOrder, ...chats.map(({ id }) => id)] }
+            : entry
+        )
+      : (local.tabGroups?.[key] ?? [])
+    const layout = local.tabGroupLayouts?.[key]
+    if (!group && layout) {
+      tabGroupLayouts ??= { ...host.tabGroupLayouts }
+      tabGroupLayouts[key] = layout
+    }
+  }
+  return { ...host, unifiedTabs, tabGroups, ...(tabGroupLayouts ? { tabGroupLayouts } : {}) }
 }
 
 type SessionReadOptions = {
@@ -230,7 +252,7 @@ export async function showMovedInWslFolderChats(
     if (chats.length === 0 || !isWorkspaceOwnedByThisWindow(key, hostId)) {
       continue
     }
-    state.hydrateTabsSession(withChatsInTabBar(drawnTabsSession(state, key), local, key, chats), {
+    state.hydrateTabsSession(withChatsInTabBars(drawnTabsSession(state, key), local, [key]), {
       replaceWorkspaceKeys: [key],
       additionalValidWorkspaceKeys: [key]
     })
@@ -276,11 +298,9 @@ export async function readMovedInWslHostSession(
     return session
   }
   const local = await readMovedFolderChats(projects, folderKeys, api)
-  return folderKeys.reduce(
-    (host, key) => {
-      const chats = local.unifiedTabs?.[key] ?? []
-      return chats.length > 0 ? withChatsInTabBar(host, local, key, chats) : host
-    },
-    withoutHostChatCopies(session, projects)
+  return withChatsInTabBars(
+    withoutHostChatCopies(session, projects),
+    local,
+    folderKeys.filter((key) => local.unifiedTabs?.[key]?.length)
   )
 }

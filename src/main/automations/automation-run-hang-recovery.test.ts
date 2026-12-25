@@ -230,12 +230,12 @@ describe('a run that never launches', () => {
   it('reruns the newest unclaimed scheduled run once after a restart within Grace', async () => {
     const { store, automation } = await storeWithAutomation()
     // Orca stopped with two occurrences queued behind a stuck launch.
-    const older = store.createAutomationRun(
+    const older = store.parts.automations.createAutomationRun(
       automation,
       new Date('2026-11-30T09:00:00Z').getTime(),
       'scheduled'
     )
-    const newest = store.createAutomationRun(
+    const newest = store.parts.automations.createAutomationRun(
       automation,
       new Date('2026-11-30T09:30:00Z').getTime(),
       'scheduled'
@@ -268,9 +268,9 @@ describe('a run that never launches', () => {
     async (spreadMs) => {
       vi.setSystemTime(new Date('2026-11-30T09:20:00Z'))
       const { store, automation } = await storeWithAutomation()
-      vi.spyOn(store, 'getAutomationScheduleSpreadMs').mockReturnValue(spreadMs)
+      vi.spyOn(store.parts.automations, 'getAutomationScheduleSpreadMs').mockReturnValue(spreadMs)
       // Orca stopped after saving the 09:30 row and before moving the schedule past it.
-      const held = store.createAutomationRun(
+      const held = store.parts.automations.createAutomationRun(
         automation,
         new Date('2026-11-30T09:30:00Z').getTime(),
         'scheduled'

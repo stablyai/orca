@@ -73,7 +73,7 @@ const IN_PLACE: {
   botOrchestrationRows: (connection, args) =>
     queryBotOrchestrationRows(connection, args.worktreeIds),
   dispatchesCreatedByAny: (connection, args) =>
-    listDispatchesCreatedByAny.call(connection, args.creators, args.recentLimit),
+    listDispatchesCreatedByAny(connection, args.creators, args.recentLimit),
   dispatchWorkerListing: (connection, args) => readDispatchWorkerListing(connection, args),
   dispatchWorkerRows: (connection, args) =>
     batchReadDispatchWorkerRows(connection, args.dispatchIds, {
