@@ -39,7 +39,9 @@ function QuestionControls({
           windowTokens: 200_000,
           percentage: 21,
           estimated: false,
-          rows: []
+          breakdownEstimated: false,
+          rows: [],
+          cache: null
         }}
       />
       <NativeChatQuestionCard

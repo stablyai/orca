@@ -24295,7 +24295,6 @@
       "contextUsage": {
         "label": "Kontext: {{used}} von {{window}} Token, {{percent}} % genutzt",
         "percentLabel": "Kontext zu {{percent}} % genutzt",
-        "title": "Kontext",
         "estimated": "Anhand der letzten Antwort geschätzt.",
         "deferredNote": "Bei Bedarf geladen. Nicht in der Nutzung enthalten.",
         "categories": {

@@ -23081,10 +23081,14 @@
       },
       "contextUsage": {
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
-        "title": "上下文",
         "estimated": "根据上一次响应的估算值",
         "deferredNote": "按需加载，不计入已用总量",
         "percentLabel": "上下文已用 {{percent}}%",
+        "windowTitle": "上下文窗口",
+        "usedPercent": "已使用 {{percent}}%",
+        "pending": "上下文已变化，下次回复后更新",
+        "used": "已使用",
+        "breakdownEstimated": "分类为估算值，已按实际用量折算。",
         "categories": {
           "systemPrompt": "系统提示词",
           "systemTools": "系统工具",
@@ -23098,7 +23102,28 @@
           "messages": "消息",
           "autocompactBuffer": "自动压缩缓冲区",
           "compactBuffer": "压缩缓冲区",
-          "freeSpace": "剩余空间"
+          "freeSpace": "剩余空间",
+          "userRules": "规则",
+          "subagents": "子智能体",
+          "plugins": "插件",
+          "other": "其他开销"
+        },
+        "children": {
+          "rest_one": "其余 {{count}} 项",
+          "rest_other": "其余 {{count}} 项",
+          "userMessages": "用户消息",
+          "assistantMessages": "助手回复",
+          "systemMessages": "系统消息",
+          "toolCalls": "工具调用",
+          "toolResults": "工具结果",
+          "attachments": "附件",
+          "checkpoints": "压缩检查点",
+          "otherSteps": "其他步骤"
+        },
+        "cache": {
+          "title": "缓存复用",
+          "reused": "缓存复用上下文",
+          "fresh": "本步新增输入"
         }
       },
       "dismissDeliveryNotice": "关闭",

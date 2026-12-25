@@ -61,8 +61,8 @@ export type NativeChatStructuredComposerTransport = {
   commandsChecking?: boolean
   /** False when the agent takes no image input, as its host registered it. */
   acceptsImages?: boolean
-  /** The session's context usage; null until the journal can state it. */
-  contextUsage?: StructuredAgentContextUsage | null
+  /** The session's context usage; null until the journal can state it, `pending` once it is voided. */
+  contextUsage?: StructuredAgentContextUsage | 'pending' | null
   /** The agent's guess at the next prompt, absent while a queued message will be sent next. */
   promptSuggestion?: AgentSessionPromptSuggestion | null
   /** Presentation owner of a staged composer; its transport and attachments remain local. */
