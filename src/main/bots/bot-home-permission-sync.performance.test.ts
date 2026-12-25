@@ -8,7 +8,7 @@ it('skips storage for pinned bots and reads group records once for Default bots'
   const db = new OrchestrationDb(':memory:')
   const io = countIo()
   try {
-    db.ensureBotGroupTables()
+    db.botGroups.ensureBotGroupTables()
     const pinned = makeTestBot({ id: 'a', permissionMode: 'full-access', chatSessionId: null })
     const { permissionMode: _mode, ...free } = pinned
     let bots = [pinned]
@@ -31,7 +31,7 @@ it('skips storage for pinned bots and reads group records once for Default bots'
     await expectIoAtScale(
       (size) => {
         for (let i = 0; i < size; i++) {
-          db.putBotGroup({
+          db.botGroups.records.putBotGroup({
             id: String(i),
             name: 'Room',
             hostId: 'local',

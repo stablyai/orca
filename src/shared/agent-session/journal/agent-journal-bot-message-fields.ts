@@ -1,5 +1,5 @@
-import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
-import type { BotItemOwner } from '../../bots/bot-item-owner'
+import type { AutomationTriggeredBy } from '../../bots/access/bot-acts-for'
+import type { BotItemOwner } from '../../bots/items/bot-item-owner'
 import type { TookOverNotice } from '../../native-chat/took-over-notice'
 import type { ConnectorMessageAsker } from '../../connector-message-asker'
 import type { AutomationRunMessage } from '../../automations/automation-run-message'

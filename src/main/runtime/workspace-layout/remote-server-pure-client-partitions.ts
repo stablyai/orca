@@ -199,7 +199,7 @@ export class RemoteServerPureClientPartitions {
     envId: string,
     windowKey: string,
     patch: PureClientDesktopOverlayPatch,
-    preserveRemovedBrowserTab?: (browserTabId: string) => boolean
+    heldOutside?: Parameters<RemoteServerDesktopOverlayStore['applyPatch']>[4]
   ): boolean {
     if (
       this.verifiedNonPureEnvs.has(envId) ||
@@ -212,7 +212,7 @@ export class RemoteServerPureClientPartitions {
     }
     const liveSet = new Set(this.hooks.getLiveWindowKeys?.() ?? [])
     const isLive = liveSet.size > 0 ? (key: string) => liveSet.has(key) : undefined
-    return this.overlay.applyPatch(envId, windowKey, patch, isLive, preserveRemovedBrowserTab)
+    return this.overlay.applyPatch(envId, windowKey, patch, isLive, heldOutside)
   }
 
   readLastSeenSession = (

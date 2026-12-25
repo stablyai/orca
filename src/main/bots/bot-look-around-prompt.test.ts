@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../shared/bots/items/bot-item.test-fixture'
 import { lookAroundIdleItemFacts } from './bot-look-around-prompt'
 
 it('keeps item and chat titles on one quoted line inside the facts fence', () => {

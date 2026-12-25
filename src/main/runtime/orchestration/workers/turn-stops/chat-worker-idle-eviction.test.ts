@@ -338,7 +338,9 @@ it('resumes a cleanly idle-evicted worker at launch to deliver mail accepted dur
   await new Promise<void>((resolve) => {
     preQuitDelivery.deliverForHandle(inJournal.mailbox, undefined, resolve)
   })
-  expect(inJournal.database.getStructuredMailSends(inJournal.mailbox)).toHaveLength(1)
+  expect(
+    inJournal.database.structuredMailSends.getStructuredMailSends(inJournal.mailbox)
+  ).toHaveLength(1)
   expect((await inJournal.current.drafts()).map((card) => card.state)).toEqual(['waiting'])
   // Prevent the old process from draining the queued card before quit finishes evicting the idle provider.
   inJournal.current.host.deps.queuedAgentMessageOwed = () => 'unavailable'
@@ -349,7 +351,9 @@ it('resumes a cleanly idle-evicted worker at launch to deliver mail accepted dur
   structuredWorkerIdentities.forget(HANDLE)
 
   expect(inJournal.record().lease.deathEvidence?.evictedIdle).toBe(true)
-  expect(inJournal.database.getStructuredMailSends(inJournal.mailbox)).toHaveLength(1)
+  expect(
+    inJournal.database.structuredMailSends.getStructuredMailSends(inJournal.mailbox)
+  ).toHaveLength(1)
   const reopenedJournal = (await inJournal.current.host.conversation(SESSION)).journal
   expect(
     (await reopenedJournal.queuedMessages.pauses()).some((pause) => pause.reason === 'restarted')

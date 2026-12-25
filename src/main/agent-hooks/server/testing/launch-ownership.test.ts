@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { retainHookRootContext } from '#shared/agent-hook-listener/pane-provider-session'
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import { AgentHookServer } from '../agent-hook-server'
-import { PANE } from './server.test-fixtures'
+import { buildBody, PANE, postHookEvent } from './server.test-fixtures'
 
 it('a child without a session keeps the root launch with the root ID', () => {
   const root: AgentHookEventPayload = {
@@ -54,3 +55,104 @@ it('a remote Pi model change cannot relabel the current conversation with a diff
     server.stop()
   }
 })
+
+it.each([null, 'ssh', 'wsl:Ubuntu'])(
+  'keeps the first launch token after restart without reviving authority and blocks old stop/replay (%s)',
+  async (connectionId) => {
+    const server = new AgentHookServer()
+    const oldId = '11111111-1111-4111-8111-111111111111'
+    const newId = 'aaaaaaaa-1111-4111-8111-111111111111'
+    const sendLive = async (
+      hookEventName: string,
+      launchToken: string,
+      sessionId: string,
+      state: 'working' | 'done',
+      prompt: string
+    ) => {
+      if (connectionId) {
+        server.ingestRemote(
+          {
+            paneKey: PANE,
+            worktreeId: 'wt-1',
+            source: 'claude',
+            hookEventName,
+            launchToken,
+            providerSession: { key: 'session_id', id: sessionId },
+            payload: { agentType: 'claude', state, prompt }
+          },
+          connectionId
+        )
+        return
+      }
+      await postHookEvent(
+        server,
+        buildBody(
+          {
+            hook_event_name: hookEventName,
+            session_id: sessionId,
+            ...(state === 'done' ? { last_assistant_message: prompt } : { prompt })
+          },
+          { launchToken }
+        )
+      )
+    }
+    const sendOldReplay = () => {
+      server.ingestRemote(
+        {
+          paneKey: PANE,
+          worktreeId: 'wt-1',
+          source: 'claude',
+          hookEventName: 'UserPromptSubmit',
+          launchToken: 'A',
+          isReplay: true,
+          providerSession: { key: 'session_id', id: oldId },
+          payload: { agentType: 'claude', state: 'working', prompt: 'stale replay' }
+        },
+        connectionId
+      )
+    }
+    try {
+      if (!connectionId) {
+        await server.start({ env: 'production' })
+      }
+      await sendLive('UserPromptSubmit', 'A', oldId, 'working', 'old')
+      server.retirePaneAuthority(PANE)
+
+      await sendLive('Stop', 'A', oldId, 'done', 'late stop')
+      sendOldReplay()
+      expect(server.getStatusSnapshot()).toEqual([])
+
+      await sendLive('UserPromptSubmit', 'B', newId, 'working', 'first')
+      const expectedRow = expect.objectContaining({
+        paneKey: PANE,
+        state: 'working',
+        prompt: 'first',
+        providerSession: { key: 'session_id', id: newId },
+        launchToken: 'B'
+      })
+      expect(server.getStatusSnapshot()).toEqual([expectedRow])
+      expect(
+        server.attestCompatibilityAuthority({
+          paneKey: PANE,
+          connectionId,
+          terminalProvenance: 'current_runtime',
+          launchTokenHash: createHash('sha256').update('B').digest('hex')
+        })
+      ).toBeNull()
+      expect(
+        server.attestCompatibilityAuthority({
+          paneKey: PANE,
+          connectionId,
+          terminalProvenance: 'current_runtime',
+          launchTokenHash: createHash('sha256').update('A').digest('hex')
+        })
+      ).toBeNull()
+
+      await sendLive('Stop', 'A', oldId, 'done', 'late stop after B')
+      sendOldReplay()
+      expect(server.getStatusSnapshot()).toEqual([expectedRow])
+    } finally {
+      server.stop()
+    }
+  }
+)

@@ -13,6 +13,7 @@ import {
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import type { OrchestrationEnvironmentTransport } from '../../../../orchestration/federation/environment-transport'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { listeningClients } from '../../../../orchestration/federation/client-asks/client-ask-listeners'
@@ -199,7 +200,7 @@ export function usePairedServerRig() {
     }
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     Object.assign(state, freshState())
     readyOnlyPulls.length = 0
     verified.clear()
@@ -214,6 +215,8 @@ export function usePairedServerRig() {
       [makeTestBot({ id: 'docs', name: 'Docs' }), makeTestBot({ id: 'notes', name: 'Notes' })],
       transport
     )
+    // A pull holds its items while its first read starts the reader thread, for longer than a test waits.
+    await orchestrationReader().read(server.db, 'peerWorkerReportPage', { peer: '', limit: 1 })
   })
 
   afterEach(() => {
@@ -243,7 +246,10 @@ export function usePairedServerRig() {
 
   async function listening(): Promise<void> {
     computer.runtime.ensureOrchestrationFederationRelay()
-    await vi.waitFor(() => expect(listeningClients(server.runtime, 'install_a')).toHaveLength(1))
+    // The first pull loads its handlers, which can outlast the default second on a busy runner.
+    await vi.waitFor(() => expect(listeningClients(server.runtime, 'install_a')).toHaveLength(1), {
+      timeout: 10_000
+    })
   }
 
   async function setAccess(allowed: boolean): Promise<void> {
