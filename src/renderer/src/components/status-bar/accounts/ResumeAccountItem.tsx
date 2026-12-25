@@ -35,12 +35,9 @@ const ITEM_AFTER_KEY: Record<
 }
 
 function handleKeyDown(event: React.KeyboardEvent<HTMLButtonElement>): void {
-  // Why: a held key would press again, and a space would start the menu's type-to-find.
-  if (event.key === 'Enter' || event.key === ' ') {
-    event.stopPropagation()
-    if (event.repeat) {
-      event.preventDefault()
-    }
+  // Why Enter only, once: a held key would press again, and a space may be part of a type-to-find search.
+  if (event.key === ' ' || (event.key === 'Enter' && event.repeat)) {
+    event.preventDefault()
     return
   }
   const pickItem = Object.hasOwn(ITEM_AFTER_KEY, event.key) ? ITEM_AFTER_KEY[event.key] : undefined
