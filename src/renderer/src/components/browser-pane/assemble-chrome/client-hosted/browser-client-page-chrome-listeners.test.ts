@@ -39,15 +39,15 @@ function loopbackGuest() {
   setUrl(PAGE_URL)
   const bind = () => {
     const shown: unknown[] = []
-    const published: unknown[] = []
+    const reported: unknown[] = []
     const unbind = bindBrowserClientPageChromeListeners(webview, {
       browserPageId: 'page-1',
       updatePageState: (_pageId, updates) => shown.push(updates.faviconUrl),
-      publishFavicon: (faviconUrl) => published.push(faviconUrl),
+      reportGuestReadFavicon: (_documentUrl, faviconUrl) => reported.push(faviconUrl),
       dismissAddressBarSuggestions: () => {},
       applyViewportPreset: () => {}
     })
-    return { shown, published, unbind }
+    return { shown, reported, unbind }
   }
   const emitIcon = (): void => {
     webview.dispatchEvent(
@@ -88,7 +88,7 @@ it('never clears the icon while a guest read is pending or cached', async () => 
   await vi.waitFor(() => expect(pane.shown).toEqual([PNG_16]))
   guest.emitIcon()
   await vi.waitFor(() => expect(pane.shown).toEqual([PNG_16, PNG_16]))
-  expect(pane.published).toEqual([PNG_16, PNG_16])
+  expect(pane.reported).toEqual([PNG_16, PNG_16])
   expect(guest.answers).toHaveLength(1)
   pane.unbind()
 })
@@ -101,7 +101,7 @@ it('ignores an icon that arrives after the page left its origin', async () => {
   guest.answers[0]?.(PNG_16)
   await new Promise((resolve) => setImmediate(resolve))
   expect(pane.shown).toEqual([null])
-  expect(pane.published).toEqual([null])
+  expect(pane.reported).toEqual([])
   pane.unbind()
 })
 
@@ -145,7 +145,7 @@ it('reads the icon again once per reloaded document, keeping the shown one until
   expect(pane.shown).toEqual([null, PNG_16, PNG_16])
   guest.answers[2]?.(PNG_32)
   await vi.waitFor(() => expect(pane.shown).toEqual([null, PNG_16, PNG_16, PNG_32]))
-  expect(pane.published).toEqual([null, PNG_16, PNG_16, PNG_32])
+  expect(pane.reported).toEqual([null, PNG_16, PNG_16, PNG_32])
   pane.unbind()
 })
 
