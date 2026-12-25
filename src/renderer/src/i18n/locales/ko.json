@@ -30599,6 +30599,9 @@
       "mappedDriveUnverifiable": "Orca가 드라이브 문자가 가리키는 위치를 확인하지 못했습니다. Windows가 드라이브를 다시 연결하도록 파일 탐색기에서 드라이브를 연 다음 ‘다시 확인’을 선택하세요.",
       "hostPathConflict": "해당 폴더가 이미 WSL 호스트의 다른 프로젝트에 사용 중이므로 이 컴퓨터에 유지됩니다. 둘 중 하나를 제거한 뒤 다시 확인을 선택하세요.",
       "movePathDuplicate": "이번 이동에 포함된 다른 프로젝트가 같은 폴더를 사용하므로 이 컴퓨터에 유지됩니다. 둘 중 하나를 제거한 뒤 다시 확인을 선택하세요.",
+      "savedStateBlocked": "Orca가 아직 이 프로젝트의 저장된 데이터 일부를 이동할 수 없어 이 컴퓨터에 남습니다.",
+      "sharedAutomationBlocked": "다른 프로젝트와 자동화를 공유하고 있으며 Orca가 아직 두 프로젝트의 저장된 데이터 일부를 이동할 수 없어 두 프로젝트 모두 이 컴퓨터에 남습니다.",
+      "savedStateClash": "저장된 데이터가 이번 이동에 포함된 다른 프로젝트와 충돌하여 이 컴퓨터에 남습니다.",
       "outsideWorkspaceTabsMore": "이 배포판에서 접근할 수 없는 폴더에 열린 탭이 있습니다({{paths}} 외 {{more}}개). WSL에서 해당 드라이브를 마운트하거나 해당 워크스페이스의 터미널, 파일 및 브라우저 탭을 닫은 후 다시 확인하세요. 채팅은 열어 둘 수 있습니다.",
       "outsideWorkspaceTabs": "이 배포판에서 접근할 수 없는 폴더에 열린 탭이 있습니다({{paths}}). WSL에서 해당 드라이브를 마운트하거나 그곳의 터미널, 파일 및 브라우저 탭을 닫은 후 다시 확인하세요. 채팅은 열어 둘 수 있습니다."
     },
@@ -30660,6 +30663,12 @@
       "autoMovedNoticeOk": "확인",
       "autoStoppedNotice": "Orca가 {{distro}} 프로젝트의 자동 이동을 중지했습니다.",
       "autoStoppedNoticeDetail": "설정에서 {{distro}} 호스트를 확인한 다음 다시 확인을 선택하세요.",
+      "autoMovedNoticeBlockedNamed_one": "프로젝트 {{count}}개({{names}})는 Orca가 아직 저장된 데이터 일부를 이동할 수 없어 이 컴퓨터에 남았습니다. 이유는 설정에서 {{distro}} 호스트의 ‘프로젝트 이동’을 확인하세요.",
+      "autoMovedNoticeBlockedNamed_other": "프로젝트 {{count}}개({{names}})는 Orca가 아직 저장된 데이터 일부를 이동할 수 없어 이 컴퓨터에 남았습니다. 이유는 설정에서 {{distro}} 호스트의 ‘프로젝트 이동’을 확인하세요.",
+      "autoMovedNoticeBlocked_one": "프로젝트 {{count}}개는 Orca가 아직 저장된 데이터 일부를 이동할 수 없어 이 컴퓨터에 남았습니다. 이유는 설정에서 {{distro}} 호스트의 ‘프로젝트 이동’을 확인하세요.",
+      "autoMovedNoticeBlocked_other": "프로젝트 {{count}}개는 Orca가 아직 저장된 데이터 일부를 이동할 수 없어 이 컴퓨터에 남았습니다. 이유는 설정에서 {{distro}} 호스트의 ‘프로젝트 이동’을 확인하세요.",
+      "autoMovedNoticeUnlisted_one": "그 밖에 프로젝트 {{count}}개도 이 컴퓨터에 남았습니다. 이유는 설정에서 {{distro}} 호스트의 ‘프로젝트 이동’을 확인하세요.",
+      "autoMovedNoticeUnlisted_other": "그 밖에 프로젝트 {{count}}개도 이 컴퓨터에 남았습니다. 이유는 설정에서 {{distro}} 호스트의 ‘프로젝트 이동’을 확인하세요.",
       "autoLeftBehindNotice": "일부 {{distro}} 프로젝트가 이 컴퓨터에 남아 있습니다.",
       "distroReplacedWindowNotSaved": "아무것도 이동되지 않았습니다. 호스트로 이동을 다시 시도하기 전에 모든 창의 저장되지 않은 변경 사항을 확인하고 각 버전의 복사본을 보관하세요."
     },
@@ -30725,6 +30734,21 @@
       "title": "프로젝트 이동을 마무리하는 중…",
       "giveBackTitle": "프로젝트를 다시 이동할 준비를 하는 중…",
       "description": "저장하지 않은 텍스트는 유지됩니다. 잠시 후 다시 입력할 수 있습니다. 터미널과 채팅은 계속 실행됩니다."
+    },
+    "leftOut": {
+      "remove": "이 컴퓨터에서 제거",
+      "nowOnHost": "이제 이 폴더는 {{distro}} 호스트의 프로젝트입니다.",
+      "removeFolderConfirm": "이 컴퓨터의 Orca에서 {{name}}만 제거합니다. 파일은 그대로 남아 있으며, 그룹의 아카이브 스크립트는 실행되지 않습니다.",
+      "adding": "추가 중…",
+      "openChats_one": "이 프로젝트에서 열려 있는 채팅 {{count}}개가 닫힙니다.",
+      "openChats_other": "이 프로젝트에서 열려 있는 채팅 {{count}}개가 닫힙니다.",
+      "openTerminals_one": "이 프로젝트에서 열려 있는 터미널 {{count}}개가 닫힙니다.",
+      "openTerminals_other": "이 프로젝트에서 열려 있는 터미널 {{count}}개가 닫힙니다.",
+      "addConfirm": "같은 폴더를 {{distro}} 호스트에서 새 프로젝트로 열고, {{distro}}이(가) 중지되어 있으면 시작합니다. 채팅, 기록, 자동화는 이 컴퓨터에 남으며 함께 옮겨지지 않습니다. 이곳의 사본은 제거할 때까지 남아 있지만, 더 이상 호스트로 이동할 수 없습니다.",
+      "addFolderConfirm": "같은 폴더를 {{distro}} 호스트에서 이곳의 그룹에 속하지 않은 새 폴더 프로젝트로 열고, {{distro}}이(가) 중지되어 있으면 시작합니다. 채팅, 기록, 자동화는 이 컴퓨터에 남으며 함께 옮겨지지 않습니다. 이곳의 사본은 제거할 때까지 남아 있습니다.",
+      "removeFailed": "Orca에서 {{name}}을(를) 제거하지 못했습니다",
+      "removeLeavesHistory": "{{distro}} 호스트에서는 아무것도 바뀌지 않습니다. 이 사본의 탭과 터미널 기록이 Orca에서 제거되며, 채팅은 더 이상 프로젝트 아래에 표시되지 않습니다. 자동화는 목록에 남지만 더 이상 실행되지 않습니다. 이 중 어떤 것도 호스트로 옮겨지지 않습니다.",
+      "nowInHostProject": "{{distro}} 호스트에서는 이 폴더가 {{path}}에 있는 프로젝트에서 열립니다."
     }
   },
   "automations": {
