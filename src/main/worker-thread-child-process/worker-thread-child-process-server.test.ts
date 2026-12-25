@@ -1,20 +1,19 @@
 import { EventEmitter } from 'node:events'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { spawnProcess } from '@orca/process-host'
 import {
   isWindowsProcessStartTimeAvailable,
   readWindowsProcessCreationTime
 } from '../windows/windows-process-table'
 import type {
-  WorkerThreadChildEvent,
+  WorkerThreadServerEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
 import {
   serveWorkerThreadChildProcesses,
   type WorkerThreadChildPort
 } from './worker-thread-child-process-server'
-import { WorkerThreadChildProcess } from './worker-thread-child-stdin'
 
 vi.mock('@orca/process-host', () => ({
   spawnProcess: vi.fn()
@@ -44,11 +43,11 @@ function createFakeChild(pid: number): ChildProcessWithoutNullStreams {
 
 function createTestPort(): {
   port: WorkerThreadChildPort
-  events: WorkerThreadChildEvent[]
+  events: WorkerThreadServerEvent[]
   send: (request: WorkerThreadChildRequest) => void
 } {
   const listeners: ((request: WorkerThreadChildRequest) => void)[] = []
-  const events: WorkerThreadChildEvent[] = []
+  const events: WorkerThreadServerEvent[] = []
   return {
     port: {
       on: (_event, listener) => {
@@ -78,91 +77,27 @@ afterEach(() => {
     .mockImplementation(() => null)
 })
 
-describe('serveWorkerThreadChildProcesses Windows creation-time capture', () => {
-  it('captures creationTimeMs in the worker at spawn and propagates it to main without re-reading on main', async () => {
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    const childPid = 42_420
-    let currentCreationTime: number | null = 1_700_000_000_111
-    vi.mocked(isWindowsProcessStartTimeAvailable).mockReturnValue(true)
-    vi.mocked(readWindowsProcessCreationTime).mockImplementation((pid) =>
-      pid === childPid ? currentCreationTime : null
-    )
-    vi.mocked(spawnProcess).mockReturnValueOnce(createFakeChild(childPid))
+const readRegistryHives = vi.hoisted(() => vi.fn())
+const selectWindowsShell = vi.hoisted(() => vi.fn(() => ({ kind: 'shell', shell: 'cmd.exe' })))
+vi.mock('../pty/environment/windows-environment-path', () => ({ readRegistryHives }))
+vi.mock('../startup/shell-environment/windows-shell-path-hydration', () => ({ selectWindowsShell }))
 
+it('refuses a native tree root it cannot identify, unless this host reports no creation times at all', async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const treeKill = async (supported: boolean, born: number | null): Promise<string[]> => {
+    vi.mocked(isWindowsProcessStartTimeAvailable).mockReturnValue(supported)
+    vi.mocked(readWindowsProcessCreationTime).mockReturnValue(born)
+    vi.mocked(spawnProcess).mockReturnValueOnce(createFakeChild(901))
     const { port, events, send } = createTestPort()
     serveWorkerThreadChildProcesses(port)
-    send({ type: 'spawn', id: 1, spec: { program: 'git.exe', args: ['status'] } })
-    await new Promise((resolve) => setImmediate(resolve))
-
-    const spawnEvent = events.find(
-      (event): event is Extract<WorkerThreadChildEvent, { type: 'spawn' }> => event.type === 'spawn'
-    )
-    expect(spawnEvent).toEqual({
-      type: 'spawn',
-      id: 1,
-      pid: childPid,
-      creationTimeMs: 1_700_000_000_111
-    })
-    expect(vi.mocked(readWindowsProcessCreationTime)).toHaveBeenCalledTimes(1)
-
-    // Even if the PID is recycled before main handles the spawn message, main stores the worker-captured creationTimeMs.
-    currentCreationTime = 1_700_000_099_999
-    vi.mocked(readWindowsProcessCreationTime).mockClear()
-    const standIn = new WorkerThreadChildProcess(1, () => true)
-    if (!spawnEvent) {
-      throw new Error('expected spawn event')
-    }
-    standIn.receive(spawnEvent)
-    expect(standIn.creationTimeMs).toBe(1_700_000_000_111)
-    expect(vi.mocked(readWindowsProcessCreationTime)).not.toHaveBeenCalled()
-  })
-
-  it('propagates null when worker creation-time capture fails despite native support', async () => {
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    const childPid = 42_421
-    vi.mocked(isWindowsProcessStartTimeAvailable).mockReturnValue(true)
-    vi.mocked(readWindowsProcessCreationTime).mockReturnValue(null)
-    vi.mocked(spawnProcess).mockReturnValueOnce(createFakeChild(childPid))
-
-    const { port, events, send } = createTestPort()
-    serveWorkerThreadChildProcesses(port)
-    send({ type: 'spawn', id: 2, spec: { program: 'git.exe', args: ['status'] } })
-    await new Promise((resolve) => setImmediate(resolve))
-
-    const spawnEvent = events.find(
-      (event): event is Extract<WorkerThreadChildEvent, { type: 'spawn' }> => event.type === 'spawn'
-    )
-    expect(spawnEvent).toEqual({
-      type: 'spawn',
-      id: 2,
-      pid: childPid,
-      creationTimeMs: null
-    })
-
-    const standIn = new WorkerThreadChildProcess(2, () => true)
-    if (!spawnEvent) {
-      throw new Error('expected spawn event')
-    }
-    standIn.receive(spawnEvent)
-    expect(standIn.creationTimeMs).toBeNull()
-  })
-
-  it('omits creationTimeMs on non-Windows hosts', async () => {
-    Object.defineProperty(process, 'platform', { value: 'linux' })
-    const childPid = 42_422
-    vi.mocked(isWindowsProcessStartTimeAvailable).mockReturnValue(true)
-    vi.mocked(readWindowsProcessCreationTime).mockReturnValue(1_700_000_000_222)
-    vi.mocked(spawnProcess).mockReturnValueOnce(createFakeChild(childPid))
-
-    const { port, events, send } = createTestPort()
-    serveWorkerThreadChildProcesses(port)
-    send({ type: 'spawn', id: 3, spec: { program: 'git', args: ['status'] } })
-    await new Promise((resolve) => setImmediate(resolve))
-
-    const spawnEvent = events.find(
-      (event): event is Extract<WorkerThreadChildEvent, { type: 'spawn' }> => event.type === 'spawn'
-    )
-    expect(spawnEvent).toEqual({ type: 'spawn', id: 3, pid: childPid })
-    expect(vi.mocked(readWindowsProcessCreationTime)).not.toHaveBeenCalled()
-  })
+    const treeRoot = { pid: 900, createdBefore: 222 }
+    send({ type: 'spawn', id: 1, spec: { program: 'taskkill.exe', args: [], treeRoot } })
+    await vi.waitFor(() => expect(events).toHaveLength(2))
+    vi.mocked(spawnProcess).mockReset()
+    return events.map((event) => event.type)
+  }
+  expect(await treeKill(false, null)).toEqual(['ready', 'spawn'])
+  expect(await treeKill(true, null)).toEqual(['ready', 'spawn-error'])
+  expect(await treeKill(true, 222)).toEqual(['ready', 'spawn-error'])
+  expect(await treeKill(true, 221)).toEqual(['ready', 'spawn'])
 })

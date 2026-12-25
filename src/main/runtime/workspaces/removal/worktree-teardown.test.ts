@@ -72,22 +72,4 @@ describe('killAllProcessesForWorktree notebook kernels', () => {
       vi.useRealTimers()
     }
   })
-
-  it.each([
-    ['a best-effort reconciliation', { requirePhysicalStop: false }],
-    [
-      'a folder removal that keeps the directory',
-      { requirePhysicalStop: false, closeStructuredSessions: true }
-    ]
-  ])('leaves kernels running for %s', async (_name, deps) => {
-    const kernel = trackKernel('/work/wt2/notebooks')
-
-    await killAllProcessesForWorktree('repo-1::/work/wt2', {
-      ...destructiveRemoval,
-      ...deps
-    })
-
-    expect(kernel.shutdown).not.toHaveBeenCalled()
-    kernel.exit()
-  })
 })

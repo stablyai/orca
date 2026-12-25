@@ -12,16 +12,19 @@ export type AgentCliUpdateCardMemory = {
 }
 
 const NO_MEMORY: AgentCliUpdateCardMemory = { closedAt: 0, seen: [] }
-let memoryWriteRev = 0
-const memoryListeners = new Set<() => void>()
+const listeners = new Set<(memory: AgentCliUpdateCardMemory) => void>()
 
-export function subscribeAgentCliUpdateCardMemory(listener: () => void): () => void {
-  memoryListeners.add(listener)
-  return () => memoryListeners.delete(listener)
-}
-
-export function agentCliUpdateCardMemoryRev(): number {
-  return memoryWriteRev
+const onStorage = (event: StorageEvent): void => {
+  if (event.storageArea !== null && event.storageArea !== window.localStorage) {
+    return
+  }
+  if (event.key !== null && event.key !== STORAGE_KEY) {
+    return
+  }
+  const next = readAgentCliUpdateCardMemory()
+  for (const listener of listeners) {
+    listener(next)
+  }
 }
 
 /** One CLI release on one host. */
@@ -52,14 +55,35 @@ export function readAgentCliUpdateCardMemory(): AgentCliUpdateCardMemory {
 }
 
 export function writeAgentCliUpdateCardMemory(memory: AgentCliUpdateCardMemory): void {
-  memoryWriteRev += 1
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memory))
   } catch {
     // Unwritable storage only means the card may offer again next launch.
   }
-  for (const listener of memoryListeners) {
-    listener()
+  for (const listener of listeners) {
+    listener(memory)
+  }
+}
+
+export function dismissAgentCliUpdateCardOffer(seen: readonly string[]): AgentCliUpdateCardMemory {
+  const memory: AgentCliUpdateCardMemory = { closedAt: Date.now(), seen }
+  writeAgentCliUpdateCardMemory(memory)
+  return memory
+}
+
+/** Syncs dismissal memory across windows via the standard storage event and within this window. */
+export function subscribeAgentCliUpdateCardMemory(
+  onChange: (memory: AgentCliUpdateCardMemory) => void
+): () => void {
+  if (listeners.size === 0 && typeof window !== 'undefined') {
+    window.addEventListener('storage', onStorage)
+  }
+  listeners.add(onChange)
+  return () => {
+    listeners.delete(onChange)
+    if (listeners.size === 0 && typeof window !== 'undefined') {
+      window.removeEventListener('storage', onStorage)
+    }
   }
 }
 

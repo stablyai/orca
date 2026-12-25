@@ -12,11 +12,18 @@ import {
 import { AGENT_SESSION_ATTACHMENT_STREAM_CAPABILITY } from '../../../../../../shared/agent-session/agent-session-attachment-upload-stream'
 import { translate } from '../../../../i18n/i18n'
 import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
+import { useAppStore } from '../../../../store'
+import { runtimeEnvironmentById } from '../../../../runtime/hosts/runtime-environment-catalog-index'
+import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { relayedWslHostOf } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { readRuntimeHostStatusEntry } from '../../../../store/slices/runtime-status/views/runtime-status-owner'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus
 } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { unreachableUploadError } from '../../drafts/native-chat-staged-upload-failure'
+import { nativeChatStagedUploadHostUnreachableNotice } from '../../drafts/native-chat-staged-upload-host-wait'
 
 function uploadTargetFromStatus(
   owner: NativeChatRuntimeSessionAttachmentOwner,
@@ -55,18 +62,30 @@ function verifiedReadySnapshotStatus(
 
 /** Check attachment capability and receiving process before uploading; older hosts need an update, never a client-local path. */
 export async function prepareNativeChatSessionAttachmentUpload(
-  owner: NativeChatRuntimeSessionAttachmentOwner
+  owner: NativeChatRuntimeSessionAttachmentOwner,
+  options: { wake?: true } = {}
 ): Promise<
   { ok: true; target: AgentSessionAttachmentUploadTarget } | { ok: false; notice: string }
 > {
-  const status =
-    verifiedReadySnapshotStatus(owner) ??
-    (await callRuntimeRpc<RuntimeStatus>(
+  let status = verifiedReadySnapshotStatus(owner)
+  try {
+    status ??= await callRuntimeRpc<RuntimeStatus>(
       { kind: 'environment', environmentId: owner.environmentId },
       'status.get',
       undefined,
-      { timeoutMs: 15_000, expectedEnvironmentPairingRevision: owner.pairingRevision }
-    ))
+      {
+        timeoutMs: 15_000,
+        expectedEnvironmentPairingRevision: owner.pairingRevision,
+        ...options
+      }
+    )
+  } catch {
+    // Still a failure, never "too old"; the chip says why instead of a raw transport error.
+    throw unreachableUploadError(
+      nativeChatStagedUploadHostUnreachableNotice(owner.environmentId),
+      owner.environmentId
+    )
+  }
   if (!status.capabilities?.includes(AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY)) {
     // The same words as any write a server too old for it refuses.
     return {
@@ -105,4 +124,18 @@ export function cachedNativeChatPasteUploadTarget(
     return null
   }
   return uploadTargetFromStatus(owner, status)
+}
+
+/** A WSL host shown as idle: its next server has a new runtime id, so a cached target is refused. */
+export function nativeChatPasteHostAsleep(environmentId: string): boolean {
+  if (relayedWslHostOf(toRuntimeExecutionHostId(environmentId))?.idle) {
+    return true
+  }
+  const { runtimeEnvironments, wslHostStatuses } = useAppStore.getState()
+  const environment = runtimeEnvironmentById(runtimeEnvironments, environmentId)
+  return (
+    environment !== undefined &&
+    isWslHostRuntimeEnvironment(environment) &&
+    wslHostStatuses[environmentId]?.state === 'idle'
+  )
 }

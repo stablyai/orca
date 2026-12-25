@@ -6,6 +6,8 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { StepBadge } from '../../setup-guide/SetupStepBadge'
 import { getBrowserUsePaneSearchEntries } from './browser-use-search'
 import { useTranslate } from '@/i18n/use-translate'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { BrowserDataImportDialog } from '../../../browser-pane/import/BrowserDataImportDialog'
 import type { BrowserImportDestinationRoute } from '../../../browser-pane/import/browser-data-import-model'
 import type { BrowserUseImportReason } from './browser-use-import-target'
@@ -31,10 +33,16 @@ export function BrowserUseCookieImportStep({
   sourceLabel,
   destinationRoute,
   onConfigureMoreBrowsers
-}: BrowserUseCookieImportStepProps): React.JSX.Element {
+}: BrowserUseCookieImportStepProps): React.JSX.Element | null {
   const t = useTranslate()
+  const cookieImportBlocked = useOrcaTeamFeatureBlocked(
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.browserCookieImport
+  )
   const [importProfileId, setImportProfileId] = useState<string | null>(null)
   const [preparing, setPreparing] = useState(false)
+  if (cookieImportBlocked) {
+    return null
+  }
   const busy = isImporting || preparing
 
   const openImport = async (): Promise<void> => {
@@ -56,24 +64,24 @@ export function BrowserUseCookieImportStep({
     reason === 'repo'
       ? t(
           'settings.browserUse.importIntoRepo',
-          "Bring your existing logins into Orca so agents can reach authenticated pages. Imports into {{profile}}, the profile this repo's new tabs use.",
+          'Import logins into {{profile}} so agents can use them in this repository’s new tabs.',
           { profile: profileLabel }
         )
       : reason === 'workspace'
         ? t(
             'settings.browserUse.importIntoWorkspace',
-            "Bring your existing logins into Orca so agents can reach authenticated pages. Imports into {{profile}}, the profile this workspace's new tabs use.",
+            'Import logins into {{profile}} so agents can use them in this workspace’s new tabs.',
             { profile: profileLabel }
           )
         : reason === 'new-tabs'
           ? t(
               'settings.browserUse.importIntoNewTabs',
-              'Bring your existing logins into Orca so agents can reach authenticated pages. Imports into {{profile}}, the profile new tabs use.',
+              'Import logins into {{profile}} so agents can use them in new tabs.',
               { profile: profileLabel }
             )
           : t(
               'settings.browserUse.importIntoProfile',
-              'Bring your existing logins into Orca so agents can reach authenticated pages. Imports into {{profile}}.',
+              'Import logins into {{profile}} so agents can use them.',
               { profile: profileLabel }
             )
 
@@ -87,9 +95,9 @@ export function BrowserUseCookieImportStep({
       keywords={getBrowserUsePaneSearchEntries()[1].keywords}
       className="rounded-xl border border-border/60 bg-card/50 p-4"
     >
-      <div className="flex items-start gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <StepBadge index={2} state={cookiesImported ? 'done' : busy ? 'in-progress' : 'pending'} />
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 grow basis-40 space-y-1">
           <p className="text-sm font-medium">
             {t('auto.components.settings.BrowserUsePane.b3e79d1c51', 'Import browser cookies')}
           </p>
@@ -118,7 +126,7 @@ export function BrowserUseCookieImportStep({
           variant={cookiesImported ? 'outline' : 'default'}
           size="sm"
           disabled={busy}
-          className="gap-1.5"
+          className="ml-auto"
           onClick={() => void openImport()}
         >
           {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Import className="size-3.5" />}

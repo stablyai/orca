@@ -7,7 +7,10 @@ import {
   getRuntimeServerConnectionState,
   type RuntimeHostDetails
 } from '../runtime-environments/catalog/runtime-environment-host-details'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+import {
+  isConnectedRuntimeHostState,
+  type RuntimeHostConnectionState
+} from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { SessionHistoryComputerRow } from './SessionHistoryComputerRow'
 import type { SessionSearchComputerState } from './session-search-computer-rollup'
 import {
@@ -23,12 +26,15 @@ import { appStoreActions } from '@/store/actions'
 export function SessionHistoryServerRow({
   environment,
   details,
+  connection,
   refresh = 0,
   onError,
   onStateChange
 }: {
   environment: PublicKnownRuntimeEnvironment
   details: RuntimeHostDetails | undefined
+  /** Set for hosts the catalog does not probe (WSL hosts), with the copy for when it is down. */
+  connection?: { state: RuntimeHostConnectionState; offlineStatus: string }
   /** Bumped by the pane after it changes this host from outside the row. */
   refresh?: number
   onError: (message: string | null) => void
@@ -43,7 +49,7 @@ export function SessionHistoryServerRow({
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const [tooOldOnSet, setTooOldOnSet] = useState(false)
   const [busy, setBusy] = useState(false)
-  const connectionState = getRuntimeServerConnectionState(details)
+  const connectionState = connection?.state ?? getRuntimeServerConnectionState(details)
   const connected = isConnectedRuntimeHostState(connectionState)
   const { status, failed, hostTooOld, adopt } = useSessionSearchStatus({
     executionHostId: hostId,
@@ -134,7 +140,7 @@ export function SessionHistoryServerRow({
         status={
           checking
             ? sessionSearchCheckingMessage(t)
-            : t('sessionHistory.settings.serverOffline', 'Offline')
+            : (connection?.offlineStatus ?? t('sessionHistory.settings.serverOffline', 'Offline'))
         }
       />
     )

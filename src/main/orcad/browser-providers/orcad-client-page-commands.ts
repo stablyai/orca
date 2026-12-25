@@ -31,6 +31,7 @@ import {
   findListedBrowserTab,
   readBrowserTabAnnotations
 } from '../../runtime/browser/tabs/browser-tab-annotations'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 type Forward = (args: unknown[], name?: string) => unknown
 
@@ -52,21 +53,24 @@ export function orcadClientPageCommand<
   name: K,
   forward: Forward,
   engineAvailable: () => boolean,
-  engineCanStream?: () => boolean
+  engineCanStream?: () => boolean,
+  getEngineDefaultProfileId?: () => Promise<string | null>
 ): RuntimeBrowserCommands[K] | undefined
 export function orcadClientPageCommand(
   host: RuntimeBrowserCommandHost,
   name: string,
   forward: Forward,
   engineAvailable: () => boolean,
-  engineCanStream?: () => boolean
+  engineCanStream?: () => boolean,
+  getEngineDefaultProfileId?: () => Promise<string | null>
 ): ((...args: never[]) => unknown) | undefined
 export function orcadClientPageCommand(
   host: RuntimeBrowserCommandHost,
   name: string,
   forward: Forward,
   engineAvailable: () => boolean,
-  engineCanStream: () => boolean = () => false
+  engineCanStream: () => boolean = () => false,
+  getEngineDefaultProfileId?: () => Promise<string | null>
 ): ((...args: never[]) => unknown) | undefined {
   const logicalTabs = (): BrowserClientPageQueries =>
     new BrowserClientPageQueries(
@@ -91,7 +95,8 @@ export function orcadClientPageCommand(
         forward,
         engineAvailable,
         engineCanStream,
-        requireCreatedPage
+        requireCreatedPage,
+        getEngineDefaultProfileId
       )
   }
   if (name === 'browserScreencast') {
@@ -225,21 +230,25 @@ function requireTabResult<T>(value: unknown, guard: (candidate: unknown) => cand
 
 function isTabListResult(value: unknown): value is BrowserTabListResult {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     Array.isArray(value.tabs) &&
     value.tabs.every(
       (tab: unknown) =>
-        isRecord(tab) && typeof tab.browserPageId === 'string' && typeof tab.active === 'boolean'
+        isPlainRecord(tab) &&
+        typeof tab.browserPageId === 'string' &&
+        typeof tab.active === 'boolean'
     )
   )
 }
 
 function isTabShowResult(value: unknown): value is BrowserTabShowResult {
-  return isRecord(value) && isRecord(value.tab) && typeof value.tab.browserPageId === 'string'
+  return (
+    isPlainRecord(value) && isPlainRecord(value.tab) && typeof value.tab.browserPageId === 'string'
+  )
 }
 
 function isTabSwitchResult(value: unknown): value is BrowserTabSwitchResult {
-  return isRecord(value) && typeof value.browserPageId === 'string'
+  return isPlainRecord(value) && typeof value.browserPageId === 'string'
 }
 
 function callTabQuery(
@@ -247,7 +256,7 @@ function callTabQuery(
   name: (typeof LOGICAL_TAB_QUERIES)[number],
   args: unknown[]
 ): unknown {
-  const params: Record<string, unknown> = isRecord(args[0]) ? args[0] : {}
+  const params: Record<string, unknown> = isPlainRecord(args[0]) ? args[0] : {}
   const worktree = typeof params.worktree === 'string' ? params.worktree : undefined
   const page = typeof params.page === 'string' ? params.page : undefined
   switch (name) {
@@ -268,8 +277,4 @@ function callTabQuery(
         focus: typeof params.focus === 'boolean' ? params.focus : undefined
       })
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
 }

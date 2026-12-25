@@ -14,7 +14,6 @@ import type {
   FederatedDispatchRow,
   WorkerDispatchRow
 } from '../../../../../orchestration/db/orchestration-records'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../../shared/workspace-layout/layout-owner-switch'
 import { exposeDispatchContext } from './dispatch-context-exposure'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
 
@@ -69,7 +68,7 @@ export async function inspectWorkerTerminal(
     // The re-mint above failed, so no live handle resolved; report the durable handle unresolved.
     return { terminal: null, exact: false, status: 'missing', terminalHandle: null }
   }
-  const exact = db.isDispatchProcessCurrent({
+  const exact = db.isObservedWorkerProcessCurrent({
     dispatchId,
     paneKey: runtime.getTerminalPaneKey(effectiveHandle),
     processIncarnation: runtime.getTerminalProcessIncarnation(effectiveHandle)
@@ -96,7 +95,10 @@ export async function inspectWorkerTerminal(
   }
   if (!verdict) {
     const dispatch = db.getDispatchContextById?.(dispatchId)
-    const persistedHostScope = parseWorkerTerminalHostScope(dispatch?.host_scope ?? null)
+    const resource = db.getWorkerTerminalResourceByOwner?.(dispatchId)
+    const persistedHostScope = parseWorkerTerminalHostScope(
+      dispatch?.host_scope ?? resource?.host_scope ?? null
+    )
     const currentHostScope = runtime.getOrchestrationDispatchAuthority?.(effectiveHandle)?.hostScope
     if (persistedHostScope?.kind === 'ssh' || currentHostScope?.kind === 'ssh') {
       return {
@@ -108,8 +110,8 @@ export async function inspectWorkerTerminal(
         terminalHandle: effectiveHandle
       }
     }
-    // Switch point: main's rows carry the host's verdict; `connected` alone is the old word.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && terminal.verdict === 'unverifiable') {
+    // Main's rows carry the host's verdict; `connected` alone is the old word.
+    if (terminal.verdict === 'unverifiable') {
       return {
         terminal,
         exact,
@@ -122,12 +124,11 @@ export async function inspectWorkerTerminal(
     return {
       terminal,
       exact,
-      status:
-        ORCA_LAYOUT_OWNER_IS_MAIN && terminal.verdict
-          ? terminal.verdict
-          : terminal.connected === false
-            ? 'exited'
-            : 'live',
+      status: terminal.verdict
+        ? terminal.verdict
+        : terminal.connected === false
+          ? 'exited'
+          : 'live',
       agentWait,
       terminalHandle: effectiveHandle
     }

@@ -35,7 +35,8 @@ function getRepositoryIconLabel(repoIcon: RepoIcon | null | undefined, t: Transl
       emoji: repoIcon.emoji
     })
   }
-  if (repoIcon?.type === 'lucide') {
+  // The home project's built-in House is its default mark, not a picked icon.
+  if (repoIcon?.type === 'lucide' && repoIcon.name !== 'House') {
     const label =
       getRepoLucideIconOptions().find((option) => option.name === repoIcon.name)?.label ??
       t('auto.components.repo.repo.icon.bed2674f9d', 'Folder')
@@ -61,11 +62,11 @@ export function RepositoryIconPicker({
   const selectedLucideName = repo.repoIcon?.type === 'lucide' ? repo.repoIcon.name : null
   const selectedEmoji = repo.repoIcon?.type === 'emoji' ? repo.repoIcon.emoji : ''
   const initialTab =
-    repo.repoIcon == null || repo.repoIcon.type === 'letters'
+    appearance.icon.type === 'letters'
       ? 'letters'
-      : repo.repoIcon?.type === 'emoji'
+      : appearance.icon.type === 'emoji'
         ? 'emoji'
-        : repo.repoIcon?.type === 'lucide'
+        : appearance.icon.type === 'lucide'
           ? 'icon'
           : 'avatar'
   const currentIconLabel = getRepositoryIconLabel(appearance.icon, t)

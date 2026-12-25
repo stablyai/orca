@@ -183,15 +183,15 @@ export function getUnreadDirectMessageTypes(
   this: OrchestrationDb,
   directHandle: string
 ): MessageType[] {
-  return (
-    this.db
-      .prepare(
-        `SELECT DISTINCT type FROM messages INDEXED BY idx_messages_unread_current_inbox_type
-         WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'
+  const rows = this.db
+    .prepare(
+      `SELECT DISTINCT type FROM messages INDEXED BY idx_messages_unread_current_inbox_type
+         WHERE to_handle = +? AND read = 0 AND delivery_contract = 'current_delivery'
          ORDER BY type`
-      )
-      .all(directHandle) as { type: MessageType }[]
-  ).map((row) => row.type)
+    )
+    .all(directHandle)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: messages.type is NOT NULL with a CHECK constraint matching MessageType.
+  return rows.map((row) => row.type as MessageType)
 }
 
 export type ForeignDirectMailboxRoutingMethods = {

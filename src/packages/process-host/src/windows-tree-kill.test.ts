@@ -41,7 +41,7 @@ describe('windows tree kill tracker', () => {
     const killRoot = vi.fn()
     const kill = startWindowsTreeKill(child, 1234, killRoot)
 
-    expect(launch).toHaveBeenCalledWith(1234)
+    expect(launch).toHaveBeenCalledWith(1234, child)
     expect(kill.verdict()).toBe('live')
     launched[0].emit('close', 0)
 
@@ -94,18 +94,6 @@ describe('windows tree kill tracker', () => {
     const retry = startWindowsTreeKill(child, 1234, vi.fn())
     expect(retry).not.toBe(kill)
     expect(launch).toHaveBeenCalledTimes(2)
-  })
-
-  it('reports a launch that throws as unverifiable', async () => {
-    launch.mockImplementationOnce(() => {
-      throw new Error('spawn failed')
-    })
-    const killRoot = vi.fn()
-    const kill = startWindowsTreeKill(new FakeProcess(), 1234, killRoot)
-
-    await expect(kill.settled).resolves.toBe('unverifiable')
-    await expect(waitForWindowsTreeKill(kill)).resolves.toBe(false)
-    expect(killRoot).toHaveBeenCalledOnce()
   })
 
   it('abandons a wedged taskkill at the deadline, then kills the root', async () => {

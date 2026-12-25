@@ -3,7 +3,7 @@ import { agentSessionPromptQuestions } from '../../../../../../src/shared/agent-
 import { chatApprovalFromJournal } from '../../../../../../src/shared/native-chat/input/native-chat-interactive-prompt'
 import { approvalDeclineOptionId } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-decline'
 import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import { isPiCompatibleAgentType } from '../../../../../../src/shared/agent-launch/catalog/pi-agent-kind'
+import type { NativeChatApprovalJournalSay } from '../../../../../../src/shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
 import type { MobileChatQuestion } from './mobile-native-chat-question'
 
@@ -71,12 +71,13 @@ export type StructuredPermissionContext = {
 
 export function projectStructuredPermission(
   prompt: StructuredApprovalItem | null,
+  say: NativeChatApprovalJournalSay,
   context?: string | StructuredPermissionContext | null
 ): MobileChatPermission | null {
   if (prompt?.body.kind !== 'approval') {
     return null
   }
-  const approval = chatApprovalFromJournal(prompt.body)
+  const approval = chatApprovalFromJournal(prompt.body, say)
   const agent = typeof context === 'string' ? context : context?.agent
   const replyAgent =
     typeof context === 'string' ? context : context?.appendComposerText ? context.agent : null
@@ -86,7 +87,7 @@ export function projectStructuredPermission(
   const cancelDismissesOnly =
     typeof context === 'object' &&
     context?.hostSupport?.promptCancel === true &&
-    (agent === 'claude' || agent === 'claude-agent-teams' || isPiCompatibleAgentType(agent))
+    (agent === 'claude' || agent === 'claude-agent-teams' || agent === 'pi')
   return {
     ...approval,
     prompt: { itemId: prompt.itemId, expectedRevision: prompt.revision },

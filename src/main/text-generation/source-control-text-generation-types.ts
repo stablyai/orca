@@ -55,6 +55,7 @@ export type TextGenerationOperation =
   | 'conversation-name'
   | 'bot-suggestions'
   | 'dictation-cleanup'
+  | 'prompt-suggestion'
 
 export type CommitMessageGenerationTarget =
   | { kind: 'local'; cwd: string; env?: NodeJS.ProcessEnv; wslDistro?: string; laneId?: string }
@@ -80,18 +81,19 @@ export type InternalTextGenerationResult =
 
 export type GenerateBranchNameResult =
   | { success: true; slug: string; rawOutput: string; agentLabel?: string }
-  | {
+  | ({
       success: false
-      error: string
       canceled?: boolean
       failureOutput?: AgentGenerationFailureOutput
-    }
+    } & TextGenerationFailureFields)
 
 export type GenerateConversationNameResult =
   | { success: true; name: string; agentLabel?: string }
   | {
       success: false
       error: string
+      /** A chat-naming or text-generation code; `error` stays English for older clients. */
+      errorCode?: string
       canceled?: boolean
       failureOutput?: AgentGenerationFailureOutput
     }

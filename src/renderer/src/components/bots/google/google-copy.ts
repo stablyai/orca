@@ -1,5 +1,6 @@
 // Settings › Google wording. Each line says what to do or what you get.
 import { translate } from '@/i18n/i18n'
+import { hostCopyCodeText } from '@/lib/host-copy/host-copy-text'
 import type {
   GoogleAccountView,
   GoogleServiceReadiness
@@ -81,7 +82,10 @@ export function googleReadinessFace(readiness: GoogleServiceReadiness): {
       }
     case 'error':
       return {
-        label: readiness.detail ?? translate('bots.google.state.error', 'Couldn’t check'),
+        label:
+          hostCopyCodeText(readiness.detailCode) ??
+          readiness.detail ??
+          translate('bots.google.state.error', 'Couldn’t check'),
         fix: 'check-again'
       }
   }

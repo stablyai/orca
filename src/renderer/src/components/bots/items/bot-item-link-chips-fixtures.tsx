@@ -1,6 +1,6 @@
 // Shared seeded data and probes for the BotItemLinkChips fixtures: invented repos, people and PRs only.
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
+import type { BotItemLinkView } from '../../../../../shared/bots/items/bot-items'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
@@ -9,7 +9,7 @@ import { rememberRepoSlug, repoSlugCacheKey } from '@/lib/workspace/catalog/repo
 import { useRef, useState, type ReactNode } from 'react'
 import { NativeChatLinkClickContext } from '@/components/native-chat/links/actions/native-chat-link-click-context'
 import { BotItemLinkChips } from './BotItemLinkChips'
-import { useBotItemFileContext } from './BotItemLinks'
+import { useBotItemFileContext } from './bot-item-link-context'
 import { typeIntoBotItemComment } from './bot-item-comment-typing'
 import { NativeChatLinkPeekProvider } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
 
@@ -238,10 +238,7 @@ export function PaneProbe({ links }: { links?: BotItemLinkView[] }): React.JSX.E
   const editor = useRef<HTMLTextAreaElement>(null)
   const note = (line: string) => setLog((lines) => [...lines, line])
   const comment = {
-    type: (text: string) => {
-      editor.current?.focus()
-      setDraft((value) => value + text)
-    }
+    focus: () => editor.current?.focus()
   }
   return (
     <div

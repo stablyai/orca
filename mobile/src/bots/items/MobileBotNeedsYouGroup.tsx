@@ -6,11 +6,11 @@ import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { KeyRound, Shield, UserPlus } from 'lucide-react-native'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
-import { accessRequestPerson } from '../../../../src/shared/bots/bot-access-request'
-import { needsYouFold } from '../../../../src/shared/bots/needs-you-fold'
+import { accessRequestPerson } from '../../../../src/shared/bots/access/bot-access-request'
+import { needsYouFold } from '../../../../src/shared/bots/needs-you/needs-you-fold'
 import { botNeedsYouCount } from '../../../../src/shared/bots/bot-now'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
+import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -19,7 +19,8 @@ import type { ToastContent } from '../../components/feedback/toast-content'
 import { useNeedsYouUnanswered } from './needs-you-held-answers'
 import { AccessAnswers, ItemAskAnswers, useNeedsYouAnswer } from './MobileBotNeedsYouAnswers'
 import { MobileBotNeedsYouAskRow, type PhoneAskOwner } from './MobileBotNeedsYouAskRow'
-import { WorkerApprovalStreams } from './MobileBotWorkerApprovalAnswers'
+import type { WorkerApprovalScope } from './worker-approval-stream-store'
+import { VisibleWorkerApprovals } from './MobileBotWorkerApprovalAnswers'
 import type { PhoneConnectorNeed } from '../connectors/phone-connector-needs'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import type { PairedServerAskCard } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
@@ -166,6 +167,7 @@ export function MobileBotNeedsYouGroup({
   onOpenAsk,
   onDeclineAccess,
   ownerOf,
+  workerApprovals,
   client,
   hostName,
   showToast
@@ -173,6 +175,7 @@ export function MobileBotNeedsYouGroup({
   botName: string
   /** Approvals and questions first; access requests and the connectors' row last. */
   asks: readonly PhoneAsk[]
+  workerApprovals: WorkerApprovalScope
   /** In a group's list: the member each ask is from, named under its title. */
   ownerOf?: (ask: PhoneAsk) => PhoneAskOwner | undefined
   items: readonly BotItem[]
@@ -219,7 +222,9 @@ export function MobileBotNeedsYouGroup({
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
       />
-      {folded ? null : <WorkerApprovalStreams {...{ rows, shown, client, disabled }} />}
+      {folded || disabled ? null : (
+        <VisibleWorkerApprovals rows={rows} shown={shown} scope={workerApprovals} />
+      )}
       {folded ? null : (
         // One card per ask: under a hairline alone, one ask's answers read as the next one's.
         <ListGroup cards>
@@ -258,13 +263,13 @@ export function MobileBotNeedsYouGroup({
                   <MobileBotNeedsYouAskRow
                     key={row.key}
                     ask={row.ask}
-                    owner={ownerOf?.(row.ask)}
+                    ownerOf={ownerOf}
                     now={now}
                     client={client}
                     disabled={disabled}
-                    onOpen={() => onOpenAsk(row.ask!)}
+                    onOpenAsk={onOpenAsk}
                     onSkipFailed={showToast}
-                    answer={answer(needsYouAskKey(row.ask))}
+                    answerFor={answer}
                   />
                 ) : (
                   renderItem(row.item!, (onOpen) => (

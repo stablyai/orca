@@ -19,11 +19,15 @@ export async function pdfText(data: Uint8Array): Promise<{ text: string; pages: 
     const pages: string[] = []
     for (let number = 1; number <= doc.numPages; number++) {
       const page = await doc.getPage(number)
-      const content = await page.getTextContent()
-      const line = content.items
-        .map((item) => ('str' in item ? `${item.str}${item.hasEOL ? '\n' : ''}` : ''))
-        .join('')
-      pages.push(`--- page ${number} ---\n${line.trim()}`)
+      try {
+        const content = await page.getTextContent()
+        const line = content.items
+          .map((item) => ('str' in item ? `${item.str}${item.hasEOL ? '\n' : ''}` : ''))
+          .join('')
+        pages.push(`--- page ${number} ---\n${line.trim()}`)
+      } finally {
+        page.cleanup()
+      }
     }
     return { text: pages.join('\n\n'), pages: doc.numPages }
   } finally {

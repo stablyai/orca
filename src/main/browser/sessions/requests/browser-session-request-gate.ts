@@ -237,8 +237,18 @@ export function removeBrowserSessionRequestGate(session: Session): void {
 
 /** Listens until released. */
 export function holdBrowserSessionRequestGate(session: Session): () => void {
-  gateHoldsBySession.set(session, (gateHoldsBySession.get(session) ?? 0) + 1)
-  refresh(session)
+  const previous = gateHoldsBySession.get(session) ?? 0
+  gateHoldsBySession.set(session, previous + 1)
+  try {
+    refresh(session)
+  } catch (error) {
+    if (previous > 0) {
+      gateHoldsBySession.set(session, previous)
+    } else {
+      gateHoldsBySession.delete(session)
+    }
+    throw error
+  }
   let released = false
   return () => {
     if (released) {

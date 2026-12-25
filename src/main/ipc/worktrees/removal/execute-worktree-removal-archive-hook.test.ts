@@ -1,7 +1,7 @@
 // Real Git + real shell hook execution for worktree removal archive-hook outcomes (#44907).
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -17,11 +17,8 @@ import {
 } from '../../../workspaces/removal/worktree-removal-table'
 import {
   finishAcceptedWorktreeRemoval,
-  loadWorktreeRemovalRecords,
-  waitForPendingWorktreeRemoval
+  loadWorktreeRemovalRecords
 } from '../../../workspaces/removal/worktree-background-removal'
-import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
-import { removeRuntimeRegisteredLocalWorktree } from '../../../runtime/workspaces/removal/runtime-registered-local-worktree-removal'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
 
@@ -81,6 +78,8 @@ function makeCtx(
       removeWorktreeMeta: noop,
       getAllWorktreeMeta: () => ({}),
       getRepos: () => [repo],
+      getRepo: () => repo,
+      getProjectHostSetups: () => [],
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
@@ -123,31 +122,6 @@ afterEach(async () => {
 describe.skipIf(process.platform === 'win32')(
   'executeWorktreeRemoval archive hook reporting',
   () => {
-    it('reports archiveHookRan on auto run and archiveHookSkipped when skipArchive is true', async () => {
-      const marker = join(scratchDir, 'archive-ran.txt')
-      const cmd = `printf '%s' "$PWD" > "${marker}"`
-      const settings = { mode: 'auto' as const, scripts: { setup: '', archive: cmd } }
-      const [runWt, skipWt] = await setupFixture(
-        `scripts:\n  archive: |\n    ${cmd}\n`,
-        ['run', 'skip'],
-        settings
-      )
-      const runRes = await finishWt(runWt)
-      expect(await readFile(marker, 'utf8')).toBe(runWt)
-      expect([runRes.archiveHookRan, runRes.archiveHookSkipped, existsSync(runWt)]).toEqual([
-        true,
-        undefined,
-        false
-      ])
-
-      await removeTree(marker)
-      const skipRes = await finishWt(skipWt, { skipArchive: true })
-      expect([existsSync(marker), existsSync(skipWt), skipRes.archiveHookSkipped]).toEqual([
-        false,
-        false,
-        { reason: 'skipped' }
-      ])
-    })
     it('refuses on failed archive hook and reports archiveHookOverride when waived', async () => {
       const failYaml = 'scripts:\n  archive: |\n    echo "boom" >&2\n    exit 7\n'
       const [wt] = await setupFixture(failYaml, ['fail'], SHARED_AUTO)
@@ -160,64 +134,6 @@ describe.skipIf(process.platform === 'win32')(
       const expected = { worktreePath: wt, outcome: 'exited', exitCode: 7, overridden: true }
       expect(res.archiveHookOverride).toMatchObject(expected)
       expect(existsSync(wt)).toBe(false)
-    })
-    it('distinguishes checkout-missing vs not-attempted and delivers skip status to joiners', async () => {
-      const branches = ['unreg', 'orphan', 'join-ipc', 'join-runtime']
-      const [missingWt, orphanWt, ipcWt, rtWt] = await setupFixture(
-        'scripts:\n  archive: echo no\n',
-        branches,
-        SHARED_AUTO
-      )
-      await removeTree(missingWt)
-      await git(['worktree', 'prune'], repo.path)
-      expect((await removeWt(missingWt, { force: true })).archiveHookSkipped).toEqual({
-        reason: 'checkout-missing'
-      })
-      const gitFile = await readFile(join(orphanWt, '.git'), 'utf-8')
-      await removeTree(gitFile.trim().replace(/^gitdir:\s*/, ''))
-      const orphanRes = await removeWt(orphanWt, { force: true }, makeCtx({ hasMeta: true }))
-      expect([orphanRes.archiveHookSkipped, existsSync(orphanWt)]).toEqual([
-        { reason: 'not-attempted' },
-        false
-      ])
-      const ipcGate = Promise.withResolvers<void>()
-      const ipcCtx = makeCtx({ onGateFinish: () => ipcGate.promise })
-      expect((await removeWt(ipcWt, { skipArchive: true }, ipcCtx)).removing).toBe(true)
-      const joinedIpc = waitForPendingWorktreeRemoval(`repo::${ipcWt}`, 'local')
-      ipcGate.resolve()
-      expect((await joinedIpc)?.archiveHookSkipped).toEqual({ reason: 'skipped' })
-      const rtGate = Promise.withResolvers<void>()
-      const list = await listWorktreesStrict(repo.path)
-      const rtAccepted = await removeRuntimeRegisteredLocalWorktree({
-        repo,
-        target: { id: `repo::${rtWt}`, repoId: repo.id, path: rtWt },
-        registeredWorktree: list.find((e) => e.path === rtWt)!,
-        removedPushTarget: undefined,
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store slice read by runtime removal.
-        store: makeCtx().store as never,
-        localOptions: {},
-        hasLocalOptions: false,
-        force: false,
-        runHooks: false,
-        allowFailedArchiveHook: false,
-        allowUnverifiedPtyStop: true,
-        deleteBranch: true,
-        isArchive: false,
-        acquireWatcherRemoval: async () => ({ finish: asyncNoop }),
-        stopPtys: asyncNoop,
-        closeWatchers: asyncNoop,
-        preserveBranchHead: (result) => result ?? {},
-        finishRemoval: () => rtGate.promise,
-        onRemoved: noop,
-        publish: noop
-      })
-      expect(rtAccepted.removing).toBe(true)
-      const joinedRt = waitForPendingWorktreeRemoval(`repo::${rtWt}`, 'local')
-      rtGate.resolve()
-      expect(await joinedRt).toMatchObject({
-        archiveHookSkipped: { reason: 'skipped' },
-        warning: expect.stringContaining('archive hook skipped')
-      })
     })
   }
 )

@@ -5,7 +5,7 @@ import { buildAgentContext } from '../discovery/agent-context'
 import { specPaths } from '../discovery/command-spec'
 import { suggestCommands } from '../discovery/command-suggestion'
 import { formatCommandHelp, formatGroupHelp } from '../discovery/help'
-import { ROOT_HELP_TEXT_PRIMARY } from '../discovery/root-help-text-primary'
+import { formatRootHelp } from '../discovery/root-help'
 import { ROOT_HELP_TEXT_SECONDARY } from '../discovery/root-help-text-secondary'
 import { dispatch } from '../dispatch/dispatch'
 import { HANDLER_GROUPS } from '../dispatch/handler-group-manifest'
@@ -139,7 +139,7 @@ describe('orca repo rm', () => {
     expect(commandHelp).toContain('Usage: orca repo rm --repo <selector> [--json]')
     expect(commandHelp).toContain('stay on disk')
 
-    const primaryLines = ROOT_HELP_TEXT_PRIMARY.split('\n')
+    const primaryLines = formatRootHelp(COMMAND_SPECS).split('\n')
     const rmSummaryLine =
       '  repo rm                   Remove a repo from Orca without deleting its files'
     const showLine = primaryLines.find((line) => line.startsWith('  repo show '))

@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
-import { detachTerminalLayoutLeaf } from '@/components/terminal-pane/layout/detach/terminal-layout-leaf-detach'
-import { collapseParkedTerminalLeaf } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-pty-watcher'
+import { detachTerminalLayoutLeaf } from '@/lib/terminal/layout/terminal-layout-leaf-detach'
+import { collapseParkedTerminalLeaf } from '@/components/terminal-pane/parking/output-watchers/parked-terminal-leaf-collapse'
 import {
   capturedPanesByTabId,
   disposeParkedTerminalWatcherForTabPty,
@@ -10,14 +10,13 @@ import {
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
-} from '@/components/terminal-pane/provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { releaseTerminalScrollIntentKey } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-key-store'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import { commitTerminalSurfaceClose } from '@/store/terminals/retirement/terminal-surface-close-intent'
 import { startTerminalTabProviderRetirement } from '@/store/terminals/retirement/terminal-tab-close-providers'
 import { getTerminalPtyOwnershipIdentity } from '@/store/terminals/retirement/terminal-tab-retirement'
 import type { TerminalPtyOwnershipIndex } from '@/store/terminals/retirement/terminal-pty-ownership-index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { collectLayoutLeafIdsInOrder } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
@@ -164,22 +163,20 @@ export function closeUnmountedTerminalSplitPane(
       }
     }
   }
-  const sentToLayoutOwner =
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    sendLayoutCommandToOwner(
-      pane.worktreeId,
-      { type: 'closePane', tabId: pane.tabId, leafId: pane.leafId },
-      {
-        apply: () => {},
-        asToday: () =>
-          commitTerminalSurfaceClose(
-            pane.worktreeId,
-            { kind: 'pane', tabId: pane.tabId, leafId: pane.leafId },
-            'user'
-          ),
-        refused: () => {}
-      }
-    )
+  const sentToLayoutOwner = sendLayoutCommandToOwner(
+    pane.worktreeId,
+    { type: 'closePane', tabId: pane.tabId, leafId: pane.leafId },
+    {
+      apply: () => {},
+      asToday: () =>
+        commitTerminalSurfaceClose(
+          pane.worktreeId,
+          { kind: 'pane', tabId: pane.tabId, leafId: pane.leafId },
+          'user'
+        ),
+      refused: () => {}
+    }
+  )
   if (!sentToLayoutOwner) {
     commitTerminalSurfaceClose(
       pane.worktreeId,

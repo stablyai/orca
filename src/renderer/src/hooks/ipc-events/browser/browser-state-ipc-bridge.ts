@@ -1,10 +1,10 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { watchBrowserHostPixelRatio } from './browser-host-pixel-ratio'
 import { isBrowserPagePlacedOnThisDesktop } from '@/store/slices/browser/hosts/browser-host-state'
 import {
   acceptBrowserGuestMetadata,
   clearBrowserGuestMetadata
 } from '@/components/browser-pane/host-guest/metadata/browser-guest-metadata-cache'
-import { rememberLiveBrowserUrl } from '@/components/browser-pane/describe-page/live-browser-url-registry'
+import { rememberLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import { findVisibleBrowserLinkTarget } from '@/lib/browser/navigation/visible-browser-link-target'
 import { openUrlInTabBesideBrowserPage } from '@/lib/browser/palette/browser-page-tab-opening'
 import {
@@ -19,7 +19,7 @@ import { findPage } from '../../../store/slices/browser/pages/browser-page-recor
 import {
   acquireBrowserAutomationVisibility,
   releaseBrowserAutomationVisibility
-} from '@/components/browser-pane/host-guest/retention/browser-automation-visibility-store'
+} from '@/store/slices/browser/pages/browser-automation-visibility-store'
 import { acquireBrowserAutomationBootstrapLease } from './browser-automation-bootstrap-lease'
 import { listenForBrowserLoadStalls } from '@/components/browser-pane/navigate/use-browser-load-stall-status'
 import { markBrowserPageOpenedByPage } from '@/components/browser-pane/host-guest/lifecycle/browser-page-window-close'
@@ -35,7 +35,7 @@ import {
 import {
   setBrowserAgentPageActive,
   showBrowserAgentCursor
-} from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+} from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { registerBrowserPasskeyRequestIpcBridge } from '@/components/browser-pane/assemble-chrome/feedback/browser-passkey-request-state'
 import { registerBrowserSignInImportOfferIpcBridge } from '@/components/browser-pane/assemble-chrome/feedback/browser-sign-in-import-offer-state'
 
@@ -131,16 +131,12 @@ export function registerBrowserStateIpcBridge(
       const page = findPage(store.browserPagesByWorkspace, browserPageId)
       const tabId = page?.workspaceId
       if (tabId && store.browserAudioMutedTabIds[tabId]) {
-        void window.api.browser.setPageAudioMuted(
-          ORCA_LAYOUT_OWNER_IS_MAIN
-            ? {
-                browserPageId,
-                muted: true,
-                browserTabId: tabId,
-                worktreeId: page.worktreeId
-              }
-            : { browserPageId, muted: true }
-        )
+        void window.api.browser.setPageAudioMuted({
+          browserPageId,
+          muted: true,
+          browserTabId: tabId,
+          worktreeId: page.worktreeId
+        })
       }
     }
   )
@@ -196,7 +192,7 @@ export function registerBrowserStateIpcBridge(
       capturePaintHolds.releaseAll()
     })
   }
-  unsubs.push(mirrorBrowserAgentViewports())
+  unsubs.push(mirrorBrowserAgentViewports(), watchBrowserHostPixelRatio())
   const unsubScreencast = window.api.browser.onScreencastViewportApplied?.((event) =>
     handleScreencastViewportApplied(event, setBrowserPageScreencastViewportSize, (token) =>
       window.api.browser.screencastViewportReady?.(token)
@@ -266,7 +262,7 @@ export function registerBrowserStateIpcBridge(
   )
   unsubs.push(
     // Why no runtime guard: only guests in this process ask, so SSH-routed pages in a server-owned workspace open here too.
-    window.api.browser.onOpenLinkInOrcaTab(({ browserPageId, url, activate }) => {
+    window.api.browser.onOpenLinkInOrcaTab(({ browserPageId, url, activate, referrerToken }) => {
       const store = useAppStore.getState()
       const sourcePage = Object.values(store.browserPagesByWorkspace)
         .flat()
@@ -291,7 +287,8 @@ export function registerBrowserStateIpcBridge(
         worktreeId: sourcePage.worktreeId,
         url,
         activate: activate ?? true,
-        placement
+        placement,
+        referrerToken
       })
       if (openedPageId) {
         markBrowserPageOpenedByPage(openedPageId)

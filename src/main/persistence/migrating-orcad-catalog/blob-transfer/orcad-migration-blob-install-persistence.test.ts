@@ -70,6 +70,38 @@ const checkpoint = {
   checkpointedAt: '2026-11-30T00:00:00.000Z'
 }
 
+function importReceipt(): OrcadMigrationImportReceipt {
+  return {
+    version: ORCAD_MIGRATION_MANIFEST_VERSION,
+    migrationId: `migration-${randomUUID()}`,
+    manifestSha256: 'a'.repeat(64),
+    source: {
+      kind: 'local-wsl',
+      distro: 'Ubuntu',
+      scopeRepoIds: [],
+      scopeFolderWorkspaceIds: [],
+      generation: 1
+    },
+    importedAt: '2026-11-30T00:00:00.000Z',
+    repositoryIds: [],
+    projectGroupIds: [],
+    folderWorkspaceIds: []
+  }
+}
+
+function terminalTab(id: string, worktreeId: string): TerminalTab {
+  return {
+    id,
+    ptyId: null,
+    worktreeId,
+    title: 'Terminal 1',
+    customTitle: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0
+  }
+}
+
 describe('OrcadMigrationBlobInstallPersistence terminal history', () => {
   let root: string
 
@@ -85,22 +117,7 @@ describe('OrcadMigrationBlobInstallPersistence terminal history', () => {
 
   // #53168: the history must be durable before its blob goes, and a first start must wait for it.
   it('makes the moved session durable before deleting its blob, and a first start claims it', async () => {
-    const migration: OrcadMigrationImportReceipt = {
-      version: ORCAD_MIGRATION_MANIFEST_VERSION,
-      migrationId: `migration-${randomUUID()}`,
-      manifestSha256: 'a'.repeat(64),
-      source: {
-        kind: 'local-wsl',
-        distro: 'Ubuntu',
-        scopeRepoIds: [],
-        scopeFolderWorkspaceIds: [],
-        generation: 1
-      },
-      importedAt: '2026-11-30T00:00:00.000Z',
-      repositoryIds: [],
-      projectGroupIds: [],
-      folderWorkspaceIds: []
-    }
+    const migration = importReceipt()
     const worktreeId = `repo::${join(root, 'workspace')}`
     const tabId = `tab-${randomUUID()}`
     const leafId = randomUUID()
@@ -121,16 +138,7 @@ describe('OrcadMigrationBlobInstallPersistence terminal history', () => {
         checkpoint
       })
     )
-    const tab: TerminalTab = {
-      id: tabId,
-      ptyId: null,
-      worktreeId,
-      title: 'Terminal 1',
-      customTitle: null,
-      color: null,
-      sortOrder: 0,
-      createdAt: 0
-    }
+    const tab = terminalTab(tabId, worktreeId)
     const defaults = getDefaultPersistedState(root)
     const runtime: ConstructorParameters<typeof OrcadMigrationBlobInstallPersistence>[0] = {
       state: {
@@ -152,14 +160,16 @@ describe('OrcadMigrationBlobInstallPersistence terminal history', () => {
     syscalls.length = 0
 
     persistence.installPendingOrcadMigrationReceivedBlobs()
-    const claimed = await claimMovedPaneHistorySession(
-      async () => ({ connectionId: null }),
-      persistence,
-      { worktreeId, tabId, leafId }
-    )
+    const claimed = await claimMovedPaneHistorySession({
+      worktreeId,
+      tab: { parentTabId: tabId, leafId },
+      session: runtime.state.workspaceSession,
+      resolveLaunchScope: async () => ({ connectionId: null }),
+      store: persistence
+    })
 
     const sessionId = movedPaneHistorySessionId(worktreeId, paneKey)
-    expect(claimed).toBe(sessionId)
+    expect(claimed.sessionId).toBe(sessionId)
     const sessionDir = join(historyRoot, getHistorySessionDirName(sessionId))
     const firstSteps = [
       ...new Set(

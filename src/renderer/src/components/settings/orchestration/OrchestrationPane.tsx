@@ -15,6 +15,7 @@ import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActivePr
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getOrchestrationPaneSearchEntries } from './orchestration-search'
 import { AgentSkillSetupPanel } from '../../skills/setup/AgentSkillSetupPanel'
 import { OrchestrationSkillAgentCoverage } from './OrchestrationSkillAgentCoverage'
@@ -51,7 +52,7 @@ export function OrchestrationPane({
 }: OrchestrationPaneProps): React.JSX.Element {
   const t = useTranslate()
   const [skillPromptOpen, setSkillPromptOpen] = useState(false)
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const showLocalRuntimeSettings = !isPairedWebClientWindow()
   const searchEntries = getOrchestrationPaneSearchEntries({
     includeLocalRuntimeSettings: showLocalRuntimeSettings
@@ -172,7 +173,7 @@ export function OrchestrationPane({
         heading={t('auto.components.settings.OrchestrationPane.ae79504732', 'How to use it')}
         description={t(
           'auto.components.settings.OrchestrationPane.52e0634e2c',
-          'Ask a coordinator agent to use orchestration for handoffs, worktree handovers, and sequential or parallel child agents.'
+          'Ask a coordinator to hand off worktrees or assign agents in sequence or in parallel.'
         )}
         examples={getOrchestrationUsageExamples()}
         resolveIcon={resolveOrchestrationExampleIcon}

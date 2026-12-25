@@ -1,21 +1,10 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject
-} from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { AppState } from 'react-native'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import {
-  botWorkerChatMap,
-  type BotGroupItemsScope
-} from '../../../src/shared/bots/bot-group-items-scope'
+import { botWorkerChatMap } from '../../../src/shared/bots/groups/bot-group-items-scope'
 import {
   botItemInChats,
   botItemsByDispatch,
@@ -25,15 +14,15 @@ import {
   groupBotsItems,
   isBotItemUnseen
 } from '../../../src/shared/bots/bot-item-groups'
-import { mergeBotItemsByUid } from '../../../src/shared/bots/bot-item-merge'
-import type { BotItem } from '../../../src/shared/bots/bot-items'
-import { botGroupMemberBots } from '../../../src/shared/bots/bot-sidebar-entries'
+import { mergeBotItemsByUid } from '../../../src/shared/bots/items/bot-item-merge'
+import type { BotItem } from '../../../src/shared/bots/items/bot-items'
+import { botGroupHostMemberBots } from '../../../src/shared/bots/groups/bot-group-roster'
 import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { botActivityRead, type SheetActivity } from './bot-sheet-operations'
+import { botActivityRead, type SheetActivity } from './core/bot-sheet-operations'
 import type { BotGroupItemReads } from './use-mobile-bot-group-transcript'
-import type { PhoneBot } from './host-bots-operations'
-import { usePhoneBotChatTree, type PhoneBotChatTree } from './use-phone-bot-chat-tree'
+import type { PhoneBot } from './core/host-bots-operations'
+import { usePhoneBotChatTree, type PhoneBotChatTree } from './chat-tree/use-phone-bot-chat-tree'
 import {
   needsYouAskKey,
   needsYouAskWorker,
@@ -42,6 +31,7 @@ import {
 } from './items/phone-needs-you-asks'
 import { useNeedsYouUnanswered } from './items/needs-you-held-answers'
 import { usePhoneBotItems, type PhoneBotItems } from './items/use-phone-bot-items'
+import { useBotGroupItemsScope } from './bot-group-items-scope-store'
 import { groupItemsFresh, memberItemReads } from './phone-group-items-freshness'
 import { phoneAskChatId, useMobileGroupList } from './phone-group-item-source'
 import { recomputeOn } from '../hooks/recompute-on'
@@ -85,7 +75,7 @@ function useMemberWorkers(
   return workers
 }
 
-function MemberItemsReader({
+const MemberItemsReader = memo(function MemberItemsReader({
   client,
   hostKey,
   botId,
@@ -140,7 +130,7 @@ function MemberItemsReader({
   // Runs each render; the panel redraws only when a read itself changed.
   useEffect(() => report(botId, items, asks, tree))
   return null
-}
+})
 
 export function useMobileBotGroupItems({
   visible,
@@ -173,17 +163,17 @@ export function useMobileBotGroupItems({
   const groupState = useMobileGroupList(visible, client, groupId, reads.rooms, groupAttempt)
   const { group, allGroups, groupChatIds, groupError } = groupState
 
-  const [scopeGroupId, setScopeGroupId] = useState(groupId)
-  const [scope, setScope] = useState<BotGroupItemsScope>('group')
+  const [filterGroupId, setFilterGroupId] = useState(groupId)
+  const { scope, setScope } = useBotGroupItemsScope(hostKey, groupId)
   const [pickedIds, setBotIds] = useState<readonly string[] | null>(null)
   const [needsYouOnly, setNeedsYouOnly] = useState(false)
-  if (scopeGroupId !== groupId) {
-    setScopeGroupId(groupId)
-    setScope('group')
+  if (filterGroupId !== groupId) {
+    setFilterGroupId(groupId)
     setBotIds(null)
     setNeedsYouOnly(false)
   }
-  const members = useMemo(() => (group ? botGroupMemberBots(group, bots) : []), [group, bots])
+  // Items are read from this host, which holds only its own members'.
+  const members = useMemo(() => (group ? botGroupHostMemberBots(group, bots) : []), [group, bots])
   useEffect(() => {
     memberIds.current = members.map((bot) => bot.id)
   }, [memberIds, members])
@@ -236,6 +226,7 @@ export function useMobileBotGroupItems({
     ownerOf,
     byDispatch,
     workerChatByBot,
+    askBots,
     asks: listed
   } = useMemo(
     () =>
@@ -284,7 +275,9 @@ export function useMobileBotGroupItems({
             bot
           }))
         )
-        return { shownReads, groups, ownerOf, byDispatch, workerChatByBot, asks }
+        // Ownership stays the same while an answer hides a row.
+        const askBots = new Map(asks.map(({ ask, bot }) => [ask.key, bot]))
+        return { shownReads, groups, ownerOf, byDispatch, workerChatByBot, askBots, asks }
         // `version` stands for the member reads (a ref, so a report never loops), `shownKey` for the shown bots.
       }),
     [version, members, shownKey, scope, groupChatIds, needsYouOnly, now]
@@ -342,7 +335,7 @@ export function useMobileBotGroupItems({
       ).length ?? 0
     )
   }
-  const readers: ReactNode = members.map((bot) => (
+  const readers = members.map((bot) => (
     <MemberItemsReader
       key={bot.id}
       client={client}
@@ -373,6 +366,7 @@ export function useMobileBotGroupItems({
     byDispatch,
     workerChatByBot,
     asks,
+    askBots,
     isUnseen,
     allRead,
     failed,

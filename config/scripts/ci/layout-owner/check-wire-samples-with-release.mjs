@@ -3,20 +3,33 @@
 // session.tabs is read by store-bound client code, so its release check stays the old-phone e2e spec.
 // Usage: node config/scripts/ci/layout-owner/check-wire-samples-with-release.mjs [release-tag]
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 
-const RELEASE = process.argv[2] ?? 'v1.4.280'
 const ROOT = process.cwd()
+
+function defaultReleaseTag() {
+  if (process.env.ORCA_COMPAT_OLD_RELEASE) {
+    return `v${process.env.ORCA_COMPAT_OLD_RELEASE}`
+  }
+  const workflow = readFileSync(resolve(ROOT, '.github/workflows/pr.yml'), 'utf8')
+  const match = workflow.match(/^\s*ORCA_COMPAT_OLD_RELEASE:\s*['"]?([^'"\s]+)['"]?/m)
+  if (!match) {
+    throw new Error('Pass a release tag or set ORCA_COMPAT_OLD_RELEASE in .github/workflows/pr.yml')
+  }
+  return `v${match[1]}`
+}
+
+const RELEASE = process.argv[2] ?? defaultReleaseTag()
 const SAMPLES = resolve(ROOT, 'src/shared/workspace-layout/wire-samples')
 
 // Release readers come from the extracted tag; the check and today's live producer from this tree.
 const READER = `
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LayoutApplyParams } from './src/shared/rpc-contract/workspace-layout/workspace-layout-params'
+import { LayoutApplyParams, LayoutReportViewParams } from './src/shared/rpc-contract/workspace-layout/workspace-layout-params'
 import { readWorkspaceLayoutStreamFrame } from './src/shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { applyWorkspaceLayoutRecordChange } from './src/shared/workspace-layout/published-layout/workspace-layout-records'
 import { workspaceLayoutFromPublished } from './src/shared/workspace-layout/published-layout/workspace-layout-from-published'
@@ -44,6 +57,26 @@ try {
 failures.push(...recordings.flatMap(([name, recording]) =>
   checkWireRecording(readers, recording, WIRE_SAMPLE_WORKSPACE).map((failure) => name + ': ' + failure)
 ))
+const remoteDir = join(process.argv[2], 'remote-client-samples')
+for (const file of readdirSync(remoteDir).filter((name) => name.endsWith('.json'))) {
+  const sample = JSON.parse(readFileSync(join(remoteDir, file), 'utf8'))
+  failures.push(
+    ...checkWireRecording(
+      readers,
+      {
+        'layout-apply': [],
+        'layout-frames': sample['layout-frames'],
+        'layout-reads': sample['layout-reads']
+      },
+      sample.workspace
+    ).map((failure) => 'remote/' + file + ': ' + failure)
+  )
+  for (const [index, report] of (sample['layout-report-view'] ?? []).entries()) {
+    if (!LayoutReportViewParams.safeParse(report).success) {
+      failures.push('remote/' + file + ': layout.reportView[' + index + '] did not parse')
+    }
+  }
+}
 if (failures.length > 0) {
   console.error(failures.join('\\n'))
   process.exit(1)

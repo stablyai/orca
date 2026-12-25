@@ -1,5 +1,5 @@
 import { observeEnvironmentStoreReads } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-read-observation'
-import { newPairedServerEntry, type ServerEntry } from './paired-server-rows-state'
+import { newPairedServerEntry, publishRefresh, type ServerEntry } from './paired-server-rows-state'
 import { pairedServerRowsSnapshot } from './paired-server-rows-snapshot'
 import { watchPairedServerRows } from './paired-server-rows-watch'
 import { ProducerRevision } from '../producer-revision'
@@ -16,10 +16,13 @@ import {
   describeRelayHostListing,
   relayHostFence
 } from '../../mobile-desktop-relay/mobile-relay-host-descriptions'
-import type { ServerWorktreeRows } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
+import type {
+  RowsRefresh,
+  ServerWorktreeRows
+} from '../../mobile-desktop-relay/mobile-relay-host-rows-reads'
 import { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
-import { fetchPairedServerEntry } from './paired-server-rows-fetch'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import { fetchPairedServerEntry } from './paired-server-rows-fetch'
 
 // Owner-approved fallback for changes a server announces no event for (status-only, older servers).
 export const FALLBACK_REFRESH_MS = 30_000
@@ -35,6 +38,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   private refreshListing: Promise<void> | null = null
   private listingDirty = false
   private displayedHosts = ''
+  private lastListing: MobileDesktopRelayListing | null = null
   readonly revision = new ProducerRevision()
 
   constructor(
@@ -86,6 +90,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
       changed()
     })
     const stopCatalog = hosts.onCatalogChanged?.(changed)
+    const stopVmState = hosts.onVmStateChanged?.(changed)
     const fallback = setInterval(() => {
       if (this.options.hasDemand()) {
         for (const entry of this.servers.values()) {
@@ -108,6 +113,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
       stopStatus()
       stopRetired()
       stopCatalog?.()
+      stopVmState?.()
       for (const entry of this.servers.values()) {
         this.retire(entry)
       }
@@ -127,9 +133,22 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     return this.withPreparedSnapshot((snapshot) => snapshot)
   }
 
+  /** Synchronous view of already-cached paired-server rows without awaiting a listing refresh. */
+  peekSnapshot(): PairedServerRowsSnapshot {
+    return pairedServerRowsSnapshot(
+      this.lastListing,
+      this.servers.values(),
+      this.revision.value,
+      this.options.hostLabelOverrides()
+    )
+  }
+
   /** Keeps fresh host facts and their complete synchronous consumption in one continuation. */
   async withPreparedSnapshot<T>(consume: (snapshot: PairedServerRowsSnapshot) => T): Promise<T> {
-    return this.withPreparedListing((listing) => consume(this.snapshotFromListing(listing)))
+    return this.withPreparedListing((listing) => {
+      this.lastListing = listing
+      return consume(this.snapshotFromListing(listing))
+    })
   }
 
   private async refreshInvalidatedListing(): Promise<void> {
@@ -233,19 +252,18 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     }
   }
 
-  /** Fetches now, or joins the fetch in flight. */
-  refresh(environmentId: string): Promise<void> {
+  /** Fetches now, or joins the fetch in flight; settles once a fetch stores rows or the last one ends. */
+  refresh(environmentId: string): Promise<RowsRefresh | undefined> {
     const entry = this.servers.get(environmentId)
     if (!entry || !this.hosts) {
-      return Promise.resolve()
+      return Promise.resolve(undefined)
     }
-    if (!entry.refreshing) {
-      const refreshing = this.fetchUntilCurrent(this.hosts, entry).finally(() => {
-        entry.refreshing = null
-      })
-      entry.refreshing = refreshing
-    }
-    return entry.refreshing
+    entry.published ??= Promise.withResolvers()
+    entry.refreshing ??= this.fetchUntilCurrent(this.hosts, entry).finally(() => {
+      entry.refreshing = null
+      publishRefresh(entry, false)
+    })
+    return entry.published.promise
   }
 
   /** The server's raw rows as last fetched under this pairing; null when none were. */
@@ -257,6 +275,11 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   sentAt(environmentId: string, fence: string): number | null {
     const entry = this.servers.get(environmentId)
     return entry && entry.fence === fence ? entry.rowsSentAt : null
+  }
+
+  receivedAt(environmentId: string, fence: string): number | null {
+    const entry = this.servers.get(environmentId)
+    return entry && entry.fence === fence ? entry.rowsReceivedAt : null
   }
 
   private snapshotFromListing(listing: MobileDesktopRelayListing | null): PairedServerRowsSnapshot {
@@ -285,32 +308,22 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   private async fetchUntilCurrent(hosts: MobileDesktopRelayHosts, entry: ServerEntry) {
     do {
       entry.refreshAgain = false
-      await this.fetch(hosts, entry)
+      const stored = await this.fetch(hosts, entry)
+      // A failed fetch with another queued leaves its joiners waiting on that one.
+      if (stored || !entry.refreshAgain) {
+        publishRefresh(entry, stored)
+      }
     } while (entry.refreshAgain && this.servers.get(entry.environmentId) === entry)
   }
 
-  private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<void> {
-    const { contactGeneration } = entry
-    const { fetched, catalog, readCatalog } = await fetchPairedServerEntry(hosts, this.reads, entry)
-    // Discard replies from pairings replaced or removed while fetching.
-    if (this.servers.get(entry.environmentId) !== entry) {
-      return
-    }
-    if (catalog) {
-      entry.catalog = catalog
-      this.revision.bump()
-    } else if (readCatalog) {
-      entry.catalogStale = true
-    }
-    if (!fetched) {
-      this.unconfirm(entry)
-      return
-    }
-    entry.rows = fetched.rows
-    entry.rowsSentAt = fetched.sentAt
-    // An answer from before a contact gap may keep its rows, but cannot vouch for them now.
-    entry.confirmed = entry.inContact && entry.contactGeneration === contactGeneration
-    // Every answer moves the revision: rows carry activity that changes without a catalog event.
-    this.revision.bump()
+  private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<boolean> {
+    return fetchPairedServerEntry({
+      hosts,
+      reads: this.reads,
+      entry,
+      isCurrent: (candidate) => this.servers.get(candidate.environmentId) === candidate,
+      bumpRevision: () => this.revision.bump(),
+      unconfirm: (candidate) => this.unconfirm(candidate)
+    })
   }
 }

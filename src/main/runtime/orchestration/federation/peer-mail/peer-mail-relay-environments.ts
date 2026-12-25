@@ -11,7 +11,7 @@ import {
  *  or takes its agents' asks from. */
 export function peerMailRelayEnvironments(db: OrchestrationDb): Set<string> {
   return new Set([
-    ...db.listHomePeerMailEnvironments(),
+    ...db.peerMail.listHomePeerMailEnvironments(),
     ...listLiveRemoteRunLinkEnvironments(db),
     ...db.db
       .prepare(PAIRED_SERVER_ASK_ENVIRONMENTS_SQL)

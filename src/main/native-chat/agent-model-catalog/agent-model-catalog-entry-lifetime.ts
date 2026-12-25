@@ -2,45 +2,22 @@ import {
   isPersistedAgentModelCatalogEntryFresh,
   withAgentModelCatalogVerification
 } from './agent-model-catalog-hydration'
-import {
-  EXPIRING_AGENT_MODEL_LISTING_TTL_MS,
-  expiresAgentModelListing,
-  independentAgentModelCatalog
-} from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { agentModelListingExpired } from './agent-model-catalog-verification'
 import { seenAgentModelRows, seenRowsTiebreak, withSeenRows } from './agent-model-catalog-seen-rows'
 import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 import type { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import {
   agentModelCatalogEntryWithSuccess,
-  agentModelCatalogListingKey,
   entryWithConfiguredDefault,
   type AgentModelCatalogConfiguredChoice,
   type AgentModelCatalogEntry,
   type AgentModelCatalogSuccess,
   type AgentModelCatalogSource
 } from './agent-model-catalog-entry'
-
-function agentModelListingExpired(entry: AgentModelCatalogEntry, now: number): boolean {
-  if (!expiresAgentModelListing(entry.agent) || !entry.discovered) {
-    return false
-  }
-  const age = now - (entry.verifiedAt ?? entry.discovered.at)
-  return age < 0 || age >= EXPIRING_AGENT_MODEL_LISTING_TTL_MS
-}
-
-export function agentModelCatalogEntryIsStale(
-  entry: AgentModelCatalogEntry,
-  due: boolean,
-  now: number
-): boolean {
-  return (
-    due ||
-    !entry.discovered ||
-    now >= (entry.seen?.relistAfter ?? Infinity) ||
-    agentModelListingExpired(entry, now)
-  )
-}
+import { agentModelCatalogListingKey } from './agent-model-catalog-listing-key'
+import { newestModelList } from './agent-model-catalog-models'
 
 export function evictAgentModelCatalogEntries(
   entries: Map<string, AgentModelCatalogEntry>,
@@ -120,6 +97,9 @@ export function createAgentModelCatalogEntryFactory(
   }
 }
 
+const liveListWins = ({ discovered, live }: AgentModelCatalogEntry): boolean =>
+  newestModelList(discovered, live) === live
+
 function writeAgentModelCatalogSuccess(
   state: {
     entries: Map<string, AgentModelCatalogEntry>
@@ -168,8 +148,25 @@ function writeAgentModelCatalogSuccess(
     recordOfflineFallback()
     return null
   }
+  const claudeDiscovery = agent === 'claude' && source === 'discovery'
+  // A half-finished check says nothing about the saved list; only one that read the account
+  // changes its verdict, never its doubts.
+  const halfFinished =
+    claudeDiscovery &&
+    success.complete !== true &&
+    previous?.discovered?.complete === true &&
+    !state.retiredObservations.has(fingerprint)
+  if (halfFinished && settled && previous.unavailable) {
+    state.dueEntries.add(fingerprint)
+  }
+  if (halfFinished && (!settled || !accountKnown)) {
+    if (settled) {
+      state.efforts.catalogAttempted(fingerprint, agent, false)
+    }
+    return null
+  }
   const observed =
-    (unchanged ? previous : undefined) ??
+    (unchanged && !halfFinished ? previous : undefined) ??
     entryFromSuccess(fingerprint, agent, success, source, accountKnown)
   if (!observed) {
     if (settled && source === 'discovery' && independentAgentModelCatalog(agent)) {
@@ -181,7 +178,8 @@ function writeAgentModelCatalogSuccess(
     previous !== observed &&
     (!previous ||
       previous.unavailable !== observed.unavailable ||
-      agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(observed))
+      agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(observed) ||
+      (observed.discovered?.listsEveryModel && liveListWins(previous) !== liveListWins(observed)))
   const stamp = state.inputStampFor(fingerprint) ?? undefined
   const now = state.now()
   let entry = observed
@@ -206,13 +204,18 @@ function writeAgentModelCatalogSuccess(
       const last = keepPreviousVerification ? previous?.verifiedAt : undefined
       const verifiedAt = last !== undefined && now - last < state.persistenceTtlMs / 2 ? last : now
       entry = withAgentModelCatalogVerification(observed, stamp, verifiedAt)
-    } else if (!settled && observed === previous) {
+    } else if ((!settled || halfFinished) && observed === previous) {
       // Progress that changed nothing (an expired list mid re-list) must not wake its waiters.
       entry = observed
     } else if (!settled && keepPreviousVerification) {
       entry = withAgentModelCatalogVerification(observed, stamp, previous?.verifiedAt)
     } else {
       entry = withAgentModelCatalogVerification(observed)
+    }
+    // The stamp alone keeps the list; without `verifiedAt` a restart checks it again.
+    const signedInStamp = success.complete && !success.unavailable ? stamp : observed.inputStamp
+    if (claudeDiscovery && signedInStamp && !entry.inputStamp) {
+      entry = { ...entry, inputStamp: signedInStamp }
     }
   }
   state.retiredObservations.delete(fingerprint)
@@ -223,7 +226,7 @@ function writeAgentModelCatalogSuccess(
     if (offlineFallback) {
       recordOfflineFallback()
     } else {
-      if (settled) {
+      if (settled && !halfFinished) {
         state.dueEntries.delete(fingerprint)
       }
       if ((settled && accountKnown) || success.unavailable) {
@@ -245,7 +248,7 @@ function writeAgentModelCatalogSuccess(
   ) {
     state.persistence?.save(() => [...state.entries.values()], evicted ? undefined : [entry])
   }
-  return entry
+  return halfFinished ? null : entry
 }
 
 export function recordAgentModelCatalogConfiguredDefault(
@@ -269,37 +272,6 @@ export function recordAgentModelCatalogConfiguredDefault(
     state.persistence?.save(() => [...state.entries.values()], [entry])
   }
   state.notify(fingerprint)
-}
-
-export function recordAgentModelCatalogProbeFailure(
-  state: {
-    entries: Map<string, AgentModelCatalogEntry>
-    failures: AgentModelCatalogFailures
-    persistence: AgentModelCatalogPersistence | null
-  },
-  fingerprint: string,
-  agent: string,
-  error: unknown
-): void {
-  state.failures.probeFailed(fingerprint, agent, error)
-  if (state.failures.get(fingerprint)?.unavailable) {
-    invalidateAgentModelCatalogVerification(state, fingerprint)
-  }
-}
-
-export function invalidateAgentModelCatalogVerification(
-  state: {
-    entries: Map<string, AgentModelCatalogEntry>
-    persistence: AgentModelCatalogPersistence | null
-  },
-  fingerprint: string
-): void {
-  const entry = state.entries.get(fingerprint)
-  if (entry?.inputStamp) {
-    const unverified = withAgentModelCatalogVerification(entry)
-    state.entries.set(fingerprint, unverified)
-    state.persistence?.save(() => [...state.entries.values()], [unverified])
-  }
 }
 
 export function createAgentModelCatalogSuccessWriter(
