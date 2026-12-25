@@ -148,7 +148,11 @@ export function createBackendRuntimeForwarder(
           const sender = event.sender
           const { subscriptionId } = args
           const windowKey =
-            args.method === 'layout.subscribe' ? worktreeSenderWindow(sender).windowKey : undefined
+            args.method === 'layout.subscribe'
+              ? worktreeSenderWindow(sender).windowKey
+              : args.method === 'agentSession.subscribe'
+                ? windowOfSender(sender)?.windowKey
+                : undefined
           const senderSubscriptions = senders.subscriptionsFor(sender)
           const connectionId = senders.connectionIdFor(sender)
           const streamKey = `${connectionId}:${subscriptionId}`

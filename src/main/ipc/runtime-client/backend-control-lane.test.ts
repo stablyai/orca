@@ -24,6 +24,7 @@ import {
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
+import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
 import { createBackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
 import { createBackendShutdownCheckpointService } from './backend-shutdown-checkpoint'
 
@@ -165,6 +166,41 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
   afterEach(() => {
     resetAppWindowRegistryForTests()
     vi.restoreAllMocks()
+  })
+
+  it('attributes chat subscriptions and cancellation to the registered window only', async () => {
+    const { event } = registerFullWindow(32, MAIN_WINDOW_KEY)
+    const received: unknown[] = []
+    const forwarder = createBackendRuntimeForwarder({
+      async callRuntimeControl(_method, params) {
+        received.push(params)
+        return null
+      }
+    })
+    forwarder.register()
+    try {
+      const subscribe = mocks.ipcHandles.get('runtime:subscribe')!
+      const request = {
+        subscriptionId: 'chat',
+        method: 'agentSession.subscribe',
+        windowKey: 'fake'
+      }
+      subscribe(event, request)
+      await mocks.ipcHandles.get('runtime:call')!(event, {
+        method: 'agentSession.cancel',
+        windowKey: 'fake'
+      })
+      resetAppWindowRegistryForTests()
+      subscribe(event, { ...request, subscriptionId: 'unregistered' })
+      expect(received[0]).toMatchObject({ method: request.method, windowKey: MAIN_WINDOW_KEY })
+      expect(received[1]).toMatchObject({
+        method: 'agentSession.cancel',
+        windowKey: MAIN_WINDOW_KEY
+      })
+      expect(received[2]).toMatchObject({ method: request.method, windowKey: undefined })
+    } finally {
+      forwarder.dispose()
+    }
   })
 
   it('delivers settings, onboarding, cache, sort-order edits and final save in order while ordinary lane is full', async () => {
