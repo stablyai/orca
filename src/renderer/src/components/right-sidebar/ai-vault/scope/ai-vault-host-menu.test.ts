@@ -18,6 +18,7 @@ import {
   resolveNextAppliedAiVaultScan,
   type AiVaultAppliedScan
 } from '../scanning/ai-vault-applied-scan'
+import { createHostHistoryStore } from './ai-vault-host-history-memory'
 import {
   connectedRuntimeHostKey,
   forgetHostAfterSessionDelete,
@@ -335,13 +336,15 @@ describe('forgetHostAfterSessionDelete', () => {
       executionHostScope: boxA,
       hostWide: true,
       authoritativeScan: makeScan({ sessions: [sessionA1] }),
-      loadedSessionLimit: 250
+      loadedSessionLimit: 250,
+      observationSeq: 1
     }
     const postSwitchContext: AiVaultHostMenuDeleteContext = {
       executionHostScope: LOCAL_EXECUTION_HOST_ID,
       hostWide: true,
       authoritativeScan: makeScan({ sessions: [localSession] }),
-      loadedSessionLimit: 250
+      loadedSessionLimit: 250,
+      observationSeq: 2
     }
 
     expect(
@@ -356,6 +359,110 @@ describe('forgetHostAfterSessionDelete', () => {
         ...capturedAtStart
       })
     ]).toEqual([])
+  })
+})
+
+describe('createHostHistoryStore delete/refresh races', () => {
+  const boxA: ExecutionHostId = 'runtime:box-a'
+  const sessionA1: AiVaultHostMenuSessionRef = { id: 'a-1', executionHostId: boxA }
+  const sessionA2: AiVaultHostMenuSessionRef = { id: 'a-2', executionHostId: boxA }
+  const localSession: AiVaultHostMenuSessionRef = {
+    id: 'local-1',
+    executionHostId: LOCAL_EXECUTION_HOST_ID
+  }
+
+  it('does not evict a host from an older captured delete scan after a newer refresh observes another session and scope switches to Local', () => {
+    const store = createHostHistoryStore()
+    const initialScan = makeScan({ sessions: [sessionA1] })
+    const capturedSeq = store.syncHostsWithHistory({
+      sessions: [sessionA1],
+      executionHostScope: boxA,
+      hostWide: true,
+      authoritativeScan: initialScan,
+      loadedSessionLimit: 250
+    })
+    const capturedContext: AiVaultHostMenuDeleteContext = {
+      executionHostScope: boxA,
+      hostWide: true,
+      authoritativeScan: initialScan,
+      loadedSessionLimit: 250,
+      observationSeq: capturedSeq
+    }
+
+    // While deletion of a-1 is pending, a refresh observes a-2 on boxA.
+    store.syncHostsWithHistory({
+      sessions: [sessionA1, sessionA2],
+      executionHostScope: boxA,
+      hostWide: true,
+      authoritativeScan: makeScan({ sessions: [sessionA1, sessionA2] }),
+      loadedSessionLimit: 250
+    })
+    // A narrower workspace-filtered scan on boxA must not erase evidence of a-2 either.
+    store.syncHostsWithHistory({
+      sessions: [sessionA1],
+      executionHostScope: boxA,
+      hostWide: false,
+      authoritativeScan: makeScan({ sessions: [sessionA1] }),
+      loadedSessionLimit: 250
+    })
+    // Then the user switches to Local and Local's scan settles.
+    store.syncHostsWithHistory({
+      sessions: [localSession],
+      executionHostScope: LOCAL_EXECUTION_HOST_ID,
+      hostWide: true,
+      authoritativeScan: makeScan({ sessions: [localSession] }),
+      loadedSessionLimit: 250
+    })
+
+    // Deleting a-1 finishes with the older start-time snapshot: boxA must remain remembered.
+    store.recordDeletedSession({
+      deletedSession: sessionA1,
+      ...capturedContext
+    })
+
+    expect([...store.getSnapshot().hosts]).toEqual([boxA, LOCAL_EXECUTION_HOST_ID])
+  })
+
+  it('still evicts a host after switching to Local mid-delete when no newer live session was observed', () => {
+    const store = createHostHistoryStore()
+    const initialScan = makeScan({ sessions: [sessionA1] })
+    const capturedSeq = store.syncHostsWithHistory({
+      sessions: [sessionA1],
+      executionHostScope: boxA,
+      hostWide: true,
+      authoritativeScan: initialScan,
+      loadedSessionLimit: 250
+    })
+    const capturedContext: AiVaultHostMenuDeleteContext = {
+      executionHostScope: boxA,
+      hostWide: true,
+      authoritativeScan: initialScan,
+      loadedSessionLimit: 250,
+      observationSeq: capturedSeq
+    }
+
+    // Re-observing only the session being deleted before switching to Local must not block eviction.
+    store.syncHostsWithHistory({
+      sessions: [sessionA1],
+      executionHostScope: boxA,
+      hostWide: true,
+      authoritativeScan: makeScan({ sessions: [sessionA1] }),
+      loadedSessionLimit: 250
+    })
+    store.syncHostsWithHistory({
+      sessions: [localSession],
+      executionHostScope: LOCAL_EXECUTION_HOST_ID,
+      hostWide: true,
+      authoritativeScan: makeScan({ sessions: [localSession] }),
+      loadedSessionLimit: 250
+    })
+
+    store.recordDeletedSession({
+      deletedSession: sessionA1,
+      ...capturedContext
+    })
+
+    expect([...store.getSnapshot().hosts]).toEqual([LOCAL_EXECUTION_HOST_ID])
   })
 })
 
@@ -410,6 +517,73 @@ describe('authoritativeAiVaultScan', () => {
         loadedSessionLimit: promoted.limit
       })
     ]).toEqual([])
+  })
+
+  it('preserves wslReaderPreparing and empty-vs-settled scannedAt transitions on identical row sets', () => {
+    const known = new Set<ExecutionHostId>([boxA])
+    const cachedReplay: AiVaultAppliedScan = {
+      result: emptyListResult,
+      limit: 250,
+      scopeKey,
+      scopeOnly: false
+    }
+
+    // Fresh scan with identical empty rows and wslReaderPreparing: true must not lose the flag.
+    const preparingScan = resolveNextAppliedAiVaultScan(cachedReplay, {
+      result: { ...emptyListResult, sessions: [], issues: [], wslReaderPreparing: true },
+      limit: 250,
+      scopeKey,
+      scopeOnly: false,
+      scanned: true
+    })
+    expect(preparingScan.result.wslReaderPreparing).toBe(true)
+    expect(preparingScan.result.sessions).toBe(cachedReplay.result.sessions)
+    expect(
+      reconcileHostsWithHistory(known, {
+        sessions: preparingScan.result.sessions,
+        executionHostScope: boxA,
+        hostWide: true,
+        authoritativeScan: authoritativeAiVaultScan(preparingScan, scopeKey, null),
+        loadedSessionLimit: preparingScan.limit
+      })
+    ).toBe(known)
+
+    // Subsequent clean scan with identical empty rows clears wslReaderPreparing so eviction works.
+    const settledScan = resolveNextAppliedAiVaultScan(preparingScan, {
+      result: { ...emptyListResult, sessions: [], issues: [] },
+      limit: 250,
+      scopeKey,
+      scopeOnly: false,
+      scanned: true
+    })
+    expect(settledScan.result.wslReaderPreparing).toBeUndefined()
+    expect([
+      ...reconcileHostsWithHistory(known, {
+        sessions: settledScan.result.sessions,
+        executionHostScope: boxA,
+        hostWide: true,
+        authoritativeScan: authoritativeAiVaultScan(settledScan, scopeKey, null),
+        loadedSessionLimit: settledScan.limit
+      })
+    ]).toEqual([])
+
+    // Transitioning from an un-timestamped partial result to a settled scan must preserve scannedAt.
+    const partialScan: AiVaultAppliedScan = {
+      result: { sessions: [], issues: [], scannedAt: '' },
+      limit: 250,
+      scopeKey,
+      scopeOnly: false,
+      stale: true
+    }
+    const finalFromPartial = resolveNextAppliedAiVaultScan(partialScan, {
+      result: { ...emptyListResult, sessions: [], issues: [] },
+      limit: 250,
+      scopeKey,
+      scopeOnly: false,
+      scanned: true
+    })
+    expect(finalFromPartial.result.scannedAt).toBe(emptyListResult.scannedAt)
+    expect(authoritativeAiVaultScan(finalFromPartial, scopeKey, null)).toBe(finalFromPartial.result)
   })
 
   it('marks only fresh scans from createAiVaultAppliedScanBuilder as scanned', () => {

@@ -161,25 +161,33 @@ export function useAiVaultHostMenu<T extends AiVaultHostScopeOption>(
     executionHostScope: selected,
     hostWide,
     authoritativeScan,
-    loadedSessionLimit
+    loadedSessionLimit,
+    observationSeq: 0
   })
   useLayoutEffect(() => {
     deleteContextRef.current = {
       executionHostScope: selected,
       hostWide,
       authoritativeScan,
-      loadedSessionLimit
+      loadedSessionLimit,
+      observationSeq: hostHistoryStore.getObservationSeq()
     }
   }, [authoritativeScan, hostWide, loadedSessionLimit, selected])
 
   useEffect(() => {
-    syncHostsWithHistory({
+    const observationSeq = syncHostsWithHistory({
       sessions: history,
       executionHostScope: selected,
       hostWide,
       authoritativeScan,
       loadedSessionLimit
     })
+    if (deleteContextRef.current.authoritativeScan === authoritativeScan) {
+      deleteContextRef.current = {
+        ...deleteContextRef.current,
+        observationSeq
+      }
+    }
   }, [authoritativeScan, history, hostWide, loadedSessionLimit, selected])
 
   const captureDeleteContext = useCallback(
