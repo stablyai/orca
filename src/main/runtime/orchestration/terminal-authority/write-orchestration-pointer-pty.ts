@@ -38,6 +38,8 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     return {
       writePty: (ptyId, data) =>
         writeOrchestrationPointerWithSettlement({ ptyId, data, controller: this.ptyController }),
+      getRunningTurnStart: (ptyId) => this.getRunningAgentTurnStart(ptyId),
+      onTerminalInput: (listener) => this.terminalRunFacts.onInput(listener),
       getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
       preparePtyScreenBeforeEnter: (ptyId, options) =>
@@ -66,6 +68,35 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
         ).catch(() => undefined)
       }
     }
+  }
+
+  /** A check took mail from this mailbox. */
+  mailReadFrom(mailbox: string): void {
+    this.orchestrationMailboxPointerDelivery.holds.mailRead(mailbox)
+  }
+
+  private getFreshHookStatusForPty(ptyId: string) {
+    const handle = this.mailboxTerminals.forPty(ptyId)?.handle
+    return handle ? this.getFreshExplicitAgentStatusForHandle(handle, ptyId) : null
+  }
+
+  protected hookReportsTurns(ptyId: string): boolean {
+    return this.getFreshHookStatusForPty(ptyId) !== null
+  }
+
+  /** The main agent's turn by its fresh hook row, unless a real idle title came later, else by its title. */
+  private getRunningAgentTurnStart(ptyId: string): number | null {
+    const pty = this.ptysById.get(ptyId)
+    const hook = this.getFreshHookStatusForPty(ptyId)
+    if (hook) {
+      const restedSince =
+        pty?.lastAgentStatus === 'idle' &&
+        (pty.lastAgentStatusStartedAtEpochMs ?? 0) > hook.updatedAt
+      return restedSince ? null : hook.mainAgentWorkingStartedAt
+    }
+    return pty?.lastAgentStatus === 'working'
+      ? (pty.lastAgentStatusWorkingStartedAtEpochMs ?? null)
+      : null
   }
 
   /** On a Windows host, a pointer's Enter waits as a sent prompt's does: an input-record TUI such as
