@@ -8784,6 +8784,7 @@
         "atlassian": "Jira issues and Confluence pages",
         "notion": "Search, read and edit pages",
         "stripe": "Look up payments, customers and subscriptions",
+        "treg": "Live data for AI agents - pay per call",
         "clickup": "Manage tasks, lists and docs",
         "airtable": "Query and edit bases, tables and records",
         "todoist": "Add, sort and complete tasks",

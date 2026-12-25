@@ -1817,6 +1817,7 @@
         "stripe": "Look up payments, customers and subscriptions",
         "supabase": "Query databases and manage projects",
         "todoist": "Add, sort and complete tasks",
+        "treg": "Live data for AI agents - pay per call",
         "vercel": "Check deployments and read their logs",
         "zapier": "Run actions in the apps you set up in Zapier"
       }
