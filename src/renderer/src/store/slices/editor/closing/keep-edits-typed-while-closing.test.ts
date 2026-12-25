@@ -18,7 +18,7 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (import
   ).runtimeLayoutClientWithTestFrames(await importOriginal())
 )
 
-const NOTE = '/repo/note.md'
+const NOTE = '/repo/untitled.md'
 const OTHER = '/repo/other.md'
 const state = () => useAppStore.getState()
 const note = () => state().openFiles.find((file) => file.filePath === NOTE)
@@ -56,6 +56,7 @@ beforeEach(async () => {
 afterEach(() => {
   unregister()
   main.close()
+  vi.unstubAllGlobals()
 })
 
 /** As the rich view does: dirty at once, its text only when flushed. */
@@ -86,5 +87,33 @@ it('a discarding close keeps no text', async () => {
   typeInRichView()
   await main.settle()
   expect(note()).toBeUndefined()
+  expect(state().editorBufferKept).toEqual({})
+})
+
+async function closeNoteAndTypeLate(): Promise<void> {
+  state().closeUnifiedTab(tabIds()[0])
+  typeInRichView()
+  await main.settle()
+  expect(Object.values(state().editorBufferKept).map((kept) => kept.draft)).toEqual(['typed late'])
+}
+
+it('removing the workspace drops the kept text', async () => {
+  await closeNoteAndTypeLate()
+  state().purgeWorktreeTerminalState(['wt-2'])
+  expect(Object.keys(state().editorBufferKept)).toHaveLength(1)
+  state().purgeWorktreeTerminalState(['wt-1'])
+  expect(state().editorBufferKept).toEqual({})
+})
+
+it('a file newly created at the same path does not get the kept text', async () => {
+  await closeNoteAndTypeLate()
+  const createFile = vi.fn(async () => {})
+  vi.stubGlobal('window', { api: { fs: { pathExists: async () => false, createFile } } })
+  await state().openBlankFileInActiveWorkspace('.md')
+  await main.settle()
+
+  expect(createFile).toHaveBeenCalledWith(expect.objectContaining({ filePath: NOTE }))
+  expect(note()?.isDirty).toBe(false)
+  expect(state().editorDrafts).toEqual({})
   expect(state().editorBufferKept).toEqual({})
 })
