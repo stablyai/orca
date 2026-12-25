@@ -15,7 +15,7 @@ import {
 import {
   isCapCut,
   isWholeOfCutOutput
-} from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
+} from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { readCodexCollabStates } from '../../structured/items/codex-collab-agent-tool-call'

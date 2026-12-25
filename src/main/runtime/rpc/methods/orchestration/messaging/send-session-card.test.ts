@@ -3,7 +3,7 @@ import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { projectStructuredAgentSessionMessages } from '../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { readTestHostJournal } from '../../../../../native-chat/agent-session-journal/journal-observation.test-support'
+import { readTestHostJournal } from '../../../../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_SESSION,
