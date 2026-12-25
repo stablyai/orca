@@ -30389,7 +30389,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}} was added to {{distro}}",
+    "addedNext": "Start agents and terminals from the new entry. The Windows entry keeps Source Control, worktrees and branches.",
+    "back": "Back",
     "choice": "Keep on {{drive}}, run agents in {{distro}}",
+    "confirm": "Confirm",
+    "done": "Done",
     "updateHost": "Update Orca in {{distro}} to run agents on a Windows-drive folder there.",
     "warning": "For agents and terminals only. Source Control, worktrees and branches stay in the Windows entry. Edits made from Windows appear on refresh. Search and Quick Open can be slow or time out on large folders. Git that agents run there themselves can report false line-ending changes and be slow."
   },
