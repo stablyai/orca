@@ -102,7 +102,7 @@ it.each([
       phaseOf: () => phase,
       paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
       capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
-      restartRefusalBeforeStop: (p) => runtime['restartRefusalBeforeStop'](p),
+      restartRefusalBeforeStop: (p) => runtime['paneRestartAdmission'].refusalBeforeStop(p),
       restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
     })
     const prompts: string[] = []
@@ -164,7 +164,7 @@ it.each([
         }
         phase = final
         if (scenario === 'lost assignment') {
-          db.completeDispatch(id!)
+          db.dispatchCompletion.completeDispatch(id!)
         }
         return { busy: scenario === 'history' }
       },
@@ -190,7 +190,7 @@ it.each([
     }
     if (scenario === 'restarting') {
       const key = paneStartKey({ worktreeId: WORKTREE_ID, leafId: LEAF_ID })
-      runtime['agentPaneRestartsByPaneKey'].add(key)
+      runtime['paneRestartAdmission'].restarting.add(key)
     }
     const offer = await inspectManualPaneMove({
       runtime,
@@ -280,7 +280,7 @@ it.each([
         runtime['_orchestrationDb']?.close()
       }
       if (stage === 'moved') {
-        const dispatch = db.getDispatchContextById(id)!
+        const dispatch = db.dispatches.getDispatchContextById(id)!
         expect(dispatch.process_incarnation).toBe('new:inc')
         const reports = db.db.prepare('SELECT id FROM messages WHERE from_handle = ?')
         expect(reports.all(dispatch.assignee_handle)).toHaveLength(

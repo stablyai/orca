@@ -17,7 +17,7 @@ import { botEventTriggerRefusal } from '../../../../shared/bot-event-sources'
 import {
   botAutomationSetup,
   chatRunAgentSetupRefusal
-} from '../../../../shared/bots/bot-agent-setup'
+} from '../../../../shared/bots/settings/bot-agent-setup'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostQualifiedRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'

@@ -37,7 +37,7 @@ import { useClientHostedPageUrlSubmission } from '../../navigate/use-client-host
 import { useWorkspaceDocPageFileDrop } from '../../navigate/browser-page-workspace-file-drop'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { useBrowserPageReloadActions } from '../../navigate/use-browser-page-reload-actions'
-import { consumeBrowserPageDeferredNavigation } from '../../navigate/browser-page-deferred-navigation'
+import { consumeBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import { getBrowserDisplayTitle } from '../../../../../../shared/browser/browser-display-title'
 import type { ClientHostedBrowserPagePaneProps as Props } from '../../describe-page/browser-page-types'

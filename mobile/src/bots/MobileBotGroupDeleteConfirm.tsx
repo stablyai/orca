@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'

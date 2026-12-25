@@ -7,7 +7,7 @@ import {
   getCheckRunDetailsTabLabel,
   isSameGitHubRepository,
   type CheckRunDetailsTabPatch
-} from '@/components/editor/check-details/actions/check-run-details-tab'
+} from '@/store/slices/editor/checks/check-run-details-tab'
 import { isSameGitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-project-ref'
 import type { OpenCheckRunDetailsState } from '../../../../../../shared/editor/views/editor-tab-view-types'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'

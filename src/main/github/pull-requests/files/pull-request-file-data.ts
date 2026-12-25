@@ -161,6 +161,8 @@ export function mergePRFileViewedStates(
   }
   return files.map((file) => ({
     ...file,
+    // REST reports 0/0 for files past its total diff limit; GraphQL still counts them.
+    ...(file.additions + file.deletions === 0 ? viewedStates.lineCounts.get(file.path) : {}),
     viewerViewedState: viewedStates.viewedStates.get(file.path) ?? 'UNVIEWED'
   }))
 }

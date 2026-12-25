@@ -1,3 +1,4 @@
+import { guardSnapshot, retained, snapshotBody } from './codex-kept-replay'
 import { isDeepStrictEqual } from 'node:util'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import type {
@@ -14,6 +15,7 @@ import {
   compareKeptResult,
   extendsSavedOutput,
   isCommand,
+  matchesOldCall,
   supersedesStreamingFailure,
   type KeptCallComparison,
   type KeptResultComparison
@@ -23,6 +25,7 @@ import * as cut from '../../../native-chat/agent-session-journal/output/journal-
 export type CodexHelperToolWrite = timeline.JournalResolvedItem & {
   kind: 'codex-kept-tool'
   capture?: boolean | string
+  guarded?: 'capture' | 'recover' | 'running'
   hasArguments?: boolean
   appData?: boolean
   retainedRevision?: number
@@ -37,7 +40,7 @@ export type CodexHelperToolDrop = CodexHelperToolResult & {
 }
 
 /** One saved tool row and the incoming record that may replace it. */
-type KeptToolWrite = {
+export type KeptToolWrite = {
   view: JournalTimelineView
   item: CodexHelperToolWrite
   incoming: AgentJournalToolCallItem
@@ -53,7 +56,7 @@ export function resolveCodexHelperTool(
   item: CodexHelperToolWrite,
   reservedBytes: number
 ): timeline.JournalTimelineItemResult {
-  const incoming = item.body
+  let incoming = item.body
   const itemId = agentJournalItemKey(item.identity)
   const row = view.item(itemId, 'stored')
   const saved = row?.body
@@ -61,14 +64,33 @@ export function resolveCodexHelperTool(
   if (incoming.kind !== 'tool-call' || (expected !== undefined && row?.revision !== expected)) {
     return { kind: 'dropped' }
   }
+  if (item.guarded === 'running' && !(saved?.kind === 'tool-call' && saved.state === 'running')) {
+    return { kind: 'dropped' }
+  }
   if (!row || saved?.kind !== 'tool-call') {
-    return incoming.mcpApp ? { kind: 'dropped' } : writeSnapshot(item, incoming)
+    return incoming.mcpApp || item.guarded === 'capture'
+      ? { kind: 'dropped' }
+      : writeSnapshot(item, incoming, reservedBytes)
+  }
+  if (
+    item.guarded &&
+    incoming.name === 'shell' &&
+    isCommand(saved) &&
+    matchesOldCall(saved, incoming)
+  ) {
+    incoming = { ...incoming, name: saved.name, input: saved.input }
   }
   const write: KeptToolWrite = { view, item, incoming, itemId, row, saved, reservedBytes }
   // Bind an untagged result once, without rewriting its blob. A new revision invalidates the binding.
   const turnKey = saved.codexHelperTurnId ? undefined : codexToolTurnKey(row)
   const owner = turnKey ? view.settlementValue?.(turnKey) : saved.codexHelperTurnId
   const call = compareKeptCall(saved, incoming, owner, item)
+  if (item.guarded) {
+    const guarded = guardSnapshot(write, call)
+    if (guarded) {
+      return guarded.kind === 'dropped' ? guarded : mergeWithinReservation(write, guarded)
+    }
+  }
   if (incoming.mcpApp) {
     return attachApp(write, call, incoming.mcpApp)
   }
@@ -78,7 +100,7 @@ export function resolveCodexHelperTool(
     saved.state === 'running' ||
     saved.endedAs
   ) {
-    return writeSnapshot(item, incoming)
+    return writeSnapshot(item, incoming, reservedBytes)
   }
   const result = compareKeptResult(saved, incoming, call, () => readLegacyPreview(write))
   const settled = settleKeptOutput(write, call, result)
@@ -92,7 +114,7 @@ export function resolveCodexHelperTool(
     return updated
   }
   if (result.sameCommand && result.finalizes && (owner || result.provisional)) {
-    return writeSnapshot(item, incoming)
+    return writeSnapshot(item, incoming, reservedBytes)
   }
   if (supersedesStreamingFailure(saved, incoming, result.shorter)) {
     return { kind: 'resolved', item }
@@ -102,12 +124,10 @@ export function resolveCodexHelperTool(
 
 function writeSnapshot(
   item: CodexHelperToolWrite,
-  incoming: AgentJournalToolCallItem
+  incoming: AgentJournalToolCallItem,
+  reservedBytes: number
 ): timeline.JournalTimelineItemResult {
-  return {
-    kind: 'resolved',
-    item: isCommand(incoming) ? { ...item, body: { ...incoming, codexHelperSnapshot: true } } : item
-  }
+  return mergeWithinReservation({ item, reservedBytes }, snapshotBody(item, incoming))
 }
 
 function readSavedCall({ view, itemId }: KeptToolWrite): AgentJournalToolCallItem | undefined {
@@ -142,22 +162,29 @@ function attachApp(
   if (!sameTool || moved || isDeepStrictEqual(old, app)) {
     return { kind: 'dropped' }
   }
+  const body = saved.codexHelperSnapshot
+    ? { ...incoming, codexHelperSnapshot: true as const }
+    : incoming
   if (sameResult) {
-    return { kind: 'resolved', item }
+    return { kind: 'resolved', item: { ...item, body } }
   }
   const output = item.retainedRevision === undefined ? undefined : readSavedCall(write)?.output
   return output
-    ? { kind: 'resolved', item: { ...item, body: { ...incoming, output } } }
+    ? { kind: 'resolved', item: { ...item, body: { ...body, output } } }
     : { kind: 'dropped' }
 }
 
 function mergeWithinReservation(
-  { item, row, reservedBytes }: KeptToolWrite,
+  {
+    item,
+    row,
+    reservedBytes
+  }: Pick<KeptToolWrite, 'item' | 'reservedBytes'> & { row?: AgentJournalRenderItem },
   body: AgentJournalToolCallItem,
   refresh = false
 ): timeline.JournalTimelineItemResult {
   const bytes = estimateStructuredAgentSessionItemBytes(item.identity, body)
-  const { revision } = row
+  const revision = row?.revision ?? 0
   if (bytes > reservedBytes) {
     return { kind: 'dropped', retainedOutput: { revision, bytes } }
   }
@@ -183,7 +210,7 @@ function settleKeptOutput(
     return { kind: 'dropped' }
   }
   if (preview && after && prior.output && !cut.matchesSavedPrefix(prior.output, after.head)) {
-    return writeSnapshot(item, incoming)
+    return writeSnapshot(item, incoming, write.reservedBytes)
   }
   return mergeWithinReservation(write, {
     ...prior,
@@ -251,8 +278,8 @@ function dropKeptTool(
   { shorter }: KeptResultComparison,
   turnKey: string | undefined
 ): timeline.JournalTimelineItemResult {
-  const { view, item, incoming, row, saved } = write
-  const { output: before, mcpApp: old } = saved
+  const { item, incoming, saved } = write
+  const { output: before } = saved
   const { output: after, codexHelperTurnId: turnId } = incoming
   const dropped: CodexHelperToolDrop = {
     kind: 'dropped',
@@ -280,14 +307,6 @@ function dropKeptTool(
   return {
     ...dropped,
     reason: 'item-settled',
-    retainedOutput: {
-      revision: row.revision,
-      bytes: keepsOutput
-        ? Buffer.byteLength(JSON.stringify({ output: before })) +
-          (view.storedTextJsonBytes?.(row) ?? 0)
-        : 0,
-      app: old,
-      refresh: item.appData && !old?.hasAppData
-    }
+    retainedOutput: retained(write, !!keepsOutput)
   }
 }
