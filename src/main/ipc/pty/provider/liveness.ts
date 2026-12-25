@@ -103,7 +103,9 @@ export async function verifyPtyStopped(
     if (Date.now() >= deadline) {
       break
     }
-    if (await isProviderPtyLive(provider, ptyId, deadline)) {
+    // The rest of the settle window can be 1 ms, too short for any answer.
+    const answerBy = Math.min(Date.now() + KEEP_HISTORY_STOP_SETTLE_MS, opts.deadlineMs ?? Infinity)
+    if (await isProviderPtyLive(provider, ptyId, answerBy)) {
       return false
     }
   }
