@@ -52,17 +52,19 @@ import {
 
 const CLAUDE_HOOK_AGENT_ID_PREFIX = 'hook-agent-'
 
-/** Claude's own helpers (agent hooks, progress summaries, memory forks) send tool hooks but no end event, so a row for one stays working. Real children carry `agent_type`. */
+/** Claude Code helpers send untyped tool hooks but no end event, so their row would stay working. Qwen Code omits `agent_type` for real children too. */
 function isClaudeSubagentToolEvent(
   state: HookListenerState,
   paneKey: string,
   agentId: string,
-  hookPayload: Record<string, unknown>
+  hookPayload: Record<string, unknown>,
+  childToolsCarryAgentType: boolean
 ): boolean {
   if (agentId.startsWith(CLAUDE_HOOK_AGENT_ID_PREFIX)) {
     return false
   }
   return (
+    !childToolsCarryAgentType ||
     readString(hookPayload, 'agent_type') !== undefined ||
     state.claudeSubagentRosterByPaneKey.get(paneKey)?.has(agentId) === true ||
     state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey)?.get(agentId)?.kind === 'agent'
@@ -95,7 +97,10 @@ export function normalizeClaudeEvent(
   promptText: string,
   paneKey: string,
   hookPayload: Record<string, unknown>,
-  opensTurn = false
+  {
+    opensTurn = false,
+    childToolsCarryAgentType = true
+  }: { opensTurn?: boolean; childToolsCarryAgentType?: boolean } = {}
 ): ParsedAgentStatusPayload | null {
   const eventAgentId = readString(hookPayload, 'agent_id')
   if (
@@ -206,7 +211,7 @@ export function normalizeClaudeEvent(
   if (
     eventAgentId &&
     (subagentOriginId || isWaitingInducing) &&
-    isClaudeSubagentToolEvent(state, paneKey, eventAgentId, hookPayload)
+    isClaudeSubagentToolEvent(state, paneKey, eventAgentId, hookPayload, childToolsCarryAgentType)
   ) {
     upsertWorkingClaudeSubagent(
       getOrCreateClaudeSubagentRoster(state, paneKey),
