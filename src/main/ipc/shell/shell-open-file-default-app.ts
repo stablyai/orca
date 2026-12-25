@@ -1,0 +1,57 @@
+import { shell } from 'electron'
+import type { RuntimeFileOpenPosition } from '../../../shared/file-access/runtime-editor-file-open'
+import type { ShellOpenFileResult } from '../../../shared/shell/opening/shell-open-types'
+import {
+  openInDefaultCodeEditor,
+  openPathInDefaultApp
+} from '../../external-editors/default-app-location-open'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import { inspectLinkedFile } from './linked-file-inspection'
+import { resolveOwnedPathTarget } from './shell-owned-path-target'
+
+/**
+ * Open a linked file with the OS default app unless that would run it. Launchable binaries and
+ * bundles are revealed; launchable text (scripts) opens only in a known editor and is
+ * otherwise revealed, or with `textInEditor` left to the caller to show in Orca. Main decides; the
+ * renderer only learns the outcome.
+ */
+export async function openWithSystemDefault(
+  store: RuntimeStore,
+  pathValue: string,
+  ownerHostId: unknown,
+  textInEditor: boolean,
+  location?: RuntimeFileOpenPosition,
+  options?: { directoryOnly?: boolean }
+): Promise<ShellOpenFileResult> {
+  // Why owned resolution: a WSL host's file opens in place through its `\\wsl.localhost` share.
+  const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store)
+  if (!target.ok) {
+    return 'failed'
+  }
+  try {
+    const directoryOnly = options?.directoryOnly === true
+    const action = await inspectLinkedFile(
+      target.path,
+      directoryOnly ? { directoryOnly: true } : undefined
+    )
+    if (action === 'not-directory') {
+      return 'failed'
+    }
+    if (action === 'view-as-text') {
+      if (textInEditor) {
+        return 'open-in-editor'
+      }
+      if (await openInDefaultCodeEditor(target.path, location)) {
+        return 'opened'
+      }
+    }
+    if (action !== 'open') {
+      shell.showItemInFolder(target.path)
+      return 'revealed'
+    }
+    const errorMessage = await openPathInDefaultApp(target.path, location)
+    return errorMessage.length === 0 ? 'opened' : 'failed'
+  } catch {
+    return 'failed'
+  }
+}

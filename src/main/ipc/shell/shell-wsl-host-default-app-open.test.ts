@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as AsarTransparentFs from '../../filesystem/asar-transparent-fs'
 
-const { openPath, statCalls, recordForEnvironment } = vi.hoisted(() => ({
+const { openPath, statCalls, recordForEnvironment, inspectLinkedFile } = vi.hoisted(() => ({
   openPath: vi.fn(async (_path: string) => ''),
   statCalls: new Array<string>(),
   recordForEnvironment: vi.fn(async (environmentId: string) =>
     environmentId === 'wsl-ubuntu' ? { distro: 'Ubuntu' } : null
-  )
+  ),
+  inspectLinkedFile: vi.fn(async (_path: string, _options?: { directoryOnly?: boolean }) => 'open')
 }))
 
 vi.mock('electron', () => ({
@@ -21,7 +22,7 @@ vi.mock('../../wsl/host-lifecycle/wsl-host-service-instance', () => ({
 vi.mock('../../external-editors/default-app-location-open', () => ({
   openPathInDefaultApp: (path: string) => openPath(path)
 }))
-vi.mock('./linked-file-inspection', () => ({ inspectLinkedFile: vi.fn(async () => 'open') }))
+vi.mock('./linked-file-inspection', () => ({ inspectLinkedFile }))
 vi.mock('../../filesystem/asar-transparent-fs', async (importOriginal) => ({
   ...(await importOriginal<typeof AsarTransparentFs>()),
   statWithoutArchiveLock: vi.fn(async (path: string) => {
@@ -58,6 +59,7 @@ const realPlatform = process.platform
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
   openPath.mockClear()
+  inspectLinkedFile.mockReset().mockResolvedValue('open')
   statCalls.length = 0
 })
 
@@ -83,6 +85,21 @@ describe('shell:openFilePath for a WSL host file (#63251)', () => {
     const open = openFilePathHandler()
     await expect(open({}, '/home/me/repo/notes.md', 'ssh:box')).resolves.toBe(false)
     await expect(open({}, '/home/me/repo/notes.md', undefined)).resolves.toBe(false)
+    expect(openPath).not.toHaveBeenCalled()
+  })
+
+  it('refuses a directoryOnly open when inspection rejects a non-directory', async () => {
+    inspectLinkedFile.mockResolvedValueOnce('not-directory')
+    const open = openFilePathHandler()
+    await expect(
+      open({}, '/home/me/repo/dir', 'runtime:wsl-ubuntu', undefined, { directoryOnly: true })
+    ).resolves.toBe(false)
+    expect(inspectLinkedFile).toHaveBeenCalledWith(
+      '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo\\dir',
+      {
+        directoryOnly: true
+      }
+    )
     expect(openPath).not.toHaveBeenCalled()
   })
 })

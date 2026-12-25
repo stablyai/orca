@@ -24,10 +24,6 @@ import {
 } from '../../external-editors/external-editor-launch'
 import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-ssh-editor-launch'
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
-import {
-  openInDefaultCodeEditor,
-  openPathInDefaultApp
-} from '../../external-editors/default-app-location-open'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
 import { safeMailtoUrl } from './safe-mailto-url'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -37,7 +33,7 @@ import {
   type ListRuntimeEnvironments
 } from './shell-editor-ssh-host'
 import { localFileUriPath, resolveOwnedPathTarget } from './shell-owned-path-target'
-import { inspectLinkedFile } from './linked-file-inspection'
+import { openWithSystemDefault } from './shell-open-file-default-app'
 import { registerShellPathExistenceHandlers } from './shell-path-existence-handlers'
 import { registerShellUncConfirmationHandler } from './shell-unc-confirmation-handler'
 
@@ -116,45 +112,6 @@ async function openInExternalEditor(
   }
 }
 
-/**
- * Open a linked file with the OS default app unless that would run it. Launchable binaries and
- * bundles are revealed; launchable text (scripts) opens only in a known editor and is
- * otherwise revealed, or with `textInEditor` left to the caller to show in Orca. Main decides; the
- * renderer only learns the outcome.
- */
-async function openWithSystemDefault(
-  store: ShellHandlerStore,
-  pathValue: string,
-  ownerHostId: unknown,
-  textInEditor: boolean,
-  location?: RuntimeFileOpenPosition
-): Promise<ShellOpenFileResult> {
-  // Why owned resolution: a WSL host's file opens in place through its `\\wsl.localhost` share.
-  const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store)
-  if (!target.ok) {
-    return 'failed'
-  }
-  try {
-    const action = await inspectLinkedFile(target.path)
-    if (action === 'view-as-text') {
-      if (textInEditor) {
-        return 'open-in-editor'
-      }
-      if (await openInDefaultCodeEditor(target.path, location)) {
-        return 'opened'
-      }
-    }
-    if (action !== 'open') {
-      shell.showItemInFolder(target.path)
-      return 'revealed'
-    }
-    const errorMessage = await openPathInDefaultApp(target.path, location)
-    return errorMessage.length === 0 ? 'opened' : 'failed'
-  } catch {
-    return 'failed'
-  }
-}
-
 export function registerShellHandlers(
   store: ShellHandlerStore,
   listRuntimeEnvironments: ListRuntimeEnvironments = listAppRuntimeEnvironments,
@@ -208,9 +165,11 @@ export function registerShellHandlers(
       _event,
       filePath: string,
       ownerHostId: unknown,
-      location?: RuntimeFileOpenPosition
+      location?: RuntimeFileOpenPosition,
+      options?: { directoryOnly?: boolean }
     ): Promise<boolean> =>
-      (await openWithSystemDefault(store, filePath, ownerHostId, false, location)) !== 'failed'
+      (await openWithSystemDefault(store, filePath, ownerHostId, false, location, options)) !==
+      'failed'
   )
 
   ipc.handle(

@@ -69,7 +69,9 @@ async function openFolderWithSystem(
 ): Promise<void> {
   let opened = false
   try {
-    opened = await window.api.shell.openFilePath(folderPath, owner)
+    opened = await window.api.shell.openFilePath(folderPath, owner, undefined, {
+      directoryOnly: true
+    })
   } catch {
     opened = false
   }

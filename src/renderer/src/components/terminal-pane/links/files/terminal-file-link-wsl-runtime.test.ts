@@ -42,7 +42,7 @@ const stat = { isDirectory: false, size: 42, mtime: 1 }
 const initial = useAppStore.getState()
 const outcomes: (
   | FileOpenFailure['verdict']
-  | { open: string; host: string }
+  | { open: string; host: string; options?: { directoryOnly?: boolean } }
   | { reveal: string; host: string }
 )[] = []
 const onFailure = (failure: FileOpenFailure): void => {
@@ -54,8 +54,13 @@ beforeEach(() => {
   vi.stubGlobal('window', {
     api: {
       shell: {
-        openFilePath: async (open: string, host: string) => {
-          outcomes.push({ open, host })
+        openFilePath: async (
+          open: string,
+          host: string,
+          _location?: unknown,
+          options?: { directoryOnly?: boolean }
+        ) => {
+          outcomes.push(options ? { open, host, options } : { open, host })
           return true
         },
         openInFileManager: async (reveal: string, host: string) => {
@@ -201,6 +206,13 @@ it('shows a folder-unavailable toast with Reveal when opening an outside WSL dir
     const pending = Promise.withResolvers<unknown>()
     vi.mocked(callRuntimeRpc).mockReturnValueOnce(pending.promise)
     const pendingReveal = reveal(relative)
+    vi.mocked(callRuntimeRpc).mockResolvedValueOnce({
+      worktree: workspace.worktreeId,
+      absolutePath: path,
+      relativePath: null,
+      exists: true,
+      isDirectory: true
+    })
     Reflect.apply(action.onClick, undefined, [])
     pending.resolve({
       worktree: workspace.worktreeId,
@@ -211,6 +223,11 @@ it('shows a folder-unavailable toast with Reveal when opening an outside WSL dir
     })
     await pendingReveal
     await vi.waitFor(() => expect(outcomes).toEqual([{ reveal: path, host: owner }]))
+    vi.mocked(callRuntimeRpc).mockRejectedValueOnce(new Error('Disconnected'))
+    Reflect.apply(action.onClick, undefined, [])
+    await vi.waitFor(() =>
+      expect(outcomes).toEqual([{ reveal: path, host: owner }, 'unverifiable'])
+    )
     useAppStore.setState({
       wslHostStatuses: {
         'wsl:ubuntu': {
@@ -222,10 +239,12 @@ it('shows a folder-unavailable toast with Reveal when opening an outside WSL dir
       }
     })
     toastError.mockClear()
+    const rpcCallsBeforeStopped = vi.mocked(callRuntimeRpc).mock.calls.length
     Reflect.apply(action.onClick, undefined, [])
     expect(toastError).toHaveBeenCalledTimes(1)
     expect(toastError.mock.calls[0][1]).toMatchObject({ description: 'Ubuntu is stopped' })
-    expect(outcomes).toEqual([{ reveal: path, host: owner }])
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(rpcCallsBeforeStopped)
+    expect(outcomes).toEqual([{ reveal: path, host: owner }, 'unverifiable'])
   } finally {
     toastError.mockRestore()
   }
@@ -287,7 +306,10 @@ it('never falls back to Explorer after a WSL scratch folder probe fails, but hon
   vi.mocked(callRuntimeRpc).mockRejectedValueOnce(new Error('Disconnected'))
   await openDetectedFolder({ ...args, openWithSystemDefault: false })
   await openDetectedFolder({ ...args, openWithSystemDefault: true })
-  expect(outcomes).toEqual(['unavailable', { open: args.folderPath, host: owner }])
+  expect(outcomes).toEqual([
+    'unavailable',
+    { open: args.folderPath, host: owner, options: { directoryOnly: true } }
+  ])
 })
 
 it('discards a host-resolved reveal superseded during live cwd resolution', async () => {

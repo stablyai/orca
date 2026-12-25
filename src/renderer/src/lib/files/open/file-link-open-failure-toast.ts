@@ -7,10 +7,7 @@ import {
   showFileLinkUnverifiableToast
 } from '@/components/native-chat/links/actions/native-chat-file-link-toasts'
 import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open-guard'
-import {
-  getRevealInFileManagerLabel,
-  revealInFileManager
-} from '@/lib/files/os-open/reveal-in-file-manager'
+import { getRevealInFileManagerLabel } from '@/lib/files/os-open/reveal-in-file-manager'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 
 export function showFileLinkOpenFailureToast(filePath: string, failure: FileOpenFailure): void {
@@ -29,7 +26,7 @@ export function showFileLinkOpenFailureToast(filePath: string, failure: FileOpen
 export function showOutsideDirectoryFolderToast(
   targetPath: string,
   revealOwner: ExecutionHostId,
-  isStopped: () => boolean
+  onReveal: (isCurrentRequest: () => boolean) => void | Promise<void>
 ): boolean {
   if (isRevealOrEditorOpenBlocked(revealOwner)) {
     return false
@@ -38,10 +35,7 @@ export function showOutsideDirectoryFolderToast(
     action: {
       label: getRevealInFileManagerLabel(),
       onClick: () => {
-        beginLinkOpenRequest()
-        if (!isStopped()) {
-          void revealInFileManager(targetPath, revealOwner)
-        }
+        void onReveal(beginLinkOpenRequest())
       }
     }
   })
