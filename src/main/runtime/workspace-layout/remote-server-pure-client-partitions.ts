@@ -42,7 +42,7 @@ export class RemoteServerPureClientPartitions {
   private hooks: PureClientPartitionsHooks = {}
 
   initialize(profileDirectory: string, hooks?: PureClientPartitionsHooks): void {
-    this.hooks = hooks ?? {}
+    this.hooks = { ...hooks, savesToSession: (id) => this.verifiedNonPureEnvs.has(id) }
     this.lastSeen.initialize(profileDirectory, (loadedEnvIds) => {
       for (const envId of loadedEnvIds) {
         if (!this.verifiedNonPureEnvs.has(envId) && !this.downgrades.has(envId)) {
@@ -285,11 +285,6 @@ export class RemoteServerPureClientPartitions {
     const wasExcluded = this.activePureEnvs.delete(envId) || wasFrozen
     this.handoverSettledEnvs.delete(envId)
     this.settledWindowsByEnv.delete(envId)
-    if (markVerifiedNonPure === true) {
-      this.verifiedNonPureEnvs.add(envId)
-    } else if (markVerifiedNonPure === false) {
-      this.verifiedNonPureEnvs.delete(envId)
-    }
     if (keeps !== 'all') {
       this.lastSeen.remove(envId)
     }
@@ -297,6 +292,11 @@ export class RemoteServerPureClientPartitions {
       handBackRetiredTexts(envId, this.overlay, this.hooks)
     } else if (keeps === 'nothing') {
       this.overlay.remove(envId)
+    }
+    if (markVerifiedNonPure === true) {
+      this.verifiedNonPureEnvs.add(envId)
+    } else if (markVerifiedNonPure === false) {
+      this.verifiedNonPureEnvs.delete(envId)
     }
     if (wasExcluded) {
       this.notifyExclusion(envId)

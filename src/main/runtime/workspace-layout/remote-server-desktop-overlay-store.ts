@@ -38,18 +38,13 @@ import {
 import { splitRetiredTexts } from './remote-server-retired-texts'
 import { unsavedServerFileKeys } from './remote-server-unsaved-files'
 import { keepTextOfClosedWindow } from './remote-server-draft-origins'
-import type { PureClientPartitionsHooks } from './remote-server-layout-types'
+import type { OverlayHooks } from './remote-server-layout-types'
 import { MergedOverlays } from './remote-server-merged-overlays'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { PerServerJsonFile } from './per-server-json-file'
 import { RemoteServerTabSelectionStore } from './remote-server-tab-selection-store'
 
 export const REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME = 'remote-server-desktop-overlay.json'
-
-type OverlayHooks = Pick<
-  PureClientPartitionsHooks,
-  'readMovedDrafts' | 'isMoveReloadPending' | 'getLiveWindowKeys' | 'readStoredSession'
->
 
 export class RemoteServerDesktopOverlayStore {
   private hooks: OverlayHooks = {}
@@ -145,7 +140,7 @@ export class RemoteServerDesktopOverlayStore {
 
   /** A window closes before it can say that its last tab left with an unsaved text. */
   releaseClosedWindow(windowKey: string): void {
-    const live = this.hooks.getLiveWindowKeys?.() ?? []
+    const live = this.liveWindowKeys()
     const isWindowLive = (key: string): boolean => live.includes(key)
     for (const [environmentId, { byWindow }] of this.entries) {
       const draftsRemove = Object.keys(byWindow[windowKey]?.drafts ?? {})
@@ -268,7 +263,11 @@ export class RemoteServerDesktopOverlayStore {
   async listUnsavedFiles(environmentId: string): Promise<string[]> {
     await this.ready()
     const saved = this.readSaved(environmentId)
-    return unsavedServerFileKeys(this.entries.get(environmentId), saved, this.hooks.readMovedDrafts)
+    const { readMovedDrafts, savesToSession } = this.hooks
+    return unsavedServerFileKeys(this.entries.get(environmentId), saved, {
+      readMovedDrafts,
+      ...(savesToSession?.(environmentId) ? { liveWindowKeys: this.liveWindowKeys() } : {})
+    })
   }
 
   listEnvironmentIds = (): string[] => [...this.entries.keys()]
@@ -308,7 +307,9 @@ export class RemoteServerDesktopOverlayStore {
     }
   }
 
-  /** Keeps the texts of a retired connection; returns those for the saved session, null without any use of it. */
+  private liveWindowKeys = (): readonly string[] => this.hooks.getLiveWindowKeys?.() ?? []
+
+  /** Keeps the texts of a retired connection; returns those for the saved session, null when that is up to date. */
   retire(environmentId: string): PureClientDesktopOverlay['openFilesWithDrafts'] | null {
     this.recoveredTexts.delete(environmentId)
     this.mergedCache.delete(environmentId)
@@ -319,7 +320,8 @@ export class RemoteServerDesktopOverlayStore {
     }
     this.file.markMutated(environmentId)
     this.file.scheduleSave()
-    return splitRetiredTexts(entry, this.hooks.getLiveWindowKeys?.() ?? [])
+    const shown = splitRetiredTexts(entry, this.liveWindowKeys())
+    return this.hooks.savesToSession?.(environmentId) ? null : shown
   }
 
   /** Unsaved texts are on disk when this returns; throws when that failed. */
