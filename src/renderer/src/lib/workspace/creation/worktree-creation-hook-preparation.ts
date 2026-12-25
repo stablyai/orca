@@ -82,18 +82,19 @@ export async function prepareWorktreeCreationHooks(
     if (isCancelled()) {
       return null
     }
-    if (approval.decision === 'skip') {
-      if (
-        shortcutRecipe &&
-        (approval.skipReason === 'inspection-failed' || approval.skipReason === 'save-failed')
-      ) {
-        throw new Error(
-          translate(
-            'workspace.vmShortcut.approvalFailed',
-            'Could not confirm the VM recipe. Retry to review and approve it.'
-          )
+    const unusableApproval =
+      approval.decision === 'run'
+        ? !approval.approvedContentHash && !approval.repoWideTrusted
+        : approval.skipReason === 'inspection-failed' || approval.skipReason === 'save-failed'
+    if (shortcutRecipe && unusableApproval) {
+      throw new Error(
+        translate(
+          'workspace.vmShortcut.approvalFailed',
+          'Could not confirm the VM recipe. Retry to review and approve it.'
         )
-      }
+      )
+    }
+    if (approval.decision === 'skip') {
       useAppStore.getState().removePendingWorktreeCreation(creationId)
       return null
     }
@@ -112,7 +113,7 @@ export async function prepareWorktreeCreationHooks(
     issueCommand
   }
   useAppStore.getState().updatePendingWorktreeCreation(creationId, {
-    request: prepared,
+    ...(!shortcutRecipe ? { request: prepared } : {}),
     phase: getInitialWorktreeCreationPhase(prepared)
   })
   return prepared
