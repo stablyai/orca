@@ -2378,9 +2378,9 @@
         "chatsRunning": "このサーバーではチャットが実行中です。再起動する前に閉じてください。",
         "unverifiedRunningChats": "サーバー上で実行中のチャットがないことを確認できませんでした。ホストが応答してから再試行してください。",
         "terminalCountStale": "停止前にターミナル数の情報が古くなりました。もう一度再起動してください。",
-        "daemonKeptRunning": "このホストの Orca サーバーは再起動されましたが、停止時にターミナルが開いていたためターミナルデーモンは実行を継続しました。そのため、ターミナルがローカルネットワークにアクセスできない場合があります。",
+        "daemonKeptRunning": "このホストの Orca サーバーは再起動されましたが、停止時にターミナルが開いていたためターミナルデーモンは実行を継続しました。そのため、ターミナルは引き続きローカルネットワークにアクセスできない場合があります。",
         "stoppedButDidNotStart": "このホストの Orca サーバーは停止しましたが、再起動できませんでした（{{outcome}}）。起動するには再接続してください。",
-        "restartedEndedSshSession": "このホストの Orca サーバーは再起動されましたが、ターミナルがすでに終了した SSH セッションに属したままです（ターミナルデーモンが実行中だったか、この接続がコマンドごとに新しい SSH セッションを開いています）。このホストの SSH 接続の再利用がオフになっている場合はオンにしてから、再度再起動してください。",
+        "restartedEndedSshSession": "このホストの Orca サーバーは再起動されましたが、ターミナルがすでに終了した SSH セッションに属したままです（ターミナルデーモンがまだ実行中だったか、この接続がコマンドごとに別の SSH セッションを開くためです）。このホストの SSH 接続の再利用がオフになっている場合はオンにしてから、再度再起動してください。",
         "clearedButDidNotStartDetail": "ロックは解除されましたが、このホストの Orca サーバーを起動できませんでした: {{detail}}",
         "clearedButDidNotStartOutcome": "ロックは解除されましたが、このホストの Orca サーバーが起動しませんでした（{{outcome}}）。起動するには再接続してください。",
         "noStaleLockRecovery": "このホストの Orca サーバーには古いロックの復旧機能がありません。",
@@ -2949,9 +2949,9 @@
         "extraTextOrQuotes": "orca://pair?... リンクの前後の引用符や余分なテキストを取り除いてください。",
         "whitespaceInCode": "このペアリングコードにはスペースまたは改行が含まれています。空白や改行を含まない 1 行としてコピーしてください。",
         "incompleteCode": "このペアリングコードは不完全か途中で切れています。リンク全体をコピーして、もう一度お試しください。",
-        "expiredLink": "このアクセスリンクの有効期限が切れています。別のホストで新しいリンクを生成してください。",
+        "expiredLink": "このアクセスリンクの有効期限が切れています。もう一方のホストで新規リンクを生成してください。",
         "unsupportedVersion": "このアクセスリンクは非対応のバージョンを使用しています。両方のデバイスで Orca を更新し、新しいリンクを生成してください。",
-        "incompatiblePayload": "このアクセスリンクは無効か、このバージョンの Orca と互換性がありません。別のホストで新しいリンクを生成してください。"
+        "incompatiblePayload": "このアクセスリンクは無効か、このバージョンの Orca と互換性がありません。もう一方のホストで新規リンクを生成してください。"
       },
       "ensure": {
         "simulator": {
@@ -3283,7 +3283,7 @@
               "undecryptableUnrecognizedReason_other": "{{value0}} 件の Cookie は復号できず、このバージョンの Orca が認識しない理由でスキップされました。Orca を更新して詳細を確認し、インポートを再試行してください。",
               "cookiesSkipped_one": "{{value0}} 件の Cookie をスキップしました。",
               "cookiesSkipped_other": "{{value0}} 件の Cookie をスキップしました。",
-              "partitionSkippedCounts": "サイト パーティションを読み取れない Cookie: {{value0}}。同時にスキップされた関連 Cookie: {{value1}}。再度ログインする前に、このプロファイルでこれらのサイトを確認してください。",
+              "partitionSkippedCounts": "サイトパーティションを読み取れない Cookie: {{value0}}。同時にスキップされた関連 Cookie: {{value1}}。再度サインインする前に、このプロファイルでこれらのサイトを確認してください。",
               "partitionSkipped_one": "{{value0}} 件の Cookie は、サイトパーティションを読み取れなかったため、インポートされませんでした。 Orca でこれらのサイトに再度サインインします。",
               "partitionSkipped_other": "{{value0}} 件の Cookie は、サイトパーティションを読み取れなかったため、インポートされませんでした。Orca でこれらのサイトに再度サインインしてください。",
               "locationClientHosted": "{{value0}} 用にこのデバイスに保存しました。",
@@ -21023,7 +21023,7 @@
         "profiles": {
           "signout": {
             "confirm": {
-              "title": "Orca からログアウトしますか？",
+              "title": "Orca からサインアウトしますか？",
               "description": "再度サインインするまで、アーティファクトと Orca Relay は利用できなくなります。ローカルのプロジェクトとワークツリーには影響しません。",
               "cancel": "キャンセル",
               "action": "サインアウト"
@@ -21398,12 +21398,12 @@
       "UnexpectedSignoutCard": {
         "9f2c1a4b7d": "サインアウトされました",
         "3e8f5c2a91": "閉じる",
-        "7b4d9e1f2a": "アーティファクトの共有、Orca Relay、およびスキルの共有を復元するには、{{value0}} として再度サインインします。",
+        "7b4d9e1f2a": "アーティファクトの共有、Orca Relay、およびスキルの共有を復元するには、{{value0}} として再度サインインしてください。",
         "5a1c8d3e6f": "再度サインインして、アーティファクトの共有、Orca Relay、およびスキルの共有を復元します。",
         "1f6b2c9d4e": "何が戻ってくるか",
         "8d2e4f7a1b": "アーティファクトの共有",
-        "2c9a5b6e8d": "HTML ファイルと Markdown ファイルを公開し、Orca からのすべての共有リンクを管理します。",
-        "6e3f1a9c5b": "Orca リレー",
+        "2c9a5b6e8d": "HTML ファイルと Markdown ファイルを公開し、すべての共有リンクを Orca から管理します。",
+        "6e3f1a9c5b": "Orca Relay",
         "4b7d2e8f1a": "モバイル回線または任意の Wi-Fi 経由で Orca Mobile をこのデスクトップに接続します。",
         "9a4c6b2d7e": "スキルの共有",
         "3d8e5f1b9c": "非公開リンクでスキルを共有し、使用するマシンにインストールします。",
@@ -25491,7 +25491,7 @@
           "cantSave": "サインイン情報を保存できません：{{reason}}",
           "confirmCode": "ブラウザで <userCode>{{code}}</userCode> を確認してください。",
           "signIn": "サインイン",
-          "signInAgain": "再サインイン",
+          "signInAgain": "もう一度サインイン",
           "mobileGroupHeader": "スマートフォンから直接アクセスするには、各 WSL ホストで Orca にサインインしてください。",
           "mobileSignedOutShort": "サインアウト済み",
           "mobileExpiredShort": "サインイン期限切れ",
@@ -26072,7 +26072,7 @@
   "browser": {
     "googleCookieClear": {
       "signInKeyword": "ログイン",
-      "unavailable": "選択したホストではこのプロファイルを利用できません。",
+      "unavailable": "選択したホストでは、このプロファイルでこの操作を利用できません。",
       "action": "Google Cookie を消去…",
       "confirmTitle": "{{profile}} の Google Cookie を消去しますか？",
       "confirmDescription": "このプロファイルでは Orca のブラウザで Google からログアウトします。他のサイトはログインしたままになります。",
@@ -26454,7 +26454,7 @@
       "rowLocal": "このコンピュータ上の {{profile}} にあるすべてのサイトからサインアウトします。",
       "rowServer": "{{host}} 上の {{profile}} にあるすべてのサイトから、このコンピュータ上のページとストリーミングされたページの両方でサインアウトします。",
       "rowSsh": "{{host}} 用の {{profile}} にあるすべてのサイトからサインアウトします。",
-      "unavailable": "選択したホストではこのプロファイルを利用できません。",
+      "unavailable": "選択したホストでは、このプロファイルでこの操作を利用できません。",
       "confirmTitle": "{{host}} 上の {{profile}} の Cookie を消去しますか？",
       "confirmTitleLocal": "このコンピュータ上の {{profile}} の Cookie を消去しますか？",
       "confirmDescriptionServer": "このプロファイルのすべてのサイトから、このコンピュータ上のページとストリーミングされたページの両方でサインアウトします。ほかのプロファイルやホストの Cookie はそのまま残ります。",
@@ -28256,7 +28256,7 @@
       "usageSignInLabel": "サインアウト済み",
       "usageSignInMessage": "使用量を表示するにはサインインしてください。",
       "usageSignInSettingsMessage": "サインインするには、設定 → AI プロバイダーアカウントを開いてください。",
-      "signInAgain": "再サインイン"
+      "signInAgain": "もう一度サインイン"
     },
     "hostSignIn": {
       "continue": "続行",
@@ -28323,7 +28323,7 @@
     },
     "pause": {
       "pause": "このアカウントを自動切り替えの対象から一時的に除外",
-      "resume": "自動切り替え用にアカウントを再開",
+      "resume": "このアカウントを自動切り替えの対象に戻す",
       "badge": "一時停止中",
       "badgeTooltip": "自動切り替えの対象外（一時停止中）"
     },
