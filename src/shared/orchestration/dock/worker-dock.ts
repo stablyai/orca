@@ -71,7 +71,9 @@ export const WorkerDockEntry = lazyZodSchema(() =>
     placement: z.object({ host: z.string(), why: z.string() }).optional(),
     /** Where it runs: a paired host or pool pod by its pairing name, or the chat's own computer;
      *  absent from older hosts. */
-    where: WorkerDockPlace.optional().catch(undefined)
+    where: WorkerDockPlace.optional().catch(undefined),
+    /** Where a live worker reports its status, so a client can follow it there. Absent from older hosts. */
+    paneKey: z.string().optional()
   })
 )
 export type WorkerDockEntry = z.infer<typeof WorkerDockEntry>

@@ -14,6 +14,8 @@ import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerDockGlyph } from './worker-dock-card-order'
 import { WorkerDockAgentLine } from './WorkerDockAgentLine'
+import { workerDockAgentFacts } from './worker-dock-agent-facts'
+import { useWorkerDockLiveTool } from './use-worker-dock-live-tool'
 import { WorkerDockRowTime } from './WorkerDockRowTime'
 import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
 import {
@@ -125,6 +127,11 @@ export const WorkerDockRow = memo(function WorkerDockRow({
       ? row.progressNote
       : ''
   const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
+  const liveTool = useWorkerDockLiveTool(row)
+  const doing = row?.activity ?? liveTool
+  const facts =
+    row?.facts ??
+    (row?.kind === 'worker' && row.model ? workerDockAgentFacts({ model: row.model }) : '')
   const failure =
     !expandedDetail && (row?.state === 'failed' || row?.state === 'unexpected')
       ? (row.reason?.replace(/\s+/g, ' ').trim() ?? '')
@@ -146,7 +153,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     place,
     progress,
     failure,
-    row?.facts,
+    facts,
     remote,
     placed
   ]
@@ -156,11 +163,11 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   // else its note (the label above also says when the note was written).
   // Where it runs follows, so every row says which computer it is on.
   const detail = row
-    ? [row.state !== 'running' ? state : progressNote, failure || row.activity, place]
+    ? [row.state !== 'running' ? state : progressNote, failure || doing, place]
         .filter(Boolean)
         .join(' · ')
     : ''
-  const twoLines = Boolean(detail || row?.facts)
+  const twoLines = Boolean(detail || facts)
   return (
     <div
       data-worker-dock-row={rowId}
@@ -177,7 +184,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
         <ActivityRowButton
           data-worker-dock-open={rowId}
           aria-label={label}
-          aria-description={row?.activity || undefined}
+          aria-description={doing || undefined}
           aria-disabled={row ? undefined : true}
           aria-expanded={expandedDetail ? true : wasExpanded ? false : undefined}
           aria-controls={expandedDetail ? detailId : undefined}
@@ -234,7 +241,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
                 activity={
                   detail && failure ? <span className="text-destructive">{detail}</span> : detail
                 }
-                facts={row?.facts}
+                facts={facts}
               />
             ) : undefined
           }

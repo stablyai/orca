@@ -230,6 +230,8 @@ function readWorkerDockOnce(
       const launch = launchOptions(row.start_options)
       const agent = workerStartOptionsAgentValue(launch)
       const active = row.state === 'starting' || row.state === 'ready'
+      const paneKey =
+        row.state === 'ready' ? activity?.get(identity.dispatchId)?.paneKey : undefined
       return WorkerDockEntry.parse({
         ...identity,
         source,
@@ -250,7 +252,8 @@ function readWorkerDockOnce(
         stoppable: row.state === 'ready' || row.state === 'start_unknown',
         ownerActionsAvailable: row.remote !== 1,
         ...placementOf(db, identity.dispatchId),
-        ...workerDockWhereField(row)
+        ...workerDockWhereField(row),
+        ...(paneKey ? { paneKey } : {})
       })
     })
     const rows = [...local, ...selected.flatMap((row) => remoteOwned.get(row.dispatchId) ?? [])]

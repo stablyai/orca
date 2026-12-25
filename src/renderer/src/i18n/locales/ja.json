@@ -15680,8 +15680,10 @@
           "searchLanguages": "言語を検索…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "Codex へのサインインが完了しませんでした",
           "codexSignInTimedOut": "Codex へのサインインに時間がかかりすぎました。もう一度お試しください。",
           "codexSignInUnavailable": "Codex へのサインインは一時的に利用できません。少し待ってからもう一度お試しください。",
+          "claudeSignInClosedEarly": "Claude へのサインインが完了しませんでした",
           "claudeSignInFailed": "Claude へのサインインに失敗しました。もう一度お試しください。",
           "claudeCliNotFound": "Claude Code CLI が見つかりません。Claude Code をインストールし、`{{command}}` が {{pathVariable}} に含まれていることを確認してから（インストール直後の場合は Orca を再起動してください）、もう一度お試しください。"
         },
@@ -23510,7 +23512,7 @@
         "statusCanContinueNow": "{{agent}} は今すぐ続行できます。",
         "titleCanContinueNow": "{{agent}} は今すぐ続行できます",
         "turnOnAutoContinue": "リセット時に自動続行",
-        "titleLimitHit": "{{agent}} が上限に達しました",
+        "titleLimitHit": "アカウントの上限に達しました",
         "titleModelLimitHit": "{{model}} の上限に達しました",
         "titleUnnamedModelLimitHit": "モデルの上限に達しました",
         "titleIsBack": "{{agent}} の利用枠が回復しました",
@@ -29767,7 +29769,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}} を {{distro}} に追加しました",
+    "addedNext": "Agent とターミナルは新しい項目から起動してください。ソース管理、ワークツリー、ブランチは Windows 側の項目に残ります。",
+    "back": "戻る",
     "choice": "{{drive}} に置いたまま、{{distro}} で Agent を実行",
+    "confirm": "確認",
+    "done": "完了",
     "updateHost": "Windows ドライブ上のフォルダーで Agent を実行するには、{{distro}} の Orca を更新してください。",
     "warning": "Agent とターミナル専用です。ソース管理、ワークツリー、ブランチは Windows 側の項目に残ります。Windows 側での編集は更新時に反映されます。大きなフォルダーでは検索とクイックオープンが遅くなったり、タイムアウトしたりすることがあります。 Agent がそこで自ら実行する Git は、誤った改行コードの変更を報告したり、遅くなったりすることがあります。"
   },

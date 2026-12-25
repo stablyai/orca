@@ -5883,7 +5883,8 @@
     },
     "commitRunners": {
       "commitFailed": "Commit failed",
-      "actionFailed": "Source control action failed"
+      "actionFailed": "Source control action failed",
+      "unconfirmed": "Not confirmed. Check the commits before committing again."
     },
     "loaders": {
       "loadFailed": "Unable to load source control",
