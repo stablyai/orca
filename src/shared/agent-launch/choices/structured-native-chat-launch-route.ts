@@ -101,7 +101,8 @@ export function resolveStructuredNativeChatSupport(
   if (
     !input.hostCapabilities.includes(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY) ||
     // A host that does not advertise its registered agents accepts only Claude and Codex.
-    (!builtInAgent &&
+    (input.agent !== 'claude' &&
+      input.agent !== 'codex' &&
       !input.hostCapabilities.includes(
         STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
       ))

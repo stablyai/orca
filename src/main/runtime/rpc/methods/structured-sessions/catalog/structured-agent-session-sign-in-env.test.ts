@@ -117,6 +117,15 @@ describe('agentSession.signInEnv', () => {
         throw new Error('unresolved')
       })
     ).toMatchObject({ ok: true, result: { env: { KIMI_CODE_HOME: '/saved' } } })
+    const piRecord = {
+      provider: 'pi',
+      location,
+      accountHome: { variable: 'PI_CODING_AGENT_DIR', path: '/alt/pi' }
+    }
+    expect(await signInEnv(piRecord)).toMatchObject({
+      ok: true,
+      result: { env: { PI_CODING_AGENT_DIR: '/alt/pi' } }
+    })
     expect(await signInEnv(null)).toMatchObject({ ok: true, result: { env: {} } })
   })
 

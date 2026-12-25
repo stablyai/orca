@@ -2,7 +2,6 @@ import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { isAgentSessionHandleProvider } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionSignInEnv } from '../../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { isNativeLocalLocation } from '../../../../../../shared/execution-host/execution-host'
 import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
@@ -54,7 +53,8 @@ export const STRUCTURED_AGENT_SESSION_SIGN_IN_ENV_METHODS = [
       // Claude and Codex sign in to a managed or system account; a WSL or remote chat's home isn't this host's.
       if (
         !saved ||
-        isAgentSessionHandleProvider(saved.provider) ||
+        saved.provider === 'claude' ||
+        saved.provider === 'codex' ||
         !isNativeLocalLocation(saved.location)
       ) {
         return { env: {} }
