@@ -116,7 +116,7 @@ export function saveBrowserScreenshot(
     return { ...response, result }
   }
   const saved = writeCliScreenshotTempFile(
-    BROWSER_SCREENSHOT_TEMP_DIR,
+    { ...BROWSER_SCREENSHOT_TEMP_DIR, preferChatScratch: true },
     response.id,
     data,
     result.format === 'jpeg' ? 'jpg' : 'png'

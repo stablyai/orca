@@ -95,7 +95,8 @@ export function saveComputerCliScreenshot<TResult>(
 
 const COMPUTER_SCREENSHOT_TEMP_DIR = {
   envVar: 'ORCA_COMPUTER_SCREENSHOT_TMPDIR',
-  dirName: 'orca-computer-use'
+  dirName: 'orca-computer-use',
+  preferChatScratch: true
 }
 
 export function formatListApps(result: ComputerListAppsResult): string {

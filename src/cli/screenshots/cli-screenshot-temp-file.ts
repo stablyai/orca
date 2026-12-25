@@ -1,22 +1,18 @@
-import {
-  chmodSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync
-} from 'node:fs'
+import { chmodSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { toWslCallerPath } from '../hosts/wsl-caller-distro'
+import { dirname, isAbsolute, join } from 'node:path'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { isDrivePath } from '#shared/file-access/host-browse-paths'
+import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../main/native-chat/conversation-files/native-chat-scratch-env'
+import { nativeChatScratchFolderFor } from '../../main/native-chat/conversation-files/native-chat-scratch-folder'
+import { getWslCallerDistro, toWslCallerPath } from '../hosts/wsl-caller-distro'
 
 const SCREENSHOT_TTL_MS = 24 * 60 * 60 * 1000
 const SCREENSHOT_CLEANUP_INTERVAL_MS = 60 * 60 * 1000
 const SCREENSHOT_CLEANUP_MARKER = '.last-cleanup'
 const SCREENSHOT_FILE_SUFFIX = /-(screenshot\.(png|jpg|img)|page\.pdf)$/
 
-export type CliScreenshotTempDir = { envVar: string; dirName: string }
+export type CliScreenshotTempDir = { envVar: string; dirName: string; preferChatScratch?: boolean }
 
 /** Saves a base64 capture (screenshot or PDF) where the CLI runs, so the agent can open the file. */
 export function writeCliScreenshotTempFile(
@@ -25,11 +21,15 @@ export function writeCliScreenshotTempFile(
   data: string,
   extension: 'png' | 'jpg' | 'img' | 'pdf'
 ): { path: string; expiresAt: string } {
-  const outputDir = screenshotTempDir(dir)
-  cleanupExpiredScreenshots(outputDir)
   const name = extension === 'pdf' ? 'page' : 'screenshot'
-  const path = join(outputDir, `${safeCliFileStem(requestId)}-${name}.${extension}`)
-  writeFileSync(path, Buffer.from(data, 'base64'), { mode: 0o600 })
+  const filename = `${safeCliFileStem(requestId)}-${name}.${extension}`
+  const bytes = Buffer.from(data, 'base64')
+  const override = process.env[dir.envVar]
+  const capture =
+    !override && dir.preferChatScratch
+      ? tryWriteChatScreenshot(dir.dirName, filename, bytes)
+      : undefined
+  const path = capture ?? writeCapture(override || join(tmpdir(), dir.dirName), filename, bytes)
   return {
     // A WSL shell opens the Windows temp file through its drive mount, not as C:\...
     path: toWslCallerPath(path),
@@ -37,8 +37,42 @@ export function writeCliScreenshotTempFile(
   }
 }
 
-function screenshotTempDir(dir: CliScreenshotTempDir): string {
-  const outputDir = process.env[dir.envVar] || join(tmpdir(), dir.dirName)
+// Only the launching chat owns this folder. A forwarded CLI may run on another machine.
+function tryWriteChatScreenshot(
+  dirName: string,
+  filename: string,
+  bytes: Buffer
+): string | undefined {
+  const sessionId = readInjectedAgentSessionId()
+  const profile = process.env.ORCA_USER_DATA_PATH
+  const folder = process.env[NATIVE_CHAT_SCRATCH_DIR_ENV]
+  if (!sessionId || !profile || !folder || process.env.ORCA_CLI_CWD || getWslCallerDistro()) {
+    return undefined
+  }
+  if (
+    !isAbsolute(profile) ||
+    (process.platform === 'win32' && !isDrivePath(profile)) ||
+    nativeChatScratchFolderFor(profile, sessionId) !== folder
+  ) {
+    return undefined
+  }
+  try {
+    if (!lstatSync(dirname(folder)).isDirectory() || !lstatSync(folder).isDirectory()) {
+      return undefined
+    }
+    return writeCapture(join(folder, dirName), filename, bytes, true)
+  } catch {
+    // A closed chat or read-only profile must not prevent a capture.
+    return undefined
+  }
+}
+
+function writeCapture(
+  outputDir: string,
+  filename: string,
+  bytes: Buffer,
+  exclusive = false
+): string {
   mkdirSync(outputDir, { recursive: true, mode: 0o700 })
   const stat = lstatSync(outputDir)
   if (!stat.isDirectory() || stat.isSymbolicLink()) {
@@ -48,7 +82,10 @@ function screenshotTempDir(dir: CliScreenshotTempDir): string {
     throw new Error(`Screenshot temp path is not owned by the current user: ${outputDir}`)
   }
   chmodSync(outputDir, 0o700)
-  return outputDir
+  cleanupExpiredScreenshots(outputDir)
+  const path = join(outputDir, filename)
+  writeFileSync(path, bytes, { mode: 0o600, flag: exclusive ? 'wx' : 'w' })
+  return path
 }
 
 function cleanupExpiredScreenshots(outputDir: string): void {
@@ -56,7 +93,12 @@ function cleanupExpiredScreenshots(outputDir: string): void {
   const markerPath = join(outputDir, SCREENSHOT_CLEANUP_MARKER)
   try {
     // Throttle synchronous cleanup scans across repeated screenshots.
-    if (statSync(markerPath).mtimeMs > now - SCREENSHOT_CLEANUP_INTERVAL_MS) {
+    const marker = lstatSync(markerPath)
+    if (
+      !marker.isFile() ||
+      marker.nlink !== 1 ||
+      marker.mtimeMs > now - SCREENSHOT_CLEANUP_INTERVAL_MS
+    ) {
       return
     }
   } catch {
@@ -70,7 +112,8 @@ function cleanupExpiredScreenshots(outputDir: string): void {
     }
     const path = join(outputDir, entry)
     try {
-      if (statSync(path).mtimeMs < cutoff) {
+      const file = lstatSync(path)
+      if (file.isFile() && file.mtimeMs < cutoff) {
         rmSync(path, { force: true })
       }
     } catch {
