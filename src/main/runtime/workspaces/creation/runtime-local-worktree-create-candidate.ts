@@ -8,8 +8,8 @@ import {
   sanitizeWorktreeName,
   sanitizeWorktreeBranchName,
   type getWorktreePathSettings
-} from '../../../ipc/worktrees/paths/worktree-logic'
-import { resolveWorktreeCreateDisplayNameRequest } from '../../../ipc/worktrees/creation/worktree-display-name'
+} from '../../../workspaces/paths/worktree-logic'
+import { resolveWorktreeCreateDisplayNameRequest } from '../../../workspaces/creation/worktree-display-name'
 import { exactNameTakenError } from '../../../workspaces/creation/worktree-create-exact-name'
 import {
   getBranchNameOverrideCandidate,
@@ -79,7 +79,6 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
   const retiredNameRegistry =
     shouldRetireGeneratedName &&
     args.store?.getRetiredWorktreeNameRegistry &&
-    args.store.addRetiredWorktreeName &&
     args.store.mergeRetiredWorktreeNames
       ? await getRetiredNameRegistryForRepo(
           args.store as Parameters<typeof getRetiredNameRegistryForRepo>[0],

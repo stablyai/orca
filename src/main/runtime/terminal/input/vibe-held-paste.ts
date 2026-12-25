@@ -1,3 +1,6 @@
+import { recognizeAgentProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
+import type { HeldAgentPrompt } from './agent-prompt-write-options'
+import { agentPromptSettledWithin } from './agent-prompt-submission-verification'
 import { evaluateAgentStateRules } from '../../agent-state-rules/agent-state-rules-engine'
 import { sanitizeAgentPromptText } from '../../../../shared/agent-launch/startup/agent-prompt-sanitize'
 
@@ -76,6 +79,39 @@ function heldVibePasteChip(
   // Apply the same busy/dialog/compaction and footer rules as the empty composer on this frame.
   const composer = lines.with(index, '>')
   return isReadyVibeComposer(composer) ? row : null
+}
+
+export async function retryVibePrompt(
+  held: HeldAgentPrompt,
+  signal: AbortSignal | undefined,
+  runtime: Pick<
+    Parameters<typeof retryHeldVibePaste>[1],
+    'refresh' | 'lines' | 'cursor' | 'submit'
+  > & {
+    assertGeneration: () => void
+    foregroundProcess: () => Promise<Parameters<typeof recognizeAgentProcess>[0]>
+  }
+): Promise<number> {
+  const { prompt, inputStillCurrent, baseline } = held
+  if (
+    !prompt ||
+    !inputStillCurrent ||
+    baseline.status === 'working' ||
+    baseline.status === 'permission'
+  ) {
+    return 0
+  }
+  return retryHeldVibePaste(prompt, {
+    ...runtime,
+    settled: (ms) => agentPromptSettledWithin(held, ms, signal),
+    mayWrite: () => {
+      runtime.assertGeneration()
+      held.assertWritable?.()
+      return inputStillCurrent()
+    },
+    confirmForeground: async () =>
+      recognizeAgentProcess(await runtime.foregroundProcess())?.agent === 'mistral-vibe'
+  })
 }
 
 export async function retryHeldVibePaste(

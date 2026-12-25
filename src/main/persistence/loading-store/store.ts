@@ -22,6 +22,8 @@ import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './w
 import { trackIndexedWorktreeMetaState } from './worktree-metadata/worktree-meta-structure-index'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import { restoreMarkdownPreviewsAtLoad } from '../restoring-sessions/markdown-previews-at-load'
+import { dropOrphanEditorTabsAtLoad } from '../restoring-sessions/orphan-editor-tabs-at-load'
+import { foldRepeatedEditorFilesAtLoad } from '../restoring-sessions/repeated-editor-files-at-load'
 import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
 import { enqueuePrimaryStateOperation } from './profile-writing/primary-state-writes'
 import { isMissingWorkerBundleError } from '../profile-state/writer/profile-state-writer-errors'
@@ -156,7 +158,8 @@ export class Store {
     // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).
     if (!options.skipLayoutOwnerLoadRepairs) {
       dropInvalidWorkspaceLayoutsAtLoad(this, this.state)
-      this.state = repairPersistedTabTerminalPanes(this.state)
+      const repaired = repairPersistedTabTerminalPanes(this.state)
+      this.state = foldRepeatedEditorFilesAtLoad(dropOrphanEditorTabsAtLoad(repaired))
       this.runtime.state = this.state
     }
     this.state = restoreMarkdownPreviewsAtLoad(this.state, this.runtime.heldLayouts)

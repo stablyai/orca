@@ -42,6 +42,22 @@ export function agentComposerHoldsUnsentText(
   )
 }
 
+export function providerDraftBlocksDelivery(
+  screen: Parameters<typeof providerScreenHoldsUnsentText>[0],
+  agent: TerminalAgent | null,
+  isAntigravity: boolean,
+  hasDrivingInput: boolean
+): boolean {
+  if (agent === 'mistral-vibe' && providerScreenHoldsUnsentText(screen, false, agent)) {
+    return true
+  }
+  return providerVisibleScreenHasComposerDraft(
+    screen,
+    isAntigravity,
+    isAntigravity || hasDrivingInput
+  )
+}
+
 /** `agentComposerHoldsUnsentText` for a provider snapshot, which has no live cursor context; null when it can't tell. */
 export function providerScreenHoldsUnsentText(
   screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'> | null,

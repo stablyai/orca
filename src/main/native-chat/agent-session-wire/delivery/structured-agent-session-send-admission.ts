@@ -106,7 +106,13 @@ export async function admitStructuredAgentSessionSend(
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
-  let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(params, record)
+  const fromPerson = params.userSend === true || params.personsMessage === true
+  const fromAgent = !fromPerson && params.body.from !== undefined
+  let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(
+    params,
+    record,
+    () => fromAgent && !!record && context.deps.hasOpenDispatch?.(record) === true
+  )
   if (
     targetSelection &&
     !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
@@ -148,18 +154,14 @@ export async function admitStructuredAgentSessionSend(
   // The card keeps the options it was composed with, as before picks, so turning switching off
   // runs it unchanged. A pick carries its own, kept for its agent; empty means none of the outgoing.
   if (targetSelection && (targetSelection.options || targetSelection.agent !== record?.provider)) {
+    const { agent, permissionMode, options } = targetSelection
     const asksOnSwitch =
       switchesAgent &&
-      !permissionModeOfferedOnSwitch(
-        targetSelection.agent,
-        targetSelection.permissionMode ?? record?.permissionMode
-      )
+      !permissionModeOfferedOnSwitch(agent, permissionMode ?? record?.permissionMode)
     targetSelection = {
       ...targetSelection,
       ...(asksOnSwitch ? { permissionMode: 'ask' } : {}),
-      options:
-        filterSupportedSwitchOptions(ctx.agents, targetSelection.agent, targetSelection.options) ??
-        {}
+      options: filterSupportedSwitchOptions(ctx.agents, agent, options) ?? {}
     }
   }
   // Never bake the outgoing harness's model/effort onto a send composed for a previous harness.
@@ -170,7 +172,6 @@ export async function admitStructuredAgentSessionSend(
   if ('refusal' in captured) {
     return { ok: false as const, refusal: captured.refusal }
   }
-  const fromPerson = params.userSend === true || params.personsMessage === true
   const source = fromPerson
     ? sources.USER_MESSAGE_SOURCE
     : params.body.from
@@ -235,7 +236,7 @@ export async function admitStructuredAgentSessionSend(
           ...(targetSelection ? { targetSelection } : {})
         },
         fromPerson,
-        fromAgent: !fromPerson && params.body.from !== undefined,
+        fromAgent,
         deliveryMode,
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),

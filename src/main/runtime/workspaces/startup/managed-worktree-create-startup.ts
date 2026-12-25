@@ -1,3 +1,4 @@
+import { toAgentSessionOptions } from '../../session-construction/agent-session/agent-session-launch-options'
 import { stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
@@ -11,6 +12,10 @@ import { applyRemoteViewerLaunchEnv } from '../../terminal/launch/remote-viewer-
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
+  refreshGitBashForConfiguredShell,
+  type SetupGitBashProbe
+} from '../../../pty/shell-startup/git-bash'
+import {
   buildWorktreeStartupForAgent,
   buildWorktreeStartupForDraft,
   resolveWorktreeCreateAgentStartup
@@ -20,6 +25,7 @@ import {
 export async function resolveManagedWorktreeCreateStartup(
   args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,
   environment: StartupEnvironment,
+  sharedGitBashProbe?: SetupGitBashProbe,
   earlyCatalogCwd?: () => Promise<string | undefined>
 ) {
   const { disabledTuiAgents } = environment.settings
@@ -32,7 +38,16 @@ export async function resolveManagedWorktreeCreateStartup(
     destinationCheckEnv = vibeWorktreeStartupEnv(selection)
     args.onStartupModelEnv?.(destinationCheckEnv)
   }
-  const startupEnvironment = { ...environment, planVibeCatalogCheck }
+  const startupEnvironment = {
+    ...environment,
+    planVibeCatalogCheck,
+    toSessionOptions: toAgentSessionOptions
+  }
+  // A caller's own startup command is already quoted for the shell it last knew about.
+  const gitBashProbe = args.startup
+    ? undefined
+    : (sharedGitBashProbe ??
+      (await refreshGitBashForConfiguredShell(environment.settings.terminalWindowsShell)))
   const requestedAgent = args.startupAgent ?? args.createdWithAgent
   const requestedAgentEnabled =
     requestedAgent !== undefined ? isTuiAgentEnabled(requestedAgent, disabledTuiAgents) : false
@@ -71,8 +86,7 @@ export async function resolveManagedWorktreeCreateStartup(
           signal: args.signal,
           agentArgs: args.startupAgentArgs,
           sessionOptions:
-            args.startupSessionOptions ??
-            environment.toSessionOptions(args.startupLaunchPreferences)
+            args.startupSessionOptions ?? toAgentSessionOptions(args.startupLaunchPreferences)
         })
       : null
   const resolvedStartupBase = args.startup ?? agentStartup?.startup ?? draftStartup?.startup
@@ -113,13 +127,14 @@ export async function resolveManagedWorktreeCreateStartup(
     effectiveStartupFollowup,
     startupLaunchRuntime,
     effectiveCreatedWithAgent,
-    effectiveDraftPaste
+    effectiveDraftPaste,
+    gitBashProbe
   }
 }
 
 type StartupEnvironment = Pick<
   Parameters<typeof buildWorktreeStartupForAgent>[0],
-  'repo' | 'settings' | 'launchScope' | 'getLaunchRuntime' | 'toSessionOptions'
+  'repo' | 'settings' | 'launchScope' | 'getLaunchRuntime'
 >
 
 async function knownVibeLaunchCwd(root: string, requested?: string): Promise<string | undefined> {
@@ -133,12 +148,13 @@ export async function resolveCreatedWorktreeStartup(
   args: RuntimeManagedWorktreeCreateArgs,
   repo: Repo,
   store: RuntimeStore,
-  runtime: Pick<StartupEnvironment, 'getLaunchRuntime' | 'toSessionOptions'>
+  getLaunchRuntime: StartupEnvironment['getLaunchRuntime']
 ) {
   const { startupCwd } = args
   return resolveManagedWorktreeCreateStartup(
     args,
-    { ...runtime, repo, settings: store.getSettings() },
+    { getLaunchRuntime, repo, settings: store.getSettings() },
+    undefined,
     async () => {
       const cwd = startupCwd?.trim()
       if (

@@ -102,12 +102,11 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       import('../startup/workspace-create-activation'),
       import('../../../workspaces/creation/worktree-create-execution-host-route')
     ])
-    const startup = await resolveCreatedWorktreeStartup(args, repo, store, {
-      getLaunchRuntime: (agent) => this.resolveStartupAgentLaunchRuntime(repo, agent),
-      toSessionOptions: (preferences) => this.toAgentSessionOptions(preferences)
-    })
+    const startup = await resolveCreatedWorktreeStartup(args, repo, store, (agent) =>
+      this.resolveStartupAgentLaunchRuntime(repo, agent)
+    )
     const activationCallbacks = createdWorkspaceActivationCallbacks(
-      this.notifyActivateWorktree.bind(this),
+      this.workspaceNavigation.activate.bind(this.workspaceNavigation),
       args.navigation,
       {
         hostId: getRepoExecutionHostId(repo),
@@ -144,6 +143,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
           activate: activationCallbacks.folder,
           setup: {
             runtimeTarget: () => this.getLocalGitExecutionOptionArgs(repo)[0],
+            gitBashProbe: startup.gitBashProbe,
             shouldUseSetupRunner: this.canUseSetupRunner(startup.effectiveStartup)
           }
         }
@@ -190,13 +190,13 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       createdWithAgent: startup.effectiveCreatedWithAgent,
       hostedReviewExecutionContext: this.getHostedReviewExecutionOptions(repo),
       resolveRemoteTrackingBase: (path, base, ...options) =>
-        this.resolveRemoteTrackingBase(path, base, ...options),
+        this.remoteFetches.resolveRemoteTrackingBase(path, base, ...options),
       hasRemoteTrackingRef: (path, base, ...options) =>
-        this.hasRemoteTrackingRef(path, base, ...options),
+        this.remoteFetches.hasRemoteTrackingRef(path, base, ...options),
       refreshRemoteTrackingBase: (path, base, ...options) =>
-        this.getOrStartRemoteTrackingBaseRefresh(path, base, ...options),
+        this.remoteFetches.getOrStartRemoteTrackingBaseRefresh(path, base, ...options),
       fetchRemote: (path, remote, ...options) =>
-        this.fetchRemoteWithCache(path, remote, ...options),
+        this.remoteFetches.fetchRemoteWithCache(path, remote, ...options),
       onWorktreeMetadataPersisted: (persistedWorktree) => {
         onWorkspaceCreated(persistedWorktree.id)
         return this.recordCreatedWorktreeLineage(persistedWorktree, lineageResolution)
@@ -219,6 +219,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       settings: createSettings,
       store,
       runtimeTarget: this.getLocalGitExecutionOptionArgs(repo)[0],
+      gitBashProbe: startup.gitBashProbe,
       shouldUseSetupRunner: this.canUseSetupRunner(startup.effectiveStartup),
       warning:
         [localCreate.staleBaseWarning, localCreate.includeCopyWarning, addResult.upstreamWarning]

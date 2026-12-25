@@ -1,3 +1,4 @@
+import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import { isInheritedAgentSessionItem } from '../../../../shared/agent-session/lifecycle/records/agent-session-fork'
 import {
@@ -207,7 +208,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
     }
     const admissions = host.deps.store.admittedSendCount(record.sessionId)
     const cwd =
-      record.launchDirectory ??
+      agentSessionPinnedLaunchDirectory(record) ??
       (await host.deps.resolveWorkspacePath?.(record.location.workspaceId))
     const workspaceCwd =
       cwd ||

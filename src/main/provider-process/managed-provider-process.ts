@@ -38,6 +38,8 @@ export type ProviderProcessExit = {
   outcomeLost?: true
   /** The CLI's native owner ended without reporting it, as when both are killed from outside Orca. */
   ownerLost?: true
+  /** State of the CLI's input pipe when a real exit status arrived, or if watcher loss ended it. */
+  inputAtExit?: childState.ProviderInputAtExit
   /** Why the terminal daemon stopped a relayed agent itself; absent for the agent's own exit. */
   relayStop?: ProviderRelayStopReason
 }
@@ -171,7 +173,8 @@ function manageProviderProcess(
       signal,
       processless: false,
       // Only a native owner loses an outcome; Orca never signals it, and it ignores TERM, INT and HUP.
-      ...(child.outcomeLost ? { outcomeLost: true, ownerLost: true } : {})
+      ...(child.outcomeLost ? { outcomeLost: true, ownerLost: true } : {}),
+      ...(child.inputAtExit ? { inputAtExit: child.inputAtExit } : {})
     })
   const onChildError = (error: unknown): void => {
     spawnFailed ||= child.pid === undefined

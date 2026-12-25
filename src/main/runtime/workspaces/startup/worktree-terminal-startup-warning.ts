@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 
@@ -8,7 +9,7 @@ export function appendWorktreeStartupFailure(
   error: unknown
 ): string {
   const message = readableWslDistroHoldText(
-    formatTerminalStartFailure(error) ?? (error instanceof Error ? error.message : String(error))
+    formatTerminalStartFailure(error) ?? errorMessage(error)
   )
   const failure = `failed to create the ${kind} terminal for ${path}: ${message}`
   const combined = warning

@@ -92,9 +92,12 @@ export function createStructuredAgentSessionRewindCheckpoints(
     if (!record) {
       return null
     }
-    const wslDistro = record.location.wslDistro ?? null
+    const inFolder = (folder: string) => {
+      const cwd = deps.checkpointFolder(record.location, folder)
+      return cwd ? { cwd, wslDistro: record.location.wslDistro ?? null } : null
+    }
     if (record.launchDirectory) {
-      return { cwd: record.launchDirectory, wslDistro }
+      return inFolder(record.launchDirectory)
     }
     if (!deps.resolveWorkspacePath) {
       return null
@@ -106,7 +109,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
       const resolved = deps.resolveWorkspacePath(record.location.workspaceId)
       const waitSignal = deadline?.signal ?? signal
       const cwd = await (waitSignal ? waitForPromiseWithSignal(resolved, waitSignal) : resolved)
-      return cwd ? { cwd, wslDistro } : null
+      return cwd ? inFolder(cwd) : null
     } catch {
       if (deadline?.timedOut() && !signal?.aborted && service?.hasActiveRestore(sessionId)) {
         throw new WorkspaceRestoreWaitTimeoutError()
@@ -115,6 +118,13 @@ export function createStructuredAgentSessionRewindCheckpoints(
     } finally {
       deadline?.cleanup()
     }
+  }
+
+  // A checkpoint taken through a drive letter could restore over whatever the letter names now.
+  const checkpointFolderHolds = (sessionId: string, cwd: string): boolean => {
+    const { deps } = readHost()
+    const record = deps.store.getRecord(sessionId)
+    return !record || deps.checkpointFolder(record.location, cwd) === cwd
   }
 
   const isWorkspaceBusy = async (
@@ -194,6 +204,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
     return false
   }
 
+  const guards = { isWorkspaceBusy, checkpointFolderHolds }
   const nativeFiles = createNativeRewindFiles(
     readHost,
     resolveSessionDirectory,
@@ -251,7 +262,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
     },
     checkRewindCheckpoint: async (sessionId, itemId, signal) =>
       (await nativeFiles.availability(sessionId, itemId, signal)) ??
-      getService().checkRewindCheckpoint({ sessionId, itemId, isWorkspaceBusy, signal }),
+      getService().checkRewindCheckpoint({ sessionId, itemId, ...guards, signal }),
     preflightRestoreForRewind: async (sessionId, itemId) => {
       const native = await nativeFiles.availability(sessionId, itemId)
       return native
@@ -260,7 +271,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
           : native.reason === 'workspace-busy'
             ? 'workspace-busy'
             : 'checkpoint-unavailable'
-        : getService().preflightRestoreForRewind({ sessionId, itemId, isWorkspaceBusy })
+        : getService().preflightRestoreForRewind({ sessionId, itemId, ...guards })
     },
     restoreForRewind: (sessionId, itemId, operationId) => {
       const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
@@ -269,7 +280,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
         itemId,
         operationId,
         ...(workspaceId !== undefined ? { workspaceId } : {}),
-        isWorkspaceBusy
+        ...guards
       })
     },
     pruneAfterRewind: (sessionId, removedItemIds) =>

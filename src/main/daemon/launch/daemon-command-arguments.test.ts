@@ -190,7 +190,7 @@ describe('daemon command arguments', () => {
         })
       ).toBeNull()
 
-      // Unscoped host adopted by a scoped daemon (orca-daemon-*) -> declined (F2).
+      // Unscoped host adopted by a scoped daemon (orca-daemon-*) -> declined.
       writeFileSync(join(procRoot, '4242', 'cgroup'), '0::/user.slice/session-1.scope\n')
       writeFileSync(daemonPidPath, JSON.stringify({ pid: 4141 }))
       writeFileSync(
@@ -206,7 +206,7 @@ describe('daemon command arguments', () => {
         })
       ).toMatch(/daemon-bound terminal slice/)
 
-      // Unscoped host with unreadable daemon scope -> declined (F2).
+      // Unscoped host with unreadable daemon scope -> declined.
       expect(
         await liveHandoverDeclineReason('cross-protocol', {
           platform: 'linux',

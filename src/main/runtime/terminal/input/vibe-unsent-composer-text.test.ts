@@ -36,7 +36,7 @@ class VibeComposerRuntime extends OrcaRuntimeService {
     return evaluatePtyDeliveryHold({
       ptyId,
       facts: this.terminalRunFacts,
-      state: this.readWholeScreenModel(ptyId),
+      state: this.terminalScreens.wholeModel(ptyId),
       hydrationPending: false,
       agent: 'mistral-vibe',
       providerHasDraft: this.providerScreenHasComposerDraft(ptyId, 'mistral-vibe')

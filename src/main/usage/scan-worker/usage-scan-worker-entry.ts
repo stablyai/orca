@@ -37,6 +37,7 @@ import {
 import { getUsageScanWorktreeFingerprint } from '../worktree-attribution/usage-worktree-refs'
 import { resolveUsageWorktreePaths } from '../worktree-attribution/usage-worktree-resolver'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 installWorkerSendLedger('orca-usage-scan')
 
@@ -243,7 +244,7 @@ async function handleRequest(request: UsageScanWorkerRequest): Promise<UsageScan
     return {
       id: request.id,
       ok: false,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
       ...(request.operation === 'appendVibeUsage' && isRetryableVibeLedgerError(err)
         ? { retryable: true }
         : {})

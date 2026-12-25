@@ -24,6 +24,13 @@ export type CodexManagedAccount = {
   managedHomeRuntime?: 'host' | 'wsl'
   wslDistro?: string | null
   wslLinuxHomePath?: string | null
+  chatgptUser?: {
+    id: string
+    email: string
+    providerAccountId?: string | null
+    workspaceAccountId?: string | null
+    lastAuthenticatedAt: number
+  }
   providerAccountId?: string | null
   workspaceLabel?: string | null
   workspaceAccountId?: string | null
