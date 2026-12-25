@@ -253,7 +253,7 @@ describe('a teammate’s own Home tab list (rule 4)', () => {
       /\b(publishStructuredAgentSessionTab|activateMobileSessionTab|closeMobileSessionTab|refuseUnattributedMobileSessionTabClose|closeChatTabs|commitStructuredAgentSessionCreate|createStructuredAgentSessionForWorktree(?:Lazily)?|createStructuredWorkerSession(ForWorktree)?|createMobileSessionTerminal|openPersonFile)\(/g
     // Sources: the caller's scope at a handler, a chat's stamp, the host's own state, the list a
     // session-tab call names (`resolveSessionTabTarget`, which reads one of those), the teammate the
-    // list resolved from the caller's scope at admission names (`listHolder`, `browserTabListOf`);
+    // list resolved from the caller's scope at admission names (`listHolder`, `browserListOf`);
     // or the field of a function that took one of those (its own callers are in this census too).
     // A create names its person from its creator before the chat exists (whom a bot chat acts for,
     // a worker's Run), never the new chat's own stamp, and no one when the creator cannot say.

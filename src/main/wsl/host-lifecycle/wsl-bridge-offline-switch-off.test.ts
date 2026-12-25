@@ -102,7 +102,7 @@ describe("a folder workspace's background launch scope", () => {
   const FOLDER = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\notes'
   class Probe extends OrcaRuntimeService {
     scope(selector: string) {
-      return this.resolveFolderWorkspaceLaunchScope(selector)
+      return this.workspaceSelection.folderLaunchScope(selector)
     }
   }
 

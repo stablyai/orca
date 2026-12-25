@@ -1,3 +1,4 @@
+import { visibleGraphChangedWorktrees } from './visible-graph-changed-worktrees'
 import { OrcaRuntimeWithIncrementalWindowGraph } from './session-window-graph-incremental'
 import {
   HEADLESS_RUNTIME_WINDOW_ID,
@@ -55,8 +56,8 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
     assertUniqueRuntimeGraphTabIds(graph.tabs)
     assertBrowserPageInventoryFrames(graph.mobileSessionTabs)
     const rendererGeneration = this.admitWindowPublisher(windowId, graph)
-    const scopedTitleAuthority = this.beginScopedSessionTitleAuthority(windowId, rendererGeneration)
-    const previousTitleAuthority = scopedTitleAuthority ? null : this.captureSessionTitleAuthority()
+    const scopedTitleAuthority = this.sessionTitles.beginScoped(windowId, rendererGeneration)
+    const previousTitleAuthority = scopedTitleAuthority ? null : this.sessionTitles.capture()
     const rendererGraph = graph
     if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
       this.headlessGraphFallbackAvailable = true
@@ -222,7 +223,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
           if (
             existing &&
             (existing.ptyId !== ptyId || existing.ptyGeneration !== ptyGeneration) &&
-            !this.retainLeafHandle(nextLeaf, existing.ptyId, ptyId, ptyGeneration)
+            !this.sleptLeafHandles.retain(nextLeaf, existing.ptyId, ptyId, ptyGeneration)
           ) {
             this.invalidateLeafHandle(leafKey)
           }
@@ -242,7 +243,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
             getHandleByLeafKey: (leafKey) => this.handleByLeafKey.get(leafKey),
             onProcesslessLeafDropped: this.leafRecordReuse.noteProcesslessChange,
             unbindLeaf: (leafKey) => this.terminalIdentity.unbindLeaf(leafKey),
-            carrySleptLeafHandle: (leafKey, leaves) => this.carrySleptLeafHandle(leafKey, leaves),
+            carrySleptLeafHandle: (leafKey, leaves) => this.sleptLeafHandles.carry(leafKey, leaves),
             onReloadPreservedLeaf: (leafKey) => this.provisionalRetainedLeafKeys.add(leafKey),
             invalidateLeafHandle: (leafKey) => this.invalidateLeafHandle(leafKey)
           })
@@ -259,7 +260,6 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
         )
         const leavesChanged = this.leaves !== previousLeaves
         this.leafRecordReuse.settle(nextLeaves, this.leaves)
-        this.pruneSleptLeafHandles()
         if (leavesChanged) {
           this.rebuildLeafPtyIndex()
         }
@@ -268,7 +268,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
         // Graph-only changes affect mobile handles/titles/liveness too; fan out the union on the same 50ms trailing edge, reading latest state at emission.
         if (this.tabs !== previousTabs || leavesChanged) {
           windowGraphLeaves.bumpGraphOnlyMobileChangedWorktrees(
-            this.collectMobileVisibleGraphChangedWorktrees(previousTabs, previousLeaves),
+            visibleGraphChangedWorktrees(previousTabs, previousLeaves, this.tabs, this.leaves),
             changedMobileWorktrees,
             this.mobileSessionTabsByWorktree,
             (worktreeId, stored) => this.bumpMobileSessionSnapshotVersion(worktreeId, stored)

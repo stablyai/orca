@@ -23,7 +23,7 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
   protected readonly sleptMailboxWake = new SleptMailboxWake({
     db: () => this._orchestrationDb,
     record: (paneKey) => this.sleepingMailRecord(paneKey),
-    handlePane: (mailbox) => this.sleptAgentPaneForHandle(mailbox)?.paneKey ?? null,
+    handlePane: (mailbox) => this.sleptAgents.paneForHandle(mailbox)?.paneKey ?? null,
     currentPane: (recorded) => this.sleepingRecordIndex.currentPane(recorded),
     waiters: (mailbox) => this.messageWaiters.get(mailbox),
     prepare: async (record) => {
@@ -148,7 +148,7 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
       for (const changed of written) {
         for (const pane of changed) {
           this.watchMailWakeInvocations(pane)
-          this.onSleepingRecordChanged(pane)
+          this.sleptAgentWakes.recordChanged(pane)
         }
         if (changed.size) {
           this.sleepingMailCrewWatch.sync(this.owesAnySleepingMail())
@@ -157,9 +157,6 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
       }
     })
   }
-
-  /** A pane's saved sleep record changed: owners waiting on that pane re-check it. */
-  protected onSleepingRecordChanged(_paneKey: string): void {}
 
   private watchMailWakeInvocations(paneKey?: string): void {
     const record = paneKey ? this.mailWakeAttempts.get(paneKey) : undefined
@@ -300,7 +297,7 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
             const attempt = this.mailWakeAttempts.get(pane)
             if (
               attempt &&
-              !this.holdsSleptPaneWake(pane) &&
+              !this.sleptAgentWakes.holds(pane) &&
               (!wake.owesPane(pane) || this.mailWakeLost(attempt))
             ) {
               this.settleMailWakeAttempt(attempt)

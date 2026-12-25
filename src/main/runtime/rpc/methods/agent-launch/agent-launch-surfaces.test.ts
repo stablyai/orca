@@ -222,7 +222,7 @@ describe('executeAgentLaunch draft prompt delivery for task worktrees', () => {
     const runtime = {
       requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { pi: false } }) }),
       getStructuredAgentSessionCreateSupport: async () => ({ supported: false, reason: 'wsl' }),
-      tabListHolderOf: async () => undefined,
+      callerTabLists: { holderOf: async () => undefined },
       createTerminal: vi.fn(async () => ({ handle: 'term-2', paneKey: 'tab-2:leaf-2' })),
       deliverStartupDraft
     }

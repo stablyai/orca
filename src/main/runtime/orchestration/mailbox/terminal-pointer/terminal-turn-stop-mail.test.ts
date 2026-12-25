@@ -747,11 +747,11 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
         exactProbe += 1
         if (exactProbe === 1 || exactProbe === 3) {
           const result = await read(ptyId, agent, exact)
-          // Queue a repaint so catchUpTrustedScreen must wait and re-check foreground.
+          // Queue a repaint so trustedScreens.catchUp must wait and re-check foreground.
           runtime.onPtyData(PTY_ID, '\x1b[s\x1b[1;1H\x1b[u', ++seq)
           return result
         }
-        // Second exact probe runs after catchUpTrustedScreen; a child taking foreground aborts without Esc.
+        // Second exact probe runs after trustedScreens.catchUp; a child taking foreground aborts without Esc.
         return exactProbe === 2 ? 'unknown' : read(ptyId, agent, exact)
       }
     )

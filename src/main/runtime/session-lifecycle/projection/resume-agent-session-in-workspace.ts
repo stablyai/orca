@@ -164,7 +164,7 @@ export class WorkspaceAgentSessionResume {
     if (records.some((record) => !this.host.isPaneOwnedRecord(record))) {
       return refuse('window_owns_wake')
     }
-    // A session recorded by two panes cannot resume automatically (resolvePaneOwnedResumeStartup).
+    // A session recorded by two panes cannot resume automatically (PaneOwnedResume.resolveStartup).
     if (records.length > 1) {
       return refuse('held_elsewhere')
     }

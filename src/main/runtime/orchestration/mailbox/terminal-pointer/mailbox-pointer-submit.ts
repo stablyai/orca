@@ -19,7 +19,7 @@ import type { DeferredPointerComposerState } from '../../../terminal/input/agent
 
 const MAX_UNREADABLE_DEFERRED_RESUMES = 15
 
-/** How a typed notice's Enter is confirmed; see armMailNoticeSubmitCheck. */
+/** How a typed notice's Enter is confirmed; see HeldAgentPromptRetries.armMailNoticeSubmitCheck. */
 export type OrchestrationPointerSubmitCheck = {
   armSubmitCheck: (
     handle: string,
