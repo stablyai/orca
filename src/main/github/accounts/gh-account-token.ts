@@ -10,6 +10,7 @@ import {
   normalizeGhAccountBinding,
   type GhAccountBinding
 } from '../../../shared/github/accounts/account-binding'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   createGhMultiAccountUnsupportedError,
   getGhExecutionHostKey,
@@ -55,7 +56,7 @@ function isTransientTokenResolveFailure(error: unknown): boolean {
   if (code === 'ETIMEDOUT' || code === 'EAGAIN' || code === 'EBUSY' || code === 'ENOENT') {
     return true
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   const stderr = 'stderr' in error ? String(error.stderr ?? '') : ''
   const text = `${message}\n${stderr}`.toLowerCase()
   return (

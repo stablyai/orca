@@ -1,3 +1,5 @@
+import { errorMessage } from '../errors/error-message'
+
 export type IntegrationCredentialService =
   | 'Linear'
   | 'Jira'
@@ -12,7 +14,7 @@ export function credentialDecryptionMessage(service: IntegrationCredentialServic
 
 // IPC/RPC may preserve only error messages; detect the canonical decrypt-failure text.
 export function isIntegrationCredentialDecryptionError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return (
     message.includes(credentialDecryptionMessage('Linear')) ||
     message.includes(credentialDecryptionMessage('Jira')) ||

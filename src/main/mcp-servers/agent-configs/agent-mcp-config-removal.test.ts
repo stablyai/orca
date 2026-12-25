@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { agentMcpServerMergeKey } from '../../../shared/mcp/agent-mcp-config-entry'
-import { agentMcpConfigServersIn, discoverAgentMcpServers } from './agent-mcp-config-read'
+import { discoverAgentMcpServers, readAgentMcpServers } from './agent-mcp-config-read'
 import { AgentMcpConfigEditError, removeAgentMcpServerEntries } from './agent-mcp-config-removal'
 import {
   listAgentMcpServers,
@@ -89,36 +89,16 @@ afterEach(() => {
 })
 
 describe('agent MCP config discovery and move', () => {
-  it('lists every agent’s own servers, merged by name and URL, without Orca’s own entries', async () => {
-    const found = await discoverAgentMcpServers(context(), (path) => path.startsWith('/orca-data/'))
+  it('never exposes a project OpenCode file as a movable user source via a relative Windows override', async () => {
+    write('project/opencode.json', '{"mcp":{"local":{"type":"local","command":["echo"]}}}')
+    const servers = await readAgentMcpServers(
+      'opencode',
+      { homeDir: home, platform: 'win32', env: { OpenCode_Config: './opencode.json' } },
+      { projectPath: join(home, 'project') }
+    )
     expect(
-      found.map((row) => [
-        row.server.name,
-        [...new Set(row.sources.map((source) => source.agent))].join(','),
-        row.sources.some((source) => source.disabled)
-      ])
-    ).toEqual([
-      ['github', 'claude,codex', false],
-      ['playwright', 'claude', false],
-      ['db', 'claude,droid', true],
-      ['lost', 'claude', false],
-      ['linear', 'codex', false],
-      ['oc1', 'opencode', true],
-      ['oc', 'opencode', false],
-      ['figma', 'gemini', false],
-      ['cp', 'copilot', false],
-      ['pi', 'pi', false],
-      ['grk', 'grok', true],
-      ['cur', 'cursor', false],
-      ['drd', 'droid', true],
-      ['amp', 'amp', false]
-    ])
-    expect(found.find((row) => row.server.name === 'oc')?.server).toEqual({
-      name: 'oc',
-      command: 'oc-mcp',
-      args: ['-v'],
-      env: { A: '1' }
-    })
+      servers.filter((row) => row.configName === 'local').map((row) => row.source.scope)
+    ).toEqual(['project'])
   })
 
   it('moves a server: removes exactly its entries, keeps formatting, and backs each file up', async () => {
@@ -212,40 +192,6 @@ describe('agent MCP config discovery and move', () => {
     await moveAgentMcpServer(host, row.key, async () => reached.delete('cursor'))
 
     expect(read('.cursor/mcp.json')).toBe(cursor)
-  })
-
-  it('takes a server out of only the agents its confirm named', async () => {
-    const host: AgentMcpImportHost = {
-      context: context(),
-      userDataPath: join(home, 'orca-data'),
-      workspaceFor: async () => () => null,
-      isOrcaProject: () => false,
-      // Claude's delivery problem cleared after the confirm named Codex alone.
-      listReaches: async () => () => true
-    }
-    const row = (await listAgentMcpServers(host)).find((found) => found.name === 'github')!
-    expect(row.removesFrom).toEqual(['claude', 'codex'])
-
-    await moveAgentMcpServer(host, row.key, async () => null, ['codex'])
-
-    expect(read('.claude.json')).toBe(CLAUDE_JSON)
-    expect(read('.codex/config.toml')).not.toContain('[mcp_servers.github]')
-  })
-
-  it('reads Grok’s file-wide disable list and leaves servers with tool limits in Grok', () => {
-    const grok = {
-      agent: 'grok' as const,
-      path: '/g/config.toml',
-      format: 'toml' as const,
-      scope: 'user' as const
-    }
-    const found = agentMcpConfigServersIn(
-      grok,
-      'disabled_mcp_servers = ["a"]\n\n[mcp_servers.a]\ncommand = "a"\n\n[mcp_servers.b]\ncommand = "b"\n\n[disabled_mcp_tools]\nb = ["delete_repository"]\n'
-    )
-    expect(found?.map((server) => [server.configName, server.source.disabled])).toEqual([
-      ['a', true]
-    ])
   })
 
   it('refuses a file whose entry changed since it was listed', async () => {

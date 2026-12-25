@@ -24,6 +24,13 @@ export type CodexManagedAccount = {
   managedHomeRuntime?: 'host' | 'wsl'
   wslDistro?: string | null
   wslLinuxHomePath?: string | null
+  chatgptUser?: {
+    id: string
+    email: string
+    providerAccountId?: string | null
+    workspaceAccountId?: string | null
+    lastAuthenticatedAt: number
+  }
   providerAccountId?: string | null
   workspaceLabel?: string | null
   workspaceAccountId?: string | null
@@ -156,6 +163,10 @@ export type ClaudeAccountSelectionChange = {
   target: CodexAccountSelectionTarget
   before: { state: ClaudeRateLimitAccountsState; accountId: string | null }
   after: { state: ClaudeRateLimitAccountsState; accountId: string | null }
+  /** Terminals whose prompt held unsent text at the switch, or could not be read; the window leaves them running. */
+  unsentPtyIds?: readonly string[]
+  /** When main started reading those prompts; the window holds a terminal typed in since. */
+  promptsReadAt?: number
   /** The switching client's own choice for running sessions; absent, the host's setting decides. */
   runningSessions?: ClaudeAccountSwitchRunningSessions
   /** Nothing was selected: this answers the Ask a switch to this account left open. */

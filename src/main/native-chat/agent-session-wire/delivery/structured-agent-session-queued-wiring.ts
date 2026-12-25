@@ -1,3 +1,4 @@
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
   StructuredAgentSessionCaller,
@@ -45,6 +46,7 @@ export function wireStructuredAgentSessionQueuedMessages(
       (await providerRelayRunLiveness(record)) !== 'gone'
     )
   }
+  let restartContinued = false
   const drain = new StructuredAgentSessionQueuedMessageDrain({
     sessions,
     assertQueuedMessageAllowed: (sessionId, messageId) =>
@@ -55,6 +57,7 @@ export function wireStructuredAgentSessionQueuedMessages(
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
     keptAgentPending,
+    restartContinued: () => restartContinued,
     // Claiming a pick while the chat owes work would stage a switch that blocks that very work.
     owedWork: async (sessionId) => {
       const session = sessions.get(sessionId)
@@ -67,19 +70,18 @@ export function wireStructuredAgentSessionQueuedMessages(
       const released =
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       const queueBoundary = ctx.deps.adapter.queueBoundaryState?.(sessionId)
+      const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record)
       return {
-        ...captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record?.provider),
+        ...live,
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.
+        // One writing its answer gets it at the turn's next step, unless it is urgent.
         mailJoinsTurn:
           !record ||
-          (ctx.deps.adapter.steeringMode?.(sessionId) ??
-            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
+          ((ctx.deps.adapter.steeringMode?.(sessionId) ??
+            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue' &&
+            (live.steering.kind === 'codex' && live.steering.writingAnswer ? 'urgent' : true)),
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),
-        ...(record ? { provider: record.provider } : {}),
-        ...(record?.providerSwitchedAtFence !== undefined
-          ? { providerSwitchedAtFence: record.providerSwitchedAtFence }
-          : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
         ...(released && record ? { picks: { owner: record.provider } } : {})
       }
@@ -121,6 +123,15 @@ export function wireStructuredAgentSessionQueuedMessages(
       }
     }
   )
+  // Deferred past the host's own field setup. A chat opened later looks for itself.
+  void Promise.resolve().then(async () => {
+    const settled = context().deps.restartContinued?.()
+    if (settled) {
+      await settled
+      restartContinued = true
+      ;[...sessions.keys()].filter(isBotGroupMemberSession).forEach(refresh)
+    }
+  })
   return {
     drain,
     refresh,

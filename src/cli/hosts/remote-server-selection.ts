@@ -4,11 +4,25 @@ import { isLocalEnvironmentSelector, LOCAL_ENVIRONMENT } from './local-environme
 /** How this invocation chose a paired server: `label` names it, `flag` repeats it (absent when inherited from the environment). */
 export type RemoteServerSelection = { label: string; flag?: string }
 
-function environmentFlag(value: string): string {
+function environmentArgs(value: string): string[] {
   // Keep flag-like names in one argument, including dotted names in PowerShell.
-  return value.startsWith('--')
-    ? quoteCliCommandArgument(`--environment=${value}`)
-    : `--environment ${quoteCliCommandArgument(value)}`
+  return value.startsWith('--') ? [`--environment=${value}`] : ['--environment', value]
+}
+
+export function environmentFlag(value: string): string {
+  return environmentArgs(value).map(quoteCliCommandArgument).join(' ')
+}
+
+/** A runtime host is also an environment selector for commands without --host. */
+export function followUpEnvironmentArgs(flags: ReadonlyMap<string, string | boolean>): string[] {
+  const environment = flags.get('environment')
+  if (typeof environment === 'string') {
+    return environmentArgs(environment)
+  }
+  const host = flags.get('host')
+  return typeof host === 'string' && host.startsWith('runtime:')
+    ? environmentArgs(host.slice('runtime:'.length))
+    : []
 }
 
 export function describeRemoteServerSelection(

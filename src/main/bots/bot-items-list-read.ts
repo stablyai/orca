@@ -1,5 +1,5 @@
 // Bot item list filters and shared account scoping.
-import type { BotItemStatus } from '../../shared/bots/bot-items'
+import type { BotItemStatus } from '../../shared/bots/items/bot-items'
 import type { BotItemLinkInput } from './bot-items-input'
 
 export type BotItemListQuery = {

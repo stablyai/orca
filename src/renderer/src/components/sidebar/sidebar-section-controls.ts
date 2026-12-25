@@ -1,4 +1,5 @@
-import { Bot, FolderClosed, MessagesSquare } from 'lucide-react'
+import { FolderClosed, MessagesSquare } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { appStoreActions } from '@/store/actions'
@@ -26,15 +27,17 @@ export function useSidebarSectionControls(
   return {
     projects: {
       icon: FolderClosed,
-      label: t('settings.sidebarSections.projects', 'Projects and workspaces'),
+      label: t('dashboard.sidebar.projects', 'Projects'),
+      badge: undefined,
       description: undefined,
       checked: projects,
       disabled: !bots && !threads,
       onChange: (checked: boolean) => update({ showProjectsSection: checked })
     },
     bots: {
-      icon: Bot,
+      icon: BotFaceIcon,
       label: t('bots.section.title', 'Bots'),
+      badge: undefined,
       description: !botsEnabled
         ? t('settings.sidebarSections.botsUnavailable', 'Bots are turned off.')
         : undefined,
@@ -45,6 +48,7 @@ export function useSidebarSectionControls(
     threads: {
       icon: MessagesSquare,
       label: t('threads.title', 'Threads'),
+      badge: t('terminal.attentionDeprecated.badge', 'Experimental'),
       description: undefined,
       checked: threads,
       disabled: !projects && !bots,

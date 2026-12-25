@@ -1,5 +1,4 @@
 import type { AttemptObservationStoreMethods } from './attempt-observation-store'
-import type { BotGroupStoreDbMethods } from './bot-groups/bot-group-store-db'
 import type { CoordinatorRunStoreMethods } from './coordinator-runs/coordinator-run-store'
 import type { DecisionGateStoreMethods } from './decision-gates/decision-gate-store'
 import type { DispatchCompletionMethods } from './dispatch-context/dispatch-completion'
@@ -14,8 +13,6 @@ import type { WorkerReportSettlementMethods } from './dispatch-context/worker-re
 import type { FederationRelayAckMethods } from './federation/federation-relay-ack'
 import type { LegacyRemoteDbMethods } from '../legacy-remote/legacy-remote-db-methods'
 import type { LegacyRemoteHomeDbMethods } from '../legacy-remote-home/legacy-remote-home-db-methods'
-import type { PeerMailStoreMethods } from './federation/peer-mail-store'
-import type { PeerRunStoreMethods } from './peer-runs/peer-run-store'
 import type { LegacyAskOperationMethods } from './legacy/legacy-ask-operation'
 import type { LegacyCompatibilityCandidatesMethods } from './legacy/legacy-compatibility-candidates'
 import type { LegacyCompatibilityPrincipalsMethods } from './legacy/legacy-compatibility-principals'
@@ -30,13 +27,8 @@ import type { DirectMailboxRoutingMethods } from './messages/direct-mailbox-rout
 import type { ForeignDirectMailboxRoutingMethods } from './messages/foreign-direct-mailbox-routing'
 import type { MailboxPointerEnterStateMethods } from './messages/mailbox-pointer-enter-state'
 import type { MessageInboxMethods } from './messages/message-inbox'
-import type { BotRequestStoreMethods } from './bot-requests/bot-request-store'
-import type { BotConversationActsForMethods } from './bot-requests/bot-conversation-acts-for-store'
-import type { BotRunResendMethods } from './bot-requests/bot-run-resend-store'
-import type { BotRequestOutcomeMethods } from './bot-requests/bot-request-outcomes'
 import type { MessageInsertMethods } from './messages/message-insert'
 import type { RoleMailboxDeliveryMethods } from './messages/role-mailbox-delivery'
-import type { MutationReceiptStoreMethods } from './mutation-receipts/mutation-receipt-store'
 import type { LifecycleTransitionMethods } from './lifecycle-transition'
 import type { QuestionThreadsMethods } from './questions/question-threads'
 import type { OrchestrationResetMethods } from './reset/orchestration-reset'
@@ -46,12 +38,6 @@ import type { RunCreateMethods } from './runs/run-create'
 import type { RunDeliveryMethods } from './runs/run-delivery'
 import type { RunLookupMethods } from './runs/run-lookup'
 import type { LegacyCoordinatorMailTakeoverMethods } from './runs/legacy-coordinator-mail-takeover'
-import type { AdoptLegacyRunMethods } from './schema/adopt-legacy-run'
-import type { BackfillLegacyQuestionThreadsMethods } from './schema/backfill-legacy-question-threads'
-import type { CreateTablesMethods } from './schema/create-tables'
-import type { MigrateLegacyContractStorageMethods } from './schema/migrate-legacy-contract-storage'
-import type { SchemaMigrateMethods } from './schema/migrate'
-import type { SchemaColumnProbesMethods } from './schema/schema-column-probes'
 import type { TaskStoreMethods } from './tasks/task-store'
 import type { TaskStatusTransitionMethods } from './tasks/task-status-transition'
 import type { WorkerDispatchAbandonMethods } from './worker-dispatch/worker-dispatch-abandon'
@@ -65,25 +51,10 @@ import type { WorkerTerminalArchiveMethods } from './worker-terminal/worker-term
 import type { WorkerTerminalAutoReleaseMethods } from './worker-terminal/worker-terminal-auto-release'
 import type { WorkerTerminalListingMethods } from './worker-terminal/worker-terminal-listing'
 import type { WorkerTerminalReleaseMethods } from './worker-terminal/worker-terminal-release'
-import type { StructuredMailSendStoreMethods } from './messages/structured-mail-send-store'
-import type { MailWakeAttemptStoreMethods } from './messages/mail-wake-attempt-store'
 import type { WorkerTerminalResourceStoreMethods } from './worker-terminal/worker-terminal-resource-store'
 import type { WorkerTerminalTransferMethods } from './worker-terminal/worker-terminal-transfer'
 
 export type OrchestrationDbMethods = AttemptObservationStoreMethods &
-  BotGroupStoreDbMethods &
-  BotRequestStoreMethods &
-  BotConversationActsForMethods &
-  BotRunResendMethods &
-  MailWakeAttemptStoreMethods &
-  BotRequestOutcomeMethods &
-  CreateTablesMethods &
-  SchemaMigrateMethods &
-  SchemaColumnProbesMethods &
-  MigrateLegacyContractStorageMethods &
-  BackfillLegacyQuestionThreadsMethods &
-  AdoptLegacyRunMethods &
-  MutationReceiptStoreMethods &
   LifecycleTransitionMethods &
   LegacyCompatibilityPrincipalsMethods &
   LegacyCompatibilityCandidatesMethods &
@@ -120,9 +91,6 @@ export type OrchestrationDbMethods = AttemptObservationStoreMethods &
   LegacyRemoteHomeDbMethods &
   LegacyRemoteDbMethods &
   FederationRelayAckMethods &
-  PeerMailStoreMethods &
-  PeerRunStoreMethods &
-  StructuredMailSendStoreMethods &
   WorkerTerminalResourceStoreMethods &
   WorkerTerminalTransferMethods &
   WorkerTerminalReleaseMethods &

@@ -6,7 +6,7 @@ import type {
 } from '../../shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { prepareLocalOutboundFile } from '../local-connectors/outbound-files'
-import { buildAnswerCard } from './lark-cards'
+import { prepareAnswerDelivery } from './lark-cards'
 import { isLarkDefinite4xx, uploadLarkFileKey } from './lark-outbound-files'
 import type { LarkMessageResult } from './lark-rest-client'
 import { recordLarkSentReply } from './lark-topic-history'
@@ -36,6 +36,16 @@ function withCommentAlreadyPosted(
   return { ...failure, message: `${stripNothingSent(failure.message)} ${note}` }
 }
 
+function withCommentFileAlreadySent(
+  failure: Extract<ConnectorActionResponse, { ok: false }>
+): Extract<ConnectorActionResponse, { ok: false }> {
+  const note =
+    failure.refusal === 'post_uncertain'
+      ? 'The full comment file was already sent; check the chat before retrying.'
+      : 'The full comment file was already sent; do not resend it.'
+  return { ...failure, message: `${stripNothingSent(failure.message)} ${note}` }
+}
+
 export async function handleLarkAttach(
   host: LarkActionHost,
   dest: ParsedLarkRef,
@@ -59,6 +69,7 @@ export async function handleLarkAttach(
       message: 'Pass --file <path> to attach. Nothing sent.'
     }
   }
+  let commentFileSent = false
   let commentPosted = false
   let sendAttempted = false
   try {
@@ -87,10 +98,45 @@ export async function handleLarkAttach(
     const comment = args.text?.trim()
     if (comment) {
       const text = await larkMentionText(client, target, comment)
+      const delivery = await prepareAnswerDelivery(text)
       const abortedAfterLookup = abortedLarkAction(context.signal)
       if (abortedAfterLookup) {
         return abortedAfterLookup
       }
+      if (delivery.mode === 'file_upload') {
+        const uploaded = await client.uploadFile({
+          fileName: delivery.fileName,
+          fileType: 'stream',
+          bytes: delivery.fileBytes
+        })
+        if (!uploaded.fileKey) {
+          return {
+            ok: false,
+            refusal: 'refused',
+            message: 'Feishu / Lark refused the long-reply attachment. Nothing sent.'
+          }
+        }
+        const abortedBeforeCommentFile = abortedLarkAction(context.signal)
+        if (abortedBeforeCommentFile) {
+          return abortedBeforeCommentFile
+        }
+        // Send the full comment file first so a summary card never goes out claiming an attachment that failed.
+        sendAttempted = true
+        await sendLarkToDestination(
+          host,
+          client,
+          target,
+          'file',
+          { file_key: uploaded.fileKey },
+          larkActionUuid(args.postId, 'tf'),
+          context.signal
+        )
+        commentFileSent = true
+        if (context.signal?.aborted) {
+          throw new LarkActionAbortedError()
+        }
+      }
+      const card = delivery.mode === 'card' ? delivery.card : delivery.summaryCard
       // Mark attempted before sending the comment so a 5xx/timeout returns post_uncertain, never "Nothing sent".
       sendAttempted = true
       const note = await sendLarkToDestination(
@@ -98,12 +144,15 @@ export async function handleLarkAttach(
         client,
         target,
         'interactive',
-        buildAnswerCard(text),
+        card,
         larkActionUuid(args.postId, 't'),
         context.signal
       )
       recordLarkSentReply(note.messageId, text.plain)
       commentPosted = true
+      if (context.signal?.aborted) {
+        throw new LarkActionAbortedError()
+      }
     }
     const sendAs = async (
       asImage: boolean
@@ -114,11 +163,9 @@ export async function handleLarkAttach(
         if (!key) {
           throw new Error(asImage ? 'empty_image_key' : 'empty_file_key')
         }
-        if (!commentPosted) {
-          const abortedBeforeSend = abortedLarkAction(context.signal)
-          if (abortedBeforeSend) {
-            return abortedBeforeSend
-          }
+        const abortedBeforeSend = abortedLarkAction(context.signal)
+        if (abortedBeforeSend) {
+          return abortedBeforeSend
         }
         phase = 'send'
         sendAttempted = true
@@ -156,6 +203,9 @@ export async function handleLarkAttach(
             message: 'Request cancelled. Nothing sent.'
           })
         : mapLarkActionError(error, { verb: 'attach', label, isWrite: sendAttempted })
-    return commentPosted ? withCommentAlreadyPosted(mapped) : mapped
+    if (commentPosted) {
+      return withCommentAlreadyPosted(mapped)
+    }
+    return commentFileSent ? withCommentFileAlreadySent(mapped) : mapped
   }
 }

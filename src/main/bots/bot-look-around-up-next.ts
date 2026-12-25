@@ -6,7 +6,7 @@ import {
   type BotUpNext,
   type Suggestion,
   type UpNextState
-} from '../../shared/bots/bot-look-around'
+} from '../../shared/bots/look-around/bot-look-around'
 import { botRunFailure } from './bot-run-failure-code'
 import { expired, type BotLookState, type StoredSuggestion } from './bot-look-around-state'
 
