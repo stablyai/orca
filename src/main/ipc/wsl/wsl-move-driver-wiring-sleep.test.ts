@@ -85,11 +85,13 @@ function wiring(savedPath: string, listedAfterSleep: boolean) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a pause reads only these.
   const runtime = {
     ensureStructuredAgentSessionHost: async () => {},
-    listWslMoveLiveTerminals: () => [],
     getExistingOrchestrationDb: () => null,
-    // The listing without the wait answers the opposite, so using it shows.
-    refreshWslMoveLiveTerminals: async () => !listedAfterSleep,
-    refreshWslMoveLiveTerminalsAfterSleep: async () => listedAfterSleep
+    wslMoveTerminals: {
+      list: () => [],
+      // The listing without the wait answers the opposite, so using it shows.
+      refresh: async () => !listedAfterSleep,
+      refreshAfterSleep: async () => listedAfterSleep
+    }
   } as unknown as OrcaRuntimeService
   return { store, runtime }
 }
