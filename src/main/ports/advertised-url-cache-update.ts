@@ -54,10 +54,14 @@ export function considerAdvertisedUrl(args: {
   const reprint = existing?.ptyId === candidate.ptyId && existing.origin === candidate.origin
   if (
     existing &&
-    (reprint
-      ? existing.validatedListenerPid !== undefined &&
-        existing.validatedListenerPid === candidate.snapshotListenerPid
-      : !shouldReplace(existing, candidate))
+    // Strict per-PTY ownership: only the PTY that produced the stored origin refreshes it.
+    // PR #2534's custom-host preference applies to URLs the server printed; a URL another
+    // terminal merely printed (compose files, docs, curl output) must never hijack the slot.
+    (existing.ptyId !== candidate.ptyId ||
+      (reprint
+        ? existing.validatedListenerPid !== undefined &&
+          existing.validatedListenerPid === candidate.snapshotListenerPid
+        : !shouldReplace(existing, candidate)))
   ) {
     if (reprint) {
       // Late scans still need the validated PID until a live lookup checks the reprint.
