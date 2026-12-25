@@ -68,6 +68,7 @@ const localSession = () => ({
 })
 
 const scope = {
+  isShownWorktree: () => true,
   inScope: (id: string) => id.startsWith('app::'),
   worktreeId: () => HOST_ID,
   path: (path: string) => `/home/dev/app/${path.split('\\').at(-1)}`,
