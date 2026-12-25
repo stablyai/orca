@@ -29,6 +29,14 @@ export class JournalIndeterminateWriteError extends Error {
   override readonly name = 'JournalIndeterminateWriteError'
 }
 
+export const JOURNAL_WRITER_EXITED_CODE = 'journal_writer_exited'
+
+export function journalWriterExitedError(code: number): Error {
+  return Object.assign(new Error(`journal SQL owner exited (${code})`), {
+    code: JOURNAL_WRITER_EXITED_CODE
+  })
+}
+
 export type JournalSqlWorkerSpawnParams = {
   workerPath: string
   filename: string

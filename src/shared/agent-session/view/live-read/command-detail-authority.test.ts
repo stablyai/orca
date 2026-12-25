@@ -97,7 +97,7 @@ function credited(identity = { current: true }) {
   return { ...read, opening, identity, notified: () => notified }
 }
 
-describe('command detail credit scope and loss (§R)', () => {
+describe('command detail credit scope and loss', () => {
   it('grants only from an admitted roster on the current scope, and opens only listed tuples', () => {
     const read = run()
     expect(read.authority.open(TUPLE, () => true)).toBeNull()
@@ -147,7 +147,7 @@ describe('command detail credit scope and loss (§R)', () => {
   })
 })
 
-describe('per-scope admission baseline and replacement order (A1-D8-01)', () => {
+describe('per-scope admission baseline and replacement order', () => {
   it('hydrate then resume: the opening batch is admitted against the sent cursor and grants', () => {
     const read = run()
     read.open({ epoch: 'e1', sequence: 40 })
@@ -212,7 +212,7 @@ describe('per-scope admission baseline and replacement order (A1-D8-01)', () => 
   })
 })
 
-describe('fence and roster admission (A1-D8-03)', () => {
+describe('fence and roster admission', () => {
   it('a non-snapshot roster at a moved fence loses the held opening and allows a fresh one', () => {
     const { authority, deliver, opening } = credited()
     deliver(batch(6, { fence: 8, backgroundTasks: roster() }))
@@ -262,7 +262,7 @@ describe('fence and roster admission (A1-D8-03)', () => {
   })
 })
 
-describe('visible refusal on a failed check (A1-D8-02)', () => {
+describe('visible refusal on a failed check', () => {
   it('a pinned identity change latches the opening lost and notifies at the check', () => {
     const { opening, identity, notified } = credited()
     expect(opening.check()).toBe(true)
@@ -275,7 +275,7 @@ describe('visible refusal on a failed check (A1-D8-02)', () => {
   })
 })
 
-describe('command detail credit runtime identity (D5 pinned runtime)', () => {
+describe('command detail credit runtime identity (pinned runtime)', () => {
   function pinned() {
     const read = run()
     read.open()

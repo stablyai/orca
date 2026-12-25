@@ -81,14 +81,14 @@ export const clearPtyDetachedFromWindow = (ptyId: string): void => {
   detachedFromWindowPtys.delete(ptyId)
 }
 export const isPtyDetachedFromWindow = (ptyId: string): boolean => detachedFromWindowPtys.has(ptyId)
-/** Register the IPC sender used to flush keys typed between ownership:released and detach/move (R1). */
+/** Register the IPC sender used to flush keys typed between ownership:released and detach/move. */
 export const setOwnershipReleasePostReplyDrain = (handler: PostReplyDrainHandler | null): void => {
   postReplyDrainHandler = handler
 }
 /** True while `ptyId` is holding input during an active ownership release. */
 export const isOwnershipReleaseHeld = (ptyId: string): boolean => heldByPtyId.has(ptyId)
 
-/** Stop forwarding pty:write for panes moving out of this window, queueing typed keys instead (§4.2). */
+/** Stop forwarding pty:write for panes moving out of this window, queueing typed keys instead. */
 export function beginOwnershipReleaseHold(
   transferId: string,
   ptyIds: Iterable<string>,
@@ -282,7 +282,7 @@ export function writeAcceptedPtyBatchOrHoldDuringRelease(
   })()
 }
 
-/** Clear hold state once the PTY detaches or exits; optionally drain keys typed after reply (R1). */
+/** Clear hold state once the PTY detaches or exits; optionally drain keys typed after reply. */
 export function clearOwnershipReleaseHoldForPty(
   ptyId: string,
   options?: { readonly drainRemaining?: boolean }
@@ -302,7 +302,7 @@ export function clearOwnershipReleaseHoldForPty(
   }
 }
 
-/** Clear holds recorded for moved workspaces without relying on the renderer tab store (R1). */
+/** Clear holds recorded for moved workspaces without relying on the renderer tab store. */
 export function clearOwnershipReleaseHoldsForWorkspaces(
   workspaceKeys: ReadonlySet<string>,
   options?: { readonly drainRemaining?: boolean }

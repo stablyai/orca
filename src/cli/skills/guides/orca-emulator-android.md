@@ -24,9 +24,8 @@ Windows, Linux, and macOS. Input uses
 `ORCA emulator exec --command "<adb shell command>"`, which runs
 `adb -s <serial> shell <command>` with the string unvalidated.
 
-`install`, `launch`, `permissions`, and `logcat` are Android-only and fail against an iOS
-device with `emulator_unsupported`. `tap`, `type`, `gesture`, `button`, `rotate`, `ax`, and
-`exec` work on both backends, with backend-specific output for `ax` — a `uiautomator` node
+`permissions` and `logcat` are Android-only and fail against an iOS device with
+`emulator_unsupported`. The other verbs work on both backends, with backend-specific output for `ax` — a `uiautomator` node
 tree on Android, a serve-sim node tree on iOS.
 
 Camera and sensor injection are not wrapped; Android virtual-scene is out of scope. Commands
@@ -49,6 +48,15 @@ drive the SDK and devices on the host that runs the Orca runtime, including a he
 Orca returns a clear message when the SDK is missing
 (`Android SDK not found. Install Android Studio and set ANDROID_HOME.`).
 
+Orca boots AVDs headless (`-no-window`) with the renderer that `hw.gpu.mode` in the AVD's config
+names, such as `host` or `software`. When it is `auto` (the usual value) or missing, a headless AVD
+can fall back to slow software rendering, so on macOS Orca adds `-gpu host`, and starts the AVD again
+without it if the emulator exits before booting. To choose for one boot, pass
+`--gpu <avd|auto|host>` to `ORCA emulator attach <avd-name>` while the AVD is shut down; a running
+AVD keeps its renderer. `auto` is the behavior above, `avd` never adds a flag, and `host` always adds
+`-gpu host`. The user's default, `auto` unless changed, is in Settings > Mobile Emulator > Android
+graphics.
+
 ## Operations
 
 Use `--json` for agent-driven calls. Unqualified commands target the worktree's active
@@ -58,15 +66,18 @@ device.
 | -------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | List devices + AVDs  | `ORCA emulator devices --json`                                                  | Every backend's devices with a platform column, booted and shutdown.                                                      |
 | Attach / make active | `ORCA emulator attach <avd-name-or-serial> --json`                              | Given an AVD name, boots it first. Makes the device active for the worktree.                                              |
+| Tap by label         | `ORCA emulator tap --label "Log in" --json`                                     | Exact label. Fails when none or several on-screen elements match, or the element is disabled.                             |
+| Wait for a label     | `ORCA emulator wait --label "Welcome" --json`                                   | 10 s by default, `--timeout-ms` changes it; `--gone` waits until it leaves the screen.                                    |
 | Single tap           | `ORCA emulator tap <x> <y> --json`                                              | Normalized 0..1 coordinates.                                                                                              |
 | Swipe / gesture      | `ORCA emulator gesture '<json>' --json`                                         | Follows every point over the stream; the adb fallback swipes first point to last.                                         |
 | Type text            | `ORCA emulator type "user@example.com" --json`                                  | Any text while attached; without a stream, US-ASCII on one line.                                                          |
+| Press keyboard key   | `ORCA emulator key ArrowUp --json`                                              | `Backspace`, `Delete`, `Enter`, `Tab`, `Escape`, `Space`, arrows, `Home`, `End`, `PageUp`, `PageDown`.                    |
 | Hardware button      | `ORCA emulator button back --json`                                              | `home`, `back`, `recents`, `power`, `volume_up`, `volume_down`.                                                           |
 | Rotate               | `ORCA emulator rotate landscape_left --json`                                    | Sets `user_rotation` and disables auto-rotate.                                                                            |
 | Shake                | `ORCA emulator shake --json`                                                    | Emulators only; physical phones fail with `emulator_unsupported`. Takes about 1.5 s.                                      |
 | Open a link          | `ORCA emulator open-url 'myapp://path?a=1' --json`                              | Web or deep link. Fails with `emulator_url_unhandled` when no app opens it.                                               |
 | Screenshot           | `ORCA emulator screenshot --json`                                               | Saves a full-resolution PNG where the CLI runs and returns `path`; `--out <path>` picks the file.                         |
-| Install an APK       | `ORCA emulator install ./app-debug.apk --reinstall --json`                      | `--reinstall` passes `-r`.                                                                                                |
+| Install an APK       | `ORCA emulator install ./app-debug.apk --reinstall --json`                      | `--reinstall` passes `-r`. On a paired host, pass an absolute path on that host.                                          |
 | Launch an app        | `ORCA emulator launch com.acme.app --activity .MainActivity --json`             | Omit `--activity` to launch the default LAUNCHER activity.                                                                |
 | Runtime permission   | `ORCA emulator permissions grant com.acme.app android.permission.CAMERA --json` | Positional order is `<grant\|revoke> <package> <permission>`; `reset` takes no positionals and clears all runtime grants. |
 | Accessibility tree   | `ORCA emulator ax --json`                                                       | `uiautomator dump` parsed to a node tree: `bounds` in pixels, `frame` normalized 0..1.                                    |
@@ -74,6 +85,10 @@ device.
 | Raw adb shell        | `ORCA emulator exec --command "getprop ro.build.version.sdk" --json`            | Runs `adb -s <serial> shell <command>`.                                                                                   |
 | Stop the helper      | `ORCA emulator kill --json`                                                     | Leaves the device booted and ends Orca's session. For a device that was already running.                                  |
 | Stop and power off   | `ORCA emulator shutdown --json`                                                 | Stops the helper and shuts the emulator down. For one `attach` booted for you.                                            |
+| List emulator tabs   | `ORCA emulator tabs --worktree all --json`                                      | Every open emulator tab; one without a `deviceUdid` has no session.                                                       |
+| Close the tab        | `ORCA emulator close-tab --json`                                                | Closes this worktree's emulator tab as the user would; `tab_pinned` means leave it.                                       |
+| Stop, close tab      | `ORCA emulator kill --close-tab --json`                                         | `shutdown` takes it too. A pinned tab refuses the command before anything stops.                                          |
+| Show it in a split   | `ORCA emulator attach <device> --split --json`                                  | Opens the tab beside your terminal. `--direction horizontal` stacks them; an open tab stays put.                          |
 
 ## Targeting
 

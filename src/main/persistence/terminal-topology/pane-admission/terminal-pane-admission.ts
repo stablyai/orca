@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { PaneStartGuard } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-outcomes'
 import { locatePane } from '../../../../shared/workspace-layout/commands/workspace-layout-command-steps'
 import type {
   CommandOf,
@@ -72,7 +73,8 @@ export type PaneLayoutChange<T> = {
 export type LayoutLiveContext = Pick<
   LayoutContext,
   'isBindingLive' | 'retiresBinding' | 'visibility' | 'isStartConsumed' | 'leadChatOf'
->
+> &
+  PaneStartGuard
 
 function applyPaneMutation(
   hostId: WorkspaceSessionPartitionId,

@@ -25,7 +25,7 @@ import {
   NESTED_WORKTREE_REMOVAL_PREFIX
 } from '../../../shared/worktree/removal/nested-removal'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { formatWorktreeRemovalError } from '../../ipc/worktrees/paths/worktree-logic'
+import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import { deleteLostContact } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import {
   removeNestedWorktreePlanChildren,
