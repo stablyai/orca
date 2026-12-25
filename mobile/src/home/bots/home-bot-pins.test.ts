@@ -1,17 +1,20 @@
 // The phone's saved pins, through the real store: what a failed or late read and write may change.
-import { createElement } from 'react'
+import { createElement, type ComponentProps } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as TransientToastModule from '../../components/feedback/TransientToast'
+import type { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
 import type * as HomeBotPins from './home-bot-pins'
+import type { HomeBotRow } from './home-bot-rows'
 import type * as UseHomeBotPins from './use-home-bot-pins'
 
-const storage = vi.hoisted(() => ({
-  value: null as string | null,
-  failReads: 0,
-  writes: [] as ('ok' | 'fail')[],
-  hold: null as Promise<void> | null
-}))
+type Storage = {
+  value: string | null
+  failReads: number
+  writes: ('ok' | 'fail')[]
+  hold: Promise<void> | null
+}
+const storage = vi.hoisted((): Storage => ({ value: null, failReads: 0, writes: [], hold: null }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
     getItem: async () => {
@@ -31,14 +34,9 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   }
 }))
 
-type Sheet = {
-  visible: boolean
-  message?: string
-  actions: { id: string; onPress: () => void }[]
-  onClose: () => void
-}
-type Toast = { message: string | null; action: { label: string; onPress: () => void } | null }
-const drawn = vi.hoisted(() => ({ sheet: null as unknown, toast: null as unknown }))
+type Sheet = ComponentProps<typeof ActionSheetModal>
+type Toast = ComponentProps<typeof TransientToastModule.TransientToast>
+const drawn = vi.hoisted((): { sheet?: Sheet; toast?: Toast } => ({}))
 vi.mock('react-native', () => ({
   AccessibilityInfo: { announceForAccessibility: () => {} },
   AppState: {},
@@ -49,14 +47,14 @@ vi.mock('lucide-react-native', () => ({ ArrowDown: '', ArrowUp: '', Pin: '', Pin
 vi.mock('../../components/motion/page-motion', () => ({}))
 vi.mock('../../components/motion/css-transition', () => ({}))
 vi.mock('../../components/sheets/ActionSheetModal', () => ({
-  ActionSheetModal: (props: unknown) => {
+  ActionSheetModal: (props: Sheet) => {
     drawn.sheet = props
     return null
   }
 }))
 vi.mock('../../components/feedback/TransientToast', async (importOriginal) => ({
   ...(await importOriginal<typeof TransientToastModule>()),
-  TransientToast: (props: unknown) => {
+  TransientToast: (props: Toast) => {
     drawn.toast = props
     return null
   }
@@ -221,8 +219,8 @@ it.each([
 // The hook below runs with the real store and message timers; only what it draws is captured.
 let pins: ReturnType<typeof UseHomeBotPins.useHomeBotPins>
 let renderer: ReactTestRenderer | undefined
-const sheet = () => drawn.sheet as Sheet
-const toast = () => drawn.toast as Toast
+const sheet = () => drawn.sheet!
+const toast = () => drawn.toast!
 const settle = () => act(async () => void (await new Promise((done) => setTimeout(done))))
 const press = async (run: () => void) => {
   act(run)
@@ -233,12 +231,49 @@ const choose = (id: string) =>
     .actions.find((action) => action.id === id)!
     .onPress()
 
+function botRow(key: string): HomeBotRow {
+  const id = key.slice(-1)
+  return {
+    kind: 'bot',
+    key,
+    placeKey: 'mac\nlocal',
+    computerKey: 'mac\nlocal',
+    pairedHostId: 'mac',
+    executionHost: 'local',
+    hostLabel: 'Mac',
+    title: id,
+    preview: '',
+    age: null,
+    unread: false,
+    needsYou: 0,
+    activityAt: 0,
+    bot: {
+      id,
+      name: id,
+      folder: id,
+      folderWorkspaceId: `fw-${id}`,
+      avatar: null,
+      paused: false,
+      agent: 'claude',
+      notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+      members: [],
+      slack: null,
+      linear: null,
+      github: null,
+      chatSessionId: null
+    },
+    dot: null,
+    line: null,
+    asking: false
+  }
+}
+
 async function mount() {
   const { useHomeBotPins } = await import('./use-home-bot-pins')
-  const rows = ABC.map((key) => ({ key, kind: 'bot', title: key.slice(-1), computerKey: 'mac' }))
+  const rows = ABC.map(botRow)
   const source = { routes: [], rows: [], hostNames: new Map() }
   function Harness() {
-    pins = useHomeBotPins(rows as never, source, 0)
+    pins = useHomeBotPins(rows, source, 0)
     return pins.overlay
   }
   act(() => {

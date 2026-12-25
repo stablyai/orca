@@ -465,8 +465,26 @@ describe('pinned bots perf contract', () => {
     }
 
     const last = dataAt(7, ['bot-5'], 'mac')
-    const room = { ...rows[0], kind: 'group', key: 'host-1\ngroup:room', dot: 'permission' }
-    show(feed(true, { ...last, bots: { ...last.bots, rows: [...rows, room as never] } }))
+    const room: HomeBotRow = {
+      ...makeBotRow(rows.length, BASE_NOW),
+      kind: 'group',
+      key: 'host-1\ngroup:room',
+      group: {
+        id: 'room',
+        name: 'Room',
+        hostId: 'local',
+        revision: 1,
+        folder: 'room',
+        folderWorkspaceId: 'fw-room',
+        createdAt: 1,
+        members: [],
+        formerSessionIds: [],
+        replyMode: { kind: 'all' }
+      },
+      faces: [],
+      dot: 'permission'
+    }
+    show(feed(true, { ...last, bots: { ...last.bots, rows: [...rows, room] } }))
     expect(leading().slice(0, 4)).toEqual(['bot-5', 'room', 'bot-9', 'bot-7'])
   })
 })
