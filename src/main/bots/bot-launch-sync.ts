@@ -54,7 +54,7 @@ function excludedNonHomeRoots(
   }
   const own = new Set(ownIds)
   const recorded = own.size
-    ? runtime.getOrchestrationDb().listBotConversationActsFor(nonHomeRoots)
+    ? runtime.getOrchestrationDb().botConversationActsFor.listBotConversationActsFor(nonHomeRoots)
     : []
   for (const [root, { automationId }] of recorded) {
     if (automationId && own.has(automationId)) {

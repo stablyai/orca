@@ -30,8 +30,12 @@ const ACTS_FOR: Record<string, BotRequestAsker[]> = {
 }
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fallback reads only this record.
 const actsForDb = {
-  listBotConversationActsFor: (roots: readonly string[]) =>
-    new Map(roots.flatMap((root) => (ACTS_FOR[root] ? [[root, { actsFor: ACTS_FOR[root] }]] : [])))
+  botConversationActsFor: {
+    listBotConversationActsFor: (roots: readonly string[]) =>
+      new Map(
+        roots.flatMap((root) => (ACTS_FOR[root] ? [[root, { actsFor: ACTS_FOR[root] }]] : []))
+      )
+  }
 } as unknown as OrchestrationDb
 const sources = {
   getOrchestrationDb: () => actsForDb,
