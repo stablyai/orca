@@ -36384,10 +36384,6 @@
         "title": "{{name}} havuzu silinsin mi?",
         "description": "Katılım bağlantıları çalışmaz olur, üyeleri boşaltılır ve ayrılır. Kümedeki dağıtımı da silin."
       },
-      "weight": {
-        "light": "Hafif iş",
-        "heavy": "Ağır iş"
-      },
       "ttlMinutes": "{{n}} dakika",
       "ttlHour": "1 saat",
       "ttlHours": "{{n}} saat",

@@ -37166,10 +37166,6 @@
         "title": "¿Eliminar el pool {{name}}?",
         "description": "Sus enlaces de unión dejan de funcionar y sus miembros se vacían y salen. Elimina también el despliegue en el clúster."
       },
-      "weight": {
-        "light": "Trabajo ligero",
-        "heavy": "Trabajo pesado"
-      },
       "ttlMinutes": "{{n}} minutos",
       "ttlHour": "1 hora",
       "ttlHours": "{{n}} horas",

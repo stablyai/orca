@@ -36516,10 +36516,6 @@
         "title": "Pool {{name}} löschen?",
         "description": "Seine Beitrittslinks funktionieren nicht mehr, seine Mitglieder werden geleert und verlassen ihn. Lösche auch das Deployment im Cluster."
       },
-      "weight": {
-        "light": "Leichte Arbeit",
-        "heavy": "Schwere Arbeit"
-      },
       "ttlMinutes": "{{n}} Minuten",
       "ttlHour": "1 Stunde",
       "ttlHours": "{{n}} Stunden",

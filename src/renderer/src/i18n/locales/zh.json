@@ -36642,10 +36642,6 @@
         "title": "要删除池 {{name}} 吗？",
         "description": "其加入链接将失效，成员会被排空并离开。请同时删除集群中的部署。"
       },
-      "weight": {
-        "light": "轻量工作",
-        "heavy": "重型工作"
-      },
       "ttlMinutes": "{{n}} 分钟",
       "ttlHour": "1 小时",
       "ttlHours": "{{n}} 小时",

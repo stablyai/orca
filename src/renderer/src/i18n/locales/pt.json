@@ -37039,10 +37039,6 @@
         "title": "Excluir o pool {{name}}?",
         "description": "Os links de entrada deixam de funcionar e os membros são esvaziados e saem. Exclua também a implantação no cluster."
       },
-      "weight": {
-        "light": "Trabalho leve",
-        "heavy": "Trabalho pesado"
-      },
       "ttlMinutes": "{{n}} minutos",
       "ttlHour": "1 hora",
       "ttlHours": "{{n}} horas",

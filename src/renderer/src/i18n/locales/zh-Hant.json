@@ -36689,10 +36689,6 @@
         "title": "要刪除池 {{name}} 嗎？",
         "description": "其加入連結將失效，成員會被排空並離開。請一併刪除叢集中的部署。"
       },
-      "weight": {
-        "light": "輕量工作",
-        "heavy": "重型工作"
-      },
       "ttlMinutes": "{{n}} 分鐘",
       "ttlHour": "1 小時",
       "ttlHours": "{{n}} 小時",

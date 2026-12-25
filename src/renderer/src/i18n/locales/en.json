@@ -36999,10 +36999,6 @@
         "title": "Delete pool {{name}}?",
         "description": "Its join links stop working and its members drain and leave. Delete the deployment in the cluster as well."
       },
-      "weight": {
-        "light": "Light work",
-        "heavy": "Heavy work"
-      },
       "ttlMinutes": "{{n}} minutes",
       "ttlHour": "1 hour",
       "ttlHours": "{{n}} hours",

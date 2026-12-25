@@ -37166,10 +37166,6 @@
         "title": "Supprimer le pool {{name}} ?",
         "description": "Ses liens d’adhésion cessent de fonctionner et ses membres sont vidés puis partent. Supprimez aussi le déploiement dans le cluster."
       },
-      "weight": {
-        "light": "Travail léger",
-        "heavy": "Travail lourd"
-      },
       "ttlMinutes": "{{n}} minutes",
       "ttlHour": "1 heure",
       "ttlHours": "{{n}} heures",
