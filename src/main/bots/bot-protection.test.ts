@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../shared/bot-types'
-import { BotUpdate } from '../../shared/rpc-contract/bots-lifecycle-params'
+import type { Bot } from '#shared/bot-types'
+import { BotUpdate } from '#shared/rpc-contract/bots-lifecycle-params'
 import { ProfileStateWriterError } from '../persistence/profile-state/writer/profile-state-writer-errors'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -135,6 +135,31 @@ describe('protected bots', () => {
       removeBot.mock.invocationCallOrder[0] ?? 0
     )
     expect(records).toHaveLength(0)
+  })
+
+  it('keeps the bot, and so its home folder, until a delete already cleaning up is done', async () => {
+    const { bots, removeBot } = controllerWith(makeTestBot({ id: 'bot-1', name: 'Reviewer' }))
+    let finishCleanup = () => {}
+    const cleanup = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishCleanup = resolve
+        })
+    )
+
+    const deletion = bots.delete({ botId: 'bot-1' }, false, cleanup)
+    await vi.waitFor(() => expect(cleanup).toHaveBeenCalledOnce())
+    const others = Promise.allSettled([
+      bots.delete({ botId: 'bot-1' }),
+      bots.discardUnfinished('bot-1')
+    ])
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(removeBot).not.toHaveBeenCalled()
+    finishCleanup()
+
+    await expect(deletion).resolves.toEqual({ deleted: true })
+    await others
+    expect(removeBot).toHaveBeenCalledOnce()
   })
 
   it('lets the bot be protected again after a delete fails in its cleanup', async () => {

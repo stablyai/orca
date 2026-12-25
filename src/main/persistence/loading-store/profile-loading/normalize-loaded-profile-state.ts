@@ -12,7 +12,7 @@ import { dropInferredParentsOverFolderParents } from '../workspace-lineage/folde
 import { normalizeCrossStoreLineageByChildKey } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
 import { partitionPersistedBots } from '../../../../shared/bot-types'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
-import { readBotProtection, withKeptProtection } from '../../../../shared/bots/bot-protection-store'
+import { readBotProtection, withKeptProtection } from '#shared/bots/bot-protection-store'
 import {
   moveRecordSharesToStore,
   sharesLiveInStore,

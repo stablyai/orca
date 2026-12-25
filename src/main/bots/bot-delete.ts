@@ -1,6 +1,7 @@
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
-import type { Bot } from '../../shared/bot-types'
-import type { BotDeleteParams } from '../../shared/rpc-contract/bots-params'
+import type { Bot } from '#shared/bot-types'
+import type { BotDeleteParams } from '#shared/rpc-contract/bots-params'
 import type { BotControllerDependencies } from './bot-controller'
 import {
   findBotDeleteWorkspace,
@@ -71,27 +72,28 @@ export async function deleteStoredBot(
   return { deleted: true }
 }
 
-/** Bots past a delete's checks whose caller cleanup still runs, with how many such deletes. */
+/** Deletes of one bot take turns, so none frees its home folder for a new bot while another still
+ *  clears the tools and sign-ins kept there. Also knows whose caller cleanup is running. */
 export class BotDeletionsInFlight {
-  private readonly counts = new Map<string, number>()
+  private readonly turns = new Map<string, Promise<void>>()
+  private readonly cleaning = new Set<string>()
 
   assertMayUpdate(bot: Bot, updates: Pick<Bot, 'protected'>): void {
-    if (updates.protected === true && this.counts.has(bot.id)) {
+    if (updates.protected === true && this.cleaning.has(bot.id)) {
       throw new Error(`Bot "${bot.name}" is being deleted, so it can't be protected now.`)
     }
   }
 
+  inTurn<T>(botId: string, work: () => Promise<T>): Promise<T> {
+    return runKeyedSerializedOperation(this.turns, botId, work)
+  }
+
   begin(botId: string): void {
-    this.counts.set(botId, (this.counts.get(botId) ?? 0) + 1)
+    this.cleaning.add(botId)
   }
 
   end(botId: string): void {
-    const left = (this.counts.get(botId) ?? 1) - 1
-    if (left > 0) {
-      this.counts.set(botId, left)
-    } else {
-      this.counts.delete(botId)
-    }
+    this.cleaning.delete(botId)
   }
 }
 
@@ -105,7 +107,7 @@ export type BotDeleteContext = {
 
 /** Checks in the queue, then runs the caller's cleanup outside it, so other bots' writes and
  *  side-chat handovers don't wait on sign-outs. `update` won't protect the bot until it ends. */
-export async function deleteBot(
+export function deleteBot(
   context: BotDeleteContext,
   params: BotDeleteParams,
   includePending: boolean,
@@ -114,28 +116,32 @@ export async function deleteBot(
   const { deps, deleting, serialize, forgetCached } = context
   const remove = () =>
     serialize(() => deleteStoredBot(deps, params, includePending, forgetCached), params.botId)
-  if (!beforeDelete) {
-    return remove()
-  }
-  const bot = await serialize(async () => {
-    const checked = await checkBotDelete(deps, params, includePending)
-    deleting.begin(checked.id)
-    return checked
+  return deleting.inTurn(params.botId, async () => {
+    if (!beforeDelete) {
+      return remove()
+    }
+    const bot = await serialize(async () => {
+      const checked = await checkBotDelete(deps, params, includePending)
+      deleting.begin(checked.id)
+      return checked
+    })
+    try {
+      await beforeDelete(bot)
+      return await remove()
+    } finally {
+      deleting.end(bot.id)
+    }
   })
-  try {
-    await beforeDelete(bot)
-    return await remove()
-  } finally {
-    deleting.end(bot.id)
-  }
 }
 
 /** Removes a bot whose making failed, home folder and all, even if it was protected meanwhile. */
 export function discardUnfinishedBot(
-  { deps, serialize, forgetCached }: BotDeleteContext,
+  { deps, deleting, serialize, forgetCached }: BotDeleteContext,
   botId: string,
   includePending: boolean
 ): Promise<{ deleted: boolean }> {
   const params = { botId, deleteFolder: true }
-  return serialize(() => deleteStoredBot(deps, params, includePending, forgetCached, true), botId)
+  return deleting.inTurn(botId, () =>
+    serialize(() => deleteStoredBot(deps, params, includePending, forgetCached, true), botId)
+  )
 }

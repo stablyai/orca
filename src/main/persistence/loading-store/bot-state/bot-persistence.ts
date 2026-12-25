@@ -1,6 +1,6 @@
 import type { Bot } from '../../../../shared/bot-types'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
-import { keepProtection } from '../../../../shared/bots/bot-protection-store'
+import { keepProtection } from '#shared/bots/bot-protection-store'
 import {
   removeBotShares,
   splitBotShares,

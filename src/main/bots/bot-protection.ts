@@ -1,4 +1,4 @@
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { BotControllerDependencies } from './bot-controller'
 import { persistBotStore, type BotStore } from './bot-controller-store'
 import { profileStateWriterFailureOutcome } from '../persistence/profile-state/writer/profile-state-writer-errors'
