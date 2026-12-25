@@ -121,6 +121,17 @@ describe.each([
   })
 })
 
+it('keeps a text typed while disconnected beside a kept one of the same file', async () => {
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('kept') })
+  await restart()
+  connection(1).dispose()
+  const [typed] = Object.values(draft('typed while disconnected'))
+  saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: [typed!] } }
+  layouts.partitions.onPureClientActivated(ENV)
+  settle()
+  expect(storedTexts()).toEqual(['typed while disconnected', 'kept'])
+})
+
 it('gives the text back once when Orca was closed while disconnected', async () => {
   layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
   connection(1).dispose()
