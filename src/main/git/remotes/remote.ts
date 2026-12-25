@@ -48,6 +48,11 @@ import { probeDivergedUpstream } from '../source-control/upstream/diverged-upstr
 import { nativeAndWslGitUpstreamStatusReadOwner } from '../source-control/upstream/git-upstream-status-read-owner'
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
+import { isPullRebaseConfigured } from './pull-rebase-config'
+import {
+  gitWithDanglingCheckpointRefRecovery,
+  withDanglingCheckpointRefRecovery
+} from './dangling-checkpoint-ref-recovery'
 
 async function explicitPushTarget(runGit: GitCommandRunner, target: GitPushTarget) {
   // A full ref would let a detached HEAD create a missing remote branch; Git refuses the short name.
@@ -93,36 +98,12 @@ export async function gitPush(
         ? [resolution.remote, resolution.refspec]
         : [resolution.remote ?? (await resolveGitDefaultPushRemote(runGit)), 'HEAD'])
     ]
-    await runGit(args)
+    await gitWithDanglingCheckpointRefRecovery(worktreePath, options, args)
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'push'))
   } finally {
     statusReadLeaseOwner.invalidate()
     invalidateGitUpstreamStatusReads()
-  }
-}
-
-async function isPullRebaseConfigured(runGit: GitCommandRunner): Promise<boolean> {
-  try {
-    const keys = '^(pull|branch\\..*)\\.rebase$'
-    const { stdout } = await runGit(['config', '--null', '--get-regexp', keys])
-    const branch = stdout.includes('branch.') ? await getGitCurrentBranchName(runGit) : null
-    let global: boolean | undefined
-    let override: boolean | undefined
-    for (const record of stdout.split('\0')) {
-      const [key, value] = record.split('\n')
-      // A bare key is true. Git also accepts non-boolean rebase modes such as merges.
-      const enabled = value === undefined || !/^(?:false|no|off|0+|)$/i.test(value)
-      if (key === 'pull.rebase') {
-        global = enabled
-      }
-      if (branch && key === `branch.${branch}.rebase`) {
-        override = enabled
-      }
-    }
-    return override ?? global ?? false
-  } catch (error) {
-    return !(error && typeof error === 'object' && 'code' in error && error.code === 1)
   }
 }
 
@@ -150,11 +131,14 @@ async function runGitFetch(
         (args, cwd) => gitExecFileAsync(args, { ...runtimeOptions, cwd }),
         worktreePath,
         target.remoteName,
-        () => gitExecFileAsync(targetArgs, runtimeOptions).then(() => undefined)
+        () =>
+          gitWithDanglingCheckpointRefRecovery(worktreePath, options, targetArgs).then(
+            () => undefined
+          )
       )
       return
     }
-    await gitExecFileAsync(fetchArgs, gitOptionsForWorktree(worktreePath, options))
+    await gitWithDanglingCheckpointRefRecovery(worktreePath, options, fetchArgs)
   } finally {
     // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
     invalidateGitUpstreamStatusReads()
@@ -179,7 +163,7 @@ async function gitPullWithArgs(
   }
   try {
     const execOptions = gitOptionsForWorktree(worktreePath, options)
-    const runGit: GitCommandRunner = (args) => gitExecFileAsync(args, execOptions)
+    const runGit = (args: string[]) => gitExecFileAsync(args, execOptions)
     const target = pushTarget
       ? await validateGitPushTarget(worktreePath, pushTarget, options)
       : undefined
@@ -232,10 +216,11 @@ async function gitPullWithArgs(
     const ref = pullTarget
       ? ['--end-of-options', pullTarget.remoteName, `refs/heads/${pullTarget.branchName}`]
       : []
-    const pullStderr = await runPullWithDivergenceFallback(effectivePullArgs, async (args) => {
-      const { stderr } = await gitExecFileAsync(['pull', ...args, ...ref], execOptions)
-      return stderr
-    })
+    const pullStderr = await withDanglingCheckpointRefRecovery(worktreePath, options, () =>
+      runPullWithDivergenceFallback(effectivePullArgs, (args) =>
+        runGit(['pull', ...args, ...ref]).then(({ stderr }) => stderr)
+      )
+    )
     // An autoStash pull can land yet leave the reapplied edits conflicted, with Git exiting 0.
     // Why stderr only: stdout's diffstat lists file names that could match the message.
     return { autostashConflict: AUTOSTASH_REAPPLY_CONFLICT.test(pullStderr) }
