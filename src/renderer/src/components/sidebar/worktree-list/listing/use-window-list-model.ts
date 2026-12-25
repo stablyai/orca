@@ -10,6 +10,7 @@ import {
   scopeWorktreesForProjectWindow,
   shouldSkipBotHiddenFilter
 } from '../../../../../../shared/sidebar-list/project-window-scope'
+import { sweepsSleepingMainWorktrees } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useSidebarHostVisibleScope } from './use-host-visible-scope'
@@ -153,6 +154,10 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     importedWorktreesByRepo: externalWorktreeCards.importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo: externalWorktreeCards.newExternalWorktreesInboxByRepo,
     filterRepoIds: effectiveFilterState.filterRepoIds,
+    sweepsSleepingMainWorktrees: sweepsSleepingMainWorktrees({
+      hideSleepingWorkspaces: !effectiveFilterState.showSleepingWorkspaces,
+      alwaysShowDefaultBranchWorkspace: effectiveFilterState.alwaysShowDefaultBranchWorkspace
+    }),
     visibleWorkspaceHostIds: effectiveFilterState.visibleWorkspaceHostIds,
     workspaceHostScope: effectiveFilterState.workspaceHostScope,
     ignoreHiddenProjects: isTabScope

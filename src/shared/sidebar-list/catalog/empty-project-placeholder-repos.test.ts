@@ -35,13 +35,21 @@ const worktree = {
 
 describe('getEmptyProjectPlaceholderRepoIds', () => {
   const bareStore: Worktree = { ...worktree, id: 'bare', isBare: true, isMainWorktree: true }
-  const placeholders = (listed: Worktree[], visibleWorktrees: Worktree[]): Set<string> =>
+  const placeholders = (
+    listed: Worktree[],
+    visibleWorktrees: Worktree[],
+    {
+      projectGroupId = null,
+      swept = false
+    }: { projectGroupId?: string | null; swept?: boolean } = {}
+  ): Set<string> =>
     getEmptyProjectPlaceholderRepoIds({
       groupBy: 'repo',
-      repos: [repo],
+      repos: [{ ...repo, projectGroupId }],
       worktreesByRepo: { [repo.id]: listed },
       visibleWorktrees,
       filterRepoIds: [],
+      sweepsSleepingMainWorktrees: swept,
       hiddenProjects: NO_HIDDEN_PROJECTS
     })
 
@@ -50,6 +58,14 @@ describe('getEmptyProjectPlaceholderRepoIds', () => {
     expect(placeholders([bareStore, worktree], [])).toEqual(new Set(['repo']))
     expect(placeholders([bareStore], [bareStore])).toEqual(new Set())
     expect(placeholders([bareStore, worktree], [worktree])).toEqual(new Set())
+  })
+
+  it('lists a bare project only through its Project Group when sleeping main worktrees are swept', () => {
+    expect(placeholders([bareStore], [], { swept: true })).toEqual(new Set())
+    expect(placeholders([bareStore, worktree], [], { swept: true })).toEqual(new Set())
+    expect(placeholders([bareStore], [], { swept: true, projectGroupId: 'group' })).toEqual(
+      new Set(['repo'])
+    )
   })
 
   it('adds no placeholder for a filtered-out project with a main checkout', () => {
