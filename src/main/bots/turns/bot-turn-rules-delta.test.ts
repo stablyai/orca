@@ -482,6 +482,12 @@ it('durably invalidates stale openings on write, read, and delete failures (incl
       copies,
       { sessionId: 's-both-fail', created: true }
     )
+    // The opening is written by a queued update: wait for it before the disk starts to refuse, or
+    // the failed write alone would make the final null assertion pass.
+    expect(await copies.opening('s-both-fail')).toEqual({
+      opened: botRulesKey(openingA),
+      resumed: null
+    })
     failSessionRemove = true
     failSessionWrite = true
     await expect(copies.forget('s-both-fail')).rejects.toThrow('permission denied')
