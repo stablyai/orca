@@ -17,7 +17,7 @@ import type {
   LoadedAgentSessionStoreState
 } from './agent-session-store-state'
 import { collectClearPredecessors } from './agent-session-record-lineage'
-import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
+import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/writing/journal-writer-store-row-changes'
 import {
   isReadableAgentSessionStoreOperation,
   isReadableAgentSessionStoreRecord,

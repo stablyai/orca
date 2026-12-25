@@ -6888,8 +6888,6 @@
             "8c17d6786d": "關閉窗格",
             "copyTerminalId": "複製終端機 ID",
             "2cf85a6a55": "複製窗格 ID",
-            "39809d152f": "設定標題…",
-            "clearPaneTitle": "清除窗格標題",
             "06c2b0f043": "均衡窗格大小",
             "98bccf4fa2": "向下分割終端機",
             "20e565d865": "向右分割終端機",
@@ -24177,7 +24175,10 @@
         "ran_one": "已執行 {{count}} 個子代理程式",
         "role": {
           "generalPurpose": "一般用途"
-        }
+        },
+        "loadingSteps": "正在載入步驟…",
+        "earlierSteps": "未顯示較早的步驟",
+        "stepsUnread": "無法讀取其步驟"
       },
       "rewind": {
         "unsupported": "此聊天無法返回到更早的訊息。",
@@ -25270,7 +25271,12 @@
         "elsewhereRow_one": "{{chat}}，{{count}} 個工作者正在執行，開啟聊天",
         "elsewhereRowStatic_one": "{{chat}}，{{count}} 個工作者正在執行",
         "elsewhereSpoken_one": "其他聊天中有 {{count}} 個工作者正在執行",
-        "unknownAgent": "代理程式"
+        "unknownAgent": "代理程式",
+        "workflowCount_other": "{{count}} 個工作流程",
+        "workflowCount_one": "{{count}} 個工作流程",
+        "workflowsRegion": "工作流程",
+        "tasksRegion": "背景任務",
+        "workflowAgentCount": "{{done}}/{{total}} 個代理程式"
       },
       "webhookSetup": {
         "heading": "設定 Webhook",
@@ -25677,6 +25683,23 @@
         "seconds": "{{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "hoursMinutesSeconds": "{{hours}} 小時 {{minutes}} 分 {{seconds}} 秒"
+      },
+      "workflowRun": {
+        "failed": "失敗",
+        "running": "執行中",
+        "queued": "排隊中",
+        "stopped": "已停止",
+        "unknown": "狀態未知",
+        "notRun": "未執行",
+        "done": "已完成",
+        "failedCount": "{{count}} 個失敗",
+        "runFailed": "執行失敗",
+        "progress": "已派發的 {{total}} 個代理程式中 {{done}} 個已完成",
+        "unphased": "代理程式",
+        "more": "另有 {{count}} 個",
+        "phaseTitle": "階段 {{index}}",
+        "phasePosition": "階段 {{position}}/{{phases}}",
+        "notListed": "另有 {{count}} 個未列出"
       },
       "groupMember": {
         "sendInRoom": "請在群組聊天中傳送訊息。"
@@ -28970,11 +28993,7 @@
       "taskBatchDescription": "從 Orca 移除這些工作區，並刪除其 Git 工作樹（包含略過的檔案）。原始存放庫與連結的資料夾將保留。",
       "taskDescription": "從磁碟刪除此工作區中的所有工作樹（包含略過的檔案）。原始存放庫與連結的資料夾將保留。",
       "taskChanges": "刪除前請先提交或儲藏每個存放庫中的變更。",
-      "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的檢出還原到原始路徑後重試。",
-      "deletesChats_other": "聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。",
-      "deletesChats": "聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。",
-      "deletesSomeChats_other": "其中部分工作區的聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。",
-      "deletesSomeChats": "其中部分工作區的聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。"
+      "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的檢出還原到原始路徑後重試。"
     },
     "archiveTrust": {
       "deletedApproveTitle": "要核准 {{repo}} 的封存指令碼嗎？",
@@ -31058,7 +31077,7 @@
       "serveSimUnavailable": "無法使用 serve-sim。",
       "serveSimNoEndpoints": "serve-sim 未傳回串流端點。",
       "serveSimEndpointUnreachable": "serve-sim 已啟動，但無法連線至其串流端點。",
-      "deviceHubInputBlocked": "Xcode 的 Device Hub 已接管此模擬器的輸入，因此點按和輸入都無法送達。請結束 Device Hub，然後重新連接模擬器。",
+      "deviceHubInputBlocked": "Xcode 的 Device Hub 或其他自動化工具已接管此模擬器的輸入，因此點按和輸入可能無法送達。請結束該工具並重新連接模擬器，或使用模擬器窗格中的「修復輸入」。",
       "androidSdkMissing": "找不到 Android SDK。請安裝 Android Studio 並設定 ANDROID_HOME。",
       "adbUnavailable": "無法使用 adb。",
       "noAndroidDevices": "找不到 Android 裝置或 AVD。請在 Android Studio 中建立一個。",
@@ -31187,6 +31206,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "無外框"
+    },
+    "repair": {
+      "title": "修復 {{device}} 的輸入？",
+      "description": "這會重新啟動模擬器的系統介面並關閉執行中的應用程式，未儲存的應用程式狀態可能會遺失。模擬器會保持開機。",
+      "action": "修復輸入",
+      "shared": "其他工作區也在使用此模擬器，它們的連線將中斷。",
+      "restarted": "已重新啟動模擬器的輸入服務。請點按一下，確認輸入是否正常。",
+      "failed": "無法修復模擬器的輸入。",
+      "working": "正在修復輸入並重新連接…",
+      "open": "修復輸入…"
     }
   },
   "ephemeralVm": {

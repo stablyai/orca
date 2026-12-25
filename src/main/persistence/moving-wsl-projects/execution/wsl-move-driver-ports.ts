@@ -13,6 +13,7 @@ import type { ProjectGroup } from '../../../../shared/project/groups/project-gro
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type {
+  WslMoveCutover,
   WslMoveFocusBeforePause,
   WslMoveInitiator
 } from '../../../../shared/wsl-move/wsl-move-cutover'
@@ -156,6 +157,11 @@ export type WslMoveDriverDeps = {
     distro: string,
     worktrees: WslMoveManifestExport['worktrees']
   ) => Promise<{ descriptors: OrcadMigrationBlobDescriptor[]; source: OrcadMigrationBlobSource }>
+  /**
+   * Right before the commit request, synchronously: this desktop's unsaved edits of the moved
+   * projects, on disk where a window on the host reads them. A throw stops the move.
+   */
+  keepUnsavedEdits: (cutover: WslMoveCutover) => void
   /** After commit: rewrite this desktop's main-process stores; the renderer then reloads. */
   finishOnDesktop: () => Promise<void>
   progress: (event: WslMoveProgressEvent) => void
