@@ -10,6 +10,7 @@ import { phoneSignOutUrl } from './leave-account'
 import { SignedInPhones } from './signed-in-phones'
 import { PhoneAccountAccess } from './phone-account-access'
 import { PhonePassVerifier } from './phone-pass-verifier'
+import { TeammatePhones } from './teammate-phones'
 
 const SIGN_OUT_TIMEOUT_MS = 5_000
 
@@ -65,6 +66,7 @@ export function createPhoneAccountAccess(
   const origin = authConfig.config.apiBaseUrl
   const asThisSignIn: SignInCall = async (operation) =>
     (await runtime.botCloudAuth?.((token) => operation(token))) ?? { status: 'reconnect-required' }
+  const passes = new PhonePassVerifier({ origin, fetchImpl: mainSessionFetch })
   return new PhoneAccountAccess({
     cloud,
     kind,
@@ -74,9 +76,10 @@ export function createPhoneAccountAccess(
       return publicKey && name ? { name, platform: process.platform, publicKey } : null
     },
     onComputerReady: (listener) => runtime.onBotShareHostKeyReady(listener),
-    passes: new PhonePassVerifier({
-      origin,
-      fetchImpl: mainSessionFetch
+    passes,
+    teammates: new TeammatePhones({
+      passes,
+      endPhones: (ended) => runtime.botShareDevices?.endTeammatePhones(ended)
     }),
     linkedAccount,
     phones: new SignedInPhones({

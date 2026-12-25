@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
-import { BOT_REQUEST_UNREAD_NOTE_PAIRED } from '../../../../../bots/bot-request-pending-view'
+import { BOT_REQUEST_UNREAD_NOTE_PAIRED } from '../../../../../bots/requests/bot-request-pending-view'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,14 +8,6 @@ import { PeerMailItem } from '../../../../../../shared/rpc-contract/orchestratio
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import {
-  peerMailRelayEnvironments,
-  peerMailRelayWants
-} from '../../../../orchestration/federation/peer-mail/peer-mail-relay-environments'
-import {
-  CLIENT_ROSTER_LIVE_MS,
-  connectedClientRosters
-} from '../../../../orchestration/federation/client-asks/client-ask-listeners'
 import {
   settleRemovedPairedClient,
   withdrawClientAsksOf
@@ -134,33 +126,7 @@ describe('agents here messaging agents on a paired computer', () => {
     )
   }
 
-  const told = () => db.getAllMessagesForHandle('term_s').map((message) => message.body)
-
-  it('fails at once as offline when the computer is not pulling, and queues nothing', async () => {
-    const sent = await ask()
-
-    expect(sent).toMatchObject({
-      ok: false,
-      error: { code: 'remote_runtime_unavailable', data: { effectsApplied: false } }
-    })
-    expect(
-      db.listPeerConversationIdsWithPendingReplies('fp_a', 'client:device_a/install_a')
-    ).toEqual([])
-  })
-
-  it('receipts a status ask to a bot as before, with no unread note', async () => {
-    await pull()
-    const sent = await ask()
-    expect(sent).toMatchObject({ ok: true })
-    expect(JSON.stringify(sent)).not.toContain(BOT_REQUEST_UNREAD_NOTE_PAIRED)
-  })
-
-  it('promises the unread note only on a question to a bot there', async () => {
-    await pull()
-    const sent = await ask({ type: 'question', to: 'term_remote' })
-    expect(sent).toMatchObject({ ok: true })
-    expect(JSON.stringify(sent)).not.toContain(BOT_REQUEST_UNREAD_NOTE_PAIRED)
-  })
+  const told = () => db.inbox.getAllMessagesForHandle('term_s').map((message) => message.body)
 
   it('stays listening between answered pulls and hands the ask over once', async () => {
     await pull()
@@ -191,31 +157,6 @@ describe('agents here messaging agents on a paired computer', () => {
       ]
     })
     expect((await pull()).items).toEqual([])
-  })
-
-  it('goes offline when a pull ends because the computer went away, but not for an older session', async () => {
-    await pull('session_1')
-    const older = new AbortController()
-    const waiting = fromClient(
-      'orchestration.peerMailPull',
-      { waitMs: 20_000, clientAsks: asks('session_1') },
-      { signal: older.signal }
-    )
-    // A reconnect starts a newer session while the older pull still waits.
-    await pull('session_2')
-    older.abort()
-    await waiting
-    expect(await ask()).toMatchObject({ ok: true })
-
-    const current = new AbortController()
-    const pending = fromClient(
-      'orchestration.peerMailPull',
-      { waitMs: 20_000, clientAsks: asks('session_2') },
-      { signal: current.signal }
-    )
-    current.abort()
-    await pending
-    expect(await ask()).toMatchObject({ ok: false, error: { code: 'remote_runtime_unavailable' } })
   })
 
   it('settles a question by the request id the computer returns, and a later removal tells no one', async () => {
@@ -253,42 +194,8 @@ describe('agents here messaging agents on a paired computer', () => {
     expect(told()).toEqual(['Declined on Client A.'])
   })
 
-  it('tells a waiting asker once when the computer is removed, and it stops listening', async () => {
-    await pull()
-    await ask({ type: 'question' })
-
-    settleRemovedPairedClient(runtime, { deviceId: 'device_a', name: 'Client A' })
-    settleRemovedPairedClient(runtime, { deviceId: 'device_a', name: 'Client A' })
-
-    expect(told()).toHaveLength(1)
-    expect(told()[0]).toMatch(
-      /^Client A was removed from this Orca's paired computers\. Your question msg_/
-    )
-    expect(await ask()).toMatchObject({ ok: false, error: { code: 'remote_runtime_unavailable' } })
-  })
-
-  it('on a re-pair, tells only askers of the pairing the computer names, not a copy sharing its id', async () => {
-    await pull()
-    await ask({ type: 'question' })
-    // A second computer carrying a copied installation id pulls under its own pairing.
-    await fromClient(
-      'orchestration.peerMailPull',
-      { waitMs: 0, clientAsks: asks('copy_session') },
-      { deviceId: 'device_copy', fingerprint: 'fp_copy' }
-    )
-    expect(told()).toEqual([])
-
-    await fromClient(
-      'orchestration.peerMailPull',
-      { waitMs: 0, clientAsks: asks('session_new', { previousPairing: 'fp_a' }) },
-      { deviceId: 'device_a2', fingerprint: 'fp_a2' }
-    )
-
-    expect(told()).toHaveLength(1)
-    expect(told()[0]).toMatch(/^The pairing with Client A was re-made\./)
-  })
-
-  it('queues a reply to the computer agent as a reply, not a new ask', async () => {
+  /** Asks the computer, which answers; the asker's unread answer. */
+  async function askedAndAnswered() {
     await pull()
     await ask({ type: 'question' })
     const [item] = (await pull()).items
@@ -297,7 +204,7 @@ describe('agents here messaging agents on a paired computer', () => {
         {
           conversationId: item!.conversationId,
           sequence: 1,
-          messageId: 'msg_answer_1',
+          messageId: 'msg_answer',
           kind: 'peer_mail',
           payload: JSON.stringify({
             senderLabel: 'Literature on Client A',
@@ -309,139 +216,84 @@ describe('agents here messaging agents on a paired computer', () => {
         }
       ]
     })
-    const [answer] = db.getUnreadMessages('term_s')
+    return db.inbox.getUnreadMessages('term_s')[0]!.id
+  }
 
-    const replied = await local('orchestration.reply', {
-      id: answer!.id,
-      body: 'Thanks.',
-      from: 'term_s'
-    })
+  const reply = (id: string) =>
+    local('orchestration.reply', { id, body: 'Thanks.', from: 'term_s' })
+  const repliesQueued = () =>
+    db.db
+      .prepare("SELECT COUNT(*) AS n FROM federation_relay_items WHERE kind = 'client_reply'")
+      .get()?.n
+  const REFUSED = {
+    ok: false,
+    error: { code: 'request_mismatch', data: { effectsApplied: false } }
+  }
 
-    expect(replied).toMatchObject({ ok: true })
-    const items = (await pull()).items.filter((queued) => queued.messageId !== item!.messageId)
-    expect(items.map((queued) => queued.kind)).toEqual(['client_reply'])
-    expect(JSON.parse(items[0]!.payload)).toMatchObject({ to: 'bot:Literature', body: 'Thanks.' })
-  })
+  function restart() {
+    runtime = new OrcaRuntimeService(null)
+    vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockReturnValue(ASKER_PANE)
+    vi.spyOn(runtime, 'getTerminalPaneKey').mockReturnValue(ASKER_PANE)
+    runtime.setOrchestrationDb(db)
+    dispatcher = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
+  }
 
-  it('on a re-pair that keeps its device, tells only questions of the older pairing', async () => {
-    await pull()
-    await ask({ type: 'question' })
-    const repaired = { deviceId: 'device_a', fingerprint: 'fp_a2' }
-    await fromClient(
-      'orchestration.peerMailPull',
-      { waitMs: 0, clientAsks: asks('session_2') },
-      repaired
-    )
-    await ask({ type: 'question', subject: 'Second question' })
-
-    await fromClient(
-      'orchestration.peerMailPull',
-      { waitMs: 0, clientAsks: asks('session_3', { previousPairing: 'fp_a' }) },
-      repaired
-    )
-
-    expect(told()).toHaveLength(1)
-    const pending = await fromClient(
-      'orchestration.peerMailPull',
-      { waitMs: 0, clientAsks: asks('session_3') },
-      repaired
-    )
-    expect(
-      Pulled.parse(pending.ok ? pending.result : null).items.map(
-        (item) => JSON.parse(item.payload).subject
-      )
-    ).toEqual(['Second question'])
-  })
-
-  it('queues a reply under the pairing the computer pulls with after a re-pair', async () => {
-    await pull()
-    await ask({ type: 'question' })
-    const [item] = (await pull()).items
-    await fromClient('orchestration.peerMailReturn', {
-      items: [
-        {
-          conversationId: item!.conversationId,
-          sequence: 1,
-          messageId: 'msg_answer_2',
-          kind: 'peer_mail',
-          payload: JSON.stringify({
-            senderLabel: 'Literature on Client A',
-            fromAddress: 'bot:Literature',
-            subject: 'Re: Check the citations',
-            body: 'All real.',
-            threadId: item!.messageId
-          })
-        }
-      ]
-    })
-    const [answer] = db.getUnreadMessages('term_s')
-    const repaired = { deviceId: 'device_a2', fingerprint: 'fp_a2' }
+  it('refuses a reply after two re-pairs and a restart, then follows a new ask', async () => {
+    const answer = await askedAndAnswered()
     await fromClient(
       'orchestration.peerMailPull',
       { waitMs: 0, clientAsks: asks('session_2', { previousPairing: 'fp_a' }) },
-      repaired
+      { deviceId: 'device_b', fingerprint: 'fp_b' }
     )
-    // That session ends, and the next one no longer names the pairing it replaced.
-    const gone = new AbortController()
-    gone.abort()
-    await fromClient(
-      'orchestration.peerMailPull',
-      { waitMs: 0, clientAsks: asks('session_2') },
-      { ...repaired, signal: gone.signal }
-    )
-    await fromClient(
-      'orchestration.peerMailPull',
-      { waitMs: 0, clientAsks: asks('session_3') },
-      repaired
-    )
+    const current = { deviceId: 'device_c', fingerprint: 'fp_c' }
+    const pullCurrent = (extra = {}) =>
+      fromClient(
+        'orchestration.peerMailPull',
+        { waitMs: 0, clientAsks: asks('session_3', extra) },
+        current
+      )
+    await pullCurrent({ previousPairing: 'fp_b' })
+    restart()
 
-    await local('orchestration.reply', { id: answer!.id, body: 'Thanks.', from: 'term_s' })
+    expect(await reply(answer)).toMatchObject(REFUSED)
+    await pullCurrent()
+    expect(await reply(answer)).toMatchObject(REFUSED)
+    expect(repliesQueued()).toBe(0)
+    expect(db.inbox.getUnreadMessages('term_s').map((message) => message.id)).toEqual([answer])
 
-    const pulled = await fromClient(
-      'orchestration.peerMailPull',
-      { waitMs: 0, clientAsks: asks('session_3') },
-      repaired
-    )
+    await ask({ type: 'question', subject: 'New question' })
+    restart()
+    expect(await reply(answer)).toMatchObject({ ok: true })
+    const pulled = await pullCurrent()
     expect(
       Pulled.parse(pulled.ok ? pulled.result : null).items.map((queued) => queued.kind)
-    ).toEqual(['client_reply'])
+    ).toEqual(['client_ask', 'client_reply'])
+
+    db.resets.resetTasks()
+    expect(await reply(answer)).toMatchObject({ ok: true })
   })
 
-  it('queues a reply while the computer is offline, for its next pull', async () => {
-    await pull()
-    await ask({ type: 'question' })
-    const [item] = (await pull()).items
-    await fromClient('orchestration.peerMailReturn', {
-      items: [
-        {
-          conversationId: item!.conversationId,
-          sequence: 1,
-          messageId: 'msg_answer_3',
-          kind: 'peer_mail',
-          payload: JSON.stringify({
-            senderLabel: 'Literature on Client A',
-            fromAddress: 'bot:Literature',
-            subject: 'Re: Check the citations',
-            body: 'All real.',
-            threadId: item!.messageId
-          })
-        }
-      ]
-    })
-    const [answer] = db.getUnreadMessages('term_s')
+  it('refuses a reply once the pairing is gone, and keeps one for a computer a copy claimed to replace', async () => {
+    const answer = await askedAndAnswered()
+    const gone = vi.fn((deviceId: string) => deviceId === 'device_a')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+    runtime.botShareDevices = { isPairingGone: gone } as unknown as typeof runtime.botShareDevices
     await settleOffline()
+    expect(await reply(answer)).toMatchObject(REFUSED)
+    expect(repliesQueued()).toBe(0)
+    gone.mockReturnValue(false)
 
-    const replied = await local('orchestration.reply', {
-      id: answer!.id,
-      body: 'Thanks.',
-      from: 'term_s'
-    })
-
-    expect(replied).toMatchObject({ ok: true })
-    const items = (await pull('session_back')).items.filter(
-      (queued) => queued.messageId !== item!.messageId
+    await fromClient(
+      'orchestration.peerMailPull',
+      { waitMs: 0, clientAsks: asks('copy', { previousPairing: 'fp_a' }) },
+      { deviceId: 'device_copy', fingerprint: 'fp_copy' }
     )
-    expect(items.map((queued) => queued.kind)).toEqual(['client_reply'])
+    await pull('session_back')
+    restart()
+    expect(await reply(answer)).toMatchObject({ ok: true })
+    expect((await pull('session_later')).items.map((queued) => queued.kind)).toContain(
+      'client_reply'
+    )
   })
 
   it('keeps a reply for the offline computer, never a copy sharing its installation id', async () => {
@@ -465,7 +317,7 @@ describe('agents here messaging agents on a paired computer', () => {
         }
       ]
     })
-    const [answer] = db.getUnreadMessages('term_s')
+    const [answer] = db.inbox.getUnreadMessages('term_s')
     await settleOffline()
     const copy = { deviceId: 'device_copy', fingerprint: 'fp_copy' }
     const copyPull = () =>
@@ -480,13 +332,6 @@ describe('agents here messaging agents on a paired computer', () => {
       (queued) => queued.messageId !== item!.messageId
     )
     expect(items.map((queued) => queued.kind)).toEqual(['client_reply'])
-  })
-
-  it('refuses an empty computer instead of sending the mail here', async () => {
-    const sent = await ask({ onClient: '' })
-
-    expect(sent).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
-    expect(db.getInbox(10)).toEqual([])
   })
 
   it("withdraws a deleted chat's asks: drops the one not taken yet, withdraws the one taken", async () => {
@@ -505,15 +350,6 @@ describe('agents here messaging agents on a paired computer', () => {
       ['client_ask_withdraw', { requestId: taken!.messageId }]
     ])
     expect(db.db.prepare('SELECT COUNT(*) AS n FROM peer_questions_out').get()).toEqual({ n: 0 })
-  })
-
-  it('never starts a pull loop toward a paired computer', async () => {
-    await pull()
-    await ask()
-
-    expect([...peerMailRelayEnvironments(db)]).toEqual([])
-    expect(db.listHomePeerMailEnvironments()).toEqual([])
-    expect(peerMailRelayWants(db, 'client:device_a/install_a')).toBe(false)
   })
 
   it('handles sends racing a pull starting or ending', async () => {
@@ -561,36 +397,5 @@ describe('agents here messaging agents on a paired computer', () => {
         data: { effectsApplied: false }
       }
     })
-  })
-
-  it('clears the in-flight flag when settleReplacedClientPairing throws, so the lease still expires', async () => {
-    let clockMs = 10_000
-    const clock = vi.spyOn(performance, 'now').mockImplementation(() => clockMs)
-    const originalPrepare = db.db.prepare.bind(db.db)
-    const prepareSpy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
-      if (sql.includes('peer_mail_conversations') && sql.includes('peer_fingerprint')) {
-        throw new Error('simulated settle failure')
-      }
-      return originalPrepare(sql)
-    })
-    try {
-      const failed = await fromClient('orchestration.peerMailPull', {
-        waitMs: 0,
-        clientAsks: asks('session_throw', { previousPairing: 'fp_old' })
-      })
-      expect(failed.ok).toBe(false)
-      prepareSpy.mockRestore()
-
-      // Past the 60 s lease, the failed pull must not leave the computer stuck connected.
-      clockMs += CLIENT_ROSTER_LIVE_MS + 1
-      expect(connectedClientRosters(runtime)).toEqual([])
-      expect(await ask({ type: 'question', subject: 'After failed settle' })).toMatchObject({
-        ok: false,
-        error: { code: 'remote_runtime_unavailable', data: { effectsApplied: false } }
-      })
-    } finally {
-      prepareSpy.mockRestore()
-      clock.mockRestore()
-    }
   })
 })

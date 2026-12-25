@@ -62,7 +62,8 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
     agentType && !isProgramStatus
       ? t('auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea', 'Unread agent completion')
       : t('sidebar.cardSlot.unread', 'Unread result')
-  const detail = notice ?? subLabel
+  const iconLabel = iconAgentType && subLabel ? subLabel : undefined
+  const detail = notice ?? (agentType ? null : subLabel)
   const statusPill = unread ? null : statusPillForDotState(dotState)
   const leadDotState = statusPill ? null : dotState
   // Attention/failure pills live on inactive split panes and dismiss naturally when the user focuses the pane.
@@ -93,7 +94,12 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
         ) : leadDotState ? (
           <AgentStateDot state={leadDotState} size="md" title={null} progress={progress} />
         ) : null}
-        <span className="inline-flex" aria-hidden>
+        <span
+          className="inline-flex"
+          role={iconLabel ? 'img' : undefined}
+          aria-label={iconLabel}
+          aria-hidden={!iconLabel}
+        >
           {iconAgentType ? (
             <AgentTypeIcon agentType={iconAgentType} size={12} />
           ) : (

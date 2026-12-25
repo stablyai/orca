@@ -123,15 +123,15 @@ export async function createSupervisedHarness(options?: {
   await store.setSessionTabVisibility(sessionId, true)
   setStructuredAgentSessionHost(host)
 
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'finish task',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: COORDINATOR
   })
-  const task = db.createTask({ runId: run.id, spec: 'complete work' })
+  const task = db.tasks.createTask({ runId: run.id, spec: 'complete work' })
   const dispatch = supervised
-    ? db.createDispatchContext({
+    ? db.dispatches.createDispatchContext({
         taskId: task.id,
         assigneeHandle: formatOrcaSessionAddress(sessionId),
         creator: { kind: 'session', orcaSessionId: COORDINATOR },
@@ -230,7 +230,7 @@ export async function createSupervisedHarness(options?: {
     return db.db
       .prepare('SELECT id FROM messages WHERE to_handle = ? ORDER BY sequence ASC')
       .all(`run:${run.id}`)
-      .map((row) => db.getMessageById(String(row.id))!)
+      .map((row) => db.inbox.getMessageById(String(row.id))!)
   }
 
   function coordinatorMailSource() {

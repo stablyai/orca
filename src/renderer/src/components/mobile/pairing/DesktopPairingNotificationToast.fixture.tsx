@@ -93,12 +93,10 @@ export const revoked = defineFixture({
     <div className="notification-card-stack p-4">
       <DesktopPairingNotificationCard
         notification={{
-          kind: 'device-paired',
-          deviceId: 'dev-loopback-1',
-          deviceName: 'Remote Orca',
-          scope: 'runtime',
-          source: 'loopback',
-          pairedAt: 1_760_000_000_000
+          kind: 'cli-offer-created',
+          deviceId: 'dev-cli-1',
+          scope: 'mobile',
+          createdAt: 1_760_000_000_000
         }}
         initialStatus="revoked"
         onManage={noop}

@@ -3,7 +3,8 @@ import type { AgentPermissionChoiceRow } from './agent-permission-choice-row'
 import {
   AgentPermissionChoiceItems,
   AgentPermissionChoiceName,
-  PermissionDefaultBadge
+  PermissionDefaultBadge,
+  useShownPermissionChoice
 } from './AgentPermissionChoiceItems'
 import {
   DropdownMenuRadioGroup,
@@ -32,10 +33,15 @@ export function AgentPermissionMenuOptions({
   ownLabel: string
   ownShortLabel?: string
 }) {
+  const shownChoice = useShownPermissionChoice()
   return (
     <DropdownMenuRadioGroup
       value={
-        rawValue ? `raw:${rawValue}` : permission.source === 'all' ? 'default' : permission.choice
+        rawValue
+          ? `raw:${rawValue}`
+          : permission.source === 'all'
+            ? 'default'
+            : shownChoice(permission.choice)
       }
     >
       {showInherited ? (

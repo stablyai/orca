@@ -9,6 +9,7 @@ import {
   IMAGE_SIGNATURE_BYTES,
   type ImageFileSignature
 } from '../../shared/file-content/image-file-signature'
+import { clipAtWord } from '../../shared/text/surrogate-safe-text-slice'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { connectorPostAttempts } from '../external-conversations/connector-post-attempts'
 import {
@@ -30,11 +31,14 @@ export type OutboundFileRefusalReason =
   | 'chat_blocks_files'
   | 'permission'
   | 'rejected'
+  | 'unreadable'
   | 'unreachable'
   | 'unknown_outcome'
 export type OutboundFileSendResult = {
   readonly sent: number
   readonly failed?: OutboundFileRefusalReason
+  /** The connector's own words, uncut; shown only for a refusal. */
+  readonly failedDetail?: string
 }
 
 type SenderHost = {
@@ -48,6 +52,7 @@ type SenderHost = {
 }
 
 const MB = 1024 * 1024
+const REFUSAL_DETAIL_MAX_CHARS = 200
 const LOCAL_FILE_OUT_LIMITS: Record<
   LocalConnectorSource,
   { maxBytes: number; maxImageBytes: number }
@@ -70,12 +75,22 @@ async function sniffImageMime(filePath: string): Promise<ImageFileSignature['mim
   }
 }
 
+/** Bounded to one line: the connector's API server can be a custom one. */
+function refusalEnding(detail = ''): string {
+  const line = clipAtWord(detail, REFUSAL_DETAIL_MAX_CHARS).replace(/\.+$/, '')
+  if (!line) {
+    return '.'
+  }
+  return line.endsWith('\u2026') ? `: ${line}` : `: ${line}.`
+}
+
 function refusalFor(
   source: LocalConnectorSource,
   name: string,
   reason: OutboundFileRefusalReason,
   textState: 'none' | 'queued' | 'posted',
-  postedFiles: readonly string[]
+  postedFiles: readonly string[],
+  detail?: string
 ): ConnectorActError {
   const s = CONNECTOR_SOURCE_NAMES[source]
   const posted = [
@@ -95,7 +110,7 @@ function refusalFor(
     reason === 'permission'
       ? [
           'connector_refused',
-          `${s} refused ${name}: ask your owner to check the app's file permissions in ${s}.`
+          `${s} refused ${name}${refusalEnding(detail)} Ask your owner to check the app's file permissions in ${s}.`
         ]
       : reason === 'unreachable'
         ? [
@@ -109,7 +124,9 @@ function refusalFor(
             ]
           : reason === 'chat_blocks_files'
             ? ['connector_refused', `This ${s} chat doesn't allow sending files (${name}).`]
-            : ['connector_refused', `${s} refused ${name}.`]
+            : reason === 'unreadable'
+              ? ['connector_invalid_request', `Can't send ${name}: the file couldn't be read.`]
+              : ['connector_refused', `${s} refused ${name}${refusalEnding(detail)}`]
   return new ConnectorActError(code, `${head}${tail}`)
 }
 
@@ -201,14 +218,14 @@ export async function sendLocalFiles(input: {
     await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
     wakeReplyDrainers(runtime)
   }
-  const { sent, failed } = await host.bridge.sendFiles(externalId, replyId, prepared)
+  const { sent, failed, failedDetail } = await host.bridge.sendFiles(externalId, replyId, prepared)
   if (sent > 0 || failed === 'unknown_outcome') {
     connectorPostAttempts.attempted(paneKey, replyId, externalId)
   }
   if (failed) {
     const postedFiles = prepared.slice(0, sent).map((f) => f.name)
     const textState = !text ? 'none' : sent === 0 && failed === 'unreachable' ? 'queued' : 'posted'
-    throw refusalFor(source, prepared[sent]!.name, failed, textState, postedFiles)
+    throw refusalFor(source, prepared[sent]!.name, failed, textState, postedFiles, failedDetail)
   }
   return {
     status: 'posted',

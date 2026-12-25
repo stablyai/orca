@@ -44,12 +44,11 @@ export const MODEL_PRICING: Record<string, CodexModelPricing> = {
     output: 30,
     longContext: { input: 10, cachedInput: 1, output: 45 }
   },
-  // Promotional Sol rates are listed through at least 2026-11-21.
   'gpt-5.6-sol': {
-    input: 4,
-    cachedInput: 0.4,
-    output: 20,
-    longContext: { input: 8, cachedInput: 0.8, output: 30 }
+    input: 5,
+    cachedInput: 0.5,
+    output: 30,
+    longContext: { input: 10, cachedInput: 1, output: 45 }
   },
   'gpt-5.6-terra': {
     input: 2,

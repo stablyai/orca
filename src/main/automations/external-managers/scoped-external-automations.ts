@@ -48,10 +48,10 @@ export function createScopedExternalAutomations(
             // A probe begun before an action or an explicit refresh must not answer reads that start after it.
             key: `${externalAutomationManagerCacheKey(key)}#${ownerGeneration}#${refreshEpoch}`,
             scopeKey: scope.ownerKey,
-            run: () =>
+            run: (signal) =>
               scope.sshTarget
                 ? Promise.reject(new SshHostNotServedError(scope.sshTarget.id))
-                : listLocalManager(scope.provider)
+                : listLocalManager(scope.provider, signal)
           }),
         { refresh: request.refresh }
       )

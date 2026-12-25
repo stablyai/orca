@@ -1,17 +1,20 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useCallback, useState } from 'react'
 import { MobileLinkActionSheet } from '../../../browser/link-open/MobileLinkActionSheet'
 import { openMobileWebLink } from '../../../browser/link-open/mobile-web-link-open'
-import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
+
+export type MobileTerminalLinkOpenController = Pick<
+  MobileSessionGroups,
+  'terminalPreferences' | 'selection'
+>
 
 export function useMobileTerminalLinkOpen(
-  controller: Pick<
-    MobileSessionController,
-    'activeHandleRef' | 'linkOpenMode' | 'activeSessionTab'
-  >,
+  controller: MobileTerminalLinkOpenController,
   openInOrca: ((url: string) => void) | undefined
 ) {
-  const { activeHandleRef, linkOpenMode } = controller
-  const tabId = controller.activeSessionTab?.id
+  const { activeHandleRef } = controller.selection
+  const { linkOpenMode } = controller.terminalPreferences
+  const tabId = controller.selection.activeSessionTab?.id
   const [asked, setAsked] = useState<{ url: string; tabId: string | undefined } | null>(null)
   // A sheet asked from one tab must not reappear after the person returns to it.
   if (asked && asked.tabId !== tabId) {

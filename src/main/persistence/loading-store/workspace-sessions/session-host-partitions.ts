@@ -23,7 +23,6 @@ import {
 } from '../../restoring-sessions/session-owner-removal'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { storePartitionSession } from './teammate-tab-list-stamp'
-import { forgetHeldLayouts, forgetHeldWorktrees } from './held-layouts'
 import {
   filterRemovablePartitionOwners,
   groupTargetsBySessionPartition,
@@ -37,7 +36,7 @@ import {
   selectRemovableLocalWorktreeSessionOwners
 } from '../../tracking-repos/missing-local-worktree-session-pruning'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../tracking-repos/local-worktree-metadata-scan-expectation'
-import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
+import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import type { WrittenWorkspaceScope } from './workspace-session-write-listeners'
 import type { TerminalBindingRecoveryOperations } from '../terminal-bindings/terminal-binding-recovery'
 import {
@@ -61,31 +60,16 @@ type SessionHostPartitionOperationsRuntime = Pick<
   'state' | 'terminalScrollbackSnapshotStorage' | 'heldLayouts'
 >
 
-const sessionHostPartitionOperationsContext = Symbol('SessionHostPartitionOperations')
-type SessionHostPartitionOperationsContext = {
-  runtime: SessionHostPartitionOperationsRuntime
-  scheduling: WriteSchedulingOperations
-  bindingRecovery: TerminalBindingRecoveryOperations
-}
-
 export class SessionHostPartitionOperations {
-  readonly [sessionHostPartitionOperationsContext]: SessionHostPartitionOperationsContext
-
   constructor(
-    runtime: SessionHostPartitionOperationsRuntime,
-    scheduling: WriteSchedulingOperations,
-    bindingRecovery: TerminalBindingRecoveryOperations
-  ) {
-    this[sessionHostPartitionOperationsContext] = {
-      runtime,
-      scheduling,
-      bindingRecovery
-    }
-  }
+    private readonly runtime: SessionHostPartitionOperationsRuntime,
+    private readonly scheduling: WriteSchedulingOperations,
+    private readonly bindingRecovery: TerminalBindingRecoveryOperations
+  ) {}
 
   getWorkspaceSession(hostId?: string | null): PersistedState['workspaceSession'] {
     const resolved = resolveHostId(hostId)
-    const { state } = this[sessionHostPartitionOperationsContext].runtime
+    const { state } = this.runtime
     return (
       (resolved === LOCAL_EXECUTION_HOST_ID
         ? state.workspaceSession
@@ -95,7 +79,7 @@ export class SessionHostPartitionOperations {
 
   /** Whether a partition is saved for this host (local always is), without listing them all. */
   hasWorkspaceSessionHost(hostId?: string | null): boolean {
-    return hasPersistedWorkspaceSession(this, resolveHostId(hostId))
+    return this.hasPersistedWorkspaceSession(resolveHostId(hostId))
   }
 
   /** The machines with a saved partition, to enumerate hosts; the teammates' partition is none. */
@@ -105,43 +89,39 @@ export class SessionHostPartitionOperations {
 
   /** Every saved partition, for persistence, topology, hydration and removal. */
   getAllWorkspaceSessionPartitionIds(): WorkspaceSessionPartitionId[] {
-    const { state } = this[sessionHostPartitionOperationsContext].runtime
+    const { state } = this.runtime
     return savedSessionPartitionIds(state.workspaceSessionsByHostId)
   }
 
   handBackDowngradedRuntimeSession(hostId: ExecutionHostId, session: WorkspaceSessionState): void {
     if (hostId !== LOCAL_EXECUTION_HOST_ID) {
-      setHostWorkspaceSession(this, hostId, { ...this.getWorkspaceSession(hostId), ...session })
+      this.setHostWorkspaceSession(hostId, { ...this.getWorkspaceSession(hostId), ...session })
     }
   }
 
   removeWorkspaceSessionHost(hostId: ExecutionHostId): void {
-    const runtime = this[sessionHostPartitionOperationsContext].runtime
+    const { runtime } = this
     const partitions = runtime.state.workspaceSessionsByHostId
     if (hostId === LOCAL_EXECUTION_HOST_ID || partitions?.[hostId] === undefined) {
       return
     }
     const { [hostId]: _removed, ...remaining } = partitions
     runtime.state.workspaceSessionsByHostId = remaining
-    forgetHeldLayouts(runtime, (heldHostId) => heldHostId === hostId)
+    runtime.heldLayouts.forget((heldHostId) => heldHostId === hostId)
     invalidateLocalWorktreeMetadataPruneInputs('session-host-removed')
-    scheduleSave(
-      this[sessionHostPartitionOperationsContext].scheduling,
-      ['workspaceSessionsByHostId'],
-      hostId
-    )
+    this.scheduling.scheduleSave(['workspaceSessionsByHostId'], hostId)
   }
 
   readTerminalScrollbackSnapshotAsync(ref: string): Promise<string | null> {
-    return readTerminalScrollbackSnapshot(ref, snapshotStorageOf(this))
+    return readTerminalScrollbackSnapshot(ref, this.runtime.terminalScrollbackSnapshotStorage)
   }
 
   statTerminalScrollbackSnapshotSize(ref: string): Promise<number | null> {
-    return statTerminalScrollbackSnapshotSize(ref, snapshotStorageOf(this))
+    return statTerminalScrollbackSnapshotSize(ref, this.runtime.terminalScrollbackSnapshotStorage)
   }
 
   getTerminalScrollbackSnapshotReadPaths(ref: string): string[] {
-    return snapshotReadPaths(ref, snapshotStorageOf(this))
+    return snapshotReadPaths(ref, this.runtime.terminalScrollbackSnapshotStorage)
   }
 
   getWorktreeIdForTab(tabId: string): string | undefined {
@@ -163,7 +143,7 @@ export class SessionHostPartitionOperations {
       return
     }
     for (const [resolved, ownerKeys] of groupTargetsBySessionPartition(targets)) {
-      removeWorkspaceSessionOwnersInPartition(this, ownerKeys, resolved, options)
+      this.removeWorkspaceSessionOwnersInPartition(resolved, ownerKeys, options)
     }
     for (const target of targets) {
       notifyWorkspaceOwnershipGone(target.hostId, target.id)
@@ -172,7 +152,7 @@ export class SessionHostPartitionOperations {
 
   /** Candidates for the post-scan cleanup, filtered before any path probe. */
   selectRemovableLocalWorktreeSessionOwnersForRepo(repoId: string): string[] {
-    const { state } = this[sessionHostPartitionOperationsContext].runtime
+    const { state } = this.runtime
     return selectRemovableLocalWorktreeSessionOwners(
       state,
       repoId,
@@ -185,15 +165,10 @@ export class SessionHostPartitionOperations {
     scan: NativeLocalWorktreeMetadataScanExpectation,
     missingWorktreeIds: readonly string[]
   ): string[] {
-    const context = this[sessionHostPartitionOperationsContext]
-    const before = context.runtime.state.workspaceSession
-    const removed = pruneMissingLocalWorktreeSessions(
-      context.runtime.state,
-      scan,
-      missingWorktreeIds
-    )
+    const before = this.runtime.state.workspaceSession
+    const removed = pruneMissingLocalWorktreeSessions(this.runtime.state, scan, missingWorktreeIds)
     if (removed.length > 0) {
-      forgetHeldWorktrees(context.runtime, LOCAL_EXECUTION_HOST_ID, removed)
+      this.runtime.heldLayouts.forgetWorktrees(LOCAL_EXECUTION_HOST_ID, removed)
       // Releasing session ownership unblocks metadata pruning for the same worktrees.
       invalidateLocalWorktreeMetadataPruneInputsForOwners(
         removed,
@@ -214,17 +189,16 @@ export class SessionHostPartitionOperations {
           }
           writtenScope = { workspaces: ownerKeys, ...(refs.size > 0 ? { refs } : {}) }
         }
-        if (context.runtime.state.workspaceSession !== before) {
+        if (this.runtime.state.workspaceSession !== before) {
           noteSlicedSessionPatch(
             before,
-            context.runtime.state.workspaceSession,
+            this.runtime.state.workspaceSession,
             [...ownerKeys],
             refs.size > 0 ? [...refs] : undefined
           )
         }
       }
-      scheduleSave(
-        context.scheduling,
+      this.scheduling.scheduleSave(
         [WORKSPACE_SESSION_DOMAINS[0]],
         LOCAL_EXECUTION_HOST_ID,
         writtenScope
@@ -232,103 +206,98 @@ export class SessionHostPartitionOperations {
     }
     return removed
   }
-}
 
-export function hasPersistedWorkspaceSession(
-  owner: SessionHostPartitionOperations,
-  hostId: WorkspaceSessionPartitionId
-): boolean {
-  return (
-    hostId === LOCAL_EXECUTION_HOST_ID ||
-    owner[sessionHostPartitionOperationsContext].runtime.state.workspaceSessionsByHostId?.[
-      hostId
-    ] !== undefined
-  )
-}
-
-export function removeWorkspaceSessionOwnersInPartition(
-  owner: SessionHostPartitionOperations,
-  worktreeIds: Iterable<string>,
-  resolved: WorkspaceSessionPartitionId,
-  options: WorkspaceSessionOwnerRemovalOptions = {}
-): void {
-  if (!hasPersistedWorkspaceSession(owner, resolved)) {
-    return
-  }
-  const ownerKeys = filterRemovablePartitionOwners(worktreeIds, resolved)
-  if (ownerKeys.size === 0) {
-    return
-  }
-  const { runtime, scheduling } = owner[sessionHostPartitionOperationsContext]
-  const domains = [
-    resolved === LOCAL_EXECUTION_HOST_ID ? 'workspaceSession' : 'workspaceSessionsByHostId'
-  ]
-  const forgot = forgetHeldWorktrees(runtime, resolved, ownerKeys)
-  const current = owner.getWorkspaceSession(resolved)
-  const cachedRefs = cachedSessionRefsForSession(current, resolved)
-  let writtenScope: WrittenWorkspaceScope | undefined
-  if (cachedRefs) {
-    const refs = new Set<string>()
-    for (const key of ownerKeys) {
-      for (const ref of cachedRefs.refs.get(key) ?? []) {
-        refs.add(ref)
-      }
-    }
-    writtenScope = { workspaces: ownerKeys, ...(refs.size > 0 ? { refs } : {}) }
-  }
-  const advanceTerminalTopologyRevision = options.advanceTerminalTopologyRevision ?? true
-  const session = removeWorkspaceSessionOwners(current, ownerKeys, {
-    advanceTerminalTopologyRevision
-  })
-  noteRuntimeTopologyChangesForOwners(runtime, resolved, ownerKeys, advanceTerminalTopologyRevision)
-  if (!session || session === current) {
-    // A lone chooser has no saved record: the save still tells the layout its workspace went.
-    const emptyScope = { workspaces: ownerKeys }
-    return forgot ? scheduleSave(scheduling, domains, resolved, emptyScope) : undefined
-  }
-
-  const refs = writtenScope?.refs?.size ? [...writtenScope.refs] : undefined
-  noteSlicedSessionPatch(current, session, [...ownerKeys], refs)
-
-  // Releasing session ownership may unblock metadata pruning; no other signal covers this write.
-  invalidateLocalWorktreeMetadataPruneInputsForOwners(ownerKeys, 'session-owner-removed')
-  if (resolved === LOCAL_EXECUTION_HOST_ID) {
-    runtime.state.workspaceSession = session
-  } else {
-    // Whole-workspace drop clears the owner's stamp; do not re-stamp the removed key.
-    storePartitionSession(runtime.state, resolved, session, { stampTeammateTabList: false })
-  }
-  scheduleSave(scheduling, domains, resolved, writtenScope)
-}
-
-const snapshotStorageOf = (host: SessionHostPartitionOperations) =>
-  host[sessionHostPartitionOperationsContext].runtime.terminalScrollbackSnapshotStorage
-
-export function setHostWorkspaceSession(
-  owner: SessionHostPartitionOperations,
-  hostId: WorkspaceSessionPartitionId,
-  session: WorkspaceSessionState,
-  written?: WrittenWorkspaceScope
-): void {
-  const { runtime, bindingRecovery, scheduling } = owner[sessionHostPartitionOperationsContext]
-  const persisted = runtime.state.workspaceSessionsByHostId?.[hostId]
-  const { nextSession, bindingsReplayed, saveScope } = normalizeHostWorkspaceSessionWrite(
-    runtime,
-    bindingRecovery,
-    hostId,
-    persisted,
-    session,
-    written
-  )
-  storePartitionSession(runtime.state, hostId, nextSession)
-  const storedSession = runtime.state.workspaceSessionsByHostId?.[hostId] ?? nextSession
-  if (persisted && !bindingsReplayed && saveScope) {
-    noteSlicedSessionPatch(
-      persisted,
-      storedSession,
-      [...saveScope.workspaces],
-      saveScope.refs?.size ? [...saveScope.refs] : undefined
+  hasPersistedWorkspaceSession(hostId: WorkspaceSessionPartitionId): boolean {
+    return (
+      hostId === LOCAL_EXECUTION_HOST_ID ||
+      this.runtime.state.workspaceSessionsByHostId?.[hostId] !== undefined
     )
   }
-  scheduleSave(scheduling, ['workspaceSessionsByHostId'], hostId, saveScope)
+
+  removeWorkspaceSessionOwnersInPartition(
+    resolved: WorkspaceSessionPartitionId,
+    worktreeIds: Iterable<string>,
+    options: WorkspaceSessionOwnerRemovalOptions = {}
+  ): void {
+    if (!this.hasPersistedWorkspaceSession(resolved)) {
+      return
+    }
+    const ownerKeys = filterRemovablePartitionOwners(worktreeIds, resolved)
+    if (ownerKeys.size === 0) {
+      return
+    }
+    const { runtime, scheduling } = this
+    const domains = [
+      resolved === LOCAL_EXECUTION_HOST_ID ? 'workspaceSession' : 'workspaceSessionsByHostId'
+    ]
+    const forgot = runtime.heldLayouts.forgetWorktrees(resolved, ownerKeys)
+    const current = this.getWorkspaceSession(resolved)
+    const cachedRefs = cachedSessionRefsForSession(current, resolved)
+    let writtenScope: WrittenWorkspaceScope | undefined
+    if (cachedRefs) {
+      const refs = new Set<string>()
+      for (const key of ownerKeys) {
+        for (const ref of cachedRefs.refs.get(key) ?? []) {
+          refs.add(ref)
+        }
+      }
+      writtenScope = { workspaces: ownerKeys, ...(refs.size > 0 ? { refs } : {}) }
+    }
+    const advanceTerminalTopologyRevision = options.advanceTerminalTopologyRevision ?? true
+    const session = removeWorkspaceSessionOwners(current, ownerKeys, {
+      advanceTerminalTopologyRevision
+    })
+    noteRuntimeTopologyChangesForOwners(
+      runtime,
+      resolved,
+      ownerKeys,
+      advanceTerminalTopologyRevision
+    )
+    if (!session || session === current) {
+      // A lone chooser has no saved record: the save still tells the layout its workspace went.
+      const emptyScope = { workspaces: ownerKeys }
+      return forgot ? scheduling.scheduleSave(domains, resolved, emptyScope) : undefined
+    }
+
+    const refs = writtenScope?.refs?.size ? [...writtenScope.refs] : undefined
+    noteSlicedSessionPatch(current, session, [...ownerKeys], refs)
+
+    // Releasing session ownership may unblock metadata pruning; no other signal covers this write.
+    invalidateLocalWorktreeMetadataPruneInputsForOwners(ownerKeys, 'session-owner-removed')
+    if (resolved === LOCAL_EXECUTION_HOST_ID) {
+      runtime.state.workspaceSession = session
+    } else {
+      // Whole-workspace drop clears the owner's stamp; do not re-stamp the removed key.
+      storePartitionSession(runtime.state, resolved, session, { stampTeammateTabList: false })
+    }
+    scheduling.scheduleSave(domains, resolved, writtenScope)
+  }
+
+  setHostWorkspaceSession(
+    hostId: WorkspaceSessionPartitionId,
+    session: WorkspaceSessionState,
+    written?: WrittenWorkspaceScope
+  ): void {
+    const { runtime, bindingRecovery, scheduling } = this
+    const persisted = runtime.state.workspaceSessionsByHostId?.[hostId]
+    const { nextSession, bindingsReplayed, saveScope } = normalizeHostWorkspaceSessionWrite(
+      runtime,
+      bindingRecovery,
+      hostId,
+      persisted,
+      session,
+      written
+    )
+    storePartitionSession(runtime.state, hostId, nextSession)
+    const storedSession = runtime.state.workspaceSessionsByHostId?.[hostId] ?? nextSession
+    if (persisted && !bindingsReplayed && saveScope) {
+      noteSlicedSessionPatch(
+        persisted,
+        storedSession,
+        [...saveScope.workspaces],
+        saveScope.refs?.size ? [...saveScope.refs] : undefined
+      )
+    }
+    scheduling.scheduleSave(['workspaceSessionsByHostId'], hostId, saveScope)
+  }
 }
