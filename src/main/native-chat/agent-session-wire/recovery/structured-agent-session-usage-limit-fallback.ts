@@ -18,6 +18,11 @@ import { keepMovedModel, runsOnEntry } from './structured-agent-session-usage-li
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
 import {
+  FALLBACK_MAX_ATTEMPTS,
+  FALLBACK_RETRY_MS,
+  scheduleUnresponsiveRetry
+} from './structured-agent-session-unresponsive-retry'
+import {
   hasNextFallbackAgent,
   isMovableCut
 } from './structured-agent-session-usage-limit-fallback-cut'
@@ -36,10 +41,6 @@ export type UsageLimitFallbackAttempt = {
   /** Entries whose move this cut's host refused; the next attempt tries the one after them. */
   refused?: readonly string[]
 }
-
-/** Tries a few times, one minute apart, before the chat is left to wait out its limit as before. */
-const FALLBACK_MAX_ATTEMPTS = 3
-const FALLBACK_RETRY_MS = 60_000
 
 /** 'none': this cut is not one to move on, so the usual continue applies. 'sent' or 'waiting':
  *  the move is made or in the making, and nothing else should send for this cut. */
@@ -283,9 +284,9 @@ export class UsageLimitProviderFallbackRunner {
       attempts.get(id)?.sent !== true &&
       generation === this.generation
     ) {
-      const retry = setTimeout(() => void this.moveUnresponsive(id, target), FALLBACK_RETRY_MS)
-      retry.unref?.()
-      this.unresponsiveRetries.set(id, retry)
+      const move = () => this.moveUnresponsive(id, target)
+      const current = () => generation === this.generation
+      scheduleUnresponsiveRetry(this.unresponsiveRetries, id, move, current, deps.host.logger)
     }
     return outcome
   }
