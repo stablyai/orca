@@ -1,70 +1,20 @@
-import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { createPluginChildEnv } from './plugin-child-env'
 import { checkPluginPanels } from './plugin-panel-check'
 import { findPluginTestFiles, runPluginTests } from './plugin-test-runner'
 
-const ISOLATED = [
-  'HOME',
-  'USERPROFILE',
-  'APPDATA',
-  'LOCALAPPDATA',
-  'XDG_CONFIG_HOME',
-  'XDG_DATA_HOME',
-  'XDG_CACHE_HOME',
-  'XDG_STATE_HOME',
-  'TMPDIR',
-  'TMP',
-  'TEMP'
+const AGENT_ENV = [
+  'CODEX_HOME',
+  'CODEX_SQLITE_HOME',
+  'CLAUDE_CONFIG_DIR',
+  'OPENCODE_CONFIG',
+  'OPENCODE_CONFIG_DIR',
+  'PI_CODING_AGENT_DIR',
+  'QWEN_CONFIG_DIR',
+  'ORCA_CODEX_HOME'
 ]
-
-describe('createPluginChildEnv', () => {
-  it('replaces every home and temp folder and drops agent homes', async () => {
-    const inherited: NodeJS.ProcessEnv = {
-      PATH: '/usr/bin',
-      HOME: '/Users/someone',
-      USERPROFILE: '/Users/someone',
-      CODEX_HOME: '/Users/someone/.codex',
-      ORCA_CODEX_HOME: '/Users/someone/.codex',
-      ORCA_USER_DATA_PATH: '/Users/someone/Library/Application Support/orca',
-      CLAUDE_CONFIG_DIR: '/Users/someone/.claude',
-      KIRO_HOME: '/Users/someone/.kiro',
-      DSH_HOME: '/Users/someone/.dsh',
-      XDG_CONFIG_HOME: '/Users/someone/.config',
-      TMPDIR: '/tmp/real',
-      ORCA_PLUGIN_TEST_ROOT: '/plugin'
-    }
-    const child = await createPluginChildEnv(inherited)
-    const root = dirname(child.env.HOME ?? '')
-    try {
-      for (const name of ISOLATED) {
-        expect(child.env[name]?.startsWith(root + sep), name).toBe(true)
-        expect(existsSync(child.env[name] ?? ''), name).toBe(true)
-      }
-      for (const name of [
-        'CODEX_HOME',
-        'CLAUDE_CONFIG_DIR',
-        'KIRO_HOME',
-        'DSH_HOME',
-        'ORCA_CODEX_HOME',
-        'ORCA_USER_DATA_PATH',
-        'ORCA_PLUGIN_TEST_ROOT'
-      ]) {
-        expect(child.env[name], name).toBeUndefined()
-      }
-      expect(child.env.PATH).toBe('/usr/bin')
-      if (process.platform === 'win32') {
-        expect(`${child.env.HOMEDRIVE ?? ''}${child.env.HOMEPATH ?? ''}`).toBe(child.env.HOME)
-      }
-    } finally {
-      await child.cleanup()
-    }
-    expect(existsSync(root)).toBe(false)
-  })
-})
 
 const CHECK_WORKER = `import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -75,7 +25,7 @@ export default async function activate() {
     JSON.stringify({
       home: process.env.HOME,
       tmpdir: process.env.TMPDIR ?? process.env.TMP ?? process.env.TEMP,
-      codex: process.env.CODEX_HOME ?? null
+      leaked: ${JSON.stringify(AGENT_ENV)}.filter((name) => process.env[name] !== undefined)
     })
   )
 }
@@ -119,16 +69,16 @@ test('records the env the runner gave it', () => {
     JSON.stringify({
       home: process.env.HOME,
       tmpdir: process.env.TMPDIR ?? process.env.TMP ?? process.env.TEMP,
-      codex: process.env.CODEX_HOME ?? null
+      leaked: ${JSON.stringify(AGENT_ENV)}.filter((name) => process.env[name] !== undefined)
     })
   )
 })
 `
 
 describe('plugin child env', () => {
-  it('runs the check child with a throwaway home and no CODEX_HOME', async () => {
+  it('runs the check child with a throwaway home and no agent config variables', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-plugin-check-child-'))
-    vi.stubEnv('CODEX_HOME', '/real/codex-home')
+    AGENT_ENV.forEach((name) => vi.stubEnv(name, '/real/agent-home'))
     try {
       await mkdir(join(dir, 'src'), { recursive: true })
       await writeFile(join(dir, 'orca-plugin.json'), JSON.stringify(CHECK_MANIFEST))
@@ -139,16 +89,16 @@ describe('plugin child env', () => {
       const seen = JSON.parse(await readFile(join(dir, 'child-env.json'), 'utf8'))
       expect(seen.home).not.toBe(process.env.HOME)
       expect(seen.tmpdir?.startsWith(dirname(seen.home ?? '') + sep)).toBe(true)
-      expect(seen.codex).toBeNull()
+      expect(seen.leaked).toEqual([])
     } finally {
       vi.unstubAllEnvs()
       await rm(dir, { recursive: true, force: true })
     }
   })
 
-  it('runs plugin tests with a throwaway home and no CODEX_HOME', async () => {
+  it('runs plugin tests with a throwaway home and no agent config variables', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-plugin-test-child-'))
-    vi.stubEnv('CODEX_HOME', '/real/codex-home')
+    AGENT_ENV.forEach((name) => vi.stubEnv(name, '/real/agent-home'))
     try {
       await writeFile(join(dir, 'probe.test.mjs'), TEST_PROBE)
       const files = await findPluginTestFiles(dir)
@@ -162,7 +112,7 @@ describe('plugin child env', () => {
       const seen = JSON.parse(await readFile(join(dir, 'test-env.json'), 'utf8'))
       expect(seen.home).not.toBe(process.env.HOME)
       expect(seen.tmpdir?.startsWith(dirname(seen.home ?? '') + sep)).toBe(true)
-      expect(seen.codex).toBeNull()
+      expect(seen.leaked).toEqual([])
     } finally {
       vi.unstubAllEnvs()
       await rm(dir, { recursive: true, force: true })

@@ -2,8 +2,46 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, parse } from 'node:path'
 
-/** Agent config roots a plugin's own code must not read or rewrite. */
-const HIDDEN_ENV = ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'KIRO_HOME', 'DSH_HOME']
+/** Agent config and session roots a plugin's own code must not read or rewrite. */
+const HIDDEN_ENV = [
+  'CLAUDE_CONFIG_DIR',
+  'CLINE_DATA_DIR',
+  'CLINE_DIR',
+  'CLINE_SESSION_DATA_DIR',
+  'CODEBUDDY_CONFIG_DIR',
+  'CODEX_HOME',
+  'CODEX_SQLITE_HOME',
+  'COPILOT_HOME',
+  'DEVIN_HOME',
+  'DSH_HOME',
+  'FACTORY_HOME_OVERRIDE',
+  'GEMINI_HOME',
+  'GROK_HOME',
+  'HERMES_HOME',
+  'JCODE_HOME',
+  'KIMI_CODE_HOME',
+  'KIRO_HOME',
+  'OMP_CODING_AGENT_DIR',
+  'OPENCLAUDE_CONFIG_DIR',
+  'OPENCLAW_STATE_DIR',
+  'OPENCODE_CONFIG',
+  'OPENCODE_CONFIG_DIR',
+  'OPENCODE_DB',
+  'PI_CODING_AGENT_DIR',
+  'PI_CONFIG_DIR',
+  'PRIME_AGENT_CODING_AGENT_DIR',
+  'PRIME_AGENT_CODING_AGENT_SESSION_DIR',
+  'PRIME_AGENT_SESSION_DIR',
+  'QODERCN_CLI_HOME',
+  'QODERCN_CONFIG_DIR',
+  'QODER_CLI_HOME',
+  'QODER_CONFIG_DIR',
+  'QWEN_CLI_HOME',
+  'QWEN_CONFIG_DIR',
+  'QWEN_HOME',
+  'VIBE_HOME',
+  'ZCODE_CLI_SETTINGS_FILE'
+]
 
 /** Windows env names are case-insensitive; POSIX ones are not. */
 const envKey = (name: string): string => (process.platform === 'win32' ? name.toUpperCase() : name)
