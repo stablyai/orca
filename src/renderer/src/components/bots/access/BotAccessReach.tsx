@@ -37,7 +37,7 @@ import {
   joinSentences,
   sentenceSeparatorAfter
 } from '../../../../../shared/text/sentence-joining'
-import { botAgentLabel } from '../bot-presentation'
+import { botAgentLabel } from '../core/bot-presentation'
 import { useBotGoogleReach } from '../google/google-connect-client'
 import { useBotAccessPlace } from './use-bot-access-place'
 import { useBotNewChatPermission } from '../settings-view/use-bot-new-chat-permission'

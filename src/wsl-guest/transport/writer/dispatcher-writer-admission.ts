@@ -1,11 +1,4 @@
-export type DispatcherWriterLane =
-  | 'liveness'
-  | 'control'
-  | 'legacy-response'
-  | 'interactive'
-  | 'ordinary'
-  | 'fixed-bulk'
-  | 'bulk'
+export type DispatcherWriterLane = 'liveness' | 'control' | 'legacy-response' | 'ordinary'
 
 export type DispatcherWriterSettlement = { ok: true } | { ok: false; error: Error }
 
@@ -123,10 +116,7 @@ export class DispatcherWriterAdmission {
     liveness: new DispatcherWriterLaneQueue(),
     control: new DispatcherWriterLaneQueue(),
     'legacy-response': new DispatcherWriterLaneQueue(),
-    interactive: new DispatcherWriterLaneQueue(),
-    ordinary: new DispatcherWriterLaneQueue(),
-    'fixed-bulk': new DispatcherWriterLaneQueue(),
-    bulk: new DispatcherWriterLaneQueue()
+    ordinary: new DispatcherWriterLaneQueue()
   }
   private controlBytes = 0
   private controlFrames = 0
@@ -170,9 +160,6 @@ export class DispatcherWriterAdmission {
       this.producerBytes += entry.estimatedBytes
       this.queues[entry.lane].push(entry)
       return { accepted: true }
-    }
-    if (entry.lane === 'fixed-bulk' && this.producerBytes > 0) {
-      return { accepted: false }
     }
     if (!this.canAdmitProducer(entry.estimatedBytes, producerFrameCapacity)) {
       return { accepted: false }
