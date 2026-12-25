@@ -68,7 +68,7 @@ export function startStructuredAgentSessionReadTransport(
     // renderer, so it is asked without a check and the read still opens in the same turn.
     textAppend: asks ? asks.textAppend : LOCAL_TEXT_APPEND,
     ...(showsPromptSuggestions ? { promptSuggestions: asks?.promptSuggestions ?? true } : {}),
-    // One frame is enough: the host already sends at most one batch per 60 ms.
+    // One frame is enough: the host already batches each stream every 60 ms.
     coalesce: {
       ms: 16,
       visibility: documentViewerVisibility(read.sessionId, () => sendsShownTail)
