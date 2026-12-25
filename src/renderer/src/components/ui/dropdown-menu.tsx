@@ -28,15 +28,17 @@ import {
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 
 const DropdownMenuCloseContext = React.createContext<() => void>(() => {})
+const DropdownMenuModalContext = React.createContext(true)
 
-function useDropdownMenuClose() {
+export function useDropdownMenuClose() {
   return React.useContext(DropdownMenuCloseContext)
 }
 
-function DropdownMenu({
+export function DropdownMenu({
   open: controlledOpen,
   defaultOpen,
   onOpenChange,
+  modal = true,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   const [open, setOpen] = useControllableState({
@@ -47,30 +49,33 @@ function DropdownMenu({
   })
   const close = React.useCallback(() => setOpen(false), [setOpen])
   return (
-    <DropdownMenuCloseContext value={close}>
-      <DropdownMenuPrimitive.Root
-        data-slot="dropdown-menu"
-        {...props}
-        open={open}
-        onOpenChange={setOpen}
-      />
-    </DropdownMenuCloseContext>
+    <DropdownMenuModalContext value={modal}>
+      <DropdownMenuCloseContext value={close}>
+        <DropdownMenuPrimitive.Root
+          data-slot="dropdown-menu"
+          {...props}
+          modal={modal}
+          open={open}
+          onOpenChange={setOpen}
+        />
+      </DropdownMenuCloseContext>
+    </DropdownMenuModalContext>
   )
 }
 
-function DropdownMenuPortal({
+export function DropdownMenuPortal({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
   return <DropdownMenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />
 }
 
-function DropdownMenuTrigger({
+export function DropdownMenuTrigger({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
   return <DropdownMenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
 }
 
-function DropdownMenuContent({
+export function DropdownMenuContent({
   children,
   className,
   sideOffset = 4,
@@ -92,6 +97,7 @@ function DropdownMenuContent({
   onOpenAutoFocus?: (event: Event) => void
 }) {
   const container = usePortalContainer(portalContainer)
+  const modal = React.useContext(DropdownMenuModalContext)
   const pointerHighlight = useMenuPointerHighlight(props)
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(pointerHighlight.ref)
   return (
@@ -101,6 +107,7 @@ function DropdownMenuContent({
           <MenuDensityProvider value={density}>
             <DropdownMenuPrimitive.Content
               data-slot="dropdown-menu-content"
+              data-modal={modal ? 'true' : 'false'}
               sideOffset={sideOffset}
               className={cn(
                 'z-[70] max-h-(--radix-dropdown-menu-content-available-height) min-w-[11rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto scrollbar-sleek',
@@ -129,7 +136,7 @@ function DropdownMenuContent({
   )
 }
 
-function DropdownMenuItem({
+export function DropdownMenuItem({
   className,
   inset,
   variant = 'default',
@@ -176,7 +183,7 @@ function DropdownMenuItem({
   )
 }
 
-function DropdownMenuCheckboxItem({
+export function DropdownMenuCheckboxItem({
   className,
   children,
   checked,
@@ -207,13 +214,13 @@ function DropdownMenuCheckboxItem({
   )
 }
 
-function DropdownMenuRadioGroup({
+export function DropdownMenuRadioGroup({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.RadioGroup>) {
   return <DropdownMenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />
 }
 
-function DropdownMenuRadioItem({
+export function DropdownMenuRadioItem({
   className,
   children,
   density,
@@ -244,7 +251,7 @@ function DropdownMenuRadioItem({
   )
 }
 
-function DropdownMenuLabel({
+export function DropdownMenuLabel({
   className,
   inset,
   variant,
@@ -271,7 +278,7 @@ function DropdownMenuLabel({
   )
 }
 
-function DropdownMenuSeparator({
+export function DropdownMenuSeparator({
   className,
   density,
   ...props
@@ -288,7 +295,7 @@ function DropdownMenuSeparator({
   )
 }
 
-function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<'span'>) {
+export function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<'span'>) {
   return (
     <span
       data-slot="dropdown-menu-shortcut"
@@ -298,11 +305,13 @@ function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<'spa
   )
 }
 
-function DropdownMenuSub({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Sub>) {
+export function DropdownMenuSub({
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Sub>) {
   return <DropdownMenuPrimitive.Sub data-slot="dropdown-menu-sub" {...props} />
 }
 
-function DropdownMenuSubTrigger({
+export function DropdownMenuSubTrigger({
   className,
   inset,
   children,
@@ -357,7 +366,7 @@ const dropdownMenuContentVariants = cva('', {
   defaultVariants: { density: 'default', variant: 'default' }
 })
 
-function DropdownMenuSubContent({
+export function DropdownMenuSubContent({
   className,
   portalContainer,
   style,
@@ -412,22 +421,4 @@ function DropdownMenuSubContent({
       </DropdownMenuPrimitive.Portal>
     </PortalContainerContext>
   )
-}
-
-export {
-  DropdownMenu,
-  useDropdownMenuClose,
-  DropdownMenuPortal,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuItem,
-  DropdownMenuCheckboxItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent
 }

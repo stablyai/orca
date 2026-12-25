@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 
-// Match the shared open state before checking the four slots on each locked frame.
+// Match the shared open state before checking the modal slots on each locked frame.
 const ACTIVE_RADIX_MODAL_SELECTOR =
-  ':is([data-slot="dialog-content"],[data-slot="dialog-overlay"],[data-slot="sheet-content"],[data-slot="sheet-overlay"])[data-state="open"]'
+  ':is([data-slot="dialog-content"],[data-slot="dialog-overlay"],[data-slot="command-dialog-content"],[data-slot="sheet-content"],[data-slot="sheet-overlay"],[data-slot="select-content"],[data-slot="dropdown-menu-content"][data-modal="true"])[data-state="open"]'
 
 function hasActiveRadixModal(): boolean {
   return document.querySelector(ACTIVE_RADIX_MODAL_SELECTOR) !== null
