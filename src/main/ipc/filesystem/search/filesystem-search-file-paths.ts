@@ -35,6 +35,7 @@ import { isUtf8ByteLengthWithinLimit } from '../../../../shared/text/utf8-byte-l
 import { readListingFilenameChunk } from './filesystem-listing-filenames'
 import { bundledRipgrepUnavailableError } from '../../../ripgrep/bundled-ripgrep-path'
 import { spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
+import { assertBundledRipgrepRootDistroRunning } from '../../../ripgrep/bundled-ripgrep-wsl-distro-gate'
 
 export type QuickOpenFilePathSearchResult = {
   paths: string[]
@@ -57,6 +58,9 @@ export async function searchQuickOpenFilePaths(
   if (args.limit <= 0 || !args.query.trim() || isQuickOpenQueryTooLarge(args.query)) {
     return { paths: [], totalCount: 0, truncated: false }
   }
+  await assertBundledRipgrepRootDistroRunning(rootPath, store, {
+    followSymlinks: args.followSymlinks
+  })
   const authorizedRootPath = await resolveAuthorizedPath(rootPath, store)
   const localGitOptions = getLocalGitOptionsForRegisteredWorktree(
     store,

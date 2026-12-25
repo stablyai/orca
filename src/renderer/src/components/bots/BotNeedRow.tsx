@@ -2,7 +2,7 @@
 // title on one line; what it asks in the hover card. The row body opens where it was asked; hover or focus shows the same action
 // named. Asks have no checkbox, age or status menu: answering happens where they were asked.
 import { createContext, memo, useContext, useId } from 'react'
-import { CircleAlert, CircleHelp, Shield, UserPlus } from 'lucide-react'
+import { ChevronRight, CircleAlert, CircleHelp, Shield, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -11,13 +11,18 @@ import type { BotOnHost } from '@/lib/bot-hosts'
 import { openBotAutomation } from './bot-automation-open'
 import { BotItemNumberColumn } from './items/BotItemNumberColumn'
 import { BotRowHoverCard } from './BotPanelRow'
-import { BOT_ITEM_ROW_HOVER_ACTIONS } from './items/bot-item-row-hover-actions'
+import {
+  BOT_ITEM_ROW_FOCUS_RING,
+  BOT_ITEM_ROW_HOVER_ACTIONS
+} from './items/bot-item-row-hover-actions'
 import { useNeedsYouRowCommit } from './use-needs-you-focus'
 import type { Bot } from '../../../../shared/bot-types'
 import { BotItemRowFace } from './items/BotItemRowFace'
 
 /** The bot an ask is from, in a group's merged Needs you; the rows under it show its face. */
 export const NeedRowBot = createContext<Bot | null>(null)
+/** The chat or place an outside ask is from in a group's Everything view. */
+export const NeedRowPlace = createContext<string | null>(null)
 
 export type NeedKind = 'approval' | 'question' | 'sign-in' | 'access' | 'stopped'
 
@@ -76,6 +81,7 @@ export function NeedRow({
   const t = useTranslate()
   useNeedsYouRowCommit()
   const face = useContext(NeedRowBot)
+  const place = useContext(NeedRowPlace)
   const descriptionId = useId()
   // One line like every row; who asks and what sits in the hover card and the description.
   const facts = (
@@ -106,7 +112,20 @@ export function NeedRow({
       </p>
     </>
   )
-  const text = <span className="block truncate text-[13px] leading-5 text-foreground">{title}</span>
+  const text = (
+    <>
+      <span className="block truncate text-[13px] leading-5 text-foreground">{title}</span>
+      {action?.named ? (
+        <span className="flex min-w-0 items-center gap-1 text-xs font-medium">
+          <span className="truncate">{action.label}</span>
+          <ChevronRight className="size-3 shrink-0" />
+        </span>
+      ) : null}
+      {place ? (
+        <span className="block truncate text-xs leading-4 text-muted-foreground">{place}</span>
+      ) : null}
+    </>
+  )
   const body =
     number === null ? (
       text
@@ -119,7 +138,10 @@ export function NeedRow({
   return (
     <div
       role="listitem"
-      className="group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent"
+      className={cn(
+        'group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent',
+        BOT_ITEM_ROW_FOCUS_RING
+      )}
     >
       <span className="flex h-5 w-4 shrink-0 items-center justify-center">
         <NeedGlyph kind={kind} />
@@ -131,7 +153,7 @@ export function NeedRow({
             type="button"
             aria-label={action.named ? action.label : actionFor(t, action.label, title)}
             aria-describedby={descriptionId}
-            className="min-w-0 flex-1 cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-none"
             onClick={action.onOpen}
           >
             {body}
@@ -141,6 +163,7 @@ export function NeedRow({
         )}
       </BotRowHoverCard>
       <span id={descriptionId} hidden>
+        {place ? `${place} · ` : null}
         {facts}
       </span>
       {action || skip ? (

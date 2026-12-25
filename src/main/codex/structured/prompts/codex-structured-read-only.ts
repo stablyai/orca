@@ -1,6 +1,5 @@
 // A read-only Codex session (a bot's look-around or tidy-up): no MCP servers, plugins or web search, and every
 // approval answered by the host from Orca's allow-list instead of asking a person nobody is watching.
-import { isPlainObject } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import {
   codexCommandShells,
   lookAroundShellDecision,
@@ -18,37 +17,9 @@ import {
   CODEX_MCP_ELICITATION_METHOD,
   CODEX_USER_INPUT_METHOD
 } from './codex-prompt-registry'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
-/** A reply-only run's tools and configured hooks, off for its thread. */
-const REPLY_ONLY_FEATURES_OFF = Object.fromEntries(
-  [
-    'hooks',
-    'shell_tool',
-    'unified_exec',
-    'view_image',
-    'image_generation',
-    'apps',
-    'browser_use',
-    'in_app_browser',
-    'computer_use',
-    'multi_agent',
-    'memories'
-  ].map((feature) => [`features.${feature}`, false])
-)
-
-/** Plugins, web search and, for a reply-only run, every tool off. MCP servers are turned off once
- *  the app-server says which it has (`codexReadOnlyMcpOff`). */
-export function codexReadOnlyThreadConfig(
-  mode: ReadOnlySessionMode = 'look-around'
-): Record<string, unknown> {
-  return {
-    'features.plugins': false,
-    web_search: 'disabled',
-    // On Windows, disable login shells so Codex wraps PowerShell commands with -NoProfile.
-    ...(process.platform === 'win32' ? { allow_login_shell: false } : {}),
-    ...(mode === 'reply-only' ? REPLY_ONLY_FEATURES_OFF : {})
-  }
-}
+export { codexReadOnlyThreadConfig } from './codex-read-only-thread-config'
 
 const MCP_NOT_OFF =
   "Orca couldn't turn off this Codex's MCP servers, so it won't start a read-only run with them."
@@ -60,8 +31,8 @@ const LAYERS_OVER_THREAD = new Set([
 const SERVER_NAME = /^[A-Za-z0-9_-]+$/
 
 function layerType(origin: unknown): string | null {
-  const name = isPlainObject(origin) ? origin.name : undefined
-  return isPlainObject(name) && typeof name.type === 'string' ? name.type : null
+  const name = isPlainRecord(origin) ? origin.name : undefined
+  return isPlainRecord(name) && typeof name.type === 'string' ? name.type : null
 }
 
 /**
@@ -89,13 +60,13 @@ export async function codexReadOnlyMcpOff(
   } catch (error) {
     throw new Error(MCP_NOT_OFF, { cause: error })
   }
-  const config = isPlainObject(response) ? response.config : undefined
-  const origins = isPlainObject(response) ? response.origins : undefined
-  if (!isPlainObject(config) || !isPlainObject(origins)) {
+  const config = isPlainRecord(response) ? response.config : undefined
+  const origins = isPlainRecord(response) ? response.origins : undefined
+  if (!isPlainRecord(config) || !isPlainRecord(origins)) {
     throw new Error(MCP_NOT_OFF)
   }
   const servers = config.mcp_servers ?? {}
-  if (!isPlainObject(servers)) {
+  if (!isPlainRecord(servers)) {
     throw new Error(MCP_NOT_OFF)
   }
   const names = Object.keys(servers)

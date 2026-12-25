@@ -24,6 +24,7 @@ type MuseUsageTokenTotals = {
 export type MuseUsageSummary = MuseUsageTokenTotals & {
   scope: MuseUsageScope
   range: MuseUsageRange
+  rangeStartDay?: string | null
   sessions: number
   events: number
   topModel: string | null

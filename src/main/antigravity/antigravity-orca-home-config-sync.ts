@@ -9,10 +9,10 @@ import {
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
 import { openPinnedSubdirectory } from '../filesystem/pinned-subdirectory'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 /** Bounded, non-symlink comparison against an existing destination regular file. */
 async function destinationEqualsBytes(destinationPath: string, expected: Buffer): Promise<boolean> {
@@ -65,7 +65,10 @@ export async function removeContainedSubdirectoryFile(
 }
 
 /** Reads a bounded regular user file; returns null when missing. */
-export async function readBoundedUserFile(sourcePath: string): Promise<Buffer | null> {
+export async function readBoundedUserFile(
+  sourcePath: string,
+  expected?: { dev: bigint; ino: bigint }
+): Promise<Buffer | null> {
   const opened = await openLocalRegularFile(sourcePath).catch((error: unknown) => {
     if (isDefinitiveAbsence(error)) {
       return null
@@ -76,6 +79,12 @@ export async function readBoundedUserFile(sourcePath: string): Promise<Buffer | 
     return null
   }
   try {
+    if (expected) {
+      const actual = await opened.handle.stat({ bigint: true })
+      if (actual.dev !== expected.dev || actual.ino !== expected.ino) {
+        throw new Error('Antigravity profile input changed')
+      }
+    }
     if (opened.stats.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
       throw fileTooLargeError(opened.stats.size, ANTIGRAVITY_SETTINGS_MAX_BYTES)
     }

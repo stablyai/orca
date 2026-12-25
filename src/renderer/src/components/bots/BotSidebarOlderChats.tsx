@@ -3,7 +3,25 @@
 // older" never moves under the pointer; hiding them with focus on one of them moves focus to the toggle.
 import type React from 'react'
 import { useLayoutEffect, useRef } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import type { BotSidebarChatView } from '#shared/bots/bot-sidebar-tree'
+import type { Worktree } from '#shared/worktree/types'
+
+/** An older chat's row with nothing under it: no fold, no workspace lines, its time at the edge. */
+export function olderRowView(chatView: BotSidebarChatView<Worktree>): BotSidebarChatView<Worktree> {
+  const at = chatView.chat.lastActiveAt
+  return {
+    ...chatView,
+    foldable: false,
+    open: false,
+    lines: [],
+    paging: null,
+    trailing: at > 0 ? { kind: 'time', at } : null
+  }
+}
 
 export function BotSidebarOlderToggle({
   count,
@@ -39,19 +57,20 @@ export function BotSidebarOlderToggle({
     onToggle()
   }
   return (
-    <div className="flex min-w-0 items-center pr-2 pl-1 text-2xs text-muted-foreground">
-      <button
-        ref={toggleRef}
-        type="button"
-        data-bot-sidebar-older-toggle=""
-        aria-expanded={open}
-        className="cursor-pointer rounded-sm whitespace-nowrap outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        onClick={toggle}
-      >
-        {open
-          ? t('bots.chats.hideOlder', 'Hide older')
-          : t('bots.chats.older', 'Show {{count}} older', { count })}
-      </button>
-    </div>
+    <Button
+      size="xs-tight"
+      variant="ghost-muted-inset"
+      ref={toggleRef}
+      type="button"
+      data-bot-sidebar-older-toggle=""
+      aria-expanded={open}
+      className="h-auto min-h-6 justify-start text-left whitespace-normal"
+      onClick={toggle}
+    >
+      <ChevronRight className={cn('mr-0.5 size-3', open && 'rotate-90')} />
+      {open
+        ? t('bots.chats.hideOlder', 'Hide older')
+        : t('bots.chats.older', 'Show {{count}} older', { count })}
+    </Button>
   )
 }

@@ -1,7 +1,16 @@
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPublication } from '../../session-tabs/publication/session-tabs-change-publication'
 import { OrcaRuntimeWithFailedStartPanes } from './failed-start-pane'
+import { MobileChatForkCreation } from './mobile-terminal-chat-fork-create'
+import {
+  RuntimeMobileTerminalCommands,
+  type MobileTerminalCommand,
+  type MobileTerminalCommandOptions,
+  type MobileTerminalResumeCommand
+} from './mobile-terminal-startup'
+import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TerminalCreateOptions } from './terminal-create-options'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -11,6 +20,7 @@ import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../share
 import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 import {
   type RuntimeNavigationTarget,
   navigationTargetsHost
@@ -59,7 +69,7 @@ export type OwnedMobileTerminalCreateOptions = {
   env?: Record<string, string>
   envToDelete?: string[]
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
-  startupFollowup?: { agent: TuiAgent; prompt: string; onSettled?: (accepted: boolean) => void }
+  startupFollowup?: TerminalCreateOptions['startupFollowup']
   identity?: { tabId: string; leafId: string; sessionId?: string }
   createMutation?: { clientIdentity: string; id: string }
   launchAgent?: TuiAgent
@@ -71,6 +81,7 @@ export type OwnedMobileTerminalCreateOptions = {
   surfaceOwner?: false
   supportsSplitGroupPlacement?: boolean
   launchConfig?: SleepingAgentLaunchConfig
+  appliedSessionOptions?: TerminalCreateOptions['appliedSessionOptions']
   /** A mail wake's attempt id, so main can tell the process it started. */
   launchToken?: string
   resumeProviderSession?: AgentProviderSessionMetadata
@@ -81,6 +92,8 @@ export type OwnedMobileTerminalCreateOptions = {
   refuseSleptWorktree?: boolean
   resumesSleepingRecord?: true
   reopensPane?: true
+  historySeed?: PtyHistorySeed
+  manualStart?: Pick<TerminalCreateOptions, 'assertManualResume' | 'onPtySpawnCommitted'>
   /** See TerminalCreateOptions; a create that throws before it proves nothing spawned. */
   onPtySpawnDispatched?: () => void
   /** The PTY this create produced, reported before publication can fail. */
@@ -88,6 +101,36 @@ export type OwnedMobileTerminalCreateOptions = {
 }
 
 export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRuntimeWithFailedStartPanes {
+  private readonly mobileTerminalCommands = new RuntimeMobileTerminalCommands({
+    getStore: () => this.store,
+    resolveAgentLaunchRuntime: (workspace, agent) =>
+      this.resolveAgentLaunchRuntime(workspace, agent)
+  })
+
+  protected readonly mobileChatForks = new MobileChatForkCreation({
+    getStore: () => this.store,
+    ensureStructuredAgentSessionHost: () => this.ensureStructuredAgentSessionHost(),
+    prepareSessionResume: (args) => this.aiVault.prepare(args),
+    assertStableReadyGraph: (graphEpoch) => this.assertStableReadyGraph(graphEpoch),
+    readMobileTabs: (list) => this.mobileSessionTabsByWorktree.get(list),
+    resolveAgentLaunchRuntime: (workspace, agent) =>
+      this.resolveAgentLaunchRuntime(workspace, agent),
+    getAvailableAuthoritativeWindowId: () => this.getAvailableAuthoritativeWindowId(),
+    getWorkspaceSession: (list) => this.getWorkspaceSessionForWorktree(list),
+    createOwnedTerminal: (...args) => this.createRuntimeOwnedMobileSessionTerminal(...args),
+    getLivePty: (handle) => this.getLivePtyForHandle(handle)?.pty,
+    getNotifier: () => this.notifier
+  })
+
+  protected abstract captureReadyGraphEpoch(): number
+  protected abstract assertStableReadyGraph(expectedGraphEpoch: number): void
+  protected abstract createRuntimeOwnedMobileSessionTerminal(
+    worktreeId: string,
+    activate: boolean,
+    afterTabId?: string,
+    opts?: OwnedMobileTerminalCreateOptions
+  ): Promise<RuntimeMobileSessionCreateTerminalResult>
+
   protected abstract runCreateMobileSessionTerminal(
     worktreeSelector: string,
     opts?: MobileTerminalCreateOptions
@@ -102,6 +145,20 @@ export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRun
   protected abstract getMobileSessionTabsForWorktree(
     ...args: Parameters<SessionTabsPublication['getMobileSessionTabsForWorktree']>
   ): ReturnType<SessionTabsPublication['getMobileSessionTabsForWorktree']>
+
+  protected resolveMobileSessionResumeCommand(
+    workspace: TerminalWorkspaceLaunchScope,
+    record: Parameters<RuntimeMobileTerminalCommands['resolveResume']>[1]
+  ): MobileTerminalResumeCommand | null {
+    return this.mobileTerminalCommands.resolveResume(workspace, record)
+  }
+
+  protected resolveMobileSessionTerminalCommand(
+    workspace: TerminalWorkspaceLaunchScope,
+    opts: MobileTerminalCommandOptions
+  ): Promise<MobileTerminalCommand> {
+    return this.mobileTerminalCommands.resolveLaunch(workspace, opts)
+  }
 
   async createMobileSessionTerminal(
     worktreeSelector: string,
@@ -187,7 +244,7 @@ export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRun
     if (select) {
       // A teammate's own workspace is selected in as the host keeps it, as any list is.
       const worktreeId = tabList ?? (await resolveWorktreeId())
-      this.applyMobileSessionTabNavigation(
+      this.clientTabNavigation.apply(
         await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
           includeAgentSenders: false
         }),

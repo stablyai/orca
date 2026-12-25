@@ -6,11 +6,13 @@ import {
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
 import { runWithGitReadCacheInvalidation } from '../git-read-cache-invalidation'
 import {
   copyNodeWorkingTreeEntry,
   findNodeSymlinkedAncestor,
-  nodeWorkingTreeEntryExists,
+  isNodeStandaloneRepository,
+  isNodeWorkingTreePathOccupied,
   sumNodeEntrySizes
 } from './working-tree-change-carry-node-fs'
 
@@ -19,22 +21,33 @@ const carriesInFlight = new Set<string>()
 export async function carryLocalWorkingTreeChanges(
   sourcePath: string,
   targetPath: string,
-  options: GitRuntimeOptions
+  options: GitRuntimeOptions,
+  readSharedLinkPaths: () => Promise<readonly string[]>
 ): Promise<WorkingTreeCarryResult> {
   const key = resolve(targetPath)
   if (sourcePath === targetPath || carriesInFlight.has(key)) {
     return { ok: false, reason: 'target_dirty' }
   }
   carriesInFlight.add(key)
+  let configuredLinks: Promise<readonly string[]> | undefined
   try {
     return await runWithGitReadCacheInvalidation(() =>
       carryWorkingTreeChanges(
         {
           git: async (args, cwd) =>
             (await gitExecFileAsync(args, gitOptionsForWorktree(cwd, options))).stdout,
+          findSharedLinks: async (root) =>
+            findExistingWorktreeSymlinkPaths(
+              root,
+              await (configuredLinks ??= readSharedLinkPaths()),
+              {
+                wslDistro: options.wslDistro
+              }
+            ),
           sumEntrySizes: sumNodeEntrySizes,
           copyEntry: copyNodeWorkingTreeEntry,
-          entryExists: nodeWorkingTreeEntryExists,
+          isOccupied: isNodeWorkingTreePathOccupied,
+          isStandaloneRepository: isNodeStandaloneRepository,
           findSymlinkedAncestor: findNodeSymlinkedAncestor
         },
         sourcePath,

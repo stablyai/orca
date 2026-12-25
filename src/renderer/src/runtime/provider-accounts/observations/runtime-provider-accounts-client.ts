@@ -2,7 +2,6 @@ import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
-import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   applyAccountUsageUpdates,
   readAccountUsageDelta,
@@ -12,21 +11,15 @@ import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rp
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  readPausedAccounts,
+  type ProviderAccountsHandlers,
+  type ProviderAccountsSnapshot,
+  type ProviderAccountsSubscriptionMessage
+} from './provider-accounts-stream-payload'
 import { translate } from '@/i18n/i18n'
 
-// Mirrors OrcaRuntime.getAccountsSnapshot() / the accounts.subscribe payload.
-export type ProviderAccountsSnapshot = {
-  claude: ClaudeRateLimitAccountsState
-  codex: CodexRateLimitAccountsState
-  rateLimits: RateLimitState | null
-  // Partial local failures substitute empty state; that half is not an authoritative roster.
-  failedProviders?: ('claude' | 'codex')[]
-}
-
-type ProviderAccountsSubscriptionMessage = {
-  type: 'ready' | 'snapshot' | 'end'
-  snapshot?: ProviderAccountsSnapshot
-}
+export type { ProviderAccountsSnapshot } from './provider-accounts-stream-payload'
 
 const REMOTE_ACCOUNTS_FIRST_SNAPSHOT_TIMEOUT_MS = 15_000
 // Selection applies before slow usage refreshes; allow time so broken auth does not report an already-applied switch as failed.
@@ -58,12 +51,7 @@ function providerAccountsLoadError(provider: 'Claude' | 'Codex', cause: unknown)
 // Local services use one-shot reads/refetch after mutations. Remote accounts.subscribe supplies immediate snapshot and later usage; avoid accounts.list, which can block minutes behind broken-auth usage refresh.
 export function watchProviderAccounts(
   target: RuntimeClientTarget,
-  handlers: {
-    onSnapshot: (snapshot: ProviderAccountsSnapshot) => void
-    onError: (error: unknown) => void
-    /** Remote only: the stream ended after its first snapshot, so later usage is unverifiable. */
-    onClosedAfterSnapshot?: () => void
-  }
+  handlers: ProviderAccountsHandlers
 ): ProviderAccountsWatcher {
   if (target.kind === 'local') {
     let closed = false
@@ -119,12 +107,14 @@ export function watchProviderAccounts(
 
   let closed = false
   let unsubscribe: (() => void) | null = null
-  let receivedSnapshot = false
+  let receivedReady = false
+  let ended = false
+  let failed = false
   let latest: ProviderAccountsSnapshot | undefined
   let rosterRevision: number | undefined
   // Missing first snapshot otherwise looks perpetually loading; surface an error.
   const firstSnapshotTimer = window.setTimeout(() => {
-    if (!closed && !receivedSnapshot) {
+    if (!closed && !ended && !latest && !failed) {
       handlers.onError(new Error('Timed out waiting for remote provider accounts.'))
     }
   }, REMOTE_ACCOUNTS_FIRST_SNAPSHOT_TIMEOUT_MS)
@@ -138,11 +128,12 @@ export function watchProviderAccounts(
       },
       {
         onResponse: (response) => {
-          if (closed) {
+          if (closed || ended) {
             return
           }
           const typed = response as RuntimeRpcResponse<ProviderAccountsSubscriptionMessage>
           if (typed.ok === false) {
+            failed = true
             handlers.onError(new RuntimeRpcCallError(typed))
             return
           }
@@ -160,24 +151,37 @@ export function watchProviderAccounts(
             }
             return
           }
+          if (message.type === 'switching') {
+            const paused = receivedReady ? readPausedAccounts(message.switching) : undefined
+            if (paused !== undefined) {
+              handlers.onSwitching?.(paused)
+            }
+            return
+          }
           if ((message.type === 'ready' || message.type === 'snapshot') && message.snapshot) {
-            receivedSnapshot = true
+            receivedReady ||= message.type === 'ready'
             latest = message.snapshot
             rosterRevision = readAccountsRosterRevision(message)
-            handlers.onSnapshot(latest)
+            handlers.onSnapshot(
+              latest,
+              message.type === 'ready' ? (readPausedAccounts(message.switching) ?? null) : undefined
+            )
           }
         },
         onError: (error) => {
-          if (!closed) {
+          if (!closed && !ended) {
             handlers.onError(new Error(error.message))
           }
         },
         onClose: () => {
-          if (closed) {
+          if (closed || ended) {
             return
           }
-          if (!receivedSnapshot) {
-            handlers.onError(new Error('Remote provider account subscription closed.'))
+          ended = true
+          if (!latest) {
+            if (!failed) {
+              handlers.onError(new Error('Remote provider account subscription closed.'))
+            }
           } else {
             handlers.onClosedAfterSnapshot?.()
           }
@@ -274,7 +278,7 @@ async function renameOnHost<T>(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
   method: 'accounts.renameClaude' | 'accounts.renameCodex',
   rename: ProviderAccountRename,
-  hostLabel: string
+  hostLabel: string | null
 ): Promise<T> {
   try {
     return await callRuntimeRpc<T>(target, method, rename, {
@@ -286,22 +290,28 @@ async function renameOnHost<T>(
 }
 
 /** Hosts older than account names lack the rename methods; say what to do instead of the raw RPC error. */
-export function renameUnsupportedOnOldHost(error: unknown, hostLabel: string): unknown {
-  return error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
-    ? new Error(
-        translate(
+export function renameUnsupportedOnOldHost(error: unknown, hostLabel: string | null): unknown {
+  if (!(error instanceof RuntimeRpcCallError && error.code === 'method_not_found')) {
+    return error
+  }
+  return new Error(
+    hostLabel === null
+      ? translate(
+          'accounts.rename.unsupportedHostNoName',
+          'Update Orca on the remote server to change this setting there.'
+        )
+      : translate(
           'accounts.rename.unsupportedHost',
           'Update Orca on {{host}} to change this setting there.',
           { host: hostLabel }
         )
-      )
-    : error
+  )
 }
 
 export function renameClaudeProviderAccount(
   target: RuntimeClientTarget,
   rename: ProviderAccountRename,
-  hostLabel: string
+  hostLabel: string | null
 ): Promise<ClaudeRateLimitAccountsState> {
   return target.kind === 'environment'
     ? renameOnHost(target, 'accounts.renameClaude', rename, hostLabel)
@@ -311,7 +321,7 @@ export function renameClaudeProviderAccount(
 export function renameCodexProviderAccount(
   target: RuntimeClientTarget,
   rename: ProviderAccountRename,
-  hostLabel: string
+  hostLabel: string | null
 ): Promise<CodexRateLimitAccountsState> {
   return target.kind === 'environment'
     ? renameOnHost(target, 'accounts.renameCodex', rename, hostLabel)

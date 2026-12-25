@@ -27,7 +27,11 @@ export function shouldShowStarNagThresholdPrompt(input: ThresholdPromptInput): b
     return false
   }
   const ui = input.store.getUI()
-  if (ui.starNagCompleted || input.isCooldownActive(ui.starNagDeferredUntil)) {
+  if (
+    ui.starNagCompleted ||
+    ui.onboardingSettled === false ||
+    input.isCooldownActive(ui.starNagDeferredUntil)
+  ) {
     return false
   }
   if (ui.starNagBaselineAgents == null) {

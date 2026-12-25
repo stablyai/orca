@@ -1,5 +1,9 @@
 import { killWithDescendantSweep } from '../../pty/process-retirement/pty-descendant-termination'
 import {
+  hangUpPosixPtyRoot,
+  shouldHangUpPosixPtyRoot
+} from '../../pty/process-retirement/posix-pty-root-hangup'
+import {
   IdlePtyTeardownRefusal,
   type PosixIdlePtyGuard
 } from '../../pty/process-retirement/idle-pty-teardown-refusal'
@@ -203,12 +207,18 @@ export class TerminalSessionTeardown {
     if (!session.beginTermination() && idleGuard) {
       throw new IdlePtyTeardownRefusal('unverifiable')
     }
+    const ownsRoot = (): boolean => this.sessions.get(sessionId) === session && session.isAlive
+    let hangUpRoot = false
     try {
       await killWithDescendantSweep(session.pid, () => {}, {
-        ownsRoot: () => this.sessions.get(sessionId) === session && session.isAlive,
+        ownsRoot,
         terminateOwnedTree: () => session.terminateOwnedTree(),
         terminateDescendants: (snapshot) =>
-          idleGuard ? undefined : terminateShutdownDescendants(snapshot, session.shellIsRootChild),
+          idleGuard
+            ? undefined
+            : terminateShutdownDescendants(snapshot, session.shellIsRootChild).then((verdict) => {
+                hangUpRoot = shouldHangUpPosixPtyRoot(verdict, session.shellIsRootChild)
+              }),
         ...(idleGuard && {
           verifySnapshot: (snapshot) => {
             if (!snapshot?.root && session.isAlive) {
@@ -225,6 +235,14 @@ export class TerminalSessionTeardown {
         }),
         awaitEscalation: true
       })
+      if (hangUpRoot) {
+        await hangUpPosixPtyRoot(
+          session.pid,
+          () => session.signal('SIGHUP'),
+          ownsRoot,
+          session.physicalCompletion
+        )
+      }
       await session.forceKillAndWaitForExit(undefined, idleGuard)
     } catch (error) {
       if (error instanceof IdlePtyTeardownRefusal) {

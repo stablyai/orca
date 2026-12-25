@@ -30,8 +30,6 @@ export const NATIVE_CHAT_RAIL_MIN_WIDTH_PX = 512
 export type NativeChatMessageRailState = {
   /** Every prompt the rail knows, loaded or outline-only; ticks sample these and the list shows them. */
   items: readonly NativeChatRailItem[]
-  /** More prompts than the pane has ticks for: hovering the rail lists them instead of previewing one. */
-  listMode: boolean
   /** Ticks the list pane's height allows; longer threads are sampled down to this. */
   maxTicks: number
   activeId: string | null
@@ -84,6 +82,7 @@ export function useNativeChatMessageRail({
   )
 
   // Read fresh per-frame arrays through refs so scroll listeners and idle timers stay subscribed.
+  const itemsRef = useRef(items)
   const virtualItemsRef = useRef(virtualItems)
   virtualItemsRef.current = virtualItems
   const slotsRef = useRef(slots)
@@ -114,7 +113,7 @@ export function useNativeChatMessageRail({
     setActiveId((previous) =>
       findActiveNativeChatRailItem({
         slots: slotsRef.current,
-        ticks: previousItemsRef.current,
+        ticks: itemsRef.current,
         virtualItems: virtualItemsRef.current,
         scrollTop: element.scrollTop,
         clientHeight: element.clientHeight,
@@ -154,23 +153,33 @@ export function useNativeChatMessageRail({
 
   // Prompt changes need a read without waiting for scroll; in-flight jumps wait until settled.
   useEffect(() => {
+    itemsRef.current = items
     if (clickedRef.current?.offset !== null) {
       readActiveId()
     }
   }, [items, readActiveId])
 
-  // Measure before paint because rail-dependent padding would otherwise shift transcript text.
+  // CSS @container owns transcript horizontal padding; measure only sizes the rail overlay.
   useLayoutEffect(() => {
     const element = scrollRef.current
     if (!element || typeof ResizeObserver === 'undefined') {
       return
     }
-    const measure = (): void => {
-      setWideEnough(element.clientWidth >= NATIVE_CHAT_RAIL_MIN_WIDTH_PX)
+    // Unrounded content width, as the CSS container query sees it: clientWidth rounds 511.5 up to 512.
+    const measure = (contentWidth?: number): void => {
+      if (element.clientWidth <= 0 || element.clientHeight <= 0) {
+        return
+      }
+      const width =
+        contentWidth ??
+        element.getBoundingClientRect().width - (element.offsetWidth - element.clientWidth)
+      setWideEnough(width >= NATIVE_CHAT_RAIL_MIN_WIDTH_PX)
       setMaxTicks(nativeChatRailTickCapacity(element.clientHeight))
     }
     measure()
-    const observer = new ResizeObserver(() => flushSync(measure))
+    const observer = new ResizeObserver((entries) =>
+      flushSync(() => measure(entries[0]?.contentRect.width))
+    )
     observer.observe(element)
     return () => observer.disconnect()
   }, [scrollRef])
@@ -204,7 +213,6 @@ export function useNativeChatMessageRail({
   return useMemo(
     () => ({
       items,
-      listMode: items.length > maxTicks,
       maxTicks,
       activeId,
       onActivate,

@@ -1,0 +1,114 @@
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { WorkspaceForkCarryDecision } from './workspace-agent-fork'
+import type { WorkspaceForkCarryFailure } from './workspace-fork-git'
+
+function describeReason(reason: WorkspaceForkCarryFailure['reason'], t: Translate): string {
+  switch (reason) {
+    case 'outcome_unknown':
+      return t(
+        'components.agentSessionFork.carryOutcomeUnknown',
+        'The host has not confirmed that copying finished. Check the workspace before opening it.'
+      )
+    case 'partially_applied':
+      return t(
+        'components.agentSessionFork.carryUncertain',
+        'Copying stopped partway. Review the changes in the workspace before opening it.'
+      )
+    case 'base_mismatch':
+      return t(
+        'components.agentSessionFork.carryBaseChanged',
+        'The source moved to a different commit.'
+      )
+    case 'target_dirty':
+      return t(
+        'components.agentSessionFork.carryCollision',
+        'The new workspace already contains changes, or files at the same paths.'
+      )
+    case 'too_large':
+      return t(
+        'components.agentSessionFork.carryTooLarge',
+        'There are too many untracked files, or they exceed 200 MB.'
+      )
+    case 'source_snapshot_failed':
+      return t(
+        'components.agentSessionFork.carrySourceSnapshotFailed',
+        'Git could not capture the source changes.'
+      )
+    case 'worktree_unavailable':
+      return t(
+        'components.agentSessionFork.carryWorktreeUnavailable',
+        'The host could not open both worktrees in the same repository.'
+      )
+    case 'apply_failed':
+      return t(
+        'components.agentSessionFork.carryFailed',
+        'The uncommitted changes could not be copied.'
+      )
+  }
+}
+
+export function WorkspaceForkCarryFailureDialog({
+  failure,
+  onDecide
+}: {
+  failure: WorkspaceForkCarryFailure
+  onDecide: (decision: WorkspaceForkCarryDecision) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const mayHaveWritten =
+    failure.reason === 'outcome_unknown' || failure.reason === 'partially_applied'
+  const canRetry = !mayHaveWritten && failure.reason !== 'base_mismatch'
+  return (
+    <Dialog open onOpenChange={(open) => !open && onDecide('stop')}>
+      <DialogContent scrollable>
+        <DialogHeader>
+          <DialogTitle>
+            {mayHaveWritten
+              ? t('components.agentSessionFork.carryReviewTitle', 'Check the copied changes')
+              : t('components.agentSessionFork.carryFailedTitle', 'Changes were not copied')}
+          </DialogTitle>
+          <DialogDescription>{describeReason(failure.reason, t)}</DialogDescription>
+        </DialogHeader>
+        {failure.detail ? (
+          <pre className="scrollbar-sleek max-h-40 overflow-auto rounded-md border border-border/60 bg-muted/40 p-3 font-mono text-[11px] leading-4 whitespace-pre-wrap [overflow-wrap:anywhere] text-foreground">
+            {failure.detail}
+          </pre>
+        ) : null}
+        <p className="text-sm">
+          {t(
+            'components.agentSessionFork.carryStartupPaused',
+            'The workspace was created. Its setup and agent start when you open it here.'
+          )}
+        </p>
+        <DialogFooter>
+          <Button type="button" variant="ghost" onClick={() => onDecide('stop')}>
+            {t('components.agentSessionFork.carryStop', 'Close')}
+          </Button>
+          <Button
+            type="button"
+            variant={canRetry ? 'secondary' : 'default'}
+            onClick={() => onDecide('continue')}
+          >
+            {mayHaveWritten
+              ? t('components.agentSessionFork.carryContinueAnyway', 'Open anyway')
+              : t('components.agentSessionFork.carryContinue', 'Open without changes')}
+          </Button>
+          {canRetry ? (
+            <Button type="button" onClick={() => onDecide('retry')}>
+              {t('components.agentSessionFork.carryRetry', 'Try again')}
+            </Button>
+          ) : null}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

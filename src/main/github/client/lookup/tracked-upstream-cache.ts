@@ -1,7 +1,4 @@
-import type {
-  GitReviewBranchSource,
-  GitReviewBranchSourceResolver
-} from '../../../../shared/git/remotes/git-review-branch-source'
+import type { GitReviewBranchSourceResolver } from '../../../../shared/git/remotes/git-review-branch-source'
 import { splitRemoteBranchName } from '../../../../shared/git/remotes/git-remote-branch-name'
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import { readLocalGitConfigSignature } from '../../repositories/local-git-config-signature'
@@ -18,29 +15,25 @@ export const TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS = 30_000
 // Keyed per worktree route: linked worktrees can differ in effective config (config.worktree, onbranch includes).
 export const TRACKED_UPSTREAM_SNAPSHOT_CACHE_MAX_ENTRIES = 512
 
-export type TrackedUpstreamSnapshotCacheEntry = {
+export type TrackedUpstreamSnapshot = {
   expiresAt: number
   gitConfigSignature?: string
-  /** Publication order; a superseded probe may only adopt an entry published after it started. */
-  publishedSeq: number
   upstreamsByBranchName: Map<string, TrackedUpstreamBranch | null>
-  /** `%(upstream)\0%(upstream:remotename)` keyed by local branch name; parsed lazily on lookup to avoid allocating thousands of objects per repo. */
+  /** Raw upstream and remote name, parsed lazily for the requested branch. */
   rawUpstreamsByBranchName?: Map<string, string>
-  reviewSources?: Map<string, GitReviewBranchSource | Error>
   reviewSourceResolver?: GitReviewBranchSourceResolver
 }
 
-export type TrackedUpstreamSnapshotProbeResult = {
-  expiresAt: number
+export type TrackedUpstreamSnapshotCacheEntry = TrackedUpstreamSnapshot & {
+  /** A superseded probe may only adopt an entry published after it started. */
+  publishedSeq: number
+}
+
+export type TrackedUpstreamSnapshotProbeResult = TrackedUpstreamSnapshot & {
   cacheable: boolean
   /** False when config or the Git route changed during the probe: its commands may disagree. */
   coherent: boolean
-  gitConfigSignature?: string
   probeFailed: boolean
-  upstreamsByBranchName: Map<string, TrackedUpstreamBranch | null>
-  rawUpstreamsByBranchName?: Map<string, string>
-  reviewSources?: Map<string, GitReviewBranchSource | Error>
-  reviewSourceResolver?: GitReviewBranchSourceResolver
 }
 
 export const trackedUpstreamSnapshotCache = new Map<string, TrackedUpstreamSnapshotCacheEntry>()
@@ -137,15 +130,8 @@ export function shouldRetryTrackedUpstreamBranch(
   return githubRepoIdentityKey(upstreamHeadRepo) !== githubRepoIdentityKey(headRepo)
 }
 
-export function getCacheableTrackedUpstreamSnapshot(
-  upstreamsByBranchName: Map<string, TrackedUpstreamBranch | null>
-): Map<string, TrackedUpstreamBranch | null> {
-  // Remote config cannot be inspected cheaply here; short TTL bounds stale results.
-  return upstreamsByBranchName
-}
-
 export function canUseCachedTrackedUpstreamBranch(
-  cached: TrackedUpstreamSnapshotCacheEntry,
+  cached: TrackedUpstreamSnapshot,
   branchName: string
 ): boolean {
   return (

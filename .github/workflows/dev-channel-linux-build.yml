@@ -147,7 +147,19 @@ jobs:
           # the commit graph; reftable avoids case-only refs failing the entire fetch on case-insensitive disks.
           scratch="$RUNNER_TEMP/vet-requested-ref"
           git init -q --bare --ref-format=reftable "$scratch"
-          git -C "$scratch" fetch -q --filter=tree:0 "$REPO_URL" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+          refs=('+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*')
+          # Hourly builds pin recent main commits. Ad hoc builds usually pin a branch or tag tip.
+          if [[ "$CHANNEL" == hourly ]]; then
+            initial=(--depth=64 --no-tags "$REPO_URL" '+refs/heads/main:refs/heads/main')
+          else
+            initial=(--depth=1 "$REPO_URL" "${refs[@]}")
+          fi
+          if ! git -C "$scratch" fetch -q --filter=tree:0 "${initial[@]}" ||
+             [[ -z "$(git --no-lazy-fetch -C "$scratch" for-each-ref --count=1 --format='%(refname)' --contains "$REQUESTED_SHA" refs/heads refs/tags 2>/dev/null)" ]]; then
+            scratch="$RUNNER_TEMP/vet-requested-history"
+            git init -q --bare --ref-format=reftable "$scratch"
+            git -C "$scratch" fetch -q --filter=tree:0 "$REPO_URL" "${refs[@]}"
+          fi
           if ! git -C "$scratch" rev-parse --verify --quiet "$REQUESTED_SHA^{commit}" >/dev/null; then
             echo "::error::Commit $REQUESTED_SHA is not in stablyai/orca."
             exit 1
@@ -207,11 +219,19 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+          package-manager-cache: false
+
+      # These wrappers only need Node and Cargo. Native build and packaging recheck their outputs.
+      - name: Prebuild desktop Rust helpers during dependency installation
+        id: desktop-rust
+        background: true
+        continue-on-error: true
+        shell: bash
+        run: |
+          for helper in orca-terminal-host orca-sidecar; do
+            script="config/scripts/native-build/build-$helper.mjs"
+            if [[ -f "$script" ]]; then node "$script"; fi
+          done
 
       # Override non-executable pnpm node-gyp on Linux (run 25081763129).
       - name: Use external node-gyp to avoid pnpm's bundled copy
@@ -242,14 +262,19 @@ jobs:
         shell: bash
         run: if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then node config/scripts/electron-installation/prune-electron-download-cache.mjs; fi
 
-      # Retry transient Electron CDN 504s during install; keep host-scoped natives for this runner’s only target.
+      # Older refs keep their original install and target selection.
       - name: Install dependencies
         uses: nick-fields/retry@v4
         with:
           timeout_minutes: 20
           max_attempts: 3
           retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile
+          command: |
+            if [ -f .github/scripts/install-desktop-dependencies.sh ]; then
+              bash .github/scripts/install-desktop-dependencies.sh
+            else
+              pnpm install --frozen-lockfile
+            fi
 
       # Build required out/mobile-web from mobile’s React Native/Expo install.
       - uses: ./.github/actions/install-mobile-dependencies
@@ -259,6 +284,12 @@ jobs:
       - name: Verify dev-channel packaging identity
         shell: bash
         run: node config/scripts/desktop-distribution/channel-policy/verify-dev-channel-packaging.mjs --channel="$CHANNEL" --platform=linux
+
+      # The runtime builds from source and workspace packages, independently of the app output.
+      - name: Build Bun AOT runtime asset (Linux)
+        id: bun-aot
+        background: true
+        uses: ./.github/actions/build-bun-aot-runtime-asset
 
       - name: Download shared JavaScript
         if: inputs.javascript_source_sha != ''
@@ -272,7 +303,7 @@ jobs:
         with:
           save-cache: 'true'
 
-      - wait: [linux-apt-deps]
+      - wait: [linux-apt-deps, desktop-rust]
 
       - name: Build app
         shell: bash
@@ -326,6 +357,36 @@ jobs:
           name: orcad-template
           path: out/orcad-template
 
+      - wait: bun-aot
+
+      - name: Verify bundled Bun AOT runtime asset ready
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        shell: bash
+        env:
+          BUN_AOT_BIN: .build/bun-aot-runtime/orca-runtime-linux-${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$BUN_AOT_BIN" ]]; then
+            echo "::error::Bundled Bun AOT runtime binary missing at $BUN_AOT_BIN."
+            exit 1
+          fi
+
+      - name: Package Linux artifacts without publishing
+        if: inputs.stage_only
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 30
+          max_attempts: 2
+          retry_wait_seconds: 30
+          command: node "$(if [ -f config/scripts/native-build/node-addons/ensure-native-runtime.mjs ]; then printf %s config/scripts/native-build/node-addons/ensure-native-runtime.mjs; else printf %s config/scripts/ensure-native-runtime.mjs; fi)" --runtime=electron && pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage deb rpm --${{ matrix.arch }} --publish never
+        env:
+          ORCA_BUILD_COMMIT: ${{ inputs.ref }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          XZ_DEFAULTS: --threads=4 --block-size=64MiB
+          ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.orcad_template && '1' || '' }}
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('.build/bun-aot-runtime/orca-runtime-linux-{0}', matrix.arch) || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
+
       # Mint the one-hour write token after read-only setup/build.
       - name: Mint dev channel repo token
         if: ${{ !inputs.stage_only }}
@@ -362,8 +423,11 @@ jobs:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           ORCA_BUILD_COMMIT: ${{ inputs.ref }}
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          XZ_DEFAULTS: --threads=4 --block-size=64MiB
           # beforePack and afterPack fail the package when the template is absent.
           ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.orcad_template && '1' || '' }}
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('.build/bun-aot-runtime/orca-runtime-linux-{0}', matrix.arch) || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           # Allow upload beyond publisher’s 2h release-age guard; slow mac notarization/Linux build can otherwise silently drop every asset.
           EP_GH_IGNORE_TIME: 'true'
 
@@ -390,18 +454,19 @@ jobs:
           done
           echo "Linux ($LINUX_ARCH) artifacts verified on $TAG."
 
-      - name: Package Linux artifacts without publishing
-        if: inputs.stage_only
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 30
-          max_attempts: 2
-          retry_wait_seconds: 30
-          command: node "$(if [ -f config/scripts/native-build/node-addons/ensure-native-runtime.mjs ]; then printf %s config/scripts/native-build/node-addons/ensure-native-runtime.mjs; else printf %s config/scripts/ensure-native-runtime.mjs; fi)" --runtime=electron && pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage deb rpm --${{ matrix.arch }} --publish never
+      - name: Upload optional Bun AOT runtime asset
+        if: ${{ !inputs.stage_only }}
+        continue-on-error: true
+        shell: bash
         env:
-          ORCA_BUILD_COMMIT: ${{ inputs.ref }}
-          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
-          ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.orcad_template && '1' || '' }}
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(.build/bun-aot-runtime/orca-runtime-*)
+          if (( ${#assets[@]} > 0 )); then
+            gh release upload "$TAG" "${assets[@]}" --repo "stablyai/orca-$CHANNEL" --clobber
+          fi
 
       - name: Validate staged Linux artifacts
         if: inputs.stage_only
@@ -419,6 +484,17 @@ jobs:
             fi
           done
 
+      - name: Copy optional Bun AOT runtime asset into staged dist
+        if: inputs.stage_only
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(.build/bun-aot-runtime/orca-runtime-*)
+          if (( ${#assets[@]} > 0 )); then
+            cp "${assets[@]}" dist/
+          fi
+
       - name: Stage Linux artifacts for gated publishing
         if: inputs.stage_only
         uses: actions/upload-artifact@v7
@@ -429,6 +505,7 @@ jobs:
             dist/${{ matrix.appimage_name }}
             dist/orca-ide_${{ inputs.version }}_${{ matrix.deb_arch }}.deb
             dist/orca-ide-${{ inputs.version }}.${{ matrix.rpm_arch }}.rpm
+            dist/orca-runtime-*
           if-no-files-found: error
           retention-days: 3
           compression-level: 0

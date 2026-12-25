@@ -25,7 +25,7 @@ function localDispatch(dispatch: DispatchContextRow): boolean {
 /** How a sender relates to its recipient, and, for a worker, the Dispatch that proves it. */
 export type Lineage = {
   relation: AgentMessageSender['relation']
-  workerDispatch?: Pick<DispatchContextRow, 'creator_turn_source'>
+  workerDispatch?: Pick<DispatchContextRow, 'creator_turn_source' | 'creator_answer_delivery_id'>
 }
 
 const UNKNOWN: Lineage = { relation: undefined }
@@ -108,7 +108,13 @@ function remoteWorkerLineage(
       },
       recipient
     )
-    ? { relation: 'worker', workerDispatch: { creator_turn_source: record.creator_turn_source } }
+    ? {
+        relation: 'worker',
+        workerDispatch: {
+          creator_turn_source: record.creator_turn_source,
+          creator_answer_delivery_id: null
+        }
+      }
     : UNKNOWN
 }
 
@@ -123,11 +129,6 @@ type RelationArgs = {
   messageType?: string
   /** A start outcome Orca wrote for this Dispatch, proven by its runtime-minted id. */
   startOutcomeDispatchId?: string
-}
-
-/** Delivery-time evidence only; missing, ambiguous or foreign lineage is unknown. */
-export function agentMessageRelation(args: RelationArgs): AgentMessageSender['relation'] {
-  return agentMessageLineage(args).relation
 }
 
 /** A worker's mail reports to where the turn that started it came from: a turn its coordinator's

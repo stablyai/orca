@@ -1,14 +1,15 @@
-import { defineMethod } from '../../../core'
 import {
+  GitBulkDiscard,
   GitBulkPaths,
   GitBulkStage,
   GitFilePath,
   GitResolveConflict,
   GitWorkingTreeCarry
 } from '../../../../../../shared/rpc-contract/source-control/git-params'
+import { defineGitUserActMethod } from './git-user-act-method'
 
 export const GIT_STAGING_METHODS = [
-  defineMethod({
+  defineGitUserActMethod({
     name: 'git.carryWorkingTreeChanges',
     permission: 'workspace',
     share: 'not-shared',
@@ -16,7 +17,7 @@ export const GIT_STAGING_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.carryRuntimeWorkingTreeChanges(params.sourceWorktree, params.worktree)
   }),
-  defineMethod({
+  defineGitUserActMethod({
     name: 'git.stage',
     permission: 'workspace',
     share: 'not-shared',
@@ -24,7 +25,7 @@ export const GIT_STAGING_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.stageRuntimeGitPath(params.worktree, params.filePath)
   }),
-  defineMethod({
+  defineGitUserActMethod({
     name: 'git.bulkStage',
     permission: 'workspace',
     share: 'not-shared',
@@ -32,7 +33,7 @@ export const GIT_STAGING_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.bulkStageRuntimeGitPaths(params.worktree, params.filePaths, params.scope)
   }),
-  defineMethod({
+  defineGitUserActMethod({
     name: 'git.resolveConflict',
     permission: 'workspace',
     share: 'not-shared',
@@ -40,7 +41,7 @@ export const GIT_STAGING_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.resolveRuntimeGitConflict(params.worktree, params.filePath, params.resolution)
   }),
-  defineMethod({
+  defineGitUserActMethod({
     name: 'git.unstage',
     permission: 'workspace',
     share: 'not-shared',
@@ -48,7 +49,7 @@ export const GIT_STAGING_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.unstageRuntimeGitPath(params.worktree, params.filePath)
   }),
-  defineMethod({
+  defineGitUserActMethod({
     name: 'git.bulkUnstage',
     permission: 'workspace',
     share: 'not-shared',
@@ -56,7 +57,7 @@ export const GIT_STAGING_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.bulkUnstageRuntimeGitPaths(params.worktree, params.filePaths)
   }),
-  defineMethod({
+  defineGitUserActMethod({
     name: 'git.discard',
     permission: 'workspace',
     share: 'not-shared',
@@ -64,12 +65,12 @@ export const GIT_STAGING_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.discardRuntimeGitPath(params.worktree, params.filePath)
   }),
-  defineMethod({
+  defineGitUserActMethod({
     name: 'git.bulkDiscard',
     permission: 'workspace',
     share: 'not-shared',
-    params: GitBulkPaths,
+    params: GitBulkDiscard,
     handler: async (params, { runtime }) =>
-      runtime.bulkDiscardRuntimeGitPaths(params.worktree, params.filePaths)
+      runtime.bulkDiscardRuntimeGitPaths(params.worktree, params.filePaths, params.stagedPaths)
   })
 ]

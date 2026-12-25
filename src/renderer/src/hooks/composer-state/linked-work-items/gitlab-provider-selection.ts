@@ -30,7 +30,6 @@ type GitLabProviderSelectionInput = Pick<
 
 import { useCallback } from 'react'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import {
   buildGitLabWorkspaceSource as toGitLabLinkedWorkItem,
   shouldApplyWorkspaceSourceAutoName
@@ -41,6 +40,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { reviewStartPointErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export function useGitLabProviderSelection(input: GitLabProviderSelectionInput) {
@@ -177,9 +177,8 @@ export function useGitLabProviderSelection(input: GitLabProviderSelectionInput) 
           setCompareBaseRef(undefined)
           setPushTarget(undefined)
           toast.error(
-            error instanceof Error
-              ? error.message
-              : translate('auto.hooks.useComposerState.5f3d2c8a1b', 'Failed to resolve MR base.')
+            readIpcErrorDetail(error) ??
+              translate('auto.hooks.useComposerState.5f3d2c8a1b', 'Failed to resolve MR base.')
           )
         })
     },

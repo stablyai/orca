@@ -8,6 +8,8 @@ import { BRIDGE_MEDIA_READ_MAX_BYTES } from '../../mobile-web-shell/bridge/nativ
 import type { StagedMobileFile } from '../../platform/media-picking/media-picker-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
+import { stagedFileAbort, stagedFileChunk } from '../staged-file-transfer-operations'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { captureMobileFileMutationOwnership } from '../mutation-ownership/mobile-file-mutation-ownership'
 import { isFileExistsErrorMessage } from '../mutation-ownership/file-exists-error'
@@ -35,16 +37,6 @@ const uploadBegin = bindDeferredRpcOperation(
   })
 )
 
-const uploadChunk = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-upload-chunk',
-    method: STAGED_FILE_UPLOAD_METHODS.chunk,
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('explorer-upload-chunk-staged', z.unknown())
-  })
-)
-
 const uploadCommit = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.explorer-upload-commit',
@@ -52,17 +44,6 @@ const uploadCommit = bindDeferredRpcOperation(
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('explorer-upload-committed', z.unknown())
-  })
-)
-
-/** Its own outcome is discarded: the failure that brought the caller here is the one to report. */
-const uploadAbort = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-upload-abort-or-skip',
-    method: STAGED_FILE_UPLOAD_METHODS.abort,
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('explorer-upload-aborted', z.unknown())
   })
 )
 
@@ -110,8 +91,8 @@ export async function uploadStagedFile(
       const chunk = await file.read(offset, length)
       const bytes = base64DecodedByteLength(chunk.base64)
       if (bytes > 0) {
-        uploadChunk.interpret(
-          await uploadChunk.request(
+        stagedFileChunk.interpret(
+          await stagedFileChunk.request(
             client,
             { saveId, offset, contentBase64: chunk.base64 },
             { timeoutMs: CHUNK_TIMEOUT_MS }
@@ -130,16 +111,19 @@ export async function uploadStagedFile(
     if (offset !== file.byteLength) {
       throw new Error('The file changed on the phone while it was uploading')
     }
-    // A reply, even a refusal, is the host's answer; no reply leaves the file's fate open.
+    // Only a commit that reached the wire can leave the upload unconfirmed.
     const committed = await uploadCommit
       .request(client, { saveId }, { timeoutMs: COMMIT_TIMEOUT_MS })
       .catch((error: unknown) => {
-        throw new UploadUnconfirmedError(error)
+        if (isRpcDeliveryUnknown(error)) {
+          throw new UploadUnconfirmedError(error)
+        }
+        throw error
       })
     uploadCommit.interpret(committed)
   } catch (error) {
     // Best effort: the host drops an idle or disconnected upload by itself.
-    void uploadAbort.request(client, { saveId }).catch(() => {})
+    void stagedFileAbort.request(client, { saveId }).catch(() => {})
     throw error
   }
 }

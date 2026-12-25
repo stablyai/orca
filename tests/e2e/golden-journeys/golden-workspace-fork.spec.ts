@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Page } from '@stablyai/playwright-test'
 import { expect } from '@stablyai/playwright-test'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { waitForActiveWorktree, waitForSessionReady } from '../desktop/renderer-probes/store'
@@ -15,6 +16,20 @@ test.use({ launchEnv: getGoldenStubAgentLaunchEnv() })
 
 function git(path: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd: path, encoding: 'utf8' }).trim()
+}
+
+async function openForkDialog(page: Page, worktreeId: string): Promise<void> {
+  const name = await page.evaluate(
+    (id) => window.__store?.getState().getKnownWorktreeById(id)?.displayName ?? '',
+    worktreeId
+  )
+  // Agent rows inside the card have their own menu, so aim at the workspace's name.
+  await page
+    .locator(`[role="option"][data-worktree-id="${worktreeId}"]`)
+    .getByText(name, { exact: true })
+    .first()
+    .click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Fork Agent Session…' }).click()
 }
 
 test('forks the exact workspace commit and copies changes without touching the source @golden', async ({
@@ -39,11 +54,7 @@ test('forks the exact workspace commit and copies changes without touching the s
   const parentStatus = git(parent.path, 'status', '--porcelain')
 
   await orcaPage.setViewportSize({ width: 1280, height: 800 })
-  const sourceRow = orcaPage.locator(`[role="option"][data-worktree-id="${parentId}"]`)
-  await sourceRow.click({ button: 'right' })
-  await orcaPage
-    .getByRole('menuitem', { name: /Fork Agent Session…|Bifurcar sesión del agente…/ })
-    .click()
+  await openForkDialog(orcaPage, parentId)
   const dialog = orcaPage.getByRole('dialog', { name: 'Fork Agent Session' })
   const copy = dialog.getByRole('checkbox', { name: 'Copy uncommitted changes' })
   await expect(copy).toBeEnabled()
@@ -73,6 +84,57 @@ test('forks the exact workspace commit and copies changes without touching the s
   expect(git(parent.path, 'status', '--porcelain')).toBe(parentStatus)
   expect(git(parent.path, 'rev-parse', 'HEAD')).toBe(sourceHead)
   await orcaPage.screenshot({ path: testInfo.outputPath('fork-created.png') })
+})
+
+test('holds the new workspace closed until a failed copy is retried @golden', async ({
+  orcaPage
+}, testInfo) => {
+  await waitForSessionReady(orcaPage)
+  await dismissSetupScriptPrompts(orcaPage)
+  await orcaPage.evaluate(() => window.__store?.getState().updateSettings({ uiLanguage: 'en' }))
+  const parentId = await waitForActiveWorktree(orcaPage)
+  const readWorkspaces = () =>
+    orcaPage.evaluate((name) => {
+      const store = window.__store?.getState()
+      const child = Object.values(store?.worktreesByRepo ?? {})
+        .flat()
+        .find((worktree) => worktree.path.endsWith(name))
+      return {
+        activeId: store?.activeWorktreeId,
+        childPath: child?.path ?? null,
+        childTabs: child ? (store?.tabsByWorktree[child.id] ?? []).length : 0
+      }
+    }, 'golden-paused-fork')
+  const parentPath = await orcaPage.evaluate(
+    (id) => window.__store?.getState().getKnownWorktreeById(id)?.path ?? '',
+    parentId
+  )
+  writeFileSync(join(parentPath, 'planned.txt'), 'planned contents\n')
+  // Git refuses to snapshot an intent-to-add entry, so the copy fails before writing anything.
+  git(parentPath, 'add', '--intent-to-add', 'planned.txt')
+
+  await openForkDialog(orcaPage, parentId)
+  const dialog = orcaPage.getByRole('dialog', { name: 'Fork Agent Session' })
+  await dialog.getByLabel('Workspace name').fill('golden-paused-fork')
+  await dialog.getByRole('checkbox', { name: 'Copy uncommitted changes' }).click()
+  await dialog.getByRole('button', { name: 'Create fork' }).click()
+
+  const failure = orcaPage.getByRole('dialog', { name: 'Changes were not copied' })
+  await expect(failure).toContainText('Git could not capture the source changes.', {
+    timeout: 30_000
+  })
+  await orcaPage.screenshot({ path: testInfo.outputPath('fork-paused.png') })
+  const paused = await readWorkspaces()
+  expect(paused).toMatchObject({ activeId: parentId, childTabs: 0 })
+  expect(git(paused.childPath ?? '', 'status', '--porcelain')).toBe('')
+
+  git(parentPath, 'reset', '--quiet', '--', 'planned.txt')
+  await failure.getByRole('button', { name: 'Try again' }).click()
+  await expect(failure).toBeHidden({ timeout: 30_000 })
+  await expect.poll(async () => (await readWorkspaces()).activeId).not.toBe(parentId)
+  expect(readFileSync(join(paused.childPath ?? '', 'planned.txt'), 'utf8')).toBe(
+    'planned contents\n'
+  )
 })
 
 for (const agent of ['claude', 'codex'] as const) {
@@ -107,10 +169,7 @@ for (const agent of ['claude', 'codex'] as const) {
       { parentId, tabId: pane.tabId, agent, paneKey, sessionId }
     )
 
-    await orcaPage
-      .locator(`[role="option"][data-worktree-id="${parentId}"]`)
-      .click({ button: 'right' })
-    await orcaPage.getByRole('menuitem', { name: 'Fork Agent Session…' }).click()
+    await openForkDialog(orcaPage, parentId)
     const dialog = orcaPage.getByRole('dialog', { name: 'Fork Agent Session' })
     const name = `golden-${agent}-fork`
     await dialog.getByLabel('Workspace name').fill(name)

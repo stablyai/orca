@@ -67,10 +67,9 @@ export function readProposedPaneFitDimensions(
 }
 
 function canPreserveScrollIntentForFit(pane: ManagedPane): boolean {
-  // Split reparent owns a delayed scroll restore; restoring here would fight it.
-  return !(
-    'pendingSplitScrollState' in pane && (pane as ManagedPaneInternal).pendingSplitScrollState
-  )
+  // Split/reparent owns a delayed scroll restore; restoring here would fight it.
+  const internal = pane as ManagedPaneInternal
+  return !internal.pendingSplitScrollState && !internal.pendingReparentScrollRestore
 }
 
 function performSafeFit(pane: ManagedPane): boolean {
@@ -221,14 +220,16 @@ export function safeFitAndThen(
       pane.terminal,
       `safe-fit-and-then:${operationKey}`,
       () => {
-        if (isPendingSafeFitContinuationCurrent(pane, operationKey, pending)) {
-          if (!safeFit(pane) && options.retryIfUnmeasurable) {
-            if (isManagedPaneDisplayNone(pane)) {
-              // Zero-box panes can stay hidden indefinitely; wait for reveal instead of exhausting frame retries.
-              releaseSafeFitContinuationUntilMeasurable(pane, operationKey, pending)
-            } else {
-              armSafeFitContinuationRetry(pane)
-            }
+        if (
+          isPendingSafeFitContinuationCurrent(pane, operationKey, pending) &&
+          !safeFit(pane) &&
+          options.retryIfUnmeasurable
+        ) {
+          if (isManagedPaneDisplayNone(pane)) {
+            // Zero-box panes can stay hidden indefinitely; wait for reveal instead of exhausting frame retries.
+            releaseSafeFitContinuationUntilMeasurable(pane, operationKey, pending)
+          } else {
+            armSafeFitContinuationRetry(pane)
           }
         }
       }

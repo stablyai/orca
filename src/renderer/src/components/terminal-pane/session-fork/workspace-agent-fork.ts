@@ -1,23 +1,22 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
+import { resolveCreatedWorkspaceOtherOwner } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import {
-  buildAiVaultCliForkStartupForWorktree,
-  captureAiVaultCliForkOwner,
-  readAiVaultCliForkLaunchSettings
-} from '@/lib/agent-session/resume/history/ai-vault-session-fork-startup'
-import { launchAiVaultSessionInNewTab } from '@/lib/agent-session/resume/history/launch-ai-vault-session'
-import { carryWorkspaceForkChanges, readWorkspaceForkStatus } from './workspace-fork-git'
+  carryWorkspaceForkChanges,
+  readWorkspaceForkStatus,
+  type WorkspaceForkCarryFailure
+} from './workspace-fork-git'
+import { openWorkspaceFork } from './workspace-fork-opening'
 import { resolveWorkspaceForkSource, type WorkspaceForkSource } from './workspace-fork-source'
 import { workspaceForkSessions } from './workspace-fork-sessions'
-import {
-  launchTerminalTranscriptFork,
-  type PreparedAgentSessionFork
-} from './terminal-agent-session-fork'
+import type { PreparedAgentSessionFork } from './terminal-agent-session-fork'
+
+type ResolvedForkSource = NonNullable<ReturnType<typeof resolveWorkspaceForkSource>>
 
 type ForkConversation =
   | { kind: 'session'; key: string; paneKey?: string }
@@ -36,65 +35,47 @@ export type WorkspaceAgentForkOptions = {
 
 export type WorkspaceAgentForkPhase = 'preparing' | 'creating' | 'copying' | 'starting'
 
-type CarryFailure = Extract<Awaited<ReturnType<typeof carryWorkspaceForkChanges>>, { ok: false }>
+/** `stop` leaves the created workspace without running its setup or agent. */
+export type WorkspaceForkCarryDecision = 'retry' | 'continue' | 'stop'
 
-function notifyCarryFailure(failure: CarryFailure): void {
-  const { reason } = failure
-  if (reason === 'outcome_unknown') {
-    toast.warning(
-      translate(
-        'components.agentSessionFork.carryOutcomeUnknown',
-        'The workspace was created. The host has not confirmed that copying finished.'
-      ),
-      {
-        description: translate(
-          'components.agentSessionFork.carryStartupPaused',
-          'The agent was not started. Check the workspace on its host before opening it.'
-        )
-      }
-    )
-    return
-  }
+export type WorkspaceAgentForkHooks = {
+  onPhase: (phase: WorkspaceAgentForkPhase) => void
+  onCarryFailure: (failure: WorkspaceForkCarryFailure) => Promise<WorkspaceForkCarryDecision>
+}
+
+const OMITTED_PATHS_SHOWN = 5
+
+function notifyOmittedChanges(omitted: readonly string[]): void {
+  const shown = omitted.slice(0, OMITTED_PATHS_SHOWN).join(', ')
   toast.warning(
-    reason === 'partially_applied'
-      ? translate(
-          'components.agentSessionFork.carryUncertain',
-          'The workspace was created. Review its changes before starting the agent.'
-        )
-      : translate(
-          'components.agentSessionFork.carryFailed',
-          'The workspace was created, but its uncommitted changes could not be copied.'
-        ),
-    {
-      description:
-        reason === 'base_mismatch'
-          ? translate(
-              'components.agentSessionFork.carryBaseChanged',
-              'The source moved to a different commit.'
-            )
-          : reason === 'target_dirty'
-            ? translate(
-                'components.agentSessionFork.carryCollision',
-                'The destination already contains changes at the same paths.'
-              )
-            : reason === 'too_large'
-              ? translate(
-                  'components.agentSessionFork.carryTooLarge',
-                  'There are too many untracked files, or they exceed 200 MB.'
-                )
-              : reason === 'source_snapshot_failed'
-                ? translate(
-                    'components.agentSessionFork.carrySourceSnapshotFailed',
-                    'Git could not capture the source changes. Stage any intent-to-add files fully or unstage them, then retry.'
-                  )
-                : reason === 'worktree_unavailable'
-                  ? translate(
-                      'components.agentSessionFork.carryWorktreeUnavailable',
-                      'The host could not open both worktrees in the same repository.'
-                    )
-                  : undefined
-    }
+    translate(
+      'components.agentSessionFork.carryOmitted',
+      'Some changes stayed in the source workspace.'
+    ),
+    { description: omitted.length > OMITTED_PATHS_SHOWN ? `${shown}, …` : shown }
   )
+}
+
+/** Resolves to whether the workspace may open; nothing runs in it while a failed copy is undecided. */
+async function carryChangesOrAsk(
+  source: ResolvedForkSource,
+  childId: string,
+  hooks: WorkspaceAgentForkHooks
+): Promise<boolean> {
+  for (;;) {
+    hooks.onPhase('copying')
+    const carried = await carryWorkspaceForkChanges(source, childId)
+    if (carried.ok) {
+      if (carried.omitted) {
+        notifyOmittedChanges(carried.omitted)
+      }
+      return true
+    }
+    const decision = await hooks.onCarryFailure(carried)
+    if (decision !== 'retry') {
+      return decision === 'continue'
+    }
+  }
 }
 
 const forksInFlight = new Set<string>()
@@ -102,8 +83,9 @@ const forksInFlight = new Set<string>()
 export async function createWorkspaceAgentFork(
   ref: WorkspaceForkSource,
   options: WorkspaceAgentForkOptions,
-  onPhase: (phase: WorkspaceAgentForkPhase) => void
+  hooks: WorkspaceAgentForkHooks
 ): Promise<string | null> {
+  refreshGitBashBeforeCreate()
   const initial = useAppStore.getState()
   const source = resolveWorkspaceForkSource(initial, ref)
   if (!source) {
@@ -125,18 +107,18 @@ export async function createWorkspaceAgentFork(
   }
   forksInFlight.add(key)
   try {
-    return await createForkOnSource(source, options, onPhase)
+    return await createForkOnSource(source, options, hooks)
   } finally {
     forksInFlight.delete(key)
   }
 }
 
 async function createForkOnSource(
-  source: NonNullable<ReturnType<typeof resolveWorkspaceForkSource>>,
+  source: ResolvedForkSource,
   options: WorkspaceAgentForkOptions,
-  onPhase: (phase: WorkspaceAgentForkPhase) => void
+  hooks: WorkspaceAgentForkHooks
 ): Promise<string | null> {
-  onPhase('preparing')
+  hooks.onPhase('preparing')
   const current = await readWorkspaceForkStatus(source)
   const baseBranch = options.base === undefined ? current.head : options.base || undefined
   const conversation = options.conversation
@@ -195,57 +177,42 @@ async function createForkOnSource(
       () => true,
       () => false
     ))
-  onPhase('creating')
-  const created = await useAppStore
-    .getState()
-    .createWorktree(
-      source.repo.id,
-      options.name,
-      baseBranch,
-      setup.setupDecision,
-      undefined,
-      options.launchSource,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
+  hooks.onPhase('creating')
+  const created = await useAppStore.getState().createWorktree({
+    repoId: source.repo.id,
+    name: options.name,
+    baseBranch,
+    setupDecision: setup.setupDecision,
+    telemetrySource: options.launchSource,
+    createdWithAgent:
       native?.session.agent ??
-        (conversation.kind === 'transcript' ? (conversation.fork.agent ?? undefined) : undefined),
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
+      (conversation.kind === 'transcript' ? (conversation.fork.agent ?? undefined) : undefined),
+    compareBaseRef:
       options.base === undefined ? current.branch?.replace(/^refs\/heads\//, '') : undefined,
-      {
-        executionHostId: source.hostId,
-        ...(parent ? { parentWorktreeId: source.worktree.id } : {}),
-        ...pickApprovedSetupHashes(setup)
-      }
-    )
-  const childId = created.worktree.id
-  if (options.carry && options.base === undefined) {
-    onPhase('copying')
-    const carried = await carryWorkspaceForkChanges(source, childId)
-    if (!carried.ok) {
-      notifyCarryFailure(carried)
-      if (carried.reason === 'outcome_unknown' || carried.reason === 'partially_applied') {
-        return childId
-      }
+    options: {
+      executionHostId: source.hostId,
+      ...(parent ? { parentWorktreeId: source.worktree.id } : {}),
+      ...pickApprovedSetupHashes(setup)
     }
+  })
+  const child = created.worktree
+  if (
+    options.carry &&
+    options.base === undefined &&
+    !(await carryChangesOrAsk(source, child.id, hooks))
+  ) {
+    toast.warning(
+      translate(
+        'components.agentSessionFork.leftPaused',
+        'The workspace was created. Its setup and agent were not started.'
+      )
+    )
+    return child.id
   }
-  onPhase('starting')
-  const activation = {
-    executionHostId: source.hostId,
-    sidebarRevealBehavior: 'auto',
+  hooks.onPhase('starting')
+  await openWorkspaceFork({
+    source,
+    child,
     ...(created.setup && setup.trustDecision === 'run' ? { setup: created.setup } : {}),
     ...(created.defaultTabs
       ? {
@@ -254,53 +221,13 @@ async function createForkOnSource(
               ? { ...created.defaultTabs, runCommands: false }
               : created.defaultTabs
         }
-      : {})
-  } satisfies NonNullable<Parameters<typeof activateAndRevealWorktree>[1]>
-  activateAndRevealWorktree(childId, {
-    ...activation,
-    providesInitialSurface: conversation.kind !== 'none'
-  })
-  try {
-    if (native) {
-      const owner = captureAiVaultCliForkOwner(native.session.executionHostId)
-      const settings = await readAiVaultCliForkLaunchSettings({
-        owner,
-        localSettings: useAppStore.getState().settings
-      })
-      const startup = buildAiVaultCliForkStartupForWorktree({
-        state: useAppStore.getState(),
-        worktreeId: childId,
-        session: native.session,
-        copied: false,
-        owner,
-        settings
-      })
-      if (!startup) {
-        throw new Error('Fork startup unavailable')
-      }
-      const launch = launchAiVaultSessionInNewTab({
-        ...startup,
-        agent: native.session.agent,
-        worktreeId: childId
-      })
-      if (launch.tabId === null && (await launch.runtimeLaunch).status !== 'created') {
-        throw new Error('The host did not open the terminal')
-      }
-    } else if (conversation.kind === 'transcript') {
-      await launchTerminalTranscriptFork(conversation.fork, source.repo, created.worktree)
-    }
-  } catch (error) {
-    console.warn('[workspace-fork] opening the conversation', error)
-    activateAndRevealWorktree(childId, {
-      executionHostId: source.hostId,
-      sidebarRevealBehavior: 'auto'
+      : {}),
+    session: native?.session ?? null,
+    transcript: conversation.kind === 'transcript' ? conversation.fork : null,
+    otherOwner: resolveCreatedWorkspaceOtherOwner(created, source.hostId, {
+      repoId: source.repo.id,
+      hasParentWorktree: Boolean(parent)
     })
-    toast.warning(
-      translate(
-        'components.agentSessionFork.launchFailed',
-        'The workspace was created. The agent did not start.'
-      )
-    )
-  }
-  return childId
+  })
+  return child.id
 }

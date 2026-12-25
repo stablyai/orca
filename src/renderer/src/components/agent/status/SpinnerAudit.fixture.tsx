@@ -4,6 +4,7 @@ import { AgentWorkingSpinner } from './AgentWorkingSpinner'
 import { AgentStateDot } from './AgentStateDot'
 import { AgentProgressRing } from './AgentProgressRing'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { handlePulseAnimationStart } from '@/components/ui/shared-animation-clock'
 import { WorkerDockGlyph } from '@/components/native-chat/tools/tasks/dock/WorkerDockGlyph'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 
@@ -26,19 +27,23 @@ const ROWS: [string, string, React.ReactNode][] = [
     <AgentStateDot key="d" state="working" size="md" title={null} />
   ],
   ['E', 'Slot jump menu · 8px', <AgentWorkingSpinner key="e" size={8} />],
-  ['F', 'Bot preview / WorkerDock row · 10px', <AgentWorkingSpinner key="f" size={10} />],
+  ['F', 'WorkerDock row · 10px', <AgentWorkingSpinner key="f" size={10} />],
   ['G', 'BotPanelRow · 12px', <AgentWorkingSpinner key="g" size={12} />],
   ['H', 'BotChatOriginIcon badge · 7px', <AgentWorkingSpinner key="h" size={7} />],
   ['I', 'NativeChatEventRow badge · 7px', <AgentWorkingSpinner key="i" size={7} />],
   [
     'J',
-    'Agent mark-stack badge · pulsing dot size-1.5',
-    <span key="j" className="block size-1.5 rounded-full bg-agent-working animate-pulse" />
+    'Agent mark-stack badge · static dot size-1.5',
+    <span key="j" className="block size-1.5 rounded-full bg-agent-working" />
   ],
   [
     'K',
     'Lineage toggle (child worktree) · pulsing dot',
-    <span key="k" className="block size-1.5 rounded-full bg-agent-working animate-pulse" />
+    <span
+      key="k"
+      onAnimationStart={handlePulseAnimationStart}
+      className="block size-1.5 rounded-full bg-agent-working agent-working-pulse"
+    />
   ],
   ['L', 'WorkerDock chip · 3x3 dot wave', <WorkerDockGlyph key="l" glyph="running" chip />],
   [

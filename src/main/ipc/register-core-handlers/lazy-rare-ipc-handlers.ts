@@ -21,6 +21,7 @@ export const PET_IPC_CHANNELS = [
 
 export const ORCA_UNINSTALL_IPC_CHANNELS = [
   'orcaUninstall:getPlan',
+  'orcaUninstall:commitPlan',
   'orcaUninstall:runStep',
   'orcaUninstall:finish'
 ] as const

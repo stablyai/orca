@@ -1,7 +1,7 @@
 // Local loopback OAuth callback catcher for remote-host sign-ins on Desktop: binds 127.0.0.1 /
 // localhost on the user's machine, holds the browser tab on "Finishing sign-in…" while the remote
 // host exchanges the code over RPC, and renders the final outcome page.
-import { randomUUID, timingSafeEqual } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -15,10 +15,13 @@ import {
   type HeldLoopbackReturn,
   type LoopbackBindHost
 } from '../orca-profiles/cloud-auth/loopback-callback'
+import { orcaCallbackReceivedPage } from '../orca-profiles/cloud-auth/profile-cloud-callback-page'
 import {
-  orcaCallbackOutcome,
-  orcaCallbackReceivedPage
-} from '../orca-profiles/cloud-auth/profile-cloud-callback-page'
+  oauthLoopbackHoldPendingHtml,
+  oauthLoopbackOutcomeHtml,
+  oauthLoopbackStrayMessage
+} from './oauth-loopback-relay-pages'
+import { isValidCallbackQuery, type CallbackMode } from './oauth-loopback-relay-query'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
 
@@ -42,6 +45,7 @@ const OpenArgs = lazyZodSchema(() =>
       .min(1)
       .max(1024)
       .refine((p) => p.startsWith('/') && !/[\s\r\n?#]/.test(p)),
+    mode: z.enum(['oauth', 'connector']).optional(),
     expectedState: z.string().min(1).max(2048).optional(),
     requireState: z.boolean().optional(),
     timeoutMs: z.number().finite().positive().optional()
@@ -74,6 +78,7 @@ const RELAY_ERRORS = {
 type AcceptedCallback = { query: string; rawSearch: string }
 type ListenerEntry = {
   ownerId: number
+  mode: CallbackMode
   controller: AbortController
   armed: boolean
   expectedState: string | null
@@ -83,40 +88,6 @@ type ListenerEntry = {
   dispose: () => void
   ended: boolean
 }
-
-function isValidCallbackQuery(
-  query: URLSearchParams,
-  armed: boolean,
-  expectedState: string | null
-): boolean {
-  if (!armed || query.has('code') === query.has('error')) {
-    return false
-  }
-  const names = [...query.keys()]
-  if (new Set(names).size !== names.length) {
-    return false
-  }
-  if (expectedState === null) {
-    return true
-  }
-  const a = Buffer.from(query.get('state') ?? '')
-  const b = Buffer.from(expectedState)
-  return a.length === b.length && timingSafeEqual(a, b)
-}
-
-const outcomeHtml = ({ ok, heading, line }: OauthLoopbackOutcome): string =>
-  orcaCallbackOutcome({
-    ok,
-    heading: heading ?? (ok ? 'Signed in' : 'Couldn’t sign in'),
-    line:
-      line ?? (ok ? 'You can close this tab and return to Orca.' : 'Return to Orca and try again.')
-  })
-
-const HOLD_PENDING_HTML = orcaCallbackOutcome({
-  ok: null,
-  heading: 'Finishing in Orca',
-  line: 'Return to Orca to check whether sign-in completed.'
-})
 
 export function createOauthLoopbackRelay(holdMs = HOLD_MS) {
   const entries = new Map<string, ListenerEntry>()
@@ -175,10 +146,12 @@ export function createOauthLoopbackRelay(holdMs = HOLD_MS) {
     }
     ownerSignal?.addEventListener('abort', onOwnerAbort, { once: true })
     let disposed = false
+    const mode: CallbackMode = parsed.mode ?? 'oauth'
     const entry: ListenerEntry = {
       ownerId,
+      mode,
       controller,
-      armed: parsed.expectedState !== undefined || !parsed.requireState,
+      armed: parsed.expectedState !== undefined || (!parsed.requireState && mode === 'oauth'),
       expectedState: parsed.expectedState ?? null,
       held: null,
       received: Promise.withResolvers<OauthLoopbackWaitResult>(),
@@ -202,11 +175,15 @@ export function createOauthLoopbackRelay(holdMs = HOLD_MS) {
       timeoutMs,
       signal: controller.signal,
       errors: RELAY_ERRORS,
-      hold: { received: orcaCallbackReceivedPage(), pending: HOLD_PENDING_HTML, ms: holdMs },
+      hold: {
+        received: orcaCallbackReceivedPage(),
+        pending: oauthLoopbackHoldPendingHtml(),
+        ms: holdMs
+      },
       read: (url) =>
-        isValidCallbackQuery(url.searchParams, entry.armed, entry.expectedState)
+        isValidCallbackQuery(url.searchParams, entry.mode, entry.armed, entry.expectedState)
           ? { kind: 'accept', value: { query: url.search.slice(1), rawSearch: url.search } }
-          : { kind: 'stray', message: 'Nothing to finish here. Return to Orca.' },
+          : { kind: 'stray', message: oauthLoopbackStrayMessage() },
       onListening: (port) => {
         boundPort = port
         opened.resolve(port)
@@ -251,7 +228,7 @@ export function createOauthLoopbackRelay(holdMs = HOLD_MS) {
       return
     }
     if (outcome && entry.held) {
-      entry.held.answer(outcomeHtml(outcome))
+      entry.held.answer(oauthLoopbackOutcomeHtml(outcome))
     } else {
       entry.controller.abort()
     }

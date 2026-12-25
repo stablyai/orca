@@ -1,9 +1,10 @@
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { WorkspaceAgentForkDialog } from './TerminalAgentSessionForkDialog'
 
 export default function SidebarAgentSessionForkDialog() {
-  const data = useAppStore((state) => state.modalData)
+  const data = useAppStoreKey('modalData')
   if (typeof data.worktreeId !== 'string') {
     return null
   }

@@ -3,6 +3,20 @@ import type { ValidatedCookie } from './browser-cookie-validation'
 
 const MAC_EPOCH_DELTA = 978_307_200
 
+// Bits 3-4 of the record flags: 0 None, 1 Lax, 2 unset, 3 Strict (written by CFNetwork's cookie storage).
+function safariSameSite(flags: number): ValidatedCookie['sameSite'] {
+  switch ((flags >> 3) & 3) {
+    case 0:
+      return 'no_restriction'
+    case 1:
+      return 'lax'
+    case 3:
+      return 'strict'
+    default:
+      return 'unspecified'
+  }
+}
+
 export function decodeSafariBinaryCookies(buffer: Buffer): ValidatedCookie[] {
   if (buffer.length < 8) {
     return []
@@ -82,6 +96,7 @@ export function decodeSafariCookie(buf: Buffer): ValidatedCookie | null {
   const flags = buf.readUInt32LE(8)
   const secure = (flags & 1) !== 0
   const httpOnly = (flags & 4) !== 0
+  const sameSite = safariSameSite(flags)
 
   const urlOffset = buf.readUInt32LE(16)
   const nameOffset = buf.readUInt32LE(20)
@@ -123,7 +138,7 @@ export function decodeSafariCookie(buf: Buffer): ValidatedCookie | null {
     path,
     secure,
     httpOnly,
-    sameSite: 'unspecified',
+    sameSite,
     expirationDate,
     // This format has no partition field; decoded cookies are unpartitioned.
     partition: { status: 'unpartitioned' }

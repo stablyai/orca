@@ -1,14 +1,20 @@
+import { slackRows } from './bot-slack-setup-teams'
+import type { IMessageCard } from '../connector-imessage-contract'
 // A bot's connectors as one list: each Slack workspace, Linear workspace and GitHub org it is in,
 // Google, Webhooks, the apps it signed in to through Composio, and the apps it has as tools. The
 // desktop and the phone both list these rows, each from what its own reads say of every service.
 import {
   botDiscordServers,
+  botLarkApps,
+  botLarkServiceName,
   botLinearWorkspaces,
-  botMembersFrom,
-  botSlackApps,
+  botTelegramBots,
+  botTelegramHandle,
   type Bot,
   type BotDiscordServer,
-  type BotLinear
+  type BotLarkApp,
+  type BotLinear,
+  type BotTelegramLink
 } from '../bot-types'
 import type { BotOwnTool, BotToolProblem } from '../bot-tools'
 import { COMPOSIO_SESSION_MCP_URL, type ComposioConnection } from '../composio/composio-apps'
@@ -53,6 +59,9 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
     }
   | { kind: 'linear'; linear: BotLinear }
   | { kind: 'discord'; discord: BotDiscordServer }
+  | { kind: 'imessage'; imessage: IMessageCard }
+  | { kind: 'telegram'; telegram: BotTelegramLink }
+  | { kind: 'lark'; lark: BotLarkApp }
   | {
       kind: 'github'
       /** None: GitHub as a whole, until it is linked and installed. */ installation?: ConnectorGitHubInstallation
@@ -81,6 +90,10 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
   }
   linearNeedsOwner: (workspace: BotLinear) => boolean
   discordNeedsOwner?: (server: BotDiscordServer) => boolean
+  telegramNeedsOwner?: (tg: BotTelegramLink) => boolean
+  larkNeedsOwner?: (app: BotLarkApp) => boolean
+  /** iMessage's card when it answers for this bot; the bot's own record doesn't say. */
+  imessage?: IMessageCard | null
   github: {
     /** The orgs Orca is installed in where the host is linked; none until read. */
     installations: readonly ConnectorGitHubInstallation[]
@@ -107,9 +120,12 @@ type ConnectorBot = Pick<
   Bot,
   | 'slack'
   | 'slackApps'
+  | 'slackPending'
   | 'linear'
   | 'linearWorkspaces'
   | 'discordServers'
+  | 'telegramBots'
+  | 'larkApps'
   | 'members'
   | 'github'
   | 'google'
@@ -118,6 +134,11 @@ type ConnectorBot = Pick<
 /** URL servers other than Composio's own, which is drawn as its apps. */
 export function isBotAppTool(tool: AppTool): boolean {
   return isBotUrlTool(tool) && !COMPOSIO_SESSION_MCP_URL.test(tool.detail)
+}
+
+/** A tool's connector entry key, which follows its name. */
+export function botToolAppEntryKey(name: string): string {
+  return `app:${name}`
 }
 
 /** Saved values go through Orca's relay, so neither Orca nor its agent's CLI signs in. */
@@ -156,7 +177,7 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
   bot: ConnectorBot,
   facts: BotConnectorFacts<Connection, Tool>
 ): BotConnectorEntry<Connection, Tool>[] {
-  const { words } = facts
+  const { words, imessage } = facts
   const entries: UntitledEntry<Connection, Tool>[] = []
   const parts: BotConnectorTitleParts[] = []
   const add = (
@@ -166,14 +187,14 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
     entries.push(entry)
     parts.push({ key: entry.key, ...title })
   }
-  const slackApps = botSlackApps(bot)
-  for (const app of slackApps) {
-    const face = facts.slack(app.teamId)
+  const slack = slackRows(bot)
+  for (const teamId of slack.teamIds) {
+    const face = facts.slack(teamId)
     add(
       {
         kind: 'slack',
-        key: `slack:${app.teamId}`,
-        teamId: app.teamId,
+        key: `slack:${teamId}`,
+        teamId,
         needsOwner: face.needsOwner,
         ...(face.updateNeeded ? { updateNeeded: true as const } : {})
       },
@@ -181,7 +202,7 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
     )
   }
   // People added in Slack stay listed even after the app is removed, so they can be removed too.
-  if (slackApps.length === 0 && botMembersFrom(bot.members, 'slack').length > 0) {
+  if (slack.peopleOnly) {
     add({ kind: 'slack', key: 'slack', needsOwner: false }, { service: 'Slack' })
   }
   for (const workspace of botLinearWorkspaces(bot)) {
@@ -204,6 +225,32 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         needsOwner: facts.discordNeedsOwner?.(server) ?? false
       },
       { service: 'Discord', place: server.guildName }
+    )
+  }
+  for (const tg of botTelegramBots(bot)) {
+    add(
+      {
+        kind: 'telegram',
+        key: `telegram:${tg.telegramBotId}`,
+        telegram: tg,
+        needsOwner: facts.telegramNeedsOwner?.(tg) ?? false
+      },
+      { service: 'Telegram', place: botTelegramHandle(tg) }
+    )
+  }
+  for (const app of botLarkApps(bot)) {
+    add(
+      {
+        kind: 'lark',
+        key: `lark:${app.appId}`,
+        lark: app,
+        needsOwner: facts.larkNeedsOwner?.(app) ?? false
+      },
+      {
+        service: botLarkServiceName(app),
+        place: app.tenantName ?? null,
+        hints: [app.botName, app.appId]
+      }
     )
   }
   if (bot.github) {
@@ -275,12 +322,21 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
   }
   for (const app of facts.tools ? botToolAppsOf(facts.tools.own, facts.tools.problems) : []) {
     add(
-      { kind: 'app', key: `app:${app.tool.name}`, ...app, needsOwner: botToolAppNeedsOwner(app) },
+      {
+        kind: 'app',
+        key: botToolAppEntryKey(app.tool.name),
+        ...app,
+        needsOwner: botToolAppNeedsOwner(app)
+      },
       {
         service: app.app?.name ?? botToolTitle(app.tool.name),
         hints: [botToolSubtitle(app.tool)]
       }
     )
+  }
+  if (imessage) {
+    const needsOwner = imessage.status !== 'connected' && imessage.status !== 'paused'
+    add({ kind: 'imessage', key: 'imessage', imessage, needsOwner }, { service: 'iMessage' })
   }
   const titles = botConnectorTitles(parts, words.titleSeparator)
   return entries.map((entry) => ({ ...entry, title: titles.get(entry.key)! }))

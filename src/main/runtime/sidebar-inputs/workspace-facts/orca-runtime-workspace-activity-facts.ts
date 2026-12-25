@@ -4,6 +4,10 @@ import type {
   WorkspaceActivityFactsSnapshot,
   WorkspaceTerminalLiveness
 } from '../../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
+import {
+  buildWorkspaceReviewFacts,
+  type WorkspaceReviewFactsSnapshot
+} from '../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import { SidebarClock } from '../sidebar-clock'
 import {
@@ -26,24 +30,66 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
     return this.workspaceActivityFacts.snapshot()
   }
 
+  /** Read host-persisted PR facts on demand; windows save cache updates within a second, while orcad uses its existing profile. */
+  async getWorkspaceReviewFacts(): Promise<WorkspaceReviewFactsSnapshot> {
+    if (!this.store) {
+      return { facts: {} }
+    }
+    const { worktrees } = await this.listResolvedWorktreeSnapshot()
+    return {
+      facts: buildWorkspaceReviewFacts(
+        worktrees,
+        this.store.getRepos(),
+        this.store.getGitHubCache().pr
+      )
+    }
+  }
+
   protected override installWindowGraph(...args: Parameters<Runtime['installWindowGraph']>) {
     const previousTabs = this.tabs
     const previousLeaves = this.leaves
     const result = super.installWindowGraph(...args)
+    const delta = this.lastInstallActivityDelta
+    this.lastInstallActivityDelta = null
+    if (delta !== null) {
+      if (delta.anyTabMovedOrRemoved) {
+        this.workspaceActivityFacts.resyncAgentPanes()
+      }
+      if (delta.leafPtyChangedWorktrees.size > 0) {
+        this.refreshWorkspaces(delta.leafPtyChangedWorktrees)
+      }
+      return result
+    }
     // Only a tab moving workspace can change where an agent row is attributed.
-    const moved = [...this.tabs.values()].some(
-      (tab) => previousTabs.get(tab.tabId)?.worktreeId !== tab.worktreeId
-    )
-    if (moved || [...previousTabs.keys()].some((tabId) => !this.tabs.has(tabId))) {
-      this.workspaceActivityFacts.resyncAgentPanes()
+    if (previousTabs !== this.tabs) {
+      let movedOrRemoved = false
+      for (const tab of this.tabs.values()) {
+        if (previousTabs.get(tab.tabId)?.worktreeId !== tab.worktreeId) {
+          movedOrRemoved = true
+          break
+        }
+      }
+      if (!movedOrRemoved) {
+        for (const tabId of previousTabs.keys()) {
+          if (!this.tabs.has(tabId)) {
+            movedOrRemoved = true
+            break
+          }
+        }
+      }
+      if (movedOrRemoved) {
+        this.workspaceActivityFacts.resyncAgentPanes()
+      }
     }
     // Refresh on graph replacement so stopped PTYs without panes stop counting immediately; previousLeaves remains intact.
-    this.refreshWorkspaces(leafPtyChangedWorktrees(previousLeaves, this.leaves))
+    if (previousLeaves !== this.leaves) {
+      this.refreshWorkspaces(leafPtyChangedWorktrees(previousLeaves, this.leaves))
+    }
     return result
   }
 
-  override markPtyStopRequested(ptyId: string): void {
-    super.markPtyStopRequested(ptyId)
+  override markPtyStopRequested(ptyId: string, source?: 'operator'): void {
+    super.markPtyStopRequested(ptyId, source)
     this.refreshWorkspaces(this.ptyWorktreeIds(ptyId))
   }
 
@@ -166,8 +212,8 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
     const key = worktreeIdentityKey(worktreeId)
     const owns = (id: string): boolean => id === worktreeId || worktreeIdentityKey(id) === key
     let unverifiable = false
-    for (const surfaces of [this.leaves.values(), this.ptysById.values()]) {
-      for (const surface of surfaces) {
+    for (const group of this.leavesByPtyId.values()) {
+      for (const surface of group) {
         if (surface.ptyId === null || !owns(surface.worktreeId)) {
           continue
         }
@@ -176,6 +222,16 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
         } else if (surface.connected && !this.isClosing(surface.ptyId)) {
           return 'live'
         }
+      }
+    }
+    for (const surface of this.ptysById.values()) {
+      if (surface.ptyId === null || !owns(surface.worktreeId)) {
+        continue
+      }
+      if (this.getPtyLivenessVerdict(surface.ptyId)?.status === 'unverifiable') {
+        unverifiable = true
+      } else if (surface.connected && !this.isClosing(surface.ptyId)) {
+        return 'live'
       }
     }
     return unverifiable ? 'unverifiable' : null

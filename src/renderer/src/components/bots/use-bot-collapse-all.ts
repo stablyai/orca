@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   changedCollapsedGroupKeys,
   recordCollapsedGroupChanges
@@ -93,7 +94,7 @@ export function useBotCollapseAll(
     [entries, hasChildren]
   )
   const foldState = useMemo(() => createFoldState(saved, foldable), [saved, foldable])
-  const state = useAppStore((s) => foldState(s.collapsedGroups))
+  const state = useAppStoreKey('collapsedGroups', (collapsedGroups) => foldState(collapsedGroups))
   const allCollapsed = state === ALL
   const toggle = useCallback(() => {
     const { collapsedGroups, setCollapsedGroups } = useAppStore.getState()

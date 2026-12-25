@@ -3,7 +3,8 @@ import type { Dirent } from 'node:fs'
 import { lstat, lutimes, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import module, { createRequire } from 'node:module'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { crc32 } from 'node:zlib'
 import { ORCA_APP_ID } from '../../shared/remote-runtime/orcad-distribution/local-build-compatibility'
 import { enableLinearRegexpFallback } from './chromium-policy/linear-regexp-fallback'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
@@ -180,6 +181,30 @@ export async function generateMainCompileCache(options: {
   if (!cacheEntries.some((entry) => entry.isFile() && /^[0-9a-f]{8}$/.test(entry.name))) {
     throw new Error(`Compile cache flush produced no cache files in ${activeDir}`)
   }
+  if (process.platform === 'darwin') {
+    const resources = dirname(cacheDir)
+    const runtimeFile = join(options.mainDir, 'main-runtime.js')
+    const mainFiles = [
+      runtimeFile,
+      ...entries.filter((name) => name.endsWith('.js')).map((name) => join(chunksDir, name))
+    ]
+    const flushedFiles = new Set(
+      cacheEntries.filter((entry) => entry.isFile()).map(({ name }) => name)
+    )
+    // Match Node's portable CommonJS key against the cache produced by this packaged runtime.
+    const cjsSeed = crc32(Buffer.from([0]))
+    const manifestEntries = mainFiles.flatMap((file) => {
+      const key = crc32(relative(activeDir, file), cjsSeed).toString(16).padStart(8, '0')
+      return flushedFiles.has(key) ? [{ module: relative(resources, file), file: key }] : []
+    })
+    if (!manifestEntries.some((entry) => entry.module === relative(resources, runtimeFile))) {
+      throw new Error('Packaged Node did not produce the expected portable key for main-runtime.js')
+    }
+    await writeFile(
+      join(cacheDir, 'manifest.json'),
+      JSON.stringify({ tag: basename(activeDir), entries: manifestEntries })
+    )
+  }
   const writeReadyMarker = options.writeReadyMarker ?? ((filePath) => writeFile(filePath, ''))
   await writeReadyMarker(join(cacheDir, MAIN_COMPILE_CACHE_READY_MARKER))
   return lazyChunks.length
@@ -191,6 +216,7 @@ export function runMainCompileCacheGenerationPreflight(
   options: {
     env?: NodeJS.ProcessEnv
     isPackaged?: boolean
+    platform?: NodeJS.Platform
     whenReady?: () => Promise<void>
     exit?: (code: number) => void
     hideDock?: () => void
@@ -201,6 +227,13 @@ export function runMainCompileCacheGenerationPreflight(
   const env = options.env ?? process.env
   const isPackaged = options.isPackaged ?? app.isPackaged
   if (env[MAIN_COMPILE_CACHE_GENERATE_ENV] !== '1' || !isPackaged) {
+    return false
+  }
+  // Only the entry shim can authorize a macOS generation launch from the staging marker.
+  if (
+    (options.platform ?? process.platform) === 'darwin' &&
+    Reflect.get(globalThis, Symbol.for('orca.mainCompileCacheBuild')) !== true
+  ) {
     return false
   }
   env.ORCA_BACKGROUND_LAUNCH = '1'

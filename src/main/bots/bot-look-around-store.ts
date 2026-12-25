@@ -9,7 +9,7 @@ import { writeFileAtomically } from '../filesystem/atomic-file-publication'
 import { SUGGESTION_SOURCES } from '../../shared/bots/bot-look-around'
 import { backgroundRunSessionIds, EMPTY_BOT_LOOK, type BotLookState } from './bot-look-around-state'
 import { lookFailureIsQuiet, usageLimitNotedBefore } from './bot-look-around-failures'
-import { backgroundRunSlept } from './bot-background-run'
+import { backgroundRunSlept } from './automations/bot-background-run'
 
 export function lookAroundStoreFile(userDataPath: string): string {
   return join(userDataPath, 'bot-look-around.json')
@@ -34,13 +34,15 @@ const RunSchema = lazyZodSchema(() =>
   z.object({
     sessionId: z.string(),
     startedAt: z.number(),
+    scheduledAt: z.number().optional().catch(undefined),
     endedAt: z.number().optional(),
     error: z.string().optional(),
     alerted: z.literal(true).optional(),
     asleep: z.literal(true).optional(),
     usageLimited: z
       .object({ resetsAt: z.number().optional(), accountId: z.string().max(200).optional() })
-      .optional()
+      .optional(),
+    ephemeral: z.literal(true).optional()
   })
 )
 
@@ -56,6 +58,7 @@ const BotLookSchema = lazyZodSchema(() =>
         z.object({
           title: z.string(),
           key: z.string().optional(),
+          link: z.string().optional(),
           at: z.number()
         })
       )

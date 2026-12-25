@@ -122,6 +122,18 @@ export type FreebuffScreenObserveOptions = {
   }
 }
 
+function sameFreebuffPayload(a: ParsedAgentStatusPayload, b: ParsedAgentStatusPayload): boolean {
+  return (
+    a.state === b.state &&
+    a.agentType === b.agentType &&
+    a.prompt === b.prompt &&
+    a.sessionBoundary === b.sessionBoundary &&
+    a.toolName === b.toolName &&
+    a.toolInput === b.toolInput &&
+    a.interactivePrompt === b.interactivePrompt
+  )
+}
+
 /** One observation stream per execution-host terminal; recreated with its screen model. */
 export class FreebuffScreenStatusTracker {
   private titleTail = ''
@@ -129,7 +141,7 @@ export class FreebuffScreenStatusTracker {
   private insideFrame = false
   private identified: boolean
   private prompt = ''
-  private previous: string | null = null
+  private previous: ParsedAgentStatusPayload | null = null
   private worked = false
 
   constructor(identified = false) {
@@ -202,11 +214,10 @@ export class FreebuffScreenStatusTracker {
     if (result.state === 'working' || result.state === 'waiting') {
       this.worked = true
     }
-    const signature = JSON.stringify(payload)
-    if (signature === this.previous) {
+    if (this.previous !== null && sameFreebuffPayload(this.previous, payload)) {
       return null
     }
-    this.previous = signature
+    this.previous = { ...payload }
     return payload
   }
 }

@@ -1,6 +1,7 @@
 // Where a bot's settings view stands in each of its two hosts: the bot's right panel and Settings › Bots.
 import { useSyncExternalStore } from 'react'
 import { translate } from '@/i18n/i18n'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 /** One drill-in of the view; the root has none. */
 export type BotSettingsPage =
@@ -27,17 +28,12 @@ export type BotSettingsPlace = {
 }
 
 let places: Record<BotSettingsHost, BotSettingsPlace | null> = { panel: null, page: null }
-const listeners = new Set<() => void>()
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+const listeners = createListenerSet()
 
 /** Shows `place` in `host`; null closes the panel's view, or returns Settings to the Bots list. */
 export function setBotSettingsPlace(host: BotSettingsHost, place: BotSettingsPlace | null): void {
   places = { ...places, [host]: place }
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 export function readBotSettingsPlace(host: BotSettingsHost): BotSettingsPlace | null {
@@ -46,7 +42,7 @@ export function readBotSettingsPlace(host: BotSettingsHost): BotSettingsPlace | 
 
 /** The place `host` shows for this bot; null when it shows another bot or none. */
 export function useBotSettingsPlace(host: BotSettingsHost, botId: string): BotSettingsPlace | null {
-  const place = useSyncExternalStore(subscribe, () => places[host])
+  const place = useSyncExternalStore(listeners.subscribe, () => places[host])
   return place?.botId === botId ? place : null
 }
 

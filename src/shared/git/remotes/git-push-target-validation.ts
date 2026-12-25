@@ -54,4 +54,7 @@ export function assertValidGitPushTarget(target: unknown): asserts target is Git
       throw new Error('Invalid PR push target remote URL.')
     }
   }
+  if (candidate.localBranchName !== undefined) {
+    assertString(candidate.localBranchName, 'local branch name')
+  }
 }

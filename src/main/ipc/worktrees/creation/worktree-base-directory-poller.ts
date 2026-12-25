@@ -10,7 +10,7 @@ import type {
 } from './worktree-base-directory-event-filter'
 import { startBasePoller } from './worktree-base-directory-marker-poller'
 import { startGitCommonWatch } from '../git/worktree-git-common-watch'
-import { WORKTREE_BASE_POLL_INTERVAL_MS } from './worktree-base-poll-interval'
+import { WORKTREE_BASE_POLL_INTERVAL_MS } from '../../../workspaces/catalog/worktree-base-poll-interval'
 
 export type WorktreeBasePollEvent = { type: 'create' | 'update' | 'delete'; path: string }
 
@@ -18,6 +18,8 @@ export type WorktreeBaseSubscription = {
   unsubscribe: () => Promise<void>
   /** Membership changed on watcher sync; owners that route by repo id re-read it. */
   syncRepos?: () => void
+  /** True while a native admin-dir watch covers this target without polling fallback. */
+  isNativeLive?: () => boolean
 }
 
 export type WorktreePollerWindowVisibility = {

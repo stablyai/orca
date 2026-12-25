@@ -96,7 +96,7 @@ export async function readAttachmentTextChunk(
     }
     if (
       maxContentBytes !== undefined &&
-      remoteRpcResultExceedsContentBudget(reply, maxContentBytes)
+      remoteRpcResultExceedsContentBudget(reply, maxContentBytes, ['contentBase64'])
     ) {
       throw new Error('Attachment reply is too large. Try again with a smaller chunk.')
     }

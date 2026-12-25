@@ -3,18 +3,22 @@ import { cancelDocumentFrame, scheduleDocumentFrame } from '../document-frame-re
 import { paintBottomRowBackdrop } from '../viewport/bottom-row-backdrop'
 import { reportScrolledUp, updateScrollIndicator } from '../viewport/viewport-transform'
 import type { TerminalDocumentScope } from '../document-scope'
-import { logFeedAndEvict } from '../selection/selection-state-and-eviction'
+import { observeRowMoves } from '../selection/selection-state-and-eviction'
+import { repositionOverlay } from '../selection/selection-overlay'
+import { applyXtermSelection } from '../selection/selection-range'
 import {
   emitKeyboardAvoidanceMetrics,
   scheduleKeyboardAvoidanceMetrics
 } from '../viewport/keyboard-avoidance-metrics'
 import { emitModesIfChanged } from './mode-mirroring'
+import { handleDocumentPredictiveScroll, reconcileDocumentPredictiveEcho } from './predictive-echo'
 import { reportLaidOutCellBox } from '../viewport/laid-out-cell-box'
 
 type ObserverVisualSync = {
   frameId: number | null
   needsIndicator: boolean
   needsBackdrop: boolean
+  needsSelection: boolean
 }
 
 const observerSyncs = new WeakMap<TerminalDocumentScope, ObserverVisualSync>()
@@ -22,7 +26,7 @@ const observerSyncs = new WeakMap<TerminalDocumentScope, ObserverVisualSync>()
 function visualSyncOf(scope: TerminalDocumentScope): ObserverVisualSync {
   let sync = observerSyncs.get(scope)
   if (!sync) {
-    sync = { frameId: null, needsIndicator: false, needsBackdrop: false }
+    sync = { frameId: null, needsIndicator: false, needsBackdrop: false, needsSelection: false }
     observerSyncs.set(scope, sync)
   }
   return sync
@@ -39,18 +43,27 @@ function resetObserverVisualSync(scope: TerminalDocumentScope) {
   }
   sync.needsIndicator = false
   sync.needsBackdrop = false
+  sync.needsSelection = false
 }
 
 function flushObserverVisualSync(scope: TerminalDocumentScope, sync: ObserverVisualSync) {
   const needsIndicator = sync.needsIndicator
   const needsBackdrop = sync.needsBackdrop
+  const needsSelection = sync.needsSelection
   sync.needsIndicator = false
   sync.needsBackdrop = false
+  sync.needsSelection = false
   if (!scope.term) {
     return
   }
+  if (needsSelection) {
+    applyXtermSelection(scope)
+  }
   if (needsIndicator) {
     updateScrollIndicator(scope, false)
+  }
+  if (needsIndicator || needsSelection) {
+    repositionOverlay(scope)
   }
   if (needsBackdrop) {
     paintBottomRowBackdrop(scope)
@@ -88,6 +101,11 @@ function scheduleObserverVisualSync(
   }
 }
 
+function scheduleSelectionSync(scope: TerminalDocumentScope) {
+  visualSyncOf(scope).needsSelection = true
+  scheduleObserverVisualSync(scope, false, false)
+}
+
 export function attachTermObservers(scope: TerminalDocumentScope) {
   if (!scope.term) {
     return
@@ -97,16 +115,13 @@ export function attachTermObservers(scope: TerminalDocumentScope) {
     dispose: () => resetObserverVisualSync(scope)
   })
   try {
-    scope.termObserverDisposables.push(
-      scope.term.onLineFeed!(function () {
-        logFeedAndEvict(scope)
-      })
-    )
+    scope.termObserverDisposables.push(observeRowMoves(scope, () => scheduleSelectionSync(scope)))
   } catch {}
   try {
     scope.termObserverDisposables.push(
       scope.term.onScroll!(function () {
         scheduleObserverVisualSync(scope, true, true)
+        handleDocumentPredictiveScroll(scope)
       })
     )
   } catch {}
@@ -120,6 +135,7 @@ export function attachTermObservers(scope: TerminalDocumentScope) {
           reportScrolledUp(scope)
           scheduleKeyboardAvoidanceMetrics(scope)
           scheduleObserverVisualSync(scope, false, true)
+          reconcileDocumentPredictiveEcho(scope)
         })
       )
     }

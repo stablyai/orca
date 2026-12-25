@@ -1,10 +1,11 @@
 import { app, ipcMain } from 'electron'
+import { translateMain } from '../../i18n/main-i18n'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   AgentSessionAttachmentPathUploadResult,
   AgentSessionAttachmentUploadProgressEvent,
   AgentSessionAttachmentUploadTarget
-} from '../../../shared/agent-session/agent-session-attachments'
+} from '#shared/agent-session/agent-session-attachments'
 import {
   resolveAttachmentEnvironmentId,
   uploadExternalPathsToAgentSessionAttachments
@@ -57,6 +58,7 @@ export function registerAgentSessionAttachmentUploadHandlers(
             environmentId: await resolveAttachmentEnvironmentId(userDataPath, args.environmentId),
             userDataPath,
             signal: requestController?.signal ?? lifetime?.signal,
+            translate: translateMain,
             onProgress: emitProgress
           },
           args.paths

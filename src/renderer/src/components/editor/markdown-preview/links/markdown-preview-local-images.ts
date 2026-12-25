@@ -74,22 +74,24 @@ function collectImageDefinitions(
   }
 }
 
+const localImageParser = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
+  .freeze()
+
 export function extractMarkdownPreviewLocalImageCandidates(
   markdown: string,
   filePath: string,
   options: ExtractLocalImageCandidatesOptions = {}
 ): MarkdownPreviewLocalImageCandidate[] {
   const limit = Math.max(0, options.limit ?? MARKDOWN_PREVIEW_LOCAL_IMAGE_PREWARM_LIMIT)
-  if (limit === 0 || options.runtimeContext === null || !markdown.includes('!')) {
+  if (limit === 0 || options.runtimeContext === null || !markdown.includes('![')) {
     return []
   }
 
   // Extract parser nodes so prewarming matches Markdown images/references/tables without accidentally including HTML img tags.
-  const tree: MarkdownImageAstNode = unified()
-    .use(remarkParse)
-    .use(remarkGfm)
-    .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
-    .parse(markdown)
+  const tree: MarkdownImageAstNode = localImageParser.parse(markdown)
   const definitions = new Map<string, string>()
   const candidates: MarkdownPreviewLocalImageCandidate[] = []
   const seenCacheKeys = new Set<string>()

@@ -13,7 +13,7 @@ import { exposeDeliveryTimestamps, exposeMessageListTimestamps } from '../utc-ti
 import { requireMailboxConsumer } from './mailbox-consumer'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from './mailbox-routing-page'
 import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
-import { DELIVERY_COLUMN_LIST } from '../row-column-lists'
+import { DELIVERY_COLUMN_LIST, MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import type { MailTaker } from './mail-taker'
 import {
   selectUnfilteredMailboxMessageIds,
@@ -35,8 +35,11 @@ export function getDeliveryMessages(this: OrchestrationDb, delivery: DeliveryRow
   if (ids.length === 0) {
     return []
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every MessageRow column.
   const rows = this.db
-    .prepare(`SELECT * FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`)
+    .prepare(
+      `SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`
+    )
     .all(...ids) as MessageRow[]
   const byId = new Map(rows.map((row) => [row.id, row]))
   return exposeMessageListTimestamps(

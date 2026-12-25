@@ -2,49 +2,22 @@ import type {
   GitHubPRMergeMethod,
   PRState
 } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
-import { githubRepoIdentityKey } from '../../../../../../src/shared/github/repositories/repository-identity-key'
 import { classifyPrSidebarFailure } from '../mobile-pr-sidebar-state'
 import { createOptimisticField, type OptimisticField } from './optimistic-write-sequence'
 import type { GitHubPrMutationOutcome } from '../../github-operations/github-pr-mutation-outcome'
-import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
-import type { PrActionMutations } from './pr-action-mutation-contract'
+import {
+  busyKeyEquals,
+  prActionsIdentity,
+  type PrActionBusyKey,
+  type PrActionsEngineConfig
+} from './pr-action-mutation-contract'
 import { translate } from '../../../../i18n/mobile-i18n'
 import * as haptics from '../../../../platform/haptics/haptics'
 
+export { busyKeyEquals, type PrActionBusyKey, type PrActionsEngineConfig }
+
 const mergeFailureMessage = (): string =>
   translate('session.prActionsEngine.mergeFailed', 'Failed to merge pull request.')
-
-export type PrActionBusyKey =
-  | { kind: 'merge' }
-  | { kind: 'autoMerge' }
-  | { kind: 'state' }
-  | { kind: 'reviewer'; login: string }
-  | { kind: 'rerun' }
-
-export function busyKeyEquals(a: PrActionBusyKey | null, b: PrActionBusyKey): boolean {
-  if (!a || a.kind !== b.kind) {
-    return false
-  }
-  if (a.kind === 'reviewer' && b.kind === 'reviewer') {
-    return a.login === b.login
-  }
-  return true
-}
-
-export type PrActionsEngineConfig = {
-  mutations: PrActionMutations
-  prNumber: number
-  headSha?: string | null
-  prRepo?: GitHubPrRepoSlug | null
-  /** Re-reads what the settled action changed. */
-  refetch: (action: PrActionBusyKey) => void | Promise<void>
-  onChange: () => void
-}
-
-function prActionsIdentity(cfg: PrActionsEngineConfig): string {
-  const repo = cfg.prRepo ? githubRepoIdentityKey(cfg.prRepo) : ''
-  return `${cfg.prNumber}:${repo}`
-}
 
 export class PrActionsEngine {
   private cfg: PrActionsEngineConfig

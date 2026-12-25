@@ -3,8 +3,8 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { Button } from '@/components/ui/button'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export function AutomationsSettingsPane({
   settings,
@@ -14,13 +14,13 @@ export function AutomationsSettingsPane({
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
-  const openAutomationsPage = useAppStore((state) => state.openAutomationsPage)
+  const openAutomationsPage = appStoreActions.openAutomationsPage
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup>
         <SettingsSwitchRow
-          label={t('auto.components.settings.automations.d92f253d2d', 'Show automations button')}
+          label={t('auto.components.settings.automations.d92f253d2d', 'Show Automations button')}
           description={t(
             'auto.components.settings.automations.showButtonDescription',
             'Show the Automations shortcut in the sidebar.'
@@ -37,7 +37,7 @@ export function AutomationsSettingsPane({
         title={t('auto.components.settings.automations.howItWorksTitle', 'How Automations work')}
         description={t(
           'auto.components.settings.automations.howItWorksDescription',
-          'Schedule agent work once, then let Orca create each run and keep its results together.'
+          'Schedule agent runs and review their results together.'
         )}
         bodyClassName="py-4"
       >
@@ -70,7 +70,7 @@ export function AutomationsSettingsPane({
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   {t(
                     'auto.components.settings.automations.runStepDescription',
-                    'The selected agent gets a fresh workspace when the schedule is due.'
+                    'Each run starts in a fresh workspace.'
                   )}
                 </p>
               </div>

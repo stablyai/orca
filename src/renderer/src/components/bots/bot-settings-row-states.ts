@@ -8,7 +8,7 @@ import {
   botTidyUpLine,
   type BotSettingsLineWords
 } from '../../../../shared/bots/bot-settings-row-lines'
-import type { BotTidyUp } from '../../../../shared/bots/bot-tidy-up'
+import { formatTidyUpTime, type BotTidyUp } from '../../../../shared/bots/bot-tidy-up'
 import { botToolsLine } from '../../../../shared/bots/bot-tool-labels'
 
 const none = (): string => translate('bots.settingsPage.none', 'None')
@@ -29,20 +29,20 @@ export function lookAroundLine(setting: BotLookAround, lastLookedAt: number | un
   return botLookAroundLine(setting, lastLookedAt, LINE_WORDS)
 }
 
-/** "Each night after 3 AM, or once this computer is awake · last tidied today". */
+/** "Every day after 3:00 AM · last tidied today". */
 export function tidyUpLine(setting: BotTidyUp, lastTidiedAt: number | undefined): string {
   return botTidyUpLine(setting, lastTidiedAt, {
     ...LINE_WORDS,
-    tidyEvery: (every) =>
-      every === 'night'
-        ? translate(
-            'settings.bots.tidyUp.everyNightLine',
-            'Each night after 3 AM, or once this computer is awake'
-          )
-        : translate(
-            'settings.bots.tidyUp.everyWeekLine',
-            'Once a week after 3 AM, or once this computer is awake'
-          )
+    tidyEvery: (current) => {
+      const time = formatTidyUpTime(current.at, (date, options) =>
+        uiDateTimeFormat(options).format(date)
+      )
+      return current.every === 'night'
+        ? translate('settings.bots.tidyUp.everyDayAfterLine', 'Every day after {{time}}', { time })
+        : translate('settings.bots.tidyUp.everySevenDaysAfterLine', 'Every 7 days after {{time}}', {
+            time
+          })
+    }
   })
 }
 
@@ -68,14 +68,14 @@ export function lookAroundValue(setting: BotLookAround): string | null {
   return setting.on ? LOOK_AROUND_SHORT[setting.every]() : null
 }
 
-/** "Nightly" or "Weekly"; null while it is off, as its switch says. */
+/** "Every day" or "Every 7 days"; null while it is off, as its switch says. */
 export function tidyUpValue(setting: BotTidyUp): string | null {
   if (!setting.on) {
     return null
   }
   return setting.every === 'night'
-    ? translate('bots.settingsView.tidyUpShort.night', 'Nightly')
-    : translate('bots.settingsView.tidyUpShort.week', 'Weekly')
+    ? translate('bots.settingsView.tidyUpShort.day', 'Every day')
+    : translate('bots.settingsView.tidyUpShort.sevenDays', 'Every 7 days')
 }
 
 /** A count, or "None". */

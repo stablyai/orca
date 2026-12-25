@@ -1,4 +1,3 @@
-import { useTranslation } from 'react-i18next'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotAutomation } from '@/components/bots/bot-automation-open'
 import { useBotForChat } from '@/components/bots/bot-workspace'
@@ -46,7 +45,6 @@ export function NativeChatAutomationResultRow({
   cleared?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const owner = useNativeChatVisualOwner()
   const { say } = useAutomationRunWording(NO_RULES)
   const { open, setOpen } = useNativeChatDisclosure(`automation-result:${note.runId}`, false)

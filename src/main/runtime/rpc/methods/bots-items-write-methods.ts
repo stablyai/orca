@@ -31,8 +31,10 @@ import type { Automation } from '../../../../shared/automations/automation-defin
 import { itemWaitFacts, type ItemWaitFacts } from '../../../../shared/automations/item-wait-events'
 import { commentAsMaker, requireMakerCommentChat } from './bots-items-maker-comment'
 import { runtimeChatHost } from '../../../external-conversations/external-conversation-chat'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closingChatActsFor } from './bots-items-close-acts-for'
 import { checkBotItemCloseGuard } from './bots-items-close-guard'
+import { shouldSuppressSlackOriginAsk } from './orchestration/messaging/bot-turn-origin'
 import {
   parseWritableItemLink,
   resolveItem,
@@ -93,6 +95,31 @@ const SET = defineMethod({
         ?.conversationTurn(runtimeChatHost(context.runtime), writer.sessionId)
         ? { askedInConversation: writer.sessionId }
         : {}
+    // The chat's open async question rides this ask, so the owner's answer here settles it there.
+    const chat = ask
+      ? getStructuredAgentSessionHost()?.readStatusSummary(writer.sessionId)
+      : undefined
+    const awaited = chat?.awaitsAnswer && chat.awaitsQuestion?.itemId
+    const chatQuestion = awaited
+      ? { chatQuestion: { sessionId: writer.sessionId, itemId: awaited } }
+      : {}
+    let suppressSlackOriginCard: true | undefined
+    if (status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))) {
+      const slackOrigin = await store.itemSlackOrigin(item.uid)
+      if (
+        slackOrigin &&
+        writer.actor.chatId === item.chatId &&
+        (await shouldSuppressSlackOriginAsk(
+          context.runtime,
+          context.runtime.getOrchestrationDb(),
+          writer.sessionId,
+          writer.actor.chatId,
+          slackOrigin
+        ))
+      ) {
+        suppressSlackOriginCard = true
+      }
+    }
     const changes = {
       ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
       expectedVersion,
@@ -107,7 +134,9 @@ const SET = defineMethod({
       comment,
       ask,
       images,
-      ...asked
+      ...asked,
+      ...chatQuestion,
+      ...(suppressSlackOriginCard ? { suppressSlackOriginCard } : {})
     }
     const defined = Object.fromEntries(
       Object.entries(changes).filter(([, value]) => value !== undefined)

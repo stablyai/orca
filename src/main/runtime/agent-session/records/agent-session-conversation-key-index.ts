@@ -28,6 +28,12 @@ const nativeIdKeys: AgentSessionConversationKeys = (view) =>
 
 const scopeKeys: AgentSessionConversationKeys = (view) => [agentSessionScopeKey(view.location)]
 
+/** A chat's workspace id: the one key function every per-workspace read shares, so the store keeps one
+ *  workspace index. */
+export const workspaceConversationKeys: AgentSessionConversationKeys = (view) => [
+  view.location.workspaceId
+]
+
 const clearedIntoKeys: AgentSessionConversationKeys = (view) => {
   const successor = clearSuccessor(view)
   return successor !== null ? [successor] : []

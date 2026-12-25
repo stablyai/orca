@@ -16,10 +16,6 @@ const METHODS = new Set([
 const SQLITE_MODULE =
   /^(?:node:sqlite|better-sqlite3)$|(?:^|\/)(?:sync-database|sqlite-statement)(?:\.[cm]?[jt]s)?$/
 
-export function countSqliteCalls(file, contents, source) {
-  return collectSqliteCallSites(file, contents, source).length
-}
-
 // Local syntax only: imported SQLite types, typed receivers, constructors and prepare() results.
 /** Start offsets of each synchronous SQLite call. */
 export function collectSqliteCallSites(
@@ -29,6 +25,13 @@ export function collectSqliteCallSites(
 ) {
   if (source.parseDiagnostics.length) {
     throw new Error(`Cannot parse ${file}; SQLite ratchet must not skip it.`)
+  }
+  if (
+    !file.endsWith('/sqlite/sync-database.ts') &&
+    !/sqlite|sync-database/.test(contents) &&
+    !contents.includes('\\')
+  ) {
+    return []
   }
   const types = new Set()
   const constructors = new Set()

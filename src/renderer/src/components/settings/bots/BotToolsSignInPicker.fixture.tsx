@@ -4,9 +4,9 @@ import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/co
 import { publishBots, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { resetComposioClientForTest } from '@/components/bots/composio/composio-client'
-import { resetBotToolSignInsForTest } from '@/components/bots/bot-tools-client'
-import { retryBotToolCheck } from '@/components/bots/bot-tools-revision'
-import { base, settle } from '@/components/bots/bot-connectors-host-fixture'
+import { resetBotToolSignInsForTest } from '@/components/bots/tools/bot-tools-client'
+import { retryBotToolCheck } from '@/components/bots/tools/bot-tools-revision'
+import { base, settle } from '@/components/bots/connectors/bot-connectors-host-fixture'
 import type { BotOwnTool } from '../../../../../shared/bot-tools'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
@@ -64,8 +64,6 @@ function stubTools(bot: Bot): void {
         return { ok: true, result: { agent: 'claude', own: [acmeTool], inherited: [] } }
       case 'bots.tools.problems':
         return { ok: true, result: { problems: {} } }
-      case 'bots.tools.cancelProblems':
-        return { ok: true, result: { cancelled: true } }
       case 'bots.composio.status':
         return { ok: true, result: { key: 'ok', limit: null, added: false } }
       case 'bots.composio.connections':
@@ -107,7 +105,15 @@ function stubTools(bot: Bot): void {
   })
   Reflect.set(window.api, 'runtimeEnvironments', {
     ...window.api.runtimeEnvironments,
-    call: handleCall
+    call: handleCall,
+    // The bot's check is abortable, so it rides a subscription.
+    subscribe: async (
+      request: { method: string },
+      { onResponse }: { onResponse: (response: unknown) => void }
+    ) => {
+      onResponse(await handleCall(request))
+      return { unsubscribe: () => {} }
+    }
   })
 }
 

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react'
 
+import { takesTyping } from '@/components/languages/focus-return'
+import { isTerminalImeInputContextRefocusPending } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { useAppStore } from '../../../store/index'
 import { focusTerminalTabSurface } from '../../../components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import {
   ORCA_BROWSER_FOCUS_REQUEST_EVENT,
   queueBrowserFocusRequest,
   type BrowserFocusRequestDetail
-} from '../../../components/browser-pane/host-guest/input/browser-focus'
+} from '@/lib/browser/navigation/browser-focus'
 import {
   resolveModalReturnFocusAction,
   type ModalReturnFocusSurface
@@ -22,8 +24,11 @@ export function useModalReturnFocus(
   {
     preferCapturedElement = false
   }: {
-    /** Return to the opening element while it exists; store state cannot see floating panels or chat tabs. */
-    preferCapturedElement?: boolean
+    /**
+     * Return to the opening element while it exists; store state cannot see floating panels or chat tabs.
+     * `if-takes-typing` does so only for a text field.
+     */
+    preferCapturedElement?: boolean | 'if-takes-typing'
   } = {}
 ): {
   captureReturnFocus: () => void
@@ -56,7 +61,11 @@ export function useModalReturnFocus(
       return false
     }
     target.focus()
-    return document.activeElement === target || target.contains(document.activeElement)
+    return (
+      document.activeElement === target ||
+      target.contains(document.activeElement) ||
+      isTerminalImeInputContextRefocusPending(target)
+    )
   }, [])
 
   const focusFirstMatchingSurface = useCallback(
@@ -159,9 +168,13 @@ export function useModalReturnFocus(
       const skipped = skipRef.current
       const action = resolveModalReturnFocusAction(skipped ? null : capturedRef.current)
       capturedRef.current = null
+      const returnToElement =
+        preferCapturedElement === 'if-takes-typing'
+          ? takesTyping(capturedElementRef.current)
+          : preferCapturedElement
       // Webview guests still need browser focus requests; other openers outrank the main-workspace store tab.
       if (
-        preferCapturedElement &&
+        returnToElement &&
         !skipped &&
         capturedElementRef.current?.tagName !== 'WEBVIEW' &&
         focusCapturedElement()
@@ -177,7 +190,7 @@ export function useModalReturnFocus(
         focusEditorSurface()
       } else if (action.kind === 'simulator') {
         focusSimulatorSurface()
-      } else if (action.kind === 'surface' && !preferCapturedElement) {
+      } else if (action.kind === 'surface' && preferCapturedElement !== true) {
         focusFallbackSurface()
       }
       capturedElementRef.current = null

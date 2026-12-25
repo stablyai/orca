@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { AgentStatusChange } from '@/store/slices/agent-status/contracts/agent-status-contract'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { agentTurnEndedUncleanly } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS } from '../../../../shared/feature-education/star-nag/star-nag-threshold'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { selectProactiveSurfaceBusy } from '@/store/onboarding/onboarding-settled-gate'
 
 // Leave a quiet window after completion so prompts cannot interrupt follow-up typing or status churn.
 const QUIET_WINDOW_MS = 1200
@@ -19,7 +22,8 @@ function hasMeaningfulPrompt(entry: AgentStatusEntry): boolean {
   return entry.stateHistory.some((history) => history.prompt.trim())
 }
 
-function hasSuccessfulDoneTransition(changes: readonly AgentStatusChange[]): boolean {
+function countSuccessfulDoneTransitions(changes: readonly AgentStatusChange[]): number {
+  let count = 0
   for (const { previous: previousEntry, current: entry } of changes) {
     if (
       previousEntry &&
@@ -33,73 +37,171 @@ function hasSuccessfulDoneTransition(changes: readonly AgentStatusChange[]): boo
       entry.stateStartedAt >= previousEntry.stateStartedAt &&
       hasMeaningfulPrompt(entry)
     ) {
-      return true
+      count += 1
+      if (count >= STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS) {
+        break
+      }
     }
   }
-  return false
+  return count
+}
+
+function isSurfaceOrAgentBusy(): boolean {
+  const state = useAppStore.getState()
+  return (
+    state.agentStatusByPaneKey.projection.hasActiveAgents() || selectProactiveSurfaceBusy(state)
+  )
+}
+
+// Busy agents, typing, or a tour/modal on screen mean retry later rather than spend the one-time ask.
+function isQuietMoment(lastActivityAt: number): boolean {
+  return !isSurfaceOrAgentBusy() && Date.now() - lastActivityAt >= QUIET_WINDOW_MS
 }
 
 function isTypingKeyEvent(event: KeyboardEvent): boolean {
   return !NON_TYPING_MODIFIER_KEYS.has(event.key)
 }
 
-export function StarNagAgentValueMomentObserver(): null {
-  const projection = useAppStore((state) => state.agentStatusByPaneKey.projection)
-  const pendingRef = useRef(false)
-  const requestedRef = useRef(false)
-  const preparationRef = useRef<AgentValueMomentPreparation | null>(null)
-  const lastTypingAtRef = useRef(0)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+type ValueMomentObserverState = {
+  pending: boolean
+  requested: boolean
+  inFlight: boolean
+  unrecordedRuns: number
+  mounted: boolean
+  preparation: AgentValueMomentPreparation | null
+  lastActivityAt: number
+  timer: ReturnType<typeof setTimeout> | null
+}
 
-  const scheduleCheck = useCallback((): void => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current)
+async function runValueMomentCheck(
+  state: ValueMomentObserverState,
+  reschedule: () => void
+): Promise<void> {
+  state.inFlight = true
+  let shouldReschedule = false
+  try {
+    if (!state.preparation) {
+      const batchSize = state.unrecordedRuns
+      const preparation = await window.api.starNag.agentValueMoment(batchSize)
+      if (!state.mounted) {
+        return
+      }
+      if (preparation.status === 'busy') {
+        shouldReschedule = true
+        return
+      }
+      if (preparation.status === 'waiting') {
+        state.unrecordedRuns -= batchSize
+        state.pending = state.unrecordedRuns > 0
+        shouldReschedule = state.pending
+        return
+      }
+      state.preparation = preparation
+      if (preparation.status !== 'ready') {
+        state.unrecordedRuns = 0
+        state.pending = false
+        state.requested = true
+        return
+      }
     }
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null
-      if (!pendingRef.current || requestedRef.current) {
+    if (!state.mounted) {
+      return
+    }
+    if (!isQuietMoment(state.lastActivityAt)) {
+      shouldReschedule = true
+      return
+    }
+    await window.api.starNag.showAgentValueMoment()
+    state.unrecordedRuns = 0
+    state.pending = false
+    state.requested = true
+  } catch {
+    state.pending = false
+    state.unrecordedRuns = 0
+  } finally {
+    state.inFlight = false
+    if (shouldReschedule) {
+      reschedule()
+    }
+  }
+}
+
+function scheduleValueMomentCheck(state: ValueMomentObserverState): void {
+  if (!state.mounted || !state.pending || state.requested || state.inFlight) {
+    return
+  }
+  if (isSurfaceOrAgentBusy()) {
+    return
+  }
+  if (state.timer) {
+    clearTimeout(state.timer)
+  }
+  const quietRemaining = Math.max(0, QUIET_WINDOW_MS - (Date.now() - state.lastActivityAt))
+  state.timer = setTimeout(
+    () => {
+      state.timer = null
+      if (!state.mounted || !state.pending || state.requested || state.inFlight) {
         return
       }
-      const elapsedSinceTyping = Date.now() - lastTypingAtRef.current
-      if (
-        useAppStore.getState().agentStatusByPaneKey.projection.hasActiveAgents() ||
-        elapsedSinceTyping < QUIET_WINDOW_MS
-      ) {
-        scheduleCheck()
+      if (isSurfaceOrAgentBusy()) {
         return
       }
-      void (async () => {
-        if (!preparationRef.current) {
-          preparationRef.current = await window.api.starNag.agentValueMoment()
-          if (preparationRef.current.status !== 'ready') {
-            pendingRef.current = false
-            requestedRef.current = true
-            return
+      if (Date.now() - state.lastActivityAt < QUIET_WINDOW_MS) {
+        scheduleValueMomentCheck(state)
+        return
+      }
+      void runValueMomentCheck(state, () => scheduleValueMomentCheck(state))
+    },
+    Math.max(CHECK_DELAY_MS, quietRemaining)
+  )
+}
+
+export function SecondaryStarNagRunObserver(): null {
+  const projection = useAppStoreKey('agentStatusByPaneKey', (status) => status.projection)
+  useEffect(() => {
+    let unsubscribe: (() => void) | undefined
+    const stopWatching = window.api.starNag.onRecorderChanged((enabled) => {
+      unsubscribe?.()
+      unsubscribe = undefined
+      if (enabled) {
+        unsubscribe = projection.subscribeTransitions((changes) => {
+          const count = countSuccessfulDoneTransitions(changes)
+          if (count > 0) {
+            void window.api.starNag.agentValueMoment(count).catch(console.error)
           }
-        }
-        const freshElapsedSinceTyping = Date.now() - lastTypingAtRef.current
-        if (
-          useAppStore.getState().agentStatusByPaneKey.projection.hasActiveAgents() ||
-          freshElapsedSinceTyping < QUIET_WINDOW_MS
-        ) {
-          scheduleCheck()
-          return
-        }
-        pendingRef.current = false
-        requestedRef.current = true
-        await window.api.starNag.showAgentValueMoment()
-      })()
-    }, CHECK_DELAY_MS)
-  }, [])
+        })
+      }
+    })
+    return () => {
+      stopWatching()
+      unsubscribe?.()
+    }
+  }, [projection])
+  return null
+}
+
+export function StarNagAgentValueMomentObserver(): null {
+  const projection = useAppStoreKey(
+    'agentStatusByPaneKey',
+    (agentStatusByPaneKey) => agentStatusByPaneKey.projection
+  )
+  const stateRef = useRef<ValueMomentObserverState>({
+    pending: false,
+    requested: false,
+    inFlight: false,
+    unrecordedRuns: 0,
+    mounted: true,
+    preparation: null,
+    lastActivityAt: 0,
+    timer: null
+  })
 
   useEffect(() => {
     const markTyping = (event: Event): void => {
-      if (event instanceof KeyboardEvent) {
-        if (!isTypingKeyEvent(event)) {
-          return
-        }
+      if (event instanceof KeyboardEvent && !isTypingKeyEvent(event)) {
+        return
       }
-      lastTypingAtRef.current = Date.now()
+      stateRef.current.lastActivityAt = Date.now()
     }
     addAppKeyListener('keydown', markTyping)
     window.addEventListener('input', markTyping, true)
@@ -112,18 +214,49 @@ export function StarNagAgentValueMomentObserver(): null {
   useEffect(
     () =>
       projection.subscribeTransitions((changes) => {
-        if (!requestedRef.current && hasSuccessfulDoneTransition(changes)) {
-          pendingRef.current = true
-          scheduleCheck()
+        const state = stateRef.current
+        if (state.requested) {
+          return
+        }
+        const doneCount = countSuccessfulDoneTransitions(changes)
+        if (doneCount > 0) {
+          state.lastActivityAt = Date.now()
+          state.unrecordedRuns += doneCount
+          state.pending = true
+        }
+        if (state.pending && !state.inFlight && (doneCount > 0 || !state.timer)) {
+          scheduleValueMomentCheck(state)
         }
       }),
-    [projection, scheduleCheck]
+    [projection]
   )
 
   useEffect(() => {
+    let wasBusy = selectProactiveSurfaceBusy(useAppStore.getState())
+    return useAppStore.subscribeKeys(
+      ['activeContextualTourId', 'activeModal', 'contextualToursOnboardingVisible'],
+      (appState) => {
+        const busy = selectProactiveSurfaceBusy(appState)
+        if (busy === wasBusy) {
+          return
+        }
+        wasBusy = busy
+        const state = stateRef.current
+        if (!busy && state.pending && !state.requested && !state.inFlight && !state.timer) {
+          scheduleValueMomentCheck(state)
+        }
+      }
+    )
+  }, [])
+
+  useEffect(() => {
+    const state = stateRef.current
+    state.mounted = true
     return () => {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current)
+      state.mounted = false
+      if (state.timer) {
+        clearTimeout(state.timer)
+        state.timer = null
       }
     }
   }, [])

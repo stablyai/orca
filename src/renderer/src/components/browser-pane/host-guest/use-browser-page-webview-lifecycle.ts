@@ -25,6 +25,7 @@ import type {
   BrowserPageUrlSetter,
   BrowserTabPageState
 } from '../describe-page/browser-page-types'
+import { appStoreActions } from '@/store/actions'
 
 export function useBrowserPageWebviewLifecycle({
   browserTabId,
@@ -112,9 +113,9 @@ export function useBrowserPageWebviewLifecycle({
   const initialBrowserUrlRef = useRef(browserTabUrl)
   // Why: CDP viewport emulation doesn't survive renderer process swaps, so reapply the preset from this ref on every dom-ready.
   const viewportPresetIdRef = useRef(viewportPresetId)
-  const addBrowserHistoryEntry = useAppStore((s) => s.addBrowserHistoryEntry)
+  const addBrowserHistoryEntry = appStoreActions.addBrowserHistoryEntry
   const addBrowserHistoryEntryRef = useRef(addBrowserHistoryEntry)
-  const createBrowserTab = useAppStore((s) => s.createBrowserTab)
+  const createBrowserTab = appStoreActions.createBrowserTab
   const isPaintableRef = useRef(isPaintable)
   const {
     tokenRef: annotationViewportBridgeTokenRef,

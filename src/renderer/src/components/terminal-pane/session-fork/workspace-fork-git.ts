@@ -2,6 +2,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { runtimeTargetSupportsCapability } from '@/runtime/rpc/compatibility/runtime-target-capability'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
 import { GIT_WORKING_TREE_CARRY_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import {
@@ -32,10 +33,16 @@ export function workspaceForkHostSupportsCarry(source: ResolvedSource): Promise<
   return runtimeTargetSupportsCapability(source.target, GIT_WORKING_TREE_CARRY_CAPABILITY)
 }
 
+export type WorkspaceForkCarryFailure = {
+  ok: false
+  reason: Extract<WorkingTreeCarryResult, { ok: false }>['reason'] | 'outcome_unknown'
+  detail?: string
+}
+
 export async function carryWorkspaceForkChanges(
   source: ResolvedSource,
   targetWorktreeId: string
-): Promise<WorkingTreeCarryResult | { ok: false; reason: 'outcome_unknown' }> {
+): Promise<Extract<WorkingTreeCarryResult, { ok: true }> | WorkspaceForkCarryFailure> {
   let sent = false
   const params = {
     worktree: toRuntimeWorktreeSelector(targetWorktreeId),
@@ -66,6 +73,10 @@ export async function carryWorkspaceForkChanges(
     return normalizeWorkingTreeCarryResult(receipt) ?? { ok: false, reason: 'outcome_unknown' }
   } catch (error) {
     console.warn('[workspace-fork] copying changes', error)
-    return { ok: false, reason: sent ? 'outcome_unknown' : 'apply_failed' }
+    return {
+      ok: false,
+      reason: sent ? 'outcome_unknown' : 'apply_failed',
+      detail: readIpcErrorDetail(error)
+    }
   }
 }

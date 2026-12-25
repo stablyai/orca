@@ -1,3 +1,7 @@
+import { TerminalPaneWaits } from '../view/terminal-pane-waits'
+import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import type { TerminalSplitOptions } from './terminal-split-surface'
 import type { SplitPaneInMainOptions, SplitPaneSource } from './terminal-split-in-main'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
@@ -9,7 +13,6 @@ import {
   splitRetryUnknownError,
   type RendererSplit
 } from './terminal-split-retry'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 
@@ -27,7 +30,13 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
     opts: SplitPaneInMainOptions
   ): Promise<RuntimeTerminalSplit>
 
-  protected abstract waitForLeafInTab(tabId: string, leafId: string): Promise<string>
+  readonly paneWaits = new TerminalPaneWaits(this.graphSyncCallbacks, {
+    getLeaves: () => this.leaves.values(),
+    getLeaf: (tabId, leafId) => this.leaves.get(this.getLeafKey(tabId, leafId)),
+    issueHandle: (leaf) => this.issueHandle(leaf),
+    resolveLeafForHandle: (handle) => this.resolveLeafForHandle(handle),
+    getHandleRecord: (handle) => this.handles.get(handle)
+  })
 
   private readonly rendererSplits = new RendererSplitLedger()
 
@@ -52,8 +61,8 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
     this.assertGraphReady()
     const { leaf } = this.getLiveLeafForHandle(handle)
     const direction = opts.direction ?? 'horizontal'
-    // Switch point: main writes the split and starts its terminal; the window attaches to it.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && this.ownsTabLayout(leaf.worktreeId, leaf.tabId)) {
+    // Main writes the split and starts its terminal; the window attaches to it.
+    if (this.ownsTabLayout(leaf.worktreeId, leaf.tabId)) {
       if (opts.retrySplit) {
         throw splitRetryUnknownError(leaf.tabId, opts.retrySplit)
       }
@@ -80,6 +89,24 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
       }
       return await this.awaitRendererSplit(split, opts.retrySplit)
     }
+    if (
+      opts.command &&
+      !getPtyExecutionHost(leaf.ptyId) &&
+      parseResumeInvocations(opts.command).length > 0
+    ) {
+      const workspace = await this.resolveTerminalWorkspaceLaunchScope(
+        `id:${physicalWorkspaceOf(leaf.worktreeId)}`,
+        createdWorktree,
+        { readOnly: true }
+      )
+      const session = this.getWorkspaceSessionForWorktree(leaf.worktreeId)
+      const tab = session?.tabsByWorktree[leaf.worktreeId]?.find((row) => row.id === leaf.tabId)
+      // A window-owned RPC split starts in the tab's startup directory.
+      await this.checkFreshTerminalStart(workspace, tab?.startupCwd ?? workspace.path, leaf.tabId, {
+        command: opts.command,
+        shellOverride: tab?.shellOverride
+      })
+    }
     const newLeafId = randomUUID()
     const split = { tabId: leaf.tabId, paneRuntimeId: leaf.paneRuntimeId }
     this.rendererSplits.record(newLeafId, split)
@@ -100,7 +127,7 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
     split: RendererSplit,
     leafId: string
   ): Promise<RuntimeTerminalSplit> {
-    const handle = await this.waitForLeafInTab(split.tabId, leafId)
+    const handle = await this.paneWaits.waitForPaneHandle(split.tabId, leafId)
     return { handle, tabId: split.tabId, paneRuntimeId: split.paneRuntimeId, leafId }
   }
 }

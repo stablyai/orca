@@ -4,16 +4,24 @@ import { readClaudeReportedPermissionMode } from '../structured/startup/claude-s
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { mcpServerSetKey, type McpServerIdentity } from '../../mcp-servers/mcp-server-set-key'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** Claude's own word on its mode: its init, and the status line it writes for each mode change
  *  (the CLI writes these keys first and in this order). */
 const INIT = '{"type":"system","subtype":"init"'
 const MODE_REPORT = '{"type":"system","subtype":"status","status":null,"permissionMode":"'
 
-/** The daemon keeps the latest of each, so a reattach knows the mode Claude last confirmed. */
+/** The daemon keeps the latest of each, so a reattach knows the mode Claude last confirmed, and,
+ *  from the latest report of each other mode, the one Plan was entered from. */
 export const CLAUDE_RELAY_KEEP: ProviderRelayKeepSpec = {
   answers: [],
-  lines: [INIT, MODE_REPORT],
+  lines: [
+    INIT,
+    MODE_REPORT,
+    ...['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'].map(
+      (mode) => `${MODE_REPORT}${mode}"`
+    )
+  ],
   outstanding: []
 }
 
@@ -21,12 +29,15 @@ export const CLAUDE_RELAY_KEEP: ProviderRelayKeepSpec = {
 const OWN_SETTINGS_NOTE = 'own-settings'
 /** The note's word for the key of the MCP servers the agent launched with. */
 const TOOLS_NOTE = 'tools='
+/** The note a launch that declared per-task stops carries: Claude keeps the first client's declaration. */
+const TASK_STOPS_NOTE = 'task-stops'
 
 /** The keep spec for a launch's arguments and MCP-set key, noting a launch that left the mode to
- *  Claude's settings, and the servers it was given. */
+ *  Claude's settings, the servers it was given, and whether it declared per-task stops. */
 export function claudeRelayKeepFor(
   args: readonly string[],
-  toolsKey?: string
+  toolsKey?: string,
+  perTaskStops?: boolean
 ): ProviderRelayKeepSpec {
   const flagged = args.some(
     (arg) =>
@@ -36,13 +47,19 @@ export function claudeRelayKeepFor(
   )
   const words = [
     ...(flagged ? [] : [OWN_SETTINGS_NOTE]),
-    ...(toolsKey ? [TOOLS_NOTE + toolsKey] : [])
+    ...(toolsKey ? [TOOLS_NOTE + toolsKey] : []),
+    ...(perTaskStops ? [TASK_STOPS_NOTE] : [])
   ]
   return words.length > 0 ? { ...CLAUDE_RELAY_KEEP, note: words.join(' ') } : CLAUDE_RELAY_KEEP
 }
 
 const noteWords = (child: RelayedProviderChild): string[] =>
   child.attachResult?.launchNote?.split(' ') ?? []
+
+/** The kept agent's interrupt spares its background tasks; an earlier build's launch never declared it. */
+export function claudeKeptLaunchSparesTasks(child: RelayedProviderChild): boolean {
+  return noteWords(child).includes(TASK_STOPS_NOTE)
+}
 
 /** The key of the MCP servers a Claude launch gives its agent (none: 'none'). */
 export function claudeLaunchToolsKey(
@@ -78,14 +95,20 @@ export function feedClaudeKeptModeLines(
   observe: ((chunk: string) => void) | undefined
 ): ClaudeKeptMode {
   const names = new Set(CLAUDE_RELAY_KEEP.lines.map((marker) => `l:${marker}`))
-  const lines = (child.attachResult?.kept ?? [])
-    .filter(({ name }) => names.has(name))
-    .sort((a, b) => a.seq - b.seq)
-    .flatMap(({ seq }) => {
+  const seqs = new Set(
+    (child.attachResult?.kept ?? []).filter(({ name }) => names.has(name)).map(({ seq }) => seq)
+  )
+  const lines = [...seqs]
+    .sort((a, b) => a - b)
+    .flatMap((seq) => {
       const line = child.kept.lines.get(seq)
       return line === undefined ? [] : [line]
     })
   child.kept.drop()
+  // Its launch mode first: Plan entered from it, with no mode change since, has no report of it.
+  if (child.initializeLine) {
+    observe?.(`${child.initializeLine}\n`)
+  }
   let confirmed: string | null | undefined
   let launched: string | null | undefined
   for (const line of lines) {
@@ -103,14 +126,10 @@ export function feedClaudeKeptModeLines(
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function readKeptMode(line: string): string | null | undefined {
   try {
     const frame: unknown = JSON.parse(line)
-    return isRecord(frame) ? readClaudeReportedPermissionMode(frame) : undefined
+    return isPlainRecord(frame) ? readClaudeReportedPermissionMode(frame) : undefined
   } catch {
     return undefined
   }

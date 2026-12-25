@@ -5,13 +5,13 @@ import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { workspaceEditorFiles } from '../../../slices/editor/tabs/workspace-editor-files'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
+import type { TerminalSlice } from '../../terminal-state'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createActiveWorkspaceTerminalActions(
-  _set: TerminalStoreSet,
-  get: TerminalStoreGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'openNewTerminalTabInActiveWorkspace'> {
   return {
     openNewTerminalTabInActiveWorkspace: async (groupId) => {
@@ -24,11 +24,12 @@ export function createActiveWorkspaceTerminalActions(
 }
 
 export async function openNewTerminalTabInWorkspace(
-  get: TerminalStoreGet,
+  get: AppStoreGet,
   worktreeId: string,
   groupId?: string,
-  split?: TabSplitTarget
+  options: { split?: TabSplitTarget; shell?: string } = {}
 ): Promise<void> {
+  const { split, shell } = options
   const state = get()
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const worktreeRoute =
@@ -64,6 +65,7 @@ export async function openNewTerminalTabInWorkspace(
           worktreeId,
           environmentId: runtimeEnvironmentId,
           targetGroupId: splitGroupId ?? groupId,
+          shell,
           activate: true,
           selectWorktree: !split
         },
@@ -78,13 +80,9 @@ export async function openNewTerminalTabInWorkspace(
   if (isWebClientLocation() && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
     return
   }
-  const terminal = get().createTab(worktreeId, groupId, undefined, split ? { split } : undefined)
-  // Switch point: main-first split creation selects and focuses once main's frame draws the tab.
-  if (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    split &&
-    !(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)
-  ) {
+  const terminal = get().createTab(worktreeId, groupId, shell, split ? { split } : undefined)
+  // Main-first creation selects and focuses once main's frame draws the tab.
+  if (!(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)) {
     return
   }
   get().setActiveTab(terminal.id)

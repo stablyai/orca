@@ -65,8 +65,27 @@ export type OrcaAccountApprovalPrompt = {
 // Keep in step with PRODUCTION_API_BASE_URL in profile-cloud-auth-config.ts if the sign-in host moves.
 const ORCA_CLOUD_SIGN_IN_PAGE_PREFIXES: readonly string[] = ['https://login.onorca.dev/']
 
-/** Whether `url` is an https page of Orca Cloud's own sign-in site. */
-export function isOrcaCloudSignInPage(url: string): boolean {
+/** Whether `url` has the same http(s) origin as `expectedUrl` (an origin or endpoint URL) with no userinfo. */
+export function isOnOrcaCloudOrigin(url: string, expectedUrl: string): boolean {
+  try {
+    const actual = new URL(url)
+    const expected = new URL(expectedUrl)
+    return (
+      (actual.protocol === 'https:' || actual.protocol === 'http:') &&
+      actual.origin === expected.origin &&
+      !actual.username &&
+      !actual.password
+    )
+  } catch {
+    return false
+  }
+}
+
+/** Whether `url` is a page of Orca Cloud's own sign-in site (configured origin, or production by default). */
+export function isOrcaCloudSignInPage(url: string, configuredOrigin?: string | null): boolean {
+  if (configuredOrigin) {
+    return isOnOrcaCloudOrigin(url, configuredOrigin)
+  }
   return ORCA_CLOUD_SIGN_IN_PAGE_PREFIXES.some((prefix) => url.startsWith(prefix))
 }
 
@@ -85,44 +104,8 @@ export type OrcaAccountSignInStatus = {
   phase: HostAccountSignInPhase
   prompt?: OrcaAccountSignInPrompt
   error?: string
+  /** A HOST_COPY code for `error`; a client that knows it shows its own words, else `error`. */
+  errorCode?: string
+  errorParams?: Record<string, string>
   account?: OrcaAccountServerStatus
-}
-
-export type OrcaAccountSignInFrom = 'desktop' | 'terminal' | 'phone'
-
-/** Whether a host's sign-in belongs to the Orca Cloud this client signs in to. */
-export function isSameOrcaCloudOrigin(
-  request: Pick<OrcaAccountAuthorizeRequest, 'authorizeOrigin' | 'authorizeEndpoint'>,
-  clientAuthorizeEndpoint: string
-): boolean {
-  try {
-    const client = new URL(clientAuthorizeEndpoint).origin
-    return (
-      request.authorizeOrigin === client && new URL(request.authorizeEndpoint).origin === client
-    )
-  } catch {
-    return false
-  }
-}
-
-/** The client builds the link itself and never opens one a host sends. */
-export function buildOrcaAccountAuthorizeUrl(
-  request: OrcaAccountAuthorizeRequest,
-  redirectUri: string,
-  signInFrom: OrcaAccountSignInFrom
-): string {
-  const url = new URL(request.authorizeEndpoint)
-  url.searchParams.set('client_id', request.clientId)
-  url.searchParams.set('response_type', 'code')
-  url.searchParams.set('redirect_uri', redirectUri)
-  url.searchParams.set('scope', request.scope)
-  url.searchParams.set('nonce', request.nonce)
-  url.searchParams.set('state', request.state)
-  url.searchParams.set('code_challenge', request.codeChallenge)
-  url.searchParams.set('code_challenge_method', request.codeChallengeMethod)
-  url.searchParams.set('local_profile_id', request.localProfileId)
-  url.searchParams.set('machine_label', request.machineLabel)
-  url.searchParams.set('machine_platform', request.machinePlatform)
-  url.searchParams.set('sign_in_from', signInFrom)
-  return url.toString()
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
@@ -19,6 +20,9 @@ const emptyAnonymousThought = lazyZodSchema(() =>
     })
   })
 )
+
+/** `thought_<turn>_<step>[_<retry>]_<block>`: some providers open a new block for every delta. */
+const THOUGHT_BLOCK = /((?:^|:)thought_\d+_\d+(?:_\d+)?)_\d+$/
 
 // Kimi's Bash result is one string: output, then a failure line on a non-zero exit.
 function shellResult(
@@ -82,12 +86,17 @@ function approvalRequest(method: string, params: unknown): AcpRequestPresentatio
         : undefined
     )
     .find(Boolean)
-  return action ? acpPermissionPresentation(params, action.slice(0, ACTION_MAX_CHARS)) : undefined
+  return action
+    ? acpPermissionPresentation(params, sliceAtCodeUnitLimit(action, ACTION_MAX_CHARS))
+    : undefined
 }
 
 export const KIMI_ACP_DIALECT: AcpDialect = {
+  // Kimi reports thought_level only for the running model; probe the others when picked.
+  probesModelEfforts: 'on-demand',
   // Without forms, Kimi drops every question after the first and offers no free-text answer.
   clientCapabilities: { elicitation: { form: {} } },
+  messageRowId: (messageId) => messageId.replace(THOUGHT_BLOCK, '$1'),
   normalizeToolUpdate,
   // Kimi can forward an empty reasoning field beside each answer delta.
   notification: (method, params) =>

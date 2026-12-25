@@ -1,8 +1,8 @@
-import { useShallow } from 'zustand/react/shallow'
 import { ChevronRight, GitFork } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { useShallow } from '@/store/shallow'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/select'
 import { CreateFromPicker } from '@/components/repo/CreateFromPicker'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { tuiAgentDisplayName } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { slugifyForWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
 import {
@@ -33,6 +34,8 @@ import {
   type PreparedAgentSessionFork
 } from './terminal-agent-session-fork'
 import { createWorkspaceAgentFork, type WorkspaceAgentForkPhase } from './workspace-agent-fork'
+import { useWorkspaceForkCarryDecision } from './use-workspace-fork-carry-decision'
+import { WorkspaceForkCarryFailureDialog } from './WorkspaceForkCarryFailureDialog'
 import { resolveWorkspaceForkSource, type WorkspaceForkSource } from './workspace-fork-source'
 import { readWorkspaceForkStatus, workspaceForkHostSupportsCarry } from './workspace-fork-git'
 import {
@@ -101,6 +104,7 @@ export function WorkspaceAgentForkDialog({ source, fork, onClose }: ForkDialogPr
   const [phase, setPhase] = useState<WorkspaceAgentForkPhase | null>(null)
   const [error, setError] = useState<string>()
   const [snapshot, setSnapshot] = useState<{ changes: number; supported: boolean }>()
+  const { carryFailure, ask, decide } = useWorkspaceForkCarryDecision()
   const phaseLock = useRef(false)
   const mounted = useRef(false)
   const live = useAppStore(useShallow((state) => workspaceLiveForkRows(state, worktreeId)))
@@ -183,7 +187,7 @@ export function WorkspaceAgentForkDialog({ source, fork, onClose }: ForkDialogPr
         conversation,
         launchSource: fork ? 'terminal_context_menu' : 'sidebar'
       },
-      setPhase
+      { onPhase: setPhase, onCarryFailure: ask }
     )
       .then((childId) => {
         if (childId || mounted.current) {
@@ -191,7 +195,7 @@ export function WorkspaceAgentForkDialog({ source, fork, onClose }: ForkDialogPr
         }
       })
       .catch((failure: unknown) => {
-        const message = failure instanceof Error ? failure.message : String(failure)
+        const message = readIpcErrorDetail(failure) ?? String(failure)
         if (mounted.current) {
           setError(message)
         } else {
@@ -214,6 +218,10 @@ export function WorkspaceAgentForkDialog({ source, fork, onClose }: ForkDialogPr
           : phase === 'starting'
             ? t('components.agentSessionFork.starting', 'Opening workspace…')
             : t('components.agentSessionFork.create', 'Create fork')
+
+  if (carryFailure) {
+    return <WorkspaceForkCarryFailureDialog failure={carryFailure} onDecide={decide} />
+  }
 
   return (
     <Dialog open onOpenChange={(open) => !open && !phaseLock.current && onClose()}>

@@ -99,7 +99,12 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
           }
         : {}),
       // Every phone's app, whatever its version, ends a stream over a frame its bridge cannot carry.
-      ...(ctx.clientKind === 'mobile' ? { boundedFrames: true } : {})
+      ...(ctx.clientKind === 'mobile'
+        ? {
+            boundedFrames: true,
+            ...(clientReadsCurrentRequests(ctx) ? { scope: 'own-agent' as const } : {})
+          }
+        : {})
     })
     if (stream.isClosed()) {
       releaseViewer()

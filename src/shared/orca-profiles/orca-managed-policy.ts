@@ -1,17 +1,5 @@
-import { isValidAppVersion } from '../app-lifecycle/identity/app-version'
-
 export const DEFAULT_MANAGED_OFFLINE_GRACE_HOURS = 72
 export const MAX_MANAGED_OFFLINE_GRACE_HOURS = 720
-export const MAX_MANAGED_UPDATE_DELAY_DAYS = 90
-
-export type ManagedUpdateChannel = 'stable' | 'rc'
-
-export type ManagedUpdatePolicy = {
-  disableUpdates?: boolean
-  updateChannel?: ManagedUpdateChannel
-  minimumVersion?: string
-  updateDelayDays?: number
-}
 
 export type OrcaManagedPolicySource =
   | 'macos-mdm'
@@ -25,14 +13,29 @@ export type OrcaManagedPolicy = {
   ssoDomainHint?: string
   offlineGraceHours: number
   disableTelemetry?: boolean
-  updates?: ManagedUpdatePolicy
   source: OrcaManagedPolicySource
 }
 
 export type OrcaManagedPolicyLoadState =
   | { status: 'none' }
   | { status: 'active'; policy: OrcaManagedPolicy }
-  | { status: 'invalid'; source: OrcaManagedPolicySource; error: string }
+  | {
+      status: 'invalid'
+      source: OrcaManagedPolicySource
+      /** English; RPC refusals and logs embed it as is. */
+      error: string
+      /** Set for policy-value errors, so the UI can translate them; absent for read failures. */
+      errorCode?: OrcaManagedPolicyErrorCode
+    }
+
+export type OrcaManagedPolicyErrorCode =
+  | 'not-object'
+  | 'invalid-require-sign-in'
+  | 'invalid-allowed-org-ids'
+  | 'invalid-sso-domain-hint'
+  | 'invalid-offline-grace-hours'
+  | 'invalid-disable-telemetry'
+  | 'allowed-org-ids-without-sign-in'
 
 export type OrcaManagedAuthGateReason =
   | 'sign-in-required'
@@ -51,6 +54,7 @@ export type OrcaManagedAuthGateState = {
   offlineGraceHours: number
   source: OrcaManagedPolicySource
   error?: string
+  errorCode?: OrcaManagedPolicyErrorCode
 }
 
 const ORG_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
@@ -111,68 +115,17 @@ function parseOrgIdsValue(value: unknown): string[] | null {
   return parsed
 }
 
-function parseIntegerInRange(value: unknown, min: number, max: number): number | null {
+function parseOfflineGraceHours(value: unknown): number | null {
   const numeric =
     typeof value === 'number'
       ? value
       : typeof value === 'string' && value.trim().length > 0
         ? Number(value.trim())
         : Number.NaN
-  return Number.isInteger(numeric) && numeric >= min && numeric <= max ? numeric : null
-}
-
-function parseManagedUpdatePolicy(
-  entries: readonly [string, unknown][],
-  source: OrcaManagedPolicySource
-): { ok: true; updates?: ManagedUpdatePolicy } | { ok: false; state: OrcaManagedPolicyLoadState } {
-  const fail = (error: string): { ok: false; state: OrcaManagedPolicyLoadState } => ({
-    ok: false,
-    state: { status: 'invalid', source, error }
-  })
-  const updates: ManagedUpdatePolicy = {}
-
-  const disableEntry = readCaseInsensitiveKey(entries, 'disableUpdates')
-  if (disableEntry.found && disableEntry.value !== undefined) {
-    const parsed = parseBooleanValue(disableEntry.value)
-    if (parsed === null) {
-      return fail('Invalid disableUpdates value in managed policy.')
-    }
-    if (parsed) {
-      updates.disableUpdates = true
-    }
+  if (!Number.isInteger(numeric) || numeric < 1 || numeric > MAX_MANAGED_OFFLINE_GRACE_HOURS) {
+    return null
   }
-
-  const channelEntry = readCaseInsensitiveKey(entries, 'updateChannel')
-  if (channelEntry.found && channelEntry.value !== undefined) {
-    const trimmed =
-      typeof channelEntry.value === 'string' ? channelEntry.value.trim().toLowerCase() : ''
-    if (trimmed !== 'stable' && trimmed !== 'rc') {
-      return fail('updateChannel must be "stable" or "rc".')
-    }
-    updates.updateChannel = trimmed
-  }
-
-  const minVersionEntry = readCaseInsensitiveKey(entries, 'minimumVersion')
-  if (minVersionEntry.found && minVersionEntry.value !== undefined) {
-    const trimmed = typeof minVersionEntry.value === 'string' ? minVersionEntry.value.trim() : ''
-    if (trimmed.length === 0 || trimmed.length > 64 || !isValidAppVersion(trimmed)) {
-      return fail('Invalid minimumVersion value in managed policy.')
-    }
-    updates.minimumVersion = trimmed.replace(/^v/i, '')
-  }
-
-  const delayEntry = readCaseInsensitiveKey(entries, 'updateDelayDays')
-  if (delayEntry.found && delayEntry.value !== undefined) {
-    const parsed = parseIntegerInRange(delayEntry.value, 0, MAX_MANAGED_UPDATE_DELAY_DAYS)
-    if (parsed === null) {
-      return fail(
-        `updateDelayDays must be an integer between 0 and ${MAX_MANAGED_UPDATE_DELAY_DAYS}.`
-      )
-    }
-    updates.updateDelayDays = parsed
-  }
-
-  return { ok: true, ...(Object.keys(updates).length > 0 ? { updates } : {}) }
+  return numeric
 }
 
 export function parseRawManagedPolicy(
@@ -183,7 +136,8 @@ export function parseRawManagedPolicy(
     return {
       status: 'invalid',
       source,
-      error: 'Managed policy must be a JSON object or dictionary.'
+      error: 'Managed policy must be a JSON object or dictionary.',
+      errorCode: 'not-object'
     }
   }
   const entries = Object.entries(raw)
@@ -193,7 +147,12 @@ export function parseRawManagedPolicy(
   if (requireEntry.found && requireEntry.value !== undefined && requireEntry.value !== null) {
     const parsed = parseBooleanValue(requireEntry.value)
     if (parsed === null) {
-      return { status: 'invalid', source, error: 'Invalid requireSignIn value in managed policy.' }
+      return {
+        status: 'invalid',
+        source,
+        error: 'Invalid requireSignIn value in managed policy.',
+        errorCode: 'invalid-require-sign-in'
+      }
     }
     requireSignIn = parsed
   }
@@ -203,7 +162,12 @@ export function parseRawManagedPolicy(
   if (orgsEntry.found && orgsEntry.value !== undefined && orgsEntry.value !== null) {
     const parsed = parseOrgIdsValue(orgsEntry.value)
     if (parsed === null) {
-      return { status: 'invalid', source, error: 'Invalid allowedOrgIds value in managed policy.' }
+      return {
+        status: 'invalid',
+        source,
+        error: 'Invalid allowedOrgIds value in managed policy.',
+        errorCode: 'invalid-allowed-org-ids'
+      }
     }
     if (parsed.length > 0) {
       allowedOrgIds = parsed
@@ -217,7 +181,8 @@ export function parseRawManagedPolicy(
       return {
         status: 'invalid',
         source,
-        error: 'Invalid ssoDomainHint value in managed policy.'
+        error: 'Invalid ssoDomainHint value in managed policy.',
+        errorCode: 'invalid-sso-domain-hint'
       }
     }
     const trimmed = domainEntry.value.trim().toLowerCase()
@@ -226,7 +191,8 @@ export function parseRawManagedPolicy(
         return {
           status: 'invalid',
           source,
-          error: 'Invalid ssoDomainHint value in managed policy.'
+          error: 'Invalid ssoDomainHint value in managed policy.',
+          errorCode: 'invalid-sso-domain-hint'
         }
       }
       ssoDomainHint = trimmed
@@ -236,12 +202,13 @@ export function parseRawManagedPolicy(
   const graceEntry = readCaseInsensitiveKey(entries, 'offlineGraceHours')
   let offlineGraceHours = DEFAULT_MANAGED_OFFLINE_GRACE_HOURS
   if (graceEntry.found && graceEntry.value !== undefined && graceEntry.value !== null) {
-    const parsed = parseIntegerInRange(graceEntry.value, 1, MAX_MANAGED_OFFLINE_GRACE_HOURS)
+    const parsed = parseOfflineGraceHours(graceEntry.value)
     if (parsed === null) {
       return {
         status: 'invalid',
         source,
-        error: `offlineGraceHours must be an integer between 1 and ${MAX_MANAGED_OFFLINE_GRACE_HOURS}.`
+        error: `offlineGraceHours must be an integer between 1 and ${MAX_MANAGED_OFFLINE_GRACE_HOURS}.`,
+        errorCode: 'invalid-offline-grace-hours'
       }
     }
     offlineGraceHours = parsed
@@ -255,7 +222,8 @@ export function parseRawManagedPolicy(
       return {
         status: 'invalid',
         source,
-        error: 'Invalid disableTelemetry value in managed policy.'
+        error: 'Invalid disableTelemetry value in managed policy.',
+        errorCode: 'invalid-disable-telemetry'
       }
     }
     if (parsed) {
@@ -263,20 +231,16 @@ export function parseRawManagedPolicy(
     }
   }
 
-  const parsedUpdates = parseManagedUpdatePolicy(entries, source)
-  if (!parsedUpdates.ok) {
-    return parsedUpdates.state
-  }
-
   const effectiveRequireSignIn = requireSignIn ?? Boolean(allowedOrgIds?.length)
   if (!effectiveRequireSignIn && allowedOrgIds?.length) {
     return {
       status: 'invalid',
       source,
-      error: 'allowedOrgIds cannot be set when requireSignIn is false.'
+      error: 'allowedOrgIds cannot be set when requireSignIn is false.',
+      errorCode: 'allowed-org-ids-without-sign-in'
     }
   }
-  if (!effectiveRequireSignIn && !disableTelemetry && !parsedUpdates.updates) {
+  if (!effectiveRequireSignIn && !disableTelemetry) {
     return { status: 'none' }
   }
 
@@ -288,7 +252,6 @@ export function parseRawManagedPolicy(
       ...(ssoDomainHint ? { ssoDomainHint } : {}),
       offlineGraceHours,
       ...(disableTelemetry ? { disableTelemetry: true } : {}),
-      ...(parsedUpdates.updates ? { updates: parsedUpdates.updates } : {}),
       source
     }
   }

@@ -130,7 +130,8 @@ export function mergeLegacyPaneKeyAliasEntries(
       byLegacyPaneKey.set(entry.legacyPaneKey, entry)
     }
   }
-  return [...byLegacyPaneKey.values()]
+  // Older profiles can record different owners for the same terminal. Replay the newest move last.
+  return [...byLegacyPaneKey.values()].sort((a, b) => a.updatedAt - b.updatedAt)
 }
 
 export function legacyPaneKeyAliasEntriesEqual(

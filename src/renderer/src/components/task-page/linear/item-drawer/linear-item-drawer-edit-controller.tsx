@@ -1,3 +1,4 @@
+import { useFieldError } from '@/components/ui/field-error'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import {
@@ -8,6 +9,7 @@ import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   useTeamStates,
   useTeamLabels,
@@ -28,7 +30,7 @@ export function useLinearIssueEditController({
 }: LinearIssueEditSectionProps) {
   const [labelPopoverOpen, setLabelPopoverOpen] = useState(false)
   const [estimatePopoverOpen, setEstimatePopoverOpen] = useState(false)
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const { isPending, run } = useImmediateMutation()
 
@@ -40,6 +42,8 @@ export function useLinearIssueEditController({
     labelIds: localLabelIds,
     labels: localLabels
   } = editState
+  const [estimateError, setEstimateError] = useState<string | null>(null)
+  const estimateField = useFieldError(estimateError)
   const [estimateInput, setEstimateInput] = useState(() => formatLinearEstimateInput(localEstimate))
 
   const teamId = issue.team?.id || null
@@ -50,6 +54,7 @@ export function useLinearIssueEditController({
   const handleEstimatePopoverOpenChange = useCallback(
     (open: boolean) => {
       setEstimatePopoverOpen(open)
+      setEstimateError(null)
       if (open) {
         setEstimateInput(formatLinearEstimateInput(localEstimate))
       }
@@ -133,7 +138,7 @@ export function useLinearIssueEditController({
 
     const estimate = Number(trimmed)
     if (!Number.isInteger(estimate) || estimate < 0) {
-      toast.error(
+      setEstimateError(
         translate(
           'auto.components.LinearItemDrawer.0be31fef8e',
           'Estimate must be a non-negative integer'
@@ -238,6 +243,7 @@ export function useLinearIssueEditController({
 
   return {
     layout,
+    dueDate: issue.dueDate,
     labelPopoverOpen,
     setLabelPopoverOpen,
     estimatePopoverOpen,
@@ -248,7 +254,11 @@ export function useLinearIssueEditController({
     localLabelIds,
     localLabels,
     estimateInput,
-    setEstimateInput,
+    estimateField,
+    setEstimateInput: (value: string) => {
+      setEstimateError(null)
+      setEstimateInput(value)
+    },
     states,
     labels,
     members,

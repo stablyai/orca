@@ -5,6 +5,7 @@ import { resolveFolderWorkspaceHost } from '../../../../shared/folder-workspaces
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { WslMoveRefusedProject } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import {
   isDrvfsLinuxPath,
   resolveWslRepoWorktreeBasePath
@@ -28,6 +29,18 @@ export type WslMoveScopeRefusal =
   | 'git-unreadable'
   /** Windows didn't say where its drive letter points just now. */
   | 'mapped-drive-unverifiable'
+  /** Its folder is already a different project on the host, which would refuse the whole move. */
+  | 'host-path-conflict'
+  /** Another project of the same move names its folder first (a UNC path and a mapped drive). */
+  | 'move-path-duplicate'
+  /** Some of its saved state can't be exported (wsl-move-driver-blocked-projects). */
+  | 'saved-state-blocked'
+  /** As above, for it or a project one of its automations also runs in. */
+  | 'shared-automation-blocked'
+  /** Its saved state exports alone, but not beside a project that moves. */
+  | 'saved-state-clash'
+  /** Open tabs in a Windows-drive workspace that exists here but the distro can't reach. */
+  | 'outside-workspace-tabs'
 
 /** What the move learned about mapped drives before scoping. */
 export type WslMoveScopeDrives = {
@@ -41,7 +54,7 @@ export type WslMoveScopeDrives = {
 export type WslMoveScope = {
   repoIds: string[]
   folderWorkspaceIds: string[]
-  refused: { kind: 'repo' | 'folder-workspace'; id: string; reason: WslMoveScopeRefusal }[]
+  refused: (WslMoveRefusedProject & { reason: WslMoveScopeRefusal })[]
 }
 
 type WslMoveScopeState = {

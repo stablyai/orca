@@ -1,5 +1,9 @@
 // Reading an image-capable agent's one-off run: where its image went, and why it failed.
-import type { AvatarGenerationFailure } from '../../shared/avatar-generation/avatar-generation-contract'
+import type {
+  AvatarGenerationFailure,
+  AvatarImageAgent
+} from '../../shared/avatar-generation/avatar-generation-contract'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 const SAFE_ID = /^[A-Za-z0-9-]+$/
 const ANTIGRAVITY_CONVERSATION_ID =
@@ -7,10 +11,6 @@ const ANTIGRAVITY_CONVERSATION_ID =
 
 export function isAntigravityConversationId(value: string): boolean {
   return ANTIGRAVITY_CONVERSATION_ID.test(value)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function jsonLines(stdout: string): Record<string, unknown>[] {
@@ -22,7 +22,7 @@ function jsonLines(stdout: string): Record<string, unknown>[] {
     }
     try {
       const value: unknown = JSON.parse(trimmed)
-      if (isRecord(value)) {
+      if (isPlainRecord(value)) {
         records.push(value)
       }
     } catch {
@@ -64,14 +64,14 @@ export function antigravityConversationIds(stdout: string): string[] {
       continue
     }
     pushAntigravityId(record.conversation_id, mainIds, seen)
-    if (isRecord(record.result)) {
+    if (isPlainRecord(record.result)) {
       pushAntigravityId(record.result.conversation_id, mainIds, seen)
     }
-    if (record.event === 'step_update' && isRecord(record.step_update)) {
+    if (record.event === 'step_update' && isPlainRecord(record.step_update)) {
       const { subagent_info: subagentInfo } = record.step_update
-      if (isRecord(subagentInfo) && Array.isArray(subagentInfo.subagents)) {
+      if (isPlainRecord(subagentInfo) && Array.isArray(subagentInfo.subagents)) {
         for (const subagent of subagentInfo.subagents) {
-          if (isRecord(subagent)) {
+          if (isPlainRecord(subagent)) {
             pushAntigravityId(subagent.conversation_id, subagentIds, seen)
           }
         }
@@ -111,9 +111,9 @@ export function grokImagePaths(stdout: string): string[] {
       continue
     }
     for (const entry of record.content) {
-      const content: unknown = isRecord(entry) ? entry.content : null
+      const content: unknown = isPlainRecord(entry) ? entry.content : null
       const path =
-        isRecord(content) && content.type === 'text' && typeof content.text === 'string'
+        isPlainRecord(content) && content.type === 'text' && typeof content.text === 'string'
           ? grokToolPath(content.text)
           : null
       if (path) {
@@ -129,11 +129,11 @@ function stringField(record: Record<string, unknown>, key: string): string {
   if (typeof value === 'string') {
     return value
   }
-  return isRecord(value) && typeof value.message === 'string' ? value.message : ''
+  return isPlainRecord(value) && typeof value.message === 'string' ? value.message : ''
 }
 
 /** Only error events' messages: usage events carry bare numbers like 401 or 429 tokens. */
-export function agentErrorText(stdout: string): string {
+function agentErrorText(stdout: string): string {
   return jsonLines(stdout)
     .flatMap((record) => {
       if (record.type === 'error' || record.type === 'turn.failed' || record.event === 'error') {
@@ -141,7 +141,7 @@ export function agentErrorText(stdout: string): string {
       }
       // agy ends with one result event; anything but SUCCESS carries why.
       const result = record.event === 'result' ? record.result : null
-      return isRecord(result) && result.status !== 'SUCCESS'
+      return isPlainRecord(result) && result.status !== 'SUCCESS'
         ? [`${stringField(result, 'error')} ${stringField(result, 'response')}`]
         : []
     })
@@ -155,11 +155,11 @@ export function agentReplyText(stdout: string): string {
       if (record.type === 'text' && typeof record.data === 'string') {
         return record.data
       }
-      if (record.event === 'result' && isRecord(record.result)) {
+      if (record.event === 'result' && isPlainRecord(record.result)) {
         return `${stringField(record.result, 'response')}\n`
       }
       const item = record.type === 'item.completed' ? record.item : null
-      return isRecord(item) && item.type === 'agent_message' && typeof item.text === 'string'
+      return isPlainRecord(item) && item.type === 'agent_message' && typeof item.text === 'string'
         ? `${item.text}\n`
         : ''
     })
@@ -171,12 +171,28 @@ const USAGE_LIMIT =
 const SIGNED_OUT =
   /not logged in|not signed in|log ?in again|sign ?in again|please (log|sign) ?in|unauthori[sz]ed|\b401\b|authentication (failed|required)|invalid api key|token (expired|revoked)/i
 
-/** Why a run that saved no image failed, from everything it printed. */
-export function classifyAvatarAgentFailure(output: string): AvatarGenerationFailure {
+// Only for agy: Codex and Grok also print their tools' errors, which use these words.
+const AGY_SIGNED_OUT = /api key (not valid|expired)|\bAPI_KEY_INVALID\b|\bunauthenticated\b/i
+
+// The only words of agy's error that reach the log: Google's own status names and their code.
+const AGY_STATUS =
+  /\b(?:CANCELLED|UNKNOWN|INVALID_ARGUMENT|DEADLINE_EXCEEDED|NOT_FOUND|ALREADY_EXISTS|PERMISSION_DENIED|RESOURCE_EXHAUSTED|FAILED_PRECONDITION|ABORTED|OUT_OF_RANGE|UNIMPLEMENTED|INTERNAL|UNAVAILABLE|DATA_LOSS|UNAUTHENTICATED) \(code \d{1,3}\)/g
+
+/** Why a finished run saved no image. agy's status is logged, as the window shows only a retry. */
+export function avatarRunFailure(
+  agent: AvatarImageAgent,
+  { code, stdout, stderr }: { code: number | null; stdout: string; stderr: string }
+): AvatarGenerationFailure {
+  const output = `${agentErrorText(stdout)}\n${stderr}`
+  const agy = agent === 'antigravity'
+  if (agy) {
+    const status = output.match(AGY_STATUS)?.at(-1) ?? 'no known status'
+    console.error(`[avatar-generation] Antigravity made no image (exit ${code}): ${status}`)
+  }
   if (USAGE_LIMIT.test(output)) {
     return 'usage-limit'
   }
-  if (SIGNED_OUT.test(output)) {
+  if (SIGNED_OUT.test(output) || (agy && AGY_SIGNED_OUT.test(output))) {
     return 'signed-out'
   }
   return 'failed'

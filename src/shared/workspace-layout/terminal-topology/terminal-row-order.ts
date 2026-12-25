@@ -1,14 +1,45 @@
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 
+const orderedByTabs = new WeakMap<
+  WorkspaceSessionState['tabsByWorktree'],
+  {
+    tabGroups: WorkspaceSessionState['tabGroups']
+    unifiedTabs: WorkspaceSessionState['unifiedTabs']
+  }
+>()
+
 /** Group tab orders are authoritative; unlisted rows retain order afterwards. Return the same session when already ordered. `reordered` collects the workspaces it reordered. */
 export function orderTerminalRowsByTabGroups(
   session: WorkspaceSessionState,
-  reordered?: Set<string>
+  reordered?: Set<string>,
+  prior?: WorkspaceSessionState
 ): WorkspaceSessionState {
+  const priorOrdered = prior?.tabsByWorktree ? orderedByTabs.get(prior.tabsByWorktree) : undefined
+  const canDiffPrior =
+    prior !== undefined &&
+    priorOrdered !== undefined &&
+    priorOrdered.tabGroups === prior.tabGroups &&
+    priorOrdered.unifiedTabs === prior.unifiedTabs
+  if (
+    canDiffPrior &&
+    session.tabsByWorktree === prior.tabsByWorktree &&
+    session.tabGroups === prior.tabGroups &&
+    session.unifiedTabs === prior.unifiedTabs
+  ) {
+    return session
+  }
   let tabsByWorktree: WorkspaceSessionState['tabsByWorktree'] | null = null
   for (const [worktreeId, rows] of Object.entries(session.tabsByWorktree ?? {})) {
     const groups = session.tabGroups?.[worktreeId]
     if (!groups?.length || rows.length < 2) {
+      continue
+    }
+    if (
+      canDiffPrior &&
+      rows === prior.tabsByWorktree?.[worktreeId] &&
+      groups === prior.tabGroups?.[worktreeId] &&
+      session.unifiedTabs?.[worktreeId] === prior.unifiedTabs?.[worktreeId]
+    ) {
       continue
     }
     const rowIdByTabId = new Map(
@@ -36,5 +67,12 @@ export function orderTerminalRowsByTabGroups(
     tabsByWorktree[worktreeId] = ordered
     reordered?.add(worktreeId)
   }
-  return tabsByWorktree ? { ...session, tabsByWorktree } : session
+  const result = tabsByWorktree ? { ...session, tabsByWorktree } : session
+  if (result.tabsByWorktree) {
+    orderedByTabs.set(result.tabsByWorktree, {
+      tabGroups: result.tabGroups,
+      unifiedTabs: result.unifiedTabs
+    })
+  }
+  return result
 }

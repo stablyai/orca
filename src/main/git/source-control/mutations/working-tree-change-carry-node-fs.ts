@@ -1,5 +1,5 @@
 import { constants as fsConstants, type Stats } from 'node:fs'
-import { lstat, open, readlink, symlink } from 'node:fs/promises'
+import { lstat, open, readdir, readlink, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openPinnedSubdirectory } from '../../../filesystem/pinned-subdirectory'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -69,7 +69,7 @@ export async function sumNodeEntrySizes(
   let total = 0
   for (const relativePath of relativePaths) {
     await assertNoSymlinkedAncestor(root, relativePath)
-    total += (await lstat(resolveEntryPath(root, relativePath))).size
+    total += (await lstatIfPresent(resolveEntryPath(root, relativePath)))?.size ?? 0
   }
   return total
 }
@@ -78,9 +78,12 @@ export async function copyNodeWorkingTreeEntry(
   fromRoot: string,
   toRoot: string,
   relativePath: string
-): Promise<void> {
+): Promise<boolean> {
   await assertNoSymlinkedAncestor(fromRoot, relativePath)
   await assertNoSymlinkedAncestor(toRoot, relativePath)
+  if (!(await lstatIfPresent(resolveEntryPath(fromRoot, relativePath)))) {
+    return false
+  }
   const segments = relativePath.split('/')
   const leaf = segments.pop()
   if (!leaf) {
@@ -100,6 +103,7 @@ export async function copyNodeWorkingTreeEntry(
     }
     try {
       await copyPinnedEntry(source, destination, leaf)
+      return true
     } finally {
       await destination.close()
     }
@@ -124,6 +128,7 @@ async function copyPinnedEntry(
     await assertEntryIdentity(from, stats)
     await destinationDirectory.assertStillContained()
     await symlink(linkTarget, to)
+    await destinationDirectory.assertStillContained()
     return
   }
   if (!stats.isFile() || stats.size > CARRY_MAX_UNTRACKED_BYTES) {
@@ -181,18 +186,63 @@ async function assertEntryIdentity(path: string, expected: Stats): Promise<void>
   }
 }
 
-export async function nodeWorkingTreeEntryExists(
+async function lstatIfPresent(path: string): Promise<Stats | null> {
+  return lstat(path).catch((error: unknown) => {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  })
+}
+
+export async function isNodeWorkingTreePathOccupied(
+  root: string,
+  relativePath: string,
+  removedPaths: ReadonlySet<string>
+): Promise<boolean> {
+  await assertNoSymlinkedAncestor(root, relativePath)
+  const entry = await lstatIfPresent(resolveEntryPath(root, relativePath))
+  if (!entry) {
+    return false
+  }
+  if (entry.isDirectory()) {
+    return holdsKeptFile(root, relativePath, removedPaths)
+  }
+  // A case-insensitive disk answers to the new name with the file a case-only rename removes.
+  const folded = relativePath.toLowerCase()
+  for (const removed of removedPaths) {
+    if (removed.toLowerCase() === folded) {
+      const previous = await lstatIfPresent(resolveEntryPath(root, removed))
+      if (previous && sameEntry(previous, entry)) {
+        return false
+      }
+    }
+  }
+  return true
+}
+
+async function holdsKeptFile(
+  root: string,
+  folder: string,
+  removedPaths: ReadonlySet<string>
+): Promise<boolean> {
+  for (const child of await readdir(resolveEntryPath(root, folder), { withFileTypes: true })) {
+    const childPath = `${folder}/${child.name}`
+    if (
+      child.isDirectory()
+        ? await holdsKeptFile(root, childPath, removedPaths)
+        : !removedPaths.has(childPath)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+export async function isNodeStandaloneRepository(
   root: string,
   relativePath: string
 ): Promise<boolean> {
-  await assertNoSymlinkedAncestor(root, relativePath)
-  try {
-    await lstat(resolveEntryPath(root, relativePath))
-    return true
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return false
-    }
-    throw error
-  }
+  const folder = resolveEntryPath(root, relativePath.replace(/\/$/, ''))
+  return (await lstatIfPresent(join(folder, '.git')))?.isDirectory() === true
 }

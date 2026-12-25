@@ -14,6 +14,13 @@ export function nativeChatHostDetailText(raw: string, t: Translate): string {
         'session.failure.antigravityCloudProjectMissing',
         Antigravity.ANTIGRAVITY_CLOUD_PROJECT_MISSING
       )
+    case Antigravity.ANTIGRAVITY_API_KEY_UNREADABLE:
+      return t(
+        'session.failure.antigravityApiKeyUnreadable',
+        Antigravity.ANTIGRAVITY_API_KEY_UNREADABLE
+      )
+    case Antigravity.ANTIGRAVITY_API_KEY_MISSING:
+      return t('session.failure.antigravityApiKeyMissing', Antigravity.ANTIGRAVITY_API_KEY_MISSING)
     default:
       return raw
   }

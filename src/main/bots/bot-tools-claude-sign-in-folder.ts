@@ -40,10 +40,10 @@ export async function claudeSignInFolder(
       await runBotToolsCli(cli, claudeUnmirrorArgs(name), folder)
     }
   }
-  const changes = claudeMirrorChanges(mirror, servers)
+  const changes = await claudeMirrorChanges(mirror, servers)
   for (const server of changes) {
     await runBotToolsCli(cli, claudeUnmirrorArgs(server.name), folder)
-    const added = await runBotToolsCli(cli, claudeMirrorArgs(server), folder)
+    const added = await runBotToolsCli(cli, await claudeMirrorArgs(server), folder)
     if (added.code !== 0) {
       throw new BotFailureError('toolClaudePrepareFailed', { name: server.name })
     }

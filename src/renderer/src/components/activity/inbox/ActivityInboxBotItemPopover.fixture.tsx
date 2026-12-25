@@ -5,7 +5,7 @@ import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { BotItemBody } from '@/components/bots/items/BotItemView'
 import { ActivityInboxRow } from './ActivityInboxRow'
 import {
@@ -155,6 +155,7 @@ function SidePopover({
                   item,
                   events: shownEvents,
                   eventsRead: true,
+                  refreshed: true,
                   hasEarlier: false,
                   failed: false,
                   deleted: false,

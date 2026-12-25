@@ -1,5 +1,6 @@
-import { useCallback, useMemo } from 'react'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useMemo } from 'react'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { agentRowFields } from './worktree-agent-host-ownership'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { createWorktreeAgentHostKeysSelector } from './worktree-agent-rows-projection'
 
@@ -14,5 +15,10 @@ export function useHostRootKeys(
       executionHostId ? createWorktreeAgentHostKeysSelector(worktreeId, executionHostId) : null,
     [worktreeId, executionHostId]
   )
-  return useAppStateValue(useCallback((s) => (select ? select(s, roots) : roots), [select, roots]))
+  return useAppStoreFieldsWhen(
+    select !== null && roots.length > 0,
+    agentRowFields,
+    (s) => (select ? select(s, roots) : roots),
+    roots
+  )
 }

@@ -10,15 +10,15 @@ import {
   readDocPreviewGuestBoundPageId,
   getWorkspaceDocPageGuest
 } from '../../../document-preview/doc-preview-guest-policy'
+import { attachWorkspaceDocGuestInput } from '../../../document-preview/doc-preview-guest-input'
 import { setupGuestEscapeForwarding } from '../../input/shortcuts/browser-guest-escape-forwarding'
-import { setupGuestShortcutForwarding } from '../../input/shortcuts/browser-guest-shortcut-forwarding'
-import { forwardGuestMousePress } from '../../input/browser-guest-mouse-press'
-import { forwardGuestWheelZoom } from '../../input/browser-guest-wheel-zoom'
 import { installGuestDevToolsCloseShortcut } from '../../devtools/browser-guest-devtools-close-shortcut'
 import {
   installBrowserGuestDiscardProtection,
   readBrowserGuestDiscardProtection
 } from './browser-guest-discard-protection'
+import { readBrowserGuestSemanticVisibility } from './browser-guest-idle-protection'
+import { getBrowserPageIdleDiscard } from '../../browser-page-idle-discard'
 import { readBrowserMemoryPageDiscardProtection } from '../../browser-page-memory'
 import { isBrowserClientPageGuest } from '../../../client-pages/lifecycle/browser-client-page-memory-registry'
 import { installBrowserNavigationStallWatchdog } from '../navigation/browser-navigation-stall-watchdog'
@@ -50,27 +50,18 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     const disposePopupPolicy = this.installGuestPopupPolicy(guest)
     const disposeNavigationPolicy = this.installGuestNavigationPolicy(guest)
     const disposeFileProtocolGate = attachGuestFileProtocolRequestGate(guest)
-    const disposeDiscardProtection = installBrowserGuestDiscardProtection(guest, () =>
+    const disposeDiscardProtection = installBrowserGuestDiscardProtection(guest, (rearmIdle) => {
       this.invalidateGuestMemoryProtection(guest)
-    )
-    const disposeStallWatchdog = installBrowserNavigationStallWatchdog(guest, (stall) => {
-      const mappedPageId = this.tabIdByWebContentsId.get(guest.id)
-      if (!stall) {
-        this.pendingLoadStallsByGuestId.delete(guest.id)
-        // Cleanup unmaps a replaced guest before disposing it, so the clear goes to the page that saw the stall.
-        const stalledPageId = this.loadStallPageIdByGuestId.get(guest.id) ?? mappedPageId
-        this.loadStallPageIdByGuestId.delete(guest.id)
-        if (stalledPageId) {
-          this.sendLoadStall(stalledPageId, guest.id, null)
+      if (rearmIdle && readBrowserGuestSemanticVisibility(guest) === false) {
+        const pageId = this.tabIdByWebContentsId.get(guest.id)
+        if (pageId && this.webContentsIdByTabId.get(pageId) === guest.id) {
+          getBrowserPageIdleDiscard().rearm(pageId)
         }
-      } else if (mappedPageId) {
-        this.loadStallPageIdByGuestId.set(guest.id, mappedPageId)
-        this.sendLoadStall(mappedPageId, guest.id, stall)
-      } else {
-        // Registration replays it, like a load failure that precedes it.
-        this.pendingLoadStallsByGuestId.set(guest.id, stall)
       }
     })
+    const disposeStallWatchdog = installBrowserNavigationStallWatchdog(guest, (stall) =>
+      this.guestEvents.reportLoadStall(guest.id, stall)
+    )
     const invalidate = (): void => this.invalidateGuestMemoryProtection(guest)
     const inPageNavigation = (_event: Electron.Event, _url: string, mainFrame: boolean): void => {
       if (mainFrame) {
@@ -99,7 +90,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
               attemptedUrl
             )
             this.loadErrorsByGuestId.set(guest.id, loadError)
-            this.forwardOrQueueGuestLoadFailure(guest.id, loadError)
+            this.guestEvents.reportLoadFailure(guest.id, loadError)
           },
           send: (state) =>
             this.resolveRendererForBrowserTab(state.browserPageId)?.send(
@@ -121,7 +112,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     const disposeDevToolsCloseShortcut = installGuestDevToolsCloseShortcut({
       guest,
       getKeybindings: () => this.settingsResolver?.().keybindings,
-      closeDevTools: () => this.closeGuestDevTools(guest)
+      closeDevTools: () => this.devTools.closeForGuest(guest)
     })
     const disposeEscapeForwarding = setupGuestEscapeForwarding({
       guest,
@@ -157,10 +148,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       ]) {
         this.completeGuestCleanup('policy listener', dispose)
       }
-      // A docked host outliving its guest would stay painted over the pane.
-      void this.devToolsDock.close(guest.id).catch(() => {
-        console.warn('[BrowserManager] Retired guest developer tools close failed')
-      })
+      this.devTools.retireGuest(guest.id)
     })
   }
 
@@ -235,72 +223,38 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     }
   }
 
-  /** Closes the page's DevTools wherever they are: docked in the pane or in their own window. */
-  protected closeGuestDevTools(guest: Electron.WebContents): void {
-    const docked = this.devToolsDock.isDocked(guest.id)
-    void this.devToolsDock.close(guest.id)
-    if (!docked && !guest.isDestroyed()) {
-      guest.closeDevTools()
-    }
-  }
-
   /** Document guests share teardown without installing browsing navigation or popup policies. */
   protected attachWorkspaceDocGuestPolicies(
     guest: Electron.WebContents,
     host: Electron.WebContents
   ): void {
     const disposeDocPolicy = installDocPreviewGuestPolicy(guest, host)
-    const publishProtection = (): void => {
+    const publishProtection = (rearmIdle?: boolean): void => {
       const pageId = readDocPreviewGuestBoundPageId(guest)
       if (!pageId || host.isDestroyed() || getWorkspaceDocPageGuest(pageId, host.id) !== guest) {
         return
+      }
+      if (rearmIdle && readBrowserGuestSemanticVisibility(guest) === false) {
+        getBrowserPageIdleDiscard().rearm(pageId)
       }
       host.send('browser:guest-discard-protection-changed', {
         browserPageId: pageId,
         ...readBrowserGuestDiscardProtection(guest)
       })
     }
-    const disposeDiscardProtection = installBrowserGuestDiscardProtection(guest, publishProtection)
+    const disposeDiscardProtection = installBrowserGuestDiscardProtection(
+      guest,
+      publishProtection,
+      'document'
+    )
     publishProtection()
-    const resolveHost = (): Electron.WebContents | null => (host.isDestroyed() ? null : host)
-    const disposeEscapeForwarding = setupGuestEscapeForwarding({
+    const disposeInput = attachWorkspaceDocGuestInput({
       guest,
-      resolveTarget: () => {
-        const browserPageId = readDocPreviewGuestBoundPageId(guest)
-        return browserPageId ? { browserPageId, renderer: host } : null
-      },
-      hasActiveGrabOp: (browserPageId) => this.hasActiveGrabOp(browserPageId)
-    })
-    // Why: a focused preview swallows keys, so Orca's window shortcuts (Ctrl+Tab, close tab) are
-    // forwarded to its own host as for plugin frames; browser-page chords except zoom stay with the document.
-    const disposeShortcutForwarding = setupGuestShortcutForwarding({
-      browserTabId: `workspace-doc:${guest.id}`,
-      guest,
-      resolveRenderer: resolveHost,
+      host,
+      hasActiveGrabOp: (browserPageId) => this.hasActiveGrabOp(browserPageId),
       getKeybindings: () => this.settingsResolver?.().keybindings,
-      getFloatingWorkspaceShortcutsActive: () => this.getFloatingWorkspaceShortcutsActive(),
-      browserPage: false,
-      pageZoomId: () => readDocPreviewGuestBoundPageId(guest)
+      getFloatingWorkspaceShortcutsActive: () => this.getFloatingWorkspaceShortcutsActive()
     })
-    // Why: a press in the preview never reaches the host DOM, so its split stays inactive and
-    // forwarded shortcuts like Close would act on another split (#22144). Presses only: previews
-    // have no history listener for the side buttons a release would send.
-    const reportPress = (event: Electron.Event, mouse: Electron.MouseInputEvent): void => {
-      if (mouse.type !== 'mouseWheel' && mouse.type !== 'mouseDown') {
-        return
-      }
-      const browserPageId = readDocPreviewGuestBoundPageId(guest)
-      if (!browserPageId) {
-        return
-      }
-      if (forwardGuestWheelZoom(event, guest, mouse, browserPageId, resolveHost)) {
-        return
-      }
-      if (mouse.type === 'mouseDown') {
-        forwardGuestMousePress(guest, browserPageId, resolveHost, mouse)
-      }
-    }
-    guest.on('before-mouse-event', reportPress)
     const handleDestroyed = (): void => {
       this.cleanupGuestPolicyAttachment(guest.id)
     }
@@ -309,12 +263,10 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     this.policyCleanupByGuestId.set(guest.id, () => {
       disposeDocPolicy()
       disposeDiscardProtection()
-      disposeEscapeForwarding()
-      disposeShortcutForwarding()
+      disposeInput()
       try {
         guest.off('destroyed', handleDestroyed)
         guest.off('will-prevent-unload', allowPageUnload)
-        guest.off('before-mouse-event', reportPress)
       } catch {
         // guest may already be destroyed
       }

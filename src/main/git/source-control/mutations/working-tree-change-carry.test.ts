@@ -21,10 +21,12 @@ import {
   normalizeWorkingTreeCarryResult,
   type WorkingTreeCarryIo
 } from '../../../../shared/git/working-tree-carry/working-tree-change-carry'
+import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
 import {
   copyNodeWorkingTreeEntry,
   findNodeSymlinkedAncestor,
-  nodeWorkingTreeEntryExists,
+  isNodeStandaloneRepository,
+  isNodeWorkingTreePathOccupied,
   sumNodeEntrySizes
 } from './working-tree-change-carry-node-fs'
 
@@ -43,7 +45,9 @@ const io: WorkingTreeCarryIo = {
   git: async (args, cwd) => git(cwd, ...args),
   sumEntrySizes: sumNodeEntrySizes,
   copyEntry: copyNodeWorkingTreeEntry,
-  entryExists: nodeWorkingTreeEntryExists,
+  isOccupied: isNodeWorkingTreePathOccupied,
+  isStandaloneRepository: isNodeStandaloneRepository,
+  findSharedLinks: async () => [],
   findSymlinkedAncestor: findNodeSymlinkedAncestor
 }
 
@@ -147,10 +151,114 @@ describe('carryWorkingTreeChanges', () => {
 
     const result = await carryWorkingTreeChanges(io, source, target)
 
-    expect(result).toEqual({ ok: true, trackedChanges: true, untrackedCopied: 1 })
+    expect(result).toEqual({
+      ok: true,
+      trackedChanges: true,
+      untrackedCopied: 1,
+      omitted: ['nested/']
+    })
     expect(readFileSync(join(target, 'tracked.txt'), 'utf8')).toBe('edited\n')
     expect(readFileSync(join(target, 'plain.txt'), 'utf8')).toBe('plain\n')
     expect(existsSync(join(target, 'nested'))).toBe(false)
+  })
+
+  it('carries past a shared folder link that a directory-only ignore rule cannot hide', async () => {
+    const { source, target } = createRepoWithChild({ '.gitignore': 'node_modules/\n' })
+    mkdirSync(join(source, 'node_modules'))
+    symlinkSync(join(source, 'node_modules'), join(target, 'node_modules'), 'junction')
+    writeFileSync(join(source, 'tracked.txt'), 'edited\n')
+
+    const result = await carryWorkingTreeChanges(
+      {
+        ...io,
+        findSharedLinks: (root) => findExistingWorktreeSymlinkPaths(root, ['node_modules'])
+      },
+      source,
+      target
+    )
+
+    expect(result).toEqual({ ok: true, trackedChanges: true, untrackedCopied: 0 })
+    expect(readFileSync(join(target, 'tracked.txt'), 'utf8')).toBe('edited\n')
+    expect(lstatSync(join(target, 'node_modules')).isSymbolicLink()).toBe(true)
+  })
+
+  it('carries edits to a file renamed only by letter case', async () => {
+    const { source, target } = createRepoWithChild({ 'Readme.txt': 'text\n' })
+    git(source, 'mv', 'Readme.txt', 'README.txt')
+    writeFileSync(join(source, 'README.txt'), 'edited\n')
+
+    expect(await carryWorkingTreeChanges(io, source, target)).toMatchObject({ ok: true })
+    expect(readFileSync(join(target, 'README.txt'), 'utf8')).toBe('edited\n')
+  })
+
+  it('carries a folder replaced by a file, unless the target folder holds something else', async () => {
+    const { source, target } = createRepoWithChild()
+    mkdirSync(join(source, 'item'))
+    writeFileSync(join(source, 'item', 'part.txt'), 'part\n')
+    git(source, 'add', '.')
+    git(source, 'commit', '--quiet', '-m', 'folder')
+    git(target, 'reset', '--quiet', '--hard', git(source, 'rev-parse', 'HEAD').trim())
+    rmSync(join(source, 'item'), { recursive: true })
+    writeFileSync(join(source, 'item'), 'now a file\n')
+    writeFileSync(join(target, 'item', 'ignored.log'), 'keep me\n')
+
+    expect(await carryWorkingTreeChanges(io, source, target)).toEqual({
+      ok: false,
+      reason: 'target_dirty',
+      detail: 'item'
+    })
+    expect(readFileSync(join(target, 'item', 'ignored.log'), 'utf8')).toBe('keep me\n')
+
+    rmSync(join(target, 'item', 'ignored.log'))
+    expect(await carryWorkingTreeChanges(io, source, target)).toMatchObject({ ok: true })
+    expect(readFileSync(join(target, 'item'), 'utf8')).toBe('now a file\n')
+  })
+
+  it('names index-only removals and submodule changes that stay behind', async () => {
+    const { source, target } = createRepoWithChild({ 'secret.env': 'token\n' })
+    const pointer = git(source, 'rev-parse', 'HEAD').trim()
+    mkdirSync(join(source, 'vendor'))
+    git(source, 'update-index', '--add', '--cacheinfo', `160000,${pointer},vendor`)
+    git(source, 'rm', '--quiet', '--cached', 'secret.env')
+    writeFileSync(join(source, '.git', 'info', 'exclude'), 'secret.env\n')
+
+    const result = await carryWorkingTreeChanges(io, source, target)
+
+    expect(result).toMatchObject({ ok: true, omitted: ['vendor', 'secret.env'] })
+  })
+
+  it('skips an untracked file deleted after it was listed', async () => {
+    const { source, target } = createRepoWithChild()
+    writeFileSync(join(source, 'gone.txt'), 'gone\n')
+    writeFileSync(join(source, 'kept.txt'), 'kept\n')
+
+    const result = await carryWorkingTreeChanges(
+      {
+        ...io,
+        git: async (args, cwd) => {
+          const output = git(cwd, ...args)
+          if (args[0] === 'ls-files') {
+            rmSync(join(source, 'gone.txt'), { force: true })
+          }
+          return output
+        }
+      },
+      source,
+      target
+    )
+
+    expect(result).toEqual({ ok: true, trackedChanges: false, untrackedCopied: 1 })
+    expect(existsSync(join(target, 'gone.txt'))).toBe(false)
+  })
+
+  it('leaves carried changes unstaged when the user sets stash.index', async () => {
+    const { source, target } = createRepoWithChild()
+    git(source, 'config', 'stash.index', 'true')
+    writeFileSync(join(source, 'staged.txt'), 'staged edit\n')
+    git(source, 'add', 'staged.txt')
+
+    expect(await carryWorkingTreeChanges(io, source, target)).toMatchObject({ ok: true })
+    expect(git(target, 'diff', '--cached', '--name-only')).toBe('')
   })
 
   it('carries a staged deletion and a staged rename as unstaged changes', async () => {
@@ -219,7 +327,7 @@ describe('carryWorkingTreeChanges', () => {
           writeFileSync(join(target, 'tracked.txt'), 'new child edit\n')
           throw new Error('simulated disk failure')
         }
-        await copyNodeWorkingTreeEntry(fromRoot, toRoot, relativePath)
+        return copyNodeWorkingTreeEntry(fromRoot, toRoot, relativePath)
       }
     }
 
@@ -276,7 +384,7 @@ describe('carryWorkingTreeChanges', () => {
 
     const result = await carryWorkingTreeChanges(io, source, target)
 
-    expect(result).toEqual({ ok: false, reason: 'target_dirty' })
+    expect(result).toEqual({ ok: false, reason: 'target_dirty', detail: '.env' })
     expect(readFileSync(join(target, '.env'), 'utf8')).toBe('target-secret\n')
     expect(git(target, 'status', '--porcelain', '--untracked-files=normal')).toBe('')
   })
@@ -289,7 +397,7 @@ describe('carryWorkingTreeChanges', () => {
 
     const result = await carryWorkingTreeChanges(io, source, target)
 
-    expect(result).toEqual({ ok: false, reason: 'target_dirty' })
+    expect(result).toEqual({ ok: false, reason: 'target_dirty', detail: '.env' })
     expect(readFileSync(join(target, '.env'), 'utf8')).toBe('target-secret\n')
   })
 
@@ -406,7 +514,7 @@ describe('carryWorkingTreeChanges', () => {
         if (relativePath === 'copy-b.txt') {
           writeFileSync(join(toRoot, 'copy-b.txt'), 'not ours\n')
         }
-        await copyNodeWorkingTreeEntry(fromRoot, toRoot, relativePath)
+        return copyNodeWorkingTreeEntry(fromRoot, toRoot, relativePath)
       }
     }
 
@@ -428,7 +536,7 @@ describe('carryWorkingTreeChanges', () => {
           writeFileSync(join(toRoot, 'copy-b.txt'), 'partial')
           throw Object.assign(new Error('simulated disk failure'), { code: 'EIO' })
         }
-        await copyNodeWorkingTreeEntry(fromRoot, toRoot, relativePath)
+        return copyNodeWorkingTreeEntry(fromRoot, toRoot, relativePath)
       }
     }
 

@@ -38,7 +38,7 @@ export function asked(
   text: string,
   asker = OWNER
 ): string {
-  return connectorAskerPrompt(source, { ...asker, place, text, context: [] })
+  return connectorAskerPrompt(source, { ...asker, place, text, context: [] }).text
 }
 
 export const inExports = (text: string) =>

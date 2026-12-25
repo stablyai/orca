@@ -1,5 +1,6 @@
 // Share status-to-resume rules with main so accepted hook statuses can checkpoint panes no window opened.
 
+import { AGENT_STATUS_STALE_AFTER_MS } from '../../../agent-status/contracts/agent-status-freshness'
 import { agentVerdictFields } from '../../../agent-status/lifecycle/agent-main-agent-verdict'
 import {
   isResumableTuiAgent,
@@ -35,6 +36,7 @@ export type ResumeRecordStatus = Pick<
   | 'mainAgent'
   | 'worktreeId'
   | 'sessionBoundary'
+  | 'resumeRetired'
 >
 
 export type ResumeRecordTab = { id: string; title?: string }
@@ -44,7 +46,8 @@ export function copyLaunchConfig(config: SleepingAgentLaunchConfig): SleepingAge
     ...(config.agentCommand ? { agentCommand: config.agentCommand } : {}),
     agentArgs: config.agentArgs,
     agentEnv: { ...config.agentEnv },
-    ...(config.ompResumeFilePath ? { ompResumeFilePath: config.ompResumeFilePath } : {})
+    ...(config.ompResumeFilePath ? { ompResumeFilePath: config.ompResumeFilePath } : {}),
+    ...(config.forkParentSessionId ? { forkParentSessionId: config.forkParentSessionId } : {})
   }
 }
 
@@ -60,6 +63,7 @@ export function resumeRecordFromStatus(args: {
   const agent = args.entry.agentType
   if (
     args.entry.terminalResumeEligible === false ||
+    args.entry.resumeRetired === true ||
     args.entry.executionHost === 'shared' ||
     !isResumableTuiAgent(agent) ||
     !args.entry.providerSession
@@ -175,6 +179,7 @@ export function liveResumeRecordChange(
             ...existing,
             providerSession: {
               ...existing.providerSession,
+              ...(live.providerSession.model ? { model: live.providerSession.model } : {}),
               effort: live.providerSession.effort,
               permissionMode: live.providerSession.permissionMode
             },
@@ -207,18 +212,52 @@ export function capturedResumeRecord(args: {
   worktreeIdOf: () => string | null
   tabOf: (worktreeId: string) => ResumeRecordTab | undefined
   launchConfigOf: () => SleepingAgentLaunchConfig | undefined
+  /** The pane's statuses skip the live path (a mirrored pane), so a finished turn keeps its session here. */
+  keepsFinishedSession?: boolean
 }): SleepingAgentSessionRecord | null {
   const { entry, existing, mode, capturedAt } = args
   const origin = mode === 'quit' ? ('quit' as const) : ('live' as const)
   if (entry.state === 'done') {
+    if (isCompletedPiCompatibleAgentWithLiveRecoveryRecord(entry, existing) && mode === 'quit') {
+      const record = { ...existing, capturedAt, origin }
+      return sleepingRecordsEquivalentIgnoringCaptureTime(existing, record) ? null : record
+    }
+    // Why: a turn no capture caught mid-turn would leave a mirrored pane no record. Keep the session
+    // by the live path's rule, without turn text.
     if (
-      !isCompletedPiCompatibleAgentWithLiveRecoveryRecord(entry, existing) ||
-      mode === 'periodic'
+      !args.keepsFinishedSession ||
+      !statusRetainsResumableIdentity(entry, entry.providerSession)
     ) {
       return null
     }
-    const record = { ...existing, capturedAt, origin }
-    return sleepingRecordsEquivalentIgnoringCaptureTime(existing, record) ? null : record
+    const record = liveResumeRecord({
+      entry,
+      retainsResumableIdentity: true,
+      worktreeIdOf: args.worktreeIdOf,
+      tabOf: args.tabOf,
+      capturedAt,
+      launchConfig: args.launchConfigOf()
+    })
+    if (!record) {
+      return null
+    }
+    if (existing && recoveryRecordTargetsSameSession(existing, record)) {
+      const model = record.providerSession.model ?? existing.providerSession.model
+      const effort = record.providerSession.effort ?? existing.providerSession.effort
+      if (existing.providerSession.model === model && existing.providerSession.effort === effort) {
+        return null
+      }
+      // Why: a settings-only change keeps the existing record's origin and turn fields.
+      return {
+        ...existing,
+        providerSession: {
+          ...existing.providerSession,
+          ...(model ? { model } : {}),
+          ...(effort ? { effort } : {})
+        }
+      }
+    }
+    return record
   }
   const worktreeId = args.worktreeIdOf()
   if (!worktreeId) {
@@ -239,6 +278,18 @@ export function capturedResumeRecord(args: {
     recoveryRecordTargetsSameSession(existing, record)
   ) {
     return null
+  }
+  if (mode === 'periodic' && record && existing) {
+    const repairsStaleCapture =
+      existing.capturedAt - existing.updatedAt > AGENT_STATUS_STALE_AFTER_MS &&
+      record.capturedAt - record.updatedAt <= AGENT_STATUS_STALE_AFTER_MS
+    return !repairsStaleCapture &&
+      existing.paneKey === record.paneKey &&
+      existing.connectionId === record.connectionId &&
+      existing.terminalHandle === record.terminalHandle &&
+      recoveryRecordMatches(existing, record)
+      ? null
+      : record
   }
   return record && !sleepingRecordsEquivalentIgnoringCaptureTime(existing, record) ? record : null
 }

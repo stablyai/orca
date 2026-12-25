@@ -1,6 +1,6 @@
 // A bot row's second line on the desktop: the shared pick (`selectBotRowLine`) read from the window's
 // agent rows, as a workspace's agent row says them.
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { Translate } from '@/i18n/use-translate'
 import {
   getCompactAgentStatus,
@@ -12,6 +12,9 @@ import {
   type BotRowLineInput as SharedBotRowLineInput,
   type BotRowLineReader
 } from '../../../../shared/bots/bot-row-line'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { botGroupRowLine } from '../../../../shared/bots/bot-sidebar-entries'
+import { markdownPlainText } from '../../../../shared/markdown/markdown-plain-text'
 
 export type { BotRowLine, BotRowPlace } from '../../../../shared/bots/bot-row-line'
 export type BotRowLineInput = SharedBotRowLineInput<DashboardAgentRow>
@@ -34,5 +37,24 @@ function desktopRows(t: Translate): BotRowLineReader<DashboardAgentRow> {
 
 /** The shared pick, read from the window's agent rows, its status labels said with `t`. */
 export function selectBotRowLine(input: BotRowLineInput, t: Translate): BotRowLine | null {
-  return selectSharedBotRowLine(input, desktopRows(t))
+  const line = selectSharedBotRowLine(input, desktopRows(t))
+  return line?.kind === 'activity' ? { ...line, text: messagePreview(line.text) } : line
+}
+
+// Format the post before joining it to literal author or member names.
+export function selectBotGroupRowLine(
+  group: Pick<BotGroup, 'latest'>,
+  members: readonly { name: string }[],
+  ownerName: string
+): { text: string; at: number | null } {
+  const { latest } = group
+  return botGroupRowLine(
+    latest ? { latest: { ...latest, text: messagePreview(latest.text) } } : group,
+    members,
+    ownerName
+  )
+}
+
+function messagePreview(text: string): string {
+  return markdownPlainText(text) || text
 }
