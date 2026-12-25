@@ -241,6 +241,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     tidyUp,
     offerAnswer,
     cancelledWait,
+    expectedItemStatuses: _expectedItemStatuses,
     lookAtRevision,
     lookAtEpoch,
     ...rest

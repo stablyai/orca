@@ -1,3 +1,4 @@
+import { CustomStatuses } from '../bots/items/bot-item-custom-status'
 import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -232,6 +233,8 @@ export const BotUpdate = lazyZodSchema(() =>
         /** One card's answer, merged on the host into what the bot has, so answers on other cards are kept.
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
+        itemStatuses: CustomStatuses.optional(),
+        expectedItemStatuses: CustomStatuses.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
         slackMirror: z.boolean().optional()
       })

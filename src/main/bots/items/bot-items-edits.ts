@@ -39,7 +39,7 @@ export class BotItemsEdits {
       BotItemsTables,
       'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
     >,
-    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run'>,
+    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run' | 'waitingAsk'>,
     private readonly steps: Pick<BotItemSteps, 'insertLinks' | 'moveToWait' | 'writeStatus'>
   ) {}
 
@@ -121,6 +121,17 @@ export class BotItemsEdits {
     const item = this.tables.requireItem(uid)
     this.tables.requireOwnerWrite(item, actor, changes.status)
     assertBotItemVersion(item, changes.expectedVersion)
+    if (
+      changes.customStatus &&
+      (changes.status !== 'planned' ||
+        item.status === 'needs_you' ||
+        this.transactions.waitingAsk(item))
+    ) {
+      throw new BotItemError(
+        'invalid_argument',
+        'Resolve the open question before assigning a custom status.'
+      )
+    }
     const waitNote =
       changes.status === 'waiting' ? botItemWaitText(changes.note, WAIT_WORDS) : undefined
     // The owner's open question never hides behind a quieter status.
@@ -160,6 +171,7 @@ export class BotItemsEdits {
     const status =
       changes.status !== undefined &&
       (changes.status !== item.status ||
+        changes.customStatus !== item.customStatus ||
         (changes.status === 'needs_you' && commentData !== undefined) ||
         (waitNote !== undefined && waitNote !== this.tables.waitText(item)))
         ? changes.status
@@ -187,10 +199,20 @@ export class BotItemsEdits {
       if (waitNote !== undefined) {
         return this.steps.moveToWait(item, waitNote, actor, mail, now)
       }
-      this.steps.writeStatus(uid, status!, question, actor, now, closing ? closeNote : null)
+      this.steps.writeStatus(
+        uid,
+        status!,
+        question,
+        actor,
+        now,
+        closing ? closeNote : null,
+        changes.customStatus
+      )
       const data = {
         from: item.status,
         to: status,
+        ...(item.customStatus ? { fromCustom: item.customStatus } : {}),
+        ...(changes.customStatus ? { toCustom: changes.customStatus } : {}),
         ...(moveNote ? { note: moveNote } : {}),
         ...(closing && changes.force ? { forced: true } : {}),
         ...(forceReason ? { forceReason } : {}),

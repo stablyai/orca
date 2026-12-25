@@ -41,6 +41,9 @@ import { resolveCallerFilePath } from '../arguments/caller-file-path'
 type Flags = HandlerContext['flags']
 const ItemVersionHostStatus = z.object({ capabilities: z.array(z.string()).optional() })
 
+function statusChoice(value: string): BotItemStatus | { custom: string } {
+  return botItemStatusFromCli(value) ?? { custom: value.trim() }
+}
 function statusFlag(value: string): BotItemStatus {
   const known = botItemStatusFromCli(value)
   if (!known) {
@@ -163,7 +166,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...optional('title', getOptionalStringFlag(flags, 'title')),
       ...optional('description', await readTextOrFileFlag(flags, cwd, 'description', false)),
       ...optional('doneMeans', await readTextOrFileFlag(flags, cwd, 'done-means', false)),
-      ...(status ? { status: statusFlag(status) } : {}),
+      ...(status ? { status: statusChoice(status) } : {}),
       ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
       ...optional('reason', await readTextOrFileFlag(flags, cwd, 'reason', false)),
       ...(flags.has('force') ? { force: true } : {}),
@@ -229,9 +232,10 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     const status = getOptionalStringFlag(flags, 'status')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
     const result = await callBots<BotItemListView>(client, 'bots.items.list', {
+      customStatuses: true,
       ...callerChat(),
       ...(botId ? { botId } : {}),
-      ...(status ? { statuses: status.split(',').map(statusFlag) } : {}),
+      ...(status ? { statuses: status.split(',').map(statusChoice) } : {}),
       ...(flags.has('all') ? { all: true } : {}),
       ...(flags.has('here') ? { here: true } : {}),
       ...(flags.has('everyone') ? { everyone: true } : {}),

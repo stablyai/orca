@@ -100,3 +100,22 @@ function inWriteTransaction(db: SyncDatabase, write: () => void): void {
     throw error
   }
 }
+
+// Old hosts see Planned. Their status and reassignment writes must also clear the key.
+const STATUS_COLUMN = 'ALTER TABLE items ADD COLUMN custom_status TEXT;'
+const CLEAR_STATUS = `CREATE TRIGGER IF NOT EXISTS clear_custom_status AFTER UPDATE OF status, owner_bot_id ON items
+  WHEN NEW.custom_status IS NOT NULL AND (NEW.status != 'planned' OR NEW.owner_bot_id != OLD.owner_bot_id)
+  BEGIN UPDATE items SET custom_status = NULL WHERE uid = NEW.uid; END;`
+
+export const BOT_ITEMS_CUSTOM_STATUS_STEP: SqliteMigration = {
+  raisesWriteFloor: false,
+  sql: STATUS_COLUMN + CLEAR_STATUS,
+  apply(db) {
+    if (
+      !db.prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'custom_status'").get()
+    ) {
+      db.exec(STATUS_COLUMN)
+    }
+    db.exec(CLEAR_STATUS)
+  }
+}

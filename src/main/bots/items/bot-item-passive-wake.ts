@@ -12,6 +12,8 @@ import type { BotItemOwnerStatusTarget } from './bot-items-view-rows'
 export type BotItemOwnerStatusInput = {
   uids: readonly string[]
   to: BotItemStatus
+  customStatus?: string
+  customBotId?: string
   reason?: string
   comment?: string
   /** With Waiting, which needs it: what it waits on. */

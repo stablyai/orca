@@ -1,6 +1,8 @@
 // `bots.items.owner.*`: the owner's panel, on the desktop or a paired phone; an agent's CLI is refused.
 // Every comment and status change mails the item's chat (an answer: the chat that asked), one mail per
 // action and chat; a snooze mails none.
+
+import { assignItemStatus } from './bots-item-status-writes'
 import {
   BOT_ITEM_LIMITS,
   botItemEventId,
@@ -112,21 +114,26 @@ const STATUS = defineMethod({
   handler: async (params, context) => {
     const actor = ownerActor(context)
     const { botItems } = context.runtime
+    const customStatus = typeof params.status === 'object' ? params.status.custom : undefined
+    const status = typeof params.status === 'object' ? 'planned' : params.status
     const { items, uids, inactiveWorkLinks } = await readOwnerStatusCloseInputs(
       botItems,
-      params,
+      { ...params, status },
       assertItemsOfBot
     )
-    const result = await botItems.store().ownerStatus(
-      {
-        uids,
-        to: params.status,
-        ...(params.reason !== undefined ? { reason: params.reason } : {}),
-        ...(params.note !== undefined ? { note: params.note } : {}),
-        ...(params.comment !== undefined ? { comment: params.comment } : {}),
-        ...(inactiveWorkLinks ? { inactiveWorkLinks } : {})
-      },
-      actor
+    const result = await assignItemStatus(context, params.botId, customStatus, () =>
+      botItems.store().ownerStatus(
+        {
+          uids,
+          to: status,
+          ...(customStatus ? { customStatus, customBotId: params.botId } : {}),
+          ...(params.reason !== undefined ? { reason: params.reason } : {}),
+          ...(params.note !== undefined ? { note: params.note } : {}),
+          ...(params.comment !== undefined ? { comment: params.comment } : {}),
+          ...(inactiveWorkLinks ? { inactiveWorkLinks } : {})
+        },
+        actor
+      )
     )
     botItems.changed(items)
     await botItems.sendOwedMail()

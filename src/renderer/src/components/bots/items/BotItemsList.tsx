@@ -1,20 +1,17 @@
 // A bot's items in groups: Needs you (led by Orca's asks) and In progress open; Planned, Snoozed, Stale
 // and Closed folded. Each shows five rows, then Show N more. Checked rows get the floating pill; Stale's header
 // cancels them all. Asks have no checkbox, so selection and ranges never reach them.
+import { StatusMarker } from './BotItemCustomStatuses'
+import { itemNumberColumn, itemSections, type CustomSection } from './bot-item-sections'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
-import {
-  formatBotItemNumber,
-  type BotItem,
-  type BotItemStatus
-} from '../../../../../shared/bots/items/bot-items'
+import type { BotItem, BotItemStatus } from '../../../../../shared/bots/items/bot-items'
 import type { BotItemSearchMatch } from '../../../../../shared/bots/items/bot-items-search'
 import {
-  BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
   BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT,
   isBotItemUnseen,
@@ -23,7 +20,7 @@ import {
 } from '../../../../../shared/bots/bot-item-groups'
 import { botErrorMessage } from '../bot-presentation'
 import { BotPanelSectionHeader } from '../panel/BotPanelSection'
-import { useBotPanelFold, type BotPanelFoldId } from '../panel/use-bot-panel-fold'
+import { useBotPanelFold } from '../panel/use-bot-panel-fold'
 import { BotNeedsYouSection, type BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
 import { botNeedsYouCount } from '../../../../../shared/bots/bot-now'
 import { NEEDS_YOU_CAP } from '../../../../../shared/bots/needs-you/needs-you-fold'
@@ -47,8 +44,6 @@ import {
 import { listOwner, type BotItemsListMembers, type ListOwner } from './bot-items-list-owner'
 
 export type { BotItemsListMembers }
-
-const foldId = (id: BotItemGroupId): BotPanelFoldId => `items-${id}`
 
 export type BotItemsListProps = {
   /** Status above the list, whose presence changes every windowed group’s offset. */
@@ -93,18 +88,11 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const t = useTranslate()
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [anchor, setAnchor] = useState<string | null>(null)
-  const ordered = useMemo(() => BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id]), [groups])
+  const sections = useMemo(() => itemSections(groups, props.bot), [groups, props.bot])
+  const ordered = useMemo(() => sections.flatMap((section) => section.items), [sections])
   // Every row's number column fits the widest number, so titles start in one column at #100 too.
   const numberSource = props.numberItems ?? ordered
-  const numberColumn = useMemo(
-    (): React.CSSProperties & { '--bot-item-number-chars': number } => ({
-      '--bot-item-number-chars': numberSource.reduce(
-        (widest, item) => Math.max(widest, formatBotItemNumber(item.number).length),
-        0
-      )
-    }),
-    [numberSource]
-  )
+  const numberColumn = useMemo(() => itemNumberColumn(numberSource), [numberSource])
   const selectedItems = useMemo(
     () => ordered.filter((item) => selected.has(item.uid)),
     [ordered, selected]
@@ -182,10 +170,10 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
         event.key === 'Escape' && !event.defaultPrevented && setSelected(new Set())
       }
     >
-      {BOT_ITEM_GROUP_IDS.map((id) => (
+      {sections.map(({ id, items, custom }) => (
         <BotItemGroup
-          key={id}
-          id={id}
+          key={custom?.key ?? id}
+          {...{ id, items, custom }}
           {...props}
           owner={owner}
           selected={selected}
@@ -224,7 +212,8 @@ function BotItemGroup({
   id,
   allClear,
   owner,
-  groups,
+  items,
+  custom,
   closedTotal,
   onMoreClosed,
   now,
@@ -244,6 +233,8 @@ function BotItemGroup({
   enterTargetUid = null
 }: BotItemsListProps & {
   id: BotItemGroupId
+  items: BotItem[]
+  custom?: CustomSection
   viewport: BotItemsViewport
   listRef: React.RefObject<HTMLDivElement | null>
   owner: ListOwner
@@ -255,12 +246,13 @@ function BotItemGroup({
   staleReason: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const items = groups[id]
+  const marker = custom?.status
+  const label = custom?.name ?? botItemGroupName(id, t)
   const searching = searchMatches !== null
   const needsYou = id === 'needs_you'
   const useNeedsYouSection = needsYou && !searching
-  const fold = useBotPanelFold(owner.foldKey, foldId(id))
-  const foldedByDefault = BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id)
+  const fold = useBotPanelFold(owner.foldKey, custom ? `items-custom-${custom.key}` : `items-${id}`)
+  const foldedByDefault = !custom && BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id)
   const savedOpen = foldedByDefault ? !fold.open : fold.open
   const open = searching || savedOpen
   const setOpen = (next: boolean): void => fold.onOpenChange(foldedByDefault ? !next : next)
@@ -353,7 +345,8 @@ function BotItemGroup({
   return (
     <section ref={section} className="flex flex-col gap-0.5">
       <BotPanelSectionHeader
-        title={botItemGroupName(id, t)}
+        title={label}
+        icon={marker && <StatusMarker color={marker.color} icon={marker.icon} />}
         fold={searching ? undefined : { open, onOpenChange: setOpen }}
         // Open, the rows count themselves; folded or searching, the count shows beside the title.
         summary={
@@ -410,7 +403,7 @@ function BotItemGroup({
             items={shownItems}
             placed={owner.placed ?? null}
             viewport={viewport}
-            label={botItemGroupName(id, t)}
+            label={label}
             renderRow={row}
             backUid={backItem?.uid ?? null}
             onBackFocused={backFocused}

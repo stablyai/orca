@@ -1,3 +1,4 @@
+import { CustomStatusKey } from '../bots/items/bot-item-custom-status'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
@@ -23,6 +24,10 @@ import {
 // `orca bot item`: run from a bot's chat, the bot and chat are the caller's; `item` is the number the
 // CLI shows, or the item's uid.
 
+// Old hosts reject an unknown status instead of dropping an extra field and silently moving to Planned.
+const StatusChoice = lazyZodSchema(() =>
+  z.union([z.enum(BOT_ITEM_STATUSES), z.object({ custom: CustomStatusKey })])
+)
 const Caller = { callerSessionId: OptionalString, retryRequest: OptionalString }
 const Item = requiredString('Name the item by its number.')
 /** `--file`: absolute paths on the bot's host, copied into the item chat's attachment store. */
@@ -59,7 +64,7 @@ export const BotItemsSet = lazyZodSchema(() =>
     title: OptionalString,
     description: OptionalPlainString,
     doneMeans: OptionalPlainString,
-    status: z.enum(BOT_ITEM_STATUSES).optional(),
+    status: StatusChoice.optional(),
     note: OptionalString,
     /** With `--status canceled`, or `--status done --force`. */
     reason: OptionalString,
@@ -130,7 +135,9 @@ export const BotItemsList = lazyZodSchema(() =>
   z.object({
     callerSessionId: OptionalString,
     botId: OptionalString,
-    statuses: z.array(z.enum(BOT_ITEM_STATUSES)).optional(),
+    /** Older CLIs expect every custom item in Planned, including its count. */
+    customStatuses: OptionalBoolean,
+    statuses: z.array(StatusChoice).optional(),
     all: OptionalBoolean,
     chat: OptionalString,
     here: OptionalBoolean,
@@ -234,7 +241,7 @@ export const BotItemsOwnerStatus = lazyZodSchema(() =>
   z.object({
     ...Owner,
     items: z.array(z.string().min(1)).min(1, 'Name the items').max(200),
-    status: z.enum(BOT_ITEM_STATUSES),
+    status: StatusChoice,
     reason: OptionalString,
     comment: OptionalString,
     note: OptionalString

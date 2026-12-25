@@ -4,6 +4,8 @@ import type { BotItemLinkKind, BotItemStatus } from '../../shared/bots/items/bot
 export type BotItemListQuery = {
   botId: string
   statuses: readonly BotItemStatus[]
+  exactStatuses?: readonly string[]
+  splitCustomCounts?: boolean
   /** Only these chats' items, counts included. */
   chatIds?: readonly string[]
   /** Also include Home Chat handoffs originated from `chatIds` (`made_by.chatId`): group panel only. */

@@ -1,6 +1,11 @@
 // The open item's top: number and title, when it was made, its status (and snooze) and its links. It
 // stays at the top of the item's scroll the whole time (CSS sticky, nothing read on scroll), so the
 // links are in view while the owner reads the activity or answers a question below.
+import { BotItemCustomStatuses, StatusMarker } from './BotItemCustomStatuses'
+import { updateBotReporting } from '../settings-view/bot-update-reporting'
+import { callBotRpc } from '@/lib/bot-hosts'
+import { botErrorMessage } from '../bot-presentation'
+import { toast } from 'sonner'
 import { useState } from 'react'
 import { AlarmClock, Check, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -79,6 +84,7 @@ export function BotItemHeader({
           </h2>
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2">
             <StatusMenu
+              bot={bot}
               item={item}
               waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
               disabled={deleted || offline}
@@ -121,6 +127,7 @@ export function BotItemHeader({
 }
 
 function StatusMenu({
+  bot,
   item,
   waiting,
   disabled,
@@ -128,6 +135,7 @@ function StatusMenu({
   snoozing
 }: {
   item: BotItem
+  bot: Bot
   /** The item's host has Waiting. */
   waiting: boolean
   disabled: boolean
@@ -136,44 +144,95 @@ function StatusMenu({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const current = bot.itemStatuses?.find((s) => s.key === item.customStatus)
   if (disabled && open) {
     setOpen(false)
   }
   return (
-    <DropdownMenu open={!disabled && open} onOpenChange={(next) => setOpen(!disabled && next)}>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="xs" className="-ml-1.5 shrink-0" disabled={disabled}>
-          <BotItemStatusIcon status={item.status} />
-          {botItemStatusName(item.status, t)}
-          <ChevronDown className="size-3 text-muted-foreground" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        {botItemPickerStatuses(waiting).map((status) => (
-          <DropdownMenuItem
-            key={status}
-            // Waiting again edits what it waits on.
-            disabled={disabled || (status === item.status && status !== 'waiting')}
-            onSelect={() => {
-              if (!disabled) {
-                onStatus(status)
-              }
-            }}
-          >
-            <span className="flex w-4 justify-center">
-              <BotItemStatusIcon status={status} size="menu" />
+    <>
+      <DropdownMenu open={!disabled && open} onOpenChange={(next) => setOpen(!disabled && next)}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="xs" className="-ml-1.5 shrink-0" disabled={disabled}>
+            {current ? (
+              <StatusMarker color={current.color} icon={current.icon} />
+            ) : (
+              <BotItemStatusIcon status={item.status} />
+            )}
+            <span className="max-w-40 truncate">
+              {current?.name ?? item.customStatus ?? botItemStatusName(item.status, t)}
             </span>
-            <span className="flex-1">{botItemPickName(status, t)}</span>
-            {status === item.status ? <Check className="size-3" /> : null}
+            <ChevronDown className="size-3 text-muted-foreground" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          {botItemPickerStatuses(waiting).map((status) => (
+            <DropdownMenuItem
+              key={status}
+              // Waiting again edits what it waits on.
+              disabled={
+                disabled || (!item.customStatus && status === item.status && status !== 'waiting')
+              }
+              onSelect={() => {
+                if (!disabled) {
+                  onStatus(status)
+                }
+              }}
+            >
+              <span className="flex w-4 justify-center">
+                <BotItemStatusIcon status={status} size="menu" />
+              </span>
+              <span className="flex-1">{botItemPickName(status, t)}</span>
+              {!item.customStatus && status === item.status ? <Check className="size-3" /> : null}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          {bot.itemStatuses
+            ?.filter((s) => !s.archived)
+            .map((s) => (
+              <DropdownMenuItem
+                key={s.key}
+                disabled={
+                  disabled ||
+                  s.key === item.customStatus ||
+                  item.status === 'needs_you' ||
+                  Boolean(item.waitingAsk)
+                }
+                onSelect={() => {
+                  void callBotRpc(bot, 'bots.items.owner.status', {
+                    botId: bot.id,
+                    items: [item.uid],
+                    status: { custom: s.key }
+                  }).catch((error: unknown) => toast.error(botErrorMessage(error)))
+                }}
+              >
+                <StatusMarker color={s.color} icon={s.icon} />
+                <span className="max-w-48 flex-1 truncate">{s.name}</span>
+                {s.key === item.customStatus ? <Check className="size-3" /> : null}
+              </DropdownMenuItem>
+            ))}
+          <DropdownMenuItem disabled={disabled} onSelect={() => setEditing(true)}>
+            {t('bots.items.custom.title', 'Manage statuses')}
           </DropdownMenuItem>
-        ))}
-        {isOpenBotItemStatus(item.status) ? (
-          <>
-            <DropdownMenuSeparator />
-            <BotItemSnoozeMenuItems items={[item]} snoozing={snoozing} disabled={disabled} />
-          </>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+          {isOpenBotItemStatus(item.status) ? (
+            <>
+              <DropdownMenuSeparator />
+              <BotItemSnoozeMenuItems items={[item]} snoozing={snoozing} disabled={disabled} />
+            </>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {editing && !disabled ? (
+        <BotItemCustomStatuses
+          key={bot.id}
+          botId={bot.id}
+          initial={bot.itemStatuses ?? []}
+          close={() => setEditing(false)}
+          save={async (itemStatuses, expectedItemStatuses) =>
+            Boolean(await updateBotReporting(bot, { itemStatuses, expectedItemStatuses }))
+          }
+        />
+      ) : null}
+    </>
   )
 }

@@ -1,3 +1,4 @@
+import { CustomStatuses } from './items/bot-item-custom-status'
 import * as z from 'zod'
 import { BotImportedFromSchema } from './create/bot-import'
 import { BotSharedFromSchema } from './sharing/bot-shared-from'
@@ -251,6 +252,7 @@ export const BotSchema = lazyZodSchema(() =>
     /** Nightly Tidy-up of its memory, once turned off (by its owner, or after it kept failing);
      *  absent is on. Older hosts drop it. */
     tidyUp: BotTidyUpSchema.optional().catch(undefined),
+    itemStatuses: CustomStatuses.optional().catch(undefined),
     /** Days an untouched item waits before it moves to Stale, or never;
      *  absent is 5. Older hosts drop it. */
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),

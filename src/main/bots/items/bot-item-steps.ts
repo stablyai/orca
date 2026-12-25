@@ -27,7 +27,8 @@ export class BotItemSteps {
     question: number | null,
     actor: BotItemActor,
     now: number,
-    closeNote: string | null = null
+    closeNote: string | null = null,
+    customStatus?: string
   ): void {
     const closed = !isOpenBotItemStatus(status)
     if (closed || status === 'needs_you') {
@@ -35,11 +36,12 @@ export class BotItemSteps {
     }
     this.db
       .prepare(
-        `UPDATE items SET status = ?, question_event = ?, close_note = ?, closed_at = ?,
+        `UPDATE items SET status = ?, custom_status = ?, question_event = ?, close_note = ?, closed_at = ?,
            wait_event = NULL WHERE uid = ?`
       )
       .run(
         status,
+        customStatus ?? null,
         status === 'needs_you' ? question : null,
         closed ? closeNote : null,
         closed ? now : null,
@@ -56,7 +58,7 @@ export class BotItemSteps {
     now: number
   ): number {
     this.writeStatus(item.uid, 'waiting', null, actor, now)
-    const data = { from: item.status, to: 'waiting', note }
+    const data = { from: item.status, fromCustom: item.customStatus, to: 'waiting', note }
     const eventId = this.transactions.appendEvent(item.uid, 'status', actor, data, mail, now)
     this.db.prepare('UPDATE items SET wait_event = ? WHERE uid = ?').run(eventId, item.uid)
     return eventId
@@ -64,7 +66,7 @@ export class BotItemSteps {
 
   moveToWorking(item: BotItemRecord, actor: BotItemActor, mail: boolean, now: number) {
     this.writeStatus(item.uid, 'working', null, actor, now)
-    const moved = { from: item.status, to: 'working' }
+    const moved = { from: item.status, fromCustom: item.customStatus, to: 'working' }
     return this.transactions.appendEvent(item.uid, 'status', actor, moved, mail, now)
   }
 
