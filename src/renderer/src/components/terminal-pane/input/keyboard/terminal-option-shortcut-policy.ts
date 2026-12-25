@@ -124,12 +124,11 @@ export function resolveTerminalOptionShortcutAction(
     return null
   }
   if (
-    (event.key !== 'Dead' || (context.macOptionAsAlt === 'true' && metaOwnsDeadKey)) &&
+    (event.key !== 'Dead' || context.macOptionAsAlt === 'true') &&
     kittyEncodesModifiedTextKeys(flags)
   ) {
     const isNumpad = event.code?.startsWith('Numpad') === true
-    const primaryCharacterFallback =
-      event.key === 'Dead' ? undefined : optionKittyPrimaryCharacterFallback(event)
+    const primaryCharacterFallback = optionKittyPrimaryCharacterFallback(event)
     const baseCharacter =
       (event.code ? context.layoutCharacterForCode?.(event.code, false) : undefined) ??
       pc101CharacterForCode(event.code)
