@@ -47,7 +47,7 @@ export function WorkspaceSpaceManagerTable({
     <div className="flex min-h-0 flex-1 flex-col">
       {hasRows || isInitialScan ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-x-auto rounded-lg border border-border/70 bg-background/30">
-          <div className="flex min-h-0 min-w-[54rem] flex-1 flex-col">
+          <div className="flex min-h-0 min-w-[63rem] flex-1 flex-col">
             <div
               className={cn(
                 WORKSPACE_SPACE_TABLE_GRID_CLASS,

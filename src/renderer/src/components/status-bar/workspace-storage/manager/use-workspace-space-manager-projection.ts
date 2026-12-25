@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
   filterWorkspaceSpaceRows,
   isWorkspaceSpaceRowReadyToDelete,
@@ -88,8 +88,10 @@ export function useWorkspaceSpaceManagerProjection(args: {
         ).filter(
           (row) =>
             !onlyDeletable ||
-            decisionDetailsByWorktreeId.get(getWorkspaceSpaceWorktreeIdentity(row))
-              ?.canOpenWorkspace === true
+            isWorkspaceSpaceRowReadyToDelete(
+              row,
+              decisionDetailsByWorktreeId.get(getWorkspaceSpaceWorktreeIdentity(row))
+            )
         ),
         sortKey,
         sortDirection
@@ -148,22 +150,18 @@ export function useWorkspaceSpaceManagerProjection(args: {
     setGitStatusByWorktreeIdentity
   ])
 
-  // Status results must not restart the queue that produced them.
-  const gitStatusCandidates = useMemo(() => {
-    const visibleWorktreeIdentities = new Set(
-      filterWorkspaceSpaceRows(sourceRows, query, onlyDeletable).map(
-        getWorkspaceSpaceWorktreeIdentity
-      )
-    )
-    return getWorkspaceSpaceGitStatusRefreshCandidates(sourceRows, {
-      activeWorktreeId,
-      activeExecutionHostId: activeWorkspaceExecutionHostId,
-      visibleWorktreeIdentities
-    })
-  }, [sourceRows, query, onlyDeletable, activeWorktreeId, activeWorkspaceExecutionHostId])
+  // Typing in the filter only reorders the queue next time; it must not restart a running one.
+  const visibleIdentitiesRef = useRef<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    visibleIdentitiesRef.current = new Set(rows.map(getWorkspaceSpaceWorktreeIdentity))
+  }, [rows])
 
   useEffect(() => {
-    const candidates = gitStatusCandidates
+    const candidates = getWorkspaceSpaceGitStatusRefreshCandidates(sourceRows, {
+      activeWorktreeId,
+      activeExecutionHostId: activeWorkspaceExecutionHostId,
+      visibleWorktreeIdentities: visibleIdentitiesRef.current
+    })
     if (candidates.length === 0) {
       return
     }
@@ -186,7 +184,7 @@ export function useWorkspaceSpaceManagerProjection(args: {
     return () => {
       cancelled = true
     }
-  }, [refreshWorkspaceGitStatus, gitStatusCandidates])
+  }, [refreshWorkspaceGitStatus, sourceRows, activeWorktreeId, activeWorkspaceExecutionHostId])
 
   const zoomedWorktree =
     sourceRows.find(

@@ -182,34 +182,33 @@ export function WorkspaceSpaceWorktreeRow({
             entries={changedFiles}
             canOpen={decisionDetails.canOpenWorkspace}
           />
-        ) : (
-          <HoverCard
-            open={!contextMenuOpen && hoverOpen}
-            onOpenChange={(open) => setHoverOpen(!contextMenuOpen && open)}
-            openDelay={250}
-            closeDelay={120}
-          >
-            <HoverCardTrigger asChild>
-              <span
-                className="inline-flex"
-                onClick={(event) => event.stopPropagation()}
-                onKeyDown={(event) => event.stopPropagation()}
-              >
-                <WorkspaceSpaceStatusBadge
-                  worktree={worktree}
-                  decisionDetails={decisionDetails}
-                  deleteState={deleteState}
-                />
-              </span>
-            </HoverCardTrigger>
-            <WorkspaceDecisionHoverCard
-              worktree={worktree}
-              details={decisionDetails}
-              gitRefreshState={gitRefreshState}
-              onOpenWorkspace={onOpenWorkspace}
-            />
-          </HoverCard>
-        )}
+        ) : null}
+        <HoverCard
+          open={!contextMenuOpen && hoverOpen}
+          onOpenChange={(open) => setHoverOpen(!contextMenuOpen && open)}
+          openDelay={250}
+          closeDelay={120}
+        >
+          <HoverCardTrigger asChild>
+            <span
+              className="inline-flex"
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              <WorkspaceSpaceStatusBadge
+                worktree={worktree}
+                decisionDetails={decisionDetails}
+                deleteState={deleteState}
+              />
+            </span>
+          </HoverCardTrigger>
+          <WorkspaceDecisionHoverCard
+            worktree={worktree}
+            details={decisionDetails}
+            gitRefreshState={gitRefreshState}
+            onOpenWorkspace={onOpenWorkspace}
+          />
+        </HoverCard>
       </div>
       <div className="flex justify-end">
         <WorkspaceSpaceWorktreeActions

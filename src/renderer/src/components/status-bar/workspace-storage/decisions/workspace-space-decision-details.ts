@@ -41,6 +41,8 @@ export type WorkspaceDecisionInputs = {
   repoMap: ReadonlyMap<string, Repo>
   worktreeMap: ReadonlyMap<string, Worktree>
   worktreeRecord?: Worktree
+  /** False for a same-ID row on another host: this window's tabs, files and browser tabs are not its own. */
+  ownsWindowState?: boolean
   repos?: readonly Repo[]
   tabsByWorktree: Record<string, readonly TerminalTab[]>
   ptyIdsByTabId: Record<string, string[]>
@@ -127,8 +129,11 @@ export function getWorkspaceDecisionDetails(
     (!worktree.executionHostId || candidateWorkspaceRecord.hostId === worktree.executionHostId)
       ? candidateWorkspaceRecord
       : undefined
-  const tabs = inputs.tabsByWorktree[worktree.worktreeId] ?? []
-  const openFiles = inputs.openFiles.filter((file) => file.worktreeId === worktree.worktreeId)
+  const ownsWindowState = inputs.ownsWindowState !== false
+  const tabs = ownsWindowState ? (inputs.tabsByWorktree[worktree.worktreeId] ?? []) : []
+  const openFiles = ownsWindowState
+    ? inputs.openFiles.filter((file) => file.worktreeId === worktree.worktreeId)
+    : []
   const dirtyEditorBufferCount = openFiles.filter(
     (file) => file.isDirty || inputs.editorDrafts[file.id] !== undefined
   ).length
@@ -220,7 +225,9 @@ export function getWorkspaceDecisionDetails(
     }),
     openEditorFileCount: openFiles.length,
     dirtyEditorBufferCount,
-    browserTabCount: inputs.browserTabsByWorktree[worktree.worktreeId]?.length ?? 0,
+    browserTabCount: ownsWindowState
+      ? (inputs.browserTabsByWorktree[worktree.worktreeId]?.length ?? 0)
+      : 0,
     changedFileCount: gitEntries ? gitEntries.length : null,
     branchStatus: getBranchStatus(inputs.remoteStatusesByWorktree[worktree.worktreeId], t),
     reviewLabel,

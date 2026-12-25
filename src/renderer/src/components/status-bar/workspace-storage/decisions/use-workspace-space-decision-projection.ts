@@ -11,6 +11,8 @@ import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-
 import type { useWorkspaceSpaceManagerBindings } from '../manager/use-workspace-space-manager-bindings'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 
+const NO_WINDOW_STATE = {}
+
 type WorkspaceSpaceManagerBindings = ReturnType<typeof useWorkspaceSpaceManagerBindings>
 
 export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceManagerBindings) {
@@ -63,6 +65,11 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
     const agentStatusNow = getAgentStatusEpochNow(agentStatusEpoch)
     const details = new Map<string, WorkspaceDecisionDetails>()
     for (const worktree of sourceRows) {
+      // This window's tabs, files and agents are keyed by bare ID: only the active host's row owns them.
+      const foreign =
+        (worktreeIdCounts.get(worktree.worktreeId) ?? 0) > 1 &&
+        activeWorkspaceExecutionHostId !== null &&
+        worktree.executionHostId !== activeWorkspaceExecutionHostId
       details.set(
         getWorkspaceSpaceWorktreeIdentity(worktree),
         getWorkspaceDecisionDetails(worktree, {
@@ -78,6 +85,7 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
           ptyIdsByTabId,
           agentStatusByPaneKey,
           migrationUnsupportedByPtyId,
+          ownsWindowState: !foreign,
           runtimePaneTitlesByTabId,
           openFiles,
           editorDrafts,
@@ -91,7 +99,7 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
           settings,
           activeWorktreeId,
           activeWorkspaceExecutionHostId,
-          ...groupedInputs.get(worktree.worktreeId),
+          ...(foreign ? NO_WINDOW_STATE : groupedInputs.get(worktree.worktreeId)),
           now: agentStatusNow
         })
       )
@@ -99,6 +107,7 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
     return details
   }, [
     groupedInputs,
+    worktreeIdCounts,
     activeWorktreeId,
     activeWorkspaceExecutionHostId,
     agentStatusEpoch,
