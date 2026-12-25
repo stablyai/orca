@@ -55,6 +55,7 @@ import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-l
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
 import { sidebarSectionOrder } from '../../../../shared/sidebar-section-order'
+import { countNonRuntimeRepos } from '@/store/slices/worktrees/listing/changed-repo-worktree-listing'
 
 type SidebarProps = {
   worktreeScrollOffsetRef: React.MutableRefObject<number>
@@ -73,7 +74,7 @@ function Sidebar({
   const hiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   useRailPageListFocusRelease(hiddenByRailPage)
   const { setAgentDashboardDrawerOpen, fetchAllWorktrees } = appStoreActions
-  const repoCount = useAppStoreKey('repos', (s) => s.length)
+  const repoCount = useAppStoreKey('repos', countNonRuntimeRepos)
   const startupWorktreeRefreshCompleted = useAppStoreKey('startupWorktreeRefreshCompleted')
   const settings = useAppStoreKey('settings')
   const projectScoped = isProjectWindow()
@@ -122,7 +123,7 @@ function Sidebar({
   useEffect(() => {
     const repoCountChanged = previousRepoCountRef.current !== repoCount
     previousRepoCountRef.current = repoCount
-    // Why: App owns the initial all-host scan; partial startup catalogs must not trigger broad scans or stale-state purges.
+    // Why: App owns the initial all-host scan; paired hosts are scanned by their own refresh.
     if (startupWorktreeRefreshCompleted && repoCountChanged && repoCount > 0) {
       void fetchAllWorktrees()
     }
