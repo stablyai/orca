@@ -1,9 +1,7 @@
 import { THREAD_HOME_REQUEST } from '../../../../shared/folder-workspaces/thread-home'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { RepoSlice } from '../repos/repo-state'
-import type { FolderWorkspaceCreateResult } from '../../../../shared/folder-workspaces/folder-workspace-create'
 import { assertWorkspaceAttachmentWriteCapability } from '../../runtime/workspace-links/runtime-workspace-attachment-capabilities'
 import { WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { assertRuntimeEnvironmentCapability } from '../../runtime/rpc/compatibility/runtime-capability-proof'
@@ -17,8 +15,8 @@ import { mergeCreatedFolderWorkspace } from './folder-workspace-catalog'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 
 export function createFolderWorkspaceCreateAction(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): RepoSlice['createFolderWorkspace'] {
   return async (args, options) => {
     try {
@@ -50,17 +48,12 @@ export function createFolderWorkspaceCreateAction(
       const result =
         target.kind === 'local'
           ? await window.api.folderWorkspaces.create(args)
-          : await callRuntimeRpc<FolderWorkspaceCreateResult>(
-              target,
-              'folderWorkspace.create',
-              args,
-              {
-                timeoutMs: args.agentLaunchMode === 'structured' ? 120_000 : 15_000,
-                ...(args.agentLaunchMode === 'structured'
-                  ? { signal: options.signal ?? new AbortController().signal }
-                  : {})
-              }
-            )
+          : await callRuntimeRpc(target, 'folderWorkspace.create', args, {
+              timeoutMs: args.agentLaunchMode === 'structured' ? 120_000 : 15_000,
+              ...(args.agentLaunchMode === 'structured'
+                ? { signal: options.signal ?? new AbortController().signal }
+                : {})
+            })
       if (stale()) {
         return null
       }

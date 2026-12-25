@@ -3,6 +3,24 @@ import { describe, expect, it } from 'vitest'
 import { findCommandSpec, isCommandGroup } from '../arguments/args'
 import { COMMAND_SPECS } from '../specs'
 import { formatCommandHelp, formatGroupHelp } from './help'
+import { ROOT_HELP_GROUP_ROWS } from './root-help'
+
+describe('ROOT_HELP_GROUP_ROWS', () => {
+  it('names only real commands and groups', () => {
+    const commands = ROOT_HELP_GROUP_ROWS.flatMap(({ label }) => {
+      const words = label.split(' ')
+      const group = words.slice(0, -1)
+      return words
+        .at(-1)!
+        .split('|')
+        .map((name) => [...group, name])
+    })
+    const unknown = commands.filter(
+      (path) => !findCommandSpec(COMMAND_SPECS, path) && !isCommandGroup(COMMAND_SPECS, path)
+    )
+    expect(unknown).toEqual([])
+  })
+})
 
 describe('formatGroupHelp', () => {
   it('reaches every command, hidden ones included, from its group typed by name', () => {

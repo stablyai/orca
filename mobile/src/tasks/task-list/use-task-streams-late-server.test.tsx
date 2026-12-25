@@ -14,6 +14,7 @@ import type { TasksTab } from './task-view'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useMobileTasksTaskListLoading } from './use-mobile-tasks-task-list-loading'
 import { useTaskStreams, type TaskStreamsModel } from './use-task-streams'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 vi.mock('react-native', () => ({}))
 
@@ -63,10 +64,6 @@ const SERVER_REPO_2: RepoSummary = {
   path: '/srv/other',
   kind: 'git',
   executionHostId: 'runtime:srv-2'
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function createMemoryStoreBackend(hostId: string) {

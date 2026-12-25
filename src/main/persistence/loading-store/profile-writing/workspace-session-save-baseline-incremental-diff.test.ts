@@ -65,7 +65,7 @@ function cloneValue(value: unknown): unknown {
     return value.map(cloneValue)
   }
   if (value instanceof Date) {
-    return new Date(value.getTime())
+    return new Date(value)
   }
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, cloneValue(child)]))
@@ -149,7 +149,7 @@ describe('savedEntryJsonEqual edge cases', () => {
   it('treats toJSON values and boxed primitives as changed even when the output matches', () => {
     const date = new Date(1_700_000_000_000)
     const cases: [unknown, unknown][] = [
-      [date, new Date(date.getTime())],
+      [date, new Date(date)],
       [date, date.toISOString()],
       [{ x: { toJSON: () => undefined }, y: 1 }, { y: 1 }],
       [new Number(1), 1],

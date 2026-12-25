@@ -121,7 +121,7 @@ function createHarness() {
   return { service, liveWindows, closedWindows, ptyHolders, persistedPayloads }
 }
 
-describe('W11 floating-terminal ownership transfers', () => {
+describe('floating-terminal ownership transfers', () => {
   it('moves floating terminal between main, secondary windows, and back without closing windows or losing its PTY holder', async () => {
     const { service, closedWindows, ptyHolders } = createHarness()
     service.bindPty('pty-float', FLOATING_ID)
