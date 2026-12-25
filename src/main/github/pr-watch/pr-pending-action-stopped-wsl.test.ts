@@ -1,4 +1,4 @@
-// Resuming a chat's PR action is no user act (E9): a project whose Git runs in a stopped WSL distro
+// Resuming a chat's PR action is no user act: a project whose Git runs in a stopped WSL distro
 // defers the action instead of running Git in that distro.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../wsl/discovery/wsl-background-distro-gate'

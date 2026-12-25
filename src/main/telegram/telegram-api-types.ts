@@ -102,6 +102,8 @@ export type TelegramUpdate = {
   edited_message?: TelegramMessage
   channel_post?: TelegramMessage
   callback_query?: TelegramCallbackQuery
+  /** Set by folding: the updates an album arrived as, in order. */
+  albumUpdates?: TelegramUpdate[]
 }
 
 export type TelegramWebhookInfo = {

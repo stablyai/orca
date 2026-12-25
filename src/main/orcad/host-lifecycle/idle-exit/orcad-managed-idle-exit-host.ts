@@ -70,7 +70,7 @@ async function startOrcadManagedIdleExit(
     version: string
   }
 ): Promise<void> {
-  const { getLocalPtyProvider } = await import('../../../ipc/pty/provider/registry')
+  const { getLocalPtyProvider } = await import('../../../providers/pty/registry')
   const { getCurrentDaemonPid, getDaemonEndpointFacts, isDaemonTerminalAdmissionClosed } =
     await import('../../../daemon/providers/lifecycle/daemon-provider-state')
   const { countLiveOrcadDaemonSessions, retireOrcadDaemonIfIdle } =

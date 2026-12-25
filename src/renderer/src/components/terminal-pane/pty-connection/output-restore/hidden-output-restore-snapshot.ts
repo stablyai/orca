@@ -33,7 +33,7 @@ import { shouldWritePtyOutputForeground } from '../output/foreground-output-visi
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { HiddenOutputRestoreSnapshotSession } from './hidden-output-restore-snapshot-session'
 import type { PtyBufferSnapshot } from '../../pty-transport/pty-transport-types'
 
 export type HiddenOutputRestoreSnapshot = {
@@ -44,7 +44,7 @@ export type HiddenOutputRestoreSnapshot = {
   applyMainBufferSnapshot: (snapshot: PtyBufferSnapshot) => Promise<void>
 }
 
-export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession): void {
+export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnapshotSession): void {
   // Abandonment discards bytes the mirror already scanned; restore its Kitty flags into xterm after grounding.
   session.writeAbandonedRestoreGap = function (): void {
     // The CAN-led reset moves xterm's parser off the stream.

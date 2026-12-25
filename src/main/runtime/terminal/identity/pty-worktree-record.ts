@@ -21,7 +21,7 @@ import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail
 import { followExportedPaneKeys } from './exported-pane-key-follow'
 
 export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceRepoScanRefresh {
-  /** A pane main owns is no proof its terminal runs: its record decides (L80). */
+  /** A pane main owns is no proof its terminal runs: its record decides. */
   protected mainDecidesLiveness(worktreeId: string): boolean {
     return mainDecidesLeafLiveness(this, worktreeId)
   }

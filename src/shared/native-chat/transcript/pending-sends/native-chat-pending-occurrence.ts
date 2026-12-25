@@ -1,8 +1,4 @@
-import {
-  normalizeNativeChatUserText,
-  normalizedNativeChatUserMessageText
-} from '../images/native-chat-image-transcript-markers'
-import { shortenPluginSkillName } from '../messages/native-chat-command-envelope'
+import { normalizeNativeChatUserText } from '../images/native-chat-image-transcript-markers'
 import { isImageRefBlock, type NativeChatMessage } from '../../native-chat-types'
 
 export type NativeChatPendingOccurrence = {
@@ -24,7 +20,7 @@ export function nativeChatPendingContentKey(
 ): string {
   const text = normalizeNativeChatPendingText(pending.text)
   if (text) {
-    return `text:${shortenPluginSkillName(text)}`
+    return `text:${text}`
   }
   const imagePaths = pending.imagePaths?.filter(Boolean) ?? []
   return imagePaths.length > 0 ? `images:${JSON.stringify(imagePaths)}` : 'empty'
@@ -56,7 +52,7 @@ export function nativeChatUserMessageContentKeyFromText(
     }
   }
   if (text) {
-    return `text:${shortenPluginSkillName(text)}`
+    return `text:${text}`
   }
   const imagePaths = message.blocks
     .filter(isImageRefBlock)
@@ -64,55 +60,6 @@ export function nativeChatUserMessageContentKeyFromText(
     .filter((path): path is string => Boolean(path))
   const key = nativeChatPendingContentKey({ text: '', imagePaths })
   return key === 'empty' ? null : key
-}
-
-function nativeChatUserMessageContentKey(
-  message: NativeChatMessage,
-  sentImagePaths?: readonly string[]
-): string | null {
-  return message.role === 'user'
-    ? nativeChatUserMessageContentKeyFromText(
-        message,
-        normalizedNativeChatUserMessageText(message),
-        sentImagePaths
-      )
-    : null
-}
-
-export function matchingNativeChatUserContentCounts(
-  messages: readonly NativeChatMessage[],
-  sentImagePaths?: readonly string[]
-): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const message of messages) {
-    const key = nativeChatUserMessageContentKey(message, sentImagePaths)
-    if (key) {
-      counts.set(key, (counts.get(key) ?? 0) + 1)
-    }
-  }
-  return counts
-}
-
-export function advancedNativeChatUserContentCounts(
-  messages: readonly NativeChatMessage[],
-  sentImagePaths?: readonly string[]
-): Map<string, number> {
-  const advanced = new Map<string, number>()
-  const waiting = new Map<string, number>()
-  for (const message of messages) {
-    if (message.role === 'user') {
-      const key = nativeChatUserMessageContentKey(message, sentImagePaths)
-      if (key) {
-        waiting.set(key, (waiting.get(key) ?? 0) + 1)
-      }
-      continue
-    }
-    for (const [key, count] of waiting) {
-      advanced.set(key, (advanced.get(key) ?? 0) + count)
-    }
-    waiting.clear()
-  }
-  return advanced
 }
 
 export function nativeChatPendingMatchKey(pending: NativeChatPendingOccurrence): string {

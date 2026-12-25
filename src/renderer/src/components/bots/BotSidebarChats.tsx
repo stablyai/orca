@@ -13,14 +13,14 @@ import {
   type BotLineLive
 } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import {
-  botSidebarWorkerPagingLabel,
   buildBotSidebarTree,
   type BotSidebarChatView
 } from '../../../../shared/bots/bot-sidebar-tree'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { useBotWorkerLines, type BotWorkerLines } from './use-bot-worker-lines'
 import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
-import { BotChatPaging, botChatTrailingText, useBotChatPress } from './BotChatRowControls'
+import { BotWorkerPaging } from './BotWorkerPaging'
+import { botChatTrailingText, useBotChatPress } from './BotChatRowControls'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import type { BotChatTree } from './use-bot-chat-tree'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
@@ -415,20 +415,9 @@ function BotSidebarChat({
             {...workerLines}
             onOpen={onOpen}
           />
-          <BotChatPaging
-            more={
-              paging
-                ? [
-                    {
-                      label: botSidebarWorkerPagingLabel(t, paging),
-                      onClick: () => onStep(steps + 1)
-                    }
-                  ]
-                : []
-            }
-            onFewer={steps > 0 ? () => onStep(0) : null}
-            className="pr-2 pb-1 pl-8.75"
-          />
+          {paging || steps > 0 ? (
+            <BotWorkerPaging lines={lines} paging={paging} steps={steps} onStep={onStep} />
+          ) : null}
         </div>
       ) : null}
     </div>
