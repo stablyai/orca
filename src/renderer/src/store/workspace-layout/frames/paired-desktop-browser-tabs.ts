@@ -5,13 +5,13 @@ import {
   isLiveEnvironment,
   type RuntimeEnvironmentCatalogState
 } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
+import { heldServerTabs } from '@/store/repos/wsl-moved-folder-chats'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '@/runtime/web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { omitStoredFields } from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../types'
-import { DESKTOP_CREATED_SERVER_TAB_HOLDS } from './desktop-created-server-tabs'
 import { eitherHeld, type HeldDrawnTabs } from './workspace-layout-frame-held-tabs'
 
 const PAGE_OWNER_FIELDS = [
@@ -96,8 +96,8 @@ export function browserPagesServerTakesBack(
   return takenBack
 }
 
-/** What a server's frames keep as drawn: this desktop's created tabs, and a paired desktop's until
- *  the server draws that tab itself or drops the workspace. */
+/** What a server's frames keep as drawn: heldServerTabs, and a paired desktop's until the server
+ *  draws that tab itself or drops the workspace. */
 export function serverFrameTabHolds(
   serverEnvironmentId: string,
   getState: () => AppState,
@@ -114,7 +114,7 @@ export function serverFrameTabHolds(
       frames.serverTabId(workspace, tab.id) === null
     )
   }
-  return eitherHeld(DESKTOP_CREATED_SERVER_TAB_HOLDS, {
+  return eitherHeld(heldServerTabs(getState), {
     isTabHeld: isHeld,
     isGroupLayoutHeld: () => false,
     keepsInMainGroups: isHeld

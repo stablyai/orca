@@ -8,7 +8,6 @@ import type { AppState } from '@/store/types'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { followServerHandles } from './server-handle-wait'
-import { wslMovedLocalChatIds } from '@/store/repos/wsl-moved-host-chat-copies'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { createFrameFilter, routingInputs, sameValues } from './server-layout-frame-routing-inputs'
 import {
@@ -39,7 +38,7 @@ import { createPureClientFreezeController } from './pure-client-freeze-controlle
 import { createServerEditorHandover } from './server-layout-editor-handover'
 import { applyPendingBrowserActivity } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-browser-activity'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
-import { createMovedChatRebinder } from './server-layout-moved-chats'
+import { createMovedChatRebinder, keptChatIds } from './server-layout-moved-chats'
 import { createOrphanedDesktopOnlyTabPruner } from './prune-orphaned-desktop-only-tabs'
 import {
   isFrameDrawnServerWorkspace,
@@ -66,7 +65,7 @@ function openServerFrames(
   onRefused: () => void
 ): ServerLayoutStreamHandle {
   const translator = createServerLayoutFrameTranslator(environmentId, Date.now, () =>
-    wslMovedLocalChatIds(store.getState().wslMovedProjects)
+    keptChatIds(store.getState())
   )
   const draws = serverDraws(environmentId)
   const owns = (key: string): boolean => draws(store.getState())(key)
