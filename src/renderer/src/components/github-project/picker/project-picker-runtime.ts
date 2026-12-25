@@ -24,7 +24,7 @@ export function getProjectPickerBrowseHost(
   return activeProject ? githubProjectHost(activeProject.host).toLowerCase() : undefined
 }
 
-/** `wake`: a click, which may start the stopped WSL distro gh lives in (E9); mount effects omit it. */
+/** `wake`: a click, which may start the stopped WSL distro gh lives in; mount effects omit it. */
 type PickerCallOptions = { wake?: boolean }
 
 function wakeArg(options: PickerCallOptions): { wakeWslDistro?: true } {
