@@ -148,8 +148,14 @@ export function useBotSidebarList(
   const rows = pinned?.rows ?? grouped?.rows ?? entries
   const facts = all.flatMap((entry) => factById.get(entry.id) ?? [])
   // A folder's view filter narrows its row's members and hides loose rows that do not match.
-  const { visibleRows, folderProps, filterBar, canCollapseAllFolders, collapseAllFolders } =
-    useFolderFilter(rows, grouped)
+  const {
+    visibleRows,
+    visibleBots,
+    folderProps,
+    filterBar,
+    canCollapseAllFolders,
+    collapseAllFolders
+  } = useFolderFilter(rows, grouped)
   // The header's "N working" counts bots with a working session, the dot badge's own source.
   const botMembers = useMemo(() => all.filter((entry) => entry.kind === 'bot'), [all])
   const workingBots = useFolderRunning(botMembers).runningBots
@@ -166,6 +172,7 @@ export function useBotSidebarList(
     entries,
     rows,
     visibleRows,
+    visibleBots,
     folderProps,
     filterBar,
     canCollapseAllFolders,

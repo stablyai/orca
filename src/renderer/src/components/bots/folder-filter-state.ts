@@ -85,14 +85,20 @@ export function foldSnapshot(rows: readonly FolderListRow[]): Map<string, boolea
   return snap
 }
 
-/** The rows the list draws under `state`. A filtered folder keeps only its working bots while
- *  open and stays as it is when folded; a folder without a hit is dropped whole. A narrowed row
- *  keeps its full members in `all`, so size and badge counts do not shrink. While nothing is
- *  filtered the same `rows` array comes back, so the store snapshot keeps its identity. */
+/** The rows the list draws under `state`. A filtered folder keeps only its working bots (folded
+ *  or open, so a folded row with no hit is dropped whole; S-DOT-2 / S-RING-3); a folder without a
+ *  hit is dropped whole when it follows G or F. A narrowed row keeps its full members in `all`, so
+ *  size and badge counts do not shrink. While nothing is filtered the same `rows` array comes
+ *  back, so the store snapshot keeps its identity. */
 export type FolderKeyIndex =
   | { readonly byKey: ReadonlyMap<string, { readonly id: string }> }
   | null
   | undefined
+
+/** Two narrowed member lists hold the same entries in the same order. */
+function sameMembers(left: readonly Entry[], right: readonly Entry[]): boolean {
+  return left.length === right.length && left.every((entry, index) => entry === right[index])
+}
 
 export function createRowsReader(
   view: AppStateView,
@@ -122,10 +128,6 @@ export function createRowsReader(
         out.push(row)
         continue
       }
-      if (byFolder && row.folder.folded) {
-        out.push(row)
-        continue
-      }
       const ids = workingBotIds(view, row.members)
       const members = row.members.filter((member) => ids.has(member.id))
       if (!members.length) {
@@ -136,7 +138,9 @@ export function createRowsReader(
         continue
       }
       const cached = narrowed.get(row.id)
-      if (cached?.source === row) {
+      // Reuse a narrowed row only while the same source row still yields the same working members:
+      // when the working bot changes (A -> B) the member list differs even though `row` is the same.
+      if (cached?.source === row && sameMembers(cached.value.members, members)) {
         out.push(cached.value)
         continue
       }

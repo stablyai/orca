@@ -118,7 +118,7 @@ export function SidebarBotsSectionContent({
     tabScoped,
     foldersEnabled
   )
-  const { entries, arranged, grouped, rows, facts, layout } = list
+  const { arranged, grouped, rows, facts, layout, visibleRows: shown, visibleBots: entries } = list
   const canReorder = !search.showingResults
   const canDragFolders =
     canReorder && ((grouped?.rootIds.length ?? 0) > 1 || Boolean(window.api?.ownership?.dropTarget))
@@ -153,7 +153,7 @@ export function SidebarBotsSectionContent({
     list.manual,
     list.showOrder,
     grouped
-      ? { layout, rows, order, visibleEntries: arranged, selectedEntries, clearSelection }
+      ? { layout, rows: shown, order, visibleEntries: arranged, selectedEntries, clearSelection }
       : undefined,
     { selectedEntries, clearSelection },
     windowScoped || list.pinned ? allEntries : undefined,

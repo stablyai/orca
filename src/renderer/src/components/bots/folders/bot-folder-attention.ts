@@ -7,7 +7,7 @@ import {
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { askSet, subscribeBotAttention } from '@/lib/bot-catalog-attention'
-import { botRefKey } from '@/lib/bot-hosts'
+import { botHostTarget, botRefKey } from '@/lib/bot-hosts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   readLiveBotHostIds,
@@ -18,12 +18,19 @@ import {
 import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { Bot } from '../../../../../shared/bot-types'
-import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import {
+  isWorkspaceOwnedByThisWindow,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  botHomeFeedAgentStatusEntries,
   movedRoomFeed,
   readBotRoomStatus,
   subscribeRoomFeed
 } from '../home-chat/bot-feed-home-status'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import {
   botAttentionCount,
   readPublishedBotNeedsYou,
@@ -183,15 +190,56 @@ export function useFolderAttention(
  *  carry a marker. */
 export type FolderRunning = { sessions: number; runningBots: number; doneUnread: number }
 
-type BotHomeGroup = { homeKey: string; memberId: string }
+type BotHomeGroup = {
+  homeKey: string
+  memberId: string
+  /** Host of the bot's home, to find its home's status feed when another window owns it. */
+  hostId: ExecutionHostId
+}
 
 /** The home a member bot runs in; paused bots never run and groups have no home of their own. */
 function runningGroups(members: readonly Entry[]): BotHomeGroup[] {
   return members.flatMap((entry) =>
     entry.kind === 'bot' && !entry.bot.paused
-      ? [{ homeKey: folderWorkspaceKey(entry.home.id), memberId: entry.id }]
+      ? [
+          {
+            homeKey: folderWorkspaceKey(entry.home.id),
+            memberId: entry.id,
+            hostId: entry.bot.hostId
+          }
+        ]
       : []
   )
+}
+
+/** The rows of one home as this window can see them: its own agent-status projection while this
+ *  window owns the home, else the host's live session feed (the same split `useBotHomeStatus`
+ *  uses: another window's home keeps no rows in this store). */
+type HomeSource =
+  | { kind: 'local' }
+  | { kind: 'feed'; feed: ReturnType<typeof getStructuredAgentSessionStatusFeed> }
+
+type RunningGroup = BotHomeGroup & { source: HomeSource }
+
+function withSources(
+  groups: readonly BotHomeGroup[],
+  ownership: ReturnType<typeof useWindowOwnershipSnapshot>
+): RunningGroup[] {
+  return groups.map((group) => ({
+    ...group,
+    source: isWorkspaceOwnedByThisWindow(group.homeKey, group.hostId, ownership)
+      ? { kind: 'local' }
+      : { kind: 'feed', feed: getStructuredAgentSessionStatusFeed(botHostTarget(group.hostId)) }
+  }))
+}
+
+function homeEntries(
+  group: RunningGroup,
+  statuses: ReturnType<AppStateView['getState']>['agentStatusByPaneKey']
+): readonly AgentStatusEntry[] {
+  return group.source.kind === 'feed'
+    ? botHomeFeedAgentStatusEntries(group.source.feed.getSnapshot(), group.homeKey)
+    : statuses.projection.entries(group.homeKey, statuses)
 }
 
 /** Reads the three counts from one store snapshot. The returned reader keeps its last answer for
@@ -199,7 +247,7 @@ function runningGroups(members: readonly Entry[]): BotHomeGroup[] {
  *  have not changed: `useSyncExternalStore` compares snapshots with `Object.is`, so a fresh object
  *  on every call would re-render until React's loop guard trips ("The result of getSnapshot should
  *  be cached to avoid an infinite loop"). */
-function folderRunningReader(view: AppStateView, groups: readonly BotHomeGroup[]) {
+function folderRunningReader(view: AppStateView, groups: readonly RunningGroup[]) {
   let last: FolderRunning | null = null
   return (): FolderRunning => {
     const state = view.getState()
@@ -210,10 +258,10 @@ function folderRunningReader(view: AppStateView, groups: readonly BotHomeGroup[]
     let doneUnread = 0
     const seen = new Set<string>()
     const workingBots = new Set<string>()
-    for (const { homeKey, memberId } of groups) {
-      for (const entry of statuses.projection.entries(homeKey, statuses)) {
+    for (const group of groups) {
+      for (const entry of homeEntries(group, statuses)) {
         if (entry.state === 'working') {
-          workingBots.add(memberId)
+          workingBots.add(group.memberId)
         }
         if (seen.has(entry.paneKey)) {
           continue
@@ -240,14 +288,58 @@ function folderRunningReader(view: AppStateView, groups: readonly BotHomeGroup[]
   }
 }
 
+/** Wakes `listener` when the host feed changes any session that belongs to `homeKey` now or did
+ *  before: a session leaving the home is a change for it too. Activates the feed while subscribed. */
+function subscribeHomeFeed(
+  feed: ReturnType<typeof getStructuredAgentSessionStatusFeed>,
+  homeKey: string,
+  listener: () => void
+): (() => void)[] {
+  const tracked = new Set<string>()
+  const refresh = (): void => {
+    tracked.clear()
+    for (const summary of feed.getSnapshot().values()) {
+      if (summary.workspaceId === homeKey) {
+        tracked.add(summary.sessionId)
+      }
+    }
+  }
+  refresh()
+  const unsubscribe = feed.subscribe((change) => {
+    const relevant =
+      change === null ||
+      Array.from(change).some(
+        (sessionId) =>
+          tracked.has(sessionId) || feed.getSnapshot().get(sessionId)?.workspaceId === homeKey
+      )
+    if (relevant) {
+      refresh()
+      listener()
+    }
+  })
+  return [feed.activate(), unsubscribe]
+}
+
 export function useFolderRunning(members: readonly Entry[]): FolderRunning {
   const view = useAppStateView()
-  const groups = useMemo(() => runningGroups(members), [members])
+  const ownership = useWindowOwnershipSnapshot()
+  const groups = useMemo(() => withSources(runningGroups(members), ownership), [members, ownership])
   const subscribe = useCallback(
     (listener: () => void) => {
       const statuses = view.getState().agentStatusByPaneKey
-      const stops = Array.from(new Set(groups.map(({ homeKey }) => homeKey)), (homeKey) =>
-        statuses.projection.subscribe(`keys\0${homeKey}`, listener)
+      const localHomes: string[] = []
+      const stops: (() => void)[] = []
+      for (const group of groups) {
+        if (group.source.kind === 'local') {
+          localHomes.push(group.homeKey)
+          continue
+        }
+        stops.push(...subscribeHomeFeed(group.source.feed, group.homeKey, listener))
+      }
+      stops.push(
+        ...Array.from(new Set(localHomes), (homeKey) =>
+          statuses.projection.subscribe(`keys\0${homeKey}`, listener)
+        )
       )
       stops.push(statuses.subscribeChanges(listener))
       // Acknowledging a finished session clears its marker without touching any status row, so the

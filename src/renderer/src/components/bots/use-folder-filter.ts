@@ -1,4 +1,12 @@
-import { createElement, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  createElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { toast } from 'sonner'
 import {
   useAppStateView,
@@ -7,23 +15,23 @@ import {
 } from '@/store/retained-views/app-state-view'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store'
-import { recordCollapsedGroupChanges } from '@/store/slices/ui/collapsed-group-toggle'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderRow } from './bot-sidebar-folders'
-import { saveFolders } from './bot-folder-storage'
 import { FolderFilterBar } from './FolderFilterBar'
 import { openBotSession } from './bot-session-open'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
+import { collapseAllFoldWrites, restoreFoldSnapshot, unfoldFoldIds } from './folder-filter-folds'
 import {
   NO_FILTER,
   createRowsReader,
+  foldSnapshot,
   hitFolderIds,
   isFiltering,
   rowMembers,
-  sessionFoldKeys,
   type FolderFilterState,
   type FolderKeyIndex,
   type FolderListRow
@@ -76,68 +84,46 @@ export function useFolderFilter(rows: readonly FolderListRow[], grouped?: Folder
     setFilter(next)
   }, [])
 
-  /** Every folder's folded state as the rows draw them now. */
-  const snapshotNow = useCallback((): Map<string, boolean> => {
-    const snap = new Map<string, boolean>()
-    for (const row of rows) {
-      if (row.kind === 'folder') {
-        snap.set(row.folder.id, row.folder.folded)
-      }
-    }
-    return snap
-  }, [rows])
+  /** Every folder's folded state as the rows draw them now (secondary windows read their own
+   *  `collapsedGroups` through the rows, so this is S0 for whichever window it is). */
+  const snapshotNow = useCallback((): Map<string, boolean> => foldSnapshot(rows), [rows])
 
-  const restore = useCallback((snap: ReadonlyMap<string, boolean> | null): void => {
-    if (!snap) {
-      return
-    }
-    void saveFolders((layout) => {
-      if (isFiltering(current.current)) {
-        return layout
+  /** Back to N: restores S0; S0 stays on the state until `restore` reports success (WR-4), unless
+   *  the list is filtering again or holds a newer S0, so a failed save leaves a retryable snapshot. */
+  const restore = useCallback(
+    (snap: ReadonlyMap<string, boolean> | null): void => {
+      if (!snap) {
+        return
       }
-      const changed = layout.folders.some(
-        (folder) => snap.has(folder.id) && snap.get(folder.id) !== folder.folded
+      restoreFoldSnapshot(
+        snap,
+        () => isFiltering(current.current),
+        () => {
+          const state = current.current
+          if (!isFiltering(state) && state.snap === snap) {
+            commit({ ...state, snap: null })
+          }
+        }
       )
-      if (!changed) {
-        return layout
-      }
-      return {
-        ...layout,
-        folders: layout.folders.map((folder) =>
-          snap.has(folder.id) ? { ...folder, folded: snap.get(folder.id) === true } : folder
-        )
-      }
-    })
-  }, [])
+    },
+    [commit]
+  )
 
   const unfold = useCallback((ids: ReadonlySet<string>, stillActive: () => boolean): void => {
-    if (!ids.size) {
-      return
-    }
-    void saveFolders((layout) => {
-      if (!stillActive() || !layout.folders.some((folder) => ids.has(folder.id) && folder.folded)) {
-        return layout
-      }
-      return {
-        ...layout,
-        folders: layout.folders.map((folder) =>
-          ids.has(folder.id) && folder.folded ? { ...folder, folded: false } : folder
-        )
-      }
-    })
+    unfoldFoldIds(ids, () => isFiltering(current.current) && stillActive())
   }, [])
 
-  /** Leaves one source; when that was the last, returns to N and restores S0. */
+  /** Leaves one source; when that was the last, returns to N and restores S0. S0 is kept on the
+   *  state until `restore` succeeds (WR-4) so the `isFiltering` guard inside it is live and a
+   *  failed save leaves a retryable snapshot. */
   const drop = useCallback(
     (next: { global: boolean; folders: ReadonlySet<string> }): void => {
       const state = current.current
-      if (next.global || next.folders.size > 0) {
-        commit({ ...state, ...next })
-        return
+      const leaving = { ...state, ...next }
+      commit(leaving)
+      if (!isFiltering(leaving)) {
+        restore(state.snap)
       }
-      const snap = state.snap
-      commit({ global: false, folders: next.folders, snap: null })
-      restore(snap)
     },
     [commit, restore]
   )
@@ -209,25 +195,7 @@ export function useFolderFilter(rows: readonly FolderListRow[], grouped?: Folder
       }
       commit({ ...state, snap: col })
     }
-    void saveFolders((layout) =>
-      layout.folders.every((folder) => folder.folded)
-        ? layout
-        : {
-            ...layout,
-            folders: layout.folders.map((folder) =>
-              folder.folded ? folder : { ...folder, folded: true }
-            )
-          }
-    )
-    const keys = sessionFoldKeys(rows)
-    const { collapsedGroups: before, setCollapsedGroups } = useAppStore.getState()
-    const next = new Set(before)
-    for (const key of keys) {
-      next.add(key)
-    }
-    if (next.size !== before.size) {
-      setCollapsedGroups(recordCollapsedGroupChanges(before, next, keys))
-    }
+    collapseAllFoldWrites(rows)
   }, [commit, rows])
 
   const jumpDone = useCallback(
@@ -253,6 +221,14 @@ export function useFolderFilter(rows: readonly FolderListRow[], grouped?: Folder
   )
 
   const filtering = isFiltering(filter)
+  // A failed restore keeps S0 on the state; retry whenever the window's folds change under it.
+  const ownFolds = useAppStore((state) => (isSecondaryAppWindow() ? state.collapsedGroups : null))
+  useEffect(() => {
+    const state = current.current
+    if (!isFiltering(state) && state.snap) {
+      restore(state.snap)
+    }
+  }, [ownFolds, restore])
   const subscribe = useCallback(
     (listener: () => void) => {
       if (!filtering) {
@@ -309,6 +285,8 @@ export function useFolderFilter(rows: readonly FolderListRow[], grouped?: Folder
     : null
   return {
     visibleRows,
+    /** The bot rows on screen: what keyboard cycling and drag follow. */
+    visibleBots: visibleRows.filter((row) => row.kind !== 'folder'),
     folderProps,
     filterBar,
     canCollapseAllFolders: visibleRows.some((row) => row.kind === 'folder' && !row.folder.folded),

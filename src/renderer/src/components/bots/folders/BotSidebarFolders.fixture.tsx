@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { useAppStore } from '@/store'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { mascotAvatar } from '../../../../../shared/bot-avatar'
@@ -233,4 +234,18 @@ export const seedCollapsed = seedFixture(320, async (frame) => {
   const button = frame.querySelector<HTMLButtonElement>('[data-bot-collapse-all]')
   button?.click()
   await new Promise((resolve) => setTimeout(resolve, 200))
+})
+// B2: Beta is narrowed to its working bot (community), then the working bot switches to design
+// while the source row stays the same; Beta must show only Design review, not the stale community.
+export const seedNarrowSwitch = seedFixture(320, async (frame) => {
+  await clickBadge(frame, 'Beta', 'running-sessions')
+  useAppStore.setState({
+    agentStatusByPaneKey: acceptedAgentStatuses(
+      [
+        statusOn('s-community-main', 'community', 'done', 1),
+        statusOn('s-design-main', 'design', 'working', 0)
+      ].map((entry) => [entry.paneKey, entry])
+    )
+  })
+  await new Promise((resolve) => setTimeout(resolve, 150))
 })
