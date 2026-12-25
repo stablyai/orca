@@ -7,6 +7,8 @@ import type {
   PureClientDesktopOverlayPatch,
   PureClientTabSelection
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
+import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import { trackEndedDrafts } from './ended-editor-drafts'
 import {
   diffBrowserOverlayEntries,
@@ -74,7 +76,7 @@ export function createPureClientDesktopOverlaySync(
     }
   }
 
-  // At every change, not at the send: a tab closed right after Save or Don't Save is gone by then.
+  /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then. */
   const noteEndedDrafts = (state: AppState): void => {
     if (
       lastSeenOpenFiles &&
@@ -102,7 +104,8 @@ export function createPureClientDesktopOverlaySync(
         state,
         environmentId,
         sentDrafts,
-        !initializedSent,
+        // Only the main window reads the stored texts at start; elsewhere a clean file may have one waiting.
+        !initializedSent && currentWindowKey() === MAIN_WINDOW_KEY,
         endedDrafts
       )
     }
@@ -213,7 +216,8 @@ export function createPureClientDesktopOverlaySync(
       lastSeenStranded = state.strandedEditorDrafts
       lastSeenGroups = state.groupsByWorktree
       lastSeenActiveGroups = state.activeGroupIdByWorktree
-      if (force || debounceMs <= 0) {
+      // A window that closes with its last tab must have told main before.
+      if (force || debounceMs <= 0 || endedDrafts.size > 0) {
         flushState(state)
         return
       }

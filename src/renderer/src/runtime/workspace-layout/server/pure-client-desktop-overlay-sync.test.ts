@@ -249,22 +249,52 @@ describe('createPureClientDesktopOverlaySync', () => {
     const base = makeBaseState()
     const unsaved = { ...base, openFiles: [file], editorDrafts: { [FILE]: 'typed' } }
     const clean = { ...base, openFiles: [{ ...file, isDirty: false }] }
-    const removalAfter = (...changes: AppState[]): PureClientDesktopOverlayPatch | undefined => {
+    const sentAfter = (...changes: AppState[]) => {
       const patches: PureClientDesktopOverlayPatch[] = []
       const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
         sendPatch: (_envId, patch) => patches.push(patch)
       })
       overlaySync.sync(unsaved, true)
       changes.forEach((state) => overlaySync.sync(state))
+      const atOnce = patches[1]
       overlaySync.flush(changes.at(-1)!)
       overlaySync.dispose()
-      return patches[1]
+      return { atOnce, last: patches.at(-1) }
     }
-    expect(removalAfter(base)).toEqual({ draftsRemove: [KEY] })
-    // The tab closes right after Save or Don't Save, before anything was sent.
-    expect(removalAfter(clean, base)).toEqual({ draftsRemove: [KEY], draftsEnded: [KEY] })
-    const typedAgain = { ...unsaved, editorDrafts: { [FILE]: 'typed again' } }
-    expect(removalAfter(clean, typedAgain, base)).toEqual({ draftsRemove: [KEY] })
+    expect(sentAfter(base)).toEqual({ atOnce: undefined, last: { draftsRemove: [KEY] } })
+    // The window may close with the tab, so it cannot wait.
+    const ended = { draftsRemove: [KEY], draftsEnded: [KEY] }
+    expect(sentAfter(clean, base)).toEqual({ atOnce: ended, last: ended })
+  })
+
+  it('lets only the main window forget the stored texts of files it starts with clean', () => {
+    const FILE = '/srv/ws-1/a.txt'
+    const state: AppState = {
+      ...makeBaseState(),
+      openFiles: [
+        {
+          id: FILE,
+          filePath: FILE,
+          relativePath: 'a.txt',
+          worktreeId: WORKTREE_ID,
+          language: 'plaintext',
+          runtimeEnvironmentId: ENV_ID,
+          mode: 'edit',
+          isDirty: false
+        }
+      ]
+    }
+    const removedBy = (windowKey: string): readonly string[] | undefined => {
+      vi.stubGlobal('window', { api: { ownership: { windowKey } } })
+      const patches: PureClientDesktopOverlayPatch[] = []
+      createPureClientDesktopOverlaySync(ENV_ID, {
+        sendPatch: (_envId, patch) => patches.push(patch)
+      }).sync(state, true)
+      vi.unstubAllGlobals()
+      return patches[0]?.draftsRemove
+    }
+    expect(removedBy('main')).toEqual([pureClientDraftTabKey(WORKTREE_ID, FILE)])
+    expect(removedBy('pop-out')).toBeUndefined()
   })
 
   it('remembers across a restart that a draft came with a move', () => {

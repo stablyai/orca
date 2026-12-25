@@ -135,7 +135,7 @@ export function diffDraftOverlayEntries(
   state: DraftState,
   environmentId: string,
   sentDrafts: Map<string, TrackedDraft>,
-  isInitialSync: boolean,
+  forgetsCleanFiles: boolean,
   ended: ReadonlySet<string>
 ): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove' | 'draftsEnded'> {
   const draftsSet: Record<string, PersistedOpenFile> = {}
@@ -156,7 +156,7 @@ export function diffDraftOverlayEntries(
       draftsRemove.push(tabKey)
     }
   }
-  for (const tabKey of isInitialSync ? cleanKeys : []) {
+  for (const tabKey of forgetsCleanFiles ? cleanKeys : []) {
     if (!drafts.has(tabKey) && !draftsRemove.includes(tabKey)) {
       draftsRemove.push(tabKey)
     }

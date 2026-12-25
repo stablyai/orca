@@ -20,13 +20,9 @@ export function trackEndedDrafts(
       continue
     }
     const key = pureClientDraftTabKey(file.worktreeId, file.filePath)
-    if (
-      file.isDirty &&
-      state.editorDrafts[file.id] !== undefined &&
-      !isEditDroppedOnClose(file.id)
-    ) {
-      ended.delete(key)
-    } else if (unsavedBefore.has(file.id)) {
+    const stillUnsaved =
+      file.isDirty && state.editorDrafts[file.id] !== undefined && !isEditDroppedOnClose(file.id)
+    if (!stillUnsaved && unsavedBefore.has(file.id)) {
       ended.add(key)
     }
   }
