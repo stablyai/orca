@@ -140,6 +140,34 @@ export function suppressComposerFocusForItemOpen(matches: (tabId: string) => boo
   }
 }
 
+let itemChatReveal: { tabId: string; onEnd: () => void } | null = null
+
+/** The chat an item open just brought in front leaves focus on the item for this one reveal, however
+ *  late its composer mounts. Returns the end of it; `onEnd` runs however it ends. */
+export function markItemChatReveal(tabId: string, onEnd: () => void): () => void {
+  endItemChatReveal()
+  const reveal = { tabId, onEnd }
+  itemChatReveal = reveal
+  return () => {
+    if (itemChatReveal === reveal) {
+      endItemChatReveal()
+    }
+  }
+}
+
+export function isItemChatReveal(tabId: string): boolean {
+  return itemChatReveal?.tabId === tabId || itemOpenSuppression?.matches(tabId) === true
+}
+
+/** Ends the reveal of `tabId`, or of any chat when absent. */
+export function endItemChatReveal(tabId = itemChatReveal?.tabId): void {
+  if (itemChatReveal && itemChatReveal.tabId === tabId) {
+    const { onEnd } = itemChatReveal
+    itemChatReveal = null
+    onEnd()
+  }
+}
+
 /** Re-clicking a chat's active tab claims its composer again, as a terminal tab refocuses xterm. */
 export function requestNativeChatComposerFocus(
   tabId: string,
@@ -153,6 +181,7 @@ export function requestNativeChatComposerFocus(
   if (options.append === undefined && itemOpenSuppression?.matches(tabId)) {
     return
   }
+  endItemChatReveal()
   const text: ComposerFocusText | undefined =
     options.append !== undefined
       ? { append: options.append }

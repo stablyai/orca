@@ -1,4 +1,4 @@
-// A Needs you item opens beside the chat that asked it, once that chat is in front.
+// A Needs you item opens beside the chat that asked it, never waiting for that chat's host.
 import { botTarget } from '@/lib/bot-hosts'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import {
@@ -7,6 +7,7 @@ import {
   watchChatOpenIntent
 } from '@/lib/agent-session/open/chat-open-intent'
 import { openingPairedHostId } from '@/lib/agent-session/open/structured-session-open-host'
+import { findOpenSessionInTwinRow } from '@/lib/agent-session/open/twin-row-session-focus'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
 import { isSharedBotPlaceholder } from '@/lib/shared-bot-placeholder'
 import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -14,11 +15,15 @@ import {
   isTabOwnedByThisWindow,
   isWorkspaceOwnedByThisWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { suppressComposerFocusForItemOpen } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import {
+  markItemChatReveal,
+  suppressComposerFocusForItemOpen
+} from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { useAppStore } from '@/store'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { Bot } from '../../../../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
@@ -27,6 +32,7 @@ import { readBotChats } from '../chat-tree/use-bot-chat-tree'
 import { openBotFromSidebar, openBotHomePanelFromSidebar } from '../sidebar/rows/BotRow'
 import { askItemChatOpenTarget } from './bot-item-chat-open'
 import { openBotItem } from './bot-item-open'
+import { beginItemOpen, trackItemChatOpen } from './newest-item-open'
 import { botItemLastRead } from './use-bot-items'
 
 /** The sessions an open tab of the chat an item's answer goes to can be keyed by, or null where the
@@ -58,11 +64,9 @@ function openTabSession(home: string, sessions: readonly string[]): string | und
   )
 }
 
-function shownChat(home: string): string | null {
+function shownChatTab(home: string): Tab | null {
   const state = useAppStore.getState()
-  return selectWorkspaceShown(state, home)
-    ? (selectFocusedChatTab(state, home)?.entityId ?? null)
-    : null
+  return selectWorkspaceShown(state, home) ? selectFocusedChatTab(state, home) : null
 }
 
 function opensHere(bot: Bot, session: string): boolean {
@@ -123,10 +127,15 @@ function openItemChat(bot: Bot, session: string, retry: () => Promise<unknown>):
   const placed = openBotChatTab(bot, session, intent, undefined, { retry, onSuperseded })
     .catch(() => false)
     .then((opened): ItemChatPlacement => {
-      if (opened) {
-        return shownChat(home) === session ? 'shown' : 'superseded'
+      if (!opened) {
+        return superseded ? 'superseded' : 'unplaced'
       }
-      return superseded ? 'superseded' : 'unplaced'
+      const front = shownChatTab(home)
+      if (front?.entityId !== session) {
+        return 'superseded'
+      }
+      markRevealWhileShown(home, front.id)
+      return 'shown'
     })
     .finally(() => {
       ours.stop()
@@ -144,17 +153,14 @@ function openItemChat(bot: Bot, session: string, retry: () => Promise<unknown>):
   }
 }
 
-// Every item open, from Activity or a panel: only the newest shows its item or brings its chat forward.
-let itemOpen = 0
-let itemChatOpen: ItemChatOpen | null = null
-
-/** Supersedes any item open in flight. `restoring`: one was still bringing its chat forward. */
-function beginItemOpen(): { current: () => boolean; restoring: boolean } {
-  const restoring = itemChatOpen !== null
-  itemChatOpen?.cancel()
-  itemChatOpen = null
-  const mine = ++itemOpen
-  return { current: () => mine === itemOpen, restoring }
+/** The chat's composer can mount after the open ends; leaving the chat before then ends its reveal. */
+function markRevealWhileShown(home: string, tabId: string): void {
+  const end = markItemChatReveal(tabId, () => unsubscribe())
+  const unsubscribe = useAppStore.subscribe(() => {
+    if (shownChatTab(home)?.id !== tabId) {
+      end()
+    }
+  })
 }
 
 /** Brings the chat the item's answer goes to forward, as the newest item open while `current`. Only an
@@ -175,20 +181,19 @@ async function placeItemChat(
     }
     session = target?.answerSessionId
   }
-  if (!session || !opensHere(bot, session)) {
+  // A chat open only in a twin row would take the window off the bot's own Home.
+  if (!session || !opensHere(bot, session) || findOpenSessionInTwinRow(home, session)) {
     return 'unplaced'
   }
-  if (shownChat(home) === session) {
+  if (shownChatTab(home)?.entityId === session) {
     return 'shown'
   }
   const opening = openItemChat(bot, session, async () =>
     openBotItemInItsChat(bot, item, null, true)
   )
-  itemChatOpen = opening
+  const settle = trackItemChatOpen(opening)
   const placed = await opening.placed
-  if (itemChatOpen === opening) {
-    itemChatOpen = null
-  }
+  settle()
   return current() ? placed : 'superseded'
 }
 
@@ -198,33 +203,23 @@ function stopOlderChatOpen(): void {
   cancelPendingChatOpen()
 }
 
-/** Any other item open in a panel supersedes a Needs you open in flight. */
-export function supersedeItemOpen(): void {
-  beginItemOpen()
-}
-
-/** A Needs you row in the bot's panel: when another of the bot's chats is in front, the item shows
- *  once its own chat is, or at once when that chat can't open; a superseded open shows nothing. */
+/** A Needs you row in the bot's panel: the item shows at once and, when another of the bot's chats is
+ *  in front, its own chat follows once it can open. */
 export function openNeedsYouItem(bot: Bot, item: BotItem, show: () => void): void {
   const open = beginItemOpen()
   const sessions = answeredChatSessions(bot, item)
-  const front = shownChat(folderWorkspaceKey(bot.folderWorkspaceId))
-  if (!sessions || !front || sessions.includes(front)) {
-    if (open.restoring) {
-      stopOlderChatOpen()
-    }
-    show()
-    return
+  const front = shownChatTab(folderWorkspaceKey(bot.folderWorkspaceId))?.entityId
+  show()
+  if (sessions && front && !sessions.includes(front)) {
+    void placeItemChat(bot, item, sessions, open.current)
+  } else if (open.restoring) {
+    stopOlderChatOpen()
   }
-  void placeItemChat(bot, item, sessions, open.current).then((placed) => {
-    if (placed !== 'superseded') {
-      show()
-    }
-  })
 }
 
-/** Activity's Open in bot: an item that still needs an answer opens beside the chat that asked it,
- *  once that chat is in front. Any other item, or one whose chat can't open here, opens on Home. */
+/** Activity's Open in bot: an item that still needs an answer opens beside the chat that asked it:
+ *  after the chat's open tab is in front, else on Home at once with the chat following. Any other
+ *  item, or one whose chat can't open here, opens on Home. */
 export function openBotItemInItsChat(
   bot: Bot,
   shown: BotItem,
@@ -244,6 +239,16 @@ export function openBotItemInItsChat(
   const openOnHome = (): void => openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid))
   if (!sessions) {
     openOnHome()
+    return
+  }
+  if (!openTabSession(home, sessions)) {
+    openBotHomePanelFromSidebar(bot, () => {
+      if (open.current()) {
+        openBotItem(bot, item.uid)
+        // Only now: Home's own navigation would cancel a chat open already waiting on the host.
+        void placeItemChat(bot, item, sessions, beginItemOpen().current)
+      }
+    })
     return
   }
   openBotFromSidebar(

@@ -17,6 +17,7 @@ import { findBotByWorkspace } from '../workspaces/bot-workspace'
 import { botItemPanel } from '../../../../../shared/bots/items/bot-item-number-panel'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 import type { BotItemShow } from './use-bot-items'
+import { supersedeItemOpen } from './newest-item-open'
 import { seedBotItemView } from './use-bot-item-view'
 
 /** `trigger`: set when the open brought the item's chat forward first; what the user opened it from. */
@@ -40,6 +41,7 @@ export function openBotItem(
   if (targetBot && routeBotOpen(targetBot, { kind: 'item', uid })) {
     return
   }
+  supersedeItemOpen()
   request = { bot: botRefKey(bot), uid, ownerBotId, trigger }
   useAppStore.getState().setRightSidebarTab('bot-activity')
   useAppStore.getState().setRightSidebarOpen(true)
@@ -166,6 +168,7 @@ export function usePendingBotItemOpenRequest(bot: BotRef): BotItemOpenRequest | 
 /** Drops `ask` when the user stayed where they were instead of going to it, so nothing opens it later. */
 export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
   if (request === ask) {
+    supersedeItemOpen()
     request = null
     listeners.notify()
   }

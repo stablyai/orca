@@ -38,7 +38,6 @@ import { BotGroupItemsPanel } from './BotGroupItemsPanel'
 import { setBotSettingsPlace, useBotSettingsPlace } from './settings-view/bot-settings-place'
 import { BotSettingsView } from './settings-view/BotSettingsView'
 import {
-  BOT_ITEM_GROUP_IDS,
   BOT_ITEM_NO_FILTER,
   botItemsByDispatch,
   type BotItemFilter
@@ -60,13 +59,8 @@ import { useBotPeoplePick } from './access/BotPersonPickItems'
 import { BotItemsSection } from './items/BotItemsSection'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
-import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from './items/bot-item-open'
-import {
-  focusRetainedItemPane,
-  openNeedsYouItem,
-  supersedeItemOpen
-} from './items/bot-item-beside-chat-open'
-import { botItemWalkReturnRow } from '../../../../shared/bots/items/bot-item-walk'
+import { hasPendingBotItemOpenRequest } from './items/bot-item-open'
+import { useBotItemPanelOpens } from './items/use-bot-item-panel-opens'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsHeldView } from './items/use-bot-items-held-view'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
@@ -255,35 +249,7 @@ function BotActivityTab({
     items.landed,
     walk.uid === null && !hasPendingBotItemOpenRequest(bot)
   )
-  const openItem = (uid: string): void => {
-    supersedeItemOpen()
-    setReturnTo(null)
-    walk.open(uid)
-  }
-  // A Needs you item shows beside the chat that asked it.
-  const openListed = (item: BotItem): void => {
-    if (!list.groups.needs_you.some((each) => each.uid === item.uid)) {
-      openItem(item.uid)
-      return
-    }
-    openNeedsYouItem(bot, item, () => {
-      setReturnTo(null)
-      walk.open(item.uid)
-    })
-  }
-  // A chat's item chip asks for an item: open it here when it is this bot's.
-  useBotItemOpenRequest(bot, (uid, _ownerBotId, trigger) => {
-    const retained = walk.uid !== null
-    openItem(uid)
-    if (retained && trigger !== undefined) {
-      focusRetainedItemPane(trigger)
-    }
-  })
-  const back = (): void => {
-    const left = walk.close()
-    const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => walkList.groups[id].map((item) => item.uid))
-    setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
-  }
+  const { openListed, back } = useBotItemPanelOpens({ bot, list, walk, walkList, setReturnTo })
   const gutterResize = useRightSidebarGutterResize(scroll)
   useBotItemBackFocus(walk.uid !== null, scroll)
   const automationRows = useMemo(

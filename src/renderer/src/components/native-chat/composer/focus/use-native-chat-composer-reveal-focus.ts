@@ -8,7 +8,9 @@ import type { NativeChatComposerHandle } from '../native-chat-composer-types'
 import { registerNativeChatPane } from './native-chat-composer-mount'
 import {
   type ComposerFocusText,
+  endItemChatReveal,
   getNativeChatComposerFocusRequestGeneration,
+  isItemChatReveal,
   registerNativeChatComposerReclaim
 } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 
@@ -174,6 +176,7 @@ export function useNativeChatComposerRevealFocus({
       explicitRef.current = false
       sourceOverlaysRef.current = []
       stopWatchingUserIntent()
+      endItemChatReveal(tabId)
     }
     ownerDocument?.addEventListener('pointerdown', cancelForPointer, true)
     ownerDocument?.addEventListener('keydown', cancelForFocusNavigation, true)
@@ -199,8 +202,12 @@ export function useNativeChatComposerRevealFocus({
         finish()
         return
       }
-      // A revealed chat leaves an open item's keys (quick replies) where they are.
-      if (!explicitRef.current && active?.closest('[data-bot-item-pane]')) {
+      // The chat an item open brought forward leaves the item's keys (quick replies) where they are.
+      if (
+        !explicitRef.current &&
+        active?.closest('[data-bot-item-pane]') &&
+        isItemChatReveal(tabId)
+      ) {
         finish()
         return
       }
