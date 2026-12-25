@@ -114,6 +114,10 @@ export function admitWslHostDistro(args: {
 }): { distro: WslHostDistroCandidate } | WslHostAddRefusal {
   const distro = args.candidates.find((candidate) => sameWslDistro(candidate.name, args.requested))
   if (!distro) {
+    // An unreadable registry lists nothing; "not installed" would send the user to reinstall a working distro.
+    if (args.candidates.length === 0) {
+      return wslHostAddRefusal('failed', 'distroListUnavailable')
+    }
     return wslHostAddRefusal('failed', 'notRegistered', { distro: args.requested })
   }
   if (distro.version === 1) {
