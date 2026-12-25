@@ -6,7 +6,10 @@ import {
   listEphemeralVmRuntimes,
   upsertEphemeralVmRuntime
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
-import type { EphemeralVmWorkspaceDeletion } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import type {
+  EphemeralVmCleanupOwner,
+  EphemeralVmWorkspaceDeletion
+} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
 import { Store } from '../../persistence/loading-store/store'
@@ -51,7 +54,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await closeTestStores()
-  removeTempDirs([root])
+  await removeTempDirs([root])
 })
 
 function seedVm(checkout: 'worktree' | 'provisioned-root' = 'worktree'): void {
@@ -78,20 +81,21 @@ function seedVm(checkout: 'worktree' | 'provisioned-root' = 'worktree'): void {
   })
 }
 
-function vmLists(...ids: string[]): void {
+function vmLists(ids: string[], truncated = false): void {
   environment.list.mockResolvedValueOnce({
     id: '1',
     ok: true,
     result: {
+      truncated,
       worktrees: [{ id: 'repo::/workspace', isMainWorktree: true }, ...ids.map((id) => ({ id }))]
     },
     _meta: { runtimeId: 'env' }
   })
 }
 
-async function cleanup(deletion?: EphemeralVmWorkspaceDeletion) {
+async function cleanup(deletion?: EphemeralVmWorkspaceDeletion, owner?: EphemeralVmCleanupOwner) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the cleanup handler never reads its event.
-  await handlers.get('ephemeralVm:cleanup')?.({} as never, { runtimeId: 'vm', deletion })
+  await handlers.get('ephemeralVm:cleanup')?.({} as never, { runtimeId: 'vm', deletion, owner })
   return {
     destroyed: existsSync(join(root, 'destroyed.txt')),
     owner: listEphemeralVmRuntimes(environment.userDataPath)[0]?.workspaceId
@@ -100,9 +104,9 @@ async function cleanup(deletion?: EphemeralVmWorkspaceDeletion) {
 
 it('destroys a VM only when its last workspace is deleted, whichever created it', async () => {
   seedVm()
-  vmLists(B)
+  vmLists([B])
   expect(await cleanup({ workspaceId: A })).toEqual({ destroyed: false, owner: B })
-  vmLists()
+  vmLists([])
   expect(await cleanup({ workspaceId: B })).toMatchObject({ destroyed: true })
 })
 
@@ -115,10 +119,21 @@ it('keeps a VM that cannot list its workspaces and hands it to one the desktop s
   })
 })
 
-it('destroys a VM that cannot list its workspaces when the desktop shows no other', async () => {
+it.each([
+  {
+    cause: 'cannot list its workspaces',
+    list: () => environment.list.mockRejectedValueOnce(new Error('unreachable')),
+    pairingRevision: 1
+  },
+  { cause: 'lists them incompletely', list: () => vmLists([], true), pairingRevision: 1 },
+  { cause: 'was paired again', list: () => vmLists([]), pairingRevision: null }
+])('keeps a VM that $cause when no other workspace is known', async ({ list, pairingRevision }) => {
   seedVm()
-  environment.list.mockRejectedValueOnce(new Error('unreachable'))
-  expect(await cleanup({ workspaceId: A })).toMatchObject({ destroyed: true })
+  list()
+  expect(await cleanup({ workspaceId: A }, { workspaceId: A, pairingRevision })).toEqual({
+    destroyed: false,
+    owner: A
+  })
 })
 
 it.each([

@@ -17,7 +17,7 @@ import type {
   EphemeralVmWorkspaceDeletion
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { cleanupOwnedEphemeralVmRuntime } from '../../ephemeral-vm/owned-runtime-cleanup'
-import { findNextVmWorkspaceId } from '../../ephemeral-vm/remaining-vm-workspaces'
+import { findVmKeptAfterDeletion } from '../../ephemeral-vm/remaining-vm-workspaces'
 import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import { stopEphemeralVmRuntimeCleanup } from '../../ephemeral-vm/runtime-cleanup-control'
@@ -164,27 +164,31 @@ export function registerEphemeralVmRuntimeHandlers(
     ): Promise<EphemeralVmRuntimeRecord> => {
       const { runtimeId, owner, deletion } = args
       const userDataPath = app.getPath('userData')
-      const revision = owner?.pairingRevision
-      const nextWorkspaceId =
-        deletion && revision !== null
-          ? await findNextVmWorkspaceId(
-              userDataPath,
-              runtimeId,
-              deletion,
-              (environmentId, method, params) =>
-                callRuntimeEnvironment(
-                  getRuntimeEnvironmentRegistryRoot(),
-                  `id:${environmentId}`,
-                  method,
-                  params,
-                  undefined,
-                  revision
-                )
+      const kept =
+        deletion &&
+        (await findVmKeptAfterDeletion(
+          userDataPath,
+          runtimeId,
+          deletion,
+          owner?.pairingRevision,
+          (environmentId, method, params) =>
+            callRuntimeEnvironment(
+              getRuntimeEnvironmentRegistryRoot(),
+              `id:${environmentId}`,
+              method,
+              params,
+              undefined,
+              owner?.pairingRevision ?? undefined
             )
-          : undefined
-      return nextWorkspaceId
-        ? updateEphemeralVmRuntimeStatus(userDataPath, runtimeId, { workspaceId: nextWorkspaceId })
-        : cleanupOwnedEphemeralVmRuntime(store, userDataPath, runtimeId, owner)
+        ))
+      if (!kept) {
+        return cleanupOwnedEphemeralVmRuntime(store, userDataPath, runtimeId, owner)
+      }
+      return kept.nextWorkspaceId
+        ? updateEphemeralVmRuntimeStatus(userDataPath, runtimeId, {
+            workspaceId: kept.nextWorkspaceId
+          })
+        : kept.runtime
     }
   )
 

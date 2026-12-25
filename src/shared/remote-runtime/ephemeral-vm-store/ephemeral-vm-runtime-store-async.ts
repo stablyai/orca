@@ -26,22 +26,20 @@ async function readRuntimesAsync(
         }
         return []
       })
-  const [persisted, writeAhead] = await Promise.all([
-    readUtf8(mainPath, mainStore.MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES)
-      .then((text) => EphemeralVmRuntimeStoreSchema.parse(JSON.parse(text)).runtimes)
-      .catch((e: unknown): EphemeralVmRuntimeRecord[] => {
-        if (isFileMissing(e)) {
-          return []
-        }
-        throw mainStore.unreadableRuntimeStoreError(mainPath)
-      }),
-    readSidecar(
-      walStore.getEphemeralVmWriteAheadRuntimeStorePath(userDataPath),
-      walStore.MAX_WRITE_AHEAD_STORE_FILE_BYTES,
-      walStore.parseWriteAheadRuntimesJson
-    )
-  ])
-  let main = persisted
+  // Write-ahead first: a write moves a row to the main file before pruning it here, so none is missed.
+  const writeAhead = await readSidecar(
+    walStore.getEphemeralVmWriteAheadRuntimeStorePath(userDataPath),
+    walStore.MAX_WRITE_AHEAD_STORE_FILE_BYTES,
+    walStore.parseWriteAheadRuntimesJson
+  )
+  let main = await readUtf8(mainPath, mainStore.MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES)
+    .then((text) => EphemeralVmRuntimeStoreSchema.parse(JSON.parse(text)).runtimes)
+    .catch((e: unknown): EphemeralVmRuntimeRecord[] => {
+      if (isFileMissing(e)) {
+        return []
+      }
+      throw mainStore.unreadableRuntimeStoreError(mainPath)
+    })
   if (main.length > 0) {
     const features = await readSidecar(
       featureStore.getEphemeralVmRuntimeFeatureStorePath(userDataPath),

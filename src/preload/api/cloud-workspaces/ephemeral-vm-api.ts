@@ -79,7 +79,7 @@ export type EphemeralVmApi = {
   suspendWorkspace: (args: { workspaceId: string }) => Promise<EphemeralVmWorkspaceLifecycleResult>
   /** Fires after any runtime record write; re-list to read the new lifecycle status. */
   onRuntimesChanged: (callback: () => void) => () => void
-  /** Destroys the VM, unless it follows a workspace `deletion` and other workspaces remain on it. */
+  /** Destroys the VM; after a workspace `deletion`, only once the VM is proven empty. */
   cleanup: (args: {
     runtimeId: string
     owner?: EphemeralVmCleanupOwner

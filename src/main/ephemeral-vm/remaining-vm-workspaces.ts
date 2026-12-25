@@ -2,7 +2,10 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { listEphemeralVmRuntimesAsync } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import { isProvisionedRootRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
-import type { EphemeralVmWorkspaceDeletion } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import type {
+  EphemeralVmRuntimeRecord,
+  EphemeralVmWorkspaceDeletion
+} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export type CallVmEnvironment = (
@@ -50,13 +53,15 @@ export async function listRemainingVmWorkspaceIds(
   return remaining.length === 0 && parsed.truncated === true ? undefined : remaining
 }
 
-/** The workspace that keeps a VM alive after a deletion, or undefined when nothing shows one. */
-export async function findNextVmWorkspaceId(
+/** The VM to keep and its next owner if known, or undefined once its own list proves it empty. */
+export async function findVmKeptAfterDeletion(
   userDataPath: string,
   runtimeId: string,
   { workspaceId, lastSeenWorkspaceId }: EphemeralVmWorkspaceDeletion,
+  /** Null once the saved server was replaced: its list then describes another VM. */
+  pairingRevision: number | null | undefined,
   call: CallVmEnvironment
-): Promise<string | undefined> {
+): Promise<{ runtime: EphemeralVmRuntimeRecord; nextWorkspaceId?: string } | undefined> {
   const runtime = (await listEphemeralVmRuntimesAsync(userDataPath)).find(
     (entry) => entry.id === runtimeId
   )
@@ -69,10 +74,15 @@ export async function findNextVmWorkspaceId(
   ) {
     return undefined
   }
+  if (pairingRevision === null) {
+    return { runtime }
+  }
   const remaining = runtime.runtimeEnvironmentId
     ? await listRemainingVmWorkspaceIds(call, runtime.runtimeEnvironmentId, workspaceId).catch(
         () => undefined
       )
     : undefined
-  return remaining ? remaining[0] : lastSeenWorkspaceId
+  return remaining?.length === 0
+    ? undefined
+    : { runtime, nextWorkspaceId: remaining?.[0] ?? lastSeenWorkspaceId }
 }

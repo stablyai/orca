@@ -189,7 +189,7 @@ export function captureRemovalCheckout(
   return { worktreeId, worktreeBeforeRemoval: original, instanceChanged, allowsBranchDelete }
 }
 
-// The old VM still needs cleanup when a new pairing owns the same workspace ID.
+// A new pairing can own the same workspace ID, so only the deleted host row and its VM record are settled.
 export async function completeSameIdHostScopedRemoval(args: {
   set: AppStoreSet
   get: AppStoreGet
