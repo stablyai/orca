@@ -18,6 +18,8 @@ export const AGENT_SESSION_HOME_SEGMENTS = {
   copilot: [['.copilot', 'session-state']],
   grok: [['.grok', 'sessions']],
   'grok-agent-host': [['.grok', 'agent-host', 'projects']],
+  // Grok Build desktop ignores GROK_HOME.
+  'grok-agent-host-daemon': [['.grok', 'agent-host-daemon', 'projects']],
   omp: [['.omp', 'agent', 'sessions']]
 } as const satisfies Record<string, readonly (readonly string[])[]>
 

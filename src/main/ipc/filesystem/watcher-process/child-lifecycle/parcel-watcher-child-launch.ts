@@ -11,8 +11,13 @@ import {
   registerWatcherChildPhysicalExit,
   wasWatcherChildSignalled
 } from './parcel-watcher-child-termination'
+import {
+  isBunAotExecutable,
+  isBunStandaloneRuntime
+} from '../../../../../shared/runtime/bun-compiled-executable'
 import { nodeModeEnv } from '../../../../../shared/runtime/install-sibling-require'
-import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
+import { buildOrcaInternalChildArgs } from '../../../../../shared/runtime/orcad-internal-child'
+import type { WatcherToHostMessage } from '../../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 import { trackRustNativeDaemonLaunch } from '../../../../telemetry/rust-native-daemon-telemetry'
 import {
   awaitRustSidecarProbe,
@@ -37,14 +42,29 @@ export type LaunchedWatcherChild = {
   canaryDir: string | null
 }
 
+// Planned stall-restart exit code shared with native/orca-sidecar/src/canary.rs and
+// parcel-watcher-delivery-canary.ts; supervisor crash fuse bounds repeated restarts.
+export const WATCHER_CANARY_STALL_RESTART_EXIT_CODE = 2
+
 function forkNodeWatcherChild(entryPath: string, canaryDir: string | null): ChildProcess {
+  const env = nodeModeEnv({
+    ...process.env,
+    ...(canaryDir ? { ORCA_WATCHER_CANARY_DIR: canaryDir } : {})
+  })
+  if (isBunAotExecutable()) {
+    return spawn(process.execPath, buildOrcaInternalChildArgs('run-script', [entryPath]), {
+      cwd: dirname(process.execPath),
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+      env,
+      ...(process.platform === 'win32' ? { windowsHide: true } : {})
+    })
+  }
   return fork(entryPath, [], {
     cwd: dirname(process.execPath),
+    // Cap the nursery like other Node helpers; explicit execArgv also stops inheriting --js-flags/--inspect.
+    execArgv: isBunStandaloneRuntime() ? [] : ['--max-semi-space-size=4'],
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-    env: nodeModeEnv({
-      ...process.env,
-      ...(canaryDir ? { ORCA_WATCHER_CANARY_DIR: canaryDir } : {})
-    }),
+    env,
     ...(process.platform === 'win32' ? { windowsHide: true } : {})
   })
 }
@@ -217,9 +237,16 @@ export function launchWatcherChild(
     finalizePhysicalExit()
   })
   child.on('exit', (code, signal) => {
-    // Any unexpected post-boot crash (not host-signalled teardown) falls back to Node on retry
-    // before the supervisor's 3-crash fuse can degrade watching to polling.
-    if (sidecarPath && !wasWatcherChildSignalled(child) && (code !== 0 || signal !== null)) {
+    const isPlannedCanaryRestart =
+      signal === null && code === WATCHER_CANARY_STALL_RESTART_EXIT_CODE
+    // Any unexpected post-boot crash (not host-signalled teardown or planned canary stall restart)
+    // falls back to Node on retry before the supervisor's 3-crash fuse can degrade watching to polling.
+    if (
+      sidecarPath &&
+      !wasWatcherChildSignalled(child) &&
+      !isPlannedCanaryRestart &&
+      (code !== 0 || signal !== null)
+    ) {
       disableRustSidecarAfterFailure()
     }
     // Drain remaining stdout NDJSON frames to EOF before signaling physical exit / triggering recovery

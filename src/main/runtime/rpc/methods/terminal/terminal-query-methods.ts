@@ -1,6 +1,9 @@
+import {
+  callerTakesTabList,
+  resolveTabListTarget
+} from '../../../session-tabs/person/person-workspace-target'
 import { defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { remoteFileContentBudget } from '../files/files-remote-content-budget'
 import { remoteRpcResultExceedsContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
@@ -10,6 +13,7 @@ import {
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import {
   TerminalAgentId,
+  TerminalAgentStatus,
   TerminalHandle,
   TerminalInspectProcess,
   TerminalListParams,
@@ -26,11 +30,12 @@ export const TERMINAL_QUERY_METHODS = [
   defineMethod({
     name: 'terminal.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalListParams,
-    handler: async (params, { runtime }) => {
-      // Switch point: main places the swept workspace's live terminals itself, so this listing
+    handler: async (params, { runtime, callerScope }) => {
+      // Main places the swept workspace's live terminals itself, so this listing
       // names their panes and the window's sweep only reads it.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && params.placeUnshownLiveTerminals && params.worktree) {
+      if (params.placeUnshownLiveTerminals && params.worktree) {
         await runtime.placeUnshownLiveTerminalsOf(params.worktree)
       }
       const includePreview = params.includePreview !== false
@@ -38,6 +43,8 @@ export const TERMINAL_QUERY_METHODS = [
         handles: params.handles,
         requireFreshPtyLiveness: params.requireFreshPtyLiveness,
         includeVisualLayouts: params.includeVisualLayouts,
+        // A teammate lists their own terminals in their agent's Home, the host's everywhere else.
+        takes: (filedIn) => callerTakesTabList(runtime.bots.list(), filedIn, callerScope),
         alternateScreenGridPreviews: includePreview
       })
       if (includePreview && !params.includeAttention) {
@@ -58,6 +65,7 @@ export const TERMINAL_QUERY_METHODS = [
   defineMethod({
     name: 'terminal.resolveActive',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalResolveActive,
     handler: async (params, { runtime }) => ({
       handle: await runtime.resolveActiveTerminal(
@@ -69,6 +77,7 @@ export const TERMINAL_QUERY_METHODS = [
   defineMethod({
     name: 'terminal.resolvePane',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalResolvePane,
     handler: async (params, { runtime }) => ({
       terminal: runtime.resolveTerminalPane(params.paneKey, params.worktreeId)
@@ -78,14 +87,21 @@ export const TERMINAL_QUERY_METHODS = [
     // The id lives with the pane's hook server, so a failed earlier commit is retried here.
     name: 'terminal.agentId',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalAgentId,
-    handler: async (params, { runtime }): Promise<{ orcaSessionId: OrcaSessionAddress | null }> => {
+    handler: async (
+      params,
+      { runtime, callerScope }
+    ): Promise<{ orcaSessionId: OrcaSessionAddress | null }> => {
+      // The caller's own list in the workspace: a teammate's sleeping pane is saved in theirs.
+      const { list } = resolveTabListTarget(runtime.bots.list(), params.worktreeId, callerScope)
       // Re-read on each look: the pane may wake or sleep while the worker answers.
       const id = await agentHookServer.resolvePaneAgentId(
         params.paneKey,
         () =>
-          runtime.getWorkspaceSessionForWorktree(params.worktreeId)
-            ?.sleepingAgentSessionsByPaneKey?.[params.paneKey]
+          runtime.getWorkspaceSessionForWorktree(list)?.sleepingAgentSessionsByPaneKey?.[
+            params.paneKey
+          ]
       )
       return { orcaSessionId: id ? formatOrcaSessionAddress(id) : null }
     }
@@ -93,9 +109,10 @@ export const TERMINAL_QUERY_METHODS = [
   defineMethod({
     name: 'terminal.recoverPane',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalRecoverPane,
     handler: async (params, { runtime }) => ({
-      terminal: await runtime.recoverTerminalPane(
+      terminal: await runtime.terminalPaneRecovery.recover(
         params.paneKey,
         params.worktreeId,
         params.expectedTerminal
@@ -105,6 +122,7 @@ export const TERMINAL_QUERY_METHODS = [
   defineMethod({
     name: 'terminal.show',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
       terminal: await runtime.showTerminal(params.terminal)
@@ -114,6 +132,7 @@ export const TERMINAL_QUERY_METHODS = [
     // Read identity only: structured workers have no writable terminal, so never return terminal.show's shape.
     name: 'terminal.resolveIdentity',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
       identity: runtime.resolveTerminalIdentity(params.terminal)
@@ -122,6 +141,7 @@ export const TERMINAL_QUERY_METHODS = [
   defineMethod({
     name: 'terminal.read',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalRead,
     handler: async (params, { runtime }) => ({
       terminal: await runtime.readTerminal(params.terminal, {
@@ -134,13 +154,17 @@ export const TERMINAL_QUERY_METHODS = [
   defineMethod({
     name: 'terminal.inspectProcess',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalInspectProcess,
     handler: async (params, { runtime }) => {
       const options = {
         ...(params.expectedIncarnationId
           ? { expectedIncarnationId: params.expectedIncarnationId }
           : {}),
-        ...(params.scanChildProcesses === true ? { scanChildProcesses: true } : {})
+        ...(params.scanChildProcesses === true ? { scanChildProcesses: true } : {}),
+        ...(params.includeForegroundCommandLines === true
+          ? { includeForegroundCommandLines: true }
+          : {})
       }
       return {
         process: await runtime.inspectTerminalProcess(
@@ -153,6 +177,7 @@ export const TERMINAL_QUERY_METHODS = [
   defineMethod({
     name: 'terminal.isRunningAgent',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
       isRunningAgent: await runtime.isTerminalRunningAgent(params.terminal)
@@ -161,14 +186,18 @@ export const TERMINAL_QUERY_METHODS = [
   defineMethod({
     name: 'terminal.agentStatus',
     permission: 'workspace',
-    params: TerminalHandle,
+    share: 'not-shared',
+    params: TerminalAgentStatus,
     handler: async (params, { runtime }) => ({
-      agentStatus: await runtime.getTerminalAgentStatus(params.terminal)
+      agentStatus: await runtime.getTerminalAgentStatus(params.terminal, {
+        retryForegroundWrappers: params.retryForegroundWrappers
+      })
     })
   }),
   defineLayoutWriteMethod({
     name: 'terminal.rename',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalRename,
     handler: async (params, { runtime }) => ({
       rename: await runtime.renameTerminal(params.terminal, params.title || null)
@@ -177,6 +206,7 @@ export const TERMINAL_QUERY_METHODS = [
   defineLayoutWriteMethod({
     name: 'terminal.setPaneTitle',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalSetPaneTitle,
     handler: async (params, { runtime }) => ({
       paneTitle: await runtime.setPaneTitle(params.terminal, params.title)
@@ -185,6 +215,7 @@ export const TERMINAL_QUERY_METHODS = [
   defineMethod({
     name: 'terminal.clearBuffer',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
       clear: await runtime.clearTerminalBuffer(params.terminal)
@@ -193,6 +224,7 @@ export const TERMINAL_QUERY_METHODS = [
   defineMethod({
     name: 'terminal.resetInputModes',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
       reset: await runtime.resetTerminalInputModes(params.terminal)
@@ -201,9 +233,10 @@ export const TERMINAL_QUERY_METHODS = [
   defineMethod({
     name: 'terminal.readKittyFile',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalReadKittyFile,
     handler: async (params, { runtime, signal, clientKind, requestId }) => {
-      const result = await runtime.readKittyFile(params.terminal, params, signal)
+      const result = await runtime.kittyFiles.read(params.terminal, params, signal)
       const budget = remoteFileContentBudget(clientKind, requestId)
       if (budget !== undefined && remoteRpcResultExceedsContentBudget(result, budget)) {
         throw new Error('Kitty image file exceeds the connection reply limit')

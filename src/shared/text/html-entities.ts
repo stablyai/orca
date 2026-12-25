@@ -36,7 +36,11 @@ const NAMED_ENTITIES: ReadonlyMap<string, string> = new Map(
     rarr: '\u2192',
     larr: '\u2190',
     rArr: '\u21d2',
-    lArr: '\u21d0'
+    lArr: '\u21d0',
+    Rarr: '\u21a0',
+    Larr: '\u219e',
+    Lt: '\u226a',
+    Gt: '\u226b'
   })
 )
 

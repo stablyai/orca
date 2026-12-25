@@ -5,6 +5,7 @@ export function createEmptyRateLimitState(overrides: Partial<RateLimitState> = {
   return {
     claude: null,
     codex: null,
+    gemini: null,
     opencodeGo: null,
     kimi: null,
     minimax: null,
@@ -15,6 +16,7 @@ export function createEmptyRateLimitState(overrides: Partial<RateLimitState> = {
     zcode: null,
     muse: null,
     deepseek: null,
+    mistralVibe: null,
     minimaxCookieConfigured: false,
     minimaxApiKeyConfigured: false,
     opencodeGoApiKeyConfigured: false,

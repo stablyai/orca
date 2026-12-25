@@ -1,6 +1,6 @@
 // Layout commands a headless host's browser tabs send to main, logged rather than thrown.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   LayoutApplyOutcome,
   LayoutCommand
@@ -8,14 +8,14 @@ import type {
 
 export type LayoutApply = (
   command: LayoutCommand,
-  hostId: ExecutionHostId
+  hostId: WorkspaceSessionPartitionId
 ) => Promise<LayoutApplyOutcome>
 
 /** True when main applied the command; a refusal or failure is logged, never thrown. */
 export function applyLoggedLayoutCommand(
   applyLayout: LayoutApply,
   command: LayoutCommand,
-  hostId: ExecutionHostId
+  hostId: WorkspaceSessionPartitionId
 ): Promise<boolean> {
   return applyLayout(command, hostId).then(
     (outcome) => {
@@ -41,6 +41,23 @@ export class PendingLayoutApplies {
   }
 
   async settled(): Promise<void> {
-    await Promise.all(this.pending)
+    while (this.pending.size > 0) {
+      await Promise.all(this.pending)
+    }
   }
+}
+
+/** Resolves once every durable write already queued in `store` has committed. */
+export function afterQueuedStoreWrites(
+  store: {
+    runDurableMutation?: <T>(
+      mutate: () => { value: T; persist: false; writtenHostIds: readonly [] }
+    ) => Promise<T>
+  } | null
+): Promise<void> {
+  return (
+    store
+      ?.runDurableMutation?.(() => ({ value: undefined, persist: false, writtenHostIds: [] }))
+      .catch(() => {}) ?? Promise.resolve()
+  )
 }

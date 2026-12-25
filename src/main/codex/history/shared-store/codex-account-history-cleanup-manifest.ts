@@ -7,6 +7,14 @@ import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/w
 import { withFileTransactionLock } from '../../../filesystem/file-transaction-lock'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
 import { MANIFEST_VERSION, isCurrentManifest } from './codex-account-history-cleanup-manifest-shape'
+import {
+  isBeforeRecount,
+  isSameFileFacts,
+  isStampOfManifest,
+  readCleanupStamp,
+  serializeCleanupStamp,
+  HISTORY_CLEANUP_STAMP
+} from './codex-account-history-cleanup-stamp'
 import { readEntries, regularFiles } from './codex-account-history-folder-listing'
 
 /** In each account home: the old data sharing left behind, kept until a later release deletes it. */
@@ -46,7 +54,7 @@ export type LeftBehindRollout = FileFacts & {
 export type CodexHistoryCleanupManifest = {
   version: typeof MANIFEST_VERSION
   storeHome: string
-  /** The first and latest fully shared pass (about one per Orca run) since sharing was off. */
+  /** The first and latest counted shared pass since sharing was off; repeats within hours aren't. */
   firstSharedAt: string | null
   lastSharedAt: string | null
   sharedPasses: number
@@ -106,10 +114,11 @@ export async function writeFileByStagedRename(target: string, contents: string):
   }
 }
 
+// Compact: the file reaches megabytes, and only code reads it.
 function writeManifest(accountHome: string, manifest: CodexHistoryCleanupManifest): Promise<void> {
   return writeFileByStagedRename(
     join(accountHome, HISTORY_CLEANUP_MANIFEST),
-    `${JSON.stringify(manifest, null, 2)}\n`
+    `${JSON.stringify(manifest)}\n`
   )
 }
 
@@ -140,7 +149,9 @@ export function updateManifest(
   /** Null leaves the manifest as it is. */
   update: (
     current: CodexHistoryCleanupManifest | null
-  ) => Promise<CodexHistoryCleanupManifest | null>
+  ) => Promise<CodexHistoryCleanupManifest | null>,
+  /** Still under the lock, once `next` is on disk. */
+  afterWrite?: (next: CodexHistoryCleanupManifest) => Promise<void>
 ): Promise<void> {
   return withManifestLock(accountHome, async () => {
     const current = await readManifest(accountHome)
@@ -148,6 +159,7 @@ export function updateManifest(
       const next = await update(current)
       if (next) {
         await writeManifest(accountHome, next)
+        await afterWrite?.(next)
       }
     }
   })
@@ -174,6 +186,26 @@ async function databasesLeftBehind(
   return databases
 }
 
+/** Whether a shared pass would only bump the counters of the manifest a recent shared pass wrote. */
+async function isSharedPassRecordedRecently(
+  accountHome: string,
+  storeHome: string,
+  databasesMovedToStore: boolean
+): Promise<boolean> {
+  const [stats, stamp] = await Promise.all([
+    lstatIfPresent(join(accountHome, HISTORY_CLEANUP_MANIFEST)),
+    readCleanupStamp(accountHome)
+  ])
+  if (!stats?.isFile() || !stamp || stamp.storeHome !== storeHome) {
+    return false
+  }
+  return (
+    isBeforeRecount(stamp) &&
+    isStampOfManifest(stamp, stats) &&
+    isSameFileFacts(stamp.databases, await databasesLeftBehind(accountHome, databasesMovedToStore))
+  )
+}
+
 /**
  * After a pass: the shared streak (a fully shared pass extends it, turning sharing off resets it)
  * and the databases left behind. Only cheap reads, since a launch awaits the pass; rollout entries
@@ -186,23 +218,50 @@ export async function recordCodexHistoryLeftBehind(args: {
   /** Whether sqlite_home now points the home's Codex at the store's databases. */
   databasesMovedToStore: boolean
 }): Promise<void> {
-  await updateManifest(args.accountHome, async (current) => {
-    const now = new Date().toISOString()
-    const sharedNow = args.outcome === 'shared'
-    const streak = args.outcome !== 'unshared' && current?.storeHome === args.storeHome
-    return {
-      version: MANIFEST_VERSION,
-      storeHome: args.storeHome,
-      firstSharedAt: (streak ? current?.firstSharedAt : null) ?? (sharedNow ? now : null),
-      lastSharedAt: sharedNow ? now : streak ? (current?.lastSharedAt ?? null) : null,
-      sharedPasses: (streak ? (current?.sharedPasses ?? 0) : 0) + (sharedNow ? 1 : 0),
-      databases: await databasesLeftBehind(
-        args.accountHome,
-        args.outcome !== 'unshared' && args.databasesMovedToStore
-      ),
-      rollouts: current?.rollouts ?? [],
-      storeTwinPairs: current?.storeTwinPairs ?? [],
-      updatedAt: now
+  const sharedNow = args.outcome === 'shared'
+  if (
+    sharedNow &&
+    (await isSharedPassRecordedRecently(
+      args.accountHome,
+      args.storeHome,
+      args.databasesMovedToStore
+    ))
+  ) {
+    return
+  }
+  // Only a shared write is stamped; any other write changes the manifest and voids the stamp.
+  const stampSharedWrite = async (next: CodexHistoryCleanupManifest): Promise<void> => {
+    const stats = sharedNow
+      ? await lstatIfPresent(join(args.accountHome, HISTORY_CLEANUP_MANIFEST))
+      : undefined
+    if (stats) {
+      // A stamp left unwritten names the old manifest, so the next pass just counts again.
+      await writeFileByStagedRename(
+        join(args.accountHome, HISTORY_CLEANUP_STAMP),
+        serializeCleanupStamp(stats, args.storeHome, next.databases)
+      ).catch(() => {})
     }
-  })
+  }
+  await updateManifest(
+    args.accountHome,
+    async (current) => {
+      const now = new Date().toISOString()
+      const streak = args.outcome !== 'unshared' && current?.storeHome === args.storeHome
+      return {
+        version: MANIFEST_VERSION,
+        storeHome: args.storeHome,
+        firstSharedAt: (streak ? current?.firstSharedAt : null) ?? (sharedNow ? now : null),
+        lastSharedAt: sharedNow ? now : streak ? (current?.lastSharedAt ?? null) : null,
+        sharedPasses: (streak ? (current?.sharedPasses ?? 0) : 0) + (sharedNow ? 1 : 0),
+        databases: await databasesLeftBehind(
+          args.accountHome,
+          args.outcome !== 'unshared' && args.databasesMovedToStore
+        ),
+        rollouts: current?.rollouts ?? [],
+        storeTwinPairs: current?.storeTwinPairs ?? [],
+        updatedAt: now
+      }
+    },
+    stampSharedWrite
+  )
 }

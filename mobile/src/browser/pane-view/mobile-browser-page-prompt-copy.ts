@@ -20,28 +20,31 @@ export function mobileBrowserPermissionLine(
 ): string {
   switch (permission) {
     case 'camera':
-      return t('browser.pagePrompt.ask.camera', 'Use your camera')
+      return t('browser.pagePrompt.ask.camera', 'Use the camera')
     case 'microphone':
-      return t('browser.pagePrompt.ask.microphone', 'Use your microphone')
+      return t('browser.pagePrompt.ask.microphone', 'Use the microphone')
     case 'location':
-      return t('browser.pagePrompt.ask.location', 'Know your location')
+      return t('browser.pagePrompt.ask.location', 'Get the computer’s location')
     case 'notifications':
       return t('browser.pagePrompt.ask.notifications', 'Show notifications')
     case 'clipboard':
       return t('browser.pagePrompt.ask.clipboard', 'See text and images copied to the clipboard')
     case 'midi':
-      return t('browser.pagePrompt.ask.midi', 'Use your MIDI devices')
+      return t('browser.pagePrompt.ask.midi', 'Use connected MIDI devices')
     case 'window-management':
-      return t('browser.pagePrompt.ask.windowManagement', 'Manage windows on all your displays')
+      return t(
+        'browser.pagePrompt.ask.windowManagement',
+        'Manage windows on all connected displays'
+      )
     case 'idle-detection':
       return t(
         'browser.pagePrompt.ask.idleDetection',
-        'Know when you are actively using this device'
+        'Know when someone is actively using the computer'
       )
     case 'local-network':
       return t(
         'browser.pagePrompt.ask.localNetwork',
-        'Access apps on this device and devices on your local network'
+        'Access apps on the computer and devices on its local network'
       )
   }
 }

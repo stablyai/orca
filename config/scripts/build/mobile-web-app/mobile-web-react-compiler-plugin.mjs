@@ -39,6 +39,8 @@ export const mobileReactCompilerPlugin = {
     if (process.env.ORCA_REACT_COMPILER === '0') {
       return
     }
+    // A build that writes maps needs this step's own, or its frames name compiled lines.
+    const sourcemap = Boolean(build.initialOptions.sourcemap)
     build.onLoad({ filter: /\.tsx?$/ }, async (args) => {
       if (!isMobileReactCompilerSource(args.path)) {
         return undefined
@@ -49,12 +51,16 @@ export const mobileReactCompilerPlugin = {
         lang,
         sourceType: 'module',
         jsx: 'preserve',
+        sourcemap,
         reactCompiler: REACT_COMPILER_OPTIONS
       })
       if (result.fatal || result.errors.some((error) => error.severity === 'Error')) {
         return { errors: result.errors.map((error) => ({ text: error.message })) }
       }
-      return { contents: result.code, loader: lang === 'tsx' ? 'jsx' : 'js' }
+      const map = result.map
+        ? `\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(result.map)).toString('base64')}`
+        : ''
+      return { contents: `${result.code}${map}`, loader: lang === 'tsx' ? 'jsx' : 'js' }
     })
   }
 }

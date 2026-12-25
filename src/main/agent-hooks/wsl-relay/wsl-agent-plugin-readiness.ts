@@ -1,6 +1,6 @@
 import { getAgentLaunchExecutableName } from '../../../shared/agent-launch/startup/agent-command-line-intent'
 import {
-  isAgentStatusHooksSwitchedOnForAgent,
+  isAgentStatusHooksEnabledForAgent,
   type AgentStatusHooksSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { ClaudeAgentViewSettings } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
@@ -35,14 +35,14 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
     : detectExplicitPiAgentKindFromCommand(args.launchCommand)
   const claude =
     args.settings?.claudeSubagentNavigationEnabled !== false &&
-    isAgentStatusHooksSwitchedOnForAgent(args.settings, 'claude') &&
+    isAgentStatusHooksEnabledForAgent(args.settings, 'claude') &&
     (args.launchAgent === 'claude' ||
       (!args.launchAgent && getAgentLaunchExecutableName(args.launchCommand) === 'claude'))
   if (kind !== 'pi' && kind !== 'omp' && !claude) {
     return true
   }
   const distro = args.distro ?? null
-  // Ensuring the relay launches wsl.exe; a passive restore must not start a stopped distro (E9).
+  // Ensuring the relay launches wsl.exe; a passive restore must not start a stopped distro.
   if (await blockedWslDistroForExec(distro)) {
     return false
   }

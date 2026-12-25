@@ -21,6 +21,7 @@ export type CodexTurnHost = {
   reportedOptions?: CodexSession['reportedOptions']
   catalogAccess?: CodexSession['catalogAccess']
   dispatchEchoes: CodexDispatchEchoes
+  ended?: boolean
   activeTurnIds?: ReadonlySet<string>
   /** Running turns whose interrupt Codex already answered: aborted, so never steered. */
   abortedTurnIds?: ReadonlySet<string>
@@ -36,4 +37,6 @@ export type CodexTurnInput = {
   signal?: AbortSignal
   isCurrent?: () => boolean
   admitFreshInput?: StructuredAgentSessionAdmitFreshInput
+  /** The chat's MCP App context, taken for this turn; it leads the input Codex reads. */
+  mcpAppContext?: string
 }

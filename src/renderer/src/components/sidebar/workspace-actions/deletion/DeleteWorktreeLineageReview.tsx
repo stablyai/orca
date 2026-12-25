@@ -2,13 +2,14 @@ import { useId, useState } from 'react'
 import { ChevronRight, Folder } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { RemovalUnsavedFile } from './other-window-unsaved-files'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { useDeleteWorktreeDirtyChanges } from './use-delete-worktree-dirty-changes'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
+import { deleteWorktreeUnsavedLossText } from './DeleteWorktreeChangesFileList'
 import {
   DeleteWorktreeLineageRow,
   StatusSegmentList,
@@ -33,7 +34,7 @@ export function DeleteWorktreeLineageReview({
   repoMap: ReadonlyMap<string, Repo>
   dirtyChanges: ReturnType<typeof useDeleteWorktreeDirtyChanges>
   atRiskLocalFilesByIdentity: ReadonlyMap<string, DeleteWorktreeLocalFilesState>
-  unsavedFiles: readonly OpenFile[]
+  unsavedFiles: readonly RemovalUnsavedFile[]
   keepChildren: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -132,11 +133,9 @@ export function DeleteWorktreeLineageReview({
   if (uncommittedText) {
     summarySegments.push({ text: uncommittedText, tone: 'danger' })
   }
-  if (totalUnsaved > 0) {
-    summarySegments.push({
-      text: t('worktree.delete.loss.unsavedShort', '{{count}} unsaved', { count: totalUnsaved }),
-      tone: 'warning'
-    })
+  const unsavedLossText = deleteWorktreeUnsavedLossText(totalUnsaved, t)
+  if (unsavedLossText) {
+    summarySegments.push({ text: unsavedLossText, tone: 'warning' })
   }
   if (notCheckedCount > 0) {
     summarySegments.push({

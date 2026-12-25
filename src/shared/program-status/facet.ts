@@ -8,6 +8,7 @@ import {
   type ProgramStatusState
 } from './protocol'
 import type { ProgramStatusRecord } from './records'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 export type ProgramStatusFacet = {
   state: ProgramStatusState
@@ -33,7 +34,7 @@ export function programStatusDisplayText(text: string | undefined): string | und
     return undefined
   }
   return cleaned.length > PROGRAM_STATUS_MESSAGE_MAX_LENGTH
-    ? `${cleaned.slice(0, PROGRAM_STATUS_MESSAGE_MAX_LENGTH - 1)}…`
+    ? `${sliceAtCodeUnitLimit(cleaned, PROGRAM_STATUS_MESSAGE_MAX_LENGTH - 1)}…`
     : cleaned
 }
 

@@ -13,8 +13,7 @@ export class LazyPluginPanelBridge {
   private bridge: PluginPanelBridge | null = null
   private pending: Promise<PluginPanelBridge> | null = null
   private disposed = false
-  private closeEpoch = 0
-  private readonly closedBeforeLoad = new Map<string, number>()
+  private readonly pendingPanelCalls = new Set<{ panelId: string }>()
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
@@ -46,30 +45,39 @@ export class LazyPluginPanelBridge {
   async open(
     ...args: Parameters<PluginPanelBridge['open']>
   ): Promise<ReturnType<PluginPanelBridge['open']>> {
-    const epoch = this.closeEpoch
-    const bridge = await this.load()
-    if (this.disposed || (this.closedBeforeLoad.get(args[0].id) ?? 0) > epoch) {
-      return () => {}
+    const call = { panelId: args[0].id }
+    this.pendingPanelCalls.add(call)
+    try {
+      const bridge = await this.load()
+      if (this.disposed || !this.pendingPanelCalls.has(call)) {
+        return () => {}
+      }
+      return bridge.open(...args)
+    } finally {
+      this.pendingPanelCalls.delete(call)
     }
-    return bridge.open(...args)
   }
 
   close(panelId: string): void {
-    if (this.bridge) {
-      this.bridge.close(panelId)
-      return
+    for (const call of this.pendingPanelCalls) {
+      if (call.panelId === panelId) {
+        this.pendingPanelCalls.delete(call)
+      }
     }
-    this.closedBeforeLoad.set(panelId, ++this.closeEpoch)
+    this.bridge?.close(panelId)
   }
 
   async subscribe(...args: Parameters<PluginPanelBridge['subscribe']>): Promise<void> {
-    const epoch = this.closeEpoch
-    const bridge = await this.load()
-    // args[1] is the panel id; close() keys the pre-load tombstones by it.
-    if (this.disposed || (this.closedBeforeLoad.get(args[1]) ?? 0) > epoch) {
-      return
+    const call = { panelId: args[1] }
+    this.pendingPanelCalls.add(call)
+    try {
+      const bridge = await this.load()
+      if (!this.disposed && this.pendingPanelCalls.has(call)) {
+        bridge.subscribe(...args)
+      }
+    } finally {
+      this.pendingPanelCalls.delete(call)
     }
-    bridge.subscribe(...args)
   }
 
   hasSubscribers(event: PluginEventName): boolean {
@@ -98,6 +106,7 @@ export class LazyPluginPanelBridge {
 
   dispose(): void {
     this.disposed = true
+    this.pendingPanelCalls.clear()
     this.bridge?.dispose()
   }
 }

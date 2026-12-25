@@ -8,6 +8,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript-api'
 import { defaultExclude } from 'vitest/config'
+import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 import { UNIT_EXCLUDE, UNIT_INCLUDE } from './dependency-graph/ci-unit-files.mjs'
 
 const VITEST_DEFAULT_INCLUDE = '**/*.{test,spec}.?(c|m)[jt]s?(x)'
@@ -21,6 +22,12 @@ const NON_UNIT_TEST_RUNNERS = [
     include: ['tests/e2e/**/*.spec.ts'],
     sources: ['tests/playwright.config.ts'],
     mirrors: ["testDir: './e2e'", "testMatch: '**/*.spec.ts'"]
+  },
+  {
+    name: 'layout owner switch-on Playwright',
+    include: ['tests/layout-owner-e2e/**/*.spec.ts'],
+    sources: ['tests/layout-owner-playwright.config.ts'],
+    mirrors: ["testDir: './layout-owner-e2e'", "testMatch: '**/*.spec.ts'"]
   },
   {
     name: 'component fixtures Playwright',
@@ -143,7 +150,7 @@ function collects({ include, within = include, exclude = [] }, file) {
   return include.some(matches) && within.some(matches) && !exclude.some(matches)
 }
 
-// Vite's default resolve.extensions, in its order; the unit config's aliases.
+// Vite's default resolve.extensions, in its order.
 const RESOLVE_EXTENSIONS = ['.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json']
 const TS_SOURCE_TWINS = {
   '.js': ['.ts', '.tsx'],
@@ -151,19 +158,10 @@ const TS_SOURCE_TWINS = {
   '.mjs': ['.mts'],
   '.cjs': ['.cts']
 }
-const IMPORT_ALIASES = [
-  ['@renderer/', 'src/renderer/src/'],
-  ['@/', 'src/renderer/src/']
-]
 
 // Why not ci-unit-dependency-graph: it keeps every plausible candidate, which cannot prove a run.
 export function resolveRuntimeImport(importer, specifier, files) {
-  const alias = IMPORT_ALIASES.find(([prefix]) => specifier.startsWith(prefix))
-  const base = alias
-    ? alias[1] + specifier.slice(alias[0].length)
-    : specifier.startsWith('.')
-      ? path.posix.join(path.posix.dirname(importer), specifier)
-      : null
+  const base = sourceImportPath(importer, specifier)
   if (base === null) {
     return null
   }

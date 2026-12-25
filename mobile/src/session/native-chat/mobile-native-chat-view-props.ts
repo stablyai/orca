@@ -1,3 +1,5 @@
+import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
+import type { StructuredAgentSessionTargetSelection } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { MobileSessionItemNavigation } from '../mobile-session-item-target'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatMessage } from '../../../../src/shared/native-chat/native-chat-types'
@@ -22,13 +24,15 @@ import type { MobileNativeChatInputLockStatus } from './composer/field/MobileNat
 import type { MobileNativeChatPendingItem } from './transcript/projection/mobile-native-chat-render-data'
 import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
 
-export type MobileNativeChatInputLockReason = 'disconnected' | 'waiting'
+// unreachable: the host is out and nothing can wait for it, so the composer gives way to why.
+export type MobileNativeChatInputLockReason = 'disconnected' | 'unreachable' | 'waiting'
 
 export type MobileNativeChatViewProps = MobileNativeChatSendProps &
   Omit<ComponentProps<typeof MobileNativeChatPromptCard>, 'answering' | 'requiresTerminal'> & {
     // Keep raw messages to distinguish loading from a loaded transcript filtered to empty.
     itemNavigation?: MobileSessionItemNavigation | null
     /** Workers' open prompts for a coordinator chat; shown above the chat's own prompt. */
+    workerDock?: readonly WorkerDockEntry[]
     workerApprovals?: MobileWorkerApprovals
     messages: NativeChatMessage[]
     folded: NativeChatMessage[]
@@ -63,6 +67,8 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     sendSurfaceId: string
     /** The structured session this chat shows, where its cards' answers go; null before it has one. */
     sessionId?: string | null
+    /** Cross-agent target staged for the next send, snapshotted when queueing offline. */
+    pickedTargetSelection?: StructuredAgentSessionTargetSelection
     getSendCompletionGeneration: () => number
     getComposerEditGeneration: () => number
     pending: MobileNativeChatPendingItem[]
@@ -92,6 +98,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     onNeedSkills?: () => void
     sessionOptions?: MobileNativeChatSessionOptionPickersProps | null
     contextUsage?: NativeChatContextUsageSummary | null
+    promptSuggestion?: string | null
     structuredComposer?: MobileNativeChatStructuredComposer | null
     askRequiresTerminal?: boolean
     promptKey?: string | null

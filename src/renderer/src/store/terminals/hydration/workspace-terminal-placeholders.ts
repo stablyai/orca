@@ -1,6 +1,5 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import '../../../../../shared/orca-profiles/constants'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../../../shared/repository/appearance/repo-badge-color'
 import {
   getRepoExecutionHostId,
@@ -29,11 +28,14 @@ function runtimePlaceholderOwner(
 export function buildRuntimeSessionPlaceholders({
   repos,
   runtimeHostIdByWorkspaceSessionKey,
-  worktreesByRepo
+  worktreesByRepo,
+  isRepoCatalogKnown = () => false
 }: {
   repos: readonly Repo[]
   runtimeHostIdByWorkspaceSessionKey: Record<string, ExecutionHostId>
   worktreesByRepo: Record<string, Worktree[]>
+  /** The host's whole project list (live or saved) is in `repos`. */
+  isRepoCatalogKnown?: (hostId: ExecutionHostId) => boolean
 }): {
   repos: readonly Repo[]
   worktreesByRepo: Record<string, Worktree[]>
@@ -58,7 +60,8 @@ export function buildRuntimeSessionPlaceholders({
       continue
     }
     const existingRepo = nextRepos.some((repo) => repo.id === parsed.repoId)
-    if (!existingRepo) {
+    // A known list lacking the project keeps the workspace (its owner routes saves) but no `addedAt: 0` row.
+    if (!existingRepo && !isRepoCatalogKnown(hostId)) {
       // Why: remote catalogs load after hydration but host-split session writes need owner metadata; skip if the repo id already exists to avoid duplicates.
       nextRepos = [
         ...nextRepos,

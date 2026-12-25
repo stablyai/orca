@@ -38,8 +38,8 @@ export function rollbackRecountRefusal(
     code: live === null ? 'orcad_rollback_census_unavailable' : 'orcad_rollback_terminals_running',
     reason:
       live === null
-        ? 'The server did not answer how many terminals it runs. Retry when it answers.'
-        : 'A terminal opened on this server before it could be stopped; close it, then retry.'
+        ? 'The server could not count its terminals and kept chats. Retry when it answers.'
+        : 'A terminal or kept chat became active before the server could stop. Close it and retry.'
   }
 }
 

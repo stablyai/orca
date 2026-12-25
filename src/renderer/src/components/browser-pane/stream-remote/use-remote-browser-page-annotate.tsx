@@ -34,6 +34,7 @@ export function useRemoteBrowserPageAnnotate({
   subscribeFrames,
   stagedPage,
   grabSupported,
+  grabNavigateSupported,
   imageRef,
   remoteViewportRef,
   markupPortalContainer,
@@ -59,6 +60,7 @@ export function useRemoteBrowserPageAnnotate({
   ) => () => void
   stagedPage: boolean
   grabSupported: boolean
+  grabNavigateSupported: boolean
   imageRef: React.RefObject<HTMLImageElement | null>
   remoteViewportRef: React.MutableRefObject<HTMLDivElement | null>
   markupPortalContainer: HTMLDivElement | null
@@ -86,9 +88,10 @@ export function useRemoteBrowserPageAnnotate({
         target: runtimeTarget,
         worktree: runtimeWorktree,
         remotePage: () => lifecycle.tokens.remotePage,
-        inputQueue
+        inputQueue,
+        navigateSupported: grabNavigateSupported
       }),
-    [inputQueue, lifecycle, runtimeTarget, runtimeWorktree]
+    [grabNavigateSupported, inputQueue, lifecycle, runtimeTarget, runtimeWorktree]
   )
   const annotate = useBrowserGuestAnnotateTools({
     browserPageId: browserTab.id,
@@ -185,9 +188,48 @@ export function useRemoteBrowserPageAnnotate({
     notes: annotate.notes
   }
 
+  const onGrabRef = useRef<() => void>(() => {})
+  useLayoutEffect(() => {
+    onGrabRef.current = () => {
+      const grabIsInteractive = annotate.grab.state !== 'idle' && annotate.grab.state !== 'error'
+      if (
+        !isActive ||
+        !toolsAvailable ||
+        markup.isActive ||
+        toolSwitch.activeTool === 'draw' ||
+        (!canPickElements && !grabIsInteractive)
+      ) {
+        return
+      }
+      const hasSelectedElements =
+        annotate.grabAnnotations.selectedPayloads.length > 0 ||
+        annotate.grabAnnotations.pendingAnnotationPayload !== null
+      if (
+        grabIsInteractive &&
+        hasSelectedElements &&
+        annotate.grabAnnotations.handleCopySelectedElements?.()
+      ) {
+        return
+      }
+      toolSwitch.toggleTool('copy')
+    }
+  }, [
+    annotate.grab.state,
+    annotate.grabAnnotations,
+    canPickElements,
+    isActive,
+    markup.isActive,
+    toolSwitch,
+    toolsAvailable
+  ])
+  const onGrab = useCallback((): void => {
+    onGrabRef.current()
+  }, [])
+
   return {
     markup,
     pickerAvailable: toolsAvailable,
+    onGrab,
     annotateTools,
     annotateOverlays: (
       <BrowserGuestAnnotateOverlays

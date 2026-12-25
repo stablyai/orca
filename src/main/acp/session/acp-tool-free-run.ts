@@ -19,6 +19,8 @@ import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/per
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 
 type ToolFreeLaunch = { spec: AcpLaunchSpec; toolFree?: { cwd: string } }
+/** Extra argv for a tool-free run, so the session it saves lives under `folder` and is removed with it. */
+export type AcpToolFreeStore = { toolFreeSessionStoreArgs?(folder: string): Promise<string[]> }
 type RunRequests = Required<Pick<AcpSessionRuntimeOptions, 'onPermission' | 'onRequest'>>
 
 /** The agent started tool work: a tool call, or an update to one. */
@@ -37,11 +39,14 @@ export function withAcpToolFreeFolder(
       return part(basis, identity)
     }
     const folder = await acpRunFolder(join(deps.dataDirectory, 'acp-tool-free'), deps.logger)
+    let release: (() => Promise<void>) | undefined
     try {
       // Agents compare the session folder with their own resolved cwd (macOS /var is /private/var).
       const cwd = await realpath(folder.path)
       const composed = await part({ ...basis, launchDirectory: async () => cwd }, identity)
-      const { release } = composed.launch
+      release = composed.launch.release
+      // The empty cwd isolates files, not a store the agent keeps under the user's home.
+      const storeArgs = (await composed.launch.spec.toolFreeSessionStoreArgs?.(cwd)) ?? []
       const releaseAll = async (): Promise<void> => {
         try {
           await release?.()
@@ -49,8 +54,17 @@ export function withAcpToolFreeFolder(
           await folder.remove()
         }
       }
-      return { ...composed, launch: { ...composed.launch, toolFree: { cwd }, release: releaseAll } }
+      return {
+        ...composed,
+        launch: {
+          ...composed.launch,
+          args: [...composed.launch.args, ...storeArgs],
+          toolFree: { cwd },
+          release: releaseAll
+        }
+      }
     } catch (error) {
+      await release?.().catch(() => undefined)
       await folder.remove()
       throw error
     }

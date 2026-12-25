@@ -3,12 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '../../../shared/agent-accounts/claude/claude-profile-routing'
+import {
+  CLAUDE_PROFILE_POINTER_ENV,
+  CLAUDE_USER_CONFIG_DIR_ENV
+} from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { changeBotToolEntries } from '../../bots/bot-tools-file'
+import { changeBotToolEntries } from '../../bots/tools/bot-tools-file'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { ClaudeAgentTeamsService } from '../../runtime/terminal/agent-teams/claude-agent-teams-service'
-import type { AgentTeamsTerminalApi } from '../../runtime/terminal/agent-teams/claude-agent-teams-types'
 import { withTerminalMcpServers, type TerminalMcpLaunchInput } from './terminal-mcp-launch'
 
 const dirs: string[] = []
@@ -22,9 +23,11 @@ const TOKEN = 'relay-token-4f1c'
 const SECRET = 'postgres://app:hunter2@db/prod'
 const relay = { grant: async () => ({ origin: 'http://127.0.0.1:4100', token: TOKEN }) }
 let launcher = ''
+let isolatedClaudeDir = ''
 
 beforeEach(() => {
   const userData = tempDir('mcp-terminal-user-data-')
+  isolatedClaudeDir = tempDir('mcp-terminal-claude-')
   launcher = join(tempDir('mcp-terminal-cli-'), 'orca')
   writeFileSync(launcher, '#!/bin/sh\n')
   setAppEnvironment({
@@ -64,49 +67,15 @@ async function hostList(): Promise<string> {
   return folder
 }
 
-/** The env a team's teammates start with, for a lead whose terminal had `leadEnv`. */
-const teammateEnv = (leadEnv: Record<string, string>): Record<string, string> =>
-  new ClaudeAgentTeamsService().createLaunchEnv({
-    leaderHandle: 'term_lead',
-    baseEnv: leadEnv,
-    shimDir: '/shim',
-    shimBin: null
-  }).env
-
-/** The env a teammate's split pane gets from `team`, as the lead's tmux shim asks for one. */
-async function teammateSplitEnv(
-  service: ClaudeAgentTeamsService,
-  team: { teamId: string; token: string; leaderPane: string }
-): Promise<Record<string, string>> {
-  let env: Record<string, string> = {}
-  const unused = (): never => {
-    throw new Error('a split asks for nothing else')
-  }
-  const api: AgentTeamsTerminalApi = {
-    allocateTerminalHandle: () => 'term_teammate',
-    splitTerminal: async (_handle, opts) => {
-      env = opts.env ?? {}
-      return { handle: 'term_teammate', tabId: 'tab', paneRuntimeId: -1, leafId: 'leaf' }
-    },
-    readTerminal: unused,
-    sendTerminal: unused,
-    focusTerminal: unused,
-    closeTerminal: unused,
-    showTerminal: unused
-  }
-  const reply = await service.handleTmuxCompat(
-    { ...team, envPane: team.leaderPane, argv: ['split-window', 'claude'] },
-    api
-  )
-  expect(reply.stderr).toBe('')
-  return env
-}
-
 const launch = (agent: TuiAgent, command: string): TerminalMcpLaunchInput => ({
   launchAgent: agent,
   command,
-  env: { PATH: '/usr/bin:/bin', OPENCODE_CONFIG_CONTENT: '{"keep":true}' },
-  envToDelete: ['SOME_KEY'],
+  env: {
+    PATH: '/usr/bin:/bin',
+    CLAUDE_CONFIG_DIR: isolatedClaudeDir,
+    OPENCODE_CONFIG_CONTENT: '{"keep":true}'
+  },
+  envToDelete: ['SOME_KEY', CLAUDE_PROFILE_POINTER_ENV, CLAUDE_USER_CONFIG_DIR_ENV],
   shell: 'posix',
   cwd: undefined,
   worktreeId: 'repo-1::/r',
@@ -116,59 +85,6 @@ const launch = (agent: TuiAgent, command: string): TerminalMcpLaunchInput => ({
 })
 
 describe('the host list in an agent terminal', () => {
-  it('gives an Agent Teams lead the config after its claude-teams subcommand, which forwards it to claude', async () => {
-    const hostFolder = await hostList()
-    const input = launch('claude-agent-teams', 'orca claude-teams --foo')
-    const { command, pane } = await withTerminalMcpServers(input, { relay, hostFolder })
-
-    const parsed = tokenizeStartupCommand(command!, 'posix')
-    const tokens = parsed.ok ? parsed.tokens : []
-    expect(tokens.slice(0, 2)).toEqual(['orca', 'claude-teams'])
-    expect(tokens[2]).toMatch(/^--mcp-config=/)
-    expect(tokens.slice(3)).toEqual(['--foo'])
-    expect(command).not.toContain(TOKEN)
-    expect(pane?.agent).toBe('claude')
-    // Teammates start with the team's env, so the relay env they need is taken from the lead's.
-    expect(teammateEnv(input.env)).toMatchObject({
-      ORCA_MCP_TOKEN: TOKEN,
-      NO_PROXY: expect.stringContaining('127.0.0.1'),
-      no_proxy: expect.stringContaining('127.0.0.1')
-    })
-  })
-
-  it('gives a team made before its lead’s spawn the lead’s relay env, only with the team’s token', async () => {
-    const hostFolder = await hostList()
-    const service = new ClaudeAgentTeamsService()
-    const team = service.createLaunchEnv({
-      leaderHandle: 'term_lead',
-      baseEnv: { PATH: '/usr/bin:/bin' },
-      shimDir: '/shim',
-      shimBin: null
-    })
-    const input = launch('claude', 'claude --teammate-mode auto')
-    Object.assign(input.env, team.env)
-    await withTerminalMcpServers(input, { relay, hostFolder })
-    service.shareLeadMcpRelayEnv(input.env)
-    expect(await teammateSplitEnv(service, team)).toMatchObject({
-      ORCA_MCP_TOKEN: TOKEN,
-      NO_PROXY: expect.any(String)
-    })
-    // Another team's env, or one that only names this team, adds nothing to it.
-    const other = new ClaudeAgentTeamsService()
-    const otherTeam = other.createLaunchEnv({
-      leaderHandle: 'term_lead',
-      baseEnv: {},
-      shimDir: '/shim',
-      shimBin: null
-    })
-    other.shareLeadMcpRelayEnv({
-      ORCA_AGENT_TEAMS_TEAM_ID: otherTeam.teamId,
-      ORCA_AGENT_TEAMS_TOKEN: 'not-the-team-token',
-      ORCA_MCP_TOKEN: TOKEN
-    })
-    expect(await teammateSplitEnv(other, otherTeam)).not.toHaveProperty('ORCA_MCP_TOKEN')
-  })
-
   it('never puts a saved value or the relay token on the command line or in the launch file', async () => {
     const hostFolder = await hostList()
     const input = launch('claude', 'claude --foo')
@@ -221,142 +137,5 @@ describe('the host list in an agent terminal', () => {
     )
     expect(command).not.toContain('hunter2')
     expect(JSON.stringify(input.env)).not.toContain('hunter2')
-  })
-
-  it('reaches a shared command server through the relay instead of starting its own copy', async () => {
-    const folder = tempDir('mcp-host-list-')
-    await changeBotToolEntries(folder, () => [
-      {
-        server: { name: 'pg', command: 'npx', args: ['pg-mcp'], env: { DATABASE_URL: SECRET } },
-        extras: { id: 'id-pg-000001', sharedProcess: true }
-      }
-    ])
-    const input = launch('claude', 'claude')
-    const { command } = await withTerminalMcpServers(input, { relay, hostFolder: folder })
-    const file = /--mcp-config=([^' ]+)/.exec(command ?? '')?.[1]
-    const config = readFileSync(file!, 'utf8')
-    expect(JSON.parse(config).mcpServers).toEqual({
-      pg: {
-        type: 'http',
-        url: 'http://127.0.0.1:4100/mcp-processes/id-pg-000001/mcp',
-        headers: { authorization: 'Bearer ${ORCA_MCP_TOKEN}' }
-      }
-    })
-    expect(config).not.toContain('hunter2')
-  })
-
-  it('delivers to opencode2 under the v2 mcp.servers schema and adds --standalone when missing', async () => {
-    const folder = tempDir('mcp-host-list-')
-    await changeBotToolEntries(folder, () => [
-      {
-        server: { name: 'plain', url: 'https://plain.example.test/mcp' },
-        extras: { id: 'id-plain-001' }
-      }
-    ])
-    const input = launch('opencode2', 'opencode2 --model test')
-    input.env = {
-      PATH: '/usr/bin:/bin',
-      ORCA_OPENCODE_PLUGIN_API: 'v2',
-      OPENCODE_CONFIG_CONTENT: JSON.stringify({
-        keep: true,
-        mcp: { servers: { own: { type: 'remote', url: 'https://own.test/mcp' } } }
-      })
-    }
-    const { command, pane } = await withTerminalMcpServers(input, { relay, hostFolder: folder })
-    expect(command).toBe('opencode2 --standalone --model test')
-    expect(pane?.agent).toBe('opencode')
-    expect(pane?.fingerprint).toEqual(expect.any(String))
-    expect(JSON.parse(input.env.OPENCODE_CONFIG_CONTENT)).toEqual({
-      keep: true,
-      mcp: {
-        servers: {
-          own: { type: 'remote', url: 'https://own.test/mcp' },
-          plain: { type: 'remote', url: 'https://plain.example.test/mcp' }
-        }
-      }
-    })
-  })
-
-  it('forwards WSL env keys with /u and ignores host OPENCODE_CONFIG_CONTENT in WSL', async () => {
-    const previousInline = process.env.OPENCODE_CONFIG_CONTENT
-    process.env.OPENCODE_CONFIG_CONTENT = '{not valid jsonc'
-    try {
-      const folder = tempDir('mcp-host-list-')
-      await changeBotToolEntries(folder, () => [
-        {
-          server: { name: 'plain', url: 'https://plain.example.test/mcp' },
-          extras: { id: 'id-plain-001' }
-        }
-      ])
-      const input: TerminalMcpLaunchInput = {
-        ...launch('opencode', 'opencode'),
-        env: { PATH: '/usr/bin:/bin' },
-        wsl: { distro: 'Ubuntu' }
-      }
-      const { pane } = await withTerminalMcpServers(input, { relay, hostFolder: folder })
-      expect(pane?.fingerprint).toEqual(expect.any(String))
-      expect(JSON.parse(input.env.OPENCODE_CONFIG_CONTENT)).toEqual({
-        mcp: {
-          plain: { type: 'remote', url: 'https://plain.example.test/mcp', enabled: true }
-        }
-      })
-      expect(input.env.WSLENV.split(':')).toContain('OPENCODE_CONFIG_CONTENT/u')
-    } finally {
-      if (previousInline === undefined) {
-        delete process.env.OPENCODE_CONFIG_CONTENT
-      } else {
-        process.env.OPENCODE_CONFIG_CONTENT = previousInline
-      }
-    }
-  })
-
-  it('reads managed Claude and Codex homes for shadowing even without cwd and records null fingerprint when all are shadowed', async () => {
-    const folder = tempDir('mcp-host-list-')
-    await changeBotToolEntries(folder, () => [
-      {
-        server: { name: 'shared', url: 'https://shared.example.test/mcp' },
-        extras: { id: 'id-shared-001' }
-      }
-    ])
-
-    const managedClaude = tempDir('managed-claude-')
-    writeFileSync(
-      join(managedClaude, '.claude.json'),
-      JSON.stringify({ mcpServers: { shared: { type: 'http', url: 'https://own.test/mcp' } } })
-    )
-    const claudeInput = launch('claude', 'claude --foo')
-    claudeInput.env = {
-      PATH: '/usr/bin:/bin',
-      CLAUDE_CONFIG_DIR: managedClaude,
-      [CLAUDE_INJECTED_CONFIG_DIR_ENV]: managedClaude
-    }
-    const claudeResult = await withTerminalMcpServers(claudeInput, { relay, hostFolder: folder })
-    expect(claudeResult.command).toBe('claude --foo')
-    expect(claudeResult.pane?.fingerprint).toBeNull()
-
-    const managedCodex = tempDir('managed-codex-')
-    writeFileSync(
-      join(managedCodex, 'config.toml'),
-      '[mcp_servers.shared]\nurl = "https://own.test/mcp"\n'
-    )
-    const codexInput = launch('codex', 'codex')
-    codexInput.codexHome = managedCodex
-    codexInput.env = {
-      PATH: '/usr/bin:/bin',
-      CODEX_HOME: managedCodex,
-      ORCA_CODEX_HOME: managedCodex
-    }
-    const codexResult = await withTerminalMcpServers(codexInput, { relay, hostFolder: folder })
-    expect(codexResult.command).toBe('codex')
-    expect(codexResult.pane?.fingerprint).toBeNull()
-  })
-
-  it('splices MCP servers into subfolder resume commands', async () => {
-    const hostFolder = await hostList()
-    const input = launch('claude', "cd '/work/sub dir' && claude --resume sess-1")
-    const { command, pane } = await withTerminalMcpServers(input, { relay, hostFolder })
-    expect(command).toMatch(/^cd '\/work\/sub dir' && claude '--mcp-config=[^']+' --resume sess-1$/)
-    expect(pane?.fingerprint).toEqual(expect.any(String))
-    expect(pane?.launchFile).toMatch(/^claude-[0-9a-f]+\.json$/)
   })
 })

@@ -1,5 +1,5 @@
 import { normalizeMobileSessionTabSelection } from './mobile-session-tab-selection'
-import { RuntimeHeadlessTabProperties } from './headless-tab-properties'
+import type { SavedHeadlessTabs } from './saved-headless-tabs'
 import type {
   RuntimeMobileSessionTabGroup,
   RuntimeMobileSessionTabMove,
@@ -12,45 +12,47 @@ import {
 } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 import { randomUUID } from 'node:crypto'
 import { withSelectedTabs } from './headless-tab-group-selection'
-import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { RuntimeMobileSessionTabOrder } from './mobile-session-tab-order'
-import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
+import { clearAppendToGroup } from '../../session-lifecycle/projection/mobile-session-tab-merge'
+import {
+  resolveMobileSessionHostTabId,
+  type RuntimeMobileSessionTabOrder
+} from './mobile-session-tab-order'
 
-export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabProperties {
-  protected abstract resolveMobileSessionHostTabId(
-    ...args: Parameters<RuntimeMobileSessionTabOrder['resolveMobileSessionHostTabId']>
-  ): ReturnType<RuntimeMobileSessionTabOrder['resolveMobileSessionHostTabId']>
+export type HeadlessTabMovesHost = {
+  /** The groups clients see, without tabs hidden from them. */
+  publicGroupsOf(
+    snapshot: RuntimeMobileSessionTabsSnapshot
+  ): readonly RuntimeMobileSessionTabGroup[] | undefined
+  publish(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): void
+}
 
-  protected abstract normalizeMobileSessionTabOrder(
-    ...args: Parameters<RuntimeMobileSessionTabOrder['normalizeMobileSessionTabOrder']>
-  ): ReturnType<RuntimeMobileSessionTabOrder['normalizeMobileSessionTabOrder']>
+/** Moves tabs between and within groups on a host whose layout no window owns. */
+export class HeadlessTabMoves {
+  constructor(
+    private readonly savedTabs: SavedHeadlessTabs,
+    private readonly tabOrder: RuntimeMobileSessionTabOrder,
+    private readonly host: HeadlessTabMovesHost
+  ) {}
 
-  protected abstract toMobileSessionTabsResult(
-    ...args: Parameters<
-      OrcaRuntimeWithPruneMobileSessionTabGroupLayout['toMobileSessionTabsResult']
-    >
-  ): ReturnType<OrcaRuntimeWithPruneMobileSessionTabGroupLayout['toMobileSessionTabsResult']>
-
-  protected moveHeadlessMobileSessionTab(
+  move(
     worktreeId: string,
     snapshot: RuntimeMobileSessionTabsSnapshot,
     move: RuntimeMobileSessionTabMove
   ): RuntimeMobileSessionTabMoveResult {
     if (move.kind === 'split') {
-      return this.splitHeadlessMobileSessionTabGroup(worktreeId, snapshot, move)
+      return this.splitGroup(worktreeId, snapshot, move)
     }
     if (move.kind === 'move-to-group') {
-      return this.moveHeadlessMobileSessionTabToGroup(worktreeId, snapshot, move)
+      return this.moveToGroup(worktreeId, snapshot, move)
     }
     if (move.kind !== 'reorder') {
       throw new Error('renderer_unavailable')
     }
-    const hostTabId = this.resolveMobileSessionHostTabId(snapshot, move.tabId)
-    if (!hostTabId) {
-      throw new Error('tab_not_found')
+    const { hostTabId, targetGroup } = this.requireGroupedTarget(snapshot, move)
+    const tabOrder = this.tabOrder.normalize(snapshot, targetGroup, move.tabOrder)
+    if (!tabOrder.includes(hostTabId)) {
+      throw new Error('invalid_tab_order')
     }
-    const targetGroup = this.requireHeadlessTargetGroup(snapshot, move.targetGroupId)
-    const tabOrder = this.normalizeMobileSessionTabOrder(snapshot, targetGroup, move.tabOrder)
     const orderIndexByParentTabId = new Map(tabOrder.map((tabId, index) => [tabId, index]))
     const nextTabs = [...snapshot.tabs].sort((a, b) => {
       const aParent = a.type === 'terminal' ? a.parentTabId : a.id
@@ -71,25 +73,20 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
       publicationEpoch: `headless:${Date.now().toString(36)}`,
       snapshotVersion: snapshot.snapshotVersion + 1,
       tabGroups: nextGroups,
-      tabs: nextTabs
+      tabs: clearAppendToGroup(nextTabs, () => new Set(tabOrder))
     })
-    this.persistHeadlessTabGroups(worktreeId, nextGroups, snapshot.tabGroupLayout)
-    // Storing can place a bot's Home; publish what was stored.
-    this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
+    this.savedTabs.setGroups(worktreeId, nextGroups, snapshot.tabGroupLayout)
+    this.host.publish(worktreeId, nextSnapshot)
     return { moved: true }
   }
 
   // Persist headless split groups or snapshot rebuilds coalesce them back into one.
-  protected splitHeadlessMobileSessionTabGroup(
+  private splitGroup(
     worktreeId: string,
     snapshot: RuntimeMobileSessionTabsSnapshot,
     move: Extract<RuntimeMobileSessionTabMove, { kind: 'split' }>
   ): RuntimeMobileSessionTabMoveResult {
-    const hostTabId = this.resolveMobileSessionHostTabId(snapshot, move.tabId)
-    if (!hostTabId) {
-      throw new Error('tab_not_found')
-    }
-    this.requireHeadlessTargetGroup(snapshot, move.targetGroupId)
+    const { hostTabId } = this.requireGroupedTarget(snapshot, move)
     const split = buildHeadlessTabGroupSplit({
       groups: snapshot.tabGroups ?? [],
       layout: snapshot.tabGroupLayout,
@@ -111,24 +108,21 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
       snapshotVersion: snapshot.snapshotVersion + 1,
       activeGroupId: split.newGroupId,
       tabGroups: groups,
-      tabGroupLayout: split.layout
+      tabGroupLayout: split.layout,
+      tabs: clearAppendToGroup(snapshot.tabs, () => new Set([hostTabId]))
     })
-    this.persistHeadlessTabGroups(worktreeId, groups, split.layout)
-    this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
+    this.savedTabs.setGroups(worktreeId, groups, split.layout)
+    this.host.publish(worktreeId, nextSnapshot)
     return { moved: true }
   }
 
   // Move a tab into an existing group on a headless serve (non-split drop).
-  protected moveHeadlessMobileSessionTabToGroup(
+  private moveToGroup(
     worktreeId: string,
     snapshot: RuntimeMobileSessionTabsSnapshot,
     move: Extract<RuntimeMobileSessionTabMove, { kind: 'move-to-group' }>
   ): RuntimeMobileSessionTabMoveResult {
-    const hostTabId = this.resolveMobileSessionHostTabId(snapshot, move.tabId)
-    if (!hostTabId) {
-      throw new Error('tab_not_found')
-    }
-    this.requireHeadlessTargetGroup(snapshot, move.targetGroupId)
+    const { hostTabId } = this.requireGroupedTarget(snapshot, move)
     const moved = buildHeadlessTabGroupMove({
       groups: snapshot.tabGroups ?? [],
       layout: snapshot.tabGroupLayout,
@@ -148,66 +142,31 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
       snapshotVersion: snapshot.snapshotVersion + 1,
       activeGroupId: move.targetGroupId,
       tabGroups: groups,
-      tabGroupLayout: layout
+      tabGroupLayout: layout,
+      tabs: clearAppendToGroup(snapshot.tabs, () => new Set([hostTabId]))
     })
-    this.persistHeadlessTabGroups(worktreeId, groups, layout)
-    this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
+    this.savedTabs.setGroups(worktreeId, groups, layout)
+    this.host.publish(worktreeId, nextSnapshot)
     return { moved: true }
   }
 
-  // Builders return null for missing targets and legitimate no-ops; only no-ops succeed.
-  protected requireHeadlessTargetGroup(
+  // Verify tab and target against sanitized groups so ungrouped or unlisted tabs never no-op as moved.
+  requireGroupedTarget(
     snapshot: RuntimeMobileSessionTabsSnapshot,
-    targetGroupId: string
-  ): RuntimeMobileSessionTabGroup {
-    const targetGroup = this.toMobileSessionTabsResult(snapshot).tabGroups?.find(
-      (group) => group.id === targetGroupId
-    )
+    move: Pick<RuntimeMobileSessionTabMove, 'tabId' | 'targetGroupId'>
+  ): { hostTabId: string; targetGroup: RuntimeMobileSessionTabGroup } {
+    const hostTabId = resolveMobileSessionHostTabId(snapshot, move.tabId)
+    if (!hostTabId) {
+      throw new Error('tab_not_found')
+    }
+    const publicGroups = this.host.publicGroupsOf(snapshot)
+    if (!publicGroups?.some((group) => group.tabOrder.includes(hostTabId))) {
+      throw new Error('tab_not_found')
+    }
+    const targetGroup = publicGroups.find((group) => group.id === move.targetGroupId)
     if (!targetGroup) {
       throw new Error('target_group_not_found')
     }
-    return targetGroup
-  }
-
-  // Persist headless groups across rebuilds; obsolete when group moves become layout commands.
-  protected persistHeadlessTabGroups(
-    worktreeId: string,
-    groups: readonly RuntimeMobileSessionTabGroup[],
-    layout: TabGroupLayoutNode | null | undefined
-  ): void {
-    const session = this.getWorkspaceSessionForWorktree(worktreeId)
-    if (!session || !this.store?.setWorkspaceSession) {
-      return
-    }
-    const groupIdByTabId = new Map(
-      groups.flatMap((group) => group.tabOrder.map((tabId) => [tabId, group.id] as const))
-    )
-    const entries = session.unifiedTabs?.[worktreeId]
-    // The Store orders the rows by these groups on write.
-    this.setWorkspaceSessionForWorktree(worktreeId, {
-      ...session,
-      ...(entries
-        ? {
-            unifiedTabs: {
-              ...session.unifiedTabs,
-              [worktreeId]: entries.map((entry) => ({
-                ...entry,
-                groupId: groupIdByTabId.get(entry.id) ?? entry.groupId
-              }))
-            }
-          }
-        : {}),
-      tabGroups: {
-        ...session.tabGroups,
-        [worktreeId]: groups.map((group) => ({
-          id: group.id,
-          worktreeId,
-          activeTabId: group.activeTabId,
-          tabOrder: [...group.tabOrder],
-          ...(group.recentTabIds ? { recentTabIds: [...group.recentTabIds] } : {})
-        }))
-      },
-      ...(layout ? { tabGroupLayouts: { ...session.tabGroupLayouts, [worktreeId]: layout } } : {})
-    })
+    return { hostTabId, targetGroup }
   }
 }

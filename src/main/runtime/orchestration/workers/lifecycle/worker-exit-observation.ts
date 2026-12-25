@@ -8,6 +8,13 @@ import {
   type WorkerGone
 } from '../turn-stops/worker-presence-report'
 import type { WorkerTurnStopReportDeps } from '../turn-stops/worker-turn-stop-report'
+import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import {
+  deriveWorkerOutputReferenceFromSavedState,
+  releaseCommitFieldsForCapturedArchive
+} from '../archives/worker-output-archive'
+import { isStopTurnUnproven } from '../../db/worker-dispatch/worker-stop-turn-proof'
+import { bounceUnreadWorkerMail } from '../reports/unread-worker-mail-bounce'
 
 type WorkerState = WorkerDispatchRow['state'] | undefined
 
@@ -29,6 +36,8 @@ export type TerminalWorkerExit = {
   error: string
   options: Parameters<OrchestrationDb['failDispatch']>[2]
   processExited: boolean
+  /** True only when OS/host/provider confirmed process death (never synthetic failed-stop exits). */
+  processDeathCertified?: boolean
   gone: Omit<WorkerGone, 'from'>
 }
 
@@ -43,6 +52,9 @@ export function observeTerminalWorkerExit(
   // Pane identity survives handle reminting.
   const dispatch = db.getActiveDispatchForTerminal(exit.handle, exit.paneKey)
   if (!dispatch) {
+    if (exit.processExited && exit.processDeathCertified === true && exit.processIncarnation) {
+      releaseExitedStoppedOrAbandonedWorkerTerminal(db, exit.processIncarnation, deps.notify)
+    }
     return false
   }
   observeWorkerEnd(
@@ -53,6 +65,42 @@ export function observeTerminalWorkerExit(
     deps
   )
   return true
+}
+
+function releaseExitedStoppedOrAbandonedWorkerTerminal(
+  db: OrchestrationDb,
+  processIncarnation: string,
+  notify: WorkerTurnStopReportDeps['notify']
+): void {
+  const resource = db.getWorkerTerminalResourceByProcessIncarnation?.(processIncarnation)
+  if (
+    !resource ||
+    resource.ownership_state !== 'owned' ||
+    isStructuredWorkerHandle(resource.terminal_handle) ||
+    !(
+      resource.release_state === 'not_requested' ||
+      (resource.release_state === 'retained' && resource.retained_reason === 'user_requested')
+    )
+  ) {
+    return
+  }
+  const owner = db.getWorkerDispatch?.(resource.owner_dispatch_id)
+  if (owner?.state !== 'stopped' && owner?.state !== 'abandoned') {
+    return
+  }
+  const settled = db.settleDeadWorkerTerminalRelease?.({
+    requestingDispatchId: resource.owner_dispatch_id,
+    resourceId: resource.id,
+    processIncarnation,
+    expected: resource,
+    output: (current) =>
+      releaseCommitFieldsForCapturedArchive(
+        deriveWorkerOutputReferenceFromSavedState({ resource: current })
+      )
+  })
+  if (settled?.disposition === 'released') {
+    notify(`dispatch:${resource.owner_dispatch_id}`, 'status')
+  }
 }
 
 export type WorkerEnd = Pick<TerminalWorkerExit, 'error' | 'options' | 'processExited' | 'gone'> & {
@@ -72,16 +120,21 @@ export function observeWorkerEnd(
 ): void {
   // Only this runtime's in-flight stop claims the outcome; durable stopping rows from a crashed runtime cannot absorb later failures.
   const state = db.getWorkerDispatch?.(dispatch.id)
-  if (state?.state === 'stopping' && state.runtime_epoch === runtimeId) {
-    if (end.processExited) {
-      db.settleWorkerStop(dispatch.id)
+  const stopInFlight = state?.state === 'stopping' && state.runtime_epoch === runtimeId
+  // An unproven turn keeps its stop's outcome whenever the exit arrives, even one that leaves the pane open.
+  if (stopInFlight || (state && isStopTurnUnproven(state))) {
+    if (end.processExited || !stopInFlight) {
+      db.settleWorkerStop(dispatch.id, end)
+      bounceUnreadWorkerMail(db, dispatch.id, 'worker was stopped', deps.notify, 'stopped')
     }
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
+  const bounceKind = end.gone.closedBy ? 'closed' : 'ended'
   // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no mail.
   if (isWorkerStopRequested(state?.state)) {
     db.failDispatch(dispatch.id, end.error, end.options)
+    bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, bounceKind)
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
@@ -102,6 +155,7 @@ export function observeWorkerEnd(
       },
       deps
     )
+    bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, bounceKind)
     deps.usageLimitStall?.release(dispatch.id)
   } finally {
     if (!sent) {
@@ -128,7 +182,15 @@ export function armPendingGoneReportRetry(
       isPotentiallyLiveRemoteAttachment(db.getRemoteDispatchAttachment(dispatchId))
     )
   }
-  if (deps.retryGoneReport && hasPendingReport()) {
+  // A failing read must not lose the retry: each try reads again and backs off.
+  const mayHavePendingReport = () => {
+    try {
+      return hasPendingReport()
+    } catch {
+      return true
+    }
+  }
+  if (deps.retryGoneReport && mayHavePendingReport()) {
     deps.retryGoneReport(
       dispatchId,
       async () =>

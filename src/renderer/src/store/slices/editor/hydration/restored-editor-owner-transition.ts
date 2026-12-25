@@ -37,7 +37,7 @@ export function restoredEditorTargetGroupId(
 export function buildRestoredEditorOwnerTransition(
   args: RestoredEditorOwnerMigration,
   assignResult: (result: RestoredEditorOwnerResult) => void,
-  /** The group main was asked to append to (layout-owner build). */
+  /** The group main was asked to append to. */
   proposedTargetGroupId?: string
 ): ActiveWorktreeStateTransition {
   return (s) => {
@@ -51,6 +51,7 @@ export function buildRestoredEditorOwnerTransition(
     const { source, newFileId, previewIdMigrations, operationProvenance } = destination
     // The pause covered every view of the shared record; views staying behind must save again too.
     const settled = writeEditorBuffer(s, source.id, { pendingOwnerMigration: undefined })
+    const baseOpenFiles = settled ? settled.openFiles : s.openFiles
     const parsedHost = parseExecutionHostId(args.targetExecutionHostId)
     const externalSshTargetId =
       parsedHost?.kind === 'ssh' && args.targetRuntimeEnvironmentId === null
@@ -216,7 +217,7 @@ export function buildRestoredEditorOwnerTransition(
     assignResult({ ok: true, fileId: newFileId })
     return {
       patch: {
-        openFiles: settled.openFiles.map((file) =>
+        openFiles: baseOpenFiles.map((file) =>
           file.id === source.id
             ? {
                 ...file,
@@ -244,7 +245,11 @@ export function buildRestoredEditorOwnerTransition(
                 }
               : file
         ),
-        ...rekeyEditorBuffers({ ...s, ...settled }, settled.openFiles, migrations, 'carry'),
+        ...(settled
+          ? rekeyEditorBuffers({ ...s, ...settled }, settled.openFiles, migrations, 'carry')
+          : rekeyEditorBuffers(s, s.openFiles, migrations, 'carry', () => ({
+              pendingOwnerMigration: undefined
+            }))),
         editorDrafts: rekeyFileIdRecord(s.editorDrafts, migrations),
         editorCursorLine: rekeyFileIdRecord(s.editorCursorLine, migrations),
         markdownViewMode: rekeyFileIdRecord(s.markdownViewMode, migrations),

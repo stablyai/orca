@@ -182,7 +182,7 @@ type KillSweepDeps = SnapshotDeps &
     terminateDescendants?: (snapshot: DescendantSnapshot) => void | Promise<unknown>
     awaitEscalation?: boolean | (() => boolean)
     /** unavailable means no owned job exists, not that the tree exited. */
-    terminateOwnedTree?: () => JobTerminationOutcome
+    terminateOwnedTree?: () => JobTerminationOutcome | Promise<JobTerminationOutcome>
     killWindowsTree?: WindowsTreeKiller
     verifyTreeKillTarget?: (rootPid: number) => Promise<WindowsTreeKillTarget>
     verifySnapshot?: (snapshot: DescendantSnapshot | null) => void
@@ -199,7 +199,10 @@ export async function killWithDescendantSweep(
     try {
       if ((deps.ownsRoot?.() ?? true) && Number.isInteger(rootPid) && rootPid > 0) {
         // Owned jobs survive PID reuse and include descendants reparented away from the shell.
-        if (deps.terminateOwnedTree?.() === 'terminated') {
+        if ((await deps.terminateOwnedTree?.()) === 'terminated') {
+          return
+        }
+        if (!(deps.ownsRoot?.() ?? true)) {
           return
         }
         // ConPTY closes the shell handle before JS sees exit; require OS identity to reject recycled PIDs.

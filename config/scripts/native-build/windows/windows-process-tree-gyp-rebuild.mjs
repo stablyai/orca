@@ -24,18 +24,36 @@ export const WINDOWS_PROCESS_TREE_PATCH_PATH = join(
 /** Only the patched reader defines this; the upstream one walks the PEB. */
 const COMMAND_LINE_PATCH_MARKER = 'kProcessCommandLineInformation'
 
+/** Only the snapshot reader resolves this, so its name is in both the source and the built addon. */
+const SNAPSHOT_CREATION_TIME_MARKER = 'NtQuerySystemInformation'
+
+/** Only an addon built with the snapshot getter registers this (profile-state recovery needs it). */
+export const SNAPSHOT_CREATION_TIME_EXPORT = 'getSnapshotProcessCreationTime'
+
+/** Only an addon built with the job-list patch registers this (Windows quota probes need it). */
+export const SPAWN_WITH_JOB_LIST_EXPORT = 'spawnSuspendedWithJobList'
+
 const CREATION_TIME_PATCH_MARKERS = [
+  // Without it, exiting during a table read aborts the app.
+  ['binding.gyp', 'NODE_API_SWALLOW_UNTHROWABLE_EXCEPTIONS'],
   ['src/process.h', 'CREATIONTIME = 4'],
   ['src/process.h', 'ULONGLONG creationTimeMs'],
-  ['src/process.cc', 'GetProcessCreationTime(pinfo)'],
+  // The table reads creation times from the process snapshot: OpenProcess misses other accounts' processes.
+  ['src/process.cc', SNAPSHOT_CREATION_TIME_MARKER],
+  ['src/process.cc', 'WithholdsCommandLine'],
   ['src/process.cc', 'GetProcessTimes(hProcess, &creationTime'],
   ['src/process_worker.cc', 'object.Set("creationTimeMs"'],
   // A walk that stops early must fail, not return a partial list read as proof of absence.
-  ['src/process.cc', 'GetLastError() == ERROR_NO_MORE_FILES'],
+  ['src/process.cc', 'walk_complete = true'],
   ['src/process_worker.cc', 'SetError("windows process walk stopped'],
   ['src/addon.cc', 'exports.Set("getProcessCreationTime"'],
+  ['src/addon.cc', `exports.Set("${SNAPSHOT_CREATION_TIME_EXPORT}"`],
+  ['src/process_job.cc', 'CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_DUPLEX, pipe_security)'],
+  ['src/addon.cc', `exports.Set("${SPAWN_WITH_JOB_LIST_EXPORT}"`],
+  ['lib/index.js', `exports.${SPAWN_WITH_JOB_LIST_EXPORT}`],
   ['lib/index.js', '["CreationTime"] = 4'],
   ['lib/index.js', 'exports.getProcessCreationTime'],
+  ['lib/index.js', `exports.${SNAPSHOT_CREATION_TIME_EXPORT}`],
   ['lib/index.ts', 'CreationTime = 4'],
   ['lib/index.ts', 'export const getProcessCreationTime'],
   ['typings/windows-process-tree.d.ts', 'creationTimeMs?: number'],
@@ -105,21 +123,20 @@ export function inspectWindowsProcessTreeAddon(addonPath) {
   return readFileSync(addonPath).includes(FLAGGED_IMPORT) ? 'unpatched' : 'clean'
 }
 
-/** Only an addon built with the relay launcher patch registers this export. */
+/**
+ * Only an addon built with the relay launcher patch registers this export. Without it a
+ * clean, loadable stale binary falls back to WMI, which standard users are denied.
+ */
 const RELAY_LAUNCHER_EXPORT = 'spawnOutsideJob'
 
-// Require relay-launcher export marker: otherwise clean/loadable stale binary falls back to WMI denied to standard users.
-export function windowsProcessTreeAddonHasBreakawayLauncher(addonPath) {
-  return readFileSync(addonPath).includes(RELAY_LAUNCHER_EXPORT)
-}
-
-/** Only an addon built with the walk-completion patch carries this error text. */
+/**
+ * Only an addon built with the walk-completion patch carries this error text. Without it a
+ * walk that stops early returns a partial list, which fence checks read as processes gone.
+ */
 const WALK_COMPLETION_ERROR = 'windows process walk stopped before the end of the list'
 
-// Without it a walk that stops early returns a partial list, which fence checks read as processes gone.
-export function windowsProcessTreeAddonHasWalkCompletion(addonPath) {
-  return readFileSync(addonPath).includes(WALK_COMPLETION_ERROR)
-}
+/** Launch-failure step only an addon with private child stdio pipes can report. */
+const CHILD_PIPE_SECURITY_STEP = 'pipe-security'
 
 /** Only an addon built with the job patch registers this export (shared Codex servers need it). */
 export const KILL_ON_CLOSE_JOB_EXPORT = 'createKillOnCloseJob'
@@ -150,17 +167,31 @@ export function windowsProcessTreeAddonDefect(addonPath, arch) {
   if (machine !== PE_MACHINE[arch]) {
     return `it is ${describePeMachine(machine)}, not ${arch} (0x${PE_MACHINE[arch].toString(16)})`
   }
-  if (!windowsProcessTreeAddonHasBreakawayLauncher(addonPath)) {
+  const binary = readFileSync(addonPath)
+  if (!binary.includes(RELAY_LAUNCHER_EXPORT)) {
     return `it does not export ${RELAY_LAUNCHER_EXPORT}, so it predates the relay launcher patch`
   }
-  const binary = readFileSync(addonPath)
-  for (const name of [KILL_ON_CLOSE_JOB_EXPORT, RELEASE_JOB_EXPORT, SPAWN_IN_JOB_EXPORT]) {
+  for (const name of [
+    KILL_ON_CLOSE_JOB_EXPORT,
+    RELEASE_JOB_EXPORT,
+    SPAWN_IN_JOB_EXPORT,
+    SPAWN_WITH_JOB_LIST_EXPORT
+  ]) {
     if (!binary.includes(name)) {
       return `it does not export ${name}, so it predates the job patch`
     }
   }
-  if (!windowsProcessTreeAddonHasWalkCompletion(addonPath)) {
+  if (!binary.includes(WALK_COMPLETION_ERROR)) {
     return 'it can return a partial process list, so it predates the walk-completion patch'
+  }
+  if (!binary.includes(CHILD_PIPE_SECURITY_STEP)) {
+    return "it lets other local accounts open a child's stdio pipes, so it predates the pipe access patch"
+  }
+  if (!binary.includes(SNAPSHOT_CREATION_TIME_MARKER)) {
+    return "it misses other accounts' creation times, so it predates the snapshot creation-time patch"
+  }
+  if (!binary.includes(SNAPSHOT_CREATION_TIME_EXPORT)) {
+    return `it does not export ${SNAPSHOT_CREATION_TIME_EXPORT}, so it predates the snapshot getter patch`
   }
   return null
 }

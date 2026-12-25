@@ -3,6 +3,7 @@ import {
   remoteRpcContentBudget,
   remoteRpcResultExceedsContentBudget
 } from '../../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
+import { toRemoteGitDiffReply } from '../../../../../../shared/git/diff/git-diff-symlink-reply'
 import {
   GitBranchDiff,
   GitCommitDiff,
@@ -22,21 +23,27 @@ export const GIT_DIFF_METHODS = [
   defineMethod({
     name: 'git.diff',
     permission: 'workspace',
+    share: 'not-shared',
     params: GitDiff,
-    handler: async (params, { runtime, clientKind, requestId }) =>
-      runtime.getRuntimeGitDiff(
+    handler: async (params, { runtime, clientKind, requestId }) => {
+      const diff = await runtime.getRuntimeGitDiff(
         params.worktree,
         params.filePath,
         params.staged,
         params.compareAgainstHead,
         remoteDiffContentBudget(clientKind, requestId),
         params.oldPath,
-        params.encoding
+        params.encoding,
+        params.wakeWslDistro === true
       )
+      // Mobile diffs are never editable, so they need no wrapping.
+      return clientKind === 'runtime' ? toRemoteGitDiffReply(diff) : diff
+    }
   }),
   defineMethod({
     name: 'git.branchDiff',
     permission: 'workspace',
+    share: 'not-shared',
     params: GitBranchDiff,
     handler: async (params, { runtime, clientKind, requestId }) =>
       runtime.getRuntimeGitBranchDiff(
@@ -45,12 +52,14 @@ export const GIT_DIFF_METHODS = [
         params.filePath,
         params.oldPath,
         remoteDiffContentBudget(clientKind, requestId),
-        params.encoding
+        params.encoding,
+        params.wakeWslDistro === true
       )
   }),
   defineMethod({
     name: 'git.commitDiff',
     permission: 'workspace',
+    share: 'not-shared',
     params: GitCommitDiff,
     handler: async (params, { runtime, clientKind, requestId }) =>
       runtime.getRuntimeGitCommitDiff(
@@ -62,12 +71,14 @@ export const GIT_DIFF_METHODS = [
           oldPath: params.oldPath
         },
         remoteDiffContentBudget(clientKind, requestId),
-        params.encoding
+        params.encoding,
+        params.wakeWslDistro === true
       )
   }),
   defineMethod({
     name: 'git.blame',
     permission: 'workspace',
+    share: 'not-shared',
     params: GitBlame,
     handler: async (params, { runtime, clientKind, requestId }) => {
       const result = await runtime.getRuntimeGitBlame(

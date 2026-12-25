@@ -1,4 +1,3 @@
-import '../spawn/spawn-outcome'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
 import { admitRendererAgentLaunchAuthority } from '../pane/launch-authority'
@@ -138,6 +137,9 @@ function ipcSpawnResponse(ctx: PtyIpcSpawnState) {
       : {}),
     ...(!ctx.result.isReattach && ctx.effectiveLaunchConfig
       ? { launchConfig: ctx.effectiveLaunchConfig }
+      : {}),
+    ...(!ctx.result.isReattach && ctx.antigravityAccountNotice
+      ? { antigravityAccountNotice: ctx.antigravityAccountNotice }
       : {}),
     ...(startupCwdFallback ? { startupCwdFallback } : {}),
     ...resumeDisposition(ctx)

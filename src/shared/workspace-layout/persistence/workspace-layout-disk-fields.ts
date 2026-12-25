@@ -147,6 +147,7 @@ const ENTRY_FIELDS = {
   customLabel: tab('customTitle'),
   sortOrder: TAB_ORDER,
   isPreview: tab('isPreview'),
+  sourceControlOwnerHostId: tab('sourceControlOwnerHostId'),
   agentSessionAgent: tab('agentSessionAgent'),
   lastFocusedAt: own('view', 'lastFocusedAt')
 } as const
@@ -197,8 +198,12 @@ const FILE = {
   externalSshTargetId: own('file', 'externalSshTargetId'),
   dirtyDraftContent: own('editorDraft', 'dirtyDraftContent'),
   lastKnownDiskSignature: own('editorDraft', 'lastKnownDiskSignature'),
+  strandedDrafts: own('editorDraft', 'strandedDrafts'),
+  fromProjectMove: own('editorDraft', 'fromProjectMove'),
   readOnly: own('file', 'readOnly'),
-  liveTail: own('file', 'liveTail')
+  liveTail: own('file', 'liveTail'),
+  isUntitled: own('file', 'isUntitled'),
+  deleteUntouchedOnClose: own('file', 'deleteUntouchedOnClose')
 } as const satisfies Record<keyof PersistedOpenFile, DiskFieldWritten>
 
 const BROWSER = {

@@ -45,13 +45,18 @@ pnpm start
 
 `pnpm start` serves the production build on port 3004. Paths:
 
-| Path               | Purpose                              |
-| ------------------ | ------------------------------------ |
-| `/`                | Redirects to `/docs`                 |
-| `/docs`            | Docs index                           |
-| `/docs/...`        | Nested doc pages from `content/docs` |
-| `/docs/api/search` | Fumadocs search index                |
-| `/docs/og/...`     | Per-page Open Graph image route      |
+| Path                      | Purpose                                                                                                  |
+| ------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `/`                       | Redirects to `/docs`                                                                                     |
+| `/robots.txt`             | Blocks crawling on standalone `*.vercel.app` origins (`orca.dev/robots.txt` stays on the marketing zone) |
+| `/docs`                   | Docs index                                                                                               |
+| `/docs/...`               | Nested doc pages from `content/docs`                                                                     |
+| `/docs/search-index.json` | Static index for the in-browser docs search                                                              |
+| `/docs/og/...`            | Per-page Open Graph PNG image route (1200×630)                                                           |
+| `/docs/sitemap.xml`       | XML sitemap with per-page `lastModified` timestamps                                                      |
+| `/docs/llms.txt`          | Structured AI/LLM documentation index                                                                    |
+| `/docs/<page>.md`         | Clean Markdown per page (`X-Robots-Tag: noindex, follow`); the docs home is `/docs/index.md`             |
+| `/docs/raw/...`           | Backing route for the `.md` URLs                                                                         |
 
 ## Layout
 
@@ -59,6 +64,22 @@ pnpm start
 - `public/docs/` — docs-only media, logo, and favicon (GIFs, posters, screenshots)
 - `src/app/docs/` — fumadocs routes, OG images
 - `src/components/` — docs-scoped chrome (header/footer/search), not marketing site
+
+## Media budget & large assets
+
+To prevent binary bloat in the public `stablyai/orca` repository, `pnpm check:media` (enforced in `.github/workflows/docs.yml`) enforces:
+
+- **No video or GIF binaries in `docs/site/public/`** (`.gif`, `.mp4`, `.mov`, `.webm`, etc.). Animated demo clips resolve via `src/lib/demoMedia.mjs` from `NEXT_PUBLIC_DOCS_MEDIA_BASE` (defaulting to Cloudflare R2 at `https://media.orca.dev/docs`).
+- **250 KB max per static image** under `docs/site/public/` (prefer compressed WebP/AVIF screenshots) and **3 MB total budget** for `docs/site/public/`.
+- **Reference integrity**: every `/docs/...` image referenced in `content/docs/**/*.mdx` must exist on disk, and `/whats-new/` or legacy `onorca.dev` site links are rejected.
+
+## SEO checks & structured data
+
+`pnpm check:seo` (also enforced in CI) verifies every MDX page has a unique `title`, a unique meta `description` (40–220 chars), and zero broken internal `/docs/...` links.
+
+- Every page emits canonical `https://orca.dev/docs/...` URLs, `openGraph` / `twitter` metadata with per-page 1200×630 OG PNGs, `googleBot` large-preview directives, and JSON-LD structured data (`BreadcrumbList`, `TechArticle`, `SoftwareApplication` on `/docs`, and `FAQPage` on `/docs/troubleshooting`).
+- `src/app/robots.ts` returns `Disallow: /` on the standalone `*.vercel.app` deployment so search engines never duplicate-index the preview/origin host, while `https://orca.dev/robots.txt` (marketing zone) keeps `https://orca.dev/docs/*` fully indexable.
+- When cutting over `orca-marketing-website`, add `https://orca.dev/docs/sitemap.xml` to `orca-marketing-website/src/app/robots.ts` (or merge it in `sitemap.ts`) before deleting the old `content/docs/` directory.
 
 ## Updating content
 
@@ -114,10 +135,12 @@ deployment needs `basePath`, first move the route tree to an unprefixed
    - `VERCEL_TOKEN`
    - `VERCEL_ORG_ID`
    - `VERCEL_PROJECT_ID` (docs project, not the marketing site)
-4. Protect the `docs-production` GitHub environment with required reviewers and
-   custom deployment branch policies for `main` and `v*` tags. The release-cut
-   dispatch runs from `main`; the direct published-release fallback runs from a
-   stable tag, while the workflow still authorizes only exact stable tags.
+4. Protect the `docs-production` GitHub environment with custom deployment branch
+   policies for `main` and `v*` tags (do **not** add a manual required-reviewer gate
+   on `docs-production`, because `release_gate` already restricts deploys to
+   `github-actions[bot]`-authored stable `vX.Y.Z` releases; a manual approval gate
+   stalls automated release deploys and queues subsequent dispatches behind the
+   `docs-production` concurrency group).
 5. Prepare the three rewrites above in the `orca.dev` marketing project,
    but leave them disabled until the docs deployment is verified. A Vercel
    custom domain cannot delegate only `/docs` by itself; the default zone must
@@ -131,7 +154,9 @@ deployment needs `basePath`, first move the route tree to an unprefixed
    checks out the tag's exact commit. Remove the old marketing docs routes in a
    follow-up after the proxy is stable.
 
-`.github/workflows/docs.yml` runs credential-free checks for every pull request.
+`.github/workflows/docs.yml` runs credential-free checks for non-draft pull
+requests (including forks) that change `docs/site/**` or the workflow file
+itself. For matching drafts, checks run when the PR is marked ready for review.
 It intentionally does not deploy PR previews: a PR-controlled build must not
 receive Vercel credentials. A maintainer can add a separate trusted preview
 workflow later. Production deploys only from an authorized stable desktop release: an exact
@@ -141,6 +166,12 @@ branch and name an existing release that meets the same checks. Mobile,
 prerelease, draft, and human-authored releases are skipped. Fork pull requests
 remain build-only because GitHub does not expose deployment secrets to fork
 jobs.
+
+Before redeploying an older tag, or cutting a stable release from an older
+branch, check that it contains `public/docs/oauth/client-metadata.json`. Orca signs in to some MCP servers with
+that address as its identity. A deploy from a tag without the file removes it:
+new sign-ins at those servers fail, and existing ones stop renewing until a
+deploy brings it back.
 
 ## Versioning
 

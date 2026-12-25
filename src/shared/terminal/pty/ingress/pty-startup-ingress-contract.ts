@@ -19,6 +19,8 @@ export type PtyStartupIngressOptions = {
   /** Lets the owner drop a colour reply once another group holds the terminal; ConPTY has none. */
   readForegroundGroup?: PtyForegroundGroupReader
   write: (data: string) => void
+  /** Atomic foreground-PGID-fenced write used for owner query replies when supported by the PTY host. */
+  fencedWrite?: (expectedFgPgid: number, data: string) => void
   onEmission: (emission: PtyIngressEmission) => void
 }
 

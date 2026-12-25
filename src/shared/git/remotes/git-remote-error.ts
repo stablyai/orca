@@ -1,5 +1,11 @@
 import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-escape-sequences'
 import { isPushHookFailure } from '../../source-control/recovery/source-control-push-failure'
+import { findRemoteRejection } from './git-push-remote-rejection'
+import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '../../text/surrogate-safe-text-slice'
+import { iterateLinesFromEnd } from '../../text/line-iteration'
 
 // Why: strip `user:password@` on any scheme, but a lone `user@` only on HTTP(S) — SSH's git@host user-info is required, so stripping breaks the URL.
 const URL_USERPASS_PATTERN = /[^\s/@:?#]+:[^\s/?#]+@/y
@@ -104,36 +110,86 @@ export function formatSubmodulePushFailureDetail(message: string): string | null
   return classifySubmodulePushFailure(message)?.detail ?? null
 }
 
-function extractTailLine(message: string): string {
-  // Why: last non-empty stderr line is the diagnostic; the full blob risks leaking local paths/env to the UI.
+// Why: Git prints the cause first; later fatal:/error: lines and advice name no cause.
+// fetch.c wraps "try running\n 'git remote prune <remote>' ..." onto a second line, so keep that remedy.
+// Git pull's missing-ref diagnostic is two lines, with neither line prefixed.
+const GIT_DIAGNOSTIC_LINE_PATTERN =
+  /^(?:(?:fatal|error):(?:.*; try running\r?\n(?=[ \t]))?.*|Your configuration specifies to merge with the ref '[^\r\n]+'\r?\nfrom the remote, but no such ref was fetched\.$)/gm
+// Why: remote.c wraps "not a full refname (i.e.," mid-clause.
+const WRAPPED_CLAUSE_TAIL_PATTERN = /\s\([^()\s]*,$/
+// Why: Git Credential Manager prints this ahead of Git's own error.
+const CREDENTIAL_STORE_NOISE_LINE = 'fatal: No credential store has been selected.'
+// Why: ssh prints the cause unprefixed before this line, among follow-ups and notices (gitlab-shell banner, known-hosts, post-quantum).
+const REMOTE_READ_FAILURE_LINE = 'fatal: Could not read from remote repository.'
+export const REMOTE_READ_FAILURE_CAUSE_PATTERN =
+  /^(?:ERROR:|Received disconnect|(?:\S+: )?Permission denied|Host key verification failed)/
+const REMOTE_READ_FAILURE_NOISE_LINE_PATTERN =
+  /^(?:(?:remote:)?[\s=]*|Warning: Permanently added .*|\*\* .*)$/
+// Why: bound work and output against hostile multi-MB stderr.
+const DIAGNOSTIC_STDERR_TAIL_MAX_CHARS = 64 * 1024
+const DIAGNOSTIC_LINE_MAX_CHARS = 500
+
+function extractDiagnosticLine(message: string): string {
+  // Why: one line only; the full blob risks leaking local paths/env to the UI.
+  const stderr = stderrTail(message)
+  const line = (findDiagnosticLine(stderr) ?? lastNonEmptyLine(stderr) ?? '')
+    .replace(WRAPPED_CLAUSE_TAIL_PATTERN, '')
+    .trimEnd()
+  return line.length > DIAGNOSTIC_LINE_MAX_CHARS
+    ? `${sliceAtCodeUnitLimit(line, DIAGNOSTIC_LINE_MAX_CHARS).trimEnd()}...`
+    : line
+}
+
+// Why: a window that starts mid-line would offer a fragment as the cause.
+function stderrTail(message: string): string {
+  if (message.length <= DIAGNOSTIC_STDERR_TAIL_MAX_CHARS) {
+    return message
+  }
+  const tail = sliceTailAtCodeUnitLimit(message, DIAGNOSTIC_STDERR_TAIL_MAX_CHARS)
+  return tail.slice(tail.indexOf('\n') + 1)
+}
+
+function findDiagnosticLine(stderr: string): string | null {
+  let credentialStoreLine: string | null = null
+  for (const diagnostic of stderr.matchAll(GIT_DIAGNOSTIC_LINE_PATTERN)) {
+    const line = diagnostic[0].replace(/\r?\n\s*/, ' ').trim()
+    if (line === CREDENTIAL_STORE_NOISE_LINE) {
+      credentialStoreLine = line
+      continue
+    }
+    if (line === REMOTE_READ_FAILURE_LINE) {
+      return findRemoteReadFailureCause(stderr.slice(0, diagnostic.index)) ?? line
+    }
+    return line
+  }
+  return credentialStoreLine
+}
+
+function findRemoteReadFailureCause(stderrBefore: string): string | null {
+  let lastLine: string | null = null
+  for (const rawLine of iterateLinesFromEnd(stderrBefore)) {
+    const line = rawLine.trim()
+    if (line.startsWith('Command failed:')) {
+      break
+    }
+    if (REMOTE_READ_FAILURE_CAUSE_PATTERN.test(line)) {
+      return line
+    }
+    if (lastLine === null && !REMOTE_READ_FAILURE_NOISE_LINE_PATTERN.test(line)) {
+      lastLine = line
+    }
+  }
+  return lastLine
+}
+
+function lastNonEmptyLine(message: string): string | null {
   for (const rawLine of iterateLinesFromEnd(message)) {
     const line = rawLine.trim()
     if (line.length > 0) {
       return line
     }
   }
-  return message
-}
-
-function* iterateLinesFromEnd(value: string): Generator<string> {
-  let lineEnd = value.length
-  let index = value.length - 1
-
-  while (index >= 0) {
-    const code = value.charCodeAt(index)
-    if (code !== 10 && code !== 13) {
-      index--
-      continue
-    }
-
-    const delimiterStart =
-      code === 10 && index > 0 && value.charCodeAt(index - 1) === 13 ? index - 1 : index
-    yield value.slice(index + 1, lineEnd)
-    lineEnd = delimiterStart
-    index = delimiterStart - 1
-  }
-
-  yield value.slice(0, lineEnd)
+  return null
 }
 
 // Why: Git 2.27+ refuses divergent pulls when no pull.rebase/pull.ff policy is set; detected so callers can retry as merge.
@@ -151,16 +207,15 @@ export function pullArgsSpecifyReconciliation(pullArgs: string[]): boolean {
 
 // Git 2.27+ divergent-pull refusal without repo policy can retry historical merge behavior.
 // This depends on repo config/branch state, not a stable host capability.
-export async function runPullWithDivergenceFallback(
+export async function runPullWithDivergenceFallback<T>(
   pullArgs: string[],
-  runPull: (effectiveArgs: string[]) => Promise<void>
-): Promise<void> {
+  runPull: (effectiveArgs: string[]) => Promise<T>
+): Promise<T> {
   try {
-    await runPull(pullArgs)
+    return await runPull(pullArgs)
   } catch (error) {
     if (!pullArgsSpecifyReconciliation(pullArgs) && isDivergentPullReconciliationError(error)) {
-      await runPull([...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs])
-      return
+      return runPull([...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs])
     }
     throw error
   }
@@ -176,6 +231,11 @@ export function isExecKilledError(error: unknown): boolean {
 }
 
 export type GitRemoteOperation = 'push' | 'pull' | 'fetch' | 'upstream'
+
+// Why: Git's closing push summary; it names the remote, not the cause.
+export const PUSH_TRACKING_FAILURE_PREFIX = 'Pushed successfully, but could not set upstream.'
+
+export const PUSH_SUMMARY_ERROR_LINE_PREFIX = 'error: failed to push some refs'
 
 export const GIT_AUTHENTICATION_FAILED_MESSAGE =
   'Authentication failed. Check your remote credentials.'
@@ -242,7 +302,19 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
     return 'Pull would overwrite untracked files. Move, remove, or add them before pulling.'
   }
 
-  return extractTailLine(raw)
+  const diagnostic = extractDiagnosticLine(raw)
+  // Why: Git's closing summary names the remote, not why the server refused the ref.
+  const rejection =
+    operation === 'push' && diagnostic.startsWith(PUSH_SUMMARY_ERROR_LINE_PREFIX)
+      ? findRemoteRejection(stderrTail(raw))
+      : null
+  if (!rejection) {
+    return diagnostic
+  }
+  const reason = extractDiagnosticLine(rejection.reason)
+  const refStatus = extractDiagnosticLine(rejection.refStatus)
+  // Why: the ref status keeps a server refusal out of local push-hook classification downstream.
+  return reason === refStatus ? reason : `${reason}\n${refStatus}`
 }
 
 // Why: require a `fatal:` prefix so wrapped command text or hook/progress output can't spuriously match and mask real failures.

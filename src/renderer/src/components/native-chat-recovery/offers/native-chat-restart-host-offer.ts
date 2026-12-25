@@ -3,6 +3,7 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { ResumeCandidate, ResumeFailure } from '../tree/native-chat-resume-on-restart-grouping'
+import { resumeFailureRetryable } from '../failures/native-chat-resume-failure-guidance'
 export type HostOfferRead = {
   candidates: readonly ResumeCandidate[]
   failed: readonly ResumeFailure[]
@@ -39,6 +40,33 @@ export function restartOfferOnTarget(
   const onThisHost = <T extends ResumeCandidate>(rows: readonly T[]): T[] =>
     rows.map((row) => ({ ...row, executionHostId: executionHostIdForStructuredTarget(target) }))
   return { ...answer, candidates: onThisHost(answer.candidates), failed: onThisHost(answer.failed) }
+}
+
+/** What a person's resume can send: offers, and failures a retry could help (the toast's rule). A
+ *  failure a retry cannot help, such as one that may have continued, wins over any other row. */
+export function resumableRows(offer: NativeChatRestartOffer) {
+  const blocked = new Set(
+    offer.failed.filter((row) => !resumeFailureRetryable(row)).map((row) => row.sessionId)
+  )
+  const rows = [...offer.candidates, ...offer.failed].filter((row) => !blocked.has(row.sessionId))
+  return new Map(rows.map((row) => [row.sessionId, row]))
+}
+
+/** Overlapping actions answer with host snapshots taken at different moments, so an older one could
+ *  bring back a chat a newer one settled. Each such answer moves only its own chats; the rest keep
+ *  what is shown until a host read made once no action is in flight. */
+export function restartAnswerFor(
+  shown: NativeChatRestartOffer,
+  answer: NativeChatRestartOffer,
+  selection: ReadonlySet<string>
+): NativeChatRestartOffer {
+  const mine = (row: { sessionId: string }) => selection.has(row.sessionId)
+  const others = (row: { sessionId: string }) => !mine(row)
+  return {
+    candidates: [...shown.candidates.filter(others), ...answer.candidates.filter(mine)],
+    failed: [...shown.failed.filter(others), ...answer.failed.filter(mine)],
+    listedAt: answer.listedAt
+  }
 }
 
 /** Missing methods settle quietly; transport failures leave discovery unsettled. */

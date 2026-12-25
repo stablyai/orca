@@ -10,11 +10,14 @@ import {
 } from '../../codex/configuration/toml/config-toml-line-scan'
 
 const isBlank = (line: string): boolean => line.trim() === ''
-const isCommentOrBlank = (line: string): boolean => isBlank(line) || line.trim().startsWith('#')
+const isComment = (line: string): boolean => line.trim().startsWith('#')
+const isCommentOrBlank = (line: string): boolean => isBlank(line) || isComment(line)
 
 /**
  * Removes the `<root>.<name>` servers' tables, dotted keys and inline entries as a text splice, so
- * every other byte (comments, order, CRLF) stays. Comments just above the next table stay with it.
+ * every other byte (comments, order, CRLF) stays. Comments after a removed table stay, even at the
+ * end of the file, except a run directly above the next table (no blank line between) when both it
+ * and the table before it are removed.
  * Null when a server lives inside an inline `<root> = { … }` table, which no line splice can edit.
  */
 export function removeTomlMcpServers(
@@ -26,6 +29,8 @@ export function removeTomlMcpServers(
   const lines = text.match(/[^\n]*\n|[^\n]+$/g) ?? []
   const bare = lines.map((line) => line.replace(/\r?\n$/, ''))
   const removed: boolean[] = lines.map(() => false)
+  // Comments and blanks outside multiline values; only these can be handed back.
+  const restorable: boolean[] = lines.map(() => false)
   let table: string[] | null = []
   let tableRemoved = false
   let state = createTomlLineScanState()
@@ -36,20 +41,22 @@ export function removeTomlMcpServers(
       state = updateTomlLineScanState(state, line)
       continue
     }
+    restorable[index] = isCommentOrBlank(line)
     const header = getTomlTableHeader(line)
     if (header) {
+      table = parseTomlTableHeaderPath(header)?.segments ?? null
+      const nextTableRemoved = table?.[0] === root && names.has(table[1] ?? '')
       if (tableRemoved) {
-        // Comments and blanks right above the next table belong to it.
-        for (
-          let back = index - 1;
-          back >= 0 && removed[back] && isCommentOrBlank(bare[back]!);
+        // Trailing comments and blanks of a removed table stay unless attached to a removed header.
+        let back = index - 1
+        while (nextTableRemoved && back >= 0 && isComment(bare[back]!)) {
           back--
-        ) {
+        }
+        for (; back >= 0 && removed[back] && restorable[back]; back--) {
           removed[back] = false
         }
       }
-      table = parseTomlTableHeaderPath(header)?.segments ?? null
-      tableRemoved = table?.[0] === root && names.has(table[1] ?? '')
+      tableRemoved = nextTableRemoved
       removed[index] = tableRemoved
       state = updateTomlLineScanState(state, line)
       continue
@@ -78,7 +85,7 @@ export function removeTomlMcpServers(
     }
   }
   if (tableRemoved) {
-    for (let back = lines.length - 1; back >= 0 && removed[back] && isBlank(bare[back]!); back--) {
+    for (let back = lines.length - 1; back >= 0 && removed[back] && restorable[back]; back--) {
       removed[back] = false
     }
   }

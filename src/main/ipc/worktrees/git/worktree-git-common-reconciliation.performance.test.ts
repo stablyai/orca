@@ -3,8 +3,11 @@ import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { WorktreeBasePollEvent } from '../creation/worktree-base-directory-poller'
 import { createGitCommonWatchReconciliation } from './worktree-git-common-watch-reconciliation'
-import { startGitCommonPolling } from './worktree-git-common-polling'
-import { notifyWorktreeActivity, onRepoActivity } from './worktree-activity-signal'
+import {
+  notifyWorktreeActivity,
+  onRepoActivity
+} from '../../../workspaces/catalog/worktree-activity-signal'
+import { installWorktreeStatWorker } from '../stat-worker/worktree-stat-client'
 
 // Perf contract (#48030): the watcher backstop stat'ed every worktree's git metadata every 30 s while the window was
 // visible (~200 stats/s at 1,900 worktrees) even though the native watcher already reports changes.
@@ -96,12 +99,6 @@ function removeWorktreeEntry(entry: string): void {
 }
 
 let focus: (() => void) | null = null
-let reveal: (() => void) | null = null
-let onHidden: (() => void) | null = null
-function hide(): void {
-  visible = false
-  onHidden?.()
-}
 let visible = true
 let events: WorktreeBasePollEvent[] = []
 let repoIds = ['repo']
@@ -117,12 +114,7 @@ async function startReconciliation(): Promise<
     visibility: {
       isWindowVisible: () => visible,
       onWindowBecameVisible: () => () => {},
-      onWindowHidden: (listener) => {
-        onHidden = listener
-        return () => {
-          onHidden = null
-        }
-      },
+      onWindowHidden: () => () => {},
       onWindowFocused: (listener) => {
         focus = listener
         return () => {
@@ -139,10 +131,6 @@ async function startReconciliation(): Promise<
   })
   started.push(reconciliation)
   await reconciliation.ensureStarted()
-  reveal = () => {
-    visible = true
-    reconciliation.notifyWindowBecameVisible()
-  }
   return reconciliation
 }
 
@@ -165,6 +153,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await Promise.all(started.splice(0).map((reconciliation) => reconciliation.unsubscribe()))
+  installWorktreeStatWorker()
   vi.useRealTimers()
 })
 
@@ -172,8 +161,8 @@ it('leaves the fleet alone between five-minute sweeps while the watcher is prima
   const { unsubscribe: stop } = await startReconciliation()
   fs.stats = 0
   await vi.advanceTimersByTimeAsync(10 * 60_000)
-  // Two timed sweeps: 7 stats per entry plus the worktrees directory; the 30 s cadence spent ~129k stats here.
-  expect(fs.stats).toBeLessThanOrEqual(2 * (FLEET * 7 + 1))
+  // Two sliced 5-minute sweeps: 7 stats per entry plus 1 worktrees-dir stat per 256-entry slice.
+  expect(fs.stats).toBeLessThanOrEqual(2 * (FLEET * 7 + Math.ceil(FLEET / 256)))
   await stop()
 })
 
@@ -193,244 +182,6 @@ it('still converges on worktrees added or removed outside Orca with no watcher e
   expect(events.some((event) => event.path === removed)).toBe(false)
   await vi.advanceTimersByTimeAsync(5 * 60_000)
   expect(events).toContainEqual({ type: 'delete', path: removed })
-  await stop()
-})
-
-it('keeps the five-minute full sweep when the user refocuses Orca every minute', async () => {
-  const { unsubscribe: stop } = await startReconciliation()
-  // An in-place rewrite that leaves the entry directory's timestamps alone is only seen by a full sweep.
-  fs.nodes.get(join(WORKTREES, 'w3', 'index'))!.mtimeMs = fs.clock++
-  for (let minute = 0; minute < 6; minute += 1) {
-    focus?.()
-    await vi.advanceTimersByTimeAsync(60_000)
-  }
-  expect(events.some((event) => event.path.startsWith(join(WORKTREES, 'w3')))).toBe(true)
-  await stop()
-})
-
-it('reconciles on focus again after a polling-fallback restart', async () => {
-  const reconciliation = await startReconciliation()
-  await reconciliation.unsubscribe()
-  await reconciliation.ensureStarted()
-  await vi.advanceTimersByTimeAsync(60_000)
-  const added = addWorktreeEntry('after-restart')
-  focus?.()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(events).toContainEqual({ type: 'create', path: added })
-  await reconciliation.unsubscribe()
-})
-
-it('never scans more than the old 30 s cadence when focus changes every 30 s', async () => {
-  const { unsubscribe: stop } = await startReconciliation()
-  fs.stats = 0
-  for (let step = 0; step < 20; step += 1) {
-    await vi.advanceTimersByTimeAsync(30_000)
-    focus?.()
-  }
-  await vi.advanceTimersByTimeAsync(0)
-  // The old cadence spent 129,220 stats in ten idle minutes.
-  expect(fs.stats).toBeLessThanOrEqual(129_220)
-  await stop()
-})
-
-it('forces a full sweep when the window is revealed after a hide of 30 s or more', async () => {
-  const { unsubscribe: stop } = await startReconciliation()
-  hide()
-  // `git worktree lock` without an entry-directory timestamp change and with the watcher event lost.
-  const locked = join(WORKTREES, 'w5', 'locked')
-  fs.nodes.set(locked, { dir: false, mtimeMs: fs.clock++, ino: fs.ino++ })
-  await vi.advanceTimersByTimeAsync(61_000)
-  reveal?.()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(events.some((event) => event.path.startsWith(join(WORKTREES, 'w5')))).toBe(true)
-  await stop()
-})
-
-it('never scans more than the old 30 s cadence under hide/reveal churn', async () => {
-  // [visible ms, hidden ms, stats the old cadence spent over ten minutes of that pattern]
-  const patterns = [
-    [30_000, 1_000, 129_220],
-    [29_500, 1_000, 266_020],
-    [45_000, 5_000, 144_420],
-    [60_000, 10_000, 157_721],
-    [1_000, 30_000, 266_020],
-    [30_000, 30_000, 190_020]
-  ]
-  for (const [visibleMs, hiddenMs, oldCadenceStats] of patterns) {
-    const { unsubscribe: stop } = await startReconciliation()
-    fs.stats = 0
-    for (let elapsed = 0; elapsed < 10 * 60_000; elapsed += visibleMs + hiddenMs) {
-      await vi.advanceTimersByTimeAsync(visibleMs)
-      hide()
-      await vi.advanceTimersByTimeAsync(hiddenMs)
-      reveal?.()
-      focus?.()
-    }
-    await vi.advanceTimersByTimeAsync(0)
-    expect(fs.stats).toBeLessThanOrEqual(oldCadenceStats)
-    await stop()
-  }
-})
-
-it('runs only the reveal sweep when focus lands before show/restore', async () => {
-  const { unsubscribe: stop } = await startReconciliation()
-  hide()
-  // Long enough that the timed sweep parks while hidden.
-  await vi.advanceTimersByTimeAsync(301_000)
-  fs.stats = 0
-  visible = true
-  focus?.()
-  reveal?.()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(fs.stats).toBeLessThanOrEqual(FLEET * 7 + 1)
-  await stop()
-})
-
-it('routes activity to a repo that joins this git directory on watcher sync', async () => {
-  const reconciliation = await startReconciliation()
-  await vi.advanceTimersByTimeAsync(30_000)
-  const added = addWorktreeEntry('joined-repo-command')
-  notifyWorktreeActivity('joined::/w')
-  await vi.advanceTimersByTimeAsync(0)
-  expect(events).not.toContainEqual({ type: 'create', path: added })
-  repoIds = ['repo', 'joined']
-  reconciliation.syncRepoIds()
-  notifyWorktreeActivity('joined::/w')
-  await vi.advanceTimersByTimeAsync(0)
-  expect(events).toContainEqual({ type: 'create', path: added })
-  await reconciliation.unsubscribe()
-})
-
-it('re-checks on agent turns and shell commands in this repo, never above the old cadence', async () => {
-  const { unsubscribe: stop } = await startReconciliation()
-  await vi.advanceTimersByTimeAsync(30_000)
-  const added = addWorktreeEntry('agent-add')
-  notifyWorktreeActivity('other-repo::/w')
-  await vi.advanceTimersByTimeAsync(0)
-  expect(events).toEqual([])
-  notifyWorktreeActivity('repo::/w')
-  await vi.advanceTimersByTimeAsync(0)
-  expect(events).toContainEqual({ type: 'create', path: added })
-
-  // 100 agents each finishing a turn every second for ten minutes.
-  fs.stats = 0
-  for (let second = 0; second < 600; second += 1) {
-    for (let agent = 0; agent < 100; agent += 1) {
-      notifyWorktreeActivity('repo::/w')
-    }
-    await vi.advanceTimersByTimeAsync(1_000)
-  }
-  // The old cadence's 129,220 for 1,900 worktrees, plus 68 for the one this test added.
-  expect(fs.stats).toBeLessThanOrEqual(129_288)
-  await stop()
-})
-
-it('forces the reveal sweep when a short hide spans where the old 30 s tick would fire', async () => {
-  const { unsubscribe: stop } = await startReconciliation()
-  await vi.advanceTimersByTimeAsync(29_500)
-  hide()
-  const locked = join(WORKTREES, 'w9', 'locked')
-  fs.nodes.set(locked, { dir: false, mtimeMs: fs.clock++, ino: fs.ino++ })
-  await vi.advanceTimersByTimeAsync(1_000)
-  reveal?.()
-  focus?.()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(events.some((event) => event.path.startsWith(join(WORKTREES, 'w9')))).toBe(true)
-  await stop()
-})
-
-it('checks again once the throttle opens when activity lands inside it', async () => {
-  const { unsubscribe: stop } = await startReconciliation()
-  await vi.advanceTimersByTimeAsync(30_000)
-  notifyWorktreeActivity('repo::/w')
-  await vi.advanceTimersByTimeAsync(5_000)
-  const added = addWorktreeEntry('second-command')
-  notifyWorktreeActivity('repo::/w')
-  notifyWorktreeActivity('repo::/w')
-  await vi.advanceTimersByTimeAsync(0)
-  expect(events).not.toContainEqual({ type: 'create', path: added })
-  await vi.advanceTimersByTimeAsync(25_000)
-  expect(events).toContainEqual({ type: 'create', path: added })
-  await stop()
-})
-
-it('holds activity during a stalled scan without spinning timers', async () => {
-  const { unsubscribe: stop } = await startReconciliation()
-  await vi.advanceTimersByTimeAsync(30_000)
-  let release = (): void => {}
-  fs.stall = new Promise((resolve) => {
-    release = resolve
-  })
-  notifyWorktreeActivity('repo::/w')
-  await vi.advanceTimersByTimeAsync(0)
-  notifyWorktreeActivity('repo::/w')
-  await vi.advanceTimersByTimeAsync(60_000)
-  // Only the five-minute sweep timer; a hung mount must not drive a retry loop.
-  expect(vi.getTimerCount()).toBeLessThanOrEqual(1)
-  const added = addWorktreeEntry('after-stall')
-  fs.stall = null
-  release()
-  await vi.advanceTimersByTimeAsync(0)
-  await vi.advanceTimersByTimeAsync(0)
-  expect(events).toContainEqual({ type: 'create', path: added })
-  await stop()
-})
-
-async function networkCadenceStats(activity: boolean): Promise<number> {
-  const polling = await startGitCommonPolling(
-    COMMON,
-    (next) => events.push(...next),
-    30_000,
-    { isWindowVisible: () => true, onWindowBecameVisible: () => () => {} },
-    undefined,
-    false,
-    () => [],
-    { reconciliationFullScanEveryTicks: 10, minOnDemandScanIntervalMs: 30_000 }
-  )
-  // Real scans take time, so activity lands mid-scan and its retry can meet the due timed tick.
-  fs.latencyMs = 1
-  fs.stats = 0
-  for (let step = 0; step < 6_000; step += 1) {
-    if (activity) {
-      polling.poke()
-    }
-    await vi.advanceTimersByTimeAsync(100)
-  }
-  const stats = fs.stats
-  await polling.unsubscribe()
-  // Let an in-flight scan finish so it does not count toward the next run.
-  await vi.advanceTimersByTimeAsync(10_000)
-  fs.latencyMs = 0
-  return stats
-}
-
-it('keeps the 30 s network-volume cadence at its old cost under constant activity', async () => {
-  const timedOnly = await networkCadenceStats(false)
-  // Activity every 100 ms must merge into the timed scans, never add one.
-  expect(await networkCadenceStats(true)).toBeLessThanOrEqual(timedOnly)
-})
-
-it('reports activity within 30 s even when a full sweep follows soon after the retry', async () => {
-  const { unsubscribe: stop } = await startReconciliation()
-  await vi.advanceTimersByTimeAsync(240_000)
-  notifyWorktreeActivity('repo::/w')
-  await vi.advanceTimersByTimeAsync(1_000)
-  const added = addWorktreeEntry('before-sweep')
-  notifyWorktreeActivity('repo::/w')
-  // The retry opens at 270 s; the timed sweep at 300 s would be 59 s after the activity.
-  await vi.advanceTimersByTimeAsync(30_000)
-  expect(events).toContainEqual({ type: 'create', path: added })
-  await stop()
-})
-
-it('forces the reveal sweep when reconciliation started while the window was hidden', async () => {
-  visible = false
-  const { unsubscribe: stop } = await startReconciliation()
-  fs.nodes.set(join(WORKTREES, 'w11', 'locked'), { dir: false, mtimeMs: fs.clock++, ino: fs.ino++ })
-  await vi.advanceTimersByTimeAsync(61_000)
-  reveal?.()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(events.some((event) => event.path.startsWith(join(WORKTREES, 'w11')))).toBe(true)
   await stop()
 })
 

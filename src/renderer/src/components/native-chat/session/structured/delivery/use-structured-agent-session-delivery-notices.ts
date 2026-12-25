@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -6,7 +7,7 @@ import type {
 import { dispatchWasWithdrawn } from '../../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { structuredAgentSessionCommandItemIds } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { structuredAgentSessionDeliveryNotices } from './structured-agent-session-delivery-notices'
-import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
+import type { StructuredAgentSessionPendingSend } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { useStructuredAgentSessionStartFailureFacts } from '../../../messages/notices/use-structured-agent-session-start-failure-facts'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
 import type { AgentSessionFailureFact } from '../../../../../../../shared/agent-session/failures/agent-session-failure'
@@ -19,6 +20,8 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   journalItems: readonly AgentJournalRenderItem[]
   agentName: string
   startFailures?: readonly AgentSessionFailureFact[]
+  /** A shared agent's held messages' own lines, by the same row ids. */
+  heldNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
   const { agentName, pending, submissions } = args
   // Only rejection wording needs journal items; pending delivery comes from submissions alone.
@@ -32,7 +35,9 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   )
   const startFailures = args.startFailures ?? loadedFailures
   const commandItemIds = useCommandItemIds(args.journalItems, hasRejected)
-  const notices = useMemo(
+  const held = args.heldNotices
+  const languageRevision = useUiLanguageRevision()
+  const own = useMemo(
     () =>
       structuredAgentSessionDeliveryNotices({
         pending,
@@ -41,8 +46,10 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
         startFailures,
         commandItemIds
       }),
-    [pending, submissions, agentName, startFailures, commandItemIds]
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- notice text is translated.
+    [pending, submissions, agentName, startFailures, commandItemIds, languageRevision]
   )
+  const notices = useMemo(() => (held?.size ? new Map([...held, ...own]) : own), [own, held])
   // Reuse unchanged notices/maps across submission batches to avoid rerendering rows.
   const previousRef = useRef(notices)
   const stable = sameNoticesKept(previousRef.current, notices)
@@ -94,10 +101,15 @@ function sameNoticesKept(
     const before = previous.get(id)
     const same =
       before !== undefined &&
+      before.sending === notice.sending &&
+      before.targetAgent === notice.targetAgent &&
       before.text === notice.text &&
       before.failureKind === notice.failureKind &&
       before.signIn?.agentName === notice.signIn?.agentName &&
       before.signIn?.account === notice.signIn?.account &&
+      before.waiting === notice.waiting &&
+      (before.onRetry === undefined) === (notice.onRetry === undefined) &&
+      (before.onSendAgain === undefined) === (notice.onSendAgain === undefined) &&
       (before.onDismiss === undefined) === (notice.onDismiss === undefined)
     allKept &&= same
     kept.set(id, same ? before : notice)

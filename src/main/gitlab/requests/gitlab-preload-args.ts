@@ -1,3 +1,4 @@
+import type { ClassifiedError } from '../../../shared/errors/classified-error'
 import type { GitLabMRInvolvement, MRListState } from '../../../shared/gitlab/gitlab-types'
 
 export type GitLabIssueListState = 'opened' | 'closed' | 'all'
@@ -39,6 +40,14 @@ export function normalizeGitLabSearchQuery(value: unknown): string | undefined {
   return Buffer.byteLength(trimmed, 'utf8') > GITLAB_SEARCH_QUERY_MAX_BYTES ? undefined : trimmed
 }
 
+// Issue lists took no query before search, so an oversized one fails instead of listing unfiltered.
+export function gitLabIssueSearchQueryError(value: unknown): ClassifiedError | undefined {
+  return typeof value === 'string' &&
+    Buffer.byteLength(value.trim(), 'utf8') > GITLAB_SEARCH_QUERY_MAX_BYTES
+    ? { type: 'validation_error', message: 'This search is too long. Shorten it and try again.' }
+    : undefined
+}
+
 export function normalizeGitLabIssueAssignee(value: unknown): '@me' | undefined {
   // Accept only the renderer-supported assignment filter, not arbitrary CLI flags.
   return value === '@me' ? '@me' : undefined
@@ -49,17 +58,20 @@ export function normalizeGitLabIssueListArgs(args: {
   assignee?: unknown
   limit?: unknown
   page?: unknown
+  query?: unknown
 }): {
   state: GitLabIssueListState
   assignee: '@me' | undefined
   limit: number
   page: number
+  query: string | undefined
 } {
   return {
     state: normalizeGitLabIssueListState(args.state),
     assignee: normalizeGitLabIssueAssignee(args.assignee),
     limit: normalizeGitLabPositiveInteger(args.limit, 20, 100),
     // GitLab pages are 1-based; the renderer translates its 0-based UI index.
-    page: normalizeGitLabPositiveInteger(args.page, 1, 10_000)
+    page: normalizeGitLabPositiveInteger(args.page, 1, 10_000),
+    query: normalizeGitLabSearchQuery(args.query)
   }
 }

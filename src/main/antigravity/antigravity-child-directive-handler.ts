@@ -1,33 +1,47 @@
 // Apply parsed Antigravity parent transcript directives and Swarm roster snapshots to the child roster.
 
+import { stat } from 'node:fs/promises'
 import {
-  readAntigravitySubagentLabel,
-  readAppendedLines,
-  readSubagentWakeSnapshot,
+  readAppendedLinesResult,
+  seedFileTailAtEnd,
   type FileTail
 } from './antigravity-brain-paths'
-import type { AntigravityChildRoster, TrackedAntigravityChild } from './antigravity-child-roster'
+import {
+  readAntigravitySubagentLabel,
+  readExistingSubagentSnapshots,
+  readSubagentWakeSnapshot
+} from './antigravity-subagent-metadata'
+import {
+  isTerminalChildState,
+  type AntigravityChildRoster,
+  type TrackedAntigravityChild
+} from './antigravity-child-roster'
 import {
   parseParentTranscriptEntry,
-  parseTranscriptLines,
-  type ParentTranscriptDirective
-} from './antigravity-child-transcript-codec'
-import { readSwarmMembersFile } from './antigravity-swarm-members'
+  prunePendingInvokeLabelAtStep,
+  recordPendingInvokeLabel,
+  takePendingInvokeLabel,
+  type ParentTranscriptDirective,
+  type PendingInvokeLabel
+} from './antigravity-child-parent-directives'
+import { parseTranscriptLine } from './antigravity-child-transcript-codec'
+import {
+  clearSettledStopAllFences,
+  syncAntigravitySwarmMembers,
+  type SubagentKillWatch
+} from './antigravity-swarm-kill-reconciliation'
+import type { CachedFileStat } from './antigravity-racy-stat'
 
-const MAX_PENDING_INVOKE_LABELS = 64
+export { syncAntigravitySwarmMembers }
 
 export type ParentDirectiveQueue = {
   items: ParentTranscriptDirective[]
   index: number
-}
-
-export type PendingInvokeLabel = {
-  label: string
-  expectedStepIndex?: number
+  endOffset?: number
 }
 
 export type SwarmSyncState = {
-  stat: { mtimeMs: number; size: number }
+  stat: CachedFileStat
   hasSeenSnapshot: boolean
   hasBlockedMembers: boolean
 }
@@ -37,6 +51,9 @@ export type DirectiveApplyContext = {
   providerSessionId: string
   roster: AntigravityChildRoster
   pendingInvokeLabels: PendingInvokeLabel[]
+  pendingWakes?: Map<number, string>
+  killWatch?: SubagentKillWatch
+  readParentStopAllWatermark?: () => Promise<number | null | undefined>
   isDisposed: () => boolean
   isPaused: () => boolean
   emitStatus: (child: TrackedAntigravityChild, forceStarted?: boolean) => void
@@ -48,124 +65,23 @@ const startWorking = (ctx: DirectiveApplyContext, child: TrackedAntigravityChild
   ctx.emitStatus(child, true)
 }
 
-function recordPendingInvokeLabel(
-  pending: PendingInvokeLabel[],
-  label: string,
-  expectedStepIndex?: number
-): void {
-  if (pending.length >= MAX_PENDING_INVOKE_LABELS) {
-    pending.shift()
-  }
-  pending.push({ label, expectedStepIndex })
-}
-
-function prunePendingInvokeLabelAtStep(pending: PendingInvokeLabel[], stepIndex: number): void {
-  const index = pending.findIndex((entry) => entry.expectedStepIndex === stepIndex)
-  if (index !== -1) {
-    pending.splice(index, 1)
-  }
-}
-
-function takePendingInvokeLabel(
-  pending: PendingInvokeLabel[],
-  stepIndex?: number
-): string | undefined {
-  if (pending.length === 0) {
-    return undefined
-  }
-  if (stepIndex !== undefined) {
-    const exactIndex = pending.findIndex((entry) => entry.expectedStepIndex === stepIndex)
-    if (exactIndex !== -1) {
-      return pending.splice(exactIndex, 1)[0]?.label
-    }
-    const unindexed = pending.findIndex((entry) => entry.expectedStepIndex === undefined)
-    if (unindexed !== -1) {
-      return pending.splice(unindexed, 1)[0]?.label
-    }
-    return undefined
-  }
-  return pending.shift()?.label
-}
-
-export async function syncAntigravitySwarmMembers(
-  ctx: DirectiveApplyContext,
-  membersPath: string,
-  state: SwarmSyncState
-): Promise<void> {
-  if (ctx.isDisposed() || ctx.isPaused()) {
-    return
-  }
-  const forceRead = state.hasBlockedMembers && ctx.roster.hasAdmissionCapacity()
-  const next = await readSwarmMembersFile(membersPath, state.stat, forceRead)
-  if (ctx.isDisposed() || ctx.isPaused() || !next) {
-    return
-  }
-  const ignoreNewStopped = !state.hasSeenSnapshot
-  const presentIds = new Set(next.members.map((member) => member.id))
-
-  // Reconcile vanished swarm members first so their slots drain and become evictable before new admissions.
-  for (const vanished of ctx.roster.stopVanishedSwarmMembers(presentIds)) {
-    if (ctx.isDisposed() || ctx.isPaused()) {
-      return
-    }
-    await ctx.pollChildTranscript(vanished)
-    if (ctx.isDisposed() || ctx.isPaused()) {
-      return
-    }
-    ctx.emitStatus(vanished)
-    if (ctx.isDisposed() || ctx.isPaused()) {
-      return
-    }
-  }
-
-  // Process tracked workers first so newly-stopped slots drain and free capacity before new admissions.
-  const ordered = [
-    ...next.members.filter((member) => ctx.roster.has(member.id)),
-    ...next.members.filter((member) => !ctx.roster.has(member.id))
-  ]
-  let blocked = false
-  for (const member of ordered) {
-    if (ctx.isDisposed() || ctx.isPaused()) {
-      return
-    }
-    const synced = ctx.roster.syncSwarmMember(member, ignoreNewStopped)
-    if (synced.kind === 'ignored') {
-      continue
-    }
-    if (synced.kind === 'blocked') {
-      blocked = true
-      continue
-    }
-    if (synced.becameTerminal) {
-      await ctx.pollChildTranscript(synced.child)
-      if (ctx.isDisposed() || ctx.isPaused()) {
-        return
-      }
-    }
-    ctx.emitStatus(synced.child, synced.restarted)
-    if (ctx.isDisposed() || ctx.isPaused()) {
-      return
-    }
-  }
-  state.hasSeenSnapshot = true
-  state.hasBlockedMembers = blocked
-  state.stat = next.stat
-}
-
 export async function applyAntigravityParentDirective(
   ctx: DirectiveApplyContext,
-  directive: ParentTranscriptDirective
+  directive: ParentTranscriptDirective,
+  noticeTime?: number
 ): Promise<void> {
   if (directive.kind === 'clear-pending-labels') {
     ctx.pendingInvokeLabels.length = 0
+    ctx.pendingWakes?.clear()
     return
   }
   if (directive.kind === 'pending-label') {
     recordPendingInvokeLabel(ctx.pendingInvokeLabels, directive.label, directive.expectedStepIndex)
     return
   }
-  if (directive.kind === 'tool-result-settled') {
-    prunePendingInvokeLabelAtStep(ctx.pendingInvokeLabels, directive.stepIndex)
+  if (directive.kind === 'pending-wake') {
+    ctx.pendingWakes ??= new Map()
+    ctx.pendingWakes.set(directive.expectedStepIndex, directive.id)
     return
   }
   if (directive.kind === 'spawned') {
@@ -185,16 +101,31 @@ export async function applyAntigravityParentDirective(
       'working'
     )
     if (child) {
+      child.lastNoticeAt = undefined
+      child.workStartedAt = Date.parse(directive.createdAt ?? '') || 0
       startWorking(ctx, child)
     }
     return
   }
   if (directive.kind === 'idle') {
     const child = ctx.roster.get(directive.id)
-    if (child?.kind === 'subagent') {
+    if (child?.kind === 'subagent' && !isTerminalChildState(child.state)) {
       const drained = await ctx.pollChildTranscript(child)
       if (!ctx.isDisposed()) {
+        child.lastNoticeAt = noticeTime
         ctx.roster.markCompleted(child, drained)
+        ctx.emitStatus(child)
+      }
+    }
+    return
+  }
+  if (directive.kind === 'failed') {
+    const child = ctx.roster.get(directive.id)
+    if (child?.kind === 'subagent' && !isTerminalChildState(child.state)) {
+      child.lastNoticeAt = noticeTime
+      ctx.roster.markFailed(child, directive.error)
+      await ctx.pollChildTranscript(child)
+      if (!ctx.isDisposed()) {
         ctx.emitStatus(child)
       }
     }
@@ -209,10 +140,16 @@ export async function applyAntigravityParentDirective(
     }
     return
   }
-  if (directive.kind === 'wake') {
-    let child = ctx.roster.reopenSubagent(directive.id)
+  if (directive.kind === 'tool-result-settled') {
+    const id = ctx.pendingWakes?.get(directive.stepIndex)
+    if (!id) {
+      prunePendingInvokeLabelAtStep(ctx.pendingInvokeLabels, directive.stepIndex)
+      return
+    }
+    ctx.pendingWakes?.delete(directive.stepIndex)
+    let child = ctx.roster.reopenSubagent(id)
     if (!child) {
-      const snap = await readSubagentWakeSnapshot(ctx.brainDir, ctx.providerSessionId, directive.id)
+      const snap = await readSubagentWakeSnapshot(ctx.brainDir, ctx.providerSessionId, id)
       if (ctx.isDisposed()) {
         return
       }
@@ -221,17 +158,24 @@ export async function applyAntigravityParentDirective(
         child = ctx.roster.reopenSubagent(snap.id)
       }
     }
-    if (child && child.state !== 'working') {
-      startWorking(ctx, child)
+    const sentAt = Date.parse(directive.createdAt ?? '') || 0
+    if (child && (child.lastNoticeAt === undefined || child.lastNoticeAt < sentAt)) {
+      child.workStartedAt = sentAt
+      if (child.state !== 'working') {
+        startWorking(ctx, child)
+      }
     }
     return
   }
   for (const stopped of ctx.roster.stopWorkingSubagents(
-    directive.kind === 'stop-ids' ? directive.ids : undefined
+    directive.kind === 'stop-ids' ? directive.ids : undefined,
+    directive.kind === 'stop-all' ? directive.endOffset : undefined,
+    noticeTime
   )) {
     if (ctx.isDisposed() || ctx.isPaused()) {
       return
     }
+    stopped.lastNoticeAt = noticeTime
     await ctx.pollChildTranscript(stopped)
     if (ctx.isDisposed() || ctx.isPaused()) {
       return
@@ -254,6 +198,7 @@ export async function drainPendingParentDirectives(
   }
   queue.items = []
   queue.index = 0
+  queue.endOffset = undefined
 }
 
 export async function pollAntigravityParentTranscript(
@@ -262,22 +207,102 @@ export async function pollAntigravityParentTranscript(
   tail: FileTail,
   queue: ParentDirectiveQueue
 ): Promise<void> {
+  const drainedOffset = queue.endOffset
   await drainPendingParentDirectives(ctx, queue)
   if (ctx.isDisposed() || ctx.isPaused()) {
     return
   }
-  const lines = await readAppendedLines(transcriptPath, tail)
+  if (drainedOffset !== undefined) {
+    clearSettledStopAllFences(ctx.roster, drainedOffset)
+  }
+  const prevOffset = tail.offset
+  const { lines, lineEndOffsets, status } = await readAppendedLinesResult(
+    transcriptPath,
+    tail,
+    undefined,
+    undefined,
+    true
+  )
   if (ctx.isDisposed()) {
     return
   }
+  const truncated = status === 'observed' && tail.offset < prevOffset
   const directives: ParentTranscriptDirective[] = []
-  for (const entry of parseTranscriptLines(lines)) {
-    directives.push(...parseParentTranscriptEntry(entry))
+  for (let index = 0; index < lines.length; index += 1) {
+    const entry = parseTranscriptLine(lines[index])
+    if (entry) {
+      directives.push(...parseParentTranscriptEntry(entry, lineEndOffsets?.[index]))
+    }
   }
   if (directives.length === 0) {
+    if (status === 'observed') {
+      clearSettledStopAllFences(ctx.roster, tail.offset, truncated)
+    }
     return
   }
   queue.items = directives
   queue.index = 0
+  queue.endOffset = tail.offset
   await drainPendingParentDirectives(ctx, queue)
+  if (!ctx.isDisposed() && !ctx.isPaused() && queue.index >= queue.items.length) {
+    clearSettledStopAllFences(ctx.roster, tail.offset, truncated)
+  }
+}
+
+export async function seedAntigravityObserverState(
+  ctx: DirectiveApplyContext,
+  parentTranscriptPath: string,
+  parentTail: FileTail,
+  membersPath: string,
+  swarmState: SwarmSyncState,
+  onHasSwarmFile: () => void
+): Promise<void> {
+  await seedFileTailAtEnd(parentTranscriptPath, parentTail)
+  const priorSubagents = await readExistingSubagentSnapshots(ctx.brainDir, ctx.providerSessionId)
+  if (ctx.isDisposed()) {
+    return
+  }
+  for (const prior of priorSubagents) {
+    ctx.roster.seedRetired(prior.id, prior.label, prior.tail)
+  }
+  const st = await stat(membersPath).catch(() => null)
+  if (!ctx.isDisposed() && st?.isFile()) {
+    onHasSwarmFile()
+  } else {
+    swarmState.hasSeenSnapshot = true
+  }
+}
+
+export async function runAntigravityChildPollTick(
+  ctx: DirectiveApplyContext,
+  membersPath: string,
+  swarmState: SwarmSyncState,
+  parentTranscriptPath: string,
+  parentTail: FileTail,
+  parentDirectiveQueue: ParentDirectiveQueue,
+  flushAllPending: () => boolean,
+  reconcileInbox: () => Promise<void>
+): Promise<void> {
+  if (!flushAllPending()) {
+    return
+  }
+  await syncAntigravitySwarmMembers(ctx, membersPath, swarmState)
+  if (ctx.isDisposed() || ctx.isPaused()) {
+    return
+  }
+  await pollAntigravityParentTranscript(ctx, parentTranscriptPath, parentTail, parentDirectiveQueue)
+  if (ctx.isDisposed() || ctx.isPaused()) {
+    return
+  }
+  if (parentTail.offset >= parentTail.size && !parentTail.remainder.length) {
+    await reconcileInbox()
+  }
+  for (const child of ctx.roster.values()) {
+    if (ctx.isDisposed() || ctx.isPaused()) {
+      return
+    }
+    if (ctx.roster.shouldPollTranscript(child)) {
+      await ctx.pollChildTranscript(child)
+    }
+  }
 }

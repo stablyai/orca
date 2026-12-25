@@ -2,20 +2,26 @@ import { Buffer } from 'node:buffer'
 import type { IncomingHttpHeaders } from 'node:http'
 
 import type { AgentHookSource } from './transport/agent-hook-relay'
+import type { AgentHookEventPayload } from './listener-event'
+import { normalizeAgentStatusPayload } from '../agent-status/contracts/agent-status-types'
 import { parsePaneKey } from '../workspace-layout/stable-pane-id'
 import { MAX_PANE_KEY_LEN, warnOnHookEnvOrVersionMismatch } from './listener-limits'
 import type { HookListenerState } from './listener-state'
 import { parseAgentHookJson } from './request-body'
 import { readFirstString } from './interactive-tool'
 import { readString } from './tool-input-preview'
+import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from './providers/antigravity/antigravity-event-rules'
 
-// Only known process-exit reasons prove session death; /clear, /resume and unknown reasons do not.
+// Known process-exit reasons end the agent's presence; /clear, /resume and unknown reasons do not.
+// 'other' is a signal's end (a host power-off's SIGTERM, #9827) and `claude -p` finishing alike.
 const CLAUDE_EXIT_SESSION_END_REASONS = new Set([
   'prompt_input_exit',
   'logout',
   'other',
   'bypass_permissions_disabled'
 ])
+// Only a user's quit or logout ends the conversation, retiring the pane's saved resume.
+const CLAUDE_USER_END_SESSION_END_REASONS = new Set(['prompt_input_exit', 'logout'])
 
 /** A main agent's SessionEnd that ends its process, not a subagent's or a session switch. */
 export function isProcessExitSessionEnd(
@@ -29,6 +35,53 @@ export function isProcessExitSessionEnd(
     reason !== undefined &&
     CLAUDE_EXIT_SESSION_END_REASONS.has(reason)
   )
+}
+
+/** A main agent's SessionEnd for a user ending the conversation, not a signal or `claude -p`. */
+export function isUserEndedSessionEnd(
+  eventName: unknown,
+  hookPayload: Record<string, unknown>
+): boolean {
+  const reason = readString(hookPayload, 'reason')
+  return (
+    isProcessExitSessionEnd(eventName, hookPayload) &&
+    reason !== undefined &&
+    CLAUDE_USER_END_SESSION_END_REASONS.has(reason)
+  )
+}
+
+/** Builds a process-exit SessionEnd event from the normalized envelope and fallback payload. */
+export function buildProcessExitSessionEndEvent(args: {
+  eventName: unknown
+  hookPayload: Record<string, unknown>
+  paneKey: string
+  source: AgentHookSource
+  launchToken?: string
+  tabId?: string
+  worktreeId?: string
+  providerSession?: AgentHookEventPayload['providerSession']
+  agentPresence: NonNullable<AgentHookEventPayload['agentPresence']>
+  previousPayload?: AgentHookEventPayload['payload']
+}): AgentHookEventPayload | null {
+  const payload =
+    args.previousPayload ??
+    normalizeAgentStatusPayload({ state: 'done', prompt: '', agentType: args.source })
+  if (!payload) {
+    return null
+  }
+  return {
+    paneKey: args.paneKey,
+    source: args.source,
+    launchToken: args.launchToken,
+    tabId: args.tabId,
+    worktreeId: args.worktreeId,
+    connectionId: null,
+    providerSession: args.providerSession,
+    hookEventName: 'SessionEnd',
+    agentPresence: { ...args.agentPresence, ended: true as const },
+    endedByUser: isUserEndedSessionEnd(args.eventName, args.hookPayload) || undefined,
+    payload
+  }
 }
 
 function readHookHeader(headers: IncomingHttpHeaders, name: string): string | undefined {
@@ -160,7 +213,8 @@ export function parseHookEnvelope(
   state: HookListenerState,
   source: AgentHookSource,
   body: unknown,
-  expectedEnv: string
+  expectedEnv: string,
+  isReplay = false
 ): ParsedHookEnvelope | null {
   if (typeof body !== 'object' || body === null) {
     return null
@@ -212,6 +266,10 @@ export function parseHookEnvelope(
     ('hookEventName' in hookPayload ? hookPayload.hookEventName : undefined) ??
     // Only jcode uses event for lifecycle; other providers may use it for unrelated data.
     (source === 'jcode' && 'event' in hookPayload ? hookPayload.event : undefined)
+  // A replayed TUI callback carries stale active-conversation state and must never displace live state.
+  if (source === 'antigravity' && eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT && isReplay) {
+    return null
+  }
   return {
     record,
     paneKey,

@@ -34,7 +34,8 @@ vi.mock('node:fs/promises', () => ({
 vi.mock('../../../filesystem/asar-transparent-fs', async (importOriginal) => ({
   ...(await importOriginal<typeof AsarTransparentFs>()),
   realpathWithoutArchiveLock: vi.fn(recordFsCall('realpath')),
-  lstatWithoutArchiveLock: vi.fn(recordFsCall('lstat'))
+  lstatWithoutArchiveLock: vi.fn(recordFsCall('lstat')),
+  openWithoutArchiveLock: vi.fn(recordFsCall('open'))
 }))
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
@@ -51,6 +52,12 @@ vi.mock('../../../workspaces/catalog/repo-worktrees', () => ({
   listRepoWorktreeGraph: vi.fn(async () => [])
 }))
 import { resolveLocalFileRequestPath } from './local-file-access-resolution'
+import { approveUncHostForSession, clearApprovedUncHostsForTest } from './unc-host-approval'
+import { parseUncHostNotAllowedError } from '../../../../shared/file-access/local-file-access'
+import {
+  formatUncHostForDisplay,
+  normalizeUncHostKey
+} from '../../../../shared/file-access/unc-host'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: authorization reads only these Store members.
 const store = {
@@ -174,4 +181,97 @@ describe('automatic image loads on a network share', () => {
       expect(fsCalls).toEqual([])
     }
   )
+})
+
+describe('user-named files on network shares vs WSL and registered shares', () => {
+  beforeEach(() => {
+    fsCalls.length = 0
+    clearApprovedUncHostsForTest()
+  })
+
+  it.each([
+    ['\\\\attacker.example\\share\\x.png', 'attacker.example'],
+    ['//attacker.example/share/x.png', 'attacker.example'],
+    ['\\\\attacker.example@SSL\\share\\x.png', 'attacker.example@SSL']
+  ])(
+    'refuses unapproved UNC path %s with a structured host error without touching fs',
+    async (target, expectedHost) => {
+      const error = await resolveLocalFileRequestPath(target, { kind: 'user-file' }, store).catch(
+        (err: unknown) => err
+      )
+      expect(parseUncHostNotAllowedError(error)).toBe(expectedHost)
+      expect(fsCalls.filter((call) => call.includes('attacker'))).toEqual([])
+    }
+  )
+
+  it('always refuses device-namespace UNC paths even when the host is approved', async () => {
+    approveUncHostForSession('attacker.example')
+    await expect(
+      resolveLocalFileRequestPath(
+        '\\\\?\\UNC\\attacker.example\\share\\x.png',
+        { kind: 'user-file' },
+        store
+      )
+    ).rejects.toThrow('Access denied')
+    expect(fsCalls).toEqual([])
+  })
+
+  it('permits an explicitly approved UNC host for the session or via persisted settings without approving sibling transports', async () => {
+    approveUncHostForSession('ATTACKER.EXAMPLE')
+    await expect(
+      resolveLocalFileRequestPath(
+        '\\\\attacker.example\\share\\x.png',
+        { kind: 'user-file' },
+        store
+      )
+    ).resolves.toBe('\\\\attacker.example\\share\\x.png')
+
+    const webdavError = await resolveLocalFileRequestPath(
+      '\\\\attacker.example@SSL\\share\\x.png',
+      { kind: 'user-file' },
+      store
+    ).catch((err: unknown) => err)
+    expect(parseUncHostNotAllowedError(webdavError)).toBe('attacker.example@SSL')
+
+    clearApprovedUncHostsForTest()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: authorization reads only these Store members.
+    const persistedStore = {
+      ...store,
+      getSettings: () => ({
+        nestWorkspaces: false,
+        workspaceDir: '',
+        allowedUncHosts: ['fileserver.corp']
+      })
+    } as unknown as Store
+    await expect(
+      resolveLocalFileRequestPath(
+        '\\\\FILESERVER.CORP\\team\\spec.md',
+        { kind: 'user-file' },
+        persistedStore
+      )
+    ).resolves.toBe('\\\\FILESERVER.CORP\\team\\spec.md')
+  })
+
+  it('rejects URL-delimiter, percent-encoded, and invisible-char spoofing in UNC hosts and keeps display == key', () => {
+    for (const spoofed of [
+      'trusted.corp#.evil.com',
+      'trusted.corp?.evil.com',
+      'trusted%2ecorp',
+      'file%73erver',
+      'trusted\u00ad.corp',
+      'trusted\u200b.corp',
+      'trusted\u202e.corp',
+      '@evil.com',
+      'trusted.corp\nevil.com'
+    ]) {
+      expect(normalizeUncHostKey(spoofed)).toBe('')
+      expect(formatUncHostForDisplay(spoofed)).toBe('')
+    }
+    for (const valid of ['trusted.corp:8080', 'bücher.example@SSL', 'FILESERVER.CORP']) {
+      const displayed = formatUncHostForDisplay(valid)
+      expect(displayed).not.toBe('')
+      expect(normalizeUncHostKey(valid)).toBe(displayed.toLowerCase())
+    }
+    expect(formatUncHostForDisplay('bücher.example@SSL')).toBe('xn--bcher-kva.example@SSL')
+  })
 })

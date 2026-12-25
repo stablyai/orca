@@ -1,16 +1,11 @@
 // Persist headless browser tabs/pages like window-owned tabs; restart lists saved tabs but restores pages only on first use.
 
 import type { BrowserPage } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { BLANK_BROWSER_TAB_STATE } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { loadWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { randomUUID } from 'node:crypto'
+import { applySingleWorkspaceBrowserLayout } from './serve-browser-single-workspace-layout'
 
 export type ServeBrowserPageState = {
   worktreeId: string
@@ -36,17 +31,20 @@ export function findSavedBrowserPage(
 
 /** The partition with a just-created page's tab, or null when it is saved already or refused. */
 export function withOpenedServeBrowserTab(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   page: ServeBrowserPageState & { profileId?: string; groupId?: string }
 ): WorkspaceSessionState | null {
   if (findSavedBrowserPage(session, page.worktreeId, page.pageId)) {
     return null
   }
-  const loaded = loadWorkspaceLayout(hostId, session, nameBasedLoadContext())
   const now = Date.now()
-  const applied = applyLayoutCommand(
-    loaded.layout,
+  const state = { ...BLANK_BROWSER_TAB_STATE, url: page.url, title: page.title }
+  const savedPage = servePageRecord(page, now)
+  return applySingleWorkspaceBrowserLayout(
+    hostId,
+    session,
+    page.worktreeId,
     {
       type: 'openBrowserTab',
       workspace: page.worktreeId,
@@ -54,26 +52,16 @@ export function withOpenedServeBrowserTab(
       ...(page.profileId ? { profileId: page.profileId } : {}),
       ...(page.groupId ? { groupId: page.groupId } : {})
     },
-    { mintId: randomUUID, mintLeafId: randomUUID, now: () => now }
-  )
-  if (!applied.ok) {
-    return null
-  }
-  const { facts } = loaded
-  const state = { ...BLANK_BROWSER_TAB_STATE, url: page.url, title: page.title }
-  const savedPage = servePageRecord(page, now)
-  return saveWorkspaceLayout({
-    ...loaded,
-    layout: applied.model,
-    facts: {
+    now,
+    (facts) => ({
       ...facts,
       browserTabs: {
         ...facts.browserTabs,
         [page.worktreeId]: { ...facts.browserTabs[page.worktreeId], [page.pageId]: state }
-      },
-      browserPagesByWorkspace: { ...facts.browserPagesByWorkspace, [page.pageId]: [savedPage] }
-    }
-  })
+      }
+    }),
+    (pages) => ({ ...pages, [page.pageId]: [savedPage] })
+  )
 }
 
 function servePageRecord(
@@ -148,15 +136,30 @@ export function withoutServeBrowserPage(
   }
 }
 
-/** The partition without a closed tab's page records; null when it holds none. */
+/** The partition without a closed tab's page records (or a single closed page record); null when absent. */
 export function withoutServeBrowserPages(
   session: WorkspaceSessionState,
-  browserTabId: string
+  browserTabId: string,
+  pageId?: string
 ): WorkspaceSessionState | null {
-  if (!session.browserPagesByWorkspace?.[browserTabId]) {
+  const pagesByWorkspace = session.browserPagesByWorkspace
+  const existing = pagesByWorkspace?.[browserTabId]
+  if (!pagesByWorkspace || !existing) {
     return null
   }
-  const { [browserTabId]: _closed, ...pages } = session.browserPagesByWorkspace
+  if (pageId) {
+    const kept = existing.filter((entry) => entry.id !== pageId)
+    if (kept.length === existing.length) {
+      return null
+    }
+    if (kept.length > 0) {
+      return {
+        ...session,
+        browserPagesByWorkspace: { ...pagesByWorkspace, [browserTabId]: kept }
+      }
+    }
+  }
+  const { [browserTabId]: _closed, ...pages } = pagesByWorkspace
   return { ...session, browserPagesByWorkspace: pages }
 }
 
@@ -202,14 +205,12 @@ export function withServeBrowserPageState(
   }
 }
 
-/** Switch point: a host's tab records no active page, so the page it shows is its first. */
+/** A host's tab records no active page, so the page it shows is its first. */
 function showsPage(
   tab: { id: string; activePageId?: string | null; pageIds?: string[] },
   pageId: string
 ): boolean {
-  return ORCA_LAYOUT_OWNER_IS_MAIN
-    ? (tab.activePageId ?? tab.pageIds?.[0] ?? tab.id) === pageId
-    : !tab.activePageId || tab.activePageId === pageId
+  return (tab.activePageId ?? tab.pageIds?.[0] ?? tab.id) === pageId
 }
 
 export type ServeBrowserPageProfile = {
@@ -238,7 +239,7 @@ export function serveBrowserTabProfileCommand(
 
 /** The partition with the saved tab in its page's new profile, or null when no saved tab shows it. */
 export function withServeBrowserTabProfile(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   page: ServeBrowserPageProfile
 ): WorkspaceSessionState | null {
@@ -246,18 +247,21 @@ export function withServeBrowserTabProfile(
   if (!command) {
     return null
   }
-  const loaded = loadWorkspaceLayout(hostId, session, nameBasedLoadContext())
-  const applied = applyLayoutCommand(loaded.layout, command, {
-    mintId: randomUUID,
-    mintLeafId: randomUUID,
-    now: Date.now
-  })
-  return applied.ok ? saveWorkspaceLayout({ ...loaded, layout: applied.model }) : null
+  return applySingleWorkspaceBrowserLayout(
+    hostId,
+    session,
+    page.worktreeId,
+    command,
+    Date.now(),
+    undefined,
+    undefined,
+    { browserTabsOnly: true }
+  )
 }
 
 /** The partition without the tab showing the page, or null when no saved tab shows it. */
 export function withClosedServeBrowserTab(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   worktreeId: string,
   pageId: string
@@ -266,9 +270,10 @@ export function withClosedServeBrowserTab(
   if (!saved) {
     return null
   }
-  const loaded = loadWorkspaceLayout(hostId, session, nameBasedLoadContext())
-  const applied = applyLayoutCommand(
-    loaded.layout,
+  return applySingleWorkspaceBrowserLayout(
+    hostId,
+    session,
+    worktreeId,
     {
       type: 'closeTabs',
       workspace: worktreeId,
@@ -276,15 +281,14 @@ export function withClosedServeBrowserTab(
       tabIds: [savedBrowserTabEntryId(session, worktreeId, saved.tabId)],
       force: true
     },
-    { mintId: randomUUID, mintLeafId: randomUUID, now: Date.now }
+    Date.now(),
+    undefined,
+    (pages) => {
+      if (!pages || !Object.hasOwn(pages, saved.tabId)) {
+        return pages
+      }
+      const { [saved.tabId]: _closed, ...rest } = pages
+      return rest
+    }
   )
-  if (!applied.ok) {
-    return null
-  }
-  const { [saved.tabId]: _closed, ...pages } = loaded.facts.browserPagesByWorkspace ?? {}
-  return saveWorkspaceLayout({
-    ...loaded,
-    layout: applied.model,
-    facts: { ...loaded.facts, browserPagesByWorkspace: pages }
-  })
 }

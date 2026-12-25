@@ -116,6 +116,27 @@ function fenced(message: string): OrchestrationError {
   return new OrchestrationError('consumer_fenced', message)
 }
 
+export function assertPeerWorkerPlacement(
+  orchestrationCaller: OrchestrationEntryCaller | undefined,
+  followUp: unknown,
+  params: { terminal?: string; crossStoreParent?: unknown },
+  placement: string
+): void {
+  if (
+    orchestrationCaller?.kind === 'peer' &&
+    !followUp &&
+    !params.terminal &&
+    !params.crossStoreParent &&
+    /^(current|new-child)$/.test(placement)
+  ) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      `--on requires an exact remote worktree selector or new-top-level: ${orchestrationCaller.peerRun.home_label} has no workspace on this server for --worktree ${placement}. No effects were applied.`,
+      { effectsApplied: false }
+    )
+  }
+}
+
 export function qualifyLiveWorkerFollowUp(
   runtime: OrcaRuntimeService,
   coordinator: OrchestrationCallerIdentity | null,

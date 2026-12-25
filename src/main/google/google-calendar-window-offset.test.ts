@@ -7,7 +7,7 @@ it("reads calendar window times without an offset in the calendar's zone", () =>
   )
   expect(windowBound('2026-12-03 10:00', 'Asia/Shanghai', true)).toBe('2026-12-03T02:00:00.000Z')
   expect(windowBound('2026-12-03T10:00:00.500', 'Asia/Shanghai', false)).toBe(
-    '2026-12-03T02:00:00.000Z'
+    '2026-12-03T02:00:00.500Z'
   )
   expect(windowBound('2026-12-03T10:00', 'America/New_York', false)).toBe(
     '2026-12-03T15:00:00.000Z'

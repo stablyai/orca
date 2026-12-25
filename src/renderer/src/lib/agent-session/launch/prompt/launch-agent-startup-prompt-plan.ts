@@ -76,14 +76,15 @@ export function planLaunchAgentStartupPrompt(args: {
   if (hasPrompt && isFollowupPath) {
     return pasteAfterReady(args.submitFollowup === true, false)
   }
+  const startupPlan = buildAgentStartupPlan({
+    ...base,
+    prompt: hasPrompt ? prompt : '',
+    allowEmptyPromptLaunch: !hasPrompt
+  })
   return {
-    startupPlan: buildAgentStartupPlan({
-      ...base,
-      prompt: hasPrompt ? prompt : '',
-      allowEmptyPromptLaunch: !hasPrompt
-    }),
-    pasteDraftAfterLaunch: null,
-    submitPastedPrompt: false
+    startupPlan,
+    pasteDraftAfterLaunch: startupPlan?.followupPrompt ?? null,
+    submitPastedPrompt: Boolean(startupPlan?.followupPrompt)
   }
 }
 

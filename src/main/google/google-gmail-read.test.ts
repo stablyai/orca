@@ -20,22 +20,24 @@ const textMessage = (id: string, text: string): Message => ({
   payload: { mimeType: 'text/plain', body: { data: Buffer.from(text).toString('base64url') } }
 })
 
-function threadApi(messages: Message[]): GoogleApi {
+function fakeApi(respond: (url: string) => unknown): GoogleApi {
   const unexpected = () => Promise.reject(new Error('Unexpected Google call'))
   return {
     email: 'reader@example.com',
     find: unexpected,
     send: unexpected,
     bytes: unexpected,
-    get: async (_service, _url, read) => {
-      const thread = read({ id: threadId, messages })
-      if (thread === null) {
-        throw new Error('Unreadable thread')
+    get: async (_service, url, read) => {
+      const value = read(respond(url))
+      if (value === null) {
+        throw new Error('Unexpected Gmail response shape')
       }
-      return thread
+      return value
     }
   }
 }
+
+const threadApi = (messages: Message[]): GoogleApi => fakeApi(() => ({ id: threadId, messages }))
 
 describe('readGmail', () => {
   const longText = `x${'😀'.repeat(12_000)}y`

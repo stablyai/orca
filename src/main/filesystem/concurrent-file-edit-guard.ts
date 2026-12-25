@@ -19,7 +19,7 @@ type Guard = {
 const guards = new AsyncLocalStorage<Guard>()
 
 export class ConcurrentFileEditError extends Error {
-  constructor(readonly filePath: string) {
+  constructor(filePath: string) {
     super(`${filePath} changed while Orca was updating it`)
     this.name = 'ConcurrentFileEditError'
   }

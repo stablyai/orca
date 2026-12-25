@@ -15,7 +15,6 @@ import { registerLaunchRecipe } from './launch-recipe-registration'
 import { wasAgentLaunchPaneClosedByUser } from '@/lib/agent-session/launch/pane/agent-launch-pane-closes'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
 import { useAppStore } from '../../../store/index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   activateExistingLeafInLayout,
   addSplitLeafToLayout,
@@ -100,7 +99,7 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
           let reusedTab = existingTab ?? splitTargetTab
           // Reuse main’s frame-drawn tab even if stale records make legacy ownership ambiguous.
           const frameDrawnTab =
-            ORCA_LAYOUT_OWNER_IS_MAIN && !reusedTab && tabId !== undefined
+            !reusedTab && tabId !== undefined
               ? worktreeTabs.find((candidate) => candidate.id === tabId)
               : undefined
           if (frameDrawnTab) {
@@ -141,7 +140,7 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                   ...(afterTabId ? { afterTabId } : {}),
                   // Why: CLI-spawned PTYs bake the pane key into env; adopt the same tab id so hook-event attribution keeps working.
                   ...(tabId !== undefined ? { id: tabId } : {}),
-                  ...(ORCA_LAYOUT_OWNER_IS_MAIN && leafId ? { initialLeafId: leafId } : {})
+                  ...(leafId ? { initialLeafId: leafId } : {})
                 })
               : store.createTab(worktreeId, targetGroupId, shellOverride, {
                   ...(shouldActivate ? {} : { activate: false, recordInteraction: false }),
@@ -169,7 +168,7 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
             store.setActiveTabType('terminal', worktreeId)
             store.setActiveTab(tab.id)
           } else if (shouldSurfaceOwner) {
-            store.revealWorktreeInSidebar(worktreeId)
+            store.revealWorktreeInSidebar(worktreeId, { keepFolds: true })
           }
           if (shouldSurfaceOwner) {
             focusTerminalInitiatedTab(tab.id, leafId, worktreeId)
@@ -232,21 +231,21 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                 dispatchTerminalPaneSplitRequest(detail)
               }
             } else {
-              const paneTitle = ORCA_LAYOUT_OWNER_IS_MAIN ? undefined : title
               // Why: CLI/runtime PTYs emit hook events before the tab mounts, so the leaf must exist in layout for paneKey validation.
               const existingLayout = reusedTab
                 ? activateExistingLeafInLayout(
                     store.terminalLayoutsByTabId?.[tab.id],
                     leafId,
                     ptyId,
-                    paneTitle
+                    undefined,
+                    { activateLeaf: shouldSurfaceOwner }
                   )
                 : null
               if (existingLayout) {
                 store.updateTabPtyId(tab.id, ptyId)
                 store.setTabLayout(tab.id, existingLayout)
               } else {
-                store.setTabLayout(tab.id, singlePaneLayoutSnapshot(leafId, ptyId, paneTitle))
+                store.setTabLayout(tab.id, singlePaneLayoutSnapshot(leafId, ptyId, undefined))
               }
             }
           }

@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { copyAgentLaunchPrompt } from '../prompt/copy-agent-launch-prompt'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
@@ -20,10 +21,17 @@ import {
 } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import type { AgentLaunchRoute } from '@/lib/agent-session/launch/routing/agent-launch-routing'
+import type { NativeChatLaunchPromptDelivery } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt-delivery'
 import { translate } from '@/i18n/i18n'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { workspaceNavigationToastAction } from '@/lib/workspace/activation/workspace-navigation-toast-action'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { botOfHomeWorkspace } from '../../../../../../shared/bots/workspaces/bot-homes'
+import { readHostBots } from '@/lib/bot-catalog-snapshot'
+import { callBotRpc } from '@/lib/bot-hosts'
+import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
+import { isInheritedAgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 
 type LaunchAgentSessionContinuationArgs = {
   agent: TuiAgent
@@ -37,6 +45,7 @@ type LaunchAgentSessionContinuationArgs = {
   sessionOptions?: Readonly<Record<string, string>>
   chatSessionOptions?: Readonly<Record<string, string>>
   agentArgs?: string | null
+  replacedSessionId?: string
 }
 
 /** Detected agents, then those that open as a chat on the workspace's host without their CLI. */
@@ -56,7 +65,10 @@ async function ensureAgentAvailable(
 ): Promise<boolean> {
   const state = useAppStore.getState()
   const label = getAgentLabel(agent)
-  if (!isTuiAgentEnabled(agent, state.settings?.disabledTuiAgents)) {
+  // The dialog's rule: a paired server's own disabled list, this computer's until it states one.
+  const host = readAgentLaunchPreferencesForWorktree(state, worktreeId)
+  const prefs = isInheritedAgentLaunchPreferences(host) ? state.settings : host
+  if (!isTuiAgentEnabled(agent, prefs?.disabledTuiAgents)) {
     toast.error(
       translate(
         'components.agentSessionContinuation.agentDisabled',
@@ -97,6 +109,14 @@ async function ensureAgentAvailable(
   return false
 }
 
+function resolveContinuationPromptDelivery(
+  agent: TuiAgent,
+  route: AgentLaunchRoute
+): NativeChatLaunchPromptDelivery {
+  // An automatic Enter can accept Claude's TUI startup warning and exit it (#21912); native chat has no such screen.
+  return agent === 'claude' && route === 'terminal-tui' ? 'draft' : 'submit-after-ready'
+}
+
 export async function launchAgentSessionContinuation({
   agent,
   prompt,
@@ -108,7 +128,8 @@ export async function launchAgentSessionContinuation({
   signal,
   sessionOptions,
   chatSessionOptions,
-  agentArgs
+  agentArgs,
+  replacedSessionId
 }: LaunchAgentSessionContinuationArgs): Promise<boolean> {
   const label = getAgentLabel(agent)
   // Blind PTY writes do not prove prompt delivery; claiming success can hide a lost handoff (#22479).
@@ -121,7 +142,8 @@ export async function launchAgentSessionContinuation({
     ...(agentArgs !== undefined ? { agentArgs } : {}),
     ...(groupId ? { groupId } : {}),
     prompt,
-    promptDelivery: agent === 'claude' ? ('draft' as const) : ('submit-after-ready' as const),
+    // A chat the host declines reopens as a terminal with these arguments, so they keep its delivery.
+    promptDelivery: resolveContinuationPromptDelivery(agent, 'terminal-tui'),
     launchSource,
     ...(initialCwd ? { initialCwd } : {}),
     onPromptDeliveryUnconfirmed: () => {
@@ -161,9 +183,13 @@ export async function launchAgentSessionContinuation({
     tuiCustomization: { cwd: initialCwd }
   }
   // Capture preference routes before detection awaits; only deliberate picks demand a surface.
-  const plan = launchChoice
+  const planned = launchChoice
     ? adoptAgentSessionLaunchVerdict({ ...request, ...launchChoice, worktreeId })
     : planAgentSessionLaunch(useAppStore.getState(), request)
+  const plan = adoptAgentSessionLaunchVerdict({
+    ...planned,
+    promptDelivery: resolveContinuationPromptDelivery(agent, planned.route)
+  })
   // A dialog closed while detection ran must not start the session the user just left.
   if (!(await ensureAgentAvailable(agent, worktreeId, plan.route, signal)) || signal?.aborted) {
     return false
@@ -178,6 +204,22 @@ export async function launchAgentSessionContinuation({
   if (!result || 'refused' in result) {
     return false
   }
+  const adoptContinuedHome = (nextSessionId: string): void => {
+    if (!replacedSessionId) {
+      return
+    }
+    const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
+    const bot = botOfHomeWorkspace(readHostBots(hostId), worktreeId)
+    if (bot) {
+      void callBotRpc({ hostId }, 'bots.chats.adoptContinuedHome', {
+        botId: bot.id,
+        replacedSessionId,
+        nextSessionId
+      }).catch((error) => {
+        console.warn('[bots] Failed to adopt continued Home Chat:', error)
+      })
+    }
+  }
   // A launch still waiting on its host has opened nothing yet: the handoff counts once a chat or
   // terminal exists, so a declined or cancelled one leaves the dialog open to retry.
   if (result.surface.kind === 'host-published' && result.structuredSettlement) {
@@ -185,6 +227,20 @@ export async function launchAgentSessionContinuation({
     if (settled.kind === 'cancelled' || settled.kind === 'failed') {
       return false
     }
+    if (settled.kind === 'structured') {
+      adoptContinuedHome(settled.sessionId)
+    }
+  } else if (replacedSessionId && result.structuredSettlement) {
+    // Local chat tabs open synchronously; adopt the bot's Home Chat once the session id settles.
+    void result.structuredSettlement
+      .then((settled) => {
+        if (settled.kind === 'structured') {
+          adoptContinuedHome(settled.sessionId)
+        }
+      })
+      .catch((error) => {
+        console.warn('[bots] Failed to settle continued Home Chat:', error)
+      })
   }
 
   if (result.promptDeliveryResult) {
@@ -232,7 +288,7 @@ function copyPromptToastAction(prompt: string): {
     action: {
       label: translate('components.agentSessionContinuation.copyPrompt', 'Copy prompt'),
       onClick: () => {
-        void window.api.ui.writeClipboardText(prompt)
+        void copyAgentLaunchPrompt(prompt)
       }
     }
   }

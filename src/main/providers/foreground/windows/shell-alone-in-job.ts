@@ -1,4 +1,4 @@
-import { isGitForWindowsBashLauncherPath } from '../../../pty/shell-startup/git-bash'
+import { isGitForWindowsBashLauncherPathAsync } from '../../../pty/shell-startup/git-bash'
 import type { WindowsProcessIdentityRow } from '../../../windows/windows-process-table'
 import {
   buildProcessTableIndex,
@@ -28,7 +28,7 @@ export async function isWindowsShellAloneInJob(
   if (jobProcessIds.size === 1) {
     return jobMembershipOnly || !hasLiveDescendant(shellPid, await readIdentityTable())
   }
-  const isLauncher = isGitForWindowsBashLauncherPath(spawnedShellPath)
+  const isLauncher = await isGitForWindowsBashLauncherPathAsync(spawnedShellPath)
   if (!isLauncher && !readConsoleAttachedProcessIds) {
     return false
   }

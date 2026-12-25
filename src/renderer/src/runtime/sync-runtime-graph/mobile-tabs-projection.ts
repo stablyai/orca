@@ -3,6 +3,7 @@ import { readRecordChanges } from '@/store/record-transitions/keyed-record-chang
 import { isIndexKey } from '@/store/record-transitions/keyed-record-index-keys'
 import { graphState } from './graph-state'
 import type { BucketProjectionCache, BucketProjectionCacheEntry } from './types'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 function projectTerminalTabBucket(tabs: NonNullable<AppState['tabsByWorktree'][string]>): string {
   // Exclude main-derived terminal `title`; main already tracks each PTY's live OSC title for mobile frames.
@@ -85,7 +86,7 @@ function buildBucketProjectionRevision<
   const previousOrder = cached ? [...cached.entries.values()] : []
   let changed = !cached
   let index = 0
-  for (const [worktreeId, bucket] of Object.entries(source)) {
+  for (const [worktreeId, bucket] of ownWorkspaceEntries(source)) {
     if (!bucket) {
       continue
     }

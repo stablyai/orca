@@ -3,21 +3,27 @@ import { lstat, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
 import {
-  isMissingGitAdminEntry,
   readGitAdminFile,
   resolveGitCommonDirectory,
   type GitAdminReadOptions
 } from '../metadata/git-common-directory'
 import { resolveGitMetadataPath, resolveWorktreeHostPath } from '../metadata/git-metadata-path'
-import { mapWithConcurrency } from '../../concurrency/map-with-concurrency'
+import {
+  mapWithConcurrency,
+  mapWithConcurrencyUntilFailure
+} from '../../concurrency/map-with-concurrency'
+import { foldDarwinPrivateTmp } from '../../file-access/cross-platform-path'
 import {
   foldWslUncPathCaseInsensitiveParts,
   parseWslUncPath,
   toWindowsWslDrivePath
 } from '../../file-access/wsl-paths'
 import type { GitWorktreeInfo } from '../../worktree/types'
+import { isBranchReservedInGitDirEntries } from './git-worktree-ref-reader'
+import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 
 const ADMIN_READ_CONCURRENCY = 8
+
 type WorktreeAdminDirectory = {
   gitDir: string
   gitFilePath?: string
@@ -32,7 +38,7 @@ function hostPathLib(platform: NodeJS.Platform = process.platform) {
 function hostPathKey(value: string, platform: NodeJS.Platform = process.platform): string {
   const unc = parseWslUncPath(value)
   const drive = unc ? toWindowsWslDrivePath(unc.linuxPath) : null
-  const normalized = hostPathLib(platform).resolve(drive ?? value)
+  const normalized = foldDarwinPrivateTmp(hostPathLib(platform).resolve(drive ?? value), platform)
   return (
     foldWslUncPathCaseInsensitiveParts(normalized) ??
     (platform === 'win32' || drive ? normalized.toLowerCase() : normalized)
@@ -48,18 +54,20 @@ async function readWorktreeAdminDirectories(
   if (!rawCommonDir) {
     throw new Error('Cannot read Git worktree administrative directory.')
   }
+  options.beforeTouch?.()
   const commonDir = await waitForPromiseWithSignal(realpath(rawCommonDir), options.signal).catch(
     () => rawCommonDir
   )
   const adminDir = path.join(commonDir, 'worktrees')
   let entries: Dirent[]
+  options.beforeTouch?.()
   try {
     entries = await waitForPromiseWithSignal(
       readdir(adminDir, { withFileTypes: true }),
       options.signal
     )
   } catch (error) {
-    if (isMissingGitAdminEntry(error)) {
+    if (isDefinitiveAbsence(error)) {
       return [{ gitDir: commonDir, isMain: true }]
     }
     throw error
@@ -67,11 +75,14 @@ async function readWorktreeAdminDirectories(
   if (requireDirectDirectories && entries.some((entry) => entry.isSymbolicLink())) {
     throw new Error('Cannot verify linked worktree administration.')
   }
-  const linked = await mapWithConcurrency(
+  // Until-failure: once `beforeTouch` refuses, no other worker starts a touch, and the read settles
+  // only after the in-flight ones do, so its caller's checks still cover them.
+  const linked = await mapWithConcurrencyUntilFailure(
     entries.filter((entry) => entry.isDirectory()),
     ADMIN_READ_CONCURRENCY,
     async (entry): Promise<WorktreeAdminDirectory> => {
       const gitDir = path.join(adminDir, entry.name)
+      options.beforeTouch?.()
       const gitdir = await readGitAdminFile(path.join(gitDir, 'gitdir'), options.signal).catch(
         (error: unknown) => {
           // Git skips a registration whose backlink is a directory.
@@ -91,6 +102,15 @@ async function readWorktreeAdminDirectories(
     }
   )
   return [{ gitDir: commonDir, isMain: true }, ...linked]
+}
+
+/** Paths of the linked worktrees a repo's administration names, without reading those paths. */
+export async function listLinkedWorktreePaths(
+  repoPath: string,
+  options: GitAdminReadOptions = {}
+): Promise<string[]> {
+  const directories = await readWorktreeAdminDirectories(repoPath, options)
+  return directories.flatMap((entry) => entry.worktreePath ?? [])
 }
 
 /** Recheck that a previously resolved admin directory still points back to the same worktree path. */
@@ -166,10 +186,12 @@ export async function annotateWorktreeLocksFromAdmin(
   }
   const directories = await readWorktreeAdminDirectories(repoPath, options)
   const locks = new Map<string, string>()
-  await mapWithConcurrency(directories, ADMIN_READ_CONCURRENCY, async (entry) => {
+  // Until-failure, as in readWorktreeAdminDirectories: a refusal stops the other workers' touches.
+  await mapWithConcurrencyUntilFailure(directories, ADMIN_READ_CONCURRENCY, async (entry) => {
     if (!entry.worktreePath) {
       return
     }
+    options.beforeTouch?.()
     const reason = await readGitAdminFile(path.join(entry.gitDir, 'locked'), options.signal)
     if (reason !== null) {
       locks.set(hostPathKey(entry.worktreePath), reason.trim())
@@ -185,44 +207,16 @@ export async function annotateWorktreeLocksFromAdmin(
   })
 }
 
-function updateRefsReserveBranch(contents: string | null, branchName: string): boolean {
-  if (!contents) {
-    return false
-  }
-  const lines = contents.split(/\r?\n/)
-  if (lines.at(-1) === '') {
-    lines.pop()
-  }
-  if (lines.length % 3 !== 0) {
-    throw new Error('Cannot verify rebase update-refs branch usage.')
-  }
-  let reserved = false
-  for (let i = 0; i < lines.length; i += 3) {
-    const ref = lines[i]
-    const before = lines[i + 1] ?? ''
-    const after = lines[i + 2] ?? ''
-    if (
-      !ref ||
-      !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(before) ||
-      !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(after) ||
-      before.length !== after.length
-    ) {
-      throw new Error('Cannot verify rebase update-refs branch usage.')
-    }
-    reserved ||= ref === `refs/heads/${branchName}`
-  }
-  return reserved
-}
-
 /** Rebase and bisect reserve branches even when HEAD no longer points to them. */
-export async function isBranchReservedByWorktreeOperation(
+export async function isAnyBranchReservedByWorktreeOperation(
   repoPath: string,
-  branchName: string,
+  branchNames: readonly string[],
   worktrees: GitWorktreeInfo[],
-  options: GitAdminReadOptions = {}
+  options: GitAdminReadOptions = {},
+  caseInsensitive = false
 ): Promise<boolean> {
   const nonBare = worktrees.filter((worktree) => !worktree.isBare)
-  if (nonBare.length === 0) {
+  if (nonBare.length === 0 || branchNames.length === 0) {
     return false
   }
   const targets = new Set(
@@ -240,21 +234,24 @@ export async function isBranchReservedByWorktreeOperation(
   if (relevant.length < nonBare.length) {
     throw new Error('Cannot verify worktree branch usage.')
   }
+  const foldBranch = caseInsensitive ? (name: string) => name.toLowerCase() : (name: string) => name
+  const watchedBranchNames = new Set(branchNames.map(foldBranch))
   const matches = await mapWithConcurrency(relevant, ADMIN_READ_CONCURRENCY, async (entry) => {
-    const [rebaseMerge, rebaseApply, bisect, updateRefs] = await Promise.all(
-      [
-        'rebase-merge/head-name',
-        'rebase-apply/head-name',
-        'BISECT_START',
-        'rebase-merge/update-refs'
-      ].map((name) => readGitAdminFile(path.join(entry.gitDir, ...name.split('/')), options.signal))
-    )
-    const reserved = updateRefsReserveBranch(updateRefs, branchName)
-    return (
-      reserved ||
-      [rebaseMerge, rebaseApply, bisect].some(
-        (marker) => marker?.trim().replace(/^refs\/heads\//, '') === branchName
-      )
+    let entries: string[]
+    try {
+      entries = await waitForPromiseWithSignal(readdir(entry.gitDir), options.signal)
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        return false
+      }
+      throw error
+    }
+    return isBranchReservedInGitDirEntries(
+      entry.gitDir,
+      entries,
+      watchedBranchNames,
+      foldBranch,
+      options.signal
     )
   })
   options.signal?.throwIfAborted()

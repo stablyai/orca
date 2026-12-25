@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { getSecretStore } from '../../../shared/secure-storage/secret-store'
 import {
   OrcaCloudSessionStorageRefusedError,
@@ -21,6 +23,7 @@ import {
   type PersistedPlaintextSession
 } from './profile-cloud-session-codec'
 import { observeActiveTeamSession } from '../cloud-auth/active-team-capabilities'
+import type { OrcaCloudWakeToken } from './profile-cloud-session-exchange'
 
 export type OrcaCloudSession = {
   accessToken: string
@@ -30,6 +33,8 @@ export type OrcaCloudSession = {
   organizations?: OrcaCloudOrgSummary[]
   /** Whose tokens these are, so a profile linked to someone else never uses them. Absent on older files. */
   identity?: OrcaCloudSessionIdentity
+  /** The last refresh's wake token, kept so a launch can dial before the next refresh. */
+  wakeToken?: OrcaCloudWakeToken
 }
 
 export type OrcaCloudSessionIdentity = { userId: string; cloudProfileId: string }
@@ -202,17 +207,24 @@ export function readOrcaCloudSession(
     }
     return result
   } catch (error) {
+    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
     if (isUnreadableError(error)) {
       return {
         status: 'unreadable',
         persistence: 'none',
-        error: 'Cannot read the saved Orca account session: the read failed.'
+        error: translate(
+          'orcaProfiles.session.errors.readFailed',
+          'Cannot read the saved Orca account session: the read failed.'
+        )
       }
     }
     return {
       status: 'decrypt-failed',
       persistence: 'none',
-      error: 'Could not decrypt saved Orca account session.'
+      error: translate(
+        'orcaProfiles.session.errors.decryptFailed',
+        'Could not decrypt saved Orca account session.'
+      )
     }
   }
 }

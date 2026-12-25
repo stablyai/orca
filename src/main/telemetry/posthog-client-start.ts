@@ -10,6 +10,7 @@ export type StartScheduler = (start: () => void) => void
 let writeKey: string | null = null
 let storeRef: Store | null = null
 let firstFlushTimer: ReturnType<typeof setTimeout> | null = null
+let stopReplayCaptureListener: (() => void) | null = null
 const heldCaptures: CaptureMessage[] = []
 
 /** Hold captures until the scheduled start so the SDK stays off the startup path (#35752). */
@@ -41,6 +42,8 @@ export function holdCapture(message: CaptureMessage, start: () => Promise<PostHo
   }
   firstFlushTimer = setTimeout(() => {
     firstFlushTimer = null
+    stopReplayCaptureListener?.()
+    stopReplayCaptureListener = null
     start()
       .then((client) => client?.flush())
       .catch((err: unknown) => console.warn('[telemetry] first flush failed:', err))
@@ -62,17 +65,20 @@ function retireFirstFlushDeadline(): void {
     clearTimeout(firstFlushTimer)
     firstFlushTimer = null
   }
+  stopReplayCaptureListener?.()
+  stopReplayCaptureListener = null
 }
 
 /** Replay in order; the deadline stands in for the timer an eager client armed at the first held event. */
 export function replayHeld(client: PostHog, held: CaptureMessage[]): void {
+  stopReplayCaptureListener?.()
+  stopReplayCaptureListener = null
   // Before its first flush the SDK queue holds every enqueue, so the flushAt-th enqueue is the only SDK flush
   // attempt that can precede the deadline; retire it then, whether that send succeeds or fails.
   let enqueued = 0
-  const stopListening = client.on('capture', (payload: unknown) => {
+  stopReplayCaptureListener = client.on('capture', (payload: unknown) => {
     // Opted-out captures report a string instead of enqueuing.
     if (payload !== null && typeof payload === 'object' && ++enqueued >= POSTHOG_FLUSH_AT) {
-      stopListening()
       retireFirstFlushDeadline()
     }
   })

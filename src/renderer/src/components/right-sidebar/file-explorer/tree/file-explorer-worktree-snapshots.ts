@@ -2,8 +2,10 @@ import { useAppStore } from '@/store/index'
 import { getFileExplorerOperationOwner } from '../navigation/file-explorer-operation-owner'
 import type { DirCache, FileExplorerTreeRefreshOptions } from './file-explorer-types'
 
-// Bounds what Files keeps for workspaces it is not showing: the few most recent, listings only.
-const MAX_WORKTREE_SNAPSHOTS = 4
+// Bounds what Files keeps for workspaces it is not showing: the most recent, listings only. The
+// entry total caps memory when trees are huge; the newest is kept whatever its size.
+export const MAX_WORKTREE_SNAPSHOTS = 32
+export const MAX_WORKTREE_SNAPSHOT_ENTRIES = 50_000
 
 export type FileExplorerWorktreeSnapshots<T> = {
   keep: (key: string, value: T) => void
@@ -12,25 +14,34 @@ export type FileExplorerWorktreeSnapshots<T> = {
 }
 
 /** Outlives the Files panel so a return paints the last answer while the panel revalidates it. */
-export function createFileExplorerWorktreeSnapshots<T>(): FileExplorerWorktreeSnapshots<T> {
-  const snapshots = new Map<string, T>()
+export function createFileExplorerWorktreeSnapshots<T>(
+  countEntries: (value: T) => number
+): FileExplorerWorktreeSnapshots<T> {
+  const snapshots = new Map<string, { value: T; entries: number }>()
+  let totalEntries = 0
+  const take = (key: string): T | undefined => {
+    const snapshot = snapshots.get(key)
+    snapshots.delete(key)
+    totalEntries -= snapshot?.entries ?? 0
+    return snapshot?.value
+  }
   return {
     keep: (key, value) => {
-      snapshots.delete(key)
-      snapshots.set(key, value)
+      take(key)
+      const entries = countEntries(value)
+      snapshots.set(key, { value, entries })
+      totalEntries += entries
       for (const oldest of snapshots.keys()) {
-        if (snapshots.size <= MAX_WORKTREE_SNAPSHOTS) {
+        const fits =
+          snapshots.size <= MAX_WORKTREE_SNAPSHOTS && totalEntries <= MAX_WORKTREE_SNAPSHOT_ENTRIES
+        if (fits || oldest === key) {
           break
         }
-        snapshots.delete(oldest)
+        take(oldest)
       }
     },
-    peek: (key) => snapshots.get(key),
-    take: (key) => {
-      const value = snapshots.get(key)
-      snapshots.delete(key)
-      return value
-    }
+    peek: (key) => snapshots.get(key)?.value,
+    take
   }
 }
 
@@ -46,26 +57,27 @@ export function fileExplorerWorktreeSnapshotKey(
   ])
 }
 
-/** The workspace a tree's listings were read for. */
-export type FileExplorerTreeOwner = { key: string; rootPath: string }
+/** The workspace a tree's listings were read for; `key` adds the folder-link policy to `workspaceKey`. */
+export type FileExplorerTreeOwner = { key: string; rootPath: string; workspaceKey: string }
 
-const treeSnapshots = createFileExplorerWorktreeSnapshots<Record<string, DirCache>>()
+const treeSnapshots = createFileExplorerWorktreeSnapshots<Record<string, DirCache>>((dirCache) =>
+  Object.values(dirCache).reduce((total, dir) => total + 1 + dir.children.length, 0)
+)
 
 export function fileExplorerTreeOwner(
   worktreeId: string | null | undefined,
-  worktreePath: string | null
+  worktreePath: string | null,
+  // Followed folder links survive rereads, so a tree listed under the other setting is not reused.
+  followSymlinks = useAppStore.getState().settings?.followSymlinkedDirectories ?? false
 ): FileExplorerTreeOwner | null {
   if (!worktreePath) {
     return null
   }
-  // Followed folder links survive rereads, so a tree listed under the other setting is not reused.
-  const followSymlinks = useAppStore.getState().settings?.followSymlinkedDirectories ?? false
+  const workspaceKey = fileExplorerWorktreeSnapshotKey(worktreeId, worktreePath)
   return {
-    key: JSON.stringify([
-      fileExplorerWorktreeSnapshotKey(worktreeId, worktreePath),
-      followSymlinks
-    ]),
-    rootPath: worktreePath
+    key: JSON.stringify([workspaceKey, followSymlinks]),
+    rootPath: worktreePath,
+    workspaceKey
   }
 }
 
@@ -78,6 +90,13 @@ export function keepFileExplorerTree(
   if (owner && root && root.children.length > 0 && !root.error) {
     treeSnapshots.keep(owner.key, dirCache)
   }
+}
+
+/** The last listings of a workspace the tree has not switched to yet, to paint; the switch takes them. */
+export function peekFileExplorerTree(
+  next: FileExplorerTreeOwner | null
+): Record<string, DirCache> | undefined {
+  return next ? treeSnapshots.peek(next.key) : undefined
 }
 
 /** Keeps the tree being left for another workspace and hands back the next one's last listings. */
@@ -100,11 +119,22 @@ export function foldersToRecheck(
   rootPath: string,
   dirCache: Readonly<Record<string, DirCache>>,
   options: FileExplorerTreeRefreshOptions | undefined
-): string[] {
+): { dirs: string[]; skipped: boolean } {
   // On a restore the expansion effect reads unlisted and empty folders (decideExpandedDirLoad).
-  return Array.from(expanded).filter(
-    (dirPath) =>
-      dirPath !== rootPath &&
-      (!options?.restoredSnapshot || Boolean(dirCache[dirPath]?.children.length))
-  )
+  const dirs: string[] = []
+  let skipped = false
+  for (const dirPath of expanded) {
+    if (
+      dirPath === rootPath ||
+      (options?.restoredSnapshot && !dirCache[dirPath]?.children.length)
+    ) {
+      continue
+    }
+    if (options?.skipDir?.(dirPath)) {
+      skipped = true
+    } else {
+      dirs.push(dirPath)
+    }
+  }
+  return { dirs, skipped }
 }

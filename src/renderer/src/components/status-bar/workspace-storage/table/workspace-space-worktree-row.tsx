@@ -1,4 +1,4 @@
-import { AlertTriangle, GitBranch, Server, Trash2 } from 'lucide-react'
+import { AlertTriangle, Folder, GitBranch, Server, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
@@ -27,7 +27,7 @@ import { CheckButton } from './workspace-space-selection-controls'
 import { WorkspaceDecisionHoverCard } from '../decisions/workspace-space-decision-hover-card'
 import { WorkspaceSpaceStatusBadge } from '../decisions/workspace-space-status-badge'
 import { describeWorktreeDeleteError } from '../../../sidebar/workspace-actions/deletion/worktree-delete-error-display'
-import { formatShortTimeAgo } from '../../../../../../shared/time-format/short-time-ago'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { WorkspaceSpaceChanges } from './workspace-space-changes'
 import { WORKSPACE_SPACE_TABLE_GRID_CLASS } from './workspace-space-table-layout'
 import {
@@ -67,7 +67,10 @@ export function WorkspaceSpaceWorktreeRow({
   const [contextMenuOpen, setContextMenuOpen] = useState(false)
   const [hoverOpen, setHoverOpen] = useState(false)
   const isDeleting = deleteState?.isDeleting ?? false
-  const deleteError = deleteState?.error ? describeWorktreeDeleteError(deleteState.error, t) : null
+  const BranchIcon = worktree.isFolder ? Folder : GitBranch
+  const deleteError = deleteState?.error
+    ? describeWorktreeDeleteError(deleteState.error, t, deleteState.forceDeleteReason)
+    : null
   const canForceDelete = deleteState?.canForceDelete ?? false
   const canSelect = isWorkspaceSpaceRowReadyToDelete(worktree, decisionDetails) && !isDeleting
   const canDelete =
@@ -125,7 +128,7 @@ export function WorkspaceSpaceWorktreeRow({
             {t('auto.components.status.bar.WorkspaceSpaceManagerPanel.9155381019', 'Sparse')}
           </Badge>
         ) : null}
-        <GitBranch className="size-3 shrink-0 text-muted-foreground" />
+        <BranchIcon className="size-3 shrink-0 text-muted-foreground" />
         <span className="max-w-24 shrink-0 truncate text-muted-foreground">
           {getWorkspaceSpaceBranchLabel(worktree, t)}
         </span>
@@ -163,7 +166,9 @@ export function WorkspaceSpaceWorktreeRow({
             : undefined
         }
       >
-        {worktree.lastActivityAt > 0 ? formatShortTimeAgo(worktree.lastActivityAt) : '—'}
+        {worktree.lastActivityAt > 0
+          ? formatUiShortTimeAgo(worktree.lastActivityAt, intlLocale)
+          : '—'}
       </div>
 
       <div className="truncate text-right font-medium tabular-nums">

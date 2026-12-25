@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
-import { TerminalLigaturesAddon } from '@/lib/pane-manager/terminal-rendering/terminal-ligatures-addon'
+import { Unicode11Addon } from '@xterm/addon-unicode11'
+import type { TerminalLigaturesAddon } from '@/lib/pane-manager/terminal-rendering/terminal-ligatures-addon'
+import {
+  getTerminalLigaturesAddonConstructor,
+  primeTerminalLigaturesAddon
+} from '@/lib/pane-manager/terminal-rendering/terminal-ligatures-addon-loader'
+import { activateOrcaTerminalUnicodeProvider } from '../../../../../../shared/terminal/appearance/terminal-unicode-provider'
 import { Moon, Sun } from 'lucide-react'
-import '@xterm/xterm/css/xterm.css'
+import '@/components/terminal-pane/terminal-styles'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { buildDefaultTerminalOptions } from '@/lib/pane-manager/pane-terminal-options'
 import { buildFontFamily } from '../../../../../../shared/styles/monospace-font-family'
@@ -22,7 +28,6 @@ import { resolveTerminalFontWeights } from '../../../../../../shared/terminal/ap
 import { resolveTerminalLigaturesEnabled } from '../../../../../../shared/terminal/appearance/terminal-ligatures'
 import { normalizeTerminalLineHeight } from '../../../../../../shared/terminal/appearance/terminal-line-height-settings'
 import { PREVIEW_BUFFER } from './terminal-preview-content'
-import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
@@ -83,7 +88,6 @@ export function TerminalSettingsPreview({
   const [togglePreviewMode, setTogglePreviewMode] = useState<PreviewMode>(() =>
     resolveAppMode(settings, systemPrefersDark)
   )
-  const [previewPaneDividerVisible, setPreviewPaneDividerVisible] = useState(false)
 
   const effectiveMode: PreviewMode =
     modeOverride ??
@@ -140,9 +144,13 @@ export function TerminalSettingsPreview({
     )
     skipInitialOptionMutationRef.current = true
     skipInitialThemeRewriteRef.current = true
+    Terminal.strings.promptLabel = t('terminal.inputAriaLabel', 'Terminal input')
     // Use DOM rendering to spare scarce WebGL contexts; disableStdin reaches xterm’s internal textarea when wrapper attributes cannot.
     const terminal = new Terminal({
       ...buildDefaultTerminalOptions(),
+      logLevel: 'off',
+      scrollback: 0,
+      scrollbar: { showScrollbar: false },
       disableStdin: true,
       // Mirror inactive style because the unfocused preview would otherwise show xterm’s hollow outline.
       cursorInactiveStyle: settings.terminalCursorStyle,
@@ -154,16 +162,25 @@ export function TerminalSettingsPreview({
       fontWeightBold: weights.fontWeightBold,
       lineHeight: terminalLineHeight,
       theme: composedTheme ?? undefined,
+      minimumContrastRatio: resolveAppearanceMinimumContrastRatio(
+        appearance,
+        composedTheme?.background,
+        settings.terminalMinimumContrastRatio
+      ),
       allowTransparency,
       cols: PREVIEW_COLS,
       rows: PREVIEW_ROWS
     })
     terminalRef.current = terminal
+    const unicode11Addon = new Unicode11Addon()
 
     try {
       terminal.open(container)
+      terminal.loadAddon(unicode11Addon)
+      activateOrcaTerminalUnicodeProvider(terminal)
       terminal.write(PREVIEW_BUFFER)
     } catch (err) {
+      unicode11Addon.dispose()
       terminalRef.current = null
       terminal.dispose()
       throw err
@@ -172,12 +189,19 @@ export function TerminalSettingsPreview({
     return () => {
       ligaturesAddonRef.current?.dispose()
       ligaturesAddonRef.current = null
+      unicode11Addon.dispose()
       terminal.dispose()
       terminalRef.current = null
     }
     // Mount once; later changes flow through option-mutation effects.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    const promptLabel = t('terminal.inputAriaLabel', 'Terminal input')
+    Terminal.strings.promptLabel = promptLabel
+    terminalRef.current?.textarea?.setAttribute('aria-label', promptLabel)
+  }, [t])
 
   // Mutate options for normal xterm repaint; pinned rows/cols need no refit.
   useEffect(() => {
@@ -218,6 +242,10 @@ export function TerminalSettingsPreview({
     if (!terminal || !composedTheme) {
       return
     }
+    if (skipInitialThemeRewriteRef.current) {
+      skipInitialThemeRewriteRef.current = false
+      return
+    }
     terminal.options.theme = composedTheme
     // Share live-pane contrast gating so preview behavior cannot drift (#7934).
     terminal.options.minimumContrastRatio = resolveAppearanceMinimumContrastRatio(
@@ -227,10 +255,6 @@ export function TerminalSettingsPreview({
     )
     // xterm needs allowTransparency for alpha backgrounds, matching live panes.
     terminal.options.allowTransparency = allowTransparency
-    if (skipInitialThemeRewriteRef.current) {
-      skipInitialThemeRewriteRef.current = false
-      return
-    }
     // Reset the mid-line sample; clear then write would duplicate its trailing fragment.
     terminal.reset()
     terminal.write(PREVIEW_BUFFER)
@@ -243,8 +267,26 @@ export function TerminalSettingsPreview({
     }
     const enabled = resolveTerminalLigaturesEnabled(settings.terminalLigatures, effectiveFontFamily)
     const current = ligaturesAddonRef.current
-    if (enabled && !current) {
-      const addon = new TerminalLigaturesAddon()
+    if (!enabled) {
+      if (current) {
+        current.dispose()
+        ligaturesAddonRef.current = null
+      }
+      return
+    }
+    if (current) {
+      return
+    }
+    let cancelled = false
+    const attach = (): void => {
+      if (cancelled || terminalRef.current !== terminal || ligaturesAddonRef.current) {
+        return
+      }
+      const Addon = getTerminalLigaturesAddonConstructor()
+      if (!Addon) {
+        return
+      }
+      const addon = new Addon()
       try {
         terminal.loadAddon(addon)
         ligaturesAddonRef.current = addon
@@ -255,9 +297,14 @@ export function TerminalSettingsPreview({
         console.warn('[settings preview] ligatures addon failed to attach', err)
         ligaturesAddonRef.current = null
       }
-    } else if (!enabled && current) {
-      current.dispose()
-      ligaturesAddonRef.current = null
+    }
+    if (getTerminalLigaturesAddonConstructor()) {
+      attach()
+    } else {
+      void primeTerminalLigaturesAddon().then(attach)
+    }
+    return () => {
+      cancelled = true
     }
   }, [settings.terminalLigatures, effectiveFontFamily])
 
@@ -272,19 +319,6 @@ export function TerminalSettingsPreview({
             {description ? <CardDescription>{description}</CardDescription> : null}
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-            <div className="flex items-center gap-2 rounded-md border border-border/50 bg-background/40 px-2 py-1">
-              <span className="text-xs font-medium text-muted-foreground">
-                {t('auto.components.settings.TerminalSettingsPreview.50419052fe', 'Pane divider')}
-              </span>
-              <Switch
-                checked={previewPaneDividerVisible}
-                onCheckedChange={() => setPreviewPaneDividerVisible((visible) => !visible)}
-                aria-label={t(
-                  'auto.components.settings.TerminalSettingsPreview.f8931d407d',
-                  'Show pane divider in preview'
-                )}
-              />
-            </div>
             {showToggle ? (
               <div
                 className="flex gap-0.5 rounded-md border border-border/50 p-0.5"
@@ -325,7 +359,7 @@ export function TerminalSettingsPreview({
         </div>
       </CardHeader>
       <CardContent className="px-4 pb-4">
-        {/* Keep opacity visible in the stub pane; opt-in dividers leave the default preview uncluttered. */}
+        {/* The stub pane shows inactive-pane opacity across the split divider, at the divider settings. */}
         <div className="flex h-[300px] flex-col overflow-hidden rounded-md border border-border/50">
           <div className="flex min-h-0 flex-1 overflow-hidden" aria-hidden="true">
             <div
@@ -334,15 +368,10 @@ export function TerminalSettingsPreview({
               style={{ backgroundColor: paneBackground }}
               tabIndex={-1}
             />
-            {previewPaneDividerVisible ? (
-              <div
-                className="shrink-0"
-                style={{
-                  width: `${dividerThicknessPx}px`,
-                  backgroundColor: appearance.dividerColor
-                }}
-              />
-            ) : null}
+            <div
+              className="shrink-0"
+              style={{ width: `${dividerThicknessPx}px`, backgroundColor: appearance.dividerColor }}
+            />
             <div
               className="shrink-0"
               style={{

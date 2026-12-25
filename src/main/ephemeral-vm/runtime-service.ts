@@ -21,6 +21,7 @@ import { getProvisionedRootResumeIntegrityError } from './resume-integrity'
 import { runControlledEphemeralVmRuntimeCleanup } from './runtime-cleanup-control'
 import {
   ephemeralVmFailure,
+  ephemeralVmFailureFromError,
   pickEphemeralVmFailureCode,
   type EphemeralVmFailure
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
@@ -38,6 +39,7 @@ export type ProvisionEphemeralVmRuntimeArgs = {
   ref?: string
   expectedRefHead?: string
   orcaVersion?: string
+  extraEnv?: Record<string, string>
   now?: number
   signal?: AbortSignal
   onStdout?: (chunk: string) => void
@@ -60,6 +62,7 @@ export type CleanupEphemeralVmRuntimeArgs = {
   repoPath: string
   recipe: OrcaVmRecipe
   runtimeId: string
+  expectedWorkspaceId?: string
   now?: number
   signal?: AbortSignal
   onStdout?: (chunk: string) => void
@@ -109,6 +112,7 @@ export async function provisionEphemeralVmRuntime(
         orcaVersion: args.orcaVersion,
         instanceId: writeAhead.instanceId
       },
+      ...(args.extraEnv && Object.keys(args.extraEnv).length > 0 ? { env: args.extraEnv } : {}),
       signal: args.signal,
       onSpawn: () => {
         writeAhead.launched = true
@@ -150,6 +154,9 @@ async function cleanupEphemeralVmRuntimeOnce(
   if (!existing) {
     throw new Error(`Unknown ephemeral VM runtime: ${args.runtimeId}`)
   }
+  if (args.expectedWorkspaceId !== undefined && existing.workspaceId !== args.expectedWorkspaceId) {
+    throw new Error('VM workspace ownership changed before cleanup.')
+  }
   if (existing.status === 'provisioning' && isEphemeralVmProvisionLive(existing.id)) {
     throw new Error(`Ephemeral VM runtime is still provisioning: ${existing.id}`)
   }
@@ -169,13 +176,15 @@ async function cleanupEphemeralVmRuntimeOnce(
     cleanupLastError: null,
     updatedAt: now
   })
-  const cleanup = await new ShellRecipeDriver(args.recipe, args.repoPath).runDestroy({
-    context: contextFromRuntime(args.repoPath, running),
-    recipeResult: running.recipeResult,
-    signal: args.signal,
-    onStdout: args.onStdout,
-    onStderr: args.onStderr
-  })
+  const cleanup = await new ShellRecipeDriver(args.recipe, args.repoPath)
+    .runDestroy({
+      context: contextFromRuntime(args.repoPath, running),
+      recipeResult: running.recipeResult,
+      signal: args.signal,
+      onStdout: args.onStdout,
+      onStderr: args.onStderr
+    })
+    .catch((error: unknown) => ({ ok: false as const, ...ephemeralVmFailureFromError(error) }))
 
   if (!cleanup.ok) {
     const failure = cleanup.error

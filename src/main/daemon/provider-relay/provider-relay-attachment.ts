@@ -1,4 +1,7 @@
-import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
+import {
+  isRelayAttachmentId,
+  type ProviderRelayRecord
+} from '../protocol/daemon-provider-relay-protocol'
 import { streamFramesFor } from '../transport/framing/daemon-stream-data-split'
 import {
   BINARY_STREAM_FRAMING,
@@ -14,6 +17,16 @@ export const RELAY_ACK_NUDGE_MS = 2_000
 const RELAY_ACK_NUDGE_MAX_MS = 30_000
 /** A client that leaves one seq unanswered this many times stops being asked until progress or resume. */
 const RELAY_ACK_UNCHANGED_ASKS = 6
+/**
+ * The attach's tag for its stream: none when the client sent no ID (an older app). Null for a
+ * malformed ID, which the attach refuses, as a flow-controlled attach's is.
+ */
+export function relayAttachmentTag(value: unknown): { attachmentId?: string } | null {
+  if (value === undefined) {
+    return {}
+  }
+  return isRelayAttachmentId(value) ? { attachmentId: value } : null
+}
 
 /** A piece never ends between the halves of a surrogate pair, so each piece encodes as UTF-8. */
 function pieceEnd(line: string, offset: number): number {
@@ -31,6 +44,8 @@ export type ProviderRelayStream = {
     readonly writableNeedDrain?: boolean
   }
   framing?: DaemonStreamFraming
+  /** The client's ID for this attach, stamped on every line piece it is sent (STA-19116). */
+  attachmentId?: string
 }
 
 export type ProviderRelayLineEvent = 'relayData' | 'relayPending' | 'relayInitialize' | 'relayKept'
@@ -73,13 +88,17 @@ export class ProviderRelayAttachment {
     }
   }
 
-  /** True when the event was handed to the client's socket. */
-  send(event: unknown): boolean {
-    const { socket, framing } = this.stream
+  /**
+   * Sends an event of this attach (`relayAckWanted`, `relayExit`), carrying its ID when it has one;
+   * true when the event was handed to the client's socket.
+   */
+  send(event: { type: 'event'; event: string; sessionId: string; payload: object }): boolean {
+    const { socket, framing, attachmentId } = this.stream
     if (this.released || socket.destroyed) {
       return false
     }
-    socket.write(streamFramesFor(framing).control(event))
+    const payload = attachmentId === undefined ? event.payload : { ...event.payload, attachmentId }
+    socket.write(streamFramesFor(framing).control({ ...event, payload }))
     return true
   }
 
@@ -225,7 +244,11 @@ export class ProviderRelayAttachment {
     if (this.released || socket.destroyed) {
       return
     }
-    const payload = more ? { seq, more: true as const } : { seq }
+    const payload = {
+      seq,
+      ...(more ? { more: true as const } : {}),
+      ...(this.stream.attachmentId === undefined ? {} : { attachmentId: this.stream.attachmentId })
+    }
     const frame =
       framing === BINARY_STREAM_FRAMING
         ? encodeBinaryRelayLineFrame(this.relayId, event, payload, piece)

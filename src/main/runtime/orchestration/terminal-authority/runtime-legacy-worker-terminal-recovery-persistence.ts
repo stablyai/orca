@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { retireTerminalSurfaceFromPersistence } from '../../terminal/surface/mobile-session-terminal-persistence-retirement'
 import type { OrchestrationDb } from '../db/orchestration-db'
@@ -28,7 +28,7 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
     private readonly getStore: () => RuntimeStore | null,
     // A profile without a database has no workers to recover.
     private readonly getDb: () => OrchestrationDb | null,
-    private readonly getHostId: (worktreeId: string) => ExecutionHostId | null
+    private readonly getHostId: (worktreeId: string) => WorkspaceSessionPartitionId | null
   ) {}
 
   prepare(dispatchIds?: readonly string[]): LegacyWorkerTerminalRecoveryPlan {
@@ -47,8 +47,8 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
     }
     const getWorkspaceSession = store.getWorkspaceSession.bind(store)
     const setWorkspaceSession = store.setWorkspaceSession.bind(store)
-    const originals = new Map<ExecutionHostId, WorkspaceSessionState>()
-    const staged = new Map<ExecutionHostId, WorkspaceSessionState>()
+    const originals = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
+    const staged = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
     const dispatchIds = new Set<string>()
     let adopted = false
     try {
@@ -131,13 +131,15 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
         candidate.dispatchId,
         'The assigned worker terminal is no longer live after orchestration recovery.'
       )
-      const settled = db.getDispatchContextById(candidate.dispatchId)?.status
+      const after = db.getDispatchContextById(candidate.dispatchId)
+      const settled = after?.status
       // Only a running worker this pass failed; a pending stop ends as asked, and settled rows were told before.
       if (
         lostWorkers &&
         before &&
         ['pending', 'dispatched'].includes(before.status) &&
         worker.state === 'abandoned' &&
+        after?.last_failure !== 'stopped' &&
         (settled === 'failed' || settled === 'circuit_broken')
       ) {
         // Its last output is read from saved history, so the report follows the settlement.
@@ -176,7 +178,13 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
 
   private getPlan(dispatchIds?: readonly string[]): LegacyWorkerTerminalRecoveryPlan | null {
     try {
-      const db = this.getDb()
+      let db: OrchestrationDb | null
+      try {
+        db = this.getDb()
+      } catch {
+        // Preserve the second promotion attempt previously made after a failed readiness check.
+        db = this.getDb()
+      }
       return planLegacyWorkerTerminalRecovery(
         !db
           ? []

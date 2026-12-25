@@ -1,10 +1,13 @@
+// @protected-copy scope=file
+// Why: the language switch and its switch-back escape hatch.
 import type { PluginLanguagePackRegistration } from '../../../../../shared/plugins/artifacts/plugin-language-pack-artifact'
-import { isUsablePluginLanguagePack } from '../../../../../shared/plugins/languages/plugin-language-pack-coverage'
+import { isUsablePluginLanguagePack } from '../../../../../shared/plugins/languages/plugin-language-pack-usability'
 import type { UiLanguage } from '../../../../../shared/i18n/ui-language'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { languageDisplayName } from '@/i18n/ui-intl-formatters'
 import {
@@ -22,7 +25,7 @@ function applyUiLanguage(uiLanguage: UiLanguage): Promise<boolean> {
           'auto.components.settings.PluginContributionActionLanguage.failed',
           'Could not switch language'
         ),
-        { description: cause instanceof Error ? cause.message : String(cause) }
+        { description: errorMessage(cause) }
       )
       return false
     }
@@ -46,7 +49,7 @@ export function PluginContributionActionLanguage({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   if (!settings || !isUsablePluginLanguagePack(pack)) {
     return null
   }

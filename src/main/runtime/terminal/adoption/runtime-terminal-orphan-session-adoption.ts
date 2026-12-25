@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimeTerminalOrphanAdoptionRequest } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -20,7 +21,7 @@ type Claim = RuntimeTerminalOrphanAdoptionRequest['claims'][number]
 type Topology = NonNullable<RuntimeTerminalOrphanAdoptionRequest['topology']>
 
 export function buildRuntimeTerminalOrphanSession(args: {
-  hostId: ExecutionHostId
+  hostId: WorkspaceSessionPartitionId
   session: WorkspaceSessionState
   sessionWorktreeId: string
   worktreeId: string
@@ -52,7 +53,7 @@ export function buildRuntimeTerminalOrphanSession(args: {
       tab = {
         id: claim.tabId,
         ptyId: claim.ptyId,
-        worktreeId: worktreeId,
+        worktreeId,
         title,
         defaultTitle: title,
         // An orphan's rename lives on its PTY until a tab owns it.
@@ -114,7 +115,7 @@ export function buildRuntimeTerminalOrphanSession(args: {
     randomUUID()
   const proposedGroups = topologyGroups.map((group) => ({
     ...group,
-    worktreeId: worktreeId
+    worktreeId
   }))
   const groups =
     existingGroups.length === 0 && proposedGroups.length > 0
@@ -149,7 +150,7 @@ export function buildRuntimeTerminalOrphanSession(args: {
                 (proposed) => !existingGroups.some((group) => group.id === proposed.id)
               )
             )
-        : [{ id: targetGroupId, worktreeId: worktreeId, activeTabId, tabOrder: adoptedTabIds }]
+        : [{ id: targetGroupId, worktreeId, activeTabId, tabOrder: adoptedTabIds }]
   const retainedGroups = groups.filter((group) => group.tabOrder.length > 0)
   next.tabGroups = {
     ...next.tabGroups,
@@ -191,6 +192,7 @@ export function buildRuntimeTerminalOrphanSession(args: {
     [worktreeId]: activeGroup.id
   }
   const persisted = advanceTerminalTopologyRevision(next, worktreeId)
+  recordLayoutFallback('orphan_adoption.whole_partition_load')
   // The shared serializer writes each adopted tab's tab-bar entry, which nothing else would.
   return saveWorkspaceLayout(
     loadWorkspaceLayoutWithoutReport(hostId, persisted, nameBasedLoadContext())

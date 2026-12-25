@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import { getGiteaPullRequestForBranchOrThrow } from './client'
 import { _resetGiteaPullRequestScanCache } from './pull-request-scan-cache'
 import type * as RepositoryRef from './repository-ref'
@@ -15,10 +16,12 @@ vi.mock('./repository-ref', async (importOriginal) => ({
   })
 }))
 
-const review = (number: number, headRepo: string | null) => ({
+const review = (number: number, headRepo: string | null, state = 'open') => ({
   number,
   title: 'Review',
-  state: 'open',
+  state: state === 'draft' ? 'open' : state === 'merged' ? 'closed' : state,
+  merged: state === 'merged',
+  draft: state === 'draft',
   html_url: `https://gitea.example/team/repo/pulls/${number}`,
   head: { ref: 'fix', label: 'fix', repo: headRepo === null ? null : { full_name: headRepo } },
   base: { repo: { full_name: 'team/repo' } }
@@ -26,9 +29,13 @@ const review = (number: number, headRepo: string | null) => ({
 
 // Like a server without the `head` filter, the lookup by head sees only the newest PR.
 function servePulls(...pulls: ReturnType<typeof review>[]): void {
-  vi.stubGlobal('fetch', async (input: URL) =>
-    Response.json(input.searchParams.get('limit') === '1' ? pulls.slice(0, 1) : pulls)
-  )
+  setMainHttpClient({
+    fetch: async (input: string | URL) => {
+      const url = new URL(input)
+      return Response.json(url.searchParams.get('limit') === '1' ? pulls.slice(0, 1) : pulls)
+    },
+    proxySession: () => null
+  })
 }
 
 beforeEach(() => {
@@ -38,7 +45,7 @@ beforeEach(() => {
 
 afterEach(() => {
   _resetGiteaPullRequestScanCache()
-  vi.unstubAllGlobals()
+  setMainHttpClient(null)
   vi.unstubAllEnvs()
 })
 
@@ -69,30 +76,14 @@ it('keeps a fork PR that this branch pushes to or that is linked', async () => {
   })
 })
 
-it.each([undefined, 'main'])(
-  'ignores a PR from a missing fork when this branch pushes to a fork (creation base %s)',
-  async (creationBaseBranch) => {
-    const lookup = () =>
-      getGiteaPullRequestForBranchOrThrow('/repo', 'fix', null, null, { creationBaseBranch })
-    getReviewBranchSource.mockResolvedValue({ urls: ['git@gitea.example:me/repo.git'] })
-
-    servePulls(review(8, null))
-    await expect(lookup()).resolves.toBeNull()
-
-    _resetGiteaPullRequestScanCache()
-    servePulls(review(8, null), review(3, 'me/repo'))
-    await expect(lookup()).resolves.toMatchObject({ number: 3 })
+it.each(['merged', 'closed'])(
+  "keeps the newer %s PR instead of promoting an older stranger's open fork PR when push source is unknown",
+  async (state) => {
+    getReviewBranchSource.mockRejectedValue(new Error('no push source'))
+    servePulls(review(9, 'team/repo', state), review(5, 'stranger/repo', 'open'))
+    await expect(getGiteaPullRequestForBranchOrThrow('/repo', 'fix')).resolves.toMatchObject({
+      number: 9,
+      state
+    })
   }
 )
-
-it('keeps a PR from a missing fork that is linked or whose push source is unreadable', async () => {
-  servePulls(review(8, null))
-  await expect(getGiteaPullRequestForBranchOrThrow('/repo', 'fix', 8)).resolves.toMatchObject({
-    number: 8
-  })
-
-  getReviewBranchSource.mockRejectedValue(new Error('no push source'))
-  await expect(getGiteaPullRequestForBranchOrThrow('/repo', 'fix')).resolves.toMatchObject({
-    number: 8
-  })
-})

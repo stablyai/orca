@@ -9,12 +9,15 @@ import type {
 } from '../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   ORCAD_RECOVERY_CHANGED_STATE_CODE,
-  isOrcadUncountedTerminalsDeferral
+  ORCAD_UPDATE_LEGACY_CHATS_CODE,
+  isOrcadUncountedTerminalsDeferral,
+  isOrcadUpdateChatsDeferral
 } from '../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { MANAGED_SERVER_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/host-runtime-capabilities'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -56,7 +59,7 @@ async function callManagedServer<TResult>(
     if (!readOnly && error instanceof RuntimeClientError && error.code === 'runtime_timeout') {
       throw new RuntimeClientError(
         'managed_server_in_progress',
-        'Stopped waiting, but the desktop may still be running this action. Check `orca environment status` before retrying.'
+        `Stopped waiting, but the desktop may still be running this action. Check \`${resolveInvokedCliCommand()} environment status\` before retrying.`
       )
     }
     throw error
@@ -148,13 +151,20 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
         result.outcome === 'already-current'
           ? `Already on ${result.activeVersion}.`
           : `Updated ${result.environment.name} to ${result.activeVersion}.`,
-      (result) =>
-        !endInProcessTerminals &&
-        result.outcome === 'deferred' &&
-        result.forceable === true &&
-        isOrcadUncountedTerminalsDeferral(result.code)
+      (result) => {
+        if (endInProcessTerminals || result.outcome !== 'deferred') {
+          return null
+        }
+        if (result.code === ORCAD_UPDATE_LEGACY_CHATS_CODE) {
+          return 'On the desktop managing this host, open Settings → Updates → Servers and choose Update anyway.'
+        }
+        if (isOrcadUpdateChatsDeferral(result.code)) {
+          return 'To update anyway, re-run with --force --yes: any running chats end their current turns.'
+        }
+        return result.forceable === true && isOrcadUncountedTerminalsDeferral(result.code)
           ? 'To update anyway, re-run with --force --yes: it goes ahead only if no terminal daemon is running, and terminals the server runs itself end.'
           : null
+      }
     )
   },
   'environment rollback': async (context) => {
@@ -252,7 +262,7 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
         case 'canceled':
           return `Stop withdrawn; the server keeps serving ${result.activeVersion}.`
         case 'already-stopped':
-          return 'orcad had already exited. Run `orca environment stop --yes` to unlink it.'
+          return `orcad had already exited. Run \`${resolveInvokedCliCommand()} environment stop --yes\` to unlink it.`
         case 'none':
           return 'No stop is pending.'
       }

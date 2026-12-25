@@ -1,4 +1,3 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { captureStructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
 import { closeCliChatResumeTerminal } from './cli-chat-resume-close-terminal'
 import {
@@ -7,6 +6,7 @@ import {
   withoutJoiningLaunchHolder,
   type LaunchHeld
 } from './cli-chat-resume-close-admission'
+import { siblingPaneHasUnsettledWorkerDispatch } from './cli-chat-resume-worker-guard'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 
@@ -19,7 +19,12 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { resolveCliChatResumeSource, type CliChatResumeSource } from './cli-chat-resume-source'
+import {
+  isCliChatResumePaneSettling,
+  isCliChatResumeSourceCurrent,
+  settleCliChatResumeSource,
+  type CliChatResumeSource
+} from './cli-chat-resume-source'
 import {
   recoverMissingConversation,
   reportCliChatResumeFailure,
@@ -27,25 +32,21 @@ import {
   reportCliChatResumeTerminalChanged
 } from './cli-chat-resume-feedback'
 import { adoptingAgentOnHost } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-launch'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 const pending = new Map<string, { controller: AbortController; source: CliChatResumeSource }>()
-const listeners = new Set<() => void>()
-const changed = () => listeners.forEach((listener) => listener())
+const listeners = createListenerSet()
 const keyFor = (source: CliChatResumeSource) =>
   [
     source.executionHostId,
     CLI_CONVERSATION_ADOPTING_AGENTS[source.agent],
     source.providerSessionId
   ].join('\0')
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
 
 export function useCliChatResumePending(source: CliChatResumeSource | null): boolean {
   return useSyncExternalStore(
-    subscribe,
-    () => !!source && pending.has(keyFor(source)),
+    listeners.subscribe,
+    () => !!source && (pending.has(keyFor(source)) || isCliChatResumePaneSettling(source)),
     () => false
   )
 }
@@ -54,15 +55,26 @@ export async function runCliChatResume(
   source: CliChatResumeSource,
   openOwner = false
 ): Promise<void> {
-  const key = keyFor(source)
-  if (pending.has(key) || source.hostUpdateRequired) {
+  let key = keyFor(source)
+  if (pending.has(key) || isCliChatResumePaneSettling(source) || source.hostUpdateRequired) {
     return
   }
+  const surfaceAddress = captureStructuredLaunchSurfaceAddress(source.workspaceId)
+  const settled = await settleCliChatResumeSource(source, listeners.notify)
+  if (!settled) {
+    listeners.notify()
+    return
+  }
+  source = settled
+  key = keyFor(source)
   const target = structuredAgentSessionTargetForHost(source.executionHostId)
-  if (!target) {
+  if (pending.has(key) || source.hostUpdateRequired || !target) {
+    listeners.notify()
     return
   }
   const controller = new AbortController()
+  // Set once continuing is admitted as a close of the whole tab, sibling panes included.
+  let closesTab = false
   let closing = false
   let closed = false
   // The chat that replaces a closing terminal opens first; closing it before the terminal goes cancels.
@@ -88,33 +100,23 @@ export async function runCliChatResume(
     if (closing) {
       return true
     }
-    if (chatClosed()) {
+    if (closesTab && siblingPaneHasUnsettledWorkerDispatch(useAppStore.getState(), source)) {
       return false
     }
-    const current = resolveCliChatResumeSource(useAppStore.getState(), readRuntimeStatuses(), {
-      tab: { id: source.tabId, worktreeId: source.workspaceId },
-      paneKey: source.paneKey
-    })
-    return (
-      !!current &&
-      current.executionHostId === source.executionHostId &&
-      current.providerSessionId === source.providerSessionId &&
-      CLI_CONVERSATION_ADOPTING_AGENTS[current.agent] ===
-        CLI_CONVERSATION_ADOPTING_AGENTS[source.agent]
-    )
+    return !chatClosed() && isCliChatResumeSourceCurrent(source)
   }
   if (!isCurrent()) {
+    listeners.notify()
     return
   }
-  const surfaceAddress = captureStructuredLaunchSurfaceAddress(source.workspaceId)
   const release = () => {
     if (pending.get(key)?.controller === controller) {
       pending.delete(key)
-      changed()
+      listeners.notify()
     }
   }
   pending.set(key, { controller, source })
-  changed()
+  listeners.notify()
   const stopSource = useAppStore.subscribe(() => {
     if (!isCurrent()) {
       controller.abort()
@@ -166,7 +168,8 @@ export async function runCliChatResume(
     if (close === null) {
       return
     }
-    const closes = close !== 'keep'
+    const closes = close === 'close' || close === 'ask'
+    closesTab = closes
     const verdict = adoptAgentSessionLaunchVerdict({
       route: 'structured-native-chat',
       requestId: createNonSecureContextUuid(),
@@ -280,11 +283,12 @@ export async function runCliChatResume(
       if (await recoverMissingConversation(result.error, source, chatTabId, target, dropChat)) {
         return
       }
-      await reportCliChatResumeFailureInChat(result.error, openOwner, target, dropChat)
+      await reportCliChatResumeFailureInChat(result.error, target, dropChat)
       return
     }
     if (!result.notified && pending.get(key)?.controller === controller) {
-      await reportCliChatResumeFailure(source, result.error, openOwner, target)
+      // Only a kept terminal whose agent the probe proved quit is safe for the menu to open the holder.
+      await reportCliChatResumeFailure(source, result.error, openOwner || close === 'keep', target)
     }
   } catch (error) {
     if (closing && chatTabId && !chatClosed()) {

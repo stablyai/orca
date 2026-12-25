@@ -2,7 +2,11 @@ import { buildTerminalHttpLogicalLines, hasHardWrappedRows } from './terminal-ht
 import { extractTerminalHttpLinks } from './terminal-http-url-extraction'
 import { dedupeLogicalLines } from './terminal-link-logical-line-deduplication'
 import { rangeForParsedLinkOnRow } from './terminal-link-row-range'
-import { extractTerminalFileLinkReadings, type ParsedTerminalFileLink } from './terminal-links'
+import {
+  extractTerminalFileLinkReadings,
+  type ParsedTerminalFileLink,
+  type TerminalFileLinkReadings
+} from './terminal-links'
 import { terminalLogicalLinkHasOscLink } from './terminal-osc-link-cells'
 import {
   buildHardWrappedPathLogicalLineCandidates,
@@ -86,16 +90,27 @@ export function buildCandidateLogicalLinesForBufferPosition(
   return dedupeLogicalLines(candidates)
 }
 
+export function extractLogicalLineFileLinkReadings(
+  logicalLine: WrappedLogicalLine,
+  windowsHost = false
+): TerminalFileLinkReadings {
+  return extractTerminalFileLinkReadings(logicalLine.text, windowsHost, {
+    trimmedLineStart: (logicalLine.rows[0]?.columns[0] ?? 0) > 0
+  })
+}
+
 /** The readings covering the cell; a guess needs the host to find its file before anyone acts on it. */
 export function findTerminalFileLinksAtBufferPosition(
   buffer: TerminalLinkBuffer,
   position: TerminalLinkBufferPosition,
-  terminalColumns: number
-): { links: TerminalFileLinkAtBufferPosition[]; guesses: TerminalFileLinkAtBufferPosition[] } {
+  terminalColumns: number,
+  windowsHost = false
+): Record<keyof TerminalFileLinkReadings, TerminalFileLinkAtBufferPosition[]> {
   const links: TerminalFileLinkAtBufferPosition[] = []
   const guesses: TerminalFileLinkAtBufferPosition[] = []
+  const repoRootGuesses: TerminalFileLinkAtBufferPosition[] = []
   for (const logicalLine of buildCandidateLogicalLinesForBufferPosition(buffer, position.y)) {
-    const readings = extractTerminalFileLinkReadings(logicalLine.text)
+    const readings = extractLogicalLineFileLinkReadings(logicalLine, windowsHost)
     const covering = (parsed: ParsedTerminalFileLink): boolean => {
       const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
       return range !== null && rangeContainsBufferPosition(range, position, terminalColumns)
@@ -106,8 +121,11 @@ export function findTerminalFileLinksAtBufferPosition(
     for (const parsed of readings.guesses.filter(covering)) {
       guesses.push({ ...parsed, logicalLine })
     }
+    for (const parsed of readings.repoRootGuesses.filter(covering)) {
+      repoRootGuesses.push({ ...parsed, logicalLine })
+    }
   }
-  return { links, guesses }
+  return { links, guesses, repoRootGuesses }
 }
 
 function rangeContainsBufferPosition(

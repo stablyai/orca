@@ -14,25 +14,14 @@ export function usageChipShowsPercentage(
 }
 
 export function UsageUnitLabel({
-  display,
-  compact = false
+  display
 }: {
   display: UsagePercentageDisplay
-  /** Compact bar: dimmer label with a hairline separating it from the numbers. */
-  compact?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const label =
     display === 'used'
       ? t('auto.components.status.bar.usageUnitLabel.used', 'Used')
       : t('auto.components.status.bar.usageUnitLabel.remaining', 'Remaining')
-  if (!compact) {
-    return <span className="text-[11px] text-muted-foreground">{label}</span>
-  }
-  return (
-    <span className="inline-flex items-center gap-3.5 text-[11px] text-muted-foreground">
-      {label}
-      <span aria-hidden="true" className="h-3 w-px bg-muted-foreground/60" />
-    </span>
-  )
+  return <span className="text-[11px] text-muted-foreground">{label}</span>
 }

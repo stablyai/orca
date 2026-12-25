@@ -2,6 +2,7 @@
 
 import type { NativeChatSubagentState } from '../../shared/native-chat/native-chat-types'
 import type { FileTail } from './antigravity-brain-paths'
+import type { SubagentKilledStat } from './antigravity-subagent-metadata'
 
 export type PendingChildEmit = {
   updates: Record<string, unknown>[]
@@ -20,6 +21,8 @@ export type TrackedAntigravityChild = {
   reportedLabel?: string
   reportedTokens?: number
   startedReported: boolean
+  workStartedAt?: number
+  lastNoticeAt?: number
   repliedToParent: boolean
   needsPostReplyDrain: boolean
   turnEnded: boolean
@@ -29,6 +32,11 @@ export type TrackedAntigravityChild = {
   pendingForceStarted: boolean
   tail: FileTail
   stepCursor: number
+  subagentKilledStat?: SubagentKilledStat
+  killReadFailures?: number
+  stopAllFenceOffset?: number
+  error?: string
+  reportedError?: string
 }
 
 export const isTerminalChildState = (state: NativeChatSubagentState): boolean =>
@@ -43,13 +51,51 @@ export const shouldCompleteRepliedSubagent = (child: TrackedAntigravityChild): b
   child.tail.offset >= child.tail.size &&
   child.tail.remainder.length === 0
 
+// markFailed is the only writer of `error`; later state changes leave it stale, so report it only while failed.
+const reportableChildError = (child: TrackedAntigravityChild): string | undefined =>
+  child.state === 'failed' ? child.error : undefined
+
+export function buildChildStatusNotification(
+  rootSessionId: string,
+  child: TrackedAntigravityChild,
+  forceStarted = false
+): Record<string, unknown> | null {
+  const error = reportableChildError(child)
+  const unchanged =
+    child.reportedState === child.state &&
+    child.reportedLabel === child.label &&
+    child.reportedError === error &&
+    (child.tokens === 0 || child.reportedTokens === child.tokens)
+  if (unchanged && !forceStarted) {
+    return null
+  }
+  const started = forceStarted || (!child.startedReported && child.state === 'working')
+  child.startedReported ||= started
+  child.reportedState = child.state
+  child.reportedLabel = child.label
+  child.reportedError = error
+  child.reportedTokens = child.tokens
+  return {
+    type: 'status',
+    rootSessionId,
+    childSessionId: child.id,
+    label: child.label,
+    state: child.state,
+    ...(started ? { started: true } : {}),
+    ...(child.tokens > 0 ? { tokens: child.tokens } : {}),
+    ...(error ? { error } : {})
+  }
+}
+
 export function hasPendingChildEmit(child: TrackedAntigravityChild): boolean {
+  const error = reportableChildError(child)
   return (
     child.pendingEmit !== undefined ||
     child.pendingForceStarted ||
     shouldCompleteRepliedSubagent(child) ||
     child.reportedState !== child.state ||
     child.reportedLabel !== child.label ||
+    child.reportedError !== error ||
     (child.tokens > 0 && child.reportedTokens !== child.tokens)
   )
 }

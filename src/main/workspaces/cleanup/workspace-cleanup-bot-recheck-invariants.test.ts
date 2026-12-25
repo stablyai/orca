@@ -16,9 +16,9 @@ import {
   mergeWorkspaceCleanupRulesInput
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { buildHeldFileAncestorKeySet } from '../../bots/bot-item-file-path-containment'
-import { readActiveBotItemCleanupHolds } from '../../bots/bot-items-cleanup-holds-read'
-import { BotItemsStore } from '../../bots/bot-items-store'
+import { buildHeldFileAncestorKeySet } from '../../bots/items/bot-item-file-path-containment'
+import { readActiveBotItemCleanupHolds } from '../../bots/items/bot-items-cleanup-holds-read'
+import { BotItemsStore } from '../../bots/items/bot-items-store'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import {
@@ -38,6 +38,7 @@ import {
 import { evaluateCleanupUsageLimitWait } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { withSidecarSnapshotQueue } from '../../filesystem/sidecar-snapshot-file'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 import {
   readWorkspaceCleanupRunHistory,
@@ -47,6 +48,8 @@ import {
 const NOW = 1_800_000_000_000
 const OLD_ACTIVITY = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
 const openDbs: { close?: () => void }[] = []
+
+installRealWorkerThreadChildProcesses()
 
 function makePR(overrides: Partial<PRInfo> = {}): PRInfo {
   return {
@@ -301,7 +304,11 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
     ).toBe(false)
 
     // 3. Synchronous record-store errors inside checkWorkspace return 'unverified', never throw.
-    const store = partialRuntimeStore({ getRepos: () => [repo], getSettings: () => ({}) })
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getRepos: () => [repo],
+      getSettings: () => ({})
+    })
     const throwingHost: BotUsageLimitHoldHost = {
       deps: {
         store: {
@@ -378,7 +385,11 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       badgeColor: '#000',
       addedAt: 0
     }
-    const store = partialRuntimeStore({ getRepos: () => [repo], getSettings: () => ({}) })
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getRepos: () => [repo],
+      getSettings: () => ({})
+    })
     let failSecondRecord = true
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
     const recordForWt2 = {
@@ -467,7 +478,11 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       badgeColor: '#000',
       addedAt: 0
     }
-    const store = partialRuntimeStore({ getRepos: () => [repo], getSettings: () => ({}) })
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getRepos: () => [repo],
+      getSettings: () => ({})
+    })
     let openIds: string[] = []
     const recordListeners = new Set<(sessionIds: readonly string[], tabsChanged: boolean) => void>()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
@@ -545,14 +560,14 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       historyDirectory: historyDir
     })
     type PrivateRunner = {
-      track: (p: Promise<unknown>) => Promise<unknown>
+      runGate: { track: (p: Promise<unknown>, trigger: 'startup') => Promise<unknown> }
       execute: (trigger: 'startup') => Promise<unknown>
     }
     runner.start()
     try {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test invokes private scheduler entry for an observed startup pass.
       const privateRunner = runner as unknown as PrivateRunner
-      const runPromise = privateRunner.track(privateRunner.execute('startup'))
+      const runPromise = privateRunner.runGate.track(privateRunner.execute('startup'), 'startup')
       const duringRun = await runner.report()
       expect(duringRun.running).toBe(true)
       releasePs()
@@ -575,7 +590,7 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       try {
         const execPromise = privateRunner.execute('startup')
         const runningOnExecuteResolve = execPromise.then(() => runner.isRunning())
-        const immediateRun = privateRunner.track(execPromise)
+        const immediateRun = privateRunner.runGate.track(execPromise, 'startup')
         lateReport = runner.report()
         await immediateRun
         expect(await runningOnExecuteResolve).toBe(false)

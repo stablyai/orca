@@ -7,14 +7,23 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 
-import { botGroupOfRoomMailAddress } from '../../../../shared/bots/bot-group-room-mail'
+import { botGroupOfRoomMailAddress } from '../../../../shared/bots/groups/bot-group-room-mail'
 import { questionAnswerWaitPrefix } from '../../orchestration/mailbox/questions/question-answer-delivery'
 import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
 import { readTerminalTailPreview } from '../output/tail/terminal-tail-state'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 const DISCONNECTED_PTY_RECORD_MAX = 128
 
 export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory {
+  // Not async: with the sidebar off, a caller waits on the listing's own promise.
+  protected refreshPtyWorktreeRecordsWithControllerInventory(
+    ...args: Parameters<typeof this.readControllerInventory>
+  ): ReturnType<typeof this.readControllerInventory> {
+    const readInventory = () => this.readControllerInventory(...args)
+    return this.sidebarFacts
+      ? this.sidebarFacts.workspaceActivity.aroundInventory(readInventory)
+      : readInventory()
+  }
+
   protected refreshFloatingWorkspacePtyLiveness(): Set<string> | null {
     const controller = this.ptyController
     if (!controller?.hasPty) {
@@ -67,7 +76,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
           this.terminalIdentity.setPtyConnected(pty, true)
           pty.disconnectedAt = null
           this.markPtyLivenessLive(ptyId)
-          this.refreshPtyForegroundAgent(ptyId)
+          void this.ptyForegroundAgent.refresh(ptyId)
         }
       } else if (pty && !this.leafExistsForPty(ptyId)) {
         this.terminalIdentity.setPtyConnected(pty, false)
@@ -106,7 +115,8 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     )
     if (retained.length > DISCONNECTED_PTY_RECORD_MAX) {
       // An open slept pane's handle still names its stopped process; that archive goes with the pane.
-      retained = retained.filter((pty) => !this.isSleptPanePty(pty))
+      const sleptPtyIds = this.terminalIdentity.getSleptPtyIds()
+      retained = retained.filter((pty) => !sleptPtyIds.has(pty.ptyId))
     }
     retained.sort((a, b) => (a.disconnectedAt ?? 0) - (b.disconnectedAt ?? 0))
     const staleCount = Math.max(0, retained.length - DISCONNECTED_PTY_RECORD_MAX)
@@ -116,83 +126,49 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     }
   }
 
-  /** A stopped process whose handle a processless pane still holds: only a sleep keeps it so. The
-   *  panes it can name (its own pane by leaf id, its handle's, its incarnation's) are checked by
-   *  key; a pane counts when it shows no process and its bound handle still names this one. */
-  private isSleptPanePty(pty: RuntimePtyWorktreeRecord): boolean {
-    const keys = new Set<string>()
-    const pane = pty.paneKey ? parsePaneKey(pty.paneKey) : null
-    if (pane) {
-      keys.add(this.getLeafKey(pane.tabId, pane.leafId))
-      for (const key of this.terminalIdentity.paneCandidates.leavesForId(pane.leafId)) {
-        keys.add(key)
-      }
-    }
-    const handle = this.handleByPtyId.get(pty.ptyId)
-    const record = handle ? this.handles.get(handle) : undefined
-    if (record) {
-      keys.add(this.getLeafKey(record.tabId, record.leafId))
-    }
-    const incarnation = this.handleByPtyIncarnation.get(pty.ptyId)
-    if (incarnation?.leafKey) {
-      keys.add(incarnation.leafKey)
-    }
-    for (const key of keys) {
-      const bound = this.leaves.get(key)?.ptyId === null ? this.handleByLeafKey.get(key) : undefined
-      if (bound && this.handles.get(bound)?.ptyId === pty.ptyId) {
-        return true
-      }
-    }
-    return false
-  }
-
   protected dropDisconnectedPtyRecord(ptyId: string): void {
     // Why: pruning can remove a PTY without the normal exit callback.
     const pty = this.ptysById.get(ptyId)
     // Remote disconnect is unverifiable; its host-owned status survives until certified exit.
     const processDeathCertified =
-      pty?.connectionId === null ||
-      this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited'
+      pty?.connectionId === null || this.getPtyLivenessVerdict(ptyId)?.status === 'exited'
     if (processDeathCertified) {
-      this.clearLiveProgramStatusFacet(ptyId)
+      this.agentStatusPublisher.clearLiveFacet(ptyId)
       this.reconcileAgentStatusForEndedProcessFn?.(this.collectAgentStatusPaneKeysForPty(ptyId))
+      void this.windowsAntigravityPromptFiles.discardForPty(ptyId)
     }
     this.advancePtyLifecycleGeneration(ptyId)
-    this.pairedRendererSessionOwnedPtyIds.delete(ptyId)
+    this.antigravityPaneMoves.forget(ptyId)
+    this.pairedRendererTerminals.setOwned(ptyId, false)
     this.terminalIdentity.removePty(ptyId)
-    this.pendingPtyHandleReplacementFences.delete(ptyId)
-    this.recentPtyOutputById.delete(ptyId)
+    this.providerTerminalHandles.forgetReplacementFence(ptyId)
+    this.recentPtyOutputs.forget(ptyId)
     this.launchComposerReadyByPtyId.delete(ptyId)
     this.setupCompletionTokenByPtyId.delete(ptyId)
-    this.clearWaitBlockedCheckState(ptyId)
+    this.waitBlockedChecks.forget(ptyId)
     this.trustDialogStatus.forget(ptyId)
-    this.ptyOutputSequenceById.delete(ptyId)
-    this.providerSequenceInitializedPtys.delete(ptyId)
-    this.providerSequenceOffsetByPtyId.delete(ptyId)
-    this.reattachedProviderSequenceByPtyId.delete(ptyId)
+    this.outputSequences.forget(ptyId)
     this.providerSnapshotPreferredPtys.delete(ptyId)
     this.providerModeTrackersByPtyId.delete(ptyId)
-    this.providerModeSnapshotScansByPtyId.delete(ptyId)
-    this.providerBufferAcquisitionsByPtyId.delete(ptyId)
+    this.providerBuffers.forget(ptyId)
     this.forgetProviderVisibleState(ptyId)
     this.agentStatusOscProcessorsByPtyId.delete(ptyId)
-    this.liveProgramStatusFacetPtyIds.delete(ptyId)
+    this.agentStatusPublisher.forgetLiveFacet(ptyId)
     this.terminalSpawnCommandsByPtyId.delete(ptyId)
     this.terminalRunFacts.delete(ptyId)
     this.disposePtyTitleTracker(ptyId)
-    this.invalidatePtyIncarnationHandle(ptyId)
+    this.terminalHandleRetirement.retireIncarnation(ptyId)
     this.terminalWaiters.rejectPty(ptyId, 'terminal_handle_stale')
     this.oscTitleScanTailByPtyId.delete(ptyId)
-    this.clearPtyEscapeTail(ptyId)
-    this.osc7ScanTailByPtyId.delete(ptyId)
-    this.terminalCwdByPtyId.delete(ptyId)
-    this.terminalFileUriHostnameByPtyId.delete(ptyId)
+    this.escapeTails.clear(ptyId)
+    this.terminalCwds.forget(ptyId)
     this.wslDistroByPtyId.delete(ptyId)
     this.orchestrationMailboxNotifications.forgetReleasedPointerPty(ptyId)
+    this.retireTerminalTurnStop(ptyId)
     const handle = this.handleByPtyId.get(ptyId)
     if (handle) {
       this.terminalIdentity.unbindPty(ptyId)
-      if (this.handlesMovedOnFrom(handle, ptyId)) {
+      if (this.terminalHandleRetirement.hasMovedOnFrom(handle, ptyId)) {
         return
       }
       // Pruning can bypass onPtyExit; release leader teams here too.
@@ -203,21 +179,6 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
         this.terminalIdentity.removeHandle(handle)
       }
     }
-  }
-
-  /** Whether another process now holds this handle, which a stopped process only aliases. */
-  protected handlesMovedOnFrom(handle: string, ptyId: string): boolean {
-    const current = this.handles.get(handle)?.ptyId
-    return !!current && current !== ptyId
-  }
-
-  /** A stopped process still aliasing the handle its successor took over answers to that handle. */
-  protected answersToSuccessor(pty: RuntimePtyWorktreeRecord, handle: string): boolean {
-    return (
-      !pty.connected &&
-      this.handleByPtyId.get(pty.ptyId) === handle &&
-      this.handlesMovedOnFrom(handle, pty.ptyId)
-    )
   }
 
   protected leafExistsForPty(ptyId: string): boolean {
@@ -245,7 +206,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
   }
 
   /** Mail for a bot group's room arrived; the runtime copies it into the room. */
-  protected botGroupRoomMailArrived(_groupId: string): void {}
+  protected abstract botGroupRoomMailArrived(groupId: string): void
 
   // Keep the notification hook on the runtime as well as on the installed
   // command surface: exit escalation can wake an in-flight --wait directly.

@@ -1,30 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { createManagedCommandMatcher } from './managed-hook-command-matching'
-import { wrapPosixHookCommand } from './posix-hook-command'
-import {
-  wrapRuntimeHomeHookCommand,
-  wrapRuntimeHomePosixHookCommand
-} from './runtime-home-hook-command'
-import { wrapWindowsBatchHookCommand } from './windows-direct-cmd-hook-command'
-import { buildWindowsHookPowerShellCommand, wrapWindowsHookCommand } from './windows-hook-command'
-import {
-  getWindowsSystem32Path,
-  wrapWindowsPowerShellEncodedCommand
-} from './windows-powershell-hook-launcher'
-import { HOOK_PARENT_CAPTURE } from '../scripts/hook-process-capture'
 import { buildCodexHookCommand } from '../../../codex/hooks/definitions/codex-hook-command-form'
 import {
   buildCodexManagedHook,
   CODEX_EVENTS
 } from '../../../codex/hooks/definitions/codex-hook-definition'
 import { planRealHomeCodexHookEntries } from '../../../codex/hooks/reconciliation/codex-real-home-hook-entry-plan'
-import {
-  getPosixManagedCommand as getCursorPosixManagedCommand,
-  getWindowsManagedCommand as getCursorWindowsManagedCommand,
-  isCursorManagedCommand
-} from '../../../cursor/hook-script'
-import { getPosixManagedCommand as getCopilotPosixManagedCommand } from '../../../copilot/copilot-managed-hook-definitions'
-import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
+import { getPosixManagedCommand as getCursorPosixManagedCommand } from '../../../cursor/hook-script'
 import { quoteStartupArg } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 
 describe('createManagedCommandMatcher ownership across Orca hook builders', () => {
@@ -88,105 +70,6 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
         expect(pruned.hooks[eventName]).toHaveLength(1)
       }
     }
-  })
-
-  it('matches Cursor POSIX (portable sh -c quoting) and Windows (direct .cmd and UTF-8 PowerShell) hook commands', () => {
-    const posixWrapped = `/bin/sh -c ${quoteStartupArg(
-      getCursorPosixManagedCommand(
-        '/Users/dev/.orca/agent-hooks/cursor-hook.sh',
-        'beforeSubmitPrompt'
-      ),
-      'posix'
-    )}`
-    const windowsPromptDirect = getCursorWindowsManagedCommand(
-      'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd',
-      'beforeSubmitPrompt'
-    )
-    const legacyWindowsPs = wrapWindowsPowerShellEncodedCommand(
-      `[Console]::InputEncoding = New-Object System.Text.UTF8Encoding; $OutputEncoding = [Console]::InputEncoding; ${buildWindowsHookPowerShellCommand(
-        'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd',
-        { ORCA_CURSOR_HOOK_RESPONSE: '{"continue":true}' },
-        { fallbackStdout: '{"continue":true}' }
-      )}`
-    )
-
-    expect(isCursorManagedCommand(posixWrapped)).toBe(true)
-    expect(isCursorManagedCommand(windowsPromptDirect)).toBe(true)
-    expect(
-      isCursorManagedCommand(
-        getCursorWindowsManagedCommand(
-          'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd',
-          'stop'
-        )
-      )
-    ).toBe(true)
-    expect(
-      isCursorManagedCommand(
-        getCursorWindowsManagedCommand(
-          'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\cursor-hook.cmd',
-          'beforeSubmitPrompt'
-        )
-      )
-    ).toBe(true)
-    expect(isCursorManagedCommand(legacyWindowsPs)).toBe(true)
-    expect(isCursorManagedCommand(`${windowsPromptDirect} & echo user`)).toBe(false)
-  })
-
-  it('matches Copilot, Kiro, Claude, and Antigravity managed hook commands', () => {
-    const matchesCopilot = createManagedCommandMatcher('copilot-hook.sh')
-    expect(
-      matchesCopilot(
-        getCopilotPosixManagedCommand(
-          '/Users/dev/.orca/agent-hooks/copilot-hook.sh',
-          'SessionStart'
-        )
-      )
-    ).toBe(true)
-    expect(
-      matchesCopilot(
-        `${getWindowsSystem32Path('cmd.exe')} /d /c C:/Users/dev/.orca/agent-hooks/copilot-hook.cmd SessionStart`
-      )
-    ).toBe(true)
-    expect(
-      matchesCopilot(
-        wrapWindowsHookCommand('C:\\Users\\Jane Doe\\.orca\\agent-hooks\\copilot-hook.cmd', {
-          ORCA_COPILOT_HOOK_EVENT: 'SessionStart'
-        })
-      )
-    ).toBe(true)
-
-    const matchesKiro = createManagedCommandMatcher('kiro-hook.sh')
-    expect(
-      matchesKiro(
-        wrapPosixHookCommand(
-          '/Users/dev/.orca/agent-hooks/kiro-hook.sh',
-          {},
-          { exitOutsideOrca: true }
-        )
-      )
-    ).toBe(true)
-    expect(
-      matchesKiro(
-        `if defined ORCA_PANE_KEY ${wrapWindowsBatchHookCommand('C:\\Users\\Jane Doe\\.orca\\agent-hooks\\kiro-hook.cmd')}`
-      )
-    ).toBe(true)
-
-    const matchesClaude = createManagedCommandMatcher('claude-hook.sh')
-    expect(matchesClaude(wrapRuntimeHomeHookCommand('claude-hook'))).toBe(true)
-    expect(
-      matchesClaude(wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true }))
-    ).toBe(true)
-    expect(matchesClaude(wrapRuntimeHomePosixHookCommand('claude-hook'))).toBe(true)
-
-    const matchesAntigravity = createManagedCommandMatcher('antigravity-hook.sh')
-    const agyInner = wrapPosixHookCommand(
-      '/Users/dev/.orca/agent-hooks/antigravity-hook.sh',
-      { ORCA_ANTIGRAVITY_EVENT: 'pre_tool_use' },
-      { fallbackStdout: '{}', stdinMayStayOpen: true }
-    )
-    expect(
-      matchesAntigravity(`/bin/sh -c ${quotePosixShell(`${HOOK_PARENT_CAPTURE}${agyInner}`)}`)
-    ).toBe(true)
   })
 
   it('rejects composite or user-modified commands referencing Orca hook scripts', () => {

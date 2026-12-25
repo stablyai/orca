@@ -1,7 +1,8 @@
 import { Trans } from 'react-i18next'
 import { LoaderCircle } from 'lucide-react'
 import { i18n } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { languageDisplayName } from '@/i18n/ui-intl-formatters'
 import type { LanguageOfferSummary } from './device-language-offer'
 import type { LanguageOfferProgress } from './use-language-offer-action'
 
@@ -81,6 +82,7 @@ export function LanguagePackDiscoverySummary({
   onRestore: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   if (pending) {
     return (
       <span role="status" aria-live="polite">
@@ -109,6 +111,9 @@ export function LanguagePackDiscoverySummary({
     )
   }
   if (hint.kind === 'offer') {
+    const localizedName = languageDisplayName(hint.offer.locale, intlLocale)
+    const offerLanguage =
+      localizedName && localizedName !== hint.offer.locale ? localizedName : hint.offer.englishName
     return (
       <>
         {error ? (
@@ -120,7 +125,7 @@ export function LanguagePackDiscoverySummary({
             'languages.offerSentence',
             'Orca is available in {{language}} as a community translation.',
             {
-              language: hint.offer.englishName
+              language: offerLanguage
             }
           )
         )}{' '}

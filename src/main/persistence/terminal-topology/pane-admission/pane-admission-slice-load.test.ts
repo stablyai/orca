@@ -2,10 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import {
-  loadWorkspaceLayoutWithoutReport,
-  workspaceKeys
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type {
   CommandOf,
@@ -14,35 +12,41 @@ import type {
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type * as Crypto from 'node:crypto'
 import type * as SliceLoad from './pane-admission-slice-load'
-import { SLICE_FIELD_SCOPES } from './pane-admission-slice-records'
 import {
   admitPaneToSession,
   applyCommandToSession,
   withdrawPaneFromSession,
   type TerminalPaneAdmission
 } from './terminal-pane-admission'
-import { addTerminal, fleet, key, leaf } from './pane-admission-slice.test-fixture'
+import {
+  editorOpen,
+  fleet,
+  key,
+  leaf,
+  sleptRecord,
+  withPair,
+  withSleptPane
+} from './pane-admission-slice.test-fixture'
+
+beforeEach(() => {
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 const mode = vi.hoisted(
   (): {
-    main: boolean
     slice: boolean
     sliced: number
     minted: number
-    lastSlice?: WorkspaceSessionState
-  } => ({ main: true, slice: true, sliced: 0, minted: 0 })
+  } => ({ slice: true, sliced: 0, minted: 0 })
 )
 
 // Both runs must mint the same ids for a new group to compare.
 vi.mock('node:crypto', async (importOriginal) => ({
   ...(await importOriginal<typeof Crypto>()),
   randomUUID: () => `00000000-0000-4000-8000-${String(++mode.minted).padStart(12, '0')}`
-}))
-
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  get ORCA_LAYOUT_OWNER_IS_MAIN() {
-    return mode.main
-  }
 }))
 
 vi.mock('./pane-admission-slice-load', async (importOriginal) => {
@@ -57,7 +61,6 @@ vi.mock('./pane-admission-slice-load', async (importOriginal) => {
       }
       const load = actual.loadPaneCommandLayout(...args)
       mode.sliced += load.slice ? 1 : 0
-      mode.lastSlice = load.slice
       return load
     },
     loadPaneCommandSlice: (...args: Parameters<typeof actual.loadPaneCommandSlice>) => {
@@ -76,10 +79,16 @@ type Run = () =>
   | ReturnType<typeof withdrawPaneFromSession>
   | ReturnType<typeof applyCommandToSession>
 
+type CommandRun = () => ReturnType<typeof applyCommandToSession>
+
 const apply =
-  (session: WorkspaceSessionState, command: LayoutCommand): Run =>
+  (
+    session: WorkspaceSessionState,
+    command: LayoutCommand,
+    live?: Parameters<typeof applyCommandToSession>[4]
+  ): CommandRun =>
   () =>
-    applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, command, {})
+    applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, command, {}, live)
 
 const admit =
   (session: WorkspaceSessionState, admission: TerminalPaneAdmission): Run =>
@@ -164,37 +173,12 @@ const CASES: [string, (session: WorkspaceSessionState) => Run][] = [
   ]
 ]
 
-/** Two tabs in one group of workspace 30, added once per session. */
-function withPair(session: WorkspaceSessionState): WorkspaceSessionState {
-  if (!session.tabGroups![key(30)]) {
-    addTerminal(session, key(30), 'p1', [leaf(301)], { groupId: 'pair' })
-    addTerminal(session, key(30), 'p2', [leaf(302)], { groupId: 'pair' })
-    session.tabGroups![key(30)] = [
-      { id: 'pair', worktreeId: key(30), activeTabId: 'p1', tabOrder: ['p1', 'p2'] }
-    ]
-  }
-  return session
-}
-
 /** Commands main applies on a sliced load (main-owned layouts only). */
-const editorOpen = (
-  workspace: string,
-  filePath: string,
-  extra: Partial<CommandOf<'openEditorTab'>> = {}
-): CommandOf<'openEditorTab'> => ({
-  type: 'openEditorTab',
-  workspace,
-  fileId: filePath,
-  contentType: 'editor',
-  file: {
-    filePath,
-    relativePath: filePath.split('/').pop()!,
-    language: 'typescript'
-  },
-  ...extra
-})
-
-const COMMAND_CASES: [string, (session: WorkspaceSessionState) => Run][] = [
+const COMMAND_CASES: [
+  string,
+  (session: WorkspaceSessionState) => CommandRun,
+  ((result: ReturnType<typeof applyCommandToSession>) => void)?
+][] = [
   [
     'a pane grid',
     (s) =>
@@ -281,6 +265,53 @@ const COMMAND_CASES: [string, (session: WorkspaceSessionState) => Run][] = [
     (s) => apply(s, { type: 'promotePreviewTab', workspace: key(51), tabId: 'e51' })
   ],
   [
+    'a new chat tab',
+    (s) =>
+      apply(s, {
+        type: 'openAgentSessionTab',
+        workspace: key(3),
+        sessionId: 'chat-new',
+        agent: 'codex',
+        tabId: 'agent-session:chat-new',
+        afterTabId: 't3'
+      })
+  ],
+  [
+    'a chat tab in a workspace with no tabs yet',
+    (s) =>
+      apply(s, {
+        type: 'openAgentSessionTab',
+        workspace: key(40),
+        sessionId: 'chat-first',
+        agent: 'claude',
+        tabId: 'agent-session:chat-first'
+      })
+  ],
+  [
+    'a chat tab whose drawn id another workspace holds',
+    (s) =>
+      apply(s, {
+        type: 'openAgentSessionTab',
+        workspace: key(50),
+        sessionId: 'chat-taken',
+        agent: 'codex',
+        tabId: 't3'
+      })
+  ],
+  [
+    'a chat tab opened into a new split group',
+    (s) =>
+      apply(s, {
+        type: 'openAgentSessionTab',
+        workspace: key(50),
+        sessionId: 'chat-split',
+        agent: 'claude',
+        tabId: 'agent-session:chat-split',
+        groupId: 'group-chat-split',
+        split: { besideGroupId: 'group-t50', direction: 'right' }
+      })
+  ],
+  [
     'a tab rename',
     (s) =>
       apply(s, { type: 'renameTab', workspace: key(3), tabId: 't3', kind: 'custom', title: 'x' })
@@ -300,6 +331,96 @@ const COMMAND_CASES: [string, (session: WorkspaceSessionState) => Run][] = [
         leafId: leaf(22),
         title: 'p'
       })
+  ],
+  [
+    'a bound pane start',
+    (s) =>
+      apply(
+        s,
+        { type: 'startPane', workspace: key(27), paneKey: `tC:${leaf(271)}` },
+        { retiresBinding: () => true }
+      ),
+    (r) => {
+      expect(r.session).not.toBeNull()
+      expect(r.effects).toMatchObject({
+        stopPtyIds: ['pty-27'],
+        startPaneKeys: [`tC:${leaf(271)}`]
+      })
+    }
+  ],
+  [
+    'a bound pane restart',
+    (s) => apply(s, { type: 'restartPane', workspace: key(27), paneKey: `tC:${leaf(271)}` }),
+    (r) => {
+      expect(r.session).not.toBeNull()
+      expect(r.effects).toMatchObject({
+        stopPtyIds: ['pty-27'],
+        startPaneKeys: [`tC:${leaf(271)}`]
+      })
+    }
+  ],
+  [
+    'a pane sleep (recordOnly)',
+    (s) =>
+      apply(s, {
+        type: 'sleep',
+        workspace: key(3),
+        paneKeys: [`t3:${leaf(3)}`],
+        records: [sleptRecord(key(3), 't3', leaf(3))],
+        recordOnly: true
+      }),
+    (r) => expect(r.session).not.toBeNull()
+  ],
+  [
+    'a whole-workspace sleep',
+    (s) =>
+      apply(s, {
+        type: 'sleep',
+        workspace: key(27),
+        records: [sleptRecord(key(27), 'tC', leaf(271))]
+      }),
+    (r) => {
+      expect(r.session).not.toBeNull()
+      expect(r.effects?.stopPtyIds).toEqual(['pty-27'])
+    }
+  ],
+  [
+    'a pane wake (recordOnly)',
+    (s) =>
+      apply(withSleptPane(s, key(3), 't3', leaf(3)), {
+        type: 'wake',
+        workspace: key(3),
+        paneKeys: [`t3:${leaf(3)}`],
+        recordOnly: true
+      }),
+    (r) => expect(r.session).not.toBeNull()
+  ],
+  [
+    'a pane wake (non-recordOnly)',
+    (s) =>
+      apply(withSleptPane(s, key(3), 't3', leaf(3)), {
+        type: 'wake',
+        workspace: key(3),
+        paneKeys: [`t3:${leaf(3)}`]
+      }),
+    (r) => expect(r.effects?.startPaneKeys).toEqual([`t3:${leaf(3)}`])
+  ],
+  [
+    'a whole-workspace wake',
+    (s) => apply(withSleptPane(s, key(3), 't3', leaf(3)), { type: 'wake', workspace: key(3) }),
+    (r) => expect(r.effects?.startPaneKeys).toEqual([`t3:${leaf(3)}`])
+  ],
+  [
+    'a bound pane terminal release',
+    (s) =>
+      apply(s, {
+        type: 'releasePaneTerminal',
+        workspace: key(27),
+        tabId: 'tC',
+        leafId: leaf(271),
+        ptyId: 'pty-27'
+      }),
+    (r) => expect(r.session).not.toBeNull()
   ],
   [
     'tab props',
@@ -389,75 +510,7 @@ const COMMAND_CASES: [string, (session: WorkspaceSessionState) => Run][] = [
   ]
 ]
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-/** Each record the sliced write changed, as `result` holds it. */
-function rewritten(
-  stored: WorkspaceSessionState,
-  sliced: WorkspaceSessionState,
-  result: WorkspaceSessionState
-): Record<string, unknown> {
-  const records: Record<string, unknown> = {}
-  const [storedFields, slicedFields, resultFields]: Record<string, unknown>[] = [
-    stored,
-    sliced,
-    result
-  ]
-  for (const field of new Set([...Object.keys(stored), ...Object.keys(sliced)])) {
-    const [was, is] = [storedFields[field], slicedFields[field]]
-    const keyed = (value: unknown): Record<string, unknown> | null =>
-      isRecord(value) ? value : null
-    const [wasMap, isMap, resultMap] = [keyed(was), keyed(is), keyed(resultFields[field])]
-    if (!wasMap || !isMap) {
-      if (JSON.stringify(was) !== JSON.stringify(is)) {
-        records[field] = resultFields[field]
-      }
-      continue
-    }
-    for (const key of new Set([...Object.keys(wasMap), ...Object.keys(isMap)])) {
-      if (JSON.stringify(wasMap[key]) !== JSON.stringify(isMap[key])) {
-        records[`${field}.${key}`] = resultMap?.[key]
-      }
-    }
-  }
-  return records
-}
-
-/** Whether a `field.key` record is one the slice loaded: its own workspaces' entries and its rows' and panes' records. */
-function loadedBy(slice: WorkspaceSessionState): (record: string) => boolean {
-  const workspaces = new Set(workspaceKeys(slice))
-  const fields: Record<string, unknown> = slice
-  return (record) => {
-    const dot = record.indexOf('.')
-    if (dot === -1) {
-      return false
-    }
-    const [field, key] = [record.slice(0, dot), record.slice(dot + 1)]
-    const map = fields[field]
-    const scope: unknown = Object.hasOwn(SLICE_FIELD_SCOPES, field)
-      ? Object.entries(SLICE_FIELD_SCOPES).find(([name]) => name === field)?.[1]
-      : undefined
-    if (scope === 'workspace' || scope === 'workspace-selection') {
-      return workspaces.has(key)
-    }
-    return isRecord(map) && Object.hasOwn(map, key)
-  }
-}
-
-function pick(records: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
-  return Object.fromEntries(keys.map((key) => [key, records[key]]))
-}
-
-function loadedLayout(session: WorkspaceSessionState) {
-  return loadWorkspaceLayoutWithoutReport(LOCAL_EXECUTION_HOST_ID, session, nameBasedLoadContext())
-    .layout
-}
-
-describe.each([
-  ['main-owned', true],
-  ['window-owned', false]
-])('%s layouts', (_name, main) => {
+describe('main-owned layouts', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ['Date'] })
   })
@@ -466,7 +519,6 @@ describe.each([
   })
 
   it.each(CASES)('slices %s with the whole load’s result', (_case, runOf) => {
-    mode.main = main
     const session = fleet()
     mode.slice = false
     mode.minted = 0
@@ -480,21 +532,7 @@ describe.each([
     expect(sliced.value).toEqual(whole.value)
     expect(sliced.workspaces).toEqual(whole.workspaces)
     expect(sliced.session === null).toBe(whole.session === null)
-    if (main) {
-      expect(sliced.session).toEqual(whole.session)
-    } else if (whole.session && sliced.session) {
-      // Window-owned whole loads rewrite every record; the slice rewrites its own exactly as they did.
-      expect(loadedLayout(sliced.session)).toEqual(loadedLayout(whole.session))
-      expect(rewritten(session, sliced.session, whole.session)).toEqual(
-        rewritten(session, sliced.session, sliced.session)
-      )
-      // And every record the whole rewrite changed among those the slice loaded, so none is left stale.
-      const inSlice = loadedBy(mode.lastSlice!)
-      const fixed = Object.keys(rewritten(session, whole.session, whole.session)).filter(inSlice)
-      expect(pick(rewritten(session, whole.session, sliced.session), fixed)).toEqual(
-        pick(rewritten(session, whole.session, whole.session), fixed)
-      )
-    }
+    expect(sliced.session).toEqual(whole.session)
   })
 })
 
@@ -506,8 +544,7 @@ describe('main-owned layout commands', () => {
     vi.useRealTimers()
   })
 
-  it.each(COMMAND_CASES)('slices %s with the whole load’s result', (_case, runOf) => {
-    mode.main = true
+  it.each(COMMAND_CASES)('slices %s with the whole load’s result', (_case, runOf, assert) => {
     const session = fleet()
     mode.slice = false
     mode.minted = 0
@@ -523,50 +560,6 @@ describe('main-owned layout commands', () => {
     expect(sliced.session).toEqual(whole.session)
     expect(sliced.effects).toEqual(whole.effects)
     expect(sliced.views).toEqual(whole.views)
+    assert?.(sliced)
   })
-})
-
-it('keeps the redirect to the tab-bar terminal when a sliced window-owned write drops a folded row', () => {
-  mode.main = false
-  vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ['Date'] })
-  const session = fleet()
-  mode.slice = false
-  mode.minted = 0
-  const whole = admit(session, create(key(27), 'new-tab'))()
-  mode.slice = true
-  mode.minted = 0
-  const sliced = admit(session, create(key(27), 'new-tab'))()
-  vi.useRealTimers()
-
-  expect(whole.session?.activeTabIdByWorktree?.[key(27)]).not.toBe('tD')
-  expect(sliced.session?.activeTabIdByWorktree?.[key(27)]).toBe(
-    whole.session?.activeTabIdByWorktree?.[key(27)]
-  )
-  expect(sliced.session?.activeTabId).toBe(whole.session?.activeTabId)
-  expect(whole.session?.activeTabIdByWorktree?.['legacy-key']).not.toBe('tD')
-  expect(sliced.session?.activeTabIdByWorktree?.['legacy-key']).toBe(
-    whole.session?.activeTabIdByWorktree?.['legacy-key']
-  )
-})
-
-it('keeps records the slice never loaded when a sliced window-owned write rewrites its own', () => {
-  mode.main = false
-  vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ['Date'] })
-  const session = fleet()
-  mode.slice = false
-  mode.minted = 0
-  const whole = admit(session, create(key(3), 'new-tab'))()
-  mode.slice = true
-  mode.minted = 0
-  mode.sliced = 0
-  const sliced = admit(session, create(key(3), 'new-tab'))()
-  vi.useRealTimers()
-
-  expect(mode.sliced).toBe(1)
-  expect(whole.session?.terminalPtyIncarnationsByPaneKey?.['t3:0']).toBe('legacy-incarnation')
-  expect(sliced.session?.terminalPtyIncarnationsByPaneKey?.['t3:0']).toBe('legacy-incarnation')
-  expect(whole.session?.terminalLayoutsByTabId.orphan).toBeDefined()
-  expect(sliced.session?.terminalLayoutsByTabId.orphan).toEqual(
-    whole.session?.terminalLayoutsByTabId.orphan
-  )
 })

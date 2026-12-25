@@ -1,19 +1,22 @@
 import React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
+import { isLiftedRowKey } from '@/lib/list-interaction/lifted-virtual-rows'
 import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition
 } from '../../../../../../shared/worktree/types'
-import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
+import { isWorkspaceItemRow } from '../listing/renderable-rows'
+import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
-  getVirtualRowTransform,
+  getStickyHeaderRowProps,
   getWorktreeVirtualRowTransform,
-  shouldUseHeaderTopSpacing
+  shouldUseHeaderTopSpacing,
+  type ActiveStickyIndexes
 } from '../viewport/virtual-rows'
 import type { LineageRowProjection } from '../listing/lineage-row-projection'
 import { getRenderRowKey, type RenderRow } from '../listing/render-row'
@@ -30,6 +33,7 @@ import {
 } from './notice-rows'
 import { renderWorktreeItemRow, type WorktreeItemRowContext } from './item-row'
 import { LineageGuides } from './lineage-guides'
+import { renderProjectWindowMarkerVirtualRow } from './ProjectWindowMarkerRow'
 import { renderWorktreeSectionHeaderRow } from './SectionHeader'
 import { getCollapsibleSectionHeaderKeys } from './header-event-guards'
 import type { SectionHeaderRowContext } from './section-header-row-context'
@@ -44,8 +48,7 @@ export type WorktreeVirtualRowContext = {
   activeFamilyRoots: ReadonlySet<number>
   renderRows: RenderRow[]
   firstHeaderIndex: number
-  activeStickyHeaderIndexRef: React.MutableRefObject<number | null>
-  activeStickyHostIndexRef: React.MutableRefObject<number | null>
+  activeStickyRef: React.MutableRefObject<ActiveStickyIndexes>
   measureVirtualRowElement: (element: HTMLDivElement | null) => void
   groupBy: WorktreeGroupBy
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
@@ -76,7 +79,7 @@ function renderHostHeaderVirtualRow(
   vItem: VirtualItem
 ): React.JSX.Element {
   // Incoming hosts must cover the outgoing sticky group before they pin.
-  const isActiveStickyHost = ctx.activeStickyHostIndexRef.current === vItem.index
+  const isActiveStickyHost = ctx.activeStickyRef.current.hostIndex === vItem.index
   const hasHeaderTopSpacing = shouldUseHeaderTopSpacing({
     rows: ctx.renderRows,
     index: vItem.index,
@@ -97,7 +100,7 @@ function renderHostHeaderVirtualRow(
         hasHeaderTopSpacing && !isActiveStickyHost && 'pt-1',
         isActiveStickyHost ? 'sticky -top-px' : 'absolute top-0'
       )}
-      style={isActiveStickyHost ? undefined : { transform: getVirtualRowTransform(vItem.start) }}
+      {...getStickyHeaderRowProps(vItem, isActiveStickyHost, ctx.activeStickyRef.current.hostPush)}
     >
       <HostSectionHeader
         row={row}
@@ -137,8 +140,9 @@ export function renderWorktreeVirtualRow(
         ctx: ctx.header,
         row,
         vItem,
-        isActiveStickyHeader: ctx.activeStickyHeaderIndexRef.current === vItem.index,
-        hasStickyHost: ctx.activeStickyHostIndexRef.current !== null,
+        isActiveStickyHeader: ctx.activeStickyRef.current.groupIndex === vItem.index,
+        hasStickyHost: ctx.activeStickyRef.current.hostIndex !== null,
+        stickyPush: ctx.activeStickyRef.current.groupPush,
         hasHeaderTopSpacing: shouldUseHeaderTopSpacing({
           rows: ctx.renderRows,
           index: vItem.index,
@@ -181,6 +185,14 @@ export function renderWorktreeVirtualRow(
     })
   }
 
+  if (row.type === 'project-window-marker') {
+    return renderProjectWindowMarkerVirtualRow({
+      row,
+      vItem,
+      measureVirtualRowElement: ctx.measureVirtualRowElement
+    })
+  }
+
   const frame = ctx.projection.frames[vItem.index]
   const folder = row.type === 'folder-workspace'
   const itemWorkspaceStatus =
@@ -188,11 +200,9 @@ export function renderWorktreeVirtualRow(
       ? getWorkspaceStatus(row.worktree, ctx.workspaceStatuses)
       : null
   const itemKey = folder ? null : getWorktreeHostIdentity(row.worktree)
-  const guidesInDraggedRange = ctx.hiddenDragRanges.some(
+  const sourceHidden = ctx.hiddenDragRanges.some(
     ({ start, end }) => vItem.index >= start && vItem.index <= end
   )
-  const sourceHidden =
-    itemKey !== null && ctx.worktreeDragState.draggingWorktreeId !== null && guidesInDraggedRange
   const itemPreviewOffset =
     (itemKey
       ? ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
@@ -246,7 +256,7 @@ export function renderWorktreeVirtualRow(
             guides={frame.guides}
             before={frame.before}
             height={vItem.size}
-            hidden={guidesInDraggedRange || familyHidden}
+            hidden={sourceHidden || familyHidden}
           />
         )}
         <div className={cn('relative', sourceHidden && 'pointer-events-none opacity-0')}>
@@ -293,7 +303,7 @@ export function renderActiveFamilyBackdrops(
       if (vItem.index > rootFrame.end) {
         break
       }
-      if (!first) {
+      if (!first && !isLiftedRowKey(vItem.key)) {
         first = vItem
       }
       last = vItem
@@ -316,11 +326,16 @@ export function renderActiveFamilyBackdrops(
           )
         : 0) ?? 0
     const familyVariant =
-      rootRow.type === 'item' &&
-      isActiveSidebarWorkspace(rootRow.worktree, {
-        worktreeId: ctx.item.activeWorktreeId,
-        hostId: ctx.item.activeWorkspaceExecutionHostId
-      })
+      isWorkspaceItemRow(rootRow) &&
+      isActiveSidebarWorkspace(
+        rootRow.type === 'item'
+          ? rootRow.worktree
+          : folderWorkspaceToWorktree(rootRow.folderWorkspace),
+        {
+          worktreeId: ctx.item.activeWorktreeId,
+          hostId: ctx.item.activeWorkspaceExecutionHostId
+        }
+      )
         ? ctx.item.getActiveSurfaceVariant(rootRow)
         : 'primary'
     backdrops.push(
@@ -360,7 +375,9 @@ export function renderWorktreeVirtualRows(
       {renderActiveFamilyBackdrops(ctx, virtualItems)}
       {virtualItems.map((vItem) => {
         const row = ctx.renderRows[vItem.index]
-        return row ? renderWorktreeVirtualRow(ctx, row, vItem, t) : null
+        return row && !isLiftedRowKey(vItem.key)
+          ? renderWorktreeVirtualRow(ctx, row, vItem, t)
+          : null
       })}
     </>
   )

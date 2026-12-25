@@ -11,10 +11,8 @@ import {
   type OpenFile
 } from '../types/open-file'
 import {
-  canReuseLocalWslAlias,
+  findReusableEditorFile,
   getReusableOpenFileModes,
-  isSameEditorOwner,
-  matchesEditorMode,
   resolveEditorFileIdForOwner
 } from '../file-ids/editor-file-ids'
 import {
@@ -33,10 +31,14 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { emptySplitGroup, insertSplitGroup } from '../../tabs/tabs-group-actions'
 import { translate } from '@/i18n/i18n'
 import { refreshExistingOpenFile } from './open-file-existing-tab-refresh'
+import { isLocalEditorFile } from './local-editor-file-alias'
 
 export type OpenFileApplyScratch = {
   editorItemFileId: string
+  editorItemRelativePath?: string
   editorItemTargetGroupId: string | undefined
+  /** The empty group this open drew for its tab. */
+  splitGroupId?: string
   /** Resolved against the setting inside the reducer so the tab can't disagree with its OpenFile. */
   editorItemIsPreview: boolean
   /** Set when a link's explicit target failed revalidation; state was left untouched. */
@@ -48,7 +50,8 @@ export function applyOpenFileToState(
   file: Omit<OpenFile, 'id' | 'isDirty'>,
   options: OpenFileOptions | undefined,
   scratch: OpenFileApplyScratch,
-  linkIntent: EditorOpenLinkIntent | null = null
+  linkIntent: EditorOpenLinkIntent | null = null,
+  alias?: OpenFile
 ): Partial<AppState> | AppState {
   const worktreeId = file.worktreeId
   const placementId = options?.placementWorkspaceId ?? worktreeId
@@ -84,12 +87,31 @@ export function applyOpenFileToState(
           ? null
           : (s.settings?.activeRuntimeEnvironmentId?.trim() ?? undefined)))
   const reusableOpenFileModes = getReusableOpenFileModes(file.mode)
-  const existing = s.openFiles.find(
-    (f) =>
-      matchesEditorMode(f, reusableOpenFileModes) &&
-      isSameEditorOwner(f, worktreeId, runtimeEnvironmentId) &&
-      (f.filePath === file.filePath || canReuseLocalWslAlias(s, f, file, runtimeEnvironmentId))
+  const fileWithProvenance = operationProvenance ? { ...file, operationProvenance } : file
+  let aliasInState: OpenFile | undefined
+  const matched = findReusableEditorFile(
+    s,
+    fileWithProvenance,
+    runtimeEnvironmentId,
+    reusableOpenFileModes,
+    {
+      executionHostId: options?.executionHostId,
+      alias,
+      onAliasInState: (open) => {
+        aliasInState = open
+      }
+    }
   )
+  // Why: same-path diffs (staged vs unstaged, two commits) are separate tabs, so a reopened diff reuses only its own saved id.
+  const reopenDiffId = file.mode === 'diff' ? options?.reopenId : undefined
+  const existing = reopenDiffId
+    ? s.openFiles.find((candidate) => candidate.id === reopenDiffId)
+    : (matched ??
+      (aliasInState &&
+      isLocalEditorFile(s, aliasInState) &&
+      isLocalEditorFile(s, { ...file, runtimeEnvironmentId, operationProvenance })
+        ? aliasInState
+        : undefined))
   // Already-open owner tabs outrank stale reopenId shapes; bare/namespaced drift otherwise points selection at no OpenFile.
   const id = existing
     ? existing.id
@@ -109,6 +131,8 @@ export function applyOpenFileToState(
     return s
   }
   scratch.editorItemFileId = id
+  scratch.editorItemRelativePath =
+    existing && existing.filePath !== file.filePath ? existing.relativePath : undefined
   const isPreview = resolveEditorPreviewIntent(s, options?.preview)
   scratch.editorItemIsPreview = isPreview
   const recordReplacedPreview = options?.recordReplacedPreview ?? false
@@ -119,18 +143,25 @@ export function applyOpenFileToState(
       ? insertSplitGroup(s, worktreeId, linkPlacement.split, splitGroup)
       : undefined
   // Why: resolve the target group up-front so preview replacement is scoped to it (group B open must not evict group A's preview).
-  const requestedGroupId =
-    splitGroup?.id ??
-    (linkPlacement?.kind === 'group' ? linkPlacement.groupId : options?.targetGroupId)
+  // The split group lives only in splitState until this update lands, so it bypasses the live-group check.
   const targetGroupId =
-    resolveEditorOpenTargetGroupId(s, placementId, requestedGroupId) ?? undefined
+    splitGroup?.id ??
+    resolveEditorOpenTargetGroupId(
+      s,
+      placementId,
+      linkPlacement?.kind === 'group' ? linkPlacement.groupId : options?.targetGroupId
+    )
   scratch.editorItemTargetGroupId = targetGroupId
+  scratch.splitGroupId = splitGroup?.id
   const activeResult =
     options?.selection === 'none' ? {} : buildEditorActiveResult(s, placementId, id)
   if (existing) {
     const refreshed = refreshExistingOpenFile({
       existing,
-      file,
+      file:
+        scratch.editorItemRelativePath === undefined
+          ? file
+          : { ...file, relativePath: scratch.editorItemRelativePath },
       options,
       isPreview,
       runtimeEnvironmentId,

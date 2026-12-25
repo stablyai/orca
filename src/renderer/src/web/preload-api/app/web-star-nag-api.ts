@@ -13,15 +13,9 @@ export function createWebStarNagApi(): Partial<PreloadApi> {
       openWeb: () => Promise.resolve(),
       starOrca: () => Promise.resolve(false),
       forceShow: () => Promise.resolve(),
+      onRecorderChanged: () => noopUnsubscribe,
       agentValueMoment: () => Promise.resolve({ status: 'skipped' }),
-      showAgentValueMoment: () => Promise.resolve(),
-      onboardingCompleted: () => Promise.resolve()
-    },
-    // Hooks install on the host's own desktop; a paired browser never asks.
-    agentHookConsent: {
-      offer: () => Promise.resolve({ ask: false, agents: [], configPath: '' }),
-      decide: () => Promise.resolve([]),
-      statuses: () => Promise.resolve([])
+      showAgentValueMoment: () => Promise.resolve()
     }
   }
 }
