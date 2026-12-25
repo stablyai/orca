@@ -6,7 +6,6 @@ import {
   indexEditorExternalWatchBatchPaths,
   type EditorExternalWatchBatchPathIndex
 } from '@/components/editor/external-changes/editor-external-watch-path-index'
-import { getRecentSelfWrite } from '@/components/editor/external-changes/editor-self-write-registry'
 import {
   hasActiveEditorPathMoves,
   isActiveMoveSourcePath
@@ -27,9 +26,9 @@ import {
   scheduleDebouncedEditorExternalReload,
   scheduleEditorChangedOnDiskMark,
   scheduleEditorSelfMoveEchoVerification,
-  scheduleSelfWriteAwareEditorExternalReload,
   type EditorExternalWatchNotification
 } from './editor-external-watch-disk-verification'
+import { scheduleCleanTabReloads } from './editor-external-watch-clean-tab-reloads'
 import {
   hasPendingEditTabProbe,
   reconcileEditorTabsAfterOverflow,
@@ -39,6 +38,12 @@ import {
 } from './editor-external-watch-overflow'
 import { hasRenameCorrelatedCreate } from './editor-external-watch-rename-correlation'
 import { WATCH_BATCH_INTERVAL_MS } from '../../../../../../shared/file-watch/filesystem-watch-batch-window'
+
+function isTargetList(
+  found: EditorExternalWatchTarget | readonly EditorExternalWatchTarget[] | undefined
+): found is readonly EditorExternalWatchTarget[] {
+  return Array.isArray(found)
+}
 
 // Debounce macOS atomic delete/create halves for two batch intervals plus stat jitter, allowing recreation to cancel the tombstone.
 export const EXTERNAL_MUTATION_DEBOUNCE_MS = WATCH_BATCH_INTERVAL_MS * 2 + 50
@@ -88,7 +93,7 @@ export function buildEditorExternalWatchEventHandler(
     // Why: a re-watch resync is about one workspace; fanning it out would clear another's marks and reload its tabs.
     const found =
       onlyTarget ?? findTargets(payload.worktreePath, runtimeEnvironmentId, payload.connectionId)
-    const targets = !found ? [] : 'worktreeId' in found ? [found] : found
+    const targets = isTargetList(found) ? found : found ? [found] : []
     if (targets.length === 0) {
       return
     }
@@ -300,20 +305,7 @@ export function buildEditorExternalWatchEventHandler(
           continue
         }
       }
-      // Why: a tab matched under another spelling stamped its own save with its own path.
-      const recentSelfWrite =
-        getRecentSelfWrite(change.absolutePath, target.runtimeEnvironmentId) ??
-        getRecentSelfWrite(matching[0].filePath, target.runtimeEnvironmentId)
-      if (recentSelfWrite) {
-        scheduleSelfWriteAwareEditorExternalReload(
-          target,
-          notification,
-          matching[0],
-          recentSelfWrite
-        )
-        continue
-      }
-      scheduleDebouncedEditorExternalReload(notification)
+      scheduleCleanTabReloads(target, notification, matching)
     }
   }
 
