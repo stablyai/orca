@@ -485,6 +485,10 @@ ones the user added themselves. Each one has a `name` and either a `url` (a remo
   update again. Disabling or uninstalling the plugin removes them and signs them out.
 - When a name is already taken on that host, Orca gives yours a free one (`acme-2`).
 
+For a working stdio example, see [Shared Knowledge](../../examples/plugins/shared-knowledge).
+It generates a local manifest with absolute paths so agents launched from different workspaces
+can read and update the same Markdown notes.
+
 ## 2. Load it while you work
 
 From the plugin folder, run:

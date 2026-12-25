@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+        color: var(--orca-foreground);
+        background: var(--orca-background);
+        font:
+          13px/1.6 var(--orca-font-sans, system-ui),
+          sans-serif;
+        overflow-wrap: anywhere;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+        border: 1px solid var(--orca-border);
+        background: transparent;
+        border-radius: calc(var(--orca-radius, 10px) - 4px);
+        padding: 5px 9px;
+        min-width: 0;
+      }
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        cursor: pointer;
+        white-space: nowrap;
+        font-size: 12px;
+        font-weight: 500;
+      }
+      button:hover {
+        background: var(--orca-accent);
+        color: var(--orca-accent-foreground);
+      }
+      button:focus-visible,
+      input:focus,
+      textarea:focus {
+        outline: 2px solid var(--orca-ring);
+        outline-offset: 1px;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: wait;
+      }
+      button.primary {
+        background: var(--orca-primary);
+        color: var(--orca-primary-foreground);
+        border-color: transparent;
+      }
+      button.primary:hover {
+        opacity: 0.88;
+      }
+      .ghost {
+        border-color: transparent;
+        padding: 4px;
+        color: var(--orca-muted-foreground);
+      }
+      svg {
+        width: 16px;
+        height: 16px;
+        flex: none;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 15px;
+      }
+      h2 {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .latest {
+        margin-bottom: 14px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        flex-wrap: wrap;
+      }
+      .push {
+        margin-left: auto;
+      }
+      header {
+        margin-bottom: 16px;
+      }
+      .small,
+      small {
+        font-size: 12px;
+        color: var(--orca-muted-foreground);
+      }
+      .box {
+        border: 1px solid var(--orca-border);
+        border-radius: var(--orca-radius, 10px);
+        padding: 10px 12px;
+        background: color-mix(in srgb, var(--orca-muted) 46%, transparent);
+      }
+      .box p {
+        white-space: pre-wrap;
+        margin: 7px 0;
+        max-height: 126px;
+        overflow: auto;
+      }
+      nav {
+        display: flex;
+        border-bottom: 1px solid var(--orca-border);
+        gap: 16px;
+        margin: 14px 0;
+      }
+      nav button {
+        font-size: 13px;
+        padding: 8px 0;
+        border: 0;
+        color: var(--orca-muted-foreground);
+        border-radius: 0;
+        border-bottom: 2px solid transparent;
+      }
+      nav button[aria-pressed='true'] {
+        color: var(--orca-foreground);
+        font-weight: 600;
+        border-color: var(--orca-primary);
+      }
+      article {
+        padding: 14px 0;
+        border-bottom: 1px solid var(--orca-border);
+      }
+      article p {
+        line-height: 1.75;
+        margin-top: 6px;
+        white-space: pre-wrap;
+      }
+      article .row {
+        gap: 6px;
+      }
+      .tag {
+        font-size: 11px;
+        border-radius: 100px;
+        background: var(--orca-secondary);
+        color: var(--orca-secondary-foreground);
+        padding: 2px 8px;
+      }
+      sup button {
+        border: 0;
+        font: 600 11px var(--orca-font-mono, monospace);
+        padding: 1px 3px;
+        background: var(--orca-secondary);
+        color: var(--orca-secondary-foreground);
+      }
+      .source {
+        border-left: 2px solid var(--orca-ring);
+        padding: 3px 0 3px 10px;
+        margin: 9px 0;
+        display: grid;
+        gap: 6px;
+      }
+      .link-note {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      code {
+        font: 12px/1.6 var(--orca-font-mono, monospace);
+        user-select: all;
+        white-space: pre-wrap;
+      }
+      .empty {
+        text-align: center;
+        padding: 28px 8px;
+        display: grid;
+        gap: 8px;
+        justify-items: center;
+      }
+      .empty svg {
+        height: 24px;
+        width: 24px;
+        color: var(--orca-muted-foreground);
+      }
+      label {
+        display: block;
+        margin: 16px 0 4px;
+        font-weight: 500;
+      }
+      input,
+      textarea {
+        display: block;
+        width: 100%;
+        margin: 4px 0 6px;
+        background: var(--orca-background);
+        padding: 8px;
+      }
+      textarea {
+        resize: vertical;
+        line-height: 1.7;
+      }
+      .actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 6px;
+        margin-top: 16px;
+      }
+      .alert {
+        color: var(--orca-destructive);
+        margin-top: 8px;
+        font-size: 12px;
+      }
+      #notice:not(:empty) {
+        margin: 8px 0;
+      }
+      .clip {
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .search {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        margin: 8px 0;
+      }
+      .search input {
+        flex: 1;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 310px) {
+        body {
+          padding: 10px;
+        }
+        nav {
+          gap: 10px;
+        }
+        .row {
+          gap: 4px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="row">
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linejoin="round"
+      >
+        <path d="M12 7Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 2v14" />
+      </svg>
+      <h1>共享知识库</h1>
+      <button class="ghost push" id="reload">刷新</button>
+    </header>
+    <div id="notice" role="status" class="small"></div>
+    <main id="main">正在读取…</main>
+    <div id="error" class="alert" role="alert"></div>
+    <script>
+      'use strict'
+      const main = document.querySelector('#main')
+      const notice = document.querySelector('#notice')
+      const errorBox = document.querySelector('#error')
+      const reload = document.querySelector('#reload')
+      const icons = {
+        edit: 'M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z',
+        plus: 'M12 5v14 M5 12h14',
+        pin: 'M15 3l6 6-5 2-3 7-7-7 7-3Z M9 15l-6 6',
+        rows: 'M3 5h18v5H3z M3 14h18v5H3z',
+        refresh: 'M3 12a9 9 0 0 1 15-6l3 3 M21 3v6h-6 M21 12a9 9 0 0 1-15 6l-3-3 M3 21v-6h6'
+      }
+      function icon(name) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+        for (const [k, v] of Object.entries({
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          'stroke-width': '2',
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+          'aria-hidden': 'true'
+        }))
+          svg.setAttribute(k, v)
+        const path = document.createElementNS(svg.namespaceURI, 'path')
+        path.setAttribute('d', icons[name])
+        svg.append(path)
+        return svg
+      }
+      function el(tag, text = '', cls = '') {
+        const node = document.createElement(tag)
+        node.className = cls
+        node.textContent = text
+        return node
+      }
+      function row(...children) {
+        const node = el('div', '', 'row')
+        node.append(...children)
+        return node
+      }
+      let busy = false
+      async function run(job) {
+        if (busy) return
+        busy = true
+        notice.textContent = ''
+        errorBox.textContent = ''
+        try {
+          await job()
+        } catch (err) {
+          errorBox.textContent = err.message || '读取失败，请重试。'
+        } finally {
+          busy = false
+        }
+      }
+      function button(text, fn, cls = '', glyph) {
+        const node = el('button', text, cls)
+        node.type = 'button'
+        if (glyph) node.prepend(icon(glyph))
+        node.onclick = () => run(fn)
+        return node
+      }
+      async function request(name, input = {}) {
+        const reply = await orca.plugin.request(
+          'knowledge.' + name,
+          JSON.parse(JSON.stringify(input))
+        )
+        if (reply.error) throw new Error(reply.error)
+        return reply.data
+      }
+      let tab = '公共看板',
+        before,
+        after,
+        query = '',
+        editing = false
+      function empty(title, hint) {
+        const box = el('div', '', 'empty')
+        box.append(icon('rows'), el('h2', title), el('div', hint, 'small'))
+        main.append(box)
+      }
+      function date(time) {
+        return new Date(time).toLocaleString('zh-CN', {
+          month: 'numeric',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        })
+      }
+      function cite(item, i, parent) {
+        const trigger = button('[' + i + ']', () => {
+          detail.hidden = !detail.hidden
+          trigger.setAttribute('aria-expanded', String(!detail.hidden))
+        })
+        trigger.setAttribute('aria-label', '查看引用 ' + i)
+        trigger.setAttribute('aria-expanded', 'false')
+        const sup = el('sup')
+        sup.append(trigger)
+        const detail = el('div', '', 'source')
+        detail.hidden = true
+        detail.append(el('strong', '引用 [' + i + ']', 'small'))
+        for (const session of [item.session, ...(item.sources || [])].filter(Boolean)) {
+          detail.append(el('code', session))
+          if (/^(orca_session_id|codex|claude):[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}$/.test(session)) {
+            const [provider, id] = session.split(':')
+            const command =
+              provider === 'orca_session_id'
+                ? 'orca agent read ' + session + ' --limit 5'
+                : provider === 'codex'
+                  ? 'codex resume ' + id
+                  : 'claude --resume ' + id
+            detail.append(
+              el(
+                'small',
+                provider === 'orca_session_id'
+                  ? '在原主机查看最近 5 条消息'
+                  : '在原工作目录恢复会话'
+              ),
+              el('code', command)
+            )
+          }
+        }
+        if (item.note)
+          detail.append(button('打开 ' + item.note + '.md', () => openNote(item.note), 'link-note'))
+        parent.append(detail)
+        return sup
+      }
+      const verbs = {
+        search: '检索了笔记',
+        save: '保存了笔记',
+        read: '读取了笔记',
+        publish: '更新了看板',
+        board: '查看了看板',
+        recall: '自动读取了任务上下文',
+        capture: '自动提炼了摘要',
+        review: '完成了夜间整理',
+        merge: '合并了重复摘要'
+      }
+      function renderBoard(data) {
+        const latest = data.events[0]
+        if (latest) {
+          const last = row(
+            el('span', '动态', 'tag'),
+            el('small', latest.author + ' ' + verbs[latest.action]),
+            el('small', date(latest.time), 'push')
+          )
+          last.classList.add('latest')
+          main.append(last)
+        }
+        main.append(
+          row(
+            el(
+              'span',
+              before
+                ? '归档 · ' + data.archived + ' 条'
+                : '看板 ' + data.posts.length + ' / 12 · 归档 ' + (data.archived || 0),
+              'small'
+            ),
+            button('发布摘要', () => edit('post'), 'primary push', 'plus')
+          )
+        )
+        if (!data.posts.length)
+          empty('还没有交接摘要', '发布一条结论，附上会话 ID 或笔记。其他助手可以从这里接着做。')
+        data.posts.forEach((item, i) => {
+          const entry = el('article')
+          const p = el('p', item.summary + ' ')
+          entry.append(
+            row(
+              el('strong', item.author),
+              el('small', date(item.updated)),
+              button('编辑', () => edit('post', item), 'push ghost', 'edit')
+            ),
+            p
+          )
+          if (item.automatic) {
+            const kinds = { preference: '偏好', lesson: '经验', decision: '决策', result: '成果' }
+            entry.firstChild.insertBefore(
+              el('span', '自动 · ' + (kinds[item.kind] || '摘要'), 'tag'),
+              entry.firstChild.children[1]
+            )
+          }
+          p.append(cite(item, i + 1, entry))
+          main.append(entry)
+        })
+        pages(before, data.nextBefore, (value) => {
+          before = value
+        })
+      }
+      function pages(cursor, next, set) {
+        const nav = el('div', '', 'actions')
+        if (cursor)
+          nav.append(
+            button('回到最新', () => {
+              set(undefined)
+              return load()
+            })
+          )
+        if (next)
+          nav.append(
+            button(next === 'archive' ? '查看归档' : '下一页', () => {
+              set(next)
+              return load()
+            })
+          )
+        main.append(nav)
+      }
+      function renderLog(events, settings) {
+        if (settings) {
+          const panel = el('section', '', 'box')
+          panel.append(
+            row(
+              el('h2', settings.paused ? '自动读写已暂停' : '允许自动读写'),
+              button(
+                settings.paused ? '恢复' : '暂停',
+                async () => {
+                  await request('pause', { paused: !settings.paused, revision: settings.revision })
+                  await load()
+                },
+                'push'
+              )
+            ),
+            el(
+              'small',
+              '仅作用于配置了钩子的工作区。在任务中加入 #private 可跳过本次自动读写。手动调用不受影响。'
+            )
+          )
+          main.append(panel)
+        }
+        main.append(el('p', '最近 12 次访问 · 不保存查询词或对话正文', 'small'))
+        if (!events.length) empty('还没有访问记录', '助手使用知识库后，动态会自动出现在这里。')
+
+        events.forEach((event, i) => {
+          const entry = el('article')
+          const line = el('p', event.author + ' ' + verbs[event.action] + ' ')
+          entry.append(el('small', date(event.time)), line)
+          if (event.session || event.note) line.append(cite(event, i + 1, entry))
+          main.append(entry)
+        })
+      }
+      function renderNotes(result) {
+        const input = el('input')
+        input.type = 'search'
+        input.placeholder = '搜索标题或正文'
+        input.setAttribute('aria-label', '搜索笔记')
+        input.value = query
+        const find = () => {
+          query = input.value
+          after = undefined
+          return load()
+        }
+        input.onkeydown = (e) => {
+          if (e.key === 'Enter' && !e.isComposing) run(find)
+        }
+        const bar = el('div', '', 'search')
+        bar.append(
+          input,
+          button('搜索', find),
+          button('新建', () => edit('note'), 'primary', 'plus')
+        )
+        main.append(bar)
+        if (!result.matches.length)
+          empty(
+            query ? '未找到笔记' : '还没有笔记',
+            '这里放详细资料。新建笔记后，可以在看板中引用。'
+          )
+        if (result.skipped)
+          main.append(el('small', '已跳过 ' + result.skipped + ' 个无法读取的文件'))
+        for (const note of result.matches) {
+          const entry = el('article')
+          entry.append(
+            row(
+              el('strong', note.id + '.md'),
+              button('打开', () => openNote(note.id), 'ghost push')
+            ),
+            el('p', note.excerpt, 'small clip')
+          )
+          main.append(entry)
+        }
+        pages(after, result.nextAfter, (value) => {
+          after = value
+        })
+      }
+      async function load() {
+        const data = await request('overview', { before })
+        const notes = tab === '笔记' ? await request('search', { query, after }) : null
+        editing = false
+        reload.hidden = false
+        main.replaceChildren()
+        const fixed = el('section', '', 'box')
+        fixed.append(
+          row(
+            icon('pin'),
+            el('h2', '固定提示'),
+            el('span', '助手只读', 'tag'),
+            button('编辑', () => edit('prompt', data.fixed), 'ghost push', 'edit')
+          ),
+          el('p', data.fixed.text),
+          el('small', '连接时提供给助手 · 与看板内容分开')
+        )
+        const nav = el('nav')
+        for (const name of ['公共看板', '笔记', '访问动态']) {
+          const b = button(name, () => {
+            tab = name
+            before = undefined
+            after = undefined
+            return load()
+          })
+          b.setAttribute('aria-pressed', String(tab === name))
+          nav.append(b)
+        }
+        main.append(fixed, nav)
+        if (tab === '公共看板') renderBoard(data)
+        else if (notes) renderNotes(notes)
+        else renderLog(data.events, data.automation)
+      }
+      async function openNote(id) {
+        edit('note', await request('read', { id }))
+      }
+      function edit(kind, item = {}) {
+        editing = true
+        reload.hidden = true
+        main.replaceChildren()
+        const form = el('form')
+        const isPost = kind === 'post',
+          isNote = kind === 'note'
+        const title = isNote
+          ? item.id
+            ? '编辑笔记'
+            : '新建笔记'
+          : isPost
+            ? item.id
+              ? '编辑摘要'
+              : '发布摘要'
+            : '编辑固定提示'
+        form.append(el('h2', title))
+        function field(name, label, value, placeholder, rows = 0) {
+          const caption = el('label', label)
+          const node = el(rows ? 'textarea' : 'input')
+          node.id = name
+          caption.htmlFor = name
+          node.value = value || ''
+          node.placeholder = placeholder
+          if (rows) node.rows = rows
+          form.append(caption, node)
+          return node
+        }
+        let note, session
+        if (isNote) {
+          note = field('id', '笔记 ID', item.id, '例如 build-policy')
+          note.readOnly = !!item.id
+          note.required = true
+          note.pattern = '[a-z0-9][a-z0-9_\\-]{0,63}'
+          form.append(el('small', '小写英文、数字、短横线或下划线，无需 .md'))
+        }
+        const body = field(
+          'body',
+          isPost ? '交接摘要' : isNote ? 'Markdown 正文' : '默认指令',
+          item.summary ?? item.markdown ?? item.text,
+          isPost ? '用一两句话概括结论和下一步' : '输入内容…',
+          isPost ? 5 : 12
+        )
+        body.required = true
+        body.maxLength = isPost ? 160 : isNote ? 32768 : 2000
+        const counter = el('small')
+        body.oninput = () => {
+          counter.textContent = isNote
+            ? new TextEncoder().encode(body.value).length + ' / 32768 字节'
+            : body.value.length + ' / ' + body.maxLength + ' 字'
+        }
+        body.oninput()
+        form.append(counter)
+        if (isPost) {
+          session = field('session', '来源会话', item.session, 'orca_session_id:…')
+          form.append(el('small', '粘贴 Orca 会话 ID、codex:线程ID 或 claude:会话ID'))
+          note = field('note', '引用笔记', item.note, '已有笔记 ID，例如 build-policy')
+          form.append(el('small', '会话和笔记至少填一项。所有接入助手都能看到。'))
+        } else if (!isNote)
+          form.append(
+            el(
+              'p',
+              '在连接时和提示更新后的首次调用中提供，不覆盖助手的系统规则。请勿写入密钥。',
+              'small'
+            )
+          )
+        const actions = el('div', '', 'actions')
+        const submit = el('button', isPost && !item.id ? '发布' : '保存', 'primary')
+        actions.append(button('取消', load), submit)
+        form.append(actions)
+        form.onsubmit = (e) => {
+          e.preventDefault()
+          run(async () => {
+            submit.disabled = true
+            try {
+              if (isPost && !session.value.trim() && !note.value.trim())
+                throw new Error('请填写来源会话或引用笔记。')
+              if (
+                isPost &&
+                session.value.trim() &&
+                !/^(orca_session_id|codex|claude):[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}$/.test(
+                  session.value.trim()
+                )
+              )
+                throw new Error('请检查来源会话的前缀和 ID。')
+              if (isNote && new TextEncoder().encode(body.value).length > 32768)
+                throw new Error('笔记超过 32 KiB，请拆成多篇。')
+              if (isNote)
+                await request('save', {
+                  id: note.value,
+                  markdown: body.value,
+                  expectedRevision: item.revision
+                })
+              else if (isPost)
+                await request('publish', {
+                  id: item.id,
+                  expectedRevision: item.revision,
+                  summary: body.value,
+                  session: session.value.trim(),
+                  note: note.value.trim()
+                })
+              else await request('prompt', { text: body.value, revision: item.revision })
+              if (isPost) before = undefined
+              if (isNote && !item.id) {
+                after = undefined
+                query = ''
+              }
+              editing = false
+              main.replaceChildren()
+              reload.hidden = false
+              await load()
+              notice.textContent = '已保存'
+            } finally {
+              submit.disabled = false
+            }
+          })
+        }
+        main.append(form)
+      }
+      reload.prepend(icon('refresh'))
+      reload.onclick = () => run(load)
+      function refresh() {
+        if (editing || busy || document.hidden) return
+        if (main.querySelector('[aria-expanded=true],input') || before || window.scrollY > 0) {
+          notice.textContent = '知识库有新内容，刷新后查看。'
+        } else run(load)
+      }
+      orca.plugin.on('knowledge.changed', refresh)
+      document.addEventListener('visibilitychange', () => {
+        if (!editing && !document.hidden && !main.querySelector('[aria-expanded=true],input'))
+          run(load)
+      })
+      run(load)
+    </script>
+  </body>
+</html>
