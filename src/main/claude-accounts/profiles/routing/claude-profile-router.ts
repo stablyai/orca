@@ -63,6 +63,7 @@ export type ClaudeProfileRouterSettings = Pick<
 /** Mirror the settings selection to a pointer file for Claude in existing terminals. */
 export class ClaudeProfileRouter {
   readonly pointerPath: string
+  readonly saveAccounts?: (accounts: ClaudeManagedAccount[]) => void
   private readonly setup: profileLifecycle.ClaudeProfileSetup
   private readonly homesCache: ClaudeProfileHomesCache
   private env: NodeJS.ProcessEnv
@@ -72,6 +73,7 @@ export class ClaudeProfileRouter {
   constructor(
     private readonly args: {
       getSettings: () => ClaudeProfileRouterSettings
+      saveAccounts?: (accounts: ClaudeManagedAccount[]) => void
       dataRoot: string
       userHome?: string
       env?: NodeJS.ProcessEnv
@@ -81,6 +83,7 @@ export class ClaudeProfileRouter {
   ) {
     this.homesCache = new ClaudeProfileHomesCache(args.dataRoot)
     this.pointerPath = join(args.dataRoot, 'claude-profiles', 'selected-host')
+    this.saveAccounts = args.saveAccounts
     this.env = args.env ?? process.env
     // Dock launches lack CLAUDE_CONFIG_DIR exported by shell startup files.
     this.envResolved = Boolean(args.env)
@@ -156,11 +159,8 @@ export class ClaudeProfileRouter {
 
   /** Reuse a matching System default login until a legacy account signs in separately. */
   coveredBySystemDefault(accountId: string): boolean {
-    if (this.accountLogin(accountId)) {
-      return false
-    }
-    const saved = this.savedAccount(accountId)
-    const systemDefault = this.systemDefaultLogin()
+    const saved = this.accountLogin(accountId) ? undefined : this.savedAccount(accountId)
+    const systemDefault = saved ? this.systemDefaultLogin() : null
     return Boolean(saved && systemDefault && isSameClaudeLogin(saved, systemDefault))
   }
 

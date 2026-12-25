@@ -29,10 +29,18 @@ export class ClaudeRuntimeAuthService {
   private mutationQueue: Promise<unknown> = Promise.resolve()
 
   constructor(
-    private readonly store: Pick<Store, 'getSettings'>,
+    private readonly store: Pick<Store, 'getSettings' | 'updateSettings'>,
     private readonly isDistroRunning: (distro: string) => Promise<boolean> = isWslDistroRunning
   ) {
-    const args = { getSettings: () => store.getSettings(), dataRoot: this.dataRoot }
+    const args = {
+      getSettings: () => store.getSettings(),
+      saveAccounts: (
+        claudeManagedAccounts: ReturnType<Store['getSettings']>['claudeManagedAccounts']
+      ) => {
+        store.updateSettings({ claudeManagedAccounts }, { notifyListeners: false })
+      },
+      dataRoot: this.dataRoot
+    }
     this.router = new ClaudeProfileRouter(args)
     installClaudeProfileRouter(this.router)
     installClaudeObservedConfigDirs(

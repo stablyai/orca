@@ -11,7 +11,10 @@ import {
   claudeProfileMissing,
   claudeProfileSetupFailed
 } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
-import { isClaudeFolderLoginForAccount } from '../../../claude-accounts/selection/observed-claude-managed-login'
+import {
+  isClaudeFolderLoginForAccount,
+  learnClaudeAccountIdentity
+} from '../../../claude-accounts/selection/observed-claude-managed-login'
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { validAccountId } from '../../../runtime/agent-session/records/agent-session-account-move'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
@@ -133,6 +136,10 @@ async function claudeTargetId(
   if (!login || !isClaudeFolderLoginForAccount(router.savedAccounts(), requireSaved(), login)) {
     throw claudeProfileMissing()
   }
+  learnClaudeAccountIdentity(accountId, login, {
+    savedAccounts: () => router.savedAccounts(),
+    saveAccounts: router.saveAccounts
+  })
   return managed ? accountId : null
 }
 

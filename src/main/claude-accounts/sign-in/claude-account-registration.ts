@@ -216,6 +216,7 @@ export class ClaudeAccountRegistration {
         {
           id: signIn.accountId,
           email: login.email,
+          accountUuid: login.accountUuid,
           organizationUuid: login.organizationUuid,
           organizationName: login.organizationName,
           managedAuthPath: realFolder.readPath,

@@ -139,7 +139,10 @@ export class ClaudeAccountSelection {
       return resolveObservedClaudeFolderSummary(account, home, login, {
         accounts: settings.claudeManagedAccounts,
         names: settings.managedAccountDisplayNames,
-        saveSettings: (patch) => this.saveSettings(patch),
+        saveSettings: (patch, options) =>
+          options?.notifyListeners === false
+            ? this.store.updateSettings(patch, options)
+            : this.saveSettings(patch),
         findAccount: (id) => this.findAccount(id),
         evictCache: (id) => this.rateLimits.evictInactiveClaudeCache(id)
       })
