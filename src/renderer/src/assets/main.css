@@ -3043,7 +3043,9 @@ html.native-shell body > .status-bar-change-notice-card {
   color: var(--muted-foreground);
   cursor: pointer;
   padding: 4px;
-  margin-right: 8px;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
