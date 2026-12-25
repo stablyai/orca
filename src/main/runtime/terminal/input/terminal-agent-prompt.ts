@@ -8,7 +8,6 @@ import { deliverPastedAgentPromptSubmit } from './agent-prompt-submit-delivery'
 import { assertTerminalInputAdmitted } from './terminal-input-admission'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import type {
-  RuntimeTerminalPromptDelivery,
   RuntimeTerminalPromptSubmit,
   RuntimeTerminalPromptSubmitHold
 } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
@@ -24,14 +23,14 @@ import type {
 import {
   buildAcceptedAgentPromptDelivery,
   resolveAgentPromptEffectTimeoutMs,
-  settleAcceptedAgentPromptDelivery,
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
+import { registerAgentPromptTurnWatch } from './agent-prompt-turn-watch'
 import { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
 import { prepareWindowsAntigravityPromptWrite } from './windows-antigravity-prompt-file'
 import type { ResolvedTerminalAgentPromptWrite } from './windows-antigravity-prompt-file'
 import { isShellInFront } from './terminal-command-paint-record'
-import type { AgentPromptSubmissionsHost } from './agent-prompt-submissions'
+import type { AgentPromptSubmissionsHost, WrittenAgentPrompt } from './agent-prompt-submissions'
 
 export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntimeWithCreateAgentPromptRenderGate {
   /** Every prompt write judges a restored permission wait on the screen as it is now (#35962). */
@@ -47,7 +46,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     generation: number,
     pastePayload: string,
     options: RuntimeAgentPromptWriteOptions
-  ): Promise<{ submits: number; bytesWritten: number; prompt?: RuntimeTerminalPromptDelivery }> {
+  ): Promise<WrittenAgentPrompt> {
     const observationSignal = agentPromptObservationSignal(options)
     assertAgentPromptRequestActive(observationSignal)
     this.agentPromptWritability.assertGeneration(ptyId, generation)
@@ -72,6 +71,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     )
     const waitTextCache: AgentPromptWaitTextCache = {}
     const readActivity = () => this.getAgentPromptActivity(handle, ptyId, waitTextCache)
+    const isEarlierPromptTurn = (from: AgentPromptActivity, to: AgentPromptActivity) =>
+      this.agentPromptCorrelation.isEarlierPromptTurn(ptyId, from, to)
+    const dueEdgeBeforeWrite = this.agentPromptCorrelation.dueEdge(ptyId)
     const preSubmitBaseline = submitWithPaste ? readActivity() : undefined
     const { assertWritable, beforeWrite } = this.agentPromptWritability.createGuard(
       handle,
@@ -231,6 +233,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
             {
               baseline,
               readActivity,
+              isEarlierPromptTurn,
               assertWritable: () => {
                 assertWritable(admissionSignal)
                 options.assertContinuation?.()
@@ -248,20 +251,27 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       await options.afterWrite?.(ptyId)
     }
     const effectTimeoutMs = resolveAgentPromptEffectTimeoutMs(this.getPtyAgent(ptyId))
-    if (!options.acceptQueued || !options.requestId) {
+    const { requestId } = options
+    if (!options.acceptQueued || !requestId) {
+      let queuedBehindTurn = baseline.status === 'working'
       await verifyAgentPromptSubmission({
         baseline,
         readActivity,
+        isEarlierPromptTurn: (from, to) => {
+          const earlier = isEarlierPromptTurn(from, to)
+          queuedBehindTurn ||= earlier
+          return earlier
+        },
         timeoutMs: effectTimeoutMs,
         signal: observationSignal
       })
-      const turnStarted = !withheldFor && baseline.status !== 'working'
+      const turnStarted = !withheldFor && !queuedBehindTurn
       this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath, turnStarted)
       return { submits, bytesWritten }
     }
     const currentPty = this.ptysById.get(ptyId)
     const { settlementAgent, inputAccepted } = buildAcceptedAgentPromptDelivery({
-      requestId: options.requestId,
+      requestId,
       foregroundAgent: currentPty?.foregroundAgent,
       launchAgent:
         currentPty?.launchAgent ??
@@ -277,31 +287,17 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     if (!settlementAgent || withheldFor) {
       return { submits, bytesWritten, prompt: inputAccepted }
     }
-    this.agentPromptCorrelation.register(ptyId, {
-      generation,
-      requestId: options.requestId,
-      baselineWorkingSequence: baseline.workingSequence,
-      baselineExplicitWorkingStartedAt: baseline.explicitWorkingStartedAt
-    })
-    const prompt = await settleAcceptedAgentPromptDelivery({
+    const observeTurnStart = registerAgentPromptTurnWatch({
+      correlation: this.agentPromptCorrelation,
+      ptyId,
+      dueEdgeBeforeWrite,
       inputAccepted,
       baseline,
       readActivity,
-      acceptTurnStart: (evidence) =>
-        this.agentPromptCorrelation.acceptTurnStart(
-          ptyId,
-          generation,
-          options.requestId!,
-          baseline.workingSequence,
-          baseline.explicitWorkingStartedAt,
-          evidence
-        ),
-      forgetRequest: () =>
-        this.agentPromptCorrelation.forget(ptyId, generation, options.requestId!),
       markTurnStarted: () => this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath),
       signal: observationSignal,
       timeoutMs: options.observationTimeoutMs ?? effectTimeoutMs
     })
-    return { submits, bytesWritten, prompt }
+    return { submits, bytesWritten, prompt: inputAccepted, observeTurnStart }
   }
 }
