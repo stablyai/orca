@@ -46,6 +46,18 @@ describe("a move Orca started that doesn't work", () => {
     expect(wslMoveOfflineStatus(record)).toContain('The server did not start.')
   })
 
+  it("doesn't call a try that finished an earlier move a failure", () => {
+    const record: WslMoveOrchestratorRecord = {
+      ...ownMove({}),
+      state: { kind: 'backoff', nextAttemptAt: 1, reason: 'wsl_move_finished_earlier_move' },
+      userAsked: true
+    }
+    const connected = { ...host, connection: 'connected' } as const
+    expect(wslMoveOrchestratorLine(record, undefined, connected)?.text).toMatch(/^Orca finished/)
+    const nothingLeft = { ...connected, hasMovableProjects: false }
+    expect(wslMoveOrchestratorLine(record, undefined, nothingLeft)).toBeNull()
+  })
+
   it.each([
     ['wsl_move_scope_changed', 'unsaved-text-not-kept'],
     ['wsl_move_scope_changed', 'earlier-move-waits-for-text'],

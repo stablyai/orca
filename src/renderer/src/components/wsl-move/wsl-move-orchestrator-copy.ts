@@ -190,6 +190,19 @@ function waitingLine(
   if (!record.userAsked && !(host.hasMovableProjects && isWslMoveFailingRepeatedly(record))) {
     return null
   }
+  // That try did what it could: this one's projects move next, now that the earlier move is done.
+  if (state.kind === 'backoff' && state.reason === 'wsl_move_finished_earlier_move') {
+    return host.hasMovableProjects
+      ? {
+          kind: 'waiting',
+          text: t(
+            'wslMove.orchestrator.finishedEarlierMove',
+            'Orca finished an earlier move to the {{distro}} host. Choose Check again to move the remaining projects now.',
+            { distro }
+          )
+        }
+      : null
+  }
   const connected = host.connection === 'connected'
   // `waits`: an earlier move or the window held this one up, so no try of it failed.
   const heldUp = state.kind === 'backoff' && state.waits !== undefined

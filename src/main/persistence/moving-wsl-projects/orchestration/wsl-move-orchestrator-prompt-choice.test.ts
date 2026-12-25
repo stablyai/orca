@@ -74,6 +74,29 @@ describe("the bridge move prompt's Not now and Don't ask again", () => {
     expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ cause: 'not-asked' })
   })
 
+  it.each([
+    ['runs a Retry the user chose during it', undefined, ['Ubuntu']],
+    ['drops that Retry again after a later Not now', 'not-now' as const, []]
+  ])('an automatic readiness check %s', async (_name, later, moves) => {
+    const orchestrator = start()
+    let answer: (readiness: 'not-running') => void = () => {}
+    vi.mocked(ports.isHostReady).mockReturnValue(false)
+    vi.mocked(ports.prepareHost).mockImplementation(
+      () => new Promise((resolve) => (answer = () => resolve('not-running')))
+    )
+    const step = orchestrator.trigger('Ubuntu', 'connect')
+    await vi.waitFor(() => expect(ports.prepareHost).toHaveBeenCalled())
+    await orchestrator.userAction('Ubuntu', 'retry')
+    if (later) {
+      await orchestrator.userAction('Ubuntu', later)
+    }
+    answer('not-running')
+    await step
+    await orchestrator.whenIdle()
+    expect(ports.userActs).toEqual(moves)
+    expect(vi.mocked(ports.start).mock.calls.map(([distro]) => distro)).toEqual(moves)
+  })
+
   it('keeps a decline made while the step awaits the host Remove check', async () => {
     const orchestrator = start()
     let settle: (pending: boolean) => void = () => {}

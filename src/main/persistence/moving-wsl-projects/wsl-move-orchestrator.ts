@@ -45,7 +45,8 @@ type Take = (record: WslMoveOrchestratorRecord) => WslMoveOrchestratorRecord
 export class WslMoveOrchestrator {
   private readonly records = new Map<string, WslMoveOrchestratorRecord>()
   private readonly sidecar: WslMoveOrchestratorSidecar
-  private readonly busy = new Set<string>()
+  /** What started the step each busy distro runs. */
+  private readonly busy = new Map<string, WslMoveOrchestratorTrigger>()
   /** Distros whose next user step is a Move to a replaced distro's host. */
   private readonly newHostMoves = new Set<string>()
   private readonly timers: WslMoveOrchestratorTimers
@@ -98,7 +99,7 @@ export class WslMoveOrchestrator {
 
   /**
    * Runs the distro's next step for a trigger. A wake that arrives mid-step runs once after it;
-   * a timer or user trigger then is absorbed (the step it would repeat is under way).
+   * a timer then is absorbed (the step it would repeat is under way).
    */
   async trigger(distro: string, trigger: WslMoveOrchestratorTrigger): Promise<void> {
     const key = wslMoveJournalKey(distro)
@@ -129,7 +130,7 @@ export class WslMoveOrchestrator {
     distro: string,
     trigger: WslMoveOrchestratorTrigger
   ): Promise<void> {
-    this.busy.add(key)
+    this.busy.set(key, trigger)
     const running = (async () => {
       try {
         // The user's Retry is their act on this distro: the driver's reads may start it, as a
@@ -168,10 +169,9 @@ export class WslMoveOrchestrator {
 
   /** Runs the wake that arrived while the distro was busy, once it no longer is. */
   private async replayQueued(key: string): Promise<void> {
-    const queued = this.disposed || this.busy.has(key) ? undefined : this.queued.take(key)
-    if (queued) {
-      await this.run(key, queued.distro, queued.trigger)
-    }
+    const queued =
+      this.disposed || this.busy.has(key) ? undefined : this.queued.take(key, this.records.get(key))
+    return queued && this.run(key, queued.distro, queued.trigger)
   }
 
   /** After a set-aside file, parks each installed distro until the user acts; retried per wake. */
@@ -246,13 +246,16 @@ export class WslMoveOrchestrator {
     const current = this.recordFor(key, distro)
     // A choice that only records lands mid-step too: every step re-reads, so the user's wins.
     // A notice seen for a distro with no record (pruned since) has nothing to clear.
+    // Orca's own check can't start the distro, so a Retry during it takes over from it.
     const ignored =
-      action === 'retry' ? this.busy.has(key) : action === 'notice-seen' && !this.records.has(key)
+      action === 'retry'
+        ? this.busy.get(key) === 'user' || (this.busy.has(key) && current.state.kind === 'moving')
+        : action === 'notice-seen' && !this.records.has(key)
     if (ignored) {
       return { record: current }
     }
-    if (action === 'retry' && current.state.kind === 'distro-replaced') {
-      this.newHostMoves.add(key)
+    if (action === 'retry') {
+      this.newHostMoves[current.state.kind === 'distro-replaced' ? 'add' : 'delete'](key)
     }
     const act = (record: WslMoveOrchestratorRecord) =>
       applyWslMoveUserAction(record, action, this.ports.now(), this.ports.appVersion, keys)
