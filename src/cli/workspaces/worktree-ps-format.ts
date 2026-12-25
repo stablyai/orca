@@ -16,6 +16,7 @@ import { formatWorktreePsProgramStatus } from './worktree-ps-program-status'
 import { formatAddressLines, formatParentLine, type WorkspaceAnnotation } from './workspace-address'
 import { workspaceAnnotationOf } from './workspace-format'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { UNCACHED_LINKED_PR_STATE } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 
 type PsRow = RuntimeWorktreePsSummary & Partial<WorkspaceAnnotation>
 
@@ -89,7 +90,9 @@ function linkLine(row: RuntimeWorktreePsSummary): string | null {
   if (parts.length === 0) {
     return null
   }
-  const finished = pr && !['open', 'draft'].includes(pr.state.toLowerCase())
+  // Why: `unknown` means the host has no cached PR state yet; it is in progress, not earlier work.
+  const finished =
+    pr && !['open', 'draft', UNCACHED_LINKED_PR_STATE].includes(pr.state.toLowerCase())
   return `${finished ? 'earlier work: ' : ''}${parts.join(' · ')}`
 }
 
