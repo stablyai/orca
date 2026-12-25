@@ -152,8 +152,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     ? new WorkspaceRowsProducer({
         store: this.store,
         // Join metadata at read time so writes do not wait on Git scans.
-        scan: () => this.scanResolvedWorktreeRepos(),
-        join: (scans) => this.joinResolvedWorktreeScans(scans),
+        scan: () => this.worktreeCatalog.scanRepos(),
+        join: (scans) => this.worktreeCatalog.joinScans(scans),
         visible: (snapshot) => this.visibleResolvedWorktreeSnapshot(snapshot),
         lifecycle: this.workspaceLifecycle,
         onClientEvent: (listener, options) => this.onClientEvent(listener, options)
@@ -203,7 +203,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     registerDetectedWorktreeScanInvalidation()
     registerWorktreeChangeInvalidator((repoId) => this.invalidateWorktreeCatalog(repoId))
     onWorktreeCatalogHeadsPatched(() => this.invalidateResolvedWorktreeCache())
-    registerWorktreeCatalogRoutes(this.store, (repoId) => this.notifyPublishedCatalog(repoId))
+    registerWorktreeCatalogRoutes(this.store, (id) => this.workspaceChanges.publishCatalog(id))
     publishWorkspaceViewChanges(this.store, (event) => this.emitClientEvent(event))
     withBotHosts((bots) => bots.publishBotViewChanges(this.store, this))
     publishNativeChatPreferenceChanges(this.store, (event) => this.emitClientEvent(event))
@@ -211,7 +211,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     watchManualAccountSwitches(this, this.store)
     this.wireActivityMarkChanges()
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
-    announceCodexHistorySizeChanges(() => this.notifyCodexHistorySizeChanged())
+    announceCodexHistorySizeChanges(() => this.workspaceChanges.notifyCodexHistorySizeChanged())
     this.automation.promptsWithdrawn = BotHosts.settlesWithdrawnGroupTurns(this)
     withBotHosts((bots) => {
       this.botSessions = bots.botSessionHooks(this)
@@ -291,13 +291,13 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   private readonly workspaceLayoutStream = new WorkspaceLayouts.WorkspaceLayoutStream({
     store: () => this.store,
     homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
-    liveTitle: (ptyId) => this.getTrackedDisplayTitleForPty(ptyId) || null,
+    liveTitle: (ptyId) => this.terminalTitles.display(ptyId) || null,
     routeListingToken: () => this.getTwinRepoRouteListingToken(),
     isExcludedPartition: (hostId) => this.isLayoutPartitionExcluded(hostId),
     refreshRetainedSourceExclusions: (inv) => this.refreshRetainedSourcePartitionExclusions(inv),
     remoteTerminalHandle: (ptyId) => this.resolveRemotePaneTerminalHandle(ptyId),
     isQuitting: () => this.isFrozenForQuit(),
-    ...this.paneFactSources()
+    ...this.paneStarts.sources()
   })
 
   protected markPaneLiveTitlesDirty(ref: string): void {

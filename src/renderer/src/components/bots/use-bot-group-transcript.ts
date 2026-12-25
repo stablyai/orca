@@ -10,7 +10,7 @@ import {
   reduceBotGroupTranscript,
   type BotGroupTranscript,
   type ReadRoom
-} from '../../../../shared/bots/bot-group-transcript'
+} from '../../../../shared/bots/groups/bot-group-transcript'
 
 // Kept warm across tab switches so unmounting hidden rooms never flashes "Loading group…".
 const MAX_CACHED_ROOM_TRANSCRIPTS = 16

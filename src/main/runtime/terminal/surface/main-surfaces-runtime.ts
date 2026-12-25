@@ -26,7 +26,6 @@ import {
   type RuntimeRendererSyncWindowGraph,
   type RuntimeSyncWindowGraph
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { PaneStartStatuses } from './pane-start-statuses'
 import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { HeadlessMobileTabPreservation } from '../../session-tabs/restoration/mobile-session-preservation'
 import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
@@ -47,7 +46,6 @@ const MAIN_REPUBLISH = { includeAgentSenders: false, republishedByMain: true } a
 export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWindowGraph {
   abstract get workspaceLayoutReads(): WorkspaceLayoutReads
   protected abstract readonly headlessTabPreservation: HeadlessMobileTabPreservation
-  declare protected readonly paneStartStatuses: PaneStartStatuses
 
   /** The window's graph with main's own panes merged across all live windows. */
   protected withMainSurfaces(
@@ -69,9 +67,11 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       const generation =
         'rendererGeneration' in graph && typeof graph.rendererGeneration === 'string'
           ? graph.rendererGeneration
-          : (this.windowPublishers.get(windowId)?.rendererGeneration ??
-            (windowId === this.authoritativeWindowId ? this.rendererGeneration : null))
-      const { reset, changedWorkspaces } = this.windowPublishers.views.recordWindow(
+          : (this.graphAuthority.publishers.get(windowId)?.rendererGeneration ??
+            (windowId === this.authoritativeWindowId
+              ? this.graphAuthority.rendererGeneration
+              : null))
+      const { reset, changedWorkspaces } = this.graphAuthority.publishers.views.recordWindow(
         windowId,
         generation,
         graph.viewByWorkspace
@@ -117,9 +117,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   private externalRowChanges(since: unknown) {
     this.readExternalRowChanges ??= createMainRowExternalChangeReader({
       store: () => this.store,
-      viewReports: this.windowPublishers.views,
+      viewReports: this.graphAuthority.publishers.views,
       heldRows: this.mobileSessionTabsByWorktree,
-      hasHostWindow: () => this.hasHostWindow(),
+      hasHostWindow: () => this.graphAuthority.hasHostWindow(),
       rendererGeneration: () => this.authoritativeRendererGeneration()
     })
     return this.readExternalRowChanges(since)
@@ -154,8 +154,8 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
 
   private authoritativeRendererGeneration(): string | null {
     return (
-      this.windowPublishers.views.generationOf(this.authoritativeWindowId) ??
-      this.rendererGeneration
+      this.graphAuthority.publishers.views.generationOf(this.authoritativeWindowId) ??
+      this.graphAuthority.rendererGeneration
     )
   }
 
@@ -163,7 +163,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
    *  (headless activation reads that prefix), kept stable across N windows while authority stays the same. */
   private mainRowsEpoch(previous: string | undefined): string {
     return (
-      (this.hasHostWindow() && this.authoritativeRendererGeneration()) ||
+      (this.graphAuthority.hasHostWindow() && this.authoritativeRendererGeneration()) ||
       (previous && isHeadlessBuiltPublication(previous)
         ? previous
         : `headless:${Date.now().toString(36)}`)
@@ -205,7 +205,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       routeListingToken: () => this.getTwinRepoRouteListingToken(),
       isExcludedPartition: (hostId) => this.isLayoutPartitionExcluded(hostId),
       registered: (ptyId) => this.ptysById.get(ptyId) ?? null,
-      exited: (ptyId) => this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited',
+      exited: (ptyId) => this.getPtyLivenessVerdict(ptyId)?.status === 'exited',
       onPtyStateChanged: (listener) => this.terminalIdentity.handleTouches.listenPty(listener),
       isLeafBoundToPty: (tabId, leafId, ptyId) => {
         const leaf = this.leaves.get(this.getLeafKey(tabId, leafId))
@@ -216,7 +216,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
           leaf.writable === (this.graphStatus === 'ready')
         )
       },
-      paneStartFact: (paneKey, binding) => this.paneStartStatuses?.get(paneKey, binding) ?? null,
+      paneStartFact: (paneKey, binding) => this.paneStarts.startStatuses.get(paneKey, binding),
       readyGraphPublisher: () => (this.graphStatus === 'ready' ? this.authoritativeWindowId : null),
       publish: (publisher, next) => {
         try {
@@ -232,7 +232,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
         // A store that keeps the rows it holds has nothing new for clients.
         const changed = this.storeMobileSessionSnapshot(worktreeId, next, projectedOrder) !== before
         if (changed) {
-          this.scheduleMobileSessionTabsChanged(worktreeId)
+          this.sessionTabsPublication.schedule(worktreeId)
         }
         return changed
       },
@@ -246,7 +246,11 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
         this.sessionSurfaceMembership.fenceSnapshot(
           this.nativeChatDraftResolutions.applyFence(rows)
         ),
-      viewOf: (worktreeId) => this.windowPublishers.views.viewOf(worktreeId, this.hasHostWindow()),
+      viewOf: (worktreeId) =>
+        this.graphAuthority.publishers.views.viewOf(
+          worktreeId,
+          this.graphAuthority.hasHostWindow()
+        ),
       publicationEpoch: (previous) => this.mainRowsEpoch(previous),
       worktreeInstanceId: (worktreeId) => this.store?.getWorktreeMeta?.(worktreeId)?.instanceId,
       keepsRuntimePage: (held, row) => this.headlessTabPreservation.keeps(held, row),

@@ -20,7 +20,7 @@ import { forgetDesktopCreatedServerTab } from '@/store/workspace-layout/frames/d
 import {
   forgetBrowserAgentPage,
   forgetBrowserAgentWorktree
-} from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+} from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import {
   closeBrowserTabThroughLayoutOwner,
   withDrawnBrowserPages,

@@ -22,6 +22,8 @@ export type LarkRoutedMessage = {
   existingThreadId?: string
   existingRootMessageId?: string
   teammateContext: LarkBufferedLine[]
+  /** Told once the message waits in its conversation's queue. */
+  onQueued?: () => void
 }
 
 export type LarkPendingPrompt = {

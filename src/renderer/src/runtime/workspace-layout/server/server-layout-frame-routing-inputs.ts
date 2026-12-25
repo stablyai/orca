@@ -39,6 +39,11 @@ export function ownedServerEnvironmentId(state: AppState, key: string): string |
   )
 }
 
+/** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
+export function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
+  return (state) => (key) => ownedServerEnvironmentId(state, key) === environmentId
+}
+
 export function createFrameFilter(
   getState: () => AppState,
   getGated: () => ReadonlySet<string>,
