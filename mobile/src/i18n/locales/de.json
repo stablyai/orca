@@ -7540,7 +7540,19 @@
     },
     "connectorOffer": {
       "paused": "Pausiert, bis {{host}} bei Orca angemeldet ist.",
-      "connect": "{{service}} verbinden"
+      "connect": "{{service}} verbinden",
+      "slackWhy": "Schreib {{bot}} über Slack.",
+      "googleWhy": "Damit {{bot}} deine E-Mails, deinen Kalender und deine Dateien nutzen kann.",
+      "linearWhy": "Gib {{bot}} Issues aus Linear.",
+      "githubWhy": "Erwähne {{bot}} in Issues und Pull Requests.",
+      "ghSignedOut": "GitHub ist auf {{host}} abgemeldet",
+      "ghRunLogin": "Führe dort gh auth login aus.",
+      "copyCommand": "Befehl kopieren",
+      "addAccess": "Zugang hinzufügen",
+      "addMore": "{{bot}} mehr Zugriff auf {{service}} geben",
+      "moreGitHub": "Weitere Repositorys oder Organisationen",
+      "moreWorkspaces": "Weiterer Workspace",
+      "connectedCapsule": "{{service}} verbunden"
     },
     "groups": {
       "manageMembers": "Mitglieder verwalten",
