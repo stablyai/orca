@@ -7,6 +7,7 @@ import { CodexUsagePane } from './CodexUsagePane'
 import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
+import { CopilotUsagePane } from './CopilotUsagePane'
 import { UsageOverviewPane } from './UsageOverviewPane'
 import {
   StatsHostCaption,
@@ -71,7 +72,7 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'copilot' | 'grok'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
@@ -102,6 +103,12 @@ const USAGE_ANALYTICS_OPTIONS = [
     id: 'muse',
     get label() {
       return translate('auto.lib.agent.catalog.muse_label', 'Muse')
+    }
+  },
+  {
+    id: 'copilot',
+    get label() {
+      return translate('auto.components.stats.StatsPane.copilotUsageTab', 'Copilot')
     }
   },
   {
@@ -271,6 +278,8 @@ function StatsPaneContent({
             <OpenCodeUsagePane />
           ) : activeUsageTab === 'muse' ? (
             <MuseUsagePane />
+          ) : activeUsageTab === 'copilot' ? (
+            <CopilotUsagePane />
           ) : (
             <GrokUsagePane />
           )}
