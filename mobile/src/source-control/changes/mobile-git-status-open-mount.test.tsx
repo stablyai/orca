@@ -1,5 +1,5 @@
 // An open noted for Changes belongs to the mount it opened: when that mount finds fresh rows and
-// reads nothing, a refocus moments later must not start a stopped WSL distro with it (E9).
+// reads nothing, a refocus moments later must not start a stopped WSL distro with it.
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query'

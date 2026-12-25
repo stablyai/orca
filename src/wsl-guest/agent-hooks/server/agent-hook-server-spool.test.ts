@@ -7,7 +7,7 @@ import { AgentHookServer } from '../../../main/agent-hooks/server/agent-hook-ser
 import {
   TERMINAL_MODEL_WAIT_MS,
   type TerminalModelWait
-} from '../../../main/agent-hooks/server/server-model-wait'
+} from '../../../main/agent-hooks/server/terminal-model-waits'
 import { buildBody } from '../../../main/agent-hooks/server/testing/server.test-fixtures'
 import { createHookListenerState } from '../../../shared/agent-hook-listener/listener-state'
 import { normalizeHookPayload } from '../../../shared/agent-hook-listener/normalization/normalize-hook-payload'

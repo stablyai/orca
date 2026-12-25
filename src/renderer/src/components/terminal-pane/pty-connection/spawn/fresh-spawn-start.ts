@@ -18,7 +18,7 @@ import type {
   ColdRestoreAgentResumeStartup
 } from '../startup/fresh-spawn-types'
 
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { FreshSpawnStartSession } from './fresh-spawn-start-session'
 import { findTerminalTabForPane } from '../terminal-tab-id'
 import * as starts from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
@@ -27,7 +27,7 @@ import { errorMessage } from '../../../../../../shared/errors/error-message'
 import * as codexRestart from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import { settleKeptCodexRestartPty } from './kept-codex-restart-settle'
 
-export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
+export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
   const startFreshSpawn = (
     startupOverride?: PendingStartupCommand | null,
     options: FreshSpawnOptions = {}

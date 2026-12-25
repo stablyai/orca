@@ -7,9 +7,9 @@ import { useAppStore } from '@/store/index'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { hasPlaceholderCells, readPlaceholderImageIds } from './placeholder-image-ids'
 import type { ReattachPayloadContext } from './reattach-payload-context'
-import type { ReattachPayloadSession } from './reattach-payload-session'
+import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
-type ImageReplaySession = Pick<ReattachPayloadSession, 'pane' | 'writeReplayData'>
+type ImageReplaySession = Pick<ConnectPanePtySession, 'pane' | 'writeReplayData'>
 
 type NamedPlaceholderImages = {
   /** The text up to the alternate screen's entry; empty when it never enters. */

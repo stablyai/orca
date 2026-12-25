@@ -1,4 +1,4 @@
-// Startup must not boot a stopped distro for skill recovery (E9), but the kept journal must still
+// Startup must not boot a stopped distro for skill recovery, but the kept journal must still
 // replay once that distro runs, touching nothing else: a live install's extraction is not orphaned.
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'

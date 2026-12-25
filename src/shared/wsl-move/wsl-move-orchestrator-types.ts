@@ -11,6 +11,8 @@ export type WslMoveOrchestratorTrigger =
   | 'connect'
   /** The user opened a project of a distro that is already running. */
   | 'project-opened'
+  /** The window showed such a project again without the user opening it (app start, a reload). */
+  | 'project-restored'
   /** App start, for a distro whose host is already ready. */
   | 'startup'
   /** Retry or Move from the distro's status line. */

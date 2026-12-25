@@ -42,6 +42,7 @@ import {
   wslMoveIsWaiting
 } from './wsl-move-orchestrator-transitions'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
+import { settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
 
 export type WslMoveOrchestratorStepContext = {
@@ -218,6 +219,14 @@ export async function runWslMoveOrchestratorStep(
   const lapsed = withWslMoveUserAskLapsed(record, now())
   if (lapsed !== record) {
     record = commit(lapsed)
+  }
+  if (trigger !== 'user') {
+    const step = { ports, record, changedUnder, commit, apply }
+    const settled = await settleUnfinishedWslMove(step, distro, trigger)
+    if ('end' in settled) {
+      return settled.end
+    }
+    record = settled.record
   }
   // Stage 2 is off unless its rollout (in code, or a cached policy) reaches this install; the checks
   // above still run for every wake.

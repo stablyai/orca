@@ -1,5 +1,8 @@
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { beginHostQualifiedRemoval } from './host-qualified-worktree-removal'
+import {
+  beginHostQualifiedRemoval,
+  type HostQualifiedRemovalStart
+} from './host-qualified-worktree-removal'
 import {
   classifyWorktreeRemovalFailure,
   getLockedWorktreeRemovalReason,
@@ -11,9 +14,44 @@ import { preservedBranchCleanupScopeKey } from '../../../../../../shared/git/bra
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
+import type * as wo from '@/diagnostics/telemetry/workflow-outcomes'
+import type * as branches from './preserved-branch-cleanup-target'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { AdmittedWorktreeRemoval, CompleteWorktreeRemoval } from './remove-worktree-body'
+import type { WorktreeDeleteState } from './worktree-delete-state-types'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
+
+export type AdmittedWorktreeRemoval = Pick<
+  Extract<HostQualifiedRemovalStart, { ok: true }>,
+  'removalRoute' | 'hostId' | 'removalGenerationGuard' | 'sameIdSurvivingHostId'
+> & {
+  worktreeId: string
+  requiredExecutionHostId: Parameters<WorktreeSlice['removeWorktree']>[0]['executionHostId']
+  options: Parameters<WorktreeSlice['removeWorktree']>[2]
+  policy: ReturnType<typeof resolveWorktreeRemovalPreference>
+  deleteStateKey: string
+  deleteMark: WorktreeDeleteState
+  branchCleanup: {
+    scope: string
+    current: () => boolean
+    claim?: ReturnType<typeof branches.suspendPreservedBranchCleanup>
+  }
+  outcome?: wo.RemovalOutcome
+}
+export type CompleteWorktreeRemoval = (
+  removal: AdmittedWorktreeRemoval
+) => ReturnType<WorktreeSlice['removeWorktree']>
+
+type DeleteEmit = (m: typeof wo, t: wo.WorkflowTelemetryInput) => void
+const emitDelete = (on: boolean, get: AppStoreGet, run: DeleteEmit): void => {
+  const t = on ? get().settings?.telemetry : undefined
+  if (t?.optedIn === true && typeof t.installId === 'string' && t.installId.startsWith('00')) {
+    // Keep telemetry schemas and classifiers off the renderer boot graph (#71524).
+    void import('@/diagnostics/telemetry/workflow-outcomes').then(
+      (m) => run(m, t),
+      () => undefined
+    )
+  }
+}
 
 /** The delete mark lands synchronously (callers leave the row right after); the heavy removal body loads on first use. */
 export function createRemoveWorktree(
@@ -25,6 +63,7 @@ export function createRemoveWorktree(
   return async (removalTarget, force, options) => {
     const worktreeId = removalTarget.id
     const policy = resolveWorktreeRemovalPreference(get(), removalTarget, force, options)
+    const trackOutcome = !policy.forgetLocalOnly && options?.requireMissingCheckout !== true
     // Enforce confirmed-host routing at this shared delete boundary so sidebar and cleanup cannot diverge onto same-ID twins (STA-4343).
     const requiredExecutionHostId = removalTarget.executionHostId
     const start = beginHostQualifiedRemoval(
@@ -35,6 +74,7 @@ export function createRemoveWorktree(
       options?.ignoreWorkspaceCleanupScanSurvivors === true
     )
     if (!start.ok) {
+      emitDelete(trackOutcome, get, (m, t) => m.recordDeleteResult(t, options, policy.options))
       return { ok: false, error: start.error }
     }
     const {
@@ -66,9 +106,10 @@ export function createRemoveWorktree(
     set((s) => ({
       deleteStateByWorktreeId: { ...s.deleteStateByWorktreeId, [deleteStateKey]: deleteMark }
     }))
+    const outcome: wo.RemovalOutcome = { archive: 'none_reported', phase: 'archive_preparation' }
 
     try {
-      return await completeRemoval({
+      const result = await completeRemoval({
         worktreeId,
         requiredExecutionHostId,
         options,
@@ -79,8 +120,15 @@ export function createRemoveWorktree(
         sameIdSurvivingHostId,
         deleteMark,
         branchCleanup,
-        deleteStateKey
+        deleteStateKey,
+        outcome
       })
+      if (trackOutcome && result.ok) {
+        emitDelete(true, get, (m, t) =>
+          m.recordDeleteResult(t, options, policy.options, outcome, result)
+        )
+      }
+      return result
     } catch (err) {
       // Why: git refusing a non-force delete for dirty/untracked files is a handled user decision, not an app error.
       console.warn('Failed to remove worktree:', err)
@@ -90,7 +138,7 @@ export function createRemoveWorktree(
       // Read from main's English refusal, before the detail above is localized.
       const wslOfflineDistro = wslBridgeOfflineRefusalDistro(err)
       // Only archive-hook refusal can be retried via waiver rather than state repair; expose that toast choice (#19334).
-      const { forceDeleteReason, canWaiveArchiveHook, locked } = classifyWorktreeRemovalFailure(
+      const verdict = classifyWorktreeRemovalFailure(
         error,
         {
           force: policy.force === true,
@@ -98,6 +146,7 @@ export function createRemoveWorktree(
         },
         sessionRefusal
       )
+      const { forceDeleteReason, canWaiveArchiveHook, locked } = verdict
       const failureReason =
         err instanceof PairedServerUpdateRequiredRemovalError
           ? { reasonCode: 'paired-server-update-required' as const }
@@ -105,6 +154,15 @@ export function createRemoveWorktree(
       if (get().deleteStateByWorktreeId[deleteStateKey] !== deleteMark) {
         return { ok: false, error, ...failureReason, superseded: true }
       }
+      emitDelete(trackOutcome, get, (m, t) =>
+        m.recordDeleteCatch(t, options, policy.options, {
+          err,
+          error,
+          v: verdict,
+          wslOff: wslOfflineDistro !== null,
+          out: outcome
+        })
+      )
       set((s) => ({
         deleteStateByWorktreeId: {
           ...s.deleteStateByWorktreeId,
