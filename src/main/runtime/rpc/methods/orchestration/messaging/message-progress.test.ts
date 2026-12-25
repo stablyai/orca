@@ -1,12 +1,13 @@
 import { expect, it, vi } from 'vitest'
 import { COORDINATOR_PANE_KEY, createOrchestrationRpcHarness } from '../rpc-test-harness'
 
-const waiting = async () => ({ state: { kind: 'waiting' } })
+const observation = { state: { kind: 'waiting' } }
+const point = async () => ({ kind: 'mail-observation', observation })
 vi.mock(
   '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry',
   async (original) => ({
     ...(await original<object>()),
-    getStructuredAgentSessionHost: () => ({ deps: { store: { savedMailObservation: waiting } } })
+    getStructuredAgentSessionHost: () => ({ deps: { journalDatabase: { readers: { point } } } })
   })
 )
 
@@ -28,7 +29,7 @@ it('reports only what stored facts prove, and only to the sender or recipient', 
     done: { state: done }
   })
   const mail = (from: string, to: string, replyTo?: string) =>
-    db.insertMessage({ from, to, subject: 's', runId, replyTo, threadId: replyTo }).id
+    db.messages.insertMessage({ from, to, subject: 's', runId, replyTo, threadId: replyTo }).id
 
   const pulled = mail('term_worker', `run:${runId}`)
   expect(await look(pulled)).toMatchObject(states('no', 'no', 'no'))
@@ -58,14 +59,18 @@ it('reports only what stored facts prove, and only to the sender or recipient', 
   db.db.prepare(`UPDATE messages SET whole_offer_operation_id = 'op' WHERE id = ?`).run(offered)
   expect(await look(offered)).toMatchObject(states('unknown', 'unknown', 'no'))
   const card = { mailbox_handle: 'term_other', message_id: offered, session_id: 's' }
-  db.reserveStructuredMailSend({ ...card, operation_id: 'pointer', minted_at_ms: 1 })
+  db.structuredMailSends.reserveStructuredMailSend({
+    ...card,
+    operation_id: 'pointer',
+    minted_at_ms: 1
+  })
   expect(await look(offered)).toMatchObject(states('unknown', 'unknown', 'no'))
   const remote = mail('term_worker', `run:${runId}`)
   const values = `VALUES (?, 'c', ?, 'e', 'd', NULL, NULL, NULL)`
   db.db.prepare(`INSERT INTO remote_owned_questions ${values}`).run(remote, runId ?? null)
   expect(await look(remote)).toMatchObject(states('unknown', 'unknown', 'unknown'))
   const unproven = mail('term_worker', 'term_other')
-  db.markAsReadAndDelivered([unproven], { kind: 'orca' })
+  db.inbox.markAsReadAndDelivered([unproven], { kind: 'orca' })
   expect(await look(unproven)).toMatchObject(states('unknown', 'unknown', 'no'))
   mail('term_third', 'term_worker', unproven)
   expect(await look(unproven)).toMatchObject(states('unknown', 'unknown', 'unknown'))

@@ -43,7 +43,7 @@ function useClientAskReading(
     }
     let live = true
     const read = () =>
-      void callRuntimeRpc<BotRequestCardReading>(target, 'bots.request.outcome', {
+      void callRuntimeRpc(target, 'bots.request.outcome', {
         messageId,
         onClient: true
       })

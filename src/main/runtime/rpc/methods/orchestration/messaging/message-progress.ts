@@ -11,6 +11,7 @@ import { getRemoteOwnedQuestion } from '../../../../orchestration/db/remote-owne
 import { mailboxOwnerPane } from '../../../../orchestration/mailbox/routing/mailbox-owner-pane'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { structuredMailWasDeliveredWhole } from '../../../../orchestration/mailbox/structured-mail/structured-mail-whole'
+import { journalSqlReads } from '../../../../../native-chat/agent-session-journal/journal-sql-reads'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
@@ -29,7 +30,7 @@ const yes = (at: unknown): Fact =>
 /** What stored records prove about one message, told only to its sender or recipient. */
 export async function readMessageProgress(id: string, from: string | undefined, ctx: RpcContext) {
   const db = ctx.runtime.getOrchestrationDb()
-  const message = db.getMessageById(id)
+  const message = db.inbox.getMessageById(id)
   if (!callerIsParty(db, message, from, ctx) || !message) {
     // The caller is checked first and the answer is the same, so an id cannot be probed.
     throw new Error(
@@ -39,27 +40,27 @@ export async function readMessageProgress(id: string, from: string | undefined, 
   const { to_handle: to, created_at: sentAt } = message
   const runId = to.startsWith('run:') ? to.slice('run:'.length) : ''
   const dispatchId = to.startsWith('dispatch:') ? to.slice('dispatch:'.length) : ''
-  const run = db.getRun(runId)
+  const run = db.runs.getRun(runId)
   // A paired server records its own reads and replies.
   if (
     message.delivery_contract !== 'current_delivery' ||
-    db.getPeerMailMessage(id) ||
+    db.peerMail.getPeerMailMessage(id) ||
     getRemoteOwnedQuestion(db, id) ||
-    db.getFederatedDispatch(dispatchId) ||
-    db.getRun(message.run_id)?.home_database === 'remote' ||
+    db.federatedDispatches.getFederatedDispatch(dispatchId) ||
+    db.runs.getRun(message.run_id)?.home_database === 'remote' ||
     isPeerCoordinatorAddress(run?.coordinator_handle)
   ) {
     return { id, to, sentAt, seen: UNKNOWN, working: UNKNOWN, done: UNKNOWN }
   }
   const done = readDone(db, message, [
     to,
-    db.getDispatchContextById(dispatchId)?.assignee_handle,
+    db.dispatches.getDispatchContextById(dispatchId)?.assignee_handle,
     run && mailboxAddressOf(runCoordinatorKey(run))
   ])
   const stored = await readSeen(db, message)
   const seen = stored.state !== 'yes' && done.state === 'yes' ? done : stored
   // Read again: the Run may name another session since Seen. Its time has whole seconds.
-  const bound = db.getRun(runId)
+  const bound = db.runs.getRun(runId)
   const moved = !!bound && !!seen.at && Date.parse(bound.updated_at) + 999 >= Date.parse(seen.at)
   return { id, to, sentAt, seen, working: moved ? UNKNOWN : readWorking(ctx, message, seen), done }
 }
@@ -87,8 +88,10 @@ function callerIsParty(
   }
   const own = [
     address,
-    ...db.runsBoundToCoordinator(caller).map((run) => `run:${run.id}`),
-    ...db.getActiveDispatchMailboxOwners(address, pane).map((dispatch) => `dispatch:${dispatch.id}`)
+    ...db.runs.runsBoundToCoordinator(caller).map((run) => `run:${run.id}`),
+    ...db.dispatchLookup
+      .getActiveDispatchMailboxOwners(address, pane)
+      .map((dispatch) => `dispatch:${dispatch.id}`)
   ]
   return (
     own.includes(message.from_handle) ||
@@ -98,7 +101,7 @@ function callerIsParty(
 }
 
 function readDone(db: OrchestrationDb, message: MessageRow, recipient: unknown[]): Fact {
-  const question = db.getQuestion(message.id)
+  const question = db.questions.getQuestion(message.id)
   if (question) {
     return question.status === 'answered' ? yes(question.answered_at) : NO
   }
@@ -129,13 +132,18 @@ async function readSeen(db: OrchestrationDb, message: MessageRow): Promise<Fact>
     return yes(checked.at)
   }
   const custody = structuredMailboxCustody(mailbox_handle, db)
-  const held = db.getStructuredMailSend(mailbox_handle, message_id)
+  const held = db.structuredMailSends.getStructuredMailSend(mailbox_handle, message_id)
   const session_id = held?.session_id ?? (typeof custody === 'object' ? custody.sessionId : '')
   const operation_id = held?.operation_id ?? message.whole_offer_operation_id
   if (operation_id) {
     const attempt = { mailbox_handle, message_id, session_id, operation_id, minted_at_ms: 0 }
-    const store = session_id ? getStructuredAgentSessionHost()?.deps.store : undefined
-    const card = await store?.savedMailObservation(attempt).catch(() => undefined)
+    const host = session_id ? getStructuredAgentSessionHost() : undefined
+    // Read from the saved journal: this opens no chat.
+    const card =
+      host &&
+      (await journalSqlReads(host.deps.journalDatabase.readers, session_id)
+        .mailObservation(attempt)
+        .catch(() => undefined))
     if (card?.state.kind === 'accepted') {
       const whole = !card.notAnswered && structuredMailWasDeliveredWhole(attempt, message, card)
       return whole ? yes(card.handedOverAt) : UNKNOWN

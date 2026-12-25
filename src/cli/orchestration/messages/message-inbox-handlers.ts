@@ -22,6 +22,7 @@ import {
   printOrchestrationResult
 } from '../agent-view'
 import { formatMessageViewText, toMessageView, type MessageView } from './message-agent-views'
+import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration reply': async (ctx) => {
@@ -82,12 +83,16 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     }
     const run = getPresentStringFlag(flags, 'run')
     const pendingQuestions = flags.has('pending-questions')
+    const terminalFlag = getPresentStringFlag(flags, 'terminal')
+    const terminal = terminalFlag
+      ? await resolveRecipientReference(client, terminalFlag, { flag: '--terminal' })
+      : undefined
     const result = await client.call<{
       messages: MessageSummary[]
       count: number
     }>('orchestration.inbox', {
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
-      terminal: getPresentStringFlag(flags, 'terminal'),
+      terminal,
       run,
       ...(pendingQuestions ? { pendingQuestions } : {})
     })

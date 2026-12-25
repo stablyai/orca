@@ -12,10 +12,6 @@ import type {
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import type { BatchableDurableProfileStateMutation } from '../../loading-store/store-runtime-state'
-import {
-  keepPartitionHeldLayout,
-  partitionHeldLayoutOf
-} from '../../loading-store/workspace-sessions/held-layouts'
 import { keepWslMoveFrozenSessionsForStore } from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
 import {
   applyCommandToSession,
@@ -186,14 +182,14 @@ function changeIn(
   context: TerminalTopologyCommitContext,
   live?: LayoutLiveContext
 ): PartitionChange {
-  const { editorViews } = context
+  const { heldLayouts } = context
   return {
     hostId,
     change: applyCommandToSession(
       hostId,
       context.getSession(hostId),
       command,
-      editorViews && partitionHeldLayoutOf(editorViews, hostId),
+      heldLayouts?.of(hostId),
       live
     )
   }
@@ -205,10 +201,10 @@ function written(
   applied: readonly PartitionChange[],
   context: TerminalTopologyCommitContext
 ): BatchableDurableProfileStateMutation<LayoutApplyOutcome> {
-  const { editorViews } = context
+  const { heldLayouts } = context
   // View-only changes still need publication even without a durable session write.
   const viewRestores = applied.flatMap(({ hostId, change }) =>
-    editorViews && change.views ? [keepPartitionHeldLayout(editorViews, hostId, change.views)] : []
+    heldLayouts && change.views ? [heldLayouts.replace(hostId, change.views)] : []
   )
   const sessionRestores = applied.flatMap(({ hostId, change }) =>
     change.session

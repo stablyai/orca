@@ -1,5 +1,5 @@
 import type { AutomationRunMessage } from '../../../../../../shared/automations/automation-run-message'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
 import { readBotConversationActsFor } from '../../../../../bots/access/bot-conversation-acts-for'
@@ -9,7 +9,7 @@ import {
   type BotActingTurnLookups,
   type BotRequestConversation
 } from '../../../../../bots/access/bot-request-asker'
-import { readNewestBotActingTurn } from '../../../../../bots/bot-acting-turn-read'
+import { readNewestBotActingTurn } from '../../../../../bots/turns/bot-acting-turn-read'
 import type {
   AutomationTriggeredBy,
   BotRequestAsker
@@ -62,7 +62,7 @@ export async function readBotTurn(
       people.personName
     )
     if (first) {
-      db.recordBotConversationActsFor(root, { actsFor: first })
+      db.botConversationActsFor.recordBotConversationActsFor(root, { actsFor: first })
       recorded = { actsFor: first }
     }
   }

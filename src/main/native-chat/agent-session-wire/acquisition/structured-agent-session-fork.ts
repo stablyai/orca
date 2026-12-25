@@ -135,6 +135,7 @@ export async function prepareStructuredAgentSessionFork(
     envelope: input.envelope,
     fork: {
       ...fork(prepared),
+      ...(copy.sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {}),
       ...(copy.coverage
         ? {
             historyOrigin: {

@@ -1,19 +1,36 @@
-import '../../rpc/methods/orchestration/structured-workers/orchestration-structured-worker-lifecycle'
 import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { RuntimeFileCommandSurface } from '../../construction/runtime-file-command-surface'
 import type { MobileSubscribeOptions } from './phone-terminal-fit'
 import type { WindowLayoutCommand } from './runtime-layout-apply'
-import { OrcaRuntimeWithMarkPtyLivenessUnverifiable } from './terminal-input-floor'
+import { OrcaRuntimeWithGetOrchestrationDispatchAuthority } from '../output/terminal-orchestration-authority'
 import type { PtyLayoutState, TerminalResizeEvent } from './terminal-layout-state'
 import { TerminalSizeControl } from './terminal-size-control'
 import type { TerminalFitEvent } from './terminal-size-events'
+import { MobileDisplayModes } from './mobile-display-modes'
+import { LegacyPhoneResize } from './legacy-phone-resize'
+import { shouldHostPaneAnswerPtyQueries } from '../output/terminal-model-query-authority'
+import { isDrivingInputKind } from '#shared/terminal/input/terminal-input-kind'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
+import { isUntypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
+
+import '../../rpc/methods/orchestration/structured-workers/orchestration-structured-worker-lifecycle'
 
 /** Holds the one owner of terminal sizes, under the names the RPC methods and IPC handlers call. */
-export abstract class OrcaRuntimeWithTerminalSizes extends OrcaRuntimeWithMarkPtyLivenessUnverifiable {
+export abstract class OrcaRuntimeWithTerminalSizes extends OrcaRuntimeWithGetOrchestrationDispatchAuthority {
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
   declare revokeTerminalFileGrantsForClient: RuntimeFileCommandSurface['revokeTerminalFileGrantsForClient']
+
+  // A phone must not shrink a terminal it only views where several clients share it: a headless
+  // host's (fixed for the process, so no PTY's mode flips) or a teammate's own. Input or a fit claims it.
+  protected readonly mobileDisplayModes = new MobileDisplayModes({
+    defaultsToDesktop: (ptyId) => this.graphAuthority.servesHeadless || this.isTeammatePtyId(ptyId),
+    isPhonePresent: (ptyId) =>
+      this.terminalSizes.phones.isActive(ptyId) ||
+      this.terminalSizes.phones.softLeavers.has(ptyId) ||
+      this.terminalSizes.records.fitOverrides.has(ptyId)
+  })
 
   protected readonly terminalSizes = new TerminalSizeControl(
     {
@@ -32,6 +49,13 @@ export abstract class OrcaRuntimeWithTerminalSizes extends OrcaRuntimeWithMarkPt
       remoteDesktops: this.remoteDesktopFloor,
       displayModes: this.mobileDisplayModes
     }
+  )
+
+  private readonly legacyPhoneResize = new LegacyPhoneResize(
+    this.terminalSizes,
+    this.mobileDisplayModes,
+    this.terminalDrivers,
+    (ptyId) => this.getTerminalSize(ptyId)
   )
 
   private savedPaneGrid(ptyId: string) {
@@ -166,6 +190,123 @@ export abstract class OrcaRuntimeWithTerminalSizes extends OrcaRuntimeWithMarkPt
   onClientDisconnected(clientId: string): void {
     this.revokeTerminalFileGrantsForClient(clientId)
     this.terminalSizes.phoneDepartures.disconnect(clientId)
-    this.reportFocusLostForDepartedDevice(clientId)
+    this.remoteViewers.reportFocusLost(clientId)
+  }
+
+  resizeForClient(
+    ...args: Parameters<LegacyPhoneResize['resize']>
+  ): ReturnType<LegacyPhoneResize['resize']> {
+    return this.legacyPhoneResize.resize(...args)
+  }
+
+  getTerminalFitOverride(ptyId: string) {
+    return this.terminalSizes.records.fitOverrides.get(ptyId) ?? null
+  }
+
+  /** The window's hydration reads: only terminals it shows. */
+  getAllTerminalFitOverrides(): Map<
+    string,
+    { mode: 'mobile-fit' | 'remote-desktop-fit'; cols: number; rows: number }
+  > {
+    const result = new Map<
+      string,
+      { mode: 'mobile-fit' | 'remote-desktop-fit'; cols: number; rows: number }
+    >()
+    for (const [ptyId, override] of this.terminalSizes.records.fitOverrides) {
+      if (!this.isOwnerPtyId(ptyId)) {
+        continue
+      }
+      result.set(ptyId, { mode: override.mode, cols: override.cols, rows: override.rows })
+    }
+    for (const ptyId of this.remoteDesktopFloor.ownerPtyIds()) {
+      if (result.has(ptyId) || !this.isOwnerPtyId(ptyId)) {
+        continue
+      }
+      const size = this.getTerminalSize(ptyId)
+      if (size) {
+        result.set(ptyId, { mode: 'remote-desktop-fit', ...size })
+      }
+    }
+    return result
+  }
+
+  getAllTerminalDrivers(): Map<string, RuntimeTerminalDriverState> {
+    return new Map([...this.terminalDrivers.getAll()].filter(([ptyId]) => this.isOwnerPtyId(ptyId)))
+  }
+
+  getDriver(ptyId: string): RuntimeTerminalDriverState {
+    return this.terminalDrivers.get(ptyId)
+  }
+
+  /** The host's own pane shows this PTY and answers its queries; a desktop view's replies are dropped. */
+  isHostPaneTerminalQueryOwner(ptyId: string): boolean {
+    return shouldHostPaneAnswerPtyQueries(ptyId, this.getDriver(ptyId).kind === 'mobile')
+  }
+
+  isRemoteDesktopResizeDriven(ptyId: string): boolean {
+    return this.remoteDesktopFloor.isResizeDriven(ptyId)
+  }
+
+  getRemoteDesktopFitHold(
+    ptyId: string,
+    subscriptionKey: string
+  ): { mode: 'remote-desktop-fit' | 'desktop-fit'; cols: number; rows: number } {
+    return this.remoteDesktopFloor.getFitHold(ptyId, subscriptionKey)
+  }
+
+  recordRemoteDesktopHostReclaimTarget(ptyId: string, cols: number, rows: number): void {
+    this.remoteDesktopFloor.recordHostReclaimTarget(ptyId, cols, rows)
+  }
+
+  // Why: attachment only records geometry. Passive hydration/reconnect must not
+  // steal the shared PTY from the desktop where the user is actively working.
+  async updateRemoteDesktopViewer(
+    ptyId: string,
+    subscriptionKey: string,
+    clientId: string,
+    cols: number,
+    rows: number,
+    claim = true
+  ): Promise<boolean> {
+    return this.remoteDesktopFloor.updateViewer(ptyId, subscriptionKey, clientId, cols, rows, claim)
+  }
+
+  claimRemoteDesktopHost(ptyId: string, cols: number, rows: number): Promise<boolean> {
+    return this.remoteDesktopFloor.claimHost(ptyId, cols, rows)
+  }
+
+  noteRemoteDesktopHostInput(ptyId: string, inputKind: TerminalInputKind, data: string): void {
+    if (isDrivingInputKind(inputKind) && !isUntypedTerminalInput(data)) {
+      this.remoteDesktopFloor.noteHostInput(ptyId)
+    }
+  }
+
+  unregisterRemoteDesktopViewer(ptyId: string, subscriptionKey: string): Promise<boolean> {
+    return this.unregisterRemoteDesktopViewers(ptyId, [subscriptionKey])
+  }
+
+  unregisterRemoteDesktopViewers(
+    ptyId: string,
+    subscriptionKeys: Iterable<string>
+  ): Promise<boolean> {
+    return this.remoteDesktopFloor.unregisterViewers(ptyId, subscriptionKeys)
+  }
+
+  // One-shot viewport RPCs have no disconnect cleanup; refresh only stream-owned floors or host width would remain pinned after departure.
+  refreshRemoteDesktopViewer(
+    ptyId: string,
+    clientId: string,
+    cols: number,
+    rows: number,
+    claim = false
+  ): Promise<boolean> {
+    return this.remoteDesktopFloor.refreshViewer(ptyId, clientId, cols, rows, claim)
+  }
+
+  beginMobileInputFloor(
+    ptyId: string,
+    clientId: string
+  ): { commit: () => Promise<void>; rollback: () => void } | null {
+    return this.terminalDrivers.beginMobileInputFloor(ptyId, clientId)
   }
 }
