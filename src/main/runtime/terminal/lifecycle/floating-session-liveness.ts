@@ -66,7 +66,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
           this.terminalIdentity.setPtyConnected(pty, true)
           pty.disconnectedAt = null
           this.markPtyLivenessLive(ptyId)
-          this.refreshPtyForegroundAgent(ptyId)
+          void this.ptyForegroundAgent.refresh(ptyId)
         }
       } else if (pty && !this.leafExistsForPty(ptyId)) {
         this.terminalIdentity.setPtyConnected(pty, false)
@@ -133,10 +133,10 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     this.pairedRendererTerminals.setOwned(ptyId, false)
     this.terminalIdentity.removePty(ptyId)
     this.pendingPtyHandleReplacementFences.delete(ptyId)
-    this.recentPtyOutputById.delete(ptyId)
+    this.recentPtyOutputs.forget(ptyId)
     this.launchComposerReadyByPtyId.delete(ptyId)
     this.setupCompletionTokenByPtyId.delete(ptyId)
-    this.clearWaitBlockedCheckState(ptyId)
+    this.waitBlockedChecks.forget(ptyId)
     this.trustDialogStatus.forget(ptyId)
     this.ptyOutputSequenceById.delete(ptyId)
     this.providerSequenceInitializedPtys.delete(ptyId)
