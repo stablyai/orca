@@ -383,22 +383,105 @@ describe('a remote member that answers one question more than once', () => {
     expect(reply('post-1')).toEqual(text('Here after all.'))
   })
 
-  it('reads only the arrived rows once an answer shows', () => {
-    const { answer, arrived, orchestration, reply } = setUp()
-    answer('One.')
-    arrived()
-    orchestration.listBotGroupRemoteAnswerMessages = () => {
-      throw new Error('reread the whole thread')
+  /** What each body query was asked for: a question's whole history, or new rows by id. */
+  const watchReads = ({ orchestration }: ReturnType<typeof setUp>) => {
+    const seen: { history: string[]; byId: string[][] } = { history: [], byId: [] }
+    const history = orchestration.listBotGroupRemoteAnswerMessages.bind(orchestration)
+    const byId = orchestration.listUnreadBotGroupRemoteAnswerMessages.bind(orchestration)
+    orchestration.listBotGroupRemoteAnswerMessages = (address, environmentId, requestId) => {
+      seen.history.push(requestId)
+      return history(address, environmentId, requestId)
     }
-    answer('Two.')
-    arrived()
-    expect(reply('post-1')).toEqual(text('One.\n\nTwo.'))
+    orchestration.listUnreadBotGroupRemoteAnswerMessages = (address, environmentId, ids) => {
+      seen.byId.push([...ids])
+      return byId(address, environmentId, ids)
+    }
+    return seen
+  }
+
+  it('reads each body once: all of a new ask’s mail, then only what arrives', () => {
+    const rig = setUp()
+    const seen = watchReads(rig)
+    rig.answer('One.', { id: 'a1' })
+    rig.answer('Two.', { id: 'a2' })
+    rig.arrived()
+    expect(seen).toEqual({ history: ['q-1'], byId: [] })
+    rig.answer('Three.', { id: 'a3' })
+    rig.arrived()
+    expect(seen).toEqual({ history: ['q-1'], byId: [['a3']] })
+    collectRemoteAnswers(rig.groups, [rig.groups.store.message('post-1')!])
+    expect(seen).toEqual({ history: ['q-1'], byId: [['a3']] })
+    expect(rig.reply('post-1')).toEqual(text('One.\n\nTwo.\n\nThree.'))
+  })
+
+  it('treats an answered ask, a new one and an untouched one on one post each its own way', () => {
+    const rig = setUp()
+    const ask = (requestId: string) => ({
+      ...ATLAS,
+      botId: requestId,
+      requestId,
+      state: 'sent' as const
+    })
+    rig.groups.store.append({
+      id: 'post-3',
+      groupId: rig.group.id,
+      author: { kind: 'owner' },
+      text: 'status?',
+      createdAt: 3,
+      turns: [],
+      remoteAsks: [ask('q-a'), ask('q-b'), ask('q-c')]
+    })
+    rig.answer('A1', { requestId: 'q-a', id: 'a1' })
+    rig.arrived()
+    const seen = watchReads(rig)
+    rig.answer('A2', { requestId: 'q-a', id: 'a2' })
+    rig.answer('B1', { requestId: 'q-b', id: 'b1' })
+    rig.answer('A3', { requestId: 'q-a', id: 'a3' })
+    rig.arrived()
+    expect(seen).toEqual({ history: ['q-b'], byId: [['a2', 'a3']] })
+    expect(rig.groups.store.message('post-3')!.remoteAsks!.map((entry) => entry.reply)).toEqual([
+      text('A1\n\nA2\n\nA3'),
+      text('B1'),
+      undefined
+    ])
+    expect(rig.unread()).toEqual([])
+  })
+
+  it('holds all of a question’s mail when its post cannot be read yet, and keeps its order', () => {
+    const rig = setUp()
+    rig.ask('post-2', 'q-2')
+    rig.answer('One.')
+    rig.arrived()
+    const find = rig.groups.store.remoteAskMessage.bind(rig.groups.store)
+    let failed = false
+    rig.groups.store.remoteAskMessage = (requestId) => {
+      if (requestId === 'q-1' && !failed) {
+        failed = true
+        throw new Error('busy')
+      }
+      return find(requestId)
+    }
+    rig.answer('Two.')
+    rig.answer('Three.')
+    rig.answer('Other.', { requestId: 'q-2' })
+    rig.arrived()
+    expect(rig.reply('post-1')).toEqual(text('One.'))
+    expect(rig.reply('post-2')).toEqual(text('Other.'))
+    expect(rig.unread()).toHaveLength(2)
+    rig.arrived()
+    expect(rig.reply('post-1')).toEqual(text('One.\n\nTwo.\n\nThree.'))
+    expect(rig.unread()).toEqual([])
   })
 
   it('keeps the order of a backlog longer than one query', () => {
-    const { answer, arrived, reply } = setUp()
+    const { orchestration, answer, arrived, reply } = setUp()
     answer('first')
     arrived()
+    const discover = orchestration.listUnreadBotGroupRoomMail.bind(orchestration)
+    orchestration.listUnreadBotGroupRoomMail = (address) => {
+      const rows = discover(address)
+      return [...rows.filter((_, i) => i % 2 === 1), ...rows.filter((_, i) => i % 2 === 0)]
+    }
     const later = Array.from({ length: 1_100 }, (_, index) => {
       answer(`${index}`, { id: `row_${(index * 7_919) % 100_003}` })
       return `${index}`

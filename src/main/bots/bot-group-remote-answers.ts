@@ -65,10 +65,7 @@ export function presentPageAnswers(messages: readonly BotGroupMessage[]): BotGro
 
 /** The ask with `rows`, its mail in the order it came: each answer follows the text already saved, up
  *  to the saved limit. An answer replaces a notice, never the reverse. Unchanged: the same ask. */
-function askWithMail(
-  ask: BotGroupRemoteAsk,
-  rows: readonly Pick<MessageRow, 'payload' | 'body'>[]
-): BotGroupRemoteAsk {
+function askWithMail(ask: BotGroupRemoteAsk, rows: readonly MessageRow[]): BotGroupRemoteAsk {
   let reply = ask.reply
   for (const row of rows) {
     if (reply?.kind === 'answer' && reply.truncated) {
@@ -89,12 +86,12 @@ function askWithMail(
  * room's own conversation with that computer counts; the other computer threads its answer and its
  * "won't answer" notice on the question's id, and the answer carries the bot's answer marker. Each
  * post is merged as it is stored now, and its mail marked read in the same write, so no answer is
- * added twice. `mail`, just arrived for these posts, also reaches asks that already show an answer.
+ * added twice. `mail`, just arrived ids by request, also reaches asks that already show an answer.
  */
 export function collectRemoteAnswers(
   groups: BotGroupRuntime,
   messages: readonly BotGroupMessage[],
-  mail?: readonly string[]
+  mail?: ReadonlyMap<string, readonly string[]>
 ): BotGroupMessage[] {
   const open = messages.filter(
     (message) => mail || message.remoteAsks?.some((ask) => ask.reply?.kind !== 'answer')
@@ -104,7 +101,7 @@ export function collectRemoteAnswers(
   }
   const db = groups.runtime.getOrchestrationDb()
   const updated = new Map<string, BotGroupMessage>()
-  const read = new Set(mail)
+  const read = new Set([...(mail?.values() ?? [])].flat())
   // Keep the precheck and the merge on one snapshot, retaining mail for only one post at a time.
   groups.store.transaction(() => {
     for (const candidate of open) {
@@ -123,14 +120,13 @@ export function collectRemoteAnswers(
         return entry
       }
       const candidateAddress = botGroupRoomMailAddress(candidate.groupId)
-      const arrived = mail && db.listUnreadBotGroupRemoteAnswerMessages(candidateAddress, mail)
       const mayHaveRows = candidate.remoteAsks.some(
         (ask) =>
-          !arrived &&
+          !mail &&
           ask.reply?.kind !== 'answer' &&
           lookupAsk(candidateAddress, ask.environmentId, ask.requestId).rows.length > 0
       )
-      if (!arrived && !mayHaveRows) {
+      if (!mail && !mayHaveRows) {
         continue
       }
       const current = groups.store.message(candidate.id)
@@ -140,15 +136,16 @@ export function collectRemoteAnswers(
       const address = botGroupRoomMailAddress(current.groupId)
       let changed = false
       const remoteAsks = current.remoteAsks.map((ask) => {
+        const arrived = mail?.get(ask.requestId)
         const answered = ask.reply?.kind === 'answer'
-        const own = arrived?.filter(
-          (row) => row.environment_id === ask.environmentId && row.thread_id === ask.requestId
-        )
-        if (own ? own.length === 0 : answered) {
+        if (!arrived && (mail || answered)) {
           return ask
         }
-        const { rows } =
-          own && answered ? { rows: own } : lookupAsk(address, ask.environmentId, ask.requestId)
+        // An ask that already shows an answer adds only its new mail; any other reads all of its own.
+        const rows =
+          arrived && answered
+            ? db.listUnreadBotGroupRemoteAnswerMessages(address, ask.environmentId, arrived)
+            : lookupAsk(address, ask.environmentId, ask.requestId).rows
         for (const row of rows) {
           if (row.read === 0) {
             read.add(row.id)
@@ -233,14 +230,16 @@ export function remoteRoomMailArrived(groups: BotGroupRuntime, groupId: string):
       return
     }
     const settled: string[] = []
-    const posts = new Map<string, { post: BotGroupMessage; mail: string[] }>()
-    for (const row of rows) {
-      const place = placeMail(groups, groupId, row.thread_id)
+    const posts = new Map<string, { post: BotGroupMessage; mail: Map<string, string[]> }>()
+    // A question's mail is placed or waits as one, so a later answer never goes ahead of an earlier.
+    for (const [requestId, mail] of Map.groupBy(rows, (row) => row.thread_id)) {
+      const ids = mail.map((row) => row.id)
+      const place = placeMail(groups, groupId, requestId)
       if (place === 'settle') {
-        settled.push(String(row.id))
+        settled.push(...ids)
       } else if (place !== 'wait') {
-        const entry = posts.get(place.post.id) ?? { post: place.post, mail: [] }
-        entry.mail.push(String(row.id))
+        const entry = posts.get(place.post.id) ?? { post: place.post, mail: new Map() }
+        entry.mail.set(String(requestId), ids)
         posts.set(place.post.id, entry)
       }
     }

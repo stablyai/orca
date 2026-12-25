@@ -271,32 +271,25 @@ export function listBotGroupRemoteAnswerMessages(
     .all(address, environmentId, address, requestId) as MessageRow[]
 }
 
-export type UnreadBotGroupRemoteAnswerRow = Pick<
-  MessageRow,
-  'id' | 'sequence' | 'thread_id' | 'payload' | 'body' | 'read'
-> & { environment_id: string }
-
-/** The still unread rows among `ids` that came back to this room, in the order they arrived; read by
- *  id, so an ask's earlier answers cost a later one nothing. */
+/** The computer's unread mail among `ids`, oldest first; an ask's earlier answers aren't read. */
 export function listUnreadBotGroupRemoteAnswerMessages(
   this: OrchestrationDb,
   address: string,
+  environmentId: string,
   ids: readonly string[]
-): UnreadBotGroupRemoteAnswerRow[] {
-  const rows: UnreadBotGroupRemoteAnswerRow[] = []
+): MessageRow[] {
+  const rows: MessageRow[] = []
   for (let offset = 0; offset < ids.length; offset += MESSAGE_ID_UPDATE_BATCH_SIZE) {
     const batch = ids.slice(offset, offset + MESSAGE_ID_UPDATE_BATCH_SIZE)
     const statement = this.db.prepare(
-      `SELECT m.id, m.sequence, m.thread_id, m.payload, m.body, m.read, c.environment_id
-       FROM messages m INDEXED BY idx_messages_id
+      `SELECT ${ALIASED_MESSAGE_COLUMNS} FROM messages m INDEXED BY idx_messages_id
        CROSS JOIN peer_mail_messages p ON p.message_id = m.id
        CROSS JOIN peer_mail_conversations c ON c.conversation_id = p.conversation_id
        WHERE m.id IN (${batch.map(() => '?').join(',')}) AND m.to_handle = ? AND m.read = 0
-         AND c.role = 'home' AND c.local_party = ?`
+         AND c.environment_id = ? AND c.role = 'home' AND c.local_party = ?`
     )
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query projects exactly the narrow row shape.
-    const page = statement.all(...batch, address, address) as UnreadBotGroupRemoteAnswerRow[]
-    rows.push(...page)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query projects MessageRow's columns.
+    rows.push(...(statement.all(...batch, address, environmentId, address) as MessageRow[]))
   }
   return rows.sort((a, b) => a.sequence - b.sequence)
 }
