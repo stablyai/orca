@@ -7,11 +7,14 @@ import {
   isMainWindow,
   setWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { readBotFolders, saveFolders } from '@/components/bots/bot-folder-storage'
+import { readBotFolders, saveFolders } from '@/components/bots/folders/bot-folder-storage'
 import { botSidebarEntryKey } from '@/components/bots/bot-sidebar-entry-keys'
 import { computeUnmountedSidebarRows } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { useAppStore } from '@/store'
-import { BOT_FOLDER_FOLD_PREFIX, botFolderFoldKey } from '../../../../shared/bots/bot-folder-mirror'
+import {
+  BOT_FOLDER_FOLD_PREFIX,
+  botFolderFoldKey
+} from '../../../../shared/bots/folders/bot-folder-mirror'
 import {
   getLineageGroupKey,
   isWholeListGroupKey

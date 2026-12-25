@@ -60,7 +60,7 @@ async function stoppedTerminals(
       return []
     }
     const db = runtime.openedOrchestrationDb()
-    const dispatch = worker.dispatchId && db?.getDispatchContextById(worker.dispatchId)
+    const dispatch = worker.dispatchId && db?.dispatches.getDispatchContextById(worker.dispatchId)
     const source = terminal.paneAccount(pane)
     const eligible =
       isLocalLivePty(pty) &&
@@ -126,7 +126,7 @@ async function stoppedTerminals(
             if (
               prior?.report &&
               prior.fence === `${dispatch.process_incarnation}:${row.stateStartedAt}` &&
-              db.getMessageById(presenceReportId(dispatch.id, prior.generation))
+              db.inbox.getMessageById(presenceReportId(dispatch.id, prior.generation))
             ) {
               return
             }

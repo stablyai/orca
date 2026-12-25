@@ -4,12 +4,12 @@ import { hostname } from 'node:os'
 import type { BotOwnTool, BotToolServer } from '../../../shared/bot-tools'
 import {
   botToolSignInFailureWords,
-  type BotToolSignInFailure,
+  type BotToolSignInFailed,
   type BotToolSignInProgress
 } from '../../../shared/bot-tool-sign-in'
-import { newBotToolCredentialId } from '../bot-tool-credentials'
-import { readBotToolCredentialsReader } from '../bot-tool-credentials-async'
-import { botOwnTool, readBotToolServers, type BotToolNewCredential } from '../bot-tools-file'
+import { newBotToolCredentialId } from '../tools/bot-tool-credentials'
+import { readBotToolCredentialsReader } from '../tools/bot-tool-credentials-async'
+import { botOwnTool, readBotToolServers, type BotToolNewCredential } from '../tools/bot-tools-file'
 import type { BotToolsHome } from '../bot-tools-host'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
@@ -32,7 +32,9 @@ export async function classifyAddedBotTool(
 ): Promise<{ server: BotToolServer; signIn?: ReadonlyMap<string, BotToolNewCredential> }> {
   const sorted = await sortAddedBotTool(server, signal)
   if ('failure' in sorted) {
-    throw new Error(botToolSignInMessage(sorted.failure))
+    throw new Error(
+      botToolSignInMessage({ code: sorted.failure, privateOrigin: sorted.privateOrigin })
+    )
   }
   return sorted
 }
@@ -43,7 +45,7 @@ export async function sortAddedBotTool(
   signal?: AbortSignal
 ): Promise<
   | { server: BotToolServer; signIn?: ReadonlyMap<string, BotToolNewCredential> }
-  | { failure: 'unsupported' | 'unavailable' }
+  | { failure: 'unsupported' | 'unavailable'; privateOrigin?: string }
 > {
   if (!('url' in server) || server.credential || Object.keys(server.headers ?? {}).length > 0) {
     return { server }
@@ -60,7 +62,9 @@ export async function sortAddedBotTool(
       signIn: new Map([[id, { url: server.url, signIn: true }]])
     }
   }
-  return { failure: need.kind }
+  return need.kind === 'unavailable'
+    ? { failure: need.kind, privateOrigin: need.privateOrigin }
+    : { failure: need.kind }
 }
 
 /** Adds `given` to the bot, as Orca's own sign-in tool when its address needs a sign-in. */
@@ -110,8 +114,8 @@ export async function ownedSignInKey(
 }
 
 /** The host's words for a failure, for the CLI and any client that shows the host's message. */
-export function botToolSignInMessage(code: BotToolSignInFailure): string {
-  return botToolSignInFailureWords(code, hostname())
+export function botToolSignInMessage(failure: BotToolSignInFailed): string {
+  return botToolSignInFailureWords(failure, hostname())
 }
 
 /** What an Orca from before `bots.tools.signIn.*` is told for a tool Orca signs in to: no CLI sign-in instead. */
@@ -143,7 +147,7 @@ export async function connectOwnedBotTool(
     await finishServedBotToolSignIn(key, finish)
     return { finished: name }
   } catch (error) {
-    throw error instanceof BotToolSignInError ? new Error(botToolSignInMessage(error.code)) : error
+    throw error instanceof BotToolSignInError ? new Error(botToolSignInMessage(error)) : error
   }
 }
 

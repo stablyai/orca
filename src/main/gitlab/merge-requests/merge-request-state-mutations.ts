@@ -95,6 +95,7 @@ export async function reopenMR(
 const GLAB_MR_AUTO_MERGE_SET =
   /will merge when pipeline succeeds|will auto-merge|auto-merge enabled/i
 
+/** `expectedHeadSha`: the head the caller reviewed; GitLab refuses a merge or squash past it, a rebase is unfenced. */
 export async function mergeMR(
   repoPath: string,
   iid: number,
@@ -102,6 +103,7 @@ export async function mergeMR(
   preference?: IssueSourcePreference,
   connectionId?: string | null,
   projectRef?: ProjectRef | null,
+  expectedHeadSha?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabMergeMRResult> {
   return withProjectRef<GitLabMergeMRResult>(
@@ -114,8 +116,10 @@ export async function mergeMR(
       try {
         const methodFlag =
           method === 'squash' ? ['--squash'] : method === 'rebase' ? ['--rebase'] : []
+        // --rebase replaces the head before merging, so --sha would refuse it.
+        const headFlag = expectedHeadSha && method !== 'rebase' ? ['--sha', expectedHeadSha] : []
         const { stdout } = await glabExecFileAsync(
-          ['mr', 'merge', String(iid), '-R', repoFlag, '--yes', ...methodFlag],
+          ['mr', 'merge', String(iid), '-R', repoFlag, '--yes', ...methodFlag, ...headFlag],
           {
             ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
             ...glabHostEnvOptions(projectRef)

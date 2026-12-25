@@ -154,6 +154,12 @@ export function projectIdentityOf(hostId: ExecutionHostId, repoId: string): Proj
   return composeWorktreeHostIdentity(hostId, repoId) as unknown as ProjectIdentity
 }
 
+/** The item a workspace claim on `ws` names. */
+export function workspaceClaimItem(ws: WorkspaceIdentity): ClaimItemIdentity {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same prefix and identity claimItemIdentity encodes.
+  return `workspace:${ws}` as ClaimItemIdentity
+}
+
 export function claimItemIdentity(claim: WindowClaim): ClaimItemIdentity {
   let raw: string
   switch (claim.kind) {
@@ -161,8 +167,7 @@ export function claimItemIdentity(claim: WindowClaim): ClaimItemIdentity {
       raw = `project:${projectIdentityOf(claim.hostId, claim.repoId)}`
       break
     case 'workspace':
-      raw = `workspace:${workspaceIdentityOf(claim.hostId, claim.workspaceKey)}`
-      break
+      return workspaceClaimItem(workspaceIdentityOf(claim.hostId, claim.workspaceKey))
     case 'group':
       raw = `group:${encodeURIComponent(claim.hostId)}|${encodeURIComponent(claim.workspaceKey)}|${encodeURIComponent(claim.groupId)}`
       break

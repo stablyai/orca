@@ -3,10 +3,7 @@ import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-o
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { WorktreeOperationRouteResolution } from '@/lib/workspace/ownership/worktree-operation-route'
-import {
-  createNativeChatTabOwnerSelector,
-  findNativeChatTabOwnerWorktreeId
-} from '../../pane/ownership/native-chat-tab-owner'
+import { createNativeChatTabOwnerSelector } from '../../pane/ownership/native-chat-tab-owner'
 import { captureDirectSshMutationExpectation } from '@/runtime/hosts/ssh/ssh-mutation-expectation'
 import {
   parseExecutionHostId,
@@ -54,6 +51,7 @@ function selectNativeChatImageRouteState(state: OwnerState) {
     runtimeEnvironments: state.runtimeEnvironments,
     runtimeEnvironmentCatalogHydrated: state.runtimeEnvironmentCatalogHydrated,
     removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds,
+    wslMovedProjects: state.wslMovedProjects,
     activeWorktreeId: state.activeWorktreeId,
     activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId,
     restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey
@@ -80,25 +78,6 @@ function stableTargetForRoute(runtimeEnvironmentId: string | null): RuntimeClien
     environmentTargets.set(runtimeEnvironmentId, target)
   }
   return target
-}
-
-export function resolveNativeChatImageRuntimeContext(
-  state: OwnerState,
-  tabId: string
-): NativeChatImageRuntimeContext {
-  return resolveNativeChatImageRuntimeContextForOwner(
-    state,
-    tabId,
-    findNativeChatTabOwnerWorktreeId(state, tabId)
-  )
-}
-
-export function resolveNativeChatImageRuntimeContextForOwner(
-  state: RouteState & Pick<OwnerState, 'unifiedTabsByWorktree'>,
-  tabId: string,
-  owner: string | null
-): NativeChatImageRuntimeContext {
-  return withSshExpectation(state, resolveNativeChatImageRouteContext(state, tabId, owner))
 }
 
 function resolveNativeChatImageRouteContext(
@@ -181,7 +160,7 @@ function withSshExpectation(
 }
 
 /** Floating pins are addressed by both tab and session identity. */
-export function createNativeChatImageOwnerSelector(tabId: string) {
+function createNativeChatImageOwnerSelector(tabId: string) {
   const selectOwner = createNativeChatTabOwnerSelector(tabId)
   return (state: OwnerState) => {
     const owner = selectOwner(state)
@@ -199,7 +178,7 @@ export function createNativeChatImageOwnerSelector(tabId: string) {
 }
 
 /** Keep equal resolved contexts stable without re-deriving routes for unrelated owner inputs. */
-export function createNativeChatImageRuntimeContextSelector(tabId: string) {
+function createNativeChatImageRuntimeContextSelector(tabId: string) {
   const selectOwner = createNativeChatImageOwnerSelector(tabId)
   let previousInputs: ReturnType<typeof selectOwner> | undefined
   let baseRoute: NativeChatImageRuntimeContext = null

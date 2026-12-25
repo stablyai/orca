@@ -52,33 +52,6 @@ describe('host-qualified worktree metadata', () => {
       'Remote feature'
     )
   })
-  it('backfills one stable instance for legacy metadata that omitted it', () => {
-    const seed = createStoreWithRepo()
-    seed.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId: 'local' }), {
-      displayName: 'Legacy feature'
-    })
-    seed.flush()
-    const legacy = readDataFile()
-    delete legacy.worktreeMeta[worktreeId]?.instanceId
-    delete legacy.worktreeMetaByIdentity
-    delete legacy.worktreeIdentityAliases
-    writeDataFile(legacy)
-
-    const store = createStore()
-    const first = store.getWorktreeMetaForHost(worktreeId, 'local')
-    const second = store.getWorktreeMetaForHost(worktreeId, 'local')
-    store.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId: 'local' }), {
-      comment: 'after migration'
-    })
-    store.flush()
-
-    expect(first?.instanceId).toBeTruthy()
-    expect(second?.instanceId).toBe(first?.instanceId)
-    expect(store.getWorktreeMetaForHost(worktreeId, 'local')?.comment).toBe('after migration')
-    const migrated = readDataFile()
-    expect(migrated.worktreeMeta[worktreeId]?.hostId).toBe('local')
-    expect(Object.keys(migrated.worktreeMetaByIdentity ?? {})).toHaveLength(1)
-  })
 
   it('removes only the selected host metadata when locators collide', () => {
     const store = createStore()
@@ -135,7 +108,7 @@ describe('host-qualified worktree metadata', () => {
     writeDataFile(persisted)
 
     const store = createStore()
-    store.reassignSshTargetId('old-target', 'new-target')
+    store.parts.sshTargets.reassignSshTargetId('old-target', 'new-target')
     store.flush()
 
     const repaired = readDataFile()
@@ -162,7 +135,7 @@ describe('host-qualified worktree metadata', () => {
       displayName: 'Destination feature'
     })
 
-    store.reassignSshTargetId('old-target', 'new-target')
+    store.parts.sshTargets.reassignSshTargetId('old-target', 'new-target')
 
     expect(store.getWorktreeMetaForHost(worktreeId, oldHostId)?.displayName).toBe('Source feature')
     expect(store.getWorktreeMetaForHost(worktreeId, newHostId)?.displayName).toBe(

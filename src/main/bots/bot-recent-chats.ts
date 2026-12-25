@@ -2,7 +2,7 @@
 // already settled elsewhere, whoever asked there.
 
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { BOT_WORK_NOTE_TIMEOUT_MS } from './bot-work-record'
+import { BOT_WORK_NOTE_TIMEOUT_MS } from './work/bot-work-record'
 import { quietBotResultText } from '../../shared/bot-quiet-result'
 import type { BotAgent } from '../../shared/bot-types'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
@@ -10,11 +10,11 @@ import { botAddressArgument } from '../../shared/bot-roster'
 import { fenceQuotedText, inlineUntrusted, quotedFor } from '../../shared/quoted-text-fence'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readBotChats } from '../runtime/rpc/methods/bots-chats'
-import { readSharedBotChatTreeParts } from './bot-chat-tree-host'
-import type { BotTurnList } from './bot-turn-lists'
+import { readSharedBotChatTreeParts } from './chat-tree/bot-chat-tree-host'
+import type { BotTurnList } from './turns/bot-turn-lists'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { botSessionCliCommand } from './bot-session-cli-command'
-import { BOT_ORCA_CLI } from './bot-orca-cli-command'
+import { botSessionCliCommand } from './chats/bot-session-cli-command'
+import { BOT_ORCA_CLI } from './turns/bot-orca-cli-command'
 
 export const BOT_RECENT_CHATS = {
   max: 10,

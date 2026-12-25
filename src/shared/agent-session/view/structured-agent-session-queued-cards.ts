@@ -29,7 +29,7 @@ import {
   readAgentMessageSource,
   type AgentMessageSource
 } from '../journal/agent-session-message-source'
-import { normalizeBotItemOwner } from '../../bots/bot-item-owner'
+import { normalizeBotItemOwner } from '../../bots/items/bot-item-owner'
 import { handedOffQueuedMessageIds } from './structured-agent-session-draft-hand-off'
 import { queuedMessageIsWaitingAgentMail } from './structured-agent-session-waiting-agent-mail'
 import {
@@ -202,11 +202,10 @@ export function projectQueuedMessageCards(
       ...(resumeEligible ? { resumeEligible: true as const } : {}),
       ...(queuedMessageEditableText(message.body) === null ? { notEditable: true as const } : {}),
       ...(message.body.command !== undefined ? { command: true as const } : {}),
-      ...((message.body.command !== undefined ||
-        (targetsOtherAgent &&
-          (message.messageId !== leading ||
-            !TURN_INTERRUPT_AGENTS.has(session.chatAgent ?? '')))) &&
-      session.agentWorking
+      ...((message.body.command !== undefined && session.agentWorking) ||
+      (targetsOtherAgent &&
+        (session.agentWorking || session.nextWhileMonitoring != null) &&
+        (message.messageId !== leading || !TURN_INTERRUPT_AGENTS.has(session.chatAgent ?? '')))
         ? { waitsForAgent: true as const }
         : {}),
       ...(switchesTo !== undefined ? { switchesTo } : {}),

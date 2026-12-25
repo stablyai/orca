@@ -1,8 +1,8 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotMemoryHistoryView } from '../../../shared/bots/bot-memory-history'
-import type { BotListWait } from '../../../shared/bots/bot-list-waits'
+import type { BotMemoryHistoryView } from '../../../shared/bots/soul-memory/bot-memory-history'
+import type { BotListWait } from '../../../shared/bots/automations/bot-list-waits'
 import {
   applyBotUpdates,
   type BotCreateParams,
@@ -50,7 +50,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
-import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
+import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/workspaces/bot-homes'
 
 export {
   openBotChat,
@@ -60,7 +60,7 @@ export {
   openBotWorkspace
 } from './bot-home-open'
 
-export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
+export { readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
 
 const NO_BOTS: readonly Bot[] = []
 
@@ -273,7 +273,7 @@ export async function createBot(
   options?: BotRpcOptions
 ): Promise<Bot> {
   const target = botHostTarget(hostId)
-  const { bot } = await callRuntimeRpc<{ bot: Bot }>(target, 'bots.create', params, options)
+  const { bot } = await callRuntimeRpc(target, 'bots.create', params, options)
   await refreshBotHost(hostId)
   return stampBotHost(hostId, bot)
 }

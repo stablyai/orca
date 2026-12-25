@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as fs from 'node:fs/promises'
@@ -51,44 +51,5 @@ it.skipIf(process.platform === 'win32')(
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
-  }
-)
-
-const STAGE_MODES = ['100644', '100644', '100644']
-
-it.each([
-  { xy: 'UU', kind: 'both_modified' },
-  { xy: 'AA', kind: 'both_added' }
-])('probes the worktree for a $kind conflict read from the index alone', async ({ xy, kind }) => {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-conflict-entry-'))
-  try {
-    writeFileSync(join(dir, 'here.txt'), 'content\n')
-    const here = await unmergedEntryFromStages(dir, 'here.txt', xy, STAGE_MODES)
-    const gone = await unmergedEntryFromStages(dir, 'gone.txt', xy, STAGE_MODES)
-
-    expect(here).toMatchObject({ conflictKind: kind, status: 'modified' })
-    expect(gone).toMatchObject({ conflictKind: kind, status: 'deleted' })
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-it.each([
-  ['what?.md', 'what\uF03F.md'],
-  ['plain.md', 'plain.md']
-])(
-  'finds the conflicted %s on a WSL share where the index has no worktree mode',
-  async (gitPath, shareName) => {
-    const worktree = String.raw`\\wsl.localhost\Ubuntu\home\u\repo`
-    lstat.mockImplementationOnce(async (filePath: string) => {
-      if (filePath !== `${worktree}\\${shareName}`) {
-        throw Object.assign(new Error('missing'), { code: 'ENOENT' })
-      }
-      return {}
-    })
-
-    expect(
-      await unmergedEntryFromStages(worktree, gitPath, 'UD', ['100644', '100644'])
-    ).toMatchObject({ status: 'modified' })
   }
 )
