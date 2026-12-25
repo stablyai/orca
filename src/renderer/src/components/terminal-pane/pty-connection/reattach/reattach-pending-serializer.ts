@@ -1,10 +1,14 @@
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 /** Builds the cold-restore fields and admission intent sent on a deferred reattach connect. */
 export function buildDeferredReattachConnectFields(args: {
-  session: ConnectPanePtySession
+  session: Pick<
+    ConnectPanePtySession,
+    'mergeStartupEnvWithPaneIdentity' | 'shouldDeclareHiddenAtSpawn'
+  >
   coldRestoreStartup: ColdRestoreAgentResumeStartup | null
   requestedUserResume: boolean
   wslArgs: { wslPassiveRestore?: true }
@@ -45,9 +49,15 @@ export function buildDeferredReattachConnectFields(args: {
   }
 }
 
+type ReattachPendingSerializerSession = PaneSessionBase &
+  Pick<
+    ConnectPanePtySession,
+    'runtimeEnvironmentId' | 'finishReattachLiveDataDeferral' | 'settlePaneSerializerAfterReplay'
+  >
+
 /** Tracks the pending pane serializer declaration across one deferred reattach attempt. */
 export function declareReattachPendingSerializer(
-  session: ConnectPanePtySession,
+  session: ReattachPendingSerializerSession,
   deferredReattachSessionId: string
 ): {
   abandon: (generation: number) => Promise<void>
