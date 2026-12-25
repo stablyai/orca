@@ -17,6 +17,7 @@ import {
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import { structuredWorkerOwesWork } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { room, setup } from './bot-group-recovery.test-fixture'
 import { botLocation, createBotHarness } from './bot-home-wiring.test-fixture'
@@ -69,6 +70,8 @@ async function switchRoom() {
     },
     onRequestFailure: (failure) => hooks!.requestFailed(failure),
     hostDeps: {
+      hasOpenDispatch: (record) =>
+        structuredWorkerOwesWork(groups!.runtime.getOrchestrationDb(), record),
       assertQueuedMessageAllowed: (session, id) =>
         assertBotGroupQueuedMessageAllowed(groups!.runtime, session, id),
       resolveSwitchAccountHome: async (agent) => {
@@ -123,6 +126,31 @@ async function switchRoom() {
       text,
       revision: made.store.get(group.id).revision
     })
+  /** A worker's mail, as the room records and delivers it. */
+  const mail = async (text: string) => {
+    const sent = rig.send(text, 'queue-if-active', {
+      internal: true,
+      from: {
+        kind: 'agent',
+        senders: [],
+        orchestration: { message: 'mail-notice', mailbox: 'w', dispatchId: null, messages: [] }
+      }
+    })
+    const operationId = sent.id
+    const member = { botId: 'scout', sessionId: SEAT, botName: 'Scout', avatar: null }
+    made.store.append(
+      {
+        id: `mail:${operationId}`,
+        groupId: group.id,
+        author: { kind: 'bot', id: 'scout', name: 'Scout' },
+        text: '',
+        createdAt: 1,
+        turns: [{ ...member, agent: 'claude', operationId, mailbox: true }]
+      },
+      new Map([[operationId, text]])
+    )
+    expect(await sent.result).toMatchObject({ ok: true })
+  }
   const settle = async (index: number) => {
     await eventually(() => expect(ran.length).toBeGreaterThan(index))
     await rig.settleAccepted(rig.dispatch.mock.calls[index]![0].clientMessageId, `turn-${index}`)
@@ -153,7 +181,21 @@ async function switchRoom() {
       resetsAt: HOST_TEST_NOW + 3_600_000
     })
   const said = (index: number) => JSON.stringify(rig.dispatch.mock.calls[index]![0].body)
-  return { ...made, env, group, rig, ran, save, post, settle, report, reachLimit, said, signedOut }
+  return {
+    ...made,
+    env,
+    group,
+    rig,
+    ran,
+    save,
+    post,
+    mail,
+    settle,
+    report,
+    reachLimit,
+    said,
+    signedOut
+  }
 }
 
 const codex = { agent: 'codex', launch: { model: 'gpt-5.4' } } as const
@@ -241,9 +283,15 @@ it.each(['a new save', 'an earlier save'])(
     await settle(0)
     await reachLimit()
     await post('Held before the switch.')
-    await (saved === 'a new save' ? save(codex) : env.bots.update('scout', codex))
-    await post('Carry on.')
-    await settle(1)
+    if (saved === 'a new save') {
+      await save(codex)
+      await settle(1)
+      await post('Carry on.')
+    } else {
+      await env.bots.update('scout', codex)
+      await post('Carry on.')
+      await settle(1)
+    }
     await settle(2)
     expect(ran.slice(1)).toEqual(['codex:gpt-5.4', 'codex:gpt-5.4'])
     expect(said(1)).toContain('Held before the switch.')
@@ -309,4 +357,54 @@ it('names both models and the time on the switch line', async () => {
     toModel: 'gpt-5.4',
     changedBy: { at: HOST_TEST_NOW, via: 'settings' }
   })
+})
+
+it.each(['idle', 'working'])(
+  'keeps a post waiting while the old agent owes work, and still gives it its worker’s mail (%s)',
+  async (when) => {
+    const { rig, ran, save, post, mail, settle, report, said } = await switchRoom()
+    await post('Read the plan.')
+    await (when === 'idle' ? settle(0) : report(0, 'running'))
+    const handle = { idKind: 'task_id', id: 'helper' } as const
+    const child = { handle, kind: 'agent', residency: 'background', state: 'working' } as const
+    rig.host.publishChildWorkEvidence(SEAT, [
+      { type: 'live', observedAt: HOST_TEST_NOW, child: { ...child, stoppable: true } }
+    ])
+    await save(codex)
+    await post('Now you.')
+    if (when === 'working') {
+      await report(0, 'success')
+    }
+    await eventually(async () => expect(await rig.journal().queuedMessages.list()).toHaveLength(1))
+    await mail('Worker asks: should I go on?')
+    await settle(1)
+    expect(said(1)).toContain('should I go on?')
+    expect(ran[1]).toContain('claude:')
+    rig.host.publishChildWorkEvidence(SEAT, [
+      { type: 'ended', observedAt: HOST_TEST_NOW, handle, outcome: 'succeeded' }
+    ])
+    await settle(2)
+    expect(ran[2]).toBe('codex:gpt-5.4')
+    expect(said(2)).toContain('Now you.')
+  }
+)
+
+it('delivers a post and the worker’s mail while a worker it started has an open task', async () => {
+  const { db, ran, save, post, mail, settle, said } = await switchRoom()
+  const task = db.createTask({ runId: 'run_legacy_local', spec: 'Check the logs' })
+  db.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: 'term-worker',
+    creator: { kind: 'system', starter: SEAT },
+    maxDepth: 5
+  })
+  await post('Read the plan.')
+  await settle(0)
+  await save(codex)
+  await post('Now you.')
+  await settle(1)
+  await mail('Worker asks: should I go on?')
+  await settle(2)
+  expect(said(2)).toContain('should I go on?')
+  expect(ran.slice(1)).toEqual(['codex:gpt-5.4', 'codex:gpt-5.4'])
 })

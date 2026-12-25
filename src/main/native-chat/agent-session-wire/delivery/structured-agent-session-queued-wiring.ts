@@ -71,6 +71,10 @@ export function wireStructuredAgentSessionQueuedMessages(
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       const queueBoundary = ctx.deps.adapter.queueBoundaryState?.(sessionId)
       const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record?.provider)
+      const saved =
+        record && isBotGroupMemberSession(sessionId)
+          ? ctx.deps.resolveDefaultTargetSelection?.(record)?.agent
+          : undefined
       return {
         ...live,
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.
@@ -83,16 +87,7 @@ export function wireStructuredAgentSessionQueuedMessages(
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
-        ...(released && record
-          ? {
-              picks: {
-                owner: record.provider,
-                saved: isBotGroupMemberSession(sessionId)
-                  ? ctx.deps.resolveDefaultTargetSelection?.(record)?.agent
-                  : undefined
-              }
-            }
-          : {})
+        ...(released && record ? { picks: { owner: record.provider, saved } } : {})
       }
     },
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),

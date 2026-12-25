@@ -109,19 +109,12 @@ export function createBotDefaultTargetResolver(
     if (!bot || bot.agent === record.provider || record.defaultSwitchDismissedAt !== undefined) {
       return undefined
     }
-    if (isBotGroupMemberSession(record.sessionId)) {
-      return deps.groupMemberBotId?.(record.sessionId) === bot.id
-        ? botDefaultTarget(bot, deps.getSettings())
-        : undefined
-    }
-    if (bot.chatAgent !== record.provider) {
-      return undefined
-    }
-    const rootOf = deps.rootOfSession ?? ((id: string) => id)
-    if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
-      return undefined
-    }
-    return botDefaultTarget(bot, deps.getSettings())
+    const { sessionId } = record
+    const follows = isBotGroupMemberSession(sessionId)
+      ? deps.groupMemberBotId?.(sessionId) === bot.id
+      : bot.chatAgent === record.provider &&
+        botHomeOfSession(bot, sessionId, deps.rootOfSession ?? ((id) => id)) === 'owner'
+    return follows ? botDefaultTarget(bot, deps.getSettings()) : undefined
   }
 }
 

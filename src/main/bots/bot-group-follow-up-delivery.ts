@@ -61,12 +61,7 @@ async function personTurnToJoin(
   ) {
     return undefined
   }
-  const record = host.deps.store.getRecord(sessionId)
-  // A seat about to change agents takes the post on the new one, once this turn ends.
-  if (record && host.deps.resolveDefaultTargetSelection?.(record)) {
-    return undefined
-  }
-  const provider = record?.provider
+  const provider = host.deps.store.getRecord(sessionId)?.provider
   const steering =
     host.deps.adapter.steeringMode?.(sessionId) ??
     (provider ? host.deps.agents.capabilities(provider)?.steering : undefined)

@@ -92,6 +92,12 @@ async function syncGroupSeats(
       ...(changedBy ? { changedBy } : {})
     })
   }
+  // A post held by the old agent's usage limit can start on the new one now.
+  for (const id of seatIds) {
+    if (host.hasSession(id) && host.deps.store.getRecord(id)?.provider !== committed.agent) {
+      host.wakeQueuedMessages(id)
+    }
+  }
 }
 
 export function syncBotLaunchOptions(
