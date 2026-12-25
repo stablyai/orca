@@ -23808,7 +23808,9 @@
         "comments": "{{count}} comentarios",
         "unavailable": "Vista previa no disponible.",
         "retry": "Reintentar",
-        "retryKeyHint": "Vista previa no disponible. Pulsa {{key}} para reintentar."
+        "retryKeyHint": "Vista previa no disponible. Pulsa {{key}} para reintentar.",
+        "bareReferencesStopped": "Orca ya no enlazará números como #123",
+        "stopLinkingBareReferences": "Dejar de mostrar esta vista previa para números como #123"
       },
       "webPeek": {
         "unavailable": "No hay vista previa de esta página."
@@ -25208,7 +25210,12 @@
         "backgroundCompactionCopy": "Prepara resúmenes del contexto mientras el agente trabaja en Codex, Claude, Pi y OpenCode 2.3.1 o posterior. Los resúmenes preparados de antemano cuentan para el límite de uso aunque el chat termine antes de que se compacte el contexto.",
         "backgroundCompactionSearchCompact": "compactar",
         "backgroundCompactionSearchBackground": "segundo plano",
-        "backgroundCompactionSearchContext": "contexto"
+        "backgroundCompactionSearchContext": "contexto",
+        "bareGitHubReferencesTitle": "Enlazar #123 con GitHub en el chat",
+        "bareGitHubReferencesCopy": "Abre los issues y pull requests del proyecto. owner/repo#123 y las URL completas siempre siguen enlazados.",
+        "bareGitHubReferencesSearchNumber": "número de issue",
+        "bareGitHubReferencesSearchAutolink": "enlace automático",
+        "bareGitHubReferencesSearchPreview": "vista previa"
       },
       "TerminalInteraction": {
         "copyTrimsGutterDescription": "Elimina solo los espacios iniciales compartidos por todas las líneas seleccionadas.",
@@ -27673,6 +27680,10 @@
     }
   },
   "accounts": {
+    "heldForUnsentText": {
+      "title": "{{agent}} no se movió a la cuenta nueva",
+      "description": "Su prompt en {{workspace}} puede tener texto sin enviar."
+    },
     "wslAccountNotApplied": {
       "title": "No se aplicó la selección de cuenta en {{distro}}",
       "description": "Los agentes allí usan las cuentas predeterminadas de Claude y Codex de la distribución hasta que se actualice Orca en WSL."
@@ -27919,6 +27930,9 @@
         "sharedOther": "{{count}} sesiones de Claude permanecen en {{previous}} porque otro panel tiene abierta la misma conversación. Reiniciarlas podría volver a abrir la conversación del otro panel.",
         "strandedOne": "Es posible que 1 sesión de Claude siga en {{previous}}. Reiníciala manualmente para cambiarla.",
         "strandedOther": "Es posible que {{count}} sesiones de Claude sigan en {{previous}}. Reinícialas manualmente para cambiarlas.",
+        "switchedElsewhere": "Cambiado de {{previous}} a {{next}} en la línea de comandos o en otro dispositivo.",
+        "heldUnsentOne": "1 sesión puede tener texto sin enviar y se quedó en {{previous}}.",
+        "heldUnsentOther": "{{count}} sesiones pueden tener texto sin enviar y se quedaron en {{previous}}.",
         "hostAskOne": "1 sesión de Claude sigue en {{previous}}.",
         "hostAskOther": "{{count}} sesiones de Claude siguen en {{previous}}.",
         "hostAskDescription": "Reiniciar detiene el trabajo en curso.",
@@ -28087,6 +28101,9 @@
         "keyring": "Clave de API guardada por Vibe en el llavero del sistema",
         "oidc": "Inicio de sesión en Vibe desde el navegador"
       }
+    },
+    "switchSessions": {
+      "notChecked": "No se pudo comprobar si hay sesiones de {{agent}} en ejecución. Las que sigan ejecutándose permanecerán en la cuenta anterior hasta que las reinicies."
     }
   },
   "osDocumentOpen": {
