@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TerminalStreamOpcode } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import {
@@ -13,8 +13,19 @@ import { initializeMultiplexStream } from './terminal-multiplex-stream-initializ
 import { answerUndeliveredYieldedQueries } from './terminal-multiplex-yielded-queries'
 
 const PTY_ID = 'pty-attach'
+const NOW = 1_000
 
-afterEach(() => _resetHiddenRendererPtyDeliveryGateForTest())
+function testDouble<T>(value: unknown): T {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each double defines every member the attach path reads.
+  return value as T
+}
+
+// Queries expire by age, so the clock stays still.
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: NOW }))
+afterEach(() => {
+  vi.useRealTimers()
+  _resetHiddenRendererPtyDeliveryGateForTest()
+})
 
 /** Attaches a sole remote view up to, but not including, its initial snapshot. */
 async function attachToHiddenPty() {
@@ -30,14 +41,13 @@ async function attachToHiddenPty() {
     getSize: () => ({ cols: 80, rows: 24 })
   })
   markHiddenRendererPty(PTY_ID)
-  vi.spyOn(runtime, 'resolveLiveLeafForHandle').mockReturnValue({ ptyId: PTY_ID } as never)
-  vi.spyOn(runtime, 'readTerminal').mockResolvedValue({ tail: [] } as never)
+  vi.spyOn(runtime, 'resolveLiveLeafForHandle').mockReturnValue(testDouble({ ptyId: PTY_ID }))
+  vi.spyOn(runtime, 'readTerminal').mockResolvedValue(testDouble({ tail: [] }))
 
   let snapshot = ''
   const live: string[] = []
   const decoder = new TextDecoder()
-  // SAFETY: stubs every connection member the attach path reads.
-  const connection = {
+  const connection = testDouble<TerminalMultiplexConnection>({
     runtime,
     connectionId: 'connection-1',
     closed: false,
@@ -53,7 +63,7 @@ async function attachToHiddenPty() {
     queueOrSendOutput: (_stream: unknown, chunk: { bytes: Uint8Array }) => {
       live.push(decoder.decode(chunk.bytes))
     }
-  } as unknown as TerminalMultiplexConnection
+  })
   const request = {
     streamId: 1,
     terminal: 'terminal-1',
@@ -90,7 +100,7 @@ async function attachToHiddenPty() {
 
 it('has the viewer answer every query its initial snapshot covers once, in output order', async () => {
   const view = await attachToHiddenPty()
-  view.runtime.onPtyData(PTY_ID, '$ \x1b[6n\x1b[?2004$p\x1b[?u\x1b[c', Date.now())
+  view.runtime.onPtyData(PTY_ID, '$ \x1b[6n\x1b[?2004$p\x1b[?u\x1b[c', NOW)
   await view.publishSnapshot()
 
   expect(await view.viewerReplies()).toEqual([
@@ -104,7 +114,7 @@ it('has the viewer answer every query its initial snapshot covers once, in outpu
 
 it('hands back only the stateless queries when the view leaves before its snapshot', async () => {
   const view = await attachToHiddenPty()
-  view.runtime.onPtyData(PTY_ID, '$ \x1b[6n\x1b[c', Date.now())
+  view.runtime.onPtyData(PTY_ID, '$ \x1b[6n\x1b[c', NOW)
   answerUndeliveredYieldedQueries(view.runtime, view.stream)
 
   // A cursor reply this late can land after the program stopped waiting for it.
