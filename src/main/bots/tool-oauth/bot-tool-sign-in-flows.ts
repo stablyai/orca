@@ -101,7 +101,7 @@ export async function completeFlowSignIn(
     return null
   } catch (error) {
     const { signal } = flow.controller
-    const { code } = signal.aborted ? { code: endedBy(signal) } : failureOf(error)
+    const code = signal.aborted ? endedBy(signal) : failureOf(error).code
     flow.progress = { state: 'failed', code }
     return code
   } finally {
