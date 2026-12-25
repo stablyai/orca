@@ -25,6 +25,8 @@ export type ProjectMovePauseChannel = {
     request: PhaseRequest<P>,
     timeoutMs: number
   ) => Promise<Extract<ProjectMovePauseResponse, { phase: P }>>
+  /** The window closed, crashed or left the page that was asked. */
+  isGone: () => boolean
   /** Ends the window's reservation, and with it a request still waiting for an answer. */
   release: () => void
 }
@@ -99,6 +101,7 @@ export function openProjectMovePauseChannel(
       }
       return response
     },
+    isGone: () => unavailable,
     release: () => {
       finish?.(new Error('project_move_pause_released'))
       if (!unavailable) {

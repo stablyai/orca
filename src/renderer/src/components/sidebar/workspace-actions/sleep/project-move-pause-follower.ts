@@ -10,7 +10,8 @@ import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/worksp
 import { persistWorkspaceSessionByHost } from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import {
   holdWorkspacesPausedForMove,
-  resumeWorkspacesPausedForMove
+  resumeWorkspacesPausedForMove,
+  resumeWorkspacesPausedForMoveOnInput
 } from '@/lib/workspace/sleep/move-paused-workspaces'
 import { workspaceSleepTarget } from './workspace-sleep-target'
 import { followWorkspaceSleep } from './workspace-sleep-follower'
@@ -33,7 +34,11 @@ export function createProjectMovePauseFollower(
   return {
     request: async (request) => {
       if (request.phase === 'resume') {
-        resumeWorkspacesPausedForMove(request.worktreeIds)
+        if (request.when === 'now') {
+          resumeWorkspacesPausedForMove(request.worktreeIds)
+        } else {
+          resumeWorkspacesPausedForMoveOnInput(request.worktreeIds)
+        }
         return
       }
       const envelope = {

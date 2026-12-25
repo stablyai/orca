@@ -29678,7 +29678,7 @@
       "nothingMovable": "None of these projects can move to the {{distro}} host yet. Each one says why.",
       "unsavedTextNotKept": "Nothing was moved, because the move could not keep the unsaved changes in these files. Save or close them, then try again:",
       "windowNotSaved": "Nothing was moved, because an Orca window could not save its unsaved text in time. Try again.",
-      "windowNotPaused": "Nothing was moved, because Orca could not pause its window “{{window}}”. Close that window, then try again."
+      "windowNotPaused": "Nothing was moved, because Orca could not pause its window “{{window}}”. Try again. If this keeps happening, close that window first."
     },
     "step": {
       "preparing": "Preparing",

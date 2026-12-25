@@ -42,7 +42,8 @@ import {
   ptyTabResolver,
   shareOf,
   pruneMissingGroupClaims,
-  splitByWorkspaceOf
+  splitByWorkspaceOf,
+  windowsDrawing
 } from './window-group-ownership'
 import {
   editorTabOfFile,
@@ -141,6 +142,9 @@ export class WindowGroupOwnership {
     const tabId = layout ? editorTabOfFile(layout, file) : undefined
     return ownerOfTab(this.state, (key) => this.read(key), ws, tabId)
   }
+
+  /** Every window drawing part of the workspace: its owner first, then its tab windows. */
+  windowsDrawing = (ws: WorkspaceIdentity): string[] => windowsDrawing(this.state, ws)
 
   /** True while some group of the workspace is in a tab window. */
   isSplitWorkspace(ws: WorkspaceIdentity): boolean {

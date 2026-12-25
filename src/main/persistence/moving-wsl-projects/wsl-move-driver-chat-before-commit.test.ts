@@ -55,6 +55,7 @@ function moveDeps(ports: object): WslMoveDriverDeps {
     newMigrationId: () => 'move-1',
     now: () => new Date(0),
     progress: () => {},
+    resumePausedWorkspaces: () => {},
     sessionFocus: () => ({
       activeWorktreeId: null,
       activeWorkspaceKey: null,

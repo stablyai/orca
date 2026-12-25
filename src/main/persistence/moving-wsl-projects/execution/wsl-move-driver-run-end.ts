@@ -45,9 +45,7 @@ export async function reportWslMoveRunEnd(
       (await isWslDistroRunningForBackgroundWork(distro))
     const focus = resumes ? pausedFocus() : null
     deps.progress({ distro, step: lastStep, result, ...(focus ? { focusBeforePause: focus } : {}) })
-    if (resumes) {
-      deps.resumePausedWorkspaces()
-    }
+    deps.resumePausedWorkspaces(resumes ? 'now' : 'user-input')
   }
   return result
 }

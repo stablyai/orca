@@ -78,7 +78,7 @@ import { pauseWorkspacesForProjectMove } from '../../window/renderer-relays/proj
 import {
   resumeProjectMovePausedWorkspaces,
   secondWindowTitleOfTab,
-  windowOwningWorkspace
+  windowsDrawingWorkspace
 } from './wsl-move-workspace-windows'
 import { readWslGuestProcessTable } from '../../wsl/execution/wsl-guest-process-table'
 import { isWslDistroRegistered } from '../../wsl/discovery/wsl-distro-registry-id'
@@ -219,7 +219,7 @@ export function createWslMoveDriverDeps(
         }
         // Main's pause barrier: keeps browser tabs and waits for each window's session to persist.
         const outcomes = await pauseWorkspacesForProjectMove(
-          (worktreeId) => windowOwningWorkspace(runtime, worktreeId),
+          (worktreeId) => windowsDrawingWorkspace(runtime, worktreeId),
           runtime,
           workspaceIds
         )
@@ -281,7 +281,7 @@ export function createWslMoveDriverDeps(
     progress: (event: WslMoveProgressEvent) => {
       sendToMainWindow(WSL_MOVE_PROGRESS_CHANNEL, event)
     },
-    resumePausedWorkspaces: () => resumeProjectMovePausedWorkspaces(pausedByThisRun),
+    resumePausedWorkspaces: (when) => resumeProjectMovePausedWorkspaces(pausedByThisRun, when),
     newMigrationId: () => randomUUID(),
     now: () => new Date()
   }

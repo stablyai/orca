@@ -58,6 +58,18 @@ export function createRuntimeNotifierTargets(
   const sendToWorktreeOwner = (worktreeId: string, channel: string, payload?: unknown): boolean =>
     sendToWorkspaceOwner(runtime.resolveWorkspaceIdentity(worktreeId), channel, payload)
 
+  /** Its owner and its tab windows. */
+  const sendToWindowsDrawingWorktree = (
+    worktreeId: string,
+    channel: string,
+    payload?: unknown
+  ): void => {
+    const ws = runtime.resolveWorkspaceIdentity(worktreeId)
+    for (const windowKey of runtime.windowOwnership.groups.windowsDrawing(ws)) {
+      sendToWindow(resolveLiveWindow(windowKey), channel, payload)
+    }
+  }
+
   const resolveWindowForWorktree = (worktreeId: string): BrowserWindow | null =>
     resolveOwnerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
 
@@ -168,6 +180,7 @@ export function createRuntimeNotifierTargets(
     resolveOwnerWindow,
     sendToWorkspaceOwner,
     sendToWorktreeOwner,
+    sendToWindowsDrawingWorktree,
     resolveWindowForWorktree,
     resolveWindowForTab,
     resolveWindowForWorktreeTab,

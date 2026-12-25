@@ -14,14 +14,26 @@ type SleepRuntime = {
   sleepWorkspaces: (request: WorkspaceSleepRequest) => Promise<WorkspaceSleepOutcome[]>
 }
 
-type WindowPause = ProjectMovePauseWindow & { ids: string[]; channel: ProjectMovePauseChannel }
+type WindowPause = ProjectMovePauseWindow & {
+  ids: string[]
+  /** Of `ids`, the ones this window owns: it resolves where they sleep; a tab window only follows. */
+  ownedIds: Set<string>
+  channel: ProjectMovePauseChannel
+}
+
+/** The windows drawing a workspace, its owner first; none when its owner is not open. */
+export type ProjectMovePauseWindowsOf = (worktreeId: string) => readonly ProjectMovePauseWindow[]
+
+// Every window is asked at once, so each is the limit for all of them together.
+const PREPARE_TIMEOUT_MS = 20_000
+const PERSIST_TIMEOUT_MS = 120_000
 
 /** Known stop receipts survive a renderer failure so the mover can journal partial progress. */
 export class ProjectMovePauseError extends Error {
   constructor(
     cause: unknown,
     readonly outcomes: readonly WorkspaceSleepOutcome[],
-    /** The window that could not pause its part, unless it is the main one. */
+    /** The window that could not pause its part, unless it is the main one or gone. */
     readonly windowTitle?: string
   ) {
     super(errorMessage(cause), { cause })
@@ -31,10 +43,10 @@ export class ProjectMovePauseError extends Error {
 
 /**
  * Caller holds the move fence; verify every stop outcome before export and journal partial outcomes on rejection.
- * Main stops; each window, which gets the sleep notices of the workspaces it owns, confirms their persistence.
+ * Main stops; each window drawing a workspace gets its sleep notices, and confirms their persistence.
  */
 export async function pauseWorkspacesForProjectMove(
-  windowOf: (worktreeId: string) => ProjectMovePauseWindow | null,
+  windowsOf: ProjectMovePauseWindowsOf,
   runtime: SleepRuntime,
   worktreeIds: readonly string[]
 ): Promise<WorkspaceSleepOutcome[]> {
@@ -43,26 +55,30 @@ export async function pauseWorkspacesForProjectMove(
     return []
   }
   const requestId = randomUUID()
-  const pauses = pausesByWindow(ids, windowOf, requestId)
+  const drawnBy = new Map(ids.map((id) => [id, windowsOf(id)]))
+  const pauses = pausesByWindow(drawnBy, requestId)
   let outcomes: WorkspaceSleepOutcome[] = []
-  let failedIn: string | undefined
-  const inEachWindow = <T>(step: (pause: WindowPause) => Promise<T>): Promise<T[]> =>
-    Promise.all(
-      pauses.map((pause) =>
-        step(pause).catch((error: unknown) => {
-          failedIn ??= pause.title
-          throw error
-        })
-      )
-    )
+  // A workspace or tab that changed windows has a window that never paused or saved it.
+  const assertSameWindows = (): void => {
+    for (const [id, windows] of drawnBy) {
+      const now = windowsOf(id)
+      if (
+        now.length !== windows.length ||
+        now.some(({ window }, index) => window !== windows[index].window)
+      ) {
+        throw new Error('project_move_pause_windows_changed')
+      }
+    }
+  }
   try {
-    const targets = await inEachWindow(async (pause) => {
-      const prepared = await pause.channel.ask('prepare', { worktreeIds: pause.ids }, 20_000)
-      if (!namesExactly(prepared.targets, pause.ids)) {
+    const targets = await inEachWindow(pauses, async ({ ids: drawn, ownedIds, channel }) => {
+      const prepared = await channel.ask('prepare', { worktreeIds: drawn }, PREPARE_TIMEOUT_MS)
+      if (!namesExactly(prepared.targets, drawn)) {
         throw new Error('project_move_pause_invalid_scope')
       }
-      return prepared.targets
+      return prepared.targets.filter((target) => ownedIds.has(target.worktreeId))
     })
+    assertSameWindows()
     outcomes = await runtime.sleepWorkspaces({
       targets: targets.flat(),
       markChatsAsleep: false,
@@ -74,16 +90,20 @@ export async function pauseWorkspacesForProjectMove(
     const slept = new Set(
       outcomes.filter((outcome) => !outcome.failure).map((outcome) => outcome.worktreeId)
     )
-    await inEachWindow((pause) =>
-      pause.channel.ask(
+    assertSameWindows()
+    await inEachWindow(pauses, ({ ids: drawn, channel }) =>
+      channel.ask(
         'persist',
-        { successfulWorktreeIds: pause.ids.filter((id) => slept.has(id)) },
-        120_000
+        { successfulWorktreeIds: drawn.filter((id) => slept.has(id)) },
+        PERSIST_TIMEOUT_MS
       )
     )
+    assertSameWindows()
     return outcomes
   } catch (error) {
-    throw new ProjectMovePauseError(error, outcomes, failedIn)
+    throw error instanceof WindowPauseFailure
+      ? new ProjectMovePauseError(error.cause, outcomes, error.windowTitle)
+      : new ProjectMovePauseError(error, outcomes)
   } finally {
     for (const { channel } of pauses) {
       channel.release()
@@ -91,23 +111,53 @@ export async function pauseWorkspacesForProjectMove(
   }
 }
 
+class WindowPauseFailure extends Error {
+  constructor(
+    cause: unknown,
+    readonly windowTitle?: string
+  ) {
+    super(errorMessage(cause), { cause })
+  }
+}
+
+function inEachWindow<T>(
+  pauses: readonly WindowPause[],
+  step: (pause: WindowPause) => Promise<T>
+): Promise<T[]> {
+  return Promise.all(
+    pauses.map((pause) =>
+      step(pause).catch((error: unknown) => {
+        // A window that closed or reloaded is not there to be closed; trying again is enough.
+        throw new WindowPauseFailure(error, pause.channel.isGone() ? undefined : pause.title)
+      })
+    )
+  )
+}
+
 function pausesByWindow(
-  ids: readonly string[],
-  windowOf: (worktreeId: string) => ProjectMovePauseWindow | null,
+  drawnBy: ReadonlyMap<string, readonly ProjectMovePauseWindow[]>,
   requestId: string
 ): WindowPause[] {
-  const owners = ids.map((id) => {
-    const owner = windowOf(id)
-    if (!owner) {
-      throw new Error('renderer_unavailable')
+  const pauses = new Map<ProjectMovePauseWindow['window'], WindowPause>()
+  if ([...drawnBy.values()].some((windows) => windows.length === 0)) {
+    throw new Error('renderer_unavailable')
+  }
+  for (const [id, windows] of drawnBy) {
+    for (const [index, drawing] of windows.entries()) {
+      const pause = pauses.get(drawing.window) ?? {
+        ...drawing,
+        ids: [],
+        ownedIds: new Set<string>(),
+        channel: openProjectMovePauseChannel(drawing, requestId)
+      }
+      pauses.set(drawing.window, pause)
+      pause.ids.push(id)
+      if (index === 0) {
+        pause.ownedIds.add(id)
+      }
     }
-    return { id, owner }
-  })
-  return [...Map.groupBy(owners, ({ owner }) => owner.window).values()].map((owned) => ({
-    ...owned[0].owner,
-    ids: owned.map(({ id }) => id),
-    channel: openProjectMovePauseChannel(owned[0].owner, requestId)
-  }))
+  }
+  return [...pauses.values()]
 }
 
 function namesExactly(rows: readonly { worktreeId: string }[], ids: readonly string[]): boolean {

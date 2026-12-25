@@ -203,7 +203,9 @@ export function ensureProcessRuntimeNotifier(
         ...(oldPath ? { oldPath } : {})
       }),
     workspaceSleepChanged: (notice) =>
-      targets.sendToWorktreeOwner(notice.worktreeId, 'ui:workspaceSleep', notice),
+      notice.phase !== 'failed' && notice.projectMovePauseId
+        ? targets.sendToWindowsDrawingWorktree(notice.worktreeId, 'ui:workspaceSleep', notice)
+        : targets.sendToWorktreeOwner(notice.worktreeId, 'ui:workspaceSleep', notice),
     resumeSleepingAgents: (worktreeId, paneKey, prepareOnly, launchToken) => {
       const ownerWindow = targets.resolveWindowForWorktreePane(worktreeId, paneKey)
       if (!ownerWindow) {

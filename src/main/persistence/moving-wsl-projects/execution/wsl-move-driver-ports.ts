@@ -9,6 +9,7 @@ import type {
   OrcadMigrationManifest
 } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { ProjectMoveResumeWhen } from '../../../../shared/project/move/project-move-pause'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
@@ -174,7 +175,7 @@ export type WslMoveDriverDeps = {
   finishOnDesktop: () => Promise<void>
   progress: (event: WslMoveProgressEvent) => void
   /** The run ended without a commit: every window may show, and so wake, what the pause slept. */
-  resumePausedWorkspaces: () => void
+  resumePausedWorkspaces: (when: ProjectMoveResumeWhen) => void
   newMigrationId: () => string
   now: () => Date
   /** Journaled with the move, for telemetry on its later undo or host failure; absent reads `unknown`. */

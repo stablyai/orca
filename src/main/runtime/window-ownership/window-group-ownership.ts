@@ -76,6 +76,11 @@ export function ownerOfTab(
   return groupId === undefined ? owner : ownerOfGroup(ownershipLevelsOf(state), ws, groupId)
 }
 
+export function windowsDrawing(state: WindowOwnershipState, ws: WorkspaceIdentity): string[] {
+  const owner = state.applied.get(ws) ?? MAIN_WINDOW_KEY
+  return [...new Set([owner, ...(state.appliedGroups.get(ws)?.values() ?? [])])]
+}
+
 export function shareOf(
   state: WindowOwnershipState,
   read: WorkspaceLayoutReader,

@@ -85,7 +85,7 @@ export function registerWslDriveUncConversionHandlers(
         request
       ).finally(() => {
         if (!restarting) {
-          pauseDeps.resumePausedWorkspaces()
+          pauseDeps.resumePausedWorkspaces('now')
         }
       })
     }

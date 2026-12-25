@@ -24,11 +24,11 @@ const FOCUS: WslMoveFocusBeforePause = {
 
 async function lastEvent(result: WslMoveResult, focus: WslMoveFocusBeforePause | null = FOCUS) {
   const events: WslMoveProgressEvent[] = []
-  let resumed = false
+  let resumed: string | null = null
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run end reads only these.
   const deps = {
     progress: (event: WslMoveProgressEvent) => events.push(event),
-    resumePausedWorkspaces: () => (resumed = true)
+    resumePausedWorkspaces: (when: string) => (resumed = when)
   } as unknown as WslMoveDriverDeps
   await reportWslMoveRunEnd(
     deps,
@@ -48,7 +48,7 @@ describe("a move's end after its pause", () => {
   it('gives nothing back when the distro stopped mid-move, so nothing wakes it (E9)', async () => {
     isWslDistroRunningForBackgroundWork.mockResolvedValue(false)
     const event = await lastEvent({ outcome: 'refused', code: 'wsl_move_pause_failed' })
-    expect(event).toMatchObject({ result: { outcome: 'refused' }, resumed: false })
+    expect(event).toMatchObject({ result: { outcome: 'refused' }, resumed: 'user-input' })
     expect(event).not.toHaveProperty('focusBeforePause')
     expect(isWslDistroRunningForBackgroundWork).toHaveBeenCalledWith('Ubuntu')
   })
@@ -60,7 +60,7 @@ describe("a move's end after its pause", () => {
     expect(await lastEvent(result)).toMatchObject({
       result,
       focusBeforePause: FOCUS,
-      resumed: true
+      resumed: 'now'
     })
   })
 

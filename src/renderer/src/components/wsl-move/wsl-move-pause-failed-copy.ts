@@ -25,7 +25,7 @@ export function wslMovePauseFailedMessage(
   if (windowTitle) {
     return t(
       'wslMove.refusal.windowNotPaused',
-      'Nothing was moved, because Orca could not pause its window “{{window}}”. Close that window, then try again.',
+      'Nothing was moved, because Orca could not pause its window “{{window}}”. Try again. If this keeps happening, close that window first.',
       { window: windowTitle }
     )
   }
