@@ -278,6 +278,20 @@ export async function runUsageLimitContinueSweep(args: {
   } else {
     await publishScheduled()
   }
+  const sendContinue = (id: string, cut: send.UsageLimitContinueSendCut) => {
+    const { early } = holds.verdict(id, cut, deps.now())
+    return send.sendSwitchedUsageLimitContinue({
+      deps,
+      holds,
+      cold,
+      attempts,
+      eligible,
+      id,
+      cut,
+      onResetGate: (g) =>
+        resetContinue?.report(id, g, holds.isSwitchedMove(id, cut) ? undefined : early)
+    })
+  }
   await send.sendDueUsageLimitContinues({
     due,
     deps,
@@ -285,20 +299,7 @@ export async function runUsageLimitContinueSweep(args: {
     onDeferred: (entry, reason) =>
       entry.kind === 'continue' && resetContinue?.report(entry.id, reason),
     send: (id, _cut, entry) =>
-      entry.kind === 'mail'
-        ? entry.wake()
-        : (entry.send?.() ??
-          send.sendSwitchedUsageLimitContinue({
-            deps,
-            holds,
-            cold,
-            attempts,
-            eligible,
-            id,
-            cut: entry.cut,
-            onResetGate: (g) =>
-              resetContinue?.report(id, g, () => holds.verdict(id, entry.cut, deps.now()).early)
-          }))
+      entry.kind === 'mail' ? entry.wake() : (entry.send?.() ?? sendContinue(id, entry.cut))
   })
   resetContinue?.finishPass(scopedIds)
   return movedAny ? 'moved' : stale ? 'stale' : undefined

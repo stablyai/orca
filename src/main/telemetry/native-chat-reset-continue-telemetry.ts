@@ -37,8 +37,8 @@ type Host = {
 type Cut = { turnEndedAt?: number; chain?: number }
 type Read = Cut & { turnItemId: string; resetsAt?: number; signedOut?: unknown; switchOnly?: true }
 type Early = { turn: string; at: number; provider: Entry['provider']; named: boolean }
-const emitEarly = (p: Early, result: 'sent' | 'refused') =>
-  track('native_chat_early_continue', { provider: p.provider, named: p.named, result })
+const emitEarly = (p: Early, result: 'sent' | 'refused'): void =>
+  safe(() => track('native_chat_early_continue', { provider: p.provider, named: p.named, result }))
 type Entry = {
   turnItemId: string
   resetsAt: number
@@ -126,19 +126,18 @@ export class NativeChatResetContinueTracker {
       }
     })
 
-  report = (id: string, gate: Gate, early?: () => 'named' | 'unnamed' | undefined): void =>
+  report = (id: string, gate: Gate, kind?: 'named' | 'unnamed'): void =>
     safe(() => {
       const e = this.active.get(id)
       const g = e ? (typeof gate === 'function' ? gate() : gate) : undefined
+      if (gate === 'sent' || g === 'sent') {
+        this.early.delete(id)
+      }
       if (g === 'sent' || g === 'ended') {
         const now = this.now()
         this.settle(id, e!, g, now)
-        const kind = g === 'sent' && now < e!.resetsAt ? early?.() : undefined
-        if (kind) {
+        if (g === 'sent' && kind && now < e!.resetsAt) {
           const p = { turn: e!.turnItemId, at: now, provider: e!.provider, named: kind === 'named' }
-          if (this.early.size >= 256) {
-            this.early.delete(this.early.keys().next().value!)
-          }
           this.early.set(id, p)
           emitEarly(p, 'sent')
         }
@@ -169,9 +168,6 @@ export class NativeChatResetContinueTracker {
   finishPass = (scoped?: ReadonlySet<string>): void =>
     safe(() => {
       const now = this.now()
-      if (!scoped) {
-        this.early.forEach((p, id) => now > p.at + RESET_CONTINUE_HELD_MS && this.early.delete(id))
-      }
       this.each(scoped, (e, id) => {
         if (e.goneAt !== undefined) {
           if (now >= e.goneAt + RESET_CONTINUE_HELD_MS) {
