@@ -146,4 +146,15 @@ describe('linesToKeepOut', () => {
 
     expect(linesToKeepOut([factA], [row3, row2, row1], '', NOW)).toEqual([factA])
   })
+
+  it('leaves in a fact two tidy-ups removed once the later one is undone', () => {
+    const fact = `- 2026-12-01 ${RETRY} 3 attempts`
+    const history = [
+      undoRow('row-3', 'row-2', [fact]),
+      tidyUpRemoval(fact, 'row-2', NOW - 60_000),
+      tidyUpRemoval(fact, 'row-1', NOW - 120_000)
+    ]
+
+    expect(linesToKeepOut([fact], history, '', NOW)).toEqual([])
+  })
 })

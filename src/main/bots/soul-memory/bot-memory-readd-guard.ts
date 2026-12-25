@@ -35,53 +35,34 @@ const matchWords = (line: string, text: string) => ({
 const numbersConflict = (x: ReadonlySet<string>, y: ReadonlySet<string>): boolean =>
   [...x].some((number) => !y.has(number)) && [...y].some((number) => !x.has(number))
 
-const factKey = (line: string): string => botMemoryLineKey({ line, after: null }) ?? line.trim()
-
 /** The lines of `added` a tidy-up moved out of MEMORY.md in the last two weeks, by their words or
- *  near enough, that `ownerWords` doesn't ask for. */
+ *  near enough, that no later undo put back and `ownerWords` doesn't ask for. `history` is newest
+ *  first. */
 export function linesToKeepOut(
   added: readonly string[],
   history: readonly BotMemoryHistoryRow[],
   ownerWords: string,
   now: number
 ): string[] {
-  const undosOf = new Map<string, BotMemoryHistoryRow[]>()
-  for (const row of history) {
-    if (row.by.kind === 'undo') {
-      const list = undosOf.get(row.by.of)
-      if (list) {
-        list.push(row)
-      } else {
-        undosOf.set(row.by.of, [row])
+  // By fact, whether the newest tidy-up or undo row naming it is an undo that put it back.
+  const restored = new Map<string | null, boolean>()
+  const moved: string[] = []
+  for (const { at, by, change } of history) {
+    if (by.kind !== 'tidy-up' && by.kind !== 'undo') {
+      continue
+    }
+    for (const entry of change.removed) {
+      const key = botMemoryLineKey(entry)
+      restored.set(key, restored.get(key) ?? false)
+      if (by.kind === 'tidy-up' && at >= now - READD_GUARD_MS && !restored.get(key)) {
+        moved.push(entry.line)
       }
     }
-  }
-  const isUndone = (
-    rowId: string,
-    key: string,
-    restoredIn: 'added' | 'removed',
-    seen = new Set<string>()
-  ): boolean => {
-    if (seen.has(rowId)) {
-      return false
+    for (const entry of change.added) {
+      const key = botMemoryLineKey(entry)
+      restored.set(key, restored.get(key) ?? by.kind === 'undo')
     }
-    seen.add(rowId)
-    const opposite = restoredIn === 'added' ? 'removed' : 'added'
-    const undone = (undosOf.get(rowId) ?? []).some(
-      (undo) =>
-        undo.change[restoredIn].some(({ line }) => factKey(line) === key) &&
-        !isUndone(undo.id, key, opposite, seen)
-    )
-    seen.delete(rowId)
-    return undone
   }
-  const moved = history
-    .filter((row) => row.by.kind === 'tidy-up' && row.at >= now - READD_GUARD_MS)
-    .flatMap((row) =>
-      row.change.removed
-        .filter(({ line }) => !isUndone(row.id, factKey(line), 'added'))
-        .map(({ line }) => line)
-    )
   if (moved.length === 0) {
     return []
   }
