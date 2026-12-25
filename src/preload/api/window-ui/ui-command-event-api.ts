@@ -47,7 +47,8 @@ import type { BrowserFindSource } from '../../../shared/browser/guest-lifecycle/
 import type {
   BrowserHistoryNavigateCommand,
   BrowserPageCommandTarget,
-  BrowserPageTabShortcut
+  BrowserPageTabShortcut,
+  TabGroupMaximizeTarget
 } from '../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import type { BrowserPageZoomCommand } from '../../../shared/browser/site-settings/browser-page-zoom'
 import type {
@@ -173,9 +174,7 @@ export type UiCommandEventApi = {
   }) => void
   onBrowserPageTabShortcut: (callback: (input: BrowserPageTabShortcut) => void) => () => void
   onToggleProjectsCollapse: (callback: () => void) => () => void
-  onToggleTabGroupMaximize: (
-    callback: (payload: { worktreeId?: string; browserWorkspaceId?: string }) => void
-  ) => () => void
+  onToggleTabGroupMaximize: (callback: (target: TabGroupMaximizeTarget) => void) => () => void
   onFocusBrowserAddressBar: (callback: (target: BrowserPageCommandTarget) => void) => () => void
   onShowBrowserHistory: (callback: (target: BrowserPageCommandTarget) => void) => () => void
   onFindInBrowserPage: (source: BrowserFindSource, callback: () => void) => () => void
