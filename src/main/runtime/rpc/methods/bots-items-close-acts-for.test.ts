@@ -2,7 +2,7 @@
 // its chat acts for, read without opening a conversation, and never the owner when Orca can't tell.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../../../shared/bots/access/bot-acts-for'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import { journalCloseLabel } from '../../../bots/bot-memory-journal'
 import type { OrcaRuntimeService } from '../../orca-runtime'

@@ -2,7 +2,7 @@
 // agents run there: Activity asks that computer (its `worktree ps`, as `orca worktree ps --on` does)
 // which of them are still under the bot's home, and what their agents are doing.
 import type { Bot } from '../../shared/bot-types'
-import type { BotHandedAgentObservation } from '../../shared/bots/bot-activity-handed-agents'
+import type { BotHandedAgentObservation } from '../../shared/bots/work/bot-activity-handed-agents'
 import type { RuntimeWorktreePsSummary } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'

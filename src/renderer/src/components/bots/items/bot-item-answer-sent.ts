@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
-import type { BotItemQuestionStepsSend } from '../../../../../shared/bots/use-bot-item-question-steps'
-import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
-import type { botItemWaitingAsk } from '../../../../../shared/bots/bot-item-question-answers'
+import type { BotItemQuestionStepsSend } from '../../../../../shared/bots/items/use-bot-item-question-steps'
+import { botItemAnswerWords } from '../../../../../shared/bots/items/bot-item-answer-lines'
+import type { botItemWaitingAsk } from '../../../../../shared/bots/items/bot-item-question-answers'
 
 /** Where the item floats (the Activity popover): called once an answer to its question is sent, so it closes. */
 export const BotItemAnswerSentContext = createContext<(() => void) | null>(null)
