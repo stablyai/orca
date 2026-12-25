@@ -34,6 +34,8 @@ has() {
 }
 unset QUOTING_STYLE
 guest_home=$1
+# The drain resolves ".." before links, so it could look elsewhere.
+case "$guest_home/" in */../*) answer ${DRAIN_NEEDED} ;; esac
 shift
 has "$guest_home" "$@" || answer ${NOTHING_TO_MOVE}
 root=$at
@@ -66,8 +68,8 @@ export async function waitForSlowWslStart(args: {
   if (!(args.error instanceof LegacyWslInspectNotStartedError)) {
     throw args.error
   }
-  watch.waited = true
   signal.throwIfAborted()
+  watch.waited = true
   const notify = (waiting: boolean): void =>
     broadcastToAllWindows(WSL_SLOW_START_CHANNEL, { paneKey, waiting } satisfies WslSlowStartNotice)
   notify(true)

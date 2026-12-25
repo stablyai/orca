@@ -52,6 +52,11 @@ it.skipIf(process.platform === 'win32')(
     const drainNeeded = async () => (await wait()).drainNeeded
 
     expect(await drainNeeded()).toBe(false)
+    const plainHome = home
+    mkdirSync(join(home, 'link'))
+    home = `${home}/link/..`
+    expect(await drainNeeded()).toBe(true)
+    home = plainHome
     mkdirSync(join(root, 'home/sessions'), { recursive: true })
     expect(await drainNeeded()).toBe(false)
     const leftover = join(root, 'direct-home-auth-drain-v1.json.orca-drain-source')
