@@ -63,10 +63,12 @@ export function OrchestrationPane({
   const activeSkillRuntime = useActiveProjectSkillRuntime()
   const { bundledSkillTarget, discoveryRuntimeTarget } = activeSkillRuntime
   const registration = useBundledSkillRegistration(bundledSkillTarget)
-  // Reset discovery alongside the plan when a saved server ID starts naming a different machine.
+  // Re-pairing resets discovery with the plan; a null target never settles, so an unserved SSH host keeps the default scan.
   const runtimeTarget = useMemo(
     () =>
-      recomputeOn([registration], () => discoveryRuntimeTarget && { ...discoveryRuntimeTarget }),
+      recomputeOn([registration], () =>
+        discoveryRuntimeTarget ? { ...discoveryRuntimeTarget } : undefined
+      ),
     [discoveryRuntimeTarget, registration]
   )
 

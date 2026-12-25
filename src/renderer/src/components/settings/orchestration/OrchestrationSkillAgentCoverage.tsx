@@ -138,20 +138,19 @@ export function OrchestrationSkillAgentCoverage(props: {
             (op.observed.kind === 'folder' && op.observed.skillDigest !== null) ||
             (op.observed.kind === 'link' && op.reason === 'shared-not-current' && readableShared)
         )
-        const home =
-          agent === 'codex' && !installedInPlan && props.plan?.scope === 'global' && !skillsLoading
-            ? props.scanFailed
-              ? 'unknown'
-              : codexHomeOrchestrationSkill(skills, sources)
+        const codexHome =
+          agent === 'codex' && !installedInPlan && props.plan?.scope === 'global'
+            ? codexHomeOrchestrationSkill(skills, sources)
             : undefined
-        const installed = installedInPlan || home === 'ready'
+        const installed = installedInPlan || codexHome === 'ready'
         return {
           agent,
           label: getAgentLabel(agent),
           installed,
           needsAttention:
             !installed &&
-            (home === 'unknown' ||
+            (codexHome === 'unknown' ||
+              (codexHome === 'missing' && props.scanFailed) ||
               agentOps.some(
                 (op) =>
                   skillReadFailed(op.observed) ||
