@@ -187,15 +187,26 @@ function groupJoinedFilters(tokens: TaskSearchQueryToken[]): TaskSearchQueryToke
 
 /** Whether each side of every OR has a term that matches, also inside parentheses. */
 export function everyOrSideHas(rawQuery: string, term: RegExp): boolean {
-  const sides = [false]
-  for (const { raw, grouped } of scanSearchQuery(rawQuery, 'group')) {
-    if (raw === 'OR') {
-      sides.push(false)
-    } else if (grouped ? everyOrSideHas(raw.slice(1, -1), term) : term.test(raw)) {
-      sides[sides.length - 1] = true
+  let side: TaskSearchQueryToken[] = []
+  const sides = [side]
+  for (const token of scanSearchQuery(rawQuery, 'group')) {
+    if (token.raw === 'OR') {
+      side = []
+      sides.push(side)
+    } else {
+      side.push(token)
     }
   }
-  return sides.every(Boolean)
+  const matches = ({ value, raw, grouped }: TaskSearchQueryToken): boolean =>
+    grouped ? everyOrSideHas(raw.slice(1, -1), term) : !/^["']/.test(raw) && term.test(value)
+  // A side stays empty while its OR is still being typed.
+  const typedSides = sides.filter(({ length }) => length > 0)
+  return (
+    typedSides.length > 0 &&
+    typedSides.every((terms) =>
+      terms.some((token, index) => terms[index - 1]?.raw !== 'NOT' && matches(token))
+    )
+  )
 }
 
 export function tokenizeTaskSearchQuery(rawQuery: string): TaskSearchQueryToken[] {

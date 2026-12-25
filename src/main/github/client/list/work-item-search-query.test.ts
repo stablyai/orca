@@ -43,6 +43,12 @@ it('sends filters joined by OR or AND as a search GitHub can answer', () => {
       'is:pull-request ((reviewed-by:a) OR reviewed-by:b)',
       true
     ],
+    [
+      'is:issue reviewed-by:a OR reviewed-by:b OR',
+      'is:pull-request (reviewed-by:a OR reviewed-by:b)',
+      true
+    ],
+    ['is:issue NOT (reviewed-by:a)', 'is:issue (NOT (reviewed-by:a))', true],
     ['is:issue reviewed-by:a OR label:x', 'is:issue (reviewed-by:a OR label:x)', true],
     ['is:issue (is:draft c OR label:x)', 'is:issue ((is:draft c OR label:x))', true],
     // A type covers the whole search, also from inside parentheses. Others stay as typed.
