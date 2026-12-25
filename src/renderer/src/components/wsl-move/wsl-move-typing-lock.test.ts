@@ -6,7 +6,7 @@ import {
   releaseCombinedDiffView,
   rememberCombinedDiffView
 } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
-import { registerPendingEditorFlush } from '@/components/editor/save/flush/editor-pending-flush'
+import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useAppStore } from '@/store'
 import { followWslMoveTypingLock } from './wsl-move-typing-lock'
 

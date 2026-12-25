@@ -34581,6 +34581,7 @@
         "step2Title": "Discord'a ekle",
         "step2Desc": "Orca uygulamasını bir sunucuya yükleyin veya bir sunucu yöneticisiyle tek kullanımlık davet paylaşın.",
         "existingServers": "Zaten yüklü olduğu sunucular",
+        "newServers": "Davetinizden sonra eklenen sunucular",
         "addToServer": "Ekle",
         "step2InviteHint": "Yalnızca Orca uygulamasını yükler — hiç kimsenin Discord hesabını bağlamaz. Kendiniz onaylayın veya bu tek kullanımlık daveti bir sunucu yöneticisine gönderin.",
         "preparingLink": "Davet bağlantısı hazırlanıyor…",

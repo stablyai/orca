@@ -1,6 +1,6 @@
 // The panel's automatic refreshes: each is a poll, which never wakes or keeps awake an idle host.
 import { useEffect, useRef } from 'react'
-import { onWorkspaceCleanupRunFinished } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
+import { onWorkspaceCleanupRunFinished } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   runtimeHostContactRegainedSince,

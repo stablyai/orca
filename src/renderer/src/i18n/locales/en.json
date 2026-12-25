@@ -35053,6 +35053,7 @@
         "step2Title": "Add to Discord",
         "step2Desc": "Install the Orca app into a server, or share a one-time invite with a server admin.",
         "existingServers": "Already installed in",
+        "newServers": "New since your invite",
         "addToServer": "Add",
         "step2InviteHint": "Installs the Orca app only — never links anyone’s Discord account. Approve it yourself or send this one-time invite to a server admin.",
         "preparingLink": "Preparing invite link…",
