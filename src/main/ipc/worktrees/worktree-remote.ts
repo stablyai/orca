@@ -911,7 +911,7 @@ async function performLocalWorktreeCreate(
     repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
     resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(localGitExecOptions),
     gitOptions: localWorktreeGitOptions,
-    probes: runtime
+    probes: runtime.remoteFetches
   })
   const [username, chosenBase] = await Promise.all([usernamePromise, chosenBasePromise])
   if (!chosenBase) {
@@ -935,7 +935,7 @@ async function performLocalWorktreeCreate(
     const reusedTrackingBase = chosenBase.trackingBase
     remoteTrackingBase =
       reusedTrackingBase ??
-      (await runtime.resolveRemoteTrackingBase(
+      (await runtime.remoteFetches.resolveRemoteTrackingBase(
         repo.path,
         baseBranch,
         ...localWorktreeGitOptionArgs
@@ -943,7 +943,7 @@ async function performLocalWorktreeCreate(
     if (remoteTrackingBase) {
       let hasRemoteTrackingBaseRef =
         reusedTrackingBase !== undefined ||
-        (await runtime.hasRemoteTrackingRef(
+        (await runtime.remoteFetches.hasRemoteTrackingRef(
           repo.path,
           remoteTrackingBase,
           ...localWorktreeGitOptionArgs
@@ -968,7 +968,7 @@ async function performLocalWorktreeCreate(
         remoteTrackingRefresh = {
           base: remoteTrackingBase,
           hadLocalBaseRef: true,
-          promise: runtime.getOrStartRemoteTrackingBaseRefresh(
+          promise: runtime.remoteFetches.getOrStartRemoteTrackingBaseRefresh(
             repo.path,
             remoteTrackingBase,
             ...localWorktreeGitOptionArgs
@@ -1001,7 +1001,7 @@ async function performLocalWorktreeCreate(
           remoteTrackingRefresh = {
             base: remoteTrackingBase,
             hadLocalBaseRef: false,
-            promise: runtime.getOrStartRemoteTrackingBaseRefresh(
+            promise: runtime.remoteFetches.getOrStartRemoteTrackingBaseRefresh(
               repo.path,
               remoteTrackingBase,
               ...localWorktreeGitOptionArgs
@@ -1015,12 +1015,12 @@ async function performLocalWorktreeCreate(
       if (!localBase.usable) {
         emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
         const refreshBase = (base: RemoteTrackingBase): Promise<RemoteFetchResult> =>
-          runtime.getOrStartRemoteTrackingBaseRefresh(
+          runtime.remoteFetches.getOrStartRemoteTrackingBaseRefresh(
             repo.path,
             base,
             ...localWorktreeGitOptionArgs
           )
-        const originFetch = runtime
+        const originFetch = runtime.remoteFetches
           .fetchRemoteWithCache(repo.path, 'origin', ...localWorktreeGitOptionArgs)
           .then(() => undefined)
           .catch(() => undefined)
@@ -1386,7 +1386,7 @@ async function performLocalWorktreeCreate(
           )
         }
         const trackingRefStillPresent = Boolean(
-          await runtime?.hasRemoteTrackingRef(
+          await runtime?.remoteFetches.hasRemoteTrackingRef(
             repo.path,
             remoteTrackingRefresh.base,
             ...localWorktreeGitOptionArgs
@@ -1445,7 +1445,7 @@ async function performLocalWorktreeCreate(
       if (
         !remoteTrackingRefresh.hadLocalBaseRef &&
         !(result.ok && result.cached) &&
-        !(await runtime?.hasRemoteTrackingRef(
+        !(await runtime?.remoteFetches.hasRemoteTrackingRef(
           repo.path,
           remoteTrackingRefresh.base,
           ...localWorktreeGitOptionArgs
