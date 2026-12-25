@@ -33,8 +33,9 @@ import { readBotChats } from '../chat-tree/use-bot-chat-tree'
 import { openBotFromSidebar, openBotHomePanelFromSidebar } from '../sidebar/rows/BotRow'
 import { askItemChatOpenTarget } from './bot-item-chat-open'
 import { openBotItem } from './bot-item-open'
-import { beginItemOpen, trackItemChatOpen } from './newest-item-open'
+import { beginItemOpen, supersedeItemOpen, trackItemChatOpen } from './newest-item-open'
 import { botItemLastRead } from './use-bot-items'
+import { watchUserLeavingItem } from './user-leaving-item'
 
 /** The sessions an open tab of the chat an item's answer goes to can be keyed by, or null where the
  *  open stays as it was: another bot's item, a teammate's copy, an unlisted shared bot, a group room's
@@ -85,8 +86,8 @@ type ItemChatPlacement = 'shown' | 'unplaced' | 'superseded'
 type ItemChatOpen = { placed: Promise<ItemChatPlacement>; cancel: () => void }
 
 /** Brings the item's chat to the front without its composer taking focus. `cancel` stops this open
- *  only, never a newer one that replaced it. */
-function openItemChat(bot: Bot, session: string, retry: () => Promise<unknown>): ItemChatOpen {
+ *  only, never a newer one that replaced it. Quiet: the item opens either way. */
+function openItemChat(bot: Bot, session: string): ItemChatOpen {
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
   cancelPendingBotThreadOpen()
   const source = {
@@ -125,7 +126,7 @@ function openItemChat(bot: Bot, session: string, retry: () => Promise<unknown>):
   const onSuperseded = (): void => {
     superseded = true
   }
-  const placed = openBotChatTab(bot, session, intent, undefined, { retry, onSuperseded })
+  const placed = openBotChatTab(bot, session, intent, undefined, { onSuperseded, quiet: true })
     .catch(() => false)
     .then((opened): ItemChatPlacement => {
       if (!opened) {
@@ -191,20 +192,38 @@ async function placeItemChat(
     }
     session = target?.answerSessionId
   }
-  // A chat open only in a twin row would take the window off the bot's own Home.
-  if (!session || !opensHere(bot, session) || findOpenSessionInTwinRow(home, session)) {
+  // A room, or a chat open only in a twin row, would take the window off the bot's own Home.
+  if (
+    !session ||
+    isBotGroupMemberSession(session) ||
+    !opensHere(bot, session) ||
+    findOpenSessionInTwinRow(home, session)
+  ) {
     return 'unplaced'
   }
   if (shownChatTab(home)?.entityId === session) {
     return 'shown'
   }
-  const opening = openItemChat(bot, session, async () =>
-    openBotItemInItsChat(bot, item, null, true)
-  )
+  const opening = openItemChat(bot, session)
   const settle = trackItemChatOpen(opening)
   const placed = await opening.placed
   settle()
   return current() ? placed : 'superseded'
+}
+
+/** Brings the chat of an item that already shows forward, unless the user goes back to work first. */
+function followWithItemChat(
+  bot: Bot,
+  item: BotItem,
+  sessions: readonly string[],
+  current: () => boolean
+): void {
+  const stopWatching = watchUserLeavingItem(() => {
+    if (current()) {
+      supersedeItemOpen()
+    }
+  })
+  void placeItemChat(bot, item, sessions, current).finally(stopWatching)
 }
 
 /** An older open still landing would pull its chat over the one this item needs. */
@@ -221,7 +240,7 @@ export function openNeedsYouItem(bot: Bot, item: BotItem, show: () => void): voi
   const front = shownChatTab(folderWorkspaceKey(bot.folderWorkspaceId))?.entityId
   show()
   if (sessions && front && !sessions.includes(front)) {
-    void placeItemChat(bot, item, sessions, open.current)
+    followWithItemChat(bot, item, sessions, open.current)
   } else if (open.restoring) {
     stopOlderChatOpen()
   }
@@ -256,7 +275,7 @@ export function openBotItemInItsChat(
       if (open.current()) {
         openBotItem(bot, item.uid)
         // Only now: Home's own navigation would cancel a chat open already waiting on the host.
-        void placeItemChat(bot, item, sessions, beginItemOpen().current)
+        followWithItemChat(bot, item, sessions, beginItemOpen().current)
       }
     })
     return

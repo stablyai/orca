@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { useRef } from 'react'
 import { renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type * as BotSessionOpenModule from '../bot-session-open'
 import type * as BotChatTreeModule from '../chat-tree/use-bot-chat-tree'
 import type { NativeChatComposerHandle } from '@/components/native-chat/composer/native-chat-composer-types'
+import { toast } from 'sonner'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { useAppStore } from '@/store'
@@ -22,7 +23,7 @@ type Mocks = {
         sessionId: string,
         intent: unknown,
         signal: unknown,
-        options?: { retry?: () => Promise<unknown>; onSuperseded?: () => void }
+        options?: { onSuperseded?: () => void }
       ) => Promise<boolean>)
   /** The bot's kept chat tree. */
   chats: { chatId: string; liveSessionId?: string }[]
@@ -58,7 +59,7 @@ vi.mock('../chat-tree/use-bot-chat-tree', async (importOriginal) => ({
   ...(await importOriginal<typeof BotChatTreeModule>()),
   readBotChats: () => mocks.chats
 }))
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn(), custom: vi.fn() } }))
 vi.mock('../needs-you/BotHoverNeedsYou', () => ({ revealBotHome: vi.fn() }))
 
 import {
@@ -175,7 +176,7 @@ function activityRow(): HTMLElement {
 }
 
 /** The bot's host: `live` is the session an item's answer goes to, absent on an older host. */
-function hostAnswering(live?: string, reveal: 'opens' | 'refused' = 'opens'): void {
+function hostAnswering(live?: string, reveal: 'opens' | 'refused' | 'unreachable' = 'opens'): void {
   mocks.rpc.mockImplementation(async (_host, method) => {
     if (method === 'bots.items.chatOpenTarget') {
       return { sessionId: 'saved-chat', ...(live ? { answerSessionId: live } : {}) }
@@ -189,14 +190,32 @@ function hostAnswering(live?: string, reveal: 'opens' | 'refused' = 'opens'): vo
     if (reveal === 'refused') {
       return { ok: false, refusal: { code: 'agent_session_unsupported' } }
     }
+    if (reveal === 'unreachable') {
+      throw new Error('host unreachable')
+    }
+    // As the host's own publication draws it: listed, never brought to the front.
     useAppStore.getState().createUnifiedTab(HOME, 'agent-session', {
       id: structuredAgentSessionTabId(live),
       entityId: live,
       agentSessionAgent: 'claude',
-      label: 'Chat'
+      label: 'Chat',
+      activate: false
     })
     return { ok: true, sessionId: live, workspaceId: HOME, agent: 'claude' }
   })
+}
+
+/** Holds the host's answer to `held` until the returned function runs. */
+function holdHost(held: string): () => void {
+  const answer = mocks.rpc.getMockImplementation()!
+  const { promise, resolve } = Promise.withResolvers<void>()
+  mocks.rpc.mockImplementation(async (host, method, params) => {
+    if (method === held) {
+      await promise
+    }
+    return answer(host, method, params)
+  })
+  return resolve
 }
 
 function calls(method: string): unknown[] {
@@ -204,7 +223,7 @@ function calls(method: string): unknown[] {
 }
 
 async function settle(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) {
+  for (let i = 0; i < 200; i += 1) {
     await Promise.resolve()
   }
 }
@@ -212,15 +231,12 @@ async function settle(): Promise<void> {
 /** A chat open the test resolves: `place` puts A in front as activation does, outside any navigate. */
 function heldOpen(): {
   intent: () => ChatOpenIntent
-  retry: () => Promise<unknown>
   place: (tabId: string) => void
   resolve: (opened: boolean) => void
 } {
   let intent: ChatOpenIntent | null = null
-  let retry: () => Promise<unknown> = async () => {}
   let resolve: (opened: boolean) => void = () => {}
-  mocks.openChat = (_bot, _session, passed, _signal, options) => {
-    retry = options?.retry ?? retry
+  mocks.openChat = (_bot, _session, passed) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: openBotChatTab's third argument.
     intent = passed as ChatOpenIntent
     return new Promise<boolean>((done) => {
@@ -229,7 +245,6 @@ function heldOpen(): {
   }
   return {
     intent: () => intent!,
-    retry: () => retry(),
     place: (tabId) => {
       useAppStore.getState().setActiveWorktree(HOME)
       useAppStore.getState().activateTab(tabId, { worktreeId: HOME })
@@ -239,6 +254,7 @@ function heldOpen(): {
 }
 
 beforeEach(() => {
+  vi.clearAllMocks()
   mocks.rpc.mockReset()
   mocks.rpc.mockImplementation(async () => ({}))
   mocks.openChat = null
@@ -336,32 +352,33 @@ describe('a chat with no open tab, whose bot chats are unread', () => {
     expect(calls('agentSession.reveal')).toEqual([])
   })
 
-  it('a refused open still opens the item', async () => {
-    seed(HOME)
-    hostAnswering('chat-q', 'refused')
-    const show = vi.fn()
-    openNeedsYouItem(BOT, item({ id: 'chat-q' }), show)
-    expect(show).toHaveBeenCalledTimes(1)
-    await vi.waitFor(() => expect(calls('agentSession.reveal')).toHaveLength(1))
-    openBotItemInItsChat(BOT, item({ id: 'chat-q' }), null, true)
-    await vi.waitFor(() => expect(requestedItem()).toBe('item-12'))
-    await vi.waitFor(() => expect(calls('agentSession.reveal')).toHaveLength(2))
-    expect(focusedChat()).toBe('chat-b')
-  })
+  it.each(['refused', 'unreachable'] as const)(
+    '%s: a failed open still opens the item, leaves the front chat and says nothing',
+    async (reveal) => {
+      seed(HOME)
+      hostAnswering('chat-q', reveal)
+      const show = vi.fn()
+      openNeedsYouItem(BOT, item({ id: 'chat-q' }), show)
+      expect(show).toHaveBeenCalledTimes(1)
+      await vi.waitFor(() => expect(calls('agentSession.reveal')).toHaveLength(1))
+      await settle()
+      openBotItemInItsChat(BOT, item({ id: 'chat-q' }), null, true)
+      await vi.waitFor(() => expect(requestedItem()).toBe('item-12'))
+      await vi.waitFor(() => expect(calls('agentSession.reveal')).toHaveLength(2))
+      await settle()
+      expect(focusedChat()).toBe('chat-b')
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(toast.info).not.toHaveBeenCalled()
+      expect(toast.custom).not.toHaveBeenCalled()
+    }
+  )
 
   it.each(['bots.items.chatOpenTarget', 'agentSession.reveal'])(
     'never moves the chat once the user picked another tab during %s',
     async (held) => {
       const tabs = seed(HOME)
-      hostAnswering('chat-q', held === 'agentSession.reveal' ? 'refused' : 'opens')
-      const answer = mocks.rpc.getMockImplementation()!
-      const { promise, resolve } = Promise.withResolvers<void>()
-      mocks.rpc.mockImplementation(async (host, method, params) => {
-        if (method === held) {
-          await promise
-        }
-        return answer(host, method, params)
-      })
+      hostAnswering('chat-q')
+      const resolve = holdHost(held)
       const show = vi.fn()
       openNeedsYouItem(BOT, item({ id: 'chat-q' }), show)
       await vi.waitFor(() => expect(calls(held)).toHaveLength(1))
@@ -381,14 +398,7 @@ describe('a chat with no open tab, whose bot chats are unread', () => {
     async (_n, leave, shown) => {
       seed(ELSEWHERE)
       hostAnswering('chat-q')
-      const answer = mocks.rpc.getMockImplementation()!
-      const { promise, resolve } = Promise.withResolvers<void>()
-      mocks.rpc.mockImplementation(async (host, method, params) => {
-        if (method === 'bots.items.chatOpenTarget') {
-          await promise
-        }
-        return answer(host, method, params)
-      })
+      const resolve = holdHost('bots.items.chatOpenTarget')
       openBotItemInItsChat(BOT, item({ id: 'chat-q' }), null, true)
       await vi.waitFor(() => expect(requestedItem()).toBe('item-12'))
       expect(calls('bots.items.chatOpenTarget')).toHaveLength(1)
@@ -399,6 +409,57 @@ describe('a chat with no open tab, whose bot chats are unread', () => {
       expect(requestedItem()).toBe(shown)
     }
   )
+
+  describe.each(['bots.items.chatOpenTarget', 'agentSession.reveal'])('during %s', (held) => {
+    /** A panel row's chat still opening, with the panel's column and chat B's field on screen. */
+    async function pendingOpen() {
+      seed(HOME)
+      useAppStore.setState({ rightSidebarOpen: true, rightSidebarEffectiveTab: 'bot-activity' })
+      hostAnswering('chat-q')
+      const release = holdHost(held)
+      const field = document.body.appendChild(document.createElement('textarea'))
+      const column = document.body.appendChild(document.createElement('div'))
+      column.dataset.rightSidebarPanelColumn = ''
+      const reclaim = vi.fn()
+      onTestFinished(
+        registerNativeChatComposerReclaim(structuredAgentSessionTabId('chat-q'), reclaim, null)
+      )
+      openNeedsYouItem(BOT, item({ id: 'chat-q' }), vi.fn())
+      await vi.waitFor(() => expect(calls(held)).toHaveLength(1))
+      const answer = async (): Promise<void> => {
+        release()
+        await settle()
+      }
+      return { field, column, reclaim, answer }
+    }
+
+    it.each<[string, (field: HTMLElement) => void]>([
+      ['a press', (field) => field.dispatchEvent(new Event('pointerdown', { bubbles: true }))],
+      ['a key', (field) => field.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true }))],
+      ['closing the sidebar', () => useAppStore.getState().setRightSidebarOpen(false)],
+      [
+        'another sidebar tab',
+        () => useAppStore.getState().setRightSidebarEffectiveTab('source-control')
+      ]
+    ])('%s back at chat B keeps it in front with focus', async (_name, leave) => {
+      const { field, reclaim, answer } = await pendingOpen()
+      field.focus()
+      leave(field)
+      await answer()
+      expect(focusedChat()).toBe('chat-b')
+      expect(document.activeElement).toBe(field)
+      expect(reclaim).not.toHaveBeenCalled()
+    })
+
+    it("working in the item's panel, or its reply keys, still brings its chat forward", async () => {
+      const { column, answer } = await pendingOpen()
+      column.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      column.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true }))
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true }))
+      await answer()
+      expect(focusedChat()).toBe('chat-q')
+    })
+  })
 
   it('a chat open only in a twin row leaves the window on the bot Home with its item', async () => {
     seed(HOME)
@@ -516,24 +577,6 @@ describe('Activity → Open in bot', () => {
     openBotItemInItsChat(BOT, item(), null, false)
     await vi.waitFor(() => expect(requestedItem()).toBe('item-12'))
     expect(open).not.toHaveBeenCalled()
-  })
-
-  it('Retry after a failed chat open opens the item, not only the chat', async () => {
-    const tabs = seed(ELSEWHERE)
-    const first = heldOpen()
-    openBotItemInItsChat(BOT, item(), null, true)
-    await settle()
-    first.resolve(false)
-    // The item opens on Home meanwhile.
-    await vi.waitFor(() => expect(requestedItem()).toBe('item-12'))
-    declineBotItemOpenRequest(renderHook(() => usePendingBotItemOpenRequest(BOT)).result.current!)
-    const second = heldOpen()
-    void first.retry()
-    await settle()
-    second.place(tabs.a)
-    second.resolve(true)
-    await vi.waitFor(() => expect(requestedItem()).toBe('item-12'))
-    expect(focusedChat()).toBe('chat-a')
   })
 
   it("a panel click on the shown chat's item stops an Activity open still restoring another chat", async () => {
