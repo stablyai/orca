@@ -128,6 +128,10 @@ export class AcpBackgroundWaitActivity {
     return wait.length > 0 ? [...events, ...wait] : events
   }
 
+  isRetryActive(): boolean {
+    return this.retryActive
+  }
+
   setRetryActive(active: boolean): void {
     this.retryActive = active
     if (active) {

@@ -506,4 +506,147 @@ describe('AcpBackgroundWaitActivity', () => {
     })
     slot.dispose()
   })
+
+  it('drops a backpressured passive wait if a newer retry takes ownership before drain', async () => {
+    const activities: (AgentSessionTurnActivity | null)[] = []
+    const setActivity = (activity: AgentSessionTurnActivity | null): void => {
+      activities.push(activity)
+    }
+    let refuseWrites = false
+    const lane = new AcpStructuredLane({
+      sink: {
+        tryAppendTransition: () =>
+          refuseWrites ? { accepted: false, reason: 'backpressure' } : { accepted: true },
+        setActivity
+      },
+      sessionId: SESSION_ID,
+      agent: 'antigravity',
+      agentName: 'Antigravity',
+      generation: 'gen-2',
+      providerSessionId: SESSION_ID,
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      logger: { warn: () => {}, error: () => {} },
+      onInputAccepted: () => {},
+      onFailed: () => {},
+      now: () => 600
+    })
+
+    const captured: {
+      publishRetry?: (activity: Omit<AgentSessionTurnActivity, 'turnId'> | null) => void
+    } = {}
+
+    const slot = new AcpSessionLaneSlot()
+    slot.open({
+      setActivity,
+      launch: {
+        args: [],
+        env: {},
+        sessionStoreArgs: [],
+        spec: {
+          observeTurnRetries: ({ publish }) => {
+            captured.publishRetry = publish
+            return {
+              progress: () => publish(null),
+              dispose: () => {}
+            }
+          }
+        }
+      },
+      lane,
+      providerSessionId: SESSION_ID,
+      attaching: false,
+      onReplayOverflow: () => {},
+      now: () => 600
+    })
+
+    lane.apply(lane.translator.openPrompt('msg-6', 600).events)
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        sessionUpdate({
+          sessionUpdate: 'tool_call',
+          toolCallId: 'cmd-6',
+          name: 'run_command',
+          title: 'npm test',
+          kind: 'execute',
+          status: 'in_progress',
+          rawInput: { CommandLine: 'npm test' }
+        }),
+        610
+      )
+    )
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        sessionUpdate({
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Waiting on command and subagent.' }
+        }),
+        615
+      )
+    )
+    lane.apply(
+      lane.translator.notification(
+        ANTIGRAVITY_CHILD_UPDATE_METHOD,
+        {
+          type: 'status',
+          rootSessionId: SESSION_ID,
+          childSessionId: 'sub-6',
+          label: 'Worker',
+          state: 'working',
+          started: true
+        },
+        620
+      )
+    )
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        sessionUpdate({ sessionUpdate: 'usage_update', size: 100_000, used: 1_000 }),
+        625
+      )
+    )
+    await Promise.resolve()
+
+    // First retry owns activity, then journal backpressure blocks the lane backlog.
+    captured.publishRetry?.({ text: 'Retrying (attempt 1)…' })
+    refuseWrites = true
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        sessionUpdate({
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 'cmd-6',
+          status: 'completed'
+        }),
+        630
+      )
+    )
+    // progress() clears first retry and queues the remaining subagent wait behind the refused entry.
+    slot.observeUpdate({
+      sessionId: SESSION_ID,
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'cmd-6',
+        status: 'completed'
+      }
+    })
+    // Before backpressure clears, a second retry takes ownership directly.
+    captured.publishRetry?.({ text: 'Retrying (attempt 2)…' })
+    expect(activities.at(-1)?.text).toBe('Retrying (attempt 2)…')
+
+    // Draining the backlog must drop the stale passive wait instead of replacing the active retry.
+    refuseWrites = false
+    lane.retry()
+    expect(activities.at(-1)?.text).toBe('Retrying (attempt 2)…')
+
+    // Once the second retry clears, syncing restores the remaining subagent wait.
+    captured.publishRetry?.(null)
+    expect(activities.at(-1)).toEqual({
+      turnId: lane.openTurnId,
+      text: 'Waiting on 1 subagent',
+      backgroundWait: { backgroundTasks: 0, subagents: 1 }
+    })
+    slot.dispose()
+  })
 })

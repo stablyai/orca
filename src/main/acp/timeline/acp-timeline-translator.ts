@@ -188,6 +188,7 @@ export class AcpTimelineTranslator {
   }
 
   syncBackgroundWait = (): ProviderTimelineEvent[] => this.backgroundWait.sync(this.activeTurn)
+  isRetryActivityActive = (): boolean => this.backgroundWait.isRetryActive()
   setRetryActivityActive = (active: boolean): void => this.backgroundWait.setRetryActive(active)
 
   sessionEvent = (event: AcpSessionEvent, at: number): ProviderTimelineEvent[] =>
