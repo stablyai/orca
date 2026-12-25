@@ -46,11 +46,16 @@ export async function inspectDownloadDestination(
   }
 }
 
-export class DownloadPromotionError extends Error {
-  constructor(tempPath: string, cause: unknown) {
-    const reason = cause instanceof Error ? cause.message : String(cause)
-    super(`${reason}\nDownload preserved at ${tempPath}.`, { cause })
+export async function assertDestinationStillUnclaimed(destinationPath: string): Promise<void> {
+  try {
+    await stat(destinationPath)
+  } catch (error) {
+    if (isENOENT(error)) {
+      return
+    }
+    throw error
   }
+  throw new Error('Destination file appeared before download completed')
 }
 
 export async function promoteDownloadedFile(
@@ -60,11 +65,13 @@ export async function promoteDownloadedFile(
 ): Promise<void> {
   if (!destinationExisted) {
     try {
-      await promoteDownloadedFileWithoutOverwrite(tempPath, destinationPath, () =>
-        Promise.reject(new Error('Destination file appeared before download completed'))
-      )
-    } catch (error) {
-      throw new DownloadPromotionError(tempPath, error)
+      // Unlike rename, link fails when another save took the name first.
+      await link(tempPath, destinationPath)
+      await cleanupLocalTransferPath(tempPath)
+    } catch {
+      // The name is taken, or the volume has no hard links.
+      await assertDestinationStillUnclaimed(destinationPath)
+      await rename(tempPath, destinationPath)
     }
     await showSavedFileInFinder(destinationPath)
     return
