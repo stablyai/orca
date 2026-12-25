@@ -20,28 +20,40 @@ const RECHECK_MS = 10
 const CLOCK_LAG_MS = 16
 
 const readTable = (signal: AbortSignal): Promise<WindowsProcessIdentityRow[] | null> =>
-  waitForPromiseWithSignal(readWindowsProcessIdentityTableFresh(), signal).catch(() => null)
+  signal.aborted
+    ? Promise.resolve(null)
+    : waitForPromiseWithSignal(readWindowsProcessIdentityTableFresh(), signal).catch(() => null)
 
 /**
  * Ends a tree without starting a process, which would block this thread while security software scans it.
- * Resolves whether the tree ended, or null when taskkill has to end what is left from the root.
+ * `taskkill` ends what is left from the root. Resolves whether the whole tree ended.
  */
-export async function endWindowsProcessTree(rootPid: number): Promise<boolean | null> {
+export async function endWindowsProcessTree(
+  rootPid: number,
+  taskkill: () => Promise<boolean>
+): Promise<boolean> {
   const terminate = windowsProcessTreeAddon()?.terminateProcessByIdentity
   const rootBorn = terminate ? readWindowsProcessCreationTime(rootPid) : null
   if (!terminate || rootBorn === null) {
-    return null
+    return taskkill()
   }
+  const requestedAtMs = Date.now()
   const root = { pid: rootPid, born: rootBorn }
-  // The pid must still be the root's when taskkill gets it.
-  const leaveToTaskkill = (): null | false =>
-    readWindowsProcessCreationTime(rootPid) === rootBorn ? null : false
+  const rootIsItself = (): boolean => readWindowsProcessCreationTime(rootPid) === rootBorn
 
   const handover = AbortSignal.timeout(HANDOVER_MS)
+  const confirmBy = AbortSignal.timeout(CONFIRM_MS)
   let rows = await readTable(handover)
-  const members = rows && windowsProcessDescendants(rows, root, true)
+  if (!rows && !rootIsItself()) {
+    // Only a table still leads to what the root left behind.
+    rows = await readTable(confirmBy)
+  }
+  // Once the root is gone, only children started before the request are surely its own.
+  const rootListed = rows?.some(({ pid }) => pid === rootPid)
+  const members =
+    rows && windowsProcessDescendants(rows, root, true, rootListed ? undefined : requestedAtMs)
   if (!rows || !members) {
-    return leaveToTaskkill()
+    return rootIsItself() ? taskkill() : false
   }
   /** Ended here, so the pid was theirs until `untilMs`. */
   const ended = new Map<number, WindowsProcessIdentity & { untilMs: number }>()
@@ -64,10 +76,11 @@ export async function endWindowsProcessTree(rootPid: number): Promise<boolean | 
       return true
     })
     left.reverse()
-    rows = await readTable(left.length > 0 ? handover : AbortSignal.timeout(CONFIRM_MS))
+    rows = await readTable(left.length === 0 || ended.has(rootPid) ? confirmBy : handover)
     if (!rows) {
       // Without this read, a child started meanwhile could still run.
-      return left.length > 0 ? leaveToTaskkill() : false
+      proven &&= left.length > 0
+      break
     }
     const listed = new Map(rows.map((row) => [row.pid, row.creationTimeMs]))
     const isListed = ({ pid, born }: WindowsProcessIdentity): boolean => listed.get(pid) === born
@@ -80,15 +93,17 @@ export async function endWindowsProcessTree(rootPid: number): Promise<boolean | 
     // Children started meanwhile.
     for (const { pid, ppid, creationTimeMs: born } of rows) {
       const parent = parents.get(ppid)
+      if (!parent || left.some((known) => known.pid === pid)) {
+        continue
+      }
+      if (born === undefined) {
+        proven = false
+        continue
+      }
       const holderBorn = listed.get(ppid)
-      if (
-        !parent ||
-        born === undefined ||
-        born < parent.born ||
-        (holderBorn !== undefined && holderBorn !== parent.born && born >= holderBorn) ||
-        ended.get(pid)?.born === born ||
-        left.some((known) => known.pid === pid)
-      ) {
+      const ofLaterHolder =
+        holderBorn !== undefined && holderBorn !== parent.born && born >= holderBorn
+      if (born < parent.born || ofLaterHolder || ended.get(pid)?.born === born) {
         continue
       }
       if (parent.untilMs === null) {
@@ -105,7 +120,7 @@ export async function endWindowsProcessTree(rootPid: number): Promise<boolean | 
     }
   }
   if (left.length > 0) {
-    return leaveToTaskkill()
+    return rootIsItself() && (await taskkill()) && proven
   }
   // As with taskkill, a root that exited by itself proves nothing about its children.
   return proven && ended.get(rootPid)?.born === rootBorn

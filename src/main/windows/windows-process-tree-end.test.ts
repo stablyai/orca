@@ -13,7 +13,7 @@ vi.mock('./windows-process-table', () => {
     host.rows.find((row) => row.pid === pid)?.creationTimeMs ?? null
   return {
     readWindowsProcessCreationTime: born,
-    readWindowsProcessIdentityTableFresh: async () => [...host.rows],
+    readWindowsProcessIdentityTableFresh: () => Promise.resolve().then(() => [...host.rows]),
     windowsProcessTreeAddon: () => ({
       terminateProcessByIdentity: (pid: number, creationTimeMs: number) => {
         if (host.refused.has(pid) || born(pid) !== creationTimeMs) {
@@ -36,12 +36,14 @@ const row = (pid: number, ppid: number, creationTimeMs: number): WindowsProcessI
   name: 'p.exe',
   creationTimeMs
 })
+const taskkill = vi.fn(async () => true)
 const running = (): number[] => host.rows.map(({ pid }) => pid)
 
 beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(NOW)
   host.refused = new Set()
   host.onEnd = () => {}
+  taskkill.mockClear()
 })
 
 it('ends the tree and children started while it ends, and nothing whose parent pid was reused', async () => {
@@ -63,7 +65,7 @@ it('ends the tree and children started while it ends, and nothing whose parent p
     }
   }
 
-  await expect(endWindowsProcessTree(10)).resolves.toBe(true)
+  await expect(endWindowsProcessTree(10, taskkill)).resolves.toBe(true)
   expect(running()).toEqual([20, 12, 21, 22])
 })
 
@@ -76,16 +78,19 @@ it('does not follow a pid that was reused and freed again', async () => {
     }
   }
 
-  await expect(endWindowsProcessTree(10)).resolves.toBe(false)
+  await expect(endWindowsProcessTree(10, taskkill)).resolves.toBe(false)
   expect(running()).toEqual([21])
 })
 
-it('does not call a tree ended when the root exited by itself', async () => {
+it('ends only what an exited root surely started, and does not call the tree ended', async () => {
   host.rows = [row(10, 1, 500_000)]
-  const stop = endWindowsProcessTree(10)
-  host.rows = []
+  const stop = endWindowsProcessTree(10, taskkill)
+  // Pid 10 went to another process, which started 21 and exited too.
+  host.rows = [row(11, 10, 500_100), row(12, 11, NOW + 5), row(21, 10, NOW + 5)]
 
   await expect(stop).resolves.toBe(false)
+  expect(running()).toEqual([21])
+  expect(taskkill).not.toHaveBeenCalled()
 })
 
 it('leaves a refused process reachable from the root for taskkill', async () => {
@@ -96,7 +101,11 @@ it('leaves a refused process reachable from the root for taskkill', async () => 
     row(12, 11, 500_200),
     row(13, 10, 500_300)
   ]
+  taskkill.mockImplementationOnce(async () => {
+    expect(running()).toEqual([10, 11, 12])
+    return true
+  })
 
-  await expect(endWindowsProcessTree(10)).resolves.toBeNull()
-  expect(running()).toEqual([10, 11, 12])
+  await expect(endWindowsProcessTree(10, taskkill)).resolves.toBe(true)
+  expect(taskkill).toHaveBeenCalledTimes(1)
 })

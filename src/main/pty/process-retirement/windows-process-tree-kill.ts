@@ -22,7 +22,7 @@ export async function terminateWindowsProcessTree(
   if (!admitSelfInitiatedTreeKill({ pid: rootPid, site, scope: 'win-taskkill-tree' })) {
     return false
   }
-  return (await endWindowsProcessTree(rootPid)) ?? taskkill(rootPid, timeoutMs)
+  return endWindowsProcessTree(rootPid, () => taskkill(rootPid, timeoutMs))
 }
 
 function taskkill(rootPid: number, timeout: number): Promise<boolean> {
