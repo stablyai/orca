@@ -25,7 +25,9 @@ import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/termi
 import { applyFullAccessRuleToSpawn } from './spawn-full-access-rule'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
 import { injectTerminalProjectEnv } from './terminal-project-env'
+import { keepClaudePluginUpdates } from './claude-plugin-update-env'
 import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import type { PtySpawnIpcArgs } from '../ipc/spawn-types'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
@@ -167,8 +169,10 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       ? { prevalidatedCwd: input.prevalidatedCwd }
       : {}),
     env,
+    // The floating terminal belongs to no workspace, so it keeps the shell's own history (#15942).
     historyIsolationEnabled:
-      input.historyIsolationEnabled ?? settings?.terminalScopeHistoryByWorktree ?? true,
+      args.worktreeId !== FLOATING_TERMINAL_WORKTREE_ID &&
+      (input.historyIsolationEnabled ?? settings?.terminalScopeHistoryByWorktree ?? true),
     ...(launchAgent ? { launchAgent } : {}),
     ...(input.spawnIntent ? { spawnIntent: input.spawnIntent } : {}),
     ...(input.isNewSession ? { isNewSession: true } : {}),
@@ -227,12 +231,13 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions.sessionId = input.sessionId
   }
   if (!connectionId) {
-    await injectTerminalProjectEnv({
+    const projectEnv = await injectTerminalProjectEnv({
       store: input.store,
       worktreeId: args.worktreeId,
       spawnOptions,
       env
     })
+    await keepClaudePluginUpdates(input, spawnOptions, projectEnv)
     // Daemon spawns must honor saved Windows shell preference too.
     if (effectiveShellOverride !== undefined) {
       spawnOptions.shellOverride = effectiveShellOverride

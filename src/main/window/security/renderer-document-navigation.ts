@@ -51,12 +51,15 @@ export function registerRendererDocumentNavigation(
     isSameDocument: boolean,
     isMainFrame: boolean
   ): void => {
-    if (isMainFrame && !isSameDocument && isRendererDocumentNavigation(webContents.getURL(), url)) {
-      if (!fenceActive) {
-        fenceActive = true
-        fenceGeneration = documentGeneration
-        cancelReload = onStarted() ?? null
-      }
+    if (
+      isMainFrame &&
+      !isSameDocument &&
+      isRendererDocumentNavigation(webContents.getURL(), url) &&
+      !fenceActive
+    ) {
+      fenceActive = true
+      fenceGeneration = documentGeneration
+      cancelReload = onStarted() ?? null
     }
   }
   const onDidFailProvisionalLoad = (

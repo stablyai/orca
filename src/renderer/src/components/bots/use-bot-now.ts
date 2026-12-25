@@ -14,16 +14,16 @@ import {
   type BotNow
 } from '../../../../shared/bots/bot-now'
 import { useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
-import { usePublishBotNeedsYou } from './bot-needs-you-published'
-import { readBotActivity, useBotActivity } from './use-bot-activity'
-import { readBotChats, useBotChatTree } from './use-bot-chat-tree'
+import { usePublishBotNeedsYou } from './needs-you/bot-needs-you-published'
+import { readBotActivity, useBotActivity } from './work/use-bot-activity'
+import { readBotChats, useBotChatTree } from './chat-tree/use-bot-chat-tree'
 import {
   readBotConnectorsNeedingOwner,
   useBotConnectorEntries,
   type BotConnectorEntry
-} from './bot-connector-entries'
+} from './connectors/bot-connector-entries'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { readPairedServerAsks, usePairedServerAsks } from './use-paired-server-asks'
+import { readPairedServerAsks, usePairedServerAsks } from './hosts/use-paired-server-asks'
 import { readBotOthersWorkScope, useBotOthersWorkScope } from '@/lib/bot-own-work'
 import {
   isWorkspaceOwnedByThisWindow,
@@ -31,7 +31,10 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { agentStatusEntryFromSessionSummary, useBotSessionFeedState } from './bot-feed-home-status'
+import {
+  agentStatusEntryFromSessionSummary,
+  useBotSessionFeedState
+} from './home-chat/bot-feed-home-status'
 
 export type BotNowView = BotNow<BotConnectorEntry, HostAccessRequest>
 export type BotNeedView = BotNeed<BotConnectorEntry, HostAccessRequest>

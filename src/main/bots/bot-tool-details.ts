@@ -7,12 +7,12 @@ import {
   type BotToolSecretInput,
   type BotToolServer
 } from '../../shared/bot-tools'
-import { readBotToolsSnapshot } from './bot-tools-file'
+import { readBotToolsSnapshot } from './tools/bot-tools-file'
 import {
   botToolCredentialHeaderNames,
   readBotToolCredential,
   readBotToolOAuth
-} from './bot-tool-credentials'
+} from './tools/bot-tool-credentials'
 
 export async function readBotToolDetails(folder: string, name: string): Promise<BotToolDetails> {
   const { servers, version } = await readBotToolsSnapshot(folder)
@@ -86,7 +86,7 @@ export function resolveBotToolInput(
       if (!destinationUnchanged) {
         throw new BotFailureError('toolDestinationChanged')
       }
-      value = saved?.[row.key]
+      value = savedValue(saved, row.key, remote)
       if (value === undefined) {
         throw new BotFailureError('toolSavedValueGone')
       }
@@ -109,6 +109,26 @@ export function resolveBotToolInput(
         ...(signIn ? { credential: signIn } : {})
       }
     : { name: draft.name, command: draft.command, args: draft.args, env: secrets }
+}
+
+/** A kept row's saved value: header names ignore case and exact spelling wins; environment names are exact. */
+function savedValue(
+  saved: Record<string, string> | undefined,
+  key: string,
+  header: boolean
+): string | undefined {
+  if (!saved) {
+    return undefined
+  }
+  // Why hasOwn: a name like `constructor` would otherwise read Object.prototype.
+  if (Object.hasOwn(saved, key)) {
+    return saved[key]
+  }
+  if (!header) {
+    return undefined
+  }
+  const match = Object.keys(saved).find((name) => name.toLowerCase() === key.toLowerCase())
+  return match === undefined ? undefined : saved[match]
 }
 
 /**

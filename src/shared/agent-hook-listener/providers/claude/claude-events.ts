@@ -2,14 +2,13 @@ import type { ParsedAgentStatusPayload } from '../../../agent-status/contracts/a
 import { isAskUserQuestionTool } from '../../../agent-status/lifecycle/agent-question-answered-intent'
 import { readClaudeBackgroundAgentTasks } from './background-tasks/claude-background-task-inventory'
 import {
-  claudeRosterHasRestoredSnapshotSubagent,
   claudeRosterHasRuntimeWorkingSubagent,
   foldClaudeBackgroundTasksIntoRoster,
   isClaudeChildTurnEndEvent,
-  reapUnconfirmedRestoredClaudeSubagents,
   upsertWorkingClaudeSubagent
 } from './lifecycle/claude-subagent-roster'
 import type { HookListenerState } from '../../listener-state'
+import type { ClaudeLeadTurnState } from '../../main-agent-turn-state'
 import { readFirstString } from '../../interactive-tool'
 import { shouldIgnoreCompactContinuationUserPromptSubmit } from '../../prompt-fields'
 import { readString } from '../../tool-input-preview'
@@ -21,13 +20,9 @@ import {
   getOrCreateClaudeSubagentRoster,
   readClaudeLeadModel,
   setClaudeMainAgentTurnState,
-  updateClaudeRunningNonAgentTask,
   voidClaimsOfReplacedClaudeSession
 } from './lifecycle/claude-roster-state'
-import {
-  resolveClaudePaneStatus,
-  claudeRowHasUnlistedLiveWork
-} from './lifecycle/claude-pane-hold-evidence'
+import { resolveClaudePaneStatus } from './lifecycle/claude-pane-hold-evidence'
 import { buildClaudeStatusPayload } from './lifecycle/claude-status-build'
 import {
   claudeStateBeforeWait,
@@ -41,6 +36,14 @@ import { CLAUDE_LATE_PROMPT_SUBMIT_EVENT } from './lifecycle/claude-prompt-turn-
 import { claudeHeldTurnEnd } from './lifecycle/claude-held-turn-end'
 import { normalizeClaudeSessionStart } from './lifecycle/claude-session-start-event'
 import {
+  dropUnconfirmedClaudeSubagents,
+  isHeldOnlyByRestoredClaudeSubagents,
+  isLeadAwaitingQuestionAnswer,
+  isParallelClaudeToolCompletion,
+  readClaudeTurnVerdict,
+  recordClaudeLeadBackgroundWork
+} from './lifecycle/claude-turn-boundary'
+import {
   isClaudePluginToolCall,
   isClaudeToolEvent,
   reportedClaudeStateName,
@@ -48,6 +51,26 @@ import {
 } from './lifecycle/claude-tool-events'
 
 const CLAUDE_HOOK_AGENT_ID_PREFIX = 'hook-agent-'
+
+/** Clears a settled wait and restores the displaced lead; inventing working cannot later fold back to done. */
+function endClaudeWait(
+  state: HookListenerState,
+  eventName: unknown,
+  promptText: string,
+  paneKey: string,
+  hookPayload: Record<string, unknown>,
+  waitingLead: ClaudeLeadTurnState
+): ParsedAgentStatusPayload | null {
+  const restored = setClaudeMainAgentTurnState(
+    state,
+    paneKey,
+    waitingLead.stateBeforeWait ?? { state: 'working' }
+  )
+  return buildClaudeStatusPayload(state, eventName, promptText, paneKey, hookPayload, {
+    ...resolveClaudePaneStatus(state, paneKey, restored),
+    updateToolSnapshot: true
+  })
+}
 
 export function normalizeClaudeEvent(
   state: HookListenerState,
@@ -83,18 +106,12 @@ export function normalizeClaudeEvent(
   const previousLead = state.claudeLeadStateByPaneKey.get(paneKey)
   // Only Stop/StopFailure carries a turn verdict; cancellation never retires surviving shell/cron/subagent work.
   const isTurnBoundary = eventName === 'Stop' || eventName === 'StopFailure'
-  // Plain Stop has unknown outcome. Carry inferred cancellation; is_interrupt remains a secondary source for supporting builds.
-  const outcome = !isTurnBoundary
-    ? undefined
-    : (eventAgentId === undefined && hookPayload['is_interrupt'] === true) ||
-        (!opensTurn && previousLead?.outcome === 'cancellation')
-      ? ('cancellation' as const)
-      : eventName === 'StopFailure'
-        ? ('failure' as const)
-        : undefined
-  // StopFailure names why the turn failed (`rate_limit`, `authentication_failed`, ...) and says it.
-  const failureError = outcome === 'failure' ? readString(hookPayload, 'error') : undefined
-  const failureMessage = failureError && readString(hookPayload, 'last_assistant_message')
+  const { outcome, failure } = readClaudeTurnVerdict(
+    eventName,
+    hookPayload,
+    eventAgentId === undefined,
+    opensTurn ? undefined : previousLead?.outcome
+  )
   const backgroundTasks = readClaudeBackgroundAgentTasks(hookPayload)
   const isTaskWakeup =
     eventAgentId === undefined &&
@@ -102,10 +119,6 @@ export function normalizeClaudeEvent(
   if (eventName === 'PostToolUse' && eventAgentId === undefined) {
     recordClaudeTeammateSpawn(state, paneKey, hookPayload)
   }
-  const sessionCrons = hookPayload['session_crons']
-  const sessionCronInventoryPresent = Array.isArray(sessionCrons)
-  const hasActiveSessionCron = sessionCronInventoryPresent && sessionCrons.length > 0
-
   if (shouldIgnoreCompactContinuationUserPromptSubmit(eventName, promptText)) {
     return null
   }
@@ -135,15 +148,7 @@ export function normalizeClaudeEvent(
     if (previousLead?.state !== 'waiting' || previousLead.waitingAgentId !== eventAgentId) {
       return null
     }
-    const restored = setClaudeMainAgentTurnState(
-      state,
-      paneKey,
-      previousLead.stateBeforeWait ?? { state: 'working' }
-    )
-    return buildClaudeStatusPayload(state, eventName, promptText, paneKey, hookPayload, {
-      ...resolveClaudePaneStatus(state, paneKey, restored),
-      updateToolSnapshot: true
-    })
+    return endClaudeWait(state, eventName, promptText, paneKey, hookPayload, previousLead)
   }
   if (eventName === 'PostToolBatch') {
     return settleClaudeToolBatch(state, eventName, promptText, paneKey, hookPayload, eventAgentId)
@@ -158,31 +163,22 @@ export function normalizeClaudeEvent(
   if (!reportedStateName) {
     return null
   }
-  if (backgroundTasks.present && eventAgentId === undefined) {
-    updateClaudeRunningNonAgentTask(state, paneKey, backgroundTasks)
-  }
-  if (sessionCronInventoryPresent && eventAgentId === undefined) {
-    if (hasActiveSessionCron) {
-      state.claudeActiveSessionCronPaneKeys.add(paneKey)
-    } else {
-      state.claudeActiveSessionCronPaneKeys.delete(paneKey)
-    }
-  } else if (eventAgentId === undefined && isTurnBoundary && backgroundTasks.present) {
-    // Why: current Claude may omit an empty cron inventory while still emitting background_tasks.
-    state.claudeActiveSessionCronPaneKeys.delete(paneKey)
+  if (eventAgentId === undefined) {
+    recordClaudeLeadBackgroundWork(
+      state,
+      paneKey,
+      backgroundTasks,
+      hookPayload['session_crons'],
+      isTurnBoundary
+    )
   }
 
   const eventToolUseId = readFirstString(hookPayload, ['tool_use_id', 'toolUseId'])
-  const previousTool = state.lastToolByPaneKey.get(paneKey)
-  const isParallelSiblingCompletionDuringQuestion =
+  if (
     eventAgentId === undefined &&
-    previousLead?.state === 'waiting' &&
-    isAskUserQuestionTool(previousTool?.toolName) &&
-    (eventName === 'PostToolUse' || eventName === 'PostToolUseFailure') &&
-    previousLead.waitingToolUseId !== undefined &&
-    eventToolUseId !== undefined &&
-    eventToolUseId !== previousLead.waitingToolUseId
-  if (isParallelSiblingCompletionDuringQuestion) {
+    isLeadAwaitingQuestionAnswer(state, paneKey, previousLead) &&
+    isParallelClaudeToolCompletion(eventName, eventToolUseId, previousLead.waitingToolUseId)
+  ) {
     return buildClaudeCachedLeadStatusPayload(state, eventName, paneKey, hookPayload)
   }
 
@@ -207,25 +203,11 @@ export function normalizeClaudeEvent(
         workingChildEvidence: true
       })
     }
-    const isParallelSiblingCompletionDuringChildQuestion =
-      (eventName === 'PostToolUse' || eventName === 'PostToolUseFailure') &&
-      lead.waitingToolUseId !== undefined &&
-      eventToolUseId !== undefined &&
-      eventToolUseId !== lead.waitingToolUseId
-    if (isParallelSiblingCompletionDuringChildQuestion) {
+    if (isParallelClaudeToolCompletion(eventName, eventToolUseId, lead.waitingToolUseId)) {
       // Restating the wait would replace the prompt row a receiver holds against other agents.
       return null
     }
-    // Approval clears the card and restores the displaced lead; inventing working cannot later fold back to done.
-    const restored = setClaudeMainAgentTurnState(
-      state,
-      paneKey,
-      lead.stateBeforeWait ?? { state: 'working' as const }
-    )
-    return buildClaudeStatusPayload(state, eventName, promptText, paneKey, hookPayload, {
-      ...resolveClaudePaneStatus(state, paneKey, restored),
-      updateToolSnapshot: true
-    })
+    return endClaudeWait(state, eventName, promptText, paneKey, hookPayload, lead)
   }
 
   // Even untracked children cannot own lead state/background evidence.
@@ -237,16 +219,14 @@ export function normalizeClaudeEvent(
     })
   }
 
-  if (isTurnBoundary && eventAgentId === undefined) {
-    // Teammates can report running while idle; trust only unambiguous background_tasks entries and retain tracking for older builds.
-    if (backgroundTasks.present) {
-      foldClaudeBackgroundTasksIntoRoster(
-        getOrCreateClaudeSubagentRoster(state, paneKey),
-        backgroundTasks.tasks,
-        Date.now(),
-        { inventoryComplete: !backgroundTasks.truncated }
-      )
-    }
+  // Teammates can report running while idle; trust only unambiguous background_tasks entries and retain tracking for older builds.
+  if (isTurnBoundary && eventAgentId === undefined && backgroundTasks.present) {
+    foldClaudeBackgroundTasksIntoRoster(
+      getOrCreateClaudeSubagentRoster(state, paneKey),
+      backgroundTasks.tasks,
+      Date.now(),
+      { inventoryComplete: !backgroundTasks.truncated }
+    )
   }
   const stateBeforeWait = claudeStateBeforeWait(
     eventName,
@@ -257,15 +237,7 @@ export function normalizeClaudeEvent(
   )
 
   if (isManualCompactCompletion) {
-    // Manual compact invalidates snapshot-only child liveness; confirmed children/shells/crons still hold the pane (STA-2915).
-    const restoredRoster = state.claudeSubagentRosterByPaneKey.get(paneKey)
-    if (
-      restoredRoster &&
-      reapUnconfirmedRestoredClaudeSubagents(restoredRoster) &&
-      restoredRoster.size === 0
-    ) {
-      state.claudeSubagentRosterByPaneKey.delete(paneKey)
-    }
+    dropUnconfirmedClaudeSubagents(state, paneKey)
   }
 
   const taskWakeupTurn =
@@ -295,9 +267,7 @@ export function normalizeClaudeEvent(
     state: reportedStateName,
     ...(taskWakeupTurn ? { taskWakeupTurn: true as const } : {}),
     ...(outcome ? { outcome } : {}),
-    ...(failureError
-      ? { failure: { error: failureError, ...(failureMessage ? { message: failureMessage } : {}) } }
-      : {}),
+    ...(failure ? { failure } : {}),
     ...(isWaitingInducing && eventAgentId ? { waitingAgentId: eventAgentId } : {}),
     ...claudeWaitRequest(eventName, isAskUserQuestionWait, eventToolUseId, previousLead),
     ...(stateBeforeWait ? { stateBeforeWait } : {}),
@@ -305,14 +275,11 @@ export function normalizeClaudeEvent(
     model: leadModel
   })
 
-  const effectiveRoster = state.claudeSubagentRosterByPaneKey.get(paneKey)
   if (
     isTurnBoundary &&
     eventAgentId === undefined &&
     resolvedStatus.stateName === 'working' &&
-    claudeRosterHasRestoredSnapshotSubagent(effectiveRoster) &&
-    !claudeRosterHasRuntimeWorkingSubagent(effectiveRoster) &&
-    !claudeRowHasUnlistedLiveWork(state, paneKey)
+    isHeldOnlyByRestoredClaudeSubagents(state, paneKey)
   ) {
     // Legacy/partial Stop confirms lead only; snapshot children remain unconfirmed.
     state.claudeUnconfirmedRestoredStatusPaneKeys.add(paneKey)
@@ -328,6 +295,7 @@ export function normalizeClaudeEvent(
     updateToolSnapshot: true,
     opensTurn,
     // Compact is a session boundary, never work eligible for completion notifications/automation.
-    sessionBoundary: isManualCompactCompletion ? true : undefined
+    sessionBoundary: isManualCompactCompletion ? true : undefined,
+    hasEarlierTurns: isManualCompactCompletion
   })
 }
