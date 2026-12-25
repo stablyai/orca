@@ -12,6 +12,7 @@ import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRepeatedStringFlag
 } from '../arguments/flags'
@@ -188,10 +189,10 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'bot chats continue': async ({ flags, client, json }) => {
-    const chatId = getOptionalStringFlag(flags, 'chat')
+    const chatId = getPresentNonBlankStringFlag(flags, 'chat')
     const bot = getPresentStringFlag(flags, 'bot')
-    const rawChannel = getOptionalStringFlag(flags, 'channel')?.trim().toLowerCase()
-    const rawAppId = getOptionalStringFlag(flags, 'app-id')?.trim()
+    const rawChannel = getPresentNonBlankStringFlag(flags, 'channel')?.trim().toLowerCase()
+    const rawAppId = getPresentNonBlankStringFlag(flags, 'app-id')?.trim()
     if (rawChannel !== undefined && rawChannel !== 'lark') {
       throw new RuntimeClientError(
         'invalid_argument',

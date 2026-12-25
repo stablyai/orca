@@ -166,6 +166,9 @@ describe('bots.chats.continueInConnector RPC security boundaries', () => {
 
   beforeEach(() => {
     db = new OrchestrationDb(':memory:')
+    db.botConversationActsFor.recordBotConversationActsFor(BOT_A_SESSION, {
+      actsFor: [{ kind: 'owner' }]
+    })
     installRecordStore()
     openAnchorSpy = vi.fn(async (): Promise<ContinueInConnectorAnchor> => ({
       source: 'lark',
@@ -334,6 +337,14 @@ describe('bots.chats.continueInConnector RPC security boundaries', () => {
         })
       )
     ).rejects.toThrow(/Plugins cannot continue/i)
+
+    // Missing chat provenance must fail closed so legacy unproven/teammate chats cannot be continued.
+    await expect(
+      BOT_CHATS_CONTINUE_METHOD.handler(
+        { botId: botB.id, chatId: BOT_B_SESSION },
+        makeContext({ caller: DESKTOP_RPC_CALLER })
+      )
+    ).rejects.toThrow(/owner/i)
 
     expect(openAnchorSpy).not.toHaveBeenCalled()
   })
