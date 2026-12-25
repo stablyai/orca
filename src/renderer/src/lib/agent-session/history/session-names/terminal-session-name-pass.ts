@@ -163,6 +163,16 @@ function keepUnsettledSwap(
   }
 }
 
+/** A name stays its session's own while the tab still shows it, whatever other windows save since. */
+function markOwnNames(seen: ReadonlyMap<string, SeenTabName>): void {
+  for (const [tabId, shown] of seen) {
+    const before = lastSeenByTabId.get(tabId)
+    shown.own =
+      terminalSessionNameEntries().get(shown.key)?.title === shown.name ||
+      (before?.own && before.key === shown.key && before.name === shown.name)
+  }
+}
+
 function reconcileNames(
   state: AppState,
   now: number,
@@ -322,12 +332,7 @@ function reconcileNames(
       lastSeenByTabId.delete(tabId)
     }
   } else {
-    for (const [tabId, shown] of seen) {
-      const before = lastSeenByTabId.get(tabId)
-      shown.own =
-        terminalSessionNameEntries().get(shown.key)?.title === shown.name ||
-        (before?.own && before.key === shown.key && before.name === shown.name)
-    }
+    markOwnNames(seen)
     replaceLastSeen(seen)
   }
   return result
