@@ -26,8 +26,8 @@ import {
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
 import {
-  detectQuotedSpacedPathRanges,
   growSpacedPathStartRanges,
+  quotedPathLinks,
   type SpacedPathGrowthStart
 } from './terminal-spaced-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
@@ -149,8 +149,8 @@ function detectLocalPathLinks(
     const rawStart = match.index ?? 0
     const previousMatchEndIndex = matchEndIndex
     matchEndIndex = rawStart + match[0].length
-    const point = { text: '', startIndex: rawStart, endIndex: rawStart + 1 }
-    if (terminalFileLinkRangesOverlap(point, remote)) {
+    const pathStart = { text: '', startIndex: rawStart, endIndex: rawStart + 1 }
+    if (terminalFileLinkRangesOverlap(pathStart, remote)) {
       continue
     }
     const literalRange = trimTerminalPathBoundaryPunctuation(match[0], rawStart)
@@ -254,19 +254,16 @@ export function extractTerminalFileLinkReadings(
   ])
   const bare = detectBareFilenameLinks(text, claimed, lineText, options?.trimmedLineStart !== true)
   const withLine = createTerminalLineSuffixReader(text)
-  // Growth already reads a quoted path whose first word has a separator.
-  const grownRanges = new Set(spacedPaths.map((link) => `${link.startIndex}:${link.endIndex}`))
   return {
     links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
     guesses: [
       ...spacedPaths,
       ...bare.guesses,
-      ...detectQuotedSpacedPathRanges(text).flatMap((range) =>
-        grownRanges.has(`${range.startIndex}:${range.endIndex}`) ||
-        terminalFileLinkRangesOverlap(range, remote)
-          ? []
-          : (toParsedTerminalFileLink(range) ?? [])
-      )
+      ...quotedPathLinks(text, remote, {
+        claimingLinks,
+        spacedPaths,
+        ...bare
+      })
     ].map(withLine),
     repoRootGuesses: [...repoRootPaths, ...detectGitBraceRenameLinks(text)].map(withLine)
   }

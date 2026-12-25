@@ -13,10 +13,12 @@ import {
 } from './structured-agent-session-turn-completion-subscribers'
 export type { StructuredAgentSessionTurnCompletionSubscriber }
 import { structuredAgentSessionTurnHold } from './structured-agent-session-turn-hold'
+import { ReopenedPrompts } from './structured-agent-session-reopened-prompts'
 import { TurnReplyEnds } from './structured-agent-session-turn-reply-ends'
 import {
   onlyQuestions,
   PromptHoldGate,
+  sameMark,
   type SessionPromptHolds
 } from './structured-agent-session-prompt-hold'
 import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
@@ -30,6 +32,7 @@ type CompletionFeedCursor = { epoch: string; sequence: number }
 type CompletionFeedSession = {
   journal: Pick<AgentSessionJournal, 'cursor'>
   params: { location: AgentSessionRecord['location'] }
+  child?: { phase: 'starting' | 'ready' } | null
 }
 
 export type StructuredAgentSessionTurnCompletionFeedDeps = {
@@ -65,8 +68,6 @@ type SessionBaseline = CompletionFeedCursor & {
   promptHolds: SessionPromptHolds
 }
 
-const sameMark = (a: RequestMark | null, b: RequestMark) => a?.kind === b.kind && a.id === b.id
-
 function settledMark(request: StructuredAgentSessionLatestRequest | null): RequestMark | null {
   return request && request.turnState !== 'running' ? { kind: request.kind, id: request.id } : null
 }
@@ -77,6 +78,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
   private readonly promptHoldGate = new PromptHoldGate()
   /** Hears each commit; an observation may cover several. */
   readonly replyEnds = new TurnReplyEnds(this.subscribers, () => this.deps.now())
+
+  readonly reopened = new ReopenedPrompts(this.subscribers, this.promptHoldGate, () => this.deps)
 
   constructor(private readonly deps: StructuredAgentSessionTurnCompletionFeedDeps) {}
 
@@ -105,15 +108,16 @@ export class StructuredAgentSessionTurnCompletionFeed {
     this.promptHoldGate.delete(this.baselines.get(sessionId)?.promptHolds)
     this.baselines.delete(sessionId)
     this.replyEnds.forget(sessionId)
+    this.reopened.forget(sessionId)
     this.subscribers.notifyClosed(sessionId)
   }
 
   /** Cancel pending prompt holds and block new ones once shutdown begins. */
-  stopPromptHolds = (): void => this.promptHoldGate.stop()
+  stopPromptHolds = (): void => (this.reopened.clear(), this.promptHoldGate.stop())
 
   /** Cancel pending prompt hold timers and drop baselines on host teardown. */
   clear(): void {
-    this.promptHoldGate.stop()
+    this.stopPromptHolds()
     this.baselines.clear()
     this.replyEnds.clear()
   }
@@ -162,15 +166,18 @@ export class StructuredAgentSessionTurnCompletionFeed {
     if (this.subscribers.hasObserved()) {
       this.subscribers.notifyObserved(sessionId, chatTurnRunning(state), chatAwaitsPerson(state))
     }
+    const { location: scope } = session.params
     // Before the newest turn's own news, so ends are told in order.
-    this.replyEnds.observe(sessionId, session.params.location, cursor, state, options)
+    this.replyEnds.observe(sessionId, scope, cursor, state, options)
+    this.reopened.observe({ scope, sessionId, journalCursor: cursor }, state)
     const request = state.latestRequest
     const prompts = new Set(state.pendingPromptIds)
     const asksOnlyQuestions = state.summary.attentionAsksOnlyQuestions === true
     const baseline = this.baselines.get(sessionId)
     if (!baseline || options?.historical || [...baseline.prompts].some((id) => !prompts.has(id))) {
       // The cursor bounds the settlement to prompts raised by then.
-      this.publishState(session.params.location, sessionId, state.pendingPromptIds, { ...cursor })
+      const { pendingPromptIds } = state
+      this.subscribers.notifyState({ scope, sessionId, pendingPromptIds, journalCursor: cursor })
     }
     if (!baseline || options?.historical) {
       this.promptHoldGate.delete(baseline?.promptHolds)
@@ -247,15 +254,6 @@ export class StructuredAgentSessionTurnCompletionFeed {
         ? { owed: { ...settled, mark: baseline.settled } }
         : {})
     })
-  }
-
-  private publishState(
-    scope: CompletionFeedSession['params']['location'],
-    sessionId: string,
-    pendingPromptIds: readonly string[],
-    journalCursor: CompletionFeedCursor
-  ): void {
-    this.subscribers.notifyState({ scope, sessionId, pendingPromptIds, journalCursor })
   }
 
   private settledCompletion(
