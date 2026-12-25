@@ -20,6 +20,7 @@ import {
 } from '../../../../../../orchestration/workers/launch/dispatch-brief-delivery'
 import { resolveDeliveryDispatchCliTarget } from '../../../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../../../orchestration/turn-delivery/send-agent-turn'
+import { withTransientAgentCallRetry } from '../../../../../../orchestration/turn-delivery/agent-call-retry'
 import {
   createWorkerBriefWriteGuard,
   sendGuardedWorkerBrief
@@ -104,17 +105,19 @@ export async function deliverWorkerDispatchPreamble(args: {
     return { structuredTurnStart: chatTaskTurnStart(delivery) }
   }
   if (structuredSession) {
-    // A stop that landed after the start's last wait hands the worker back, as the terminal path does.
-    if (args.db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
-      throw new Error('request_aborted')
-    }
-    const delivery = await sendStructuredWorkerPreamble({
-      host: structuredSession.host,
-      sessionId: structuredSession.identity.sessionId,
-      dispatchId: args.dispatchId,
-      preamble,
-      from: workerTaskSource(args),
-      ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
+    // Re-check for a stop before every attempt so a stop mid-retry aborts cleanly.
+    const delivery = await withTransientAgentCallRetry(() => {
+      if (args.db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
+        throw new Error('request_aborted')
+      }
+      return sendStructuredWorkerPreamble({
+        host: structuredSession.host,
+        sessionId: structuredSession.identity.sessionId,
+        dispatchId: args.dispatchId,
+        preamble,
+        from: workerTaskSource(args),
+        ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
+      })
     })
     return {
       structuredTurnStart:

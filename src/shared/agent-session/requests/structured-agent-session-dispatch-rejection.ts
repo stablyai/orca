@@ -231,6 +231,11 @@ const RETRYABLE_START_REJECTION_KINDS: ReadonlySet<SubmissionRejectionKind> = ne
   'hostDiskFull'
 ])
 
+/** Whether a typed rejection kind is a transient start/transport failure a fresh send may survive. */
+export function isRetryableStartRejectionKind(kind: unknown): boolean {
+  return isSubmissionRejectionKind(kind) && RETRYABLE_START_REJECTION_KINDS.has(kind)
+}
+
 /** Another writer holds the conversation: once handed over, not a failed start of this chat. */
 const WRITER_CONFLICT_KINDS: ReadonlySet<SubmissionRejectionKind> = new Set([
   'conversationOpenElsewhere',

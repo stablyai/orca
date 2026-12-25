@@ -13,6 +13,25 @@ export function resolveWorkerStartReadinessTimeoutMs(timeoutMs: number | undefin
     : ORCHESTRATION_READINESS_TIMEOUT_MS
 }
 
+/** Total attempts (first try plus retries) for a transient agent-call failure. */
+export const AGENT_CALL_RETRY_ATTEMPTS = 3
+/** Pause between agent-call attempts, so a passing hiccup settles before the next try. */
+export const AGENT_CALL_RETRY_DELAY_MS = 500
+
+/** Clamp a configured attempt count: at least one try, and never so many a hang is mistaken for a retry loop. */
+export function resolveAgentCallRetryAttempts(override?: number): number {
+  return typeof override === 'number' && Number.isFinite(override)
+    ? Math.min(10, Math.max(1, Math.floor(override)))
+    : AGENT_CALL_RETRY_ATTEMPTS
+}
+
+/** Clamp a configured retry pause: none up to half a minute. */
+export function resolveAgentCallRetryDelayMs(override?: number): number {
+  return typeof override === 'number' && Number.isFinite(override)
+    ? Math.min(30_000, Math.max(0, Math.floor(override)))
+    : AGENT_CALL_RETRY_DELAY_MS
+}
+
 export function resolveFederationAttachTimeoutMs(
   readinessTimeoutMs = ORCHESTRATION_READINESS_TIMEOUT_MS
 ): number {
