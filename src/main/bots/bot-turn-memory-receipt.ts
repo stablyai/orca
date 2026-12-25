@@ -8,7 +8,7 @@ import { botMemoryChange, onlyBotMemoryFactsChanged } from '../../shared/bot-mem
 import {
   botMemoryUpdatedNoteBody,
   type BotMemoryUpdatedNote
-} from '../../shared/bots/bot-memory-updated-note'
+} from '../../shared/bots/soul-memory/bot-memory-updated-note'
 import type { BotMemoryTopics } from './bot-turn-memory-update'
 
 export type BotTurnMemorySnapshot = {

@@ -18,7 +18,7 @@ import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts
 import { hasRenderedSidebarRowKey } from '../listing/rendered-row-keys'
 import { getKnownSidebarWorktreeById } from './folder-reveal'
 import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
-import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
+import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runWithFinally } from '@/lib/run-with-finally'
 

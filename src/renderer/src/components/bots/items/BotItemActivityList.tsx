@@ -7,25 +7,25 @@ import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemActivity,
   botItemLiveAskKey,
   botItemWaitEntryKey,
   botItemWorkerStopReason,
   type BotItemActivityEntry
-} from '../../../../../shared/bots/bot-item-activity'
-import { showsBotItemSenderHeader } from '../../../../../shared/bots/bot-item-actor-name'
+} from '../../../../../shared/bots/items/bot-item-activity'
+import { showsBotItemSenderHeader } from '../../../../../shared/bots/items/bot-item-actor-name'
 import { BotItemCommentCard } from './BotItemCommentCard'
 import { useBotItemOffline } from './bot-item-offline-context'
-import { WorkerStateIcon } from '../BotChatTreeWorkerRow'
-import { botItemWorkerState } from '../../../../../shared/bots/bot-item-link-rows'
+import { WorkerStateIcon } from '../chat-tree/BotChatTreeWorkerRow'
+import { botItemWorkerState } from '../../../../../shared/bots/items/bot-item-link-rows'
 import { BotItemWaitCard } from './BotItemWaitCard'
 import { BotItemCommentWaitCard } from './BotItemCommentWaitCard'
 import {
   botItemAnswerTo,
   botItemUnansweredComment
-} from '../../../../../shared/bots/bot-item-comment-wait'
+} from '../../../../../shared/bots/items/bot-item-comment-wait'
 import {
   BOT_ITEM_RAIL_FADES,
   BOT_ITEM_RAIL_GAP,
@@ -47,8 +47,8 @@ import {
   BotItemOwnFaceProvider
 } from './BotItemActivityCard'
 import { BOT_ITEM_ACTOR, BOT_ITEM_EVENT_BODY, BotItemEventCard } from './BotItemEventCard'
-import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
-import { botItemPendingCommentRow } from '../../../../../shared/bots/bot-item-pending-comment-row'
+import type { BotItemPendingComments } from '../../../../../shared/bots/items/bot-item-pending-comments'
+import { botItemPendingCommentRow } from '../../../../../shared/bots/items/bot-item-pending-comment-row'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 
