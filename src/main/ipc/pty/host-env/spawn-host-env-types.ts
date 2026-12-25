@@ -1,4 +1,5 @@
-import type { SlowWslStartPane } from '../../../codex-accounts/runtime-home/runtime-home-service-types'
+import type { SlowWslStartPane } from '../../../codex-accounts/legacy-wsl-auth-drain/pane-start-watch'
+import type { Store } from '../../../persistence/loading-store/store'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -76,6 +77,7 @@ export type PtySpawnHostEnvArgs = {
   requestedAgentTeamsPath: string | undefined
   provider: IPtyProvider
   deps: PtySpawnCodexResumeDeps & {
+    store?: Store
     runtime?: OrcaRuntimeService
     getSettings?: () => GlobalSettings | undefined
     getSelectedCodexHomePath?: GetSelectedCodexHomePath

@@ -1,3 +1,4 @@
+import type { PaneStartWatch } from '../legacy-wsl-auth-drain/pane-start-watch'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { CodexCredentialAbsenceGrace } from '../credentials/codex-credential-absence-grace'
@@ -9,8 +10,7 @@ import type {
   CodexHomeLaunchOptions,
   CodexMirroredHomeStatus,
   CodexRateLimitHomeResolution,
-  CodexSelfContainedManagedHomeResolution,
-  SlowWslStartPane
+  CodexSelfContainedManagedHomeResolution
 } from './runtime-home-service-types'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { LegacyWslRuntimeAuthDestination } from '../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'
@@ -139,7 +139,7 @@ export abstract class CodexRuntimeHomeState {
   ): string | null
   protected abstract startLegacyWslAuthDrain(
     target: CodexAccountSelectionTarget,
-    options?: { throwOnFailure?: boolean; slowWslStartPane?: SlowWslStartPane }
+    options?: { throwOnFailure?: boolean; paneStartWatch?: PaneStartWatch }
   ): Promise<void>
   protected abstract resolveLegacyWslAuthDestination(
     distro: string,

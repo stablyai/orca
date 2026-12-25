@@ -41,7 +41,9 @@ export class SharedWorktreeSleeps {
       return await this.terminalSleep.sleep(worktree, scope, options)
     }
 
-    notifyWorkspaceSleep(scope.listWorkspaceId)
+    if (!scope.fence.resolvedConnectionId) {
+      notifyWorkspaceSleep(scope.listWorkspaceId)
+    }
     const sleeping = this.terminalSleep.sleep(worktree, scope)
     this.inFlight.set(scope.key, sleeping)
     try {

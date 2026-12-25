@@ -18,7 +18,7 @@ const { fenceExitClosedPane } =
   await import('../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence')
 
 const { notifyWorkspaceSleep } = await import('../../runtime/terminal/stop/workspace-sleep-signal')
-const { notifyWorkspaceOwnershipGone } =
+const { notifyOwnershipItemGone, notifyWorkspaceOwnershipGone } =
   await import('../../persistence/window-ownership-item-gone')
 
 const paneKey = 'tab:11111111-1111-4111-8111-111111111111'
@@ -74,6 +74,11 @@ const ends: [string, () => void, string][] = [
   [
     'the workspace is removed',
     () => notifyWorkspaceOwnershipGone('local', worktreeId),
+    'was removed'
+  ],
+  [
+    'the project is removed',
+    () => notifyOwnershipItemGone({ kind: 'project', hostId: 'local', repoId: 'repo' }),
     'was removed'
   ],
   // Last: the fence it writes stays.

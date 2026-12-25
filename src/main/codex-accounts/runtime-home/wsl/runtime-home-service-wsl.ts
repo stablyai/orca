@@ -11,11 +11,11 @@ import {
 } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { getDefaultWslDistro, getWslHome } from '../../../wsl/discovery/distro-catalog'
 import { hasRecordedLegacyWslCodexPane } from '../../../codex/configuration/homes/codex-pane-account-registry'
-import { watchPaneStart, type PaneStartWatch } from '../../legacy-wsl-auth-drain/pane-start-watch'
+import type { PaneStartWatch } from '../../legacy-wsl-auth-drain/pane-start-watch'
 import type { LegacyWslRuntimeAuthDestination } from '../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'
 import type { WslCodexAuthRead } from './wsl-codex-auth-batch-reader'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import type { CodexRateLimitHomeResolution, SlowWslStartPane } from '../runtime-home-service-types'
+import type { CodexRateLimitHomeResolution } from '../runtime-home-service-types'
 import { CodexRuntimeHomeState } from '../runtime-home-service-state'
 import { findManagedAccountForRuntimeAuth, getWslManagedHomeIdentity } from './wsl-managed-accounts'
 import { codexAuthMatchesSystemDefaultIdentity } from '../../credentials/codex-auth-identity'
@@ -112,7 +112,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
 
   protected startLegacyWslAuthDrain(
     target: CodexAccountSelectionTarget,
-    options: { throwOnFailure?: boolean; slowWslStartPane?: SlowWslStartPane } = {}
+    options: { throwOnFailure?: boolean; paneStartWatch?: PaneStartWatch } = {}
   ): Promise<void> {
     if (process.platform !== 'win32') {
       return Promise.resolve()
@@ -133,8 +133,6 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
       // Unknown pane liveness preserves source auth while allowing promotion before direct-home launch.
       console.warn('[codex-wsl-auth-drain] Pane registry unavailable; preserving source:', error)
     }
-    const start = options.slowWslStartPane
-    const watch = start ? watchPaneStart(this.store, start) : null
     return import('../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain')
       .then(({ startLegacyWslRuntimeAuthDrain }) =>
         startLegacyWslRuntimeAuthDrain(
@@ -149,12 +147,12 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
         )
       )
       .catch((error: unknown) => {
+        const watch = options.paneStartWatch
         if (!watch) {
           throw error
         }
         return this.drainAfterSlowWslStart(target, { watch, distro, guestHomeLinuxPath, error })
       })
-      .finally(() => watch?.stop())
   }
 
   /** Once WSL answers, does what a retry would, unless there is no old login to move. */
@@ -175,10 +173,10 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
         drainNeeded = !(error instanceof LegacyWslInspectNotStartedError)
       })
     }
+    failed.watch.signal.throwIfAborted()
     if (drainNeeded) {
       await this.startLegacyWslAuthDrain(target, { throwOnFailure: true })
     }
-    failed.watch.signal.throwIfAborted()
   }
 
   protected async resolveLegacyWslAuthDestination(

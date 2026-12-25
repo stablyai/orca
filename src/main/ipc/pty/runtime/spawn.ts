@@ -78,10 +78,10 @@ export async function spawnPtyFromRuntimeController(
           }
           args.assertManualResume()
         }
+        args.onBeforeProviderSpawn?.()
         if (args.waitsForSlowWsl) {
           refuseClosedPaneSpawn(deps.store, args.tabId, args.leafId)
         }
-        args.onBeforeProviderSpawn?.()
         markRuntimeSpawnHiddenBeforeSpawn(ctx)
       },
       reportPtySpawnCommitted: () => ctx.reportPtySpawnCommitted()

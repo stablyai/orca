@@ -1,3 +1,7 @@
+import {
+  watchPaneStart,
+  type PaneStartWatch
+} from '../../../codex-accounts/legacy-wsl-auth-drain/pane-start-watch'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
@@ -38,17 +42,31 @@ import { clearProviderPtyState } from '../provider/state-cleanup'
  */
 export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const target = args.codexSelectionTarget
-  return runAsWslLaunchUserAct(
-    {
-      isWsl: target.runtime === 'wsl',
-      passiveRestore: args.wslPassiveRestore === true,
-      distro: args.expectedWslDistro || target.wslDistro?.trim() || null
-    },
-    () => resolvePtySpawnHostEnvForAct(args)
-  )
+  const isWsl = target.runtime === 'wsl'
+  const watch =
+    isWsl && args.slowWslStartPane ? watchPaneStart(args.deps.store, args.slowWslStartPane) : null
+  try {
+    const env = await runAsWslLaunchUserAct(
+      {
+        isWsl,
+        passiveRestore: args.wslPassiveRestore === true,
+        distro: args.expectedWslDistro || target.wslDistro?.trim() || null
+      },
+      () => resolvePtySpawnHostEnvForAct(args, watch ?? undefined)
+    )
+    if (watch?.waited) {
+      watch.signal.throwIfAborted()
+    }
+    return env
+  } finally {
+    watch?.stop()
+  }
 }
 
-async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
+async function resolvePtySpawnHostEnvForAct(
+  args: PtySpawnHostEnvArgs,
+  paneStartWatch: PaneStartWatch | undefined
+): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
   const skipPrepCheck = shouldSkipCodexResumePrep(args)
   const skipResumePrep = skipPrepCheck instanceof Promise ? await skipPrepCheck : skipPrepCheck
@@ -71,7 +89,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const launchCommand = codexResumeLaunch.command
   const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
   const launchesCodex = args.launchAgent === 'codex'
-  const launchContext = { launchesCodex, slowWslStartPane: args.slowWslStartPane }
+  const launchContext = { launchesCodex, paneStartWatch }
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, launchContext)) ?? null
   let selectedCodexHomePath = !args.preAdopted

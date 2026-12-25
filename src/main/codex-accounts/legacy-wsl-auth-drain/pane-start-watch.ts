@@ -1,7 +1,7 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
-import { worktreeIdsEqual } from '../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '../../../shared/worktree/id'
 import { refuseClosedPaneSpawn } from '../../ipc/pty/ipc/closed-pane-spawn-refusal'
 import { LocalPtyHostShuttingDownError } from '../../ipc/pty/provider/local-startup-promises'
 import type { Store } from '../../persistence/loading-store/store'
@@ -13,18 +13,22 @@ import {
 } from '../../runtime/terminal/view/caller-awaited-tabs'
 import { onWorkspaceSleep } from '../../runtime/terminal/stop/workspace-sleep-signal'
 import { onHostShutdown } from '../../startup/quit/host-shutdown-state'
-import type { SlowWslStartPane } from '../runtime-home/runtime-home-service-types'
 
 export type PaneStartWatch = {
   paneKey: string
   /** Aborted, with the error to show, once nobody should get this pane's terminal any more. */
   signal: AbortSignal
+  /** Set once the start outwaited a slow WSL; only then does `signal` end it. */
+  waited: boolean
   stop: () => void
 }
 
+/** A pane that may wait for a slow WSL start, and the workspace whose sleep or removal ends that. */
+export type SlowWslStartPane = { paneKey: string | null; worktreeId?: string }
+
 /** Watches from the launch on, so nothing that ends it can fall between two steps. */
 export function watchPaneStart(
-  store: Store,
+  store: Store | undefined,
   { paneKey, worktreeId }: SlowWslStartPane
 ): PaneStartWatch | null {
   const pane = paneKey ? parsePaneKey(paneKey) : null
@@ -44,23 +48,23 @@ export function watchPaneStart(
       left.abort(new Error('Legacy WSL auth drain inspect failed (timeout)'))
     }
   }
-  const leaveWorkspace = (ended: string, reason: string): void => {
-    if (
-      worktreeId &&
-      worktreeIdsEqual(physicalWorkspaceOf(ended), physicalWorkspaceOf(worktreeId))
-    ) {
-      left.abort(new Error(reason))
-    }
-  }
+  const workspace = worktreeId ? physicalWorkspaceOf(worktreeId) : null
   const forgets = [
     onPaneFenced((closed) => closed === paneKey && leaveIfClosed()),
     onCallerAwaitedTab(leaveIfAwaited),
-    onWorkspaceSleep((id) =>
-      leaveWorkspace(id, 'The workspace was put to sleep before this terminal started.')
-    ),
+    onWorkspaceSleep((slept) => {
+      if (worktreeId && worktreeIdsEqual(slept, worktreeId)) {
+        left.abort(new Error('The workspace was put to sleep before this terminal started.'))
+      }
+    }),
     onOwnershipItemGone((gone) => {
-      if (gone.kind === 'workspace' && gone.hostId === LOCAL_EXECUTION_HOST_ID) {
-        leaveWorkspace(gone.workspaceKey, 'The workspace was removed before this terminal started.')
+      if (
+        workspace &&
+        gone.hostId === LOCAL_EXECUTION_HOST_ID &&
+        ((gone.kind === 'workspace' && worktreeIdsEqual(gone.workspaceKey, workspace)) ||
+          (gone.kind === 'project' && gone.repoId === getRepoIdFromWorktreeId(workspace)))
+      ) {
+        left.abort(new Error('The workspace was removed before this terminal started.'))
       }
     }),
     onHostShutdown(() => left.abort(new LocalPtyHostShuttingDownError()))
@@ -70,6 +74,7 @@ export function watchPaneStart(
   return {
     paneKey,
     signal: left.signal,
+    waited: false,
     stop: () => forgets.forEach((forget) => forget())
   }
 }

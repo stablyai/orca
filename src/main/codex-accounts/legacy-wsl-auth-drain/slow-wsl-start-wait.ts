@@ -18,15 +18,18 @@ const DRAIN_NEEDED = 'ORCA_OLD_CODEX_LOGIN'
 const FIND_OLD_LOGIN_SCRIPT = `
 answer() { echo "$1"; exit 0; }
 # has <dir> <name>...: whether that path below <dir> exists. Only a listing without the name proves
-# it does not; a folder that can't be listed answers "drain".
+# it does not; a folder that can't be listed, or a lookup that disagrees, answers "drain".
 has() {
   at=$1
   shift
   for name in "$@"; do
     names=$(ls -a "$at/" 2>/dev/null) || answer ${DRAIN_NEEDED}
     printf '%s\\n' "$names" | grep -Fxiq -e "$name"
-    case $? in 0) ;; 1) return 1 ;; *) answer ${DRAIN_NEEDED} ;; esac
+    found=$?
     at=$at/$name
+    [ $found = 0 ] && continue
+    [ $found = 1 ] && [ ! -e "$at" ] && [ ! -L "$at" ] || answer ${DRAIN_NEEDED}
+    return 1
   done
 }
 unset QUOTING_STYLE
@@ -34,12 +37,16 @@ guest_home=$1
 shift
 has "$guest_home" "$@" || answer ${NOTHING_TO_MOVE}
 root=$at
-# Leftovers first: a drain running meanwhile puts one back as the login.
-for leftover in source live-source destination destination-path session-links session-commit session-stage; do
-  ! has "$root" "direct-home-auth-drain-v1.json.orca-drain-$leftover" || answer ${DRAIN_NEEDED}
-done
+no_leftovers() {
+  for leftover in source live-source destination destination-path session-links session-commit session-stage; do
+    ! has "$root" "direct-home-auth-drain-v1.json.orca-drain-$leftover" || answer ${DRAIN_NEEDED}
+  done
+}
+# Before and after: a drain running meanwhile turns one into the other, either way.
+no_leftovers
 ! has "$root" home auth.json || answer ${DRAIN_NEEDED}
 ! has "$root" active wsl home auth.json || answer ${DRAIN_NEEDED}
+no_leftovers
 answer ${NOTHING_TO_MOVE}
 `
 
@@ -54,10 +61,12 @@ export async function waitForSlowWslStart(args: {
   guestHomeLinuxPath: string
   error: unknown
 }): Promise<{ drainNeeded: boolean }> {
-  const { paneKey, signal } = args.watch
+  const { watch } = args
+  const { paneKey, signal } = watch
   if (!(args.error instanceof LegacyWslInspectNotStartedError)) {
     throw args.error
   }
+  watch.waited = true
   signal.throwIfAborted()
   const notify = (waiting: boolean): void =>
     broadcastToAllWindows(WSL_SLOW_START_CHANNEL, { paneKey, waiting } satisfies WslSlowStartNotice)
