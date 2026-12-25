@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
 import {
@@ -30,7 +31,6 @@ import {
   type AiVaultScope
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostScope } from '../../../../../../shared/execution-host/execution-host'
-import '../session-list/ai-vault-session-filters'
 import {
   agentLabel,
   type AiVaultSessionGroup
@@ -252,34 +252,42 @@ export function VaultViewMenu({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className={cn(
-            VAULT_HEADER_CONTROL_CLASS,
-            'relative text-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
-          )}
-          aria-label={t(
-            'auto.components.right.sidebar.AiVaultPanelControls.viewOptionsAriaLabel',
-            'Session History view options'
-          )}
-        >
-          <ListFilter className="size-3" />
-          <span className="sr-only">
-            {t('auto.components.right.sidebar.AiVaultPanelControls.viewOptions', 'View options')}
-          </span>
-          {adjustmentCount > 0 ? (
-            <span
-              aria-hidden
-              className="absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-medium leading-none text-primary-foreground"
+      {/* Like the workspace options button: the count lives in the label, not a badge that reads as unread items. */}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className={VAULT_HEADER_CONTROL_CLASS}
+              aria-label={
+                adjustmentCount > 0
+                  ? t(
+                      'auto.components.right.sidebar.AiVaultPanelControls.viewOptionsChangedAriaLabel',
+                      'Session History view options ({{count}} changed from default)',
+                      { count: adjustmentCount }
+                    )
+                  : t(
+                      'auto.components.right.sidebar.AiVaultPanelControls.viewOptionsAriaLabel',
+                      'Session History view options'
+                    )
+              }
             >
-              {adjustmentCount}
-            </span>
-          ) : null}
-        </Button>
-      </DropdownMenuTrigger>
+              <ListFilter className="size-3" />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>
+          {adjustmentCount > 0
+            ? t(
+                'auto.components.right.sidebar.AiVaultPanelControls.viewOptionsChanged',
+                'View options ({{count}} changed)',
+                { count: adjustmentCount }
+              )
+            : t('auto.components.right.sidebar.AiVaultPanelControls.viewOptions', 'View options')}
+        </TooltipContent>
+      </Tooltip>
       <DropdownMenuContent align="end" sideOffset={6} className="w-56">
         <div className="flex items-center justify-between px-2 py-1">
           <span className="text-[11px] font-semibold text-muted-foreground">

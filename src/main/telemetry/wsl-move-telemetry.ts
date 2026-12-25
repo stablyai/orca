@@ -7,9 +7,11 @@ import type { EventProps } from '../../shared/telemetry/telemetry-event-classifi
 import { WSL_MOVE_REFUSAL_VALUES } from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type {
   WslMoveRefusal,
+  WslMoveRefusedProject,
   WslMoveRefusalCode,
   WslMoveResult
 } from '../../shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { WslMoveCutoverPhase, WslMoveInitiator } from '../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { track } from './client'
@@ -90,6 +92,15 @@ export function wslMoveRefusalReason(refusal: WslMoveRefusal): Props['reset_reas
   return refusal.errorCode ? wslMoveResetReason(refusal.errorCode, refusal.errorCode) : 'none'
 }
 
+/** A left-out project otherwise shows only as a finished move, or as `nothing_new`. */
+export function wslMoveLeftOutReasonProps(
+  refused: readonly WslMoveRefusedProject[] | undefined
+): Pick<Props, 'left_out_reason'> {
+  return refused?.some(({ reason }) => reason === 'outside-workspace-tabs')
+    ? { left_out_reason: 'outside_workspace_tabs' }
+    : {}
+}
+
 export function wslMoveOutcomeProps(
   result: WslMoveResult,
   observed: { phase: WslMoveCutoverPhase | null; bytesTotal: number; durationMs: number }
@@ -105,6 +116,7 @@ export function wslMoveOutcomeProps(
         refusal: 'none',
         phase: phaseValue(result.phase),
         reset_reason: 'none',
+        ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }
     case 'refused':
@@ -117,6 +129,7 @@ export function wslMoveOutcomeProps(
           ? wslMoveResetReason(result.detail)
           : wslMoveRefusalReason(result),
         ...wslMovePauseReasonProps(result),
+        ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }
     case 'reset':
@@ -126,6 +139,7 @@ export function wslMoveOutcomeProps(
         refusal: 'none',
         phase: phaseValue(observed.phase),
         reset_reason: wslMoveResetReason(result.detail, result.errorCode),
+        ...(result.outcome === 'waiting-for-host' ? wslMoveLeftOutReasonProps(result.refused) : {}),
         ...base
       }
   }
@@ -191,12 +205,10 @@ export async function runTrackedWslMove(
       outcome: 'reset',
       refusal: 'none',
       phase: phaseValue(observed.phase),
-      reset_reason: wslMoveResetReason(
-        error instanceof Error ? error.message : String(error),
-        wslMoveErrorCode(error)
-      ),
+      reset_reason: wslMoveResetReason(errorMessage(error), wslMoveErrorCode(error)),
       duration_bucket: durationBucket(Math.max(0, deps.now().getTime() - startedAt)),
       bytes_bucket: bytesBucket(observed.bytesTotal),
+      ...unprovenChatsProps(unprovenChats.size),
       initiator
     })
     throw error

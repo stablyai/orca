@@ -9,6 +9,7 @@ import {
   type Settled
 } from './guest-frame-input-sessions'
 import { frameOwnerMapping, type FrameMapping, type Point } from './cross-site-frame-geometry'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Finds the cross-site frame under a point in one CDP session, for pointer input routing.
 
@@ -118,10 +119,6 @@ export async function crossSiteFrameAt(
 
 const hostsFrameByTargets = new WeakMap<CrossSiteFrameTargets, Promise<boolean>>()
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 function collectFrameIds(tree: Record<string, unknown> | null, ids: Set<string>): void {
   const id = readString(readRecord(tree, 'frame'), 'id')
   if (id) {
@@ -130,7 +127,7 @@ function collectFrameIds(tree: Record<string, unknown> | null, ids: Set<string>)
   const children = tree?.childFrames
   if (Array.isArray(children)) {
     for (const child of children) {
-      collectFrameIds(isRecord(child) ? child : null, ids)
+      collectFrameIds(isPlainRecord(child) ? child : null, ids)
     }
   }
 }

@@ -5,7 +5,7 @@ import { Pressable, Text, View, type Insets } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { BotItemNoteView } from '../../../../../../src/shared/bots/bot-item-note'
-import { BotChatOpenContext } from '../../../../bots/bot-item-open'
+import { BotChatOpenContext } from '../../../../bots/items/bot-item-open'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { triggerError, triggerSelection } from '../../../../platform/haptics/haptics'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
@@ -148,21 +148,52 @@ export function MobileNativeChatBotItemAskRow({
     : null
   const openOriginChat =
     chat && openChat && (chat.chatId || chat.home) ? () => openChat(chat) : null
+  const openOriginChatHint = chat
+    ? t('bots.items.menu.openChat', 'Open {{chat}}', { chat: chat.name })
+    : undefined
   const openInItemsLabel = t('chat.question.openInItems', 'Open in Items')
   const openInItemsHint = itemTitle ?? undefined
+  const settledContext =
+    [itemContext, !openOriginChat ? fromChatLabel : null].filter(Boolean).join(' · ') || null
   const cardText =
-    [
-      itemContext,
-      !openOriginChat ? fromChatLabel : null,
-      readMore ? t('chat.question.readMore', 'Tap to read more') : null
-    ]
+    [settledContext, readMore ? t('chat.question.readMore', 'Tap to read more') : null]
       .filter(Boolean)
       .join(' · ') || null
   // Inline-answerable cards take taps into the composer or ready answers, so keep a direct item link.
   const showOpenItem = openItem !== null && (inBox || offers) && !readMore
   const showOriginChat = Boolean(openOriginChat && chat && fromChatLabel)
-  const linkHitSlop = showOriginChat && showOpenItem ? PAIRED_LINK_HIT_SLOP : SINGLE_LINK_HIT_SLOP
   const showSettledItem = openItem !== null && !(live.kind === 'closed' && live.gone)
+  const cardLinks = (showItem: boolean, singleHitSlop: Insets): ReactNode => {
+    if (!showOriginChat && !showItem) {
+      return null
+    }
+    const hitSlop = showOriginChat && showItem ? PAIRED_LINK_HIT_SLOP : singleHitSlop
+    return (
+      <>
+        {openOriginChat && chat && fromChatLabel ? (
+          <AskCardLink
+            label={fromChatLabel}
+            hint={openOriginChatHint}
+            onPress={openOriginChat}
+            fontScale={fontScale}
+            hitSlop={hitSlop}
+            testID="bot-item-chat-ask-from-chat"
+          />
+        ) : null}
+        {showItem && openItem ? (
+          <AskCardLink
+            label={openInItemsLabel}
+            hint={openInItemsHint}
+            onPress={openItem}
+            fontScale={fontScale}
+            hitSlop={hitSlop}
+            testID="bot-item-chat-ask-open-item"
+          />
+        ) : null}
+      </>
+    )
+  }
+  const openLinks = cardLinks(showOpenItem, SINGLE_LINK_HIT_SLOP)
   return (
     <MobileNativeChatCard
       id={row.key}
@@ -204,19 +235,9 @@ export function MobileNativeChatBotItemAskRow({
       settled={
         live.kind === 'open' ? null : (
           <AnsweredQuestion
-            {...{ question, itemContext, live, rowId, fontScale }}
-            itemLink={
-              showSettledItem ? (
-                <AskCardLink
-                  label={openInItemsLabel}
-                  hint={openInItemsHint}
-                  onPress={openItem}
-                  fontScale={fontScale}
-                  hitSlop={ANSWERED_LINK_HIT_SLOP}
-                  testID="bot-item-chat-ask-open-item"
-                />
-              ) : null
-            }
+            {...{ question, live, rowId, fontScale }}
+            itemContext={settledContext}
+            links={cardLinks(showSettledItem, ANSWERED_LINK_HIT_SLOP)}
             picture={
               images ? (
                 <MobileBotItemImageThumb
@@ -234,30 +255,7 @@ export function MobileNativeChatBotItemAskRow({
       fontScale={fontScale}
       testID="bot-item-chat-ask-row"
     >
-      {showOriginChat || showOpenItem ? (
-        <View style={styles.linksRow}>
-          {openOriginChat && chat && fromChatLabel ? (
-            <AskCardLink
-              label={fromChatLabel}
-              hint={t('bots.items.menu.openChat', 'Open {{chat}}', { chat: chat.name })}
-              onPress={openOriginChat}
-              fontScale={fontScale}
-              hitSlop={linkHitSlop}
-              testID="bot-item-chat-ask-from-chat"
-            />
-          ) : null}
-          {showOpenItem ? (
-            <AskCardLink
-              label={openInItemsLabel}
-              hint={openInItemsHint}
-              onPress={openItem}
-              fontScale={fontScale}
-              hitSlop={linkHitSlop}
-              testID="bot-item-chat-ask-open-item"
-            />
-          ) : null}
-        </View>
-      ) : null}
+      {openLinks ? <View style={[styles.linksRow, styles.cardLinksRow]}>{openLinks}</View> : null}
       {images ? (
         <View style={styles.picture}>
           <MobileBotItemImageThumb
@@ -315,7 +313,7 @@ function AskCardLink({
 function AnsweredQuestion({
   question,
   itemContext,
-  itemLink,
+  links,
   picture,
   live,
   rowId,
@@ -323,7 +321,7 @@ function AnsweredQuestion({
 }: {
   question: string
   itemContext: string | null
-  itemLink: ReactNode
+  links: ReactNode
   picture: ReactNode
   live: MobileBotQuestionLive
   rowId: string
@@ -347,7 +345,7 @@ function AnsweredQuestion({
       {itemContext ? (
         <Text style={[styles.answeredContext, chatCardTextType(fontScale)]}>{itemContext}</Text>
       ) : null}
-      {itemLink ? <View style={styles.answeredLinkRow}>{itemLink}</View> : null}
+      {links ? <View style={[styles.linksRow, styles.answeredLinksRow]}>{links}</View> : null}
       {picture ? <View style={styles.answeredPicture}>{picture}</View> : null}
       {answers.map(({ key, text, images }) => {
         const words = stripSentImagePromptMarkers(text, images.length).trim()
@@ -386,9 +384,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexWrap: 'wrap',
     alignItems: 'center',
     columnGap: spacing.md,
-    rowGap: spacing.sm,
-    paddingHorizontal: CHAT_CARD_INSET
+    rowGap: spacing.sm
   },
+  cardLinksRow: { paddingHorizontal: CHAT_CARD_INSET },
   link: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -398,7 +396,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   linkText: { flexShrink: 1, color: colors.textMuted },
   answeredContext: { marginTop: spacing.xxs, color: colors.textMuted },
-  answeredLinkRow: { marginTop: spacing.xxs, alignItems: 'flex-start' },
+  answeredLinksRow: { marginTop: spacing.xxs },
   picture: { marginTop: spacing.md, marginHorizontal: CHAT_CARD_INSET },
   words: { color: colors.chatForegroundStrong },
   answeredPicture: { marginTop: spacing.sm },
