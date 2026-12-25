@@ -20,9 +20,11 @@ type ExactRefRow = {
 /** `atBranch` names the branch when `ref` is a commit linked in its place. */
 type RemoteFileTarget = { remote: HostedRemote; ref: string; atBranch?: string }
 
+/** Where to link `commit` on the web: at the commit once a remote has it, else at the upstream or default branch. */
 export async function getRemoteFileTarget(
   repoPath: string,
-  options: LocalGitExecOptions
+  options: LocalGitExecOptions,
+  commit = 'HEAD'
 ): Promise<RemoteFileTarget | null> {
   const controller = new AbortController()
   const deadline = Date.now() + 5_000
@@ -100,12 +102,12 @@ export async function getRemoteFileTarget(
       if (!hosted) {
         return null
       }
+      if (hosted.provider !== 'bitbucket' || !ref.includes('/')) {
+        return { remote: hosted, ref }
+      }
       // Bitbucket's /src/<commitish>/ splits at slashes, even encoded ones, so link the pushed commit.
-      const pushedSha =
-        trackingRef && hosted.provider === 'bitbucket' && ref.includes('/')
-          ? refs.get(trackingRef)?.objectName
-          : undefined
-      return pushedSha ? { remote: hosted, ref: pushedSha, atBranch: ref } : { remote: hosted, ref }
+      const pushedSha = trackingRef && refs.get(trackingRef)?.objectName
+      return pushedSha ? { remote: hosted, ref: pushedSha, atBranch: ref } : null
     }
     const owners = (ref: string) => {
       const matches: { remote: string; source: string }[] = []
@@ -127,7 +129,7 @@ export async function getRemoteFileTarget(
         ? target(match.remote, match.source.slice('refs/heads/'.length), ref)
         : null
     }
-    const sha = (await run(['rev-parse', '--verify', 'HEAD^{commit}'])).trim()
+    const sha = (await run(['rev-parse', '--verify', `${commit}^{commit}`])).trim()
     const branch = (await run(['symbolic-ref', '--quiet', 'HEAD'])).trim()
     const exactPattern = (ref: string) => `${ref.slice(0, -1)}[${ref.slice(-1)}]`
     const readExact = async (candidates: string[]) => {
@@ -160,15 +162,21 @@ export async function getRemoteFileTarget(
       defaults.push(`refs/remotes/${remote}/HEAD`)
     }
     await readExact([branch, ...defaults, ...DEFAULT_BASE_REF_PROBES.map(({ ref }) => ref)])
-    const {
-      upstreamRemote = '',
-      upstreamSource = '',
-      upstreamRef = ''
-    }: Partial<ExactRefRow> = refs.get(branch) ?? {}
+    const upstreamRef = refs.get(branch)?.upstreamRef ?? ''
+    let upstreamRemote = refs.get(branch)?.upstreamRemote ?? ''
+    let upstreamSource = refs.get(branch)?.upstreamSource ?? ''
+    if (branch && !upstreamRef) {
+      // No fetch mapping covers this branch (a bare clone has none), so only its config names the upstream.
+      const section = branch.replace('refs/heads/', 'branch.')
+      upstreamRemote = (await run(['config', '--get', `${section}.remote`])).trim()
+      upstreamSource = (await run(['config', '--get', `${section}.merge`])).trim()
+    }
     const preference = [...new Set([upstreamRemote, 'origin', ...urls.keys()])]
     const prepareFallback = () => {
       let selected =
-        upstreamRemote !== '.' && refs.has(upstreamRef) && upstreamSource.startsWith('refs/heads/')
+        upstreamRemote !== '.' &&
+        (!upstreamRef || refs.has(upstreamRef)) &&
+        upstreamSource.startsWith('refs/heads/')
           ? target(upstreamRemote, upstreamSource.slice('refs/heads/'.length), upstreamRef)
           : null
       for (const remote of ['origin', ...preference.filter((name) => name !== 'origin')]) {
@@ -202,7 +210,9 @@ export async function getRemoteFileTarget(
           }
         }
       }
-      return selected
+      // Every host opens its default branch at HEAD; a bare or single-branch clone has no ref naming it.
+      const hosted = preference.find((name) => hostedRemotes.has(name))
+      return selected ?? (hosted === undefined ? null : target(hosted, 'HEAD'))
     }
     fallback = prepareFallback()
     await readExact([upstreamRef, ...defaults.map((ref) => refs.get(ref)?.symref ?? '')])
