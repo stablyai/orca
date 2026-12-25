@@ -16,7 +16,9 @@ import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
-import { requireRuntimeFileProvider } from './file-target'
+import { RuntimeFileReads } from './file-reads'
+import { RuntimeFileMutations } from './file-mutations'
+import { requireRuntimeFileProvider, type ResolvedRuntimeFileWorktree } from './file-target'
 
 let base: string
 let home: string
@@ -58,35 +60,108 @@ afterEach(async () => {
   await rm(base, { recursive: true, force: true })
 })
 
-it('keeps chat screenshots readable but protects them and their parents from runtime mutations', async () => {
-  const folder = join(base, 'user-data', 'chat-scratch', 'a'.repeat(32))
+async function linkedScratch() {
+  const profile = join(base, 'user-data')
+  const root = join(profile, 'chat-scratch')
+  const session = 'a'.repeat(32)
+  const folder = join(root, session)
+  const realRoot = join(project, 'storage')
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+  await mkdir(profile)
+  await mkdir(realRoot)
+  await symlink(realRoot, root, linkType)
+  await mkdir(folder)
   const store = storeWithFloatingCwd(project, [project])
-  const files = requireRuntimeFileProvider(
-    { executionHostId: 'local' },
-    { requireStore: () => store }
-  )
-  for (const name of ['orca-browser-screenshots', 'orca-computer-use']) {
+  const host = {
+    requireStore: () => store,
+    resolveRuntimeFileTarget: async () => ({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the scratch selector and its path are used.
+      worktree: { path: folder, id: `path:${folder}` } as ResolvedRuntimeFileWorktree,
+      executionHostId: 'local' as const
+    })
+  }
+  const files = requireRuntimeFileProvider({ executionHostId: 'local' }, host)
+  return { folder, realRoot, session, linkType, host, files, selector: `path:${folder}` }
+}
+
+it('denies workspace reads and changes to chat captures through a linked scratch root and aliases', async () => {
+  const { folder, realRoot, session, linkType, host, files, selector } = await linkedScratch()
+  const reads = new RuntimeFileReads(host)
+  for (const name of ['.orca-browser-screenshots', '.orca-computer-use']) {
     const dir = join(folder, name)
-    const capture = join(dir, 'sample-screenshot.png')
-    await mkdir(dir, { recursive: true })
+    const file = 'sample-screenshot.png'
+    const capture = join(dir, file)
+    const relativePath = join(name, file)
+    const alias = join(folder, `${name}-alias`)
+    await mkdir(dir)
+    await writeFile(join(dir, '.orca-cli-captures-v1'), '')
     await writeFile(capture, 'original')
-    await expect(files.stat(capture)).resolves.toMatchObject({ type: 'file' })
-    await expect(files.deletePath(capture, false)).rejects.toThrow(/read.only/i)
-    await expect(files.deletePath(dir, true)).rejects.toThrow(/read.only/i)
-    await expect(files.renameNoClobber(dir, join(folder, 'moved'))).rejects.toThrow(/read.only/i)
-    await expect(files.writeFile(capture, 'replacement')).rejects.toThrow(/read.only/i)
-    const alias = join(project, name)
-    await symlink(dir, alias, process.platform === 'win32' ? 'junction' : 'dir')
-    await expect(files.deletePath(join(alias, 'sample-screenshot.png'), false)).rejects.toThrow(
-      /read.only/i
+    await symlink(join(realRoot, session, name), alias, linkType)
+    await expect(reads.readFileExplorerChunk(selector, relativePath, 0, 4)).rejects.toThrow(
+      /private/i
     )
+    await expect(reads.readFileExplorerPreview(selector, relativePath)).rejects.toThrow(/private/i)
+    await expect(
+      reads.readDocPreviewFile(selector, relativePath, relativePath, null, [])
+    ).rejects.toThrow(/private/i)
+    await expect(files.copy(capture, join(project, file))).rejects.toThrow(/private/i)
+    await expect(files.stat(join(alias, file))).rejects.toThrow(/private/i)
+    await expect(files.deletePath(join(alias, file), false)).rejects.toThrow(/private/i)
+    await expect(files.deletePath(dir, true)).rejects.toThrow(/private/i)
+    await expect(files.renameNoClobber(dir, join(folder, 'moved'))).rejects.toThrow(/private/i)
+    await expect(files.writeFile(capture, 'replacement')).rejects.toThrow(/private/i)
+    const variant = join(folder, name.toUpperCase())
+    if (await mkdir(variant, { recursive: true })) {
+      await files.writeFile(join(variant, 'note.txt'), 'editable')
+      await files.deletePath(variant, true)
+    } else {
+      await expect(files.deletePath(variant, true)).rejects.toThrow(/private/i)
+    }
     expect(await readFile(capture, 'utf8')).toBe('original')
   }
-  await expect(files.deletePath(folder, true)).rejects.toThrow(/read.only/i)
-  const note = join(folder, 'note.md')
-  await writeFile(note, 'editable')
+  await expect(files.deletePath(folder, true)).rejects.toThrow(/private/i)
+  const legacy = join(folder, 'orca-browser-screenshots')
+  await mkdir(legacy)
+  const note = join(legacy, 'note.md')
+  await files.writeFile(note, 'editable')
   await files.deletePath(note, false)
   await expect(readFile(note)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it('rejects the first chunk inside a capture directory and cleans authorized temps on refusal', async () => {
+  const { folder, host, files, selector } = await linkedScratch()
+  const mutations = new RuntimeFileMutations(host)
+  const name = '.orca-browser-screenshots'
+  const dir = join(folder, name)
+  const relativePath = join(name, 'image.png')
+  await mkdir(dir)
+  await writeFile(join(dir, '.orca-cli-captures-v1'), '')
+  await writeFile(join(folder, relativePath), 'original')
+  for (const kind of ['save', 'upload']) {
+    const temp = `.orca-${kind}-123-abc`
+    const sibling = join(dir, temp)
+    await expect(files.writeFileBase64Chunk(sibling, 'YQ==', false)).rejects.toThrow(/private/i)
+    await expect(readFile(sibling)).rejects.toMatchObject({ code: 'ENOENT' })
+    await files.writeFileBase64Chunk(join(folder, temp), 'YQ==', false)
+    const args = [undefined, undefined, 'local'] as const
+    const commit =
+      kind === 'save'
+        ? mutations.replaceFileExplorerFileWithUpload(selector, temp, relativePath, {}, ...args)
+        : mutations.commitFileExplorerUpload(selector, temp, relativePath, ...args)
+    await expect(commit).rejects.toThrow(/private/i)
+    await expect(readFile(join(folder, temp))).rejects.toMatchObject({ code: 'ENOENT' })
+  }
+  await expect(
+    mutations.commitFileExplorerUpload(
+      selector,
+      relativePath,
+      'export.png',
+      undefined,
+      undefined,
+      'local'
+    )
+  ).rejects.toThrow(/private/i)
+  expect(await readFile(join(folder, relativePath), 'utf8')).toBe('original')
 })
 
 describe('runtime file authorization for the floating workspace', () => {

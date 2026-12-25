@@ -24,6 +24,8 @@ export type DocPreviewFileTarget = {
   targetPath: string
   /** Local host policy for a materialized TaskFolder. Never supplied by the RPC caller. */
   allowLinkedDocument?: (canonicalEntry: string, canonicalTarget: string) => Promise<boolean>
+  /** Additional host policy after resolving links, before opening the file. */
+  checkCanonicalTarget?: (canonicalTarget: string) => Promise<void>
 }
 
 export type DocPreviewFileAccessRequest = DocPreviewFileTarget & {
@@ -119,6 +121,7 @@ export async function openAuthorizedDocPreviewTarget(
   if (!authorized) {
     throw authorizationError()
   }
+  await request.checkCanonicalTarget?.(canonicalTarget)
 
   const handle = await open(canonicalTarget, constants.O_RDONLY | OPEN_NOFOLLOW | OPEN_NONBLOCK)
   try {

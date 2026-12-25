@@ -14,13 +14,17 @@ import { hasErrorCode } from '#shared/errors/errno-code'
 import { isDrivePath } from '#shared/file-access/host-browse-paths'
 import { extractUncShareHost } from '#shared/file-access/unc-host'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../main/native-chat/conversation-files/native-chat-scratch-env'
-import { nativeChatScratchFolderFor } from '../../main/native-chat/conversation-files/native-chat-scratch-folder'
+import {
+  CHAT_CAPTURE_MARKER,
+  nativeChatScratchFolderFor
+} from '../../main/native-chat/conversation-files/native-chat-scratch-folder'
 import { getWslCallerDistro, toWslCallerPath } from '../hosts/wsl-caller-distro'
 
 const SCREENSHOT_TTL_MS = 24 * 60 * 60 * 1000
 const SCREENSHOT_CLEANUP_INTERVAL_MS = 60 * 60 * 1000
 const SCREENSHOT_CLEANUP_MARKER = '.last-cleanup'
 const SCREENSHOT_FILE_SUFFIX = /-(screenshot\.(png|jpg|img)|page\.pdf)$/
+const CHAT_SCREENSHOT_NAME = /^orca-cli-[a-zA-Z0-9._-]*-screenshot\.(png|jpg|img)$/
 
 export type CliScreenshotTempDir = { envVar: string; dirName: string; preferChatScratch?: boolean }
 
@@ -54,8 +58,9 @@ export function isAbsoluteScreenshotProfile(profile: string, platform: NodeJS.Pl
   if (isDrivePath(profile)) {
     return win32.isAbsolute(profile)
   }
-  // Redirected AppData may use a UNC share. Require both the server and share.
-  const root = win32.parse(profile).root
+  // win32.parse stops at the UNC prefix on extended paths, before the server and share.
+  const unc = profile.replaceAll('/', '\\').replace(/^\\\\\?\\UNC\\/i, '\\\\')
+  const root = win32.parse(unc).root
   const share = win32.basename(root)
   return extractUncShareHost(root) !== null && !/^(?:\.{0,2}|pipe)$/i.test(share)
 }
@@ -82,7 +87,7 @@ function tryWriteChatScreenshot(
     if (!lstatSync(dirname(folder)).isDirectory() || !lstatSync(folder).isDirectory()) {
       return undefined
     }
-    return writeCapture(join(folder, dirName), filename, bytes, true)
+    return writeCapture(join(folder, `.${dirName}`), `orca-cli-${filename}`, bytes, true)
   } catch {
     // A closed chat or read-only profile must not prevent a capture.
     return undefined
@@ -96,8 +101,10 @@ function writeCapture(
   chatScratch = false
 ): string {
   // Only Native Chat may create the parent, which can disappear after validation.
+  let created = false
   try {
     mkdirSync(outputDir, { recursive: !chatScratch, mode: 0o700 })
+    created = true
   } catch (error) {
     if (!chatScratch || !hasErrorCode(error, 'EEXIST')) {
       throw error
@@ -110,14 +117,26 @@ function writeCapture(
   if (typeof process.getuid === 'function' && stat.uid !== process.getuid()) {
     throw new Error(`Screenshot temp path is not owned by the current user: ${outputDir}`)
   }
+  if (chatScratch) {
+    const marker = join(outputDir, CHAT_CAPTURE_MARKER)
+    if (created) {
+      writeFileSync(marker, '', { mode: 0o600, flag: 'wx' })
+    } else {
+      // Never claim or sweep an existing directory on the strength of its name.
+      const owner = lstatSync(marker)
+      if (!owner.isFile() || owner.nlink !== 1 || owner.size !== 0) {
+        throw new Error('Unrecognized screenshot directory')
+      }
+    }
+  }
   chmodSync(outputDir, 0o700)
-  cleanupExpiredScreenshots(outputDir)
+  cleanupExpiredScreenshots(outputDir, chatScratch ? CHAT_SCREENSHOT_NAME : SCREENSHOT_FILE_SUFFIX)
   const path = join(outputDir, filename)
   writeFileSync(path, bytes, { mode: 0o600, flag: chatScratch ? 'wx' : 'w' })
   return path
 }
 
-function cleanupExpiredScreenshots(outputDir: string): void {
+function cleanupExpiredScreenshots(outputDir: string, managedFile: RegExp): void {
   const now = Date.now()
   const markerPath = join(outputDir, SCREENSHOT_CLEANUP_MARKER)
   try {
@@ -135,7 +154,7 @@ function cleanupExpiredScreenshots(outputDir: string): void {
 
   const cutoff = now - SCREENSHOT_TTL_MS
   for (const entry of readdirSync(outputDir)) {
-    if (!SCREENSHOT_FILE_SUFFIX.test(entry)) {
+    if (!managedFile.test(entry)) {
       continue
     }
     const path = join(outputDir, entry)

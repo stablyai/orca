@@ -1,14 +1,13 @@
 import { assertRuntimeFileMutationExpectation } from './file-mutation-expectation'
 import { formatEditorText } from '../../editor/format-editor-text'
 import {
-  requireLocalRuntimeFileRoute,
   requireRuntimeFileProvider,
   resolveFileExplorerPath,
   resolveFileExplorerPaths,
   runtimeFileRouteForTarget
 } from './file-target'
 import type { RuntimeFileCommandHost } from './file-command-host'
-import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
+import { resolveUploadPaths } from './file-upload-paths'
 import { constants, copyFile, mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
@@ -18,9 +17,6 @@ import type {
   FileWriteDiskPrecondition,
   FileWriteResult
 } from '../../../shared/file-write/file-write-disk-precondition'
-
-// Finalizing an upload also removes its temporary source.
-const UPLOAD_ACCESS = { mutation: true }
 
 type RuntimeFileMutationHost = Pick<
   RuntimeFileCommandHost,
@@ -190,21 +186,15 @@ export class RuntimeFileMutations {
     expectedSshTargetId?: string,
     expectedExecutionHostId?: string
   ): Promise<{ ok: true }> {
-    const [tempTarget, finalTarget] = await resolveFileExplorerPaths(this.host, worktreeSelector, [
+    const { tempPath, finalPath } = await resolveUploadPaths(
+      this.host,
+      worktreeSelector,
       tempRelativePath,
-      finalRelativePath
-    ])
-    assertRuntimeFileMutationExpectation(
-      tempTarget.executionHostId,
-      expectedExecutionHostId,
+      finalRelativePath,
+      expectedSshConnectionGeneration,
       expectedSshTargetId,
-      expectedSshConnectionGeneration
+      expectedExecutionHostId
     )
-    requireLocalRuntimeFileRoute(tempTarget)
-    // Commit resolved temp/final paths, not symlink-preserving spellings.
-    const store = this.host.requireStore()
-    const tempPath = await resolveRuntimeAuthorizedPath(tempTarget.path, store, UPLOAD_ACCESS)
-    const finalPath = await resolveRuntimeAuthorizedPath(finalTarget.path, store, UPLOAD_ACCESS)
     await assertWindowsUsableNewPath(finalPath)
     await mkdir(dirname(finalPath), { recursive: true })
     await copyFile(tempPath, finalPath, constants.COPYFILE_EXCL)
@@ -222,20 +212,15 @@ export class RuntimeFileMutations {
     expectedSshTargetId?: string,
     expectedExecutionHostId?: string
   ): Promise<FileWriteResult> {
-    const [tempTarget, finalTarget] = await resolveFileExplorerPaths(this.host, worktreeSelector, [
+    const { tempPath, finalPath } = await resolveUploadPaths(
+      this.host,
+      worktreeSelector,
       tempRelativePath,
-      finalRelativePath
-    ])
-    assertRuntimeFileMutationExpectation(
-      tempTarget.executionHostId,
-      expectedExecutionHostId,
+      finalRelativePath,
+      expectedSshConnectionGeneration,
       expectedSshTargetId,
-      expectedSshConnectionGeneration
+      expectedExecutionHostId
     )
-    requireLocalRuntimeFileRoute(tempTarget)
-    const store = this.host.requireStore()
-    const tempPath = await resolveRuntimeAuthorizedPath(tempTarget.path, store, UPLOAD_ACCESS)
-    const finalPath = await resolveRuntimeAuthorizedPath(finalTarget.path, store, UPLOAD_ACCESS)
     try {
       return await replaceLocalFileBytesIfUnchanged(
         finalPath,

@@ -21,6 +21,11 @@ import {
 } from '../file-target'
 import { getRuntimePathBasename } from '../../../../shared/file-access/cross-platform-path'
 import { RuntimeMobileFilePathSearchCache } from './mobile-path-search'
+import { isChatScratchWorktreeId } from '../chat-scratch-file-root'
+import {
+  BROWSER_SCREENSHOT_DIR,
+  COMPUTER_SCREENSHOT_DIR
+} from '../../../native-chat/conversation-files/native-chat-scratch-folder'
 
 const MOBILE_FILE_LIST_LIMIT = 5000
 
@@ -190,7 +195,16 @@ export class RuntimeFileSearch {
     const provider = requireRuntimeFileProvider(target, {
       requireStore: () => this.host.requireStore()
     })
-    return provider.search({ ...options, rootPath: target.worktree.path }, requestOptions)
+    // Recursive text search only authorizes the root, not each file it reads.
+    const search = { ...options, rootPath: target.worktree.path }
+    if (isChatScratchWorktreeId(target.worktree.id)) {
+      search.excludePattern = [
+        `/.${BROWSER_SCREENSHOT_DIR}`,
+        `/.${COMPUTER_SCREENSHOT_DIR}`,
+        options.excludePattern
+      ].join(',')
+    }
+    return provider.search(search, requestOptions)
   }
 
   async listRuntimeFiles(

@@ -4,12 +4,12 @@ import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { LocalPathAuthorizationOptions } from '../../providers/filesystem/local-provider'
 import { resolveAuthorizedPath } from '../../ipc/filesystem/access/filesystem-auth'
 import {
+  isDescendantOrEqualExact,
   isENOENT,
   normalizeExistingPath
 } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
-  BROWSER_SCREENSHOT_DIR,
-  COMPUTER_SCREENSHOT_DIR,
+  CHAT_CAPTURE_MARKER,
   isNativeChatScratchFolderName,
   nativeChatScratchRootFor
 } from '../../native-chat/conversation-files/native-chat-scratch-folder'
@@ -22,16 +22,40 @@ function chatScratchRoot(): string {
   return nativeChatScratchRootFor(getProfileUserDataPath())
 }
 
-// The runtime has no producing-chat identity. Only chat cleanup may remove a capture tree.
-function coversChatScreenshots(root: string, path: string): boolean {
-  const [session, child] = relative(root, path).toLowerCase().split(sep, 2)
-  return (
-    session === '' ||
-    (isNativeChatScratchFolderName(session) &&
-      (child === undefined ||
-        child === BROWSER_SCREENSHOT_DIR ||
-        child === COMPUTER_SCREENSHOT_DIR))
-  )
+export class ChatCaptureAccessError extends Error {
+  constructor() {
+    super('Chat screenshots are private.')
+  }
+}
+
+// Workspace RPCs have no producing-chat identity. Chat image reads use their own path policy.
+export async function assertOutsideChatCaptures(path: string, mutation = false): Promise<void> {
+  const root = await normalizeExistingPath(chatScratchRoot())
+  if (!isDescendantOrEqualExact(path, root)) {
+    return
+  }
+  const [session, child] = relative(root, path).split(sep, 2)
+  if (!child) {
+    if (mutation) {
+      throw new ChatCaptureAccessError()
+    }
+    return
+  }
+
+  // Look up the marker through the actual directory, including Windows short names.
+  const directory = join(root, session, child)
+  try {
+    if (
+      (await lstat(directory)).isDirectory() &&
+      (await lstat(join(directory, CHAT_CAPTURE_MARKER))).isFile()
+    ) {
+      throw new ChatCaptureAccessError()
+    }
+  } catch (error) {
+    if (!isENOENT(error)) {
+      throw error
+    }
+  }
 }
 
 export async function resolveRuntimeAuthorizedPath(
@@ -46,15 +70,10 @@ export async function resolveRuntimeAuthorizedPath(
     extraRoots: [root, ...floating.extraRoots],
     exactRoots: floating.exactRoots
   })
-  if (
-    mutation &&
-    (coversChatScreenshots(root, targetPath) ||
-      coversChatScreenshots(root, authorized) ||
-      (authorized.toLowerCase().includes(basename(root)) &&
-        coversChatScreenshots(await normalizeExistingPath(root), authorized)))
-  ) {
-    throw new Error('Chat screenshots and their containing folders are read-only.')
+  if (mutation && targetPath === root) {
+    throw new ChatCaptureAccessError()
   }
+  await assertOutsideChatCaptures(authorized, mutation)
   return authorized
 }
 

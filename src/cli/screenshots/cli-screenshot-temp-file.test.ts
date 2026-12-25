@@ -70,7 +70,7 @@ it.each([
       expect(fs.existsSync(folder)).toBe(false)
 
       fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
-      expect(capture(kind)).toBe(join(folder, subdir))
+      expect(capture(kind)).toBe(join(folder, `.${subdir}`))
 
       vi.stubEnv('ORCA_AGENT_SESSION_ID', randomUUID())
       expect(capture(kind)).toBe(join(root, subdir))
@@ -88,12 +88,19 @@ it('accepts redirected Windows profiles without treating a drive-relative or dev
   expect(isAbsoluteScreenshotProfile('C:/Users/agent/AppData', 'win32')).toBe(true)
   expect(isAbsoluteScreenshotProfile('\\\\files\\users\\agent\\AppData', 'win32')).toBe(true)
   expect(isAbsoluteScreenshotProfile('//files/users/agent/AppData', 'win32')).toBe(true)
+  expect(isAbsoluteScreenshotProfile('\\\\?\\UNC\\files\\users\\agent\\AppData', 'win32')).toBe(
+    true
+  )
   for (const path of [
     'C:relative',
     '/relative',
     '//files',
     '//./pipe/test',
     '//?/GLOBALROOT',
+    '//?/UNC/files',
+    '//?/UNC/files/pipe/test',
+    '//?/UNC/wsl.localhost/Ubuntu/home',
+    '//./UNC/files/users',
     '//wsl$/Ubuntu/home'
   ]) {
     expect(isAbsoluteScreenshotProfile(path, 'win32')).toBe(false)
@@ -113,19 +120,39 @@ it('falls back if the chat is removed between validation and creating the captur
   })
 })
 
-it('sweeps expired captures without writing through a hard-linked cleanup marker', () => {
+it('leaves pre-existing chat assets alone even if they look like expired captures', () => {
   withChat((root, folder) => {
-    const output = join(folder, 'orca-computer-use')
+    const output = join(folder, '.orca-computer-use')
     fs.mkdirSync(output, { recursive: true })
+    const asset = join(output, 'orca-cli-old-screenshot.png')
+    fs.writeFileSync(asset, 'keep')
+    fs.utimesSync(asset, 1, 1)
+    expect(capture('computer')).toBe(join(root, 'orca-computer-use'))
+    expect(fs.readdirSync(output)).toEqual(['orca-cli-old-screenshot.png'])
+    expect(fs.readFileSync(asset, 'utf8')).toBe('keep')
+  })
+})
+
+it('sweeps only managed captures without writing through a hard-linked cleanup marker', () => {
+  withChat((root, folder) => {
+    fs.mkdirSync(folder, { recursive: true })
+    const output = capture('computer')
+    const expired = fs.readdirSync(output).find((file) => file.endsWith('-screenshot.png'))
+    if (!expired) {
+      throw new Error('Expected a screenshot')
+    }
+    fs.utimesSync(join(output, expired), 1, 1)
+    fs.unlinkSync(join(output, '.last-cleanup'))
     const target = join(root, 'other-file')
     fs.writeFileSync(target, 'keep')
     fs.linkSync(target, join(output, '.last-cleanup'))
-    const expired = join(output, 'old-screenshot.png')
-    fs.writeFileSync(expired, 'expired')
-    fs.utimesSync(expired, 1, 1)
+    const legacy = join(output, 'old-screenshot.png')
+    fs.writeFileSync(legacy, 'keep')
+    fs.utimesSync(legacy, 1, 1)
 
     expect(capture('computer')).toBe(output)
-    expect(fs.existsSync(expired)).toBe(false)
+    expect(fs.existsSync(join(output, expired))).toBe(false)
+    expect(fs.readFileSync(legacy, 'utf8')).toBe('keep')
     expect(fs.readFileSync(target, 'utf8')).toBe('keep')
     expect(fs.lstatSync(target).nlink).toBe(2)
   })
