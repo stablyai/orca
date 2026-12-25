@@ -18,6 +18,10 @@ import {
   ZSH_ZDOTDIR_HANDBACK_BLOCK
 } from './shell-templates'
 import { ZSH_CWD_REPORT_BLOCK } from './shell-cwd-report'
+import {
+  ZSH_WSL_SHELL_EXIT_MARKER_BLOCK,
+  ZSH_WSL_SHELL_EXIT_MARKER_REGISTRATION
+} from './zsh-wsl-shell-exit-marker'
 
 export type ZshWrapperRestoreSpec = {
   /** Local-only PATH restore; inert outside WSL. */
@@ -69,6 +73,15 @@ __orca_osc133_preexec() {
   # Declare explicitly to avoid warn_create_global output above every command.
   builtin typeset -g __orca_in_command=1
 }`
+
+// macOS zshrc binds only terminfo's ESC O Home/End; xterm sends ESC [ until application cursor mode, which stock zsh never enables.
+// A keymap without CSI bindings (no right arrow) keeps Esc instant; binding one would bring back the KEYTIMEOUT wait.
+const ZSH_MACOS_HOME_END_BLOCK = `  if [[ "$OSTYPE" == darwin* ]]; then
+    local __orca_home_end="$(builtin bindkey -M main '^[[H'; builtin bindkey -M main '^[[F'; builtin bindkey -M main '^[[C')"
+    [[ "$__orca_home_end" == *'[C" undefined-key'* ]] && __orca_home_end=
+    [[ "$__orca_home_end" == *'[H" undefined-key'* ]] && builtin bindkey -M main '^[[H' beginning-of-line
+    [[ "$__orca_home_end" == *'[F" undefined-key'* ]] && builtin bindkey -M main '^[[F' end-of-line
+  fi`
 
 function joinBlocks(blocks: (string | null)[]): string {
   return blocks.filter((block): block is string => block !== null).join('\n')
@@ -149,7 +162,9 @@ ${joinBlocks([
   `  if [[ -n "\${_orca_histfile:-}" ]]; then
     HISTFILE="$_orca_histfile"
   fi`,
-  lineInitRegistration
+  ZSH_MACOS_HOME_END_BLOCK,
+  lineInitRegistration,
+  ZSH_WSL_SHELL_EXIT_MARKER_REGISTRATION
 ])}
 ${
   spec.osc133CommandMarkers
@@ -170,6 +185,7 @@ export function buildZshStartupHook(spec: ZshStartupHookSpec): string {
     SHELL_STARTUP_IDENTITY_MARKER_BLOCK,
     spec.osc133CommandMarkers ? ZSH_OSC133_FUNCTION_BLOCK : null,
     ZSH_CWD_REPORT_BLOCK,
+    ZSH_WSL_SHELL_EXIT_MARKER_BLOCK,
     ZSH_DEFERRED_LINE_INIT_BLOCK,
     buildDeferredInit(spec),
     ZSH_USER_ZSHENV_SOURCE_BLOCK

@@ -1,5 +1,6 @@
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import type { TabSplitTarget, TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import type { TabSplitTarget, TabsSlice } from './tabs-slice-contract'
 import { activeSurfacePatchMatchesState, buildActiveSurfacePatch } from './tabs-surface'
 import type {
   TabGroup,
@@ -15,6 +16,12 @@ import { insertTabIdIntoOrder } from '../../../../../shared/workspace-layout/tab
 import { resolveUnifiedTabCreatePlacement } from './tabs-create-placement'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
 import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
+import {
+  sendEmptyGroupClosed,
+  sendEmptyGroupCreated
+} from '@/runtime/workspace-layout/commands/empty-group-layout-owner'
+import { isDesktopActiveTrackedBrowserPage } from '../browser/hosts/browser-host-state'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 type SplitGroupState = Pick<
   TabsSlice,
@@ -67,20 +74,22 @@ export function emptySplitGroup(worktreeId: string, groupId: string): TabGroup {
 }
 
 export function createTabsGroupActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet,
+  invalidateGroupFocus: (worktreeId: string) => void
 ): Pick<
   TabsSlice,
   'ensureWorktreeRootGroup' | 'focusGroup' | 'closeEmptyGroup' | 'createEmptySplitGroup'
 > {
   return {
-    ensureWorktreeRootGroup: (worktreeId, orderSlot) => {
+    ensureWorktreeRootGroup: (worktreeId, orderSlot, options) => {
       const existingGroups = get().groupsByWorktree[worktreeId] ?? []
       if (!orderSlot && existingGroups.length > 0) {
         return get().activeGroupIdByWorktree[worktreeId] ?? existingGroups[0].id
       }
 
-      let groupId = workspaceRootGroupId(worktreeId)
+      // Main makes an open naming an unknown id a new group of this window, and refuses a hidden one.
+      let groupId = options?.freshId ? createBrowserUuid() : workspaceRootGroupId(worktreeId)
       set((state) => {
         const groups = state.groupsByWorktree[worktreeId] ?? []
         const reserved =
@@ -144,9 +153,14 @@ export function createTabsGroupActions(
       return groupId
     },
 
-    focusGroup: (worktreeId, groupId) =>
+    focusGroup: (worktreeId, groupId) => {
+      clearPendingFrameDrawnFollow(worktreeId)
+      let changed = false
       set((state) => {
         const groupAlreadyFocused = state.activeGroupIdByWorktree[worktreeId] === groupId
+        if (!groupAlreadyFocused) {
+          invalidateGroupFocus(worktreeId)
+        }
         const nextActiveGroupIdByWorktree = groupAlreadyFocused
           ? state.activeGroupIdByWorktree
           : replaceRecordEntries(state.activeGroupIdByWorktree, [[worktreeId, groupId]])
@@ -159,25 +173,53 @@ export function createTabsGroupActions(
             activeGroupIdByWorktree: nextActiveGroupIdByWorktree
           }
         }
-        const activeSurfacePatch = buildActiveSurfacePatch(
-          {
-            ...state,
-            activeGroupIdByWorktree: nextActiveGroupIdByWorktree
-          },
-          worktreeId,
-          groupId
-        )
+        const activeSurfacePatch = buildActiveSurfacePatch(state, worktreeId, groupId)
         if (
           groupAlreadyFocused &&
           activeSurfacePatchMatchesState(state, worktreeId, activeSurfacePatch)
         ) {
           return state
         }
+        changed = true
         return {
           ...(groupAlreadyFocused ? {} : { activeGroupIdByWorktree: nextActiveGroupIdByWorktree }),
           ...activeSurfacePatch
         }
-      }),
+      })
+      if (!changed) {
+        return
+      }
+      const next = get()
+      if (
+        next.activeWorktreeId !== worktreeId ||
+        next.activeTabType !== 'browser' ||
+        !next.activeBrowserTabId
+      ) {
+        return
+      }
+      const workspace = (next.browserTabsByWorktree[worktreeId] ?? []).find(
+        (tab) => tab.id === next.activeBrowserTabId
+      )
+      const activePageId = workspace?.activePageId
+      const activePage = activePageId
+        ? (next.browserPagesByWorkspace[workspace.id] ?? []).find(
+            (page) => page.id === activePageId
+          )
+        : undefined
+      if (
+        activePageId &&
+        isDesktopActiveTrackedBrowserPage(
+          next,
+          worktreeId,
+          activePageId,
+          activePage?.browserRuntimeEnvironmentId
+        ) &&
+        typeof window !== 'undefined' &&
+        window.api?.browser?.notifyActiveTabChanged
+      ) {
+        window.api.browser.notifyActiveTabChanged({ browserPageId: activePageId }).catch(() => {})
+      }
+    },
 
     closeEmptyGroup: (worktreeId, groupId) => {
       const state = get()
@@ -228,6 +270,7 @@ export function createTabsGroupActions(
             : {})
         }
       })
+      sendEmptyGroupClosed(get(), worktreeId, groupId)
       return true
     },
 
@@ -244,6 +287,7 @@ export function createTabsGroupActions(
           ? { splitLandingGroupIds: { ...state.splitLandingGroupIds, [newGroupId]: worktreeId } }
           : {})
       }))
+      sendEmptyGroupCreated(get(), worktreeId, newGroupId)
       get().recordFeatureInteraction?.('terminal-panes')
       return newGroupId
     }

@@ -1,5 +1,5 @@
 // A bot's work record over RPC: `orca bot work list`, and `forget` when its owner starts fresh.
-import type { BotWorkListResult } from '../../../../shared/bots/bot-work-list'
+import type { BotWorkListResult } from '../../../../shared/bots/work/bot-work-list'
 import type { Bot } from '../../../../shared/bot-types'
 import { BotWorkForget, BotWorkList } from '../../../../shared/rpc-contract/bots-work-params'
 import { botOfSession } from '../../../bots/bot-session-tabs'
@@ -32,6 +32,7 @@ export const BOT_WORK_METHODS = [
   defineMethod({
     name: 'bots.work.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotWorkList,
     handler: async (params, context): Promise<BotWorkListResult> => {
       context.runtime.bots.assertEnabled()
@@ -42,6 +43,7 @@ export const BOT_WORK_METHODS = [
   defineMethod({
     name: 'bots.work.forget',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotWorkForget,
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()

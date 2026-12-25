@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useGrabCleanCapture } from './use-grab-clean-capture'
+import { useGrabCleanCapture, type DrawCleanCapture } from './use-grab-clean-capture'
+import { showDiscardedDrawingUndoToast } from './discarded-drawing-undo-toast'
 import { translate } from '@/i18n/i18n'
-import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
 import type {
   BrowserAnnotateToolKey,
   GrabIntent
@@ -11,8 +11,6 @@ import type { GrabModeHook } from '../grab/useGrabMode'
 import type { MarkupModeController, MarkupResumeSnapshot } from '../capture/useMarkupMode'
 import type { MarkupShape } from '../drawing/markup-drawing-model'
 import { usePendingDrawEscape } from './use-pending-draw-escape'
-
-const DISCARDED_DRAWING_UNDO_MS = 5000
 
 import {
   TOOL_BY_KEY,
@@ -40,7 +38,8 @@ export function useBrowserAnnotateToolSwitch({
   canPickElements,
   toolTargetId,
   documentKey,
-  documentReady = true
+  documentReady = true,
+  drawCapture
 }: {
   grab: GrabModeHook
   grabIntent: GrabIntent
@@ -57,6 +56,8 @@ export function useBrowserAnnotateToolSwitch({
   documentKey: string
   /** False while the document is (re)loading; each fall starts a new document generation, even at the same key. */
   documentReady?: boolean
+  /** Overrides local-guest clean capture for surfaces that snapshot a streamed frame instead. */
+  drawCapture?: DrawCleanCapture
 }): BrowserAnnotateToolSwitch {
   // A→B→A and same-URL reloads must not revive a prior document's pending capture or Undo.
   const cancelMarkup = markup.cancel
@@ -86,7 +87,8 @@ export function useBrowserAnnotateToolSwitch({
     drawStarting
   )
   const transitionRef = useRef(0)
-  const { waitForCleanPage, captureCleanPage, cancelClean } = useGrabCleanCapture()
+  const defaultDrawCapture = useGrabCleanCapture()
+  const { waitForCleanPage, captureCleanPage, cancelClean } = drawCapture ?? defaultDrawCapture
   const shapesRef = useRef<readonly MarkupShape[]>([])
   const markupActiveRef = useRef(markup.isActive)
   const liveDocumentRef = useRef({ drawOwner, canPickElements, documentReady })
@@ -160,26 +162,16 @@ export function useBrowserAnnotateToolSwitch({
         discardedRef.current = null
       }
     }
-    undoToastRef.current = toast(
-      translate('browser.annotatePalette.drawingDiscarded', 'Drawing discarded'),
-      {
-        duration: DISCARDED_DRAWING_UNDO_MS,
-        // A short outcome reads best with Undo beside it.
-        classNames: INLINE_ACTION_CLASS_NAMES,
-        onAutoClose: expire,
-        onDismiss: expire,
-        action: {
-          label: translate('browser.annotatePalette.undo', 'Undo'),
-          // Only while this is still the drawing on offer: re-entering Draw, a newer discard, expiry or a new
-          // document consumed it, and a toast still fading out must not bring it back.
-          onClick: () => {
-            if (discardedRef.current === discarded) {
-              reopenDrawing(saved, shapes)
-            }
-          }
+    undoToastRef.current = showDiscardedDrawingUndoToast({
+      onExpire: expire,
+      // Only while this is still the drawing on offer: re-entering Draw, a newer discard, expiry or a new
+      // document consumed it, and a toast still fading out must not bring it back.
+      onUndo: () => {
+        if (discardedRef.current === discarded) {
+          reopenDrawing(saved, shapes)
         }
       }
-    )
+    })
   }, [drawOwner, markup, reopenDrawing])
 
   const startDraw = useCallback(
@@ -226,7 +218,9 @@ export function useBrowserAnnotateToolSwitch({
           )
           return
         }
-        void markup.start(() => captureCleanPage(toolTargetId))
+        void (captureCleanPage
+          ? markup.start(() => captureCleanPage(toolTargetId))
+          : markup.start())
       })
     },
     [
@@ -256,7 +250,9 @@ export function useBrowserAnnotateToolSwitch({
         setDrawStartingFor(null)
       }
     }
-    void markup.start(() => captureCleanPage(toolTargetId)).then(settle, settle)
+    void (
+      captureCleanPage ? markup.start(() => captureCleanPage(toolTargetId)) : markup.start()
+    ).then(settle, settle)
   }, [captureCleanPage, drawOwner, markup, toolTargetId, usable])
 
   const selectTool = useCallback(

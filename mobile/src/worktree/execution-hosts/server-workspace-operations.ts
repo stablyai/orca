@@ -1,5 +1,8 @@
 import * as z from 'zod'
-import type { ExecutionHostHealth } from '../../../../src/shared/execution-host/execution-host-health'
+import type {
+  ExecutionHostHealth,
+  ExecutionHostVmState
+} from '../../../../src/shared/execution-host/execution-host-health'
 import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import {
   MOBILE_RELAY_HOST_WORKTREES_METHOD,
@@ -19,6 +22,13 @@ const HEALTH = [
   'disconnected',
   'error'
 ] as const satisfies readonly ExecutionHostHealth[]
+const VM_STATES = [
+  'provisioning',
+  'suspended',
+  'waking',
+  'resume_failed',
+  'provision_failed'
+] as const satisfies readonly ExecutionHostVmState[]
 const RELAY = [
   'ready',
   'update-needed',
@@ -38,7 +48,14 @@ const relayHostSchema = z.looseObject({
   stoppedOnDesktop: z.literal(true).optional().catch(undefined),
   unavailableOnDesktop: z.literal(true).optional().catch(undefined),
   installationId: z.string().optional().catch(undefined),
-  rowChanges: z.literal(true).optional().catch(undefined)
+  runtimeId: z.string().max(128).optional().catch(undefined),
+  rowChanges: z.literal(true).optional().catch(undefined),
+  managedOverSsh: z.literal(true).optional().catch(undefined),
+  vmState: z.enum(VM_STATES).optional().catch(undefined),
+  wsl: z
+    .object({ distro: z.string(), clientsNeedUpdate: z.literal(true).optional().catch(undefined) })
+    .optional()
+    .catch(undefined)
 }) satisfies z.ZodType<MobileRelayHost>
 
 export const relayHostsListRead = bindDeferredRpcOperation(

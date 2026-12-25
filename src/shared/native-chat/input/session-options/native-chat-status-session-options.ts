@@ -3,12 +3,38 @@ import type {
   AgentSessionOptionCatalog,
   CatalogModel
 } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import { optionCatalogAgent } from '../../../agent-session/options/option-catalog-agent'
 import { setBoundedScopeCacheEntry } from '../composer/native-chat-scope-cache'
 import type { SessionOptionValue } from '../native-chat-session-options'
+import { nativeChatListlessModellessOptions } from './native-chat-session-option-values-without-model'
 import { matchNativeChatCatalogModelId } from './native-chat-session-option-state'
 
 /** The model and effort facts a chip last applied, per terminal or tab. */
-export type NativeChatStatusReportMemory = Map<string, { model: string; effort: string }>
+export type NativeChatStatusReportMemory = Map<
+  string,
+  {
+    agent: string
+    rawModel: string
+    resolvedModel: string
+    effort: string
+    effortApplied: boolean
+    sessionId: string | null
+  }
+>
+
+function modelOffersEffort(
+  models: readonly CatalogModel[],
+  modelId: string,
+  effort: string | undefined
+): boolean {
+  if (effort === undefined) {
+    return false
+  }
+  const kind = models
+    .find((item) => item.id === modelId)
+    ?.options.find((option) => option.id === 'effort')?.kind
+  return kind?.type === 'select' && kind.choices.some((choice) => choice.value === effort)
+}
 
 /** Fresh facts to report, plus known ones that only describe a model the chip switches to. */
 export type NativeChatStatusReport = {
@@ -17,8 +43,41 @@ export type NativeChatStatusReport = {
 }
 
 type ReportedStatus = {
-  model?: string
+  model?: string | null
   providerSession?: Partial<Pick<AgentProviderSessionMetadata, 'id' | 'effort'>>
+}
+
+/** A model-less catalog that opts in (Muse) reports its model-independent effort on its own. */
+function takeModelLessEffortReport(
+  memory: NativeChatStatusReportMemory,
+  scopeKey: string,
+  agent: string,
+  catalog: AgentSessionOptionCatalog,
+  sessionId: string | null,
+  effort: string | undefined
+): NativeChatStatusReport | null {
+  const option = nativeChatListlessModellessOptions(catalog).find(
+    (candidate) =>
+      candidate.id === 'effort' &&
+      candidate.kind.type === 'select' &&
+      candidate.kind.choices.some((choice) => choice.value === effort)
+  )
+  if (!effort || !option) {
+    return null
+  }
+  const effortFact = JSON.stringify([agent, sessionId, effort])
+  if (memory.get(scopeKey)?.effort === effortFact) {
+    return null
+  }
+  setBoundedScopeCacheEntry(memory, scopeKey, {
+    agent,
+    rawModel: '',
+    resolvedModel: '',
+    effort: effortFact,
+    effortApplied: true,
+    sessionId
+  })
+  return { values: { [option.id]: effort } }
 }
 
 /** What a terminal agent's status says its session runs: its model and live effort. Desktop and
@@ -32,40 +91,79 @@ export function takeNativeChatStatusReport(
   agent: string,
   catalog: AgentSessionOptionCatalog,
   models: readonly CatalogModel[],
-  status: ReportedStatus | undefined
+  status: ReportedStatus | undefined,
+  selectedModelId?: string | null
 ): NativeChatStatusReport | null {
-  const reportedModel = status?.model
+  const reportedModel = status?.model?.trim()
+  const sessionId = status?.providerSession?.id ?? null
+  const effort = status?.providerSession?.effort
   if (!reportedModel) {
-    return null
+    return takeModelLessEffortReport(memory, scopeKey, agent, catalog, sessionId, effort)
   }
+  const applied = memory.get(scopeKey)
+  const sameSession =
+    applied === undefined ||
+    (applied.agent === agent &&
+      (applied.sessionId === sessionId || (applied.sessionId === null && sessionId !== null)))
+  const rawModel = JSON.stringify([agent, sessionId, reportedModel.trim()])
+  const catalogAgent = optionCatalogAgent(agent)
+  const matchOptions = {
+    allowUnlisted: agent === 'codex',
+    allowUnlistedRoute: catalogAgent === 'claude'
+  }
+  const matchCatalog = { ...catalog, models: [...models] }
   // OMP reports exact selectors, including models absent from cached discovery.
   const model =
     agent === 'omp'
       ? reportedModel.trim()
-      : matchNativeChatCatalogModelId({ ...catalog, models: [...models] }, reportedModel, {
-          allowUnlisted: agent === 'codex'
+      : matchNativeChatCatalogModelId(matchCatalog, reportedModel, {
+          ...matchOptions,
+          selectedId: sameSession ? selectedModelId : null
         })
   if (!model) {
     return null
   }
-  const effort = status.providerSession?.effort
-  const sessionId = status.providerSession?.id ?? null
-  const facts = {
-    model: JSON.stringify([agent, sessionId, model]),
-    effort: JSON.stringify([agent, sessionId, effort ?? null])
-  }
-  const applied = memory.get(scopeKey)
-  const modelIsNew = applied?.model !== facts.model
-  const effortIsNew = applied?.effort !== facts.effort
-  if (!modelIsNew && !effortIsNew) {
+  // A respelled report of the same session's last applied model (e.g. dated vs undated) is not a switch.
+  const sameUnderlyingModel =
+    applied !== undefined &&
+    sameSession &&
+    (applied.rawModel === rawModel ||
+      (agent === 'omp'
+        ? reportedModel.trim() === applied.resolvedModel
+        : matchNativeChatCatalogModelId(matchCatalog, reportedModel, {
+            ...matchOptions,
+            selectedId: applied.resolvedModel
+          }) === applied.resolvedModel))
+  const effortFact = JSON.stringify([agent, sessionId, effort ?? null])
+  // Re-resolve an unchanged report (e.g. once discovery loads) only while the chip still holds what it applied.
+  const chipStillOnApplied =
+    applied !== undefined &&
+    (selectedModelId === undefined || selectedModelId === applied.resolvedModel)
+  const modelIsNew = !sameUnderlyingModel || (applied.resolvedModel !== model && chipStillOnApplied)
+  const effectiveModel = modelIsNew ? model : applied.resolvedModel
+  const effortOffered = modelOffersEffort(models, effectiveModel, effort)
+  const effortIsNew = applied?.effort !== effortFact
+  const effortNowOffered =
+    !modelIsNew && !effortIsNew && chipStillOnApplied && !applied.effortApplied && effortOffered
+  if (!modelIsNew && !effortIsNew && !effortNowOffered) {
     return null
   }
-  setBoundedScopeCacheEntry(memory, scopeKey, facts)
+  setBoundedScopeCacheEntry(memory, scopeKey, {
+    agent,
+    rawModel,
+    resolvedModel: effectiveModel,
+    effort: effortFact,
+    effortApplied: effort === undefined || effortOffered,
+    sessionId
+  })
   const known = effort !== undefined ? { effort } : undefined
   const fresh = effortIsNew ? known : undefined
   if (modelIsNew) {
     // An unchanged effort describes the model only if the chip switches to it.
     return { values: { model, ...fresh }, ...(known ? { forNewModel: known } : {}) }
   }
-  return fresh ? { values: fresh } : null
+  if (fresh) {
+    return { values: fresh }
+  }
+  return effortNowOffered && known ? { values: {}, forNewModel: known } : null
 }

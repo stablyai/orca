@@ -6,8 +6,8 @@ export const HIDDEN_OUTPUT_RESTORE_FOREGROUND_TIMEOUT_MS = 750
 export const HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS = 2000
 // Bound each task’s refetch loop so live bytes can resume under sustained backpressure.
 export const HIDDEN_OUTPUT_RESTORE_MAX_LOOP_ITERATIONS = 3
-// Remote nulls during resync/RTT do not prove loss; five quiet repaint cycles outlast the 10s resync/request window before disclosure.
-export const HIDDEN_OUTPUT_RESTORE_REMOTE_REARM_MAX = 5
+// Remote resync/RTT and local post-wake main stalls do not prove loss; five quiet repaint cycles outlast the 10s resync/request window before disclosure.
+export const HIDDEN_OUTPUT_RESTORE_REARM_MAX = 5
 // Why: the host declined seven separate times; each one cost it a real serialize attempt, so stop asking.
 export const HIDDEN_OUTPUT_RESTORE_REMOTE_OUTCOME_MAX_ATTEMPTS = 7
 // Client-side gates spend no host attempts; allow a larger termination cap spanning several resync windows to avoid false loss banners.

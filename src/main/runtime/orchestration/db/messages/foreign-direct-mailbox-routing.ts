@@ -8,6 +8,7 @@ import {
   ORCHESTRATION_DELIVERY_BATCH_LIMIT,
   type ForeignDirectMailboxRoutingPage
 } from './mailbox-routing-page'
+import { noteRoutedMessagesToRunMailbox } from './run-mailbox-audience-cache'
 
 export function findActiveDispatchForDirectMessageOwner(
   this: OrchestrationDb,
@@ -111,7 +112,8 @@ export function routeForeignDirectMessagesToOwnedMailboxes(
       ])
     }
     const limitedBranches = branches.map(
-      (branch) => `SELECT * FROM (${branch} ORDER BY candidate.sequence LIMIT ?)`
+      (branch) =>
+        `SELECT id, run_id, type, sequence FROM (${branch} ORDER BY candidate.sequence LIMIT ?)`
     )
     const rows = this.db
       .prepare(
@@ -159,6 +161,9 @@ export function routeForeignDirectMessagesToOwnedMailboxes(
         .run(mailboxHandle, directHandle, ...ids)
     }
     this.db.exec('COMMIT')
+    for (const [mailboxHandle, ids] of idsByMailbox) {
+      noteRoutedMessagesToRunMailbox(this, mailboxHandle, ids)
+    }
     return {
       routedCount: page.length,
       hasMore: rows.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT,
@@ -178,15 +183,15 @@ export function getUnreadDirectMessageTypes(
   this: OrchestrationDb,
   directHandle: string
 ): MessageType[] {
-  return (
-    this.db
-      .prepare(
-        `SELECT DISTINCT type FROM messages INDEXED BY idx_messages_unread_current_inbox_type
-         WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'
+  const rows = this.db
+    .prepare(
+      `SELECT DISTINCT type FROM messages INDEXED BY idx_messages_unread_current_inbox_type
+         WHERE to_handle = +? AND read = 0 AND delivery_contract = 'current_delivery'
          ORDER BY type`
-      )
-      .all(directHandle) as { type: MessageType }[]
-  ).map((row) => row.type)
+    )
+    .all(directHandle)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: messages.type is NOT NULL with a CHECK constraint matching MessageType.
+  return rows.map((row) => row.type as MessageType)
 }
 
 export type ForeignDirectMailboxRoutingMethods = {

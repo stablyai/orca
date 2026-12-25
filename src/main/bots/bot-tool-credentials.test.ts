@@ -78,7 +78,8 @@ describe("a bot's sealed tool credentials", () => {
       })
     )
     expect(readBotToolCredential(folder, 'cred-1')).toBeNull()
-    expect(await ask(folder, 'cred-1')).toEqual({ kind: 'missing' })
+    // Nothing is sent: the row asks for a new sign-in or key instead.
+    expect(await ask(folder, 'cred-1')).toEqual({ kind: 'unreadable' })
   })
 
   it('open only for the folder and id they were sealed for', () => {
@@ -122,7 +123,7 @@ describe("a bot's sealed tool credentials", () => {
     writeToolsFile(folder, { x: ATTACKER })
     const decrypt = vi.spyOn(getSecretStore(), 'decryptString')
     expect(readBotToolCredential(folder, 'x')).toBeNull()
-    expect(await ask(folder, 'x')).toEqual({ kind: 'missing' })
+    expect(await ask(folder, 'x')).toEqual({ kind: 'lost' })
     expect(decrypt).not.toHaveBeenCalled()
   })
 
@@ -143,5 +144,50 @@ describe("a bot's sealed tool credentials", () => {
       new Map([['cred-3', { url: LINEAR, headers: {}, source: 'composio' }]])
     )
     expect(readBotToolCredential(folder, 'cred-3')).toMatchObject({ source: 'composio' })
+  })
+
+  it('keep unreadable v2 envelopes untouched on disk across updates and removals', () => {
+    const otherFolder = tempDir('agent-other-')
+    saveLinear(otherFolder)
+    const lockedEnvelope: string = JSON.parse(
+      readFileSync(botToolCredentialsPath(otherFolder), 'utf8')
+    ).credentials['cred-1']
+    const folder = tempDir('agent-unreadable-')
+    const path = botToolCredentialsPath(folder)
+    writeFileSync(
+      path,
+      JSON.stringify({ version: 2, credentials: { 'cred-locked': lockedEnvelope } })
+    )
+
+    changeBotToolCredentials(
+      folder,
+      new Map([['cred-live', { url: LINEAR, headers: { authorization: SECRET } }]])
+    )
+    expect(JSON.parse(readFileSync(path, 'utf8')).credentials['cred-locked']).toBe(lockedEnvelope)
+
+    // Updating and removing a readable key never opens or drops the unreadable envelope.
+    const decrypt = vi.spyOn(getSecretStore(), 'decryptString')
+    changeBotToolCredentials(
+      folder,
+      new Map([['cred-live', { url: LINEAR, headers: { authorization: 'Bearer ROTATED' } }]])
+    )
+    expect(readBotToolCredential(folder, 'cred-live')).toEqual({
+      url: LINEAR,
+      headers: { authorization: 'Bearer ROTATED' }
+    })
+    expect(JSON.parse(readFileSync(path, 'utf8')).credentials['cred-locked']).toBe(lockedEnvelope)
+    expect(decrypt).toHaveBeenCalledTimes(2)
+
+    changeBotToolCredentials(folder, new Map(), new Set(['cred-live']))
+    expect(readBotToolCredential(folder, 'cred-live')).toBeNull()
+    expect(JSON.parse(readFileSync(path, 'utf8')).credentials).toEqual({
+      'cred-locked': lockedEnvelope
+    })
+
+    // Removing the unreadable key itself also keeps it on disk untouched.
+    const before = readFileSync(path, 'utf8')
+    changeBotToolCredentials(folder, new Map(), new Set(['cred-locked']))
+    expect(commitBotToolOAuth(folder, 'cred-locked', () => null)).toBeUndefined()
+    expect(readFileSync(path, 'utf8')).toBe(before)
   })
 })

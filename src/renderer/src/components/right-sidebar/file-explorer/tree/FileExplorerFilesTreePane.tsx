@@ -5,13 +5,12 @@ import { dirname } from '@/lib/path'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { RuntimeFileListState } from '@/components/file-actions/quick-open/quick-open-file-list'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { RightSidebarExplorerView } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import { FileExplorerTreeStatus } from './FileExplorerTreeStatus'
+import { FileExplorerStartingWslDistro, FileExplorerTreeStatus } from './FileExplorerTreeStatus'
+import { fileExplorerStartingWslDistro } from './file-explorer-wake-reads'
 import { FileExplorerVirtualRows } from '../panel/FileExplorerVirtualRows'
 import { canShowAddAsProjectAction } from '../navigation/file-explorer-add-project-action'
-import type { FileExplorerNameFilterProjectionSource } from './file-explorer-name-filter-projection'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import type { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
 import type { useFileExplorerTree } from './useFileExplorerTree'
@@ -23,12 +22,9 @@ type FileExplorerFilesTreePaneProps = {
   activeRepo: Repo | null
   worktreePath: string | null
   displayRootPath: string | null
+  /** 'search' while results cover the tree; it stays mounted to keep scroll position and caches. */
   explorerView: RightSidebarExplorerView
   activeFileId: string | null
-  hasNameFilter: boolean
-  nameFilterSource: FileExplorerNameFilterProjectionSource | null
-  nameFilterFiles: RuntimeFileListState
-  handleExpandNameFilterDir: (dirPath: string) => void
   tree: ReturnType<typeof useFileExplorerTree>
   selection: ReturnType<typeof useFileExplorerSelection>
   paneState: ReturnType<typeof useFileExplorerTreePaneState>
@@ -48,10 +44,6 @@ export function FileExplorerFilesTreePane({
   displayRootPath,
   explorerView,
   activeFileId,
-  hasNameFilter,
-  nameFilterSource,
-  nameFilterFiles,
-  handleExpandNameFilterDir,
   tree,
   selection,
   paneState,
@@ -66,26 +58,25 @@ export function FileExplorerFilesTreePane({
 }: FileExplorerFilesTreePaneProps): React.JSX.Element {
   const t = useTranslate()
   const { loadingDirPaths, rootError } = tree
-  const rootCache = displayRootPath ? tree.dirCache[displayRootPath] : undefined
+  const rootCache = displayRootPath ? tree.shownDirCache[displayRootPath] : undefined
   const { selectedPaths, preserveSelectionForContextMenu, copyPathsForNode } = selection
   const {
     scrollRef,
     runtimeDownloadContext,
-    canOpenWorkspaceFileBrowserForPath,
     statusByRelativePath,
     folderStatusByRelativePath,
     deletion,
     dragDrop,
     inlineInputState,
+    inlineInputIndex,
     rowScrolling,
     handlers,
     nodeCommands,
     fileDropOwnerRef
   } = paneState
-  const { inlineInput, inlineInputIndex, startNew, dismissInlineInput, handleInlineSubmit } =
-    inlineInputState
+  const { inlineInput, startNew, dismissInlineInput, handleInlineSubmit } = inlineInputState
   const { virtualizer, flashingPath } = rowScrolling
-  const { handleClick, handleDoubleClick, handleWheelCapture } = handlers
+  const { handleClick, handleDoubleClick } = handlers
   const {
     handleMoveDrop,
     handleDragExpandDir,
@@ -114,23 +105,16 @@ export function FileExplorerFilesTreePane({
 
   // Keep the root mounted in loading/error/empty states so it can always own OS file drops.
   const isEmptyState = visibleRowCount === 0 && !inlineInput
-  const isNameFilterLoading = nameFilterSource?.relativePaths === null
   const isRootLoading = !rootCache || (!!displayRootPath && loadingDirPaths.has(displayRootPath))
-  const isLoading = isEmptyState && (hasNameFilter ? isNameFilterLoading : isRootLoading)
-  const treeError = hasNameFilter
-    ? nameFilterFiles.loadError
-    : displayRootPath
-      ? (rootCache?.error ?? null)
-      : rootError
+  const isLoading = isEmptyState && isRootLoading
+  const treeError = displayRootPath ? (rootCache?.error ?? null) : rootError
   const hasError = isEmptyState && !isLoading && treeError !== null
   const showTree = !isEmptyState
   // Retry cannot succeed while WSL hosts are off; offer the switch instead.
   const wslHostsTurnedOff = hasError && wslHostUnavailable === 'turned-off'
   const wslHostStopped = hasError && stoppedWslHost !== null
-  const emptyMessage =
-    hasNameFilter && !nameFilterFiles.loadError
-      ? t('auto.components.right.sidebar.FileExplorer.2f4483d6c4', 'No files match this filter')
-      : undefined
+  // Read at render: the wake read's start and end both change loadingDirPaths, re-rendering this.
+  const startingWslDistro = fileExplorerStartingWslDistro(worktreePath)
 
   return (
     <ScrollArea
@@ -148,7 +132,6 @@ export function FileExplorerFilesTreePane({
       viewportRef={scrollRef}
       viewportTabIndex={-1}
       viewportClassName="h-full min-h-0 py-2"
-      onWheelCapture={handleWheelCapture}
       onDragOverCapture={rootDragHandlers.onDragOverCapture}
       onDragOver={rootDragHandlers.onDragOver}
       onDragEnter={rootDragHandlers.onDragEnter}
@@ -165,12 +148,11 @@ export function FileExplorerFilesTreePane({
     >
       {treeError !== null &&
         !isLoading &&
-        !hasNameFilter &&
         displayRootPath &&
         !wslHostsTurnedOff &&
         !wslHostStopped && (
           <div className="px-2 py-1 text-xs text-muted-foreground" role="status">
-            {showTree && <p>{treeError}</p>}
+            {showTree && <p className="wrap-anywhere">{treeError}</p>}
             <Button
               variant="ghost"
               size="xs"
@@ -180,15 +162,18 @@ export function FileExplorerFilesTreePane({
             </Button>
           </div>
         )}
+      {showTree && startingWslDistro && (
+        <FileExplorerStartingWslDistro key={startingWslDistro} distro={startingWslDistro} strip />
+      )}
       {!showTree && (
         <FileExplorerTreeStatus
           isLoading={isLoading}
           error={hasError ? treeError : null}
           isEmpty={isEmptyState && !isLoading && !hasError}
-          emptyMessage={emptyMessage}
           scopedToFolder={!!displayRootPath && displayRootPath !== worktreePath}
           wslHostsTurnedOff={wslHostsTurnedOff}
           stoppedWslHost={stoppedWslHost}
+          startingWslDistro={startingWslDistro}
           onWslHostStarted={() => {
             if (displayRootPath) {
               void tree.refreshDir(displayRootPath)
@@ -209,7 +194,7 @@ export function FileExplorerFilesTreePane({
           statusByRelativePath={statusByRelativePath}
           ignoredByRelativePath={ignoredByRelativePath}
           expanded={rowExpandedPaths}
-          canCollapseFolderSubtree={!hasNameFilter}
+          canCollapseFolderSubtree
           loadingDirPaths={loadingDirPaths}
           selectedPaths={selectedPaths}
           activeFileId={activeFileId}
@@ -217,9 +202,8 @@ export function FileExplorerFilesTreePane({
           deleteShortcutLabel={deletion.deleteShortcutLabel}
           connectionId={activeRepo?.connectionId ?? null}
           sourceWorkspaceId={tree.sourceWorkspaceId}
-          dirCache={tree.dirCache}
+          dirCache={tree.shownDirCache}
           runtimeDownloadContext={runtimeDownloadContext}
-          canOpenInOrcaBrowser={canOpenWorkspaceFileBrowserForPath}
           onClick={handleRowClick}
           onDoubleClick={handleDoubleClick}
           onViewFile={handleClick}
@@ -237,11 +221,9 @@ export function FileExplorerFilesTreePane({
           onMoveDrop={handleMoveDrop}
           onDragTargetChange={setDropTargetDir}
           onDragSourceChange={setDragSourcePath}
-          onDragExpandDir={hasNameFilter ? handleExpandNameFilterDir : handleDragExpandDir}
+          onDragExpandDir={handleDragExpandDir}
           onNativeDragTargetChange={setNativeDropTargetDir}
-          onNativeDragExpandDir={
-            hasNameFilter ? handleExpandNameFilterDir : handleNativeDragExpandDir
-          }
+          onNativeDragExpandDir={handleNativeDragExpandDir}
           dropTargetDir={dropTargetDir}
           dragSourcePath={dragSourcePath}
           nativeDropTargetDir={nativeDropTargetDir}

@@ -3,7 +3,7 @@ import {
   releaseClaudeDispatchesUnansweredAtIdle
 } from './claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from './claude-session-state-turn-over'
-import { forgetRetiredWaiter } from '../dispatch/claude-structured-dispatch-waiters'
+import { forgetRetiredWaiter, forgetWaiter } from '../dispatch/claude-structured-dispatch-waiters'
 import { settleCancelledClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
 import {
   claudeHasReplayContent,
@@ -11,9 +11,10 @@ import {
 } from '../journal/claude-structured-item-translation'
 import type {
   ClaudeDispatchWaiter,
-  ClaudeLateDispatchOutcome,
-  ClaudeSession
-} from '../claude-structured-session-state'
+  ClaudeHeldSendState,
+  ClaudeLateDispatchOutcome
+} from '../claude-structured-dispatch-state'
+import type { ClaudeSession } from '../claude-structured-session-state'
 import { readClaudeFrameString } from '../startup/claude-structured-init-proof'
 import { claudeDispatchContentKey } from '../dispatch/claude-structured-dispatch-content'
 import type { AgentJournalAnsweredTurnIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -118,25 +119,19 @@ export function resolveClaudeReplayTurn(
   }
 
   if (isUserReplay) {
-    // Older CLIs may mint replay UUIDs; join by content only with one match and no candidates across the timeout boundary.
-    const replayContentKey = claudeDispatchContentKey(envelope.content)
-    if (!session.replayContentFallbackBlocked && session.retiredDispatchWaiters.length === 0) {
-      const compatible = session.dispatchWaiters.filter(
-        (candidate) => candidate.replayContentKey === replayContentKey
-      )
-      if (compatible.length === 1) {
-        const [candidate] = compatible
-        return settleLiveDispatch(session, candidate!, uuid, true, onSettledLate)
+    // Older CLIs may mint replay UUIDs; join by content only when exactly one send, live or retired, has it.
+    if (!session.replayContentFallbackBlocked) {
+      const replayContentKey = claudeDispatchContentKey(envelope.content)
+      const sentSameContent = (candidate: ClaudeDispatchWaiter) =>
+        candidate.replayContentKey === replayContentKey
+      const live = session.dispatchWaiters.filter(sentSameContent)
+      const late = session.retiredDispatchWaiters.filter(sentSameContent)
+      if (live.length === 1 && late.length === 0) {
+        return settleLiveDispatch(session, live[0]!, uuid, true, onSettledLate)
       }
-    } else if (!session.replayContentFallbackBlocked && session.dispatchWaiters.length === 0) {
-      const lateCompatible = session.retiredDispatchWaiters.filter(
-        (candidate) => candidate.replayContentKey === replayContentKey
-      )
-      if (lateCompatible.length === 1) {
-        const [candidate] = lateCompatible
-        forgetRetiredWaiter(session, candidate!)
-        recoverLateIdentity(session, candidate!, uuid, true, onSettledLate)
-        return null
+      if (session.dispatchWaiters.length === 0 && late.length === 1) {
+        forgetRetiredWaiter(session, late[0]!)
+        recoverLateIdentity(session, late[0]!, uuid, true, onSettledLate)
       }
     }
     return null
@@ -145,15 +140,20 @@ export function resolveClaudeReplayTurn(
   if (isCompletedCommand && !current?.acceptsResult) {
     return null
   }
-  // Any retired waiter makes queue-order correlation ambiguous for uncorrelated legacy results.
-  if (isCompletedCommand && session.retiredDispatchWaiters.length > 0) {
+  // Any non-UUID-only retired waiter makes queue-order correlation ambiguous for uncorrelated legacy results.
+  if (
+    isCompletedCommand &&
+    session.retiredDispatchWaiters.some(
+      (candidate) => candidate.acceptsResult || candidate.replayContentKey !== ''
+    )
+  ) {
     return null
   }
   // Eviction makes later queue-order joins unsafe.
   if (isCompletedCommand && session.replayContentFallbackBlocked) {
     return null
   }
-  const waiter = uuid ? session.dispatchWaiters.shift() : undefined
+  const waiter = uuid ? session.dispatchWaiters[0] : undefined
   if (waiter && uuid) {
     settleWaiter(session, waiter, uuid, onSettledLate)
     return isUserReplay
@@ -203,10 +203,11 @@ function settleWaiter(
   onSettledLate?: ClaudeLateDispatchSettlement,
   answeredInTurn?: AgentJournalAnsweredTurnIdentity
 ): void {
-  const index = session.dispatchWaiters.indexOf(waiter)
-  if (index !== -1) {
-    session.dispatchWaiters.splice(index, 1)
-  }
+  forgetWaiter(session, waiter)
+  session.latestReadDispatchSequence = Math.max(
+    session.latestReadDispatchSequence,
+    waiter.dispatchSequence
+  )
   waiter.settledUuid = uuid
   waiter.resolve(uuid)
   // Admission already returned; this replay settles delivery.
@@ -240,7 +241,7 @@ function recoverLateIdentity(
 
 /** Retain send ownership until publication and its delivery receipts have both settled. */
 export function withClaudeReplaySettlements(
-  session: ClaudeSession | null,
+  session: ClaudeHeldSendState | null,
   settlements: ClaudeLateDispatchOutcome[],
   publish: () => void,
   report: (settlement: ClaudeLateDispatchOutcome) => void
@@ -260,8 +261,9 @@ export function withClaudeReplaySettlements(
         report(settlement)
       }
     } finally {
-      if (session) {
+      if (session && session.unreportedSettlements !== reported) {
         session.unreportedSettlements = reported
+        session.noteHeldSendsMoved?.()
       }
     }
   }

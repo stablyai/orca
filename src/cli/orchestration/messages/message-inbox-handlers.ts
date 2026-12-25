@@ -1,11 +1,11 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import {
-  getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
+import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import {
   formatMessageReadOnlyTag,
   type OrchestrationMessageSummary as MessageSummary
@@ -61,19 +61,30 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration inbox': async ({ flags, client, json }) => {
     const full = flags.has('full')
     const run = getPresentStringFlag(flags, 'run')
+    const pendingQuestions = flags.has('pending-questions')
     const result = await client.call<{
       messages: MessageSummary[]
       count: number
     }>('orchestration.inbox', {
-      limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
+      limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
       terminal: getPresentStringFlag(flags, 'terminal'),
-      run
+      run,
+      ...(pendingQuestions ? { pendingQuestions } : {})
     })
     // Why: a server older than v1.4.257 (reachable via --environment) drops `run` and returns every Run's mail.
     if (run && result.result.messages.some((message) => message.run_id !== run)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This server ignores --run. Update Orca on it, or use --terminal run:<run_id>.'
+      )
+    }
+    if (
+      pendingQuestions &&
+      result.result.messages.some((message) => message.question_status !== 'pending')
+    ) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This server ignores --pending-questions. Update Orca on it.'
       )
     }
     if (!full) {
@@ -96,7 +107,8 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       }
       return value.messages
         .map((message) => {
-          const head = `${message.id}${formatMessageReadOnlyTag(message)} ${message.from_handle} -> ${message.to_handle ?? '?'}: "${message.subject}"`
+          const status = message.question_status ? ` [${message.question_status}]` : ''
+          const head = `${message.id}${formatMessageReadOnlyTag(message)}${status} ${message.from_handle} -> ${message.to_handle ?? '?'}: "${message.subject}"`
           if (!full) {
             return head
           }

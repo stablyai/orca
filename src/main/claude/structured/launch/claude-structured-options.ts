@@ -1,4 +1,5 @@
 import { ClaudeControlRequestError } from '../../sdk-transport/claude-agent-sdk-control-requests'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import {
   AgentSessionOptionRejectedError,
   ClaudeEffortValidationError
@@ -37,8 +38,10 @@ export function claudeModelTransitionRestart(
     const model = input.executionOptions?.model
     const opened = session?.firstRootInit?.permissionMode
     const requested = session?.launchIntent?.permissionMode
+    // A kept agent takes a model pick live (set_model); it is never replaced for one.
     return Boolean(
       session?.fence === input.fence &&
+      !keptClaudeAgentRelay(session.connection) &&
       model !== undefined &&
       model !== session.launchIntent?.model &&
       requested !== undefined &&
@@ -58,12 +61,6 @@ export function restoredClaudeStructuredSessionOptions(
       return value ? [[key, value] as const] : []
     })
   )
-}
-
-const CLAUDE_STRUCTURED_OPTION_KEYS = new Set(['model', 'effort', 'fastMode', 'interactionMode'])
-
-export function isClaudeStructuredOptionKey(key: string): boolean {
-  return CLAUDE_STRUCTURED_OPTION_KEYS.has(key)
 }
 
 /** Native writers can replace more than their named input; uncertain writes retire that proof. */
@@ -174,10 +171,8 @@ export async function setClaudeStructuredOption(
       `claude stream-json has no session option named ${input.key}`
     )
   }
-  if (input.key === 'fastMode') {
-    if (typeof fastMode !== 'boolean') {
-      throw new AgentSessionOptionRejectedError('claude fast mode must be encoded as true or false')
-    }
+  if (input.key === 'fastMode' && typeof fastMode !== 'boolean') {
+    throw new AgentSessionOptionRejectedError('claude fast mode must be encoded as true or false')
   }
   const mutationSequence = beginClaudeInputWrite(session, input.key, input.value)
   // Read with the fence bump, so a write that lands after an earlier one's bookkeeping compares against it.

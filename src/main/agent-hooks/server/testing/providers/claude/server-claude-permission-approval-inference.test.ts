@@ -1,0 +1,132 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { AgentHookServer } from '../../../agent-hook-server'
+import { buildBody, PANE, postHookEvent } from '../../server.test-fixtures'
+
+vi.mock('../../../../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../../../../telemetry/cohort-classifier', () => ({
+  getCohortAtEmit: () => ({})
+}))
+
+const SESSION = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const COMMAND = { command: 'rm -rf "$(cat /tmp/profile-path)"' }
+let root: string
+let server: AgentHookServer
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'orca-claude-permission-approval-'))
+  server = new AgentHookServer()
+  await server.start({ env: 'production', userDataPath: join(root, 'orca') })
+})
+
+afterEach(() => {
+  server.stop()
+  rmSync(root, { recursive: true, force: true })
+})
+
+async function hook(payload: Record<string, unknown>): Promise<void> {
+  const response = await postHookEvent(server, buildBody({ session_id: SESSION, ...payload }))
+  expect(response.status).toBe(204)
+}
+
+const row = () => server.getStatusSnapshotForPane(PANE)[0]
+
+function approve(
+  extra: { claudePermissionApproval?: true } = {
+    claudePermissionApproval: true
+  }
+) {
+  const current = row()!
+  return server.inferQuestionAnswered({
+    paneKey: PANE,
+    baselineUpdatedAt: current.receivedAt,
+    baselineStateStartedAt: current.stateStartedAt,
+    baselinePrompt: current.prompt,
+    baselineAgentType: current.agentType,
+    ...extra
+  })
+}
+
+async function waitOnPermission(): Promise<void> {
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'clean up' })
+  await hook({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: COMMAND,
+    tool_use_id: 'toolu_rm'
+  })
+  await hook({
+    hook_event_name: 'PermissionRequest',
+    tool_name: 'Bash',
+    tool_input: COMMAND
+  })
+  expect(row()?.state).toBe('waiting')
+}
+
+// Claude sends nothing between the Yes and the approved tool finishing, which can take minutes.
+it('clears a permission wait when the person approves it', async () => {
+  await waitOnPermission()
+  expect(approve()).toBe(true)
+  expect(row()?.state).toBe('working')
+
+  await hook({
+    hook_event_name: 'PostToolUse',
+    tool_name: 'Bash',
+    tool_input: COMMAND,
+    tool_use_id: 'toolu_rm'
+  })
+  await hook({ hook_event_name: 'Stop', last_assistant_message: 'Done.' })
+  expect(row()?.state).toBe('done')
+})
+
+// Claude queues dialogs; a Yes answers only the first, so the row must keep asking for the second.
+it('keeps waiting while a second permission dialog is queued', async () => {
+  const other = { command: 'rm -rf "$(cat /tmp/other-path)"' }
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'clean up' })
+  await hook({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: COMMAND,
+    tool_use_id: 'toolu_a'
+  })
+  await hook({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: other,
+    tool_use_id: 'toolu_b'
+  })
+  await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: COMMAND })
+  await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: other })
+  expect(row()?.state).toBe('waiting')
+  expect(approve()).toBe(false)
+  expect(row()?.state).toBe('waiting')
+})
+
+const activity = (status: 'working' | 'permission' | 'idle') =>
+  server.observeClaudeTerminalEvidence(PANE, { kind: 'activity', status })
+
+// Both dialogs were queued before Claude reported the block, so the later sole call is the second's.
+it('keeps a later permission wait after an earlier queued dialog is approved', async () => {
+  const other = { command: 'rm -rf "$(cat /tmp/other-path)"' }
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'clean up' })
+  await hook({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: COMMAND,
+    tool_use_id: 'toolu_a'
+  })
+  await hook({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: other,
+    tool_use_id: 'toolu_b'
+  })
+  await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: COMMAND })
+  await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: other })
+  activity('permission')
+  await hook({ hook_event_name: 'PostToolBatch', tool_calls: [{ tool_use_id: 'toolu_a' }] })
+  activity('working')
+  expect(row()?.state).toBe('waiting')
+})

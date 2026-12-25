@@ -1,0 +1,272 @@
+import type { createServer } from 'node:http'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { HttpBridge } from './mcp-connect-bridge'
+import type { UpstreamTransport } from './mcp-http-bridge'
+
+const INIT_REQUEST: JSONRPCMessage = {
+  jsonrpc: '2.0',
+  id: 1,
+  method: 'initialize',
+  params: {
+    protocolVersion: '2025-11-25',
+    capabilities: {},
+    clientInfo: { name: 'test', version: '1' }
+  }
+}
+
+function deferred<T = void>(): {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (error: unknown) => void
+} {
+  let resolve!: (value: T) => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+describe('HttpBridge shutdown invariants', () => {
+  const servers: ReturnType<typeof createServer>[] = []
+
+  afterEach(async () => {
+    // A fake-timer test that times out never reaches its own cleanup; later tests need real timers.
+    vi.useRealTimers()
+    await Promise.all(
+      servers.splice(0).map(
+        (server) =>
+          new Promise<void>((resolve) => {
+            server.closeAllConnections?.()
+            server.close(() => resolve())
+          })
+      )
+    )
+  })
+
+  it('does not create or install a transport when reopen resolves after shutdown', async () => {
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    const errors: JSONRPCMessage[] = []
+    clientSide.onmessage = (message) => errors.push(message)
+    await clientSide.start()
+
+    const connectGate = deferred<{ on: true; url: string; headers: Record<string, string> }>()
+    const connectCalled = deferred<void>()
+    let createdCount = 0
+    let firstClosed = 0
+
+    const bridge = new HttpBridge(
+      serverSide,
+      { on: true, url: 'http://127.0.0.1:1/mcp', headers: {} },
+      async () => {
+        connectCalled.resolve()
+        return await connectGate.promise
+      },
+      (): UpstreamTransport => {
+        createdCount += 1
+        return {
+          start: async () => {},
+          send: async () => {
+            throw new StreamableHTTPError(404, 'Session expired')
+          },
+          terminateSession: async () => {},
+          close: async () => {
+            firstClosed += 1
+          },
+          setProtocolVersion: () => {}
+        }
+      },
+      50
+    )
+
+    const shutdown = deferred<void>()
+    const runPromise = bridge.run(shutdown.promise)
+
+    await clientSide.send(INIT_REQUEST)
+    await connectCalled.promise
+
+    shutdown.resolve()
+    await runPromise
+
+    connectGate.resolve({ on: true, url: 'http://127.0.0.1:2/mcp', headers: {} })
+    // A rogue reopen after shutdown would run entirely in microtasks; a zero-delay yield runs after.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(createdCount).toBe(1)
+    expect(firstClosed).toBe(1)
+    await clientSide.close()
+  })
+})
+
+describe('HttpBridge reply routing', () => {
+  const initResult = { protocolVersion: '2025-11-25' }
+
+  /** Answers the handshake, then reports every other request as an expired session. */
+  function expiringUpstream(): UpstreamTransport {
+    const upstream: UpstreamTransport = {
+      start: async () => {},
+      send: async (msg: JSONRPCMessage) => {
+        if (!('id' in msg) || !('method' in msg)) {
+          return
+        }
+        if (msg.method === 'initialize') {
+          upstream.onmessage?.({ jsonrpc: '2.0', id: msg.id, result: initResult })
+          return
+        }
+        throw new StreamableHTTPError(404, 'Session expired')
+      },
+      terminateSession: async () => {},
+      close: async () => {},
+      setProtocolVersion: () => {}
+    }
+    return upstream
+  }
+
+  it('keeps a replayed handshake answer apart from an agent request with the same id', async () => {
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    const answers = new Map<string | number, JSONRPCMessage[]>()
+    const retried = deferred<void>()
+    clientSide.onmessage = (message) => {
+      if ('id' in message && message.id !== undefined) {
+        answers.set(message.id, [...(answers.get(message.id) ?? []), message])
+        if (message.id === 2) {
+          retried.resolve()
+        }
+      }
+    }
+    await clientSide.start()
+
+    // The first session installed is generation 1, so the replay on the next one uses this id.
+    const collidingId = 'orca-reconnect-2'
+    let created = 0
+    let first: UpstreamTransport | null = null
+    const second: UpstreamTransport = {
+      start: async () => {},
+      send: async (msg: JSONRPCMessage) => {
+        if (!('id' in msg) || !('method' in msg)) {
+          return
+        }
+        if (msg.method === 'initialize') {
+          // The old session answers the agent's request while the handshake replays.
+          first?.onmessage?.({ jsonrpc: '2.0', id: collidingId, result: { tools: ['old'] } })
+        }
+        second.onmessage?.({
+          jsonrpc: '2.0',
+          id: msg.id,
+          result: msg.method === 'initialize' ? initResult : { tools: ['new'] }
+        })
+      },
+      terminateSession: async () => {},
+      close: async () => {},
+      setProtocolVersion: () => {}
+    }
+    const shutdown = deferred<void>()
+    const runPromise = new HttpBridge(
+      serverSide,
+      { on: true, url: 'http://127.0.0.1:1/mcp', headers: {} },
+      async () => ({ on: true, url: 'http://127.0.0.1:2/mcp', headers: {} }),
+      (): UpstreamTransport => {
+        created += 1
+        if (created > 1) {
+          return second
+        }
+        const upstream: UpstreamTransport = {
+          start: async () => {},
+          send: async (msg: JSONRPCMessage) => {
+            if (!('id' in msg) || !('method' in msg) || msg.id === collidingId) {
+              return
+            }
+            if (msg.method === 'initialize') {
+              upstream.onmessage?.({ jsonrpc: '2.0', id: msg.id, result: initResult })
+              return
+            }
+            throw new StreamableHTTPError(404, 'Session expired')
+          },
+          terminateSession: async () => {},
+          close: async () => {},
+          setProtocolVersion: () => {}
+        }
+        first = upstream
+        return upstream
+      },
+      50
+    ).run(shutdown.promise)
+
+    await clientSide.send(INIT_REQUEST)
+    await clientSide.send({ jsonrpc: '2.0', id: collidingId, method: 'tools/list' })
+    await clientSide.send({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    await retried.promise
+
+    expect(created).toBe(2)
+    expect(answers.get(collidingId)).toEqual([
+      { jsonrpc: '2.0', id: collidingId, result: { tools: ['old'] } }
+    ])
+    expect(answers.get(2)).toEqual([{ jsonrpc: '2.0', id: 2, result: { tools: ['new'] } }])
+    shutdown.resolve()
+    await runPromise
+    await clientSide.close()
+  })
+
+  it('drops server notifications and requests from a replaced upstream', async () => {
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    const received: JSONRPCMessage[] = []
+    const retried = deferred<void>()
+    const liveNotification = deferred<void>()
+    clientSide.onmessage = (message) => {
+      received.push(message)
+      if ('id' in message && message.id === 2) {
+        retried.resolve()
+      }
+      if ('method' in message && message.method === 'notifications/resources/updated') {
+        liveNotification.resolve()
+      }
+    }
+    await clientSide.start()
+
+    const first = expiringUpstream()
+    const second: UpstreamTransport = {
+      start: async () => {},
+      send: async (msg: JSONRPCMessage) => {
+        if ('id' in msg && 'method' in msg) {
+          second.onmessage?.({
+            jsonrpc: '2.0',
+            id: msg.id,
+            result: msg.method === 'initialize' ? initResult : { tools: [] }
+          })
+        }
+      },
+      terminateSession: async () => {},
+      close: async () => {},
+      setProtocolVersion: () => {}
+    }
+    const sessions = [first, second]
+    const shutdown = deferred<void>()
+    const runPromise = new HttpBridge(
+      serverSide,
+      { on: true, url: 'http://127.0.0.1:1/mcp', headers: {} },
+      async () => ({ on: true, url: 'http://127.0.0.1:2/mcp', headers: {} }),
+      () => sessions.shift() ?? second,
+      50
+    ).run(shutdown.promise)
+
+    await clientSide.send(INIT_REQUEST)
+    await clientSide.send({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    await retried.promise
+
+    first.onmessage?.({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' })
+    first.onmessage?.({ jsonrpc: '2.0', id: 99, method: 'sampling/createMessage', params: {} })
+    second.onmessage?.({ jsonrpc: '2.0', method: 'notifications/resources/updated' })
+    await liveNotification.promise
+
+    expect(received.filter((m) => 'method' in m)).toEqual([
+      { jsonrpc: '2.0', method: 'notifications/resources/updated' }
+    ])
+    shutdown.resolve()
+    await runPromise
+    await clientSide.close()
+  })
+})

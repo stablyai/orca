@@ -10,6 +10,7 @@ import {
   type TextStyle,
   type ViewStyle
 } from 'react-native'
+import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { feedback } from '../../theme/mobile-theme'
 
 /**
@@ -19,7 +20,7 @@ import { feedback } from '../../theme/mobile-theme'
  * content and shows the spinner after it, as list rows show progress; the send ticks
  * `triggerSelection` as it starts (`useMobilePendingControl` does both), and a failure buzzes
  * through the chat's send-error reporter. Other controls the send locks pass `disabled` and take
- * the one disabled look.
+ * the one disabled look. A long press opens a menu, so it buzzes medium here; callers don't.
  */
 export function MobilePendingButton({
   label,
@@ -32,8 +33,10 @@ export function MobilePendingButton({
   numberOfLines = 1,
   icon,
   iconOnly = false,
+  labelContent,
   spinnerColor,
   disabledStyle,
+  pressLook,
   hitSlop,
   accessibilityLabel,
   accessibilityHint,
@@ -53,9 +56,13 @@ export function MobilePendingButton({
   numberOfLines?: number
   icon?: ReactNode
   iconOnly?: boolean
+  /** Drawn in place of the label's text, e.g. one that fades as its words change. */
+  labelContent?: ReactNode
   spinnerColor: string
   /** A control whose unavailable state is part of its design (an empty composer's Send). */
   disabledStyle?: StyleProp<ViewStyle>
+  /** How it answers a finger, in place of dimming. */
+  pressLook?: (pressed: boolean) => StyleProp<ViewStyle>
   hitSlop?: number | Insets
   accessibilityLabel?: string
   accessibilityHint?: string
@@ -75,12 +82,19 @@ export function MobilePendingButton({
       aria-busy={pending}
       disabled={off}
       onPress={onPress}
-      onLongPress={onLongPress}
+      onLongPress={
+        onLongPress
+          ? () => {
+              triggerMediumImpact()
+              onLongPress()
+            }
+          : undefined
+      }
       hitSlop={hitSlop}
       testID={testID}
       style={({ pressed }) => [
         style,
-        pressed && styles.pressed,
+        pressLook ? pressLook(pressed) : pressed && styles.pressed,
         disabled && !pending && (disabledStyle ?? styles.disabled)
       ]}
     >
@@ -93,7 +107,9 @@ export function MobilePendingButton({
         <>
           {/* The content keeps the button's size while it spins. */}
           {icon ? <View style={pending && styles.hidden}>{icon}</View> : null}
-          {iconOnly ? null : (
+          {iconOnly ? null : labelContent ? (
+            <View style={pending && styles.hidden}>{labelContent}</View>
+          ) : (
             <Text style={[labelStyle, pending && styles.hidden]} numberOfLines={numberOfLines}>
               {label}
             </Text>

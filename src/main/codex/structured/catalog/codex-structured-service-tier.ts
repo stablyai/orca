@@ -11,10 +11,21 @@ import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexOpenedThread } from '../threads/codex-structured-thread-open'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { codexSessionCapabilities } from './codex-structured-catalog-entry'
-import { effectiveServiceTier } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
 import { isFastServiceTier } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 
 export const CODEX_DEFAULT_SERVICE_TIER = 'default'
+
+/** The tier a thread opened with; one that names none reads the user's configured default. */
+export async function openedCodexServiceTier(
+  opened: Pick<CodexOpenedThread, 'serviceTier'>,
+  readConfigured: () => Promise<{ serviceTier?: string | null } | null>
+): Promise<string | undefined> {
+  if (opened.serviceTier !== undefined) {
+    return opened.serviceTier ?? CODEX_DEFAULT_SERVICE_TIER
+  }
+  const configured = await readConfigured()
+  return configured ? (configured.serviceTier ?? CODEX_DEFAULT_SERVICE_TIER) : undefined
+}
 
 function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null
@@ -86,33 +97,6 @@ export function reportedCodexThreadOptions(
       : {})
   }
 }
-
-const tierValues = (model: Pick<AgentSessionModelOption, 'serviceTiers'> | undefined) =>
-  model?.serviceTiers?.map((choice) => choice.value) ?? []
-
-/** Allow unlisted tiers the thread itself reports, such as configured flex. */
-export function codexOffersServiceTier(
-  session: Pick<CodexSession, 'reportedOptions'>,
-  model: AgentSessionModelOption | undefined,
-  models: readonly AgentSessionModelOption[],
-  tier: string,
-  listedTiers: readonly string[] = models.flatMap(tierValues)
-): boolean {
-  const reported = tier === session.reportedOptions.serviceTier
-  return (
-    effectiveServiceTier({
-      tier,
-      modelTiers: model?.serviceTiers?.map((row) => row.value),
-      listedTiers,
-      reported
-    }) === tier
-  )
-}
-
-export const codexEffectiveModel = (
-  session: { appliedTurnOptions?: Readonly<Record<string, string>> },
-  options: Readonly<Record<string, string>>
-): string | undefined => options.model ?? session.appliedTurnOptions?.model
 
 /** A turn's options: an unoffered tier runs as standard; the chat's saved tier is kept. */
 export function codexTurnRequestOptions(

@@ -1,5 +1,7 @@
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import {
+  canSwitchCreationToChat,
   findPendingLinkedWorkItemCreationId,
   pendingCreationChatDraftScopeKey,
   type WorktreeCreationPhase,
@@ -12,31 +14,53 @@ import {
   isInstantFolderWorktreeCreation,
   showWorktreeCreationError
 } from '@/lib/workspace/creation/worktree-creation-surface'
-import { executeWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-flow-execute'
+import type * as WorktreeCreationExecuteModule from '@/lib/workspace/creation/worktree-creation-flow-execute'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import {
   getInitialWorktreeCreationPhase,
   getWorktreeCreationIndeterminate
 } from '@/lib/workspace/creation/worktree-creation-flow-startup'
-import {
-  formatWorkspaceCreateError,
-  getWorkspaceCreateErrorToastMessage
-} from '@/lib/workspace/creation/workspace-create-error-format'
+import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
 
 type ContinueBackgroundWorktreeCreationOptions = {
   revealCreationSurface?: boolean
 }
 
+let creationExecute: typeof WorktreeCreationExecuteModule | null = null
+
+// A failed load surfaces on the pending row, whose Retry loads again; never reload mid-create.
+function loadWorktreeCreationExecute(): Promise<typeof WorktreeCreationExecuteModule> {
+  return loadChunkWithRetry(
+    () => import('@/lib/workspace/creation/worktree-creation-flow-execute'),
+    {
+      reloadKey: 'worktree-creation-execute',
+      canRecover: () => false
+    }
+  ).then((module) => (creationExecute = module))
+}
+
+/** Warm the create pipeline while a creation surface is open so Create starts synchronously. */
+export function preloadWorktreeCreationExecute(): void {
+  if (!creationExecute) {
+    void loadWorktreeCreationExecute().catch(() => undefined)
+  }
+}
+
 // Contain fire-and-forget rejections or pending creation UI remains stuck without errors.
 function startWorktreeCreation(creationId: string, request: WorktreeCreationRequest): void {
   const originView = useAppStore.getState().activeView
-  executeWorktreeCreation(creationId, request, originView).catch((error: unknown) => {
+  const execution = creationExecute
+    ? creationExecute.executeWorktreeCreation(creationId, request, originView)
+    : loadWorktreeCreationExecute().then((module) =>
+        module.executeWorktreeCreation(creationId, request, originView)
+      )
+  execution.catch((error: unknown) => {
     console.error('worktree create: unhandled failure', creationId, error)
     const store = useAppStore.getState()
     if (!store.pendingWorktreeCreations[creationId]) {
       return
     }
-    const message = getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error))
-    showWorktreeCreationError(store, creationId, originView, message)
+    showWorktreeCreationError(store, creationId, originView, formatWorkspaceCreateError(error))
   })
 }
 
@@ -60,6 +84,23 @@ function seedPendingChatDraft(
     { text: draft, document: promptTextContent(draft) },
     'immediate'
   )
+}
+
+export function switchCreationToChat(creationId: string): void {
+  const entry = useAppStore.getState().pendingWorktreeCreations[creationId]
+  if (!entry || !canSwitchCreationToChat(entry)) {
+    return
+  }
+  const request: WorktreeCreationRequest = {
+    ...entry.request,
+    agentLaunchRoute: 'structured-native-chat',
+    requestedSurface: undefined,
+    canSwitchToChat: false,
+    startup: undefined,
+    suppressTerminalFocusOnCompletion: false
+  }
+  seedPendingChatDraft(creationId, request)
+  appStoreActions.updatePendingWorktreeCreation(creationId, { request })
 }
 
 function revealPendingCreation(
@@ -137,6 +178,7 @@ export function continueBackgroundWorktreeCreation(
     status: 'creating',
     startedAt: Date.now(),
     error: undefined,
+    errorHelp: undefined,
     provisioningLog: undefined,
     checkoutProgress: undefined,
     request
@@ -159,7 +201,11 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     return
   }
   if (entry.chatInputHandedOff && entry.worktreeId) {
-    store.updatePendingWorktreeCreation(creationId, { status: 'creating', error: undefined })
+    store.updatePendingWorktreeCreation(creationId, {
+      status: 'creating',
+      error: undefined,
+      errorHelp: undefined
+    })
     store.setActivePendingWorktreeCreation(creationId)
     store.setActiveView('terminal')
     void retryCreatedWorktreeChat(creationId, entry.worktreeId, entry.request)
@@ -171,6 +217,7 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     startedAt: Date.now(),
     phase: getInitialWorktreeCreationPhase(entry.request),
     error: undefined,
+    errorHelp: undefined,
     provisioningLog: undefined,
     environmentCheck: undefined,
     checkoutProgress: undefined,

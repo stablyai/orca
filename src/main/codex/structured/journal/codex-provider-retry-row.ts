@@ -29,7 +29,10 @@ export function isCodexProviderRetryFrame(event: CodexStructuredSessionEvent): b
   )
 }
 
-export function codexProviderRetryRowBody(payload: unknown): AgentJournalStatusItem {
+export function codexProviderRetryRowBody(
+  payload: unknown,
+  options?: { liveRetryShown?: boolean }
+): AgentJournalStatusItem {
   const message = readCodexErrorMessage(payload)
   const detail = message ? providerDiagnostic(message, 'person') : undefined
   const additionalDetails = readCodexErrorAdditionalDetails(payload)
@@ -51,6 +54,7 @@ export function codexProviderRetryRowBody(payload: unknown): AgentJournalStatusI
     kind: 'status',
     tone: 'warning',
     ...words,
+    ...(options?.liveRetryShown ? { liveRetryShown: true as const } : {}),
     providerFrame: {
       provider: 'codex',
       kind: 'notification:error',

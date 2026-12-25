@@ -1,29 +1,32 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { OptionPagerControls } from '../../components/bottom-drawer/BottomDrawer'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import type { PickerOption } from '../../components/sheets/PickerModal'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { formatList } from '../../i18n/list-format'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
-  GITLAB_FILTER_OPTIONS,
-  GITLAB_VIEW_OPTIONS,
-  LINEAR_FILTER_OPTIONS,
-  LINEAR_GROUP_OPTIONS,
-  LINEAR_ORDER_OPTIONS,
-  LINEAR_VIEW_OPTIONS,
+  linearFilterOptions,
+  linearGroupOptions,
+  linearOrderOptions,
   PROJECT_VIEW_DEFAULT_SORT
 } from '../task-list/mobile-tasks-options'
-import { JIRA_FILTER_OPTIONS } from '../task-list/mobile-task-view-options'
+import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
+import type { TaskState } from '../task-list/task-view'
 import { cycleMobileTasksGitHubProjectSort } from '../project-board/mobile-tasks-github-project-pickers'
 import {
-  selectMobileTasksGitHubPreset,
-  selectMobileTasksGitLabView,
-  selectMobileTasksJiraFilter,
-  selectMobileTasksLinearFilter
+  selectMobileTasksGitLabInboxSource,
+  selectMobileTasksLinearFilter,
+  selectTaskState,
+  toggleTaskSource
 } from './mobile-tasks-filter-selection'
+import { connectableTaskSources, taskBoards } from './mobile-tasks-filter-sources'
 import type { MobileTasksFilterPageKey } from './mobile-tasks-filter-pages'
+import { selectGitLabTodoSourceRepo } from '../repositories/hosted-repo-selection'
+import { getTaskRepoDetail } from '../repositories/mobile-tasks-repository-presentation'
 
 function optionLabel<T extends string>(options: readonly PickerOption<T>[], value: string): string {
   return options.find((option) => option.value === value)?.label ?? ''
@@ -35,12 +38,10 @@ export function ChoiceSection<T extends string>(props: {
   options: readonly PickerOption<T>[]
   selected: string
   onSelect: (value: T) => void
-  defaultValue?: string
   /** Options whose subtitle carries state, e.g. a project sort's direction. */
   withSubtitles?: boolean
-  onLongSelect?: (value: T) => void
 }) {
-  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <>
       <SectionHeader title={props.title} />
@@ -50,15 +51,9 @@ export function ChoiceSection<T extends string>(props: {
             key={option.value}
             title={option.label}
             subtitle={props.withSubtitles ? option.subtitle : undefined}
-            value={
-              option.value === props.defaultValue
-                ? t('tasks.providerViewProjection.default', 'Default')
-                : undefined
-            }
             selected={option.value === props.selected}
             disabled={option.disabled}
             onPress={() => props.onSelect(option.value)}
-            onLongPress={props.onLongSelect ? () => props.onLongSelect?.(option.value) : undefined}
           />
         ))}
       </ListGroup>
@@ -80,6 +75,7 @@ function DrillGroup({
   rows: readonly (DrillRow | false)[]
   pager: OptionPagerControls<MobileTasksFilterPageKey>
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const shown = rows.filter((row): row is DrillRow => row !== false)
   if (shown.length === 0) {
     return null
@@ -102,7 +98,52 @@ function DrillGroup({
   )
 }
 
-export function GitHubItemsSections({
+function SourcesSection({
+  model,
+  pager
+}: {
+  model: ConnectionPresentationModel
+  pager: OptionPagerControls<MobileTasksFilterPageKey>
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const connectable = connectableTaskSources(model)
+  return (
+    <>
+      <SectionHeader title={t('tasks.filterSheet.sources', 'Sources')} />
+      <ListGroup style={styles.group}>
+        {model.connectedSources.map((source) => (
+          <ListRow
+            key={source}
+            title={PROVIDER_LABELS[source]}
+            selected={model.shownSources.includes(source)}
+            accessibilityRole="checkbox"
+            onPress={() => toggleTaskSource(model, source)}
+          />
+        ))}
+        {connectable.length > 0 ? (
+          <ListRow
+            key="connect"
+            title={t('tasks.filterSheet.connectSources', 'Connect {{sources}}', {
+              sources: formatList(
+                t,
+                connectable.map((source) => PROVIDER_LABELS[source]),
+                intlLocale,
+                { type: 'disjunction' }
+              )
+            })}
+            navigates
+            onPress={() => pager.open('connect')}
+          />
+        ) : null}
+      </ListGroup>
+    </>
+  )
+}
+
+/** For you, Issues and Pull requests: which sources, what state, and what narrows them. */
+export function TabSections({
   model,
   pager
 }: {
@@ -110,36 +151,85 @@ export function GitHubItemsSections({
   pager: OptionPagerControls<MobileTasksFilterPageKey>
 }) {
   const t = useMobileTranslation()
+  const { shownSources, tasksView } = model
+  const lists = tasksView !== 'for-you'
+  const hosted = shownSources.includes('github') || shownSources.includes('gitlab')
+  const boards = taskBoards(model)
+  const states: PickerOption<TaskState>[] = [
+    { value: 'open', label: t('tasks.options.openState', 'Open') },
+    ...(tasksView === 'prs'
+      ? [{ value: 'merged' as const, label: t('tasks.options.mergedState', 'Merged') }]
+      : []),
+    { value: 'closed', label: t('tasks.options.closedState', 'Closed') }
+  ]
+  const inboxRepo = selectGitLabTodoSourceRepo(model.hostedRepos, model.selectedGitLabTodoRepoId)
   return (
     <>
-      <ChoiceSection
-        title={t('tasks.filterSheet.which', 'Which')}
-        options={model.githubPresetOptions}
-        selected={model.githubPreset}
-        // Marked only once someone picked their own default (long-press); Open issues is the given one.
-        defaultValue={
-          model.defaultGitHubPreset === 'issues' ? undefined : model.defaultGitHubPreset
-        }
-        onSelect={(preset) => selectMobileTasksGitHubPreset(model, preset)}
-        onLongSelect={model.persistDefaultGitHubPreset}
-      />
+      <SourcesSection model={model} pager={pager} />
+      {lists ? (
+        <ChoiceSection
+          title={t('tasks.filterSheet.show', 'Show')}
+          options={states}
+          selected={model.taskState}
+          onSelect={(state) => selectTaskState(model, state)}
+        />
+      ) : null}
       <DrillGroup
         pager={pager}
         rows={[
-          {
+          hosted && {
             page: 'repos',
             title: t('tasks.filterSheet.repositories', 'Repositories'),
             value: model.repoPickerLabel
           },
-          {
+          tasksView === 'issues' &&
+            shownSources.includes('linear') &&
+            model.linearTeams.length > 1 && {
+              page: 'linearTeams',
+              title: t('tasks.filterSheet.linearTeams', 'Linear teams'),
+              value: model.linearTeamLabel
+            },
+          tasksView === 'issues' &&
+            shownSources.includes('linear') &&
+            model.linearWorkspaces.length > 1 && {
+              page: 'linearWorkspace',
+              title: t('tasks.filterSheet.linearWorkspace', 'Linear workspace'),
+              value: model.linearWorkspaceLabel,
+              // Pin the account host the list came from, so the switch reaches the same Linear account.
+              onOpen: model.bindLinearAccountHost
+            },
+          tasksView !== 'prs' &&
+            shownSources.includes('jira') &&
+            model.jiraConnection.sites.length > 1 && {
+              page: 'jiraSite',
+              title: t('tasks.filterSheet.jiraSite', 'Jira site'),
+              value: model.jiraSiteChipLabel
+            },
+          tasksView === 'for-you' &&
+            shownSources.includes('gitlab') &&
+            (model.hostedRepos.length > 1 || model.selectedGitLabTodoRepoId !== null) && {
+              page: 'gitlabInbox',
+              title: t('tasks.filterSheet.gitlabInbox', 'Inbox source'),
+              value:
+                inboxRepo?.displayName ??
+                t('tasks.filterSheet.gitlabInboxUnavailable', 'Unavailable')
+            },
+          tasksView === 'issues' &&
+            shownSources.includes('github') &&
+            model.githubIssueSourceRows.length > 0 && {
+              page: 'issueSource',
+              title: t('tasks.filterSheet.issueSource', 'Issue source'),
+              value: model.githubIssueSourceLabel
+            },
+          lists && {
             page: 'sort',
             title: t('tasks.filterSheet.sort', 'Sort'),
             value: model.sortLabel
           },
-          model.githubIssueSourceRows.length > 0 && {
-            page: 'issueSource',
-            title: t('tasks.filterSheet.issueSource', 'Issue source'),
-            value: model.githubIssueSourceLabel
+          boards.length > 0 && {
+            page: 'boards',
+            title: t('tasks.filterSheet.boards', 'Boards'),
+            value: boards.map(({ label }) => label).join(', ')
           }
         ]}
       />
@@ -154,6 +244,7 @@ export function GitHubProjectSections({
   model: ConnectionPresentationModel
   pager: OptionPagerControls<MobileTasksFilterPageKey>
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { activeGitHubProjectView, githubProjectTable, selectedGitHubProjectViewUrl } = model
   return (
@@ -200,42 +291,29 @@ export function GitHubProjectSections({
   )
 }
 
-export function GitLabSections({
-  model,
-  pager
-}: {
-  model: ConnectionPresentationModel
-  pager: OptionPagerControls<MobileTasksFilterPageKey>
-}) {
+export function GitLabInboxSourceChoices({ model }: { model: ConnectionPresentationModel }) {
   const t = useMobileTranslation()
+  const { hostedRepos, repoHostLabels, selectedGitLabTodoRepoId } = model
+  const defaultRepo = selectGitLabTodoSourceRepo(hostedRepos, null)
   return (
-    <>
-      <ChoiceSection
-        title={t('tasks.filterSheet.show', 'Show')}
-        options={GITLAB_VIEW_OPTIONS}
-        selected={model.gitlabView}
-        onSelect={(view) => selectMobileTasksGitLabView(model, view)}
-      />
-      {model.gitlabView === 'project' ? (
-        <ChoiceSection
-          title={t('tasks.filterSheet.which', 'Which')}
-          options={GITLAB_FILTER_OPTIONS}
-          selected={model.gitlabFilter}
-          onSelect={model.setGitlabFilter}
-        />
-      ) : null}
-      <DrillGroup
-        pager={pager}
-        rows={[
-          {
-            page: 'repos',
-            title: t('tasks.filterSheet.repositories', 'Repositories'),
-            value: model.repoPickerLabel
-          },
-          { page: 'sort', title: t('tasks.filterSheet.sort', 'Sort'), value: model.sortLabel }
-        ]}
-      />
-    </>
+    <ChoiceSection
+      title={t('tasks.filterSheet.gitlabInboxScope', 'All todos for the selected account')}
+      options={[
+        {
+          value: '',
+          label: t('tasks.filterSheet.gitlabInboxDefault', 'Default checkout'),
+          subtitle: defaultRepo?.displayName
+        },
+        ...hostedRepos.map((repo) => ({
+          value: repo.id,
+          label: repo.displayName,
+          subtitle: getTaskRepoDetail(repo, repoHostLabels)
+        }))
+      ]}
+      selected={selectedGitLabTodoRepoId ?? ''}
+      withSubtitles
+      onSelect={(key) => selectMobileTasksGitLabInboxSource(model, key || null)}
+    />
   )
 }
 
@@ -251,7 +329,7 @@ export function LinearSections({
     <>
       <ChoiceSection
         title={t('tasks.filterSheet.which', 'Which')}
-        options={LINEAR_FILTER_OPTIONS}
+        options={linearFilterOptions(t)}
         selected={model.linearFilter}
         onSelect={(filter) => selectMobileTasksLinearFilter(model, filter)}
       />
@@ -276,19 +354,14 @@ export function LinearSections({
         pager={pager}
         rows={[
           {
-            page: 'linearLayout',
-            title: t('tasks.filterSheet.layout', 'Layout'),
-            value: optionLabel(LINEAR_VIEW_OPTIONS, model.linearViewMode)
-          },
-          {
             page: 'linearGroup',
             title: t('tasks.filterSheet.groupBy', 'Group by'),
-            value: optionLabel(LINEAR_GROUP_OPTIONS, model.linearGroupBy)
+            value: optionLabel(linearGroupOptions(t), model.linearGroupBy)
           },
           {
             page: 'linearOrder',
             title: t('tasks.filterSheet.orderBy', 'Order by'),
-            value: optionLabel(LINEAR_ORDER_OPTIONS, model.linearOrderBy)
+            value: optionLabel(linearOrderOptions(t), model.linearOrderBy)
           },
           { page: 'linearDisplay', title: t('tasks.filterSheet.showOnRows', 'Show on rows') }
         ]}
@@ -297,47 +370,7 @@ export function LinearSections({
   )
 }
 
-export function JiraSections({
-  model,
-  pager
-}: {
-  model: ConnectionPresentationModel
-  pager: OptionPagerControls<MobileTasksFilterPageKey>
-}) {
-  const t = useMobileTranslation()
-  // A JQL search replaces the preset, so the choices wait until the search is cleared.
-  const searchReplacesPreset = model.appliedQuery.trim().length > 0
-  return (
-    <>
-      <ChoiceSection
-        title={
-          searchReplacesPreset
-            ? t('tasks.filterSheet.whichAfterSearch', 'Which (clear the search to change)')
-            : t('tasks.filterSheet.which', 'Which')
-        }
-        options={JIRA_FILTER_OPTIONS.map((option) => ({
-          ...option,
-          disabled: searchReplacesPreset
-        }))}
-        selected={searchReplacesPreset ? '' : model.jiraFilter}
-        onSelect={(filter) => selectMobileTasksJiraFilter(model, filter)}
-      />
-      <DrillGroup
-        pager={pager}
-        rows={[
-          model.jiraConnection.sites.length > 1 && {
-            page: 'jiraSite',
-            title: t('tasks.filterSheet.site', 'Site'),
-            value: model.jiraSiteChipLabel
-          },
-          { page: 'sort', title: t('tasks.filterSheet.sort', 'Sort'), value: model.sortLabel }
-        ]}
-      />
-    </>
-  )
-}
-
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   group: { marginBottom: spacing.md },
   drillGroup: { marginTop: spacing.xs }
 }))

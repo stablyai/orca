@@ -17,11 +17,14 @@ export type AgentSessionConversationClear = {
   now: number
 }
 
+/** The provider context id a /clear commits, the same for its replay. */
+export function contextIdForClear(callerKey: string, operationId: string): string {
+  return createHash('sha256').update(agentSessionOperationKey(callerKey, operationId)).digest('hex')
+}
+
 export function providerContextBoundaryForClear(clear: AgentSessionConversationClear) {
   return {
-    operationId: createHash('sha256')
-      .update(agentSessionOperationKey(clear.command.callerKey, clear.command.operationId))
-      .digest('hex'),
+    operationId: contextIdForClear(clear.command.callerKey, clear.command.operationId),
     afterFence: clear.fence,
     clearedAt: clear.now
   }
@@ -39,7 +42,12 @@ export function commitConversationClearRecord(
   if (source.lease.ownerProcess !== null || source.lease.claimStatus !== 'released') {
     throw agentSessionRefusalError('agent_session_ownership_unknown', { reason: 'leaseMoved' })
   }
-  const kept = withoutAgentSessionInstructionsKey(source)
+  const {
+    providerHandoff: _providerHandoff,
+    providerSwitchDivider: _clearedDivider,
+    providerConversationTitle: _clearedProviderTitle,
+    ...kept
+  } = withoutAgentSessionInstructionsKey(source)
   state.records.set(clear.sessionId, {
     ...(kept.conversationNameSource === 'user'
       ? kept

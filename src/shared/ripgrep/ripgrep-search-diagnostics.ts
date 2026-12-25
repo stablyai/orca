@@ -2,7 +2,21 @@ import type { SearchAccumulator } from '../file-search/text-search'
 
 const MAX_SEARCH_ERROR_BYTES = 4096
 const MAX_STDERR_LINE_CHARS = 64 * 1024
-const PER_PATH_OS_ERROR = /^rg: .+: .+ \(os error (\d+)\)\r?$/
+const OS_ERROR_SUFFIX = / \(os error (\d+)\)\r?$/
+
+// Why linear: `rg: <path>: <message> (os error N)` parsed without `.+: .+`, which backtracks
+// quadratically on a long colon-heavy line such as an invalid user glob.
+// The search root (`.`) is excluded: an unopenable root is a failed search, not a skipped path.
+function perPathOsError(line: string): string | undefined {
+  if (!line.startsWith('rg: ') || line.startsWith('rg: .: ')) {
+    return undefined
+  }
+  const suffix = OS_ERROR_SUFFIX.exec(line)
+  if (!suffix) {
+    return undefined
+  }
+  return line.slice(0, suffix.index).includes(': ', 'rg: '.length + 1) ? suffix[1] : undefined
+}
 
 export class RipgrepSearchDiagnostics {
   private readonly bytes = Buffer.alloc(MAX_SEARCH_ERROR_BYTES)
@@ -12,10 +26,10 @@ export class RipgrepSearchDiagnostics {
   private sawOtherError = false
 
   /** `skippablePathOsErrors`: per-file OS errors that mean "this host cannot open it", not a failed search. */
-  constructor(private readonly skippablePathOsErrors: ReadonlySet<number> = new Set()) {}
+  constructor(private readonly skippablePathOsErrors: ReadonlySet<number>) {}
 
   append(chunk: Buffer | string): void {
-    if (this.skippablePathOsErrors.size > 0 && !this.sawOtherError) {
+    if (!this.sawOtherError) {
       this.classify(typeof chunk === 'string' ? chunk : chunk.toString('utf8'))
     }
     if (this.length >= this.bytes.length) {
@@ -62,7 +76,7 @@ export class RipgrepSearchDiagnostics {
     if (!line.trim()) {
       return
     }
-    const osError = PER_PATH_OS_ERROR.exec(line)?.[1]
+    const osError = perPathOsError(line)
     if (osError !== undefined && this.skippablePathOsErrors.has(Number(osError))) {
       this.skippedPathCount++
     } else {
@@ -71,7 +85,7 @@ export class RipgrepSearchDiagnostics {
   }
 
   private onlySkippedPaths(): boolean {
-    if (this.skippablePathOsErrors.size === 0 || this.sawOtherError) {
+    if (this.sawOtherError) {
       return false
     }
     this.classifyLine(this.partialLine)

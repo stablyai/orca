@@ -1,12 +1,14 @@
 import { Clipboard, Laptop, ScanQrCode } from 'lucide-react-native'
 import { useState } from 'react'
 import { ScrollView, View } from 'react-native'
+import { usePhoneAccountOn } from '../account/phone-account'
+import { AccountNoComputer } from '../account/screens/AccountNoComputer'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { SheetSecondaryButton } from '../components/sheets/SheetSecondaryButton'
 import { TextInputModal } from '../components/sheets/TextInputModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { MobileHomeAppMoveBanner } from './MobileHomeAppMoveBanner'
 import { MobileHomeTabEmpty } from './tabs/MobileHomeTabEmpty'
 
@@ -14,15 +16,22 @@ import { MobileHomeTabEmpty } from './tabs/MobileHomeTabEmpty'
 export function MobileHomeEmptyState(props: {
   contentMaxWidth: number
   isWideLayout: boolean
+  /** The saved computers were read, so there really are none. */
+  hostsRead: boolean
   onScanCode: () => void
   onPasteCode: (code: string) => void
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [pasting, setPasting] = useState(false)
+  const account = usePhoneAccountOn()?.account
   const wide = props.isWideLayout && {
     maxWidth: props.contentMaxWidth,
     width: '100%' as const,
     alignSelf: 'center' as const
+  }
+  if (account && props.hostsRead) {
+    return <AccountNoComputer email={account.email} onScanCode={props.onScanCode} />
   }
   return (
     <>
@@ -72,7 +81,7 @@ export function MobileHomeEmptyState(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   content: { flexGrow: 1, paddingHorizontal: spacing.lg },
   foot: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }
 }))

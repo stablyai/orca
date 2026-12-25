@@ -5,7 +5,6 @@ import type {
   HostedReviewInfo,
   HostedReviewProvider
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
-import { createGitHubPullRequest } from '../github/client/create/create-github-pull-request'
 import { getGitHubPRLookupRateLimitBlock } from '../github/client/lookup/pr-lookup-rate-limit'
 import { getPRForBranchOutcome } from '../github/client/lookup/pr-for-branch-outcome'
 import { getRepoSlug } from '../github/client/fetch/repo-slug-upstream'
@@ -33,6 +32,7 @@ export type ForgeProviderRepositoryContext = HostedReviewExecutionOptions & {
 
 export type ForgeReviewForBranchInput = ForgeProviderRepositoryContext & {
   branch: string
+  creationBaseBranch?: string
   linkedReviewNumber?: number | null
   fallbackReviewNumber?: number | null
   // The inspected checkout HEAD scopes implicit merged-review visibility.
@@ -75,7 +75,7 @@ const gitLabForgeProvider = {
   id: 'gitlab',
   supportsReviewCreation: true,
   resolveRepository: async (context) => {
-    const { getProjectSlug } = await import('../gitlab/merge-requests/merge-request-lookup')
+    const { getProjectSlug } = await import('../gitlab/projects/gitlab-project-slug')
     return getProjectSlug(
       context.repoPath,
       forgeConnectionId(context),
@@ -185,7 +185,10 @@ const gitHubForgeProvider = {
         : await getPRForBranchOutcome(input.repoPath, '', input.number, forgeConnectionId(input))
     return unwrapGitHubPRForBranchOutcome(outcome)
   },
-  createReview: createGitHubPullRequest
+  createReview: async (...args) =>
+    (await import('../github/client/create/create-github-pull-request')).createGitHubPullRequest(
+      ...args
+    )
 } satisfies ForgeProvider
 
 const bitbucketForgeProvider = {
@@ -254,12 +257,8 @@ const azureDevOpsForgeProvider = {
     )
     return pr ? mapAzureDevOpsReview(pr) : null
   },
-  createReview: async (repoPath, input, executionHostId) =>
-    (await import('../azure-devops/pull-request-creation')).createAzureDevOpsPullRequest(
-      repoPath,
-      input,
-      executionHostId
-    )
+  createReview: async (...args) =>
+    (await import('../azure-devops/pull-request-creation')).createAzureDevOpsPullRequest(...args)
 } satisfies ForgeProvider
 
 const giteaForgeProvider = {
@@ -274,12 +273,13 @@ const giteaForgeProvider = {
   async getReviewForBranch(input) {
     // Lookup failure is unavailable, never proof no review exists.
     const { getGiteaPullRequestForBranchOrThrow } = await import('../gitea/client')
+    await (await import('../gitea/first-credentials')).noteGiteaReviewRead(input)
     const pr = await getGiteaPullRequestForBranchOrThrow(
       input.repoPath,
       input.branch,
       input.linkedReviewNumber ?? null,
       forgeConnectionId(input),
-      ...hostedReviewExecutionArgs(input)
+      { ...hostedReviewExecutionArgs(input)[0], creationBaseBranch: input.creationBaseBranch }
     )
     return pr ? mapGiteaReview(pr) : null
   },
@@ -293,12 +293,8 @@ const giteaForgeProvider = {
     )
     return pr ? mapGiteaReview(pr) : null
   },
-  createReview: async (repoPath, input, executionHostId) =>
-    (await import('../gitea/pull-request-creation')).createGiteaPullRequest(
-      repoPath,
-      input,
-      executionHostId
-    )
+  createReview: async (...args) =>
+    (await import('../gitea/pull-request-creation')).createGiteaPullRequest(...args)
 } satisfies ForgeProvider
 
 // Preserve precedence when multiple providers can interpret a remote.

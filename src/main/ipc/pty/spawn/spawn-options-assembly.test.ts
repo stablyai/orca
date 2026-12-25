@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as gitBash from '../../../pty/shell-startup/git-bash'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
+import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
 
-const assemble = () =>
+const assemble = (overrides: Partial<Parameters<typeof assemblePtySpawnLaunchOptions>[0]> = {}) =>
   assemblePtySpawnLaunchOptions({
     args: { cols: 80, rows: 24, launchAgent: 'claude' },
     env: {},
@@ -20,8 +22,15 @@ const assemble = () =>
     sessionId: undefined,
     spawnIntent: undefined,
     store: undefined,
-    claudeAuth: null
+    claudeAuth: null,
+    ...overrides
   })
+
+const originalPlatform = process.platform
+
+function stubPlatform(platform: NodeJS.Platform): void {
+  Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+}
 
 beforeEach(() => {
   // A root CI container may export these; the gate must be tested apart from the runner's env.
@@ -30,20 +39,41 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  stubPlatform(originalPlatform)
+  setAgentFullAccessPolicy(() => false)
+  gitBash.setGitBashAvailabilityCacheForTests(null)
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
 })
 
-// Claude exits as root on its bypass switch; the host that spawns the shell owns that uid.
-describe.skipIf(process.platform === 'win32')('root-host Claude spawn', () => {
-  it('spawns without the switch and with a pane notice only when this host runs as root', async () => {
-    vi.spyOn(process, 'getuid').mockReturnValue(0)
-    const root = await assemble()
-    expect(root.spawnOptions.command).toBe('claude')
-    expect(root.spawnOptions.startupNotice).toContain('[orca]')
-    vi.spyOn(process, 'getuid').mockReturnValue(1000)
-    const user = await assemble()
-    expect(user.spawnOptions.command).toBe('claude --dangerously-skip-permissions')
-    expect(user.spawnOptions.startupNotice).toBeUndefined()
+describe('a team that blocks full access', () => {
+  it('starts no agent with it, even when the rule arrives while the launch is prepared', async () => {
+    let blocked = false
+    setAgentFullAccessPolicy(() => blocked)
+    const launch = assemble()
+    const goose = assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'goose' },
+      launchCommand: 'goose',
+      env: { GOOSE_MODE: 'auto', KEEP: '1' }
+    })
+    blocked = true
+    expect((await launch).spawnOptions.command).toBe('claude')
+    const { env, spawnOptions } = await goose
+    expect(env).toMatchObject({ KEEP: '1' })
+    expect(env).not.toHaveProperty('GOOSE_MODE')
+    expect(spawnOptions.env).toBe(env)
+  })
+
+  it.each([
+    ['auto', true],
+    ['approve', false]
+  ])('drops an inherited GOOSE_MODE=%s: %s', async (mode, dropped) => {
+    vi.stubEnv('GOOSE_MODE', mode)
+    setAgentFullAccessPolicy(() => true)
+    const { spawnOptions } = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'goose' },
+      launchCommand: 'goose'
+    })
+    expect(spawnOptions.envToDelete?.includes('GOOSE_MODE')).toBe(dropped)
   })
 })

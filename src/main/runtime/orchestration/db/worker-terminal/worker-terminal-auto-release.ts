@@ -6,7 +6,10 @@ import {
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../shared/orchestration/workers/worker-auto-close'
 import type { OrchestrationDb } from '../orchestration-db'
+import { paneIdentityKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../utc-timestamp'
+import { findPaneResources } from './worker-terminal-pane-resources'
 
 const RELEASABLE_STATES_SQL = WORKER_RELEASABLE_STATES.map((state) => `'${state}'`).join(', ')
 
@@ -49,17 +52,66 @@ export function armWorkerTerminalAutoReleaseStatement(
   }
 }
 
+function queryArmedAutoReleasePaneIdentities(db: OrchestrationDb): Set<string> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT DISTINCT pane_key returns string rows when filtered IS NOT NULL.
+  const rows = db.db
+    .prepare(
+      `SELECT DISTINCT pane_key FROM worker_terminal_resources
+        WHERE ${ARMED_SQL} AND pane_key IS NOT NULL`
+    )
+    .all() as { pane_key: string }[]
+  return new Set(rows.map((row) => paneIdentityKey(row.pane_key)))
+}
+
+function getArmedAutoReleasePaneIdentities(db: OrchestrationDb): Set<string> {
+  // Never persist reads taken inside an uncommitted transaction; a rollback would leave the cache stale.
+  if (db.db.isTransaction) {
+    return queryArmedAutoReleasePaneIdentities(db)
+  }
+  if (db.armedAutoReleasePaneIdentities === null) {
+    db.armedAutoReleasePaneIdentities = queryArmedAutoReleasePaneIdentities(db)
+  }
+  return db.armedAutoReleasePaneIdentities
+}
+
+/** Whether any settled worker terminal is currently armed for auto-release. */
+export function hasAnyArmedWorkerTerminalAutoRelease(this: OrchestrationDb): boolean {
+  return getArmedAutoReleasePaneIdentities(this).size > 0
+}
+
+/** Whether this pane currently has a settled worker terminal armed for auto-release. */
+export function hasArmedWorkerTerminalAutoReleaseForPane(
+  this: OrchestrationDb,
+  paneKey: string
+): boolean {
+  const armed = getArmedAutoReleasePaneIdentities(this)
+  return armed.size > 0 && armed.has(paneIdentityKey(paneKey))
+}
+
+function setArmedPaneCountdown(
+  db: OrchestrationDb,
+  paneKey: string,
+  countdownSql: string,
+  autoReleaseAt: string | null
+): void {
+  const matchSql = `${ARMED_SQL} AND ${countdownSql}`
+  const update = db.db.prepare(
+    `UPDATE worker_terminal_resources SET auto_release_at = ?, updated_at = datetime('now')
+      WHERE id = ? AND ${matchSql}`
+  )
+  let changes = 0
+  // Pick rows by armed state alone, so suspend and restart always resolve to the same rows.
+  for (const resource of findPaneResources(db, paneKey, ARMED_SQL)) {
+    changes += Number(update.run(autoReleaseAt, resource.id).changes)
+  }
+  if (changes > 0) {
+    db.workerTerminalAutoReleaseListener?.()
+  }
+}
+
 /** The agent works again: its countdown waits until it next rests. A claimed close is final. */
 export function suspendWorkerTerminalAutoRelease(this: OrchestrationDb, paneKey: string): void {
-  const { changes } = this.db
-    .prepare(
-      `UPDATE worker_terminal_resources SET auto_release_at = NULL, updated_at = datetime('now')
-        WHERE pane_key = ? AND ${ARMED_SQL} AND auto_release_at IS NOT NULL`
-    )
-    .run(paneKey)
-  if (changes > 0) {
-    this.workerTerminalAutoReleaseListener?.()
-  }
+  setArmedPaneCountdown(this, paneKey, 'auto_release_at IS NOT NULL', null)
 }
 
 /** The agent rests again: a suspended countdown starts over. */
@@ -68,15 +120,12 @@ export function restartWorkerTerminalAutoRelease(
   paneKey: string,
   nowMs = Date.now()
 ): void {
-  const { changes } = this.db
-    .prepare(
-      `UPDATE worker_terminal_resources SET auto_release_at = ?, updated_at = datetime('now')
-        WHERE pane_key = ? AND ${ARMED_SQL} AND auto_release_at IS NULL`
-    )
-    .run(toSqliteUtcTimestamp(nowMs + WORKER_AUTO_CLOSE_GRACE_MS), paneKey)
-  if (changes > 0) {
-    this.workerTerminalAutoReleaseListener?.()
-  }
+  setArmedPaneCountdown(
+    this,
+    paneKey,
+    'auto_release_at IS NULL',
+    toSqliteUtcTimestamp(nowMs + WORKER_AUTO_CLOSE_GRACE_MS)
+  )
 }
 
 /** The automatic counterpart of a release request: it never overrides retention, keep or transfer.
@@ -90,10 +139,10 @@ export function claimDueWorkerTerminalAutoReleases(
   if (this.workerAutoReleaseEnabled?.() === false) {
     return 0
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table yields its row type.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
   const due = this.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
         WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL} AND auto_release_at <= ?
           AND ${OWNER_RELEASABLE_SQL}`
     )
@@ -186,23 +235,22 @@ export function admitWorkerChatReleaseClose(
   return changes > 0
 }
 
+/** Reads only terminals with a deadline, through their deadline index, not every unreleased terminal. */
+export const NEXT_WORKER_TERMINAL_AUTO_RELEASE_SQL = `SELECT MIN(at) AS at FROM (
+  SELECT MIN(auto_release_at) AS at FROM worker_terminal_resources INDEXED BY idx_worker_terminal_resources_auto_release
+   WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL}
+  UNION ALL
+  SELECT MIN(home_auto_release_at) FROM federated_dispatches
+   WHERE home_auto_release_state = 'armed' AND home_auto_release_at IS NOT NULL
+)`
+
 export function nextWorkerTerminalAutoReleaseAtMs(this: OrchestrationDb): number | null {
   // Off: nothing is due, so no timer runs until the setting turns back on.
   if (this.workerAutoReleaseEnabled?.() === false) {
     return null
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an aggregate SELECT always returns exactly this one-column row.
-  const row = this.db
-    .prepare(
-      `SELECT MIN(at) AS at FROM (
-         SELECT MIN(auto_release_at) AS at FROM worker_terminal_resources
-          WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL}
-         UNION ALL
-         SELECT MIN(home_auto_release_at) FROM federated_dispatches
-          WHERE home_auto_release_state = 'armed' AND home_auto_release_at IS NOT NULL
-       )`
-    )
-    .get() as { at: string | null }
+  const row = this.db.prepare(NEXT_WORKER_TERMINAL_AUTO_RELEASE_SQL).get() as { at: string | null }
   return row.at ? Date.parse(exposeUtcTimestamp(row.at) ?? row.at) : null
 }
 
@@ -215,6 +263,8 @@ export function getLiveWorkerTerminalAutoReleaseAt(
 
 export type WorkerTerminalAutoReleaseMethods = {
   getLiveWorkerTerminalAutoReleaseAt: typeof getLiveWorkerTerminalAutoReleaseAt
+  hasAnyArmedWorkerTerminalAutoRelease: typeof hasAnyArmedWorkerTerminalAutoRelease
+  hasArmedWorkerTerminalAutoReleaseForPane: typeof hasArmedWorkerTerminalAutoReleaseForPane
   armWorkerTerminalAutoReleaseStatement: typeof armWorkerTerminalAutoReleaseStatement
   suspendWorkerTerminalAutoRelease: typeof suspendWorkerTerminalAutoRelease
   restartWorkerTerminalAutoRelease: typeof restartWorkerTerminalAutoRelease
@@ -227,6 +277,8 @@ export type WorkerTerminalAutoReleaseMethods = {
 export function attachWorkerTerminalAutoRelease(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     getLiveWorkerTerminalAutoReleaseAt,
+    hasAnyArmedWorkerTerminalAutoRelease,
+    hasArmedWorkerTerminalAutoReleaseForPane,
     armWorkerTerminalAutoReleaseStatement,
     suspendWorkerTerminalAutoRelease,
     restartWorkerTerminalAutoRelease,

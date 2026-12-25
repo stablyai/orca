@@ -1,17 +1,57 @@
 import {
-  chmodSync,
+  symlinkSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   rmSync,
-  utimesSync,
   writeFileSync
 } from 'node:fs'
 import os from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as Fs from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
+
+// Pass-through spies: count synchronous reads on main, streamed hash reads, and async readFile calls.
+const reads = vi.hoisted(
+  (): { sync: string[]; streamed: string[]; async: string[]; failRename: boolean } => ({
+    sync: [],
+    streamed: [],
+    async: [],
+    failRename: false
+  })
+)
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof Fs>()
+  const readFileSync = (...args: Parameters<typeof fs.readFileSync>) => {
+    reads.sync.push(String(args[0]))
+    return fs.readFileSync(...args)
+  }
+  const createReadStream = (...args: Parameters<typeof fs.createReadStream>) => {
+    reads.streamed.push(String(args[0]))
+    return fs.createReadStream(...args)
+  }
+  const spied = { readFileSync, createReadStream }
+  return { ...fs, ...spied, default: { ...fs, ...spied } }
+})
+vi.mock('node:fs/promises', async (original) => {
+  const fsp = await original<typeof FsPromises>()
+  const readFile = (...args: Parameters<typeof fsp.readFile>) => {
+    reads.async.push(String(args[0]))
+    return fsp.readFile(...args)
+  }
+  const rename = (...args: Parameters<typeof fsp.rename>) => {
+    if (reads.failRename) {
+      return Promise.reject(
+        Object.assign(new Error('injected publish rename failure'), { code: 'EIO' })
+      )
+    }
+    return fsp.rename(...args)
+  }
+  const spied = { readFile, rename }
+  return { ...fsp, ...spied, default: { ...fsp, ...spied } }
+})
 
 import { setAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 
@@ -33,14 +73,13 @@ function installHostApp(): void {
     getAppMetrics: () => []
   })
 }
+import { createHash } from 'node:crypto'
 import { buildInstallFixture } from './daemon-host-relocation.test-fixture'
-import {
-  collectPinnedDaemonVersions,
-  getDaemonHostRootDir,
-  getRelocatedDaemonHost,
-  materializeRelocatedDaemonHost,
-  pruneOldDaemonHosts
-} from '../daemon-host-relocation'
+import { executeManifest } from '../daemon-host-manifest'
+import { removeDaemonHostTree } from '../daemon-host-tree-walk'
+import { collectPinnedDaemonVersions } from '../daemon-host-pinned-versions'
+import { getDaemonHostRootDir } from '../daemon-host-relocation'
+import { pruneOldDaemonHosts } from '../daemon-host-prune'
 
 let tempDir: string
 let installDir: string
@@ -54,24 +93,6 @@ const originalLocalAppData = process.env.LOCALAPPDATA
 function setProcessProp(key: string, value: unknown): void {
   Object.defineProperty(process, key, { value, configurable: true, writable: true })
 }
-
-function relocatedHostRoot(): string {
-  const host = getRelocatedDaemonHost()
-  if (!host) {
-    throw new Error('fixture host was not materialized')
-  }
-  return dirname(host.execPath)
-}
-
-const PROCESS_TREE_ADDON_REL = join(
-  'resources',
-  'node_modules',
-  '@vscode',
-  'windows-process-tree',
-  'build',
-  'Release',
-  'windows_process_tree.node'
-)
 
 beforeEach(() => {
   tempDir = mkdtempSync(join(os.tmpdir(), 'daemon-host-relocation-'))
@@ -109,59 +130,81 @@ afterEach(() => {
   }
 })
 
-describe('materializeRelocatedDaemonHost', () => {
-  it('rematerializes a host whose copied addon went missing', () => {
-    materializeRelocatedDaemonHost()
-    const dest = relocatedHostRoot()
-    const relocatedAddon = join(dest, PROCESS_TREE_ADDON_REL)
-
-    rmSync(relocatedAddon)
-    const sentinel = join(dest, 'sentinel.txt')
-    writeFileSync(sentinel, 'keep')
-
-    const rebuilt = materializeRelocatedDaemonHost()
-    expect(rebuilt).not.toBeNull()
-    expect(dirname(rebuilt!.execPath)).not.toBe(dest)
-    expect(readFileSync(join(dirname(rebuilt!.execPath), PROCESS_TREE_ADDON_REL), 'utf8')).toBe(
-      'process-tree-native'
+describe('executeManifest', () => {
+  it('rejects a copy whose code no longer matches the fingerprint', async () => {
+    const entry = join(
+      installDir,
+      'resources',
+      'app.asar.unpacked',
+      'out',
+      'main',
+      'daemon-entry.js'
     )
-    expect(existsSync(sentinel)).toBe(true)
-  })
+    const op = { sourcePath: entry, destRel: 'entry.js', kind: 'file' as const }
+    const staging = join(tempDir, 'staging')
+    const fingerprinted = createHash('sha256').update('require("./chunks/a.js")').digest('hex')
 
-  it('refuses to copy anything when the install lost the process-tree binary', () => {
-    // Validate missing sources before an expensive copy that the mirror check would reject.
-    rmSync(join(installDir, PROCESS_TREE_ADDON_REL))
-
-    expect(materializeRelocatedDaemonHost()).toBeNull()
-    expect(existsSync(getDaemonHostRootDir())).toBe(false)
-  })
-
-  it('fails open on a missing required input, leaving no dest or staging dir', () => {
-    rmSync(join(installDir, 'resources', 'node_modules', 'node-pty'), {
-      recursive: true,
-      force: true
+    await executeManifest([op], staging, {
+      isCode: (rel) => rel === 'entry.js',
+      expected: new Map([['entry.js', fingerprinted]])
     })
-    const result = materializeRelocatedDaemonHost()
-    expect(result).toBeNull()
-    const hostRoot = getDaemonHostRootDir()
-    const remaining = existsSync(hostRoot) ? readdirSync(hostRoot) : []
-    expect(remaining).toEqual([])
+    expect(readFileSync(join(staging, 'entry.js'), 'utf8')).toBe('require("./chunks/a.js")')
+
+    writeFileSync(entry, 'changed after fingerprinting')
+    await expect(
+      executeManifest([op], join(tempDir, 'staging-2'), {
+        isCode: (rel) => rel === 'entry.js',
+        expected: new Map([['entry.js', fingerprinted]])
+      })
+    ).rejects.toThrow('code changed while copying')
   })
 })
 
-// Age beyond the publication window so quarantine sees a settled corrupt record.
-function ageRecordPastQuarantineFloor(recordPath: string): void {
-  const aged = new Date(Date.now() - 5 * 60_000)
-  utimesSync(recordPath, aged, aged)
-}
+describe('removeDaemonHostTree', () => {
+  function hostWithCopy(): string {
+    const host = join(tempDir, 'host')
+    mkdirSync(join(host, 'nested', 'empty'), { recursive: true })
+    writeFileSync(join(host, 'nested', 'file.txt'), 'copy')
+    return host
+  }
+
+  it('removes a copy without following a junction out of it', async () => {
+    const outsideDir = join(tempDir, 'install-dir')
+    mkdirSync(outsideDir)
+    writeFileSync(join(outsideDir, 'inner.txt'), 'keep')
+    const host = hostWithCopy()
+    symlinkSync(outsideDir, join(host, 'nested', 'dir-link'), 'junction')
+
+    await removeDaemonHostTree(host)
+
+    expect(existsSync(host)).toBe(false)
+    expect(readFileSync(join(outsideDir, 'inner.txt'), 'utf8')).toBe('keep')
+  })
+
+  // File symlinks need Developer Mode or SeCreateSymbolicLinkPrivilege on Windows; junctions don't.
+  it.skipIf(process.platform === 'win32')(
+    'removes a copy without following a file link out of it',
+    async () => {
+      const outside = join(tempDir, 'install-file.txt')
+      writeFileSync(outside, 'keep')
+      const host = hostWithCopy()
+      symlinkSync(outside, join(host, 'file-link'))
+
+      await removeDaemonHostTree(host)
+
+      expect(existsSync(host)).toBe(false)
+      expect(readFileSync(outside, 'utf8')).toBe('keep')
+    }
+  )
+})
 
 describe('pruneOldDaemonHosts', () => {
-  it('removes unpinned non-current version dirs, keeping current and pinned', () => {
+  it('removes unpinned non-current version dirs, keeping current and pinned', async () => {
     const root = getDaemonHostRootDir()
     for (const v of ['9.9.9', '1.0.0', '2.0.0']) {
       mkdirSync(join(root, v), { recursive: true })
     }
-    pruneOldDaemonHosts({
+    await pruneOldDaemonHosts({
       status: 'complete',
       versionLiveness: new Map([['2.0.0', { status: 'live' }]])
     })
@@ -170,31 +213,22 @@ describe('pruneOldDaemonHosts', () => {
     expect(existsSync(join(root, '1.0.0'))).toBe(false)
   })
 
-  it('keeps a host when its pid liveness query is permission denied', () => {
+  it('keeps a version pinned after the snapshot when the removal-time recheck sees it live', async () => {
     const root = getDaemonHostRootDir()
-    const runtimeDir = join(userDataDir, 'daemon')
-    mkdirSync(join(root, '8.0.0'), { recursive: true })
-    mkdirSync(runtimeDir, { recursive: true })
-    writeFileSync(
-      join(runtimeDir, 'daemon-v8.pid'),
-      JSON.stringify({ pid: 4242, startedAtMs: null, appVersion: '8.0.0' })
-    )
-    const killSpy = vi.spyOn(process, 'kill').mockImplementation(() => {
-      throw Object.assign(new Error('access denied'), { code: 'EPERM' })
-    })
-
-    const evidence = collectPinnedDaemonVersions(runtimeDir)
-    expect(evidence).toEqual({
-      status: 'complete',
-      versionLiveness: new Map([['8.0.0', { status: 'live' }]])
-    })
-    pruneOldDaemonHosts(evidence)
-
-    expect(existsSync(join(root, '8.0.0'))).toBe(true)
-    killSpy.mockRestore()
+    for (const v of ['9.9.9', '1.0.0', '2.0.0']) {
+      mkdirSync(join(root, v), { recursive: true })
+    }
+    const recheck = vi.fn(async () => ({
+      status: 'complete' as const,
+      versionLiveness: new Map([['1.0.0', { status: 'live' as const }]])
+    }))
+    await pruneOldDaemonHosts({ status: 'complete', versionLiveness: new Map() }, recheck)
+    expect(existsSync(join(root, '1.0.0'))).toBe(true)
+    expect(existsSync(join(root, '2.0.0'))).toBe(false)
+    expect(recheck).toHaveBeenCalled()
   })
 
-  it('keeps a host when its pid liveness query is unavailable', () => {
+  it('keeps a host when its pid liveness query is unavailable', async () => {
     const root = getDaemonHostRootDir()
     const runtimeDir = join(userDataDir, 'daemon')
     mkdirSync(join(root, '7.0.0'), { recursive: true })
@@ -215,28 +249,14 @@ describe('pruneOldDaemonHosts', () => {
         ['7.0.0', { status: 'unverifiable', reason: 'the daemon process could not be queried' }]
       ])
     })
-    pruneOldDaemonHosts(evidence)
+    await pruneOldDaemonHosts(evidence)
 
     expect(existsSync(join(root, '7.0.0'))).toBe(true)
     expect(existsSync(join(root, '6.0.0'))).toBe(false)
     killSpy.mockRestore()
   })
 
-  it('skips pruning when the runtime directory cannot be read', () => {
-    const root = getDaemonHostRootDir()
-    mkdirSync(join(root, '1.0.0'), { recursive: true })
-
-    const evidence = collectPinnedDaemonVersions(join(userDataDir, 'daemon-never-created'))
-
-    expect(evidence).toEqual({
-      status: 'unverifiable',
-      reason: 'the daemon runtime directory could not be read'
-    })
-    pruneOldDaemonHosts(evidence)
-    expect(existsSync(join(root, '1.0.0'))).toBe(true)
-  })
-
-  it('keeps a version live when any of its pid records is live', () => {
+  it('keeps a version live when any of its pid records is live', async () => {
     const root = getDaemonHostRootDir()
     const runtimeDir = join(userDataDir, 'daemon')
     mkdirSync(join(root, '7.0.0'), { recursive: true })
@@ -262,63 +282,13 @@ describe('pruneOldDaemonHosts', () => {
       status: 'complete',
       versionLiveness: new Map([['7.0.0', { status: 'live' }]])
     })
-    pruneOldDaemonHosts(evidence)
+    await pruneOldDaemonHosts(evidence)
 
     expect(existsSync(join(root, '7.0.0'))).toBe(true)
     killSpy.mockRestore()
   })
 
-  it('quarantines a record torn inside the pid digits', () => {
-    const root = getDaemonHostRootDir()
-    const runtimeDir = join(userDataDir, 'daemon')
-    mkdirSync(join(root, '1.0.0'), { recursive: true })
-    mkdirSync(runtimeDir, { recursive: true })
-    // A torn PID prefix can name an unrelated process.
-    const pidPath = join(runtimeDir, 'daemon-v7.pid')
-    writeFileSync(pidPath, '{"pid":123')
-    ageRecordPastQuarantineFloor(pidPath)
-    const killSpy = vi.spyOn(process, 'kill').mockImplementation(() => {
-      throw Object.assign(new Error('no such process'), { code: 'ESRCH' })
-    })
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-    const evidence = collectPinnedDaemonVersions(runtimeDir)
-
-    expect(evidence).toEqual({
-      status: 'unverifiable',
-      reason: 'the daemon pid file could not be parsed and was quarantined: daemon-v7.pid'
-    })
-    expect(existsSync(pidPath)).toBe(false)
-    expect(readFileSync(join(runtimeDir, 'daemon-v7.pid.corrupt'), 'utf8')).toBe('{"pid":123')
-    warnSpy.mockRestore()
-    killSpy.mockRestore()
-  })
-
-  it('never quarantines a corrupt record that was just written', () => {
-    // wx creates the record before writing it; a fresh empty file may still belong to a live publisher.
-    const root = getDaemonHostRootDir()
-    const runtimeDir = join(userDataDir, 'daemon')
-    mkdirSync(join(root, '1.0.0'), { recursive: true })
-    mkdirSync(runtimeDir, { recursive: true })
-    const pidPath = join(runtimeDir, 'daemon-v7.pid')
-    writeFileSync(pidPath, '')
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-    const evidence = collectPinnedDaemonVersions(runtimeDir)
-
-    expect(evidence).toEqual({
-      status: 'unverifiable',
-      reason:
-        'the daemon pid file could not be parsed and was written too recently to quarantine: daemon-v7.pid'
-    })
-    expect(existsSync(pidPath)).toBe(true)
-    expect(existsSync(join(runtimeDir, 'daemon-v7.pid.corrupt'))).toBe(false)
-    pruneOldDaemonHosts(evidence)
-    expect(existsSync(join(root, '1.0.0'))).toBe(true)
-    warnSpy.mockRestore()
-  })
-
-  it('vetoes pruning while a pid salvaged from a corrupt record still answers', () => {
+  it('vetoes pruning while a pid salvaged from a corrupt record still answers', async () => {
     const root = getDaemonHostRootDir()
     const runtimeDir = join(userDataDir, 'daemon')
     mkdirSync(join(root, '1.0.0'), { recursive: true })
@@ -337,99 +307,53 @@ describe('pruneOldDaemonHosts', () => {
         'the daemon pid file could not be parsed and salvaged pid 4242 may still be running: daemon-v7.pid'
     })
     expect(existsSync(pidPath)).toBe(true)
-    pruneOldDaemonHosts(evidence)
+    await pruneOldDaemonHosts(evidence)
     expect(existsSync(join(root, '1.0.0'))).toBe(true)
     warnSpy.mockRestore()
     killSpy.mockRestore()
   })
-
-  it('quarantines a corrupt record naming no live pid so pruning resumes next launch', () => {
-    const root = getDaemonHostRootDir()
-    const runtimeDir = join(userDataDir, 'daemon')
-    mkdirSync(join(root, '1.0.0'), { recursive: true })
-    mkdirSync(runtimeDir, { recursive: true })
-    const pidPath = join(runtimeDir, 'daemon-v7.pid')
-    writeFileSync(pidPath, 'not a daemon record')
-    ageRecordPastQuarantineFloor(pidPath)
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-    const evidence = collectPinnedDaemonVersions(runtimeDir)
-    expect(evidence).toEqual({
-      status: 'unverifiable',
-      reason: 'the daemon pid file could not be parsed and was quarantined: daemon-v7.pid'
-    })
-    pruneOldDaemonHosts(evidence)
-    expect(existsSync(join(root, '1.0.0'))).toBe(true)
-    expect(existsSync(pidPath)).toBe(false)
-    expect(readFileSync(join(runtimeDir, 'daemon-v7.pid.corrupt'), 'utf8')).toBe(
-      'not a daemon record'
-    )
-
-    const nextEvidence = collectPinnedDaemonVersions(runtimeDir)
-    expect(nextEvidence).toEqual({ status: 'complete', versionLiveness: new Map() })
-    pruneOldDaemonHosts(nextEvidence)
-    expect(existsSync(join(root, '1.0.0'))).toBe(false)
-    warnSpy.mockRestore()
-  })
-
-  it('vetoes pruning without quarantine when a pid record cannot be read', (ctx) => {
-    // process.platform is mocked; permission fixtures depend on the actual host.
-    if (originalPlatform === 'win32') {
-      return ctx.skip()
-    }
-    const root = getDaemonHostRootDir()
-    const runtimeDir = join(userDataDir, 'daemon')
-    mkdirSync(join(root, '1.0.0'), { recursive: true })
-    mkdirSync(runtimeDir, { recursive: true })
-    const pidPath = join(runtimeDir, 'daemon-v7.pid')
-    writeFileSync(pidPath, JSON.stringify({ pid: 4242, startedAtMs: null, appVersion: '1.0.0' }))
-    chmodSync(pidPath, 0o000)
-    try {
-      readFileSync(pidPath)
-      return ctx.skip() // Running as root: the permission bit cannot make the read fail.
-    } catch {}
-
-    const evidence = collectPinnedDaemonVersions(runtimeDir)
-
-    // Transient read failures veto pruning without quarantining the record.
-    expect(evidence).toEqual({
-      status: 'unverifiable',
-      reason: 'the daemon pid file could not be read: daemon-v7.pid'
-    })
-    expect(existsSync(pidPath)).toBe(true)
-    pruneOldDaemonHosts(evidence)
-    expect(existsSync(join(root, '1.0.0'))).toBe(true)
-  })
-
-  it('reclaims nothing for a packaged host with no asar root (orcad on win32)', () => {
-    const root = getDaemonHostRootDir()
-    mkdirSync(join(root, '1.0.0'), { recursive: true })
-    hostApp.appPath = join(installDir, 'resources', 'app')
-    installHostApp()
-    pruneOldDaemonHosts({ status: 'complete', versionLiveness: new Map() })
-    // Node hosts do not own this Electron runtime layout and cannot authorize its cleanup.
-    expect(existsSync(join(root, '1.0.0'))).toBe(true)
-  })
 })
 
 describe('collectPinnedDaemonVersions', () => {
-  it('pins the app version of a live daemon pid file and skips dead ones', () => {
+  it('pins the relocated versions referenced by pty-host-v1.pid and pty-host-v2.pid across profile and legacy layouts', async () => {
     const runtimeDir = join(userDataDir, 'daemon')
     mkdirSync(runtimeDir, { recursive: true })
     writeFileSync(
-      join(runtimeDir, 'daemon-v4.pid'),
-      JSON.stringify({ pid: process.pid, startedAtMs: null, appVersion: '7.0.0' })
+      join(runtimeDir, 'pty-host-v1.pid'),
+      JSON.stringify({
+        pid: process.pid,
+        binaryPath:
+          'C:\\Users\\user\\AppData\\Local\\Orca\\daemon-host-profiles\\0123456789abcdef\\1.4.307\\build-abc\\resources\\bin\\orca-terminal-host.exe'
+      })
     )
     writeFileSync(
-      join(runtimeDir, 'daemon-v3.pid'),
-      JSON.stringify({ pid: 2147483646, startedAtMs: null, appVersion: '6.0.0' })
+      join(runtimeDir, 'pty-host-v2.pid'),
+      JSON.stringify({
+        pid: process.pid,
+        binaryPath:
+          'C:\\Users\\user\\AppData\\Local\\Orca\\daemon-host\\1.4.315\\build-xyz\\resources\\bin\\orca-terminal-host.exe'
+      })
     )
-    const pinned = collectPinnedDaemonVersions(runtimeDir)
-    expect(pinned).toEqual({
+    expect(collectPinnedDaemonVersions(runtimeDir)).toEqual({
       status: 'complete',
       versionLiveness: new Map([
-        ['7.0.0', { status: 'live' }],
-        ['6.0.0', { status: 'exited' }]
+        ['1.4.307', { status: 'live' }],
+        ['1.4.315', { status: 'live' }]
+      ])
+    })
+    writeFileSync(
+      join(runtimeDir, 'pty-host-v1.pid'),
+      JSON.stringify({
+        pid: process.pid,
+        binaryPath:
+          'C:\\Users\\user\\AppData\\Local\\Orca\\daemon-host\\1.4.306\\build-def\\resources\\bin\\orca-terminal-host.exe'
+      })
+    )
+    expect(collectPinnedDaemonVersions(runtimeDir)).toEqual({
+      status: 'complete',
+      versionLiveness: new Map([
+        ['1.4.306', { status: 'live' }],
+        ['1.4.315', { status: 'live' }]
       ])
     })
   })

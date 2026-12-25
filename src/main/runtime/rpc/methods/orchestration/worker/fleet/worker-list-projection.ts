@@ -9,6 +9,11 @@ import {
   type WorkerTerminalListState
 } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import {
+  projectWorkerAttentionInputs,
+  type WorkerAttentionInput
+} from '../../../../../orchestration/db/worker-terminal/worker-terminal-attention-query'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import {
   createSessionWorkerLivenessReader,
@@ -18,6 +23,7 @@ import {
   applyFederatedFleetObservations,
   readFederatedFleetSnapshots
 } from '../../../../../orchestration/legacy-remote-home/federated-fleet-snapshot'
+import { readWorkerModelWaitStall } from '../../../../../orchestration/workers/turn-stops/worker-model-wait-stalls'
 import { ensureSessionWorkerRecords } from '../observation/session-worker-observation'
 
 export type WorkerListPageParams = {
@@ -34,6 +40,7 @@ export function projectWorkerFleet(args: {
   limit: number
   now: number
   completeProjection?: boolean
+  includeModelWait?: boolean
   observeSession?: Parameters<typeof projectOrchestrationFleet>[0]['observeSession']
 }) {
   const workers: FleetDurableWorker[] = args.rows.map((row) => {
@@ -71,12 +78,14 @@ export function projectWorkerFleet(args: {
     }
   })
   const durable = new Map(workers.map((worker) => [worker.dispatchId, worker]))
+  const modelWaitFor = args.includeModelWait ? readWorkerModelWaitStall : undefined
   if (!args.completeProjection) {
     const fleet = {
       ...projectOrchestrationFleet({
         workers,
         statuses: args.statuses,
         observeSession: args.observeSession,
+        modelWaitFor,
         limit: args.limit,
         now: args.now
       }),
@@ -92,6 +101,7 @@ export function projectWorkerFleet(args: {
         workers: workers.slice(offset, offset + ORCHESTRATION_FLEET_PAGE_MAX),
         statuses: args.statuses,
         observeSession: args.observeSession,
+        modelWaitFor,
         limit: ORCHESTRATION_FLEET_PAGE_MAX,
         now: args.now
       }).workers
@@ -109,22 +119,37 @@ export function projectWorkerFleet(args: {
 export async function projectWorkerListFleet(
   runtime: OrcaRuntimeService,
   rows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>,
-  options: { limit: number; completeProjection?: boolean; includeRemote?: boolean }
+  options: {
+    limit: number
+    completeProjection?: boolean
+    includeRemote?: boolean
+    includeModelWait?: boolean
+    /** Withdraws the attention read while it is still queued. */
+    signal?: AbortSignal
+  }
 ) {
   const db = runtime.getOrchestrationDb()
   const now = Date.now()
   const statuses = runtime.getOrchestrationFleetAgentStatusSnapshot()
   await ensureSessionWorkerRecords(runtime, rows)
+  // Off the runtime's thread: observation rows for every listed worker.
+  const attention =
+    rows.length > 0
+      ? await orchestrationReader().read(
+          db,
+          'workerAttentionInputs',
+          { dispatchIds: rows.map((row) => row.dispatchId) },
+          options.signal
+        )
+      : new Map<string, WorkerAttentionInput>()
   const fleet = projectWorkerFleet({
     rows,
-    attentionFacts: db.getWorkerAttentionFactsForDispatches(
-      rows.map((row) => row.dispatchId),
-      now
-    ),
+    attentionFacts: projectWorkerAttentionInputs(attention, now),
     statuses,
     limit: options.limit,
     now,
     completeProjection: options.completeProjection,
+    includeModelWait: options.includeModelWait,
     observeSession: withSleptAgentWorkers(
       createSessionWorkerLivenessReader(db, statuses, undefined, {
         includeResumeGuidance: true
@@ -137,7 +162,8 @@ export async function projectWorkerListFleet(
     ? await readFederatedFleetSnapshots({
         runtime,
         db,
-        dispatchIds: rows.map((row) => row.dispatchId)
+        dispatchIds: rows.map((row) => row.dispatchId),
+        includeModelWait: options.includeModelWait
       })
     : null
   if (federated) {

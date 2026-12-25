@@ -1,4 +1,4 @@
-import { CircleAlert, Inbox } from 'lucide-react-native'
+import { Inbox } from 'lucide-react-native'
 import {
   HostOfflineBanner,
   useHostOfflineBanner
@@ -13,9 +13,9 @@ import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { isConnectionOutage } from '../../transport/connection/connection-health'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { useHostProfile } from '../../host-catalog/use-host-profile'
-import { translate } from '../../i18n/mobile-i18n'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { clearMobileTasksSearch } from '../screen/mobile-tasks-search-control'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 
 export function ignoreKeptRowPress(): void {}
 
@@ -27,15 +27,16 @@ export function mobileTasksListShowsError(model: ConnectionPresentationModel): b
   if (!model.tasksSupported) {
     return true
   }
-  if (model.loading) {
+  if (model.loading || (model.displayedEntries.length === 0 && model.streamsLoadingMore)) {
     return false
   }
   if (model.provider === 'github' && model.githubMode === 'project') {
     return false
   }
-  return model.provider === 'linear'
-    ? model.linearConnected && model.linearIssuesForView.length === 0
-    : model.sortedItems.length === 0
+  if (model.provider === 'linear') {
+    return model.linearIssuesForView.length === 0
+  }
+  return model.displayedEntries.length === 0
 }
 
 /** The task list's loading, failed, no-match and empty bodies; null once there are rows to draw. */
@@ -44,11 +45,12 @@ export function renderMobileTasksListState(
   itemCount: number,
   bottomBarHeight: number
 ) {
-  if (model.loading) {
+  const { t } = model
+  if (model.loading || (itemCount === 0 && model.streamsLoadingMore)) {
     return (
       <MobileStateView
         loading
-        title={translate('tasks.listState.loading', 'Loading tasks…')}
+        title={t('tasks.listState.loading', 'Loading tasks…')}
         bottomInset={bottomBarHeight}
       />
     )
@@ -56,8 +58,13 @@ export function renderMobileTasksListState(
   if (itemCount > 0) {
     return null
   }
-  // A failed read must not pass for an empty list.
-  if (model.error) {
+  // Keep Clear search available when a zero-match search hits a pagination error or GitHub window limit.
+  const searchLoadMoreNotice =
+    model.hasSearch &&
+    !model.listsGitHub &&
+    Boolean(model.streamLoadMoreNotice) &&
+    model.error === model.streamLoadMoreNotice
+  if (model.error && !searchLoadMoreNotice) {
     return (
       <MobileLoadErrorState
         error={model.error}
@@ -67,10 +74,25 @@ export function renderMobileTasksListState(
     )
   }
   if (model.hasSearch) {
+    const canActOnStreams =
+      !model.listsGitHub && model.taskUiReady && !model.streamsReading && !model.refreshing
+    const secondaryAction =
+      canActOnStreams && model.streamCanRetryLoadMore
+        ? {
+            label: t('common.retry', 'Retry'),
+            onPress: () => void model.retryLoadMoreTaskStreams()
+          }
+        : canActOnStreams && model.streamsHasMore
+          ? {
+              label: t('tasks.providerItemList.showMore', 'Show more'),
+              onPress: () => void model.loadMoreTaskStreams()
+            }
+          : undefined
     return (
       <MobileNoMatchState
-        message={model.emptyLabel}
+        message={searchLoadMoreNotice ? model.error : model.emptyLabel}
         onClear={() => clearMobileTasksSearch(model)}
+        secondaryAction={secondaryAction}
         bottomInset={bottomBarHeight}
       />
     )
@@ -83,15 +105,13 @@ export function renderMobileTasksSupportState(
   model: ConnectionPresentationModel,
   bottomBarHeight: number
 ) {
+  const { t } = model
   if (model.tasksUnsupported) {
     return (
-      <MobileStateView
-        icon={CircleAlert}
-        title={translate('tasks.listSurface.updateDesktopTitle', 'Update Orca on this host')}
-        message={translate(
-          'tasks.listSurface.updateDesktopMessage',
-          'This mobile Tasks view needs a newer Orca on this host.'
-        )}
+      <HostUpdateNotice
+        hostId={model.hostId || undefined}
+        variant="screen"
+        feature={t('tasks.listSurface.needsNewerOrca', 'Tasks needs a newer version.')}
         bottomInset={bottomBarHeight}
       />
     )
@@ -111,7 +131,7 @@ export function renderMobileTasksSupportState(
   return (
     <MobileStateView
       loading
-      title={translate('tasks.listState.loading', 'Loading tasks…')}
+      title={t('tasks.listState.loading', 'Loading tasks…')}
       bottomInset={bottomBarHeight}
     />
   )

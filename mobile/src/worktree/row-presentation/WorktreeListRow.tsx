@@ -12,8 +12,9 @@ import {
 import { Pressable, Text, View } from 'react-native'
 import type { MobileRenderableRepoIcon } from '../../host-screen/host-screen-reply-schema'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
-import { colors, spacing } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { spacing } from '../../theme/mobile-theme'
+import { useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type {
   WorkspaceListItem,
@@ -26,14 +27,13 @@ import type { AgentActivityDisplayMode } from '../../../../src/shared/ui-chrome/
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { areStructurallyEqual } from '../catalog/structural-equality'
 import { projectGroupRowIndent } from '../project-sections/project-group-indent'
+import { isWorktreeActive } from '../workspace-list/workspace-row-filtering'
 import { getWorktreeMetaGlyphPresence } from './worktree-meta-glyph-presence'
 import { MobileBotHomeRow } from '../../bots/MobileBotHomeRow'
-import { MobileBotWorkerLine } from '../../bots/MobileBotChatRows'
-import { botWorkspaceLineAgent } from '../../../../src/shared/bots/bot-sidebar-workspaces'
-import { structuredAgentSessionStatusPaneKey } from '../../../../src/shared/agent-session/view/structured-agent-session-tab'
+import { MobileBotWorkerLine } from '../../bots/chat-tree/MobileBotChatRows'
+import { groupBotLineAgents } from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
+import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { BotLineAgentLogos } from './BotLineAgentLogos'
-import { agentDotState } from '../agent-lineage/agent-row-display'
-import { useNow } from '../../hooks/use-now'
 import { BotLineAgentMore } from './BotLineAgentMore'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
 import { HostContextPill } from './HostContextPill'
@@ -41,7 +41,7 @@ import { HostKindIcon } from '../../components/icons/HostKindIcon'
 import { MobileRepoIcon } from '../../components/icons/MobileRepoIcon'
 import { WorktreeAgentList } from '../agent-lineage/presentation/WorktreeAgentList'
 import { WorktreeMetaGlyphs, prStateColor } from './WorktreeMetaGlyphs'
-import { worktreeListRowStyles as styles } from './worktree-list-row-styles'
+import { worktreeListRowStylesSheet } from './worktree-list-row-styles'
 import { PrStateIcon } from '../../source-control/review/status/PrStateIcon'
 import { WorktreeUnsavedName } from './WorktreeUnsavedName'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
@@ -97,12 +97,12 @@ function WorktreeListRowComponent({
   pinned = false,
   onTogglePin
 }: Props) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(worktreeListRowStylesSheet)
   const t = useMobileTranslation()
-  // Only a bot's worker line reads the clock here; other rows leave ticking to their agent list.
-  const now = useNow(30_000, Boolean(view.botWorkspace))
   // A bot worker line shows its own agents' state.
   const status = view.botFacts?.status ?? rowStatus
+  const isSleeping = status !== null && !isWorktreeActive(item)
   const isFolderWorkspace = item.workspaceKind === 'folder-workspace'
   const folderMeta =
     item.comment?.trim() || item.path || t('components.worktreeListRow.folder', 'Folder')
@@ -117,7 +117,7 @@ function WorktreeListRowComponent({
   const showRepoInMetaRow = !cardDetails.repoInTitle && !shouldHideRepo
   const hostId = view.hostContextHostId ?? item.hostId
   const prState = item.linkedPR?.state ?? ''
-  const prColor = prStateColor(prState)
+  const prColor = prStateColor(prState, colors)
   const hostAccessibilityLabel = [view.hostContextLabel, view.hostContextHealthLabel]
     .filter(Boolean)
     .join(', ')
@@ -127,19 +127,11 @@ function WorktreeListRowComponent({
   const showHostBadge = view.botWorkspace
     ? Boolean(view.hostContextLabel)
     : cardDetails.host && Boolean(view.hostContextLabel || view.hostContextHealthLabel)
-  // A bot's worker line has no agent list, so one logo says who works there, as on the desktop.
-  const lineAgent = view.botWorkspace
-    ? botWorkspaceLineAgent(
-        // Each host row is a pane of its own; provider subagents nest inside it, and parentPaneKey
-        // is orchestration lineage (a bot's worker points at the bot's chat), not a subagent mark.
-        // The state the row's agent list shows, so a stale "blocked" decays as it does there.
-        (item.agents ?? []).map((agent) => ({
-          agentType: agent.agentType,
-          subagent: false,
-          state: agentDotState(agent, now)
-        }))
-      )
-    : null
+  // Each host row is a pane. Provider subagents nest inside it.
+  const lineAgent =
+    view.botWorkspace && !view.botChatLine && !view.botFacts
+      ? groupBotLineAgents(item.agents ?? [])
+      : null
   // Why: like the desktop, skip a blank meta lane when every part of it is off.
   const showMetaRow =
     cardDetails.metaRow &&
@@ -159,6 +151,7 @@ function WorktreeListRowComponent({
         view={view}
         facts={view.botChatLine}
         status={status}
+        sleeping={isSleeping}
         isReadOnly={isReadOnly}
         onPress={onPress}
         onLongPress={onLongPress}
@@ -173,11 +166,15 @@ function WorktreeListRowComponent({
         view={view}
         isReadOnly={isReadOnly}
         pairedHostId={pairedHostId}
-        // The bot opens on its Home Chat, which no row under it lists.
-        onPress={() => {
-          const chat = view.botFacts?.line.chatSessionId
-          if (chat && onAgentPress) {
-            onAgentPress(item, structuredAgentSessionStatusPaneKey(chat))
+        // Open the chat the row previews when it names a side chat or thread; otherwise Home Chat.
+        onPress={(previewPaneKey) => {
+          const targetPaneKey =
+            previewPaneKey ??
+            (view.botFacts?.line.chatSessionId
+              ? chatPaneKey(view.botFacts.line.chatSessionId)
+              : undefined)
+          if (targetPaneKey && onAgentPress) {
+            onAgentPress(item, targetPaneKey)
           } else {
             onPress(item)
           }
@@ -239,7 +236,7 @@ function WorktreeListRowComponent({
           delayLongPress={400}
         >
           <View style={styles.indicatorCol}>
-            <AgentSpinner status={status} workingMode={item.workingMode} />
+            <AgentSpinner status={status} workingMode={item.workingMode} sleeping={isSleeping} />
             {item.unread && (
               <Bell
                 size={10}
@@ -278,12 +275,13 @@ function WorktreeListRowComponent({
                   ringColor={item.isActive ? colors.bgPanel : colors.bgBase}
                 />
               ) : null}
-              {lineAgent && lineAgent.others > 0 ? (
-                <BotLineAgentMore others={lineAgent.others} needsYou={lineAgent.othersNeedYou} />
+              {lineAgent && lineAgent.others.length > 0 ? (
+                <BotLineAgentMore agents={lineAgent.others} />
               ) : null}
               <Text
                 style={[
                   styles.worktreeName,
+                  isSleeping && !view.dimmed && styles.worktreeNameSleeping,
                   item.unread && styles.worktreeNameUnread,
                   isReadOnly && styles.textReadOnly
                 ]}
@@ -295,7 +293,9 @@ function WorktreeListRowComponent({
               {!view.botWorkspace && cardDetails.pr && item.linkedPR && (
                 <View style={styles.prBadge}>
                   <PrStateIcon state={prState} size={10} color={prColor} />
-                  <Text style={[styles.prNumber, { color: prColor }]}>#{item.linkedPR.number}</Text>
+                  <Text style={[styles.prNumber, !isSleeping && { color: prColor }]}>
+                    #{item.linkedPR.number}
+                  </Text>
                 </View>
               )}
               {isFolderWorkspace && !view.botFacts && (
@@ -380,11 +380,6 @@ function WorktreeListRowComponent({
                   guardDragRelease(() => onToggleLineage({ row: item, view }))()
                 }}
               >
-                {view.lineageCollapsed ? (
-                  <ChevronRight size={12} color={colors.textSecondary} />
-                ) : (
-                  <ChevronDown size={12} color={colors.textSecondary} />
-                )}
                 <GitBranch size={12} color={colors.textSecondary} />
                 <Text style={styles.lineageToggleText}>
                   {count === 1
@@ -393,6 +388,11 @@ function WorktreeListRowComponent({
                         count
                       })}
                 </Text>
+                {view.lineageCollapsed ? (
+                  <ChevronRight size={12} color={colors.textSecondary} />
+                ) : (
+                  <ChevronDown size={12} color={colors.textSecondary} />
+                )}
               </Pressable>
             ) : null}
           </View>

@@ -146,7 +146,7 @@ export function BotAppRow({
   action: React.ReactNode
 }): React.JSX.Element {
   return (
-    <li className="@container/app-row flex h-15 min-w-0 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-accent/40 has-[+li[data-github-recovery]]:col-span-full">
+    <li className="@container/app-row flex min-h-17 min-w-0 items-center gap-3 rounded-lg p-2 transition-colors hover:bg-accent/40 has-[+li[data-github-recovery]]:col-span-full max-[390px]:gap-2">
       <span className="relative shrink-0">
         {logo}
         {added ? <BotAppLogoBadge kind="added" size="sm" /> : null}
@@ -165,7 +165,10 @@ export function BotAppRow({
             </Badge>
           ) : null}
         </span>
-        <span className="block truncate text-xs leading-4 text-muted-foreground" title={line}>
+        <span
+          className="line-clamp-2 text-xs leading-4 text-pretty text-muted-foreground [overflow-wrap:anywhere] max-[390px]:line-clamp-3"
+          title={line}
+        >
           {line}
         </span>
       </span>
@@ -176,7 +179,7 @@ export function BotAppRow({
 
 /** A row's pill action: Add, Manage, Set up. */
 export function BotAppRowButton({
-  variant = 'secondary',
+  variant = 'secondary-pill',
   ...props
 }: React.ComponentProps<typeof Button>): React.JSX.Element {
   return <Button variant={variant} size="pill" {...props} />

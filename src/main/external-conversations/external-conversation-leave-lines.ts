@@ -1,12 +1,14 @@
-// The "I've left this thread" line a bot's thread is owed once the bot left it in a turn: kept on
+// The "Left this thread" line a bot's thread is owed once the bot left it in a turn: kept on
 // the thread's link with its mute, so it posts once however the turn ends, after a restart too,
 // and is dropped once an @mention brings the bot back.
-import { createHash } from 'node:crypto'
-import { CONNECTOR_CLOUD_MENTIONED_FEATURE } from '../../shared/connector-cloud-features'
+import { leaveThreadCloudFeature } from '../../shared/connector-cloud-features'
 import { cloudConversation } from '../../shared/connectors/connector-cloud-contract'
+import type { JournalConnectorReplyKey } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyBody } from '../connector-cloud/connector-replies'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { readThreadMute, writeLinkFact } from './external-conversation-link-writes'
+import { leaveLineReplyId, leaveLineRowOutdated } from './external-conversation-leave-line-rows'
+import { localReplyAccount } from './local-connector-replies'
 import { threadMuteSaving } from '../connector-cloud/connector-thread-mute-saves'
 import {
   allLinks,
@@ -14,9 +16,8 @@ import {
   type ExternalConversationLinkStore
 } from './external-conversation-links'
 
-/** The line Orca posts as the bot once it has left; never the agent's words. */
-export const THREAD_LEFT_LINE =
-  "I've left this thread. New replies here won't reach me unless someone @mentions me."
+/** The line Orca posts once the thread is left; never the agent's words. */
+export const THREAD_LEFT_LINE = 'Left this thread. @mention the agent to bring it back.'
 
 // Waits between tries of a line the cloud didn't take; then the next watch or restart tries again.
 const RETRY_MS = [15_000, 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000, 60 * 60_000]
@@ -28,7 +29,11 @@ const NEVER_ERRORS = new Set(['reply_not_accepted', 'not_this_hosts_thread'])
 
 type Thread = Pick<ExternalConversationLink, 'source' | 'externalId'>
 // An event the cloud took or dropped: a turn end or a reply names its thread and turn.
-type TakenEvent = { kind: string; conversation?: Thread; turnId?: number | null }
+type TakenEvent = {
+  kind: string
+  conversation?: Thread
+  turnId?: number | null
+}
 
 export type LeaveLinesCloud = {
   /** What the cloud takes; null until its hello was answered. */
@@ -47,6 +52,12 @@ type LeaveLinesDeps = {
   /** Null while no client runs: the line waits. */
   cloud: () => LeaveLinesCloud | null
   setTimer?: (run: () => void, ms: number) => void
+  /** Enqueues the confirmation line into a local connector's durable reply outbox. */
+  localReply?: (
+    link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId'>,
+    turnId: number,
+    text: string
+  ) => Promise<boolean>
   /** Saves pending store writes to disk. */
   flush?: () => Promise<void>
   /** Whether the reply outbox still holds `turnId`'s answer in the thread, not yet taken by the
@@ -60,6 +71,9 @@ type LeaveLinesDeps = {
 export type LeaveLines = {
   /** Whether the link still owes `turnId`'s line: still left, and no @mention since. */
   owed: (link: Pick<ExternalConversationLink, 'source' | 'externalId'>, turnId: number) => boolean
+  /** Whether a local connector's outbox row is a line that is no longer true: an @mention brought the
+   *  bot back since it was queued. One that left again since owes that leave's line instead. */
+  outdated: (link: Thread, row: JournalConnectorReplyKey) => boolean
   /** Posts the line on its own, retrying until it posts or is no longer owed. */
   post: (
     link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId'>,
@@ -91,11 +105,17 @@ export function installedLeaveLines(): LeaveLines | null {
   return installed
 }
 
-/** One post per thread and turn, however often it is retried or resumed, whichever chat it is in. */
-export function leaveLineReplyId(link: Thread, turnId: number): string {
-  const id = `${link.source}:${link.externalId}:${turnId}`
-  return `leave-${createHash('sha256').update(id).digest('base64url')}`
+export function notifyLocalLeaveLineTaken(
+  source: Thread['source'],
+  externalId: string,
+  turnId: number | undefined
+): void {
+  installed?.turnEndsTaken([{ kind: 'reply', conversation: { source, externalId }, turnId }])
 }
+
+/** Asked right before a local connector sends a row; true means it is done without being sent. */
+export const leaveLineOutdated: LeaveLines['outdated'] = (link, row) =>
+  installed?.outdated(link, row) ?? false
 
 // A mirrored turn's end the owner's failed post still holds, kept on the link across a restart.
 function heldByMirror(store: ExternalConversationLinkStore, link: Thread, turnId: number): boolean {
@@ -134,8 +154,9 @@ export function leaveLines(deps: LeaveLinesDeps): LeaveLines {
   const post: LeaveLines['post'] = (link, turnId) => {
     const id = idOf(link, turnId)
     ending.delete(id)
-    const conversation = cloudConversation(link)
-    if (!conversation) {
+    const isLocal = localReplyAccount(link) !== null
+    const conversation = isLocal ? null : cloudConversation(link)
+    if (!isLocal && !conversation) {
       return
     }
     // Already posting: a reconnect tries it now rather than after its wait.
@@ -189,11 +210,12 @@ export function leaveLines(deps: LeaveLinesDeps): LeaveLines {
           (unsent) => unsent === true,
           () => true
         ))
-      const cloud = deps.cloud()
+      const cloud = isLocal ? null : deps.cloud()
       const pending =
         answering ||
-        cloud?.turnEndPending?.(link, turnId) === true ||
-        heldByMirror(deps.store, link, turnId)
+        (!isLocal &&
+          (cloud?.turnEndPending?.(link, turnId) === true ||
+            heldByMirror(deps.store, link, turnId)))
       // Read after any wait: an @mention meanwhile means it is no longer left.
       if (!owed(link, turnId)) {
         posting.delete(id)
@@ -203,15 +225,29 @@ export function leaveLines(deps: LeaveLinesDeps): LeaveLines {
         later()
         return
       }
+      if (isLocal) {
+        if (await deps.localReply?.(link, turnId, THREAD_LEFT_LINE).catch(() => false)) {
+          posting.delete(id)
+          settle(link, turnId)
+        } else if (deps.localReply) {
+          later()
+        } else {
+          posting.delete(id)
+        }
+        return
+      }
       // No client runs (signed out, quitting): the next watch starts the line again.
-      if (!cloud) {
+      if (!cloud || !conversation) {
         posting.delete(id)
         return
       }
       // A cloud that may let every reply wake the bot would make the line false: one known to lack
-      // mentions keeps it owed for one that has them; one not yet answered is tried again.
+      // support keeps it owed for one that has it; one not yet answered is tried again.
+      const requiredFeature = leaveThreadCloudFeature(
+        link.source === 'discord' ? 'discord' : 'slack'
+      )
       const features = cloud.cloudFeatures()
-      if (features && !features.has(CONNECTOR_CLOUD_MENTIONED_FEATURE)) {
+      if (features && !features.has(requiredFeature)) {
         posting.delete(id)
         return
       }
@@ -256,11 +292,16 @@ export function leaveLines(deps: LeaveLinesDeps): LeaveLines {
   }
   return {
     owed,
+    outdated: (link, row) => leaveLineRowOutdated(deps.store, link, row),
     post,
     ending: (link, turnId) => {
       ending.set(idOf(link, turnId), Date.now())
     },
     afterTurnEnd: (link, turnId, fallback) => {
+      if (localReplyAccount(link) !== null) {
+        post(link, turnId)
+        return
+      }
       ending.set(idOf(link, turnId), Date.now())
       if (fallback) {
         // Still waiting then means the end is still queued; this only catches one the cloud dropped.

@@ -55,11 +55,15 @@ export function readSource(connection: Connection, threadId: string, timeoutMs: 
 /** Threads the app-server holds in memory, a page at a time. */
 export async function loadedThreadIds(
   connection: Connection,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ): Promise<string[]> {
   const ids: string[] = []
   let cursor: string | null = null
   do {
+    if (signal?.aborted) {
+      return ids
+    }
     const page = readRecord(
       await connection.request(
         'thread/loaded/list',
@@ -69,7 +73,7 @@ export async function loadedThreadIds(
     )
     ids.push(...(Array.isArray(page.data) ? page.data.filter((id) => typeof id === 'string') : []))
     cursor = typeof page.nextCursor === 'string' ? page.nextCursor : null
-  } while (cursor !== null && ids.length < MAX_LOADED_THREADS)
+  } while (cursor !== null && ids.length < MAX_LOADED_THREADS && !signal?.aborted)
   return ids
 }
 
@@ -81,14 +85,15 @@ export async function readBounded<T, R>(
   items: readonly T[],
   limit: number,
   deadline: number,
-  read: (item: T, remainingMs: number) => Promise<R>
+  read: (item: T, remainingMs: number) => Promise<R>,
+  signal?: AbortSignal
 ): Promise<(R | undefined)[]> {
   const results: (R | undefined)[] = Array.from({ length: items.length }, () => undefined)
   let next = 0
   const worker = async (): Promise<void> => {
     for (let at = next++; at < items.length; at = next++) {
       const remainingMs = deadline - Date.now()
-      if (remainingMs <= 0) {
+      if (signal?.aborted || remainingMs <= 0) {
         return
       }
       results[at] = await read(items[at]!, remainingMs)
@@ -146,4 +151,38 @@ export async function loadedChildren(input: {
     .slice(0, MAX_IDLE_LOADED_CHILDREN)
   const children = [...active, ...unknown, ...idle].slice(0, Math.max(0, input.room))
   return { children, skipped }
+}
+
+/** Order spawned helpers so active/followed helpers (and their ancestors) stay within MAX_SNAPSHOT_THREADS ahead of older completed spawns. */
+export function selectPrioritizedCodexSpawns<TSpawn extends { threadId: string }>(input: {
+  primary: string
+  spawned: ReadonlyMap<string, TSpawn>
+  working: ReadonlyMap<string, string | null | undefined>
+  followedChildren: readonly string[]
+}): [string, TSpawn][] {
+  const active = new Set<string>([...input.working.keys(), ...input.followedChildren])
+  active.delete(input.primary)
+  for (const child of active) {
+    const parent = input.spawned.get(child)?.threadId ?? input.working.get(child)
+    if (parent && parent !== input.primary) {
+      active.add(parent)
+    }
+  }
+  const activeSpawns: [string, TSpawn][] = []
+  const historicalSpawns: [string, TSpawn][] = []
+  for (const entry of input.spawned) {
+    ;(active.has(entry[0]) ? activeSpawns : historicalSpawns).push(entry)
+  }
+  let unspawnedActive = 0
+  for (const child of active) {
+    if (!input.spawned.has(child)) {
+      unspawnedActive += 1
+    }
+  }
+  const room = Math.max(0, MAX_SNAPSHOT_THREADS - 1 - activeSpawns.length - unspawnedActive)
+  const keptHistorical =
+    historicalSpawns.length > room
+      ? historicalSpawns.slice(historicalSpawns.length - room)
+      : historicalSpawns
+  return [...activeSpawns, ...keptHistorical]
 }

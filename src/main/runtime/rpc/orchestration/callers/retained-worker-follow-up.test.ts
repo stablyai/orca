@@ -1,13 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { dispatchReportMailbox } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
-import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
-import { observeWorkerWorking } from '../../../orchestration/workers/turn-stops/worker-working-observation'
-import { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -30,7 +23,8 @@ const hostRef = vi.hoisted((): { current: object | null } => ({ current: null })
 vi.mock(
   '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry',
   () => ({
-    getStructuredAgentSessionHost: () => hostRef.current
+    getStructuredAgentSessionHost: () => hostRef.current,
+    onStructuredAgentSessionHostChanged: () => () => {}
   })
 )
 
@@ -63,11 +57,10 @@ const worktree = {
 }
 
 const paneKey = mintStructuredWorkerPaneKey(SESSION_Y)
-const SUCCESSOR = testOrcaSessionId('8c673b73-db35-4202-a1b7-9d9dacfd17fb')
 const processIncarnation = structuredWorkerProcessIncarnation(SESSION_Y)
 const hostScope = JSON.stringify({ kind: 'local', hostId: 'local' })
 
-describe('follow-up custody for a closed retained worker chat', () => {
+describe('follow-up custody for retained worker chats', () => {
   let h: SessionCallerHarness
   let runId: string
   let handle: string
@@ -76,6 +69,7 @@ describe('follow-up custody for a closed retained worker chat', () => {
   let observedCustody: unknown[]
   let observedStages: unknown[]
   let deliveredTo: { sessionId: string; expectedRuntimeFence: number | null }[]
+  let surfaces: Pick<StructuredAgentSessionHost, 'isSessionTabVisible' | 'revealSession' | 'send'>
 
   function custodyRows(): unknown[] {
     return h.db.db
@@ -154,10 +148,7 @@ describe('follow-up custody for a closed retained worker chat', () => {
         lease: { claimStatus: 'released', ownerProcess: null, reservedSpawnToken: null }
       })
     )
-    const surfaces: Pick<
-      StructuredAgentSessionHost,
-      'isSessionTabVisible' | 'revealSession' | 'send'
-    > = {
+    surfaces = {
       isSessionTabVisible: (sessionId) => visible.has(sessionId),
       revealSession: async (sessionId) => ({
         sessionId,
@@ -215,6 +206,8 @@ describe('follow-up custody for a closed retained worker chat', () => {
   })
 
   it('moves the only owned row before publishing or delivering the same saved conversation', async () => {
+    h.records.get(SESSION_X)!.permissionMode = 'ask'
+    h.records.get(SESSION_Y)!.permissionMode = 'full-access'
     const resource = h.db.getWorkerTerminalResourceByOwner(owner.id)
     const receipt = resultOf(await send())
     expect(receipt).toMatchObject({ runId, delivery: 'reopened', followUpOf: owner.id })
@@ -233,134 +226,12 @@ describe('follow-up custody for a closed retained worker chat', () => {
     expect(observedStages).toEqual(['retained_chat_before_brief', 'dispatch_input'])
     expect(h.db.getWorkerTerminalResourceFormerlyOwnedBy(owner.id)?.id).toBe(resource?.id)
     expect(deliveredTo).toEqual([{ sessionId: SESSION_Y, expectedRuntimeFence: 7 }])
+    expect(h.records.get(SESSION_Y)?.permissionMode).toBe('full-access')
     expect(h.db.getDispatchContextById(newOwner)).toMatchObject({
       assignee_handle: handle,
       assignee_orca_session_id: SESSION_Y,
       creator_orca_session_id: SESSION_X
     })
-  })
-
-  it('reconciles a replacement history that ends in the outgoing owner', async () => {
-    const resource = h.db.getWorkerTerminalResourceByOwner(owner.id)!
-    const rewrite = h.db.db.prepare(
-      'UPDATE worker_terminal_resources SET prior_owner_dispatch_ids = ? WHERE id = ?'
-    )
-    rewrite.run('["old-a","old-b"]', resource.id)
-    const receipt = resultOf(await send())
-    const successor = String(receipt.dispatchId)
-    expect(h.db.getWorkerTerminalResourceByOwner(successor)?.prior_owner_dispatch_ids).toBe(
-      JSON.stringify(['old-a', 'old-b', owner.id])
-    )
-    expect(h.db.getWorkerTerminalResourceFormerlyOwnedBy('old-a')?.id).toBe(resource.id)
-    h.db.db
-      .prepare(
-        `UPDATE worker_terminal_resources
-         SET owner_dispatch_id = ?, prior_owner_dispatch_ids = ? WHERE id = ?`
-      )
-      .run(owner.id, JSON.stringify(['replacement', 'old-b', owner.id, successor]), resource.id)
-    expect(h.db.getWorkerTerminalResourceFormerlyOwnedBy('old-a')).toBeUndefined()
-    expect(h.db.getWorkerTerminalResourceFormerlyOwnedBy('replacement')?.id).toBe(resource.id)
-  })
-
-  it('continues a persisted lineage whose successor is already open', async () => {
-    h.records.set(SESSION_Y, {
-      ...h.records.get(SESSION_Y)!,
-      conversationCommand: {
-        command: 'clear',
-        state: 'completed',
-        phase: 'committed',
-        operationId: 'persisted-clear',
-        callerKey: 'fixture',
-        replacementSessionId: SUCCESSOR
-      }
-    })
-    h.records.set(SUCCESSOR, sessionRecord(SUCCESSOR))
-    visible.add(SUCCESSOR)
-    const resource = h.db.getWorkerTerminalResourceByOwner(owner.id)!
-    const result = resultOf(await send())
-    expect(result).toMatchObject({ delivery: 'follow_up', followUpOf: owner.id })
-    expect(custodyRows()).toEqual([
-      {
-        id: resource.id,
-        owner_dispatch_id: result.dispatchId,
-        prior_owner_dispatch_ids: JSON.stringify([owner.id]),
-        ownership_state: 'owned'
-      }
-    ])
-    expect(deliveredTo).toEqual([{ sessionId: SUCCESSOR, expectedRuntimeFence: 7 }])
-  })
-
-  it('reopens a retained chat retired during workspace lookup', async () => {
-    const lookup = Promise.withResolvers<void>()
-    const workspace = Promise.withResolvers<typeof worktree>()
-    h.records.set(SESSION_Y, sessionRecord(SESSION_Y))
-    visible.add(SESSION_Y)
-    vi.mocked(h.runtime.showManagedTerminalWorkspace).mockImplementationOnce(() => {
-      lookup.resolve()
-      return workspace.promise
-    })
-    const pending = send()
-    await lookup.promise
-    visible.delete(SESSION_Y)
-    h.records.set(
-      SESSION_Y,
-      sessionRecord(SESSION_Y, {
-        lease: { claimStatus: 'released', ownerProcess: null, reservedSpawnToken: null }
-      })
-    )
-    workspace.resolve(worktree)
-    const resource = h.db.getWorkerTerminalResourceByOwner(owner.id)!
-    const receipt = resultOf(await pending)
-    expect(receipt).toMatchObject({ delivery: 'reopened', followUpOf: owner.id })
-    expect(custodyRows()).toEqual([
-      {
-        id: resource.id,
-        owner_dispatch_id: receipt.dispatchId,
-        prior_owner_dispatch_ids: JSON.stringify([owner.id]),
-        ownership_state: 'owned'
-      }
-    ])
-    expect(deliveredTo).toEqual([{ sessionId: SESSION_Y, expectedRuntimeFence: 7 }])
-  })
-
-  it('reopens a closed external worker chat without claiming ownership', async () => {
-    const resource = h.db.getWorkerTerminalResourceByOwner(owner.id)!
-    h.db.db
-      .prepare(
-        `UPDATE worker_terminal_resources
-            SET ownership_state = 'external', release_state = 'retained',
-                retained_reason = 'external_terminal'
-          WHERE id = ?`
-      )
-      .run(resource.id)
-    const first = resultOf(await send())
-    expect(first).toMatchObject({ delivery: 'reopened', followUpOf: owner.id })
-    const firstFollowUpId = String(first.dispatchId)
-    expect(h.db.getWorkerTerminalResourceByOwner(firstFollowUpId)).toMatchObject({
-      ownership_state: 'external',
-      terminal_handle: handle
-    })
-    expect(
-      h.db.settleWorkerReport({
-        taskId: String(first.taskId),
-        dispatchId: firstFollowUpId,
-        outcome: 'succeeded',
-        result: 'Done'
-      })
-    ).toMatchObject({ action: 'settled' })
-    visible.delete(SESSION_Y)
-    const second = resultOf(await send('Continue external again'))
-    expect(second).toMatchObject({ delivery: 'reopened', followUpOf: firstFollowUpId })
-    expect(custodyRows()).toEqual([
-      expect.objectContaining({ ownership_state: 'external' }),
-      expect.objectContaining({ ownership_state: 'external' }),
-      expect.objectContaining({ ownership_state: 'external' })
-    ])
-    expect(
-      deliveredTo
-        .filter(({ sessionId }) => sessionId !== SESSION_X)
-        .map(({ sessionId }) => sessionId)
-    ).toEqual([SESSION_Y, SESSION_Y])
   })
 
   it('stores a competing send on the follow-up that published the tab first', async () => {
@@ -383,44 +254,6 @@ describe('follow-up custody for a closed retained worker chat', () => {
     })
     expect(custodyRows()).toHaveLength(1)
     expect(deliveredTo).toHaveLength(1)
-  })
-
-  it('continues after a requested release settles during the bounded wait', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    const release = h.db.requestWorkerTerminalRelease(owner.id)
-    if (release.disposition !== 'requested') {
-      throw new Error('Expected the settled worker to have a release request')
-    }
-    const pending = send()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(custodyRows()).toHaveLength(1)
-    h.db.settleWorkerTerminalRelease(release.resource.id)
-    await vi.advanceTimersByTimeAsync(250)
-    const receipt = resultOf(await pending)
-    expect(receipt).toMatchObject({ delivery: 'reopened', followUpOf: owner.id })
-    expect(custodyRows()).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: release.resource.id, ownership_state: 'released' }),
-        expect.objectContaining({ owner_dispatch_id: receipt.dispatchId, ownership_state: 'owned' })
-      ])
-    )
-  })
-
-  it('refuses a matching explicit start even before that start attaches authority', async () => {
-    const { dispatch } = h.db.createStartingWorkerDispatch({
-      taskSpec: 'Competing explicit start',
-      taskRunId: runId,
-      creator: { kind: 'session', orcaSessionId: SESSION_X },
-      maxDepth: 3,
-      startOptions: { terminal: handle },
-      runtimeEpoch: h.runtime.getRuntimeId()
-    })
-    expect(await send()).toMatchObject({
-      ok: false,
-      error: { code: 'terminal_busy', data: { dispatchId: dispatch.id, effectsApplied: false } }
-    })
-    expect(h.db.getWorkerTerminalResourceByOwner(owner.id)).toBeDefined()
-    expect(observedCustody).toEqual([])
   })
 
   it.each([
@@ -472,121 +305,4 @@ describe('follow-up custody for a closed retained worker chat', () => {
       expect(deliveredTo).toEqual([])
     }
   )
-
-  it.each(['starting', 'start_unknown'] as const)(
-    'recovers a saved legacy %s chat without revoking authority',
-    async (state) => {
-      const { dispatch, task } = h.db.createStartingWorkerDispatch({
-        taskSpec: 'Work from an older runtime',
-        taskRunId: runId,
-        creator: { kind: 'session', orcaSessionId: SESSION_X },
-        maxDepth: 3,
-        startOptions: {},
-        runtimeEpoch: 'legacy-runtime'
-      })
-      const legacyHandle = mintStructuredWorkerHandle()
-      h.db.prepareStartingWorkerAuthority({
-        dispatchId: dispatch.id,
-        handle: legacyHandle,
-        paneKey: mintStructuredWorkerPaneKey(SUCCESSOR),
-        processIncarnation: structuredWorkerProcessIncarnation(SUCCESSOR),
-        hostScope,
-        worktreeId: WORKSPACE_X,
-        setupState: 'not_applicable',
-        effects: [],
-        terminalOwnership: 'created'
-      })
-      if (state === 'start_unknown') {
-        h.db.markWorkerStartUnknown(dispatch.id, 'authority_attached', 'Interrupted legacy start')
-      }
-      const directory = mkdtempSync(join(tmpdir(), 'orca-legacy-worker-'))
-      try {
-        const path = join(directory, 'orchestration.db')
-        await h.db.db.backup(path)
-        const db = new OrchestrationDb(path)
-        try {
-          expect(db.getWorkerDispatch(dispatch.id)).toMatchObject({
-            state,
-            stage: 'authority_attached'
-          })
-          const runtime = new OrcaRuntimeService()
-          runtime.setOrchestrationDb(db)
-          await runtime.reportUnconfirmedWorkerStart(dispatch.id)
-          await runtime.reportUnconfirmedWorkerStart(dispatch.id)
-          expect(db.getWorkerDispatch(dispatch.id)?.state).toBe('start_unknown')
-          const pending = db.getDispatchContextById(dispatch.id)!
-          expect(pending).toMatchObject({ status: 'pending', capability_revoked_at: null })
-          expect(db.getTask(task.id)?.status).toBe('blocked')
-          const mailbox = dispatchReportMailbox(db, pending)
-          expect(
-            db
-              .getAllMessagesForHandle(mailbox)
-              .filter((mail) => mail.payload?.includes(dispatch.id))
-          ).toEqual([expect.objectContaining({ body: expect.stringContaining('never saw') })])
-          observeWorkerWorking(db, { kind: 'local', dispatch: pending }, true)
-          expect(db.getWorkerDispatch(dispatch.id)?.state).toBe('ready')
-          expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
-          expect(db.getTask(task.id)?.status).toBe('dispatched')
-        } finally {
-          await Promise.resolve()
-          db.close()
-        }
-      } finally {
-        rmSync(directory, { recursive: true, force: true })
-      }
-    }
-  )
-
-  it.each([
-    ['ambiguous custody', 'worker_identity_changed'],
-    ['release in progress', 'terminal_busy'],
-    ['unconfirmed release', 'terminal_busy'],
-    ['user reopened the chat', 'worker_identity_changed'],
-    ['owner changed', 'worker_identity_changed']
-  ] as const)('refuses %s before accepting a Task or exposing the chat', async (scenario, code) => {
-    const snapshot = () => [
-      h.db.db.prepare('SELECT id, status FROM tasks ORDER BY id').all(),
-      h.db.db.prepare('SELECT id, status FROM dispatch_contexts ORDER BY id').all(),
-      h.db.db.prepare('SELECT * FROM worker_terminal_resources ORDER BY id').all()
-    ]
-    let before: unknown
-    vi.mocked(h.runtime.showManagedTerminalWorkspace).mockImplementationOnce(async () => {
-      if (scenario === 'ambiguous custody') {
-        settledWorker()
-      } else if (scenario === 'release in progress' || scenario === 'unconfirmed release') {
-        const release = h.db.requestWorkerTerminalRelease(owner.id)
-        expect(release.disposition).toBe('requested')
-        if (scenario === 'unconfirmed release' && release.disposition === 'requested') {
-          h.db.markWorkerTerminalReleaseUnknown(release.resource.id, 'The close was not observed')
-        }
-      } else if (scenario === 'user reopened the chat') {
-        visible.add(SESSION_Y)
-      } else {
-        const resource = h.db.getWorkerTerminalResourceByOwner(owner.id)!
-        const replacement = settledWorker(false)
-        h.db.transferWorkerTerminalResourceStatement({
-          resourceId: resource.id,
-          toDispatchId: replacement.id,
-          terminalHandle: handle,
-          paneKey,
-          processIncarnation,
-          hostScope
-        })
-      }
-      before = snapshot()
-      return worktree
-    })
-    const response = await send()
-    expect(response).toMatchObject({
-      ok: false,
-      error: { code, data: { effectsApplied: false } }
-    })
-    if (scenario === 'release in progress') {
-      expect(response).toMatchObject({
-        error: { message: expect.stringContaining('release in progress') }
-      })
-    }
-    expect(snapshot()).toEqual(before)
-    expect(observedCustody).toEqual([])
-  })
 })

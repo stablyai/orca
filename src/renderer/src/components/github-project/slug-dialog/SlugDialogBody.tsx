@@ -1,22 +1,22 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useMemo } from 'react'
 import { CircleDot, ExternalLink, GitPullRequest, LoaderCircle, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
-import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useGitHubTaskProjectTable } from '@/lib/work-items/github/useGitHubTaskItems'
-import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
-import type { GitHubWorkItemDetails } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitHubItemDialogProjectOrigin } from '@/components/github-item-dialog/load-item-details/github-item-dialog-types'
 import { LabelsEditor } from './LabelsEditor'
 import { AssigneesEditor } from './AssigneesEditor'
 import { CommentsList, NewCommentForm } from './Comments'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { appStoreActions } from '@/store/actions'
+import { useProjectItemDetails } from './use-project-item-details'
+import { useProjectItemBodyEdit, useProjectItemTitleEdit } from './use-project-item-text-edit'
+import { ProjectItemDescription } from './ProjectItemDescription'
+import { ProjectItemTitle } from './ProjectItemTitle'
 
 export function SlugDialogBody({
   projectOrigin,
@@ -29,9 +29,9 @@ export function SlugDialogBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const { owner, repo, host, number, type, cacheKey } = projectOrigin
-  const patchProjectIssueOrPr = useAppStore((s) => s.patchProjectIssueOrPr)
+  const patchProjectIssueOrPr = appStoreActions.patchProjectIssueOrPr
   const table = useGitHubTaskProjectTable(
-    useAppStore((s) => s.projectViewCache[cacheKey]?.data ?? null),
+    useAppStoreEntry('projectViewCache', cacheKey, (entry) => entry?.data ?? null),
     sourceTarget
   )
 
@@ -49,98 +49,16 @@ export function SlugDialogBody({
     )
   }, [table, owner, repo, number])
 
-  const [details, setDetails] = useState<GitHubWorkItemDetails | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const requestIdRef = useRef(0)
-
-  useEffect(() => {
-    requestIdRef.current += 1
-    const rid = requestIdRef.current
-    setLoading(true)
-    setError(null)
-    setDetails(null)
-    const request = gitHubSlugApiForTarget(sourceTarget).projectWorkItemDetailsBySlug({
-      owner,
-      repo,
-      host,
-      number,
-      type,
-      // Opening an item is a click (E9).
-      wakeWslDistro: true
-    })
-    request
-      .then((res) => {
-        if (rid !== requestIdRef.current) {
-          return
-        }
-        if (res.ok) {
-          setDetails(res.details)
-        } else {
-          setError(projectViewErrorMessage(res.error))
-        }
-      })
-      .catch((err) => {
-        if (rid !== requestIdRef.current) {
-          return
-        }
-        setError(
-          err instanceof Error
-            ? err.message
-            : translate('projectViews.picker.detailsFailed', 'Failed to load details')
-        )
-      })
-      .finally(() => {
-        if (rid !== requestIdRef.current) {
-          return
-        }
-        setLoading(false)
-      })
-  }, [owner, repo, host, number, type, sourceTarget])
+  const { details, setDetails, loading, error } = useProjectItemDetails(projectOrigin, sourceTarget)
 
   const title = row?.content.title ?? details?.item.title ?? ''
   const url = row?.content.url ?? details?.item.url ?? null
   const Icon = type === 'pr' ? GitPullRequest : CircleDot
 
-  const [editingTitle, setEditingTitle] = useState(false)
-  const [titleDraft, setTitleDraft] = useState('')
+  const titleEdit = useProjectItemTitleEdit({ title, row, cacheKey })
 
-  const commitTitle = useCallback(async () => {
-    const next = titleDraft.trim()
-    setEditingTitle(false)
-    if (!next || next === title) {
-      return
-    }
-    // Missing rows cannot be addressed; avoid mutation helpers that would only toast Row not found.
-    if (!row) {
-      return
-    }
-    const res = await patchProjectIssueOrPr(cacheKey, row.id, { title: next })
-    if (!res.ok) {
-      toast.error(projectViewErrorMessage(res.error))
-    }
-  }, [titleDraft, title, patchProjectIssueOrPr, cacheKey, row])
-
-  const [editingBody, setEditingBody] = useState(false)
-  const [bodyDraft, setBodyDraft] = useState('')
   const body = details?.body ?? ''
-  const commitBody = useCallback(async () => {
-    setEditingBody(false)
-    if (bodyDraft === body) {
-      return
-    }
-    if (!row) {
-      return
-    }
-    const res = await patchProjectIssueOrPr(cacheKey, row.id, { body: bodyDraft })
-    if (!res.ok) {
-      toast.error(projectViewErrorMessage(res.error))
-      return
-    }
-    setDetails((prev) =>
-      prev ? { ...prev, body: bodyDraft, bodyImageUrls: res.bodyImageUrls } : prev
-    )
-  }, [bodyDraft, body, patchProjectIssueOrPr, cacheKey, row])
+  const bodyEdit = useProjectItemBodyEdit({ body, row, cacheKey, setDetails })
 
   const labels = row?.content.labels.map((l) => l.name) ?? []
   const assignees = row?.content.assignees.map((u) => u.login) ?? []
@@ -156,40 +74,7 @@ export function SlugDialogBody({
                 {owner}/{repo}#{number}
               </span>
             </div>
-            {editingTitle ? (
-              <Input
-                autoFocus
-                value={titleDraft}
-                onChange={(e) => setTitleDraft(e.target.value)}
-                onBlur={() => void commitTitle()}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    void commitTitle()
-                  } else if (e.key === 'Escape') {
-                    e.preventDefault()
-                    setEditingTitle(false)
-                  }
-                }}
-                className="mt-1 h-8"
-              />
-            ) : (
-              <button
-                type="button"
-                disabled={!row}
-                className="mt-1 text-left text-[15px] font-semibold leading-tight hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-80"
-                onClick={() => {
-                  setTitleDraft(title)
-                  setEditingTitle(true)
-                }}
-              >
-                {title ||
-                  t(
-                    'auto.components.github.project.slug.dialog.SlugDialogBody.7c302f8174',
-                    'Untitled'
-                  )}
-              </button>
-            )}
+            <ProjectItemTitle title={title} editable={row !== null} edit={titleEdit} />
           </div>
           <div className="flex items-center gap-1">
             {url ? (
@@ -271,65 +156,16 @@ export function SlugDialogBody({
             {t('auto.components.github.project.slug.dialog.SlugDialogBody.e4ef8281e9', 'Loading…')}
           </div>
         ) : error ? (
-          <div className="text-sm text-destructive">{error}</div>
+          <div className="text-sm text-destructive wrap-anywhere">{error}</div>
         ) : details ? (
           <div className="flex flex-col gap-4">
             <section>
-              {editingBody ? (
-                <div className="flex flex-col gap-2">
-                  <textarea
-                    autoFocus
-                    value={bodyDraft}
-                    onChange={(e) => setBodyDraft(e.target.value)}
-                    className="min-h-[140px] w-full rounded border border-border/50 bg-background p-2 text-sm"
-                  />
-                  <div className="flex gap-2">
-                    <Button size="sm" onClick={() => void commitBody()}>
-                      {t(
-                        'auto.components.github.project.slug.dialog.SlugDialogBody.e64f6c3eff',
-                        'Save'
-                      )}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setEditingBody(false)}>
-                      {t(
-                        'auto.components.github.project.slug.dialog.SlugDialogBody.a91735d19f',
-                        'Cancel'
-                      )}
-                    </Button>
-                  </div>
-                </div>
-              ) : body ? (
-                <button
-                  type="button"
-                  disabled={!row}
-                  className="block w-full text-left disabled:cursor-not-allowed"
-                  onClick={() => {
-                    setBodyDraft(body)
-                    setEditingBody(true)
-                  }}
-                >
-                  <CommentMarkdown
-                    content={body}
-                    bodyImageUrls={details?.bodyImageUrls}
-                    variant="document"
-                  />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={!row}
-                  className="text-xs italic text-muted-foreground hover:underline disabled:cursor-not-allowed disabled:no-underline"
-                  onClick={() => {
-                    setBodyDraft('')
-                    setEditingBody(true)
-                  }}
-                >
-                  {t(
-                    'auto.components.github.project.slug.dialog.SlugDialogBody.41169e41fb',
-                    'Add a description…'
-                  )}
-                </button>
-              )}
+              <ProjectItemDescription
+                body={body}
+                bodyImageUrls={details.bodyImageUrls}
+                editable={row !== null}
+                edit={bodyEdit}
+              />
             </section>
             <section className="flex flex-col gap-3">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -344,7 +180,9 @@ export function SlugDialogBody({
                 host={host}
                 comments={details.comments}
                 sourceTarget={sourceTarget}
-                onChange={(next) => setDetails((d) => (d ? { ...d, comments: next } : d))}
+                onChange={(update) =>
+                  setDetails((d) => (d ? { ...d, comments: update(d.comments) } : d))
+                }
               />
               <NewCommentForm
                 owner={owner}

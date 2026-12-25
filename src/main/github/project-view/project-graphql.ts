@@ -1,8 +1,10 @@
 import { acquire, release } from '../execution/github-operation-slots'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import { graphqlQueryIsMutation } from '../../git/command-runner/hosted-cli/gh-idempotency'
 import { repositoryRateLimitGuard, noteRepositoryRateLimitSpend } from '../api/rate-limit'
 import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   classifyProjectError,
   driftError,
@@ -25,25 +27,34 @@ export async function runGraphql<T>(
   if (authError) {
     return { ok: false, error: authError, raw: { stderr: '', stdout: '' } }
   }
-  // Enterprise traffic has separate quota from the shared github.com snapshot.
-  const guard = repositoryRateLimitGuard({ host: exec?.host }, 'graphql')
-  if (guard.blocked) {
-    return { ok: false, error: rateLimitedError(guard), raw: { stderr: '', stdout: '' } }
-  }
-  // Use typed -F for numbers/booleans and literal -f for strings, including empty strings.
-  const args: string[] = ['api', 'graphql', '-f', `query=${query}`]
-  for (const [k, v] of Object.entries(vars)) {
-    if (typeof v === 'number' || typeof v === 'boolean') {
-      args.push('-F', `${k}=${String(v)}`)
-    } else {
-      args.push('-f', `${k}=${v}`)
+  // Enterprise traffic has separate quota from the shared github.com snapshot; unpinned default-host
+  // discovery may target GHE until viewer.url names the host.
+  const quotaHost = exec?.quotaHost ?? exec?.host
+  const skipSharedQuota = exec?.unpinnedDefaultHost === true && !quotaHost
+  if (!skipSharedQuota) {
+    const guard = repositoryRateLimitGuard({ host: quotaHost }, 'graphql')
+    if (guard.blocked) {
+      return { ok: false, error: rateLimitedError(guard), raw: { stderr: '', stdout: '' } }
     }
   }
   await acquire()
-  noteRepositoryRateLimitSpend({ host: exec?.host }, 'graphql')
+  if (!skipSharedQuota) {
+    noteRepositoryRateLimitSpend({ host: quotaHost }, 'graphql')
+  }
   try {
+    // gh -F only types integers; send a JSON body so fractional numbers stay Float.
+    const args = [
+      'api',
+      'graphql',
+      '-H',
+      'Content-Type: application/json; charset=utf-8',
+      '--input',
+      '-'
+    ]
     const { stdout, stderr } = await ghExecFileAsync(args, {
       encoding: 'utf-8',
+      stdin: JSON.stringify({ query, variables: vars }),
+      idempotent: !graphqlQueryIsMutation(query),
       ...(exec?.cwd ? { cwd: exec.cwd } : {}),
       ...(exec?.host ? { host: exec.host } : {})
     })
@@ -67,9 +78,7 @@ export async function runGraphql<T>(
     } catch (parseErr) {
       return {
         ok: false,
-        error: driftError(
-          `failed to parse response (${parseErr instanceof Error ? parseErr.message : String(parseErr)})`
-        ),
+        error: driftError(`failed to parse response (${errorMessage(parseErr)})`),
         raw: { stderr, stdout }
       }
     }

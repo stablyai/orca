@@ -13,9 +13,13 @@ import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { observeWorker, reconsiderWorkerRest } from './worker-presence-report'
 import {
   listUndecidedWorkerRests,
-  readWorkerPresence
+  readWorkerPresence,
+  recordUndecidedGoneWorker
 } from '../../db/worker-presence/worker-presence-store'
-import { isWorkerStartOrStopUndecided } from '../lifecycle/worker-exit-observation'
+import {
+  armPendingGoneReportRetry,
+  isWorkerStartOrStopUndecided
+} from '../lifecycle/worker-exit-observation'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 
 export type RestartWorkerStopReportDeps = {
@@ -27,6 +31,10 @@ export type RestartWorkerStopReportDeps = {
   reportUnconfirmedStart: (dispatchId: string) => Promise<void>
   /** Re-arms the notice of a recorded background wait from its turn end; others are left alone. */
   armBackgroundWait?: (dispatchId: string) => void
+  /** No timer outlives a restart: a held chat worker's stall deadline is armed again. */
+  armUsageLimitStall?: (dispatchId: string) => void
+  /** The open Dispatches could not be listed for that: they are listed and armed again later. */
+  armUsageLimitStallsLater?: () => void
   /** A terminal worker resuming after the restart reports for itself once it runs again. */
   resuming?: (dispatchId: string) => boolean
   /** Opens a chat so its status is read from its journal; null when this host runs no chats. */
@@ -38,6 +46,7 @@ export type RestartWorkerStopReportDeps = {
     open: (sessionId: string) => Promise<unknown>
     /** What the worker last said, for the report. */
     lastOutput: (sessionId: string) => string | undefined
+    startRetryResult?: (id: string) => Promise<boolean> | undefined
     offeredCuts: StructuredAgentSessionRestartResume['offeredCuts']
     cutOf: StructuredAgentSessionRestartResume['cutOf']
   } | null
@@ -49,7 +58,7 @@ const CUT_BY: Record<StructuredAgentSessionRestartCut['cause'], string> = {
   update: 'Orca restarted to update during its turn'
 }
 
-function openDispatchIds(db: OrchestrationDb): string[] {
+export function openDispatchIds(db: OrchestrationDb): string[] {
   return db.db
     .prepare("SELECT id FROM dispatch_contexts WHERE status IN ('pending', 'dispatched')")
     .all()
@@ -67,6 +76,9 @@ async function reportCutChat(
   /** The worker's generation before the offers were read. */
   seen: number | undefined
 ): Promise<void> {
+  if (await chats.startRetryResult?.(sessionId)) {
+    return
+  }
   await chats.open(sessionId)
   const cut = await chats.cutOf(sessionId, offered)
   const worker = cut
@@ -114,22 +126,29 @@ function observeCutWorkerGone(
   gone: { from: string; cause: string; lastOutput: string | undefined }
 ): void {
   const fence = `cut:${sessionId}:${cut.turnId}`
-  observeWorker(
-    deps.db,
-    target,
-    {
-      presence: 'gone',
-      fence,
-      legacyStopKey: fence,
-      // An agent a crash may have left running, or that may have taken its continuation, is not known
-      // to have exited, and mail could start a second one beside it.
-      gone:
-        cut.exitUnproven || cut.continuationUnconfirmed
-          ? { ...gone, reason: 'lost', cause: `${gone.cause}; its agent may still be running` }
-          : { ...gone, reason: 'exited', restartsOnMail: true }
-    },
-    deps.reportDeps
-  )
+  let sent = false
+  try {
+    sent = observeWorker(
+      deps.db,
+      target,
+      {
+        presence: 'gone',
+        fence,
+        legacyStopKey: fence,
+        // An agent a crash may have left running, or that may have taken its continuation, is not known
+        // to have exited, and mail could start a second one beside it.
+        gone:
+          cut.exitUnproven || cut.continuationUnconfirmed
+            ? { ...gone, reason: 'lost', cause: `${gone.cause}; its agent may still be running` }
+            : { ...gone, reason: 'exited', restartsOnMail: true }
+      },
+      deps.reportDeps
+    )
+  } finally {
+    if (!sent) {
+      armPendingGoneReportRetry(deps.db, target.dispatch.id, deps.reportDeps)
+    }
+  }
 }
 
 /** A person dismissed these chats' restart offers: their work is abandoned, so each worker's
@@ -173,6 +192,13 @@ export async function reportWorkerStopsAcrossRestart(
       })
     )
   }
+  // Armed first, each on its own, so no later read failing here strands a held worker's reminder.
+  try {
+    openDispatchIds(db).forEach((dispatchId) => deps.armUsageLimitStall?.(dispatchId))
+  } catch (error) {
+    deps.armUsageLimitStallsLater?.()
+    throw error
+  }
   // Fenced before the offers are read: a continuation that starts during the read supersedes its cut.
   const seen = new Map(
     openDispatchIds(db).map((id) => [id, readWorkerPresence(db, id)?.generation] as const)
@@ -201,7 +227,13 @@ export async function reportWorkerStopsAcrossRestart(
     const state = db.getWorkerDispatch(dispatchId)?.state
     // No receipt outlives a restart: a start still undecided is decided now, as its live report would be.
     if (state === 'starting' || state === 'start_unknown') {
-      visit(dispatchId, () => deps.reportUnconfirmedStart(dispatchId))
+      visit(dispatchId, async () => {
+        try {
+          await deps.reportUnconfirmedStart(dispatchId)
+        } finally {
+          armPendingGoneReportRetry(db, dispatchId, deps.reportDeps)
+        }
+      })
       continue
     }
     // A stop its coordinator asked for is no news, nor is a worker resuming after the restart.
@@ -233,10 +265,26 @@ export async function reportWorkerStopsAcrossRestart(
     if (deps.resuming?.(dispatchId)) {
       continue
     }
+    const pending = readWorkerPresence(db, dispatchId)
+    const pendingGone = pending?.presence === 'gone' && pending.report !== null
+    if (pendingGone) {
+      recordUndecidedGoneWorker(db, dispatchId)
+    }
     deps.armBackgroundWait?.(dispatchId)
     const session = db.getDispatchContextById(dispatchId)?.assignee_orca_session_id
     if (!session || (awaitingDecision && !awaitingDecision.has(session))) {
-      visit(dispatchId, () => void reconsiderWorkerRest(db, dispatchId, deps.reportDeps))
+      visit(dispatchId, () => {
+        let sent = false
+        try {
+          sent = reconsiderWorkerRest(db, dispatchId, deps.reportDeps)
+        } finally {
+          if (!sent && pendingGone) {
+            armPendingGoneReportRetry(db, dispatchId, deps.reportDeps)
+          }
+        }
+        // An escalation that goes out only now promises a continue too.
+        deps.armUsageLimitStall?.(dispatchId)
+      })
     }
   }
   await Promise.all(visits.values())

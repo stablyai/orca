@@ -67,7 +67,10 @@ export function useTaskPageJiraListProjection(model: TaskPageLinearBoardModel) {
       ),
     [linearAttachmentWorkspaces, jiraStatus.sites, selectedJiraSiteId, jiraTaskSourceContext]
   )
-  const linkedJiraIssueRefsSignature = JSON.stringify(linkedJiraIssueRefs)
+  const linkedJiraIssueRefsSignature = useMemo(
+    () => JSON.stringify(linkedJiraIssueRefs),
+    [linkedJiraIssueRefs]
+  )
   const displayedJiraIssues = useMemo(
     () =>
       resolveTaskPageJiraIssues(

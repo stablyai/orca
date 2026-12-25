@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router'
 import { ListRow } from '../components/list/ListGroup'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import {
   setMobileAppearancePreference,
   useMobileAppearancePreference,
@@ -11,6 +11,10 @@ import {
   setUsagePercentageDisplay,
   useUsagePercentageDisplay
 } from '../accounts/usage/usage-percentage-display-preference'
+import {
+  setFileExplorerCompactFolders,
+  useFileExplorerCompactFolders
+} from '../files/explorer/file-explorer-compact-folders-preference'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsScreen, SettingsSection } from './settings-screen-frame'
@@ -34,11 +38,12 @@ function usageDisplayOptions(t: Translate): { value: UsagePercentageDisplay; lab
 }
 
 export default function AppearanceSettingsScreen() {
-  useMobileColorScheme()
   const t = useMobileTranslation()
   const router = useRouter()
   const preference = useMobileAppearancePreference()
   const usageDisplay = useUsagePercentageDisplay()
+  const compactFolders = useFileExplorerCompactFolders()
+  const compactFoldersLabel = t('settings.appearance.files.compactFolders', 'Compact folders')
 
   return (
     <SettingsScreen
@@ -82,6 +87,25 @@ export default function AppearanceSettingsScreen() {
             onPress={() => setUsagePercentageDisplay(value)}
           />
         ))}
+      </SettingsSection>
+
+      <SettingsSection
+        title={t('settings.appearance.files.heading', 'Files')}
+        footer={t(
+          'settings.appearance.files.compactFoldersDescription',
+          'Show nested folders in one row, like src/main/kotlin.'
+        )}
+      >
+        <ListRow
+          title={compactFoldersLabel}
+          accessory={
+            <MobileSwitch
+              accessibilityLabel={compactFoldersLabel}
+              value={compactFolders}
+              onValueChange={setFileExplorerCompactFolders}
+            />
+          }
+        />
       </SettingsSection>
 
       <UiLanguageSettingsSection />

@@ -1,5 +1,5 @@
 import React from 'react'
-import { AlertTriangle, MemoryStick, Terminal } from 'lucide-react'
+import { Activity, AlertTriangle } from 'lucide-react'
 import { PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -19,7 +19,8 @@ export function renderResourceUsageStatusTrigger(
     commitToneClass,
     triggerSessionCount,
     orphanCount,
-    resourceManagerTooltipLines
+    resourceManagerTooltipLines,
+    onIntent
   }: {
     daemonUnreachable: boolean
     resourceManagerAriaLabel: string
@@ -28,6 +29,8 @@ export function renderResourceUsageStatusTrigger(
     triggerSessionCount: number | null
     orphanCount: number
     resourceManagerTooltipLines: { id: string; text: string; emphasized: boolean }[]
+    /** Hover or focus: load the popover body before the click that opens it. */
+    onIntent?: () => void
   },
   t: Translate = translate
 ): React.JSX.Element {
@@ -40,6 +43,8 @@ export function renderResourceUsageStatusTrigger(
             data-resource-manager-trigger=""
             {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
             className="relative inline-flex items-center gap-1.5 cursor-pointer rounded px-1 py-0.5 hover:bg-accent/70"
+            onPointerEnter={onIntent}
+            onFocus={onIntent}
             aria-label={
               daemonUnreachable
                 ? t(
@@ -56,10 +61,8 @@ export function renderResourceUsageStatusTrigger(
                 aria-hidden="true"
               />
             ) : null}
-            {/* Why no memory total: it read as Orca's own usage; the tooltip names each owner. */}
-            <MemoryStick className={cn('size-3', commitToneClass ?? 'text-muted-foreground')} />
-            <Terminal className="size-3 text-muted-foreground" />
-            <span className="text-[11px] tabular-nums text-muted-foreground">
+            <Activity className={cn('size-3', commitToneClass ?? 'text-muted-foreground')} />
+            <span className="text-[11px] tabular-nums text-muted-foreground empty:hidden">
               {triggerSessionCount}
               {orphanCount > 0 && (
                 <span className="ml-0.5 text-status-warning-text">({orphanCount})</span>

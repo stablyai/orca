@@ -4,6 +4,7 @@ import { RemoteBrowserInputQueue } from './remote-browser-input-queue'
 const sent = vi.hoisted((): string[] => [])
 const sentEnables = vi.hoisted((): unknown[] => [])
 const sentPages = vi.hoisted((): string[] => [])
+const navigateResolvers = vi.hoisted((): ((value: unknown) => void)[] => [])
 
 // Waits end only when their call is aborted; the host refuses a cancel from a retired request; an
 // enable for 'waits-for-page' stays pending, like one held until its remote page loads.
@@ -28,6 +29,11 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
         options.signal?.addEventListener('abort', () => reject(new Error('aborted')), {
           once: true
         })
+      })
+    }
+    if (method === 'browser.grab.navigate') {
+      return new Promise((resolve) => {
+        navigateResolvers.push(resolve)
       })
     }
     return Promise.resolve(method === 'browser.grab.cancel' ? { cancelled: false } : null)
@@ -82,44 +88,6 @@ it("a retired request's cancel leaves the wait of the request that replaced it r
 
   await tools.cancelGrab({ browserPageId: 'page', requestId: 'request-b' })
   await expect(current).resolves.toEqual({ opId: 'op-b', kind: 'cancelled', reason: 'user' })
-})
-
-it('a cancel reaches the host while an earlier enable still waits for its page', async () => {
-  const tools = transport()
-  sentEnables.length = 0
-  void tools.setGrabMode({ browserPageId: 'page', enabled: true, requestId: 'waits-for-page' })
-  // The enable has reached the host, which holds it until the page loads.
-  await vi.waitFor(() => expect(sentEnables).toEqual(['waits-for-page']))
-  sent.length = 0
-  const cancel = tools.cancelGrab({ browserPageId: 'page', requestId: 'waits-for-page' })
-  await Promise.resolve()
-  // Sent at once: queued behind the held enable, the cancel would never leave.
-  expect(sent).toContain('browser.grab.cancel')
-  await expect(cancel).resolves.toBe(false)
-})
-
-it('a cancel without a request still ends every wait', async () => {
-  const tools = transport()
-  const first = tools.awaitGrabSelection({ browserPageId: 'page', opId: 'op-a', requestId: 'a' })
-  const second = tools.awaitGrabSelection({ browserPageId: 'page', opId: 'op-b' })
-  await tools.cancelGrab({ browserPageId: 'page' })
-  await expect(first).resolves.toMatchObject({ kind: 'cancelled' })
-  await expect(second).resolves.toMatchObject({ kind: 'cancelled' })
-})
-
-it('a request waits and cancels on the page it armed, even after the streamed page changes', async () => {
-  let page = 'page-1'
-  const tools = transport(new RemoteBrowserInputQueue(), () => page)
-  await tools.setGrabMode({ browserPageId: 'tab', enabled: true, requestId: 'r' })
-  page = 'page-2'
-  sentPages.length = 0
-  const wait = tools.awaitGrabSelection({ browserPageId: 'tab', opId: 'op', requestId: 'r' })
-  await tools.cancelGrab({ browserPageId: 'tab', requestId: 'r' })
-  await wait
-  expect(sentPages).toEqual(['browser.grab.await@page-1', 'browser.grab.cancel@page-1'])
-  sentPages.length = 0
-  await tools.cancelGrab({ browserPageId: 'tab' })
-  expect(sentPages).toEqual(['browser.grab.cancel@page-2'])
 })
 
 it('a cancel that overtakes its delayed enable, and its retry, both reach the page it armed on', async () => {

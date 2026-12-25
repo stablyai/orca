@@ -12,6 +12,8 @@ export type VisibleHostedReviewRefreshTarget = {
   foregroundIntervalMs?: number | null
   selected: boolean
   refreshOnForeground?: boolean
+  /** A legacy wsl.exe bridge repo, dropped from polling while the window is unfocused (#53572). */
+  bridge?: boolean
   refresh: (
     force?: boolean,
     signal?: AbortSignal,

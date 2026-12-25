@@ -1,6 +1,5 @@
 import { requireCommandResultIdentity } from './browser-client-host-command-result-identity'
 import { BROWSER_PAGE_INITIALIZATION_ACTION_METHODS } from './browser-page-initialization-action'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY
@@ -32,10 +31,19 @@ export const BROWSER_CLIENT_HOST_METHODS = [
   defineStreamingMethod({
     name: 'browser.clientHost.attach',
     permission: 'workspace',
+    share: 'not-shared',
     params: BrowserClientHostAttachParams,
     handler: async (
       params,
-      { runtime, connectionId, pairedDeviceId, clientKind, clientCapabilities, signal },
+      {
+        runtime,
+        connectionId,
+        pairedDeviceId,
+        clientKind,
+        clientCapabilities,
+        callerScope,
+        signal
+      },
       emit
     ) => {
       if (clientKind !== 'runtime' || !connectionId || !pairedDeviceId) {
@@ -55,7 +63,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
       // Attach inventory cannot describe pages created or replaced after readiness is published.
       const pagePlacementsAtAttach = new Map(
         getRuntimeBrowserPageRegistry(runtime)
-          .listPages()
+          .everyPage()
           .map((page) => [page.browserPageId, page.placement])
       )
       const handle = registry.attach(
@@ -69,9 +77,10 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           pageInventory: params.pageInventory,
           pageReconciliationProtocolVersion: params.pageReconciliationProtocolVersion,
           leaseReconnectProtocolVersion: params.leaseReconnectProtocolVersion,
-          fileChannelProtocolVersion: params.fileChannelProtocolVersion
+          fileChannelProtocolVersion: params.fileChannelProtocolVersion,
+          teammate: callerScope?.kind === 'bot-share'
         },
-        () => runtime.markClientHostedPagesReconciled(pairedDeviceId)
+        () => runtime.hostedPageLists.pagesReconciled(pairedDeviceId)
       )
       let releaseCommandDelivery = (): void => {}
       let resolveDisconnected = (): void => {}
@@ -88,7 +97,11 @@ export const BROWSER_CLIENT_HOST_METHODS = [
         handle.disconnect()
         resolveDisconnected()
       }
-      const subscriptionId = `browser-client-host:${params.browserHostClientId}`
+      const subscriptionId = JSON.stringify([
+        'browser-client-host',
+        connectionId,
+        params.browserHostClientId
+      ])
       const initializationLifetime = new AbortController()
       const initializationSignal = signal
         ? AbortSignal.any([signal, initializationLifetime.signal])
@@ -136,9 +149,9 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           lease: handle.lease,
           authority: registry,
           pages: getRuntimeBrowserPageRegistry(runtime),
-          notifyWorkspace: (workspaceId) => runtime.notifyMobileSessionTabsChanged(workspaceId),
+          notifyPageList: (page) => runtime.notifyBrowserPageList(page),
           resolveExecutionHostKey: (workspaceId) =>
-            runtime.resolveBrowserExecutionHostKeyForWorkspace(workspaceId),
+            runtime.browserRpcRouting.executionHostKeyOf(workspaceId),
           signal: initializationSignal
         })
         const modern = handle.lease.hostCapabilities?.includes(
@@ -155,11 +168,11 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           authority: registry,
           pages: getRuntimeBrowserPageRegistry(runtime),
           pagePlacementsAtAttach,
-          notifyWorkspace: (workspaceId) => runtime.notifyMobileSessionTabsChanged(workspaceId),
+          notifyPageList: (page) => runtime.notifyBrowserPageList(page),
           releaseUnrecoverablePage: (page) =>
             releaseRuntimeBrowserClientPageRecord(runtime, page.browserPageId, page.placement),
           resolveExecutionHostKey: (workspaceId) =>
-            runtime.resolveBrowserExecutionHostKeyForWorkspace(workspaceId),
+            runtime.browserRpcRouting.executionHostKeyOf(workspaceId),
           adoptedPageIds: new Set(adoption.adoptedPageIds),
           claimedPageIds: new Set(adoption.claimedPageIds),
           signal: initializationSignal
@@ -195,6 +208,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
   defineMethod({
     name: 'browser.clientHost.commandResult',
     permission: 'workspace',
+    share: 'not-shared',
     params: BrowserClientHostCommandResultParams,
     handler: (params, context) => {
       const accepted = getBrowserHostLeaseRegistry(context.runtime).settleClientPageCommand(
@@ -207,6 +221,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
   defineMethod({
     name: BROWSER_CLIENT_HOST_COMMAND_RESULT_CHUNK_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: BrowserClientHostCommandResultChunkParams,
     handler: (params, context) => {
       getBrowserHostLeaseRegistry(context.runtime)
@@ -218,6 +233,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
   defineMethod({
     name: 'browser.clientHost.requestResult',
     permission: 'workspace',
+    share: 'not-shared',
     params: BrowserClientHostRequestResultParams,
     handler: (params, { runtime, pairedDeviceId, clientKind, clientCapabilities }) => {
       if (clientKind !== 'runtime' || !pairedDeviceId) {
@@ -234,6 +250,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
   defineMethod({
     name: 'browser.clientHost.pageMetadata',
     permission: 'workspace',
+    share: 'not-shared',
     params: BrowserClientPageMetadataParams,
     handler: (
       params,
@@ -267,7 +284,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
       }
       const accepted = pages.updatePageMetadata(params.browserPageId, placement, params)
       if (accepted) {
-        runtime.notifyMobileSessionTabsChanged(page.workspaceId)
+        runtime.notifyBrowserPageList(page, 'metadata')
       }
       return { accepted }
     }

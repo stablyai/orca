@@ -1,6 +1,5 @@
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
 import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksStatus'
-import { NativeChatWorkerDockFrame } from './NativeChatWorkerDockFrame'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import type { AgentSessionBackgroundTask } from '../../../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import { workerDockFixturePane } from './worker-dock-pane-fixture'
@@ -95,26 +94,25 @@ function dock(
     offersStopAll?: boolean
   }
 ) {
+  // The pane draws the chip's frame, as a chat's message list does.
   return (
-    <NativeChatWorkerDockFrame>
-      <NativeChatBackgroundTasksStatus
-        sessionId={SOURCE}
-        tasks={tasks}
-        settledTasks={[]}
-        supportsTaskStop={!offersStopAll}
-        offersStopAll={offersStopAll}
-        stoppingTaskIds={new Set()}
-        stoppingAll={false}
-        indicatorActive
-        isVisible
-        expanded={expanded}
-        onExpandedChange={() => {}}
-        onStop={() => {}}
-        workerRows={new Map(workers.map((row) => [row.id, row]))}
-        workerIdentities={workers}
-        onWorkerAction={noop}
-      />
-    </NativeChatWorkerDockFrame>
+    <NativeChatBackgroundTasksStatus
+      sessionId={SOURCE}
+      tasks={tasks}
+      settledTasks={[]}
+      supportsTaskStop={!offersStopAll}
+      offersStopAll={offersStopAll}
+      stoppingTaskIds={new Set()}
+      stoppingAll={false}
+      indicatorActive
+      isVisible
+      expanded={expanded}
+      onExpandedChange={() => {}}
+      onStop={() => {}}
+      workerRows={new Map(workers.map((row) => [row.id, row]))}
+      workerIdentities={workers}
+      onWorkerAction={noop}
+    />
   )
 }
 
@@ -124,11 +122,33 @@ function chat(expanded: boolean, input: Parameters<typeof dock>[1]) {
   return workerDockFixturePane(dock(expanded, input))
 }
 
+const SUBAGENT_2: AgentSessionBackgroundTask = {
+  id: 'fixture-sub-2',
+  kind: 'agent',
+  description: 'Check the sample tests',
+  state: 'working',
+  startedAt: minutes(1),
+  stoppable: true
+}
 const AGENTS = { workers: WORKERS, tasks: [SUBAGENT] }
+const SUBAGENTS_WITH_COMMANDS = { tasks: [SUBAGENT, SUBAGENT_2, COMMAND, MONITOR] }
+const WORKERS_WITH_COMMANDS = { workers: WORKERS, tasks: [COMMAND, MONITOR] }
 const COMMANDS = { tasks: [COMMAND, MONITOR] }
 const MIXED = { workers: WORKERS, tasks: [SUBAGENT, COMMAND, MONITOR] }
 
 export const agentsOnlyFolded = defineFixture({ width: 420, render: () => chat(false, AGENTS) })
+export const subagentsWithCommandsFolded = defineFixture({
+  width: 420,
+  render: () => chat(false, SUBAGENTS_WITH_COMMANDS)
+})
+export const subagentsWithCommandsOpen = defineFixture({
+  width: 420,
+  render: () => chat(true, SUBAGENTS_WITH_COMMANDS)
+})
+export const workersWithCommandsFolded = defineFixture({
+  width: 420,
+  render: () => chat(false, WORKERS_WITH_COMMANDS)
+})
 export const commandsOnlyFolded = defineFixture({ width: 420, render: () => chat(false, COMMANDS) })
 export const mixedFolded = defineFixture({ width: 420, render: () => chat(false, MIXED) })
 export const agentsOnlyOpen = defineFixture({ width: 420, render: () => chat(true, AGENTS) })
@@ -197,7 +217,7 @@ export const clearFailedWorkersOpen = defineFixture({
     })
 })
 // A failed worker pair, a failed command Clear leaves, and the chat's own Stop all, at 320.
-const FOOTER_CASE = {
+const ACTIONS_CASE = {
   workers: [
     ...WORKERS,
     failedWorker(5, 'Rename the example module'),
@@ -207,23 +227,32 @@ const FOOTER_CASE = {
   tasks: [SUBAGENT, COMMAND],
   offersStopAll: true
 }
-export const footerStopClear320 = defineFixture({
+export const actionsStopClear320 = defineFixture({
   width: 320,
-  render: () => chat(true, FOOTER_CASE)
+  render: () => chat(true, ACTIONS_CASE)
 })
-export const footerStopClear420 = defineFixture({
+export const actionsStopClear420 = defineFixture({
   width: 420,
-  render: () => chat(true, FOOTER_CASE)
+  render: () => chat(true, ACTIONS_CASE)
 })
 // The same without a failed command, so Clear reads just "Clear failed".
-const FOOTER_SHORT_CASE = { ...FOOTER_CASE, workers: FOOTER_CASE.workers.slice(0, 4) }
-export const footerStopClearShort320 = defineFixture({
+const ACTIONS_SHORT_CASE = { ...ACTIONS_CASE, workers: ACTIONS_CASE.workers.slice(0, 4) }
+export const actionsStopClearShort320 = defineFixture({
   width: 320,
-  render: () => chat(true, FOOTER_SHORT_CASE)
+  render: () => chat(true, ACTIONS_SHORT_CASE)
 })
-export const footerStopClearShort420 = defineFixture({
+export const actionsStopClearShort420 = defineFixture({
   width: 420,
-  render: () => chat(true, FOOTER_SHORT_CASE)
+  render: () => chat(true, ACTIONS_SHORT_CASE)
+})
+// Wide enough for the chip's label, Clear and Stop side by side in the header.
+export const actionsStopClear560 = defineFixture({
+  width: 560,
+  render: () => chat(true, ACTIONS_CASE)
+})
+export const actionsStopClearShort560 = defineFixture({
+  width: 560,
+  render: () => chat(true, ACTIONS_SHORT_CASE)
 })
 export const workflowStopAllOpen = defineFixture({
   width: 420,
@@ -246,7 +275,7 @@ export const manyMixedOpen = defineFixture({
 
 // Keyboard: focus the last worker row, press ArrowDown; focus must land on the first command row.
 async function arrowFromLastWorker(frame: HTMLElement) {
-  const workers = frame.querySelector('[role="group"][aria-label="Workers"]')
+  const workers = frame.querySelector('[role="group"][aria-label="Workers and subagents"]')
   const last = [...(workers?.querySelectorAll<HTMLElement>('[data-worker-dock-open]') ?? [])].at(-1)
   if (!last) {
     throw new Error('No worker row')

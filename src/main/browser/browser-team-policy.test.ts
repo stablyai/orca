@@ -1,89 +1,75 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { createDefaultLocalOrcaProfile } from '../../shared/orca-profiles/orca-profiles'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  initializeActiveTeamProfile,
-  observeActiveTeamSession
-} from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { assertTeamAllowsBrowserRpc, assertTeamAllowsBrowserUse } from './browser-team-policy'
+  ORCA_CLOUD_TEAM_POLICY_FLAGS,
+  ORCA_CLOUD_TEAM_SETTINGS
+} from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { assertAgentBrowserPassthroughStaysOnPage } from './agent-browser/protocol/agent-browser-passthrough-arguments'
+import {
+  assertTeamAllowsBrowserRpc,
+  isTeamBrowserAgentCookieAccessBlocked,
+  isTeamBrowserCookieImportBlocked
+} from './browser-team-policy'
 
-const ROOT = '/orca-browser-policy-test'
+let activeFlags: Record<string, boolean> = {}
 
-function setTeamBrowserUseFlag(allowed: boolean | undefined): void {
-  const cloud = {
-    userId: 'user_1',
-    cloudProfileId: 'cloud_1',
-    email: 'member@example.test',
-    linkedAt: 1,
-    activeOrgId: 'org_1'
-  }
-  const profile = { ...createDefaultLocalOrcaProfile(1), cloud }
-  const finish = initializeActiveTeamProfile(ROOT, profile)
-  finish({
-    accessToken: 'access',
-    refreshToken: 'refresh',
-    expiresAt: 2,
-    identity: cloud,
-    capabilities: {
-      flags: {
-        team_settings: true,
-        ...(allowed === undefined ? {} : { [ORCA_CLOUD_TEAM_POLICY_FLAGS.browserUse]: allowed })
-      },
-      teamPolicy: { orgIds: ['org_1'] },
-      refreshedAt: 1
-    }
-  })
-}
+vi.mock('../orca-profiles/cloud-auth/active-team-capabilities', () => ({
+  isTeamFeatureBlocked: (flag: string) =>
+    activeFlags[ORCA_CLOUD_TEAM_SETTINGS] === true && activeFlags[flag] === false
+}))
+
+const AGENT_CALLER = { kind: 'local-cli' as const }
+const HUMAN_CALLER = { kind: 'desktop' as const }
 
 afterEach(() => {
-  const profile = createDefaultLocalOrcaProfile(1)
-  initializeActiveTeamProfile(ROOT, profile)(undefined)
-  observeActiveTeamSession(ROOT, profile.id, undefined)
+  activeFlags = {}
 })
 
-describe('browser-team-policy', () => {
-  it('blocks agent CLI callers and agent-only methods while allowing human browser viewing', () => {
-    setTeamBrowserUseFlag(false)
-
-    expect(() => assertTeamAllowsBrowserUse()).toThrow('Browser Use is turned off by your team.')
-    expect(() => assertTeamAllowsBrowserRpc('browser.goto', { kind: 'local-cli' })).toThrow(
-      'Browser Use is turned off by your team.'
-    )
-    expect(() =>
-      assertTeamAllowsBrowserRpc('browser.tabCreate', {
-        kind: 'paired-device',
-        deviceId: 'dev_1',
-        agent: true
-      })
-    ).toThrow('Browser Use is turned off by your team.')
-    expect(() =>
-      assertTeamAllowsBrowserRpc('browser.snapshot', { kind: 'paired-device', deviceId: 'dev_1' })
-    ).toThrow('Browser Use is turned off by your team.')
-    expect(() => assertTeamAllowsBrowserRpc('browser.eval', { kind: 'desktop' })).toThrow(
-      'Browser Use is turned off by your team.'
-    )
-
-    // Human browsing via desktop or paired phone stays allowed.
-    expect(() => assertTeamAllowsBrowserRpc('browser.goto', { kind: 'desktop' })).not.toThrow()
-    expect(() =>
-      assertTeamAllowsBrowserRpc('browser.goto', { kind: 'paired-device', deviceId: 'dev_1' })
-    ).not.toThrow()
-    expect(() =>
-      assertTeamAllowsBrowserRpc('browser.screencast', { kind: 'paired-device', deviceId: 'dev_1' })
-    ).not.toThrow()
-    expect(() => assertTeamAllowsBrowserRpc('terminal.list', { kind: 'local-cli' })).not.toThrow()
+describe('browser team policy controls', () => {
+  it('blocks cookie import RPC when browser.cookieImport is false', () => {
+    activeFlags = {
+      [ORCA_CLOUD_TEAM_SETTINGS]: true,
+      [ORCA_CLOUD_TEAM_POLICY_FLAGS.browserCookieImport]: false
+    }
+    expect(isTeamBrowserCookieImportBlocked()).toBe(true)
+    for (const method of [
+      'browser.profileImportFromBrowser',
+      'browser.profileImportSitesFromBrowser',
+      'browser.profileListSourceSites',
+      'browser.profileCookieRefreshSource',
+      'browser.profileRefreshCookies'
+    ]) {
+      expect(() => assertTeamAllowsBrowserRpc(method, HUMAN_CALLER)).toThrow(
+        /Cookie import is turned off by your team/
+      )
+    }
+    expect(() => assertTeamAllowsBrowserRpc('browser.profileList', HUMAN_CALLER)).not.toThrow()
   })
 
-  it('allows browser use when the team policy does not disable it', () => {
-    setTeamBrowserUseFlag(true)
-    expect(() => assertTeamAllowsBrowserUse()).not.toThrow()
-    expect(() =>
-      assertTeamAllowsBrowserRpc('browser.snapshot', { kind: 'local-cli' })
-    ).not.toThrow()
+  it('blocks agent cookie RPCs and passthrough cookies commands when browser.agentCookieAccess is false', () => {
+    activeFlags = {
+      [ORCA_CLOUD_TEAM_SETTINGS]: true,
+      [ORCA_CLOUD_TEAM_POLICY_FLAGS.browserAgentCookieAccess]: false
+    }
+    expect(isTeamBrowserAgentCookieAccessBlocked()).toBe(true)
 
-    setTeamBrowserUseFlag(undefined)
+    for (const method of ['browser.cookie.get', 'browser.cookie.set', 'browser.cookie.delete']) {
+      expect(() => assertTeamAllowsBrowserRpc(method, AGENT_CALLER)).toThrow(
+        /Agent cookie access is turned off by your team/
+      )
+      expect(() => assertTeamAllowsBrowserRpc(method, HUMAN_CALLER)).not.toThrow()
+    }
+    // Non-cookie browser RPCs stay allowed when only agentCookieAccess is blocked.
+    expect(() => assertTeamAllowsBrowserRpc('browser.navigate', AGENT_CALLER)).not.toThrow()
+
+    // Raw browser.exec passthrough must also refuse cookies and batched cookies commands.
     expect(() =>
-      assertTeamAllowsBrowserRpc('browser.snapshot', { kind: 'local-cli' })
+      assertAgentBrowserPassthroughStaysOnPage(['cookies', 'get'], { blockCookies: true })
+    ).toThrow(/Agent cookie access is turned off by your team/)
+    expect(() =>
+      assertAgentBrowserPassthroughStaysOnPage(['batch', 'cookies get'], { blockCookies: true })
+    ).toThrow(/Agent cookie access is turned off by your team/)
+    expect(() =>
+      assertAgentBrowserPassthroughStaysOnPage(['cookies', 'get'], { blockCookies: false })
     ).not.toThrow()
   })
 })

@@ -1,8 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Check } from 'lucide-react-native'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
@@ -16,6 +16,8 @@ export type OrcaHookTrustPrompt = {
   previouslyApproved: boolean
   /** Same-id repos on several hosts: approvals stay per version and Always trust can't cover them. */
   versionOnly: boolean
+  /** A folder owner's archive runs in the folder every workspace shares; null when the host can't name it. */
+  sharedFolder?: string | null
   /** The workspace exists but its create skipped this branch's setup, which differs from what was approved. */
   review?: 'created-branch'
 }
@@ -47,7 +49,8 @@ export function OrcaHookTrustDrawer({
   onDontRun,
   onClose
 }: Props) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const copy = prompt ? hookTrustCopy(t, prompt) : null
   // Repo-wide trust is ignored for a repo id on several hosts, so only per-version approval is offered.
@@ -171,10 +174,7 @@ function hookTrustCopy(
             'Run archive script from {{repoName}}?',
             repoName
           ),
-      description: t(
-        'components.setupHookTrustDrawer.archiveDescription',
-        "This repository's orca.yaml runs before the workspace is deleted. Only run it if you trust this repository."
-      ),
+      description: archiveDescription(t, prompt.sharedFolder),
       scriptLabel: changed
         ? t('components.setupHookTrustDrawer.newArchiveScriptLabel', 'New archive script')
         : t('components.setupHookTrustDrawer.archiveScriptLabel', 'Archive script')
@@ -202,7 +202,7 @@ function hookTrustCopy(
   }
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   title: {
     fontSize: 15,
     fontWeight: '600',
@@ -269,3 +269,22 @@ const styles = themedStyleSheet(() => ({
     marginHorizontal: spacing.md
   }
 }))
+
+function archiveDescription(t: Translate, sharedFolder: string | null | undefined): string {
+  if (sharedFolder === undefined) {
+    return t(
+      'components.setupHookTrustDrawer.archiveDescription',
+      "This repository's orca.yaml runs before the workspace is deleted. Only run it if you trust this repository."
+    )
+  }
+  return sharedFolder === null
+    ? t(
+        'components.setupHookTrustDrawer.archiveSharedFolderUnnamedDescription',
+        "Every workspace in this project shares one folder. This project's orca.yaml archive script runs there before the workspace is deleted. Only run it if you trust this project."
+      )
+    : t(
+        'components.setupHookTrustDrawer.archiveSharedFolderDescription',
+        "Every workspace in this project shares the folder {{folder}}. This project's orca.yaml archive script runs there before the workspace is deleted. Only run it if you trust this project.",
+        { folder: sharedFolder }
+      )
+}

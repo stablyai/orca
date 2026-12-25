@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import { isWatcherProcessFailure } from '../watcher-process/parcel-watcher-process-failure'
+import { isWatcherProcessFailure } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type { WatchedRoot } from './filesystem-watcher-wsl'
 import {
   type CancelledInstallWaiter,
@@ -82,11 +82,12 @@ export function addInFlightLocalInstallListener(
 }
 
 function cleanupInFlightLocalInstallsForSender(senderId: number): void {
-  for (const token of watcherLifecycleState.inFlightLocalInstalls.values()) {
+  for (const [rootKey, token] of watcherLifecycleState.inFlightLocalInstalls) {
     token.listeners.delete(senderId)
     if (token.listeners.size === 0) {
       token.cancelled = true
       token.abortController.abort()
+      clearLocalSetupAttempts(rootKey)
     }
   }
   for (const [rootKey, retry] of watcherLifecycleState.pendingLocalCapacityRetries) {
@@ -94,6 +95,7 @@ function cleanupInFlightLocalInstallsForSender(senderId: number): void {
     if (retry.listeners.size === 0) {
       retry.cancelWait()
       watcherLifecycleState.pendingLocalCapacityRetries.delete(rootKey)
+      clearLocalSetupAttempts(rootKey)
     }
   }
 }
@@ -108,10 +110,16 @@ export function takeLocalCapacityRetryListeners(rootKey: string): WebContents[] 
   return [...retry.listeners.values()].filter((listener) => !listener.isDestroyed())
 }
 
+export function clearLocalSetupAttempts(rootKey: string): void {
+  watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
+  watcherLifecycleState.localWatchLimitAttempts.delete(rootKey)
+}
+
 export function clearLocalCapacityRetry(rootKey: string): void {
   const retry = watcherLifecycleState.pendingLocalCapacityRetries.get(rootKey)
   retry?.cancelWait()
   watcherLifecycleState.pendingLocalCapacityRetries.delete(rootKey)
+  clearLocalSetupAttempts(rootKey)
 }
 
 export function addLocalWatchListener(rootKey: string, sender: WebContents): void {

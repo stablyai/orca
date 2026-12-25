@@ -45,7 +45,7 @@ function namedLetters(
 }
 
 export async function readWslMoveSourceDrives(
-  deps: Pick<WslMoveDriverDeps, 'driveShares' | 'windowsGitVerdict'>,
+  deps: Pick<WslMoveDriverDeps, 'driveShares' | 'windowsGitVerdict' | 'isDistroRunning'>,
   catalog: WslMoveCatalogRows,
   request: WslMoveRequest
 ): Promise<WslMoveSourceDrives> {
@@ -60,15 +60,17 @@ export async function readWslMoveSourceDrives(
   ]
   // An unanswered drive's repos are checked through their last share, so a Git reason shows.
   const gitDrives = [...read.mappedDrives, ...read.unansweredDrives]
-  const windowsGitRefusals =
-    deps.windowsGitVerdict && gitDrives.length > 0
-      ? await findWindowsGitRefusals(
-          catalog.repos,
-          request.distro,
-          gitDrives,
-          deps.windowsGitVerdict
-        )
-      : new Map<string, WslMoveScopeRefusal>()
+  const verdict = deps.windowsGitVerdict
+  // A stopped distro reads nothing: its repos fail closed as unreadable, to check again later.
+  const running = verdict && (await (deps.isDistroRunning?.(request.distro) ?? true))
+  const windowsGitRefusals = verdict
+    ? await findWindowsGitRefusals(
+        catalog.repos,
+        request.distro,
+        gitDrives,
+        running ? verdict : () => Promise.reject(new Error('distro_not_running'))
+      )
+    : new Map<string, WslMoveScopeRefusal>()
   return { mappedDrives: read.mappedDrives, unverifiableLetters, windowsGitRefusals }
 }
 

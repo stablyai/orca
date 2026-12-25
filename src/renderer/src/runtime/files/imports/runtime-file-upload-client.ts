@@ -7,15 +7,18 @@ import {
   DROP_STAGING_RELATIVE_DIR
 } from '../../../../../shared/file-import/drop-staging-ignore'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
+import { readRuntimeHostContact } from '../../hosts/connections/runtime-host-contact-regained'
 import {
   callRuntimeFileImportMutation,
   type RuntimeFileImportSession
 } from '../mutations/runtime-file-mutation-rpc'
+import { removeRuntimeTempFile } from '../mutations/runtime-temp-file-removal'
 import {
   getRemoteFileArgs,
   joinRuntimeRelativePath,
   withSshMutationExpectation
 } from '../runtime-file-routing'
+import { runtimeSiblingTempPath } from '../runtime-sibling-temp-path'
 import { runtimePathExists } from '../metadata/runtime-file-metadata-client'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
@@ -37,7 +40,8 @@ export async function uploadRuntimeFileWithoutClobber(
   expectedSshTargetId?: string,
   expectedExecutionHostId?: 'local' | `ssh:${string}`
 ): Promise<void> {
-  const tempRelativePath = makeRuntimeUploadTempPath(relativePath)
+  const tempRelativePath = runtimeSiblingTempPath(relativePath, 'upload')
+  const contactAtStart = readRuntimeHostContact(session.target.environmentId)
   try {
     session.assertCurrent()
     // Main owns file/socket handles and streams slices; renderer never loads the whole body.
@@ -73,30 +77,18 @@ export async function uploadRuntimeFileWithoutClobber(
       30_000
     )
   } finally {
-    await callRuntimeFileImportMutation(
-      session,
-      'files.delete',
-      {
-        worktree: toRuntimeWorktreeSelector(worktreeId),
-        relativePath: tempRelativePath,
-        recursive: false,
-        expectedSshTargetId,
-        expectedSshConnectionGeneration,
-        expectedExecutionHostId
-      },
-      15_000
-    ).catch(() => {})
+    const temp = {
+      worktree: toRuntimeWorktreeSelector(worktreeId),
+      relativePath: tempRelativePath,
+      recursive: false,
+      expectedSshTargetId,
+      expectedSshConnectionGeneration,
+      expectedExecutionHostId
+    }
+    await removeRuntimeTempFile(session, temp, contactAtStart, () =>
+      callRuntimeFileImportMutation(session, 'files.delete', temp, 15_000, { background: true })
+    )
   }
-}
-
-/** Hidden sibling of the destination, so a failed upload never leaves a plausible-looking file. */
-function makeRuntimeUploadTempPath(relativePath: string): string {
-  const normalized = normalizeRelativePath(relativePath)
-  const slashIndex = normalized.lastIndexOf('/')
-  const dir = slashIndex === -1 ? '' : normalized.slice(0, slashIndex + 1)
-  const leaf = slashIndex === -1 ? normalized : normalized.slice(slashIndex + 1)
-  const nonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-  return `${dir}.${leaf}.orca-upload-${nonce}`
 }
 
 export async function ensureRuntimeDirectory(

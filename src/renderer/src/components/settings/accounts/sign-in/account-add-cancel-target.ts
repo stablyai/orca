@@ -1,29 +1,48 @@
+import { useSyncExternalStore } from 'react'
+import type { LocalAccountRuntime } from '@/lib/provider-accounts/account-runtime-label'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import {
-  cancelHostAccountSignIn,
-  isLostHostAnswer
-} from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
+import { cancelHostAccountSignIn } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
+import { isLostHostAnswer } from '@/runtime/provider-accounts/sign-in/host-sign-in-lost-answers'
 import type { HostAccountSignInProvider } from '../../../../../../shared/agent-accounts/host-account-sign-in-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
-type Addition = { target: RuntimeClientTarget }
+type Addition = { target: RuntimeClientTarget; runtime: LocalAccountRuntime; url: string | null }
 
-/** Track each running addition’s original host so header Cancel follows sign-in even after Settings host navigation. */
+// Login outlives Settings. Keep the link and Cancel bound to the initiating host and runtime.
 const additions = new Map<HostAccountSignInProvider, Addition>()
+const listeners = createListenerSet()
 
-export function trackAccountAddition<T>(
+export function useAccountAddition(provider: HostAccountSignInProvider) {
+  return useSyncExternalStore(listeners.subscribe, () => additions.get(provider))
+}
+
+export async function trackAccountAddition<T>(
   provider: HostAccountSignInProvider,
   target: RuntimeClientTarget,
-  run: () => Promise<T>
+  runtime: LocalAccountRuntime,
+  run: (receive: (url: string) => void) => Promise<T>
 ): Promise<T> {
-  const addition: Addition = { target }
+  let addition: Addition = { target, runtime, url: null }
   additions.set(provider, addition)
-  return run().finally(() => {
+  listeners.notify()
+  try {
+    return await run((url) => {
+      if (additions.get(provider) !== addition) {
+        return
+      }
+      addition = { ...addition, url }
+      additions.set(provider, addition)
+      listeners.notify()
+    })
+  } finally {
     if (additions.get(provider) === addition) {
       additions.delete(provider)
+      listeners.notify()
     }
-  })
+  }
 }
 
 /** A Cancel the server could not be told about yet; the sign-in keeps asking it to stop. */
@@ -34,7 +53,7 @@ export function showHostCancelFailure(error: unknown): void {
   }
   toast.error(
     translate('accounts.hostSignIn.cancelFailed', 'Could not reach the server to cancel yet.'),
-    { description: error instanceof Error ? error.message : String(error) }
+    { description: errorMessage(error) }
   )
 }
 
@@ -46,17 +65,4 @@ export function cancelAccountAddition(
   return target?.kind === 'environment'
     ? cancelHostAccountSignIn(target, provider).catch(showHostCancelFailure)
     : cancelLocal()
-}
-
-/** True when the shown host's own sign-in prompt already offers this addition's Cancel. */
-export function accountAdditionShownInPrompt(
-  provider: HostAccountSignInProvider,
-  shown: RuntimeClientTarget
-): boolean {
-  const target = additions.get(provider)?.target
-  return (
-    target?.kind === 'environment' &&
-    shown.kind === 'environment' &&
-    target.environmentId === shown.environmentId
-  )
 }

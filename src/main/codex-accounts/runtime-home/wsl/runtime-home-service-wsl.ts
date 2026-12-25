@@ -11,16 +11,25 @@ import {
 } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { getDefaultWslDistro, getWslHome } from '../../../wsl/discovery/distro-catalog'
 import { hasRecordedLegacyWslCodexPane } from '../../../codex/configuration/homes/codex-pane-account-registry'
-import {
-  startLegacyWslRuntimeAuthDrain,
-  type LegacyWslRuntimeAuthDestination
-} from '../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'
-import { readWslCodexAuths, type WslCodexAuthRead } from './wsl-codex-auth-batch-reader'
+import type { LegacyWslRuntimeAuthDestination } from '../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'
+import type { WslCodexAuthRead } from './wsl-codex-auth-batch-reader'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { CodexRateLimitHomeResolution } from '../runtime-home-service-types'
-import { CodexRuntimeHomeWslCore } from '../credentials/runtime-home-service-wsl-core'
+import { CodexRuntimeHomeState } from '../runtime-home-service-state'
+import { findManagedAccountForRuntimeAuth, getWslManagedHomeIdentity } from './wsl-managed-accounts'
+import { codexAuthMatchesSystemDefaultIdentity } from '../../credentials/codex-auth-identity'
 
-export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeWslCore {
+export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
+  protected getActiveAccount(
+    accounts: CodexManagedAccount[],
+    activeAccountId: string | null
+  ): CodexManagedAccount | null {
+    if (!activeAccountId) {
+      return null
+    }
+    return accounts.find((account) => account.id === activeAccountId) ?? null
+  }
+
   protected getPreparedWslRateLimitHome(
     target: CodexAccountSelectionTarget,
     pinnedWslDistro?: string
@@ -33,8 +42,14 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeWslCore {
     return {
       kind: 'ready',
       codexHomePath: home.path,
-      ...(home.account && distro
-        ? { readingAccount: { accountId: home.account.id, runtime: 'wsl', wslDistro: distro } }
+      ...(distro && home.path
+        ? {
+            readingAccount: {
+              accountId: home.account?.id ?? null,
+              runtime: 'wsl',
+              wslDistro: distro
+            }
+          }
         : {})
     }
   }
@@ -80,7 +95,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeWslCore {
     account: CodexManagedAccount,
     targetDistro: string | undefined
   ): string | null {
-    const wslHome = this.getWslManagedHomeIdentity(account)
+    const wslHome = getWslManagedHomeIdentity(account)
     if (!wslHome) {
       return null
     }
@@ -117,15 +132,18 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeWslCore {
       // Unknown pane liveness preserves source auth while allowing promotion before direct-home launch.
       console.warn('[codex-wsl-auth-drain] Pane registry unavailable; preserving source:', error)
     }
-    return startLegacyWslRuntimeAuthDrain(
-      {
-        distro,
-        guestHomeLinuxPath,
-        legacyPanePresent,
-        resolveDestination: (runtimeAuthContents) =>
-          this.resolveLegacyWslAuthDestination(distro, runtimeAuthContents)
-      },
-      options
+    return import('../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain').then(
+      ({ startLegacyWslRuntimeAuthDrain }) =>
+        startLegacyWslRuntimeAuthDrain(
+          {
+            distro,
+            guestHomeLinuxPath,
+            legacyPanePresent,
+            resolveDestination: (runtimeAuthContents) =>
+              this.resolveLegacyWslAuthDestination(distro, runtimeAuthContents)
+          },
+          options
+        )
     )
   }
 
@@ -134,7 +152,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeWslCore {
     runtimeAuthContents: string
   ): Promise<LegacyWslRuntimeAuthDestination | null> {
     const accountHomes = this.store.getSettings().codexManagedAccounts.flatMap((account) => {
-      const wslHome = this.getWslManagedHomeIdentity(account)
+      const wslHome = getWslManagedHomeIdentity(account)
       return wslHome?.distro.toLowerCase() === distro.toLowerCase()
         ? [{ account, linuxPath: wslHome.linuxHomePath }]
         : []
@@ -144,6 +162,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeWslCore {
     const parsedSystemHome = systemHome ? parseWslUncPath(systemHome) : null
     let reads: WslCodexAuthRead[]
     try {
+      const { readWslCodexAuths } = await import('./wsl-codex-auth-batch-reader')
       reads = await readWslCodexAuths(distro, [
         ...accountHomes.map(({ linuxPath }) => linuxPath),
         ...(parsedSystemHome ? [parsedSystemHome.linuxPath] : [])
@@ -157,10 +176,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeWslCore {
     const authReads = new Map<string, WslCodexAuthRead>(
       accountHomes.map(({ account }, index) => [account.id, reads[index] ?? { kind: 'unreadable' }])
     )
-    const match = this.findManagedAccountForRuntimeAuth(runtimeAuthContents, undefined, {
-      accounts,
-      authReads
-    })
+    const match = findManagedAccountForRuntimeAuth(runtimeAuthContents, accounts, authReads)
     if (match.kind === 'ambiguous') {
       return null
     }
@@ -182,7 +198,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeWslCore {
     if (systemAuth.kind !== 'present') {
       return null
     }
-    return this.runtimeAuthMatchesSystemDefaultIdentity(runtimeAuthContents, systemAuth.contents)
+    return codexAuthMatchesSystemDefaultIdentity(runtimeAuthContents, systemAuth.contents)
       ? { authContents: systemAuth.contents, linuxHomePath: parsedSystemHome.linuxPath }
       : null
   }

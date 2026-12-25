@@ -7,9 +7,10 @@ import { useAppStore } from '@/store/index'
 import { resolveAutomationRunTarget } from './runs/automation-run-open-target'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { AutomationsPageEditorDialog } from './AutomationsPageEditorDialog'
+import { LazyAutomationsPageEditorDialog } from './LazyAutomationsPageEditorDialog'
 import { AutomationsDetailPane } from './details/AutomationsDetailPane'
 import { AutomationsPageSkeleton } from './AutomationsPageSkeleton'
+import { isAutomationsFirstLoadPending } from './automations-first-load'
 import {
   automationProjectName,
   type AutomationListRow
@@ -23,7 +24,10 @@ import { AutomationsPageDeleteDialogs } from './AutomationsPageDeleteDialogs'
 import { AutomationsPageListPanel } from './AutomationsPageListPanel'
 import { AutomationsPageBreadcrumb, type AutomationsCrumb } from './AutomationsPageBreadcrumb'
 import { AutomationsPageFrame, AutomationsPageNoticeContext } from './AutomationsPageFrame'
-import { useAutomationsListChrome } from './use-automations-list-chrome'
+import {
+  AUTOMATIONS_FLUSH_BAND_CLASS,
+  useAutomationsListChrome
+} from './use-automations-list-chrome'
 import { useAutomationsPageRouting } from './use-automations-page-routing'
 import { formatAutomationRunLabel } from './runs/automation-run-identity-label'
 import { automationRowHostLabel } from './listing/automation-list-host'
@@ -133,7 +137,12 @@ export function AutomationsPageSurface({
   )
   const { label, count, tabs } = useAutomationsListChrome(controller)
   const header = (actions?: React.ReactNode): React.ReactNode => (
-    <RailPageHeader title={label} count={count} actions={actions} />
+    <RailPageHeader
+      title={label}
+      count={count}
+      actions={actions}
+      className={AUTOMATIONS_FLUSH_BAND_CLASS}
+    />
   )
   const selectedHostLabel = selectedRow
     ? automationRowHostLabel(selectedRow, store.repoForRow(selectedRow), presentation.hostLabelById)
@@ -236,6 +245,7 @@ export function AutomationsPageSurface({
     if (pageView === 'run' && selectedAutomationRunPage) {
       return (
         <AutomationRunDetailsPage
+          back={controller.back}
           nav={crumbs(rootCrumb, automationCrumb(false), {
             key: 'run',
             label: formatAutomationRunLabel(selectedAutomationRunPage, t, intlLocale)
@@ -248,6 +258,7 @@ export function AutomationsPageSurface({
           hostLabel={selectedHostLabel}
           workspaceName={runPage.selectedAutomationRunPageWorkspaceName}
           workspaceActionLabel={runPage.selectedAutomationRunPageWorkspaceActionLabel}
+          linkTarget={runPage.selectedAutomationRunPageLinkTarget}
           canRerun={runPage.canRerunSelectedAutomationRunPage}
           isRerunPending={runPage.isSelectedAutomationRunPageRerunPending}
           onRerun={() =>
@@ -266,7 +277,11 @@ export function AutomationsPageSurface({
         />
       )
     }
-    const loadingList = isLoading && !hasListItems
+    const loadingList = isAutomationsFirstLoadPending({
+      isLoading,
+      hasListItems,
+      hasCompletedInitialLoad: local.hasCompletedInitialLoad
+    })
     if (
       pageView === 'run' ||
       (isDetailOpen &&
@@ -293,6 +308,7 @@ export function AutomationsPageSurface({
           : crumbs(rootCrumb, automationCrumb(true))
       return (
         <AutomationsDetailPane
+          back={controller.back}
           nav={nav}
           selected={selected}
           selectedExternal={selectedExternal}
@@ -365,7 +381,7 @@ export function AutomationsPageSurface({
 
   return (
     <main ref={mainRef} className="relative flex h-full min-h-0 flex-col text-foreground">
-      <AutomationsPageEditorDialog controller={controller} />
+      <LazyAutomationsPageEditorDialog controller={controller} />
       <AutomationsPageDeleteDialogs
         deleteTarget={deleteTarget?.automation ?? null}
         dontAskDeleteAgain={dontAskDeleteAgain}

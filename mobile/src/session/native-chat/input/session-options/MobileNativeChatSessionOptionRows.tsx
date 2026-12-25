@@ -1,10 +1,10 @@
 import type { ReactElement, ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ShieldAlert, type LucideIcon } from 'lucide-react-native'
-import { colors, pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { COMPOSER_CONTROL_SIZE } from '../../../../components/composer-input/composer-input-styles'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { LIST_ROW_PADDING, ListRow } from '../../../../components/list/ListGroup'
@@ -15,7 +15,6 @@ import {
   type SessionOptionValue
 } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
 import {
-  nativeChatSessionChoiceLabel,
   nativeChatSessionOptionActionLabel,
   nativeChatSessionOptionLabel
 } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-labels'
@@ -23,13 +22,30 @@ import {
   loneFastTier,
   speedButtonTiers
 } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-speed-tiers'
-import { sayMobileNativeChatSessionOption as say } from './native-chat-session-option-copy'
+import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
+import { mobileSessionOptionChoiceCopy } from './mobile-native-chat-session-option-labels'
+import { modelPickerSections } from '../../../../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
 import { orderEffortLevels } from '../../../../../../src/shared/agent-session/options/view/effort-level-order'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
+import { HostUpdateNotice } from '../../../../host-update-notice/HostUpdateNotice'
+import { LEGACY_HOST_PERMISSION_VALUE } from '../../../../../../src/shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 
 export function SessionOptionCaption({ children }: { children: string }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   return <Text style={styles.caption}>{children}</Text>
+}
+
+export function SessionOptionLockCaption(): React.JSX.Element {
+  const t = useMobileTranslation()
+  return (
+    <SessionOptionCaption>
+      {t(
+        'chat.sessionOptionPickers.settingsLocked',
+        'Model settings unlock when this turn finishes.'
+      )}
+    </SessionOptionCaption>
+  )
 }
 
 /** One target for the chat's options: the model's name (or a value), with Full access's shield. */
@@ -38,6 +54,7 @@ export function ModelPill({
   warning,
   icon: Icon,
   leading,
+  leadingElement,
   accessibleName,
   disabled,
   onPress
@@ -47,11 +64,14 @@ export function ModelPill({
   icon?: LucideIcon
   /** Shown before the label, unlike `icon`, which replaces it. */
   leading?: LucideIcon
+  /** Custom leading mark (e.g. a staged agent icon) shown before the label. */
+  leadingElement?: ReactNode
   accessibleName: string
   disabled: boolean
   onPress: () => void
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   // A held pick's clock never hides the full-access warning.
   const PillIcon = Icon ?? (warning ? ShieldAlert : leading)
   return (
@@ -64,7 +84,14 @@ export function ModelPill({
       disabled={disabled}
       hitSlop={6}
     >
-      {PillIcon ? (
+      {leadingElement ? (
+        <>
+          {warning && !Icon ? (
+            <ShieldAlert size={15} color={colors.statusAmber} strokeWidth={2.2} />
+          ) : null}
+          {leadingElement}
+        </>
+      ) : PillIcon ? (
         <PillIcon
           size={15}
           color={warning ? colors.statusAmber : disabled ? colors.textMuted : colors.textSecondary}
@@ -87,7 +114,7 @@ export function ModelPill({
 
 /** A trailing value in a colour of its own, as Full access reads in amber. */
 function TintedValue({ value, color }: { value: string; color: string }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <Text style={[styles.value, { color }]} numberOfLines={1}>
       {value}
@@ -98,6 +125,7 @@ function TintedValue({ value, color }: { value: string; color: string }): React.
 export function SessionOptionSummaryRow({
   label,
   value,
+  valueIcon,
   subtitle,
   accessibleValue,
   valueColor,
@@ -106,6 +134,7 @@ export function SessionOptionSummaryRow({
 }: {
   label: string
   value: string
+  valueIcon?: ReactNode
   /** Wraps under the label, for context too long for the one-line value. */
   subtitle?: string
   accessibleValue?: string
@@ -119,6 +148,7 @@ export function SessionOptionSummaryRow({
       title={label}
       subtitle={subtitle}
       value={tinted ? undefined : value}
+      valueIcon={tinted ? undefined : valueIcon}
       accessory={tinted}
       navigates={onPress !== undefined}
       onPress={onPress}
@@ -145,6 +175,8 @@ type SelectRowProps = {
   choiceLeading?: (value: string) => ReactNode
   /** Whether search-only choices are revealed; without it they stay off the list. */
   moreChoices?: MoreChoices
+  /** Marks searched legacy model rows with the shared Legacy tag. */
+  showLegacyTag?: boolean
 }
 
 type DescriptorRowsProps = SelectRowProps & {
@@ -178,6 +210,7 @@ export function descriptorRowElements(
   }: DescriptorRowsProps,
   t: Translate
 ): ReactElement[] {
+  const say = mobileNativeChatSessionOptionSay(t)
   const locked = disabled || !descriptor.settable
   // Why: flip-only and agent-picker options are actions, not values or radio choices.
   if (descriptor.action) {
@@ -252,21 +285,19 @@ export function browsedSelectItems(
   const currentValue = descriptor.fallbackModel ?? kind.currentValue
   const choices =
     descriptor.category === 'thought_level' ? orderEffortLevels(kind.choices) : kind.choices
-  const listed = choices.filter(
-    (choice) =>
-      !choice.hidden || choice.value === currentValue || choice.value === kind.currentValue
-  )
-  const more = moreChoices ? listed.filter((choice) => choice.legacy) : []
-  const folded: SelectListItem[] =
-    more.length > 0 && moreChoices ? [...(moreChoices.shown ? more : []), MORE_CHOICES] : []
-  return [...listed.filter((choice) => !choice.legacy), ...folded]
+  const { rows, legacy } = modelPickerSections({
+    models: choices,
+    current: [currentValue, kind.currentValue],
+    expanded: moreChoices?.shown ?? false
+  })
+  return legacy && moreChoices ? [...rows, ...legacy.rows, MORE_CHOICES] : rows
 }
 
 /** One row of a select's list: a choice, checked when it is the one running, or the More models toggle. */
 export function selectItemRow(
   descriptor: SessionOptionDescriptor,
   item: SelectListItem,
-  { disabled, onSetOption, choiceLeading, moreChoices }: SelectRowProps,
+  { disabled, onSetOption, choiceLeading, moreChoices, showLegacyTag }: SelectRowProps,
   t: Translate
 ): ReactElement {
   if (item === MORE_CHOICES) {
@@ -282,6 +313,21 @@ export function selectItemRow(
       />
     )
   }
+  if (
+    descriptor.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
+    item.value === LEGACY_HOST_PERMISSION_VALUE
+  ) {
+    return (
+      <HostUpdateNotice
+        key={item.value}
+        variant="row"
+        feature={t(
+          'chat.sessionOptionRows.permissionModesNeedNewerOrca',
+          'Every chat here uses the same permissions. Choosing a mode per chat needs a newer version.'
+        )}
+      />
+    )
+  }
   const { kind } = descriptor
   // An unreported effort marks nothing, rather than reading as a confirmed choice.
   const marked =
@@ -289,12 +335,17 @@ export function selectItemRow(
     (descriptor.category === 'thought_level' && descriptor.valueSource === 'unknown')
       ? undefined
       : (descriptor.fallbackModel ?? kind.currentValue)
+  const copy = mobileSessionOptionChoiceCopy(descriptor, item, t)
   return (
     <ListRow
       key={item.value}
-      title={nativeChatSessionChoiceLabel(item, say, descriptor.id)}
-      subtitle={item.description}
+      title={copy.label}
+      wrapTitle={descriptor.category === 'model' || descriptor.id === 'model'}
+      subtitle={copy.description}
       leading={choiceLeading ? (choiceLeading(item.value) ?? null) : undefined}
+      value={
+        showLegacyTag && item.legacy ? t('chat.sessionOptionRows.legacyTag', 'Legacy') : undefined
+      }
       selected={item.value === marked}
       disabled={disabled || !descriptor.settable}
       onPress={() => onSetOption(item.value)}
@@ -302,16 +353,12 @@ export function selectItemRow(
   )
 }
 
-export function DescriptorRows(props: DescriptorRowsProps): React.JSX.Element {
-  const t = useMobileTranslation()
-  return <>{descriptorRowElements(props, t)}</>
-}
-
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
+    minWidth: 0,
     maxWidth: '100%',
     height: COMPOSER_CONTROL_SIZE,
     paddingLeft: 14,
@@ -321,6 +368,7 @@ const styles = themedStyleSheet(() => ({
   },
   pillText: {
     flexShrink: 1,
+    minWidth: 0,
     color: colors.textPrimary,
     fontSize: typography.bodySize,
     fontWeight: '500'

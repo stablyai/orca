@@ -1,9 +1,8 @@
 import { Text, View } from 'react-native'
 import { CircleAlert, FolderTree, KeyRound, WifiOff } from 'lucide-react-native'
 import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
-import { colors, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
   isConnectionOutage,
   verdictDisplayLabel
@@ -25,8 +24,8 @@ export function HostWorkspaceListStates(
     onClearSearch: () => void
     onReconnect: (() => void) | null
     onRetryPairing: (() => void) | null
-    /** Starts a workspace; absent while one can't start here. */
-    onNewWorkspace: (() => void) | null
+    /** A workspace can start here, from the bar's +. */
+    canCreate: boolean
     onClearFilters: () => void
     onRetryLoad: () => void
     onRepair: () => void
@@ -72,7 +71,7 @@ export function HostWorkspaceListStates(
     return (
       <MobileStateView
         icon={WifiOff}
-        title={verdictDisplayLabel(connectionVerdict)}
+        title={verdictDisplayLabel(connectionVerdict, t)}
         message={
           (isConnectionOutage(connectionVerdict) ? connectionVerdict.detail : undefined) ??
           t(
@@ -124,18 +123,19 @@ export function HostWorkspaceListStates(
             ? t('worktree.hostWorkspaceListStates.noFilterMatches', 'No workspaces match filters')
             : t('worktree.hostWorkspaceListStates.empty', 'No workspaces')
         }
+        // The bar's + is the one way in, so the body points at it instead of repeating it.
+        message={
+          props.activeFilterCount === 0 && props.canCreate
+            ? t('worktree.hostWorkspaceListStates.tapPlusToStart', 'Tap + to start one')
+            : undefined
+        }
         action={
           props.activeFilterCount > 0
             ? {
                 label: t('worktree.hostWorkspaceListStates.clearFilters', 'Clear filters'),
                 onPress: props.onClearFilters
               }
-            : props.onNewWorkspace
-              ? {
-                  label: t('hostScreen.hostBottomBar.newWorkspace', 'New workspace'),
-                  onPress: props.onNewWorkspace
-                }
-              : null
+            : null
         }
         bottomInset={bottomInset}
       />
@@ -147,7 +147,7 @@ export function HostWorkspaceListStates(
 /** A list this page cannot build; shown above the rows it already holds, so it never blanks. */
 export function HostWorkspaceListReopen({ aboveRows }: { aboveRows: boolean }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <View style={aboveRows ? styles.aboveRows : styles.centered}>
       <Text style={styles.emptyText}>
@@ -163,7 +163,7 @@ export function HostWorkspaceListReopen({ aboveRows }: { aboveRows: boolean }) {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   centered: {
     flex: 1,
     alignItems: 'center',

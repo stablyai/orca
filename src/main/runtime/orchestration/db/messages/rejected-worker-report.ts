@@ -14,12 +14,13 @@ export function rejectedReportInTurn(
   }
   const row = db.db
     .prepare(
+      // Seeks the sender's mail since the turn began (idx_messages_crew_from), not the whole Run's.
       `SELECT 1 FROM messages
-        WHERE run_id = ? AND from_handle = ? AND type = 'worker_done'
+        WHERE from_handle = ?2 AND julianday(created_at) >= julianday(?4, 'unixepoch')
+          AND type <> 'heartbeat' AND run_id = ?1 AND type = 'worker_done'
           AND json_valid(payload)
-          AND json_extract(payload, '$.dispatchId') = ?
+          AND json_extract(payload, '$.dispatchId') = ?3
           AND json_type(payload, '$._orcaLifecycleRejection.code') IS 'text'
-          AND created_at >= datetime(?, 'unixepoch')
         LIMIT 1`
     )
     // created_at has whole seconds.

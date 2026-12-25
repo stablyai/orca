@@ -1,3 +1,4 @@
+import { noteRequestWrite } from '../../../persistence/request-write-scope'
 import type { DurableProfileStateMutation } from '../../../persistence/loading-store/store-runtime-state'
 import { profileStateWriterFailureOutcome } from '../../../persistence/profile-state/writer/profile-state-writer-errors'
 import { resolveHostId } from '../../../persistence/loading-store/workspace-sessions/session-host-partitions'
@@ -50,6 +51,8 @@ export function withDurableRuntimeStore<
         () => {},
         () => {}
       )
+      // As the Store's: the request that queued it waits for it.
+      noteRequestWrite(write)
       return write
     },
     /** The Store's binding-only retirement, over the fake's own session accessors. */
@@ -87,6 +90,29 @@ export function withDurableRuntimeStore<
         )
         return { value: true }
       })
+    },
+    /** The Store's exit retirement, over the fake's own session accessors. */
+    retireTerminalSurfaceRows(
+      retire: (current: WorkspaceSessionState) => WorkspaceSessionState,
+      _written: unknown,
+      hostId?: string | null
+    ): boolean {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fakes that reach retirement are Store-shaped sessions; the accessors are checked before use.
+      const sessions = store as {
+        getWorkspaceSession?: (hostId?: string) => WorkspaceSessionState
+        setWorkspaceSession?: (session: WorkspaceSessionState, hostId?: string) => void
+      }
+      const resolved = resolveHostId(hostId)
+      const current = sessions.getWorkspaceSession?.(resolved)
+      const next = current && retire(current)
+      if (!current || !next || next === current) {
+        return false
+      }
+      if (!sessions.setWorkspaceSession) {
+        throw new Error('runtime test store has no setWorkspaceSession for exit retirement')
+      }
+      sessions.setWorkspaceSession(next, resolved)
+      return true
     }
   })
   return durable

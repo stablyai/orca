@@ -4,6 +4,7 @@
 // changed since, so it says nothing once the host is back.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 
 /** One bots.list read: its place in send order, and the host's coming-back it was sent in. */
 export type BotHostLinkReadTicket = { sent: number; generation: number }
@@ -11,17 +12,8 @@ export type BotHostLinkReadTicket = { sent: number; generation: number }
 let lastSent = 0
 const reads = new Map<ExecutionHostId, { sent: number; ok: boolean }>()
 const generations = new Map<ExecutionHostId, number>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 const cameBackListeners = new Set<(hostId: ExecutionHostId) => void>()
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-function notify(): void {
-  listeners.forEach((listener) => listener())
-}
 
 /** How many times the host has come back; a read sent before the latest says nothing of it now. */
 export function botHostGeneration(hostId: ExecutionHostId): number {
@@ -57,17 +49,28 @@ export function noteBotHostLinkRead(
     return
   }
   reads.set(hostId, { sent: ticket.sent, ok })
-  notify()
+  listeners.notify()
+}
+
+/**
+ * The host is about to show as back: its new coming-back is counted before any view can act on it, so
+ * a read sent as the listing publishes it belongs to this return, not to before it went away. The
+ * caller then tells everyone through noteBotHostCameBack(hostId, true).
+ */
+export function advanceBotHostGeneration(hostId: ExecutionHostId): void {
+  generations.set(hostId, botHostGeneration(hostId) + 1)
+  reads.delete(hostId)
 }
 
 /**
  * The host came back: what it said before it went away proves nothing about it now, including reads
  * still out from before. Its account reads follow this too (onBotHostCameBack).
  */
-export function noteBotHostCameBack(hostId: ExecutionHostId): void {
-  generations.set(hostId, botHostGeneration(hostId) + 1)
-  reads.delete(hostId)
-  notify()
+export function noteBotHostCameBack(hostId: ExecutionHostId, advanced = false): void {
+  if (!advanced) {
+    advanceBotHostGeneration(hostId)
+  }
+  listeners.notify()
   cameBackListeners.forEach((listener) => listener(hostId))
 }
 
@@ -101,7 +104,7 @@ export function useBotHostLinkReadSinceOpen(
     setOpened(current)
   }
   const read = (): boolean => botHostLinkReadSince(hostId, current.mark)
-  const fresh = useSyncExternalStore(subscribe, read, read)
+  const fresh = useSyncExternalStore(listeners.subscribe, read, read)
   useEffect(() => {
     void refresh(hostId)
   }, [hostId, refresh, since])

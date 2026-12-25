@@ -18,50 +18,105 @@ export function openCodeTuiPluginDirName(pluginFileName: string): string {
   return `${pluginFileName.replace(/\.js$/, '')}-tui`
 }
 
+type ManagedPlugin = { read: (path: string) => string; marker: string }
+
 /** Install the dual-context TUI copy before the server file, whose load-time check decides whether to stand down. */
 export function writeOpenCodeTuiPlugin(
   pluginsDir: string,
   pluginFileName: string,
   source: string,
-  ownership: 'canonical' | 'overlay' = 'canonical'
+  ownership: 'canonical' | 'overlay' = 'canonical',
+  managed?: ManagedPlugin
 ): void {
   writeOpenCodeTuiPluginDirectory(
     pluginsDir,
     openCodeTuiPluginDirName(pluginFileName),
     source,
-    ownership
+    ownership,
+    managed && { ...managed, pluginFileName }
   )
+}
+
+let cachedTuiSource: {
+  source: string
+  directoryName: string
+  tuiSource: string
+  tuiBytes: Buffer
+  isDerived: boolean
+} | null = null
+
+function resolveOpenCodeTuiSource(source: string, directoryName: string) {
+  if (
+    cachedTuiSource &&
+    cachedTuiSource.source === source &&
+    cachedTuiSource.directoryName === directoryName
+  ) {
+    return cachedTuiSource
+  }
+  // The 1.x TUI loader rejects a default object that also exposes server().
+  const isDerived =
+    source.includes('const ORCA_STATUS_AGENT = "opencode";') &&
+    source.includes('async function setupLegacyOpenCodeTui(')
+  const tuiSource = isDerived
+    ? `${source.replace(/^export default /m, 'const orcaServerPlugin = ')}\nconst { server: _orcaServerOnly, ...orcaTuiPlugin } = orcaServerPlugin;\nexport default { id: ${JSON.stringify(directoryName.replace(/-tui$/, ''))}, setup: setupOpenCode2Status, ...orcaTuiPlugin, tui: setupLegacyOpenCodeTui };\n`
+    : source
+  cachedTuiSource = {
+    source,
+    directoryName,
+    tuiSource,
+    tuiBytes: Buffer.from(tuiSource, 'utf8'),
+    isDerived
+  }
+  return cachedTuiSource
 }
 
 export function writeOpenCodeTuiPluginDirectory(
   pluginsDir: string,
   directoryName: string,
   source: string,
-  ownership: 'canonical' | 'overlay' = 'canonical'
+  ownership: 'canonical' | 'overlay' = 'canonical',
+  managed?: ManagedPlugin & { pluginFileName: string }
 ): void {
   const dir = join(pluginsDir, directoryName)
   const entry = join(dir, 'tui.js')
-  // The 1.x TUI loader rejects a default object that also exposes server().
-  const tuiSource =
-    source.includes('const ORCA_STATUS_AGENT = "opencode";') &&
-    source.includes('async function setupLegacyOpenCodeTui(')
-      ? `${source.replace(/^export default /m, 'const orcaServerPlugin = ')}\nconst { server: _orcaServerOnly, ...orcaTuiPlugin } = orcaServerPlugin;\nexport default { id: ${JSON.stringify(directoryName.replace(/-tui$/, ''))}, setup: setupOpenCode2Status, ...orcaTuiPlugin, tui: setupLegacyOpenCodeTui };\n`
-      : source
+  const { tuiSource, tuiBytes, isDerived } = resolveOpenCodeTuiSource(source, directoryName)
   const isCurrent =
     ownership === 'canonical' ? isInstalledOpenCodePluginCurrent : isOverlayOpenCodePluginCurrent
-  if (isCurrent(entry, tuiSource)) {
-    if (tuiSource !== source) {
-      registerTuiPlugin(pluginsDir, entry, ownership)
-    }
-    return
+  const files = [[entry, tuiSource]]
+  if (managed) {
+    files.push([join(pluginsDir, managed.pluginFileName), source])
   }
-  mkdirSync(dir, { recursive: true })
-  const write =
-    ownership === 'canonical'
-      ? writeCanonicalOpenCodePluginAtomically
-      : writeOverlayOpenCodePluginAtomically
-  write(entry, tuiSource)
-  if (tuiSource !== source) {
+  // Validate both destinations before changing either one.
+  const changed = files.filter(([path, expected]) => {
+    if (!managed) {
+      return !isCurrent(entry, tuiBytes)
+    }
+    try {
+      const current = managed.read(path)
+      if (current === expected) {
+        return false
+      }
+      if (!current.includes(managed.marker)) {
+        throw Object.assign(new Error('Plugin already exists'), { path, code: 'EEXIST' })
+      }
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+        throw error
+      }
+    }
+    return true
+  })
+  if (changed.length) {
+    mkdirSync(dir, { recursive: true })
+    const write =
+      ownership === 'canonical'
+        ? writeCanonicalOpenCodePluginAtomically
+        : writeOverlayOpenCodePluginAtomically
+    for (const [path, content] of changed) {
+      write(path, content)
+    }
+  }
+  if (isDerived) {
     registerTuiPlugin(pluginsDir, entry, ownership)
   }
 }

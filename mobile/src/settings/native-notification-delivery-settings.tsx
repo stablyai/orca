@@ -9,12 +9,12 @@ import {
 } from '../notifications/delivery-policy/notification-delivery-preferences'
 import { setNotificationDeliveryPreferences } from '../notifications/push-registration'
 import { useRemotePushCapableHosts } from '../notifications/push-registration/use-remote-push-capable-hosts'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote } from './settings-screen-frame'
+import { ListGroup } from '../components/list/ListGroup'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 
 export function NativeNotificationDeliverySettings({ enabled }: { enabled: boolean }) {
-  useMobileColorScheme()
   const t = useMobileTranslation()
   const [delivery, setDelivery] = useState(DEFAULT_NOTIFICATION_DELIVERY)
   const [loaded, setLoaded] = useState(false)
@@ -94,7 +94,21 @@ export function NativeNotificationDeliverySettings({ enabled }: { enabled: boole
         />
       ) : null}
       {error ? <SettingsNote error>{error}</SettingsNote> : null}
-      {enabled && support.resolved && !support.supported ? (
+      {enabled && support.resolved && !support.supported && support.outdatedHostIds.length > 0 ? (
+        <ListGroup>
+          {support.outdatedHostIds.map((hostId) => (
+            <HostUpdateNotice
+              key={hostId}
+              hostId={hostId}
+              variant="row"
+              feature={t(
+                'settings.nativeNotificationDeliverySettings.needsNewerOrca',
+                'Notifications on this phone need a newer version.'
+              )}
+            />
+          ))}
+        </ListGroup>
+      ) : enabled && support.resolved && !support.supported ? (
         <SettingsNote>
           {t(
             'settings.nativeNotificationDeliverySettings.updateDesktopHint',

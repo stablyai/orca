@@ -1,19 +1,17 @@
-import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 import {
-  ActivityIndicator,
-  Image,
-  Text,
-  TextInput,
-  View,
-  type PanResponderInstance,
-  type StyleProp,
-  type ViewStyle,
-  type HostInstance
-} from 'react-native'
+  memo,
+  type CSSProperties,
+  type Dispatch,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction
+} from 'react'
+import { ActivityIndicator, Image, Text, TextInput, View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { currentSoftKeyboardHeight } from '../../platform/keyboard/keyboard-occlusion'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
+import { reopensFocusedInputWhenKeyboardHidden } from '../../terminal/keyboard/terminal-live-input-keyboard-reopen'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
 import { MobileBrowserBottomBar } from './MobileBrowserBottomBar'
@@ -26,7 +24,7 @@ import { MobileBrowserLoadFailure, useMobileBrowserLoadFailure } from './MobileB
 import { useMobileBrowserPageMenu } from './use-mobile-browser-page-menu'
 import { useMobileBrowserLiveTyping } from '../page-interaction/use-mobile-browser-live-typing'
 import type { MobileBrowserPageInput } from '../page-interaction/use-mobile-browser-page-input-queue'
-import { mobileBrowserPaneStyles as styles } from './mobile-browser-pane-styles'
+import { mobileBrowserPaneStylesSheet as stylesSheet } from './mobile-browser-pane-styles'
 import type { BrowserFrameLayerBinding } from '../screencast/browser-frame-pacer'
 import type {
   BrowserFrameGeometry,
@@ -37,12 +35,7 @@ import type { MobileBrowserViewMode } from '../screencast/browser-screencast-req
 import type { MobileBrowserTab } from '../../session/tabs/mobile-session-tabs'
 import type { BrowserDialogState } from '../screencast/mobile-browser-stream-events'
 import type { MobileCertificateProceedFailure } from '../certificate/mobile-browser-certificate-proceed'
-
-// Why: seeds layer 0 as the visible one; the pacer owns opacity after mount, so a render must not.
-const FRAME_LAYER_STYLES: [StyleProp<ViewStyle>, StyleProp<ViewStyle>] = [
-  styles.browserImageLayer,
-  [styles.browserImageLayer, styles.browserImageLayerHidden]
-]
+import { useThemedStyles } from '../../theme/themed-styles'
 
 type MobileBrowserPaneViewProps = {
   /** Just the page and typing, for a sign-in: no address, page buttons or ⋯. */
@@ -67,7 +60,6 @@ type MobileBrowserPaneViewProps = {
   keyboardLift: number
   layoutRef: RefObject<BrowserTouchLayout | null>
   navigateToAddress: () => Promise<void>
-  panResponder: PanResponderInstance
   proceedCertificate: (challengeId: string) => Promise<MobileCertificateProceedFailure | null>
   reconnectStream: () => void
   reloadPage: () => void
@@ -83,7 +75,7 @@ type MobileBrowserPaneViewProps = {
   setAddressFocused: Dispatch<SetStateAction<boolean>>
   setAddressValue: Dispatch<SetStateAction<string>>
   setLayout: Dispatch<SetStateAction<BrowserTouchLayout | null>>
-  setRootViewRef: (view: HostInstance | null) => void
+  setViewportSurfaceNode: (node: HTMLDivElement | null) => void
   showStop: boolean
   stopPage: () => void
   /** Why the host stopped the stream; the frame on screen is the last one it sent. */
@@ -93,10 +85,11 @@ type MobileBrowserPaneViewProps = {
 }
 
 // Frame cap can leave viewport unpainted despite live stream; oversized frames are dropped, never fatal.
-// Area budget prevents starvation: C6.6 with budget disabled measured 299 dropped/6 applied and a persistent spinner.
+// Area budget prevents starvation: a run with the budget disabled measured 299 dropped/6 applied and a persistent spinner.
 export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
-  useMobileColorScheme()
   const {
     bare = false,
     pageOverlay,
@@ -118,7 +111,6 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     keyboardLift,
     layoutRef,
     navigateToAddress,
-    panResponder,
     proceedCertificate,
     reconnectStream,
     reloadPage,
@@ -131,7 +123,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     setAddressFocused,
     setAddressValue,
     setLayout,
-    setRootViewRef,
+    setViewportSurfaceNode,
     showStop,
     stopPage,
     streamStopped,
@@ -141,7 +133,12 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
   // Only the blank tab + just made takes the keyboard; coming back to a blank tab later doesn't.
   const addressFocus = useNewBrowserTabAddressFocus(tab.browserPageId)
-  const typing = useMobileBrowserLiveTyping({ disabled: controlsDisabled, pageInput })
+  const typing = useMobileBrowserLiveTyping({
+    disabled: controlsDisabled,
+    getKeyboardHeight: currentSoftKeyboardHeight,
+    reopenFocusedInputWhenKeyboardHidden: reopensFocusedInputWhenKeyboardHidden(),
+    pageInput
+  })
   // While typing, a tap on the page (the next field, say) keeps the keyboard up.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   const loadFailure = useMobileBrowserLoadFailure({
@@ -162,7 +159,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     onToast
   })
   return (
-    <View ref={setRootViewRef} style={styles.root}>
+    <View style={styles.root}>
       <View
         ref={typing.focused ? keepsKeyboard : undefined}
         style={styles.viewport}
@@ -178,11 +175,11 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
           layoutRef.current = next
           setLayout(next)
         }}
-        {...panResponder.panHandlers}
       >
-        {renderedFrameSource ? (
-          <View style={styles.browserImageHost}>
-            {frameGeometry ? (
+        {/* DOM surface beneath overlays: pointer capture and touch-action: none stop iPadOS WKWebView from hijacking drags. */}
+        <div ref={setViewportSurfaceNode} style={PAGE_SURFACE_STYLE}>
+          {renderedFrameSource ? (
+            frameGeometry ? (
               <View
                 pointerEvents="none"
                 style={[
@@ -204,54 +201,22 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
                     }
                   ]}
                 >
-                  {([0, 1] as const).map((layer) => (
-                    <View
-                      key={layer}
-                      ref={frameLayers[layer].attachView}
-                      pointerEvents="none"
-                      style={FRAME_LAYER_STYLES[layer]}
-                    >
-                      <Image
-                        ref={frameLayers[layer].attachImage}
-                        source={renderedFrameSource}
-                        resizeMode="stretch"
-                        fadeDuration={0}
-                        onLoad={frameLayers[layer].onLoad}
-                        onError={frameLayers[layer].onError}
-                        style={[
-                          styles.browserImage,
-                          {
-                            width: frameGeometry.renderedWidth,
-                            height: frameGeometry.renderedHeight
-                          }
-                        ]}
-                      />
-                    </View>
-                  ))}
+                  <MobileBrowserFrameLayers
+                    frameLayers={frameLayers}
+                    renderedFrameSource={renderedFrameSource}
+                    width={frameGeometry.renderedWidth}
+                    height={frameGeometry.renderedHeight}
+                  />
                 </View>
               </View>
             ) : (
-              ([0, 1] as const).map((layer) => (
-                <View
-                  key={layer}
-                  ref={frameLayers[layer].attachView}
-                  pointerEvents="none"
-                  style={FRAME_LAYER_STYLES[layer]}
-                >
-                  <Image
-                    ref={frameLayers[layer].attachImage}
-                    source={renderedFrameSource}
-                    resizeMode="contain"
-                    fadeDuration={0}
-                    onLoad={frameLayers[layer].onLoad}
-                    onError={frameLayers[layer].onError}
-                    style={styles.browserImageFill}
-                  />
-                </View>
-              ))
-            )}
-          </View>
-        ) : null}
+              <MobileBrowserFrameLayers
+                frameLayers={frameLayers}
+                renderedFrameSource={renderedFrameSource}
+              />
+            )
+          ) : null}
+        </div>
         {loadFailure ? (
           <MobileBrowserLoadFailure
             failure={loadFailure}
@@ -336,4 +301,59 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
       <MobileBrowserPagePrompt prompt={dialog ? null : pagePrompt} answer={answerPagePrompt} />
     </View>
   )
+}
+
+// Memoized so toolbar, address bar, loading, and zoom transforms never re-diff the dual Image layers.
+const MobileBrowserFrameLayers = memo(function MobileBrowserFrameLayers({
+  frameLayers,
+  renderedFrameSource,
+  width,
+  height
+}: {
+  frameLayers: readonly [BrowserFrameLayerBinding, BrowserFrameLayerBinding]
+  renderedFrameSource: { uri: string }
+  width?: number
+  height?: number
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const sized = width !== undefined && height !== undefined
+  return (
+    <>
+      {([0, 1] as const).map((layer) => (
+        <View
+          key={layer}
+          ref={frameLayers[layer].attachView}
+          pointerEvents="none"
+          style={
+            layer === 0
+              ? styles.browserImageLayer
+              : [styles.browserImageLayer, styles.browserImageLayerHidden]
+          }
+        >
+          <Image
+            ref={frameLayers[layer].attachImage}
+            source={renderedFrameSource}
+            resizeMode={sized ? 'stretch' : 'contain'}
+            fadeDuration={0}
+            onLoad={frameLayers[layer].onLoad}
+            onError={frameLayers[layer].onError}
+            style={sized ? [styles.browserImage, { width, height }] : styles.browserImageFill}
+          />
+        </View>
+      ))}
+    </>
+  )
+})
+
+const PAGE_SURFACE_STYLE: CSSProperties = {
+  position: 'absolute',
+  inset: 0,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  overflow: 'hidden',
+  touchAction: 'none',
+  userSelect: 'none',
+  WebkitUserSelect: 'none',
+  WebkitTouchCallout: 'none'
 }

@@ -2,10 +2,11 @@ import { useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { KeyboardOff, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
-import { colors, feedback, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 // The terminal key rail's sizes (terminal-dock-styles.ts); each key's Pressable is the row's full
 // height, since the page ignores hitSlop.
@@ -64,20 +65,22 @@ export function MobileBrowserPageKeys({
   onKey: (key: string) => void
   onDone: () => void
 }) {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
-  useMobileColorScheme()
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   const [held, setHeld] = useState<PageKey | null>(null)
   // The finger that long-pressed is still down; its release must not press the key now under it.
   const pressedSinceHoldRef = useRef(false)
   const hold = (pageKey: PageKey) => {
+    triggerMediumImpact()
     pressedSinceHoldRef.current = false
     setHeld(pageKey)
   }
   const keyButton = (pageKey: PageKey, label: string, onPress: () => void) => (
     <Pressable
       key={label}
-      style={styles.target}
+      style={({ pressed }) => [styles.target, pressed && styles.pressed]}
       onPressIn={() => {
         pressedSinceHoldRef.current = true
       }}
@@ -90,11 +93,9 @@ export function MobileBrowserPageKeys({
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      {({ pressed }) => (
-        <View style={[styles.key, pressed && styles.pressed]}>
-          <Text style={styles.keyText}>{label}</Text>
-        </View>
-      )}
+      <View style={styles.key}>
+        <Text style={styles.keyText}>{label}</Text>
+      </View>
     </Pressable>
   )
   return (
@@ -135,17 +136,15 @@ export function MobileBrowserPageKeys({
             {ARROWS.map((pageKey) => (
               <Pressable
                 key={pageKey.key}
-                style={styles.target}
+                style={({ pressed }) => [styles.target, pressed && styles.pressed]}
                 onPress={() => onKey(pageKey.key)}
                 onLongPress={() => hold(pageKey)}
                 accessibilityRole="button"
                 accessibilityLabel={pageKey.key}
               >
-                {({ pressed }) => (
-                  <View style={[styles.arrow, pressed && styles.pressed]}>
-                    <Text style={styles.keyText}>{pageKey.label}</Text>
-                  </View>
-                )}
+                <View style={styles.arrow}>
+                  <Text style={styles.keyText}>{pageKey.label}</Text>
+                </View>
               </Pressable>
             ))}
           </View>
@@ -170,19 +169,20 @@ function GhostKey({
   icon: React.ReactNode
   onPress: () => void
 }) {
+  const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
-      style={styles.target}
+      style={({ pressed }) => [styles.target, pressed && styles.pressed]}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      {({ pressed }) => <View style={[styles.ghostKey, pressed && styles.pressed]}>{icon}</View>}
+      <View style={styles.ghostKey}>{icon}</View>
     </Pressable>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     position: 'absolute',
     left: 0,
@@ -195,7 +195,7 @@ const styles = themedStyleSheet(() => ({
     paddingHorizontal: spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel
+    backgroundColor: colors.chatCanvas
   },
   target: {
     height: KEY_ROW_HEIGHT,

@@ -19,7 +19,7 @@ export async function headMovedOnlyByRebaseRun(
   try {
     const head = (await gitExecFileAsync(['rev-parse', '--verify', 'HEAD'], options)).stdout.trim()
     const { stdout } = await gitExecFileAsync(
-      ['reflog', 'show', '-n', '1000', '--format=%H%x00%gs', 'HEAD', '--'],
+      ['reflog', 'show', '--no-show-signature', '-n', '1000', '--format=%H%x00%gs', 'HEAD', '--'],
       options
     )
     const entries = stdout

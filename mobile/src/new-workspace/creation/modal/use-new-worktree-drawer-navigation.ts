@@ -8,18 +8,43 @@ export type NewWorktreeDrawerView =
   | 'runTarget'
   | 'agent'
   | 'trust'
+  // Add project's views: the form's own drawer shows them in place of the form.
+  | 'addChoose'
+  | 'addFolder'
+  | 'addClone'
+  | 'addCreate'
+  | 'addCloneInto'
+  | 'addCreateIn'
+
+const ADD_PROJECT_VIEWS: ReadonlySet<NewWorktreeDrawerView> = new Set([
+  'addChoose',
+  'addFolder',
+  'addClone',
+  'addCreate',
+  'addCloneInto',
+  'addCreateIn'
+])
+
+/** An Add project view, which is the form drawer's content rather than a sheet of its own. */
+export function isAddProjectView(view: NewWorktreeDrawerView): boolean {
+  return ADD_PROJECT_VIEWS.has(view)
+}
 
 // One frame: every sheet shares BottomDrawerModalHost's one native Modal, so there is no second iOS presentation to wait out.
 const NEW_WORKTREE_DRAWER_TRANSITION_MS = 16
 
 export function useNewWorktreeDrawerNavigation(modalVisible: boolean): {
   drawerView: NewWorktreeDrawerView
+  /** The view the form's drawer shows: during a transition, the one it is leaving, so nothing flashes. */
+  formContentView: NewWorktreeDrawerView
   formSheetVisible: boolean
   formSheetInteractive: boolean
   transitionDrawer: (nextView: Exclude<NewWorktreeDrawerView, 'transition'>) => void
   openSourceDrawer: () => void
 } {
   const [drawerView, setDrawerView] = useState<NewWorktreeDrawerView>('form')
+  // The view a transition leaves, which the form's drawer keeps showing for that one frame.
+  const [leaving, setLeaving] = useState<NewWorktreeDrawerView>('form')
   const drawerTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Cancel queued transitions on close so the next open cannot inherit a stale drawer.
@@ -46,6 +71,9 @@ export function useNewWorktreeDrawerNavigation(modalVisible: boolean): {
     if (drawerTransitionTimerRef.current) {
       clearTimeout(drawerTransitionTimerRef.current)
     }
+    if (drawerView !== 'transition') {
+      setLeaving(drawerView)
+    }
     setDrawerView('transition')
     drawerTransitionTimerRef.current = setTimeout(() => {
       drawerTransitionTimerRef.current = null
@@ -62,11 +90,13 @@ export function useNewWorktreeDrawerNavigation(modalVisible: boolean): {
     setDrawerView('source')
   }
 
+  const formContentView = drawerView === 'transition' ? leaving : drawerView
   return {
     drawerView,
+    formContentView,
     // Pickers stack over the pinned form, so closing one reveals it in place and the host is never empty (#16165).
     formSheetVisible: modalVisible,
-    formSheetInteractive: drawerView === 'form',
+    formSheetInteractive: formContentView === 'form' || isAddProjectView(formContentView),
     transitionDrawer,
     openSourceDrawer
   }

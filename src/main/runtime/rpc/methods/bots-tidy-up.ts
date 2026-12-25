@@ -1,6 +1,6 @@
 // Tidy-up over RPC: its state and last summary for Settings and the phone, Tidy now, and Undo of the
 // last one, which reverts that run's one History row.
-import { botTidyUp, type BotTidyUpView } from '../../../../shared/bots/bot-tidy-up'
+import { botTidyUp, type BotTidyUpView } from '../../../../shared/bots/soul-memory/bot-tidy-up'
 import {
   BotTidyUpAct,
   BotTidyUpUndo
@@ -45,7 +45,10 @@ export function botTidyUpView(context: RpcContext, botId: string): BotTidyUpView
   return {
     setting,
     last: state.last ? { ...state.last, undone } : null,
-    running: lastRun !== undefined && lastRun.endedAt === undefined,
+    // A Tidy now waiting for its turn shows as running too, so it never looks ignored.
+    running:
+      (lastRun !== undefined && lastRun.endedAt === undefined) ||
+      runtimeTidyUpRunner(runtime).slots.waitingNow(bot.id),
     turnedOff,
     ...(turnedOff ? { turnedOffFailure: botRunFailure(turnedOff) } : {}),
     error,
@@ -57,12 +60,14 @@ export const BOT_TIDY_UP_METHODS = [
   defineMethod({
     name: 'bots.tidyUp.get',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotTidyUpAct,
     handler: (params, context) => ({ tidyUp: botTidyUpView(context, params.botId) })
   }),
   defineMethod({
     name: 'bots.tidyUp.now',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotTidyUpAct,
     handler: (params, context) => {
       botById(context, params.botId)
@@ -76,6 +81,7 @@ export const BOT_TIDY_UP_METHODS = [
   defineMethod({
     name: 'bots.tidyUp.undo',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotTidyUpUndo,
     handler: async (params, context) => {
       const bot = botById(context, params.botId)

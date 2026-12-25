@@ -1,4 +1,5 @@
 import type * as UseMobileSessionTerminalInputModule from '../../../../terminal/session/input-controls/use-mobile-session-terminal-input'
+import { toastContent, type ToastContent } from '../../../../components/feedback/toast-content'
 import type * as MobileTerminalOperations from '../../../../terminal/host-operations/mobile-terminal-operations'
 import { hookScreenMount } from '../../react-mounting/mounted-screen-tree'
 import { mountFixture } from '../../react-mounting/recorder-fixture-shape'
@@ -49,7 +50,6 @@ export function sessionTerminalGestureMountAdapters(
             client,
             sendTerminalOrderedInput: terminalInputSend.request,
             connState: 'connected',
-            activeHandle: HANDLE,
             clientRef: { current: client },
             connStateRef: { current: 'connected' },
             deviceTokenRef: { current: DEVICE_TOKEN },
@@ -59,20 +59,19 @@ export function sessionTerminalGestureMountAdapters(
             terminalGestureInputBucketsRef: buckets,
             terminalGestureInputQueuesRef: queues,
             terminalGestureInputInFlightRef: inFlight,
-            liveInputRef: { current: null },
-            liveInputFocusTimerRef: { current: null },
             terminalUnsubsRef: { current: new Map([[HANDLE, () => {}]]) },
             hostQueryReplyInputSupportedRef: { current: false },
             hostProgramStatusSupportedRef: { current: false },
-            clearPendingLiveInputCommit: () => {},
-            getTerminalRef: () => undefined,
             unsubscribeTerminal: (handle) => effect('terminal-unsubscribe', { handle }),
             subscribeToTerminal: (handle) => {
               effect('terminal-subscribe', { handle })
               return true
             },
-            showToast: (message: string, durationMs?: number) =>
-              effect('toast', { message, durationMs: durationMs ?? null })
+            showToast: (toast: string | ToastContent, durationMs?: number) =>
+              effect('toast', {
+                message: toastContent(toast).message,
+                durationMs: durationMs ?? null
+              })
           })
         )
       }, effect)

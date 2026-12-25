@@ -5,6 +5,7 @@ import {
   type StructuredAgentCommandSettings
 } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -21,14 +22,21 @@ import type {
 } from '../../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { AgentModelCatalogSuccess } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import { runAgentModelCatalogSession } from '../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import { modelCatalogWorkerSpawner } from '../../../native-chat/agent-model-catalog/agent-model-catalog-worker-spawn'
 import { AgentModelCatalogUnavailableError } from '../../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import type { ProviderProcessLaunch } from '../../../provider-process/provider-process-launch'
-import { buildPiRpcLaunch, piRpcSessionlessEnvironment } from '../launch/rpc-launch'
+import type { ProviderProcessSpawner } from '../../../provider-process/provider-process-spawn'
+import {
+  buildPiRpcLaunch,
+  piRpcSessionlessEnvironment,
+  piSessionlessToolLimit
+} from '../launch/rpc-launch'
 import { checkPiRpcVersion, resolvePiRpcInvocation } from '../launch/rpc-launch-resolution'
 import { piModelOptionId, readPiRpcModelOptions, type PiRpcRequester } from './rpc-model-options'
 import { piRpcModelSchema } from './rpc-model-schema'
+import { piStoredCredentialProviders } from '../../pi-stored-credential-providers'
 
-type PiModelCatalogConnection = PiRpcRequester & { close(): Promise<unknown> }
+export type PiSessionlessProbeConnection = PiRpcRequester & { close(): Promise<unknown> }
 
 const discoveryStateSchema = lazyZodSchema(() =>
   z.object({
@@ -45,25 +53,29 @@ export type PiModelCatalogProbeDeps = {
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   resolveCommand?: typeof resolveCliCommand
   probeVersion?: AgentCliVersionReader
-  connect?: (launch: ProviderProcessLaunch) => PiModelCatalogConnection
+  connect?: (launch: ProviderProcessLaunch) => PiSessionlessProbeConnection
   homePath?: string
 }
 
-function connectPiModelCatalog(launch: ProviderProcessLaunch): PiModelCatalogConnection {
-  const connection: JsonlRpcAgentConnection = new JsonlRpcAgentConnection(launch, {
+export function connectPiSessionlessProbe(
+  launch: ProviderProcessLaunch,
+  spawnImpl?: ProviderProcessSpawner
+): PiSessionlessProbeConnection {
+  const options = {
     // Cancel dialogs after binding; Pi cannot read replies to session_start dialogs before binding.
-    onRecord: (frame) => {
+    onRecord: (frame: Record<string, unknown>) => {
       if (
         frame.type === 'extension_ui_request' &&
         (typeof frame.id === 'string' || typeof frame.id === 'number')
       ) {
-        void connection
+        void conn
           .send({ type: 'extension_ui_response', id: frame.id, cancelled: true })
           .catch(() => undefined)
       }
     }
-  })
-  return connection
+  }
+  const conn: JsonlRpcAgentConnection = new JsonlRpcAgentConnection(launch, options, spawnImpl)
+  return conn
 }
 
 export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentModelCatalogProbe {
@@ -75,9 +87,10 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
   ) => {
     assertStructuredAgentResolutionCurrent(operation)
     const cwd = deps.homePath ?? homedir()
+    const accountDir = requireLegacyAgentSessionAccountHome(accountHome).path
     const { env, command, prefixArgs } = await resolvePiRpcInvocation({
       operation,
-      accountDir: requireLegacyAgentSessionAccountHome(accountHome).path,
+      accountDir,
       resolveEnvironment:
         lookup === 'recover'
           ? deps.resolveEnvironment
@@ -91,7 +104,21 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
     assertStructuredAgentResolutionCurrent(operation)
     return {
       identity: { command, prefixArgs, cwd },
-      inputStamp: await agentModelCatalogInputStamp({ command, prefixArgs, cwd, env }),
+      inputStamp: JSON.stringify(
+        await Promise.all([
+          agentModelCatalogInputStamp({
+            command,
+            prefixArgs,
+            cwd,
+            env,
+            configFiles: [join(accountDir, 'models.json'), join(accountDir, 'settings.json')],
+            inspectInstallPackage: true
+          }),
+          // Pi rewrites auth.json on every token refresh, so only its providers count; missing equals
+          // Pi's first-run `{}`, so the probe creating it does not expire its own listing.
+          piStoredCredentialProviders(accountDir)
+        ])
+      ),
       run: async (
         signal?: AbortSignal,
         runOperation = operation,
@@ -114,11 +141,12 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
           prefixArgs,
           cwd,
           ...piRpcSessionlessEnvironment(env),
-          fullAccess: true
+          fullAccess: true,
+          tools: piSessionlessToolLimit(release, prefixArgs)
         })
         const success = await runAgentModelCatalogSession(
           () =>
-            (deps.connect ?? connectPiModelCatalog)({
+            (deps.connect ?? ((l) => connectPiSessionlessProbe(l, modelCatalogWorkerSpawner())))({
               ...launch,
               args: [...launch.args, '--no-session']
             }),

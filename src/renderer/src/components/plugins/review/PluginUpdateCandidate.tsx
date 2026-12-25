@@ -1,3 +1,4 @@
+import { isPluginReplacedActionDisclosed } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import { pluginBlockCopy } from '../presentation/plugin-block-copy'
 // @protected-copy
 import { Check, ChevronDown } from 'lucide-react'
@@ -102,7 +103,7 @@ function editorGrowthLines(
   // Why generic without the installed manifest: nothing to compare against yet.
   const growth = installed
     ? editorGrowth(installed, next)
-    : { files: [], defaults: [], other: true }
+    : { files: [], defaults: [], contentKinds: [], other: true }
   const lines = [
     ...(growth.files.length > 0
       ? [
@@ -121,8 +122,21 @@ function editorGrowthLines(
             { value0: growth.defaults.join(', ') }
           )
         ]
-      : [])
+      : []),
+    // Why its own line: the same file types reach the editor in a new form.
+    ...growth.contentKinds.map((kind) =>
+      kind === 'bytes'
+        ? t(
+            'auto.components.settings.PluginUpdateAllDialog.readsRawBytes',
+            'Can now read and change non-text files it opens, such as images'
+          )
+        : t(
+            'auto.components.settings.PluginUpdateAllDialog.changesContentKind',
+            'Now handles the files it opens differently'
+          )
+    )
   ]
+  // Why the generic line when nothing names it: main still found the editors reach further.
   return growth.other || lines.length === 0
     ? [...lines, contributionGrowthLabel('customEditors', t)]
     : lines
@@ -137,10 +151,11 @@ const replacementLine = (command: string, action: string, t: Translate): string 
 
 /** What main found the update adds over the installed version, as review lines. */
 export function updateChanges(
-  preview: PluginMarketplaceHostInstallPreview,
+  preview: Pick<PluginMarketplaceHostInstallPreview, 'manifest' | 'accessGrowth'>,
   t: Translate,
   /** The installed manifest, when loaded: names the file types a grown editor reaches. */
-  installedManifest?: EditorManifest | null
+  installedManifest?: EditorManifest | null,
+  floatingWorkspaceInSettings = false
 ): {
   capabilities: string[]
   warnings: string[]
@@ -166,7 +181,10 @@ export function updateChanges(
   // Why named: "Commands" alone would hide that one takes over an Orca action.
   const replacements = growth?.contributions.includes('commands')
     ? preview.manifest.contributes.commands.flatMap((command) =>
-        command.replaces ? [replacementLine(command.title, command.replaces, t)] : []
+        command.replaces &&
+        isPluginReplacedActionDisclosed(command.replaces, floatingWorkspaceInSettings)
+          ? [replacementLine(command.title, command.replaces, t)]
+          : []
       )
     : []
   return {

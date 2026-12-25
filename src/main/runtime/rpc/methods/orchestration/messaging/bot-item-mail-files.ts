@@ -1,18 +1,18 @@
-// `send --to bot:<name> --item <n> --file`: files sent with mail about an item, admitted into that
-// item's chat as its comments' are. Images go with the mail as the chat's image blocks; other files
-// join the body as `@path`. A paired Orca's files arrive already uploaded to this store.
+// `send --to bot:<name> --item <n> --file`: files sent with mail about an item, admitted as its comments'
+// are into the chat the mail goes to (the item's, or Home). Images go with the mail as the chat's image
+// blocks; other files join the body as `@path`. A paired Orca's files arrive already uploaded to this store.
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
 import { parseBotAddress, botOfAddress } from '../../../../../../shared/bot-roster'
 import { admitBotItemCommentAttachments } from '../../../../../bots/bot-item-comment-attachments'
 import { BotItemError } from '../../../../../bots/bot-item-error'
+import { botHomeMailSession } from '../../../../../bots/bot-mail-chat'
 import {
   getAgentSessionAttachmentClaimer,
   getAgentSessionAttachmentStore
 } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { resolveItem } from '../../bots-items-write-support'
 import { botChatTakingMail } from '../../bots-chats'
 
 type ItemMail = {
@@ -22,9 +22,12 @@ type ItemMail = {
   images?: readonly string[]
 }
 
+/** `chat` is the item's chat `routeBotMail` chose, or undefined for Home; the files are claimed for
+ *  that same chat, so they never land in one chat while the mail goes to another. */
 export async function withItemMailFiles<T extends ItemMail>(
   runtime: OrcaRuntimeService,
-  mail: T
+  mail: T,
+  chat: string | undefined
 ): Promise<T> {
   const local = mail.params.files ?? []
   const uploaded = mail.attachments ?? []
@@ -36,10 +39,9 @@ export async function withItemMailFiles<T extends ItemMail>(
   if (mail.params.item === undefined || !bot) {
     throw new OrchestrationError(
       'invalid_argument',
-      "--file goes with --to bot:<name> --item <n>: the files go to that item's chat. Nothing was sent."
+      "--file goes with --to bot:<name> --item <n>: the files go to that item's chat, or the Home Chat once that chat is closed. Nothing was sent."
     )
   }
-  const item = await resolveItem(runtime.botItems.store(), mail.params.item)
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
   const others = uploaded.filter((path) => !isAgentInlineImagePath(path))
   const body = [mail.params.body?.trimEnd(), others.map(formatNativeChatFileReference).join('\n')]
@@ -51,7 +53,11 @@ export async function withItemMailFiles<T extends ItemMail>(
         store: getAgentSessionAttachmentStore(),
         local: local.length > 0,
         claim: getAgentSessionAttachmentClaimer(),
-        chat: () => botChatTakingMail(runtime, bot, item.chatId)
+        // The item's chat closing after it was chosen refuses the mail, which can no longer reach it.
+        chat: async () =>
+          chat === undefined
+            ? { sessionId: await botHomeMailSession(runtime, bot), title: null }
+            : botChatTakingMail(runtime, bot, chat)
       },
       body,
       uploaded.filter(isAgentInlineImagePath),

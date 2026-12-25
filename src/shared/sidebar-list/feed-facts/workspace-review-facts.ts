@@ -57,6 +57,14 @@ export function readWorkspaceReviewPR<T extends CachedPR>(
   if (!pr || (typeof pr.number === 'number' && isGitHubPRSuppressed(worktree, pr.number))) {
     return null
   }
+  // A branch cache entry for an earlier PR must not speak for a different explicitly linked PR.
+  if (
+    typeof worktree.linkedPR === 'number' &&
+    typeof pr.number === 'number' &&
+    pr.number !== worktree.linkedPR
+  ) {
+    return null
+  }
   return pr
 }
 
@@ -78,13 +86,6 @@ export function prGroupOfPsLinkedPR(linkedPR: { state: string } | null | undefin
   return linkedPR && linkedPR.state !== UNCACHED_LINKED_PR_STATE
     ? getPRGroupKeyForState(linkedPR.state)
     : 'in-progress'
-}
-
-export function workspaceReviewFactsEqual(
-  a: WorkspaceReviewFact | null | undefined,
-  b: WorkspaceReviewFact | null | undefined
-): boolean {
-  return a?.provider === b?.provider && a?.reviewState === b?.reviewState
 }
 
 /** Read each listed worktree with its own repo, keyed by row identity. */

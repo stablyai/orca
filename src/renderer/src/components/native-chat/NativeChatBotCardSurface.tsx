@@ -12,6 +12,7 @@ import { NativeChatImportDoneCard } from './NativeChatImportDoneCard'
 import { NativeChatImportPlanCard } from './NativeChatImportPlanCard'
 import { NativeChatMemoryUpdatedRow } from './NativeChatMemoryUpdatedRow'
 import { NativeChatToolAddedCard } from './NativeChatToolAddedCard'
+import { NativeChatSentSessionRequest } from './messages/events/NativeChatSentSessionRequest'
 
 export type NativeChatBotCardContext = {
   messageId: string
@@ -45,6 +46,9 @@ const DESKTOP_BOT_CARDS: {
       timestamp={timestamp}
       fallback={fallback}
     />
+  ),
+  sentSessionRequest: (card, { timestamp }) => (
+    <NativeChatSentSessionRequest card={card} timestamp={timestamp} />
   ),
   googleSetup: (card, { fallback }) => <GoogleSetupChatCard card={card} fallback={fallback} />,
   composioSetup: (card, { fallback }) => <ComposioSetupChatCard card={card} fallback={fallback} />,

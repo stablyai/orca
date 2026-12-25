@@ -12,6 +12,10 @@ import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type { Repo } from '../../shared/repository/repo-types'
 import { splitWorktreeId, worktreeIdentityKey } from '../../shared/worktree/id'
+import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey
+} from '../../shared/workspace/identity/person-workspace-key'
 import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
 import {
   getAllDaemonAdapters,
@@ -22,7 +26,7 @@ import { isFolderWorkspaceIdForRepo } from '../ipc/worktrees/folder-workspace-mo
 import type { Store } from '../persistence/loading-store/store'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'
-import { listLocalRepoWorktreesStrict } from '../workspaces/catalog/repo-worktrees'
+import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-worktrees'
 import { listRegisteredPtys, registerPty } from './pty-registry'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
 import { errorMessage } from '../../shared/errors/error-message'
@@ -46,7 +50,10 @@ export const LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY = 4
 let hasHydrated = false
 let hydrationInFlight: Promise<void> | null = null
 
-export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<void> {
+export function hydrateLocalPtyRegistryAtBoot(
+  store: HydrationStore,
+  onHydratedPty?: (ptyId: string, worktreeId: string) => void
+): Promise<void> {
   if (hasHydrated) {
     return Promise.resolve()
   }
@@ -60,7 +67,7 @@ export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<vo
   }, LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS)
   let attempt!: Promise<void>
   attempt = waitForPromiseWithSignal(
-    hydrateLocalPtyRegistry(store, controller.signal),
+    hydrateLocalPtyRegistry(store, controller.signal, onHydratedPty),
     controller.signal
   )
     .then((complete) => {
@@ -83,7 +90,8 @@ export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<vo
 
 async function hydrateLocalPtyRegistry(
   store: HydrationStore,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onHydratedPty?: (ptyId: string, worktreeId: string) => void
 ): Promise<boolean> {
   throwIfSignalAborted(signal)
   const provider = getDaemonProvider()
@@ -130,7 +138,7 @@ async function hydrateLocalPtyRegistry(
       async (repo) => {
         throwIfSignalAborted(signal)
         const worktrees = await waitForPromiseWithSignal(
-          listLocalRepoWorktreesStrict(repo, {
+          listLocalRepoWorktreeGraphStrict(repo, {
             ...getLocalProjectWorktreeGitOptions(store, repo),
             signal
           }),
@@ -183,6 +191,7 @@ async function hydrateLocalPtyRegistry(
     if (!worktreeId || !isVerifiedLocalWorktree(worktreeId)) {
       continue
     }
+    onHydratedPty?.(info.sessionId, worktreeId)
     registerPty({
       ptyId: info.sessionId,
       worktreeId,
@@ -198,6 +207,10 @@ async function hydrateLocalPtyRegistry(
   return complete
 
   function isVerifiedLocalWorktree(worktreeId: string): boolean {
+    if (isPersonWorkspaceKey(worktreeId)) {
+      const home = homeOfPersonWorkspace(worktreeId)
+      return home !== null && verifiedLocalFolderKeys.has(home)
+    }
     if (verifiedLocalFolderKeys.has(worktreeId) || verifiedFolderWorktreeIds.has(worktreeId)) {
       return true
     }

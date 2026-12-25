@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useAppStore } from '../../../../store/index'
 import { EMPTY_LAYOUT } from '../empty-terminal-layout'
-import { resolveTerminalLayoutActiveLeafId } from './terminal-layout-active-leaf'
+import { resolveTerminalLayoutActiveLeafId } from '@/lib/terminal/layout/terminal-layout-active-leaf'
 import { shouldIgnoreStalePanePtyLayoutBinding } from '../../pty-connection/reattach/pane-pty-layout-binding'
 import { useExpandCollapseActions } from '../expand/expanded-pane-layout'
 import { notifyQueuedRestartPaneBound } from '../../account-restart/pane-account-restart-readiness'
@@ -60,6 +60,10 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
           ptyIdsByLeafId: { ...existingBindings, [leafId]: ptyId }
         })
         notifyQueuedRestartPaneBound(tabId, ptyId)
+        return
+      }
+      // Why: main's close frame already dropped this leaf; rewriting the layout would be a no-op save.
+      if (!Object.hasOwn(existingBindings, leafId) && !repairActiveLeafOnClear) {
         return
       }
       const nextBindings = { ...existingBindings }
@@ -144,6 +148,7 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
     restoreExpandedLayout,
     refreshPaneSizes,
     syncExpandedLayout,
+    restructureWhileUnzoomed,
     toggleExpandPane
   } = useExpandCollapseActions({
     expandedPaneIdRef,
@@ -168,6 +173,7 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
     restoreExpandedLayout,
     refreshPaneSizes,
     syncExpandedLayout,
+    restructureWhileUnzoomed,
     toggleExpandPane
   }
 }

@@ -1,6 +1,7 @@
+import { whenBrowserRoutePartitionsReady } from '../../routing/partitions/browser-route-partition-retirement-gate'
 import { boundRoutePartition } from './browser-client-route-cookie-import'
 import { forgetClientRouteCookieImportSource } from './client-route-cookie-import-source-store'
-import { getPairedRuntimeBrowserClientRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
+import { getPairedRuntimeBrowserClientRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { clearRoutePartitionCookies } from '../route-partition/browser-route-partition-cookie-clear'
 
 /** Clears the jar a server profile's This-device pages use on this desktop; null when this desktop doesn't host them. */
@@ -9,6 +10,12 @@ export async function clearClientRouteProfileCookies(
   profileId: string
 ): Promise<boolean | null> {
   const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(environmentId)
+  const isCurrent = () =>
+    getPairedRuntimeBrowserClientRouteIdentity(environmentId) === routeIdentity
+  await whenBrowserRoutePartitionsReady()
+  if (!isCurrent()) {
+    return false
+  }
   if (!routeIdentity) {
     return null
   }
@@ -19,5 +26,5 @@ export async function clearClientRouteProfileCookies(
   if (partition !== null) {
     await clearRoutePartitionCookies(partition)
   }
-  return true
+  return isCurrent()
 }

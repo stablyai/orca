@@ -207,10 +207,13 @@ const prCommentSchema = z
     path: prText('path'),
     threadId: prText('threadId'),
     isResolved: prFlag('isResolved'),
+    hiddenReason: prText('hiddenReason'),
     isOutdated: prFlag('isOutdated'),
+    side: salvagedOptional('side', z.enum(['LEFT', 'RIGHT'])),
     line: prCount('line'),
     startLine: prCount('startLine'),
     diffHunk: prText('diffHunk'),
+    originalDiffHunk: prText('originalDiffHunk'),
     isBot: prFlag('isBot')
   })
   .transform((comment): PRComment => ({
@@ -229,6 +232,9 @@ const prCommentSchema = z
     startLine: comment.startLine,
     // Newer hosts only; absent keeps the comment's shape unchanged for older ones.
     ...(comment.diffHunk ? { diffHunk: comment.diffHunk } : {}),
+    ...(comment.originalDiffHunk ? { originalDiffHunk: comment.originalDiffHunk } : {}),
+    ...(comment.side ? { side: comment.side } : {}),
+    ...(comment.hiddenReason ? { hiddenReason: comment.hiddenReason } : {}),
     isBot: comment.isBot
   }))
 

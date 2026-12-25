@@ -33,7 +33,10 @@ export function NativeChatTranscriptScope({
     <NativeChatVisualOwnerContext.Provider value={value.visualOwner}>
       <NativeChatFileLinkExistenceContext.Provider value={value.existence}>
         <NativeChatMarkdownImageOwnerContext.Provider value={value.image}>
-          <NativeChatLinkPeekProvider fileLinkContext={value.image.fileLinkContext}>
+          <NativeChatLinkPeekProvider
+            fileLinkContext={value.image.fileLinkContext}
+            isVisible={value.image.isVisible}
+          >
             {children}
           </NativeChatLinkPeekProvider>
         </NativeChatMarkdownImageOwnerContext.Provider>
@@ -57,8 +60,8 @@ export function NativeChatTabTranscriptScope({
   children: ReactNode
 }): React.JSX.Element {
   const visualOwner = useNativeChatTabVisualOwner(target ?? null, sessionId, tabId)
-  const existence = useNativeChatTabFileLinkExistence(tabId)
   const image = useNativeChatTabMarkdownImageOwner(tabId, isVisible, sessionId)
+  const existence = useNativeChatTabFileLinkExistence(image.fileLinkContext, isVisible)
   return (
     <NativeChatTranscriptScope value={{ visualOwner, image, existence }}>
       {children}

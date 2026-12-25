@@ -1,4 +1,3 @@
-import { useTerminalPaneAttention } from '../titles/use-terminal-pane-attention'
 import { useRestoredBannerTitleSpace } from '../session-restore/use-restored-banner-title-space'
 import { usePaneTitleOverlayGeometry } from '../titles/use-pane-title-overlay-geometry'
 import { useRestoredBannerPanePruning } from '../session-restore/use-restored-banner-pane-pruning'
@@ -31,8 +30,6 @@ export function useTerminalPaneTitleEffects(controller: TerminalPaneMountedContr
     tabId,
     worktreeId
   } = controller
-
-  useTerminalPaneAttention({ terminalManager, managerRef, paneCount, tabId })
 
   useRestoredBannerTitleSpace({
     terminalManager,

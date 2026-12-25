@@ -1,10 +1,13 @@
+import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { toast } from 'sonner'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { LoaderCircle } from 'lucide-react'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { jiraListGridStyle } from './listing/jira-list-columns'
 import { JiraListColumnsMenu } from './listing/jira-list-columns-menu'
 import { TaskPageJiraSortControls } from './listing/task-page-jira-sort-controls'
@@ -109,9 +112,9 @@ export function TaskPageJiraContent({
     ) : (
       <div
         style={jiraListGridStyle(jiraColumns)}
-        className="@container flex min-h-0 max-h-full flex-col overflow-hidden rounded-md rounded-t-none border border-t-0 border-border/50 bg-background shadow-sm"
+        className="@container flex min-h-0 max-h-full flex-col overflow-hidden bg-background"
       >
-        <div className="flex min-h-10 flex-none flex-wrap items-center justify-between gap-3 border-b border-border/50 bg-muted/35 px-3 py-1">
+        <div className="flex min-h-10 flex-none flex-wrap items-center justify-between gap-3 border-b border-border/50 bg-muted/35 px-(--rail-page-gutter) py-1">
           <div className="min-w-0 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
             {t('auto.components.TaskPage.63b2abd3aa', 'Jira issues')}
           </div>
@@ -135,11 +138,12 @@ export function TaskPageJiraContent({
           </div>
         </div>
 
-        <div
-          className="min-h-0 flex-1 overflow-auto scrollbar-sleek"
-          style={{
-            scrollbarGutter: 'stable'
-          }}
+        <RailPageScroll
+          className={cn(
+            'min-h-0 flex-1 overflow-auto scrollbar-sleek',
+            // The board is capped at the visible height, so its horizontal scrollbar stays on screen.
+            jiraViewMode === 'board' && 'flex flex-col'
+          )}
         >
           {jiraViewMode === 'list' ? (
             <TaskPageJiraSortControls
@@ -171,7 +175,7 @@ export function TaskPageJiraContent({
               {Array.from({
                 length: 6
               }).map((_, i) => (
-                <div key={i} className="px-3 py-3">
+                <div key={i} className="px-(--rail-page-gutter) py-3">
                   <div className="h-4 w-4/5 animate-pulse rounded bg-muted/70" />
                   <div className="mt-2 h-3 w-3/5 animate-pulse rounded bg-muted/60" />
                 </div>
@@ -227,10 +231,11 @@ export function TaskPageJiraContent({
             <TaskPageJiraIssueList
               getIssueWorkspaces={getJiraIssueWorkspaces}
               onOpenWorkspace={(workspace) => {
-                if (
-                  activateAndRevealWorktree(workspace.id, { navigationIntent: 'user-open' }) ===
-                  false
-                ) {
+                const result = activateAndRevealWorktreeWithOutcome(workspace.id, {
+                  navigationIntent: 'user-open',
+                  ...(workspace.hostId ? { executionHostId: workspace.hostId } : {})
+                })
+                if (!workspaceNavigationRequested(result)) {
                   toast.error(
                     t(
                       'jira.workspace.openFailed',
@@ -251,7 +256,7 @@ export function TaskPageJiraContent({
               statusOrder={displayedJiraStatusOrder}
             />
           )}
-        </div>
+        </RailPageScroll>
         <JiraIssueWorkspace
           issue={selectedJiraIssue}
           onUse={handleUseJiraItem}

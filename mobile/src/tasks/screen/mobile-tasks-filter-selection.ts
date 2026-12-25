@@ -1,268 +1,224 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
-import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
 import { translate } from '../../i18n/mobile-i18n'
-import {
-  normalizeGitHubPreset,
-  githubKindFromQuery,
-  normalizeLinearFilter
-} from '../item-detail/mobile-tasks-item-mapping'
-import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-preset-query'
-import {
-  getDefaultPresetForGitHubTaskKind,
-  scopeGitHubTaskSearch
-} from '../../../../src/shared/work-items/task-github-search'
-import { normalizeJiraFilter } from '../providers/jira/mobile-jira-issue-filters'
 import { linearWorkspaceSelect } from '../screen-state/mobile-task-runtime-operations'
-import { linearAccountClient } from '../task-list/linear-account-host'
-import type {
-  GitHubMode,
-  GitHubPreset,
-  GitLabView,
-  LinearFilter
-} from '../mobile-tasks-view-state-types'
+import {
+  TrackerAccountDestinationError,
+  trackerAccountWriteClient
+} from '../task-list/tracker-account-host'
+import { taskBaseQuery, type TasksTab, type TaskState } from '../task-list/task-view'
+import type { GitHubTaskKind, LinearFilter } from '../mobile-tasks-view-state-types'
+import { githubSearchFieldText, withoutTabQualifiers } from './github-task-search-field'
 
-// Restores the provider's last view and query so switching sources round-trips.
-export function selectMobileTasksProvider(model: ConnectionPresentationModel, next: TaskProvider) {
-  const {
-    githubPreset,
-    persistTaskSource,
-    setAppliedQuery,
-    setGithubKind,
-    setGithubMode,
-    setGithubPreset,
-    setItems,
-    setLinearFilter,
-    setJiraFilter,
-    setProvider,
-    setQuery,
-    taskResumeRef
-  } = model
-  const resume = taskResumeRef.current
-  persistTaskSource(next)
-  setProvider(next)
-  setItems([])
-  if (next === 'github') {
-    const nextMode = resume.githubMode === 'project' ? 'project' : 'items'
-    setGithubMode(nextMode)
-    if (nextMode === 'project') {
-      setQuery('')
-      setAppliedQuery('')
-      return
-    }
-    const preset =
-      resume.githubItemsPreset === null
-        ? githubPreset
-        : normalizeGitHubPreset(resume.githubItemsPreset ?? githubPreset)
-    const nextQuery =
-      resume.githubItemsPreset === null
-        ? (resume.githubItemsQuery ?? '')
-        : getTaskPresetQuery(preset)
-    const nextKind = githubKindFromQuery(nextQuery, preset)
-    setGithubPreset(preset)
-    setGithubKind(nextKind)
-    setQuery(nextQuery)
-    setAppliedQuery(scopeGitHubTaskSearch(nextQuery, nextKind))
-  } else if (next === 'linear') {
-    const nextQuery = resume.linearQuery ?? ''
-    setLinearFilter(normalizeLinearFilter(resume.linearPreset))
-    setQuery(nextQuery)
-    setAppliedQuery(nextQuery.trim())
-  } else if (next === 'jira') {
-    const nextQuery = resume.jiraQuery ?? ''
-    setJiraFilter(normalizeJiraFilter(resume.jiraPreset))
-    setQuery(nextQuery)
-    setAppliedQuery(nextQuery.trim())
-  } else {
-    setQuery('')
-    setAppliedQuery('')
-  }
+type TaskFilterModel = ConnectionPresentationModel
+
+/** GitHub's list as a tab wants it, with what was typed kept on top. */
+function listGitHubTasks(model: TaskFilterModel, kind: GitHubTaskKind, state: TaskState): void {
+  const typed =
+    model.tasksView === 'board' ? '' : githubSearchFieldText(model.query, model.baseQuery)
+  const query = `${taskBaseQuery(kind, state)} ${withoutTabQualifiers(typed)}`.trim()
+  model.setGithubKind(kind)
+  model.setTaskState(state)
+  model.setQuery(query)
+  model.setAppliedQuery(query)
 }
 
-export function selectMobileTasksGitHubKind(model: ConnectionPresentationModel, kind: GitHubMode) {
-  const {
-    persistTaskResumeState,
-    setAppliedQuery,
-    setGithubKind,
-    setGithubMode,
-    setGithubPreset,
-    setItems,
-    setQuery
-  } = model
-  if (kind === 'project') {
-    setGithubMode('project')
-    setItems([])
-    persistTaskResumeState({ githubMode: 'project' })
+export function selectTasksTab(model: TaskFilterModel, tab: TasksTab): void {
+  if (tab === model.tasksView) {
     return
   }
-  const preset = kind === 'prs' ? 'prs' : 'issues'
-  const nextQuery = getTaskPresetQuery(preset)
-  setGithubMode('items')
-  setGithubKind(kind)
-  setGithubPreset(preset)
-  setQuery(nextQuery)
-  setAppliedQuery(nextQuery)
-  persistTaskResumeState({
-    githubMode: 'items',
-    githubItemsPreset: preset,
-    githubItemsQuery: nextQuery
-  })
-}
-
-export function selectMobileTasksGitHubPreset(
-  model: ConnectionPresentationModel,
-  preset: GitHubPreset
-) {
-  const nextQuery = getTaskPresetQuery(preset)
+  model.setTasksView(tab)
+  model.setProvider('github')
   model.setGithubMode('items')
-  model.setGithubKind(preset === 'issues' || preset === 'my-issues' ? 'issues' : 'prs')
-  model.setGithubPreset(preset)
-  model.setQuery(nextQuery)
-  model.setAppliedQuery(nextQuery)
-  model.persistTaskResumeState({ githubItemsPreset: preset, githubItemsQuery: nextQuery })
+  listGitHubTasks(model, tab === 'prs' ? 'prs' : 'issues', 'open')
 }
 
-export function selectMobileTasksGitLabView(model: ConnectionPresentationModel, view: GitLabView) {
-  model.setGitlabView(view)
-  if (view === 'todos') {
-    // GitLab Todos has no server search query; clear item filters instead of carrying an invisible one.
-    model.setQuery('')
-    model.setAppliedQuery('')
+export function selectTaskState(model: TaskFilterModel, state: TaskState): void {
+  listGitHubTasks(model, model.githubKind, state)
+}
+
+export type TaskBoard = 'github' | 'linear'
+
+export function openTaskBoard(model: TaskFilterModel, board: TaskBoard): void {
+  const query = board === 'linear' ? (model.taskResumeRef.current.linearQuery ?? '') : ''
+  model.setTasksView('board')
+  model.setProvider(board)
+  model.setGithubMode(board === 'github' ? 'project' : 'items')
+  model.setItems([])
+  model.setQuery(query)
+  model.setAppliedQuery(query.trim())
+}
+
+/** Turns a source on or off; the last one on stays. */
+export function toggleTaskSource(model: TaskFilterModel, source: TaskProvider): void {
+  const { connectedSources, hiddenSources, setHiddenSources, shownSources } = model
+  const shown = shownSources.includes(source)
+    ? shownSources.filter((candidate) => candidate !== source)
+    : [...shownSources, source]
+  if (shown.length > 0) {
+    setHiddenSources([
+      // One hidden while it isn't connected stays so for when it is.
+      ...(hiddenSources ?? []).filter((hidden) => !connectedSources.includes(hidden)),
+      ...connectedSources.filter((candidate) => !shown.includes(candidate))
+    ])
   }
 }
 
-export function selectMobileTasksLinearFilter(
-  model: ConnectionPresentationModel,
-  filter: LinearFilter
-) {
+export function selectMobileTasksGitLabInboxSource(
+  model: TaskFilterModel,
+  repoId: string | null
+): void {
+  if (model.selectedGitLabTodoRepoId !== repoId) {
+    model.setSelectedGitLabTodoRepoId(repoId)
+  }
+}
+
+export function selectMobileTasksLinearFilter(model: TaskFilterModel, filter: LinearFilter) {
   model.setLinearFilter(filter)
   model.setQuery('')
   model.setAppliedQuery('')
   model.persistTaskResumeState({ linearPreset: filter, linearQuery: '' })
 }
 
-export function selectMobileTasksJiraFilter(
-  model: ConnectionPresentationModel,
-  filter: JiraIssueFilter
-) {
-  model.setJiraFilter(filter)
-  model.setQuery('')
-  model.setAppliedQuery('')
-  model.persistTaskResumeState({ jiraPreset: filter, jiraQuery: '' })
-}
-
-export function selectMobileTasksLinearWorkspace(
-  model: ConnectionPresentationModel,
-  workspaceId: string
-) {
-  const { client, linearAccountBindingRef, loadLinearContext, setError } = model
+export function selectMobileTasksLinearWorkspace(model: TaskFilterModel, workspaceId: string) {
+  const { client, hostCapabilities, hostId, linearAccountBindingRef, loadLinearContext, setError } =
+    model
   model.setSelectedLinearWorkspaceId(workspaceId)
-  model.setSelectedLinearTeamIds(new Set())
   if (!client) {
     return
   }
-  void linearAccountClient(linearAccountBindingRef.current, client)
-    .then((target) => linearWorkspaceSelect.request(target, { workspaceId }))
-    .then(() => loadLinearContext())
-    .catch((err) => {
+  // Opening this picker again rebinds the account; this pick keeps the one it was made under.
+  const binding = linearAccountBindingRef.current
+  const { earlier, isCurrent, finish } = model.beginLinearWorkspaceSwitch()
+  void (async () => {
+    try {
+      // Sent one at a time, or the host could save an earlier pick last.
+      await earlier
+      if (!isCurrent()) {
+        return
+      }
+      const target = await trackerAccountWriteClient({ current: binding }, client, {
+        pairedHostId: hostId,
+        hostCapabilities
+      })
+      if (!isCurrent()) {
+        return
+      }
+      const reply = await linearWorkspaceSelect.request(target, { workspaceId })
+      if (!isCurrent()) {
+        return
+      }
+      if (linearWorkspaceSelect.interpret(reply).accepted) {
+        model.keepLinearWorkspace(workspaceId)
+      }
+      finish()
+      await loadLinearContext()
+    } catch (err) {
+      if (!isCurrent()) {
+        return
+      }
+      // A picker opened again since has its own account, so it stays open.
+      if (
+        err instanceof TrackerAccountDestinationError &&
+        err.requiresReopen &&
+        linearAccountBindingRef.current === binding
+      ) {
+        linearAccountBindingRef.current = null
+        model.setShowFilterSheet(false)
+      }
+      // Show the workspace the desktop kept, not the one picked here.
+      finish()
+      void loadLinearContext().catch(() => {})
       setError(
         err instanceof Error
           ? err.message
           : translate('tasks.filterPickers.switchWorkspaceFailed', 'Failed to switch workspace')
       )
-    })
+    } finally {
+      finish()
+    }
+  })()
 }
 
-function githubPresetIsDefault(model: ConnectionPresentationModel): boolean {
-  return (
-    model.githubPreset === getDefaultPresetForGitHubTaskKind(model.githubKind) ||
-    model.githubPreset === model.defaultGitHubPreset
-  )
+export function selectMobileTasksJiraSite(model: TaskFilterModel, siteId: string): void {
+  model.setJiraConnection((current) => ({ ...current, selection: siteId, sitePicked: true }))
 }
 
-function reposNarrowed(model: ConnectionPresentationModel): boolean {
+function reposNarrowed(model: TaskFilterModel): boolean {
   return model.effectiveRepoIds.size > 0 && model.effectiveRepoIds.size < model.hostedRepos.length
 }
 
+const linearTeamsNarrowed = ({ linearTeams, selectedLinearTeamIds }: TaskFilterModel): boolean =>
+  selectedLinearTeamIds.size > 0 && selectedLinearTeamIds.size < linearTeams.length
+
+// One site is no narrowing even though its id is the selection.
+const jiraSiteNarrowed = ({ jiraConnection }: TaskFilterModel): boolean =>
+  jiraConnection.sites.length > 1 &&
+  Boolean(jiraConnection.selection) &&
+  jiraConnection.selection !== 'all'
+
 /** How many filters differ from their defaults; the bar's filter button shows it. */
-export function mobileTasksFilterCount(model: ConnectionPresentationModel): number {
-  const { provider } = model
+export function mobileTasksFilterCount(model: TaskFilterModel): number {
+  const { provider, shownSources, tasksView } = model
   const count = (...flags: boolean[]) => flags.filter(Boolean).length
-  if (provider === 'github' && model.githubMode === 'project') {
-    // Hidden fields are a display choice, like Linear's Show on rows, not a filter.
-    return count(model.githubProjectSortOverride !== null)
+  if (tasksView === 'board') {
+    return provider === 'github'
+      ? // Hidden fields are a display choice, like Linear's Show on rows, not a filter.
+        count(model.githubProjectSortOverride !== null)
+      : count(
+          linearTeamsNarrowed(model),
+          model.linearFilter !== 'all',
+          model.linearGroupBy !== 'none',
+          model.linearOrderBy !== 'priority'
+        )
   }
-  if (provider === 'github') {
-    return count(reposNarrowed(model), !githubPresetIsDefault(model), model.taskSort !== 'updated')
-  }
-  if (provider === 'gitlab') {
-    return count(
-      reposNarrowed(model),
-      model.gitlabView === 'project' && model.gitlabFilter !== 'opened',
-      model.taskSort !== 'updated'
-    )
-  }
-  if (provider === 'linear') {
-    const teams = model.selectedLinearTeamIds.size
-    return count(
-      teams > 0 && teams < model.linearTeams.length,
-      model.linearFilter !== 'all',
-      model.linearViewMode !== 'list',
-      model.linearGroupBy !== 'none',
-      model.linearOrderBy !== 'priority'
-    )
-  }
+  const lists = tasksView !== 'for-you'
   return count(
-    // One site is no narrowing even though its id is the selection.
-    model.jiraConnection.sites.length > 1 &&
-      Boolean(model.jiraConnection.selection) &&
-      model.jiraConnection.selection !== 'all',
-    model.jiraFilter !== 'assigned' && model.appliedQuery.trim() === '',
-    model.taskSort !== 'updated'
+    shownSources.length < model.connectedSources.length,
+    reposNarrowed(model),
+    lists && model.taskState !== 'open',
+    lists && model.taskSort !== 'updated',
+    tasksView === 'issues' && shownSources.includes('linear') && linearTeamsNarrowed(model),
+    tasksView !== 'prs' && shownSources.includes('jira') && jiraSiteNarrowed(model),
+    !lists && shownSources.includes('gitlab') && model.selectedGitLabTodoRepoId !== null
   )
 }
 
-export function resetMobileTasksFilters(model: ConnectionPresentationModel): void {
-  const { provider } = model
-  if (provider === 'github' && model.githubMode === 'project') {
-    model.setGithubProjectSortOverride(null)
-    return
-  }
-  if (provider === 'github' || provider === 'gitlab') {
-    if (reposNarrowed(model)) {
-      const all = new Set<string>()
-      model.setSelectedRepoIds(all)
-      model.persistRepoSelection(all, model.hostedRepos)
+function showAllLinearTeams(model: TaskFilterModel): void {
+  const allTeams = new Set(model.linearTeams.map((team) => team.id))
+  model.setSelectedLinearTeamIds(allTeams)
+  model.persistLinearTeamSelection(allTeams, model.linearTeams)
+}
+
+export function resetMobileTasksFilters(model: TaskFilterModel): void {
+  if (model.tasksView === 'board') {
+    if (model.provider === 'github') {
+      model.setGithubProjectSortOverride(null)
+      return
     }
-    if (provider === 'github' && !githubPresetIsDefault(model)) {
-      selectMobileTasksGitHubPreset(
-        model,
-        normalizeGitHubPreset(getDefaultPresetForGitHubTaskKind(model.githubKind))
-      )
-    }
-    if (provider === 'gitlab') {
-      model.setGitlabFilter('opened')
-    }
-    model.setTaskSort('updated')
-    return
-  }
-  if (provider === 'linear') {
-    const allTeams = new Set(model.linearTeams.map((team) => team.id))
-    model.setSelectedLinearTeamIds(allTeams)
-    model.persistLinearTeamSelection(allTeams, model.linearTeams)
+    showAllLinearTeams(model)
     if (model.linearFilter !== 'all') {
       selectMobileTasksLinearFilter(model, 'all')
     }
-    model.setLinearViewMode('list')
     model.setLinearGroupBy('none')
     model.setLinearOrderBy('priority')
     return
   }
-  if (model.jiraConnection.sites.length > 1) {
-    model.setJiraConnection((current) => ({ ...current, selection: 'all' }))
+  model.setHiddenSources([])
+  if (reposNarrowed(model)) {
+    const all = new Set<string>()
+    model.setSelectedRepoIds(all)
+    model.persistRepoSelection(all, model.hostedRepos)
   }
-  if (model.jiraFilter !== 'assigned') {
-    selectMobileTasksJiraFilter(model, 'assigned')
+  if (model.taskState !== 'open') {
+    selectTaskState(model, 'open')
   }
   model.setTaskSort('updated')
+  if (linearTeamsNarrowed(model)) {
+    showAllLinearTeams(model)
+  }
+  if (jiraSiteNarrowed(model)) {
+    selectMobileTasksJiraSite(model, 'all')
+  }
+  model.setSelectedGitLabTodoRepoId(null)
 }

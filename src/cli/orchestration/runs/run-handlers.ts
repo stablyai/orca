@@ -2,15 +2,14 @@ import { abbreviateOrchestrationText } from '../../../shared/orchestration/orche
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
-import {
-  getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
-  getRequiredStringFlag
-} from '../../arguments/flags'
+import { getPresentStringFlag, getRequiredStringFlag } from '../../arguments/flags'
+import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../../shared/orchestration/orchestration-run-pagination'
 import type { RunRemovedWork } from '../../../shared/orchestration/orchestration-removed-work'
+import type { DisplacedCoordinator } from '../../../shared/orchestration/displaced-coordinator'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { formatRemovedWorkListing, formatRunRemovedWorkLine } from './removed-work-format'
+import { followUpServerFlag } from '../../hosts/remote-server-selection'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
 import { withReceiptNext } from '../receipt-next-text'
 import {
@@ -49,16 +48,28 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
     const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
     const result = await callOrchestrationMutation<{
       run: { id: string; objective: string; consumer_generation: number }
+      previousCoordinator?: DisplacedCoordinator
     }>(client, flags, 'orchestration.runUse', {
       id: getRequiredStringFlag(flags, 'id'),
       from,
       ...(flags.has('takeover-legacy') ? { takeoverLegacy: true } : {})
     })
     if (!flags.has('full')) {
-      printOrchestrationResult(result, json, { fields: (r) => runFields(r.run) })
+      printOrchestrationResult(result, json, {
+        fields: (r) => ({
+          ...runFields(r.run),
+          previousCoordinator: r.previousCoordinator,
+          warning: r.previousCoordinator && displacedCoordinatorWarning(r.previousCoordinator)
+        })
+      })
       return
     }
-    printResult(result, json, (r) => `Using Run ${r.run.id}: ${r.run.objective}`)
+    printResult(result, json, (r) =>
+      [
+        `Using Run ${r.run.id}: ${r.run.objective}`,
+        ...(r.previousCoordinator ? [formatDisplacedCoordinator(r.previousCoordinator)] : [])
+      ].join('\n')
+    )
   },
 
   'orchestration run-current': async ({ flags, client, cwd, json }) => {
@@ -87,9 +98,9 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
     }>('orchestration.runList', {
       // A 100-Run first page costs an agent thousands of tokens; --full keeps today's page.
       limit:
-        getOptionalPositiveIntegerFlag(flags, 'limit') ??
+        getOptionalPositiveIntegerValueFlag(flags, 'limit') ??
         (flags.has('full') ? ORCHESTRATION_RUN_PAGE_LIMIT : RUN_LIST_DEFAULT_LIMIT),
-      cursor: getOptionalStringFlag(flags, 'cursor')
+      cursor: getPresentStringFlag(flags, 'cursor')
     })
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
@@ -118,7 +129,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   },
 
   'orchestration run-show': async ({ flags, client, json }) => {
-    const cursor = getOptionalStringFlag(flags, 'cursor')
+    const cursor = getPresentStringFlag(flags, 'cursor')
     const removed = flags.has('removed') || cursor !== undefined
     const result = await client.call<{
       run: {
@@ -134,24 +145,37 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
       ...(removed ? { removed: true } : {}),
       ...(cursor ? { cursor } : {})
     })
+    const serverFlag = followUpServerFlag(flags)
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
         fields: (r) => ({ ...runFields(r.run), removedWork: r.removedWork }),
         text: (_, r) =>
           removed
-            ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor)
-            : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}${formatRunRemovedWorkLine(r.run.id, r.removedWork)}`
+            ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor, serverFlag)
+            : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
       })
       return
     }
     printResult(result, json, (r) =>
       removed
-        ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor)
+        ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor, serverFlag)
         : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}\n` +
           `consumer generation ${r.run.consumer_generation}; created ${r.run.created_at}` +
-          `${formatRunRemovedWorkLine(r.run.id, r.removedWork)}`
+          `${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
     )
   }
+}
+
+function displacedCoordinatorWarning(previous: DisplacedCoordinator): string | undefined {
+  return previous.liveness === 'live'
+    ? `${previous.address} is still open and no longer coordinates this Run. If you were not handed this Run, ask the user which of you should coordinate it.`
+    : undefined
+}
+
+function formatDisplacedCoordinator(previous: DisplacedCoordinator): string {
+  const line = `Previous coordinator: ${previous.address} (${previous.liveness}, consumer generation ${previous.consumerGeneration})`
+  const warning = displacedCoordinatorWarning(previous)
+  return warning ? `${line}\nWarning: ${warning}` : line
 }
 
 function runFields(run: { id: string; objective: string; legacy?: number }) {

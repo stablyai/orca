@@ -1,4 +1,4 @@
-import { colors, feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, typography, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 /** Round controls on an action row: attach, mic, Send/Stop. */
@@ -11,21 +11,26 @@ export const COMPOSER_COMPACT_CONTROL_HIT_SLOP = (44 - COMPOSER_COMPACT_CONTROL_
 // Every input uses the composer's size, which also keeps the page above iOS's 16px focus-zoom floor.
 export const COMPOSER_TEXT_SIZE = 16
 export const COMPOSER_LINE_HEIGHT = 22
-const MESSAGE_PADDING_VERTICAL = 2
+export const MESSAGE_PADDING_VERTICAL = 2
+export const MESSAGE_PADDING_HORIZONTAL = 6
 export const MESSAGE_MIN_HEIGHT = 30
 /** The message text's height for this many lines, its own padding included. */
 export const linesHeight = (lines: number) =>
   lines * COMPOSER_LINE_HEIGHT + 2 * MESSAGE_PADDING_VERTICAL
 // A box with no controls is a form field: it opens a few lines tall so it reads as room to write.
 export const FORM_MESSAGE_MIN_HEIGHT = linesHeight(3)
-export const MESSAGE_MAX_HEIGHT = 7 * COMPOSER_LINE_HEIGHT
+// Seven whole lines, the text's own padding included, so the seventh is not cut.
+export const MESSAGE_MAX_HEIGHT = linesHeight(7)
 export const FIELD_MIN_HEIGHT = 44
+/** The composer pill's inset: its round controls sit this far inside the box's 1 pt edge, and this far apart. */
+export const COMPOSER_PILL_INSET = spacing.sm
+const COMPOSER_EDGE = 1
 /** A field is a row of a grouped list: ListRow's height, its text on the row's 16 pt inset. */
 export const FIELD_ROW_HEIGHT = 48
 const FIELD_ROW_INSET = spacing.lg
 // The message text pads itself 6 across and 2 down; its first line sits where a one-line row's does.
 const FIELD_ROWS_PADDING = {
-  paddingHorizontal: FIELD_ROW_INSET - 6,
+  paddingHorizontal: FIELD_ROW_INSET - MESSAGE_PADDING_HORIZONTAL,
   paddingVertical: (FIELD_ROW_HEIGHT - COMPOSER_LINE_HEIGHT) / 2 - MESSAGE_PADDING_VERTICAL
 } as const
 
@@ -50,7 +55,7 @@ const labelControl = {
 
 // A field on its own is a group of one: the group's fill and radius, no edge, so it matches the rows around it.
 // A function, so the fill is read per theme inside the themed sheet.
-const groupOfOne = () =>
+const groupOfOne = (colors: MobilePalette) =>
   ({
     borderWidth: 0,
     borderRadius: radii.surface,
@@ -61,20 +66,41 @@ const groupOfOne = () =>
 const noOwnRing = { outlineWidth: 0 } as const
 
 // The chat composer's look, shared by every text input so they cannot drift apart; plain fields are grouped rows.
-export const composerInputStyles = themedStyleSheet(() => ({
+export const composerInputStylesSheet = themedStyleSheet((colors) => ({
   box: {
-    borderWidth: 1,
+    borderWidth: COMPOSER_EDGE,
     borderColor: colors.composerBorder,
     backgroundColor: colors.composerSurface,
     padding: spacing.md,
     borderRadius: radii.floating
   },
+  // A one-line composer: the chat's idle pill, its round controls inside at the pill's inset.
+  pillBox: {
+    borderWidth: COMPOSER_EDGE,
+    borderColor: colors.composerBorder,
+    backgroundColor: colors.composerSurface,
+    borderRadius: radii.floating,
+    minHeight: COMPOSER_CONTROL_SIZE + 2 * (COMPOSER_PILL_INSET + COMPOSER_EDGE),
+    padding: COMPOSER_PILL_INSET,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: COMPOSER_PILL_INSET
+  },
+  // The pill's own field draws nothing; its text starts where the chat pill's placeholder does.
+  pillField: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: COMPOSER_CONTROL_SIZE,
+    borderRadius: 0,
+    backgroundColor: 'transparent',
+    paddingHorizontal: MESSAGE_PADDING_HORIZONTAL
+  },
   formBox: {
-    ...groupOfOne(),
+    ...groupOfOne(colors),
     ...FIELD_ROWS_PADDING
   },
   fieldInput: {
-    ...groupOfOne(),
+    ...groupOfOne(colors),
     ...noOwnRing,
     fontSize: COMPOSER_TEXT_SIZE,
     color: colors.textPrimary
@@ -90,6 +116,7 @@ export const composerInputStyles = themedStyleSheet(() => ({
   },
   inlineText: {
     flex: 1,
+    minWidth: 0,
     paddingVertical: (COMPOSER_CONTROL_SIZE - MESSAGE_MIN_HEIGHT) / 2
   },
   inlineActions: {
@@ -106,7 +133,7 @@ export const composerInputStyles = themedStyleSheet(() => ({
     fontSize: COMPOSER_TEXT_SIZE,
     lineHeight: COMPOSER_LINE_HEIGHT,
     color: colors.textPrimary,
-    paddingHorizontal: 6,
+    paddingHorizontal: MESSAGE_PADDING_HORIZONTAL,
     paddingTop: MESSAGE_PADDING_VERTICAL,
     paddingBottom: MESSAGE_PADDING_VERTICAL
   },
@@ -116,8 +143,25 @@ export const composerInputStyles = themedStyleSheet(() => ({
     alignItems: 'center',
     gap: spacing.sm
   },
-  actionSpacer: {
-    flex: 1
+  leadingActions: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  inlineLeadingActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  trailingActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  trailingActionsEnd: {
+    marginLeft: 'auto'
   },
   controlButton: {
     ...roundControl,
@@ -152,7 +196,7 @@ export const composerInputStyles = themedStyleSheet(() => ({
     opacity: feedback.pressedOpacity
   },
   field: {
-    ...groupOfOne(),
+    ...groupOfOne(colors),
     minHeight: FIELD_ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
@@ -208,7 +252,7 @@ const unframed = {
   backgroundColor: 'transparent'
 } as const
 
-export const groupFieldStyles = themedStyleSheet(() => ({
+export const groupFieldStylesSheet = themedStyleSheet(() => ({
   line: { ...unframed, minHeight: FIELD_ROW_HEIGHT, paddingHorizontal: FIELD_ROW_INSET },
   lines: { ...unframed, ...FIELD_ROWS_PADDING },
   // A form's first group under its SheetHeader.

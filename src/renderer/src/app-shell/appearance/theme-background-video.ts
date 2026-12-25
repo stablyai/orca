@@ -83,7 +83,11 @@ export function syncThemeBackgroundVideo(
   playing: boolean
 ): void {
   const url = background?.videoUrl
-  if (!url || url === failedUrl) {
+  // Why forget on another URL (or none): re-selecting the theme should try its video again.
+  if (url !== failedUrl) {
+    failedUrl = null
+  }
+  if (!url || failedUrl) {
     removeLayer()
     return
   }

@@ -15,10 +15,12 @@ export type CodexItemStreamDeps = {
     item: CodexThreadItem
   ) => AgentJournalItemIdentity
   attributionFor: CodexRowAttribution
+  onPersisted?: (threadId: string, itemId: string) => void
   coalesceMs?: number
   maxRetainedBytes?: number
   maxTotalRetainedBytes?: number
   schedule?: AgentSessionDeltaCoalescerDeps['schedule']
+  now?: () => number
 }
 
 export type CodexItemStreamState = {

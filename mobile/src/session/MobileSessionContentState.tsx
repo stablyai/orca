@@ -3,9 +3,12 @@ import { CircleAlert, SquareTerminal } from 'lucide-react-native'
 import { MobileOfflineState, MobileStateView } from '../components/feedback/MobileStateView'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import { formatOfflineAsOfTime } from '../components/host-connection/offline-as-of-time'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { useLastSessionTabsAt } from './tabs/mobile-session-last-tabs'
+import { useRouteHandoff } from '../navigation/route-handoff'
+import { useDesktopLinkPairingCopy } from '../components/host-connection/desktop-link-pairing-copy'
+import { useOptionalHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 
 // Tab hydration retries on its own; past this a person needs to know it stalled and how to nudge it.
 const TABS_STALL_MS = 12_000
@@ -35,6 +38,10 @@ export function MobileSessionContentState({
   onNewTab: () => void
 }) {
   const t = useMobileTranslation()
+  const router = useRouteHandoff()
+  // A phone paired with a desktop link is shown no chats, so an empty workspace may still hold some.
+  const chatsHidden = useOptionalHostProtocolGates()?.agentSessionsHidden === true
+  const chatsHiddenCopy = useDesktopLinkPairingCopy()
   const [stalled, setStalled] = useState(false)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -87,7 +94,21 @@ export function MobileSessionContentState({
     return <MobileStateView loading title={t('session.activeContent.creatingTab', 'Creating...')} />
   }
   const createFailure = createError ? describeLoadError(createError, t) : null
-  return (
+  const newTab = {
+    label: t('session.sheets.newTab', 'New tab'),
+    onPress: onNewTab
+  }
+  // Terminals still work over a desktop link, so New tab stays beside Pair again.
+  return chatsHidden ? (
+    <MobileStateView
+      icon={CircleAlert}
+      title={chatsHiddenCopy.title}
+      message={createFailure?.message ?? chatsHiddenCopy.message}
+      details={createFailure?.details}
+      action={newTab}
+      secondaryAction={{ label: chatsHiddenCopy.repair, onPress: () => router.push('/pair-scan') }}
+    />
+  ) : (
     <MobileStateView
       icon={SquareTerminal}
       title={t('session.activeContent.noTabs', 'No tabs open')}
@@ -96,7 +117,7 @@ export function MobileSessionContentState({
         t('session.activeContent.noTabsStart', 'Start an agent or a terminal.')
       }
       details={createFailure?.details}
-      action={{ label: t('session.sheets.newTab', 'New tab'), onPress: onNewTab }}
+      action={newTab}
     />
   )
 }
@@ -112,6 +133,7 @@ function OfflineUnderLastTabs({
   onReconnect: (() => void) | null
 }) {
   const t = useMobileTranslation()
+  const locale = useMobileUiLocale()
   const asOf = useLastSessionTabsAt(lastTabs.hostId, lastTabs.worktreeId)
   return (
     <MobileOfflineState
@@ -120,7 +142,7 @@ function OfflineUnderLastTabs({
         asOf === null
           ? undefined
           : t('session.contentState.tabsAsOf', 'Tabs as of {{time}}', {
-              time: formatOfflineAsOfTime(asOf)
+              time: formatOfflineAsOfTime(asOf, t, locale)
             })
       }
       onReconnect={onReconnect}

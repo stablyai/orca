@@ -8,7 +8,13 @@ export function selectBareRecipientOwner(params: {
   explicitRunId?: string
   boundRuns: () => readonly { id: string }[]
   dispatches: () => Pick<DispatchContextRow, 'id' | 'run_id'>[]
+  /** A refusal for a terminal another Orca's Task holds; local owners above still take precedence. */
+  legacyAttachment?: () => BareRecipientResolution | undefined
   ownerRunIds: () => string[]
+  /** A chat or plain terminal: while `fallback` can reach it, its former Runs only get mail sent in them. */
+  readsOwnMail: boolean
+  /** Whether the sender coordinates the named Run. */
+  senderCoordinates?: (runId: string) => boolean
   fallback: () => BareRecipientResolution
 }): BareRecipientResolution {
   const { handle } = params
@@ -33,7 +39,25 @@ export function selectBareRecipientOwner(params: {
     return mismatch ?? { ok: true, to: `dispatch:${dispatch.id}`, runId: dispatch.run_id }
   }
 
-  const ownerRunIds = params.ownerRunIds()
+  const legacyAttachment = params.legacyAttachment?.()
+  if (legacyAttachment) {
+    return legacyAttachment
+  }
+
+  const owners = params.ownerRunIds()
+  const directReach = owners.length > 0 && params.readsOwnMail ? params.fallback() : undefined
+  const senderRunId = params.senderRunId
+  // runId is cleared so trg_messages_route_coordinator_mail does not rewrite the row to run:<id>.
+  const handBack =
+    directReach?.ok &&
+    senderRunId !== undefined &&
+    owners.includes(senderRunId) &&
+    params.senderCoordinates?.(senderRunId)
+      ? { ...directReach, runId: undefined }
+      : undefined
+  const ownerRunIds = directReach?.ok
+    ? owners.filter((id) => (id === senderRunId ? !handBack : id === params.explicitRunId))
+    : owners
   const selectedRunId = selectHistoricalRun(ownerRunIds, params)
   if (ownerRunIds.length > 0 && !selectedRunId) {
     return ambiguous(
@@ -46,7 +70,7 @@ export function selectBareRecipientOwner(params: {
     return mismatch ?? { ok: true, to: `run:${selectedRunId}`, runId: selectedRunId }
   }
 
-  return params.fallback()
+  return handBack ?? directReach ?? params.fallback()
 }
 
 function selectDispatch<T extends Pick<DispatchContextRow, 'id' | 'run_id'>>(

@@ -8,7 +8,12 @@ import {
   ORCA_CLI_SKILL_NAME,
   ORCHESTRATION_SKILL_NAME
 } from '@/lib/skills/installation/agent-feature-skill-names'
-import { BROWSER_USE_ENABLED_STORAGE_KEY } from '@/lib/browser/browser-use-setup-state'
+import {
+  BROWSER_USE_ENABLED_MIGRATED_STORAGE_KEY,
+  BROWSER_USE_ENABLED_STORAGE_KEY
+} from '@/lib/browser/browser-use-setup-state'
+import { useAppStore } from '@/store/index'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import {
   ORCHESTRATION_ENABLED_STORAGE_KEY,
@@ -47,16 +52,6 @@ const FEATURE_SKILL_NAMES: Record<OnboardingFeatureSetupId, string> = {
   linearTickets: ORCA_LINEAR_SKILL_NAME
 }
 
-const FEATURE_TELEMETRY_IDS: Record<
-  OnboardingFeatureSetupId,
-  EventProps<'onboarding_feature_setup_toggled'>['feature']
-> = {
-  browserUse: 'browser_use',
-  computerUse: 'computer_use',
-  orchestration: 'orchestration',
-  linearTickets: 'linear_tickets'
-}
-
 export type OnboardingFeatureSetupWarning = {
   featureId: OnboardingFeatureSetupId | 'skills'
   message: string
@@ -76,6 +71,7 @@ export type OnboardingFeatureSetupDeps = {
   setStorageItem: (key: string, value: string) => void
   removeStorageItem: (key: string) => void
   notifyOrchestrationStateChanged: () => void
+  setBrowserUseEnabled: (enabled: boolean) => Promise<void>
 }
 
 export function hasSelectedOnboardingFeatureSetup(
@@ -94,12 +90,6 @@ export function onboardingFeatureSetupSkillNames(
   selection: OnboardingFeatureSetupSelection
 ): string[] {
   return selectedOnboardingFeatureSetupIds(selection).map((id) => FEATURE_SKILL_NAMES[id])
-}
-
-export function onboardingFeatureSetupTelemetryFeature(
-  id: OnboardingFeatureSetupId
-): EventProps<'onboarding_feature_setup_toggled'>['feature'] {
-  return FEATURE_TELEMETRY_IDS[id]
 }
 
 // Why: Linear ticket setup is a recommended add-on, not onboarding progress.
@@ -167,7 +157,9 @@ export function createOnboardingFeatureSetupDeps(): OnboardingFeatureSetupDeps {
     openComputerUsePermissionSetup: () => window.api.computerUsePermissions.openSetup(),
     setStorageItem: (key, value) => localStorage.setItem(key, value),
     removeStorageItem: (key) => localStorage.removeItem(key),
-    notifyOrchestrationStateChanged: notifyOrchestrationSetupStateChanged
+    notifyOrchestrationStateChanged: notifyOrchestrationSetupStateChanged,
+    setBrowserUseEnabled: (enabled) =>
+      useAppStore.getState().updateSettingsOrThrow({ agentBrowserUseEnabled: enabled })
   }
 }
 
@@ -192,6 +184,13 @@ export async function runOnboardingFeatureSetup(
   let computerUsePermissionsOpened = false
 
   deps.setStorageItem(BROWSER_USE_ENABLED_STORAGE_KEY, selection.browserUse ? '1' : '0')
+  try {
+    await deps.setBrowserUseEnabled(selection.browserUse)
+    deps.setStorageItem(BROWSER_USE_ENABLED_MIGRATED_STORAGE_KEY, '1')
+  } catch {
+    // Why: unmarked, the startup migration re-applies an opt-out whose settings write failed.
+    deps.removeStorageItem(BROWSER_USE_ENABLED_MIGRATED_STORAGE_KEY)
+  }
   deps.setStorageItem(ORCHESTRATION_ENABLED_STORAGE_KEY, selection.orchestration ? '1' : '0')
   if (selection.orchestration) {
     deps.removeStorageItem(ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY)
@@ -232,5 +231,5 @@ export async function runOnboardingFeatureSetup(
 }
 
 function formatFeatureSetupError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return readIpcErrorDetail(error) ?? String(error)
 }

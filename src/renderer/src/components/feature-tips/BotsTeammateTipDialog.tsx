@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
-import { BOT_MASCOT_URLS } from '@/components/bots/bot-mascots'
+import { BOT_MASCOT_URLS } from '@/components/bots/avatars/bot-mascots'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'

@@ -1,3 +1,4 @@
+import { detectDshComposerDraft } from './dsh-composer-draft'
 import { isStockPlaceholder } from './terminal-composer-stock-placeholder'
 
 export type TerminalCursorContext = {
@@ -30,10 +31,19 @@ export type TerminalComposerDraft = {
 type TerminalComposerMatch = TerminalComposerDraft & { placeholder: boolean }
 
 const COMPOSER_PROMPT_PREFIX = /^\s*[\u276F\u203A\u00BB]\s?/
-const COMPOSER_FRAME_LINE = /^[\u2500\u2501-]{8,}\s*$/
-const COMPOSER_TOP_FRAME_PREFIX = /^[\u2500\u2501-]{8,}/
+export const COMPOSER_FRAME_LINE = /^[\u2500\u2501-]{8,}\s*$/
+export const COMPOSER_TOP_FRAME_PREFIX = /^[\u2500\u2501-]{8,}/
 // Codex can follow the model with reasoning effort and service tier (`gpt-5.4 high Fast`).
 const CODEX_FOOTER_LINE = /^\s*(?:gpt-\S+|o\d\S*)(?:\s+[\w-]+){0,2}\s+[\u00B7\u2022]\s+\S.*$/i
+// Codex marks a draft scrolled past its top with a dim up arrow (U+2191) right of the prompt row's text.
+const CODEX_SCROLL_INDICATOR_END = /\u2191\s*$/
+
+function isCodexScrolledPromptRow(context: TerminalCursorContext, index: number): boolean {
+  return (
+    CODEX_SCROLL_INDICATOR_END.test(context.rows[index] ?? '') &&
+    !CODEX_SCROLL_INDICATOR_END.test(context.typedRows[index] ?? '')
+  )
+}
 
 function composerContinuationRows(
   context: TerminalCursorContext,
@@ -187,7 +197,9 @@ function detectTerminalComposer(
       } else if (
         context.cursorHidden ||
         context.promptGlyphBoldRows[index] !== true ||
-        codexFooterIndex === -1
+        // Why: a draft taller than the composer's cap takes the footer's rows (#51750). Typed reads
+        // stay null there: callers take their text as the whole draft, and only its tail shows.
+        (codexFooterIndex === -1 && (typedOnly || !isCodexScrolledPromptRow(context, index)))
       ) {
         return null
       }
@@ -247,37 +259,12 @@ function detectTerminalComposer(
   return null
 }
 
-// Why: dsh-tui 0.17 boxes its single-line launchpad composer (`│ ❯ draft │`) under a `╭─╮` top.
-// Why String.raw: the orcad bundle must stay ASCII, and the formatter unescapes regex literals.
-const BOXED_COMPOSER_TOP = new RegExp(String.raw`^\s*\u256D\u2500{8,}\u256E\s*$`)
-const BOXED_COMPOSER_ROW = new RegExp(String.raw`^\s*\u2502 \u276F `)
-const BOXED_COMPOSER_RIGHT_EDGE = new RegExp(String.raw`\u2502\s*$`)
-
-function detectBoxedComposerDraft(context: TerminalCursorContext): TerminalComposerDraft | null {
-  const cursorIndex = context.rows.length - 1
-  if (
-    context.cursorHidden ||
-    !BOXED_COMPOSER_ROW.test(context.rows[cursorIndex] ?? '') ||
-    !BOXED_COMPOSER_TOP.test(context.rows[cursorIndex - 1] ?? '')
-  ) {
-    return null
-  }
-  // Why left of the cursor: the empty launchpad paints its placeholder, undimmed, right of it.
-  const typed = context.beforeCursor.replace(BOXED_COMPOSER_ROW, '')
-  if (!typed.trim()) {
-    return null
-  }
-  const text = `${typed}${context.afterCursor.replace(BOXED_COMPOSER_RIGHT_EDGE, '')}`.trim()
-  const row = context.cursorViewportRow
-  return { text, promptRow: row, cursorRow: row, endRow: row, promptGlyph: '❯' }
-}
-
 export function detectTerminalComposerDraft(
   context: TerminalCursorContext | null | undefined
 ): TerminalComposerDraft | null {
-  const boxed = context ? detectBoxedComposerDraft(context) : null
-  if (boxed) {
-    return boxed
+  const dsh = detectDshComposerDraft(context)
+  if (dsh) {
+    return dsh
   }
   const match = detectTerminalComposer(context)
   if (!match || match.placeholder) {
@@ -296,8 +283,9 @@ export function detectTerminalComposerDraft(
 export function readTerminalComposerTypedText(
   context: TerminalCursorContext | null | undefined
 ): string | null {
-  const boxed = context ? detectBoxedComposerDraft(context) : null
-  return boxed ? boxed.text : (detectTerminalComposer(context, true)?.text ?? null)
+  return (
+    detectDshComposerDraft(context)?.text ?? detectTerminalComposer(context, true)?.text ?? null
+  )
 }
 
 /** True when a verified composer paints only a placeholder, suggestion or dim hint right of its cursor. */
@@ -308,9 +296,10 @@ export function hasTerminalComposerPlaceholder(
     return false
   }
   // Why: the IME overlay redraws the row from the cursor without cell attributes, so a dim tail turns white.
+  // Exclude boxed composers whose right border sits in rawAfterCursor and may be dim.
   const onlyDimAfterCursor = !context.afterCursor.trim() || isCaretOverDimSuggestion(context)
   return (
-    (onlyDimAfterCursor && readTerminalComposerTypedText(context) !== null) ||
+    (onlyDimAfterCursor && detectTerminalComposer(context, true) !== null) ||
     detectTerminalComposer(context)?.placeholder === true
   )
 }

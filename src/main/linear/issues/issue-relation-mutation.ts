@@ -1,4 +1,4 @@
-import type { LinearClient } from '@linear/sdk'
+import type { LinearClient } from '../requests/linear-sdk'
 import type { RawRelationNode } from './context/issue-context-graphql'
 import { isAuthError } from '../accounts/linear-account-client'
 import { classifyLinearWriteFailure, LinearWriteFailure } from './linear-issue-write-support'

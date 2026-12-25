@@ -21,17 +21,16 @@
   },
   "overrides": [
     {
-      "files": ["src/renderer/src/**/*.{ts,tsx}"],
+      "files": ["**/src/renderer/src/**/*.{ts,tsx}"],
       "rules": {
         "jsx-a11y/alt-text": "warn",
         "jsx-a11y/anchor-has-content": "warn",
         "jsx-a11y/aria-props": "warn",
-        "jsx-a11y/aria-role": "warn",
-        "jsx-a11y/click-events-have-key-events": "warn"
+        "jsx-a11y/aria-role": "warn"
       }
     },
     {
-      "files": ["**/*.{test,spec}.{ts,tsx}", "tests/**/*.{ts,tsx}"],
+      "files": ["**/*.{test,spec}.{ts,tsx}", "**/tests/**/*.{ts,tsx}"],
       "rules": {
         "vitest/no-conditional-tests": "warn",
         "vitest/no-focused-tests": "warn",

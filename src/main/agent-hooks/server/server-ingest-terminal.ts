@@ -12,7 +12,8 @@ import { isAgentStatusHeldOpenByChildWork } from '../../../shared/agent-status/l
 import { AgentHookServerIngestLaunch } from './server-ingest-launch'
 import {
   antigravityRefusedDoneRetryMs,
-  programStatusHookYieldEndsAt
+  programStatusHookYieldEndsAt,
+  programStatusLeaseRenewsHookRow
 } from './program-status/hook-precedence'
 import { deferProgramStatusRecheck } from './program-status/program-status-recheck'
 import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
@@ -21,7 +22,7 @@ const PROGRAM_STATUS_FACET_REPUBLISH_MS = 250
 
 export abstract class AgentHookServerIngestTerminal extends AgentHookServerIngestLaunch {
   ingestProgramStatusFacet(event: { paneKey: string; facet: ProgramStatusFacet | null }): void {
-    const paneKey = this.resolvePaneKeyAlias(event.paneKey.trim())
+    const paneKey = this.paneKeyAliases.resolve(event.paneKey.trim())
     if (
       paneKey.length > MAX_PANE_KEY_LEN ||
       (!parsePaneKey(paneKey) && !parseLegacyNumericPaneKey(paneKey))
@@ -60,11 +61,15 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     fromProgramStatus?: true
     /** The program left no records: a row only OSC wrote is removed instead. */
     removesProgramStatusRow?: true
+    /** Projected at a program end, or written before a finish mark in its chunk: not a running program's report. */
+    fromEndedProgram?: true
     /** A repeat that renews a live program row's freshness; the window must see it too. */
     renewsProgramStatusLease?: true
+    /** The lease tick settled a child hold no child refreshed; see programStatusHookYieldEndsAt. */
+    lapsesProgramStatusChildHold?: true
   }): void {
     const physicalPaneKey = event.paneKey.trim()
-    let paneKey = this.resolvePaneKeyAlias(physicalPaneKey)
+    let paneKey = this.paneKeyAliases.resolve(physicalPaneKey)
     const parsedPaneKey = parsePaneKey(paneKey)
     const legacyPaneKey = parseLegacyNumericPaneKey(paneKey)
     if (paneKey.length === 0) {
@@ -88,26 +93,48 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       return
     }
     const tabId = paneKey !== physicalPaneKey ? parsedPaneKey?.tabId : reportedTabId
-    const worktreeId = event.worktreeId?.trim() || undefined
     const connectionId =
       typeof event.connectionId === 'string' && event.connectionId.trim().length > 0
         ? event.connectionId.trim()
         : null
+    const worktreeId = this.rowFiling.workspaceFor(
+      paneKey,
+      event.worktreeId?.trim() || undefined,
+      connectionId
+    )
+    if (worktreeId === null) {
+      return
+    }
     const retainedLaunchTokenHash = this.retainedOwnerLaunchTokenHash(paneKey, {
       worktreeId,
       connectionId
     })
     const newRun = event.origin === 'process' && event.payload.state === 'working'
+    const allowRetainedOwner = this.paneGate.restartTokens.get(paneKey)?.allowRetainedOwner === true
     // Process-lifetime working proves a new run, like a hook turn boundary.
-    const disposition = this.getAgentStatusDisposition(
+    const disposition = this.paneGate.decide(
       paneKey,
       newRun
-        ? { processNewTurn: true }
-        : this.restartedStatusLaunchTokenHashByPaneKey.get(paneKey)?.allowRetainedOwner
+        ? { processNewTurn: true, ...(allowRetainedOwner ? { retainedLaunchTokenHash } : {}) }
+        : allowRetainedOwner
           ? { retainedLaunchTokenHash }
           : undefined
     )
-    if (disposition === 'suppress') {
+    // A running program's own report names its root at work or at rest; a done/error result alone
+    // may be the ended program's kept record.
+    const programSpeaks =
+      event.fromProgramStatus === true &&
+      event.removesProgramStatusRow !== true &&
+      event.fromEndedProgram !== true &&
+      event.renewsProgramStatusLease !== true &&
+      event.lapsesProgramStatusChildHold !== true &&
+      ((event.payload.mainAgent?.state ?? 'done') !== 'done' ||
+        event.payload.sessionBoundary === true)
+    const hearsProgram =
+      disposition === 'suppress' &&
+      event.fromProgramStatus === true &&
+      this.admitProgramToRetiredPane(paneKey, programSpeaks)
+    if (disposition === 'suppress' && !hearsProgram) {
       return
     }
     if (event.origin === 'process' && event.payload.state === 'working') {
@@ -138,17 +165,20 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
           authorityVerified: true,
           emitStatusRowMutation: false
         })
-        paneKey = this.resolvePaneKeyAlias(paneKey)
+        paneKey = this.paneKeyAliases.resolve(paneKey)
       }
     }
-    const previous = this.state.lastStatusByPaneKey.get(paneKey) as
+    const recorded = this.state.lastStatusByPaneKey.get(paneKey) as
       | EnrichedAgentHookEventPayload
       | undefined
+    const replacesEndedAgent = programSpeaks && this.takesOverEndedAgentRow(paneKey, hearsProgram)
+    const previous = replacesEndedAgent ? undefined : recorded
+    mutationBefore ??= replacesEndedAgent ? recorded : undefined
     // OSC 7501 names OpenCode 2 `opencode`; the row its hook or launch named keeps the generation.
     const payload: ParsedAgentStatusPayload =
       event.fromProgramStatus === true &&
       event.payload.agentType === 'opencode' &&
-      previous?.payload.agentType === 'opencode2'
+      recorded?.payload.agentType === 'opencode2'
         ? { ...event.payload, agentType: 'opencode2' }
         : event.payload
     // OpenCode 1 run loads hooks in-process; a hook during the command owns its status.
@@ -173,14 +203,20 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
           this.commitStatusRowMutation(mutationBefore, previous)
         }
         this.dropStatusEntry(paneKey)
-        this.emitPaneStatusCleared({ paneKey, programStatusRemoved: true })
+        this.subscribers.emitPaneCleared({ paneKey, programStatusRemoved: true })
       }
       return
     }
     const helpersIdleAt = this.state.antigravityChildWorkByPaneKey.get(paneKey)?.helpersIdleAt
     const yieldEndsAt =
       event.fromProgramStatus === true
-        ? programStatusHookYieldEndsAt(previous, payload, workingSince, helpersIdleAt)
+        ? programStatusHookYieldEndsAt(
+            previous,
+            payload,
+            workingSince,
+            helpersIdleAt,
+            event.lapsesProgramStatusChildHold
+          )
         : undefined
     const hookOwnsAgent = yieldEndsAt !== undefined && now < yieldEndsAt
     if (event.fromProgramStatus === true) {
@@ -198,6 +234,10 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
         reoffer: (retried) => this.ingestTerminalStatus(retried)
       })
     }
+    if (hookOwnsAgent && previous && programStatusLeaseRenewsHookRow(previous, event)) {
+      this.refreshTerminalStatusEvidence(previous, mutationBefore, { restatesHookRow: true })
+      return
+    }
     if (
       hookOwnsCommand ||
       hookOwnsAgent ||
@@ -213,13 +253,13 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
         this.emitEnrichedStatus(previous)
       }
       if (hookOwnsAgent && previous) {
-        this.settleClaudePromptBlocked(previous)
+        this.interrupts.settleClaudePromptBlocked(previous)
       }
       return
     }
     const preserveActiveTurnStamp =
       previous?.payload.turnCompletedAt !== undefined &&
-      previous.payload.turnCompletedAt === this.activeHookTurnCompletedAtByPaneKey.get(paneKey)
+      previous.payload.turnCompletedAt === this.rowTiming.turnCompletedAt(paneKey)
     if (
       !previous?.restoredUnconfirmed &&
       previous?.connectionId === connectionId &&
@@ -233,12 +273,10 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
         agentSubagentsEqual(previous.payload.subagents, payload.subagents))
     ) {
       // An authority transfer must refresh enriched subscribers even for an identical payload.
-      this.refreshTerminalStatusEvidence(
-        previous,
-        mutationBefore,
-        mutationBefore !== undefined || event.renewsProgramStatusLease === true,
+      this.refreshTerminalStatusEvidence(previous, mutationBefore, {
+        emitEnrichedStatus: mutationBefore !== undefined || event.renewsProgramStatusLease === true,
         newRun
-      )
+      })
       return
     }
     // Terminal status carries no provider session; retain eligible cached identity without treating unknown as a mismatch (#10630).
@@ -277,8 +315,9 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       event.origin ?? 'osc',
       undefined,
       mutationBefore,
-      newRun,
-      !preservedProviderSession
+      newRun || replacesEndedAgent,
+      !preservedProviderSession,
+      replacesEndedAgent
     )
   }
 }

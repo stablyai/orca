@@ -6,7 +6,7 @@
 // Dispatch row and calls no bots DB worker.
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { dispatchItemUid, lineageAncestors } from './bot-item-dispatch-facts'
-import type { BotItemLinkView } from '../../shared/bots/bot-items'
+import type { BotItemLinkView } from '../../shared/bots/items/bot-items'
 import { noteBotItemWrite } from './bot-item-chat-notes'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { TrackedBotItems } from './bot-item-dispatch-link-refs'
@@ -67,7 +67,6 @@ export class BotItemWorkerLinks {
         touched.push(uid)
       }
     }
-    // Read after the links above, whose writes drop the held set.
     const linkedRefs = await store.linkedDispatches()
     const refs =
       linkedRefs.size === 0

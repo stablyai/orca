@@ -5,6 +5,7 @@ import type {
   SshTarget
 } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { meaningfulSshAlias, sshEndpointKey, type SshIdentityFields } from './ssh-target-identity'
+import { migrateProjectGroupingOverridesSshTargetId } from '../../../shared/project/grouping/project-grouping-settings'
 
 /** Re-add mints a new target id; tombstone identity matches reattach orphaned workspace/automation/filter state. Match aliases strictly, then endpoint tuples only when an alias is absent; uncertain ghosts remain for Forget. */
 
@@ -41,6 +42,15 @@ export function readoptOrphanedWorkspacesForTarget(
       continue
     }
     const repoIds = store.reassignSshTargetId(tombstone.oldTargetId, newTarget.id)
+    const projectGroupingOverrides = migrateProjectGroupingOverridesSshTargetId(
+      store.getSettings().projectGroupingOverrides,
+      tombstone.oldTargetId,
+      newTarget.id
+    )
+    if (projectGroupingOverrides) {
+      // Through settings so open windows drop the old target's keys too.
+      store.updateSettings({ projectGroupingOverrides }, { notifyListeners: true })
+    }
     if (repoIds.length > 0) {
       readoptions.push({ oldTargetId: tombstone.oldTargetId, newTargetId: newTarget.id, repoIds })
     }

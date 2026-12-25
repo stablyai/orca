@@ -1,9 +1,9 @@
 import type { LucideIcon } from 'lucide-react-native'
-import { colors } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { type } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
-import { sheetPrimaryButtonStyles } from './SheetPrimaryButton'
+import { sheetPrimaryButtonStylesSheet } from './SheetPrimaryButton'
 
 /** The quiet choice under a SheetPrimaryButton, e.g. "Paste code" under "Scan code", or Cancel. */
 export function SheetSecondaryButton({
@@ -12,6 +12,7 @@ export function SheetSecondaryButton({
   disabled = false,
   busy = false,
   icon: Icon,
+  iconColor,
   accessibilityLabel
 }: {
   label: string
@@ -19,13 +20,21 @@ export function SheetSecondaryButton({
   disabled?: boolean
   busy?: boolean
   icon?: LucideIcon
+  /** A state the icon shows, such as a copy's green check. */
+  iconColor?: string
   accessibilityLabel?: string
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const sheetPrimaryButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   return (
     <MobilePendingButton
       label={label}
-      icon={Icon ? <Icon size={17} color={colors.textSecondary} strokeWidth={2} /> : undefined}
+      icon={
+        Icon ? (
+          <Icon size={17} color={iconColor ?? colors.textSecondary} strokeWidth={2} />
+        ) : undefined
+      }
       style={[sheetPrimaryButtonStyles.button, styles.button]}
       labelStyle={styles.label}
       spinnerColor={colors.textSecondary}
@@ -37,7 +46,7 @@ export function SheetSecondaryButton({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   button: { height: 44, backgroundColor: 'transparent' },
-  label: { color: colors.textSecondary, fontSize: 15, fontWeight: '500' }
+  label: { ...type.button, color: colors.textSecondary }
 }))

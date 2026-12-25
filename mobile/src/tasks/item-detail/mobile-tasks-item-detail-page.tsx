@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './mobile-tasks-error-text'
 import type { ScrollViewInstance } from 'react-native'
 import { ScrollView, Text, View } from 'react-native'
 import {
@@ -18,9 +19,9 @@ import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types
 import type { GitHubDetailCheck } from '../mobile-tasks-provider-detail-types'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { spacing, type, type MobilePalette } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -28,13 +29,13 @@ import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { TransientToast } from '../../components/feedback/TransientToast'
 import { describeLoadError } from '../../components/feedback/load-error-description'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
-import { styles as legacyStyles } from '../mobile-tasks-legacy-styles'
+import { stylesSheet as legacyStylesSheet } from '../mobile-tasks-legacy-styles'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/ListGroup'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
-import { formatUpdatedAt } from './mobile-tasks-item-mapping'
+import { formatUpdatedAt, taskStatusLabel } from './mobile-tasks-item-mapping'
 import { taskExternalOpenLabel } from './mobile-tasks-item-comments'
 import { taskItemStateGlyph } from './mobile-tasks-item-state-glyph'
 import { mobileTasksItemMenuActions } from './mobile-tasks-item-actions'
@@ -79,7 +80,7 @@ export function MobileTasksItemDetailPage({
   item: ActionableTaskItem
   onBack: () => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const pager = useOptionPager<MobileTasksDetailSubpage>()
   const keyboard = useKeyboardOcclusion()
@@ -215,7 +216,7 @@ function DetailNavBar({
                   : void model.copyTextToClipboard(copyKey, item.source.url)
             },
             {
-              label: taskExternalOpenLabel(item),
+              label: taskExternalOpenLabel(item, t),
               icon: ExternalLink,
               onPress: () => void openExternalLink(item.source.url)
             },
@@ -238,8 +239,11 @@ function DetailNavBar({
 
 // The list's banner is under this page; what this page's actions report shows here.
 function PageError({ model }: { model: ConnectionPresentationModel }) {
+  const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
-  return model.error ? (
+  return isTasksGitHubUpdateRefusal(model.error) ? (
+    <TasksGitHubUpdateNotice message={model.error} model={model} />
+  ) : model.error ? (
     <View style={legacyStyles.errorBanner}>
       <Text style={legacyStyles.errorText}>{describeLoadError(model.error, t).message}</Text>
     </View>
@@ -247,9 +251,12 @@ function PageError({ model }: { model: ConnectionPresentationModel }) {
 }
 
 function DetailHeading({ item }: { item: ActionableTaskItem }) {
-  const glyph = taskItemStateGlyph(item)
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const glyph = taskItemStateGlyph(item, colors)
   const author = authorOf(item)
-  const updated = formatUpdatedAt(item.updatedAt)
+  const updated = formatUpdatedAt(item.updatedAt, t)
   return (
     <View style={styles.heading}>
       <Text style={styles.title} accessibilityRole="header">
@@ -258,7 +265,7 @@ function DetailHeading({ item }: { item: ActionableTaskItem }) {
       <View style={styles.meta}>
         <glyph.icon size={14} color={glyph.color} strokeWidth={2.2} />
         <Text style={styles.metaText} numberOfLines={1}>
-          <Text style={[styles.stateWord, { color: glyph.color }]}>{item.status}</Text>
+          <Text style={[styles.stateWord, { color: glyph.color }]}>{taskStatusLabel(item, t)}</Text>
           {[author, updated].filter(Boolean).map((part) => ` · ${part}`)}
         </Text>
       </View>
@@ -273,17 +280,28 @@ function StartWorkspaceBar({
   model: ConnectionPresentationModel
   item: ActionableTaskItem
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { creatingKey, insets, openWorkspaceCreate, setWorkspaceRepoPickerItem, workspaceRepos } =
     model
+  const workspace = model.workspaceFor(item)
   return (
     <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
       <SheetPrimaryButton
-        label={t('tasks.itemActions.startWorkspace', 'Start workspace')}
+        label={
+          workspace
+            ? t('tasks.itemActions.openWorkspace', 'Open workspace')
+            : t('tasks.itemActions.startWorkspace', 'Start workspace')
+        }
         icon={GitBranch}
         busy={creatingKey === item.key}
+        disabled={!workspace && !model.workspacesRead}
         testID="mobile-tasks-start-workspace"
         onPress={() => {
+          if (workspace) {
+            model.openTaskWorkspace(workspace)
+            return
+          }
           // Jira and Linear are not repo-scoped; ask for the target repo instead of choosing the first.
           if (
             (item.provider === 'linear' || item.provider === 'jira') &&
@@ -300,7 +318,7 @@ function StartWorkspaceBar({
 }
 
 // The shared classifier, so an approval-waiting run reads as pending and a startup failure as failed.
-function checkLook(check: GitHubDetailCheck, t: Translate) {
+function checkLook(check: GitHubDetailCheck, t: Translate, colors: MobilePalette) {
   const outcome = classifyCheckOutcome(check)
   if (outcome === 'failed') {
     return {
@@ -338,6 +356,8 @@ function checkLook(check: GitHubDetailCheck, t: Translate) {
 }
 
 function ChecksList({ model }: { model: ConnectionPresentationModel }) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const payload = model.detailPayload
   if (payload?.provider !== 'github') {
@@ -346,7 +366,7 @@ function ChecksList({ model }: { model: ConnectionPresentationModel }) {
   return (
     <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
       {payload.checks.map((check) => {
-        const { Icon, color, word } = checkLook(check, t)
+        const { Icon, color, word } = checkLook(check, t, colors)
         const url = check.url
         return (
           <ListRow
@@ -369,6 +389,7 @@ function SubIssueList({
   model: ConnectionPresentationModel
   item: ActionableTaskItem
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const payload = model.detailPayload
   if (payload?.provider !== 'linear' || item.provider !== 'linear') {
     return null
@@ -389,17 +410,12 @@ function SubIssueList({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   fill: { flex: 1, backgroundColor: colors.bgBase },
   scroll: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
-  heading: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: 6 },
-  title: {
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-    color: colors.textPrimary
-  },
+  // The scroll already insets 16, so the title sits at x=16 like the PR and commit titles.
+  heading: { paddingTop: spacing.md, gap: spacing.xsm },
+  title: { ...type.detailTitle, color: colors.textPrimary },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   metaText: { flexShrink: 1, fontSize: 13, color: colors.textSecondary },
   stateWord: { fontWeight: '600' },

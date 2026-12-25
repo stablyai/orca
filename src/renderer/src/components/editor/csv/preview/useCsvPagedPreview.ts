@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CsvFilePreview } from './csv-file-content'
+import {
+  clearCsvPreviewFailed,
+  markCsvPreviewFailed,
+  type CsvFilePreview
+} from './csv-file-content'
 import { CsvPagedPreview } from './csv-paged-preview'
 import type { CsvIndex } from '../document/csv-byte-index'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -33,6 +37,7 @@ export function useCsvPagedPreview(file: CsvFilePreview, delimiter: string) {
       if (canceled) {
         return
       }
+      markCsvPreviewFailed(file)
       preview.close()
       requestRows.current = () => {}
       setState((previous) => ({
@@ -51,6 +56,7 @@ export function useCsvPagedPreview(file: CsvFilePreview, delimiter: string) {
       if (canceled) {
         return
       }
+      clearCsvPreviewFailed(file)
       setState({
         index,
         header: firstPage[0] ?? [],

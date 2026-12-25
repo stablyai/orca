@@ -1,7 +1,7 @@
 // Launch reads use receipts and member sizes; full hashing belongs to installation.
 
 import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
-import { lstat, readdir, rm, writeFile } from 'node:fs/promises'
+import { lstat, readFile, readdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -34,8 +34,11 @@ export type ManagedRuntime = {
   label: string
   root(dataDirectory: string): string
   pin(): ManagedRuntimePin | null
+  pinWithFreshness?(): { value: ManagedRuntimePin | null; fresh: boolean }
   /** Runtimes that follow a published latest release look it up here; pin() answers from it. */
   refreshPin?(signal?: AbortSignal): Promise<void>
+  /** Marks any cached pin stale so the next refreshPin looks up again, keeping the last pin until it answers. */
+  invalidatePin?(): void
   /** An installed copy older than pin() is brought up to it without a click, as this build ships it. */
   updatesToPin?: true
   /** Validate startup without user credentials before publishing/reusing this pinned copy. */
@@ -50,8 +53,6 @@ export type ManagedAgentCli = {
   /** Whether this host has a build to download. */
   available: () => boolean
   executable: (folder: string) => string
-  /** The one stock command it stands in for, when the agent's launches name other programs too. */
-  standsInFor?: string
 }
 
 const serverUseListeners = new Set<(agent: string) => void>()
@@ -223,19 +224,18 @@ async function receiptMembers(
   )
 }
 
-/** Exclusive writer only: keep must match launch resolution so reclamation cannot remove a running release. */
-export async function reclaimRuntimeReleases(
-  root: string,
-  keep: readonly string[]
-): Promise<string[]> {
-  const names = await readdir(root).catch((error: NodeJS.ErrnoException) =>
-    error.code === 'ENOENT' ? [] : Promise.reject(error)
-  )
-  const stale = names.filter((name) => !keep.includes(name))
-  const results = await Promise.allSettled(
-    stale.map((name) => rm(join(root, name), { recursive: true, force: true }))
-  )
-  return stale.filter((_, index) => results[index]?.status === 'rejected')
+/** A release's receipt, or null when it has none that parses. */
+export async function readReleaseReceipt(
+  folder: string
+): Promise<{ version: string; fileNames: string[] } | null> {
+  const text = await readFile(join(folder, RUNTIME_RELEASE_RECEIPT), 'utf8').catch(() => 'null')
+  const receipt = runtimeReleaseReceiptSchema.safeParse(parseJson(text))
+  return receipt.success
+    ? {
+        version: receipt.data.version,
+        fileNames: receipt.data.members.map((member) => basename(member.path))
+      }
+    : null
 }
 
 function readRelease(folder: string, version: string): ReleaseRead {

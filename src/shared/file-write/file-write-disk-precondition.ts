@@ -10,6 +10,9 @@ export const FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY = 'files.write.identical-no
 
 export const FILE_WRITE_IF_UNCHANGED_METHOD = 'files.writeIfUnchanged'
 
+// Why: earlier hosts refuse `files.writeIfUnchanged` from phones, so a phone offers Edit only with this.
+export const MOBILE_FILE_WRITE_RUNTIME_CAPABILITY = 'files.mobile-write-if-unchanged.v1' as const
+
 /** v1 hosts cannot check bytes or skip identical writes; require a client-side read only for saves that must refuse non-UTF-8 files. */
 export function hostEnforcesPrecondition(
   capabilities: readonly unknown[],
@@ -29,6 +32,8 @@ export type FileWriteDiskPrecondition = {
   allowMissing?: boolean
   /** Refuse a file that isn't valid UTF-8 rather than convert it unasked. */
   requireLosslessUtf8?: boolean
+  /** Permission bits (at most 0o777) for a file this write creates; an existing file keeps its own. */
+  createMode?: number
 }
 
 /** `not-utf8`: a save met bytes it can't round-trip; older clients read it as `changed`. */
@@ -113,7 +118,7 @@ export function isFileTooLargeMessage(message: string): boolean {
   return isFileTooLargeCodeMessage(message) || /\btoo large\b|\bis larger than\b/i.test(message)
 }
 
-function isFileTooLargeToReadError(error: unknown): boolean {
+export function isFileTooLargeToReadError(error: unknown): boolean {
   if (!(error instanceof Error)) {
     return false
   }
@@ -137,17 +142,30 @@ export function diskConflictFromReadFailure(
 }
 
 /** For writers that create or restore a file: write only where none exists or it already holds `content`. */
-export function missingOrIdenticalPrecondition(content: string): FileWriteDiskPrecondition {
-  return { expectedSignature: getWrittenContentDiskSignature(content), allowMissing: true }
+export function missingOrIdenticalPrecondition(
+  content: string,
+  createMode?: number
+): FileWriteDiskPrecondition {
+  return {
+    expectedSignature: getWrittenContentDiskSignature(content),
+    allowMissing: true,
+    ...(createMode === undefined ? {} : { createMode })
+  }
 }
 
 export const FILE_ALREADY_EXISTS_DIFFERENTLY_MESSAGE =
   'A different file already exists at this path, so it was left unchanged.'
 
+/** Electron drops custom error types, so a refused local rename travels as data. */
+export type LocalFileRenameResult = void | { ok: false; message: string }
+
+/** RPC error code for a FileWriteRefusedError, so a remote client can rebuild the refusal. */
+export const FILE_WRITE_REFUSED_CODE = 'file_write_refused'
+
 /** A write the host refused before writing anything, so retrying it later is safe. */
 export class FileWriteRefusedError extends Error {
-  constructor() {
-    super(FILE_ALREADY_EXISTS_DIFFERENTLY_MESSAGE)
+  constructor(message = FILE_ALREADY_EXISTS_DIFFERENTLY_MESSAGE) {
+    super(message)
     this.name = 'FileWriteRefusedError'
   }
 }

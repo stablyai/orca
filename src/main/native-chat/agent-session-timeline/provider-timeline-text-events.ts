@@ -35,9 +35,9 @@ export function applyProviderTimelineTextDelta(
     if (stream.named) {
       return { admission: ADMITTED, dropped: 'stream-mismatch' }
     }
-    // Flush the previous anonymous message before beginning another.
-    streams.planFlush(plan)
+    // Flush the previous anonymous message as final so its tail folds before beginning another.
     const ended = stream
+    streams.planFlush(plan, undefined, (each) => each === ended)
     streams.planRelease(plan, (each) => each === ended)
     stream = undefined
   }

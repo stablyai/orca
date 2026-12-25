@@ -66,15 +66,24 @@ export function readHostSidebarFeed({
 // A new client reads from scratch; keep that host’s last installed feed visible until the new read installs.
 export function useHostSidebarFeed(
   client: RpcClient | null,
-  hostId: string | undefined
+  hostId: string | undefined,
+  active = true
 ): HostSidebarFeedControls {
   const readerRef = useRef<SidebarFeedReader | null>(null)
   const installListenersRef = useRef(new Set<() => void>())
   const [read, setRead] = useState(() => rememberedRead(hostId))
 
   useEffect(() => {
-    setRead(rememberedRead(hostId))
-    if (!client) {
+    const next = rememberedRead(hostId)
+    setRead((previous) =>
+      previous.snapshot === next.snapshot && previous.unavailable === next.unavailable
+        ? previous
+        : next
+    )
+  }, [client, hostId])
+
+  useEffect(() => {
+    if (!client || !active) {
       return
     }
     let last: HostSidebarFeedRead = NOTHING_READ
@@ -100,7 +109,7 @@ export function useHostSidebarFeed(
         readerRef.current = null
       }
     }
-  }, [client, hostId])
+  }, [client, hostId, active])
 
   const triggers = useMemo(
     (): HostSidebarFeedTriggers => ({
@@ -119,5 +128,6 @@ export function useHostSidebarFeed(
 
 export const useSwitchedHostSidebarFeed: (
   client: RpcClient | null,
-  hostId: string | undefined
+  hostId: string | undefined,
+  active?: boolean
 ) => HostSidebarFeedControls | null = ORCA_SIDEBAR_INPUTS_IS_MAIN ? useHostSidebarFeed : () => null

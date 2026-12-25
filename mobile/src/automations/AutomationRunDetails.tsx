@@ -1,5 +1,6 @@
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import type { Translate } from '../i18n/mobile-i18n'
+import { intlLocaleFor } from '../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import {
   automationRunEventSourceKey,
   sayAutomationRunEnglish
@@ -18,20 +19,22 @@ import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { TransientToast } from '../components/feedback/TransientToast'
-import { useBackClaim } from '../navigation/use-back-claim'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import type { AutomationHeaderBar } from './AutomationControls'
-import {
-  automationDate,
-  automationRunErrorText,
-  automationRunStatusLabel
-} from './automation-run-presentation'
+import { mobileUsageLimitClock } from '../bots/core/mobile-usage-limit-copy'
+import { automationRunErrorText, automationRunStatusLabel } from './automation-run-presentation'
 import { canOpenAutomationRunAgent } from './automation-run-agent'
 import type { MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation } from './use-automation-runs'
 import { useFullAutomationRun } from './use-full-automation-run'
-import { automationStyles as styles } from './automation-styles'
+import { automationStylesSheet as stylesSheet } from './automation-styles'
+import { useThemedStyles } from '../theme/themed-styles'
+import {
+  nativeChatFontScale,
+  useNativeChatTextSettingsFollowingShell
+} from '../session/native-chat/preferences/native-chat-text-settings'
+import { scaledType } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
 
 export function AutomationRunDetails(props: {
   run: MobileAutomationRun
@@ -44,14 +47,14 @@ export function AutomationRunDetails(props: {
   notes: ReactNode
   /** The menu's Copied toast, drawn above Open agent's bar. */
   toast: string | null
-  onBack: () => void
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  useMobileColorScheme()
-  useBackClaim(() => {
-    props.onBack()
-    return true
-  })
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const outputFontScale = nativeChatFontScale(useNativeChatTextSettingsFollowingShell().size)
+  // Read once, as the row that opened the page just did; a clock here would wake every minute for a label
+  // that changes about once a day.
+  const [openedAt] = useState(() => Date.now())
   const history = props.history
   const full = useFullAutomationRun(
     props.client,
@@ -60,7 +63,7 @@ export function AutomationRunDetails(props: {
     history.scope
   )
   const run = full.run
-  const runError = automationRunErrorText(run)
+  const runError = automationRunErrorText(run, t)
   const [opening, setOpening] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -158,14 +161,9 @@ export function AutomationRunDetails(props: {
         ? sayAutomationRunEnglish(automationRunEventSourceKey(run))
         : t('automations.mobile.schedule', 'Schedule')
   const workspace = run.workspaceDisplayName ?? run.runContext?.path ?? run.workspaceId
-  const captured = run.outputSnapshot
-    ? run.outputSnapshot.truncated
-      ? t('automations.mobile.capturedTruncated', 'Captured {{date}} · Output truncated by host', {
-          date: automationDate(run.outputSnapshot.capturedAt)
-        })
-      : t('automations.mobile.capturedDate', 'Captured {{date}}', {
-          date: automationDate(run.outputSnapshot.capturedAt)
-        })
+  // Only a cut output earns a line; when it was captured adds nothing the run's time doesn't say.
+  const truncated = run.outputSnapshot?.truncated
+    ? t('automations.mobile.outputTruncated', 'Output truncated by host')
     : null
   // A run that failed before any output says why once, under its facts.
   const output = getAutomationRunContent(
@@ -193,18 +191,16 @@ export function AutomationRunDetails(props: {
         >
           <ListRow
             title={t('automations.mobile.status', 'Status')}
-            value={automationRunStatusLabel(run.status)}
+            value={automationRunStatusLabel(run.status, t)}
           />
           <ListRow
-            title={t('automations.mobile.scheduledFor', 'Scheduled for')}
-            value={automationDate(run.scheduledFor)}
+            title={
+              run.startedAt !== null
+                ? t('automations.mobile.started', 'Started')
+                : t('automations.mobile.scheduledFor', 'Scheduled for')
+            }
+            value={mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, openedAt, intlLocale)}
           />
-          {run.startedAt !== null ? (
-            <ListRow
-              title={t('automations.mobile.started', 'Started')}
-              value={automationDate(run.startedAt)}
-            />
-          ) : null}
           <ListRow title={t('automations.mobile.trigger', 'Trigger')} value={trigger} />
           {workspace ? (
             <ListRow title={t('automations.mobile.workspace', 'Workspace')} value={workspace} />
@@ -214,7 +210,7 @@ export function AutomationRunDetails(props: {
           <>
             <SectionHeader title={t('automations.mobile.output', 'Output')} />
             <ListGroup>
-              <Text selectable style={styles.output}>
+              <Text selectable style={[styles.output, scaledType(13, outputFontScale, 6)]}>
                 {output}
               </Text>
             </ListGroup>
@@ -234,8 +230,8 @@ export function AutomationRunDetails(props: {
               />
             </SettingsSection>
           </>
-        ) : captured ? (
-          <SettingsNote>{captured}</SettingsNote>
+        ) : truncated ? (
+          <SettingsNote>{truncated}</SettingsNote>
         ) : null}
         {error ? <SettingsNote error>{error}</SettingsNote> : null}
       </ScrollView>
@@ -261,10 +257,11 @@ export function AutomationRunDetails(props: {
 export function automationRunBar(
   run: MobileAutomationRun,
   onBack: () => void,
-  showToast: (message: string) => void
+  showToast: (message: string) => void,
+  t: Translate
 ): AutomationHeaderBar {
   return {
-    page: { title: run.title, subtitle: automationRunStatusLabel(run.status), onBack },
+    page: { title: run.title, subtitle: automationRunStatusLabel(run.status, t), onBack },
     trailing: <AutomationRunMenu runId={run.id} showToast={showToast} />
   }
 }

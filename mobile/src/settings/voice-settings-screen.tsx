@@ -1,12 +1,12 @@
 import { useCallback, useRef, useState } from 'react'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { View } from 'react-native'
 import type { VoiceSettingsOperations } from './voice-settings-operations'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { PickerModal } from '../components/sheets/PickerModal'
 import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
@@ -14,7 +14,11 @@ import { ListRow } from '../components/list/ListGroup'
 import { VoiceModelList } from '../dictation/setup/VoiceModelList'
 import { useDictationSetupPoller } from '../dictation/use-dictation-setup-poller'
 import {
+  DictationHostUpdateError,
+  dictationModelLabel,
+  dictationSetupErrorMessage,
   isModelInFlight,
+  modelPolling,
   type MobileSpeechModel,
   type MobileSpeechSetup
 } from '../dictation/mobile-dictation-setup'
@@ -43,7 +47,7 @@ function voiceSettingsErrorMessage(t: Translate, error: VoiceSettingsError | nul
     return null
   }
   if (typeof error === 'object') {
-    return error.message
+    return dictationSetupErrorMessage(error.message, t)
   }
   switch (error) {
     case 'loadFailed':
@@ -61,12 +65,15 @@ function voiceSettingsErrorMessage(t: Translate, error: VoiceSettingsError | nul
 
 export default function VoiceSettingsScreen({
   operations,
+  hostId,
   hostName,
   connecting = false,
   focused,
   onBack
 }: {
   operations: VoiceSettingsOperations | null
+  /** The computer whose dictation this edits, for the update notice when its Orca is too old. */
+  hostId?: string
   /** The computer whose dictation this edits; shown so it's never changed silently. */
   hostName?: string
   /** A paired desktop is still dialing, so the screen is loading rather than unpaired. */
@@ -74,12 +81,14 @@ export default function VoiceSettingsScreen({
   focused: boolean
   onBack: () => void
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [setup, setSetup] = useState<MobileSpeechSetup | null>(null)
   const [loading, setLoading] = useState(true)
   // A read clears only its own failure, so a background re-read cannot hide why a change failed.
   const [loadError, setLoadError] = useState<VoiceSettingsError | null>(null)
+  // The computer's Orca predates voice settings from a phone: the shared update notice says so.
+  const [hostTooOld, setHostTooOld] = useState(false)
   const [error, setError] = useState<VoiceSettingsError | null>(null)
   const [busyAction, setBusyAction] = useState<ModelBusyAction | null>(null)
   const requestEpoch = useRef(0)
@@ -87,7 +96,7 @@ export default function VoiceSettingsScreen({
   const rereadWhenSettled = useRef(false)
   const [modelDrawerOpen, setModelDrawerOpen] = useState(false)
   const [modePickerOpen, setModePickerOpen] = useState(false)
-  const refresh = useCallback(async (): Promise<boolean | undefined> => {
+  const refresh = useCallback(async () => {
     if (!operations) {
       return false
     }
@@ -105,10 +114,12 @@ export default function VoiceSettingsScreen({
       }
       setSetup(next)
       setLoadError(null)
-      return next.models.some(isModelInFlight)
+      setHostTooOld(false)
+      return modelPolling(next.models)
     } catch (err) {
       if (epoch === requestEpoch.current) {
         setLoadError(err instanceof Error ? { message: err.message } : 'loadFailed')
+        setHostTooOld(err instanceof DictationHostUpdateError)
       }
       return undefined
     } finally {
@@ -252,8 +263,9 @@ export default function VoiceSettingsScreen({
   const enabled = setup?.enabled ?? false
   const offersAuto = setup?.dictationHoldToRecord !== undefined
   const selectedModel = setup?.models.find((m) => m.id === setup.selectedModelId)
-  const selectedModelLabel =
-    selectedModel?.label ?? t('settings.voiceSettingsScreen.noneSelected', 'None selected')
+  const selectedModelLabel = selectedModel
+    ? dictationModelLabel(selectedModel, t)
+    : t('settings.voiceSettingsScreen.noneSelected', 'None selected')
   const loadErrorMessage = voiceSettingsErrorMessage(t, loadError)
   const errorMessage = voiceSettingsErrorMessage(t, error)
 
@@ -324,6 +336,18 @@ export default function VoiceSettingsScreen({
             'Connect to a desktop to manage voice settings.'
           )}
         </SettingsNote>
+      ) : setup === null && hostTooOld ? (
+        <SettingsSection first>
+          <HostUpdateNotice
+            variant="row"
+            {...(hostId ? { hostId } : {})}
+            {...(hostName ? { hostName } : {})}
+            feature={t(
+              'settings.voiceSettingsScreen.hostUpdateFeature',
+              'Voice settings need a newer version.'
+            )}
+          />
+        </SettingsSection>
       ) : setup === null ? (
         <SettingsNote error>
           {loadErrorMessage ??
@@ -371,7 +395,7 @@ export default function VoiceSettingsScreen({
                 key="mode"
                 title={t('settings.voiceSettingsScreen.mode', 'Mode')}
                 value={modes.find((option) => option.value === mode)?.label}
-                navigates
+                picker
                 testID="voice-mode"
                 onPress={() => setModePickerOpen(true)}
               />
@@ -379,7 +403,7 @@ export default function VoiceSettingsScreen({
                 key="model"
                 title={t('settings.voiceSettingsScreen.model', 'Model')}
                 value={selectedModelLabel}
-                navigates
+                picker
                 testID="voice-model-picker"
                 onPress={() => setModelDrawerOpen(true)}
               />
@@ -394,6 +418,6 @@ export default function VoiceSettingsScreen({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   models: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }
 }))

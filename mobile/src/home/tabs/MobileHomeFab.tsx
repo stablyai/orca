@@ -2,10 +2,11 @@ import { Plus } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
-import { colors, radii } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { pressFeedbackStyle } from '../../components/controls/press-feedback'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { radii } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { HOME_EASE_OUT } from './home-tabs'
 
 const SIZE = 56
@@ -20,8 +21,9 @@ export function MobileHomeFab(props: {
   bottom: number
   onPress: () => void
 }) {
-  useMobileColorScheme()
-  const reducedMotion = useReducedMotionEnabled() === true
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const reducedMotion = useReduceMotion()
   const shown = useSharedValue(props.visible ? 1 : 0)
   const [pressed, setPressed] = useState(false)
 
@@ -60,15 +62,13 @@ export function MobileHomeFab(props: {
           <Animated.View
             style={[
               styles.button,
-              {
-                transform: [{ scale: pressed ? 0.92 : 1 }],
-                transitionProperty: 'transform',
-                transitionDuration: pressed ? 90 : 180,
-                transitionTimingFunction: 'ease-out'
-              }
+              pressFeedbackStyle('surface', pressed, {
+                fill: colors.translucentFill,
+                reduceMotion: reducedMotion
+              })
             ]}
           >
-            <Plus size={26} strokeWidth={2.4} color={colors.onAccent} />
+            <Plus size={26} strokeWidth={2.4} color={colors.onCreateActionFill} />
           </Animated.View>
         </Pressable>
       </Animated.View>
@@ -76,7 +76,7 @@ export function MobileHomeFab(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   anchor: {
     position: 'absolute',
     right: 18
@@ -87,6 +87,7 @@ const styles = themedStyleSheet(() => ({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.accentBlue
+    // The page's + and every list's floating create share this fill.
+    backgroundColor: colors.createActionFill
   }
 }))
