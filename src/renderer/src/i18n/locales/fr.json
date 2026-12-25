@@ -27530,6 +27530,9 @@
     }
   },
   "sidebar": {
+    "agentRow": {
+      "draft": "Brouillon"
+    },
     "botsSplit": {
       "resize": "Redimensionner les bots et les projets"
     },

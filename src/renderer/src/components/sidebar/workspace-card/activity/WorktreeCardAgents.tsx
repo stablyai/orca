@@ -24,6 +24,7 @@ import {
 } from './use-worktree-agent-send-targets'
 import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
+import { useNativeChatSessionHasDraft } from '@/components/native-chat/drafts/use-native-chat-session-has-draft'
 import type { AgentChildren } from '@/store/slices/agent-status/projection/agent-row-display-model'
 import type { DashboardAgentRow as AgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 
@@ -269,6 +270,11 @@ const AgentBranch = React.memo(function AgentBranch({
     )
   )
   const acknowledgedAt = useAppStoreEntry('acknowledgedAgentsByPaneKey', paneKey) ?? 0
+  const hasDraft = useNativeChatSessionHasDraft(
+    paneKey,
+    timerActive && row !== undefined && row.rowSource !== 'subagent',
+    row?.entry.observation?.origin === 'title'
+  )
   const t = useTranslate()
   if (!row) {
     return null
@@ -290,6 +296,7 @@ const AgentBranch = React.memo(function AgentBranch({
     agent: row,
     showModel: context.showAgentModels,
     isUnvisited: isAgentRowUnvisited(row, acknowledgedAt),
+    hasDraft,
     onActivate: context.onActivate,
     childAgentCount: hasChildren ? children.keys.length : undefined,
     childAgentsExpanded: expanded,
