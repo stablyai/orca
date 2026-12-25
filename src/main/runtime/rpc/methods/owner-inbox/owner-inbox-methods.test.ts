@@ -329,9 +329,9 @@ describe('owner inbox methods', () => {
       db.routeUnreadDispatchMailboxToRunMailbox(dispatch.id, run.id)
 
       expect(db.getAllMessagesForHandle(`run:${run.id}`)).toEqual([])
-      expect(db.getUnreadMessages('term_live_a').map((mail) => mail.id)).toEqual([
-        questionAnswerMailId(question.id)
-      ])
+      // What the asker's own check reads once it works no Dispatch.
+      const own = db.getUnreadMessages('term_live_a', undefined, { excludeRunOwnedDirect: true })
+      expect(own.map((mail) => mail.id)).toEqual([questionAnswerMailId(question.id)])
     })
 
     it('takes back a coordinator asker answers when another coordinator takes its Run', async () => {
