@@ -246,7 +246,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   holdsDispatch?(sessionId: string): boolean
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */
   confirmIdle?(sessionId: string): Promise<AgentSessionIdleConfirmation> | undefined
-  /** Settle provider child work whose bounded idle hold elapsed; true when new evidence was queued. */
+  /** Settle provider child work whose process exited or idle hold elapsed; true when new evidence was queued. */
   reconcileStaleChildWork?(sessionId: string): boolean
   /** The root turn the live child is running, null when idle; absent when the agent cannot say. */
   liveTurnId?(sessionId: string): string | null | undefined
@@ -336,6 +336,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     agent: string
     accountHome: AgentSessionAccountHome
     prompt: string
+    purpose?: 'conversation-name' | 'prompt-suggestion'
+    model?: string
+    signal?: AbortSignal
     shouldExecute?: () => boolean
   }): Promise<string | null>
   /** Copy the provider conversation without changing the chat’s ID; omit for CLI-based forks. */

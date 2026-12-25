@@ -78,9 +78,12 @@ export async function attachOrcadRuntimeServices(args: {
   const { installGoogleSetupHostWatch } = await import('../../google/google-setup-host-watch')
   const { runtimeBrowserEngineWorktreeIdForTab } =
     await import('../../runtime/browser/installation/runtime-browser-commands-factory')
+  const { onRuntimeBrowserEngineTabsChanged } =
+    await import('../../runtime/browser/installation/runtime-browser-engine-tab-events')
   registerCleanup(
     installGoogleSetupHostWatch(runtime, {
       getWorktreeIdForTab: runtimeBrowserEngineWorktreeIdForTab,
+      onTabsChanged: onRuntimeBrowserEngineTabsChanged,
       engineDownloadsDir: () => getAppEnvironment().getPath('downloads')
     })
   )
@@ -129,12 +132,15 @@ export async function repairOrcadDuplicatePtyPanes(
 }
 
 /** First RPC clients must see a fully published graph. */
-export async function publishOrcadRuntimeGraph(runtime: OrcaRuntimeService): Promise<void> {
+export async function publishOrcadRuntimeGraph(
+  runtime: OrcaRuntimeService,
+  options?: { permanentHeadless?: boolean }
+): Promise<void> {
   const { publishHeadlessRuntimeGraph } =
     await import('../../runtime/session-graph/headless-runtime-graph')
-  publishHeadlessRuntimeGraph(runtime)
+  publishHeadlessRuntimeGraph(runtime, options)
   // Only the runtime can identify running shells and install deferred migrated history.
-  void runtime.installPendingOrcadMigrationShellHistory().catch((error: unknown) => {
+  void runtime.orcadMigration.installPendingShellHistory().catch((error: unknown) => {
     console.error('[orcad-migration] installing pending shell history failed:', error)
   })
 }
@@ -152,6 +158,19 @@ export async function maintainOrcadOrchestrationDbAtQuit(
   const { maintainOrchestrationDbAtQuit } =
     await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
   await maintainOrchestrationDbAtQuit(runtime, { convert: false })
+}
+
+export function sweepOrcadWorktreeTrash(store: Store, signal: AbortSignal): void {
+  void import('../../workspaces/removal/worktree-trash')
+    .then(async ({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
+      sweepStaleWorktreeTrash(
+        await collectWorktreeTrashSweepRoots(store.getRepos(), store.getSettings(), { signal }),
+        { signal }
+      )
+    )
+    .catch((error) => {
+      console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)
+    })
 }
 
 export function registerOrcadRuntimeShutdownSteps(

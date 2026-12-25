@@ -1,4 +1,4 @@
-// Hydrate editor drafts and disk signatures carried on layout frames, clearing dropped workspaces and adopting late main updates without clobbering local typing (REVIEW-55988 H1-H4).
+// Hydrate editor drafts and disk signatures carried on layout frames, clearing dropped workspaces and adopting late main updates without clobbering local typing (REVIEW-55988).
 
 import type { EditorDraft } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { writeEditorBuffer } from '../../slices/editor/buffers/editor-buffer-record'
@@ -16,8 +16,29 @@ export type FrameEditorDraftStoreState = Pick<AppState, 'openFiles'> &
       | 'editorBufferIdOf'
       | 'editorBufferViews'
       | 'frameEditorDraftsByFileId'
+      | 'strandedEditorDrafts'
     >
   >
+
+/** The files a frame brings a tab of that this window did not have yet. */
+export function arrivingEditorFiles(
+  drawn: AppState['unifiedTabsByWorktree'],
+  built: AppState['unifiedTabsByWorktree'],
+  keys: readonly string[],
+  /** Also names a tab drawn as one already here; null: only the drawn tabs tell. */
+  arrivingFiles: (key: string) => readonly string[] | null = () => null
+): ReadonlySet<string> {
+  return new Set(
+    keys.flatMap((key) => {
+      const arriving = arrivingFiles(key)
+      if (arriving) {
+        return arriving
+      }
+      const drawnTabIds = new Set(drawn[key]?.map((tab) => tab.id))
+      return (built[key] ?? []).flatMap((tab) => (drawnTabIds.has(tab.id) ? [] : [tab.entityId]))
+    })
+  )
+}
 
 export type FrameEditorDraftPatch = Partial<
   Pick<AppState, 'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId'>
@@ -82,8 +103,10 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   readonly keptFiles: readonly OpenFile[]
   readonly addedFiles: readonly OpenFile[]
   readonly droppedFileIds: readonly string[]
+  /** Set when frames bring a text only with the file's tab: for any other file they change nothing. */
+  readonly arrivingFileIds?: ReadonlySet<string> | null
 }): FrameEditorDraftResult {
-  const { state, built, keptFiles, addedFiles, droppedFileIds } = params
+  const { state, built, keptFiles, addedFiles, droppedFileIds, arrivingFileIds } = params
   let openFiles: OpenFile[] = [...keptFiles, ...addedFiles]
   let editorDrafts = state.editorDrafts
   let editorBuffers = state.editorBuffers
@@ -168,18 +191,22 @@ export function buildLayoutFrameEditorDraftPatch(params: {
         continue
       }
       const nextBaseline = frameDraftBaselineOf(builtFile, built.editorDrafts)
-      const prevBaseline = baselines?.[file.id]
+      if (arrivingFileIds && (nextBaseline === null || !arrivingFileIds.has(file.id))) {
+        continue
+      }
+      const prevBaseline = arrivingFileIds ? undefined : baselines?.[file.id]
       const localBaseline = localDraftBaselineOf(file, editorDrafts)
-      if (
-        prevBaseline !== undefined &&
-        !prevBaseline.locallyEdited &&
-        sameDraftBaseline(localBaseline, prevBaseline.draft) &&
-        !sameDraftBaseline(nextBaseline, prevBaseline.draft)
-      ) {
+      // No baseline yet: opened here while another window held the file and its draft.
+      const untouchedHere = prevBaseline
+        ? !prevBaseline.locallyEdited && sameDraftBaseline(localBaseline, prevBaseline.draft)
+        : !file.isDirty && editorDrafts[file.id] === undefined
+      if (untouchedHere && !sameDraftBaseline(nextBaseline, prevBaseline?.draft ?? null)) {
         const bufferPatch = {
           isDirty: nextBaseline !== null,
           lastKnownDiskSignature: nextBaseline?.lastKnownDiskSignature
         }
+        const tabPatch: Partial<OpenFile> =
+          nextBaseline && builtFile.fromProjectMove ? { fromProjectMove: true } : {}
         if (editorBuffers !== undefined && state.editorBufferIdOf && state.editorBufferViews) {
           const updated = writeEditorBuffer(
             {
@@ -189,13 +216,14 @@ export function buildLayoutFrameEditorDraftPatch(params: {
               editorBufferViews: state.editorBufferViews
             },
             file.id,
-            bufferPatch
+            bufferPatch,
+            tabPatch
           )
           openFiles = updated.openFiles
           editorBuffers = updated.editorBuffers
         } else {
           openFiles = openFiles.map((candidate) =>
-            candidate.id === file.id ? { ...candidate, ...bufferPatch } : candidate
+            candidate.id === file.id ? { ...candidate, ...bufferPatch, ...tabPatch } : candidate
           )
         }
         setDraftEntry(file.id, nextBaseline?.dirtyDraftContent)

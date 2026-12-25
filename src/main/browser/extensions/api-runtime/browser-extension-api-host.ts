@@ -21,7 +21,7 @@ import {
   forgetExtensionContexts,
   forgetHostSession,
   getHostSessionState,
-  readBrowserExtensionActiveTabIds,
+  seedBrowserExtensionActiveTabIds,
   setFrameListening,
   type HostSessionState,
   type WorkerContext
@@ -101,7 +101,7 @@ export function installBrowserExtensionApiHost(): void {
       BROWSER_EXTENSION_ACTIVE_TABS_EVENT
     )
     setFrameListening(state, caller.extension.id, event.sender, frame, key, true)
-    return readBrowserExtensionActiveTabIds(caller.session)
+    return seedBrowserExtensionActiveTabIds(caller.session, state)
   })
 }
 

@@ -7,7 +7,7 @@ import {
 } from '../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { isBotAgent, type Bot } from '../../shared/bot-types'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
-import { botLaunchFromChoices, BotLaunchSchema } from '../../shared/bots/bot-launch'
+import { botLaunchFromChoices, BotLaunchSchema } from '../../shared/bots/chats/bot-launch'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -15,8 +15,11 @@ import type { ProviderSwitchSource } from '../native-chat/agent-session-wire/ope
 import type { BotController } from './bot-controller'
 import { botHomeFolder } from './bot-home'
 import { linkBotOwnSkills } from './bot-own-skills'
-import { botEffectiveLaunchOptions, botEffectivePermissionMode } from './bot-start-options'
-import type { NewChatPermissionSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { botEffectiveLaunchOptions } from './bot-start-options'
+import {
+  configuredChatPermissionMode,
+  type NewChatPermissionSettings
+} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
 export type BotProviderSwitchSyncOptions = {
   rootOfSession?: (sessionId: string) => string
@@ -126,7 +129,7 @@ export function createConfiguredPermissionMode(deps: {
     const settings = deps.getSettings()
     const pinned = deps.botOfRecord(record)?.permissionMode
     return {
-      mode: botEffectivePermissionMode(settings, { agent, permissionMode: pinned }) ?? null,
+      mode: configuredChatPermissionMode(agent, pinned, settings),
       agentOverride:
         !pinned &&
         isTuiAgent(agent) &&

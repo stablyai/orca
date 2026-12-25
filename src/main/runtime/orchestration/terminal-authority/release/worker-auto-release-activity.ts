@@ -1,6 +1,7 @@
 import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent-transition-detector'
 import type { AgentPhase } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
 import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveStructuredWorkerIdentityForSession } from '../structured-sessions/structured-worker-authority'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 
@@ -11,6 +12,15 @@ export function terminalPhaseInTurn(phase: AgentPhase | undefined): boolean {
 
 export function chatStatusInTurn(status: AgentSessionStatusSummary['status'] | undefined): boolean {
   return status === 'working' || status === 'attention'
+}
+
+/** A closed chat keeps the last status it published, so only an open one can be in a turn. */
+export function openChatInTurn(sessionId: string): boolean {
+  const host = getStructuredAgentSessionHost()
+  return (
+    host?.hasSession(sessionId) === true &&
+    chatStatusInTurn(host.readStatusSummary(sessionId)?.status)
+  )
 }
 
 /** A finished worker's countdown runs only while its agent rests: a turn suspends it, the next rest restarts it. */
@@ -31,17 +41,31 @@ export class WorkerAutoReleaseActivity {
 
   observeChat(summary: Pick<AgentSessionStatusSummary, 'sessionId' | 'status'>): void {
     const working = chatStatusInTurn(summary.status)
-    if (this.chatWorking.get(summary.sessionId) === working) {
-      return
+    if (this.chatWorking.get(summary.sessionId) !== working) {
+      this.applyToChat(summary.sessionId, working)
     }
-    this.chatWorking.set(summary.sessionId, working)
-    const db = this.getDb()
-    if (!db?.hasAnyArmedWorkerTerminalAutoRelease()) {
-      return
+  }
+
+  /** The rest its status cannot tell: the chat closed, or work that refused its close ended while it read idle. */
+  observeChatRest(sessionId: string): void {
+    if (!openChatInTurn(sessionId)) {
+      this.applyToChat(sessionId, false)
     }
-    const paneKey = resolveStructuredWorkerIdentityForSession(summary.sessionId, db)?.paneKey
-    if (paneKey) {
-      this.apply(paneKey, working)
+  }
+
+  private applyToChat(sessionId: string, working: boolean): void {
+    this.chatWorking.set(sessionId, working)
+    try {
+      const db = this.getDb()
+      if (!db?.hasAnyArmedWorkerTerminalAutoRelease()) {
+        return
+      }
+      const paneKey = resolveStructuredWorkerIdentityForSession(sessionId, db)?.paneKey
+      if (paneKey) {
+        this.apply(paneKey, working)
+      }
+    } catch (error) {
+      console.warn('[orchestration] worker auto-release activity update failed', error)
     }
   }
 

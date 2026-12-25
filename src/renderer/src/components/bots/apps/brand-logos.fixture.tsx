@@ -65,7 +65,7 @@ export const allLogos = defineFixture({
 export const bareLogos = defineFixture({
   width: 980,
   render: () => (
-    <BotLogoBare.Provider value={true}>
+    <BotLogoBare.Provider value>
       <div className="flex flex-col gap-3 bg-card p-3">
         <h3 className="text-xs font-semibold">Bundled brands, bare</h3>
         <div className="flex flex-wrap">

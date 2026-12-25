@@ -3,7 +3,9 @@ import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-ma
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
 
-function ompHasUnknownBackgroundWork(session: AcpStructuredChild): boolean {
+export function ompHasUnknownBackgroundWork(
+  session: Pick<AcpStructuredChild, 'spec' | 'connection' | 'lane'>
+): boolean {
   const kept = session.connection.kept
   return (
     session.spec.agent === 'omp' &&
@@ -105,7 +107,7 @@ export function acpChildConfirmIdle(
     : undefined
 }
 
-/** Settle wake-pinned tasks whose bounded hold elapsed while idle (no active turn). */
+/** Settle wake-pinned tasks whose process exited or bounded hold elapsed while idle (no active turn). */
 export function acpChildReconcileStaleWork(
   session: AcpStructuredChild | undefined,
   now = Date.now()

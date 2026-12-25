@@ -11,7 +11,7 @@ import {
   type BotItemCommentImage,
   type BotItemCommentSkill,
   type BotItemStatus
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-items'
 import {
   offsetSentImagePromptMarkers,
   remapSentImagePromptMarkers

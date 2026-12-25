@@ -1,3 +1,4 @@
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { expect, vi } from 'vitest'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import SyncDatabase from '../../../sqlite/sync-database'
@@ -8,6 +9,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import { TerminalUsageLimit } from './terminal-usage-limit'
+import { coldCases, type restartCases } from './terminal-usage-limit-restart-cases.test-fixture'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type { AutomaticTerminalRuntime } from '../../session-lifecycle/projection/automatic-terminal-adapters'
@@ -93,46 +95,50 @@ export const makeMockRuntime = (
     ...overrides
   }) as unknown as AutomaticTerminalRuntime
 
-const coldCases = [
-  ['no file', 'ordinary'],
-  ['cold empty', 'ordinary'],
-  ['locked file', 'ordinary'],
-  ['cold assigned', 'continued', 'reattach'],
-  ['opens empty', 'ordinary'],
-  ['opens assigned', 'continued'],
-  ['opens during stop', 'continued'],
-  ['opens after stop', 'continued'],
-  ['opens at spawn', 'continued']
-] as const
-
-export const restartCases = [
-  ...coldCases,
-  ['moved tab', 'continued'],
-  ['query fails', 'ordinary'],
-  ['query fails after capture', 'untouched'],
-  ['stop', 'untouched'],
-  ['missing session', 'untouched'],
-  ['reassignment', 'untouched'],
-  ['failed create', 'failed'],
-  ['success', 'continued'],
-  ['codex', 'continued'],
-  ['deadline before stop', 'untouched'],
-  ['deadline during stop', 'continued'],
-  ['deadline after stop', 'continued'],
-  ['deadline during spawn', 'continued'],
-  ['deadline awaiting bind', 'continued'],
-  ['failed stop after exit', 'failed'],
-  ['settled during switch', 'untouched'],
-  ['reassigned while warming', 'untouched'],
-  ['settled', 'untouched', 'hidden'],
-  ['reassigned', 'untouched', 'hidden'],
-  ['settled', 'untouched', 'reattach'],
-  ['reassigned', 'untouched', 'reattach'],
-  ['settled', 'untouched', 'late'],
-  ['reassigned', 'untouched', 'late'],
-  ['reused id', 'failed'],
-  ['account changed during spawn', 'failed']
-] as const
+export function holdOpening(
+  runtime: OrcaRuntimeService,
+  scenario: (typeof restartCases)[number][0],
+  pane: { paneKey: string; pty: RuntimePtyWorktreeRecord },
+  exits: string[]
+) {
+  if (scenario === 'drag during stop') {
+    const controller = runtime['ptyController']!
+    const stop = controller.stopAndWait!
+    const { tabId, leafId } = parsePaneKey(pane.paneKey)!
+    const failed = vi.fn(runtime['observeWorkerTerminalExit'].bind(runtime))
+    runtime['observeWorkerTerminalExit'] = failed
+    let drag: Promise<string | null> | undefined
+    controller.stopAndWait = (...args) => {
+      drag = runtime.pendingPaneMove(pane.pty.worktreeId, tabId, leafId, pane.pty.ptyId)
+      return stop(...args)
+    }
+    return async () => {
+      await vi.advanceTimersByTimeAsync(121_000)
+      expect(await drag).toBeNull()
+      expect(failed).not.toHaveBeenCalled()
+    }
+  }
+  if (!scenario.startsWith('opening ')) {
+    return
+  }
+  const opening = Promise.withResolvers<string>()
+  const { worktreeId, ptyId } = pane.pty
+  const started = runtime['startPaneWith'](
+    { worktreeId, ...parsePaneKey(pane.paneKey)! },
+    () => opening.promise,
+    (id) => id
+  )
+  return async () => {
+    await vi.advanceTimersByTimeAsync(scenario === 'opening past deadline' ? 91_000 : 0)
+    opening.resolve(ptyId)
+    expect(exits).toEqual([])
+    const dispatch = runtime.paneRestartDispatchId(pane.paneKey)
+    if (dispatch) {
+      expect(runtime['terminalWorkerRestartResume'].isHeld(dispatch)).toBe(false)
+    }
+    await started
+  }
+}
 
 export function restartMover(
   runtime: OrcaRuntimeService,
@@ -217,7 +223,7 @@ export function observeTerminalLimit(
   adapter: AutomaticSwitchAdapter,
   mover: AutomaticPaneMover,
   paneKey: string,
-  timing: 'hidden' | 'late' | 'reattach' | undefined,
+  timing: 'hidden' | 'late' | 'reattach' | 'live' | 'live changed' | undefined,
   changeAssignment: () => void
 ) {
   const row = makeRow({ paneKey, agentType: adapter.provider })
@@ -236,13 +242,25 @@ export function observeTerminalLimit(
   })
   const terminal = adapter.terminal!
   const paneForKey = terminal.paneForKey!
-  let hidden = timing === 'hidden' || timing === 'reattach'
+  const live = timing === 'live' || timing === 'live changed'
+  let hidden = timing === 'hidden' || timing === 'reattach' || live
   terminal.paneForKey = (key) => (hidden ? null : paneForKey(key))
-  if (timing === 'reattach') {
-    trigger.reconcileHydratedPane(paneKey)
+  if (timing === 'reattach' || live) {
+    if (live) {
+      trigger.observe(movedToDone({ paneKey }))
+    } else {
+      trigger.reconcileHydratedPane(paneKey)
+    }
     void trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)!.then(() => {
-      changeAssignment()
+      if (timing !== 'live') {
+        changeAssignment()
+      }
+      if (timing === 'live changed') {
+        // Replayed status can have a new timestamp for the same underlying turn.
+        row.stateStartedAt = NOW
+      }
       hidden = false
+      trigger.reconcileHydratedPane(paneKey)
       trigger.reconcileHydratedPane(paneKey)
     })
   } else {

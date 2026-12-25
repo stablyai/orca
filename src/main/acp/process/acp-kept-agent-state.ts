@@ -10,6 +10,7 @@ import {
 } from '../generated/acp-protocol.generated'
 import { keptAcpSessionStart, type AcpSessionStarted } from '../protocol/acp-session-setup'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const SESSION_STARTS = ['session/new', 'session/load', 'session/resume']
 /** Starts that name the session they open; their answer doesn't. */
@@ -79,15 +80,11 @@ export type AcpKeptAgent = {
   modelId: string | null
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** A kept line as a state update: a listed `session/update`, or a config write's answer. */
 function keptUpdate(name: string, line: string): AcpKeptUpdate | null {
   if (name === `a:${SET_CONFIG}`) {
     const result = jsonRpcResultOf(line)
-    return isRecord(result) && Array.isArray(result.configOptions)
+    return isPlainRecord(result) && Array.isArray(result.configOptions)
       ? {
           sessionId: undefined,
           update: { sessionUpdate: 'config_option_update', configOptions: result.configOptions }
@@ -100,11 +97,15 @@ function keptUpdate(name: string, line: string): AcpKeptUpdate | null {
   } catch {
     return null
   }
-  if (!isRecord(message) || message.method !== 'session/update' || !isRecord(message.params)) {
+  if (
+    !isPlainRecord(message) ||
+    message.method !== 'session/update' ||
+    !isPlainRecord(message.params)
+  ) {
     return null
   }
   const { sessionId, update } = message.params
-  return isRecord(update) &&
+  return isPlainRecord(update) &&
     typeof update.sessionUpdate === 'string' &&
     STATE_UPDATES.includes(update.sessionUpdate)
     ? { sessionId: typeof sessionId === 'string' ? sessionId : undefined, update }
@@ -255,8 +256,8 @@ function keptRequestParams(
   for (const line of lines) {
     try {
       const message: unknown = JSON.parse(line)
-      if (isRecord(message) && message.method === method) {
-        return isRecord(message.params) ? message.params : null
+      if (isPlainRecord(message) && message.method === method) {
+        return isPlainRecord(message.params) ? message.params : null
       }
     } catch {
       continue
@@ -293,8 +294,8 @@ export function restorableAcpSession(
     return null
   }
   // The start reports the model it opened with; a later pick is the one the agent runs.
-  const result = isRecord(sessionStart.result) ? sessionStart.result : null
-  const models = result && isRecord(result.models) ? result.models : null
+  const result = isPlainRecord(sessionStart.result) ? sessionStart.result : null
+  const models = result && isPlainRecord(result.models) ? result.models : null
   return keptAcpSessionStart(
     result && models && modelId !== null
       ? { ...sessionStart, result: { ...result, models: { ...models, currentModelId: modelId } } }

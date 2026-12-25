@@ -97,7 +97,8 @@ export async function importGoogleSetupKeySavedHere(
   keyArrived: () => Promise<unknown>,
   pick?: { name: string; id: string }
 ): Promise<SavedKeyImport> {
-  const run = googleSetupRuns().get(bot.id)
+  await googleSetupRuns().load(bot.id)
+  const run = googleSetupRuns().get(bot.id, 'saved')
   const connect = await resolveGoogleConnect()
   if (run?.id !== runId || !googleSetupAwaitsKey(run) || !connect) {
     return { found: false, candidates: [] }
@@ -152,7 +153,11 @@ export async function importGoogleSetupKeySavedHere(
   // Cancelled or started over while reading: nothing is imported, and the file stays.
   const stillWaiting = (): boolean => {
     const now = googleSetupRuns().get(bot.id)
-    return now?.id === run.id && googleSetupAwaitsKey(now)
+    return (
+      now?.id === run.id &&
+      googleSetupAwaitsKey(now) &&
+      (!now.projectId || now.projectId === (parsed.projectId ?? run.projectId))
+    )
   }
   if (!stillWaiting()) {
     await putBack()

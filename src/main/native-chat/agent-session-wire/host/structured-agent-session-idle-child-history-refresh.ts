@@ -142,7 +142,7 @@ export async function releaseStaleChild(
     settlement.journalIdle?.() === false ||
     settlement.dispatchBlocked?.() ||
     !current() ||
-    !(await retireIdleChild(context.tasks, id, current, revalidate, initialCheck)) ||
+    !(await retireIdleChild(context.tasks, id, current, { revalidate, initialCheck })) ||
     !quiet()
   ) {
     return null

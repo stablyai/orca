@@ -116,7 +116,7 @@ export function SortableTabContextMenu({
             <SquareTerminal className="size-3.5 shrink-0" />
             {t(
               'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-              'Continue in terminal'
+              'Continue in Terminal'
             )}
           </ContextMenuItem>
         </>
