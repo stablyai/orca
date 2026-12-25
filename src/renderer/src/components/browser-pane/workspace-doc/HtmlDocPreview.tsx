@@ -184,16 +184,15 @@ export function HtmlDocPreview({
         setState('ready')
       }
     }
+    const showUnavailable = (): void => {
+      loadFailed = true
+      setState('unavailable')
+    }
     const onLoadFailed = (event: Electron.DidFailLoadEvent): void => {
       if (!event.isMainFrame || event.errorCode === -3) {
         return
       }
-      loadFailed = true
-      setState('unavailable')
-    }
-    const onRenderProcessGone = (): void => {
-      loadFailed = true
-      setState('unavailable')
+      showUnavailable()
     }
 
     setState('loading')
@@ -259,7 +258,7 @@ export function HtmlDocPreview({
           onLoadStarted,
           onLoadStopped,
           onLoadFailed,
-          onRenderProcessGone,
+          onRenderProcessGone: showUnavailable,
           onNavigated: syncHistory,
           onViewportMessage: handleAnnotationViewportMessage,
           onTitleUpdated: (event) => {

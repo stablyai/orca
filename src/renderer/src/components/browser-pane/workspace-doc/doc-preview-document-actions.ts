@@ -92,7 +92,7 @@ export function openDocPreviewExternally(document: DocPreviewDocument): void {
     fileContext.worktreeId &&
     !isRemoteRuntimeFileOperation(fileContext, document.filePath)
   ) {
-    // The grant request asks the host, and a stopped WSL distro must not be asked (E9).
+    // The grant request asks the host, and a stopped WSL distro must not be asked: asking could boot it.
     if (refuseStoppedWslHostFile(fileContext, document.filePath, true)) {
       return
     }
