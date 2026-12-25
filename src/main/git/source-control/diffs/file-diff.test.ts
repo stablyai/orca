@@ -77,11 +77,6 @@ it('finds the committed file under the letter case Git tracks when the host igno
     originalContent: 'old\n',
     modifiedContent: 'new\n'
   })
-  // A diff tab opened by path compares the index to the disk file, so its index side needs the same spelling.
-  expect(await getDiff(dir, 'Components/Card.tsx', false, false)).toMatchObject({
-    originalContent: 'old\n',
-    modifiedContent: 'new\n'
-  })
   expect(await getBlame(dir, 'Components/Card.tsx')).toMatchObject({
     kind: 'ready',
     headText: 'old\n',
@@ -91,10 +86,6 @@ it('finds the committed file under the letter case Git tracks when the host igno
   // Where case matters these are two files, and this one is new.
   await git(['config', 'core.ignorecase', 'false'])
   expect(await getDiff(dir, 'Components/Card.tsx', false, true)).toMatchObject({
-    originalContent: '',
-    modifiedContent: 'new\n'
-  })
-  expect(await getDiff(dir, 'Components/Card.tsx', false, false)).toMatchObject({
     originalContent: '',
     modifiedContent: 'new\n'
   })
@@ -118,6 +109,14 @@ it('reads the staged sides under the letter case Git tracks when the host ignore
   expect(await getDiff(dir, 'Components/Card.tsx', true)).toMatchObject({
     originalContent: 'old\n',
     modifiedContent: 'staged\n'
+  })
+
+  // A case-only rename with a rewrite is a delete plus an add; the deleted row must not borrow the new file.
+  await git(['rm', '-qf', '--cached', 'components/Card.tsx'])
+  await git(['add', 'Components/Card.tsx'])
+  expect(await getDiff(dir, 'components/Card.tsx', true)).toMatchObject({
+    originalContent: 'old\n',
+    modifiedContent: ''
   })
 })
 

@@ -18,7 +18,6 @@ import { buildBlobDiffResult } from './diff-result'
 import { isImageOrPdfPreviewPath } from './textconv-driver'
 import {
   blobConversion,
-  type BlobConversion,
   type GitBlobReadResult,
   type GitDiffReadOptions,
   readGitBlobAtIndexPath,
@@ -240,41 +239,43 @@ async function loadDiff(
       ? blobConversion(worktreePath, options.oldPath, options)
       : conversion
 
-  // A caller can name a file as the disk spells it, which may differ in letter case from the index entry.
-  const readTrackedBlob = async (
-    blobPath: string,
-    sideConversion: BlobConversion,
-    read: (blobPath: string, sideConversion: BlobConversion) => Promise<GitBlobReadResult>
-  ): Promise<GitBlobReadResult> => {
-    const blob = await read(blobPath, sideConversion)
-    if (blob.exists || blob.failed) {
-      return blob
-    }
-    const trackedPath = await readTrackedLetterCase(worktreePath, blobPath, options)
-    return trackedPath === null ? blob : read(trackedPath, sideConversion)
-  }
+  const readHeadBlob = (headPath: string): Promise<GitBlobReadResult> =>
+    readGitBlobAtOidPath(worktreePath, 'HEAD', headPath, options, leftConversion)
   try {
     if (staged) {
       // HEAD and index blobs are independent; read them concurrently.
-      blobs = await Promise.all([
-        readTrackedBlob(options.oldPath ?? filePath, leftConversion, (blobPath, sideConversion) =>
-          readGitBlobAtOidPath(worktreePath, 'HEAD', blobPath, options, sideConversion)
-        ),
-        readTrackedBlob(filePath, conversion, (blobPath, sideConversion) =>
-          readGitBlobAtIndexPath(worktreePath, blobPath, options, sideConversion)
-        )
-      ])
+      const readStagedSides = (
+        stagedPath: string
+      ): Promise<[GitBlobReadResult, GitBlobReadResult]> =>
+        Promise.all([
+          readHeadBlob(options.oldPath ?? stagedPath),
+          readGitBlobAtIndexPath(worktreePath, stagedPath, options, conversion)
+        ])
+      blobs = await readStagedSides(filePath)
+      // One missing side is a real add or delete; only a path Git spells differently misses both.
+      if (blobs.every((blob) => !blob.exists && !blob.failed)) {
+        const trackedPath = await readTrackedLetterCase(worktreePath, filePath, options)
+        if (trackedPath !== null) {
+          blobs = await readStagedSides(trackedPath)
+        }
+      }
     } else {
       // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
       // WSL Git can use a Linux cwd while Node needs its Win32 spelling.
       const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
+      const readHeadSide = async (): Promise<GitBlobReadResult> => {
+        const blob = await readHeadBlob(filePath)
+        if (blob.exists || blob.failed) {
+          return blob
+        }
+        const trackedPath = await readTrackedLetterCase(worktreePath, filePath, options)
+        return trackedPath === null ? blob : readHeadBlob(trackedPath)
+      }
       blobs = await Promise.all([
-        // The editor and `orca file diff` name a file as the disk does; other callers pass Git's spelling.
-        readTrackedBlob(filePath, conversion, (blobPath, sideConversion) =>
-          compareAgainstHead
-            ? readGitBlobAtOidPath(worktreePath, 'HEAD', blobPath, options, sideConversion)
-            : readGitBlobAtIndexPath(worktreePath, blobPath, options, sideConversion)
-        ),
+        // Only the editor names a file as the disk does; other callers pass Git's own spelling.
+        compareAgainstHead
+          ? readHeadSide()
+          : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
         hostWorktreePath
           ? readWorkingTreeFile(
               joinWslUncGitPath(
