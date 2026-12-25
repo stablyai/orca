@@ -51,13 +51,9 @@ export class EmulatorBridge {
 
   listBackends = (): EmulatorBackend[] => this.backends
 
-  async listAllDevices(): Promise<EmulatorDevice[]> {
-    return listAvailableEmulatorDevices(this.backends)
-  }
+  listAllDevices = (): Promise<EmulatorDevice[]> => listAvailableEmulatorDevices(this.backends)
 
-  async listSimulators(): Promise<SimulatorDevice[]> {
-    return this.iosBackend.listSimulators()
-  }
+  listSimulators = (): Promise<SimulatorDevice[]> => this.iosBackend.listSimulators()
 
   async listActiveSessions(worktreeId?: string): Promise<EmulatorActiveSession[]> {
     return this.sessionRegistry.listLiveActive(worktreeId, (kind) => this.backendForKind(kind))

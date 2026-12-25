@@ -39,21 +39,24 @@ function scriptFile(token: string | undefined, deno = false): string | undefined
 }
 
 /** Unknown option arity cannot safely identify a file; those commands use explicit Refresh. */
-export function agentModelCatalogScriptEntry(
+export function agentModelCatalogScriptEntryIndex(
   interpreter: string,
   args: readonly string[]
-): string | undefined {
+): number | undefined {
   const node = /^(node|nodejs)$/.test(interpreter)
   const python = /^python\d*(?:\.\d+)?$/.test(interpreter)
   const deno = interpreter === 'deno'
+  const scriptAt = (index: number, isDeno = deno): number | undefined =>
+    scriptFile(args[index], isDeno) === undefined ? undefined : index
   if (!node && !python && !deno) {
     if (!/^(bun|ruby|sh|bash|zsh)$/.test(interpreter)) {
       return undefined
     }
-    const operand = interpreter === 'bun' && args[0] === 'run' ? args[1] : args[0]
+    const operandIndex = interpreter === 'bun' && args[0] === 'run' ? 1 : 0
+    const operand = args[operandIndex]
     return operand?.startsWith('-') || (interpreter === 'bun' && operand === 'eval')
       ? undefined
-      : scriptFile(operand)
+      : scriptAt(operandIndex, false)
   }
   if (deno && args[0] !== 'run') {
     return undefined
@@ -66,10 +69,10 @@ export function agentModelCatalogScriptEntry(
       return undefined
     }
     if (token === '--') {
-      return scriptFile(args[index + 1], deno)
+      return scriptAt(index + 1)
     }
     if (!token.startsWith('-')) {
-      return node && token === 'inspect' ? undefined : scriptFile(token, deno)
+      return node && token === 'inspect' ? undefined : scriptAt(index)
     }
     if (flags.has(token)) {
       continue
@@ -101,4 +104,12 @@ export function agentModelCatalogScriptEntry(
     return undefined
   }
   return undefined
+}
+
+export function agentModelCatalogScriptEntry(
+  interpreter: string,
+  args: readonly string[]
+): string | undefined {
+  const index = agentModelCatalogScriptEntryIndex(interpreter, args)
+  return index === undefined ? undefined : args[index]
 }

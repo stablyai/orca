@@ -7,7 +7,7 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 
 export type StructuredAgentListedSelection = (
   saved: Readonly<Record<string, string>>,
-  listed: readonly Pick<AgentSessionModelOption, 'id' | 'efforts'>[]
+  listed: readonly (Pick<AgentSessionModelOption, 'id' | 'efforts'> & { label?: string })[]
 ) => Record<string, string> | null
 
 export type StructuredAgentSwitchedEffort = (

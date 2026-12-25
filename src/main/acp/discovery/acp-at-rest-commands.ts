@@ -201,6 +201,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
               launch
             )
             let args = [
+              ...invocation.prefixArgs,
               ...launchSpec.args({ fullAccess: false, pluginDirs: skill?.pluginDirs ?? [] }),
               ...(skill?.args ?? [])
             ]
@@ -210,9 +211,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                   join(deps.dataDirectory, 'acp-command-sessions', spec.agent),
                   deps.logger
                 ))
-              args = await listing.argsInSessionFolder(folder.path, args, launch.env, {
-                antigravityChatAuth: auth
-              })
+              args = await listing.argsInSessionFolder(folder.path, args, launch.env, launch)
               gated.throwIfAborted()
               check()
             }
@@ -221,7 +220,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                 {
                   ...launch,
                   env: { ...launch.env, ...skill?.env },
-                  args: [...invocation.prefixArgs, ...args]
+                  args
                 },
                 acpConnectionProtocolOptions(launchSpec)
               )
@@ -246,14 +245,13 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
               })
             )
             discovery.answer.then(answer, fail)
-            const outcome = await discovery.completion
-            const close = outcome.result
+            const { result: close, error } = await discovery.completion
             const unproven = close?.tree ? close.tree !== 'exited' : close?.killDelivered === true
-            if ('error' in outcome || close?.root !== 'exited' || unproven) {
+            if (error !== undefined || close?.root !== 'exited' || unproven) {
               deps.logger?.warn('ACP command discovery close evidence', {
                 scope: 'acp-command-discovery',
                 result: close,
-                error: outcome.error
+                error
               })
             }
             // Managed root completion ends this disposable owner; tree findings stay diagnostic.

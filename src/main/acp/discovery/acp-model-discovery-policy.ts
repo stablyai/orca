@@ -141,7 +141,12 @@ export type AcpSessionModelDiscovery = {
     folder: string,
     args: string[],
     env: Readonly<Record<string, string>>,
-    options?: { antigravityChatAuth?: AntigravityChatAuthConfig }
+    options?: {
+      antigravityChatAuth?: AntigravityChatAuthConfig
+      /** The resolved executable and prefix before the agent's own arguments. */
+      command?: string
+      prefixArgs?: readonly string[]
+    }
   ): string[] | Promise<string[]>
   /** Models follow the account, not the project, so the session runs in a private folder. */
   inPrivateFolder?: true
