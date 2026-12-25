@@ -4,6 +4,7 @@ import { SettingsSegmentedControl } from '@/components/settings/form-controls/Se
 import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpdateButton'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { ClaudeIcon, OpenAIIcon } from './accounts/provider-icons'
 import { formatTimeAgo } from './usage/provider-usage-labels'
 import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
@@ -16,95 +17,77 @@ import type {
 import { getAgentHealthSnapshot, getProviderConnectionState } from './agent-health-presentation'
 import { AgentHealthRows } from './AgentHealthRows'
 
-export function agentReadinessStateLabel(state: AgentReadinessState): string {
+export function agentReadinessStateLabel(
+  state: AgentReadinessState,
+  t: Translate = translate
+): string {
   switch (state) {
     case 'ready':
-      return translate('auto.components.status.bar.AgentStatusPanel.ready', 'Ready')
+      return t('auto.components.status.bar.AgentStatusPanel.ready', 'Ready')
     case 'checking':
-      return translate('auto.components.status.bar.AgentStatusPanel.checking', 'Checking')
+      return t('auto.components.status.bar.AgentStatusPanel.checking', 'Checking')
     case 'action-required':
-      return translate(
-        'auto.components.status.bar.AgentStatusPanel.actionRequired',
-        'Action required'
-      )
+      return t('auto.components.status.bar.AgentStatusPanel.actionRequired', 'Action required')
     case 'degraded':
-      return translate(
-        'auto.components.status.bar.AgentStatusPanel.temporaryIssue',
-        'Temporary issue'
-      )
+      return t('auto.components.status.bar.AgentStatusPanel.temporaryIssue', 'Temporary issue')
     case 'unavailable':
-      return translate('auto.components.status.bar.AgentStatusPanel.unavailable', 'Unavailable')
+      return t('auto.components.status.bar.AgentStatusPanel.unavailable', 'Unavailable')
     case 'unknown':
-      return translate('auto.components.status.bar.AgentStatusPanel.unknown', 'Unknown')
+      return t('auto.components.status.bar.AgentStatusPanel.unknown', 'Unknown')
   }
 }
 
-function agentReadinessReasonLabel(reason: AgentReadinessReason): string {
+function agentReadinessReasonLabel(reason: AgentReadinessReason, t: Translate = translate): string {
   switch (reason) {
     case 'ready':
-      return translate('auto.components.status.bar.AgentStatusPanel.checkPassed', 'Check passed')
+      return t('auto.components.status.bar.AgentStatusPanel.checkPassed', 'Check passed')
     case 'refreshing':
-      return translate(
-        'auto.components.status.bar.AgentStatusPanel.refreshing',
-        'Refreshing status'
-      )
+      return t('auto.components.status.bar.AgentStatusPanel.refreshing', 'Refreshing status')
     case 'session-active':
-      return translate(
+      return t(
         'auto.components.status.bar.AgentStatusPanel.sessionActive',
         'Active session; usage check deferred'
       )
     case 'cli-checking':
-      return translate(
+      return t(
         'auto.components.status.bar.AgentStatusPanel.cliChecking',
         'Checking CLI availability'
       )
     case 'cli-unavailable':
-      return translate(
-        'auto.components.status.bar.AgentStatusPanel.cliUnavailable',
-        'CLI not found'
-      )
+      return t('auto.components.status.bar.AgentStatusPanel.cliUnavailable', 'CLI not found')
     case 'sign-in-required':
-      return translate(
+      return t(
         'auto.components.status.bar.AgentStatusPanel.signInRequired',
         'Sign in again to use this account'
       )
     case 'sign-in-refreshing':
-      return translate(
+      return t(
         'auto.components.status.bar.AgentStatusPanel.signInRefreshing',
         'Refreshing sign-in; running sessions may still work'
       )
     case 'credential-unavailable':
-      return translate(
+      return t(
         'auto.components.status.bar.AgentStatusPanel.credentialUnavailable',
         'Credentials could not be read'
       )
     case 'network':
-      return translate(
-        'auto.components.status.bar.AgentStatusPanel.network',
-        'Network check failed'
-      )
+      return t('auto.components.status.bar.AgentStatusPanel.network', 'Network check failed')
     case 'provider-error':
-      return translate(
-        'auto.components.status.bar.AgentStatusPanel.providerError',
-        'Provider check failed'
-      )
+      return t('auto.components.status.bar.AgentStatusPanel.providerError', 'Provider check failed')
     case 'limited':
-      return translate(
-        'auto.components.status.bar.AgentStatusPanel.limited',
-        'Provider is limiting checks'
-      )
+      return t('auto.components.status.bar.AgentStatusPanel.limited', 'Provider is limiting checks')
     case 'usage-unavailable':
-      return translate(
+      return t(
         'auto.components.status.bar.AgentStatusPanel.usageUnavailable',
         'Usage check unavailable'
       )
     case 'api-key-configured':
-      return translate(
+      return t(
         'auto.components.status.bar.AgentStatusPanel.apiKeyConfigured',
         'API key configured; subscription usage is unavailable'
       )
     case 'not-checked':
-      return translate('auto.components.status.bar.AgentStatusPanel.notChecked', 'Not checked')
+      return t('auto.components.status.bar.AgentStatusPanel.notChecked', 'Not checked')
   }
 }
 
@@ -142,18 +125,21 @@ function ProviderIcon({ provider }: Pick<AgentProviderReadiness, 'provider'>): R
   return provider === 'claude' ? <ClaudeIcon size={13} /> : <OpenAIIcon size={13} />
 }
 
-function providerLabel(provider: AgentProviderReadiness['provider']): string {
+function providerLabel(
+  provider: AgentProviderReadiness['provider'],
+  t: Translate = translate
+): string {
   return provider === 'claude'
-    ? translate('auto.components.status.bar.AgentStatusPanel.claudeCode', 'Claude Code')
-    : translate('auto.components.status.bar.AgentStatusPanel.codex', 'Codex')
+    ? t('auto.components.status.bar.AgentStatusPanel.claudeCode', 'Claude Code')
+    : t('auto.components.status.bar.AgentStatusPanel.codex', 'Codex')
 }
 
-function checkedLabel(checkedAt: number | null): string | null {
+function checkedLabel(checkedAt: number | null, t: Translate = translate): string | null {
   if (!checkedAt) {
     return null
   }
-  return translate('auto.components.status.bar.AgentStatusPanel.checked', 'Checked {{value0}}', {
-    value0: formatTimeAgo(checkedAt)
+  return t('auto.components.status.bar.AgentStatusPanel.checked', 'Checked {{value0}}', {
+    value0: formatTimeAgo(checkedAt, t)
   })
 }
 
@@ -172,6 +158,7 @@ function ProviderReadinessRows({
   onCheckAgent: (provider: AgentHealthProvider) => void
   updateTarget: AgentDetectionTarget | null
 }): React.JSX.Element {
+  const t = useTranslate()
   const healthSnapshot = getAgentHealthSnapshot(healthSnapshots, provider.provider)
   const healthPending = healthPendingProviders[provider.provider] === true
   const connectionState = getProviderConnectionState(provider, healthSnapshot, healthPending)
@@ -188,13 +175,13 @@ function ProviderReadinessRows({
           <ProviderIcon provider={provider.provider} />
         </span>
         <span className="text-[13px] font-medium text-foreground">
-          {providerLabel(provider.provider)}
+          {providerLabel(provider.provider, t)}
         </span>
         <span
           className={`ml-auto inline-flex items-center gap-1.5 text-[11px] ${agentReadinessToneClass(connectionState)}`}
         >
           <span className={`size-1.5 rounded-full ${agentReadinessDotClass(connectionState)}`} />
-          {agentReadinessStateLabel(connectionState)}
+          {agentReadinessStateLabel(connectionState, t)}
         </span>
         {updateTarget && provider.installed === true ? (
           <AgentCliUpdateButton detectionTarget={updateTarget} agent={provider.provider} />
@@ -208,7 +195,7 @@ function ProviderReadinessRows({
       />
       <div className="pb-2">
         {accounts.map((account) => {
-          const checked = checkedLabel(account.checkedAt)
+          const checked = checkedLabel(account.checkedAt, t)
           return (
             <div key={account.id ?? 'system'} className="flex items-start gap-2.5 px-3.5 py-1.5">
               <span
@@ -219,13 +206,13 @@ function ProviderReadinessRows({
                   <span className="truncate text-[12px] text-foreground">{account.label}</span>
                   {account.active ? (
                     <span className="shrink-0 text-[10px] font-medium text-muted-foreground">
-                      {translate('auto.components.status.bar.AgentStatusPanel.active', 'Active')}
+                      {t('auto.components.status.bar.AgentStatusPanel.active', 'Active')}
                     </span>
                   ) : null}
                 </div>
                 {mode === 'verbose' ? (
                   <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[10px] text-muted-foreground">
-                    <span>{agentReadinessReasonLabel(account.reason)}</span>
+                    <span>{agentReadinessReasonLabel(account.reason, t)}</span>
                     {checked ? (
                       <>
                         <span aria-hidden="true">·</span>
@@ -236,7 +223,7 @@ function ProviderReadinessRows({
                 ) : null}
               </div>
               <span className={`shrink-0 text-[10px] ${agentReadinessToneClass(account.state)}`}>
-                {agentReadinessStateLabel(account.state)}
+                {agentReadinessStateLabel(account.state, t)}
               </span>
             </div>
           )
@@ -269,12 +256,13 @@ export function AgentStatusPanel({
   onManageAccounts: () => void
   updateTarget: AgentDetectionTarget | null
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <div className="text-xs">
       <div className="px-3.5 pb-2 pt-3">
         <div className="min-w-0">
           <div className="text-[13px] font-semibold text-foreground">
-            {translate('auto.components.status.bar.AgentStatusPanel.title', 'Agent status')}
+            {t('auto.components.status.bar.AgentStatusPanel.title', 'Agent status')}
           </div>
           <div className="truncate text-[10px] text-muted-foreground">{ownerLabel}</div>
         </div>
@@ -283,7 +271,7 @@ export function AgentStatusPanel({
         <SettingsSegmentedControl<StatusBarUsageMode>
           value={mode}
           onChange={onModeChange}
-          ariaLabel={translate(
+          ariaLabel={t(
             'auto.components.status.bar.AgentStatusPanel.detailLevel',
             'Agent status detail'
           )}
@@ -292,24 +280,21 @@ export function AgentStatusPanel({
           options={[
             {
               value: 'verbose',
-              label: translate('auto.components.status.bar.AgentStatusPanel.detailed', 'Detailed')
+              label: t('auto.components.status.bar.AgentStatusPanel.detailed', 'Detailed')
             },
             {
               value: 'compact',
-              label: translate('auto.components.status.bar.AgentStatusPanel.compact', 'Compact')
+              label: t('auto.components.status.bar.AgentStatusPanel.compact', 'Compact')
             }
           ]}
         />
       </div>
       <div className="border-t border-border/70 px-3.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-        {translate(
-          'auto.components.status.bar.AgentStatusPanel.connectionStatus',
-          'Connection status'
-        )}
+        {t('auto.components.status.bar.AgentStatusPanel.connectionStatus', 'Connection status')}
       </div>
       {loadError ? (
         <div className="border-t border-border/70 px-3.5 py-2 text-[11px] text-destructive">
-          {translate(
+          {t(
             'auto.components.status.bar.AgentStatusPanel.loadError',
             'Some agent status could not be loaded.'
           )}
@@ -331,7 +316,7 @@ export function AgentStatusPanel({
       <Separator />
       <div className="px-3.5 py-2">
         <Button type="button" variant="ghost" size="xs" onClick={onManageAccounts}>
-          {translate('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
+          {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
         </Button>
       </div>
     </div>

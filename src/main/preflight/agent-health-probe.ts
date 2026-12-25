@@ -5,10 +5,7 @@ import type {
   AgentHealthState
 } from '#shared/agent-accounts/agent-health'
 import { parseCliVersion } from '#shared/app-lifecycle/identity/app-version'
-import {
-  resolveClaudeCommand,
-  resolveCodexCommand
-} from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { resolveGuestNativeProgramAsync } from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { execLocalPreflightCommandOrThrow } from './preflight-command-exec'
 import { buildLocalPreflightEnv } from './preflight-local-env'
@@ -49,8 +46,12 @@ export async function probeAgentProviderHealth(
   await assertAgentDetectionHostRunning(host)
   const wslTarget = getPreflightWslTarget(host.context)
   const env = wslTarget ? undefined : await buildLocalPreflightEnv()
-  const resolver = provider === 'codex' ? resolveCodexCommand : resolveClaudeCommand
-  const command = wslTarget ? provider : resolver({ pathEnv: env?.PATH ?? env?.Path })
+  const command = wslTarget
+    ? provider
+    : await resolveGuestNativeProgramAsync(provider, { pathEnv: env?.PATH ?? env?.Path })
+  if (!command) {
+    return { ...unknown, cliStatus: 'unavailable', checks: [{ id: 'cli', status: 'failed' }] }
+  }
   const run = (args: string[]) =>
     wslTarget
       ? runPreflightCommandInWsl(

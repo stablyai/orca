@@ -3,6 +3,7 @@ import type { AgentHealthProvider, AgentHealthSnapshot } from '#shared/agent-acc
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 
 const POLL_MS = 15 * 60_000
 const TIMEOUT_MS = 30_000
@@ -56,22 +57,22 @@ export function useAgentHealth(
   )
 
   useEffect(() => {
-    if (!probeClaude) {
+    if (!probeClaude && !probeCodex) {
       return
     }
-    void check('claude')
-    const timer = window.setInterval(() => void check('claude'), POLL_MS)
-    return () => window.clearInterval(timer)
-  }, [check, probeClaude])
-
-  useEffect(() => {
-    if (!probeCodex) {
-      return
-    }
-    void check('codex')
-    const timer = window.setInterval(() => void check('codex'), POLL_MS)
-    return () => window.clearInterval(timer)
-  }, [check, probeCodex])
+    return installWindowVisibilityInterval({
+      intervalMs: POLL_MS,
+      slowWhileUnfocused: true,
+      run: () => {
+        if (probeClaude) {
+          void check('claude')
+        }
+        if (probeCodex) {
+          void check('codex')
+        }
+      }
+    })
+  }, [check, probeClaude, probeCodex])
 
   return { probes, check }
 }

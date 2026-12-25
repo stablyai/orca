@@ -118,7 +118,7 @@ function AgentStatusForOwner({
   }
   const state = loadError && overall === 'ready' ? 'unknown' : overall
   const title = t('auto.components.status.bar.AgentStatusPanel.title', 'Agent status')
-  const label = `${title}: ${agentReadinessStateLabel(state)}`
+  const label = `${title}: ${agentReadinessStateLabel(state, t)}`
 
   return (
     <Popover>
