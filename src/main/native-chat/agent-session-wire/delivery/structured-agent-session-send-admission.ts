@@ -13,7 +13,7 @@ import {
   structuredAgentSessionSendDelivery,
   structuredAgentSessionSendSwitchesAgent
 } from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
-import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
+import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
 import type {
   JournalContinuationLaunch,
   JournalSendAdmissionResult

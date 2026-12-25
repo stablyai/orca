@@ -22,8 +22,13 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-function type(input: HTMLInputElement, value: string, caret = value.length): void {
-  fireEvent.change(input, { target: { value, selectionStart: caret, selectionEnd: caret } })
+function type(
+  input: HTMLInputElement,
+  value: string,
+  selectionStart = value.length,
+  selectionEnd = selectionStart
+): void {
+  fireEvent.change(input, { target: { value, selectionStart, selectionEnd } })
 }
 
 async function startRename(displayName: string): Promise<{
@@ -113,6 +118,27 @@ it('completes the typed shortcode when the same literal one is later pasted befo
   fireEvent.keyDown(input, { key: 'Enter' })
   await arriveAndSettle()
   await vi.waitFor(() => expect(onRename.mock.calls).toEqual([['keep :wink: text 😉']]))
+})
+
+it('leaves a typed shortcode as text while the space before it is deleted', async () => {
+  const { input, onRename } = await startRename('Old name')
+  type(input, 'x :wink:')
+  type(input, 'x:wink:', 1)
+  type(input, 'x:wink: y')
+  type(input, 'x:wink: y :wave:')
+  type(input, 'x:wink: y:wave:', 9)
+  type(input, 'x:wink: y :wave:', 10)
+  fireEvent.keyDown(input, { key: 'Enter' })
+  await arriveAndSettle()
+  await vi.waitFor(() => expect(onRename.mock.calls).toEqual([['x:wink: y 👋']]))
+})
+
+it('leaves a literal shortcode alone when undo brings it back over a typed one', async () => {
+  const { input } = await startRename(':wink: tail')
+  type(input, 'x :wink: tail', 8)
+  type(input, ':wink: tail', 0, 6)
+  await arriveAndSettle()
+  expect(input.value).toBe(':wink: tail')
 })
 
 it('keeps the emoji when the renaming row unmounts before the dataset lands', async () => {

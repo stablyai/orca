@@ -1,5 +1,5 @@
 // Opening Commits may start the host's stopped WSL distro; a shell remount onto the same list, or a
-// reconnect's re-read, must not (E9).
+// reconnect's re-read, must not.
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
