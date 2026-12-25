@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { chmod, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -9,6 +9,9 @@ import {
 } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
+import { forwardWslPolytokenProfile } from '../../pty/shell-startup/wsl-orca-env'
+import { agentHookHostSettings } from '../installation/agent-hook-host-settings'
+import { writeManagedScriptRemote } from '../installation/scripts/managed-script-write-remote'
 import { localDiskSftp } from '../installation/remote/local-disk-sftp.test-fixture'
 import { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import { polytokenProfileFiles } from '../../polytoken/polytoken-profile-files'
@@ -19,6 +22,58 @@ import {
 } from './wsl-hook-relay-guest-install'
 import { prepareWslPolytokenLaunch } from './wsl-polytoken-launch'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
+
+it('forwards saved guest directories literally without exporting a Windows host profile', () => {
+  const env = { WSLENV: 'KEEP/u:POLYTOKEN_CONFIG_PATH/p', POLYTOKEN_CONFIG_PATH: 'C:\\host' }
+  forwardWslPolytokenProfile(env, {
+    POLYTOKEN_CONFIG_PATH: '/home/u/profile a ',
+    XDG_CONFIG_HOME: '/home/u/xdg'
+  })
+  expect(env).toEqual({
+    WSLENV: 'KEEP/u:POLYTOKEN_CONFIG_PATH/u:XDG_CONFIG_HOME/u',
+    POLYTOKEN_CONFIG_PATH: '/home/u/profile a ',
+    XDG_CONFIG_HOME: '/home/u/xdg'
+  })
+  const inherited = { POLYTOKEN_CONFIG_PATH: 'C:\\host' }
+  forwardWslPolytokenProfile(inherited, {})
+  expect(inherited).not.toHaveProperty('WSLENV')
+})
+
+it.skipIf(process.platform === 'win32')(
+  'keeps a cancelled publication inactive even if permission returns during cleanup',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'polytoken-permission-'))
+    const script = join(dir, 'polytoken-hook.sh')
+    const content = '#!/bin/sh\nexit 0\n'
+    try {
+      let allowed = true
+      const sftp = localDiskSftp({
+        onBeforeWrite: () => {
+          allowed = false
+        }
+      })
+      const unlink = sftp.unlink.bind(sftp)
+      sftp.unlink = (path, callback) => {
+        allowed = true
+        unlink(path, callback)
+      }
+      expect(await writeManagedScriptRemote(sftp, script, content, () => allowed)).toBe(false)
+      expect(allowed).toBe(true)
+      await expect(stat(script)).rejects.toMatchObject({ code: 'ENOENT' })
+      await writeManagedScriptRemote(sftp, script, content)
+      await chmod(script, 0o644)
+      const before = await stat(script)
+      expect(await writeManagedScriptRemote(sftp, script, content, () => false)).toBe(false)
+      expect((await stat(script)).mode & 0o7777).toBe(0o644)
+      expect(await writeManagedScriptRemote(sftp, script, content)).toBe(true)
+      const after = await stat(script)
+      expect(after.mode & 0o7777).toBe(0o755)
+      expect(after.ino).toBe(before.ino)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+)
 
 it.skipIf(process.platform === 'win32')(
   'retries cancelled setup for a joining launch and binds the saved profile, not current Settings',
@@ -53,11 +108,19 @@ it.skipIf(process.platform === 'win32')(
     let permitted = true
     let joined: Promise<void> | undefined
     const deps: GuestInstallDeps = {
-      managedHookSettings: () => ({
-        agentStatusHooksEnabled: true,
-        disabledTuiAgents: permitted ? [] : ['polytoken'],
-        agentDefaultEnv: { polytoken: { POLYTOKEN_CONFIG_PATH: current } }
-      }),
+      managedHookSettings: () =>
+        agentHookHostSettings(
+          {
+            agentStatusHooksEnabled: true,
+            agentHookAdmission: {
+              version: 3,
+              phase: 'settled',
+              selectedHookIds: permitted ? ['polytoken', 'claude'] : ['claude']
+            },
+            agentDefaultEnv: { polytoken: { POLYTOKEN_CONFIG_PATH: current } }
+          },
+          true
+        ),
       installHooks: (_, root, options) =>
         installRemoteManagedAgentHooks(localDiskSftp(), root, options),
       installCodex: async () => null,

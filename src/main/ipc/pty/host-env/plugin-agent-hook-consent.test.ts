@@ -217,17 +217,10 @@ describe('local plugin selection', () => {
     for (const settings of [structuredClone(automatic), selected('pi')]) {
       const guest = agentHookHostSettings(settings, true)
       expect(guest.agentHookAdmission).toBeUndefined()
-      expect(isAgentStatusHooksEnabledForAgent(guest, 'polytoken')).toBe(false)
       expect(isAgentStatusHooksEnabledForAgent(guest, 'codex')).toBe(true)
       expect(isAgentStatusHooksEnabledForAgent(settings, 'codex')).toBe(false)
       expect(agentHookTransportEnabled(settings, 'win32')).toBe(true)
     }
-    expect(
-      isAgentStatusHooksEnabledForAgent(
-        agentHookHostSettings(selected('polytoken'), true),
-        'polytoken'
-      )
-    ).toBe(true)
     expect(agentHookTransportEnabled(automatic, 'linux')).toBe(false)
     expect(agentHookTransportEnabled(structuredClone(manual), 'win32')).toBe(false)
     const disabled: GlobalSettings = { ...automatic, disabledTuiAgents: ['codex'] }
