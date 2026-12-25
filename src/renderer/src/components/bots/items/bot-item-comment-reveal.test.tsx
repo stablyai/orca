@@ -69,11 +69,12 @@ function Page({ above, eventsRead }: { above: number; eventsRead: boolean }) {
 }
 
 it.each([
-  // 350 px down the pane, as before the 3400 px above it came in.
-  { reads: 'the question', from: 250, to: 3650 },
+  // 450 px down the pane, as before the 3300 px above it came in.
+  { reads: 'the question', from: 250, to: 3550 },
+  { reads: 'the skeleton, the question still below the pane', from: 150, to: 150 },
   { reads: 'the fields above the Activity', from: 0, to: 0 }
 ])('leaves a reader who scrolled to $reads there when the rest lands', ({ from, to }) => {
-  const { container, rerender } = render(<Page above={600} eventsRead={false} />)
+  const { container, rerender } = render(<Page above={700} eventsRead={false} />)
   const scroller = container.querySelector<HTMLElement>('[data-scroller]')!
   scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true }))
   scroller.scrollTop = from

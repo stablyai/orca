@@ -193,7 +193,7 @@ export function BotItemBody(
   const activityShown = view.eventsRead && activityMounted
   const activityReading = !activityShown && !view.failed && !deleted
   // Until then its open question shows alone, from the item itself: its list row holds it whole.
-  const early = activityShown ? null : botItemEarlyQuestion(item)
+  const early = activityReading ? botItemEarlyQuestion(item) : null
   // With no question, the skeleton takes only the room left in the pane, so it never makes the page scroll.
   const activityLoading = activityReading && !early
   const follow = useBotTranscriptFollow({
@@ -376,6 +376,7 @@ export function BotItemBody(
                                   bot={bot}
                                   item={early ? { ...item, links: [] } : item}
                                   events={events}
+                                  early={early !== null}
                                   pending={pending}
                                   quickReplies={quickReplies}
                                   onWindowDrawn={follow.repinIfFollowing}

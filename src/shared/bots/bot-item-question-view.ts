@@ -71,10 +71,12 @@ export function botItemQuestionEvent(item: BotItem, question: BotItemQuestion): 
 }
 
 /** The question an unread item's page can show by itself. Null while the item lacks what its card
- *  shows: who asked (older hosts) or the answers some of its lines already have. */
+ *  shows: who asked (older hosts) or the answers some of its lines already have; or while an older ask is open. */
 export function botItemEarlyQuestion(item: BotItem): BotItemEvent[] | null {
   const question = item.status === 'needs_you' ? item.question : null
-  return question?.asked && !question.partiallyAnswered
+  return question?.asked &&
+    !question.partiallyAnswered &&
+    (item.waitingAsk ?? question.eventId) === question.eventId
     ? [botItemQuestionEvent(item, question)]
     : null
 }

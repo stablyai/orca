@@ -37,3 +37,12 @@ it('leaves a question for the full read when its row lacks who asked it or its a
   expect(early(botItemQuestionView('e5', data))).toBeUndefined()
   expect(early(botItemQuestionView('e5', data, true, asked))).toBeUndefined()
 })
+
+it('leaves a comment for the full read while an older ask is the one still open', () => {
+  const asked = { actor: { kind: 'orca' as const, why: 'test' }, at: 500 }
+  const question = botItemQuestionView('e5', { text: 'Which hall?' }, false, asked)
+  const early = (waitingAsk: string) =>
+    botItemEarlyQuestion(makeTestBotItem(1, { status: 'needs_you', question, waitingAsk }))?.length
+  expect(early('e5')).toBe(1)
+  expect(early('e3')).toBeUndefined()
+})

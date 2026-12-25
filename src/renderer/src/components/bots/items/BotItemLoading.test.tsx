@@ -4,7 +4,7 @@ import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import { botItemQuestionEvent } from '../../../../../shared/bots/bot-item-question-view'
-import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
+import type { BotItemEvent, BotItemLinkView } from '../../../../../shared/bots/bot-items'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { BotItemLoading } from './BotItemLoading'
 import { BotItemBody } from './BotItemView'
@@ -50,8 +50,38 @@ it('holds a skeleton in Activity until the read lands, then never both', async (
   expect(screen.queryByText('Loading item…')).toBeNull()
 })
 
+const asked = makeTestBotItem(7, {
+  status: 'needs_you',
+  question: {
+    eventId: 'e5',
+    asked: { actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' }, at: 500 },
+    text: 'Which hall?\n   - North',
+    decisions: [{ question: 'Which hall?', replies: [{ label: 'North', recommended: false }] }]
+  }
+})
+const question = botItemQuestionEvent(asked, asked.question!)
+
+function askedPage(
+  read: Partial<BotItemViewRead>,
+  links: BotItemLinkView[] = []
+): React.JSX.Element {
+  const linked = { ...asked, links }
+  return (
+    <TooltipProvider>
+      <BotItemBody
+        bot={fixtureCos}
+        item={linked}
+        view={{ ...unread, item: linked, ...read }}
+        deleted={read.deleted}
+      />
+    </TooltipProvider>
+  )
+}
+
+const waitingCard = (): Element | null =>
+  document.querySelector('[data-bot-item-question="waiting"]')
+
 it('shows the open question alone at once, and keeps its card as the rest lands', async () => {
-  const actor = { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' } as const
   const worker: BotItemLinkView = {
     kind: 'dispatch',
     ref: 'dispatch:1',
@@ -64,37 +94,44 @@ it('shows the open question alone at once, and keeps its card as the rest lands'
     report: null,
     pr: null
   }
-  const asked = makeTestBotItem(7, {
-    status: 'needs_you',
-    links: [worker],
-    question: {
-      eventId: 'e5',
-      asked: { actor, at: 500 },
-      text: 'Which hall?\n   - North',
-      decisions: [{ question: 'Which hall?', replies: [{ label: 'North', recommended: false }] }]
-    }
-  })
-  const events = [botItemQuestionEvent(asked, asked.question!)]
-  const body = (read: Partial<BotItemViewRead>): React.JSX.Element => (
-    <TooltipProvider>
-      <BotItemBody
-        bot={fixtureCos}
-        item={asked}
-        view={{ ...unread, item: asked, events, ...read }}
-      />
-    </TooltipProvider>
-  )
   const slots = (): number => document.querySelectorAll('[data-bot-item-activity-slot]').length
-  const { rerender } = render(body({}))
-  const card = document.querySelector('[data-bot-item-question="waiting"]')
+  const { rerender } = render(askedPage({}, [worker]))
+  const card = waitingCard()
   expect(card?.textContent).toContain('North')
   expect(skeleton()).toBeTruthy()
   // Its worker's rows wait for the read, where they stand among the rest.
   expect(slots()).toBe(1)
-  await act(async () => rerender(body({ eventsRead: true, refreshed: true })))
-  expect(document.querySelector('[data-bot-item-question="waiting"]')).toBe(card)
+  const landed = { events: [question], eventsRead: true, refreshed: true }
+  await act(async () => rerender(askedPage(landed, [worker])))
+  expect(waitingCard()).toBe(card)
   expect(skeleton()).toBeNull()
   expect(slots()).toBe(3)
+})
+
+it.each([{ failed: true }, { deleted: true }])(
+  'takes the early question away once its read ends %o',
+  async (state) => {
+    const { rerender } = render(askedPage({}))
+    expect(waitingCard()).toBeTruthy()
+    await act(async () => rerender(askedPage(state)))
+    expect(document.querySelector('[data-bot-item-comment-id="e5"]')).toBeNull()
+    expect(screen.queryByText('North')).toBeNull()
+  }
+)
+
+it('holds no room for a wait on a comment sent before the item was opened', async () => {
+  const older: BotItemEvent = {
+    id: 'e6',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    at: 600,
+    data: { text: 'Take your time' }
+  }
+  const { rerender } = render(askedPage({}))
+  const landed = { events: [question, older], eventsRead: true, refreshed: true }
+  await act(async () => rerender(askedPage(landed)))
+  expect(document.querySelector('[data-bot-item-comment-id="e6"]')).toBeTruthy()
+  expect(document.querySelector('[role="status"] [data-item-activity-card]')).toBeNull()
 })
 
 it.each([{ failed: true }, { deleted: true }])(

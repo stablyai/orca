@@ -179,18 +179,18 @@ export function useScrollToInitialBotItemQuestion(
   const settled = useRef<{ questionId: string | undefined; final: boolean } | null>(null)
   // Set once the reader scrolls, presses or types in the item; a fresh read then never moves them.
   const readerMoved = useRef(false)
-  // Where a scroll while the question shows alone left its card, below the header. Null at the end, and
-  // with the fields above the Activity in view: the rest coming in below them moves nothing there.
+  // Where a scroll while the question shows alone left its card, below the header. Null at the end, with
+  // the card below the pane, and with the fields above the Activity in view: nothing to keep in place.
   const leftAt = useRef<number | null>(null)
   const noteScroll = useLatestHandler((scroller: HTMLElement): void => {
     const card = settled.current ? null : questionCard(scroller, questionId)
-    const edge = scroller.getBoundingClientRect().top + stickyHeaderInset(scroller)
+    const view = scroller.getBoundingClientRect()
+    const edge = view.top + stickyHeaderInset(scroller)
+    const top = card?.getBoundingClientRect().top ?? view.bottom
     const isAtEnd = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 1
     const section = card?.closest('section')?.getBoundingClientRect()
     leftAt.current =
-      card && section && section.top < edge && !isAtEnd
-        ? card.getBoundingClientRect().top - edge
-        : null
+      section && section.top < edge && top < view.bottom && !isAtEnd ? top - edge : null
   })
   useEffect(() => {
     const scroller = scrollRef.current
