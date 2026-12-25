@@ -79,25 +79,34 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
       if (index % 2 === 0) {
         for (const found of find(piece, event) ?? []) {
           const start = offset + found.index
+          const end = start + found.text.length
           const trim = openings.has(start) ? 2 : 0
+          const trailingTrim =
+            !trim &&
+            found.text.endsWith('~~') &&
+            openings.has(start - 2) &&
+            delimiters.has(end - 2) &&
+            delimiters.has(end - 1)
+              ? 2
+              : 0
           // Removing a delimiter inside a link would hide part of its destination.
           let pos = start + trim
-          while (pos < start + found.text.length && !delimiters.has(pos)) {
+          while (pos < end - trailingTrim && !delimiters.has(pos)) {
             pos++
           }
-          if (pos < start + found.text.length) {
+          if (pos < end - trailingTrim) {
             continue
           }
-          if (!trim) {
-            if (!hasPairedTildes(piece, found)) {
-              matches.push({ ...found, index: start })
+          if (trim || trailingTrim) {
+            const address = found.text.slice(trim, found.text.length - trailingTrim)
+            const validated = find(address, event)?.find((item) => item.text === address)
+            if (validated) {
+              matches.push({ ...validated, index: start + trim })
             }
             continue
           }
-          const address = found.text.slice(2)
-          const validated = find(address, event)?.find((item) => item.text === address)
-          if (validated) {
-            matches.push({ ...validated, index: start + 2 })
+          if (!hasPairedTildes(piece, found)) {
+            matches.push({ ...found, index: start })
           }
         }
       }

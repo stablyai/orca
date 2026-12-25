@@ -200,6 +200,40 @@ describe('rich markdown typed links', () => {
     expect(markdown).toBe('[guide **a**](u)')
   })
 
+  it('keeps delimiters in an autolinked email label protected', () => {
+    const result = withEditor(
+      (editor) => {
+        editor.view.pasteText('~~a@b.com x')
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+        type(editor, '~~')
+      },
+      (editor) => ({
+        markdown: readMarkdown(editor),
+        links: Array.from(editor.view.dom.querySelectorAll('a'), (node) => [
+          node.textContent,
+          node.getAttribute('href')
+        ])
+      })
+    )
+    expect(result).toEqual({
+      markdown: '[~~a@b.com](mailto:~~a@b.com) x~~',
+      links: [['~~a@b.com', 'mailto:~~a@b.com']]
+    })
+  })
+
+  it('keeps delimiters in a pasted link label protected', () => {
+    const markdown = withEditor(
+      (editor) => {
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+        editor.commands.insertContent('<a href="u">**a</a> tail')
+        type(editor, '**')
+      },
+      readMarkdown,
+      'hello '
+    )
+    expect(markdown).toBe('hello [**a](u) tail**')
+  })
+
   it('formats delimiters typed before a link is applied over the text', () => {
     const markdown = withEditor(
       (editor) => {
@@ -256,6 +290,27 @@ describe('rich markdown typed links', () => {
         editor.commands.setTextSelection(6)
         type(editor, ' **a')
         editor.view.dispatch(closeHistory(editor.state.tr).insertText('x', 7, 9))
+        editor.commands.undo()
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+        type(editor, '**')
+      },
+      readMarkdown,
+      '[guide](u)'
+    )
+    expect(markdown).toBe('[guide **a**](u)')
+  })
+
+  it.each([
+    ['replaces', (editor: Editor) => type(editor, 'x')],
+    ['deletes', (editor: Editor) => editor.view.dispatch(editor.state.tr.deleteSelection())]
+  ])('restores an opener in a link undone after select-all %s', (_kind, replaceAll) => {
+    const markdown = withEditor(
+      (editor) => {
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+        type(editor, ' **a')
+        editor.view.dispatch(closeHistory(editor.state.tr))
+        editor.commands.selectAll()
+        replaceAll(editor)
         editor.commands.undo()
         editor.commands.setTextSelection(editor.state.doc.content.size - 1)
         type(editor, '**')
@@ -353,6 +408,28 @@ describe('rich markdown typed links', () => {
     expect(paste('~~foo~bar@example.com now~~')).toBe(
       '~~[foo~bar@example.com](mailto:foo~bar@example.com) now~~'
     )
+  })
+
+  it('links a struck scheme url up to its closing delimiter and round-trips', () => {
+    const pasted = withEditor(
+      (editor) => {
+        editor.view.pasteText('~~https://e.com~~')
+      },
+      (editor) => ({
+        markdown: readMarkdown(editor),
+        links: Array.from(editor.view.dom.querySelectorAll('a'), (node) => [
+          node.textContent,
+          node.getAttribute('href')
+        ]),
+        struck: Array.from(editor.view.dom.querySelectorAll('s'), (node) => node.textContent)
+      })
+    )
+    expect(pasted).toEqual({
+      markdown: '[~~https://e.com~~](https://e.com)',
+      links: [['https://e.com', 'https://e.com']],
+      struck: ['https://e.com']
+    })
+    expect(withEditor(() => {}, readMarkdown, pasted.markdown)).toBe(pasted.markdown)
   })
 
   it.each([

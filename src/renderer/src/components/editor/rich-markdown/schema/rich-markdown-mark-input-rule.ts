@@ -1,5 +1,6 @@
 import { InputRule, Extension } from '@tiptap/core'
-import type { MarkType, Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { isHistoryTransaction } from '@tiptap/pm/history'
+import type { Mark, MarkType, Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 import { AddMarkStep, ReplaceStep } from '@tiptap/pm/transform'
 
@@ -44,6 +45,10 @@ function delimitersAreProtected({ state, range, match }: InputRuleProps): boolea
 
 const delimiter = /[*_~]/g
 
+function linkMark(node: ProseMirrorNode | null | undefined): Mark | undefined {
+  return node?.marks.find((mark) => mark.type.name === 'link')
+}
+
 function delimiterPositions(
   doc: ProseMirrorNode,
   from: number,
@@ -87,7 +92,9 @@ const typedLinkOpeners = new Plugin<number[]>({
       if (!tr.docChanged) {
         return current
       }
+      const history = isHistoryTransaction(tr)
       if (
+        !history &&
         tr.steps.length === 1 &&
         tr.steps[0] instanceof ReplaceStep &&
         tr.steps[0].from === 0 &&
@@ -109,16 +116,28 @@ const typedLinkOpeners = new Plugin<number[]>({
         if (from >= to) {
           return
         }
+        const before = tr.docs[index]
         const after = tr.docs[index + 1] ?? tr.doc
         const later = tr.mapping.slice(index + 1)
         for (const pos of delimiterPositions(after, from, to)) {
           const result = later.mapResult(pos)
-          if (!result.deleted) {
-            mapped.push(result.pos)
+          if (result.deleted) {
+            continue
           }
+          // Delimiters in pasted link markup belong to its label; text joining a live link stays open.
+          const link = linkMark(after.nodeAt(pos))
+          if (!history && link) {
+            const left = step.from > 0 ? linkMark(before.nodeAt(step.from - 1)) : undefined
+            const right =
+              step.to < before.content.size ? linkMark(before.nodeAt(step.to)) : undefined
+            if (!left?.eq(link) && !right?.eq(link)) {
+              continue
+            }
+          }
+          mapped.push(result.pos)
         }
       })
-      if (!tr.getMeta(typedLinkConversionKey)) {
+      if (!tr.getMeta(typedLinkConversionKey) && !tr.getMeta('appendedTransaction')) {
         return mapped
       }
       const linkRanges: { from: number; to: number }[] = []
