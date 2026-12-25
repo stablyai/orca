@@ -269,7 +269,8 @@ export function collectSymbolCaptures(
 
 /** Definition captures under these parents are only CommonJS exports: `exports.find = ...` and `module.exports = { find: ... }`. */
 export function isCommonJsExportName(name: Node): boolean {
-  return name.parent?.type === 'member_expression' || name.parent?.type === 'pair'
+  const parentType = name.parent?.type
+  return parentType === 'member_expression' || parentType === 'pair'
 }
 
 const MODULE_LEVEL_ANCESTOR =

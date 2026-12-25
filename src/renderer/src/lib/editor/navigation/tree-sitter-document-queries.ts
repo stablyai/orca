@@ -99,9 +99,10 @@ export async function findAllDefinitionsInText(
           continue
         }
         const isField = isClassFieldDeclarator(declNode)
+        const isCommonJsExport = isCommonJsExportName(capture.node)
         const overflow = isEnumMember(declNode)
           ? enumMembers
-          : isCommonJsExportName(capture.node) ||
+          : isCommonJsExport ||
               isContainerMemberDeclarator(declNode) ||
               declNode.type === 'variable_assignment' ||
               declNode.type === 'declaration'
@@ -126,7 +127,7 @@ export async function findAllDefinitionsInText(
         const item: DocumentSymbolItem = {
           name,
           kind: isField ? 'property' : classifyDocumentSymbolKind(declNode),
-          outlineOnly: capture.name === 'outline_name' || isCommonJsExportName(capture.node),
+          outlineOnly: capture.name === 'outline_name' || isCommonJsExport,
           ...site,
           rangeStartLine: declNode.startPosition.row + 1,
           rangeStartColumn: declNode.startPosition.column + 1,
