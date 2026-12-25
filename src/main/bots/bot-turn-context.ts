@@ -33,7 +33,8 @@ import {
   createBotTurnEndWait,
   launchedBotTurnGiven,
   mergeBotTurnContextKeys,
-  rewoundBotTurnFiles
+  rewoundBotTurnFiles,
+  runningBotTurn
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from './bot-turn-end-memory'
@@ -111,7 +112,7 @@ export function createBotTurnContext(
   const markTurnActive = (sessionId: string, extra?: Partial<Omit<Given, 'botId' | 'folder'>>) => {
     const entry = given.get(sessionId)
     if (entry) {
-      update(sessionId, { ...extra, turnEpoch: entry.turnEpoch + 1, turnActive: true })
+      update(sessionId, { ...extra, ...runningBotTurn(entry.turnEpoch + 1) })
     }
   }
   /** A project linked or unlinked since launch makes the list the agent should have now. */
