@@ -57,6 +57,8 @@ export type LayoutFrameBuildHolds = {
   hidesHosted: 'desktopOnly' | 'everyHosted'
   /** A paired server's frames bind each row to its live terminal before the pane mounts. */
   bindsRows?: boolean
+  /** A paired server's frames bring an unsaved text only when its tab arrives from another window. */
+  draftsOnArrivalOnly?: boolean
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -111,7 +113,8 @@ function patchFromSlices(
     keys,
     holds.keepsTerminalLayout,
     holds.newRowFields,
-    heldWithLocalEmptyGroups(state, keys, holds.held)
+    heldWithLocalEmptyGroups(state, keys, holds.held),
+    holds.draftsOnArrivalOnly
   )
 }
 

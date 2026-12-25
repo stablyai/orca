@@ -213,6 +213,22 @@ describe('layout-frame editor draft hydration across window moves', () => {
     expect(winA.store.getState().editorDrafts[FILE_A]).toBeUndefined()
   })
 
+  it("a paired server's later frame without the text leaves the text its tab arrived with", () => {
+    const win = createWindow('tab-window')
+    const file = { filePath: FILE_A, relativePath: 'server.ts' }
+    deliverOwnerTransfer(null, win, buildMainSession([{ ...file, dirtyDraftContent: 'unsaved' }]))
+    win.store.setState(
+      workspaceLayoutFrameBuildPatch(
+        win.store.getState(),
+        { [WS_KEY]: publishFromMainSession(buildMainSession([file])) },
+        [WS_KEY],
+        { ...NO_HOLDS, draftsOnArrivalOnly: true }
+      )
+    )
+    expect(win.store.getState().editorDrafts[FILE_A]).toBe('unsaved')
+    expect(win.store.getState().openFiles.find((f) => f.id === FILE_A)?.isDirty).toBe(true)
+  })
+
   it('late frame draft updates from main apply to an untouched receiving window without clobbering local typing', () => {
     const winA = createWindow('main')
     const winB = createWindow('workspace-b')

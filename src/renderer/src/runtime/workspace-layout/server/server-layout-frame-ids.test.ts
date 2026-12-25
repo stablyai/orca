@@ -419,7 +419,7 @@ describe('server layout apply routing', () => {
     expect(delta).toEqual({ type: 'records', epoch: 'ep-future', seq: 2, workspaces: [] })
   })
 
-  it('strips one-shot browserPagesByWorkspace only after the snapshot workspace has been flushed', () => {
+  it('strips one-shot browser pages and unsaved texts only after the snapshot workspace has been flushed', () => {
     const translator = createServerLayoutFrameTranslator(ENV)
     const base = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')])
     const page = {
@@ -440,7 +440,16 @@ describe('server layout apply routing', () => {
       type: 'snapshot',
       epoch: 'ep-pages',
       seq: 1,
-      workspaces: [{ key: WT, layout: { ...base, browserPagesByWorkspace: { 'br-1': [page] } } }]
+      workspaces: [
+        {
+          key: WT,
+          layout: {
+            ...base,
+            browserPagesByWorkspace: { 'br-1': [page] },
+            editorDrafts: { '/a.txt': { dirtyDraftContent: 'text' } }
+          }
+        }
+      ]
     })
     const deltaWith = (seq: number, customTitle: string, withWorkspace = false) =>
       translator.translate({
@@ -458,11 +467,13 @@ describe('server layout apply routing', () => {
       })
     deltaWith(2, 'Before Flush', true)
     expect(translator.serverLayout(WT)?.browserPagesByWorkspace?.['br-1']).toEqual([page])
+    expect(translator.serverLayout(WT)?.editorDrafts).toBeDefined()
     translator.markHydrated([WT])
     const delta = deltaWith(3, 'After Flush')
     const ws = delta.type === 'records' ? delta.workspaces[0] : undefined
     expect(ws?.change === 'records' && ws.workspace?.browserPagesByWorkspace).toBeUndefined()
     expect(translator.serverLayout(WT)?.browserPagesByWorkspace).toBeUndefined()
+    expect(translator.serverLayout(WT)?.editorDrafts).toBeUndefined()
   })
 })
 

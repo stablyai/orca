@@ -91,12 +91,18 @@ export function migrateStoredSessionIntoOverlay(
   }
 }
 
+/** Whether a tab showing the removed entry is still open outside the window that removes it. */
+export type OverlayHeldOutsideWindow = {
+  readonly browserTab?: (browserTabId: string) => boolean
+  readonly draft?: (draftTabKey: string) => boolean
+}
+
 export function applyOverlayPatchToEntry(
   entry: PersistedServerOverlay,
   windowKey: string,
   patch: PureClientDesktopOverlayPatch,
   isWindowLive?: (key: string) => boolean,
-  preserveRemovedBrowserTab?: (browserTabId: string) => boolean
+  heldOutside?: OverlayHeldOutsideWindow
 ): boolean {
   let changed = false
   const bucket = entry.byWindow[windowKey] ?? emptyOverlayBucket()
@@ -117,10 +123,7 @@ export function applyOverlayPatchToEntry(
       }
     }
   }
-  const handOffToMigrated = <K extends 'browserPages' | 'browserTabMeta'>(
-    kind: K,
-    wsId: string
-  ): void => {
+  const handOffToMigrated = <K extends keyof WindowOverlayBucket>(kind: K, wsId: string): void => {
     const value = bucket[kind][wsId]
     if (value === undefined) {
       return
@@ -147,6 +150,10 @@ export function applyOverlayPatchToEntry(
     }
   }
   for (const tabKey of patch.draftsRemove ?? []) {
+    if (heldOutside?.draft?.(tabKey)) {
+      handOffToMigrated('drafts', tabKey)
+      continue
+    }
     if (tabKey in bucket.drafts) {
       delete bucket.drafts[tabKey]
       changed = true
@@ -163,7 +170,7 @@ export function applyOverlayPatchToEntry(
     }
   }
   for (const wsId of patch.browserPagesRemove ?? []) {
-    if (preserveRemovedBrowserTab?.(wsId)) {
+    if (heldOutside?.browserTab?.(wsId)) {
       handOffToMigrated('browserPages', wsId)
       continue
     }
@@ -181,7 +188,7 @@ export function applyOverlayPatchToEntry(
     clearStale('browserTabMeta', wsId)
   }
   for (const wsId of patch.browserTabMetaRemove ?? []) {
-    if (preserveRemovedBrowserTab?.(wsId)) {
+    if (heldOutside?.browserTab?.(wsId)) {
       handOffToMigrated('browserTabMeta', wsId)
       continue
     }

@@ -110,13 +110,16 @@ export function createServerLayoutFrameTranslator(
       hydrated.delete(change.key)
       return [{ ...change, layout: show(change.key, change.layout).layout }]
     }
-    // Strip one-shot browser hydration once flushed; before flush, keep it even across workspace deltas.
+    // Strip one-shot hydration once flushed, or a file closed and reopened shows its old text; before flush, keep it even across workspace deltas.
     const prev = server.get(change.key)
     const isHydrated = hydrated.has(change.key)
-    const hasHydration = Boolean(prev?.browserTabStates || prev?.browserPagesByWorkspace)
+    const hasHydration = Boolean(
+      prev?.browserTabStates || prev?.browserPagesByWorkspace || prev?.editorDrafts
+    )
     const base =
       prev && isHydrated && hasHydration
-        ? (({ browserTabStates: _s, browserPagesByWorkspace: _p, ...rest }) => rest)(prev)
+        ? (({ browserTabStates: _s, browserPagesByWorkspace: _p, editorDrafts: _d, ...rest }) =>
+            rest)(prev)
         : prev
     // Throws for a change that does not fit: the stream then resubscribes for a snapshot.
     const applied = applyWorkspaceLayoutRecordChange(base, change)!

@@ -79,7 +79,8 @@ export function buildLayoutFrameStorePatch(
   /** This window's own fields for a row the frame creates. */
   newRowFields: (tabId: string) => Partial<TerminalTab> | null = () => null,
   /** Tabs the window drew, closed or moved before main answered: they stay as the store has them. */
-  held: HeldDrawnTabs = NO_HELD_TABS
+  held: HeldDrawnTabs = NO_HELD_TABS,
+  draftsOnArrivalOnly = false
 ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
   advanceFrameOutsideIndexesIfWarm(state)
   const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
@@ -215,7 +216,8 @@ export function buildLayoutFrameStorePatch(
     built,
     keptFiles,
     addedFiles,
-    droppedFileIds
+    droppedFileIds,
+    draftsOnArrivalOnly
   })
   const files = linkMarkdownPreviewSources(patchedFiles)
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {

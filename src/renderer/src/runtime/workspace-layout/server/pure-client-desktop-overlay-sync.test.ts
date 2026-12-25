@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { BrowserPageAnnotation } from '../../../../../shared/browser/element-grab/browser-grab-types'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { PureClientDesktopOverlayPatch } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { AppState } from '@/store/types'
-import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
+import {
+  createPureClientDesktopOverlaySync,
+  createPureClientFreezeController,
+  flushPureClientDesktopOverlays
+} from './pure-client-desktop-overlay-sync'
 
 const ENV_ID = 'env-overlay-sync'
 const HOST_ID = toRuntimeExecutionHostId(ENV_ID)
@@ -187,5 +191,53 @@ describe('createPureClientDesktopOverlaySync', () => {
     overlaySync.sync(afterHandleChange)
     expect(patches).toHaveLength(4)
     expect(patches[3].browserPagesRemove).toEqual([BROWSER_TAB_ID])
+  })
+})
+
+describe('flushPureClientDesktopOverlays', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('sends a just typed text at once, before its tab leaves the window', () => {
+    const patches: PureClientDesktopOverlayPatch[] = []
+    vi.stubGlobal('window', {
+      api: {
+        session: {
+          savePureClientDesktopOverlay: async (
+            _envId: string,
+            patch: PureClientDesktopOverlayPatch
+          ) => void patches.push(patch)
+        }
+      }
+    })
+    let state = makeBaseState()
+    const controller = createPureClientFreezeController(ENV_ID, () => state)
+    controller.settle(true, false)
+    patches.length = 0
+    const filePath = '/srv/ws-1/a.txt'
+    state = {
+      ...state,
+      openFiles: [
+        {
+          id: filePath,
+          filePath,
+          relativePath: 'a.txt',
+          worktreeId: WORKTREE_ID,
+          language: 'plaintext',
+          mode: 'edit',
+          isDirty: true,
+          runtimeEnvironmentId: ENV_ID
+        }
+      ],
+      editorDrafts: { [filePath]: 'typed' }
+    }
+    controller.onStoreChange(state, true)
+    expect(patches).toEqual([])
+    flushPureClientDesktopOverlays()
+    expect(Object.values(patches[0]?.draftsSet ?? {})).toMatchObject([
+      { filePath, dirtyDraftContent: 'typed' }
+    ])
+    controller.close(false)
   })
 })

@@ -82,6 +82,8 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   readonly keptFiles: readonly OpenFile[]
   readonly addedFiles: readonly OpenFile[]
   readonly droppedFileIds: readonly string[]
+  /** The frames bring a text only with the file's tab: one without it clears nothing here. */
+  readonly draftsOnArrivalOnly?: boolean
 }): FrameEditorDraftResult {
   const { state, built, keptFiles, addedFiles, droppedFileIds } = params
   let openFiles: OpenFile[] = [...keptFiles, ...addedFiles]
@@ -160,7 +162,12 @@ export function buildLayoutFrameEditorDraftPatch(params: {
     setBaseline(file.id, nextBaseline, false)
   }
 
-  if (keptFiles.length > 0 && built.openFiles.length > 0 && editorDrafts !== undefined) {
+  if (
+    !params.draftsOnArrivalOnly &&
+    keptFiles.length > 0 &&
+    built.openFiles.length > 0 &&
+    editorDrafts !== undefined
+  ) {
     const builtFileById = new Map(built.openFiles.map((file) => [file.id, file]))
     for (const file of keptFiles) {
       const builtFile = builtFileById.get(file.id)

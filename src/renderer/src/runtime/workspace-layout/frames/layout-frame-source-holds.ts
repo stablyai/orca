@@ -23,6 +23,7 @@ export function layoutFrameSourceHolds(
     held: eitherHeld(WINDOW_HELD, source.heldTabs),
     hidesHosted: isRemote ? 'desktopOnly' : hostedTabsHiddenBy(source.target),
     bindsRows: isRemote,
+    draftsOnArrivalOnly: isRemote,
     newRowFields: (tabId) => {
       const fields = takeTabRowFields(tabId)
       if (fields) {

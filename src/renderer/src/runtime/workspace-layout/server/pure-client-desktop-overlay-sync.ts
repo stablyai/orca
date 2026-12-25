@@ -212,6 +212,15 @@ export function createPureClientDesktopOverlaySync(
   }
 }
 
+const frozenOverlayFlushes = new Set<() => void>()
+
+/** Sends every paired server's unsent texts now: a tab leaving this window takes main's copy along. */
+export function flushPureClientDesktopOverlays(): void {
+  for (const flush of frozenOverlayFlushes) {
+    flush()
+  }
+}
+
 export function createPureClientFreezeController(
   environmentId: string,
   getState: () => AppState
@@ -228,6 +237,12 @@ export function createPureClientFreezeController(
   const overlaySync = createPureClientDesktopOverlaySync(environmentId, {
     readStateForUnload: () => (frozen ? getState() : null)
   })
+  const flushOverlay = (): void => {
+    if (frozen) {
+      overlaySync.flush(getState())
+    }
+  }
+  frozenOverlayFlushes.add(flushOverlay)
   const activateLocalFreeze = (): void => {
     if (closed || !handoverReported || frozen) {
       return
@@ -289,6 +304,7 @@ export function createPureClientFreezeController(
     },
     close: (returnWorkspaces) => {
       closed = true
+      frozenOverlayFlushes.delete(flushOverlay)
       clearFreezeWatch()
       overlaySync.dispose(!returnWorkspaces && frozen ? getState() : undefined)
     }
