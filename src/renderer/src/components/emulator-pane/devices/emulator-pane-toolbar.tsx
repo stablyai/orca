@@ -1,29 +1,46 @@
 import { STRIP_TINTED_TOOLBAR_CLASS } from '@/components/tab-group/panel/tab-group-frame'
-import { BookOpen, Home, Power, RotateCw, Smartphone, Tablet } from 'lucide-react'
-import { EmulatorDevicePicker } from './emulator-device-picker'
+import type { ReactNode } from 'react'
+import {
+  ArrowLeft,
+  BookOpen,
+  Home,
+  PowerOff,
+  RotateCw,
+  Smartphone,
+  SquareStack,
+  Tablet
+} from 'lucide-react'
 import type { DuoHinge } from '../session/use-duo-fold'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { EmulatorDevicePicker } from './emulator-device-picker'
+import { EmulatorMoreActionsMenu, type EmulatorDeviceActions } from './emulator-more-actions-menu'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
+import type { EmulatorKeyboardControls } from '../input/emulator-keyboard-submenu'
+import { EmulatorFrameMenu } from '../frame/emulator-frame-menu'
+import type { EmulatorFrameSelection } from '../frame/emulator-frame-radio-group'
+import type { EmulatorPlatform } from '../session/emulator-rotation'
 import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
 import { useTranslate } from '@/i18n/use-translate'
 
-type EmulatorPaneToolbarProps = {
+type EmulatorPaneToolbarProps = EmulatorFrameSelection & {
   displayName: string
   isLive: boolean
   loading: boolean
   devices: SimulatorDeviceRow[]
   selectedUdid: string | null
   serverLabel: string | null
+  openPickerOnMount?: boolean
+  isActive: boolean
   onSelectDevice: (udid: string) => void
   onAttach: () => void
   onShutdown: () => void
-  onHome: () => void
-  onRotate: () => void
+  platform: EmulatorPlatform
+  actions: EmulatorDeviceActions
+  keyboard: EmulatorKeyboardControls
   onFold: (hinge: DuoHinge) => void
   hingeDegrees?: number
-  folding: boolean
 }
 
 export function EmulatorPaneToolbar({
@@ -33,14 +50,18 @@ export function EmulatorPaneToolbar({
   devices,
   selectedUdid,
   serverLabel,
+  openPickerOnMount,
+  isActive,
   onSelectDevice,
   onAttach,
   onShutdown,
-  onHome,
-  onRotate,
+  frame,
+  onFrameChange,
+  platform,
+  actions,
+  keyboard,
   onFold,
-  hingeDegrees,
-  folding
+  hingeDegrees
 }: EmulatorPaneToolbarProps) {
   const t = useTranslate()
   // Show preview/control connection state rather than CoreSimulator boot state.
@@ -57,95 +78,73 @@ export function EmulatorPaneToolbar({
   return (
     <div className={`@container shrink-0 px-3 py-2 ${STRIP_TINTED_TOOLBAR_CLASS}`}>
       <div className="flex items-center gap-2">
-        <Smartphone className="size-4 shrink-0 text-primary" />
-        <span className="truncate font-medium">{displayName}</span>
+        <Smartphone className="size-4 shrink-0 text-primary @max-sm:hidden" />
+        {/* The device picker shows the same name, so a narrow pane gives it this space. */}
+        <span className="truncate font-medium @max-xl:hidden">{displayName}</span>
         <span
           className={cn(
-            'shrink-0 text-[11px] @max-xs:hidden',
+            'shrink-0 text-[11px] @max-sm:hidden',
             !subtleStatus && 'rounded border px-1.5 py-0.5 text-[10px]',
             statusClassName
           )}
         >
           {statusLabel}
         </span>
-        <div className="flex-1" />
+        <div className="flex-1 @max-sm:hidden" />
         <EmulatorDevicePicker
           devices={devices}
           selectedUdid={selectedUdid}
           serverLabel={serverLabel}
+          openOnMount={openPickerOnMount}
+          isActive={isActive}
           onSelectDevice={onSelectDevice}
           disabled={loading}
         />
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 gap-1 px-2 text-xs"
-              onClick={onRotate}
-              disabled={!isLive || loading || folding}
-              aria-label={t(
-                'auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a',
-                'Rotate'
-              )}
-            >
-              <RotateCw className="size-3.5" />
-              <span className="hidden @xl:inline">
-                {t('auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a', 'Rotate')}
-              </span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={4}>
-            {t('auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a', 'Rotate')}
-          </TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-xs"
-              className="size-7"
-              onClick={onHome}
-              disabled={!isLive || loading}
-              aria-label={t(
-                'auto.components.emulator.pane.emulator.pane.toolbar.e7a0d1897e',
-                'Home'
-              )}
-            >
-              <Home className="size-3.5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={4}>
-            {t('auto.components.emulator.pane.emulator.pane.toolbar.e7a0d1897e', 'Home')}
-          </TooltipContent>
-        </Tooltip>
+        {platform === 'android' && (
+          <ToolbarIconButton
+            label={t('emulator.actions.back', 'Back')}
+            icon={<ArrowLeft className="size-3.5" />}
+            disabled={!isLive || loading}
+            onClick={() => actions.onButton('back')}
+          />
+        )}
+        <ToolbarIconButton
+          label={t('auto.components.emulator.pane.emulator.pane.toolbar.e7a0d1897e', 'Home')}
+          icon={<Home className="size-3.5" />}
+          disabled={!isLive || loading}
+          onClick={() => actions.onButton('home')}
+        />
+        {platform === 'android' && (
+          <ToolbarIconButton
+            label={t('emulator.actions.recentApps', 'Recent apps')}
+            icon={<SquareStack className="size-3.5" />}
+            disabled={!isLive || loading}
+            onClick={() => actions.onButton('recents')}
+          />
+        )}
+        {/* Hidden buttons stay reachable in the More actions menu. */}
+        <ToolbarIconButton
+          label={t('auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a', 'Rotate')}
+          icon={<RotateCw className="size-3.5" />}
+          className={platform === 'android' ? '@max-md:hidden' : undefined}
+          disabled={!isLive || loading || !!actions.folding}
+          onClick={() => actions.onRotate()}
+        />
+        <EmulatorFrameMenu
+          frame={frame}
+          onFrameChange={onFrameChange}
+          className={isLive ? '@max-lg:hidden' : '@max-xs:hidden'}
+        />
         {isLive ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-xs"
-                className="size-7 text-muted-foreground hover:text-destructive"
-                onClick={onShutdown}
-                disabled={loading}
-                aria-label={t(
-                  'auto.components.emulator.pane.emulator.pane.toolbar.06e10d7356',
-                  'Shut down emulator'
-                )}
-              >
-                <Power className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {t(
-                'auto.components.emulator.pane.emulator.pane.toolbar.06e10d7356',
-                'Shut down emulator'
-              )}
-            </TooltipContent>
-          </Tooltip>
+          <ToolbarIconButton
+            label={t(
+              'auto.components.emulator.pane.emulator.pane.toolbar.06e10d7356',
+              'Shut down emulator'
+            )}
+            icon={<PowerOff className="size-3.5 text-muted-foreground" />}
+            disabled={loading}
+            onClick={onShutdown}
+          />
         ) : (
           <Button
             type="button"
@@ -164,15 +163,55 @@ export function EmulatorPaneToolbar({
               : t('auto.components.emulator.pane.emulator.pane.toolbar.81b3571a07', 'Connect')}
           </Button>
         )}
+        {isLive && (
+          <EmulatorMoreActionsMenu
+            platform={platform}
+            disabled={loading}
+            actions={actions}
+            keyboard={keyboard}
+            frameSelection={{ frame, onFrameChange }}
+          />
+        )}
       </div>
       {hingeDegrees !== undefined && (
         <DuoFoldControls
           hingeDegrees={hingeDegrees}
-          disabled={loading || folding}
+          disabled={loading || !!actions.folding}
           onFold={onFold}
         />
       )}
     </div>
+  )
+}
+
+type ToolbarIconButtonProps = {
+  label: string
+  icon: ReactNode
+  className?: string
+  disabled: boolean
+  onClick: () => void
+}
+
+function ToolbarIconButton({ label, icon, className, disabled, onClick }: ToolbarIconButtonProps) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-toolbar"
+          className={className}
+          onClick={onClick}
+          disabled={disabled}
+          aria-label={label}
+        >
+          {icon}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

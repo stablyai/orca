@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { RotateOrientation } from '../../../../../shared/rpc-contract/emulator/emulator-params'
+import { RotateOrientation } from '#shared/rpc-contract/emulator/emulator-params'
 
 const CONFIG_TAG = 0x82
 const screenConfig = z.object({
@@ -9,8 +9,6 @@ const screenConfig = z.object({
 })
 
 export type ServeSimConfig = z.infer<typeof screenConfig>
-
-export type DuoState = ServeSimConfig & { wsUrl: string; hingeDegrees: number }
 
 export function decodeServeSimConfig(data: unknown): ServeSimConfig | undefined {
   if (!(data instanceof ArrayBuffer) || new Uint8Array(data)[0] !== CONFIG_TAG) {

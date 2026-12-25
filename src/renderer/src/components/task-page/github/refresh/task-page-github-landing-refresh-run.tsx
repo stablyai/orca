@@ -75,7 +75,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
   if (!model.taskResumeApplied) {
     return
   }
-  // Every pass spends an entry into GitHub, so a later flap back is no user act (E9).
+  // Every pass spends an entry into GitHub, so a later flap back is no user act.
   const openedSource = spendGitHubLandingEntry(model.visibleTaskProviders)
   // Clear retry keys on early returns because no promise handler will run to release Retry.
   // An empty selection is unreachable (the multi-combobox forbids it) but still settles here.
@@ -144,7 +144,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
     preMerged.length > 0
       ? sortWorkItemsByRecency(preMerged, (item) => item).slice(0, githubPageSize)
       : []
-  // Why: pre-paint must still overlay in-flight mutations (K4/K18).
+  // Why: pre-paint must still overlay in-flight mutations.
   const landingPages: (GitHubWorkItem[] | null)[] = Array.from(
     {
       length: targetPage + 1
@@ -189,7 +189,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
   lastFetchedInvalidationNonceRef.current = workItemsInvalidationNonce
   const forcedFetch = (forceRefresh && taskRefreshNonce > 0) || preferenceInvalidated
   // A Refresh or Retry, or opening or searching a one-repo list, may start that repo's stopped WSL
-  // distro; a multi-repo fan-out or a re-run from background state may not (E9).
+  // distro; a multi-repo fan-out or a re-run from background state may not.
   const userRefresh = forceRefresh && taskRefreshNonce > 0
   const { intent, wake } = taskPageGitHubLandingWake(model, q, userRefresh, openedSource)
   if (forcedFetch) {
@@ -337,7 +337,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
           forcedFetchAuthorityGeneration
         )
       }
-      // Why: best-effort cache re-apply after wholesale list replace (K4).
+      // Why: best-effort cache re-apply after wholesale list replace.
       const sourceContextByRepoId = new Map(
         repoArgs.map((r) => [r.repoId, r.sourceContext] as const)
       )

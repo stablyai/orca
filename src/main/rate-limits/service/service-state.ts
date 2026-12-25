@@ -14,13 +14,8 @@ import {
   type InactiveCodexAccountInfo,
   type InternalRateLimitState,
   type CodexHomePathResolver,
-  type KimiHomeResolver,
   type ClaudeAuthPreparationResolver,
-  type OpenCodeGoRateLimitConfig,
-  type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
-  type ZcodePlanRateLimitConfig,
-  type DeepSeekRateLimitConfig,
   type GeminiCliOAuthEnabledResolver,
   DEFAULT_POLL_MS
 } from './service-types'
@@ -29,12 +24,12 @@ import { AntigravityTargetUsageCoordinator } from './antigravity-target-usage-re
 import type { NormalizedCodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
 import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
-import * as icf from './service-inactive-claude-fetch'
+import * as icf from './service-inactive-claude-coordination'
 import type * as claudeFresh from './service-claude-freshness'
 
 export abstract class RateLimitServiceState {
@@ -54,17 +49,14 @@ export abstract class RateLimitServiceState {
     deepseek: null,
     mistralVibe: null
   }
-  protected grokAuthConfigured = readGrokAuthSession().status === 'ok'
-  // Async Keychain/desktop DB probing belongs in fetch cycles, never synchronous construction.
-  protected cursorAuthConfigured = false
+  protected readonly grokAuthConfiguredAtStart = readGrokAuthSession().status === 'ok'
   protected copilotAuthConfigured = false
-  protected openCodeGoApiKeyConfigured = false
   protected pollInterval: number = DEFAULT_POLL_MS
   protected readonly pollScheduler = new UsagePollScheduler()
   protected deferredStartupRefreshTimer: ReturnType<typeof setTimeout> | null = null
   protected readonly credentialChangeWatcher = new CredentialChangeWatcher()
   // Coalesce focus/show/restore bursts into provider-throttled retries.
-  protected lastActiveFailureRetryAtByProvider: Record<ActiveRateLimitProvider, number> = {
+  protected readonly lastActiveFailureRetryAtByProvider: Record<ActiveRateLimitProvider, number> = {
     claude: 0,
     codex: 0,
     gemini: 0,
@@ -145,41 +137,20 @@ export abstract class RateLimitServiceState {
   protected usageReadingAccounts: Partial<
     Record<'claude' | 'codex', { home: string; provenance: string }>
   > = {}
-  protected opencodeFetchGeneration = 0
-  protected minimaxFetchGeneration = 0
-  protected zcodeFetchGeneration = 0
-  protected deepseekFetchGeneration = 0
   protected antigravityFetchGeneration = 0
   protected antigravitySnapshotGeneration = 0
   protected antigravityUsageAbortController = new AbortController()
-  protected lastOpencodeConfigHash = ''
-  protected lastMiniMaxConfigHash = ''
-  protected lastZcodeConfigHash = ''
-  protected lastDeepSeekConfigHash = ''
   protected codexHomePathResolver: CodexHomePathResolver | null = null
   protected codexFetchTarget: NormalizedCodexAccountSelectionTarget = {
     runtime: 'host',
     wslDistro: null
   }
-  // Runtime policy may change between cycles.
-  protected kimiHomeResolver: KimiHomeResolver | null = null
   protected claudeAuthPreparationResolver: ClaudeAuthPreparationResolver | null = null
   protected claudeFetchTarget: NormalizedClaudeAccountSelectionTarget = {
     runtime: 'host',
     wslDistro: null
   }
-  protected openCodeGoConfigResolver: (() => OpenCodeGoRateLimitConfig) | null = null
-  protected openCodeGoApiKeyResolver: (() => string | null | Promise<string | null>) | null = null
-  protected miniMaxConfigResolver:
-    | (() => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>)
-    | null = null
-  protected zcodePlanConfigResolver:
-    | (() => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>)
-    | null = null
   protected geminiCliOAuthEnabledResolver: GeminiCliOAuthEnabledResolver | null = null
-  protected deepSeekConfigResolver:
-    | (() => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>)
-    | null = null
   protected claudeOAuthUsageEnabledResolver: ClaudeOAuthUsageEnabledResolver | null = null
   protected readonly providerUsageGate = new ProviderUsageGate()
   protected readonly antigravityTargetUsageReads = new AntigravityTargetUsageCoordinator()
@@ -188,7 +159,7 @@ export abstract class RateLimitServiceState {
   protected antigravityAccounts: AntigravityAccountUsage[] = []
   protected inactiveClaudeAccountsResolver: (() => InactiveClaudeAccount[]) | null = null
   protected inactiveCodexAccountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
-  protected networkProxySettingsResolver: (() => NetworkProxySettings) | null = null
+  protected networkProxySettingsResolver: (() => ClaudeUsageProxySettings) | null = null
   protected inactiveClaudeCache = new Map<string, ProviderRateLimits>()
   protected inactiveCodexCache = new Map<string, ProviderRateLimits>()
   protected claudeResetInFlight = false
@@ -260,24 +231,6 @@ export abstract class RateLimitServiceState {
         : previous?.home === home && previous.provenance === provenance
           ? previous
           : { home, provenance }
-  }
-
-  protected advanceConfigHash(
-    hashKey: 'lastOpencodeConfigHash' | 'lastMiniMaxConfigHash' | 'lastZcodeConfigHash',
-    genKey: 'opencodeFetchGeneration' | 'minimaxFetchGeneration' | 'zcodeFetchGeneration',
-    skipped: boolean,
-    nextHash: () => string
-  ): boolean {
-    if (skipped) {
-      return false
-    }
-    const next = nextHash()
-    if (next === this[hashKey]) {
-      return false
-    }
-    this[hashKey] = next
-    this[genKey] += 1
-    return true
   }
 
   protected updateState(next: InternalRateLimitState): void {

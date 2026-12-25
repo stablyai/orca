@@ -106,7 +106,7 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
 
   registerLazyIpcHandleGroup(CURSOR_ACCOUNT_CHANNELS, async (ipc) => {
     const { registerCursorAccountHandlers } = await import('../accounts/cursor-accounts')
-    registerCursorAccountHandlers(ipc)
+    registerCursorAccountHandlers(rateLimits, ipc)
   })
 
   registerLazyIpcHandleGroup(COPILOT_ACCOUNT_CHANNELS, async (ipc) => {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { emulatorErrorText } from '@/lib/simulator/launch/emulator-error-copy'
@@ -7,18 +7,29 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 
 export type DuoHinge = 0 | 130 | 180
 
-export function useDuoFold(worktreeId: string, wsUrl?: string) {
+export function useDuoFold(worktreeId: string, wsUrl?: string, deviceId?: string) {
   const t = useTranslate()
-  const [pendingUrl, setPendingUrl] = useState<string | null>(null)
-  const folding = pendingUrl === wsUrl
+  const [hinge, setHinge] = useState<{ url: string; degrees: number } | null>(null)
+  const onHingeChange = useCallback(
+    (degrees?: number) => {
+      setHinge(wsUrl && degrees !== undefined ? { url: wsUrl, degrees } : null)
+    },
+    [wsUrl]
+  )
+  const hingeDegrees = hinge && hinge.url === wsUrl && deviceId ? hinge.degrees : undefined
+  const pending = useRef(new Set<string>())
+  const [pendingUrls, setPendingUrls] = useState<ReadonlySet<string>>(() => new Set())
+  const folding = !!wsUrl && pendingUrls.has(wsUrl)
 
   const sendFold = async (hinge: DuoHinge) => {
-    if (!wsUrl || folding) {
+    if (!wsUrl || !deviceId || hingeDegrees === undefined || pending.current.has(wsUrl)) {
       return
     }
-    setPendingUrl(wsUrl)
+    pending.current.add(wsUrl)
+    setPendingUrls(new Set(pending.current))
     try {
       await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.exec', {
+        device: deviceId,
         command: `fold ${hinge}`,
         worktree: worktreeId
       })
@@ -26,9 +37,11 @@ export function useDuoFold(worktreeId: string, wsUrl?: string) {
       toast.error(
         emulatorErrorText(error, t('emulator.pane.poseFailed', 'Could not change device position.'))
       )
+    } finally {
+      pending.current.delete(wsUrl)
+      setPendingUrls(new Set(pending.current))
     }
-    setPendingUrl((current) => (current === wsUrl ? null : current))
   }
 
-  return { sendFold, folding }
+  return { sendFold, folding, hingeDegrees, onHingeChange }
 }

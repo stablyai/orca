@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useImperativeHandle,
+  type RefObject
+} from 'react'
 import {
   encodeServeSimKeyboardFrame,
   type ServeSimKeyboardFrame
@@ -7,7 +15,7 @@ import {
   encodeServeSimTouchFrame,
   type ServeSimTouchFrame
 } from '../../../../../shared/emulator/emulator-touch-frame'
-import { decodeServeSimConfig, type DuoState, type ServeSimConfig } from './serve-sim-config'
+import { decodeServeSimConfig, type ServeSimConfig } from './serve-sim-config'
 
 const RECONNECT_DELAY_MS = 750
 export const KEYBOARD_FRAME_DELAY_MS = 4
@@ -52,7 +60,8 @@ export function useEmulatorControlStream(
   wsUrl: string | undefined,
   enabled: boolean,
   scrcpyDeviceId: string | null,
-  onDuoChange: (state: DuoState | null) => void
+  reportedOrientationRef: RefObject<ServeSimConfig['orientation'] | null>,
+  onHingeChange?: (degrees?: number) => void
 ): EmulatorControlStream {
   const wsRef = useRef<WebSocket | null>(null)
   const lastTouchRef = useRef<ServeSimTouchFrame | null>(null)
@@ -150,8 +159,7 @@ export function useEmulatorControlStream(
         const config = decodeServeSimConfig(event.data)
         if (config && !disposed && wsRef.current === ws) {
           setReportedConfig({ wsUrl, config })
-          const { hingeDegrees } = config
-          onDuoChange(hingeDegrees === undefined ? null : { ...config, hingeDegrees, wsUrl })
+          onHingeChange?.(config.hingeDegrees)
         }
       }
 
@@ -167,7 +175,7 @@ export function useEmulatorControlStream(
         wsRef.current = null
         lastTouchRef.current = null
         clearKeyboardTimers()
-        onDuoChange(null)
+        onHingeChange?.()
         setConnected(false)
         if (!disposed) {
           reconnectTimerId = window.setTimeout(connect, RECONNECT_DELAY_MS)
@@ -179,7 +187,7 @@ export function useEmulatorControlStream(
 
     return () => {
       disposed = true
-      onDuoChange(null)
+      onHingeChange?.()
       clearReconnectTimer()
       // Interrupted HID input can stay pressed after disconnect, so release keys and touches first.
       cancelKeyboardFrames()
@@ -201,8 +209,8 @@ export function useEmulatorControlStream(
     cancelKeyboardFrames,
     clearKeyboardTimers,
     enabled,
-    onDuoChange,
     releasePressedKeyboardUsages,
+    onHingeChange,
     wsUrl
   ])
 
@@ -289,10 +297,17 @@ export function useEmulatorControlStream(
     [scrcpyDeviceId]
   )
 
+  const config = reportedConfig && reportedConfig.wsUrl === wsUrl ? reportedConfig.config : null
+  const orientation = config?.orientation ?? null
+  useImperativeHandle<ServeSimConfig['orientation'] | null, ServeSimConfig['orientation'] | null>(
+    reportedOrientationRef,
+    () => orientation,
+    [orientation]
+  )
   return {
     cancelKeyboardFrames,
     connected,
-    config: reportedConfig && reportedConfig.wsUrl === wsUrl ? reportedConfig.config : null,
+    config,
     scrcpyKeyboard,
     sendKeyboardFrames,
     sendTouch

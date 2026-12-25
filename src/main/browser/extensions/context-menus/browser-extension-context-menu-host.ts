@@ -243,7 +243,7 @@ export function runBrowserExtensionContextMenuClick(
 }
 
 /**
- * For the toolbar button's own menu (Wave 2B): this extension's 'action' context items, or null.
+ * For the toolbar button's own menu: this extension's 'action' context items, or null.
  * Pass the returned token with an item key to runBrowserExtensionContextMenuClick.
  */
 export function buildBrowserExtensionActionContextMenu(
