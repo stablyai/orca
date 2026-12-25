@@ -251,7 +251,7 @@ export function createLocalRepoRefMaintenanceTarget(
       return resolved ? refsDirectoryForMainProcess(resolved, effectiveWslDistro) : undefined
     },
     async isOptedOut(signal: AbortSignal) {
-      // E9: require a fresh, successful drive classification before checking stopped-distro refusal or running Git.
+      // Require a fresh, successful drive classification before checking stopped-distro refusal or running Git.
       if (!(await isMappedDriveClassificationVerified(args.repoPath))) {
         throw new Error('Mapped drive classification is not verified')
       }

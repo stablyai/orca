@@ -89,9 +89,9 @@ it('binds an empty Windows owner slot to the pane child, never its nested agent 
 })
 
 it('binds an agent its pane reaches only through shells, and says when it could not tell', async () => {
-  const read = createWindowsHookRootEvidenceReader(async () => ({ pid: 500, incarnation: 'pty-b' }))
+  // Each case is its own pane: a reader remembers which processes share a pane's console.
   const evidence = (pid: number, startTime: string) =>
-    read({
+    createWindowsHookRootEvidenceReader(async () => ({ pid: 500, incarnation: 'pty-b' }))({
       paneKey: 'pane-b',
       worktreeId: undefined,
       agent: 'claude',

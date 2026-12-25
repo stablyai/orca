@@ -5,10 +5,12 @@ import {
   relativePathInsideRoot
 } from '../../../../../../shared/file-access/cross-platform-path'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
-import { hasMarkdownExtension } from '../link-routing/markdown-internal-links'
+import { hasMarkdownExtension } from '@/lib/editor/markdown/markdown-internal-links'
 import { MARKDOWN_DOCUMENT_LIST_JOIN_WINDOW_MS } from './markdown-document-list-request'
 
 const DOCUMENT_WATCH_DEBOUNCE_MS = 125
+// While a watch is down, main polls every 10 s to protect open files; link suggestions can wait longer for a full scan.
+export const PAUSED_WATCH_RELIST_MS = 5 * 60_000
 const isNeverListed = (): boolean => false
 
 // Remounted panes must bypass scans older than the latest observed change because unmount cancels their predecessor’s follow-up.
@@ -72,7 +74,8 @@ export function useMarkdownDocumentWatchRefresh({
   worktreePath,
   runtimeEnvironmentId,
   refresh,
-  isListed
+  isListed,
+  canSkipPausedWatchPoll
 }: {
   enabled: boolean
   worktreePath: string | null
@@ -80,6 +83,8 @@ export function useMarkdownDocumentWatchRefresh({
   refresh: (requireFresh: boolean, freshAfter: number) => Promise<void>
   /** Whether the settled list holds this root-relative path; false while a listing is in flight. */
   isListed: (relativePath: string) => boolean
+  /** Whether a catch-up poll sent while the watch is still down may be dropped. */
+  canSkipPausedWatchPoll: () => boolean
 }): void {
   const owner = runtimeEnvironmentId?.trim() || null
 
@@ -139,6 +144,10 @@ export function useMarkdownDocumentWatchRefresh({
       }
       latestChangeAt = performance.now()
       latestMembershipChangeAt.set(membershipChangeKey(owner, worktreePath), latestChangeAt)
+      // After the timestamps, so a later foreground listing never joins a scan older than this poll.
+      if (payload.watchStillDown && canSkipPausedWatchPoll()) {
+        return
+      }
       if (activeScan !== null) {
         changedDuringScan = true
         return
@@ -152,5 +161,5 @@ export function useMarkdownDocumentWatchRefresh({
       clearTimeout(scanWatchdog)
       window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleChange)
     }
-  }, [enabled, owner, worktreePath, refresh, isListed])
+  }, [enabled, owner, worktreePath, refresh, isListed, canSkipPausedWatchPoll])
 }

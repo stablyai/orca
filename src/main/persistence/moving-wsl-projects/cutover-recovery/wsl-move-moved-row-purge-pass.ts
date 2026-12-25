@@ -1,7 +1,7 @@
 /**
  * Runs the moved-row purge after a retention pass, on Windows and inside its rollout only. It reads
  * the journal, the moved-chat record, the environment registry and the catalogs hosts last answered
- * themselves: it never asks a host or wakes a distro (E9).
+ * themselves: it never asks a host or wakes a distro.
  */
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
@@ -128,7 +128,7 @@ async function purgeWslMovedRows({
   return refs
 }
 
-/** Saved WSL hosts (not gated off) with the catalog each last answered itself; never asked (E9). */
+/** Saved WSL hosts (not gated off) with the catalog each last answered itself; never asked. */
 export async function wslMovedRowPurgeHosts(
   userDataPath: string,
   store: Pick<WslMovedRowPurgeStore, 'getHostRepoCatalogSnapshots'>,

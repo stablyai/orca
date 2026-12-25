@@ -1,3 +1,4 @@
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import { setAgentFullAccessPolicy } from '../../shared/agent-launch/permissions/agent-full-access-policy'
@@ -5,7 +6,11 @@ import { applyBotUpdates, type BotHostUpdates } from '../../shared/rpc-contract/
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { updateBot } from '../runtime/rpc/methods/bots-update'
-import { syncBotHomePermission, syncDefaultBotHomePermissions } from './bot-home-permission-sync'
+import {
+  newBotGroupSeatPermissions,
+  syncBotHomePermission,
+  syncDefaultBotHomePermissions
+} from './bot-home-permission-sync'
 import { homesFollowed, type BotHomeFollowChanges } from './bot-controller-store'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
@@ -511,10 +516,20 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
     })
     let saved: Bot = { ...baseBot, homePermissionFollowed: { [follow]: 'ask' } }
     const member = (sessionId: string) => ({ botId: saved.id, sessionId })
-    const group = {
+    const db = new OrchestrationDb(':memory:')
+    db.ensureBotGroupTables()
+    db.putBotGroup({
+      id: 'room',
+      name: 'Room',
+      hostId: 'local',
+      folder: 'room',
+      folderWorkspaceId: 'folder',
+      revision: 1,
+      createdAt: 1,
+      replyMode: { kind: 'bot', botId: saved.id },
       members: [member(follow), member(unseenTight)],
-      threads: [{ members: [member(unseenDefault)] }]
-    }
+      threads: [{ id: 'thread', createdAt: 1, members: [member(unseenDefault)] }]
+    })
     const runtime = {
       bots: {
         list: () => [saved],
@@ -532,11 +547,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       },
       ensureStructuredAgentSessionHost: async () => undefined,
       requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) }),
-      getExistingOrchestrationDbForReceipts: () => ({
-        botGroupStorageState: () => 'populated',
-        listBotGroups: () => [group],
-        listLegacyBotGroups: () => []
-      })
+      getExistingOrchestrationDbForReceipts: () => db
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host subset the sync reads.
     setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
@@ -567,7 +578,96 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
         'full-access'
       ])
     } finally {
+      db.close()
       setStructuredAgentSessionHost(null)
     }
   })
+})
+
+it('keeps every starting mode for a joining Default bot without replacing manual choices', () => {
+  const { records } = heldHomeHost({
+    'bot-group-member-first': 'ask',
+    'bot-group-member-second': 'auto',
+    'bot-group-member-third': 'own'
+  })
+  try {
+    const bot = makeTestBot({
+      permissionMode: undefined,
+      homePermissionFollowed: { 'bot-group-member-third': 'picked' }
+    })
+    let saved: Bot['homePermissionFollowed']
+    const runtime = {
+      bots: {
+        setHomePermissionFollowed: async (changes: ReadonlyMap<string, BotHomeFollowChanges>) => {
+          saved = homesFollowed(bot, changes.get(bot.id))
+        }
+      }
+    }
+    const seats = newBotGroupSeatPermissions(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the controller's follow writer is used.
+      runtime as unknown as Parameters<typeof newBotGroupSeatPermissions>[0]
+    )
+    seats.record(bot, 'bot-group-member-first')
+    records.get('bot-group-member-first')!.permissionMode = 'full-access'
+    seats.record(bot, 'bot-group-member-second')
+    seats.record(bot, 'bot-group-member-third')
+    seats.save()
+    expect(saved).toEqual({
+      'bot-group-member-first': 'ask',
+      'bot-group-member-second': 'auto',
+      'bot-group-member-third': 'picked'
+    })
+  } finally {
+    setStructuredAgentSessionHost(null)
+  }
+})
+
+it('moves a newly joined seat with the default while the bot controller is busy', async () => {
+  const seat = 'bot-group-member-joined'
+  const { records } = heldHomeHost({ [seat]: 'ask' })
+  const db = new OrchestrationDb(':memory:')
+  let saved: Bot = makeTestBot({ permissionMode: undefined, chatSessionId: null })
+  let freeController = (): void => {}
+  let controller = new Promise<void>((resolve) => {
+    freeController = resolve
+  })
+  const runtime = {
+    bots: {
+      list: () => [saved],
+      setHomePermissionFollowed: (changes: ReadonlyMap<string, BotHomeFollowChanges>) =>
+        (controller = controller.then(() => {
+          saved = { ...saved, homePermissionFollowed: homesFollowed(saved, changes.get(saved.id)) }
+        }))
+    },
+    requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) }),
+    getExistingOrchestrationDbForReceipts: () => db
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the subset the pass reads.
+  const syncRuntime = runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
+  try {
+    const seats = newBotGroupSeatPermissions(syncRuntime)
+    seats.record(saved, seat)
+    db.ensureBotGroupTables()
+    db.putBotGroup({
+      id: 'room',
+      name: 'Room',
+      hostId: 'local',
+      folder: 'room',
+      folderWorkspaceId: 'folder',
+      revision: 1,
+      createdAt: 1,
+      replyMode: { kind: 'bot', botId: saved.id },
+      members: [{ botId: saved.id, sessionId: seat }]
+    })
+    seats.save()
+    const pass = syncDefaultBotHomePermissions(syncRuntime)
+    await vi.dynamicImportSettled()
+    freeController()
+    await pass
+    expect(records.get(seat)?.permissionMode).toBe('auto')
+    expect(saved.homePermissionFollowed).toEqual({ [seat]: 'auto' })
+  } finally {
+    db.close()
+    setStructuredAgentSessionHost(null)
+  }
 })
