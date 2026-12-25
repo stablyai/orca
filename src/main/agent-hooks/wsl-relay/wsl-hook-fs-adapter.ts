@@ -116,8 +116,8 @@ export async function installWslGuestHooks(options: {
   // Redirected Codex homes use the canonical runtime writer; the relay adapter handles other agents.
   const remoteAgents = agents.filter((agent) => agent !== 'codex')
   const noteMissingRemoteAgents = (seen?: Set<string>) => {
-    for (const a of ['claude', 'antigravity'] as const) {
-      if (remoteAgents.includes(a) && !seen?.has(a)) {
+    for (const a of remoteAgents) {
+      if (!seen?.has(a)) {
         note(a, 'no_status', false)
       }
     }

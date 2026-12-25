@@ -136,7 +136,7 @@ describe('WSL hook installation telemetry', () => {
 
     await expect(
       installWslGuestHooks({
-        mux: makeMux(['codex', 'claude', 'antigravity']),
+        mux: makeMux(['codex', 'claude', 'antigravity', 'gemini']),
         guestHome: '/home/u',
         codexHomePath: '/mnt/c/codex',
         distro: 'Ubuntu',
@@ -160,7 +160,7 @@ describe('WSL hook installation telemetry', () => {
         result: 'partial',
         reason: 'installer_threw',
         installed_count: 1,
-        failed_count: 2,
+        failed_count: 3,
         codex: 'installed',
         claude: 'no_status',
         antigravity: 'no_status'
