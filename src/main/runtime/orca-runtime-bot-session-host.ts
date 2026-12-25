@@ -5,27 +5,27 @@ import { restoredMailNeedsRunningAgent } from './orchestration/mailbox/structure
 import {
   botGroupRoomOwnerWorkspaceId,
   botGroupSessionMembershipCurrent
-} from '../bots/bot-group-session-access'
+} from '../bots/groups/bot-group-session-access'
 import type { BotAgent } from '../../shared/bot-types'
 import { createChatOrcaSessionIdResolver } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
-import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
-import { mergeBotEffectiveSkillRepoIds } from '../bots/bot-project-runtime-env'
+import { botLinkedSkillsFolder } from '../bots/skills/bot-skill-projects'
+import { mergeBotEffectiveSkillRepoIds } from '../bots/workspaces/bot-project-runtime-env'
 import type { botStructuredSessionWiring, WiredBot } from '../bots/bot-structured-session-wiring'
-import { botChatJournal } from '../bots/bot-chat-reads'
-import { noteBotPermissionPicked } from '../bots/bot-home-permission-sync'
+import { botChatJournal } from '../bots/chats/bot-chat-reads'
+import { noteBotPermissionPicked } from '../bots/workspaces/bot-home-permission-sync'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { isOwnerWorkSession } from '../bots/team-share/work-person'
-import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
+import { readHostBotWorkspacePlace } from '../bots/workspaces/bot-workspace-place'
 import {
   loadedBotGroupHomeFolderIds,
   loadedBotGroupMemberBotId
-} from '../bots/bot-group-runtime-registry'
+} from '../bots/groups/bot-group-runtime-registry'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -57,8 +57,11 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
     }
   }
 
-  /** A bot session's gate on a queued message; the runtime overrides it. */
-  protected assertStructuredQueuedMessageAllowed(_sessionId: string, _messageId: string): void {}
+  /** A bot session's gate on a queued message. */
+  protected abstract assertStructuredQueuedMessageAllowed(
+    sessionId: string,
+    messageId: string
+  ): void
 
   private readonly wiredBotLookup = createBotLookupIndex(() => this.wiredBots())
 
@@ -104,7 +107,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       pairedBotRosters: this.pairedBotRosters.read,
       clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
       scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent),
-      imessageBotId: () => this.imessageHost?.connectedBotId() ?? null
+      imessageBotId: () => this.imessageHost?.connectedBotId() ?? null,
+      orchestrationDb: () => this.getExistingOrchestrationDbForReceipts()
     })
     return {
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>

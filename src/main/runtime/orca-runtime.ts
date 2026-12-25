@@ -13,7 +13,6 @@ import { watchManualAccountSwitches } from './agent-session/installation/manual-
 import { publishSettingsChanges } from './client/settings/runtime-settings-change-events'
 import { publishWorkspaceViewChanges } from './client/settings/runtime-workspace-view-change-events'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
-import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
 import { OrcaRuntimeWithWindowOwnership } from './window-ownership/orca-runtime-window-ownership'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
@@ -65,7 +64,7 @@ import { createBotHomeTabGuard } from './window-ownership/window-bot-home-tab-lo
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
-  protected override assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
+  protected assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
     BotHosts.assertBotGroupQueuedMessage(this, sessionId, messageId)
   }
 
@@ -74,13 +73,13 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     return BotHosts.lazyBotMailOwner(this)
   }
 
-  protected override structuredMailReplyFollowUp = chatReplyFollowUp(this)
+  protected structuredMailReplyFollowUp = chatReplyFollowUp(this)
 
   protected override chatConversationPlace(sessionId: string, from: AgentMessageSource) {
     return this.store ? chatMailPlace(this.store, sessionId, from) : null
   }
 
-  protected override botGroupRoomMailArrived(groupId: string): void {
+  protected botGroupRoomMailArrived(groupId: string): void {
     BotHosts.takeBotGroupRoomMail(this, groupId, () => this._orchestrationDb)
   }
 
@@ -100,11 +99,6 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   // Lazy: the database can open, and arm relays, while the runtime is still constructing.
   declare private peerMailRelay: LazyPeerMailRelay | undefined
 
-  override ensureOrchestrationFederationRelay(runId?: string, opt?: { keepAwake?: boolean }): void {
-    super.ensureOrchestrationFederationRelay(runId, opt)
-    this.ensureOrchestrationPeerMailRelay()
-  }
-
   /** `listen` looks at every paired server again, for asks an agent here can now take. */
   ensureOrchestrationPeerMailRelay(environmentId?: string, options?: { listen: true }): void {
     this.peerMailRelay ??= new LazyPeerMailRelay(this, () => this.orchestrationEnvironmentTransport)
@@ -121,15 +115,10 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     return this.peerMailRelay?.answerStatus(environmentId)
   }
 
-  override stopOrchestrationFederationRelay(): void {
-    super.stopOrchestrationFederationRelay()
+  protected stopOrchestrationPeerMailRelay(): void {
     this.peerMailRelay?.stop()
   }
 
-  /** Sidebar facts are absent unless ORCA_SIDEBAR_INPUTS=main. */
-  get sidebarFacts() {
-    return sidebarFactsRuntime(this)
-  }
   // Idle without relay hosts; refresh only while a window or phone consumes sidebar state.
   readonly pairedServerRows = ORCA_SIDEBAR_INPUTS_IS_MAIN
     ? new PairedServerRowsProducer({

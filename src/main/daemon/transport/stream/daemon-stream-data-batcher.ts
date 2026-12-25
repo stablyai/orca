@@ -12,6 +12,7 @@ import {
   streamFramesFor
 } from '../framing/daemon-stream-data-split'
 import {
+  STREAM_DATA_BATCH_INTERVAL_MS,
   createPendingStreamDataBatch,
   type PendingStreamDataBatch
 } from './daemon-stream-data-batch'
@@ -30,9 +31,6 @@ import type { ConnectedDaemonClient } from '../../server/daemon-client-connectio
 
 // Resolve framing at flush time so replacement streams use their own negotiated format.
 type StreamDataClient = Pick<ConnectedDaemonClient, 'streamSocket' | 'streamFraming'>
-
-// Both daemon and main batch output; a short interval limits their combined echo delay.
-const STREAM_DATA_BATCH_INTERVAL_MS = 2
 
 // Keep the socket FIFO shallow so bulk output cannot bury interactive replies.
 // Stay above the socket high-water mark so held writes have a drain wake-up.

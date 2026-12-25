@@ -71,7 +71,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   protected abstract getOwnershipWorkspaceRows(): WorkspaceRowsProducer | null
   protected abstract getOwnershipPairedServerRows(): PairedServerRowsProducer | null
 
-  protected override isFrozenForQuit(): boolean {
+  protected isFrozenForQuit(): boolean {
     return this.windowOwnership.isFrozenForQuit()
   }
 
@@ -85,7 +85,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     }
   }
 
-  protected override isPureClientPartitionExcluded(hostId: string): boolean {
+  protected isPureClientPartitionExcluded(hostId: string): boolean {
     return this.remoteServerLayouts.isPartitionExcludedFromLocalCaches(hostId)
   }
 
@@ -192,7 +192,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
    * Register a newly created or re-created worktree with ownership immediately (before the async git scan
    * refreshes WorkspaceRowsProducer) so PTY binding and ownerWindowKey reflect its project window right away.
    */
-  override async noteWorkspaceCreated(worktree: Worktree): Promise<void> {
+  async noteWorkspaceCreated(worktree: Worktree): Promise<void> {
     if (!this.windowOwnership.hasSecondaryClaims()) {
       return
     }
@@ -214,12 +214,12 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     )
   }
 
-  /** Read this runtime's own ownership table (overrides OrcaRuntimeWithSidebarTemporal when active). */
+  /** Read this runtime's own ownership table. */
   protected resolveWorkspaceOwner(ws: WorkspaceIdentity, tabId?: string | null): string {
     return this.windowOwnership.groups.ownerOfTab(ws, tabId)
   }
 
-  protected override onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
+  protected onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
     const ws = this.resolveWorkspaceIdentity(pty.worktreeId, { connectionId: pty.connectionId })
     if (this.windowOwnership.workspaceOfPty(pty.ptyId) !== ws) {
       // Only a split workspace needs the tab; the lookup stays off every other spawn.
@@ -245,7 +245,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     )
   }
 
-  protected override ownerPlacementVisibilityFor = (command: WindowLayoutCommand) =>
+  protected ownerPlacementVisibilityFor = (command: WindowLayoutCommand) =>
     this.splitWorkspaces.withOwnerPlacement(command, undefined).visibility
 
   hasLayoutSubscription(windowKey: string): boolean {
@@ -278,7 +278,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     this.layoutReadyWindowCounts.set(windowKey, next)
   }
 
-  protected override getSecondaryWindowActiveWorkspaces() {
+  protected getSecondaryWindowActiveWorkspaces() {
     return this.windowOwnership
       .listWindows()
       .windows.flatMap((win) =>
@@ -292,11 +292,11 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     return this.ptysById.get(ptyId)?.worktreeId ?? null
   }
 
-  override ownerWindowKeyForWorkspaceKey(workspaceKey: string): string {
+  ownerWindowKeyForWorkspaceKey(workspaceKey: string): string {
     return this.windowOwnership.ownerOf(this.resolveWorkspaceIdentity(workspaceKey))
   }
 
-  override ownerWindowKeyForBrowserTarget = (target: BrowserOwnerWindowTarget): string | null =>
+  ownerWindowKeyForBrowserTarget = (target: BrowserOwnerWindowTarget): string | null =>
     resolveBrowserTargetOwnerWindowKey(this, target, this.store)
 
   /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it.

@@ -130,11 +130,11 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       reservedTypes: options.reservedTypes,
       excludeRunOwnedDirect: isOwnDirectMailbox
     })
-    const newestSequence = unread.at(-1)?.sequence
-    if (newestSequence === undefined) {
+    if (unread.length === 0) {
       return
     }
-    if (!this.state.releaseSupersededWatermark(mailboxHandle, newestSequence, ptyId)) {
+    const newestSequence = Math.max(...unread.map((message) => message.sequence))
+    if (!this.state.releaseSupersededWatermark(mailboxHandle, unread, newestSequence, ptyId)) {
       return
     }
     if (
