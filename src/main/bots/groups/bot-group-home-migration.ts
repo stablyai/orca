@@ -6,7 +6,7 @@ import { releaseVerifiedGroupMail } from './bot-group-held-mail'
 import { removeBotGroupHome } from '../workspaces/bot-home-workspace'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { requireStructuredHost } from '../bot-chat-session'
+import { requireStructuredHost } from '../chats/bot-chat-session'
 
 /** Gives each group saved before groups had homes its own home, and closes the spare bot session
  *  its room hung on. */
