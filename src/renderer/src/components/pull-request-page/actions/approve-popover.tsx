@@ -5,6 +5,7 @@ import { ButtonKeyHint } from '@/components/ui/ButtonKeyHint'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useUnsentGitHubText } from '@/components/github/use-unsent-github-text'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getScreenSubmitModifierLabel,
@@ -16,7 +17,7 @@ import type { GitHubPRViewerReview } from '../../../../../shared/github/pull-req
 export function PRApprovePopover({
   viewerReview,
   ready,
-  pending,
+  pending: reviewPending,
   onApprove,
   className
 }: {
@@ -29,7 +30,8 @@ export function PRApprovePopover({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const [body, setBody] = useState('')
+  const { body, setBody, sending, send } = useUnsentGitHubText('approval')
+  const pending = reviewPending || sending
   const approveLabel = t('auto.components.PullRequestPage.reviewApprove', 'Approve')
   const approved = viewerReview?.approved === true
   const unavailableReason = viewerReview?.didAuthor
@@ -67,8 +69,7 @@ export function PRApprovePopover({
   }
 
   const approve = async (): Promise<void> => {
-    if (ready && !pending && (await onApprove(body))) {
-      setBody('')
+    if (ready && !pending && (await send(() => onApprove(body)))) {
       setOpen(false)
     }
   }
