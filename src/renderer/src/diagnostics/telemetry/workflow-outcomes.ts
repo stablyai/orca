@@ -81,22 +81,22 @@ const delMode = (o: DelOpts, p: DelOpts): DelP['mode'] =>
 const DQ_PATH_RE =
   /(^|[\s,(:=])"(?:~?[\\/]|\.\.?[\\/]|[a-z]:[\\/]|(?:https?|ssh|git|file):\/\/)[^"\r\n]*(?:"|(?=\r|\n|$))/gi
 const SQ_OPEN_RE = /(^|[\s,(:=])'(?:~?[\\/]|\.\.?[\\/]|[a-z]:[\\/]|(?:https?|ssh|git|file):\/\/)/gi
-const [EOL_RE, SQ_END, SQ_BRK] = [/[\r\n]/g, ' \t:;,.)!?]}"', ' \t,(:=']
+const [EOL_RE, SEP, WS] = [/[\r\n]/g, /[\\/]/, /\s/]
 export function stripQuotedErrorPaths(raw: string): string {
   const s = raw.replace(DQ_PATH_RE, '$1')
-  let [out, pos, eol, colon, n] = ['', 0, -1, (SQ_OPEN_RE.lastIndex = 0), 0]
+  let [out, pos, eol, colon, sq] = ['', 0, -1, (SQ_OPEN_RE.lastIndex = 0), 0]
   for (let m: RegExpExecArray | null; (m = SQ_OPEN_RE.exec(s));) {
     const from = SQ_OPEN_RE.lastIndex
     eol = from > eol ? ((EOL_RE.lastIndex = from), EOL_RE.exec(s)?.index ?? s.length) : eol
     colon = colon >= 0 && colon < from ? s.indexOf(': ', from) : colon
-    const lim = colon >= 0 && colon < eol ? colon : eol
-    let prev = from
-    let end = -1
-    while ((n = s.indexOf("'", prev)) >= 0 && n < lim && !(n > prev && SQ_BRK.includes(s[n - 1]))) {
-      end = (prev = n + 1) === eol || SQ_END.includes(s[prev]) ? n : end
+    const stop = colon >= 0 && colon < eol ? colon : eol
+    let end = (sq = sq >= 0 && sq < from ? s.indexOf("'", from) : sq) < stop ? sq : -1
+    while (end >= 0 && (sq = s.indexOf("'", end + 1)) >= 0 && sq < stop && !WS.test(s[sq - 1])) {
+      end = sq
     }
+    const rem = sq >= 0 && sq < stop ? sq : stop
     out += s.slice(pos, m.index + m[1].length)
-    pos = SQ_OPEN_RE.lastIndex = end >= 0 ? end + 1 : lim
+    pos = SQ_OPEN_RE.lastIndex = end >= 0 && !SEP.test(s.slice(end + 1, rem)) ? end + 1 : rem
   }
   return pos ? out + s.slice(pos) : s
 }
