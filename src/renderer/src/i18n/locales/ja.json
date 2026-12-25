@@ -23803,6 +23803,7 @@
         "workflowCount_one": "ワークフロー {{count}} 件",
         "workflowsRegion": "ワークフロー",
         "tasksRegion": "バックグラウンドタスク",
+        "doneCount": "{{count}} 件完了",
         "workflowAgentCount": "Agent {{done}}/{{total}}"
       },
       "webhookSetup": {

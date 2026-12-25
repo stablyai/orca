@@ -25190,6 +25190,7 @@
         "workflowCount_other": "{{count}} iş akışı",
         "workflowsRegion": "İş akışları",
         "tasksRegion": "Arka plan görevleri",
+        "doneCount": "{{count}} tamamlandı",
         "workflowAgentCount": "{{done}}/{{total}} ajan"
       },
       "webhookSetup": {

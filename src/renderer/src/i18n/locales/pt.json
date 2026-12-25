@@ -26500,6 +26500,7 @@
         "workflowCount_many": "{{count}} fluxos de trabalho",
         "workflowsRegion": "Fluxos de trabalho",
         "tasksRegion": "Tarefas em segundo plano",
+        "doneCount": "Concluídos: {{count}}",
         "workflowAgentCount": "{{done}}/{{total}} agentes"
       },
       "webhookSetup": {

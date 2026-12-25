@@ -25276,6 +25276,7 @@
         "workflowCount_one": "{{count}} 個工作流程",
         "workflowsRegion": "工作流程",
         "tasksRegion": "背景任務",
+        "doneCount": "{{count}} 個已完成",
         "workflowAgentCount": "{{done}}/{{total}} 個代理程式"
       },
       "webhookSetup": {

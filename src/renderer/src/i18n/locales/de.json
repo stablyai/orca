@@ -25163,6 +25163,7 @@
         "workflowCount_other": "{{count}} Workflows",
         "workflowsRegion": "Workflows",
         "tasksRegion": "Hintergrundaufgaben",
+        "doneCount": "{{count}} fertig",
         "workflowAgentCount": "{{done}}/{{total}} Agenten"
       },
       "webhookSetup": {
