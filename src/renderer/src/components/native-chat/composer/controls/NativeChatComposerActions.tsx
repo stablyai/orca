@@ -14,6 +14,7 @@ import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
 } from '../../../../../../shared/native-chat/input/native-chat-session-options'
+import { structuredAgentSessionComposerSnapshot } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { NativeChatComposerPlanChip, useNativeChatPlanMode } from './NativeChatComposerPlanChip'
 import {
   NativeChatComposerToolbar,
@@ -123,7 +124,10 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   const roomReplies = room?.replies
   const mode = useNativeChatPlanMode({
     surface: sessionOptionsSurface,
-    snapshot: sessionOptionsSnapshot,
+    snapshot: structuredAgentSessionComposerSnapshot(
+      sessionOptionsSnapshot,
+      !editSession && harnessSwitch?.pickedTargetSelection !== undefined
+    ),
     focusComposer
   })
   // Like Enter, a typed draft sends while the agent works; Esc still stops.

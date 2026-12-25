@@ -4,7 +4,6 @@ import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-c
 import { AGENT_SESSION_MCP_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useMemo, type Dispatch, type SetStateAction } from 'react'
 import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
-import { structuredAgentSessionComposerSnapshot } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { localizeStructuredComposerOutcome } from '@/components/native-chat/composer/submit/structured-composer-command-error-text'
 import {
   structuredAgentAcceptsImages,
@@ -144,10 +143,6 @@ export function useNativeChatStructuredComposerTransport(args: {
   )
   return useMemo((): NativeChatStructuredComposerTransport => {
     const threadGoal = controller.threadGoal
-    const composerCommandSnapshot = structuredAgentSessionComposerSnapshot(
-      controller.optionSnapshot,
-      harnessSwitch?.pickedTargetSelection !== undefined
-    )
     const mcpPanel = managesMcp
       ? { ...mcpTray, agent: props.agent, agentLabel: structuredAgentLabel(props.agent) }
       : undefined
@@ -209,7 +204,7 @@ export function useNativeChatStructuredComposerTransport(args: {
           text,
           {
             agent: props.agent,
-            snapshot: composerCommandSnapshot,
+            snapshot: controller.optionSnapshot,
             invokeAction: async (id) => {
               setOptionPickerRequest({ id, consume: () => setOptionPickerRequest(null) })
               return true
