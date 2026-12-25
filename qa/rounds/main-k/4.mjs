@@ -1,2 +1,2 @@
-import { run } from '../../moved-reads.mjs'
-await run('wsl')
+import { run } from '../../kept-folder-chats.mjs'
+await run()

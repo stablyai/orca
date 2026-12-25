@@ -1,2 +1,2 @@
-import { run } from '../../workspace-stays.mjs'
-await run(true)
+import { run } from '../../kept-project-chats.mjs'
+await run()

@@ -1,2 +1,2 @@
-import { run } from '../../paired.mjs'
-await run('lostterm','idlelost')
+import { run } from '../../kept-folder-chats.mjs'
+await run()
