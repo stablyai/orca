@@ -5944,12 +5944,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "고정된 탭을 닫으시겠습니까?",
-            "0d1963f4a6": "이 탭은 고정되어 있습니다. 정말 닫으시겠습니까?",
-            "dont_ask_again": "고정된 탭에 대해 다시 묻지 않기",
             "0b38ee2f86": "취소",
             "c337c9d75c": "닫기",
             "unsent_notes_title": "보내지 않은 메모를 버릴까요?",
-            "unsent_notes_description": "이 탭에 보내지 않은 메모가 있습니다. 탭을 닫으면 메모가 삭제됩니다."
+            "unsent_notes_discard": "버리기"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} 인증에 실패했습니다. 이 터미널 세션을 계속하려면 다시 연결하세요.",

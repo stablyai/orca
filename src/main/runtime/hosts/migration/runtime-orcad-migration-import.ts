@@ -14,6 +14,10 @@ import type {
   OrcadMigrationBlobChunkResult,
   OrcadMigrationBlobDescriptor
 } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
+import type {
+  OrcadStayedTabsRequest,
+  OrcadStayedTabsImportResult
+} from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
 import {
   abortStagedOrcadMigrationCatalogByReferenceDurably,
   abortStagedOrcadMigrationCatalogDurably,
@@ -29,6 +33,9 @@ export type RuntimeOrcadMigrationImportHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
   catalogCommitted(): void
+  /** Throws for a workspace this host does not list. */
+  resolveWorkspace(worktreeId: string): Promise<{ id: string }>
+  tabsImported(worktreeId: string): void
   hasLiveShells(worktreeId: string): boolean
   canListProcesses(): boolean
   refreshTerminalInventory(): Promise<unknown>
@@ -83,6 +90,28 @@ export class RuntimeOrcadMigrationImport {
     // SAFETY: The virtual Store may differ from the checked Store; preserve its native failure.
     return this.requireMigrationStore('stageOrcadMigrationBlobChunk').parts!.orcadCatalogImports!
       .stageOrcadMigrationBlobChunk!(request)
+  }
+
+  async importStayedTabs(
+    request: OrcadStayedTabsRequest,
+    options: { signal?: AbortSignal } = {}
+  ): Promise<OrcadStayedTabsImportResult> {
+    await this.host.resolveWorkspace(request.worktreeId)
+    const store = this.host.requireStore()
+    const stayedTabs = store.parts?.orcadStayedTabs
+    if (!stayedTabs?.importStayedTabs || !store.flushPendingOrThrowAsync) {
+      throw new Error('runtime_unavailable')
+    }
+    const result = stayedTabs.importStayedTabs(request)
+    if (result.state === 'imported') {
+      this.host.tabsImported(request.worktreeId)
+    }
+    // A repeat too: it may follow an import whose flush failed.
+    await store.flushPendingOrThrowAsync({
+      signal: options.signal,
+      drainToStableGeneration: false
+    })
+    return result
   }
 
   async abortCatalog(
