@@ -18,11 +18,14 @@ import {
   createServerHarness,
   ENV,
   LEAF_ID,
+  mirrorSnapshot,
   NOW,
   senderSnapshot,
   serverLayout,
   serverTerminalTab,
+  sessionTabs,
   settle,
+  surface,
   WT
 } from './testing/server-layout-frames.test-fixture'
 
@@ -249,5 +252,60 @@ describe('paired server layout frames lifecycle', () => {
     mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: withText('typed there') }, 7))
     await settle()
     expect(store.getState().editorDrafts[shown!.id]).toBe('typed here')
+  })
+  it('shows a stored text in a second window whose mirror drew the file before the first frame', async () => {
+    vi.stubGlobal('window', { api: { ownership: { windowKey: 'pop-out' } } })
+    const store = harness.mirroredStore()
+    const tabId = 'host-file-1'
+    const file = {
+      filePath: '/srv/a.txt',
+      relativePath: 'a.txt',
+      worktreeId: WT,
+      language: 'plaintext'
+    }
+    const terminal = surface('host-tab-1', LEAF_ID, 'terminal-1')
+    const mirrored = sessionTabs([terminal], 2)
+    mirrorSnapshot(store, ENV, {
+      ...mirrored,
+      tabs: [
+        ...mirrored.tabs,
+        {
+          type: 'file',
+          id: tabId,
+          title: 'a.txt',
+          filePath: file.filePath,
+          relativePath: file.relativePath,
+          language: file.language,
+          isDirty: false,
+          isActive: false
+        }
+      ]
+    })
+    expect(store.getState().openFiles).toMatchObject([{ isDirty: false }])
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    harness.install(store)
+    const terminalTab = serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')
+    const fileTab: PublishedTab = {
+      id: tabId,
+      kind: 'editor',
+      entityId: file.filePath,
+      executionHostId: 'local',
+      createdAt: NOW,
+      customTitle: null,
+      color: null
+    }
+    const layout = {
+      ...serverLayout([terminalTab, fileTab]),
+      editorFiles: [file],
+      editorDrafts: { [ownedEditorFileId(file.filePath, '', ENV)]: { dirtyDraftContent: 'stored' } }
+    }
+    mocks.streams!.send(
+      mocks.streams!.openTo(ENV),
+      senderSnapshot(mainLayoutFrameSender(), { [WT]: layout }, 1)
+    )
+    await settle()
+    const [shown] = store.getState().openFiles
+    expect(shown?.isDirty).toBe(true)
+    expect(store.getState().editorDrafts[shown!.id]).toBe('stored')
   })
 })

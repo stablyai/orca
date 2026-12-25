@@ -26,7 +26,9 @@ export function arrivingEditorFiles(
   built: AppState['unifiedTabsByWorktree'],
   keys: readonly string[],
   /** Also names a tab drawn as one already here; null: only the drawn tabs tell. */
-  arrivingFiles: (key: string) => readonly string[] | null = () => null
+  arrivingFiles: (key: string) => readonly string[] | null = () => null,
+  /** Drawn here before the first frame, without main's stored text. */
+  drawnWithoutText: ReadonlySet<string> = new Set()
 ): ReadonlySet<string> {
   return new Set(
     keys.flatMap((key) => {
@@ -35,7 +37,9 @@ export function arrivingEditorFiles(
         return arriving
       }
       const drawnTabIds = new Set(drawn[key]?.map((tab) => tab.id))
-      return (built[key] ?? []).flatMap((tab) => (drawnTabIds.has(tab.id) ? [] : [tab.entityId]))
+      return (built[key] ?? []).flatMap((tab) =>
+        drawnTabIds.has(tab.id) && !drawnWithoutText.has(tab.entityId) ? [] : [tab.entityId]
+      )
     })
   )
 }

@@ -350,3 +350,25 @@ it("does not take a saved session's older text over one a window stored before t
   expect(keptFile()).toMatchObject({ dirtyDraftContent: 'newer' })
   expect(keptFile()).not.toHaveProperty('strandedDrafts')
 })
+
+it('keeps the text of a window that closed when the file moves on to a third window', async () => {
+  showFileIn('g-1', 'g-2')
+  type(POP_OUT, 'typed there')
+  typeOverClean(MAIN_WINDOW_KEY, 'typed here')
+  // Its only tab goes back, and the window closes before it can tell main.
+  showFileIn('g-1')
+  shares = { [MAIN_WINDOW_KEY]: { kind: 'all' } }
+  partitions.onWindowClosed(POP_OUT, () => undefined)
+  const both = {
+    dirtyDraftContent: 'typed here',
+    strandedDrafts: [{ dirtyDraftContent: 'typed there' }]
+  }
+  expect(keptFile()).toMatchObject(both)
+
+  showFileIn('g-2')
+  shares = { [MAIN_WINDOW_KEY]: groups('g-1'), 'third-window': groups('g-2') }
+  send('third-window', { draftsSet: { [KEY]: keptFile()! } })
+  leave(MAIN_WINDOW_KEY)
+  await restartOrca()
+  expect(keptFile()).toMatchObject(both)
+})

@@ -34,10 +34,13 @@ import { RemoteServerTabSelectionStore } from './remote-server-tab-selection-sto
 
 export const REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME = 'remote-server-desktop-overlay.json'
 
-type MoveHooks = Pick<PureClientPartitionsHooks, 'readMovedDrafts' | 'isMoveReloadPending'>
+type OverlayHooks = Pick<
+  PureClientPartitionsHooks,
+  'readMovedDrafts' | 'isMoveReloadPending' | 'getLiveWindowKeys'
+>
 
 export class RemoteServerDesktopOverlayStore {
-  private moveHooks: MoveHooks = {}
+  private hooks: OverlayHooks = {}
   private readonly file: PerServerJsonFile<PersistedServerOverlay>
   private readonly entries: Map<string, PersistedServerOverlay>
   private readonly tabSelection: RemoteServerTabSelectionStore
@@ -65,8 +68,8 @@ export class RemoteServerDesktopOverlayStore {
     this.tabSelection = new RemoteServerTabSelectionStore(debounceMs, hasGroup)
   }
 
-  initialize(profileDirectory: string, hooks: MoveHooks = {}): void {
-    this.moveHooks = hooks
+  initialize(profileDirectory: string, hooks: OverlayHooks = {}): void {
+    this.hooks = hooks
     this.mergedCache.clear()
     this.file.initialize(profileDirectory)
     this.tabSelection.initialize(profileDirectory)
@@ -138,6 +141,20 @@ export class RemoteServerDesktopOverlayStore {
     return changed
   }
 
+  /** A window closes before it can say that its last tab left with an unsaved text. */
+  releaseClosedWindow(windowKey: string): void {
+    const live = this.hooks.getLiveWindowKeys?.() ?? []
+    const isWindowLive = (key: string): boolean => live.includes(key)
+    for (const [environmentId, { byWindow }] of this.entries) {
+      const draftsRemove = Object.keys(byWindow[windowKey]?.drafts ?? {})
+      if (draftsRemove.length > 0) {
+        this.applyPatch(environmentId, windowKey, { draftsRemove }, isWindowLive, {
+          draft: () => true
+        })
+      }
+    }
+  }
+
   private applyContentPatch(
     environmentId: string,
     windowKey: string,
@@ -157,7 +174,7 @@ export class RemoteServerDesktopOverlayStore {
       patch,
       isWindowLive,
       heldOutside,
-      this.moveHooks.isMoveReloadPending?.() === true
+      this.hooks.isMoveReloadPending?.() === true
     )
     if (isOverlayEntryEmpty(entry)) {
       this.entries.delete(environmentId)
@@ -183,7 +200,7 @@ export class RemoteServerDesktopOverlayStore {
       byWindow: {}
     }
     // An earlier move's edits no window has read yet; this one must not replace them.
-    releaseStagedDrafts(entry, this.moveHooks.readMovedDrafts ?? (() => null))
+    releaseStagedDrafts(entry, this.hooks.readMovedDrafts ?? (() => null))
     const takeBack = stageMovedDrafts(entry, moved)
     this.mergedCache.delete(environmentId)
     if (isOverlayEntryEmpty(entry)) {
@@ -235,7 +252,7 @@ export class RemoteServerDesktopOverlayStore {
   }
 
   private releaseStaged(environmentId: string, entry: PersistedServerOverlay): void {
-    const { readMovedDrafts } = this.moveHooks
+    const { readMovedDrafts } = this.hooks
     if (readMovedDrafts && releaseStagedDrafts(entry, readMovedDrafts)) {
       this.saveMovedDrafts(environmentId)
     }
