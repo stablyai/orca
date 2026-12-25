@@ -101,7 +101,15 @@ function splitLayoutReport(
     if (Object.keys(currentActive).length === 0 && Object.keys(currentViews).length === 0) {
       return
     }
-    batches.push(layoutReportParams(currentActive, currentViews, refresh, viewId, liveViewIds))
+    const params = layoutReportParams(currentActive, currentViews, refresh, viewId, liveViewIds)
+    // A single workspace can still exceed the cap; skip it so the paired socket is not closed.
+    if (paramsByteLength(params) > PAIRED_REQUEST_PARAMS_MAX_BYTES) {
+      console.warn('[layout-owner] a workspace view report exceeds the paired params budget')
+      currentActive = {}
+      currentViews = {}
+      return
+    }
+    batches.push(params)
     currentActive = {}
     currentViews = {}
   }

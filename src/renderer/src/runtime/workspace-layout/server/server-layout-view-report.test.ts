@@ -57,4 +57,30 @@ describe('paired desktop view report', () => {
     }
     expect(reported).toEqual(new Set(keys))
   })
+
+  it('does not send a single workspace whose view already exceeds the paired params budget', () => {
+    calls.length = 0
+    const pad = 'w'.repeat(2_000)
+    const groups = Array.from({ length: 600 }, (_, index) => ({
+      id: `group-${index}`,
+      activeTabId: `${pad}-${index}`,
+      recentTabIds: [`${pad}-${index}`]
+    }))
+    const report = createServerViewReport('env-1', {
+      serverTabId: (_key, desktopTabId) => desktopTabId,
+      viewId: 'main',
+      liveViewIds: () => ['main']
+    })
+    report.update(
+      {
+        activeGroupIdByWorktree: { 'ws-0': 'group-0' },
+        groupsByWorktree: { 'ws-0': groups },
+        tabsByWorktree: { 'ws-0': groups.map((group) => ({ id: group.activeTabId })) },
+        terminalLayoutsByTabId: {}
+      },
+      new Set(['ws-0']),
+      true
+    )
+    expect(calls.filter((call) => call.method === 'layout.reportView')).toHaveLength(0)
+  })
 })
