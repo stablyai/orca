@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { Plus, SlidersHorizontal, X } from 'lucide-react-native'
 import { botMcpAppLine } from '../../../src/shared/bots/bot-app-lines'
+import { matchesAppQuery } from '../../../src/shared/bots/bot-app-search'
 import { botMcpAppUrl } from '../../../src/shared/bots/bot-mcp-apps'
 import {
   MCP_SERVER_CATALOG,
@@ -77,14 +78,12 @@ export function MobileMcpAddSheet(props: {
   }
   const onHost = (entry: McpServerCatalogEntry) =>
     props.servers.find((server) => mcpCatalogEntryOf(server)?.id === entry.id)
-  const needle = query.trim().toLocaleLowerCase()
   const shown = MCP_SERVER_CATALOG_CATEGORIES.flatMap((category) =>
     MCP_SERVER_CATALOG.filter((entry) => entry.category === category)
   ).filter(
     (entry) =>
       (filter === null || entry.category === filter) &&
-      (needle === '' ||
-        `${entry.name} ${botMcpAppLine(entry, t)}`.toLocaleLowerCase().includes(needle))
+      matchesAppQuery(query, `${entry.name} ${botMcpAppLine(entry, t)}`)
   )
   const categories = MCP_SERVER_CATALOG_CATEGORIES.filter((category) =>
     MCP_SERVER_CATALOG.some((entry) => entry.category === category)
