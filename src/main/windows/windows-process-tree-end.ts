@@ -71,32 +71,31 @@ export async function endWindowsProcessTree(rootPid: number): Promise<boolean | 
     }
     const listed = new Map(rows.map((row) => [row.pid, row.creationTimeMs]))
     const isListed = ({ pid, born }: WindowsProcessIdentity): boolean => listed.get(pid) === born
-    // A process that exited by itself is no safe parent: its pid may have been reused since.
-    const vanished = new Map(
-      left.filter((target) => !isListed(target)).map((parent) => [parent.pid, parent])
-    )
-    left = left.filter(isListed)
-    const parents = new Map([
+    const parents = new Map<number, WindowsProcessIdentity & { untilMs: number | null }>([
       ...ended,
-      ...left.map((parent) => [parent.pid, { ...parent, untilMs: Infinity }] as const)
+      // One that exited by itself is no safe parent: its pid may have been reused since.
+      ...left.map((p) => [p.pid, { ...p, untilMs: isListed(p) ? Infinity : null }] as const)
     ])
+    left = left.filter(isListed)
     // Children started meanwhile.
     for (const { pid, ppid, creationTimeMs: born } of rows) {
-      if (born === undefined || ended.get(pid)?.born === born || left.some((p) => p.pid === pid)) {
-        continue
-      }
       const parent = parents.get(ppid)
       const holderBorn = listed.get(ppid)
       if (
-        parent &&
-        born >= parent.born &&
-        born <= parent.untilMs &&
-        (holderBorn === undefined || holderBorn === parent.born || born < holderBorn)
+        !parent ||
+        born === undefined ||
+        born < parent.born ||
+        (holderBorn !== undefined && holderBorn !== parent.born && born >= holderBorn) ||
+        ended.get(pid)?.born === born ||
+        left.some((known) => known.pid === pid)
       ) {
+        continue
+      }
+      if (parent.untilMs === null) {
+        proven = false
+      } else if (born <= parent.untilMs) {
         const late = { pid, born }
         left.push(late, ...(windowsProcessDescendants(rows, late, false) ?? []))
-      } else if (born >= (vanished.get(ppid)?.born ?? Infinity)) {
-        proven = false
       }
     }
     if ([...refused, ...ended.values()].some(isListed)) {
