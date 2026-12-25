@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
+import { ownerStatusShouldWake, readOwnerCloseInactiveWorkLinks } from './bot-item-passive-wake'
+import { LinkedWorkerStates } from './bot-items-linked-worker-states'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import { botItemActivity, botItemWorkerStopReason } from '../../shared/bots/bot-item-activity'
@@ -147,8 +149,85 @@ describe('item worker links', () => {
     expect((await itemLink(first, join)).latest).toBe(next.id)
   })
 
-  it('drops report body and keeps reports cached even when raw tasks.result has a huge body', async () => {
+  it.each([true, false])(
+    'keeps compact subjects warm and full CLI reports after guard=%s',
+    async (guard) => {
+      const id = failedWorker('exit')
+      const body = 'x'.repeat(65_536)
+      db.updateTaskStatus(
+        db.getDispatchContextById(id)!.task_id,
+        'failed',
+        JSON.stringify({ subject: 'Done', body })
+      )
+      const join = newJoin()
+      if (guard) {
+        await join.readLinkedWorkers([id], { includeReports: false })
+        for (let i = 0; i < 2; i++) {
+          await new Promise((resolve) => setImmediate(resolve))
+        }
+      }
+      const compact = async () =>
+        (await join.readLinkedWorkers([id], { ownerDetail: true })).get(id)?.report
+      expect(await compact()).toEqual({ subject: 'Done', body: null })
+      for (let i = 0; i < 2; i++) {
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+      const reads = vi.spyOn(orchestrationReader(), 'read')
+      expect(await compact()).toEqual({ subject: 'Done', body: null })
+      expect(reads.mock.calls.some(([, name]) => name === 'linkedWorkerReportsAndReasons')).toBe(
+        false
+      )
+      expect((await itemLink(id, join)).report).toEqual({ subject: 'Done', body })
+    }
+  )
+
+  it.each([10, 2001])(
+    'limits presentation retries but still wakes for a follow-up after %i ms',
+    async (elapsed) => {
+      const ref = failedWorker('exit')
+      const join = newJoin()
+      await itemLinkKept(ref, join)
+      let now = 0
+      vi.spyOn(performance, 'now').mockImplementation(() => now)
+      const original = LinkedWorkerStates.prototype.readStates
+      const read = vi.spyOn(LinkedWorkerStates.prototype, 'readStates')
+      read.mockImplementationOnce(async function (this: LinkedWorkerStates, ...args) {
+        const result = await original.apply(this, args)
+        const task = db.createTask({ runId: 'run_legacy_local', spec: 'Follow-up' })
+        db.createStartingWorkerDispatch({
+          creator: { kind: 'system' },
+          maxDepth: 10,
+          taskId: task.id,
+          followUpOf: ref,
+          startOptions: { agent: 'codex' }
+        })
+        now += elapsed
+        return result
+      })
+      const links = [{ kind: 'dispatch', ref, itemUid: 'uid', addedEvent: 1 }] as const
+      const inactiveWorkLinks = await readOwnerCloseInactiveWorkLinks(join, links)
+      expect(
+        ownerStatusShouldWake(
+          { status: 'working', assigneeKind: null },
+          { to: 'done', inactiveWorkLinks },
+          'uid',
+          false,
+          false,
+          () => links
+        )
+      ).toBe(true)
+      read.mockClear().mockImplementation(async () => {
+        now += elapsed
+        return { states: new Map(), keep: () => {}, stale: async () => true }
+      })
+      await join.readLinkedWorkers([ref], { ownerDetail: true })
+      expect(read).toHaveBeenCalledTimes(elapsed < 2000 ? 2 : 1)
+    }
+  )
+
+  it('show a long report on a kept read, which keeps the read but not the report', async () => {
     const id = failedWorker('Agent process exited with code 1')
+    // Past the kept-report budget, so a kept read rereads it from the Task.
     const body = 'x'.repeat(1_100_000)
     db.updateTaskStatus(
       db.getDispatchContextById(id)!.task_id,
@@ -156,14 +235,10 @@ describe('item worker links', () => {
       JSON.stringify({ subject: 'Done', body })
     )
     const join = newJoin()
-    expect((await itemLinkKept(id, join)).report).toEqual({ subject: 'Done', body: null })
+    await itemLinkKept(id, join)
     const walks = vi.spyOn(db, 'getDispatchContextById')
-    const readerRead = vi.spyOn(orchestrationReader(), 'read')
-    expect((await itemLink(id, join)).report).toEqual({ subject: 'Done', body: null })
+    expect((await itemLink(id, join)).report).toEqual({ subject: 'Done', body })
     expect(walks).not.toHaveBeenCalled()
-    expect(
-      readerRead.mock.calls.filter(([, name]) => name === 'linkedWorkerReportsAndReasons')
-    ).toHaveLength(0)
   })
 
   it('show a kept worker’s new report once its Task changes', async () => {
@@ -178,53 +253,15 @@ describe('item worker links', () => {
     expect((await itemLink(id, join)).report).toEqual({ subject: 'Late report', body: null })
   })
 
-  it('show a kept worker’s report subject rewritten to the same length with body omitted', async () => {
+  it('show a kept worker’s report rewritten to the same length', async () => {
     const id = failedWorker('Agent process exited with code 1')
     const taskId = db.getDispatchContextById(id)!.task_id
-    const report = (subject: string) => JSON.stringify({ subject, body: 'unused details' })
+    const report = (body: string) => JSON.stringify({ subject: 'Done', body })
     db.updateTaskStatus(taskId, 'failed', report(`a${'x'.repeat(100)}a`))
     const join = newJoin()
     await itemLinkKept(id, join)
     db.updateTaskStatus(taskId, 'failed', report(`a${'y'.repeat(100)}a`))
-    expect((await itemLink(id, join)).report).toEqual({
-      subject: `a${'y'.repeat(100)}a`,
-      body: null
-    })
-  })
-
-  it('bounds stale retries to at most one and skips retrying once elapsed exceeds the 2s budget', async () => {
-    const id = failedWorker('Agent process exited with code 1')
-    const join = newJoin()
-    type PrivateStates = { readStates: (...args: unknown[]) => Promise<unknown> }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: testing private state retry bound directly.
-    const { states } = join as unknown as { states: PrivateStates }
-    let calls = 0
-    vi.spyOn(states, 'readStates').mockImplementation(async () => {
-      calls += 1
-      return {
-        states: new Map([[id, { worker: null, report: null }]]),
-        keep: () => {},
-        stale: async () => true
-      }
-    })
-    let now = 1_000
-    vi.spyOn(performance, 'now').mockImplementation(() => now)
-
-    await join.readLinkedWorkers([id])
-    expect(calls).toBe(2)
-
-    calls = 0
-    vi.spyOn(states, 'readStates').mockImplementation(async () => {
-      calls += 1
-      now += 2_000
-      return {
-        states: new Map([[id, { worker: null, report: null }]]),
-        keep: () => {},
-        stale: async () => true
-      }
-    })
-    await join.readLinkedWorkers([id])
-    expect(calls).toBe(1)
+    expect((await itemLink(id, join)).report?.body).toBe(`a${'y'.repeat(100)}a`)
   })
 
   it('leaves linked workers unknown when off-thread report and reason reads fail', async () => {

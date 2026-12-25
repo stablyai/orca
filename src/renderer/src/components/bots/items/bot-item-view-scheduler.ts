@@ -1,5 +1,9 @@
 // Notice throttle (500ms min gap) and hidden-tab deferral for an open bot item view,
 // while preserving immediate reads for mount, retry, assignee move, and rereadBotItemView.
+import { track } from '@/diagnostics/telemetry/telemetry'
+import { readRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { RUNTIME_RPC_REPLY_TOO_LARGE_CODE } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import type { RemoteOutcomeRendererCounterKey as CounterKey } from '../../../../../shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
 import { onBotDocumentVisibilityChange } from '../bot-visibility-listener'
 
 const ITEM_VIEW_MIN_READ_GAP_MS = 500
@@ -97,5 +101,54 @@ export function createBotItemViewScheduler(runRead: () => Promise<void>): BotIte
       clearTimer()
       stopVisibility()
     }
+  }
+}
+
+export type BotItemShowOutcomeKey = Extract<CounterKey, `bot_item_show_${string}`>
+type BotItemShowErrorKey = Exclude<BotItemShowOutcomeKey, 'bot_item_show_ok'>
+
+const BOT_ITEM_SHOW_ABORT_CODES = new Set(['aborted', 'cancelled', 'canceled'])
+const BOT_ITEM_SHOW_ERROR_MAP: Record<string, BotItemShowErrorKey> = {
+  runtime_timeout: 'bot_item_show_timeout',
+  timeout: 'bot_item_show_timeout',
+  ETIMEDOUT: 'bot_item_show_timeout',
+  [RUNTIME_RPC_REPLY_TOO_LARGE_CODE]: 'bot_item_show_reply_too_large',
+  runtime_manually_disconnected: 'bot_item_show_disconnected',
+  disconnected: 'bot_item_show_disconnected',
+  runtime_disconnected: 'bot_item_show_disconnected',
+  remote_runtime_unavailable: 'bot_item_show_unavailable',
+  remote_runtime_busy: 'bot_item_show_busy',
+  items_unavailable: 'bot_item_show_unavailable',
+  runtime_unavailable: 'bot_item_show_unavailable',
+  unavailable: 'bot_item_show_unavailable',
+  runtime_environment_changed: 'bot_item_show_unavailable',
+  not_found: 'bot_item_show_not_found',
+  forbidden: 'bot_item_show_forbidden',
+  unauthorized: 'bot_item_show_forbidden'
+}
+const BOT_ITEM_SHOW_ERROR_CODES = [
+  ...BOT_ITEM_SHOW_ABORT_CODES,
+  ...Object.keys(BOT_ITEM_SHOW_ERROR_MAP)
+]
+
+export function classifyBotItemShowError(error: unknown): BotItemShowErrorKey | null {
+  if (
+    error instanceof Error &&
+    (error.name === 'AbortError' || error.name === 'RuntimeConnectionChangedBeforeSendError')
+  ) {
+    return null
+  }
+  const code = readRuntimeRpcErrorCode(error, BOT_ITEM_SHOW_ERROR_CODES)
+  if (code && BOT_ITEM_SHOW_ABORT_CODES.has(code)) {
+    return null
+  }
+  return code && Object.hasOwn(BOT_ITEM_SHOW_ERROR_MAP, code)
+    ? BOT_ITEM_SHOW_ERROR_MAP[code]!
+    : 'bot_item_show_rpc_error'
+}
+
+export function recordBotItemShow(hostId: string, key: BotItemShowOutcomeKey | null): void {
+  if (hostId !== 'local' && key) {
+    track('remote_outcome_observed', { key })
   }
 }

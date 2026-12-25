@@ -23,8 +23,8 @@ import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot
 export class BotItemsTables {
   /** The current write's first event, while one runs. */
   private action: number | null = null
-  /** Non-null while a write runs: defers waiting-ask keeps until after commit so a keep never fails or blocks it. */
-  private pendingAsks: PendingWaitingAsk[] | null = null
+  /** Defer waiting-ask keeps until the transaction releases its locks. */
+  protected pendingAsks: PendingWaitingAsk[] | null = null
   private keeps: boolean | null = null
 
   constructor(

@@ -90,6 +90,17 @@ describe('remote-outcome-rollup', () => {
     await client.shutdownTelemetry()
   })
 
+  it('keeps upload and browser observations when item reads exhaust their allowance', async () => {
+    const client = await start()
+    vi.spyOn(performance, 'now').mockReturnValue(100)
+    for (let i = 0; i < 31; i++) {
+      expect(client.track('remote_outcome_observed', { key: 'bot_item_show_ok' })).toBe(i < 30)
+    }
+    expect(client.track('remote_outcome_observed', { key: 'upload_initial_stalled' })).toBe(true)
+    expect(client.track('remote_outcome_observed', { key: 'browser_ok' })).toBe(true)
+    await client.shutdownTelemetry()
+  })
+
   it.each([2, 12])('caps summaries over %i days with no shared budget', async (days) => {
     const client = await start()
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-01'))

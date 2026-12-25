@@ -11,6 +11,7 @@ import {
 } from './bot-items-rows'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
+import { keepWaitingAsksQuietly, type PendingWaitingAsk } from './bot-item-waiting-ask-keep'
 import { BotItemsTables } from './bot-items-tables'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import {
@@ -322,6 +323,15 @@ export class BotItemsReads extends BotItemsTables {
   }
 
   ownerShowRows(query: BotItemOwnerShowQuery): BotItemOwnerShowRows {
-    return readOwnerShowRows(this.db, this, query)
+    const pending: PendingWaitingAsk[] = []
+    this.pendingAsks = pending
+    let result: BotItemOwnerShowRows
+    try {
+      result = readOwnerShowRows(this.db, this, query)
+    } finally {
+      this.pendingAsks = null
+    }
+    keepWaitingAsksQuietly(this.db, pending)
+    return result
   }
 }

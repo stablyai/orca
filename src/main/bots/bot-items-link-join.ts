@@ -60,7 +60,7 @@ const issuesByUrl = urlIndex<IssueInfo>((url) => url.toLowerCase())
 
 export type WorkerRead = LinkedWorkerState & { pr: BotItemPullRequest | null }
 
-const MAX_STALE_RETRIES = 1
+const MAX_STALE_RETRIES = 2
 const STALE_RETRY_BUDGET_MS = 2_000
 
 export class BotItemLinkJoin {
@@ -78,29 +78,30 @@ export class BotItemLinkJoin {
    *  `pullRequests: false` skips the workspace and PR reads, for a caller that only needs states. */
   async readLinkedWorkers(
     refs: readonly string[],
-    {
-      pullRequests = true,
-      openPrOnly = false,
-      includeReports = true
-    }: { pullRequests?: boolean; openPrOnly?: boolean; includeReports?: boolean } = {},
+    options: {
+      pullRequests?: boolean
+      openPrOnly?: boolean
+      includeReports?: boolean
+      ownerDetail?: boolean
+    } = {},
     attempt = 0,
     startedAt = performance.now()
   ): Promise<Map<string, WorkerRead>> {
+    const { pullRequests = true, openPrOnly = false, includeReports = true, ownerDetail } = options
     const unique = [...new Set(refs)]
     const reads = new Map<string, WorkerRead>()
     if (unique.length === 0) {
       return reads
     }
-    let states: Map<string, LinkedWorkerState | null>
-    let keep: () => void
-    let stale: () => Promise<boolean>
+    let snapshot: Awaited<ReturnType<LinkedWorkerStates['readStates']>>
     try {
-      ;({ states, keep, stale } = await this.states.readStates(unique, includeReports))
+      snapshot = await this.states.readStates(unique, includeReports, !ownerDetail)
     } catch (error) {
       // Orchestration unreadable: every link reads `unknown`, never success or failure.
       console.warn('[bots] items: could not read linked workers', error)
       return reads
     }
+    const { states, keep, stale } = snapshot
     // Links to one worker (a Dispatch and its follow-ups) read its workspace once; every workspace here
     // reads its repo's worktrees and checks each path once, not once per worker.
     const readWorkspace = workspaceReader(this.workRuntime, new Map(), new Map())
@@ -127,11 +128,12 @@ export class BotItemLinkJoin {
         reads.set(ref, { ...state, pr: await pr })
       })
     )
-    const canRetry = () =>
-      attempt < MAX_STALE_RETRIES && performance.now() - startedAt < STALE_RETRY_BUDGET_MS
-    if (canRetry() && (await stale()) && canRetry()) {
-      const opts = { pullRequests, openPrOnly, includeReports }
-      return this.readLinkedWorkers(refs, opts, attempt + 1, startedAt)
+    const withinBudget = () => attempt < 1 && performance.now() - startedAt < STALE_RETRY_BUDGET_MS
+    const retry = ownerDetail
+      ? withinBudget() && (await stale()) && withinBudget()
+      : (await stale()) && attempt < MAX_STALE_RETRIES
+    if (retry) {
+      return this.readLinkedWorkers(refs, options, attempt + 1, startedAt)
     }
     setImmediate(keep)
     return reads

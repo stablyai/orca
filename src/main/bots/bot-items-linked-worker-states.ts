@@ -96,7 +96,8 @@ export class LinkedWorkerStates {
    *  one batch. Left out when unreadable; null when its records are gone. */
   async readStates(
     unique: readonly string[],
-    includeReports = true
+    includeReports = true,
+    includeReportBody = true
   ): Promise<{
     states: Map<string, LinkedWorkerState | null>
     keep: () => void
@@ -160,7 +161,11 @@ export class LinkedWorkerStates {
     const vals = includeReports ? [...workers.values()] : []
     const reportDispatchIds = includeReports
       ? [
-          ...used.flatMap(([, k]) => (k.report === undefined ? [k.worker.dispatchId] : [])),
+          ...used.flatMap(([, k]) =>
+            k.report === undefined || (includeReportBody && k.bodyOmitted)
+              ? [k.worker.dispatchId]
+              : []
+          ),
           ...vals.flatMap((w) => (w?.host === 'local' ? [w.dispatchId] : []))
         ]
       : []
@@ -178,8 +183,25 @@ export class LinkedWorkerStates {
       lineageOf,
       keptChars: this.keptChars,
       maxReportChars: KEPT_REPORT_MAX_CHARS,
-      includeReports
+      includeReports,
+      includeReportBody
     })
+    // A close guard can have kept the worker without ever reading its report.
+    if (!includeReportBody && reports.size > 0) {
+      for (const [ref, kept] of used) {
+        if (kept.report !== undefined || this.kept.get(ref) !== kept) {
+          continue
+        }
+        const report = reports.get(kept.worker.dispatchId)
+        const chars = report?.subject.length ?? 0
+        if (report !== undefined && this.keptChars + chars <= KEPT_REPORT_MAX_CHARS) {
+          kept.report = report && { subject: report.subject, body: null }
+          kept.bodyOmitted = report?.body != null
+          kept.chars = chars
+          this.keptChars += chars
+        }
+      }
+    }
     return {
       states,
       // Keep untouched finished workers even when unrelated dispatches wrote before or after return.

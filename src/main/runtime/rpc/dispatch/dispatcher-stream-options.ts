@@ -1,16 +1,7 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { captureStructuredAgentCliSource } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type { OrchestrationEntryCaller } from '../../orchestration/addressing/orchestration-caller-identity'
-import {
-  isRegistrationFencedUnsubscribe,
-  type RpcContext,
-  type RpcEnvelopeMeta,
-  type RpcRequest,
-  type RpcResponse
-} from '../core'
-import { traceTrackedRpcCall } from '../../../observability/slow-rpc-trace'
-import { mapDispatcherError } from '../responses/dispatcher-error-response'
-import { successResponse } from '../responses/rpc-response'
+import { isRegistrationFencedUnsubscribe, type RpcContext, type RpcRequest } from '../core'
 import { resolveRpcCallerIdentity } from '../callers/rpc-caller-identity'
 import type { RpcCallerScope } from '../callers/rpc-caller-scope'
 
@@ -125,21 +116,4 @@ function cliSourceCoordinates(params: unknown) {
     typeof source.paneKey === 'string'
     ? { workspaceId: source.workspaceId, paneKey: source.paneKey }
     : undefined
-}
-
-export function traceRemoteUnaryCall(
-  request: RpcRequest,
-  options: RpcDispatchStreamingOptions | undefined,
-  meta: RpcEnvelopeMeta,
-  run: () => Promise<unknown>
-): Promise<RpcResponse> {
-  const signals = [options?.signal, options?.connectionSignal]
-  return traceTrackedRpcCall(
-    { scope: 'remote-server', method: request.method, params: request.params, signals },
-    () =>
-      run().then(
-        (result) => successResponse(request.id, meta, result),
-        (error) => mapDispatcherError(request, meta, error)
-      )
-  )
 }

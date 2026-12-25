@@ -3,10 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import {
-  classifyBotItemShowError,
-  type BotItemShowOutcomeKey
-} from '@/diagnostics/telemetry/remote-outcome-telemetry'
+import { classifyBotItemShowError, type BotItemShowOutcomeKey } from './bot-item-view-scheduler'
 import { shouldReadBotItemOnNotice } from '../../../../../shared/bots/bot-items-notice-parts'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
@@ -216,10 +213,52 @@ describe('shouldReadBotItemOnNotice and useBotItemView scoping, throttling, pagi
     ).toBe(false)
   })
 
+  it('keeps worker changes during refresh and retries failed reads on the next notice', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const uid = 'in-flight'
+    const item = makeTestBotItem(32, { uid, links: [] })
+    const pending = Promise.withResolvers<Page>()
+    showBotItem
+      .mockReset()
+      .mockResolvedValueOnce({ item, events: [] })
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ item: { ...item, title: 'Done' }, events: [] })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ item, events: [] })
+    const { result } = renderHook(() => useBotItemView(bot, uid))
+    await act(async () => {})
+    rereadBotItemView(bot, uid)
+    emitBotsChangedWindowEvent('local', { kinds: ['workers'], namesItems: true })
+    await act(async () => pending.resolve({ item: { ...item, title: 'Working' }, events: [] }))
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(result.current.item?.title).toBe('Done')
+    await act(async () => rereadBotItemView(bot, uid))
+    expect(result.current.failed).toBe(true)
+    emitBotsChangedWindowEvent('local', { kinds: ['items'], itemUids: { agent: ['other'] } })
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(result.current.failed).toBe(false)
+    emitBotsChangedWindowEvent('local', { kinds: ['items'], itemUids: { agent: ['other'] } })
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(showBotItem).toHaveBeenCalledTimes(5)
+  })
+
   it('ignores unrelated notices, coalesces bursts to 500ms, defers while hidden, keeps reread immediate, and uses eventsOnly on loadEarlier & page 2+', async () => {
     vi.useFakeTimers()
     const uid = 'scoped-throttled-item'
-    const item = makeTestBotItem(20, { uid, owner: { botId: bot.id, name: null }, links: [] })
+    let visits = 0
+    const item = makeTestBotItem(20, {
+      uid,
+      links: [
+        {
+          get kind() {
+            visits++
+            return 'url' as const
+          },
+          ref: 'https://example.org'
+        }
+      ]
+    })
     const ev = (id: string): BotItemEvent => ({
       id,
       kind: 'commented',
@@ -236,11 +275,15 @@ describe('shouldReadBotItemOnNotice and useBotItemView scoping, throttling, pagi
 
     // Unrelated itemUids and workers-only on a non-dispatch item trigger zero reads.
     act(() => {
-      emitBotsChangedWindowEvent('local', {
-        botIds: [bot.id],
-        kinds: ['items'],
-        itemUids: { [bot.id]: ['other-uid'] }
-      })
+      visits = 0
+      for (let i = 0; i < 1000; i++) {
+        emitBotsChangedWindowEvent('local', {
+          botIds: [bot.id],
+          kinds: ['items'],
+          itemUids: { [bot.id]: ['other-uid'] }
+        })
+      }
+      expect(visits).toBe(0)
       emitBotsChangedWindowEvent('local', {
         botIds: [bot.id],
         kinds: ['workers'],
@@ -343,10 +386,12 @@ describe('shouldReadBotItemOnNotice and useBotItemView scoping, throttling, pagi
         return true
       })
     })
+    const remote = { ...bot, hostId: 'runtime:test' } as const
     const uid = 'telemetry-item'
     const item = makeTestBotItem(21, { uid, owner: { botId: bot.id, name: null } })
     showBotItem.mockReset()
     showBotItem
+      .mockResolvedValueOnce({ item, events: [] })
       .mockResolvedValueOnce({ item, events: [] })
       .mockRejectedValueOnce(
         new RuntimeRpcCallError({
@@ -358,9 +403,13 @@ describe('shouldReadBotItemOnNotice and useBotItemView scoping, throttling, pagi
       .mockRejectedValueOnce(Object.assign(new Error('Aborted'), { name: 'AbortError' }))
     vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    const { result } = renderHook(() => useBotItemView(bot, uid))
+    const local = renderHook(() => useBotItemView(bot, uid))
     await act(async () => {})
-    act(() => rereadBotItemView(bot, uid))
+    expect(tracked).toEqual([])
+    local.unmount()
+    const { result } = renderHook(() => useBotItemView(remote, uid))
+    await act(async () => {})
+    act(() => rereadBotItemView(remote, uid))
     await act(async () => {})
     act(() => result.current.retry())
     await act(async () => {})
@@ -374,6 +423,8 @@ describe('shouldReadBotItemOnNotice and useBotItemView scoping, throttling, pagi
       [{ code: 'reply_too_large' }, 'bot_item_show_reply_too_large'],
       [{ code: 'runtime_manually_disconnected' }, 'bot_item_show_disconnected'],
       [{ code: 'remote_runtime_unavailable' }, 'bot_item_show_unavailable'],
+      [{ code: 'items_unavailable' }, 'bot_item_show_unavailable'],
+      [{ code: 'remote_runtime_busy' }, 'bot_item_show_busy'],
       [{ code: 'not_found' }, 'bot_item_show_not_found'],
       [{ code: 'forbidden' }, 'bot_item_show_forbidden'],
       [new Error('boom'), 'bot_item_show_rpc_error'],

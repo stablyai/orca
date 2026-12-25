@@ -13,10 +13,6 @@ import {
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { BotRef } from '@/lib/bot-hosts'
-import {
-  recordBotItemShowError,
-  recordBotItemShowOk
-} from '@/diagnostics/telemetry/remote-outcome-telemetry'
 import type { BotChangeScope } from '../../../../../shared/bots/bot-change-scope'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { mergeBotItemEvents } from '../../../../../shared/bots/bot-item-merge'
@@ -25,7 +21,11 @@ import {
   addBotItemViewReread,
   rereadBotItemViews
 } from '../../../../../shared/bots/bot-item-view-rereads'
-import { createBotItemViewScheduler } from './bot-item-view-scheduler'
+import {
+  classifyBotItemShowError,
+  recordBotItemShow,
+  createBotItemViewScheduler
+} from './bot-item-view-scheduler'
 import { showBotItem, type BotItemShow } from './use-bot-items'
 
 export type OwnerCheckResult = 'present' | 'deleted' | 'failed'
@@ -135,19 +135,23 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
   useEffect(() => {
     let live = true
     const ref = { hostId, id }
+    let lastReadFailed = false
+    let loadedLinks: { hasDispatchLinks: boolean; hasAutomationLinks: boolean } | null = null
     const scheduler = createBotItemViewScheduler(async () => {
+      loadedLinks = null
       try {
         const known = current.current.loaded
+        let item: BotItem
         if (!known?.eventsRead) {
           const page = await showBotItem(ref, uid, { newest: true })
+          item = page.item
           if (live) {
-            recordBotItemShowOk()
             setLoaded(loadedFrom(page))
           }
         } else {
           // Changes since: only the events after the newest one shown; pages 2+ skip item & link joins.
           let after = known.events.at(-1)?.id
-          let item = known.item
+          item = known.item
           const added: BotItemEvent[] = []
           let pageIndex = 0
           for (;;) {
@@ -168,11 +172,16 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
             pageIndex += 1
           }
           if (live) {
-            recordBotItemShowOk()
             setLoaded((prev) => withChanges(prev, item, added))
           }
         }
         if (live) {
+          loadedLinks = {
+            hasDispatchLinks: item.links.some((link) => link.kind === 'dispatch'),
+            hasAutomationLinks: item.links.some((link) => link.kind === 'automation')
+          }
+          lastReadFailed = false
+          recordBotItemShow(hostId, 'bot_item_show_ok')
           setFailed(false)
           // Why: a change during this read is read next; until then this read may be stale.
           if (!scheduler.isAgainQueued()) {
@@ -181,7 +190,8 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         }
       } catch (error) {
         if (live) {
-          recordBotItemShowError(error)
+          lastReadFailed = true
+          recordBotItemShow(hostId, classifyBotItemShowError(error))
         }
         if (live && isItemGone(error)) {
           const result = checkOwner ? await checkOwner() : 'deleted'
@@ -199,14 +209,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     })
     scheduler.schedule(true)
     const onChanged = (_host: unknown, scope: BotChangeScope | undefined): void => {
-      const known = current.current.loaded
-      const loadedLinks = known?.eventsRead
-        ? {
-            hasDispatchLinks: known.item.links.some((link) => link.kind === 'dispatch'),
-            hasAutomationLinks: known.item.links.some((link) => link.kind === 'automation')
-          }
-        : null
-      if (shouldReadBotItemOnNotice(scope, id, uid, loadedLinks)) {
+      if (lastReadFailed || shouldReadBotItemOnNotice(scope, id, uid, loadedLinks)) {
         scheduler.schedule(false)
       }
     }
@@ -253,7 +256,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         if (!stillCurrent()) {
           return
         }
-        recordBotItemShowOk()
+        recordBotItemShow(hostId, 'bot_item_show_ok')
         retryAfterMove.current = null
         setEarlierFailed(false)
         setLoaded((prev) =>
@@ -284,7 +287,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
             }
           }
         }
-        recordBotItemShowError(error)
+        recordBotItemShow(hostId, classifyBotItemShowError(error))
         console.warn('[bots] items: reading earlier activity failed', error)
         setEarlierFailed(true)
       }

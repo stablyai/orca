@@ -99,7 +99,8 @@ describe('bots.items.owner.show', () => {
     const { db } = store as unknown as { db: StoreDb }
     const execSpy = vi.spyOn(db, 'exec')
 
-    const full = store.ownerShowRows({
+    const prepare = vi.spyOn(db, 'prepare')
+    const query = {
       ref: uid,
       botId: 'bot-1',
       newest: true,
@@ -109,24 +110,28 @@ describe('bots.items.owner.show', () => {
       recentLimit: 10,
       viewer: 'owner',
       eventsOnly: false
-    })
+    }
+    const full = store.ownerShowRows(query)
     expect(execSpy.mock.calls.map(([sql]) => sql)).toEqual(['BEGIN', 'ROLLBACK'])
     expect(viewSpy).toHaveBeenCalledTimes(1)
     expect(beforeSpy).toHaveBeenCalledTimes(1)
     expect(full.rows?.items).toHaveLength(1)
     expect(full.recent.map((e) => e.id)).toEqual(full.events.slice(-10).map((e) => e.id))
 
+    const history = 'SELECT * FROM item_events WHERE item_uid = ? ORDER BY id'
+    expect(prepare.mock.calls.flat()).toContain(history)
+    expect(db.prepare('SELECT 1 FROM item_waiting_asks WHERE item_uid = ?').all(uid)).toHaveLength(
+      1
+    )
+    prepare.mockClear()
+    store.ownerShowRows(query)
+    expect(prepare.mock.calls.flat()).not.toContain(history)
     viewSpy.mockClear()
     beforeSpy.mockClear()
     const eventsOnly = store.ownerShowRows({
-      ref: uid,
-      botId: 'bot-1',
-      newest: true,
+      ...query,
       before: full.events.at(-1)!.id,
-      after: 0,
       limit: 2,
-      recentLimit: 10,
-      viewer: 'owner',
       eventsOnly: true
     })
     expect(eventsOnly.rows).toBeNull()
@@ -134,46 +139,20 @@ describe('bots.items.owner.show', () => {
     expect(viewSpy).not.toHaveBeenCalled()
     expect(beforeSpy).toHaveBeenCalledTimes(1)
 
-    expect(() =>
-      store.ownerShowRows({
-        ref: uid,
-        botId: 'other-bot',
-        newest: true,
-        before: 0,
-        after: 0,
-        limit: 50,
-        recentLimit: 10,
-        viewer: 'owner',
-        eventsOnly: true
-      })
-    ).toThrow(/No item/)
-    expect(() =>
-      store.ownerShowRows({
-        ref: 'missing-uid',
-        botId: 'bot-1',
-        newest: true,
-        before: 0,
-        after: 0,
-        limit: 50,
-        recentLimit: 10,
-        viewer: 'owner',
-        eventsOnly: false
-      })
-    ).toThrow(/was never made/)
+    expect(() => store.ownerShowRows({ ...query, botId: 'other-bot', eventsOnly: true })).toThrow(
+      /No item/
+    )
+    expect(() => store.ownerShowRows({ ...query, ref: 'missing-uid' })).toThrow(/was never made/)
 
-    // Verify both split eventsBefore queries seek idx_item_events_item cleanly without an OR scan.
-    const planNewest = db
-      .prepare(
-        'EXPLAIN QUERY PLAN SELECT id FROM item_events WHERE item_uid = ? ORDER BY id DESC LIMIT ?'
-      )
-      .all(uid, 51)
-    const planBefore = db
-      .prepare(
-        'EXPLAIN QUERY PLAN SELECT id FROM item_events WHERE item_uid = ? AND id < ? ORDER BY id DESC LIMIT ?'
-      )
-      .all(uid, 5, 51)
-    expect(JSON.stringify(planNewest)).toContain('idx_item_events_item')
-    expect(JSON.stringify(planBefore)).toContain('idx_item_events_item')
+    const queries = prepare.mock.calls
+      .flat()
+      .filter((sql) => sql.includes('FROM item_events') && sql.includes('ORDER BY id DESC LIMIT'))
+    const plans = queries.map((sql) =>
+      db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...Array(sql.split('?').length - 1).fill(1))
+    )
+    expect(plans).toHaveLength(2)
+    expect(JSON.stringify(plans[0])).toContain('idx_item_events_item')
+    expect(JSON.stringify(plans[1])).toMatch(/idx_item_events_item.*id</)
   })
 
   it('skips readLinkedWorkers and item projection on eventsOnly: true while preserving legacy response shape', async () => {
@@ -183,7 +162,7 @@ describe('bots.items.owner.show', () => {
     const joinSpy = vi.spyOn(host.join, 'readLinkedWorkers').mockResolvedValue(new Map())
 
     const full = await callOwnerShow(host, { botId: 'bot-1', item: uid, newest: true })
-    expect(joinSpy).toHaveBeenCalledTimes(1)
+    expect(joinSpy).toHaveBeenCalledWith(['ctx_1'], { ownerDetail: true })
     expect('item' in full && full.item.uid).toBe(uid)
 
     joinSpy.mockClear()

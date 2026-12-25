@@ -124,7 +124,7 @@ export function batchDispatchReports(
   return out
 }
 
-/** A worker's `{ subject, body: null }` report, or plain text (`body` is unused by item views). */
+/** A worker's `{ subject, body }` report, or plain text. */
 export function taskReport(result: string | null): LinkedWorkerState['report'] {
   if (!result?.trim()) {
     return null
@@ -132,7 +132,8 @@ export function taskReport(result: string | null): LinkedWorkerState['report'] {
   try {
     const parsed: unknown = JSON.parse(result)
     if (parsed && typeof parsed === 'object' && 'subject' in parsed) {
-      return { subject: String(parsed.subject ?? ''), body: null }
+      const body = 'body' in parsed && typeof parsed.body === 'string' ? parsed.body : null
+      return { subject: String(parsed.subject ?? ''), body }
     }
   } catch {
     // Plain text is its own report.

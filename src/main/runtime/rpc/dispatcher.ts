@@ -15,10 +15,7 @@ import { emulatorProbe, emulatorProbeError } from '../../emulator/emulator-probe
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { OrchestrationEntryCaller } from '../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationDispatchRouting } from './orchestration/orchestration-dispatch-routing'
-import {
-  traceRemoteUnaryCall,
-  type RpcDispatchStreamingOptions
-} from './dispatch/dispatcher-stream-options'
+import type { RpcDispatchStreamingOptions } from './dispatch/dispatcher-stream-options'
 import { mapDispatcherError } from './responses/dispatcher-error-response'
 import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-streaming-feature-emitter'
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
@@ -66,11 +63,10 @@ export class RpcDispatcher {
   }
 
   async dispatch(request: RpcRequest, options?: RpcDispatchStreamingOptions): Promise<RpcResponse> {
+    const { method, params } = request
     const signals = [options?.signal, options?.connectionSignal]
-    return traceTrackedRpcCall(
-      { scope: 'local', method: request.method, params: request.params, signals },
-      () => this.dispatchUntraced(request, options)
-    )
+    const run = (): Promise<RpcResponse> => this.dispatchUntraced(request, options)
+    return traceTrackedRpcCall({ scope: 'local', method, params, signals }, run)
   }
 
   private async dispatchUntraced(
@@ -145,23 +141,27 @@ export class RpcDispatcher {
       return
     }
     const { method, request, params, caller } = admission
+    const signals = [options?.signal, options?.connectionSignal]
     const featureWait = rpcMethodFeatureWait(
       resolveOrcadFeatureRequirement(method.requires, params),
-      [options?.signal, options?.connectionSignal]
+      signals
     )
-    if (featureWait) {
-      try {
+    try {
+      if (featureWait) {
         await featureWait
-      } catch (error) {
-        reply(mapDispatcherError(request, meta, error))
+      }
+      if (!isStreamingMethod(method)) {
+        const trace = { scope: 'remote-server', method: request.method, params, signals } as const
+        const response = await traceTrackedRpcCall(trace, async () => {
+          const invocation = this.invokeUnary({ method, request, params, caller }, options)
+          const result = await trackOrchestrationRequest(request.method, invocation)
+          return successResponse(request.id, meta, result)
+        })
+        reply(response)
         return
       }
-    }
-
-    if (!isStreamingMethod(method)) {
-      const unary = { method, request, params, caller }
-      const run = () => trackOrchestrationRequest(request.method, this.invokeUnary(unary, options))
-      reply(await traceRemoteUnaryCall(request, options, meta, run))
+    } catch (error) {
+      reply(mapDispatcherError(request, meta, error))
       return
     }
 

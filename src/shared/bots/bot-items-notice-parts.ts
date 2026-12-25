@@ -16,7 +16,8 @@ export const BOT_ITEMS_WORKER_LINKED = '\u0000worker-linked'
  *  this build doesn't know changed. */
 export function botItemsNoticeParts(
   scope: BotChangeScope | undefined,
-  botId: string
+  botId: string,
+  detail = false
 ): readonly string[] | null {
   if (!scope?.kinds?.length) {
     return null
@@ -30,7 +31,7 @@ export function botItemsNoticeParts(
     botChangeConcerns({ ...scope, kinds: [kind] }, { botId, kinds: [kind] })
   const parts: string[] = []
   if (concerns('workers')) {
-    if (!scope.namesItems) {
+    if (!detail && !scope.namesItems) {
       return null
     }
     parts.push(BOT_ITEMS_WORKER_LINKED)
@@ -53,27 +54,12 @@ export function shouldReadBotItemOnNotice(
   itemUid: string,
   loadedLinks: { hasDispatchLinks: boolean; hasAutomationLinks: boolean } | null
 ): boolean {
-  if (!scope?.kinds?.length) {
-    return true
-  }
-  const known = new Set<string>(BOT_CHANGE_KINDS)
-  if (scope.kinds.some((kind) => !known.has(kind))) {
-    return true
-  }
-  const concerns = (kind: BotChangeKind) =>
-    scope.kinds?.includes(kind) === true &&
-    botChangeConcerns({ ...scope, kinds: [kind] }, { botId, kinds: [kind] })
-  if (concerns('items')) {
-    const named = scope.itemUids?.[botId]
-    if (!named || named.includes(itemUid)) {
-      return true
-    }
-  }
-  if (concerns('workers') && (!loadedLinks || loadedLinks.hasDispatchLinks)) {
-    return true
-  }
-  if (concerns('automations') && (!loadedLinks || loadedLinks.hasAutomationLinks)) {
-    return true
-  }
-  return false
+  const parts = botItemsNoticeParts(scope, botId, true)
+  return (
+    parts === null ||
+    parts.includes(itemUid) ||
+    (parts.includes(BOT_ITEMS_WORKER_LINKED) && loadedLinks?.hasDispatchLinks !== false) ||
+    (loadedLinks?.hasAutomationLinks !== false &&
+      botChangeConcerns(scope, { botId, kinds: ['automations'] }))
+  )
 }

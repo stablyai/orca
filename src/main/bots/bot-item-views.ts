@@ -20,12 +20,14 @@ export async function botItemViewsFromRows(
   items: readonly BotItemRecord[],
   rows: Awaited<ReturnType<BotItemsRemote['viewRows']>>,
   summary: boolean,
-  includeDescriptionSnippet = false
+  includeDescriptionSnippet = false,
+  workerOptions?: { ownerDetail: true }
 ): Promise<BotItem[]> {
   const refs = Object.values(rows.links)
     .flat()
     .flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
-  const workers = refs.length > 0 ? await deps.join.readLinkedWorkers(refs) : new Map()
+  const workers =
+    refs.length > 0 ? await deps.join.readLinkedWorkers(refs, workerOptions) : new Map()
   const byUid = new Map(rows.items.map((item) => [item.uid, item]))
   const bots = deps.bots()
   const names = new Map<string, string | null>()
@@ -100,6 +102,8 @@ export async function ownerShowBotItem(
   if (!rows) {
     return { record, item: null, events: events.map(eventViewOf), recent: [] }
   }
-  const [view] = await botItemViewsFromRows(deps, [record], rows, false)
+  const [view] = await botItemViewsFromRows(deps, [record], rows, false, false, {
+    ownerDetail: true
+  })
   return { record, item: view!, events: events.map(eventViewOf), recent: recent.map(eventViewOf) }
 }
