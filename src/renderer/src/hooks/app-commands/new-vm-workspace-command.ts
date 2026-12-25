@@ -9,6 +9,7 @@ import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   isTuiAgentEnabled,
   normalizeDefaultTuiAgent
@@ -123,7 +124,11 @@ async function createVmWorkspace(): Promise<void> {
     const pending = Object.values(state.pendingWorktreeCreations)
       .filter(({ request }) => request.nameWasGenerated)
       .map(({ request }) => ({ path: request.name }))
-    const name = getSuggestedCreatureName({ ...state.worktreesByRepo, pending }, undefined, retired)
+    const name = getSuggestedCreatureName(
+      { ...selectWorktreesByRepo(state), pending },
+      undefined,
+      retired
+    )
     const projectAgent = normalizeDefaultTuiAgent(
       state.projects.find((project) => project.id === projectId)?.config?.agentDefaults?.agent
     )

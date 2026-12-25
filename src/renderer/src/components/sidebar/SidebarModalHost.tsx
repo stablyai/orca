@@ -41,13 +41,21 @@ export function SidebarModalHost(): React.JSX.Element {
   )
 }
 
+function isRecipeChoice(data: Record<string, unknown>): data is VmRecipeShortcutModalData {
+  return (
+    typeof data.choose === 'function' &&
+    Array.isArray(data.recipes) &&
+    data.recipes.every((item) => typeof item?.id === 'string' && typeof item.name === 'string')
+  )
+}
+
 function VmRecipeShortcutDialog(): React.JSX.Element | null {
   const t = useTranslate()
-  // The shortcut owns this modal's payload.
-  const { recipes, choose } = useAppStoreKey('modalData') as Partial<VmRecipeShortcutModalData>
-  if (!recipes?.length || !choose) {
+  const data = useAppStoreKey('modalData')
+  if (!isRecipeChoice(data)) {
     return null
   }
+  const { recipes, choose } = data
   const title = t('workspace.vmShortcut.chooseRecipe', 'Choose a VM recipe')
   return (
     <CommandDialog
