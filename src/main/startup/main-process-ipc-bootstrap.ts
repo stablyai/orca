@@ -147,16 +147,30 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('ui:consumePendingPluginInstallLink', () => state.pluginInstallLinks.consume())
   // Pull delivers built-ins immediately and dispatches plugin candidates independently.
   ipcMain.handle('ui:consumePendingMarkdownFileOpens', async (event) => {
+    if (event.sender.isDestroyed() || event.senderFrame !== event.sender.mainFrame) {
+      return []
+    }
     state.osDocumentOpenListenerReady = true
     const builtInPaths = state.osOpenedDocuments.consumeBuiltIn()
     const { publishOsOpenedDocumentsForState } =
       await import('./open-routing/os-opened-plugin-editors')
-    if (
-      event.sender.isDestroyed() ||
-      event.senderFrame !== event.sender.mainFrame ||
-      !state.osDocumentOpenListenerReady
-    ) {
-      state.osOpenedDocuments.restore(builtInPaths)
+    const restoreIfStale = (): boolean => {
+      if (
+        !event.sender.isDestroyed() &&
+        event.senderFrame === event.sender.mainFrame &&
+        state.osDocumentOpenListenerReady
+      ) {
+        return false
+      }
+      if (builtInPaths.length > 0) {
+        state.osOpenedDocuments.restore(builtInPaths)
+        if (state.osDocumentOpenListenerReady) {
+          publishOsOpenedDocumentsForState(state, mainWindow)
+        }
+      }
+      return true
+    }
+    if (restoreIfStale()) {
       return []
     }
     publishOsOpenedDocumentsForState(state, mainWindow)
@@ -166,12 +180,7 @@ export function registerMainProcessIpcHandlers(): void {
     try {
       const { resolveOsOpenedDocuments } = await import('./open-routing/os-opened-documents')
       const documents = await resolveOsOpenedDocuments(builtInPaths)
-      if (
-        event.sender.isDestroyed() ||
-        event.senderFrame !== event.sender.mainFrame ||
-        !state.osDocumentOpenListenerReady
-      ) {
-        state.osOpenedDocuments.restore(builtInPaths)
+      if (restoreIfStale()) {
         return []
       }
       return documents

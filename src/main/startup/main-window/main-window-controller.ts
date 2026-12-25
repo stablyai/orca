@@ -221,12 +221,20 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   const trayCreateFallback = setTimeout(createTray, TRAY_CREATE_FALLBACK_MS)
   trayCreateFallback.unref?.()
   const rendererWebContentsId = window.webContents.id
+  // Clear on navigation start so in-flight resolutions never push into a tearing-down listener.
+  window.webContents.on('did-start-navigation', (details) => {
+    if (details?.isMainFrame && !details.isSameDocument && mainWindow() === window) {
+      state.osDocumentOpenListenerReady = false
+    }
+  })
   const onFirstWindowLoad = (): void => {
     clearExpectedRendererReload(rendererWebContentsId)
     recordCrashBreadcrumb('main_window_loaded')
     logStartupMilestone('did-finish-load')
     // Reload removes the listener; hold pushes until the fresh renderer pulls to prove readiness.
-    state.osDocumentOpenListenerReady = false
+    if (mainWindow() === window) {
+      state.osDocumentOpenListenerReady = false
+    }
     const currentStore = state.store
     if (currentStore && resolveConsent(currentStore.getSettings()).effective === 'enabled') {
       trackAppOpenedOnce()
@@ -237,6 +245,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.on('closed', () => {
     // The registry already dropped this window; a replacement may have registered since.
     if (!mainWindow()) {
+      state.osDocumentOpenListenerReady = false
       if (state.isServeMode) {
         applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
       }

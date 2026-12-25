@@ -488,4 +488,64 @@ describe('OS-opened plugin custom editors (#78727)', () => {
     })
     expect(docs.map((doc) => path.resolve(doc.filePath))).toEqual([path.resolve(excalidrawPath)])
   })
+
+  it('resumes delivery to a ready replacement window after late restore without reusing destroyed windows', async () => {
+    const docxPath = path.join(floatingRoot, 'late-restore.docx')
+    await writeFile(docxPath, 'docx')
+
+    const pluginInit = Promise.withResolvers<void>()
+    const service = fakePluginService([pluginWithEditors([{ id: 'd', extensions: ['.docx'] }])])
+    const queue = new OsOpenedDocumentState()
+    const state: OsOpenedPublishState = {
+      firstWindowStartupServicesReady: Promise.resolve(),
+      core: {
+        pluginService: service,
+        pendingPluginInitialization: pluginInit.promise,
+        ensurePluginsInitialized: async () => null
+      },
+      osOpenedDocuments: queue,
+      osDocumentOpenListenerReady: true
+    }
+
+    let windowADestroyed = false
+    const sentA: string[][] = []
+    const sentB: string[][] = []
+    const windowA = {
+      isDestroyed: () => windowADestroyed,
+      webContents: {
+        isDestroyed: () => windowADestroyed,
+        send: (_channel: string, docs: { filePath: string }[]) =>
+          sentA.push(docs.map((doc) => path.resolve(doc.filePath)))
+      }
+    }
+    const windowB = {
+      isDestroyed: () => false,
+      webContents: {
+        isDestroyed: () => false,
+        send: (_channel: string, docs: { filePath: string }[]) =>
+          sentB.push(docs.map((doc) => path.resolve(doc.filePath)))
+      }
+    }
+    let activeWindow: typeof windowA | null = windowA
+
+    queue.capture([docxPath], undefined, (p) => canCaptureOsOpenedDocument(state, p))
+    publishOsOpenedDocumentsForState(state, () => activeWindow)
+
+    // Window A closes while window B mounts and completes its pull before resolution finishes.
+    windowADestroyed = true
+    activeWindow = windowB
+    state.osDocumentOpenListenerReady = true
+
+    pluginInit.resolve()
+    await vi.waitFor(() => {
+      expect(sentB).toEqual([[path.resolve(docxPath)]])
+    })
+    expect(sentA).toEqual([])
+
+    // An already-destroyed window must not consume queued documents.
+    activeWindow = windowA
+    queue.capture([docxPath], undefined, (p) => canCaptureOsOpenedDocument(state, p))
+    publishOsOpenedDocumentsForState(state, () => activeWindow)
+    expect(queue.consumePluginCandidates()).toEqual([path.normalize(docxPath)])
+  })
 })

@@ -222,7 +222,12 @@ export function publishOsOpenedDocumentsForState(
   getWindow: () => OsOpenedTargetWindow | null
 ): void {
   const targetWindow = getWindow()
-  if (!state.osDocumentOpenListenerReady || !targetWindow) {
+  if (
+    !state.osDocumentOpenListenerReady ||
+    !targetWindow ||
+    targetWindow.isDestroyed() ||
+    targetWindow.webContents.isDestroyed()
+  ) {
     return
   }
   const builtInPaths = state.osOpenedDocuments.consumeBuiltIn()
@@ -242,6 +247,16 @@ export function publishOsOpenedDocumentsForState(
           targetWindow.webContents.isDestroyed()
         ) {
           state.osOpenedDocuments.restore(paths)
+          const currentWindow = getWindow()
+          if (
+            state.osDocumentOpenListenerReady &&
+            currentWindow &&
+            currentWindow !== targetWindow &&
+            !currentWindow.isDestroyed() &&
+            !currentWindow.webContents.isDestroyed()
+          ) {
+            publishOsOpenedDocumentsForState(state, getWindow)
+          }
           return
         }
         if (documents.length > 0) {
