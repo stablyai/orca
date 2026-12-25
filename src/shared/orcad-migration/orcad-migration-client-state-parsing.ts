@@ -7,7 +7,6 @@ import type {
 import type { PersistedMobileClientTabSelections } from '../orca-profiles/persisted-state-types'
 import type { ManualRepoOrderEntry, WorkspaceHostOrder } from '../ui-chrome/ui-chrome-types'
 import type { SavedPortForward } from '../remote-runtime/ssh/ssh-types'
-import { isRecord } from './orcad-migration-manifest-fields'
 import {
   isWorkspaceHostId,
   isWorkspaceHostScope,
@@ -16,6 +15,7 @@ import {
   parseStringArray
 } from './orcad-migration-client-state-value-validation'
 import { requiredRecord } from './orcad-migration-dormant-value-validation'
+import { isPlainRecord } from '../validation/plain-record'
 
 export const MAX_ORCAD_MIGRATION_CLIENT_SELECTIONS = 4_096
 export const MAX_ORCAD_MIGRATION_CLIENT_ROUTING_ENTRIES = 16_384
@@ -24,11 +24,11 @@ export const MAX_ORCAD_MIGRATION_SAVED_PORT_FORWARDS = 256
 export function parseClientHostedBrowserCloseIntents(
   value: unknown
 ): OrcadMigrationClientHostedBrowserCloseIntent[] {
-  if (
-    !Array.isArray(value) ||
-    value.length > MAX_ORCAD_MIGRATION_CLIENT_HOSTED_BROWSER_CLOSE_INTENTS
-  ) {
+  if (!Array.isArray(value)) {
     throw new Error('orcad_migration_dormant_client_close_intents_invalid')
+  }
+  if (value.length > MAX_ORCAD_MIGRATION_CLIENT_HOSTED_BROWSER_CLOSE_INTENTS) {
+    throw new Error('orcad_migration_dormant_client_close_intents_too_many')
   }
   const seen = new Set<string>()
   return value.map((entry) => {
@@ -69,12 +69,12 @@ export function parseMobileSelections(value: unknown): PersistedMobileClientTabS
   const result: PersistedMobileClientTabSelections = {}
   let count = 0
   for (const [deviceId, byWorktree] of Object.entries(record)) {
-    if (!deviceId || !isRecord(byWorktree)) {
+    if (!deviceId || !isPlainRecord(byWorktree)) {
       throw new Error('orcad_migration_dormant_mobile_selections_invalid')
     }
     const entries: PersistedMobileClientTabSelections[string] = {}
     for (const [worktreeId, rawSelection] of Object.entries(byWorktree)) {
-      if (!worktreeId || !isRecord(rawSelection)) {
+      if (!worktreeId || !isPlainRecord(rawSelection)) {
         throw new Error('orcad_migration_dormant_mobile_selection_invalid')
       }
       const activeTabId = nullableString(rawSelection.activeTabId)

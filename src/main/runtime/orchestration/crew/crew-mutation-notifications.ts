@@ -14,17 +14,9 @@ type CrewMutationPrototype = Partial<OrchestrationDb>
 type CrewMutationInvocation = (this: OrchestrationDb, ...args: unknown[]) => unknown
 
 const mutations = [
+  ...dispatchMutations,
   'createRemoteDispatchAttachment',
   'prepareRemoteAttachmentAuthority',
-  'markRemoteAttachmentReady',
-  'recordRemoteAttachmentStage',
-  'settleRemoteAttachmentInRelayTransaction',
-  'updateRemoteAttachmentSetupEvidence',
-  'failRemoteAttachment',
-  'beginRemoteAttachmentStop',
-  'settleRemoteAttachmentStop',
-  'markRemoteAttachmentStopUnknown',
-  'requestRemoteAttachmentTerminalRelease',
   'routeDirectMessagePage',
   'routeUnreadDispatchMailboxToRunMailbox',
   'routeForeignDirectMessagesToOwnedMailboxes',
@@ -41,14 +33,10 @@ const mutations = [
   'recordWorkerStage',
   'recordWorkerProgress',
   'retainWorkerLaunchObservation',
-  'completeDispatch',
   'completeActiveDispatchesForTask',
   'failActiveDispatchForTask',
-  'failDispatch',
   'settleWorkerReport',
   'settleWorkerReportInTransaction',
-  'reconcileFederatedWorkerStart',
-  'reconcileMissingWorkerTerminal',
   'promoteReadyTasks',
   'createRun',
   'createQuestion',
@@ -59,13 +47,7 @@ const mutations = [
   'timeoutGate',
   'updateTaskStatus',
   'transitionLifecycle',
-  'abandonWorkerDispatch',
-  'failWorkerStart',
-  'markWorkerStartUnknown',
-  'beginWorkerStop',
-  'settleWorkerStop',
   'settleDeadWorkerTerminalReleases',
-  'markWorkerStopUnknown',
   'recordAttemptObservation',
   'resetAll',
   'resetTasks',
@@ -133,10 +115,7 @@ const mailboxScopes: Partial<Record<(typeof mutations)[number], MailboxScope>> =
 /** Wake after the synchronous outer mutation; nested writes coalesce and rolled-back reads compare equal. */
 export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationPrototype }): void {
   const prototype = ctor.prototype
-  if (
-    !hasDomainMethod(prototype, 'getOrCreateLocalMutationCallerFingerprint') ||
-    !hasDomainMethod(prototype, 'insertMessage')
-  ) {
+  if (!hasDomainMethod(prototype, 'insertMessage')) {
     throw new Error('Crew notifications require installed orchestration methods')
   }
   if (hasDomainMethod(prototype, 'requestWorkerTerminalRelease')) {
@@ -183,15 +162,6 @@ export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationP
       }
       return result
     }
-  }
-  const sourceIdentity = prototype.getOrCreateLocalMutationCallerFingerprint
-  prototype.getOrCreateLocalMutationCallerFingerprint = function (this: OrchestrationDb) {
-    const known = this.localMutationCallerFingerprint
-    const result = sourceIdentity.call(this)
-    if (!known) {
-      this.crewChanges.notify()
-    }
-    return result
   }
   const insert = prototype.insertMessage
   prototype.insertMessage = function (this: OrchestrationDb, message) {

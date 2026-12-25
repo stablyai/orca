@@ -1,6 +1,5 @@
-// Use the pinned packaged build named by ORCA_CROSS_VERSION_PACKAGED_EXECUTABLE; skip when it is unavailable.
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type AddressInfo } from 'node:net'
+// Use the pinned packaged build named by ORCA_CROSS_VERSION_PACKAGED_EXECUTABLE; skip locally when unavailable, fail in CI.
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {
@@ -12,6 +11,7 @@ import {
 import { runProcess } from '@orca/process-host'
 import { forwardElectronProcessLogs } from './orca-app'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
+import { getElectronIsolatedKeychainArgs } from './electron-launch-args'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
 import {
   assertElectronResolvedIsolatedHome,
@@ -19,18 +19,31 @@ import {
 } from './electron-home-isolation'
 import type { RuntimeDesktopPairingOffer } from './paired-electron-client'
 import type { OrcaCliResult } from './compiled-orca-cli'
-import { isolatedServeProfile, spawnUntilReady, type ReadyProcess } from './orca-serve-cli-host'
 import {
-  isHeadlessPairedRuntimeServeReadyLine,
-  parseHeadlessPairedRuntimePairingOffer
-} from './headless-paired-runtime-serve-readiness'
-import { RuntimeClient } from '../../../src/cli/runtime/client'
+  cleanPackagedInheritedEnv,
+  collectCleanupFailures,
+  removePackagedProfile
+} from './packaged-old-orca-serve'
+
+export {
+  cleanPackagedInheritedEnv,
+  collectCleanupFailures,
+  launchPackagedServeHost,
+  type PackagedServeHost
+} from './packaged-old-orca-serve'
 
 export const PACKAGED_EXECUTABLE_ENV = 'ORCA_CROSS_VERSION_PACKAGED_EXECUTABLE'
 
 export const packagedExecutable = process.env[PACKAGED_EXECUTABLE_ENV]
 
 export const packagedExecutableMissing = !packagedExecutable || !existsSync(packagedExecutable)
+
+// CI must fail rather than silently skip old-release coverage when the pinned release is absent.
+if (process.env.CI && packagedExecutableMissing) {
+  throw new Error(
+    `${PACKAGED_EXECUTABLE_ENV} must point at an existing released Orca executable in CI (got ${JSON.stringify(packagedExecutable ?? '')})`
+  )
+}
 
 export type PackagedPairedClient = {
   app: ElectronApplication
@@ -41,31 +54,40 @@ export type PackagedPairedClient = {
   dispose(): Promise<void>
 }
 
-type Cleanup = () => Promise<void> | void
-
-export async function collectCleanupFailures(cleanups: Cleanup[]): Promise<unknown[]> {
-  const failures: unknown[] = []
-  for (const cleanup of cleanups) {
-    try {
-      await cleanup()
-    } catch (error) {
-      failures.push(error)
+/** Opens an existing profile directory in the packaged release desktop (hidden). */
+export async function launchPackagedDesktopOnProfile(
+  executablePath: string,
+  userDataDir: string,
+  testInfo: TestInfo
+): Promise<{ app: ElectronApplication; page: Page }> {
+  const homeIsolation = createElectronHomeIsolation({
+    inheritedEnv: cleanPackagedInheritedEnv(),
+    launchEnv: {},
+    extraEnv: {},
+    userDataDir
+  })
+  const app = await electron.launch({
+    executablePath,
+    args: getElectronIsolatedKeychainArgs(),
+    env: {
+      ...homeIsolation.env,
+      NODE_ENV: 'production',
+      ORCA_BYPASS_SINGLE_INSTANCE_LOCK: '1',
+      ORCA_E2E_HEADLESS: '1'
     }
-  }
-  return failures
-}
-
-async function removeProfile(userDataDir: string): Promise<void> {
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    try {
-      rmSync(userDataDir, { recursive: true, force: true })
-      return
-    } catch (error) {
-      if (attempt === 4) {
-        throw error
-      }
-      await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)))
-    }
+  })
+  forwardElectronProcessLogs(app, testInfo)
+  try {
+    assertElectronResolvedIsolatedHome(
+      await app.evaluate(({ app: electronApp }) => electronApp.getPath('home')),
+      homeIsolation
+    )
+    const page = await app.firstWindow({ timeout: 120_000 })
+    await page.waitForLoadState('domcontentloaded')
+    return { app, page }
+  } catch (error) {
+    await closeElectronAppForE2E(app)
+    throw error
   }
 }
 
@@ -86,10 +108,8 @@ export async function launchPackagedPairedClient(args: {
       path.join(userDataDir, 'orca-data.json'),
       `${JSON.stringify({ ...profile, settings }, null, 2)}\n`
     )
-    const { ELECTRON_RUN_AS_NODE: _unused, ...cleanEnv } = process.env
-    void _unused
     const homeIsolation = createElectronHomeIsolation({
-      inheritedEnv: cleanEnv,
+      inheritedEnv: cleanPackagedInheritedEnv(),
       launchEnv: {},
       extraEnv: {},
       userDataDir
@@ -147,7 +167,7 @@ export async function launchPackagedPairedClient(args: {
         const failures = await collectCleanupFailures([
           () => closeElectronAppForE2E(launched),
           () => cleanupE2EDaemons(userDataDir),
-          () => removeProfile(userDataDir)
+          () => removePackagedProfile(userDataDir)
         ])
         if (failures.length > 0) {
           throw new AggregateError(failures, 'Failed to clean up packaged paired client')
@@ -158,7 +178,7 @@ export async function launchPackagedPairedClient(args: {
     const cleanupErrors = await collectCleanupFailures([
       ...(app ? [() => closeElectronAppForE2E(app!)] : []),
       () => cleanupE2EDaemons(userDataDir),
-      () => removeProfile(userDataDir)
+      () => removePackagedProfile(userDataDir)
     ])
     if (cleanupErrors.length > 0) {
       throw new AggregateError(
@@ -200,94 +220,4 @@ export async function runPackagedOrcaCli(
     json = null
   }
   return { args, code: result.code, stdout: result.stdout, stderr: result.stderr, json }
-}
-
-export type PackagedServeHost = {
-  offer: RuntimeDesktopPairingOffer
-  client: RuntimeClient
-  userDataDir: string
-  /** Stops serve (SIGTERM) and starts it again on the same profile and port. */
-  restart: () => Promise<void>
-  dispose: () => Promise<void>
-}
-
-async function reserveLoopbackPort(): Promise<number> {
-  const probe = createServer()
-  await new Promise<void>((resolve, reject) => {
-    probe.once('error', reject)
-    probe.listen(0, '127.0.0.1', () => resolve())
-  })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a TCP listen on a host address reports an AddressInfo.
-  const { port } = probe.address() as AddressInfo
-  await new Promise<void>((resolve) => probe.close(() => resolve()))
-  return port
-}
-
-// Spawn directly to capture readiness from process creation; Playwright can consume it before launch resolves.
-export async function launchPackagedServeHost(executablePath: string): Promise<PackagedServeHost> {
-  // Why /tmp on macOS: the released helper has a 103-byte Unix socket ceiling.
-  const parent = process.platform === 'darwin' ? '/tmp' : os.tmpdir()
-  const userDataDir = mkdtempSync(path.join(parent, 'orca-e2e-packaged-serve-'))
-  const { env } = isolatedServeProfile(userDataDir, {
-    NODE_ENV: 'production',
-    ORCA_E2E_ENFORCE_SINGLE_INSTANCE_LOCK: '1',
-    ORCA_E2E_HEADLESS: '1'
-  })
-  const port = await reserveLoopbackPort()
-  const launch = <T>(parseLine: (line: string) => T | null): Promise<ReadyProcess<T>> =>
-    spawnUntilReady({
-      label: 'packaged orca serve',
-      program: executablePath,
-      args: [
-        // Raw spawn needs --no-sandbox because extracted Linux chrome-sandbox lacks root ownership.
-        ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
-        '--serve',
-        '--serve-json',
-        '--serve-port',
-        String(port),
-        '--serve-pairing-address',
-        '127.0.0.1'
-      ],
-      env,
-      timeoutMs: 120_000,
-      parseReady: (stdout) => {
-        for (const line of stdout.split('\n')) {
-          const parsed = parseLine(line)
-          if (parsed !== null) {
-            return parsed
-          }
-        }
-        return null
-      }
-    })
-  let serve: ReadyProcess<unknown> | null = null
-  const cleanup = async (): Promise<void> => {
-    const failures = await collectCleanupFailures([
-      () => serve?.stop(),
-      () => cleanupE2EDaemons(userDataDir),
-      () => removeProfile(userDataDir)
-    ])
-    serve = null
-    if (failures.length > 0) {
-      throw new AggregateError(failures, 'Failed to clean up packaged serve host')
-    }
-  }
-  try {
-    const first = await launch(parseHeadlessPairedRuntimePairingOffer)
-    serve = first
-    return {
-      offer: first.ready,
-      client: new RuntimeClient(userDataDir, 30_000),
-      userDataDir,
-      restart: async () => {
-        await serve?.stop()
-        serve = null
-        serve = await launch((line) => (isHeadlessPairedRuntimeServeReadyLine(line) ? true : null))
-      },
-      dispose: cleanup
-    }
-  } catch (error) {
-    await cleanup()
-    throw error
-  }
 }

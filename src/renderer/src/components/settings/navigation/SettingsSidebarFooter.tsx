@@ -5,6 +5,7 @@ import { SetupGuideProgressRing } from '../../setup-guide/SetupGuideProgressRing
 import type { SettingsSetupGuideProgress } from '../setup-guide/settings-setup-guide-progress'
 
 export function SettingsSidebarFooter({
+  pinnedPages,
   count,
   activeSectionId,
   progress,
@@ -12,6 +13,8 @@ export function SettingsSidebarFooter({
   onPreload,
   navItemClassName
 }: {
+  /** Pages pinned above Projects, such as Usage & accounts. */
+  pinnedPages?: React.ReactNode
   count: number
   activeSectionId: string
   progress: SettingsSetupGuideProgress | null
@@ -23,7 +26,8 @@ export function SettingsSidebarFooter({
   const projectsActive = activeSectionId === PROJECT_SETTINGS_SECTION_ID
   const setupActive = activeSectionId === 'setup-guide'
   return (
-    <div className="shrink-0 border-t border-worktree-sidebar-border px-3 py-2">
+    <div className="flex shrink-0 flex-col gap-0.5 border-t border-worktree-sidebar-border px-3 py-2">
+      {pinnedPages}
       <button
         type="button"
         aria-current={projectsActive ? 'page' : undefined}

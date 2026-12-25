@@ -5,8 +5,14 @@ import { quoteWindowsCmdArgument } from '@orca/process-host/windows-command-line
 import { existsSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
-import { isVsCodeLauncherExecutable } from '../../shared/editor/launch/remote-ssh-editor-launcher'
-import { resolveCliCommand } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  isCursorLauncherExecutable,
+  isVsCodeLauncherExecutable
+} from '../../shared/editor/launch/remote-ssh-editor-launcher'
+import {
+  expandLeadingHome,
+  resolveCliCommand
+} from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { envWithoutAppImageRuntime } from '../pty/shell-startup/appimage-terminal-env'
 import {
   getLauncherBaseName,
@@ -18,6 +24,8 @@ import {
   resolveColocatedJetBrainsGuiExecutable
 } from './jetbrains-windows-gui-launchers'
 import { findBundledEditorCli } from './editor-bundled-cli-paths'
+import { showWindowsGuiExecutableWindow } from './windows-gui-executable'
+import { waitForEditorStart } from './external-editor-start'
 import {
   getCmdExePath,
   getSpawnArgsForWindows
@@ -95,7 +103,7 @@ function buildExecutableArgs(
   pathValue: string,
   platform: NodeJS.Platform
 ): string[] {
-  const isCursor = getLauncherBaseName(editorCommand) === 'cursor'
+  const isCursor = isCursorLauncherExecutable(editorCommand)
   const targetArgs = buildWslRemoteTargetArgs(editorCommand, pathValue, platform, isCursor)
   // Cursor may reuse the last workbench; a new window preserves this workspace target.
   return isCursor ? ['--new-window', ...targetArgs] : targetArgs
@@ -135,6 +143,10 @@ function resolveEditorCliCommand(
   platform: NodeJS.Platform,
   fileExists: (path: string) => boolean
 ): string {
+  const expanded = expandLeadingHome(command, platform)
+  if (expanded !== command) {
+    return expanded
+  }
   const resolved = resolveCliCommand(command, { platform })
   return resolved === command
     ? (findBundledEditorCli(command, platform, fileExists) ?? command)
@@ -278,36 +290,13 @@ function startExternalEditorProcess(launchSpec: ExternalEditorLaunchSpec): Child
     }
   )
   if (!launchSpec.hideWindowsConsole) {
-    // process-host hides consoles; Windows terminal editors need a visible console.
+    // process-host hides consoles; Windows terminal editors need a visible console, GUI apps a visible first window.
     return spawn(spawnCmd, spawnArgs, { ...detachedOptions, windowsHide: false })
   }
   return spawnProcess({ program: spawnCmd, args: spawnArgs, ...detachedOptions })
 }
 
 export async function launchExternalEditor(launchSpec: ExternalEditorLaunchSpec): Promise<void> {
-  await new Promise<void>((resolvePromise, rejectPromise) => {
-    const child = startExternalEditorProcess(launchSpec)
-    let settled = false
-    function cleanup(): void {
-      child.off('error', onError)
-      child.off('spawn', onSpawn)
-    }
-    function settle(callback: () => void): void {
-      if (settled) {
-        return
-      }
-      settled = true
-      cleanup()
-      callback()
-    }
-    function onError(error: Error): void {
-      settle(() => rejectPromise(error))
-    }
-    function onSpawn(): void {
-      child.unref()
-      settle(resolvePromise)
-    }
-    child.once('error', onError)
-    child.once('spawn', onSpawn)
-  })
+  const child = startExternalEditorProcess(await showWindowsGuiExecutableWindow(launchSpec))
+  await waitForEditorStart(child, launchSpec.kind === 'shell' && process.platform !== 'win32')
 }

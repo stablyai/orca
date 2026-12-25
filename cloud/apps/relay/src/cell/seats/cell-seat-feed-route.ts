@@ -1,4 +1,4 @@
-import type { Hono } from 'hono'
+import type { Env, Hono } from 'hono'
 import type { CellFlags } from '../control-flags/cell-flags.js'
 import type { CellSeatFeedPage } from './cell-seat-log.js'
 import { parseCellSeatCursor } from './cell-seat-log.js'
@@ -8,8 +8,8 @@ import type { RelayRuntimeCounts } from '../../observability/relay-observability
 import { readBearer } from '../../authentication/relay-token-verifier.js'
 
 // Reuse read-only rehome credentials only on cells already holding the pair; distributing it further would enable rehome.
-export function registerCellSeatFeedRoute(
-  app: Hono,
+export function registerCellSeatFeedRoute<E extends Env>(
+  app: Hono<E>,
   config: RelayConfig,
   input: {
     verifyRegionalRehomeToken: (token: string) => Promise<boolean>
@@ -23,7 +23,7 @@ export function registerCellSeatFeedRoute(
     admitModeEffective?: () => 'db' | 'reserve'
     // Switch file and dead-man only: db the moment the cell trips, while re-registration runs.
     admitModeRaw?: () => 'db' | 'reserve'
-    // Step 5: what a director needs to estimate a seat and a booking here.
+    // Reserve placement: what a director needs to estimate a seat and a booking here.
     reserveCounts?: () => {
       bookings: number
       intake: { perSec: number; burst: number; tokens: number }

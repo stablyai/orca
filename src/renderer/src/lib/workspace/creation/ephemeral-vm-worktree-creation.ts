@@ -4,7 +4,7 @@ import { prepareEphemeralVmWorkspaceTarget } from '@/runtime/ephemeral-vm/epheme
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import {
   getProjectIdentityKey,
-  isHostLocalProjectId,
+  isRepoKeyedProjectId,
   isProjectRemoteIdentityPending
 } from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -46,7 +46,7 @@ async function prepareEphemeralVmRecipeRequest(
   const sourceRepo = store.repos.find((repo) => repo.id === recipe.sourceRepoId)
   const projectId = resolvePortableEphemeralVmProjectId(sourceRepo) ?? recipe.projectId
   // Why: the VM's checkout gets its own repo: id, so the runtime can never link it to a host-local project.
-  if (isHostLocalProjectId(projectId)) {
+  if (isRepoKeyedProjectId(projectId)) {
     store.updatePendingWorktreeCreation(creationId, {
       status: 'error',
       error:

@@ -12,7 +12,11 @@ export const BOT_IMESSAGE_SETUP = defineMethod({
       return { ok: false, error: 'unavailable' }
     }
     if (action.action === 'state') {
-      return { ok: true, value: await host.card() }
+      const card = await host.card()
+      // A phone only lists it; the address and the rest stay on the computer.
+      const value =
+        card && ctx.clientKind === 'mobile' ? { botId: card.botId, status: card.status } : card
+      return { ok: true, value }
     }
     if (ctx.caller?.kind !== 'desktop' || ctx.pairedDeviceId) {
       return { ok: true, value: { step: 'local' } }

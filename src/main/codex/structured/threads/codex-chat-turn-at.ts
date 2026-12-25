@@ -1,8 +1,17 @@
 /** The chat's turn running at a time (seconds): the last of its turns started by then. */
 export function codexChatTurnAt(
+  turnIds: readonly string[] | undefined,
   starts: ReadonlyMap<string, number> | undefined
 ): (startedAt: unknown) => string | undefined {
-  const turns = [...(starts ?? [])].sort(([, a], [, b]) => a - b)
+  const turns: [string, number][] = []
+  // Transcript order breaks same-second ties: the later turn wins.
+  for (const id of turnIds ?? []) {
+    const start = starts?.get(id)
+    if (start !== undefined) {
+      turns.push([id, start])
+    }
+  }
+  turns.sort(([, a], [, b]) => a - b)
   return (startedAt) => {
     if (typeof startedAt !== 'number') {
       return undefined

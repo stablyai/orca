@@ -1,10 +1,6 @@
-// Subscribe through the local renderer bridge or a headless host’s pairing offer.
+// Subscribe through the local renderer bridge.
 
 import type { Page } from '@stablyai/playwright-test'
-import { pairedRuntimeConnectionFromOffer } from '../../../src/shared/remote-runtime/pairing/paired-runtime-connection'
-import { decodePairingOffer } from '../../../src/shared/remote-runtime/pairing/pairing'
-import '../../../src/shared/remote-runtime/requests/remote-runtime-request-socket'
-import { subscribeRemoteRuntimeTransport } from '../../../src/shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import type { RuntimeRpcResponse } from '../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { LiveLayoutFeed } from './workspace-layout-oracle-feed'
 
@@ -41,24 +37,4 @@ export async function subscribeWindowLayout(page: Page, feed: LiveLayoutFeed): P
       void window.__oracleLayoutFrame?.(response)
     })
   })
-}
-
-/** Subscribes over a headless host's pairing offer; a serve restart ends it, so reopen after one. */
-export async function subscribeHeadlessLayout(
-  pairingUrl: string,
-  feed: LiveLayoutFeed
-): Promise<{ close: () => void }> {
-  feed.reopening()
-  const subscription = await subscribeRemoteRuntimeTransport<unknown>(
-    pairedRuntimeConnectionFromOffer(decodePairingOffer(pairingUrl)),
-    'layout.subscribe',
-    {},
-    30_000,
-    {
-      onResponse: (response) => applyResponse(feed, response),
-      onError: (error) => feed.fail(`layout stream error: ${error.message}`),
-      onClose: () => feed.reopening()
-    }
-  )
-  return { close: () => subscription.close() }
 }

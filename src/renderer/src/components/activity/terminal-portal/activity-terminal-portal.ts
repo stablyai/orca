@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 export type ActivityTerminalPortalTarget = {
   slotId: string
@@ -14,7 +15,7 @@ export type ActivityTerminalPortalTarget = {
 
 let currentTargets: ActivityTerminalPortalTarget[] = []
 const emptyTargets: ActivityTerminalPortalTarget[] = []
-const subscribers = new Set<() => void>()
+const subscribers = createListenerSet()
 
 type ActivityTerminalPortalFieldEquals = (
   left: ActivityTerminalPortalTarget,
@@ -57,23 +58,14 @@ export function setActivityTerminalPortals(targets: ActivityTerminalPortalTarget
     return
   }
   currentTargets = targets
-  for (const subscriber of subscribers) {
-    subscriber()
-  }
-}
-
-function subscribeActivityTerminalPortals(onStoreChange: () => void): () => void {
-  subscribers.add(onStoreChange)
-  return () => {
-    subscribers.delete(onStoreChange)
-  }
+  subscribers.notify()
 }
 
 export function useActivityTerminalPortals(enabled: boolean): ActivityTerminalPortalTarget[] {
   // Subscribe directly to module state so Terminal can consume targets without app-store routing.
   const subscribe = useCallback(
     (onStoreChange: () => void): (() => void) =>
-      enabled ? subscribeActivityTerminalPortals(onStoreChange) : () => {},
+      enabled ? subscribers.subscribe(onStoreChange) : () => {},
     [enabled]
   )
 

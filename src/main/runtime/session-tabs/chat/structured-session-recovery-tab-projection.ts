@@ -135,7 +135,6 @@ export function projectVisibleStructuredSessionTabsBatch(
   >,
   sessions: Iterable<VisibleStructuredSessionRow>,
   options: {
-    readSavedOrder: boolean
     getLocalSession: () => WorkspaceSessionState | null | undefined
     fallbackSavedOrder: (worktreeId: string) => MainSessionTabRows | undefined
     reopenClosedTabs: (tabIdsByWorktree: ReadonlyMap<string, ReadonlySet<string>>) => void
@@ -176,13 +175,11 @@ export function projectVisibleStructuredSessionTabsBatch(
     }
     worktreeSessions.set(tabId, { sessionId: session.sessionId, tabId, agent: session.agent })
   }
-  const getSavedOrder = options.readSavedOrder
-    ? createBatchSavedStructuredSessionTabOrderReader(
-        options.getLocalSession,
-        options.fallbackSavedOrder,
-        new Set(byWorktree.keys())
-      )
-    : () => undefined
+  const getSavedOrder = createBatchSavedStructuredSessionTabOrderReader(
+    options.getLocalSession,
+    options.fallbackSavedOrder,
+    new Set(byWorktree.keys())
+  )
   const changedWorktrees = new Set<string>()
   const repairedWorktrees = new Set<string>()
   const reopenedByWorktree = new Map<string, Set<string>>()

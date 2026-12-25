@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 
@@ -77,6 +77,8 @@ export function addChangedLayoutWorkspaces(
     return false
   }
   forEachChangedKey(before.unifiedTabsByWorktree, after.unifiedTabsByWorktree, (worktreeId) => {
+    // A terminal can change its stamped execution host without a chat tab changing.
+    result.add(worktreeId)
     const previous = getStructuredAgentSessionTabsByPaneKey(
       before.unifiedTabsByWorktree?.[worktreeId]
     )
@@ -88,13 +90,10 @@ export function addChangedLayoutWorkspaces(
       scoped = false
       return
     }
-    for (const [paneKey, tab] of next) {
+    for (const paneKey of next.keys()) {
       if (!previous.has(paneKey)) {
         scoped = false
         return
-      }
-      if (previous.get(paneKey) !== tab) {
-        result.add(worktreeId)
       }
     }
   })

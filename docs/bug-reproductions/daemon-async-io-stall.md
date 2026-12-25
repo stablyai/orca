@@ -43,21 +43,23 @@ this daemon; it does not explain what first stopped its asynchronous work.
 On macOS/Linux, with dependencies prepared for the Node runtime:
 
 ```sh
-ORCA_BACKGROUND_LAUNCH=1 node config/scripts/ensure-native-runtime.mjs --runtime=node
-ORCA_BACKGROUND_LAUNCH=1 UV_THREADPOOL_SIZE=1 node config/scripts/repro-daemon-async-io-stall.mjs
+ORCA_BACKGROUND_LAUNCH=1 node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node
+ORCA_BACKGROUND_LAUNCH=1 UV_THREADPOOL_SIZE=1 node config/scripts/diagnostics/runtime-lifecycle/repro-daemon-async-io-stall.mjs
 ```
 
-The script owns an isolated real PTY and blocks its one filesystem worker with a
-FIFO open. It proves that native spawn/exit still passes while asynchronous input
-and a working-directory stat stop completing, synchronous input still arrives,
-and the production detector reports `stalled`. Releasing the FIFO delivers queued
-input and restores `healthy`. It has a 15-second watchdog and never connects to
-the user's daemon or sessions. This passed on macOS arm64 (Node 24.20.0), with
-detection at 5,000.8 ms.
+The script owns two isolated real PTYs and blocks its one filesystem worker
+with a FIFO open. Native spawn and exit stay healthy while a working-directory
+stat stalls and the detector reports `stalled`. It writes a marker to the first
+terminal, closes that terminal and starts a replacement before releasing the
+worker. The original writer could send the marker to the replacement when it
+reused the same descriptor.
 
-This reproduces the symptoms by fault injection, **not the original trigger**:
-the incident's workers were idle, whereas this reproduction deliberately blocks
-a worker. The asynchronous completion boundary is the shared failure surface.
+The Unix writer now submits bounded writes directly to the nonblocking master.
+The script checks that the first terminal receives its input during the stall,
+the replacement receives only its own marker and the detector returns to
+`healthy` after release. It has a 15-second watchdog and uses no existing
+sessions. Worker starvation is deliberate in this diagnostic. The original
+incident involved idle workers and its trigger remains unknown.
 
 ## Detection and recovery contract
 

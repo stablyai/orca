@@ -5,6 +5,7 @@
  */
 import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import { ORCAD_MIGRATION_REQUEST_PARAMS_BUDGET_BYTES } from '../../../managed-server/migration/catalog/orcad-migration-request-budget'
+import { formatFileSize } from '../../../../shared/text/format-bytes'
 
 // Headroom for a host whose request limit is a little lower than this build's.
 const WSL_MOVE_MANIFEST_MARGIN_BYTES = 16 * 1024
@@ -22,11 +23,10 @@ export function assertWslMoveManifestFits(manifest: OrcadMigrationManifest): voi
   if (bytes <= WSL_MOVE_MANIFEST_REQUEST_BUDGET_BYTES) {
     return
   }
-  const kib = (value: number): string => `${Math.ceil(value / 1024)} KiB`
   const projects = manifest.payload.repositories.length + manifest.payload.folderWorkspaces.length
   throw new Error(
     `wsl_move_manifest_too_large:The saved state of ${projects === 1 ? 'this project' : `these ${projects} projects`} ` +
-      `is too large to move in one step (${kib(bytes)}, limit ${kib(WSL_MOVE_MANIFEST_REQUEST_BUDGET_BYTES)}). ` +
+      `is too large to move in one step (${formatFileSize(bytes, 'up')}, limit ${formatFileSize(WSL_MOVE_MANIFEST_REQUEST_BUDGET_BYTES, 'down')}). ` +
       'Move fewer projects at a time, or close unused tabs and clear old terminal history first.'
   )
 }

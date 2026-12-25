@@ -1,3 +1,4 @@
+import { LINEAR_CLOSED_STATE_TYPES } from '../../../shared/linear/issue-types'
 import type { LinearMcpIssueListRequest } from '../../../shared/linear/mcp-issue-list'
 
 export function buildIssueFilter(request: LinearMcpIssueListRequest): Record<string, unknown> {
@@ -64,7 +65,7 @@ const OPEN_STATE = 'open'
 
 function workflowStateFilter(value: string): object {
   if (value.toLowerCase() === OPEN_STATE) {
-    return { type: { nin: ['completed', 'canceled'] } }
+    return { type: { nin: [...LINEAR_CLOSED_STATE_TYPES] } }
   }
   const filter = namedFilter(value) as { or: object[] }
   filter.or.push({ type: { eqIgnoreCase: value } })

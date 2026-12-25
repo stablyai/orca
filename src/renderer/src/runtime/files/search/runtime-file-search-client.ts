@@ -20,6 +20,7 @@ import {
 } from './runtime-file-search-bounds'
 import {
   hasCachedLegacyQuickOpenInventory,
+  invalidateLegacyQuickOpenInventory,
   searchLegacyQuickOpenInventory,
   validateLegacyQuickOpenRecentCandidates
 } from './runtime-legacy-quick-open-inventory'
@@ -65,7 +66,7 @@ export async function searchRuntimeFiles(
     }
   }
   const { rootPath: _rootPath, searchLane: _searchLane, ...runtimeOptions } = options
-  return callRuntimeRpc<SearchResult>(
+  return callRuntimeRpc(
     target,
     'files.search',
     {
@@ -110,7 +111,7 @@ export async function listRuntimeFiles(
   }
   let includeIgnored = args.includeIgnored
   if (includeIgnored === false || args.followSymlinks || args.candidatePaths !== undefined) {
-    const capability = await callRuntimeRpc<RuntimeFileListResult>(
+    const capability = await callRuntimeRpc(
       target,
       'files.searchPaths',
       {
@@ -133,12 +134,10 @@ export async function listRuntimeFiles(
     ) {
       includeIgnored = undefined
     }
-    if (
-      !(
-        typeof capability?.quickOpenSearchVersion === 'number' &&
-        capability.quickOpenSearchVersion >= (args.candidatePaths === undefined ? 2 : 3)
-      )
-    ) {
+    if (!(
+      typeof capability?.quickOpenSearchVersion === 'number' &&
+      capability.quickOpenSearchVersion >= (args.candidatePaths === undefined ? 2 : 3)
+    )) {
       if (args.candidatePaths !== undefined && includeIgnored !== false && !args.followSymlinks) {
         return validateLegacyQuickOpenRecentCandidates({
           target,
@@ -154,7 +153,7 @@ export async function listRuntimeFiles(
       }
     }
   }
-  return callRuntimeRpc<string[]>(
+  return callRuntimeRpc(
     target,
     'files.listAll',
     {
@@ -181,6 +180,7 @@ export async function searchRuntimeFilePaths(
     excludePaths?: string[]
     requestToken?: string
     signal?: AbortSignal
+    refresh?: boolean
   }
 ): Promise<{ files: string[]; truncated: boolean }> {
   const target = context.target
@@ -227,16 +227,20 @@ export async function searchRuntimeFilePaths(
       throw error
     }
   }
-  if (
-    args.includeIgnored !== false &&
-    !args.followSymlinks &&
-    hasCachedLegacyQuickOpenInventory(target, worktreeSelector, context.worktreePath)
-  ) {
+  const hadCachedLegacyInventory = hasCachedLegacyQuickOpenInventory(
+    target,
+    worktreeSelector,
+    context.worktreePath
+  )
+  if (args.refresh) {
+    invalidateLegacyQuickOpenInventory(target, worktreeSelector, context.worktreePath)
+  }
+  if (args.includeIgnored !== false && !args.followSymlinks && hadCachedLegacyInventory) {
     return searchLegacy()
   }
   let result: RuntimeFileListResult
   try {
-    result = await callRuntimeRpc<RuntimeFileListResult>(
+    result = await callRuntimeRpc(
       target,
       'files.searchPaths',
       {

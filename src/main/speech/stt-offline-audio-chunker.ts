@@ -93,7 +93,7 @@ export class OfflineAudioChunker {
 export type AudioSegmenter = {
   readonly heldSamples: number
   readonly phraseOpen?: boolean
-  push(samples: Float32Array): Float32Array[] | Promise<Float32Array[]>
+  push(samples: Float32Array, signal?: AbortSignal): Float32Array[] | Promise<Float32Array[]>
   flush(): Float32Array[] | Promise<Float32Array[]>
 }
 

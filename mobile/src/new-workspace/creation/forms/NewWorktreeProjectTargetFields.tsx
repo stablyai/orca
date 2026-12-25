@@ -1,3 +1,4 @@
+import { WorkspaceRepoPicker, type useWorkspaceRepos } from './WorkspaceRepoPicker'
 import { View } from 'react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { HostKindIcon } from '../../../components/icons/HostKindIcon'
@@ -14,12 +15,16 @@ type Selection = { label: string; detail?: string }
 
 /** The form's "Where" group: which project, and which host it runs on. */
 export function NewWorktreeProjectTargetFields({
+  creating,
+  repoSelection,
   project,
   runTarget,
   projectBadgeColor,
   onOpenProject,
   onOpenRunTarget
 }: {
+  creating: boolean
+  repoSelection: ReturnType<typeof useWorkspaceRepos>
   project: Selection | null
   runTarget: (Selection & { hostId: string }) | null
   projectBadgeColor: string | null
@@ -64,6 +69,13 @@ export function NewWorktreeProjectTargetFields({
           onPress={onOpenRunTarget}
           accessibilityLabel={`${runOnTitle}, ${runTargetValue}`}
         />
+        {repoSelection.available || repoSelection.rows.length > 0 ? (
+          <WorkspaceRepoPicker
+            disabled={creating}
+            key={repoSelection.scope}
+            selection={repoSelection}
+          />
+        ) : null}
       </ListGroup>
     </>
   )

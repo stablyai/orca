@@ -90,6 +90,8 @@ export class PluginServiceHousekeeping {
         if (retry) {
           // Terminal failures wait for maintenance; a known delivery gap recovers on refresh.
           watch.retry = recovery ? 'refresh' : (watch.retry ?? 'maintenance')
+        } else {
+          watch.retry = null
         }
       }
     )

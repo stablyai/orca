@@ -145,7 +145,7 @@ export class RustPtyHandle implements pty.IPty {
     }
   }
 
-  resize(cols: number, rows: number): void {
+  resize(cols: number, rows: number, pixels?: [number, number]): void {
     if (this.exited || this.disposed) {
       return
     }
@@ -155,7 +155,8 @@ export class RustPtyHandle implements pty.IPty {
       op: 'resize',
       ptyId: this.handleId,
       cols: this.cols,
-      rows: this.rows
+      rows: this.rows,
+      pixels
     })
   }
 
