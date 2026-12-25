@@ -52,6 +52,23 @@ import {
 
 const CLAUDE_HOOK_AGENT_ID_PREFIX = 'hook-agent-'
 
+/** Claude's own helpers (agent hooks, progress summaries, memory forks) send tool hooks but no end event, so a row for one stays working. Real children carry `agent_type`. */
+function isClaudeSubagentToolEvent(
+  state: HookListenerState,
+  paneKey: string,
+  agentId: string,
+  hookPayload: Record<string, unknown>
+): boolean {
+  if (agentId.startsWith(CLAUDE_HOOK_AGENT_ID_PREFIX)) {
+    return false
+  }
+  return (
+    readString(hookPayload, 'agent_type') !== undefined ||
+    state.claudeSubagentRosterByPaneKey.get(paneKey)?.has(agentId) === true ||
+    state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey)?.get(agentId)?.kind === 'agent'
+  )
+}
+
 /** Clears a settled wait and restores the displaced lead; inventing working cannot later fold back to done. */
 function endClaudeWait(
   state: HookListenerState,
@@ -186,9 +203,11 @@ export function normalizeClaudeEvent(
   const isWaitingInducing = reportedStateName === 'waiting'
   const subagentOriginId =
     !isWaitingInducing && isClaudeToolEvent(eventName) ? eventAgentId : undefined
-  // Why: `"type": "agent"` hook runs emit tool hooks (agent_type only if inherited) but never SubagentStop, so their row would stay working forever; real children may be untyped and start-less.
-  const isClaudeHookAgent = eventAgentId?.startsWith(CLAUDE_HOOK_AGENT_ID_PREFIX) === true
-  if (eventAgentId && (subagentOriginId || isWaitingInducing) && !isClaudeHookAgent) {
+  if (
+    eventAgentId &&
+    (subagentOriginId || isWaitingInducing) &&
+    isClaudeSubagentToolEvent(state, paneKey, eventAgentId, hookPayload)
+  ) {
     upsertWorkingClaudeSubagent(
       getOrCreateClaudeSubagentRoster(state, paneKey),
       eventAgentId,
@@ -200,7 +219,9 @@ export function normalizeClaudeEvent(
     const lead = state.claudeLeadStateByPaneKey.get(paneKey)
     if (lead?.state !== 'waiting' || lead.waitingAgentId !== subagentOriginId) {
       return buildClaudeCachedLeadStatusPayload(state, eventName, paneKey, hookPayload, {
-        workingChildEvidence: true
+        workingChildEvidence: claudeRosterHasRuntimeWorkingSubagent(
+          state.claudeSubagentRosterByPaneKey.get(paneKey)
+        )
       })
     }
     if (isParallelClaudeToolCompletion(eventName, eventToolUseId, lead.waitingToolUseId)) {
