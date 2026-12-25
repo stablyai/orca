@@ -171,16 +171,20 @@ export function AttachedWorktreeCards({
     // One block per root keeps a flex list's gap from opening between a line's stem and its children.
     return (
       <>
-        {families.map(({ rows, projection }) => (
-          <div key={rows[0].rowKey}>
-            {rows.map((row, index) => {
-              const frame = projection.frames[index]
-              const { windowMarkerOwnerKey, windowMarkerLabel } = markerOf(row.worktree, row.repo)
-              const isWindowMarker = windowMarkerOwnerKey !== null
-              const rowActive = !isWindowMarker && isActive(row.worktree)
-              return (
+        {families.map(({ rows, projection }) => {
+          const drawLine = (index: number): React.JSX.Element => {
+            const row = rows[index]
+            const frame = projection.frames[index]
+            const children: React.JSX.Element[] = []
+            for (let at = index + 1; at <= frame.end; at = projection.frames[at].end + 1) {
+              children.push(drawLine(at))
+            }
+            const { windowMarkerOwnerKey, windowMarkerLabel } = markerOf(row.worktree, row.repo)
+            const isWindowMarker = windowMarkerOwnerKey !== null
+            const rowActive = !isWindowMarker && isActive(row.worktree)
+            return (
+              <React.Fragment key={row.rowKey}>
                 <div
-                  key={row.rowKey}
                   // A bot's lines carry their identity, so "Reveal current" can find the open one.
                   data-bot-sidebar-line={row.rowKey}
                   data-worktree-window-marker={isWindowMarker ? 'true' : undefined}
@@ -226,10 +230,12 @@ export function AttachedWorktreeCards({
                     <LineageGuides guides={frame.guides} before={frame.before} hidden={false} />
                   )}
                 </div>
-              )
-            })}
-          </div>
-        ))}
+                {children.length > 0 && <div data-line-children="">{children}</div>}
+              </React.Fragment>
+            )
+          }
+          return <div key={rows[0].rowKey}>{drawLine(0)}</div>
+        })}
       </>
     )
   }

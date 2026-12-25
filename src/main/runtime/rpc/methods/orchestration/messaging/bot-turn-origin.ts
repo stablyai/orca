@@ -27,7 +27,7 @@ import {
   knownHostInstallationId,
   loadOrCreateHostInstallationId
 } from '../../../../hosts/platform-probe/host-descriptor'
-import { botRequestActsFor } from './bot-request-record'
+import { botRequestActsFor, requestIdsOfMail } from './bot-request-record'
 import { workspaceOfConversation } from '../../../../../bots/access/bot-stamped-askers'
 
 async function readNewestTurn(
@@ -53,11 +53,11 @@ async function readNewestTurn(
     }
     throw err
   })
-  const isBotRequest = (id: string) => db.getBotRequest(id) !== undefined
+  const requestIdsOf = (id: string) => requestIdsOfMail(db, id)
   const turn = readBotActingTurnWithin(
     snapshot.items,
     {
-      isBotRequest,
+      requestIdsOf,
       botRequestActsFor: (id) => botRequestActsFor(db, id),
       conversationActsFor: recorded ?? [],
       automationPlace: () => null,
@@ -73,7 +73,7 @@ async function readNewestTurn(
     : msg
       ? [msg]
       : []
-  return { link, recorded, turn, newestWindow, isBotRequest }
+  return { link, recorded, turn, newestWindow, requestIdsOf }
 }
 
 /** The thread, issue or pull request the running turn's work started in; null when none, or when
