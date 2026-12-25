@@ -37,3 +37,16 @@ export function clearAgentSessionUsageLimitContinue(
   const { usageLimitContinueCancel: _cleared, ...rest } = record
   return { ...rest, updatedAt: Date.now() }
 }
+
+/** Null clears it. `ofTurn` changes only that turn's pause; one a later turn saved stays. */
+export function setAgentSessionUsageLimitPause(
+  record: AgentSessionRecord,
+  pause: AgentSessionUsageLimitPause | null,
+  ofTurn?: string
+): AgentSessionRecord {
+  const { usageLimitPause: previous, ...rest } = record
+  if (ofTurn !== undefined && previous?.turnId !== ofTurn) {
+    return record
+  }
+  return pause ? { ...rest, usageLimitPause: pause } : previous ? rest : record
+}

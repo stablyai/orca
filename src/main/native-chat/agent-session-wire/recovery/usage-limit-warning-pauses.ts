@@ -40,8 +40,15 @@ export function createUsageLimitPauses({
   /** Unset until the saved ones are listed. */
   let paused: Map<string, PausedChat> | undefined
 
-  const save = (sessionId: string, pause: AgentSessionUsageLimitPause | null) =>
-    ctx().deps.store.updateRecord(sessionId, { kind: 'usage-limit-pause', pause })
+  /** `ofTurn` changes only that turn's pause, as a later turn can save its own meanwhile. */
+  const save = (sessionId: string, pause: AgentSessionUsageLimitPause | null, ofTurn?: string) =>
+    ctx().deps.store.updateRecord(sessionId, { kind: 'usage-limit-pause', pause, ofTurn })
+
+  const forget = (sessionId: string, chat: PausedChat) => {
+    if (paused?.get(sessionId) === chat) {
+      paused.delete(sessionId)
+    }
+  }
 
   /** Whether the open chat still rests where it paused: nothing sent, queued, run or cleared
    *  since, and no newer automation run in its place. */
@@ -90,7 +97,7 @@ export function createUsageLimitPauses({
       }
       if (others?.length) {
         const resetsAt = Math.max(...others.map((limit) => limit.resetsAt))
-        await save(sessionId, { ...pause, resetsAt })
+        await save(sessionId, { ...pause, resetsAt }, pause.turnId)
         return resetsAt + RESET_GRACE_MS - ctx().now()
       }
       if (await isResting(sessionId, pause)) {
@@ -103,8 +110,11 @@ export function createUsageLimitPauses({
         return RETRY_MS
       }
     }
-    paused?.delete(sessionId)
-    await save(sessionId, null)
+    if (pause) {
+      await save(sessionId, null, pause.turnId)
+    }
+    // Only once cleared, so a clearing that failed is tried again.
+    forget(sessionId, chat)
     return continued
   }
 
@@ -142,7 +152,7 @@ export function createUsageLimitPauses({
             wait = Math.min(wait, RETRY_MS * 2 ** chat.failures)
             chat.failures += 1
           } else {
-            paused.delete(sessionId)
+            forget(sessionId, chat)
           }
         }
       }

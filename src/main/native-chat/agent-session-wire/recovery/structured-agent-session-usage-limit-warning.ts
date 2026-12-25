@@ -10,6 +10,7 @@ import { usageLimitWarningMessage } from './usage-limit-warning-message'
 import { createUsageLimitPauses } from './usage-limit-warning-pauses'
 import { createUsageLimitWarningReadings } from './usage-limit-warning-readings'
 import { personSentAfter } from '../../agent-session-journal/journal-sql-reads'
+import type { JournalSqlReads } from '../../agent-session-journal/journal-sql-reads-types'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { structuredAgentSessionMessageSendMutation } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
@@ -34,6 +35,17 @@ export type UsageLimitWarningDeps = {
   hasOpenAutomationRun?: (sessionId: string) => boolean
 }
 
+async function isToolRunning(reads: JournalSqlReads, turnItemId: string): Promise<boolean> {
+  let found = false
+  await reads.visitItems(
+    { kinds: ['tool-call'], running: true },
+    (_id, _sequence, _body, _attribution, { turnScope }) => {
+      found ||= turnScope?.kind === 'turn' && turnScope.turnItemId === turnItemId
+    }
+  )
+  return found
+}
+
 /** Reads the host lazily: it starts while the host is still being built. */
 export function startStructuredAgentSessionUsageLimitWarning(
   hostContext: () => StructuredAgentSessionMutationContext,
@@ -41,8 +53,8 @@ export function startStructuredAgentSessionUsageLimitWarning(
 ): { dispose: () => void } {
   let built: StructuredAgentSessionMutationContext | undefined
   const ctx = () => (built ??= hostContext())
-  /** Chats mid-turn; the first look at a turn tells whether it began this close to a limit. */
-  const running = new Map<string, { since: number; startedLow?: boolean }>()
+  /** Chats at work; the first look at each turn tells whether it began this close to a limit. */
+  const running = new Map<string, { since: number; turnId?: string; startedLow?: boolean }>()
   /** Warnings given, by chat, account and limit, each held until that limit resets. */
   const warned = new Map<string, number>()
   /** Chats asked to stop whose turn still runs, with the turn the request itself ended, if any. */
@@ -92,19 +104,6 @@ export function startStructuredAgentSessionUsageLimitWarning(
   const readings = createUsageLimitWarningReadings(ctx)
   const pauses = createUsageLimitPauses({ ctx, send, nearlySpent: readings.nearlySpent, warn })
 
-  const isToolRunning = async (sessionId: string) => {
-    const { journal } = await ctx().conversation(sessionId)
-    const turn = await journal.reads.runningTurn({ root: true })
-    let found = false
-    await journal.reads.visitItems(
-      { kinds: ['tool-call'], running: true },
-      (_id, _sequence, _body, _attribution, { turnScope }) => {
-        found ||= turnScope?.kind === 'turn' && turnScope.turnItemId === turn?.item.itemId
-      }
-    )
-    return found
-  }
-
   /** Returns whether a due warning waits for a running tool. */
   const warnChat = async (sessionId: string, percent: number): Promise<boolean> => {
     const { deps } = ctx()
@@ -119,41 +118,50 @@ export function startStructuredAgentSessionUsageLimitWarning(
     ) {
       return false
     }
-    const nearly = await readings.nearlySpent(sessionId, percent)
-    const turn = running.get(sessionId)
-    if (!nearly || !turn) {
+    const { reads } = (await ctx().conversation(sessionId)).journal
+    const turn = await reads.runningTurn({ root: true })
+    const nearly = turn && (await readings.nearlySpent(sessionId, percent))
+    const chat = running.get(sessionId)
+    if (!turn || !nearly || !chat) {
       return false
     }
     const low = nearly.filter(({ percentLeft }) => percentLeft > 0)
-    turn.startedLow ??= low.length > 0
+    // By id: a turn can follow the last one without the chat being seen at rest in between.
+    if (chat.turnId !== turn.turnId) {
+      chat.turnId = turn.turnId
+      chat.startedLow = low.length > 0
+    }
     const due = low.filter(({ key }) => !warned.has(key))
     const limit = due.at(0)
-    if (!limit || Date.now() - turn.since < CHECK_MS) {
+    if (!limit || Date.now() - chat.since < CHECK_MS) {
       return false
     }
     // OpenCode takes a message mid-turn only by ending its prompt, which would cut off a tool.
     const endsTurn =
       (deps.adapter.steeringMode?.(sessionId) ??
         deps.agents.capabilities(record.provider)?.steering) !== 'inject'
-    let waitsForTool = endsTurn && (await isToolRunning(sessionId))
+    let waitsForTool = endsTurn && (await isToolRunning(reads, turn.item.itemId))
     if (waitsForTool) {
       return true
     }
-    // Some chats only save their place: a turn started this close to the limit was meant to run,
-    // and a coordinator or an automation takes an early end for the result.
+    // Some chats only save their place: a turn started this close to the limit was meant to run, a
+    // coordinator or an automation takes an early end for the result, and a goal keeps its agent going.
     const stop =
       deps.usageLimitWarning?.action() === 'stop' &&
-      !turn.startedLow &&
+      !chat.startedLow &&
       deps.hasOpenDispatch?.(record) !== true &&
-      deps.usageLimitWarning.hasOpenAutomationRun?.(sessionId) !== true
+      deps.usageLimitWarning.hasOpenAutomationRun?.(sessionId) !== true &&
+      (await reads.threadGoalSource()).goal?.status !== 'active'
     try {
       const text = usageLimitWarningMessage(due, stop ? 'stop' : 'keep-going')
       await send(sessionId, text, async () => {
-        const { journal } = await ctx().conversation(sessionId)
-        const ended = endsTurn ? await journal.reads.newestTurn() : null
-        waitsForTool = endsTurn && (await isToolRunning(sessionId))
+        waitsForTool = endsTurn && (await isToolRunning(reads, turn.item.itemId))
         // The choice was made for this turn; one that has begun since gets its own.
-        if (waitsForTool || running.get(sessionId) !== turn) {
+        if (
+          waitsForTool ||
+          running.get(sessionId) !== chat ||
+          (await reads.runningTurn({ root: true }))?.turnId !== turn.turnId
+        ) {
           return false
         }
         due.forEach(({ key, resetsAt }) => warned.set(key, resetsAt))
@@ -162,7 +170,7 @@ export function startStructuredAgentSessionUsageLimitWarning(
           stopping.set(sessionId, {
             askedAt: Date.now(),
             resetsAt: limit.resetsAt,
-            endedTurn: ended?.turnId
+            endedTurn: endsTurn ? turn.turnId : undefined
           })
         }
         return true
