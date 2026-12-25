@@ -11,7 +11,7 @@ import { questionHomeOwned, questionOwnedElsewhere } from './bot-question-destin
 import type { Bot } from '#shared/bot-types'
 import { isBotGroupMemberSession } from '#shared/bots/bot-group'
 import { openBotChatTab } from '../bot-session-open'
-import { openBotQuestionInOwnerWindow } from '../bot-question-cross-window'
+import { openBotQuestionInOwnerWindow } from './bot-question-cross-window'
 import {
   beginBotItemQuestionOpen,
   isCurrentBotItemQuestionOpen

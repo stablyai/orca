@@ -23,9 +23,9 @@ import { structuredAgentSessionTabId } from '../../../../shared/agent-session/vi
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { openAgentSessionHistoryModal } from '../right-sidebar/ai-vault/panel/agent-session-history-modal'
-import { openBotAutomation } from './bot-automation-open'
+import { openBotAutomation } from './automations/bot-automation-open'
 import { admitServerBotHome } from './bot-home-admission'
-import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from './workspace-agent-target'
+import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from './work/workspace-agent-target'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -39,7 +39,7 @@ import {
   botQuestionFailureFeedback,
   settleBotQuestionOpen,
   type BotQuestionOpen
-} from './bot-question-open'
+} from './items/bot-question-open'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
 type BotHome = Pick<Bot, 'folderWorkspaceId'> & BotOnHost

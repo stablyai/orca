@@ -1,13 +1,13 @@
 // Which chat the owner's newest comment on an item went to, and whether its agent took it in: read from
 // the mail, never guessed.
 import { botItemsChangeScope, type BotChangeScope } from '../../shared/bots/bot-change-scope'
-import type { BotItemEvent } from '../../shared/bots/bot-items'
-import { BOT_ITEM_MAIL_ID_PREFIX } from '../../shared/bots/bot-item-note-runs'
+import type { BotItemEvent } from '../../shared/bots/items/bot-items'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '../../shared/bots/items/bot-item-note-runs'
 import {
   botItemUnansweredComment,
   type BotItemCommentMail
-} from '../../shared/bots/bot-item-comment-wait'
-import { parseBotItemMailOwner, parseBotItemMailUids } from '../../shared/bots/bot-item-owner'
+} from '../../shared/bots/items/bot-item-comment-wait'
+import { parseBotItemMailOwner, parseBotItemMailUids } from '../../shared/bots/items/bot-item-owner'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { listenForQuestionEdges } from '../runtime/orchestration/db/messages/question-edges'
 

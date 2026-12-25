@@ -22,7 +22,7 @@ import {
   type HostBot
 } from '../core/host-bots-read'
 import { Alert } from 'react-native'
-import { botItemPaneKey } from '../../../../src/shared/bots/bot-notification-pane-keys'
+import { botItemPaneKey } from '../../../../src/shared/bots/chats/bot-notification-pane-keys'
 import { translate } from '../../i18n/mobile-i18n'
 import { botLinkUnreachableLine } from '../links/bot-link-copy'
 import { getUiIntlLocale } from '../../i18n/ui-intl-locale'

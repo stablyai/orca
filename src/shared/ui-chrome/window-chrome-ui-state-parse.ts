@@ -1,6 +1,6 @@
 import { clampUIZoomLevel } from '../app-lifecycle/windows/ui-zoom-level'
 import { normalizeBotChatFolds } from '../bots/bot-chat-tree'
-import { normalizeBotSidebarView } from '../bots/bot-sidebar-view'
+import { normalizeBotSidebarView } from '../bots/sidebar/bot-sidebar-view'
 import { clampEditorFontZoomLevel } from '../editor/editor-font-zoom'
 import { clampMarkdownTocPanelWidth } from '../editor/markdown/markdown-toc-panel-width'
 import { normalizeVisibleExecutionHostIds } from '../execution-host/execution-host'
