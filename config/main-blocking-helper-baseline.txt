@@ -57,11 +57,11 @@
 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
 1 src/main/ai-vault/session-titles/session-title-resolver.ts
 4 src/main/amp/hook-service.ts
-6 src/main/antigravity/hook-service.ts
-1 src/main/antigravity/native-account-host.ts
-2 src/main/antigravity/native-credential-backend.ts
-1 src/main/antigravity/native-file-credentials.ts
-1 src/main/antigravity/native-wsl-credentials.ts
+1 src/main/antigravity/accounts/native-account-host.ts
+2 src/main/antigravity/credentials/native-credential-backend.ts
+1 src/main/antigravity/credentials/native-file-credentials.ts
+1 src/main/antigravity/credentials/native-wsl-credentials.ts
+6 src/main/antigravity/hooks/hook-service.ts
 6 src/main/artifacts/artifact-cloud-auth-context.ts
 7 src/main/artifacts/artifact-cloud-service.ts
 2 src/main/artifacts/artifact-create-intent-store.ts # sign-out clear (bestEffortFsyncDirectorySync) plus writeArtifactFileWhileCurrent, whose only sync step is the fenced renameSync; was 8
@@ -82,23 +82,20 @@
 2 src/main/backend/core-runtime.ts
 1 src/main/backend/runtime-metadata-cleanup.ts # one-shot: clears this runtime's metadata file at the end of shutdown (the desktop does the same on quit)
 1 src/main/bots/access/bot-access-request-watch.ts
-2 src/main/bots/bot-chat-session.ts
-2 src/main/bots/bot-group-peer-requests.ts
-1 src/main/bots/bot-recent-chats.ts
-1 src/main/bots/bot-subsystems.ts # one-shot installConnectorHost, moved from orcad-connector.ts and main-process-connector-startup.ts (1 each); net -1
-5 src/main/bots/bot-tool-details.ts # +1 botToolDetailsOf: readBotToolDetails split so the host MCP list masks one id-keyed read; +2 withSavedBotToolHeaders moved from bot-tool-credentials.ts (its row went 16 to 14), read per edit
-6 src/main/bots/bot-tools-host.ts # +1 botOwnTools and botToolCredentialsReader: one credential store read per tools list and check instead of one per row
-1 src/main/bots/bot-turn-ended.ts
 2 src/main/bots/chat-tree/bot-chat-tree-host.ts
 1 src/main/bots/chats/bot-chat-close-request.ts
 4 src/main/bots/chats/bot-chat-replacement.ts
 2 src/main/bots/chats/bot-chat-search-host.ts
+2 src/main/bots/chats/bot-chat-session.ts
 4 src/main/bots/chats/bot-finished-chat-close.ts
 4 src/main/bots/chats/bot-finished-chat-sweeps.ts
 1 src/main/bots/chats/bot-launch-sync.ts
 1 src/main/bots/chats/bot-mail-chat.ts
 1 src/main/bots/chats/bot-own-chat-panes.ts
+1 src/main/bots/chats/bot-recent-chats.ts
+1 src/main/bots/core/bot-subsystems.ts # one-shot installConnectorHost, moved from orcad-connector.ts and main-process-connector-startup.ts (1 each); net -1
 1 src/main/bots/groups/bot-group-mail-root.ts
+2 src/main/bots/groups/bot-group-peer-requests.ts
 1 src/main/bots/items/bot-items-linked-worker-print-reads.ts
 1 src/main/bots/items/bot-items-linked-worker-prints.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 5 src/main/bots/items/bot-items-linked-worker-states.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
@@ -125,11 +122,14 @@
 7 src/main/bots/tool-oauth/bot-tool-sign-in-flows.ts
 2 src/main/bots/tool-relay/bot-tool-relay.ts
 13 src/main/bots/tools/bot-tool-credentials.ts # +1 botToolCredentialFingerprints: botToolCredentialsFingerprint split so one store read serves every credential; +1 botToolCredentialsReader: one store read serves every sign-in and saved-value lookup of a list, check or write
+5 src/main/bots/tools/bot-tool-details.ts # +1 botToolDetailsOf: readBotToolDetails split so the host MCP list masks one id-keyed read; +2 withSavedBotToolHeaders moved from bot-tool-credentials.ts (its row went 16 to 14), read per edit
 2 src/main/bots/tools/bot-tool-secret-scrub.ts
 21 src/main/bots/tools/bot-tools-file.ts # +1 changeBotToolEntries: the same tools-file write changeBotToolServers now wraps, adding per-server extra keys; +1 botOwnTools and changeSnapshot: one credential store read per list and write instead of one per row
+6 src/main/bots/tools/bot-tools-host.ts # +1 botOwnTools and botToolCredentialsReader: one credential store read per tools list and check instead of one per row
 4 src/main/bots/tools/bot-tools-removal.ts
 4 src/main/bots/tools/bot-tools-sign-in.ts
 1 src/main/bots/tools/bot-tools-snapshot.ts # moved from bot-tools-file.ts with the snapshot read of the credential store
+1 src/main/bots/turns/bot-turn-ended.ts
 1 src/main/bots/turns/bot-turn-for.ts
 1 src/main/bots/work/bot-work-runtime.ts
 4 src/main/browser-passwords/browser-password-chromium-import.ts

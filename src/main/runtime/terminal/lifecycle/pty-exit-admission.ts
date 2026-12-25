@@ -5,7 +5,7 @@ import {
   resolveUnreportedExitCause,
   type TerminalExitCause
 } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { forgetAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
+import { forgetAgyTerminalAuthority } from '../../../antigravity/credentials/agy-terminal-authority'
 import { isSshOwnedPtyId } from '../../session-lifecycle/projection/runtime-owned-pty-id'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TerminalIntentionalStopKind } from '../stop/terminal-intentional-stops'

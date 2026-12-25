@@ -1,7 +1,7 @@
 import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
-import { bindAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
+import { bindAgyTerminalAuthority } from '../../../antigravity/credentials/agy-terminal-authority'
 import { orchestrationHostScopeOf } from '../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { mainTerminalRegistered } from '../surface/main-terminal-surfaces'

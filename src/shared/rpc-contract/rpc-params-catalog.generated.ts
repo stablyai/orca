@@ -20,7 +20,7 @@ import {
   BotGroupStop,
   BotGroupTurnRows,
   BotGroupUpdate
-} from '../bots/bot-group'
+} from '../bots/groups/bot-group'
 import { BotOfferAnswerParams } from '../bots/requests/bot-offer-answers'
 import {
   BotShareProvisionPhoneParams,

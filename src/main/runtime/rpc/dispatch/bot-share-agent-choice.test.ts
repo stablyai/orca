@@ -6,7 +6,7 @@ import type { BotShareCallerScope } from '../callers/rpc-caller-scope'
 import { RpcDispatcher } from '../dispatcher'
 import { BOT_METHODS } from '../methods/bots'
 import { BOT_AGENT_CHOICES_METHOD } from '../methods/bots-agent-choices'
-import { makeTestBot } from '../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../bots/core/bot.test-fixture'
 
 // This computer has Claude, Codex and Gemini; its owner turned Gemini off.
 vi.mock('../../../preflight/workspace-agent-detection', async (original) => ({

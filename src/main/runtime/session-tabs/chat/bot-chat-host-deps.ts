@@ -1,5 +1,5 @@
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
-import type { botStructuredSessionWiring } from '../../../bots/bot-structured-session-wiring'
+import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
 import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'

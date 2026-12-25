@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { deleteAutomationsOfBot } from '../../../bots/automations/bot-automations-removal'
 import { syncBotAutomationAgents } from '../../../bots/automations/bot-automation-agent-sync'
-import { BotController, type BotControllerDependencies } from '../../../bots/bot-controller'
+import { BotController, type BotControllerDependencies } from '../../../bots/core/bot-controller'
 import { botsRootFolder, localBotHomeFilesystem } from '../../../bots/workspaces/bot-home'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { profileAccountUserId } from '../../../orca-profiles/profile-account-user-id'

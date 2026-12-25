@@ -23,7 +23,7 @@ import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
 import { SharedBotPendingPage } from '@/components/bots/sharing/SharedBotPendingPage'
-import { LazyBotNowProbe } from '@/components/bots/LazyBotNowProbe'
+import { LazyBotNowProbe } from '@/components/bots/needs-you/LazyBotNowProbe'
 import {
   clampRightSidebarPanelWidth,
   computeMaxRightSidebarPanelWidth,

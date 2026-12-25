@@ -2,7 +2,7 @@ import type {
   MobileSessionTabCloseOptions,
   MobileSessionTabCloseOutcome
 } from '../../session-lifecycle/close/mobile-session-tab-close-outcome'
-import type { Bot } from '#shared/bots/bot-record-schemas'
+import type { Bot } from '#shared/bots/core/bot-record-schemas'
 import type { PersonChatTabs } from './person-chat-tabs'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { holderOfTabList, personTabListOf } from './person-workspace-target'

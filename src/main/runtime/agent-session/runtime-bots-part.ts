@@ -1,17 +1,17 @@
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import type { Bot, BotAgent } from '#shared/bot-types'
-import type { BotChangeScope } from '#shared/bots/bot-change-scope'
+import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
 import type { BotWorkspacePlace } from '#shared/bots/work/bot-spawned-agent-mute'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { BotAccessRequestWatch } from '../../bots/access/bot-access-request-watch'
-import type { BotChangeNotices } from '../../bots/bot-change-notices'
-import type { BotController } from '../../bots/bot-controller'
-import { UNSET_BOT_SESSION_HOOKS } from '../../bots/bot-session-hooks-unset'
-import type { WiredBot } from '../../bots/bot-structured-session-wiring'
-import type { BotSessionHooks } from '../../bots/bot-turn-ended'
+import type { BotChangeNotices } from '../../bots/core/bot-change-notices'
+import type { BotController } from '../../bots/core/bot-controller'
+import { UNSET_BOT_SESSION_HOOKS } from '../../bots/chats/bot-session-hooks-unset'
+import type { WiredBot } from '../../bots/chats/bot-structured-session-wiring'
+import type { BotSessionHooks } from '../../bots/turns/bot-turn-ended'
 import type { BotChatTreeIndex } from '../../bots/chat-tree/bot-chat-tree-index'
 import { BotChatTreeWorkerCache } from '../../bots/chat-tree/bot-chat-tree-worker-cache'
 import { UnsettledBotSessions } from '../../bots/chats/bot-unsettled-sessions'

@@ -1,4 +1,4 @@
-import type { BotSessionHooks } from '../../../bots/bot-turn-ended'
+import type { BotSessionHooks } from '../../../bots/turns/bot-turn-ended'
 import { isOwnerWorkSession } from '../../../bots/team-share/work-person'
 import { sessionRepliesInSlack } from '../../../external-conversations/external-conversation-links'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'

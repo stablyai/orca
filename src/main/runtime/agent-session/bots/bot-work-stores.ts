@@ -1,11 +1,11 @@
-import type { BotSessionHooks } from '../../../bots/bot-turn-ended'
-import type { BotController } from '../../../bots/bot-controller'
+import type { BotSessionHooks } from '../../../bots/turns/bot-turn-ended'
+import type { BotController } from '../../../bots/core/bot-controller'
 import { BotsDbWorkerClient } from '../../../bots/db-worker/bots-db-worker-client'
 import { runtimeBotItems } from '../../../bots/items/runtime-bot-items'
 import { journaledItemsNotice } from '../../../bots/soul-memory/bot-memory-journal-runtime'
 import type { BotWorkRecord } from '../../../bots/work/bot-work-record'
 import { runtimeBotWork, type BotWorkRuntime } from '../../../bots/work/bot-work-runtime'
-import type { BotChangeScope } from '#shared/bots/bot-change-scope'
+import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
 
 /** What the bots did and are doing: their work, their items and the journal of closed ones. */

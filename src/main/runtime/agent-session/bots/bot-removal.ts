@@ -1,6 +1,6 @@
 import { hostSalvageStore } from '../../../bots/soul-memory/bot-memory-salvage-store'
 import { revokeDeletedBotShareDevices } from '../../../bots/team-share/bot-share-access'
-import type { BotController } from '../../../bots/bot-controller'
+import type { BotController } from '../../../bots/core/bot-controller'
 import type { UnsettledBotSessions } from '../../../bots/chats/bot-unsettled-sessions'
 import type { BotLookAroundStore } from '../../../bots/look-around/bot-look-around-store'
 import type { InstalledLarkHost, LarkHostService } from '../../../lark/lark-host-install'

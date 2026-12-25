@@ -1,7 +1,7 @@
-import { BotChangeNotices } from '../../../bots/bot-change-notices'
-import type { BotController } from '../../../bots/bot-controller'
+import { BotChangeNotices } from '../../../bots/core/bot-change-notices'
+import type { BotController } from '../../../bots/core/bot-controller'
 import { ProjectBoundBotMcpScopes } from '../../../bots/tools/project-bound-bot-mcp-scopes'
-import type { BotChangeScope, BotNeedsYouCounts } from '#shared/bots/bot-change-scope'
+import type { BotChangeScope, BotNeedsYouCounts } from '#shared/bots/core/bot-change-scope'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
 
 /** Tells windows, clients and this host's own readers that a bot changed. */

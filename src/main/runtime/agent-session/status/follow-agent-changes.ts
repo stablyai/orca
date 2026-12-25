@@ -1,7 +1,7 @@
 import {
   followAgentPhasesForBots,
   followWorktreeLifecycleForBots
-} from '../../../bots/bot-change-notices'
+} from '../../../bots/core/bot-change-notices'
 import { isOwnerWorkPane } from '../../../bots/team-share/work-person'
 import { forgetPairedReads } from '../../../bots/work/bot-paired-handed-agents'
 import { publishTerminalAgentAttention } from '../../client/events/terminal-agent-attention-events'
