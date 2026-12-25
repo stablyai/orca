@@ -1,9 +1,15 @@
 /** Why a project of the distro is listed under "Not moving", in the move dialog's words. */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import type { WslMoveRefusedProject } from '../../../../shared/wsl-move/wsl-move-driver-types'
 
-export function wslMoveScopeRefusalReason(reason: string, t: Translate = translate): string {
-  switch (reason) {
+const NAMED_WORKSPACES = 3
+
+export function wslMoveScopeRefusalReason(
+  refused: Pick<WslMoveRefusedProject, 'reason' | 'outsideWorkspaces'>,
+  t: Translate = translate
+): string {
+  switch (refused.reason) {
     case 'windows-drive':
       return t(
         'wslMove.scopeRefused.windowsDrive',
@@ -46,9 +52,27 @@ export function wslMoveScopeRefusalReason(reason: string, t: Translate = transla
         'wslMove.scopeRefused.movePathDuplicate',
         'Another project in this move uses the same folder, so it stays on this computer. Remove one of them, then Check again.'
       )
+    case 'outside-workspace-tabs':
+      return outsideWorkspaceTabsReason(refused.outsideWorkspaces ?? [], t)
     default:
       return t('wslMove.scopeRefused.other', 'It cannot move.')
   }
+}
+
+function outsideWorkspaceTabsReason(workspaces: readonly string[], t: Translate): string {
+  const paths = workspaces.slice(0, NAMED_WORKSPACES).join(', ')
+  const more = workspaces.length - NAMED_WORKSPACES
+  return more > 0
+    ? t(
+        'wslMove.scopeRefused.outsideWorkspaceTabsMore',
+        'It has open tabs in folders this distro can’t reach ({{paths}} and {{more}} more). Mount their drives in WSL, or close the terminals, files and browser tabs in those workspaces, then Check again. Chats can stay open.',
+        { paths, more }
+      )
+    : t(
+        'wslMove.scopeRefused.outsideWorkspaceTabs',
+        'It has open tabs in a folder this distro can’t reach ({{paths}}). Mount its drive in WSL, or close the terminals, files and browser tabs there, then Check again. Chats can stay open.',
+        { paths }
+      )
 }
 
 /** Refusals the move dialog offers "Repair" for: the WSL host's Git can rewrite those links. */

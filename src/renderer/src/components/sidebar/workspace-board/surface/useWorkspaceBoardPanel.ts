@@ -29,6 +29,7 @@ const WORKSPACE_BOARD_ESCAPE_BLOCKING_OVERLAY_SELECTOR = [
 ].join(', ')
 
 export const TOGGLE_WORKSPACE_BOARD_EVENT = 'orca:toggle-workspace-board'
+export const CLOSE_WORKSPACE_BOARD_EVENT = 'orca:close-workspace-board'
 
 export type WorkspaceBoardPanelState = {
   workspaceBoardOpen: boolean
@@ -183,8 +184,12 @@ export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
 
   useEffect(() => {
     window.addEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
-    return () => window.removeEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
-  }, [toggleWorkspaceBoard])
+    window.addEventListener(CLOSE_WORKSPACE_BOARD_EVENT, closeWorkspaceBoard)
+    return () => {
+      window.removeEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
+      window.removeEventListener(CLOSE_WORKSPACE_BOARD_EVENT, closeWorkspaceBoard)
+    }
+  }, [closeWorkspaceBoard, toggleWorkspaceBoard])
 
   return {
     workspaceBoardOpen,

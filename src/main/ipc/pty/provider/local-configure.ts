@@ -28,8 +28,8 @@ import {
   shouldStripInheritedOrcaCodexHome
 } from '../host-env/codex-home'
 import type { GetSelectedCodexHomePath } from '../host-env/types'
-import { isCurrentPtyExit, ptyOwnership } from './ownership-state'
-import { localProvider } from './registry'
+import { isCurrentPtyExit, ptyOwnership } from '../../../providers/pty/ownership-state'
+import { localProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from './state-cleanup'
 import { visibleRendererPtys } from '../delivery/visibility-state'
 import {
@@ -94,6 +94,7 @@ export function configureLocalPtyProvider(args: {
       launchCommand: ctx?.command
     })
     await getClaudeAgentViewService().readyForLaunch({
+      awaitingHookDecision: hooks.awaitingHookDecision,
       settings: ptySettings,
       isWsl: ctx?.isWsl,
       launchAgent: ctx?.launchAgent,
@@ -103,7 +104,10 @@ export function configureLocalPtyProvider(args: {
     const [agentsOnPath, wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] =
       await Promise.all([
         agentStatusHooksEnabled
-          ? detectBareShellPluginAgentsOnPath(ptySettings)
+          ? detectBareShellPluginAgentsOnPath(
+              ptySettings,
+              ctx?.launchAgent || ctx?.command?.trim() ? undefined : hooks.pluginFiles
+            )
           : Promise.resolve(undefined),
         ctx?.isWsl === true && agentStatusHooksEnabled
           ? loadWslHookRelayManager()
@@ -141,6 +145,7 @@ export function configureLocalPtyProvider(args: {
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       claudeSideloadRefused,
       networkProxySettings: ptySettings,
+      explicitEnv: ctx?.explicitEnv,
       routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),
       hasPairedRemoteClients,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false

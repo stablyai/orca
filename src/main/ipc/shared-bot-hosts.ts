@@ -9,7 +9,10 @@ import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import type { InviteWake, InviteWakeEvent } from '../connector-cloud/connector-invite-wake'
 import type { SharedBotHosts } from '../bots/shared-with-me/shared-bot-hosts'
 import { setSharedBotHostSidebarOrder } from '../bots/shared-with-me/shared-bot-mine-apply'
-import { SwitchedSharedBotHosts } from '../bots/shared-with-me/switched-shared-bot-hosts'
+import {
+  SwitchedSharedBotHosts,
+  type OwnAgents
+} from '../bots/shared-with-me/switched-shared-bot-hosts'
 import { sharedBotsCloud } from '../bots/shared-with-me/shared-bots-cloud'
 import {
   reportingSharedBotsCloud,
@@ -33,6 +36,7 @@ const SendAgainArgs = lazyZodSchema(() =>
     clientMessageId: z.string().min(1)
   })
 )
+const HostArgs = lazyZodSchema(() => z.object({ environmentId: z.string().min(1) }))
 const SidebarOrderArgs = lazyZodSchema(() =>
   z.object({
     environmentId: z.string().min(1),
@@ -73,6 +77,8 @@ export function registerSharedBotHostsHandlers(args: {
   homes: Pick<SharedBotHomeCleanupDeps, 'folderWorkspaceIds' | 'deleteFolderWorkspace'>
   /** The list this computer's phones read (sharedBots.phone.list) changed. */
   phoneSharesChanged: () => void
+  ownAgents: () => OwnAgents
+  onOwnKeyReady: (listener: () => void) => void
 }): SharedBotHosts {
   const failures = new SharedBotHostFailures()
   const send = (state: SharedBotHostsState): void => {
@@ -96,13 +102,19 @@ export function registerSharedBotHostsHandlers(args: {
       connectorOrigin: () => args.cloud()?.origin() ?? null,
       publish: send
     },
-    teamSharingOn
+    teamSharingOn,
+    args.ownAgents
   )
+  args.onOwnKeyReady(() => {
+    hosts.endHiddenConnections()
+    void hosts.ready().then(() => send(hosts.state()))
+  })
   const channels = [
     'sharedBotHosts:list',
     'sharedBotHosts:sendAgain',
     'sharedBotHosts:accept',
     'sharedBotHosts:decline',
+    'sharedBotHosts:dialHeldNow',
     'sharedBotHosts:setSidebarOrder'
   ]
   for (const channel of channels) {
@@ -126,6 +138,12 @@ export function registerSharedBotHostsHandlers(args: {
     'sharedBotHosts:decline',
     (_event, raw: unknown) => teamSharingOn() && hosts.decline(ShareArgs.parse(raw).shareId)
   )
+  ipcMain.handle('sharedBotHosts:dialHeldNow', (_event, raw: unknown) => {
+    const { environmentId } = HostArgs.parse(raw)
+    if (teamSharingOn()) {
+      hosts.dialHeldNow(environmentId)
+    }
+  })
   ipcMain.handle('sharedBotHosts:setSidebarOrder', async (_event, raw: unknown) => {
     const { environmentId, sidebarOrder } = SidebarOrderArgs.parse(raw)
     if (!teamSharingOn()) {
@@ -141,7 +159,7 @@ export function registerSharedBotHostsHandlers(args: {
   setSharedHosts(
     keptSharedHostRegistry(
       hosts.store,
-      () => hosts.listed(),
+      (among) => hosts.listed(among),
       () => hosts.ready(),
       teamSharingOn
     )

@@ -1,14 +1,17 @@
 // Topic-turn context, log-once failure tracking, per-topic serialization, and container helpers.
 import { isThreadPost } from '../../shared/connector-asker-prompt'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import { deliveryNote } from '../connector-cloud/connector-delivery-notes'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import type { Delivery } from '../external-conversations/external-conversation-types'
+import { refused, type Delivery } from '../external-conversations/external-conversation-types'
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildConnectorAsker, openLarkGroupThread } from './lark-bridge-delivery'
+import { larkNamesAt, NAMES_WAIT_MS } from './lark-mentions'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
+import type { LarkRouter } from './lark-router'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
 import { clearLarkTopicHistoryCache, readLarkTopicHistory } from './lark-topic-history'
@@ -24,17 +27,20 @@ export function clearLarkTopicState(appId?: string): void {
   loggedHistoryFailure.delete(appId)
 }
 
-export async function runSerializedByKey(
+export async function runSerializedByKey<T>(
   queues: Map<string, Promise<void>>,
   key: string,
-  work: () => Promise<void>
-): Promise<void> {
+  work: () => Promise<T>
+): Promise<T> {
   const prev = queues.get(key)
   const run = (prev ? prev.catch(() => undefined) : Promise.resolve()).then(work)
-  const settled = run.catch(() => undefined)
+  const settled = run.then(
+    () => undefined,
+    () => undefined
+  )
   queues.set(key, settled)
   try {
-    await run
+    return await run
   } finally {
     if (queues.get(key) === settled) {
       queues.delete(key)
@@ -55,25 +61,34 @@ export async function openOrReuseLarkContainer(params: {
     routed.isGroup && existingThreadId
       ? stateStore.findThread(routed.app.appId, { threadId: existingThreadId })
       : null
-  let containerId = routed.event.chatId
+  const { messageId, threadId, rootId, chatId } = routed.event
+  let containerId = chatId
   let statusMessageId: string | undefined
-  let replyToMessageId: string | undefined = routed.event.messageId
+  let replyToMessageId: string | undefined
+  let rootMessageId: string | undefined
   if (routed.isGroup && routed.existingThreadId) {
     containerId = routed.existingThreadId
-    replyToMessageId = routed.existingRootMessageId ?? routed.event.messageId
+    rootMessageId = replyToMessageId = routed.existingRootMessageId ?? messageId
   } else if (routed.isGroup) {
     const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled)
     ;({ threadId: containerId, statusMessageId } = opened)
     // A thread Lark minted here is rooted at this message, not at the quoted rootId.
-    const mintedThread = !routed.event.threadId && containerId !== routed.event.messageId
+    const mintedThread = !threadId && containerId !== messageId
+    rootMessageId = mintedThread ? messageId : (rootId ?? messageId)
+    replyToMessageId = messageId
+  } else if (threadId) {
+    containerId = threadId
+    rootMessageId = replyToMessageId = rootId ?? messageId
+  }
+  if (rootMessageId) {
     stateStore.upsertThread({
       appId: routed.app.appId,
       threadId: containerId,
-      rootMessageId: mintedThread
-        ? routed.event.messageId
-        : (routed.event.rootId ?? routed.event.messageId),
-      chatId: routed.event.chatId,
+      rootMessageId,
+      latestMessageId: messageId,
+      chatId,
       botId: routed.bot.id,
+      ...(routed.isGroup ? {} : { direct: true }),
       now
     })
   }
@@ -89,6 +104,22 @@ const bareMentionNote = (context?: readonly ConnectorContextItem[]): string =>
 
 type TopicTurnSeam = Pick<ExternalConversationSeam, 'linkedChat'> & {
   goneChats?: Pick<ExternalConversationSeam['goneChats'], 'linkedChatOf'>
+}
+
+/** Whether the topic still has its chat: not before its first message, nor once that chat was deleted. */
+export async function larkTopicHasChat(
+  seam: TopicTurnSeam,
+  host: ExternalConversationHost,
+  externalId: string,
+  routed: LarkRoutedMessage
+): Promise<boolean> {
+  const key = { source: 'lark' as const, externalId }
+  const linked = seam.linkedChat
+    ? Boolean(seam.linkedChat(key, routed.bot.id))
+    : Boolean(routed.existingThreadId)
+  return linked && seam.goneChats
+    ? (await seam.goneChats.linkedChatOf(host, key).catch(() => null)) !== 'gone'
+    : linked
 }
 
 export async function resolveLarkTopicTurnContext(params: {
@@ -107,9 +138,9 @@ export async function resolveLarkTopicTurnContext(params: {
   stateStore: LarkStateStore
   resolveLocalBotName?: (appId: string) => string | undefined
   timeoutMs?: number
+  startedAt: number
   now: () => number
 }): Promise<{
-  text: string
   context?: ConnectorContextItem[]
   senderName?: string
   note?: string
@@ -117,24 +148,14 @@ export async function resolveLarkTopicTurnContext(params: {
   markAccepted: () => void
 }> {
   const { routed, existingThread, stateStore, seam, host, externalId, containerId } = params
-  let text = params.text
   let context: ConnectorContextItem[] | undefined
   let senderName = routed.senderName
   let historyFailed = false
   let usedWatermark = false
   let resettingChat = false
   if (routed.isGroup && routed.event.threadId) {
-    const key = { source: 'lark' as const, externalId }
-    let hasLinkedChat = false
-    if (!params.ignoreWatermark) {
-      const linked = seam.linkedChat
-        ? Boolean(seam.linkedChat(key, routed.bot.id))
-        : Boolean(routed.existingThreadId)
-      hasLinkedChat =
-        linked && seam.goneChats
-          ? (await seam.goneChats.linkedChatOf(host, key).catch(() => null)) !== 'gone'
-          : linked
-    }
+    const hasLinkedChat =
+      !params.ignoreWatermark && (await larkTopicHasChat(seam, host, externalId, routed))
     resettingChat = !hasLinkedChat
     const watermarkCreateTime = hasLinkedChat ? existingThread?.lastHandledCreateTime : undefined
     usedWatermark = watermarkCreateTime !== undefined
@@ -172,15 +193,24 @@ export async function resolveLarkTopicTurnContext(params: {
       ]
     }
   }
+  if (routed.isGroup && !senderName) {
+    // Shares one limit with the history read above, so a slow Lark never holds a message for both.
+    const waitMs = Math.max(0, NAMES_WAIT_MS - (performance.now() - params.startedAt))
+    const names = await larkNamesAt(params.client, { chatId: routed.event.chatId }, waitMs)
+    senderName = names.get(routed.event.senderOpenId) || undefined
+  }
   if (params.extraContext?.length) {
     const base =
       context ?? routed.teammateContext.map((line) => localConnectorContextItem(line, null))
     context = [...base, ...params.extraContext]
   }
   let note: string | undefined = params.extraNote
-  if (routed.isGroup && routed.mentionedBot && !text) {
-    text = `@${routed.bot.name}`
-    note = [params.extraNote, bareMentionNote(context)].filter(Boolean).join('\n')
+  if (routed.isGroup && routed.mentionedBot) {
+    // As on Slack and Discord, a mention with no words gets its own note instead.
+    const mention = params.text
+      ? deliveryNote({ mentioned: true, asker: buildConnectorAsker(routed) }, [], null).note
+      : bareMentionNote(context)
+    note = [params.extraNote, mention].filter(Boolean).join('\n') || undefined
   }
   const markAccepted = () => {
     if (!routed.isGroup) {
@@ -200,7 +230,7 @@ export async function resolveLarkTopicTurnContext(params: {
       resettingChat
     )
   }
-  return { text, context, senderName, note, usedWatermark, markAccepted }
+  return { context, senderName, note, usedWatermark, markAccepted }
 }
 
 export async function deliverLarkTopicTurn(params: {
@@ -220,35 +250,51 @@ export async function deliverLarkTopicTurn(params: {
   stateStore: LarkStateStore
   resolveLocalBotName?: (appId: string) => string | undefined
   timeoutMs?: number
+  getRouter: () => Pick<LarkRouter, 'roleNow'>
   now: () => number
 }): Promise<{ delivery: Delivery; markAccepted: () => void }> {
-  const { seam, host, externalId, routed, images } = params
-  const buildInput = (turn: Awaited<ReturnType<typeof resolveLarkTopicTurnContext>>) => ({
+  const { seam, host, externalId, images, client } = params
+  const text =
+    params.text ||
+    (params.routed.isGroup && params.routed.mentionedBot ? `@${params.routed.bot.name}` : '')
+  const routed = { ...params.routed, text }
+  const input = {
     agent: routed.bot.agent,
     target: { kind: 'bot' as const, botId: routed.bot.id },
-    prompt: turn.text,
-    asker: buildConnectorAsker({ ...routed, text: turn.text }, turn),
+    prompt: text,
+    asker: buildConnectorAsker(routed),
     reply: {
       account: larkReplyAccount(routed.app.appId),
       ...(routed.app.installationId ? { bindingId: routed.app.installationId } : {})
     },
     ...(images.length > 0 ? { images } : {})
-  })
-  const ctxParams = { ...params, hasImages: images.length > 0 }
-  let topicTurn = await resolveLarkTopicTurnContext(ctxParams)
+  }
+  const ctxParams = { ...params, hasImages: images.length > 0, startedAt: performance.now() }
+  if (routed.isGroup && !routed.event.threadId && !routed.senderName) {
+    // Read on arrival: its turn in the queue may come only after the limit on this wait.
+    void larkNamesAt(client, { chatId: routed.event.chatId })
+  }
+  let topicTurn: Awaited<ReturnType<typeof resolveLarkTopicTurnContext>> | undefined
+  // In the conversation's queue, so a Stop during these reads keeps the message from starting.
+  const prepare = async () => {
+    if (!topicTurn || topicTurn.usedWatermark) {
+      const ignoreWatermark = topicTurn !== undefined
+      topicTurn = await resolveLarkTopicTurnContext({ ...ctxParams, ignoreWatermark })
+    }
+    // Last, as the sender can be removed or the app disconnected during the reads.
+    const role = params.getRouter().roleNow(params.routed)
+    return role
+      ? buildConnectorAsker({ ...routed, role }, topicTurn)
+      : refused('conversation_cancelled')
+  }
   const delivery = await deliverLocalMessage(
     seam,
     host,
     { source: 'lark', externalId },
     routed.event.messageId,
-    buildInput(topicTurn),
+    input,
     false,
-    async () => {
-      if (topicTurn.usedWatermark) {
-        topicTurn = await resolveLarkTopicTurnContext({ ...ctxParams, ignoreWatermark: true })
-      }
-      return buildInput(topicTurn)
-    }
+    prepare
   )
-  return { delivery, markAccepted: () => topicTurn.markAccepted() }
+  return { delivery, markAccepted: () => topicTurn?.markAccepted() }
 }

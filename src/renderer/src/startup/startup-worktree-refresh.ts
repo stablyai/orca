@@ -1,6 +1,7 @@
 import type { StartupActions } from '../app-shell/startup/startup-actions-selector'
 import { useAppStore } from '../store'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { showKnownLocalWorktrees } from '../store/slices/worktrees/listing/known-local-worktree-fetch'
 import { purgeHydratedWorktrees } from '../store/slices/worktrees/listing/hydrated-worktree-purge'
 import { refreshChangedNonRuntimeRepoWorktrees } from '../store/slices/worktrees/listing/changed-repo-worktree-listing'
 import type { WorktreeRefreshResult } from '../store/slices/worktrees/listing/worktree-refresh-result'
@@ -47,9 +48,11 @@ export async function refreshStartupWorktrees(
       console.warn(`Startup worktree refresh failed for host ${hostId}:`, err)
     }
   }
-  // The local scan reads this same list synchronously below.
   const scanRepos = useAppStore.getState().repos
-  const localRefresh = refreshHost('local')
+  // The scan starts after the known rows land, so it compares against them like any later refresh.
+  const localRefresh = showKnownLocalWorktrees(useAppStore.setState, useAppStore.getState).then(
+    () => refreshHost('local')
+  )
   let catalogsSucceeded = true
   try {
     const outcomes = await Promise.allSettled([

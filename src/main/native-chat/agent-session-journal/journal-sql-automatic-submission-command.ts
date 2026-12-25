@@ -1,17 +1,17 @@
-import { checkpointJournalRequestEvents } from './journal-writer-request-events'
+import { checkpointJournalRequestEvents } from './request-failures/journal-writer-request-events'
 import type Database from '../../sqlite/sync-database'
 import { structuredMessageSteeringOptionsDiffer } from '../../../shared/agent-session/options/codex-message-compiler'
 import { queuedCardTurnOptions } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { JournalAutomaticSubmissionResult } from './journal-automatic-submission'
-import { selectJournalAutomaticSubmission } from './journal-domain-automatic-selection'
+import { selectJournalAutomaticSubmission } from './submissions/journal-domain-automatic-selection'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
-import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
-import { journalDomainEditLeaseDeadline } from './journal-domain-edit-leases'
-import { JournalSqlScope } from './journal-sql-scope'
+import { applyJournalDomainQueueCommand } from './queued-messages/journal-domain-queue-command'
+import { journalDomainEditLeaseDeadline } from './queued-messages/journal-domain-edit-leases'
+import { JournalSqlScope } from './chat-reads/journal-sql-scope'
 import { journalSqlFailure } from './journal-sql-failure'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
-import type { JournalWriterCommand } from './journal-writer-command'
+import type { JournalWriterCommand } from './writing/journal-writer-command'
 
 /** SQL owns the selected card, its sparse intent and its conversion failure policy. */
 export function applyJournalSqlAutomaticSubmissionCommand(
@@ -69,11 +69,10 @@ export function applyJournalSqlAutomaticSubmissionCommand(
     )
   }
   const { card, steer } = selected
+  // Read with the card in this one transaction, never captured before it: a pick lands wholly
+  // before the claim, which runs on it, or after, for the next message.
   const effectiveCardOptions = card
-    ? queuedCardTurnOptions(card, selection.cardPicksApply === true, {
-        provider: selection.provider ?? selection.picks?.owner,
-        providerSwitchedAtFence: selection.providerSwitchedAtFence
-      })
+    ? queuedCardTurnOptions(card, selection.cardPicksApply === true, selected.chat ?? undefined)
     : undefined
   if (
     !card ||

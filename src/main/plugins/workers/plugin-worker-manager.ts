@@ -9,6 +9,7 @@ import {
 } from './worker-supervision/plugin-supervisor'
 import type { PluginWorkerHandle } from './parent-process/plugin-host-process-types'
 import type { PluginWorkerManagerOptions } from './worker-supervision/plugin-worker-manager-options'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { PluginWorkerSlots } from './worker-supervision/plugin-worker-slot-pool'
 import {
   startPluginWorkerAttempt,
@@ -22,10 +23,7 @@ import {
   forgetPluginWorkerGenerationIfIdle,
   nextPluginWorkerGeneration
 } from './worker-supervision/plugin-worker-generation-retention'
-import {
-  finishPluginWorkerActivation,
-  pluginWorkerErrorText
-} from './worker-supervision/plugin-worker-lifecycle'
+import { finishPluginWorkerActivation } from './worker-supervision/plugin-worker-lifecycle'
 import { PluginWorkerDrains } from './worker-supervision/plugin-worker-drains'
 import { PluginWorkerIdleClock } from './worker-supervision/plugin-worker-idle-clock'
 
@@ -165,7 +163,7 @@ export class PluginWorkerManager {
       recordFailure: (error) => this.recordFailure(spec.pluginKey, 'worker failed to start', error),
       erroredError: (error) =>
         new Error(
-          `plugin ${spec.pluginKey} is errored after repeated failures: ${pluginWorkerErrorText(error)}`
+          `plugin ${spec.pluginKey} is errored after repeated failures: ${errorMessage(error)}`
         )
     })
   }
@@ -197,7 +195,7 @@ export class PluginWorkerManager {
     if (decision.restart) {
       this.options.log(pluginKey)(
         'warn',
-        `${context}${error ? `: ${pluginWorkerErrorText(error)}` : ''}; restart ${decision.attempt} in ${decision.delayMs}ms`
+        `${context}${error ? `: ${errorMessage(error)}` : ''}; restart ${decision.attempt} in ${decision.delayMs}ms`
       )
     } else if (decision.state === 'errored') {
       this.options.log(pluginKey)('error', `${context}; marked errored after repeated failures`)

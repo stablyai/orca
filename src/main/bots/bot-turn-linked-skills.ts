@@ -31,6 +31,8 @@ export type BotTurnSkills = {
    *  null: unknown, so the next turn sends it). */
   skillsNow: string | null
   skills: string | null
+  /** `skills` as the launch's own prompt gave it, which a compaction keeps. */
+  launchedSkills: string | null
   /** The linked projects `skillsNow` reflects; null: unknown. */
   skillProjects: string | null
 }
@@ -47,6 +49,11 @@ export const linkedProjectsKey = (
   return sortedDisabled.length > 0
     ? JSON.stringify({ ids: sortedIds, disabled: sortedDisabled })
     : JSON.stringify(sortedIds)
+}
+
+export function launchedLinkedSkills(section: string | null, delivered: boolean) {
+  const skills = delivered ? fingerprint(section) : null
+  return { skillsNow: section, skills, launchedSkills: skills }
 }
 
 /** The linked-skills replacement the agent still needs: what it was given against what it should

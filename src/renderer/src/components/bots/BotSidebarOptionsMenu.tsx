@@ -1,7 +1,14 @@
 import React from 'react'
 import { FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
-import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger
+} from '@/components/ui/dropdown-menu'
+import { RowDisplayItems } from '@/components/sidebar/threads/ThreadDisplayMenu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
 import { SidebarOptionsPopover } from '@/components/sidebar/worktree-list/controls/SidebarOptionsPopover'
@@ -129,6 +136,17 @@ export function BotSidebarOptionsMenu({
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
       />
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          {t('bots.options.workerDisplay', 'Worker display')}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent>
+          <RowDisplayItems
+            display={view.workerDisplay}
+            onChange={(patch) => setView({ workerDisplay: { ...view.workerDisplay, ...patch } })}
+          />
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />
       <FilterToggleRow

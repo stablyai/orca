@@ -1,3 +1,4 @@
+import type { PtyHookSelection } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { delimiter } from 'node:path'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -24,13 +25,13 @@ export function stripInheritedClaudePluginDir(
 
 export function applyClaudeAgentViewEnv(
   env: Record<string, string>,
-  opts: BuildPtyHostEnvOptions
+  opts: BuildPtyHostEnvOptions & PtyHookSelection
 ): void {
   stripInheritedClaudePluginDir(env, 'ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR')
   delete env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
   delete env.ORCA_CLAUDE_CONFIG_DIR
   if (
-    !opts.agentStatusHooksEnabled ||
+    (!opts.agentStatusHooksEnabled && !opts.awaitingHookDecision) ||
     opts.claudeSubagentNavigationEnabled === false ||
     opts.claudeSideloadRefused === true ||
     !isTuiAgentEnabled('claude', opts.disabledTuiAgents) ||
@@ -38,7 +39,10 @@ export function applyClaudeAgentViewEnv(
   ) {
     return
   }
-  const cached = getClaudeAgentViewService(opts.userDataPath).read(env.CLAUDE_CONFIG_DIR)
+  const cached = getClaudeAgentViewService(opts.userDataPath).read(
+    env.CLAUDE_CONFIG_DIR,
+    opts.awaitingHookDecision
+  )
   if (!cached) {
     return
   }
