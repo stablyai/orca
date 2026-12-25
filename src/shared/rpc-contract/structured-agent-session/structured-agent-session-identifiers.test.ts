@@ -24,6 +24,13 @@ it('accepts a trailing-space folder path on structured worktree selectors', () =
     }).success
   ).toBe(true)
   expect(
+    ModelCatalogParams.safeParse({
+      agent: 'codex',
+      worktree: 'repo::C:/tmp/orca-model-picker-trailing ',
+      waitForListing: true
+    }).success
+  ).toBe(true)
+  expect(
     ContinuationContextParams.safeParse({
       sessionId: 'sess_81515',
       workspaceId: 'repo::/tmp/orca-model-picker-trailing ',
@@ -43,6 +50,9 @@ it('still rejects surrounding whitespace on ordinary identifiers and empty path 
   expect(ModelCatalogParams.safeParse({ agent: 'codex', worktree: 'id:repo:: ' }).success).toBe(
     false
   )
+  expect(
+    ModelCatalogParams.safeParse({ agent: 'codex', worktree: 'name:build::nightly ' }).success
+  ).toBe(false)
   expect(
     ContinuationContextParams.safeParse({
       sessionId: 'sess_81515',
