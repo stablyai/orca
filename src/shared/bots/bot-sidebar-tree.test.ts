@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { BotChatTreeChat, BotChatTreeWorker } from './bot-chat-tree'
+import type { BotChatFold, BotChatTreeChat, BotChatTreeWorker } from './bot-chat-tree'
 import { botSidebarListedChats, type BotSidebarWorkspaceLike } from './bot-sidebar-chat-groups'
 import { buildBotSidebarTree } from './bot-sidebar-tree'
 import { chatPaneKey } from '../agent-session/view/chat-pane-address'
@@ -38,12 +38,18 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
 
   const linesOf = (tree: ReturnType<typeof buildBotSidebarTree<BotSidebarWorkspaceLike>>) =>
     tree.chats.map((c) => [c.chat.chatId, c.lines.map((l) => l.id)])
-  it('keeps a live dispatch under the viewer’s idle side chat without a tab', () => {
+  // What the sidebar draws: an open chat's lines, then the stray ones.
+  const drawn = (tree: ReturnType<typeof buildBotSidebarTree<BotSidebarWorkspaceLike>>) => [
+    ...tree.chats.flatMap((c) => (c.open ? c.lines.map((l) => l.id) : [])),
+    ...tree.stray.map((l) => l.id)
+  ]
+
+  function viewLiveSideChat(folds: Partial<Record<string, BotChatFold>>) {
     const side = source()
     side.running = [{ ...running('worker'), dispatchId: 'dispatch' }]
     side.runningTotal = 1
     const chats = [home(), side]
-    const tree = buildBotSidebarTree({
+    return buildBotSidebarTree({
       chats,
       listedChats: botSidebarListedChats(chats, [
         { paneKey: chatPaneKey('source'), title: 'Source' }
@@ -51,14 +57,27 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
       workspaces: [made('worker')],
       workspaceChats: { worker: 'source' },
       lineLive: new Map([['worker', 1]]),
-      foldOf: () => 'open',
+      foldOf: (chatId) => folds[chatId],
       stepsOf: () => 0,
       activeLineId: 'worker'
     })
+  }
+
+  it('keeps a live dispatch under the viewer’s idle side chat without a tab', () => {
+    const tree = viewLiveSideChat({ home: 'open', source: 'open' })
     expect(linesOf(tree)).toEqual([
       ['home', []],
       ['source', ['worker']]
     ])
+    expect(drawn(tree)).toEqual(['worker'])
     expect(tree.stray).toEqual([])
+  })
+
+  it('draws the open line once, as a stray row, while its side chat without a tab is folded', () => {
+    for (const home of [undefined, 'open'] as const) {
+      const tree = viewLiveSideChat({ home })
+      expect(drawn(tree)).toEqual(['worker'])
+      expect(tree.stray.map((l) => l.id)).toEqual(['worker'])
+    }
   })
 })

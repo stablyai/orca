@@ -55,8 +55,9 @@ export type BotSidebarChatView<T> = {
 
 export type BotSidebarTree<T> = {
   chats: BotSidebarChatView<T>[]
-  /** The open workspace when no listed chat has it, or when it moved under a folded Home Chat, so the
-   *  sidebar still shows where you are. A worker left out here stays in the Chats tab. */
+  /** The open workspace when no listed chat has it, or when a folded Home Chat it moved under or a
+   *  folded side chat listed only for its live worker (no tab) hides it, so the sidebar still shows
+   *  where you are. A worker left out here stays in the Chats tab. */
   stray: T[]
   /** Each workspace's note: handed over, or from a closed chat. */
   notes: ReadonlyMap<string, BotSidebarLineNote>
@@ -141,6 +142,9 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   })
   const listed = new Set(groups.flatMap((group) => group.workspaces.map((line) => line.id)))
   const homeOpen = chats.some((view) => view.chat.origin === 'home' && view.open)
+  const foldedWithoutTab = chats.filter(
+    ({ chat, open }) => chat.origin === 'side' && chat.tab === false && !open
+  )
   const notes = botSidebarLineNotes(input.chats)
   for (const line of input.workspaces) {
     if (listed.has(line.id) && moved(line) && !notes.has(line.id)) {
@@ -150,7 +154,11 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   return {
     chats,
     stray: input.workspaces.filter(
-      (line) => isActiveLine(line) && (!listed.has(line.id) || (moved(line) && !homeOpen))
+      (line) =>
+        isActiveLine(line) &&
+        (!listed.has(line.id) ||
+          (moved(line) && !homeOpen) ||
+          foldedWithoutTab.some((view) => view.lines.includes(line)))
     ),
     notes
   }
