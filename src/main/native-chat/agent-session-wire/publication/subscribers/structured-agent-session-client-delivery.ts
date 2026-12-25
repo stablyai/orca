@@ -89,7 +89,7 @@ export class StructuredAgentSessionClientDelivery {
       now,
       currentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
       deps,
-      onAgentStarted,
+      onAgentStarted: (id) => (this.turnCompletionFeed.reopened.askAgain(id), onAgentStarted(id)),
       onChildWorkChanged,
       readUsageLimitContinue: usageLimit?.read,
       switchHoldsEnd: usageLimit?.holdsEnd

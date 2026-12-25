@@ -15667,8 +15667,10 @@
           "samePublisher": "更多列为 {{value0}} 的插件"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "Codex 登录未完成",
           "codexSignInTimedOut": "Codex 登录等待超时，请重试",
           "codexSignInUnavailable": "Codex 登录暂时不可用，请一分钟后重试",
+          "claudeSignInClosedEarly": "Claude 登录未完成",
           "claudeSignInFailed": "Claude 登录失败，请重试",
           "claudeCliNotFound": "找不到 Claude Code CLI。请安装 Claude Code，并确保 `{{command}}` 位于 {{pathVariable}} 中（如果刚刚安装，请重启 Orca），然后重试。"
         },
@@ -35389,7 +35391,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "已将 {{name}} 添加到 {{distro}}",
+    "addedNext": "请从新条目启动智能体和终端。源代码管理、工作树和分支保留在 Windows 条目中。",
+    "back": "返回",
     "choice": "保留在 {{drive}}，在 {{distro}} 中运行智能体",
+    "confirm": "确认",
+    "done": "完成",
     "updateHost": "请更新 {{distro}} 中的 Orca，以便在 Windows 驱动器上的文件夹中运行智能体。",
     "warning": "仅用于智能体和终端。源代码管理、工作树和分支保留在 Windows 条目中。在 Windows 中所做的编辑会在刷新时显示。在大型文件夹中，搜索和快速打开可能较慢或超时。智能体在那里自行运行的 Git 可能会报告错误的换行符更改，并且速度较慢。"
   },
