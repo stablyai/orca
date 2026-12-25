@@ -2,8 +2,8 @@ import { create } from 'zustand'
 import { useCallback, useContext } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   isTabOwnedByThisWindow,
   isWorkspaceOwnedByThisWindow,

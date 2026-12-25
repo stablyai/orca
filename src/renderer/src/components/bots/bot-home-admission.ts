@@ -4,8 +4,8 @@ import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import type { ChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { Bot } from '../../../../shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
 
 type BotHome = Pick<Bot, 'folderWorkspaceId'> & BotOnHost
 

@@ -9,7 +9,7 @@ import {
   isTabOwnedByThisWindow,
   isWorkspaceOwnedByThisWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { structuredAgentSessionTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import { nativeChatSlotKeyAt } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'

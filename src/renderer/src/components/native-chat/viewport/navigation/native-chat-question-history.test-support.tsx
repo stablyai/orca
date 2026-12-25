@@ -3,9 +3,9 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { createContext, Fragment, useContext, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { afterEach, expect, vi, type Mock } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import type { AgentSessionHistoryResult } from '../../../../../../shared/agent-session/agent-session-wire'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { AgentSessionHistoryResult } from '#shared/agent-session/agent-session-wire'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type {
   NativeChatMessageSlot,
   NativeChatTranscriptSlot

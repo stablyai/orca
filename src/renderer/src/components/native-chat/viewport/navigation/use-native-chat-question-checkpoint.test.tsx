@@ -2,9 +2,9 @@
 import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { workspaceIdentityOf } from '../../../../../../shared/window-ownership/window-claims'
-import type { AgentSessionHistoryResult } from '../../../../../../shared/agent-session/agent-session-wire'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { AgentSessionHistoryResult } from '#shared/agent-session/agent-session-wire'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { useStructuredAgentSessionHistoryWindow } from '../../session/structured/read/use-structured-agent-session-history-window'
 import {

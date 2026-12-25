@@ -1,14 +1,14 @@
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import type { BotOnHost } from '@/lib/bot-hosts'
 import { questionHomeOwned, questionOpenedDestination } from './items/bot-question-destination'
-import type { StructuredSessionOpenResult } from '../../../../shared/agent-session/view/open-structured-agent-session'
+import type { StructuredSessionOpenResult } from '#shared/agent-session/view/open-structured-agent-session'
 import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { questionSessionOpenDeps } from './items/bot-question-session-deps'
 import type { StructuredSessionOpenFeedback } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import type { Bot } from '../../../../shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
 import {
   beginFreshBotItemQuestionOpen,
   retireFailedQuestionReplacement,

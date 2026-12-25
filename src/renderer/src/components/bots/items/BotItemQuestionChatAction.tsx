@@ -6,10 +6,10 @@ import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-own
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { questionHomeOwned } from './bot-question-destination'
-import type { Bot } from '../../../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import type { Bot } from '#shared/bot-types'
+import { isBotGroupMemberSession } from '#shared/bots/bot-group'
 import { openBotChatTab } from '../bot-session-open'
 import {
   beginBotItemQuestionOpen,

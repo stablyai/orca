@@ -1,4 +1,4 @@
-import type { StructuredSessionOpenResult } from '../../../../../shared/agent-session/view/open-structured-agent-session'
+import type { StructuredSessionOpenResult } from '#shared/agent-session/view/open-structured-agent-session'
 
 export function reportStructuredOpen(
   result: StructuredSessionOpenResult,

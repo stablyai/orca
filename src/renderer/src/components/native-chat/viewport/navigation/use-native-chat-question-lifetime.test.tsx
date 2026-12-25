@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   beginBotItemQuestionOpen,
   cancelBotItemQuestionOpen,
@@ -11,7 +11,7 @@ import {
   useBotItemQuestionChatTarget
 } from '@/components/bots/items/bot-item-question-chat-target'
 import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import {
   useNativeChatNavigation,

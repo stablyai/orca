@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
-import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 
 type TestTab = {
   id: string

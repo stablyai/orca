@@ -1,5 +1,5 @@
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { nativeChatBotNoteAskedItems } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { nativeChatBotNoteAskedItems } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 
 export function botQuestionMessage(
   conversation: readonly NativeChatMessage[],

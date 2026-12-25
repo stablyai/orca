@@ -13,8 +13,8 @@ import {
   consumeBotItemQuestion
 } from '@/components/bots/items/bot-item-question-chat-target'
 import type { BotItemQuestionChatTarget } from '@/components/bots/items/bot-item-question-chat-target'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { botQuestionMessage } from './bot-question-message'
 import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'

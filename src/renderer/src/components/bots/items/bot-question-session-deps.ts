@@ -11,7 +11,7 @@ import {
   structuredAgentSessionOwnerForTab
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { questionHomeOwned } from './bot-question-destination'
 
 export function questionSessionOpenDeps(hostId: ExecutionHostId, signal?: AbortSignal) {

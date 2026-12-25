@@ -13,7 +13,7 @@ import {
   watchChatOpenIntent,
   type ChatOpenIntent
 } from '@/lib/agent-session/open/chat-open-intent'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
 import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { revealWorkerPane } from '@/lib/open-orchestration-worker'

@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
-import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   beginBotItemQuestionOpen,
   cancelBotItemQuestionOpen,

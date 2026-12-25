@@ -9,17 +9,17 @@ import {
   isWorkspaceOwnedByThisWindow,
   ownerWindowKeyOfAgentSession
 } from '@/lib/workspace/ownership/window-ownership-client'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { StructuredSessionOpenResult } from '../../../../../shared/agent-session/view/open-structured-agent-session'
-import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
-import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
-import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { structuredAgentSessionHostTabId } from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { StructuredSessionOpenResult } from '#shared/agent-session/view/open-structured-agent-session'
+import type { WindowOwnershipSnapshot } from '#shared/window-ownership/window-claims'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
+import { structuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { AppState } from '@/store/types'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { rawFolderWorkspaceIdOf } from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { rawFolderWorkspaceIdOf } from '#shared/workspace/identity/shared-folder-workspace-id'
 
 type QuestionState = WorktreeRuntimeOwnerState & Pick<AppState, 'unifiedTabsByWorktree'>
 
