@@ -1,4 +1,4 @@
-// Decision 4 with the bridge offline: a connect already waiting out an idle-stopped orcad's exit
+// With the bridge offline, a connect already waiting out an idle-stopped orcad's exit
 // when the WSL hosts switch turns off must not arm a liveness watch once the wait ends.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 

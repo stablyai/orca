@@ -21,6 +21,7 @@ import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types
 
 import { runStructuralReattachAfterWebgl } from '../deferred-webgl-connect-wait'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneAttachAttempt, PanePtyIdentity } from '../pane-session-field-groups'
 
 import type { ReattachPayloadContext } from './reattach-payload-context'
 import { createReattachPayloadHandlers } from './apply-reattach-payload'
@@ -32,48 +33,36 @@ import {
 import {
   classifyParkRevealSnapshot,
   type ParkRevealNoHostImageReason,
-  type ParkRevealRetryLedger
+  type ParkRevealRetryLedger,
+  type ParkRevealSnapshotVerdictMembers
 } from '../output-restore/park-reveal-snapshot-verdict'
 
 type ReattachResultSession = ReattachPayloadSession &
+  PaneAttachAttempt &
+  PanePtyIdentity &
+  ParkRevealSnapshotVerdictMembers &
   Pick<
     ConnectPanePtySession,
-    | 'agentCompletionCoordinator'
-    | 'buildColdRestoreAgentResumeStartup'
-    | 'discardAgentPreReadyDraft'
-    | 'mainStartAttach'
-    | 'runtimeEnvironmentId'
-    | 'activePanePtyBinding'
-    | 'activePanePtyBindingBoundAt'
-    | 'cacheKey'
-    | 'deps'
-    | 'disposed'
-    | 'handleReattachResult'
-    | 'mountFollowsTerminalPark'
-    | 'noteBoundProcessIncarnation'
-    | 'registerEffectiveLaunchConfig'
-    | 'cancelSavedResumeStartup'
-    | 'registerPaneSerializerFor'
-    | 'registerSideEffectFactConsumerForPty'
-    | 'remotePtyIncarnationId'
-    | 'reportPanePtyVisibility'
-    | 'retryUnverifiableParkRevealSnapshot'
-    | 'sampleVisiblePaneForegroundAgent'
-    | 'warnParkRevealNoHostImage'
-    | 'scheduleReattachIdleAgentCursorReset'
-    | 'serializeHiddenOutputSnapshot'
-    | 'settlePaneAttachAttempt'
-    | 'setPanePtyFitBinding'
-    | 'startFreshColdRestoreAgentResume'
-    | 'structuralReplayCoordinator'
     | 'syncPanePtyLayoutBinding'
-    | 'clearExitedPanePtyLayoutBinding'
+    | 'startFreshColdRestoreAgentResume'
+    | 'setPanePtyFitBinding'
+    | 'activePanePtyBindingBoundAt'
+    | 'discardAgentPreReadyDraft'
+    | 'reportPanePtyVisibility'
+    | 'registerSideEffectFactConsumerForPty'
     | 'syncHiddenRendererPtyDelivery'
-    | 'transportStreamGeneration'
+    | 'agentCompletionCoordinator'
+    | 'sampleVisiblePaneForegroundAgent'
+    | 'mountFollowsTerminalPark'
+    | 'serializeHiddenOutputSnapshot'
+    | 'scheduleReattachIdleAgentCursorReset'
+    | 'mainLaunchFacts'
+    | 'applyInitialAgentStatus'
+    | 'hiddenOutputRestoreLegacyPtyId'
   >
 
-export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): void {
-  const session: ReattachResultSession = sessionBag
+export function bindHandleReattachResult(sessionBag: ReattachResultSession): void {
+  const session = sessionBag
   session.handleReattachResult = async (
     result: PtyConnectResult | string | void,
     staleSessionId?: string | null,
