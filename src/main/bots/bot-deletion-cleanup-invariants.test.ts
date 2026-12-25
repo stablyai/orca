@@ -15,20 +15,24 @@ import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { releaseBotHomeOwners } from '../runtime/workspaces/metadata/release-bot-home-owners'
 import * as botChatSession from './bot-chat-session'
 import { BotController } from './bot-controller'
-import { createBotGroup, deleteBotGroup } from './bot-group-membership'
-import type { BotGroupRuntime } from './bot-group-runtime'
-import { BotGroupStore } from './bot-group-store'
-import { localBotHomeFilesystem } from './bot-home'
+import { createBotGroup, deleteBotGroup } from './groups/bot-group-membership'
+import type { BotGroupRuntime } from './groups/bot-group-runtime'
+import { BotGroupStore } from './groups/bot-group-store'
+import { localBotHomeFilesystem } from './workspaces/bot-home'
 import {
   removeBotGroupHome,
   removeBotGroupHomeFolder,
   resolveBotGroupHomeFolder
-} from './bot-home-workspace'
+} from './workspaces/bot-home-workspace'
 import type { BotItemBotActor } from './bot-items-input'
-import { BotItemsStore } from './bot-items-store'
-import * as botMailChat from './bot-mail-chat'
-import { BotSalvageStore, salvageFileIo, salvageStoreFile } from './bot-memory-salvage-store'
-import { botOwnerOf } from './bot-workspace-place'
+import { BotItemsStore } from './items/bot-items-store'
+import * as botMailChat from './chats/bot-mail-chat'
+import {
+  BotSalvageStore,
+  salvageFileIo,
+  salvageStoreFile
+} from './soul-memory/bot-memory-salvage-store'
+import { botOwnerOf } from './workspaces/bot-workspace-place'
 import { teammateTabListKey } from './team-share/teammate-rules'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stubs supply only fields read by the unit under test.

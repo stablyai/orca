@@ -100,7 +100,11 @@ export async function reopenClosedUnsavedFiles(
         }
       }
       const store = useAppStore.getState()
-      const fileId = await store.openFile(fileInfo, { preview: false, focusEditor: !asDirtyDrafts })
+      const fileId = await store.openFile(fileInfo, {
+        preview: false,
+        focusEditor: !asDirtyDrafts,
+        newlyCreated: true
+      })
       if (!fileId) {
         throw new Error('The file did not open')
       }

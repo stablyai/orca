@@ -119,11 +119,13 @@ export abstract class OrcaRuntimeWithPtyController extends OrcaRuntimeWithGetRun
   markPtyStopRequested(ptyId: string, source?: 'operator'): void {
     this.intentionalPtyStops.noteStopRequest(ptyId, source)
     this.stopRequestedPtyIds.add(ptyId) // Exit codes alone cannot identify operator closes (STA-4603).
+    this.sidebarFacts?.workspaceActivity.refreshPty(ptyId)
   }
 
   /** A stop that failed or was refused: the PTY runs on, so nothing may read it as closing. */
   clearPtyStopRequest(ptyId: string): void {
     this.stopRequestedPtyIds.delete(ptyId)
+    this.sidebarFacts?.workspaceActivity.refreshPty(ptyId)
   }
 
   isPtyStopRequested(ptyId: string): boolean {

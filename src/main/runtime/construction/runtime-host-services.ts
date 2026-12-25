@@ -300,7 +300,7 @@ export abstract class RuntimeHostServices extends OrcaRuntimeWithTerminalDrivers
     },
     emitWorktreeLifecycle: (event) => this.worktreeLifecycleEvents.emit(event),
     isBotGroupHome: async (id) =>
-      (await import('../../bots/bot-group-runtime')).isBotGroupHomeFolderWorkspace(this, id)
+      (await import('../../bots/groups/bot-group-runtime')).isBotGroupHomeFolderWorkspace(this, id)
   })
 
   readonly repositories = new RuntimeRepositoryCommands({

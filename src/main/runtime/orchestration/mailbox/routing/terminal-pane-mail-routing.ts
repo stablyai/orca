@@ -249,11 +249,6 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleep
     })
   }
 
-  deliverPendingMessagesForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
-    this.restoredMailRedrive.taken(handle)
-    this.orchestrationMailboxNotifications.deliverForHandle(handle, reservedTypes)
-  }
-
   protected onAgentStatusRowChanged(paneKey: string): void {
     this.agentProjections.orchestrationReply.invalidate()
     const { holds } = this.orchestrationMailboxPointerDelivery

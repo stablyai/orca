@@ -55,8 +55,8 @@ it('discovers a legacy room and allocates just one home across overlapping recov
     requireStructuredHost: async () => ({})
   }))
   const { runtime, db } = await coldRuntime()
-  const { loadStoredBotGroups } = await import('../../bots/bot-group-runtime-registry')
-  const { migrateBotGroupHomes } = await import('../../bots/bot-group-home-migration')
+  const { loadStoredBotGroups } = await import('../../bots/groups/bot-group-runtime-registry')
+  const { migrateBotGroupHomes } = await import('../../bots/groups/bot-group-home-migration')
   db.botGroups.ensureBotGroupTables()
   const { folder: _folder, folderWorkspaceId: _id, ...fields } = room
   const legacy = { ...fields, anchorSessionId: 'old' }
@@ -82,8 +82,9 @@ it('discovers a legacy room and allocates just one home across overlapping recov
 
 it('keeps broken room storage closed and retries after the old messages table is repaired', async () => {
   const { runtime, db, hosts, mail, unread } = await coldRuntime()
-  const { loadStoredBotGroups } = await import('../../bots/bot-group-runtime-registry')
-  const { botGroupSessionMembershipCurrent } = await import('../../bots/bot-group-session-access')
+  const { loadStoredBotGroups } = await import('../../bots/groups/bot-group-runtime-registry')
+  const { botGroupSessionMembershipCurrent } =
+    await import('../../bots/groups/bot-group-session-access')
   db.db.exec(`CREATE TABLE bot_groups (id TEXT PRIMARY KEY, record TEXT NOT NULL);
     CREATE TABLE bot_group_messages (sequence INTEGER PRIMARY KEY AUTOINCREMENT,
       id TEXT NOT NULL UNIQUE, group_id TEXT NOT NULL, record TEXT NOT NULL);
