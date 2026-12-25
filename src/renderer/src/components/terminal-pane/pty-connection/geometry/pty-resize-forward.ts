@@ -16,6 +16,7 @@ import {
 import { installForegroundGridDriftProbe } from './foreground-grid-drift-probe'
 import { initializePaneGeometry, readPaneSize } from './read-pane-size'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PtySizing, PaneSessionBase } from '../pane-session-field-groups'
 
 export type PtyResizeForward = {
   shouldSuppressDesktopPtyResize: () => boolean
@@ -32,7 +33,19 @@ export type PtyResizeForward = {
   readPaneSize: () => { width: number; height: number } | null
 }
 
-export function installPtyResizeForward(session: ConnectPanePtySession): void {
+type PtyResizeForwardSession = PaneSessionBase &
+  PtySizing &
+  Pick<
+    ConnectPanePtySession,
+    | 'predictiveEcho'
+    | 'suppressStructuralReplayPtyResize'
+    | 'runtimeEnvironmentId'
+    | 'transportOptions'
+    | 'transportStreamGeneration'
+    | 'terminalSelectionFitGuard'
+  >
+
+export function installPtyResizeForward(session: PtyResizeForwardSession): void {
   session.shouldSuppressDesktopPtyResize = (): boolean => {
     const currentPtyId = session.transport.getPtyId()
     return Boolean(

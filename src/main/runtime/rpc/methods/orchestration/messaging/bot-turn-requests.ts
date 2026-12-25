@@ -44,7 +44,7 @@ export async function readBotTurnRequests(
   const handles = JSON.stringify(chatHandles(sessionId))
   const noticeIds = new Set<string>()
   /** A handover notice stands only for requests still this chat's: a later Home Chat settles the rest. */
-  const requestIdsOf = (messageId: string): string[] => {
+  const requestIdsOf = (messageId: string): readonly string[] => {
     const ids = requestIdsOfMail(db, messageId)
     if (ids.length === 0 || ids[0] === messageId) {
       return ids
