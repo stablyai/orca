@@ -1154,6 +1154,27 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "sidebarSections": {
+      "title": "Bereiche der Seitenleiste",
+      "hide": "Diesen Bereich ausblenden",
+      "customize": "Seitenleiste anpassen",
+      "open": "Einstellungen der Seitenleiste",
+      "intro": {
+        "title": "Gestalte deine Seitenleiste",
+        "body": "Zeige nur die Bereiche, die du nutzt: Projekte, Bots oder die neue Threads-Ansicht.",
+        "notNow": "Nicht jetzt",
+        "preview": "Ausprobieren",
+        "previewTitle": "Wähle deine Bereiche",
+        "previewBody": "Die Seitenleiste ändert sich, während du umschaltest. Mit „Zurück“ machst du deine Änderungen rückgängig.",
+        "failed": "Die Einstellungen der Seitenleiste konnten nicht gespeichert werden. Versuche es erneut.",
+        "laterTitle": "Seitenleiste bleibt unverändert",
+        "laterDescription": "Du kannst Bereiche jederzeit unter Einstellungen › Darstellung ein- oder ausblenden.",
+        "keptTitle": "Bereiche der Seitenleiste gespeichert",
+        "keptDescription": "Du kannst sie jederzeit unter Einstellungen › Darstellung ändern."
+      },
+      "description": "Lass mindestens einen Bereich sichtbar.",
+      "botsUnavailable": "Bots sind ausgeschaltet."
+    },
     "pages": {
       "groups": {
         "agents": "Agenten",
@@ -24214,6 +24235,22 @@
         "checks_one": "{{count}} Prüfung",
         "checks_other": "{{count}} Prüfungen",
         "last-check": "Letzte Zielprüfung"
+      },
+      "piGoal": {
+        "label": "Ziel",
+        "statusLabel": "Status",
+        "objectiveLabel": "Ziel",
+        "usageLabel": "Nutzung",
+        "tokenUsage": "{{used}} / {{budget}} Tokens",
+        "status": {
+          "active": "aktiv",
+          "continuation": "läuft weiter",
+          "paused": "pausiert",
+          "resumed": "fortgesetzt",
+          "cleared": "entfernt",
+          "budgetLimited": "Budget erreicht",
+          "complete": "erreicht"
+        }
       },
       "fileLinks": {
         "notFound": "Datei nicht gefunden: {{value0}}",

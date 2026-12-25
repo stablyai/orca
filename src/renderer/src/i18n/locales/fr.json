@@ -696,6 +696,27 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "sidebarSections": {
+      "title": "Sections de la barre latérale",
+      "hide": "Masquer cette section",
+      "customize": "Personnaliser la barre latérale",
+      "open": "Paramètres de la barre latérale",
+      "intro": {
+        "title": "Une barre latérale à votre image",
+        "body": "N’affichez que les sections que vous utilisez : Projets, Bots ou la nouvelle vue Fils.",
+        "notNow": "Pas maintenant",
+        "preview": "Essayer",
+        "previewTitle": "Choisissez vos sections",
+        "previewBody": "La barre latérale se met à jour à chaque changement. Choisissez Revenir pour annuler vos modifications.",
+        "failed": "Impossible d’enregistrer les paramètres de la barre latérale. Réessayez.",
+        "laterTitle": "Barre latérale inchangée",
+        "laterDescription": "Vous pouvez afficher ou masquer des sections à tout moment dans Paramètres › Apparence.",
+        "keptTitle": "Sections de la barre latérale enregistrées",
+        "keptDescription": "Vous pouvez les modifier à tout moment dans Paramètres › Apparence."
+      },
+      "description": "Gardez au moins une section visible.",
+      "botsUnavailable": "Les Bots sont désactivés."
+    },
     "pages": {
       "groups": {
         "agents": "Agents",
@@ -24001,6 +24022,22 @@
         "checks_many": "{{count}} vérifications",
         "last-check": "Dernière vérification de l’objectif",
         "set": "Objectif"
+      },
+      "piGoal": {
+        "label": "Objectif",
+        "statusLabel": "Statut",
+        "objectiveLabel": "Objectif",
+        "usageLabel": "Utilisation",
+        "tokenUsage": "{{used}} / {{budget}} tokens",
+        "status": {
+          "active": "actif",
+          "continuation": "se poursuit",
+          "paused": "suspendu",
+          "resumed": "repris",
+          "cleared": "effacé",
+          "budgetLimited": "budget atteint",
+          "complete": "atteint"
+        }
       },
       "fileLinks": {
         "notFound": "Fichier introuvable : {{value0}}",
