@@ -2884,7 +2884,7 @@ function Invoke-OrcaOperation($Operation) {
                 $pointerNeed = "element $($Operation.element.index) has no Invoke, Select or Toggle action, so clicking it needs the real mouse"
                 $alternative = "For a text field, use set-value instead."
                 if (@(Get-OrcaExpandCollapseActions $element) -contains "Expand") {
-                    $alternative += " It lists Expand, so try perform-secondary-action --action Expand first."
+                    $alternative += " This element lists Expand, so try perform-secondary-action --action Expand first."
                 }
             }
             $clickHandle = $handle
