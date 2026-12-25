@@ -66,6 +66,14 @@ describe('argv prompt separator (#48072)', () => {
     )
   })
 
+  it.each<[AgentStartupShell, string]>([
+    ['posix', "opencode run '--' 'Reply OK'"],
+    ['powershell', "opencode run '--' 'Reply OK'"],
+    ['cmd', 'opencode run "--" "Reply OK"']
+  ])('quotes the OpenCode run separator on %s so a .ps1 shim forwards it', (shell, launch) => {
+    expect(promptLaunch('', shell, 'opencode', 'opencode run')).toBe(launch)
+  })
+
   describe.each<[AgentStartupShell, (arg: string) => string]>([
     ['posix', (arg) => `'${arg}'`],
     ['powershell', (arg) => `'${arg}'`],
@@ -116,7 +124,8 @@ describe('argv prompt separator (#48072)', () => {
     ['openclaude', "openclaude '--' '- [ ] fix the failing tests'"],
     ['command-code', "command-code --trust '--' '- [ ] fix the failing tests'"],
     ['cursor', "cursor-agent '--' '- [ ] fix the failing tests'"],
-    ['omp', "omp --config \"$ORCA_OMP_FRESH_CONFIG\" '--' '- [ ] fix the failing tests'"]
+    ['omp', "omp --config \"$ORCA_OMP_FRESH_CONFIG\" '--' '- [ ] fix the failing tests'"],
+    ['pi', "pi '--' '- [ ] fix the failing tests'"]
   ])('separates a dash-leading %s prompt', (agent, launchTail) => {
     const launch = buildAgentStartupPlan({
       agent,
@@ -126,6 +135,31 @@ describe('argv prompt separator (#48072)', () => {
       shell: 'posix'
     })?.launchCommand
     expect(launch?.slice(-launchTail.length)).toBe(launchTail)
+  })
+
+  it.each(['fix the failing tests', 'Reply OK'])(
+    'keeps a plain Pi prompt without `--`, which Pi 0.84.2 and older read as a flag (%s)',
+    (prompt) => {
+      const launch = buildAgentStartupPlan({
+        agent: 'pi',
+        prompt,
+        cmdOverrides: {},
+        platform: 'darwin',
+        shell: 'posix'
+      })?.launchCommand
+      expect(launch?.endsWith(`pi '${prompt}'`)).toBe(true)
+    }
+  )
+
+  it('still separates a `--word` Pi prompt', () => {
+    const launch = buildAgentStartupPlan({
+      agent: 'pi',
+      prompt: '--help me fix this',
+      cmdOverrides: {},
+      platform: 'darwin',
+      shell: 'posix'
+    })?.launchCommand
+    expect(launch?.endsWith("pi '--' '--help me fix this'")).toBe(true)
   })
 
   it('adds no separator when a Claude override wrapper is not claude itself', () => {

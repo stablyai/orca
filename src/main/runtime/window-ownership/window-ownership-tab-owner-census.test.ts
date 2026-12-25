@@ -3,7 +3,7 @@ import path from 'node:path'
 import ts from 'typescript-api'
 import { describe, expect, it } from 'vitest'
 
-// R4: in a split workspace a tab, pane or PTY may be drawn by a tab window, so a reader that holds one
+// In a split workspace a tab, pane or PTY may be drawn by a tab window, so a reader that holds one
 // must ask for its tab's owner. A workspace-only lookup inside a function that names a tab, pane or PTY
 // id, without passing that id along, is a reader still resolving by workspace.
 const WORKSPACE_ONLY = new Set([
@@ -147,7 +147,7 @@ export function workspaceOnlyTabReaders(file: string, text: string): string[] {
   return found
 }
 
-describe('tab-owner census (R4)', () => {
+describe('tab-owner census', () => {
   it('flags a workspace-only lookup next to a tab, and passes one that carries it', () => {
     expect(
       workspaceOnlyTabReaders(

@@ -26,7 +26,7 @@ import { spacing, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botSkillsListedNote } from '../mobile-bot-sheet-copy'
+import { botSkillsListedNote } from '../core/mobile-bot-sheet-copy'
 import {
   botSkillHostRepos,
   botSkillProjectsScan,

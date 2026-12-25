@@ -108,6 +108,40 @@ describe('relayed provider output', () => {
     ])
   })
 
+  it('keeps the span a short first answer opened until a new ask', async () => {
+    const acks: unknown[] = []
+    const saves: boolean[] = []
+    const output = new RelayedProviderOutput({
+      stdout: new Readable({ read() {} }),
+      ackFloor: { observe: () => {}, floor: () => 1 },
+      durable: async (force) => {
+        saves.push(force)
+        return true
+      },
+      ack: async (seq, keepFrom, flags) => {
+        acks.push([seq, keepFrom, flags?.cut === true])
+        return { ackedThrough: keepFrom === undefined ? seq : keepFrom - 1 }
+      }
+    })
+    output.line('relayData', 1, 'item start')
+    // The daemon asked through 3; lines 2 and 3 are still on their way.
+    await output.settle(true, 3)
+    for (const seq of [2, 3, 4]) {
+      output.line('relayData', seq, 'item update')
+      await output.settle()
+    }
+    await output.settle(true, 4)
+    expect(acks).toEqual([
+      [1, 1, false],
+      [2, 1, false],
+      [3, 1, false],
+      [4, 1, false],
+      [4, undefined, true]
+    ])
+    // Saving stays forced only until the ask is met.
+    expect(saves).toEqual([true, true, true, false, true])
+  })
+
   it.each(['release', 'drain'])(
     'uses the saved forced ack to release kept output on %s after six asks',
     async (wake) => {

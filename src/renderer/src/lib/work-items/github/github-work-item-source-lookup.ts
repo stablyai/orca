@@ -38,7 +38,7 @@ type GitHubWorkItemLookupArgs = {
   number: number
   type?: 'issue' | 'pr'
   checkContract?: PRCheckContract
-  /** A user act (submit, pasted link, Refresh) may start a stopped WSL distro (E9). */
+  /** A user act (submit, pasted link, Refresh) may start a stopped WSL distro. */
   wakeWslDistro?: boolean
 }
 
@@ -65,7 +65,7 @@ type GitHubWorkItemDetailsLookupArgs = {
   expectedGhAccount?: GhAccountBinding | null
   accepts?: () => boolean
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
-  /** A user act: a dialog opened by a click, Retry or Refresh (E9). */
+  /** A dialog opened by a click, Retry or Refresh may start a stopped WSL distro. */
   wakeWslDistro?: boolean
 }
 
@@ -104,7 +104,7 @@ export async function lookupGitHubWorkItemForSource(
       : null
   const item =
     target.kind === 'environment'
-      ? await callRuntimeRpc<Omit<GitHubWorkItem, 'repoId'> | null>(
+      ? await callRuntimeRpc(
           target,
           'github.workItem',
           {
@@ -156,7 +156,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
   }
   const item =
     target.kind === 'environment'
-      ? await callRuntimeRpc<Omit<GitHubWorkItem, 'repoId'> | null>(
+      ? await callRuntimeRpc(
           target,
           'github.workItemByOwnerRepo',
           {

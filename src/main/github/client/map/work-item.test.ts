@@ -76,3 +76,36 @@ describe('mapIssueWorkItem', () => {
     ).not.toHaveProperty('stateReason')
   })
 })
+
+describe('mapPullRequestWorkItem team review requests', () => {
+  const pr = { number: 7, title: 't', state: 'OPEN', url: 'https://github.example.com/o/r/pull/7' }
+
+  it('flags team requests from GraphQL nodes, gh --json and REST', () => {
+    const graphql = mapPullRequestWorkItem({
+      ...pr,
+      reviewRequests: [{ requestedReviewer: { __typename: 'Team', name: 'Team X' } }]
+    })
+    const ghJson = mapPullRequestWorkItem({
+      ...pr,
+      reviewRequests: [{ __typename: 'Team', slug: 'org/team-x', name: 'Team X' }]
+    })
+    const rest = mapPullRequestWorkItem({
+      ...pr,
+      requested_reviewers: [],
+      requested_teams: [{ slug: 'team-x' }]
+    })
+    for (const item of [graphql, ghJson, rest]) {
+      expect(item.hasTeamReviewRequests).toBe(true)
+      expect(item.reviewRequests).toEqual([])
+    }
+  })
+
+  it('clears the flag once reviewer data has no team, and omits it without reviewer data', () => {
+    expect(mapPullRequestWorkItem({ ...pr, reviewRequests: [] }).hasTeamReviewRequests).toBe(false)
+    expect(
+      mapPullRequestWorkItem({ ...pr, requested_reviewers: [], requested_teams: [] })
+        .hasTeamReviewRequests
+    ).toBe(false)
+    expect(mapPullRequestWorkItem(pr)).not.toHaveProperty('hasTeamReviewRequests')
+  })
+})

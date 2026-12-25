@@ -27,7 +27,7 @@ vi.mock('./bot-hosts', async (actual) => {
 
 function createRead() {
   return createBotHostPerBotRead<string, { values: Record<string, string> }>({
-    method: 'test.values',
+    method: 'bots.upNext.unseen',
     kinds: ['chats'],
     pick: (reply) => reply.values,
     same: (a, b) => a === b
@@ -137,7 +137,7 @@ it('a value read before nothing listened is not current after listening resumes'
 it('skips host RPCs for unowned bots and catches up when ownership returns', async () => {
   const ownedIds = new Set<string>(['other'])
   const read = createBotHostPerBotRead<string, { values: Record<string, string> }>({
-    method: 'test.values',
+    method: 'bots.upNext.unseen',
     kinds: ['chats'],
     scoped: { maxIds: 10 },
     pick: (reply) => reply.values,
@@ -173,7 +173,7 @@ it('skips host RPCs for unowned bots and catches up when ownership returns', asy
 it('does not subscribe when bot is null and skips whole-host reads when shouldReadHost is false', async () => {
   let hostOwned = false
   const read = createBotHostPerBotRead<string, { values: Record<string, string> }>({
-    method: 'test.values',
+    method: 'bots.upNext.unseen',
     kinds: ['chats'],
     pick: (reply) => reply.values,
     same: (a, b) => a === b,

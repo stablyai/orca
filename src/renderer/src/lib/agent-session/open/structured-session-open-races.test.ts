@@ -4,6 +4,10 @@ import { useAppStore } from '@/store'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import {
+  localStructuredSessionEpochHistoryByWorktree,
+  localStructuredSessionVersionByWorktree
+} from '@/runtime/local-structured-session-tabs-sync/inventory-generation-fence'
+import {
   drawTabsFromMain,
   type TabsDrawnFromMain
 } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
@@ -19,6 +23,8 @@ import {
   isWebSessionCloseIntentPending,
   recordWebSessionCloseIntent
 } from '@/runtime/web-session-tabs-sync/closing/web-session-close-intent'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { LOCAL_STRUCTURED_SESSION_OWNER } from '@/runtime/native-chat/local-sessions/local-structured-session-owner'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import type * as RuntimeCapabilityProof from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -133,6 +139,8 @@ let main: TabsDrawnFromMain | undefined
 
 beforeEach(async () => {
   resetWebSessionTabsSyncTestState()
+  localStructuredSessionVersionByWorktree.clear()
+  localStructuredSessionEpochHistoryByWorktree.clear()
   useAppStore.setState(useAppStore.getInitialState(), true)
   useAppStore.setState({ fetchFolderWorkspaces: async () => {} })
   selectWorkspace(WT)
@@ -146,6 +154,7 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   main?.close()
   main = undefined
 })
@@ -700,4 +709,73 @@ it('clears close intents recorded before reveal began under any tab id, keeping 
   expect(isWebSessionCloseIntentPending(owner, WT, otherChatTabId, NOW)).toBe(true)
   expect(isWebSessionCloseIntentPending(owner, WT, duringProbeTabId, NOW)).toBe(true)
   expect(isWebSessionCloseIntentPending(owner, WT, duringRpcTabId, NOW)).toBe(true)
+})
+
+async function drawLocalChat(sessionId: string): Promise<TabsDrawnFromMain> {
+  main?.close()
+  useAppStore.setState({ worktreesByRepo: { repo: [makeWorktree({ id: WT, repoId: 'repo' })] } })
+  useAppStore.getState().createUnifiedTab(WT, 'agent-session', {
+    entityId: sessionId,
+    label: sessionId,
+    agentSessionAgent: 'codex',
+    executionHostId: 'local'
+  })
+  main = await drawTabsFromMain(useAppStore)
+  return main
+}
+
+const openLocalChat = () =>
+  openDesktopStructuredSession(
+    { kind: 'history', structuredSession: { sessionId: CHAT, workspaceId: WT } },
+    { target: { kind: 'local' } }
+  )
+
+it.each([
+  { closedDuringReveal: false, kind: 'opened' },
+  { closedDuringReveal: true, kind: 'failed' }
+])(
+  'reopens a closed local chat unless it is closed again during the reveal ($closedDuringReveal)',
+  async ({ closedDuringReveal, kind }) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+    const drawn = await drawLocalChat(CHAT)
+    const owner = captureWebSessionIntentOwner(LOCAL_STRUCTURED_SESSION_OWNER)
+    rpc.mockImplementation(async (method) => {
+      if (method === 'agentSession.reveal') {
+        if (closedDuringReveal) {
+          recordWebSessionCloseIntent(owner, WT, `agent-session:${CHAT}`, NOW, CHAT)
+        }
+        return { ok: true, sessionId: CHAT, workspaceId: WT, agent: 'codex' }
+      }
+      return method === 'session.tabs.list' ? listedChat(CHAT) : located(CHAT)
+    })
+    useAppStore.getState().closeUnifiedTab(useAppStore.getState().getActiveTab(WT)!.id)
+    await drawn.settle()
+
+    expect(await openLocalChat()).toMatchObject({ kind })
+    expect(useAppStore.getState().getActiveTab(WT)?.entityId).toBe(
+      closedDuringReveal ? undefined : CHAT
+    )
+  }
+)
+
+it('waits for the layout frame that draws a revealed local chat', async () => {
+  const drawn = await drawLocalChat('other-chat')
+  const revealed = Promise.withResolvers<void>()
+  rpc.mockImplementation(async (method) => {
+    if (method === 'agentSession.reveal') {
+      revealed.resolve()
+      return { ok: true, sessionId: CHAT, workspaceId: WT, agent: 'codex', frameSeq: 1 }
+    }
+    return method === 'session.tabs.list' ? listedChat(CHAT) : located(CHAT)
+  })
+
+  const opening = openLocalChat()
+  await revealed.promise
+  await drawn.settle()
+  await layoutApplyTestTransport.call({
+    command: { type: 'openAgentSessionTab', workspace: WT, sessionId: CHAT, agent: 'codex' }
+  })
+
+  expect(await opening).toMatchObject({ kind: 'opened' })
+  expect(useAppStore.getState().getActiveTab(WT)?.entityId).toBe(CHAT)
 })

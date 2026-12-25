@@ -53,6 +53,7 @@ const MAIN_BLOCKING_GRAPH_INPUTS = [
 
 // Ratchets default to SOURCE_ROOTS; list narrower inputs only where a scan is clearly scoped.
 const RATCHET_INPUTS = {
+  'check-cloud-file-size-ratchet.mjs': ['cloud/', '.oxlintrc.json'],
   'check-daemon-blocking-call-ratchet.mjs': ['src/main/'],
   'check-e2e-typecheck-ratchet.mjs': ['tests/', 'config/tsconfig.e2e.json'],
   'check-focus-read-ratchet.mjs': ['src/renderer/src/', 'src/shared/'],
@@ -302,7 +303,14 @@ export const VERIFY_CHECKS = [
   {
     name: 'readme local links',
     args: ['config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs'],
-    inputs: ['README.md', 'docs/readme/']
+    // A code move can orphan a path the guides name.
+    inputs: [
+      ...SOURCE_ROOTS,
+      'README.md',
+      'docs/readme/',
+      'docs/ARCHITECTURE.md',
+      '.github/CONTRIBUTING.md'
+    ]
   },
   {
     // Compiles Tailwind (~1.5s), so it runs only for inputs that can change the emitted CSS.

@@ -37,7 +37,7 @@ vi.mock('@/lib/window-activity/window-park-visibility', () => ({
   subscribeWindowParkVisibility: () => () => {}
 }))
 
-import { useBotAvatarLook } from '../bot-avatar-image'
+import { useBotAvatarLook } from '../avatars/bot-avatar-image'
 import { useBotGroupFacePictures } from './bot-group-face-pictures'
 
 const HOST = 'runtime:m4'

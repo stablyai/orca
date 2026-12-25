@@ -27,7 +27,7 @@ export function registerWorktreeHookInspectionHandler(
       if (!repo || isFolderRepo(repo) || getRepoDialableSshTargetId(repo)) {
         return []
       }
-      // A background sidebar inspection: opening `\\wsl.localhost` paths would boot a stopped distro (E9).
+      // A background sidebar inspection: opening `\\wsl.localhost` paths would boot a stopped distro.
       if (await blockedWslDistroForPath(repo.path)) {
         return []
       }

@@ -1,3 +1,4 @@
+import { withoutBlockedFullAccess } from '../../../../../shared/agent-launch/permissions/agent-full-access-args'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { useAppStore } from '@/store/index'
@@ -10,7 +11,10 @@ import {
 } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import type { AgentResumeLaunchTarget } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import {
+  clientRunsWorkspace,
+  runtimeEnvironmentIdUnlessTwin
+} from '@/lib/workspace/ownership/resolve-owner'
 import {
   createLocalRuntimeProjectLookup,
   getLocalProjectExecutionRuntimeContext,
@@ -149,7 +153,13 @@ export function resolveAgentAccountRestartResumeStartup(
     agent,
     providerSession,
     cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-    ...resolveResumeLaunchRecipe(launchConfig, agent, providerSession),
+    ...resolveResumeLaunchRecipe(
+      launchConfig,
+      agent,
+      providerSession,
+      // Why null: this client's proxy and CA paths are wrong on a paired server.
+      clientRunsWorkspace(state, args.worktreeId) ? state.settings : null
+    ),
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,
@@ -244,12 +254,16 @@ export function buildFreshAccountRestartStartup(
     args,
     getLocalProjectExecutionRuntimeContext(state, args.worktreeId)
   )
+  const shell = resolveStartupShell(target.platform, target.shell)
   const command = resolveAgentLaunchCommand({
+    ...withoutBlockedFullAccess(
+      { cmdOverrides: state.settings?.agentCmdOverrides ?? {} },
+      { agent, platform: target.platform, shell }
+    ),
     agent,
-    cmdOverrides: state.settings?.agentCmdOverrides ?? {},
     platform: target.platform,
     agentHostPlatform: target.agentHostPlatform,
-    shell: resolveStartupShell(target.platform, target.shell)
+    shell
   })
   if (!command.ok) {
     throw new Error(command.error)

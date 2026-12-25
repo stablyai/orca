@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { withLimit } from './bot-background-run'
+import { withLimit } from './automations/bot-background-run'
 import { createBotMemoryHistory } from './bot-memory-history'
 import { BotSalvageStore } from './bot-memory-salvage-store'
 import { TidyUpHistoryReads } from './bot-memory-tidy-up-reply'

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { TaskRepo } from '../../../../src/shared/work-items/task-repo-selection'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import { projectRowTaskItem } from '../project-board/use-project-board-task-sync'
 import {
   activeGitHubListRepoKey,
   buildTaskListIdentity,
+  matchesRemovedTask,
   planPostMutationListRefresh
 } from './task-stream-state-match'
 
@@ -286,5 +288,316 @@ describe('post-mutation GitHub repo scope invariants (STA-32937)', () => {
         mutatedItem: prA
       })
     ).toEqual({ kind: 'streams-only' })
+  })
+
+  it('compares resolved GitHub repositories before local repoId for fork vs parent issues (STA-33006) and disconnected board items (STA-33007)', () => {
+    const forkRepo: TaskRepo = {
+      id: 'repo-fork',
+      kind: 'git',
+      upstream: { owner: 'acme', repo: 'core' },
+      gitRemoteIdentity: {
+        canonicalKey: 'github.com/alice/core',
+        remoteName: 'origin',
+        remoteUrl: 'https://github.com/alice/core.git'
+      }
+    }
+    const forkIssue42 = makeItem(
+      'repo-fork',
+      'https://github.com/alice/core/issues/42',
+      'issue',
+      42
+    )
+    const parentIssue42StampedWithForkId: GitHubItem = {
+      ...makeItem('repo-fork', 'https://github.com/acme/core/issues/42', 'issue', 42),
+      source: {
+        ...makeItem('repo-fork', 'https://github.com/acme/core/issues/42', 'issue', 42).source,
+        prRepo: { owner: 'acme', repo: 'core', host: 'github.com' }
+      }
+    }
+    const parentIssue42WithoutRepoId: GitHubItem = {
+      ...makeItem('', 'https://github.com/acme/core/issues/42', 'issue', 42),
+      source: {
+        ...makeItem('', 'https://github.com/acme/core/issues/42', 'issue', 42).source,
+        prRepo: { owner: 'acme', repo: 'core', host: 'github.com' }
+      }
+    }
+    const upstreamIssue42InForkCache = makeItem(
+      'repo-fork',
+      'https://github.com/acme/core/issues/42',
+      'issue',
+      42
+    )
+
+    // Fork's own #42 must NEVER match parent's #42 even when both carry repo-fork's local id.
+    expect(matchesRemovedTask(forkIssue42, parentIssue42StampedWithForkId)).toBe(false)
+    // Parent's #42 cached under repo-fork (when fork reads upstream) MUST match even without repoId.
+    expect(matchesRemovedTask(upstreamIssue42InForkCache, parentIssue42WithoutRepoId)).toBe(true)
+
+    const boardIdentity = buildTaskListIdentity(
+      { ...LIST_BASE, githubMode: 'project' as const, appliedQuery: '' },
+      forkRepo.id,
+      activeGitHubListRepoKey([forkRepo], forkRepo.id)
+    )
+    // Fork with Issues source = origin (alice/core) skips reload when parent acme/core#42 is edited.
+    expect(
+      planPostMutationListRefresh({
+        captured: boardIdentity,
+        current: {
+          ...buildTaskListIdentity(
+            LIST_BASE,
+            forkRepo.id,
+            activeGitHubListRepoKey([forkRepo], forkRepo.id)
+          ),
+          items: [forkIssue42],
+          repos: [forkRepo],
+          githubRepoSources: {
+            [forkRepo.id]: {
+              issues: { owner: 'alice', repo: 'core' },
+              prs: { owner: 'acme', repo: 'core' },
+              upstreamCandidate: { owner: 'acme', repo: 'core' }
+            }
+          }
+        },
+        sameLoader: false,
+        shownNow: true,
+        isLoading: false,
+        left: parentIssue42StampedWithForkId,
+        mutatedProvider: 'github'
+      })
+    ).toEqual({ kind: 'streams-only' })
+
+    // Fork with Issues source = upstream (acme/core) still reloads when parent acme/core#42 is edited.
+    expect(
+      planPostMutationListRefresh({
+        captured: boardIdentity,
+        current: {
+          ...buildTaskListIdentity(
+            LIST_BASE,
+            forkRepo.id,
+            activeGitHubListRepoKey([forkRepo], forkRepo.id)
+          ),
+          items: [upstreamIssue42InForkCache],
+          repos: [forkRepo],
+          githubRepoSources: {
+            [forkRepo.id]: {
+              issues: { owner: 'acme', repo: 'core' },
+              prs: { owner: 'acme', repo: 'core' },
+              upstreamCandidate: { owner: 'acme', repo: 'core' }
+            }
+          }
+        },
+        sameLoader: false,
+        shownNow: true,
+        isLoading: false,
+        left: parentIssue42WithoutRepoId,
+        mutatedProvider: 'github'
+      })
+    ).toEqual({ kind: 'reload', silent: true, keepPages: false })
+
+    // Disconnected-server board item (repoId === '') skips unrelated local repo.
+    const localRepo: TaskRepo = {
+      id: 'repo-local',
+      kind: 'git',
+      upstream: { owner: 'acme', repo: 'local-app' }
+    }
+    const disconnectedServerItem: GitHubItem = {
+      ...makeItem('', 'https://github.com/acme/server2-app/issues/42', 'issue', 42),
+      source: {
+        ...makeItem('', 'https://github.com/acme/server2-app/issues/42', 'issue', 42).source,
+        prRepo: { owner: 'acme', repo: 'server2-app', host: 'github.com' }
+      }
+    }
+    expect(
+      planPostMutationListRefresh({
+        captured: buildTaskListIdentity(
+          { ...LIST_BASE, githubMode: 'project' as const, appliedQuery: '' },
+          localRepo.id,
+          activeGitHubListRepoKey([localRepo], localRepo.id)
+        ),
+        current: {
+          ...buildTaskListIdentity(
+            LIST_BASE,
+            localRepo.id,
+            activeGitHubListRepoKey([localRepo], localRepo.id)
+          ),
+          items: [],
+          repos: [localRepo]
+        },
+        sameLoader: false,
+        shownNow: true,
+        isLoading: false,
+        mutatedProvider: 'github',
+        mutatedItem: disconnectedServerItem
+      })
+    ).toEqual({ kind: 'streams-only' })
+
+    // Unpopulated githubRepoSources: dotcom fork (no gitRemoteIdentity) & custom-hostname GHES fork
+    // pinned to issueSourcePreference: 'origin' still skip reload when parent issue is edited.
+    const hostlessForkRepo = {
+      id: 'repo-hostless-fork',
+      kind: 'git' as const,
+      issueSourcePreference: 'origin' as const,
+      upstream: { owner: 'acme', repo: 'core' }
+    }
+    const parentStampedHostless = makeItem(
+      hostlessForkRepo.id,
+      'https://github.com/acme/core/issues/42',
+      'issue',
+      42
+    )
+    expect(
+      planPostMutationListRefresh({
+        captured: boardIdentity,
+        current: {
+          ...buildTaskListIdentity(
+            LIST_BASE,
+            hostlessForkRepo.id,
+            activeGitHubListRepoKey([hostlessForkRepo], hostlessForkRepo.id)
+          ),
+          items: [],
+          repos: [hostlessForkRepo]
+        },
+        sameLoader: false,
+        shownNow: true,
+        isLoading: false,
+        left: parentStampedHostless,
+        mutatedProvider: 'github'
+      })
+    ).toEqual({ kind: 'streams-only' })
+
+    const customGhesForkRepo = {
+      id: 'corp-fork-origin',
+      kind: 'git' as const,
+      issueSourcePreference: 'origin' as const,
+      upstream: { owner: 'acme', repo: 'core' },
+      gitRemoteIdentity: {
+        canonicalKey: 'git.corp.internal/alice/core',
+        remoteName: 'origin',
+        remoteUrl: 'https://git.corp.internal/alice/core.git'
+      }
+    }
+    const customGhesParentStamped = makeItem(
+      customGhesForkRepo.id,
+      'https://git.corp.internal/acme/core/issues/42',
+      'issue',
+      42
+    )
+    expect(
+      planPostMutationListRefresh({
+        captured: boardIdentity,
+        current: {
+          ...buildTaskListIdentity(
+            LIST_BASE,
+            customGhesForkRepo.id,
+            activeGitHubListRepoKey([customGhesForkRepo], customGhesForkRepo.id)
+          ),
+          items: [],
+          repos: [customGhesForkRepo]
+        },
+        sameLoader: false,
+        shownNow: true,
+        isLoading: false,
+        left: customGhesParentStamped,
+        mutatedProvider: 'github'
+      })
+    ).toEqual({ kind: 'streams-only' })
+
+    // projectRowTaskItem strips fork repoId when row targets upstream parent and retains prRepo when repo is null.
+    const parentRow = {
+      id: 'item-42',
+      itemType: 'ISSUE' as const,
+      content: {
+        number: 42,
+        title: 'Parent #42',
+        body: '',
+        url: 'https://git.corp.internal/acme/core/issues/42',
+        state: 'OPEN',
+        isDraft: null,
+        repository: 'acme/core',
+        labels: [],
+        assignees: []
+      },
+      updatedAt: '2026-12-20T00:00:00Z'
+    }
+    const strippedForkTask = projectRowTaskItem(
+      parentRow,
+      { ...customGhesForkRepo, displayName: 'core', path: '/work/core' },
+      'issue',
+      'git.corp.internal'
+    )
+    expect(strippedForkTask?.source.repoId).toBe('')
+    expect(strippedForkTask?.source.prRepo).toEqual({
+      owner: 'acme',
+      repo: 'core',
+      host: 'git.corp.internal'
+    })
+    const disconnectedTask = projectRowTaskItem(parentRow, null, 'issue', 'git.corp.internal')
+    expect(disconnectedTask?.source.repoId).toBe('')
+    expect(disconnectedTask?.source.prRepo).toEqual({
+      owner: 'acme',
+      repo: 'core',
+      host: 'git.corp.internal'
+    })
+
+    // Fork whose gitRemoteIdentity selected the `upstream` remote (acme/core) with issueSourcePreference: 'origin':
+    // parent issue must skip reload, while the fork's own origin issue still reloads switched lists.
+    const upstreamRemoteFork = {
+      id: 'repo-fork-upstream-remote',
+      kind: 'git' as const,
+      issueSourcePreference: 'origin' as const,
+      upstream: { owner: 'acme', repo: 'core' },
+      gitRemoteIdentity: {
+        canonicalKey: 'github.com/acme/core',
+        remoteName: 'upstream',
+        remoteUrl: 'https://github.com/acme/core.git'
+      }
+    }
+    const forkOwnIssue = makeItem(
+      upstreamRemoteFork.id,
+      'https://github.com/alice/core/issues/42',
+      'issue',
+      42
+    )
+    const parentIssueOnUpstreamRemoteFork = makeItem(
+      upstreamRemoteFork.id,
+      'https://github.com/acme/core/issues/42',
+      'issue',
+      42
+    )
+    const forkClosedList = {
+      ...buildTaskListIdentity(
+        { ...LIST_BASE, appliedQuery: 'is:issue is:closed' },
+        upstreamRemoteFork.id,
+        activeGitHubListRepoKey([upstreamRemoteFork], upstreamRemoteFork.id)
+      ),
+      items: [],
+      repos: [upstreamRemoteFork]
+    }
+    expect(
+      planPostMutationListRefresh({
+        captured: boardIdentity,
+        current: forkClosedList,
+        sameLoader: false,
+        shownNow: true,
+        isLoading: false,
+        left: parentIssueOnUpstreamRemoteFork,
+        mutatedProvider: 'github'
+      })
+    ).toEqual({ kind: 'streams-only' })
+    expect(
+      planPostMutationListRefresh({
+        captured: buildTaskListIdentity(
+          LIST_BASE,
+          upstreamRemoteFork.id,
+          activeGitHubListRepoKey([upstreamRemoteFork], upstreamRemoteFork.id)
+        ),
+        current: forkClosedList,
+        sameLoader: false,
+        shownNow: true,
+        isLoading: false,
+        left: forkOwnIssue,
+        mutatedProvider: 'github'
+      })
+    ).toEqual({ kind: 'reload', silent: true, keepPages: false })
   })
 })

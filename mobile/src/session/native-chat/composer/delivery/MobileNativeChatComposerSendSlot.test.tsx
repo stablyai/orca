@@ -2,7 +2,7 @@ import { createElement, type ReactNode } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
-import { createMobileDictationMeter } from '../../../../hooks/mobile-dictation-meter'
+import { createMobileDictationMeter } from '../../../../dictation/recording/mobile-dictation-meter'
 import { captureMobileNativeChatTextDestination } from '../drafts/mobile-native-chat-draft-inputs'
 import {
   closeMobileNativeChatTabDraft,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createLazyActionGroup } from './lazy-core-slice-actions'
 
 function createLoggedAction(load: (log: string[]) => Promise<void>) {
@@ -33,18 +33,43 @@ describe('createLazyActionGroup', () => {
     expect(log.at(-1)).toBe('warm')
   })
 
-  it('retries the load after a rejected import', async () => {
+  it('keeps call order across a load that needs retries', async () => {
     let attempts = 0
     const { log, run } = createLoggedAction(async () => {
       attempts += 1
-      if (attempts === 1) {
+      if (attempts < 3) {
         throw new Error('chunk load failed')
       }
     })
 
-    await expect(run('first')).rejects.toThrow('chunk load failed')
-    await expect(run('retry')).resolves.toBe('retry')
-    expect(attempts).toBe(2)
-    expect(log).toEqual(['retry'])
+    const first = run('first')
+    await vi.waitFor(() => expect(attempts).toBe(2), { timeout: 5_000 })
+    await Promise.all([first, run('second')])
+    expect(log).toEqual(['first', 'second'])
+  })
+
+  it('settles every waiting call once retries run out, then loads afresh', async () => {
+    let failuresLeft = 3
+    const deferred = createLazyActionGroup(async () => {
+      if (failuresLeft > 0) {
+        failuresLeft -= 1
+        throw new TypeError('Failed to fetch dynamically imported module: chunk.js')
+      }
+      return { run: async (name: string) => name }
+    })
+    const settled = deferred(
+      (actions) => actions.run,
+      (error, [name]) => `${name}: ${String(error)}`
+    )
+    const rejecting = deferred((actions) => actions.run)
+    const reason = 'TypeError: Failed to fetch dynamically imported module: chunk.js'
+
+    await expect(
+      Promise.allSettled([settled('settled'), rejecting('rejected')])
+    ).resolves.toMatchObject([
+      { status: 'fulfilled', value: `settled: ${reason}` },
+      { status: 'rejected', reason: new TypeError(reason.replace('TypeError: ', '')) }
+    ])
+    await expect(settled('later')).resolves.toBe('later')
   })
 })

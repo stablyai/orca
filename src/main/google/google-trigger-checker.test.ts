@@ -242,6 +242,41 @@ describe('Calendar timers follow their rule', () => {
       checker.stop()
     }
   )
+
+  it('skips a pre-meeting reminder whose timer fires after the meeting started', async () => {
+    let clock = NOW
+    const timers: (() => void | Promise<void>)[] = []
+    const runForEvent = vi.fn(async () => undefined)
+    const checker = new GoogleTriggerChecker({
+      automations: () => [
+        {
+          id: 'auto',
+          enabled: true,
+          bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
+          on: [rule('r1', 'a@x.com', 10)]
+        }
+      ],
+      bots: () => [{ id: 'b1', google: true }],
+      accounts: () => ['a@x.com'],
+      defaultAccount: async () => ({ email: 'a@x.com' }),
+      api: (account) => calendarApi(account),
+      runForEvent,
+      readState: () => ({ accounts: {}, listeners: {} }),
+      writeState: () => {},
+      now: () => clock,
+      tickMs: 60_000,
+      setTimer: (run) => {
+        timers.push(run)
+        return setTimeout(() => {}, 0)
+      }
+    })
+    await checker.tick()
+    expect(timers).toHaveLength(1)
+    clock = NOW + 40 * 60_000
+    await timers[0]?.()
+    expect(runForEvent).not.toHaveBeenCalled()
+    checker.stop()
+  })
 })
 
 describe('Calendar reminders after a slow schedule read', () => {
@@ -298,6 +333,14 @@ describe('Calendar reminders after a slow schedule read', () => {
     expect(await checkWithSlowRead(0, startMs - 5_000, 10_000)).toEqual({
       timerDelays: [],
       runs: 1
+    })
+  })
+
+  it('skips a pre-meeting reminder when the meeting started during the read', async () => {
+    const startMs = NOW + 10 * 60_000 + 50_000
+    expect(await checkWithSlowRead(10, startMs - 5_000, 10_000)).toEqual({
+      timerDelays: [],
+      runs: 0
     })
   })
 })

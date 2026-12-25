@@ -1,6 +1,8 @@
 import {
   ROOTED_PATH_START_PATTERN,
   hasPathSeparator,
+  terminalFileLinkRangesOverlap,
+  toParsedTerminalFileLink,
   trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
@@ -8,6 +10,7 @@ import {
   growFullWidthPathRanges,
   readOpenFullWidthBrackets
 } from './terminal-full-width-path-candidates'
+import type { ParsedTerminalFileLink } from './terminal-links'
 
 // Spaced readings are guesses the host's existence check settles, so no rule predicts where a path ends.
 const MAX_SPACED_PATH_WORDS = 10
@@ -15,9 +18,52 @@ const MAX_SPACED_PATH_WORDS = 10
 const PATH_WORD_CONTINUATION_REGEX = /[^\s()[\]{}'",;<>|`]*/y
 // A parenthesized folder is part of the word only when its closing paren is followed by a separator.
 const SPACED_PATH_WORD_REGEX = / ((?:[^\s()[\]{}'",;<>|`]|\([^()\s]*\)[\\/])+)/y
+const PATH_WORD_CHAR_PATTERN = /[^\s()[\]{}'",;<>|`]/
+// Common file systems cap a name at 255, so a longer word is no folder and is not worth walking.
+const MAX_PATH_NAME_LENGTH = 255
 const FILENAME_PATTERN = /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+)?(?::\d+)?[.,;:!?]*$/u
 
-/** Rooted: one reading per following word, up to ten; relative: its first filename. `wordEndIndex` ends the path's own word. */
+// Tested on the two characters before a word: line start, a column gap, or a `label: `.
+const PRINTED_PATH_START_PATTERN = /^(?:\s*|[^]?[^\S ]|:\s)$/
+
+// Why: a tool prints `My Docs/a.txt` unquoted, so the path regex starts at its second word.
+// Every guess costs a host file check, so only the reading from the printed start is offered.
+function growLeftSpacedPathRange(
+  lineText: string,
+  range: DetectedTerminalFileLinkRange
+): DetectedTerminalFileLinkRange | null {
+  let startIndex = range.startIndex
+  for (let words = 0; words <= MAX_SPACED_PATH_WORDS; words += 1) {
+    if (PRINTED_PATH_START_PATTERN.test(lineText.slice(Math.max(0, startIndex - 2), startIndex))) {
+      return startIndex < range.startIndex
+        ? { text: lineText.slice(startIndex, range.endIndex), startIndex, endIndex: range.endIndex }
+        : null
+    }
+    const wordEnd = startIndex - 1
+    if (lineText[wordEnd] !== ' ') {
+      return null
+    }
+    const earliestStart = Math.max(0, wordEnd - MAX_PATH_NAME_LENGTH)
+    let wordStart = wordEnd
+    while (wordStart > earliestStart && PATH_WORD_CHAR_PATTERN.test(lineText[wordStart - 1])) {
+      wordStart -= 1
+    }
+    const word = lineText.slice(wordStart, wordEnd)
+    // A sibling file (`a.ts`, `src/a.ts`) or a flag is never part of this path.
+    if (
+      word === '' ||
+      hasPathSeparator(word) ||
+      FILENAME_PATTERN.test(word) ||
+      word.startsWith('-')
+    ) {
+      return null
+    }
+    startIndex = wordStart
+  }
+  return null
+}
+
+/** Rooted: one reading per following word, up to ten; relative: its first filename, and one reading from the printed start on its left. `wordEndIndex` ends the path's own word. */
 export function growSpacedPathRanges(
   lineText: string,
   path: DetectedTerminalFileLinkRange,
@@ -39,8 +85,12 @@ export function growSpacedPathRanges(
   ) {
     return { ranges, wordEndIndex }
   }
-  // Why: relative paths come in dense lists (`src/a.ts src/b.ts`), so they grow only to their first filename.
   const relative = !ROOTED_PATH_START_PATTERN.test(path.text)
+  const leftRange = relative ? growLeftSpacedPathRange(lineText, path) : null
+  if (leftRange) {
+    ranges.push(leftRange)
+  }
+  // Why: relative paths come in dense lists (`src/a.ts src/b.ts`), so they grow only to their first filename.
   if (relative && FILENAME_PATTERN.test(path.text + continuation)) {
     return { ranges, wordEndIndex }
   }
@@ -79,6 +129,13 @@ export function growSpacedPathRanges(
     )
     if (range) {
       ranges.push(range)
+      if (leftRange) {
+        ranges.push({
+          text: lineText.slice(leftRange.startIndex, range.endIndex),
+          startIndex: leftRange.startIndex,
+          endIndex: range.endIndex
+        })
+      }
     }
     if (relative) {
       break
@@ -123,7 +180,10 @@ export function growSpacedPathStartRanges(
 const QUOTED_TEXT_REGEX =
   /(?<![\p{L}\p{N}\p{M}_/\\])(?:[bBrRuUfF]{1,2})?(?:"([^"\r\n]*)"|'([^'\r\n]*)')/gu
 
-/** Quoted text with a space (`'my dir/a.txt'` from ls, Node, Python): the quotes mark where a spaced path starts, which growth alone cannot see. */
+// Why: plain quoted paths already read as links, unlike shell-quoted names from ls (`"it's.md"`, `'a!b.md'`); globs and markup (`"src/*.ts"`, `"</div>"`) would only cost a file check.
+const QUOTED_WORD_WITHOUT_GUESS_REGEX = /^(?:[\p{L}\p{N}\p{M}._/+@%$-]+|(?=\S*[*?<>])\S+)$/u
+
+/** Quoted path text (`'my dir/a.txt'`, `"it's.md"`): the quotes mark where the path starts, which growth alone cannot see. */
 export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminalFileLinkRange[] {
   const ranges: DetectedTerminalFileLinkRange[] = []
   if (!lineText.includes('"') && !lineText.includes("'")) {
@@ -132,8 +192,8 @@ export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminal
   for (const match of lineText.matchAll(QUOTED_TEXT_REGEX)) {
     const text = match[1] ?? match[2]
     if (
-      !/\s/.test(text) ||
       text.includes('://') ||
+      QUOTED_WORD_WITHOUT_GUESS_REGEX.test(text) ||
       (!hasPathSeparator(text) && !FILENAME_PATTERN.test(text))
     ) {
       continue
@@ -142,4 +202,33 @@ export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminal
     ranges.push({ text, startIndex: endIndex - text.length, endIndex })
   }
   return ranges
+}
+
+type QuotedPathReading = Pick<DetectedTerminalFileLinkRange, 'startIndex' | 'endIndex'>
+
+/** Local quoted path guesses whose span no existing reading already covers. */
+export function quotedPathLinks(
+  lineText: string,
+  remoteRanges: readonly [number, number][],
+  readings: {
+    claimingLinks: readonly QuotedPathReading[]
+    spacedPaths: readonly QuotedPathReading[]
+    links: readonly QuotedPathReading[]
+    guesses: readonly QuotedPathReading[]
+  }
+): ParsedTerminalFileLink[] {
+  const read = new Set(
+    [
+      ...readings.claimingLinks,
+      ...readings.spacedPaths,
+      ...readings.links,
+      ...readings.guesses
+    ].map((link) => `${link.startIndex}:${link.endIndex}`)
+  )
+  return detectQuotedSpacedPathRanges(lineText).flatMap((range) =>
+    read.has(`${range.startIndex}:${range.endIndex}`) ||
+    terminalFileLinkRangesOverlap(range, remoteRanges)
+      ? []
+      : (toParsedTerminalFileLink(range) ?? [])
+  )
 }

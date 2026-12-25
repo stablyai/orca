@@ -1,5 +1,5 @@
 import { ChildProcess } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
@@ -40,6 +40,7 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(root, { recursive: true, force: true })
   vi.mocked(spawnBundledRipgrep).mockClear()
+  vi.unstubAllEnvs()
 })
 
 describe('listMarkdownDocuments', () => {
@@ -70,4 +71,43 @@ describe('listMarkdownDocuments', () => {
       'Markdown document listing failed (2): rg: docs: Permission denied (os error 13)'
     )
   })
+
+  it.runIf(process.platform === 'darwin')(
+    'follows a retargeted Library exclusion across listings through a workspace alias',
+    async () => {
+      vi.stubEnv('HOME', root)
+      const workspace = join(root, 'workspace')
+      const alias = join(root, 'alias')
+      const library = join(root, 'Library')
+      for (const folder of ['first', 'second']) {
+        mkdirSync(join(workspace, folder), { recursive: true })
+        writeFileSync(join(workspace, folder, 'note.md'), '')
+      }
+      symlinkSync(workspace, alias)
+      symlinkSync(join(workspace, 'first'), library)
+      const list = async () => (await listMarkdownDocuments(alias)).map((doc) => doc.relativePath)
+      await expect(list()).resolves.toEqual(['second/note.md'])
+      unlinkSync(library)
+      symlinkSync(join(workspace, 'second'), library)
+      await expect(list()).resolves.toEqual(['first/note.md'])
+    }
+  )
+
+  it.runIf(process.platform === 'darwin')(
+    'skips the home Library only when the workspace contains it',
+    async () => {
+      const home = join(root, 'me[1]')
+      vi.stubEnv('HOME', home)
+      for (const folder of ['Library/Caches', 'project/Library']) {
+        mkdirSync(join(home, folder), { recursive: true })
+        writeFileSync(join(home, folder, 'note.md'), '')
+      }
+      const list = async (workspace: string): Promise<string[]> =>
+        (await listMarkdownDocuments(workspace)).map((document) => document.relativePath)
+
+      await expect(list(root)).resolves.toEqual(['me[1]/project/Library/note.md'])
+      await expect(list(home)).resolves.toEqual(['project/Library/note.md'])
+      await expect(list(join(home, 'Library'))).resolves.toEqual(['Caches/note.md'])
+    }
+  )
 })
