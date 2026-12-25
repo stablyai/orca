@@ -176,7 +176,7 @@ export function createAgentCliAutoUpdate(
       const settings = store.getSettings()
       if (
         agent !== 'claude' &&
-        settings.agentCliUpdateMode !== 'auto' &&
+        (settings.agentCliUpdateMode !== 'auto' || settings.agentCliAutoUpdateDefault === 'on') &&
         getActiveAgentCliPolicy() !== 'auto'
       ) {
         return

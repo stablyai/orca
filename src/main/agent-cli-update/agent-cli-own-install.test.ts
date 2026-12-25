@@ -49,12 +49,15 @@ it.skipIf(process.platform === 'win32')(
       await writeFile(program, Buffer.from(magic), { mode: 0o755 })
       await writeFile(other, Buffer.from(magic), { mode: 0o755 })
       resolveCliCommandAsync.mockResolvedValue(program)
-      expect((await directAutoInstall('omp', {}))?.cli.program).toBe(program)
+      const admitted = await directAutoInstall('omp', {})
+      expect(admitted?.cli.program).toBe(program)
+      expect(await admitted?.cli.canProbe?.()).toBe(true)
       resolveCliCommandAsync.mockResolvedValue(other)
       expect(await directAutoInstall('omp', {})).toBeNull()
       resolveCliCommandAsync.mockResolvedValue(program)
       await rm(program)
       await symlink(other, program)
+      expect(await admitted?.cli.canProbe?.()).toBe(false)
       expect(await directAutoInstall('omp', {})).toBeNull()
     } finally {
       delete launchEnv.HOME

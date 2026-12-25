@@ -45,6 +45,9 @@ export async function installedVersion(
   const release = await versionReads.acquire(0)
   let read: Awaited<ReturnType<typeof readAgentCliVersion>>
   try {
+    if (cli.canProbe && !(await cli.canProbe())) {
+      return null
+    }
     read = parseVersion
       ? await readAgentCliVersion(input, parseVersion)
       : await readAgentCliVersion(input)

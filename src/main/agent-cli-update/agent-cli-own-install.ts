@@ -60,6 +60,8 @@ export type OwnAgentCli = {
   command: string
   /** Read as a chat's version check reads it. */
   version: { prefixArgs: readonly string[]; env: Record<string, string> }
+  /** Revalidate an unattended probe once its process permit is available. */
+  canProbe?: () => Promise<boolean>
   /** The folder holding the installed file, when this account can't write to it. */
   unwritableDirectory?: string
   /** Set when mise, Volta, a Nix configuration or a Linux system package manager owns the installed file. */

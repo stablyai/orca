@@ -1,6 +1,6 @@
 import { lstat, readFile, readlink, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { delimiter, dirname, join, resolve } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { isTuiAgentEnabled } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
@@ -179,7 +179,11 @@ export async function allowsDirectUpdate(agent: 'omp' | 'copilot', env: Record<s
   }
   const { ompAgentDir, ompDefaultAgentDir, readOmpSettings } =
     await import('../omp/omp-mcp-servers')
-  const config = await readOmpSettings(ompAgentDir(env) ?? ompDefaultAgentDir(homedir(), env))
+  const dir = ompAgentDir(env) ?? ompDefaultAgentDir(homedir(), env)
+  if (!isAbsolute(dir)) {
+    return false
+  }
+  const config = await readOmpSettings(dir)
   if (!config) {
     return false
   }
@@ -196,7 +200,11 @@ export async function allowsDirectUpdate(agent: 'omp' | 'copilot', env: Record<s
 }
 
 /** Never follow a package shim or an alternate installation, including after a failed replacement. */
-export async function directAutoInstall(agent: 'omp' | 'copilot', settings: AgentCliUpdateSettings) {
+export async function directAutoInstall(
+  agent: 'omp' | 'copilot',
+  settings: AgentCliUpdateSettings,
+  valid?: () => boolean
+): Promise<{ cli: OwnAgentCli; stamp: string } | null> {
   if (
     !supportsAgentCliAutoUpdate() ||
     !isTuiAgentEnabled(agent, settings.disabledTuiAgents) ||
@@ -244,7 +252,17 @@ export async function directAutoInstall(agent: 'omp' | 'copilot', settings: Agen
     if (agent === 'omp') {
       cli.env = { ...cli.env, PATH: [dirname(program), cli.env.PATH].join(delimiter) }
     }
-    return { cli, stamp: [file.dev, file.ino, file.ctimeMs, file.size].join(':') }
+    const identity = (entry: typeof file) =>
+      [entry.dev, entry.ino, entry.ctimeMs, entry.size].join(':')
+    const stamp = identity(file)
+    if (identity(await lstat(program)) !== stamp) {
+      return null
+    }
+    cli.canProbe = async (): Promise<boolean> =>
+      (!valid || valid()) &&
+      (await directAutoInstall(agent, settings))?.stamp === stamp &&
+      (!valid || valid())
+    return { cli, stamp }
   } catch {
     return null
   }

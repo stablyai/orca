@@ -9,6 +9,7 @@ import type { AgentCliCheck } from './agent-cli-channel-lag'
 
 type Gate = {
   checks: Set<Promise<unknown>>
+  probe?: Promise<unknown>
   update: Promise<unknown> | null
   lastRead: AgentCliCheck
 }
@@ -34,7 +35,8 @@ export async function checkThroughGate(
   if (gate.update) {
     return gate.lastRead
   }
-  const running = check()
+  // Reuse the version cache once a scheduled probe settles, even if its lookup failed.
+  const running = gate.probe ? gate.probe.then(check, check) : check()
   gate.checks.add(running)
   try {
     const read = await running
@@ -55,10 +57,12 @@ export async function readWhenIdle<T>(
     return
   }
   const running = read()
+  gate.probe = running
   gate.checks.add(running)
   try {
     return await running
   } finally {
+    gate.probe = undefined
     gate.checks.delete(running)
   }
 }

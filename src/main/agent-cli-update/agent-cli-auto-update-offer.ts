@@ -56,39 +56,43 @@ export async function directAutoOffer(
   settings: ReturnType<RuntimeStore['getSettings']>,
   valid: () => boolean
 ) {
-  return readWhenIdle(agent, async () => {
-    const install = await directAutoInstall(agent, settings)
+  const probe = await readWhenIdle(agent, async () => {
+    const install = await directAutoInstall(agent, settings, valid)
     if (!install || !valid() || !(await allowsDirectUpdate(agent, install.cli.env)) || !valid()) {
       return
     }
-    const { cli, stamp } = install
-    const version = await installedVersion(agent, cli, agent === 'copilot')
+    const version = await installedVersion(agent, install.cli)
     if (!version || !/^\d+\.\d+\.\d+$/.test(version) || !valid()) {
       return
     }
-    const source = agentCliUpdateDefinition(agent).latest(version, cli.realPath)
-    const { latestAgentCliReleaseWithFreshness } = await import('./agent-cli-latest-release')
-    const release = await latestAgentCliReleaseWithFreshness(source)
-    const targetVersion = release.value
-    if (
-      !release.fresh ||
-      !targetVersion ||
-      !/^\d+\.\d+\.\d+$/.test(targetVersion) ||
-      compareAppVersions(version, targetVersion) >= 0
-    ) {
-      return
-    }
-    const resolve = async (after: boolean) => {
-      const current = await directAutoInstall(agent, settings)
-      return current && (after || current.stamp === stamp) ? current.cli : null
-    }
-    const admit = async (current: OwnAgentCli, installed: string) => {
-      if (installed !== version || !(await allowsDirectUpdate(agent, current.env))) {
-        return false
-      }
-      const latest = await latestAgentCliReleaseWithFreshness(source)
-      return latest.fresh && latest.value === targetVersion
-    }
-    return { cli, targetVersion, installedVersion: version, resolve, admit }
+    return { ...install, version }
   })
+  if (!probe || !valid()) {
+    return
+  }
+  const { cli, stamp, version } = probe
+  const source = agentCliUpdateDefinition(agent).latest(version, cli.realPath)
+  const { latestAgentCliReleaseWithFreshness } = await import('./agent-cli-latest-release')
+  const release = await latestAgentCliReleaseWithFreshness(source)
+  const targetVersion = release.value
+  if (
+    !release.fresh ||
+    !targetVersion ||
+    !/^\d+\.\d+\.\d+$/.test(targetVersion) ||
+    compareAppVersions(version, targetVersion) >= 0
+  ) {
+    return
+  }
+  const resolve = async (after: boolean) => {
+    const current = await directAutoInstall(agent, settings, after ? undefined : valid)
+    return current && (after || current.stamp === stamp) ? current.cli : null
+  }
+  const admit = async (current: OwnAgentCli, installed: string) => {
+    if (installed !== version || !(await allowsDirectUpdate(agent, current.env))) {
+      return false
+    }
+    const latest = await latestAgentCliReleaseWithFreshness(source)
+    return latest.fresh && latest.value === targetVersion
+  }
+  return { cli, targetVersion, installedVersion: version, resolve, admit }
 }
