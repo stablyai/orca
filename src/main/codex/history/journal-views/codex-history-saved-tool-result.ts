@@ -143,7 +143,11 @@ function constrainToolOutput(
     return true
   }
   if (output !== null && output !== saved.head) {
-    return body.state === 'running' || preview
+    return (
+      body.state === 'running' ||
+      preview ||
+      (!!body.codexHelperSnapshot && output.startsWith(saved.head))
+    )
   }
   const mayStillReport = output === null && ranByHelper && (preview || body.state === 'running')
   const failedMcpCall = item.type === 'mcpToolCall' && item.error != null
