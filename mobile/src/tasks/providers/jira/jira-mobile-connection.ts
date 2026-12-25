@@ -11,6 +11,8 @@ export type MobileJiraConnection = {
   selection: JiraSiteSelection | null
   credentialError: string | null
   unavailableReason: string | null
+  /** The phone chose this site, so a status read already out must not put the old one back. */
+  sitePicked?: true
 }
 
 const DISCONNECTED: MobileJiraConnection = {
