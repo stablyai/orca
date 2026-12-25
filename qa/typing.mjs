@@ -4,7 +4,8 @@ import { app } from './repoint.mjs'
 import { saved } from './drafts.mjs'
 import { asPrerelease } from './released.mjs'
 import { spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 const { step, log, js, guest } = q
 const LOCK = `/Finishing the project move|Getting your projects ready/.test([...document.querySelectorAll('[role=dialog]')].map(d=>d.innerText).join())`
 const VIEW = `[...document.querySelectorAll('.monaco-editor .view-lines')].filter(e=>e.offsetParent).at(-1)`
@@ -74,6 +75,7 @@ const mover = () => {
 }
 const toSecond = async (id) => { log('second window ' + JSON.stringify(await js(`return await window.api.runtime.call({method:'window.claim',params:{item:{kind:'workspace',hostId:'local',workspaceKey:A.id},target:'new-window',cause:'user',select:true}})`, { id })).slice(0, 300)); await q.sleep(12000) }
 const inWindows = async (t) => { for (const x of await q.eachWindow(`const s=g();return {title:document.title,locked:${LOCK},active:s.activeWorktreeId?.replace(/^.*?::/,''),tabs:(s.unifiedTabsByWorktree?.[s.activeWorktreeId]||[]).map(t=>t.contentType+':'+t.label),drafts:Object.entries(s.editorDrafts||{}).map(([k,v])=>[decodeURIComponent(k).slice(-45),v]),shows:[...document.querySelectorAll('.monaco-editor .view-lines')].filter(e=>e.offsetParent).map(e=>e.innerText.replace(/\u00a0/g,' ')),terminals:[...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).length,dialogs:[...document.querySelectorAll('[role=dialog]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,500))}`).catch((e) => [['?', String(e)]])) log(`${t}: WINDOW ${JSON.stringify(x)}`) }
+const shotSecond = async (name) => { const X = await q.win('*'); if (!X) return log('no second window to picture'); const r = await X.send('Page.captureScreenshot', { format: 'png' }); X.close(); if (r.result?.data) writeFileSync(join(q.out, name + '.png'), Buffer.from(r.result.data, 'base64')); log('second window text: ' + JSON.stringify(await (async () => { const Y = await q.win('*'); const t = await Y.raw('document.body.innerText.slice(0,900)'); Y.close(); return t })())) }
 const electronWindows = () => q.mainJs(`return JSON.stringify(require('electron').BrowserWindow.getAllWindows().map(w=>[w.id,w.isVisible(),w.isMinimized(),w.getTitle()]))`)
 const closeSecond = () => q.mainJs(`const W=require('electron').BrowserWindow.getAllWindows();const w=W.find(w=>w.id===Math.max(...W.map(x=>x.id)));if(W.length<2)return 'only one';w.close();return 'closed '+w.id`)
 const agents = () => q.ps("Get-Process claude -ErrorAction SilentlyContinue | ForEach-Object { '{0} {1:HH:mm:ss}' -f $_.Id,$_.StartTime }").replace(/\s+/g, ' ')
@@ -88,7 +90,7 @@ export const cases = {
       log('menu ' + JSON.stringify(await js(`return [...document.querySelectorAll('[role=menuitem]')].map(e=>e.innerText.trim())`)) + ' ' + await q.click(q.rect(`[...document.querySelectorAll('[role=menuitem]')].find(e=>e.offsetParent&&/^Move to New Window/.test(e.innerText.trim()))`))); await q.sleep(15000)
     } else { await toSecond(await step('open wt', () => open(`t${w}/wt`, 'a.txt'))) }
     await step('main window', () => open(cw(w), 'a.txt')); await q.sleep(4000); log('electron windows ' + await electronWindows())
-    if (what === 'draft') { W = await q.win('*'); log('second window: ' + await focus(W)); await chars(W, 'SECOND '); W.close(); await q.sleep(8000) }
+    if (what === 'draft') { W = await q.win('*'); const at = await W.ev(`const e=[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&/a\\.txt/.test(e.innerText));if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`); if (Array.isArray(at)) await W.clickAt(at); await q.sleep(1500); log(`second window: tab at ${JSON.stringify(at)}, ` + await focus(W)); await chars(W, 'SECOND '); log('second window shows ' + JSON.stringify(await W.raw(`${VIEW}?.innerText`))); W.close(); await q.sleep(8000) }
     if (what === 'minimized') { log('minimized ' + await q.mainJs(`const W=require('electron').BrowserWindow.getAllWindows();const w=W.find(w=>w.id===Math.min(...W.map(x=>x.id)));w.minimize();return w.id`)); await q.sleep(2000); log('electron windows ' + await electronWindows()) }
     if (what === 'refused') { gt('append', `${w}/cw/a.txt`, 'changed'); W = await edit(cw(w), 'a.txt', 'diff'); await chars(W, 'INDIFF '); await q.sleep(1500); W.close(); log('diff ' + JSON.stringify(await js(`return g().openFiles.map(f=>[f.filePath,f.mode,f.isDirty])`))) }
     await inWindows('before'); await progress(); log(`agents ${agents()}; turns ${agentTurns()}`)
@@ -96,7 +98,7 @@ export const cases = {
     await attempt('first move'); await closing; await inWindows('after the first move'); log('electron windows ' + await electronWindows()); log(`agents ${agents()}; turns ${agentTurns()}`)
     const moved = await js(`return Object.values(g().worktreesByRepo).flat().some(x=>x.path==='/home/u/'+A.w+'/cw')`, { w }); log(`moved: ${moved}`)
     if (!moved) { await step('open cw', () => open(cw(w), 'a.txt')); await q.sleep(5000); await windows('terminals after the refusal'); if (what === 'refused') { W = await edit(cw(w), 'a.txt', 'diff'); await W.press('s', 83, 2); await q.sleep(2500); W.close(); log('saved the diff ' + JSON.stringify(await js(`return g().openFiles.map(f=>[f.filePath,f.mode,f.isDirty])`))) } await attempt('try again'); await inWindows('after trying again') }
-    await q.shot(tag + '-end'); await q.sleep(6000); await inWindows('10 s later'); log('SAVED\n' + texts(tag, w)); await q.killApp(); await q.sleep(2000); await step('restart', () => q.startApp(tag, { ORCA_WSL_MOVE_AUTO: '0' })); await q.sleep(12000); await inWindows('after a restart')
+    await q.shot(tag + '-end'); await q.sleep(6000); await inWindows('10 s later'); await shotSecond(tag + '-second'); log('SAVED\n' + texts(tag, w)); await q.killApp(); await q.sleep(2000); await step('restart', () => q.startApp(tag, { ORCA_WSL_MOVE_AUTO: '0' })); await q.sleep(12000); await inWindows('after a restart'); await shotSecond(tag + '-second-restart')
   }),
   // typing in a file of the moving project, without a pause until the reload
   moving: (tag, w, auto) => wrap(tag, async () => { await start(tag, w, {}, auto); const m = await go({ auto, w }), W = await edit(cw(w), 'a.txt'), s = soon(5000, m.thaw); await typeUntil(W, 'moving project'); await s; W.close(); await end(tag, w, m.done, tag); await step('open', () => open(cw(w), 'a.txt')); log('SHOWN ' + JSON.stringify(await js(`return ${VIEW}?.innerText?.slice(-60)`))); await step('kill', () => q.killApp().then((r) => r.slice(0, 40))); await step('restart', () => q.startApp(tag, { ORCA_WSL_MOVE_AUTO: '0' })); log('SAVED after a restart\n' + texts(tag, w)) }),
