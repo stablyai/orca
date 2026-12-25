@@ -6,7 +6,10 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
-import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
+import {
+  acpGatewayChanged,
+  type AcpStructuredSession
+} from '../session/acp-structured-session-contract'
 
 const MODEL_CHANGED_DETAIL =
   'the model changed before this could run. Try again to confirm the selected model'
@@ -58,12 +61,20 @@ export function assertAcpConfirmedModel(
   }
 }
 
-/** Guard attached to queued steers so release rechecks model confirmation after an active turn ends. */
+/** A queued steer must still target the same gateway and model when its turn starts. */
 export function acpTurnModelGuard(
-  session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
+  session: Pick<
+    AcpStructuredSession,
+    'spec' | 'options' | 'turns' | 'connection' | 'isDshGatewayCurrent'
+  >,
   expectedModel: string | undefined
 ): { rejectBeforeStart?: () => SubmissionRejectionFact | null } {
-  return session.spec.dialect.requiresModelWrite
-    ? { rejectBeforeStart: () => unconfirmedModelRejection(session, expectedModel) }
+  return session.spec.dialect.requiresModelWrite || session.spec.agent === 'dsh'
+    ? {
+        rejectBeforeStart: () =>
+          acpGatewayChanged(session)
+            ? agentSessionFailureFact('notDelivered', { neverReachedAgent: true })
+            : unconfirmedModelRejection(session, expectedModel)
+      }
     : {}
 }

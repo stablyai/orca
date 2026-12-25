@@ -4,6 +4,7 @@ import {
 } from '../../antigravity/antigravity-chat-auth-environment'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
 import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
+import { dshGatewayCurrentCheck } from '../../dsh/dsh-gateway-key'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import * as launchMcp from './acp-structured-launch-mcp'
@@ -153,7 +154,11 @@ export function acpStructuredLaunchPart(
       dataDirectory: deps.dataDirectory
     })
     const { env, envToDelete, command, prefixArgs, defaultEnv, spec } = invocation
-    const { antigravityChatAuth } = invocation
+    const { antigravityChatAuth, isSettingsCurrent } = invocation
+    const isDshGatewayCurrent =
+      spec.agent === 'dsh'
+        ? dshGatewayCurrentCheck(env, basis.commandSettings, deps.inheritedEnv)
+        : undefined
     noteManagedServerUse(spec.agent, spec.managedRuntime, invocation.version)
     const cwd = await basis.launchDirectory()
     const visuals = canLoadAcpVisuals(spec, basis) ? await basis.visuals() : null
@@ -251,6 +256,7 @@ export function acpStructuredLaunchPart(
         sessionId: identity.sessionId,
         dataDirectory: deps.dataDirectory,
         ...(antigravityChatAuth ? { antigravityChatAuth } : {}),
+        ...(isDshGatewayCurrent ? { isDshGatewayCurrent } : {}),
         command,
         prefixArgs,
         ...(invocation.configuredProgram
@@ -258,9 +264,7 @@ export function acpStructuredLaunchPart(
           : {}),
         ...(defaultEnv ? { defaultEnv } : {}),
         ...(invocation.authSnapshot ? { authSnapshot: invocation.authSnapshot } : {}),
-        ...(invocation.isSettingsCurrent
-          ? { isSettingsCurrent: invocation.isSettingsCurrent }
-          : {}),
+        ...(isSettingsCurrent ? { isSettingsCurrent } : {}),
         args: [...prefixArgs, ...args],
         fullAccess,
         ...(allowUserOverrides ? {} : { allowUserOverrides: false }),

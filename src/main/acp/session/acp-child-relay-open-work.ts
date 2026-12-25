@@ -1,4 +1,5 @@
-import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
+import { acpGatewayChanged } from './acp-structured-session-contract'
 import { bareCommandAbsentFromSpawnPath } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
   inheritWindowsDiscoveryPath,
@@ -139,8 +140,7 @@ export function acpChildReconcileStaleWork(
 export function acpSkipSettledWake(session: AcpStructuredChild | undefined): boolean {
   return (
     isAcpReadySession(session) &&
-    session.spec.agent === 'dsh' &&
-    session.connection.kept?.gatewayChanged === true &&
+    acpGatewayChanged(session) &&
     !session.spec.dialect.reactiveWakeups &&
     !session.spec.dialect.wakesOnBackgroundExit
   )
@@ -180,6 +180,17 @@ export async function acpChildKeptLaunchOutgrown(
   }: Pick<AcpStructuredSessionAdapterDeps, 'backgroundCompaction' | 'textTaskLaunch'> = {}
 ): Promise<boolean | 'pending' | undefined> {
   const kept = isAcpReadySession(session) ? session.connection.kept : null
+  if (isAcpReadySession(session) && acpGatewayChanged(session)) {
+    if (await owesWork()) {
+      return 'pending'
+    }
+    await kept?.replaySettled()
+    // An initially compatible relay reports false until its replay acknowledgement arrives.
+    if (kept?.launchOutgrown === false || kept?.launchOutgrown === 'pending') {
+      return 'pending'
+    }
+    return (await replacementAvailable(session, textTaskLaunch)) ? true : 'pending'
+  }
   // OMP background work is invisible once its turn ends, so no tools refresh ends a kept agent
   // while unconfirmed background work may still be running.
   if (session && ompHasUnknownBackgroundWork(session)) {
@@ -189,8 +200,7 @@ export async function acpChildKeptLaunchOutgrown(
   // agent, or the host's tools changed since launch) and it owes no work that would keep it.
   if (kept && (kept.freshOwed || toolsOutdated)) {
     if (await owesWork()) {
-      // Keep the old turn alive without sending a new one to a potentially retired gateway.
-      return kept.gatewayChanged ? 'pending' : false
+      return false
     }
     await kept.replaySettled()
     if (session && ompHasUnknownBackgroundWork(session)) {
@@ -198,14 +208,6 @@ export async function acpChildKeptLaunchOutgrown(
     }
   }
   if (kept?.launchOutgrown !== undefined) {
-    if (
-      kept.gatewayChanged &&
-      kept.launchOutgrown === true &&
-      session &&
-      !(await replacementAvailable(session, textTaskLaunch))
-    ) {
-      return 'pending'
-    }
     return kept.launchOutgrown
   }
   if (

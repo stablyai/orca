@@ -20,7 +20,7 @@ import {
   normalizeDshLocalGateway,
   readDshGatewayKey,
   type DshLocalGateway
-} from '../../shared/settings/dsh-local-gateway'
+} from '#shared/settings/dsh-local-gateway'
 import { dshInstallDirectories } from './dsh-install-directories'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.

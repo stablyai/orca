@@ -52,6 +52,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     defaultEnv?: Readonly<Record<string, string>>
     authSnapshot?: Promise<string>
     isSettingsCurrent?: () => boolean
+    isDshGatewayCurrent?: () => boolean
     fullAccess: boolean
     /** False for read-only/tool-free launches that must not inherit host user overrides. */
     allowUserOverrides?: boolean

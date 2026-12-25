@@ -10,6 +10,7 @@ import { acpRunningPermission } from '../../options/acp-live-permission-mode'
 import { AcpAgentError } from '../../transport/acp-errors'
 import { acpAuthenticationRequired, acpSignInRequiredFailure } from '../../turns/acp-prompt-failure'
 import type { AcpStructuredSession } from '../acp-structured-session-contract'
+import type { AcpStructuredLaunch } from '../../launch/acp-launch-invocation'
 
 export type AcpStructuredChild = Pick<
   AcpStructuredSession,
@@ -18,6 +19,7 @@ export type AcpStructuredChild = Pick<
   | 'fence'
   | 'acquisitionGeneration'
   | 'spec'
+  | 'isDshGatewayCurrent'
   | 'cwd'
   | 'visualsScratchFolder'
   | 'orcaCliCommand'
@@ -71,10 +73,17 @@ export function readWindowsPathext(env: Readonly<Record<string, string>>): strin
 }
 
 export function acpSpawnedChildFields(
-  launch: { visualsScratchFolder?: string; backgroundCompactionApplied?: boolean },
+  launch: Pick<
+    AcpStructuredLaunch,
+    'isDshGatewayCurrent' | 'visualsScratchFolder' | 'backgroundCompactionApplied'
+  >,
   kept: unknown
-): Pick<AcpStructuredChild, 'visualsScratchFolder' | 'backgroundCompactionApplied'> {
+): Pick<
+  AcpStructuredChild,
+  'visualsScratchFolder' | 'backgroundCompactionApplied' | 'isDshGatewayCurrent'
+> {
   return {
+    ...(launch.isDshGatewayCurrent ? { isDshGatewayCurrent: launch.isDshGatewayCurrent } : {}),
     ...(launch.visualsScratchFolder ? { visualsScratchFolder: launch.visualsScratchFolder } : {}),
     ...(!kept && launch.backgroundCompactionApplied !== undefined
       ? { backgroundCompactionApplied: launch.backgroundCompactionApplied }

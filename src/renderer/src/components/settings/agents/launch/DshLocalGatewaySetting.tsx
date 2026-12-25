@@ -26,15 +26,20 @@ const EMPTY_GATEWAY: DshLocalGateway = {
 }
 
 export function DshLocalGatewaySetting({
+  expanded,
   gateway
 }: {
+  expanded: boolean
   gateway?: DshLocalGateway
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const entry = getDshLocalGatewaySearchEntry()
   const [draft, setDraft] = useState<DshLocalGateway | null>(null)
   const [pending, setPending] = useState(false)
   const saved = useInlineSuccess()
+  if (!expanded) {
+    return null
+  }
   const current = draft ?? gateway ?? EMPTY_GATEWAY
   const edit = (change: Partial<DshLocalGateway>): void => {
     saved.clear()

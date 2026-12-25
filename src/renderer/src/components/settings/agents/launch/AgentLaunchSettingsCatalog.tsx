@@ -327,9 +327,14 @@ export function AgentLaunchSettingsCatalog({
         : undefined,
       reserveOpensAsSlot: Boolean(local),
       localGateway:
-        agent.id === 'dsh' && local && !isWebClientLocation() ? (
-          <DshLocalGatewaySetting gateway={local.settings.dshLocalGateway} />
-        ) : undefined,
+        agent.id === 'dsh' && local && !isWebClientLocation()
+          ? (expanded) => (
+              <DshLocalGatewaySetting
+                expanded={expanded}
+                gateway={local.settings.dshLocalGateway}
+              />
+            )
+          : undefined,
       chatRuntime:
         chatAgents.includes(agent.id) &&
         (managedChatAgents.has(agent.id) || chatUnavailableOnThisDesktop(agent.id)) &&

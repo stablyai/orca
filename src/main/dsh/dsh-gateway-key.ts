@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto'
 import {
   DSH_GATEWAY_KEY_ENV,
   dshGatewayInheritsShellKey,
+  normalizeDshLocalGateway,
   readDshGatewayKey
 } from '#shared/settings/dsh-local-gateway'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -14,6 +15,24 @@ type GatewayKeySettings = Pick<
   GlobalSettings,
   'agentDefaultEnv' | 'nativeChatInheritShellEnvironment' | 'nativeChatShellEnvironmentVariables'
 >
+
+/** Retain only the effective route and credential, not the process environment. */
+export function dshGatewayCurrentCheck(
+  { ORCA_DSH_GATEWAY: route, [DSH_GATEWAY_KEY_ENV]: key }: Readonly<Record<string, string>>,
+  read: () => GatewayKeySettings & Pick<GlobalSettings, 'dshLocalGateway'>,
+  inherited = process.env
+): () => boolean {
+  return () => {
+    const settings = read()
+    const gateway = normalizeDshLocalGateway(settings.dshLocalGateway)
+    if (!gateway?.enabled) {
+      return !route
+    }
+    return (
+      route === JSON.stringify(gateway) && key === (currentDshGatewayKey(settings, inherited) ?? '')
+    )
+  }
+}
 
 export function gatewayKeyOverride(settings: GatewayKeySettings): string | undefined {
   return readDshGatewayKey(structuredAgentSettingsEnv('dsh', settings), {})
