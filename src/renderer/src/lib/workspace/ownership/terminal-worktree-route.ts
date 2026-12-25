@@ -2,6 +2,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/i
 import { isEphemeralSetupTerminalWorktreeId } from '../../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { AppState } from '@/store/types'
 import { resolveOwnerOrLocal } from './worktree-runtime-owner'
 import { namedHostForOwnerRef, runtimeEnvironmentIdUnlessTwin } from './resolve-owner'
 import type { WorktreeRuntimeOwnerState } from './worktree-runtime-owner-state'
@@ -185,7 +186,7 @@ function resolveFloatingScopeOwnership(
 }
 
 export function resolveTerminalWorktreeRoute(
-  state: WorktreeRuntimeOwnerState,
+  state: AppState,
   worktreeId: string | null | undefined
 ): TerminalWorktreeRoute | null {
   const ownership = resolveTerminalHostOwnership(state, worktreeId, 'spawn')

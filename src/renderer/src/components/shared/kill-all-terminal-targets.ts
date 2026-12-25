@@ -1,25 +1,20 @@
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
-import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
 import {
   collectPtyIdsForTab,
   type TerminalTabRetirementState
 } from '@/store/terminals/retirement/terminal-tab-retirement'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 
 export type KillAllTerminalSurfaceState = TerminalTabRetirementState &
   Pick<AppState, 'activeWorktreeId'>
 
-function runsOnAnotherMachine(host: string | null | undefined): boolean {
-  return host === 'foreign' || parseExecutionHostId(host)?.kind === 'runtime'
-}
-
 type TabEvidence = { rowPtyId?: string | null; unifiedHost?: string | null }
 
-// Why: a runtime host's tab is that host's to close; closing it here stops a paired machine's work (#38135).
-// A tab whose owner is not proven stays open: Kill All must never guess another machine's sessions are ours.
+// A paired server's tab is that server's to close (#38135), and an unproven owner stays open.
 // Indexed once per pass, so a bulk close stays linear in the number of tabs.
 function ownedTerminalIdsByWorktree(state: KillAllTerminalSurfaceState): Map<string, Set<string>> {
   const evidenceByWorktree = new Map<string, Map<string, TabEvidence>>()
@@ -44,20 +39,16 @@ function ownedTerminalIdsByWorktree(state: KillAllTerminalSurfaceState): Map<str
   }
   const owned = new Map<string, Set<string>>()
   for (const [worktreeId, byTerminal] of evidenceByWorktree) {
-    const owner = runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId: worktreeId })
-    if (owner.kind !== 'resolved' || owner.environmentId !== null) {
+    if (resolveTerminalPtyOwner(state, worktreeId).kind !== 'non-runtime') {
       continue
     }
-    // Any evidence naming another machine (a split pane's PTY, a pending tab's host stamp) makes the
-    // whole tab that machine's, even when its workspace resolves here.
+    // A server's split pane or a pending tab's host stamp keeps the whole tab open, even in our workspace.
     const ids = new Set<string>()
     for (const [terminalId, { rowPtyId, unifiedHost }] of byTerminal) {
-      const elsewhere =
-        runsOnAnotherMachine(unifiedHost) ||
-        collectPtyIdsForTab(state, terminalId, rowPtyId).some((ptyId) =>
-          runsOnAnotherMachine(getPtyExecutionHost(ptyId))
-        )
-      if (!elsewhere) {
+      if (
+        parseExecutionHostId(unifiedHost)?.kind !== 'runtime' &&
+        !collectPtyIdsForTab(state, terminalId, rowPtyId).some(isRemoteRuntimePtyId)
+      ) {
         ids.add(terminalId)
       }
     }
@@ -93,7 +84,7 @@ export function getKillAllTargetIndex(
       if (
         targetIds.has(tab.id) &&
         !ownerByTargetId.has(tab.id) &&
-        owned.get(worktreeId)?.has(tab.id) === true
+        owned.get(worktreeId)?.has(tab.id)
       ) {
         ownerByTargetId.set(tab.id, worktreeId)
       }
@@ -110,7 +101,7 @@ export function getKillAllTargetIndex(
         tab.contentType === 'terminal' &&
         targetIds.has(tab.entityId) &&
         !ownerByTargetId.has(tab.entityId) &&
-        owned.get(worktreeId)?.has(tab.entityId) === true
+        owned.get(worktreeId)?.has(tab.entityId)
       ) {
         ownerByTargetId.set(tab.entityId, worktreeId)
       }
