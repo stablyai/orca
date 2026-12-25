@@ -1,0 +1,139 @@
+diff --git a/dev/lib/html-flow.js b/dev/lib/html-flow.js
+index 254d9e32105c35541659fdafcb80e372f4b6c331..21617b1ce28ce257e2299050ad477d79076febe3 100644
+--- a/dev/lib/html-flow.js
++++ b/dev/lib/html-flow.js
+@@ -553,7 +553,6 @@ function tokenizeHtmlFlow(effects, ok, nok) {
+       code === codes.eof ||
+       code === codes.quotationMark ||
+       code === codes.apostrophe ||
+-      code === codes.slash ||
+       code === codes.lessThan ||
+       code === codes.equalsTo ||
+       code === codes.greaterThan ||
+diff --git a/dev/lib/html-text.js b/dev/lib/html-text.js
+index 386199fd79f026cae0c05ea860be519a47dc6960..ace35f55f44156f4a3e47716de23bf882b6fd6eb 100644
+--- a/dev/lib/html-text.js
++++ b/dev/lib/html-text.js
+@@ -651,7 +651,6 @@ function tokenizeHtmlText(effects, ok, nok) {
+     }
+ 
+     if (
+-      code === codes.slash ||
+       code === codes.greaterThan ||
+       markdownLineEndingOrSpace(code)
+     ) {
+diff --git a/dev/lib/label-end.js b/dev/lib/label-end.js
+index 492756f04eb7e5f0b77d0c4283692ef7457e6d7c..69e33ee9441f72559ade444527fef3192a3d947c 100644
+--- a/dev/lib/label-end.js
++++ b/dev/lib/label-end.js
+@@ -193,18 +193,43 @@ function tokenizeLabelEnd(effects, ok, nok) {
+   /** @type {boolean} */
+   let defined
+ 
++  // Resume from earlier searches, so many unmatched `]` stay linear.
++  // Searches whose opening became a link or image no longer apply.
++  const current = search => {
++    while (search && self.events[search.index] !== search.start) {
++      search = search.prior
++    }
++    return search
++  }
++  let last = current(self._labelEndSearch)
++  let found = -1
++
+   // Find an opening.
+   while (index--) {
++    if (last && self.events[index] === last.end) {
++      index = last.index
++      last = current(last.prior)
++      if (index < 0) break
++    }
++
+     if (
+       (self.events[index][1].type === types.labelImage ||
+         self.events[index][1].type === types.labelLink) &&
+       !self.events[index][1]._balanced
+     ) {
+       labelStart = self.events[index][1]
++      found = index
+       break
+     }
+   }
+ 
++  self._labelEndSearch = {
++    end: self.events[self.events.length - 1],
++    index: found,
++    start: self.events[found],
++    prior: last
++  }
++
+   return start
+ 
+   /**
+diff --git a/lib/html-flow.js b/lib/html-flow.js
+index 2d4b5f39f127fc23a8803bface2f309eddb19231..e4bd9780145f14ff5e47c672ade8260c0c0ee74c 100644
+--- a/lib/html-flow.js
++++ b/lib/html-flow.js
+@@ -487,7 +487,7 @@ function tokenizeHtmlFlow(effects, ok, nok) {
+    * @type {State}
+    */
+   function completeAttributeValueUnquoted(code) {
+-    if (code === null || code === 34 || code === 39 || code === 47 || code === 60 || code === 61 || code === 62 || code === 96 || markdownLineEndingOrSpace(code)) {
++    if (code === null || code === 34 || code === 39 || code === 60 || code === 61 || code === 62 || code === 96 || markdownLineEndingOrSpace(code)) {
+       return completeAttributeNameAfter(code);
+     }
+     effects.consume(code);
+diff --git a/lib/html-text.js b/lib/html-text.js
+index a455bb09227fc88e0e72932bdd1a3daa00885910..0c060a5226ccf8781f5ee4ef348dbf866f1eebfc 100644
+--- a/lib/html-text.js
++++ b/lib/html-text.js
+@@ -570,7 +570,7 @@ function tokenizeHtmlText(effects, ok, nok) {
+     if (code === null || code === 34 || code === 39 || code === 60 || code === 61 || code === 96) {
+       return nok(code);
+     }
+-    if (code === 47 || code === 62 || markdownLineEndingOrSpace(code)) {
++    if (code === 62 || markdownLineEndingOrSpace(code)) {
+       return tagOpenBetween(code);
+     }
+     effects.consume(code);
+diff --git a/lib/label-end.js b/lib/label-end.js
+index 927808f648bac3803c8149d3b24c97e6def7e103..bb5d837a8e093aa21079bdbd21409c1f285b3dd4 100644
+--- a/lib/label-end.js
++++ b/lib/label-end.js
+@@ -166,13 +166,36 @@ function tokenizeLabelEnd(effects, ok, nok) {
+   /** @type {boolean} */
+   let defined;
+ 
++  // Resume from earlier searches, so many unmatched `]` stay linear.
++  // Searches whose opening became a link or image no longer apply.
++  const current = search => {
++    while (search && self.events[search.index] !== search.start) {
++      search = search.prior;
++    }
++    return search;
++  };
++  let last = current(self._labelEndSearch);
++  let found = -1;
++
+   // Find an opening.
+   while (index--) {
++    if (last && self.events[index] === last.end) {
++      index = last.index;
++      last = current(last.prior);
++      if (index < 0) break;
++    }
+     if ((self.events[index][1].type === "labelImage" || self.events[index][1].type === "labelLink") && !self.events[index][1]._balanced) {
+       labelStart = self.events[index][1];
++      found = index;
+       break;
+     }
+   }
++  self._labelEndSearch = {
++    end: self.events[self.events.length - 1],
++    index: found,
++    start: self.events[found],
++    prior: last
++  };
+   return start;
+ 
+   /**

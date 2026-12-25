@@ -119,6 +119,7 @@ const REASON_WORDS = {
     savedConversationMissing: { fact: 'savedConversationMissing', action: 'goElsewhere' },
     claudeBackgroundSessionOwned: { fact: 'claudeBackgroundSessionOwned', action: 'actFirst' },
     notSignedIn: { fact: 'notSignedIn', action: 'actFirst' },
+    antigravityAuthUnreachable: { fact: 'antigravityAuthUnreachable', action: 'retry' },
     cliMissing: { fact: 'cliMissing', action: 'actFirst' },
     historyTooLarge: { fact: 'historyTooLarge', action: 'goElsewhere' },
     managedAccountEnvOverride: { fact: 'managedAccountEnvOverride', action: 'actFirst' },
@@ -138,6 +139,7 @@ const REASON_WORDS = {
     launchPreparationFailed: { fact: 'launchPreparationFailed', action: 'retry' },
     conversationOpenInTerminal: { fact: 'conversationOpenInTerminal', action: 'actFirst' },
     conversationOpenElsewhere: { fact: 'conversationOpenElsewhere', action: 'actFirst' },
+    conversationHeldByOrcaServer: { fact: 'conversationHeldByOrcaServer', action: 'actFirst' },
     attachFailed: codeWords('retry')
   },
   agent_session_ownership_unknown: {

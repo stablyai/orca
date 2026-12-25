@@ -131,6 +131,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
       hasHostSidebarActivity: false,
       ...getWorkspaceRowKindFacts(worktree, repo),
       ...botOf(worktreeWorkspaceKey(worktree.id), worktree),
+      ...(worktree.botOwner ? { botOwner: worktree.botOwner } : {}),
       ...(worktree.removalError ? { removalError: worktree.removalError } : {}),
       ...(worktree.removing ? { removing: true } : {}),
       ...(worktree.removalRecorded ? { removalRecorded: true } : {}),
@@ -180,7 +181,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
     })
   }
   const projectGroupById = new Map(
-    (args.store?.getProjectGroups?.() ?? []).map((group) => [group.id, group])
+    (args.store?.getProjectGroups() ?? []).map((group) => [group.id, group])
   )
   for (const folderWorkspace of runtimeVisibleFolderWorkspaces(args.store)) {
     if (
@@ -208,6 +209,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
       hasHostSidebarActivity: false,
       ...getWorkspaceRowKindFacts(worktree, undefined),
       ...botOf(folderWorkspaceKey(folderWorkspace.id), worktree),
+      ...(worktree.botOwner ? { botOwner: worktree.botOwner } : {}),
       ...(worktree.instanceId !== undefined ? { worktreeInstanceId: worktree.instanceId } : {}),
       parentWorktreeId: null,
       childWorktreeIds: [],

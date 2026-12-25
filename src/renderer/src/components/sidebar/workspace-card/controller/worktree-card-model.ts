@@ -4,6 +4,7 @@ import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-
 import type { DraggedWorktreeCopies } from '../../worktree-list/drag/dragged-worktree-copies'
 import type React from 'react'
 
+import type { BotWorkspaceTask } from '../../../../../../shared/bots/bot-chat-tree'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatus, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
@@ -30,14 +31,19 @@ export type WorktreeCardProps = {
   selectedWorktrees?: readonly Worktree[]
   hideRepoBadge?: boolean
   hostContextLabel?: string
+  pinnedFolderGroupName?: string
   /** Reuse the normal project badge for a nested child owned by another repo. */
   showProjectName?: boolean
+  /** List-level flag: ungrouped list with 2+ projects shows the project name badge on line 2. */
+  showProjectNameBadge?: boolean
   /** One Compact line whatever the card setting, the project as muted text at its end. */
   compactLine?: boolean
   /** A line under a bot: the bot's computer. A line on another paired server names that server. */
   lineOwnerHostId?: ExecutionHostId
   /** A line under a bot's chat: a muted note after its name, such as "handed over". */
   lineNote?: string
+  /** A line under a bot's chat: its worker's task, which names it unless a person did. */
+  lineTask?: BotWorkspaceTask
   inPinnedSection?: boolean
   activationRowKey?: string
   renameRowKey?: string

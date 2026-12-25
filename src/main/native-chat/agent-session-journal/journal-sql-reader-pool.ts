@@ -1,63 +1,63 @@
-import type { LegacyProofCursor } from './journal-legacy-source-proof'
+import { JournalTurnOverlapBatch } from './chat-reads/journal-turn-overlap-batch'
+import type { LegacyProofCursor } from './legacy-retirement/journal-legacy-source-proof'
 import type {
   JournalSqlForkReader,
   JournalSqlConversionReader
-} from './journal-sql-reader-reservations'
-import { ReaderSlot } from './journal-sql-reader-slot'
-import { JOURNAL_SQL_READERS } from './journal-sql-reader-requests'
-import type { JournalForkPreparationInput } from './journal-fork-preparation'
+} from './sql-reader/journal-sql-reader-reservations'
+import { ReaderSlot } from './sql-reader/journal-sql-reader-slot'
+import { JOURNAL_SQL_READERS } from './sql-reader/journal-sql-reader-requests'
+import type { JournalForkPreparationInput } from './forks/journal-fork-preparation'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../shared/concurrency/abort-signal-reason'
-import type { JournalOutlineCache } from './journal-domain-outline'
+import type { JournalOutlineCache } from './outline/journal-domain-outline'
 import type { JournalLegacyChatComparison } from './journal-sql-reader-protocol'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../../worker-threads/worker-thread-entry-path'
-import type { JournalSqlDatabaseRead } from './journal-sql-database-read'
+import type { JournalSqlDatabaseRead } from './chat-reads/journal-sql-database-read'
 import type { JournalSqlPointRead } from './journal-sql-point-read'
-import { requestJournalSqlPoint, type BackfillPromptEligibility } from './journal-sql-point-request'
+import {
+  requestJournalSqlPoint,
+  type BackfillPromptEligibility
+} from './chat-reads/journal-sql-point-request'
 import type { AgentSessionHistoryResult } from '../../../shared/agent-session/agent-session-wire'
 import type {
   JournalDomainHistoryFrame,
   JournalDomainHistoryRequest,
   JournalDomainHistoryWork
-} from './journal-domain-history-page'
-import { JournalReaderAdmission } from './journal-sql-reader-admission'
-import { JournalReaderReplyCredit } from './journal-sql-reader-reply-credit'
+} from './history/journal-domain-history-page'
+import { JournalReaderAdmission } from './sql-reader/journal-sql-reader-admission'
+import { JournalReaderReplyCredit } from './sql-reader/journal-sql-reader-reply-credit'
 import {
   trackJournalReaderRetention,
   type JournalReaderRetention
-} from './journal-sql-reader-retention'
+} from './sql-reader/journal-sql-reader-retention'
 import {
   JournalSqlReaderIdleShrink,
-  retireJournalReaderSlot,
-  shrinkIdleBurstReaders
-} from './journal-sql-reader-burst-shrink'
-import { JournalSqlReaderCoalescing } from './journal-sql-reader-coalescing'
+  retireJournalReaderSlot
+} from './sql-reader/journal-sql-reader-burst-shrink'
+import { JournalSqlReaderCoalescing } from './sql-reader/journal-sql-reader-coalescing'
 
 /** Four WAL readers isolate slow pages; each request executes entirely on its assigned connection. */
 export class JournalSqlReaderPool {
+  private readonly overlaps = new JournalTurnOverlapBatch(this)
   private readonly slots: ReaderSlot[] = []
   private readonly retiring = new Set<Promise<void>>()
-  private readonly idleShrink = new JournalSqlReaderIdleShrink({
-    onBurstShrink: () =>
-      !this.closed &&
-      shrinkIdleBurstReaders(
-        this.slots,
-        [this.forkSlot, this.conversionSlot],
-        this.replaced,
-        this.retiring
-      ),
-    onWarmShrink: () =>
-      !this.closed &&
-      shrinkIdleBurstReaders(this.slots, [this.forkSlot], this.replaced, this.retiring, 0, (r) => {
-        if (this.conversionSlot === r) {
-          this.conversionSlot = undefined
-        }
-      })
+  private readonly idleShrink = new JournalSqlReaderIdleShrink(this.slots, (index, fullyIdle) => {
+    const slot = this.slots[index]!
+    if (this.closed || slot.pendingCount > 0 || slot === this.forkSlot) {
+      return
+    }
+    if (slot === this.conversionSlot) {
+      if (!fullyIdle) {
+        return
+      }
+      this.conversionSlot = undefined
+    }
+    retireJournalReaderSlot(this.slots, index, this.replaced, this.retiring)
   })
   private closed = false
   private closing?: Promise<void>
@@ -255,13 +255,18 @@ export class JournalSqlReaderPool {
   }
 
   point(request: JournalSqlPointRead, options?: { signal?: AbortSignal }) {
-    return requestJournalSqlPoint(
-      () => this.coalescing.requestOperation({ kind: 'point', request }, options?.signal),
-      request,
-      options?.signal,
-      this.cacheOutline,
-      this.backfillPromptEligibility
-    )
+    const single = () =>
+      requestJournalSqlPoint(
+        () => this.coalescing.requestOperation({ kind: 'point', request }, options?.signal),
+        request,
+        options?.signal,
+        this.cacheOutline,
+        this.backfillPromptEligibility
+      )
+    // A failed batch must not make healthy peers look unreadable.
+    return request.operation.kind === 'turn-ran-since' && !options?.signal
+      ? this.overlaps.read(request.sessionId, request.operation.openedAt).catch(single)
+      : single()
   }
 
   private assertPoolReadable(databaseRead?: JournalSqlDatabaseRead): void {
@@ -283,7 +288,12 @@ export class JournalSqlReaderPool {
     let slot = this.slots
       .filter((slot) => slot !== this.forkSlot && (!forFork || slot !== this.conversionSlot))
       .toSorted((a, b) => a.pendingCount - b.pendingCount)[0]
-    if ((!slot || slot.pendingCount > 0) && this.slots.length < JOURNAL_SQL_READERS) {
+    // Avoid opening a second worker for one cleanup page during PR watch discovery.
+    const opening = databaseRead?.kind === 'retired-heads' ? slot?.openingDatabaseRead : undefined
+    const shareWatchReader =
+      opening?.kind === 'pr-watch' && opening.operation.kind === 'watch-chats'
+    const busy = !slot || (slot.pendingCount > 0 && !shareWatchReader)
+    if (busy && this.slots.length < JOURNAL_SQL_READERS) {
       slot = new ReaderSlot(
         this.filename,
         this.originalFilename,
@@ -293,7 +303,7 @@ export class JournalSqlReaderPool {
       )
       this.slots.push(slot)
     }
-    this.idleShrink.onSlotUsed(this.slots.length, this.slots.indexOf(slot!))
+    this.idleShrink.onSlotUsed(slot!)
     return slot!
   }
 
@@ -312,4 +322,7 @@ export class JournalSqlReaderPool {
 }
 
 /** The source transaction is released before this reader emits any child page. */
-export { JournalSqlForkReader, JournalSqlConversionReader } from './journal-sql-reader-reservations'
+export {
+  JournalSqlForkReader,
+  JournalSqlConversionReader
+} from './sql-reader/journal-sql-reader-reservations'

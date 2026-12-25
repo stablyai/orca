@@ -1,9 +1,12 @@
+import type { AttachmentPoint } from './native-chat-prompt-text-position'
 import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
 import {
   agentReferenceToken,
   type OrchestrationAgentReference
 } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import type { HTMLAttributes, RefObject } from 'react'
+import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import { applyPickerSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
 import { linkedSelectionText } from '../../paste/native-chat-pasted-links'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
 import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
@@ -12,6 +15,17 @@ import {
   mentionLead,
   replaceMentionRange
 } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
+
+export type AttachmentInsertion = {
+  point: AttachmentPoint
+  active: () => boolean
+  dispose: () => void
+  focusIfUnchanged: () => void
+  besideText: (insert: () => void) => void
+  reserve: () => AttachmentInsertion
+  insert: (paths: string[], placements?: AttachmentInsertion[]) => boolean
+  image: (id: string) => boolean
+}
 
 /** Text coordinates keep transport, attachments, and picker logic independent of the editor. */
 export type NativeChatComposerInput = Pick<
@@ -25,9 +39,12 @@ export type NativeChatComposerInput = Pick<
   | 'setSelectionRange'
 > & {
   /** Follows a surviving character through edits; null means it was replaced or deleted. */
+  captureInsertion?: () => AttachmentInsertion | undefined
   trackTextPosition?: (offset: number, onChange: (offset: number | null) => void) => () => void
   insertAgentReferences?: (references: OrchestrationAgentReference[]) => void
   contains?: (node: Node | null) => boolean
+  scrollCaretIntoView?: () => void
+  clearValueAndResetUndoHistory?: () => void
   insertText?: (text: string) => void
   insertSkill?: (from: number, to: number, token: string, path?: string) => void
   /** Replaces `from`..`to` with `lead`, a picked mention's token and a space, a bot's token as its
@@ -100,6 +117,25 @@ export function writeNativeChatComposerText(
   input.value = text
   input.setSelectionRange(caret, caret)
   input.focus()
+}
+
+/** The draft past a picked command's name, which running the command must not delete. */
+export function textAfterPickedCommand(
+  input: NativeChatComposerInput | null,
+  command: Extract<NativeChatPickerItem, { kind: 'command' }>
+): string {
+  if (!input) {
+    return ''
+  }
+  const { value } = input
+  // The caret can sit anywhere in the typed name (`/|comp`), which is still only the command.
+  const typed = value.split(/\s/, 1)[0]
+  const name = typed.slice(1).toLowerCase()
+  if ([command.name, ...(command.aliases ?? [])].some((own) => own.toLowerCase().includes(name))) {
+    return value.slice(typed.length)
+  }
+  const completed = applyPickerSuggestion(value, input.selectionStart ?? value.length, command)
+  return completed.draft.slice(completed.caret)
 }
 
 /** What a picked `@` member puts in: its token (a bot's, a room's `@Name`), or an orchestration

@@ -1,5 +1,7 @@
 // Keep transport envelopes separate from status vocabulary; re-export through agent-status-types for existing consumers.
 
+export const AGENT_STATUS_BACKEND_READY = 'agentStatus:backendReady'
+
 import type { StructuredHostStatus } from '../../agent-hook-listener/listener-event'
 import type { ProgramStatusFacet } from '../../program-status/facet'
 import type {

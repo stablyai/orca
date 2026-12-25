@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ClaudeManagedAccount } from '../../../../../shared/agent-accounts/managed-account-types'
 import {
   hasSwitchDestination,
@@ -77,26 +78,28 @@ export function useLocalSwitchableAccountEvidence({
   enabled: boolean
   provider: AutomaticAccountSwitchProvider | null
 }): boolean {
-  const claude = useAppStore((s) =>
-    enabled && provider === 'claude' ? s.settings?.claudeManagedAccounts : undefined
+  const claude = useAppStoreKey('settings', (settings) =>
+    enabled && provider === 'claude' ? settings?.claudeManagedAccounts : undefined
   )
-  const codex = useAppStore((s) =>
-    enabled && provider === 'codex' ? s.settings?.codexManagedAccounts : undefined
+  const codex = useAppStoreKey('settings', (settings) =>
+    enabled && provider === 'codex' ? settings?.codexManagedAccounts : undefined
   )
-  const rates = useAppStore((s) => (enabled && provider === 'antigravity' ? s.rateLimits : null))
-  const paused = useAppStore((s) =>
-    enabled && provider ? s.settings?.pausedAccounts?.[provider] : undefined
+  const rates = useAppStoreKey('rateLimits', (rateLimits) =>
+    enabled && provider === 'antigravity' ? rateLimits : null
   )
-  const activeId = useAppStore((s) =>
+  const paused = useAppStoreKey('settings', (settings) =>
+    enabled && provider ? settings?.pausedAccounts?.[provider] : undefined
+  )
+  const activeId = useAppStoreKey('settings', (settings) =>
     !enabled
       ? null
       : provider === 'claude'
-        ? (s.settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
-          s.settings?.activeClaudeManagedAccountId ??
+        ? (settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
+          settings?.activeClaudeManagedAccountId ??
           null)
         : provider === 'codex'
-          ? (s.settings?.activeCodexManagedAccountIdsByRuntime?.host ??
-            s.settings?.activeCodexManagedAccountId ??
+          ? (settings?.activeCodexManagedAccountIdsByRuntime?.host ??
+            settings?.activeCodexManagedAccountId ??
             null)
           : null
   )

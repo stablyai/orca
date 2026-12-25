@@ -19,8 +19,9 @@ export const KO_VALUE_OVERRIDES = {
   simulator: '시뮬레이터',
   Rerun: '재실행',
   'Check reruns requested': '검사 재실행 요청됨',
-  'Request reviewer {{value0}}': '리뷰어 요청 {{value0}}',
-  'Unrequest reviewer {{value0}}': '리뷰 요청 취소 {{value0}}',
+  'Request reviewer {{value0}}': '리뷰어 {{value0}} 요청',
+  'Unrequest reviewer {{value0}}': '{{value0}} 리뷰 요청 취소',
+  'Remove reviewer {{value0}}': '리뷰어 {{value0}} 삭제',
   'Review requested': '리뷰 요청됨',
   'merge request': 'MR',
   MergeRequest: 'MR',
@@ -49,7 +50,7 @@ export const KO_VALUE_OVERRIDES = {
   'Connect Linear in Settings to search issues.': '이슈를 검색하려면 설정에서 Linear를 연결하세요.',
   'Add Linear access to browse and link issues.':
     '이슈를 탐색하고 연결하려면 Linear 액세스를 추가하세요.',
-  "Couldn't load issues from": '다음에서 이슈를 로드할 수 없습니다.',
+  "Couldn't load issues from": '다음에서 이슈를 불러올 수 없음:',
   'Select a team from the project workspace before filing this issue.':
     '이 이슈를 제출하기 전에 프로젝트 워크스페이스에서 팀을 선택하세요.',
   'Issue has no repo slug.': '이슈에 저장소 슬러그가 없습니다.',
@@ -69,7 +70,7 @@ export const KO_VALUE_OVERRIDES = {
   Reviewers: '리뷰어',
   Review: '리뷰',
   Resolve: '해결',
-  Reply: '회신',
+  Reply: '답글',
   Manage: '관리',
   Quote: '인용',
   Confirm: '확인',
@@ -124,7 +125,7 @@ export const KO_VALUE_OVERRIDES = {
   generate: '생성',
   reauthenticate: '재인증',
   wrk: '작업',
-  'Reviewed by': '리뷰어',
+  'Reviewed by': '리뷰한 사람',
   'Review from': '리뷰 출처',
   'Review comment added.': '리뷰 댓글이 추가되었습니다.',
   'Agent skills': '에이전트 스킬',
@@ -180,7 +181,7 @@ export const KO_VALUE_OVERRIDES = {
     '이 PR을 병합하려면 GitHub에서 리뷰 승인이 필요합니다.',
   'Prefer domain nouns from the task, avoid ticket IDs, and keep names reviewer-friendly.':
     '작업에서 도메인 명사를 선호하고, 티켓 ID를 피하고, 리뷰어 친화적인 이름을 유지하세요.',
-  'Enable AI author': 'AI author 활성화',
+  'Enable AI author': 'AI 작성자 활성화',
   'AI author': 'AI author',
   'This pull request has no reported checks yet.': '이 PR에는 아직 보고된 체크가 없습니다.',
   'Needs review': '리뷰 필요',
@@ -220,18 +221,18 @@ export const KO_VALUE_OVERRIDES = {
     '휴대폰에서 Orca를 제어하세요. 자리를 비운 동안 에이전트를 확인하고, 변경 사항을 리뷰하고, 작업을 시작하세요.',
   'Skill command copied and inserted below for review.':
     '리뷰를 위해 스킬 명령을 아래에 복사하여 삽입했습니다.',
-  'X finishes, send it the review task.”': 'X가 끝나면 리뷰 작업을 보냅니다.”',
+  'X finishes, send it the review task.”': 'X의 에이전트가 작업을 마치면 리뷰 작업을 보내 줘.”',
   'Conflicted files are reviewed separately': '충돌하는 파일은 별도로 리뷰됩니다.',
   'This review snapshot no longer has any live unresolved conflicts.':
     '이 리뷰 스냅샷에는 더 이상 실시간으로 해결되지 않은 충돌이 없습니다.',
   'Review before attaching. Captured page context may include visible site content.':
     '첨부하기 전에 리뷰하세요. 캡처된 페이지 컨텍스트에는 눈에 보이는 사이트 콘텐츠가 포함될 수 있습니다.',
   'Review the repository health. Check dependency updates, failing tests, lint/typecheck status, and risky open changes. Summarize findings and suggest the next action.':
-    '저장소 상태를 리뷰합니다. 종속성 업데이트, 실패한 테스트, lint/typecheck 상태, 위험한 공개 변경 사항을 확인하세요. 조사 결과를 요약하고 다음 조치를 제안합니다.',
+    '저장소 상태를 리뷰합니다. 종속성 업데이트, 실패한 테스트, lint/typecheck 상태, 위험한 미병합 변경 사항을 확인하세요. 조사 결과를 요약하고 다음 조치를 제안합니다.',
   'Review recent changes in this workspace. Focus on correctness risks, UX regressions, missing tests, and follow-up tasks. Keep the report short and actionable.':
     '이 워크스페이스의 최근 변경사항을 리뷰하세요. 정확성 위험, UX 회귀, 누락된 테스트 및 후속 작업에 중점을 둡니다. 보고서를 짧고 실행 가능하게 유지하세요.',
   'Check for stuck work, stale generated files, failing validation, and anything that needs human attention. Report only actionable issues.':
-    '작업 중단, 오래 생성된 파일, 유효성 검사 실패 및 사람의 주의가 필요한 모든 사항을 확인하세요. 실행 가능한 이슈만 보고하세요.',
+    '중단된 작업, 오래된 생성 파일, 검증 실패 및 사람의 확인이 필요한 사항을 점검하세요. 실행 가능한 이슈만 보고하세요.',
   Pipeline: '파이프라인',
   Jobs: '작업',
   Completed: '완료됨',
@@ -255,7 +256,7 @@ export const KO_VALUE_OVERRIDES = {
   Prompt: '프롬프트',
   Label: '라벨',
   Action: '작업',
-  Views: '뷰',
+  Views: '보기',
   'Jira JQL, e.g. project = ABC AND statusCategory != Done':
     'Jira JQL, 예: project = ABC AND statusCategory != Done',
   'npm run dev': 'npm run dev',

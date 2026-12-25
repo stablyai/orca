@@ -37,7 +37,7 @@ export function TerminalContrastSetting({ settings, updateSettings }: Props): Re
   const title = t('auto.components.settings.contrast.aa914efccf', 'Color contrast')
   const description = t(
     'auto.components.settings.contrast.description',
-    'Improve text readability or preserve the colors chosen by terminal programs.'
+    'Improve readability or keep the app’s original colors.'
   )
   const ratioLabel = t('auto.components.settings.contrast.ratio', 'Contrast target')
   const selectMode = (next: ContrastMode): void => {
@@ -56,42 +56,18 @@ export function TerminalContrastSetting({ settings, updateSettings }: Props): Re
       description={description}
       keywords={searchKeywords(
         [
-          { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-          {
-            key: 'auto.components.settings.terminal.search.minimumContrast.contrast',
-            fallback: 'contrast'
-          },
-          {
-            key: 'auto.components.settings.terminal.search.minimumContrast.minimum',
-            fallback: 'minimum'
-          },
-          {
-            key: 'auto.components.settings.terminal.search.minimumContrast.ratio',
-            fallback: 'ratio'
-          },
-          {
-            key: 'auto.components.settings.terminal.search.minimumContrast.readability',
-            fallback: 'readability'
-          },
-          { key: 'components.settings.terminal.search.accessibility', fallback: 'accessibility' },
-          {
-            key: 'auto.components.settings.terminal.search.minimumContrast.wcag',
-            fallback: 'wcag'
-          },
-          {
-            key: 'auto.components.settings.terminal.search.minimumContrast.powerline',
-            fallback: 'powerline'
-          },
-          {
-            key: 'auto.components.settings.terminal.search.minimumContrast.statusline',
-            fallback: 'statusline'
-          },
-          { key: 'auto.components.settings.terminal.search.minimumContrast.dim', fallback: 'dim' },
-          { key: 'components.settings.terminal.search.washedOut', fallback: 'washed out' },
-          {
-            key: 'auto.components.settings.terminal.search.minimumContrast.colors',
-            fallback: 'colors'
-          }
+          ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+          ['auto.components.settings.terminal.search.minimumContrast.contrast', 'contrast'],
+          ['auto.components.settings.terminal.search.minimumContrast.minimum', 'minimum'],
+          ['auto.components.settings.terminal.search.minimumContrast.ratio', 'ratio'],
+          ['auto.components.settings.terminal.search.minimumContrast.readability', 'readability'],
+          ['components.settings.terminal.search.accessibility', 'accessibility'],
+          ['auto.components.settings.terminal.search.minimumContrast.wcag', 'wcag'],
+          ['auto.components.settings.terminal.search.minimumContrast.powerline', 'powerline'],
+          ['auto.components.settings.terminal.search.minimumContrast.statusline', 'statusline'],
+          ['auto.components.settings.terminal.search.minimumContrast.dim', 'dim'],
+          ['components.settings.terminal.search.washedOut', 'washed out'],
+          ['auto.components.settings.terminal.search.minimumContrast.colors', 'colors']
         ],
         t
       )}

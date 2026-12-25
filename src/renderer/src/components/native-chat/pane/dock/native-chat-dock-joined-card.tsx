@@ -29,7 +29,7 @@ export function NativeChatDockJoinedCardFrame({
     <div
       data-native-chat-joined-card=""
       className={cn(
-        '@container pointer-events-auto rounded-t-xl border border-b-0 border-chat-composer-border bg-muted text-xs',
+        '@container rounded-t-xl border border-b-0 border-chat-composer-border bg-muted text-xs',
         className
       )}
       {...rest}
@@ -49,9 +49,9 @@ export function NativeChatDockDetachedCardSlot({
   className?: string
 }): React.JSX.Element | null {
   return card === null ? null : (
-    <div className={cn('shrink-0', className)}>
-      <div className="mx-auto w-full max-w-(--chat-content-max-width) px-[max(calc(var(--spacing)*3),var(--native-chat-scrollbar-track-reserve,0px))] pt-2 sm:px-[max(calc(var(--spacing)*4),var(--native-chat-scrollbar-track-reserve,0px))]">
-        <div className="pointer-events-auto [&_[data-native-chat-joined-card]]:rounded-lg [&_[data-native-chat-joined-card]]:border-b">
+    <div className={cn('shrink-0 bg-chat-pane', className)}>
+      <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 sm:px-4">
+        <div className="[&_[data-native-chat-joined-card]]:rounded-lg [&_[data-native-chat-joined-card]]:border-b">
           {card}
         </div>
       </div>

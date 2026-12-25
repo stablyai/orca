@@ -48,6 +48,7 @@ import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remot
 import type { SessionTabsSnapshotHandler } from '../visibility-resume/visibility-resume-types'
 import { subscribeRuntimeEnvironment } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
 import * as streamEvents from './session-tabs-stream-events'
+import { holdWhileRelayedHostAsleep } from './relayed-host-held-subscription'
 
 type Ref<T> = { current: T }
 
@@ -145,7 +146,7 @@ export function installActiveSessionTabsSubscription({
       skipWakeRespawn:
         shouldSkipWebRuntimeWakeTerminalRespawn(activeWorktreeId) ||
         // A frame-drawn workspace's terminals are not the mirror's to respawn.
-        // Interim (ledger L240): respawn stays only for servers without `layout.remoteClient.v1`, until Phase 2.
+        // Interim: respawn stays only for servers without `layout.remoteClient.v1`.
         isFrameDrawnServerWorkspace(environmentId, activeWorktreeId)
     })
     let settle: HostSessionMirrorSettle | null = decision.apply
@@ -218,7 +219,7 @@ export function installActiveSessionTabsSubscription({
   }
 
   const parking = installWindowVisibilitySubscriptionParking([
-    {
+    holdWhileRelayedHostAsleep(environmentId, {
       subscribe: (isCurrent, { ended }) =>
         subscribeRuntimeEnvironment(
           {
@@ -293,7 +294,7 @@ export function installActiveSessionTabsSubscription({
         ),
       onSubscribeError: streamEvents.warnSessionTabsSubscribeFailed,
       onUnsubscribeError: streamEvents.warnSessionTabsUnsubscribeFailed
-    }
+    })
   ])
   return Object.assign(
     () => {

@@ -1,6 +1,10 @@
 import type { CatalogModel } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import { parseDshModelTuple } from '../../../agent-session/options/model-catalog/dsh-model-id'
 
 const labelKey = (label: string): string => label.trim().toLowerCase()
+
+/** A model id as a person reads it: DSH's JSON route tuple becomes `provider/model`. */
+const readableModelId = (id: string): string => parseDshModelTuple(id)?.join('/') ?? id
 
 function duplicatedLabelKeys(labels: readonly string[]): Set<string> {
   const seen = new Set<string>()
@@ -46,12 +50,13 @@ export function disambiguateModelChoiceLabels(
     if (!duplicated.has(labelKey(model.label))) {
       return model.label
     }
-    const slash = model.id.indexOf('/')
-    const provider = slash > 0 ? model.id.slice(0, slash) : ''
+    const id = readableModelId(model.id)
+    const slash = id.indexOf('/')
+    const provider = slash > 0 ? id.slice(0, slash) : ''
     if (provider && !labelContainsToken(model.label, provider)) {
       return `${model.label} (${provider})`
     }
-    return labelContainsToken(model.label, model.id) ? model.label : `${model.label} (${model.id})`
+    return labelContainsToken(model.label, id) ? model.label : `${model.label} (${id})`
   })
   for (let pass = 0; pass <= models.length; pass += 1) {
     const remaining = duplicatedLabelKeys(result)
@@ -61,11 +66,12 @@ export function disambiguateModelChoiceLabels(
     let changed = false
     result = result.map((label, index) => {
       const model = models[index]
-      if (!model || !remaining.has(labelKey(label)) || labelContainsToken(label, model.id)) {
+      const id = model ? readableModelId(model.id) : ''
+      if (!model || !remaining.has(labelKey(label)) || labelContainsToken(label, id)) {
         return label
       }
       changed = true
-      return `${model.label} (${model.id})`
+      return `${model.label} (${id})`
     })
     if (!changed) {
       break

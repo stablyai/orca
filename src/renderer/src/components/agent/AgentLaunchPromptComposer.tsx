@@ -103,10 +103,18 @@ export function AgentLaunchPromptComposer({
         }
       },
       placeholder: getNativeChatAgentProfile(entry.agent)
-        ? t('agentPicker.promptPlaceholder', 'Add a prompt (optional): / for skills, @ for files')
-        : t('agentPicker.promptPlaceholderFilesOnly', 'Add a prompt (optional): @ for files')
+        ? t(
+            'agentPicker.launchPromptPlaceholder',
+            'What should {{agent}} do? / for skills, @ for files',
+            { agent: entry.label }
+          )
+        : t(
+            'agentPicker.launchPromptPlaceholderFilesOnly',
+            'What should {{agent}} do? @ for files',
+            { agent: entry.label }
+          )
     }),
-    [entry.agent, onLaunch, scopeKey, t]
+    [entry.agent, entry.label, onLaunch, scopeKey, t]
   )
   return (
     <NativeChatComposer

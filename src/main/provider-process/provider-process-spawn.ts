@@ -1,3 +1,9 @@
+import { bindClaudeRefreshWait } from '../claude-accounts/runtime-auth/claude-refresh-lock'
+import {
+  assertProviderSpawnAllowed,
+  getHostDaemonLaunchSignal,
+  isHostShuttingDown
+} from '../startup/quit/host-shutdown-state'
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { dirname } from 'node:path'
@@ -8,7 +14,10 @@ import { DirectProviderChild } from './direct-provider-child'
 import { LegacyProviderChild } from './legacy-provider-child'
 import { providerOwnershipBootId } from './provider-ownership-journal'
 import { DeferredProviderOwner } from './deferred-provider-owner'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import {
+  HOST_COLD_START_BUDGET_MS,
   launchProviderOwner,
   type HostedCwdReporter,
   type ProviderHostRoute
@@ -31,15 +40,21 @@ export type ProviderOwnerScope = (
   env: Record<string, string>
 ) => ProviderOwnerLaunch
 let ownerScope: ProviderOwnerScope | null = null
+type PrepareOwnerScope = (env: NodeJS.ProcessEnv) => Promise<ProviderOwnerScope | undefined> | null
+let prepareOwnerScope: PrepareOwnerScope | undefined
 
 /** Linux hosts install the terminal slice here so native owners leave the app's and daemon's cgroup. */
-export function installProviderOwnerScope(wrap: ProviderOwnerScope | null): void {
+export function installProviderOwnerScope(
+  wrap: ProviderOwnerScope | null,
+  prepare?: PrepareOwnerScope
+): void {
   ownerScope = wrap
+  prepareOwnerScope = prepare
 }
 
 /** Only the owner launch changes; the child keeps the original spec for errors and teardown. */
-function scopedOwnerSpec(spec: ProviderSpawnSpec): ProviderSpawnSpec {
-  if (!ownerScope) {
+function scopedOwnerSpec(spec: ProviderSpawnSpec, wrap = ownerScope): ProviderSpawnSpec {
+  if (!wrap) {
     return spec
   }
   const env: Record<string, string> = {}
@@ -48,7 +63,7 @@ function scopedOwnerSpec(spec: ProviderSpawnSpec): ProviderSpawnSpec {
       env[key] = value
     }
   }
-  const scoped = ownerScope(spec.program, spec.args, env)
+  const scoped = wrap(spec.program, spec.args, env)
   return scoped.file === spec.program
     ? spec
     : { ...spec, program: scoped.file, args: scoped.args, env: scoped.env }
@@ -57,9 +72,10 @@ function scopedOwnerSpec(spec: ProviderSpawnSpec): ProviderSpawnSpec {
 /** Only desktop composition installs this route; server and remote launchers keep direct spawn. */
 export function installProviderProcessHost(
   getClient: ProviderHostRoute['getClient'],
-  reportCwd: HostedCwdReporter = () => {}
+  reportCwd: HostedCwdReporter = () => {},
+  coldStart?: Pick<ProviderHostRoute, 'needsColdStart' | 'prepareHost'>
 ): void {
-  hostRoute = { getClient, reportCwd }
+  hostRoute = { getClient, reportCwd, ...coldStart }
 }
 
 /** Shared launch seam; native owners may start under the host, but this runtime owns them. */
@@ -68,10 +84,21 @@ export function spawnProviderProcess(
   spawnImpl: ProviderProcessSpawner = spawnProcess,
   allowHost = true
 ): ProviderChild {
+  assertProviderSpawnAllowed()
   const bootId = spec.supervised ? providerOwnershipBootId() : null
+  const child = spawnChild(spec, spawnImpl, allowHost, bootId)
+  bindClaudeRefreshWait(child, spec)
+  return child
+}
+
+function spawnChild(
+  spec: ProviderSpawnSpec,
+  spawnImpl: ProviderProcessSpawner,
+  allowHost: boolean,
+  bootId: string | null
+): ProviderChild {
   if (bootId !== null) {
-    const ownerSpec = scopedOwnerSpec(spec)
-    const spawnOwner = (): ChildProcess =>
+    const spawnScoped = (ownerSpec: ProviderSpawnSpec): ChildProcess =>
       spawnImpl({
         program: ownerSpec.program,
         args: ownerSpec.args,
@@ -80,7 +107,48 @@ export function spawnProviderProcess(
         detached: spec.detached,
         stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe']
       })
-    const route = allowHost ? hostRoute : null
+    const scopeReady = prepareOwnerScope?.(spec.env)
+    if (scopeReady) {
+      const signal = getHostDaemonLaunchSignal()
+      const prepared = withTimeout(
+        waitForPromiseWithSignal(scopeReady, signal),
+        HOST_COLD_START_BUDGET_MS,
+        undefined
+      )
+      const ready = prepared.then(() => undefined)
+      const owner = new DeferredProviderOwner(ready)
+      const child = new DirectProviderChild(owner, spec, bootId)
+      const stopWatching = owner.onCanceled(() => owner.fail(new Error('Provider launch canceled')))
+      void prepared
+        .then((wrap) => {
+          stopWatching()
+          if (owner.canceled || isHostShuttingDown()) {
+            owner.fail(new Error('Provider launch canceled'))
+            return
+          }
+          signal.throwIfAborted()
+          assertProviderSpawnAllowed()
+          const scoped = scopedOwnerSpec(spec, wrap)
+          return launchProviderOwnerOnWorker(
+            owner,
+            scoped,
+            () => spawnScoped(scoped),
+            spawnImpl === spawnProcess && spawnWorkerReadyNow() ? WORKER_START_BUDGET_MS : 0
+          )
+        })
+        .catch((error: unknown) =>
+          owner.fail(error instanceof Error ? error : new Error(String(error)))
+        )
+      return Object.assign(child, { ownerScopeReady: ready })
+    }
+    const ownerSpec = scopedOwnerSpec(spec)
+    const spawnOwner = (): ChildProcess => spawnScoped(ownerSpec)
+    // One-shot probes have tight caller budgets (e.g. 10s OpenCode model preflight); avoid
+    // spending their budget cold-starting a deferred macOS daemon when direct supervision works.
+    const route =
+      allowHost && !(spec.lifetime === 'one-shot' && hostRoute?.needsColdStart?.())
+        ? hostRoute
+        : null
     const allowWorkerFallback = spawnImpl === spawnProcess && process.platform !== 'win32'
     if (!route) {
       if (allowWorkerFallback && spawnWorkerReadyNow()) {
@@ -91,9 +159,24 @@ export function spawnProviderProcess(
       }
       return new DirectProviderChild(spawnOwner(), spec, bootId)
     }
-    const owner = new DeferredProviderOwner()
+    const hostColdStartReady =
+      route.needsColdStart?.() && route.prepareHost
+        ? withTimeout(
+            route.prepareHost().catch(() => {}),
+            HOST_COLD_START_BUDGET_MS,
+            undefined
+          )
+        : undefined
+    const owner = new DeferredProviderOwner(hostColdStartReady)
     const child = new DirectProviderChild(owner, spec, bootId)
-    void launchProviderOwner(owner, ownerSpec, route, spawnOwner, allowWorkerFallback)
+    void launchProviderOwner(
+      owner,
+      ownerSpec,
+      route,
+      spawnOwner,
+      allowWorkerFallback,
+      hostColdStartReady
+    )
     return child
   }
   const raw = spawnImpl(

@@ -57,14 +57,17 @@ export function animateSidebarSectionFold(control: HTMLElement, toggle: () => vo
 
 /** The fold arrow of a top-level sidebar section header; it lights up with the header's `peer` fold button and shows with collapse-all. */
 export function SidebarSectionFoldChevron({
-  collapsed
+  collapsed,
+  compact
 }: {
   collapsed: boolean
+  compact?: boolean
 }): React.JSX.Element {
   return (
     <span
       className={cn(
         'pointer-events-none flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground/80 transition-[color,background-color,opacity] duration-[150ms,150ms,200ms] ease-out motion-reduce:transition-none peer-hover:bg-accent/50 peer-hover:text-foreground',
+        compact && 'size-4',
         // Why: an expanded section needs no fold hint at rest; collapsed keeps it so hidden content stays discoverable.
         !collapsed && SIDEBAR_HEADER_FOLD_REVEAL_CLASS,
         !collapsed && 'can-hover:group-hover/sidebar-header:duration-[150ms,150ms,300ms]',

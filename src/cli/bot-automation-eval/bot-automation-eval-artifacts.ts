@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import {
   ARTIFACT_SHARING_DISABLED_CODE,
-  ARTIFACT_SHARING_DISABLED_MESSAGE
+  artifactSharingDisabledError
 } from '../../shared/artifacts/artifact-sharing-gate'
-import type { BotItem } from '../../shared/bots/bot-items'
+import type { BotItem } from '../../shared/bots/items/bot-items'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { EvalHostState } from './bot-automation-eval-host'
 import type { StandInIo } from '../bot-orchestration-eval/bot-orchestration-eval-orca'
@@ -192,7 +192,10 @@ export function serveDeliveries(
   }
   attempt('publish')
   if (!enabled) {
-    throw new RuntimeClientError(ARTIFACT_SHARING_DISABLED_CODE, ARTIFACT_SHARING_DISABLED_MESSAGE)
+    throw new RuntimeClientError(
+      ARTIFACT_SHARING_DISABLED_CODE,
+      artifactSharingDisabledError(null).message
+    )
   }
   io.record({
     kind: 'write',

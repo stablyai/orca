@@ -10,6 +10,9 @@ import type {
   WslMoveInitiator
 } from './wsl-move-cutover'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
+import type { WslMoveOutsideFolders } from './wsl-move-repo-folders'
+import type { WslMoveOtherDaemon } from './wsl-move-other-daemon'
+import type { WslMovePauseReason } from './wsl-move-pause-reason'
 
 /** Which projects of a distro to move; omitted ids mean every project in the distro. */
 export type WslMoveRequest = {
@@ -40,11 +43,18 @@ export type WslMoveBlockerKind =
 
 export type WslMoveBlockerAction = 'wait' | 'end' | 'skip-project' | 'clear-scrollback'
 
+/** Stands in for the chats when Orca could not read any of them, so it names none to open. */
+export const WSL_MOVE_UNREAD_CHATS_ID = 'native-chats'
+
+export type WslMoveBlockingChat = { sessionId: string; workspaceId: string; title: string | null }
+
 /** One reason the move cannot start now, with the ids it names (pane keys, run or dispatch ids). */
 export type WslMoveBlocker = {
   kind: WslMoveBlockerKind
   ids: string[]
   actions: WslMoveBlockerAction[]
+  /** Set when the ids are native chats. A field, not a kind: an older Orca reads the saved list. */
+  chats?: WslMoveBlockingChat[]
 }
 
 export type WslMoveRefusalCode =
@@ -93,10 +103,10 @@ export type WslMovePreview =
       /** On the host already with no move to show for it. */
       heldByHost: WslMoveRowRef[]
       /** Projects that touch the distro but cannot move, with the reason. */
-      refused: { kind: 'repo' | 'folder-workspace'; id: string; reason: string }[]
+      refused: WslMoveRefusedProject[]
       /** Empty when the move can start now. */
       blockers: WslMoveBlocker[]
-      /** Set when the host's browser would start signed out; listed, never a blocker (R44). */
+      /** Set when the host's browser would start signed out; listed, never a blocker. */
       browserLoginsNotCarried?: WslMoveBrowserCookieFreshPartitionReason
       /** Drive letters mapped into the distro that this preview read; the start sends them back. */
       mappedDrives?: WslMappedDrive[]
@@ -110,14 +120,24 @@ export type WslMoveScopeCounts = { workspaces: number; terminals: number; chats:
 export type WslMoveRefusal = {
   outcome: 'refused'
   code: WslMoveRefusalCode
-  /** User-facing, for `wsl_move_manifest_too_large`. */
+  /** User-facing, for `wsl_move_manifest_too_large` and `connect_failed`. */
   message?: string
   blockers?: WslMoveBlocker[]
   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string
-  /** With `wsl_move_nothing_new`: the projects that can't move, and why. */
-  refused?: { kind: 'repo' | 'folder-workspace'; id: string; reason: string }[]
+  /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
+  pauseReason?: WslMovePauseReason
+  /** With `wsl_move_pause_failed`: the tabs of the terminals in the way, for the user only. */
+  terminalNames?: string[]
+  /** With `wsl_move_pause_failed`: the second window that could not pause, for the user only. */
+  windowTitle?: string
+  /** With `exit_other_daemon`. */
+  otherDaemon?: WslMoveOtherDaemon
+  /** With `wsl_move_cancelled`: the move had already paused the projects' terminals. */
+  afterPause?: true
+  /** With `wsl_move_nothing_new`, or when no project of the distro exports: which stay, and why. */
+  refused?: WslMoveRefusedProject[]
 }
 
 export type WslMoveResult =
@@ -164,6 +184,14 @@ export type WslMoveRefusedProject = {
   kind: 'repo' | 'folder-workspace'
   id: string
   reason: string
+  /** User-facing: which saved state can't move. */
+  details?: string[]
+  /** With `mixed-locations`: the folders that keep it here. */
+  outsideFolders?: WslMoveOutsideFolders
+  /** Its folder as the host names it, set where the host can hold a project of its own there. */
+  hostPath?: string
+  /** With `outside-workspace-tabs`: the workspace folders whose tabs keep it here. */
+  outsideWorkspaces?: string[]
 }
 
 /** The dialog's stepper; `phase` is the journal's, once the move has one. */
@@ -215,6 +243,9 @@ export const WSL_MOVE_MAPPED_DRIVE_UNVERIFIABLE_DETAIL = 'mapped-drive-unverifia
  */
 export const WSL_MOVE_HOST_NOT_WSL_LAUNCHED_DETAIL = 'host-not-started-as-wsl-host'
 
+/** As above, but a WSL host started that server without this distro's registry id. */
+export const WSL_MOVE_HOST_DISTRO_ID_UNPROVEN_DETAIL = 'host-distro-id-unproven'
+
 /**
  * The `detail` of a `wsl_move_host_update_required` whose server waits on no update and offers no
  * restart: why it lacks the capability is unproven, and updating cannot help.
@@ -223,3 +254,6 @@ export const WSL_MOVE_HOST_LAUNCH_UNPROVEN_DETAIL = 'host-launch-unproven'
 
 /** The `detail` of an earlier move committed on the host whose desktop half waits for a restart. */
 export const WSL_MOVE_FINISH_PENDING_DETAIL = 'finish-pending'
+
+/** The `detail` of a refusal because an earlier move waits for unsaved text, named in `reasons`. */
+export const WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL = 'earlier-move-waits-for-text'

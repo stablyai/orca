@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { AcpDialectNotification, AcpTurnEnding } from './acp-dialect'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 // Reads only these fields of a reply chunk.
 const replyTextSchema = lazyZodSchema(() =>
@@ -25,7 +25,16 @@ export function acpReplyNoticeFailure(
   readable?: (
     notice: string
   ) =>
-    | Partial<Pick<AcpTurnEnding, 'failureDetail' | 'failureFrame' | 'stopReason' | 'usageLimit'>>
+    | Partial<
+        Pick<
+          AcpTurnEnding,
+          | 'failureDetail'
+          | 'failureFrame'
+          | 'stopReason'
+          | 'usageLimit'
+          | 'predictionPermissionDenied'
+        >
+      >
     | undefined,
   options?: {
     provisional?: boolean
@@ -36,8 +45,8 @@ export function acpReplyNoticeFailure(
   // A failed zod parse builds an error, so the many tool updates of a turn skip it.
   const update =
     method === 'session/update' &&
-    isRecord(params) &&
-    isRecord(params.update) &&
+    isPlainRecord(params) &&
+    isPlainRecord(params.update) &&
     params.update.sessionUpdate === 'agent_message_chunk'
       ? replyTextSchema.safeParse(params).data?.update
       : undefined

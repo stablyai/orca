@@ -9,6 +9,10 @@ export const RUST_NATIVE_DAEMON_LAUNCH_DETAILS = [
   'adopt_failed',
   'export_incomplete',
   'staged_launch_failed',
+  'staged_launch_timeout',
+  'staged_launch_bootstrap_refused',
+  'staged_launch_prepare_failed',
+  'staged_launch_exited_early',
   'rebind_failed',
   'other'
 ] as const

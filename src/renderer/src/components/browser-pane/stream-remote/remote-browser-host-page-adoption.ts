@@ -15,7 +15,7 @@ export async function adoptHostPage(
   const provisional = token.tabId
   const probe = { ...token, remotePageId: provisional }
   const release = (): void => {
-    if (tokens.remotePage === provisional) {
+    if (tokens.isCurrent(probe)) {
       tokens.setRemotePage(null)
     }
   }

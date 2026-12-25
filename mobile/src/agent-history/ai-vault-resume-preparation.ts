@@ -45,11 +45,14 @@ export async function prepareMobileAiVaultSessionResume(
         )
     )
   }
+  const result = aiVaultResumePreparationRun.interpret(response)
   // Why: old resumes kept the recorded home for sessions that need no readying.
   if (!aiVaultSessionNeedsResumePreparation(session)) {
-    return session
+    return aiVaultSessionAfterResumePreparation(session, {
+      useRealCodexHome: false,
+      installedAgentCommand: result?.installedAgentCommand
+    })
   }
-  const result = aiVaultResumePreparationRun.interpret(response)
   return aiVaultSessionAfterResumePreparation(session, {
     useRealCodexHome: result?.useRealCodexHome === true,
     substituteCodexHome: result?.substituteCodexHome

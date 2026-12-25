@@ -10,7 +10,7 @@ import {
 import { flushSync } from 'react-dom'
 import { Minimize2 } from 'lucide-react'
 import { hasCustomTitleBar, hasMacTrafficLights } from '@/app-shell/chrome/app-window-chrome'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
@@ -31,6 +31,7 @@ import { askWithPromptSignal } from './mcp-app-prompt-signal'
 import { createMcpAppHost, type McpAppHost, type McpAppHostContext } from './mcp-app-host'
 import { mcpAppStyleVariables } from './mcp-app-style-variables'
 import { callMcpAppTool, readMcpAppResource, type McpAppRow } from './mcp-app-requests'
+import { createMcpAppToolConfirmationGate } from './mcp-app-tool-confirmation'
 import { createMcpAppFrameExtras, MCP_APP_FULLSCREEN_SUPPORTED } from './mcp-app-frame-extras'
 import type { McpAppDisplayMode } from './mcp-app-host-extras'
 import { NativeChatMcpAppChatContext } from './native-chat-mcp-app-chat'
@@ -76,7 +77,7 @@ export function NativeChatMcpAppFrame({
   const t = useTranslate()
   const confirmDialog = useContext(ConfirmationDialogContext)
   const chat = useContext(NativeChatMcpAppChatContext)
-  const windowFullScreen = useAppStore((s) => s.isFullScreen)
+  const windowFullScreen = useAppStoreKey('isFullScreen')
   const theme = useNativeChatVisualTheme(themeScope)
   const dragPassthrough = useWebviewDragPassthroughActive()
   const boxRef = useRef<HTMLDivElement | null>(null)
@@ -196,7 +197,8 @@ export function NativeChatMcpAppFrame({
           hostRef.current = null
           host.dispose()
           setStopped(reason)
-        }
+        },
+        (at) => toolConfirmation.noteUserInteraction(at)
       )
       // A prompt still showing when the frame goes is withdrawn.
       const prompts = new AbortController()
@@ -245,13 +247,23 @@ export function NativeChatMcpAppFrame({
           requestSignal
         )
       }
+      const toolConfirmation = createMcpAppToolConfirmationGate({
+        frameSignal: prompts.signal,
+        ask: async (tool, args, signal) => {
+          if (!live.current.confirmDialog || signal?.aborted) {
+            return 'aborted'
+          }
+          const approved = await confirmTool(tool, args, signal)
+          return signal?.aborted ? 'aborted' : approved ? 'approved' : 'declined'
+        }
+      })
       const host = createMcpAppHost({
         appVersion,
         csp: snapshot.csp,
         post: link.post,
         hostContext,
         callTool: (name, args, signal) =>
-          callMcpAppTool(row, name, args, (tool) => confirmTool(tool, args, signal)),
+          callMcpAppTool(row, name, args, (tool) => toolConfirmation.confirm(tool, args, signal)),
         readResource: (uri) => readMcpAppResource(row, uri),
         openLink: async (url) => {
           // A click in the app, not a page that opens links as it loads.

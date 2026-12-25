@@ -13,6 +13,7 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../../shared/concurrency/abort-signal-reason'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 
@@ -139,7 +140,7 @@ export async function askHostCreateSupport(
       if (isDefinitiveAgentSessionCreateRefusal(code)) {
         return { kind: 'declined' }
       }
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       return { kind: 'unreachable', code, message, error }
     }
   }
@@ -154,38 +155,18 @@ export async function admitStructuredLaunchOnHost(
   target: RuntimeClientTarget,
   worktree: string,
   agent: TuiAgent,
-  resumeFrom?: StructuredLaunchResumeAdmission,
-  options?: { signal?: AbortSignal; localWaitMs?: number }
+  resumeFrom?: StructuredLaunchResumeAdmission
 ): Promise<StructuredLaunchAdmission> {
-  const callerSignal = options?.signal
-  const timeout = target.kind === 'local' && callerSignal ? new AbortController() : undefined
-  const signal =
-    callerSignal && timeout ? AbortSignal.any([callerSignal, timeout.signal]) : callerSignal
-  const asked = askHostCreateSupport(
-    target,
-    worktree,
-    agent,
-    resumeFrom,
-    signal ? { signal } : undefined
-  ).then(
+  const asked = askHostCreateSupport(target, worktree, agent, resumeFrom).then(
     (support): StructuredLaunchAdmission =>
-      support.kind === 'unreachable' ? { kind: 'unreachable' } : support,
-    (error): StructuredLaunchAdmission => {
-      if (timeout?.signal.aborted && !callerSignal?.aborted) {
-        return { kind: 'unreachable' }
-      }
-      throw error
-    }
+      support.kind === 'unreachable' ? { kind: 'unreachable' } : support
   )
   if (target.kind !== 'local') {
     return asked
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   const timedOut = new Promise<StructuredLaunchAdmission>((resolve) => {
-    timer = setTimeout(() => {
-      timeout?.abort()
-      resolve({ kind: 'unreachable' })
-    }, options?.localWaitMs ?? LOCAL_ADMISSION_WAIT_MS)
+    timer = setTimeout(() => resolve({ kind: 'unreachable' }), LOCAL_ADMISSION_WAIT_MS)
   })
   try {
     return await Promise.race([asked, timedOut])

@@ -3,11 +3,13 @@ import {
   GIT_WRITE_RPC_METHODS,
   GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS
 } from '../../../../src/shared/git/commands/git-write-rpc-timeout'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { RpcSuccess } from '../../transport/rpc/rpc-wire-types'
+import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { translate } from '../../i18n/mobile-i18n'
 import { hostCopyCodedText } from '../../session/native-chat/host-copy-text'
+import { sendMobileGitCommit } from './send-mobile-git-commit'
 import { gitStatusHostPayloadSchema, gitUpstreamStatusSchema } from './git-status-reply-schema'
 import { isMobileGitUnavailable } from '../changes/mobile-git-status'
 import type { MobileGitUpstreamStatus } from './git-status-reply-schema'
@@ -22,11 +24,27 @@ type Params = {
   worktreeId: string
 }
 
+function waitingForHost(): Error {
+  return new Error(translate('common.waitingForHost', 'Waiting for host…'))
+}
+
+function acceptGitReply<T>(response: RpcResponse): T {
+  if (!response.ok) {
+    const error: GitRequestError = new Error(
+      response.error?.message ||
+        translate('sourceControl.useMobileGitRequests.actionFailed', 'Source control action failed')
+    )
+    error.code = response.error?.code
+    throw error
+  }
+  return (response as RpcSuccess).result as T
+}
+
 export function useMobileGitRequests({ client, connState, worktreeId }: Params) {
   const sendGitRequest = useCallback(
     async <T>(method: string, params?: Record<string, unknown>): Promise<T> => {
       if (!client || connState !== 'connected') {
-        throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+        throw waitingForHost()
       }
       const response = await client.sendRequest(
         method,
@@ -38,25 +56,18 @@ export function useMobileGitRequests({ client, connState, worktreeId }: Params) 
           ? { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
           : undefined
       )
-      if (!response.ok) {
-        const error: GitRequestError = new Error(
-          response.error?.message ||
-            translate(
-              'sourceControl.useMobileGitRequests.actionFailed',
-              'Source control action failed'
-            )
-        )
-        error.code = response.error?.code
-        throw error
-      }
-      return (response as RpcSuccess).result as T
+      return acceptGitReply<T>(response)
     },
     [client, connState, worktreeId]
   )
 
   const sendCommitRequest = useCallback(
-    async (message: string): Promise<GitCommitResult> => {
-      const result = await sendGitRequest<GitCommitResult>('git.commit', { message })
+    async (message: string): Promise<{ recovered: boolean }> => {
+      if (!client || connState !== 'connected') {
+        throw waitingForHost()
+      }
+      const { reply, recovered } = await sendMobileGitCommit(client, worktreeId, message)
+      const result = acceptGitReply<GitCommitResult>(reply)
       if (!result || result.success !== true) {
         throw new Error(
           hostCopyCodedText(
@@ -66,9 +77,9 @@ export function useMobileGitRequests({ client, connState, worktreeId }: Params) 
           )
         )
       }
-      return result
+      return { recovered }
     },
-    [sendGitRequest]
+    [client, connState, worktreeId]
   )
 
   const runGitSyncSteps = useCallback(
@@ -93,10 +104,10 @@ async function readUpstreamStatusForSync(
 ): Promise<MobileGitUpstreamStatus> {
   let reply: unknown
   try {
-    reply = await sendGitRequest('git.upstreamStatus')
+    reply = await sendGitRequest('git.upstreamStatus', { divergedProbeMode: 'fast' })
   } catch (err) {
     const code = err instanceof Error ? (err as GitRequestError).code : undefined
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessage(err)
     if (!isMobileGitUnavailable(code, message)) {
       throw err
     }
