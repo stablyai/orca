@@ -32,12 +32,16 @@ import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cut
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import type { Store } from '../../loading-store/store'
 import { closeTestStores, createStore, testState } from '../../persistence-test-harness'
+import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
 import { releaseWslMovesForNewHost } from '../cutover-recovery/wsl-move-new-host-release'
 import {
   runWslMoveDesktopRewritePass,
   setWslMoveSavedTextKeeper
 } from '../desktop-state/wsl-move-desktop-rewrite'
-import { keepWslMoveUnsavedEdits } from '../desktop-state/wsl-move-unsaved-edits'
+import {
+  keepWslMoveUnsavedEdits,
+  readKeptWslMoveUnsavedEdits
+} from '../desktop-state/wsl-move-unsaved-edits'
 import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import { RemoteServerPureClientPartitions } from '../../../runtime/workspace-layout/remote-server-pure-client-partitions'
 import {
@@ -48,10 +52,10 @@ import { loadWslMoveFence } from '../quiescence/wsl-move-scope-guard'
 import {
   holdWslMoveWindowWritesForCommit,
   lockWslMoveWindows,
-  reloadWslMoveWindowWithWritesHeld,
   reloadWslMoveWindowsNow,
   setWslMoveReloadableWindows,
-  settleWslMoveWindowWriteHoldForCommit
+  settleWslMoveWindowWriteHoldForCommit,
+  unlockWslMoveWindows
 } from '../quiescence/wsl-move-window-write-hold'
 
 const MOVING = 'repo-1::/home/dev/repo-1'
@@ -229,6 +233,21 @@ it.each(['destination-committed', 'retained'] as const)(
   }
 )
 
+it('never hands a file over as saved because a window saved without its text after the commit', () => {
+  seedMove('destination-committed')
+  saveFromWindow({}, file(MOVING, 'a.md'), file(MOVING, 'b.md'))
+  writeWslMoveCutover(root, {
+    ...wslMoveCutoverFixture('m1', 'destination-committed', {}, { repoIds: ['repo-1'] }),
+    rewrittenStores: ['host-session-seed']
+  })
+  saveFromWindow({}, file(MOVING, 'a.md'), file(MOVING, 'b.md'))
+  saveChatsOnlyPage()
+  const handedOver = Object.values(readKeptWslMoveUnsavedEdits(store, root, 'm1') ?? {}).flat()
+  expect(handedOver).toContainEqual(
+    expect.objectContaining({ relativePath: 'a.md', dirtyDraftContent: 'old' })
+  )
+})
+
 it('keeps the text and visit of a project given back from its old host', async () => {
   store.patchWorkspaceSession({ lastVisitedAtByWorktreeId: { [MOVING]: 5 } })
   seedMove('retained')
@@ -245,7 +264,7 @@ it('keeps the text and visit of a project given back from its old host', async (
     lockWindow: async () => {
       await lockWslMoveWindows('give-back')
     },
-    unlockWindow: reloadWslMoveWindowWithWritesHeld,
+    unlockWindow: unlockWslMoveWindows,
     reloadWindow: reloadWslMoveWindowsNow
   })
   expect(release.kind).toBe('released')

@@ -9,7 +9,8 @@ import {
   lockWslMoveWindowsForCommit,
   reloadWslMoveWindowWithWritesHeld,
   setWslMoveReloadableWindows,
-  settleWslMoveWindowWriteHoldForCommit
+  settleWslMoveWindowWriteHoldForCommit,
+  unlockWslMoveWindows
 } from './wsl-move-window-write-hold'
 
 function fakeWindow() {
@@ -128,4 +129,16 @@ it('unlocks after a rewrite pass that rewrote no window state', async () => {
   await lockWslMoveWindows()
   reloadWslMoveWindowWithWritesHeld()
   expect(main.state).toEqual({ locked: false, reloads: 0 })
+})
+
+it('gives input back during a rewrite without reloading before its end', async () => {
+  await lockWslMoveWindows()
+  holdWslMoveWindowWrites()
+  await lockWslMoveWindows('give-back')
+  unlockWslMoveWindows()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(main.state).toEqual({ locked: false, reloads: 0 })
+  reloadWslMoveWindowWithWritesHeld()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(main.state.reloads).toBe(1)
 })

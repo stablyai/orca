@@ -97,6 +97,13 @@ function unlockWindows(): void {
   }
 }
 
+/** Input is back, unless a commit still needs the windows locked; a reload that is owed stays owed. */
+export function unlockWslMoveWindows(): void {
+  if (commits.size === 0) {
+    unlockWindows()
+  }
+}
+
 /** Unsaved files in any window, before a move stops anything. */
 export async function wslMoveWindowUnsavedFiles(): Promise<WslMoveUnsavedFile[]> {
   return (await Promise.all(openWindows().map((window) => window.unsavedFiles()))).flat()
@@ -177,9 +184,7 @@ export function settleWslMoveWindowWriteHoldForCommit(
 /** After the rewrite is on disk: reloads the held windows. A no-op when nothing was held. */
 export function reloadWslMoveWindowWithWritesHeld(onReloaded: () => void = () => {}): void {
   if (!reloadOwed) {
-    if (commits.size === 0) {
-      unlockWindows()
-    }
+    unlockWslMoveWindows()
     onReloaded()
     return
   }

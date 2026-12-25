@@ -97,7 +97,7 @@ vi.mock('../../wsl/discovery/wsl-distro-registry-id', async (actual) => ({
 }))
 vi.mock('../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold', () => ({
   lockWslMoveWindows: async () => ({ saved: true, unsavedFiles: [] }),
-  reloadWslMoveWindowWithWritesHeld: () => {},
+  unlockWslMoveWindows: () => {},
   reloadWslMoveWindowsNow: async () => {}
 }))
 

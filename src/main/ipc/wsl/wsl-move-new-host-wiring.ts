@@ -35,8 +35,8 @@ import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environm
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import {
   lockWslMoveWindows,
-  reloadWslMoveWindowWithWritesHeld,
-  reloadWslMoveWindowsNow
+  reloadWslMoveWindowsNow,
+  unlockWslMoveWindows
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
@@ -200,7 +200,7 @@ export function releaseWslMovesForNewHostNow(
       // Goes on without an answer: the user asked for this, and a silent window has no newer text.
       await lockWslMoveWindows('give-back')
     },
-    unlockWindow: reloadWslMoveWindowWithWritesHeld,
+    unlockWindow: unlockWslMoveWindows,
     reloadWindow: reloadWslMoveWindowsNow
   })
 }
