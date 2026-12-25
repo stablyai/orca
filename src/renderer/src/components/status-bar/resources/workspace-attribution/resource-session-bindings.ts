@@ -6,6 +6,10 @@ import {
   mayDestroyWithoutOwnerEvidence,
   type PtyListedSession as DaemonSession
 } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import {
+  isTerminalLeafId,
+  makePaneKey
+} from '../../../../../../shared/workspace-layout/stable-pane-id'
 
 export type ResourceSessionBindingInputs = {
   tabsByWorktree: Record<string, TerminalTab[]>
@@ -18,6 +22,8 @@ export type ResourceSessionBindingInputs = {
 
 export type ResourceSessionBindingIndex = {
   ptyIdToTabId: Map<string, string>
+  /** Current pane of each PTY, only where the layout leaf agrees with its tab binding. */
+  paneKeyByPtyId: Map<string, string>
   tabIdToWorktreeId: Map<string, string>
   boundPtyIds: Set<string>
   tabsByIdByWorktree: Map<string, Map<string, { tab: TerminalTab; index: number }>>
@@ -84,8 +90,24 @@ export function buildResourceSessionBindingIndex(
     addBinding(ptyIdToTabId, tabId, sessionId)
   }
 
+  // Runs after every binding source so a leaf only names a PTY's pane when its final tab agrees.
+  const paneKeyByPtyId = new Map<string, string>()
+  for (const [tabId, layout] of Object.entries(inputs.terminalLayoutsByTabId ?? {})) {
+    for (const [leafId, ptyId] of Object.entries(layout.ptyIdsByLeafId ?? {})) {
+      if (
+        ptyId &&
+        ptyIdToTabId.get(ptyId) === tabId &&
+        isTerminalLeafId(leafId) &&
+        !paneKeyByPtyId.has(ptyId)
+      ) {
+        paneKeyByPtyId.set(ptyId, makePaneKey(tabId, leafId))
+      }
+    }
+  }
+
   return {
     ptyIdToTabId,
+    paneKeyByPtyId,
     tabIdToWorktreeId,
     tabsByIdByWorktree,
     boundPtyIds: inputs.workspaceSessionReady ? new Set(ptyIdToTabId.keys()) : new Set()

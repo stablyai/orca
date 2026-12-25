@@ -8,6 +8,7 @@ describe('a restored terminal row', () => {
     const tab = { id: 'tab-1', customTitle: 'Build' } as TerminalTab
     const index = {
       ptyIdToTabId: new Map([['pty-1', 'tab-1']]),
+      paneKeyByPtyId: new Map(),
       tabIdToWorktreeId: new Map([['tab-1', 'repo::/w']]),
       boundPtyIds: new Set(['pty-1']),
       tabsByIdByWorktree: new Map([['repo::/w', new Map([['tab-1', { tab, index: 0 }]])]])

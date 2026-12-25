@@ -10,11 +10,7 @@ import {
   getWorktreeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { projectGroupIdFromRepoId } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import {
-  makePaneKey,
-  isTerminalLeafId,
-  parsePaneKey
-} from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { getTerminalTab } from '@/store/terminals/ownership/terminal-tab-owner-index'
 // oxfmt-ignore
@@ -154,22 +150,6 @@ export function buildResourcePtyRows(args: {
       )
       .map((group) => [group.id, group.name])
   )
-  const paneKeys = new Map<string, string>()
-  for (const [tabId, layout] of Object.entries(args.bindings.terminalLayoutsByTabId ?? {})) {
-    if (!localTabIds.has(tabId)) {
-      continue
-    }
-    for (const [leafId, id] of Object.entries(layout.ptyIdsByLeafId ?? {})) {
-      if (
-        id &&
-        bindings.ptyIdToTabId.get(id) === tabId &&
-        isTerminalLeafId(leafId) &&
-        !paneKeys.has(id)
-      ) {
-        paneKeys.set(id, makePaneKey(tabId, leafId))
-      }
-    }
-  }
   const sessions = new Map(args.sessions.map((session) => [ptySessionIdentity(session), session]))
   const countsById = new Map<string, number>()
   for (const session of sessions.values()) {
@@ -220,7 +200,7 @@ export function buildResourcePtyRows(args: {
       workspacePath: workspace?.path ?? null,
       project: project ?? null,
       tabId,
-      paneKey: tabId ? (paneKeys.get(session.id) ?? null) : null,
+      paneKey: tabId ? (bindings.paneKeyByPtyId.get(session.id) ?? null) : null,
       binding:
         !args.bindings.workspaceSessionReady || routeUnknown
           ? 'pending'
