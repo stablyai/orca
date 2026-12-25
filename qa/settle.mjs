@@ -8,23 +8,23 @@ import { spawn } from 'node:child_process'
 import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 const { step, log, js, guest } = q, NEW = q.root, OLD = 'D:\\a\\v322', S0 = { ORCA_QA_WSL_AUTO_MOVE_STAGE2: '0' }, ON = { ORCA_QA_WSL_AUTO_MOVE_STAGE2: 'on' }, off = { ORCA_WSL_MOVE_AUTO: '0' }
-const use = (r) => { q.setRoot(r); log(`== build ${r === OLD ? 'v1.4.322' : 'under test'} ${q.sh('git', ['-C', r, 'rev-parse', 'HEAD'])}`); asPrerelease() }
+export const use = (r) => { q.setRoot(r); log(`== build ${r === OLD ? 'v1.4.322' : 'under test'} ${q.sh('git', ['-C', r, 'rev-parse', 'HEAD'])}`); asPrerelease() }
 const journal = (tag) => q.stateFiles(tag).filter((f) => /orcad-migration-cutovers-wsl[\\/].*\.json$/.test(f)).map((f) => { const t = readFileSync(f, 'utf8'); return `${f.split(/[\\/]/).pop().slice(0, 8)} ${(t.match(/"(phase|initiator)":\s*"[^"]*"/g) || []).join(' ')}` }).sort()
-const record = (tag) => q.stateFiles(tag).filter((f) => /orchestrator.*\.json$/i.test(f)).map((f) => { const t = readFileSync(f, 'utf8'); try { return JSON.stringify(JSON.parse(t)).slice(0, 700) } catch { return t.slice(0, 700) } })
-const page = () => js(`return {born:Math.round(performance.timeOrigin),paths:Object.values(g().worktreesByRepo).flat().map(w=>w.path),hosts:(await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.distro+'='+x.state),prompt:document.querySelector('[data-testid=wsl-bridge-move-prompt]')?.innerText.replace(/\\n+/g,' | ')??null,messages:[...document.querySelectorAll('[role=dialog],[data-sonner-toast]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,300))}`)
+export const record = (tag) => q.stateFiles(tag).filter((f) => /orchestrator.*\.json$/i.test(f)).map((f) => { const t = readFileSync(f, 'utf8'); try { return JSON.stringify(JSON.parse(t)).slice(0, 700) } catch { return t.slice(0, 700) } })
+export const page = () => js(`return {born:Math.round(performance.timeOrigin),paths:Object.values(g().worktreesByRepo).flat().map(w=>w.path),hosts:(await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.distro+'='+x.state),prompt:document.querySelector('[data-testid=wsl-bridge-move-prompt]')?.innerText.replace(/\\n+/g,' | ')??null,messages:[...document.querySelectorAll('[role=dialog],[data-sonner-toast]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,300))}`)
 const row = async (name) => { const r = await js(`g().openSettingsPage();g().openSettingsTarget({pane:'servers',repoId:null,sectionId:'wsl-hosts'});await zz(3500);const s=document.querySelector('[data-settings-section="wsl-hosts"]');return {row:s?.innerText.replace(/\\n+/g,' | ').slice(0,900),buttons:[...(s?.querySelectorAll('button')||[])].map(b=>b.innerText.trim()||b.getAttribute('aria-label'))}`); await q.shot(name); return r }
 const look = async (t, tag, live = true) => { log(`=== ${t}`); if (live) { log('SETTINGS ROW ' + JSON.stringify(await row(`${tag}-${t.replace(/\W+/g, '-')}`))); await q.leaveSettings(); await q.sleep(1500); log('WINDOW ' + JSON.stringify(await page())); await q.shot(`${tag}-${t.replace(/\W+/g, '-')}-window`) } log('JOURNAL ' + JSON.stringify(journal(tag))); log('RECORD ' + record(tag).join('\n')); log(`running: [${q.running()}]`) }
-const kill = () => step('kill', async () => (await q.killApp()).slice(0, 40))
-const quit = () => step('quit', async () => (await q.quitApp()).slice(0, 60))
-const paths = (w) => [`\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw`, `/home/u/${w}/cw`]
+export const kill = () => step('kill', async () => (await q.killApp()).slice(0, 40))
+export const quit = () => step('quit', async () => (await q.quitApp()).slice(0, 60))
+export const paths = (w) => [`\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw`, `/home/u/${w}/cw`]
 const other = (w) => `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\grp\\in`
 const row2 = (p) => q.click(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path===A.p);const e=[...document.querySelectorAll('[role=option][data-worktree-id]')].find(e=>e.dataset.worktreeId===w?.id);if(!e)return [...document.querySelectorAll('[data-worktree-id]')].map(e=>e.dataset.worktreeId.slice(36)).slice(0,8).join();e.scrollIntoView({block:'center'});await zz(400);const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`, { p })
-async function begin(tag, w) {
+export async function begin(tag, w) {
   q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 'unused' + w, '', '')); await step('start app', () => q.startApp(tag, off)); await step('settings', q.basics)
   await step('add project', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(4000);return g().worktreesByRepo[r.id].map(w=>w.path)`, { p: paths(w)[0] })); await step('add a second project', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(4000);return g().worktreesByRepo[r.id].map(w=>w.path)`, { p: other(w) })); await step('add host', () => q.addHost('qarun'), 300); await step('open it', () => openIt(paths(w)[0]))
 }
 // polls for a move without touching anything but the project, which is opened again every 90 s as a user would
-async function watch(tag, w, ms, until = null, alone = false) {
+export async function watch(tag, w, ms, until = null, alone = false) {
   const [P, L] = paths(w), t0 = Date.now(), seen = []; let last = '', opened = Date.now(), done = false
   while (Date.now() - t0 < ms) {
     let m = null; try { m = await js(`return Object.values(g().worktreesByRepo).flat().some(w=>w.path===A.l)`, { l: L }) } catch {}
