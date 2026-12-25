@@ -5,7 +5,7 @@ import type {
   AgentSessionAttachmentPathUploadResult,
   AgentSessionAttachmentUploadProgressEvent,
   AgentSessionAttachmentUploadTarget
-} from '../../../shared/agent-session/agent-session-attachments'
+} from '#shared/agent-session/agent-session-attachments'
 import {
   resolveAttachmentEnvironmentId,
   uploadExternalPathsToAgentSessionAttachments

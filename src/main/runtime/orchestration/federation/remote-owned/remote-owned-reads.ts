@@ -133,8 +133,6 @@ function recordNote(
   return ago ? `${state} ${server.name} last answered ${ago}.` : state
 }
 
-export type RemoteWorkerListRow = Awaited<ReturnType<typeof remoteWorkerListRow>>
-
 async function remoteWorkerListRow(
   record: ReturnType<typeof listRemoteDispatches>[number],
   name: (environmentId: string, recorded: string | null) => Promise<string>

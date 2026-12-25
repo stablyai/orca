@@ -9,7 +9,7 @@ import { mergeCapturedLeafState } from '../../snapshots/merge-captured-leaf-stat
 import {
   hasPendingPaneStart,
   resolveTerminalLayoutActiveLeafId
-} from '../ownership/terminal-layout-active-leaf'
+} from '@/lib/terminal/layout/terminal-layout-active-leaf'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 
 import type { TerminalPaneStartupController } from '../../controller/use-terminal-pane-startup-actions'

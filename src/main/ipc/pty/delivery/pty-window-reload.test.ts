@@ -11,7 +11,7 @@ import {
   ptyProcesses,
   resetLoadGeneration
 } from '../../../providers/local-pty/local-pty-provider-state'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { setPtyHostBindings } from '../pty-host-bindings'
 import { attachMainPtyWindow, disposePtyIpc } from '../register-handlers'
 import { FakeWindow, setupInstalledPtyHarness } from './pty-window-holder-test-harness'

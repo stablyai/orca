@@ -10,13 +10,15 @@ import { LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { spacing } from '../../theme/mobile-theme'
 import { readSlack, type PhoneSlackView } from './use-phone-bot-slack'
 import {
   slackOrcaWorkspace,
+  type SlackAdminPress,
+  type SlackAdminStep as AdminStep,
   type SlackOrcaStep as OrcaStep
 } from '../../../../src/shared/bots/slack-orca-setup'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -174,6 +176,52 @@ export function SlackOrcaStep(props: {
       {step.already && step.teamName ? null : (
         <SlackConnectOnly botName={name} disabled={disabled} onPress={props.onOnly} />
       )}
+    </>
+  )
+}
+
+/** An admin has to approve this bot by itself, as the desktop's SlackAdminStep draws it. */
+export function SlackAdminStep(props: {
+  step: AdminStep
+  botName: string
+  online: boolean
+  onSetUp: (teamId: string, press?: SlackAdminPress) => void
+}) {
+  const t = useMobileTranslation()
+  const { teamId, approval, checked } = props.step
+  const press = { needed: 'ask', requested: 'check', denied: undefined } as const
+  const [words, label] = {
+    needed: [
+      t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', {
+        name: props.botName
+      }),
+      t('bots.slack.admin.ask', 'Ask your admin')
+    ],
+    requested: [
+      checked
+        ? t('bots.slack.admin.noAnswer', 'Your Slack admin hasn’t answered yet.')
+        : t('bots.slack.admin.asked', 'Your Slack admin has been notified.'),
+      t('bots.slack.admin.check', 'Check again')
+    ],
+    denied: [
+      t(
+        'bots.slack.admin.denied',
+        'Slack didn’t allow this. Only your Slack admin can change that.'
+      ),
+      t('bots.slack.setup.retry', 'Try again')
+    ]
+  }[approval]
+  return (
+    <>
+      <SettingsNote alert={checked || approval === 'denied'}>{words}</SettingsNote>
+      <SettingsSection>
+        <ListRow
+          title={label}
+          accent
+          disabled={!props.online}
+          onPress={() => props.onSetUp(teamId, press[approval])}
+        />
+      </SettingsSection>
     </>
   )
 }
