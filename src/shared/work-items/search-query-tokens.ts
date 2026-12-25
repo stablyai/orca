@@ -185,6 +185,19 @@ function groupJoinedFilters(tokens: TaskSearchQueryToken[]): TaskSearchQueryToke
   return tokens.map((token) => (joined.has(token) && isFilter(token) ? asGroup(token) : token))
 }
 
+/** Whether each side of every OR has a term that matches, also inside parentheses. */
+export function everyOrSideHas(rawQuery: string, term: RegExp): boolean {
+  const sides = [false]
+  for (const { raw, grouped } of scanSearchQuery(rawQuery, 'group')) {
+    if (raw === 'OR') {
+      sides.push(false)
+    } else if (grouped ? everyOrSideHas(raw.slice(1, -1), term) : term.test(raw)) {
+      sides[sides.length - 1] = true
+    }
+  }
+  return sides.every(Boolean)
+}
+
 export function tokenizeTaskSearchQuery(rawQuery: string): TaskSearchQueryToken[] {
   return groupJoinedFilters(splitGroups(dropNeedlessOperators(scanSearchQuery(rawQuery, 'group'))))
 }

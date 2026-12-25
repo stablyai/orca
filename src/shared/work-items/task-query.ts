@@ -1,4 +1,5 @@
 import {
+  everyOrSideHas,
   hasQuoteOpeningApostrophe,
   quoteFilterValue,
   quoteSearchValue,
@@ -65,18 +66,12 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
   const freeTextTokens: string[] = []
   let sawIssueScope = false
   let sawPRScope = false
-  // Whether each side of an OR has a filter that only pull requests have.
-  const pullRequestSides = [false]
+  let joinsPRFilter = false
   for (const { value: token, raw, grouped } of tokenizeTaskSearchQuery(rawQuery.trim())) {
     if (grouped || raw.startsWith('"') || raw.startsWith("'") || isQuotedLabelList(raw)) {
       freeTextTokens.push(raw)
-      if (grouped && PR_FILTER.test(token)) {
-        pullRequestSides[pullRequestSides.length - 1] = true
-      }
+      joinsPRFilter ||= grouped === true && PR_FILTER.test(token)
       continue
-    }
-    if (raw === 'OR') {
-      pullRequestSides.push(false)
     }
     const normalized = token.toLowerCase()
     const scope = TASK_SCOPE_QUALIFIERS.get(normalized)
@@ -158,8 +153,9 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     query.state === 'merged' ||
     query.reviewRequested !== null ||
     query.reviewedBy !== null ||
-    pullRequestSides.every(Boolean) ||
-    (!sawIssueScope && pullRequestSides.some(Boolean))
+    (joinsPRFilter && !sawIssueScope) ||
+    // No issue can match when each side of an OR needs a pull request.
+    everyOrSideHas(rawQuery, PR_FILTER)
   ) {
     query.scope = 'pr'
   }
