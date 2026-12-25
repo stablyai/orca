@@ -3,7 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePluginIconThemes } from '@/store/plugins/appearance/plugin-icon-themes'
 import { usePluginLanguagePacks } from '@/store/plugins/localization/plugin-language-packs'
-import { disambiguatedPluginContentLabels } from '../../plugins/presentation/plugin-name-disambiguation'
+import { disambiguatedPluginContentLabels } from '@/lib/plugins/plugin-name-disambiguation'
 
 /** Icon themes with their picker labels; a plugin one sharing a name shows its publisher. */
 export function useIconThemePickerLabels() {

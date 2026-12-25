@@ -89,7 +89,7 @@ function string(row: SqlRow, field: string): string {
   return value
 }
 
-// Memory confirms renew a device at most this often (design decision 3: at most once a day of use).
+// Memory confirms renew a device at most this often (at most once a day of use).
 export const RESUME_RENEWAL_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 function tokenFamily(device: SqlRow) {
@@ -281,7 +281,7 @@ export class RelayCredentialStore {
     })
   }
 
-  // Step 6's one-read resume. Only `none` may fall through to the invite path: a device row
+  // The memory phone path's one-read resume. Only `none` may fall through to the invite path: a device row
   // that refuses this token closes the phone (4401), as reserveCredential would.
   async lookupResume(
     relayHostId: string,
