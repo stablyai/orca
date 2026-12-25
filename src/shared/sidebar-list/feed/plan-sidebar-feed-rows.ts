@@ -39,6 +39,7 @@ import { feedPendingCreations } from './feed-pending-creations'
 import { indexFeedWorktrees } from './feed-worktree-lookups'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import { planSidebarRows } from '../sidebar-row-plan'
+import { orderFolderWorkspaces } from '../folders/folder-workspace-order'
 import {
   selectVisibleSidebarWorktrees,
   withoutBotListedWorktrees
@@ -234,10 +235,9 @@ export function planSidebarFeedRows(
     pairedDeviceIdsByEnvironment
   })
   const foldersHere = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
-  const visibleFolderWorkspaces = withoutRelayedWslCopies(
-    foldersHere,
-    getFolderWorkspaceHostIdentity,
-    relayedWslCopies
+  const visibleFolderWorkspaces = orderFolderWorkspaces(
+    withoutRelayedWslCopies(foldersHere, getFolderWorkspaceHostIdentity, relayedWslCopies),
+    rankedIdentities
   )
   const visibleProjectGroups = withoutPoppedOutProjectGroups(
     folderScope.visibleProjectGroups,
@@ -256,10 +256,14 @@ export function planSidebarFeedRows(
         filterRepoIds: view.filters.filterRepoIds,
         hiddenProjects
       })
+  const hostScoped = projectWindowScope
+    ? false
+    : view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE || view.visibleWorkspaceHostIds !== null
   const plan = planSidebarRows({
     groupBy,
     sortBy: view.sortBy,
     worktrees: visibleWorktrees,
+    doneLaneOrder: extras.doneLaneOrder,
     repoMap,
     repos,
     repoOfWorktree: index.repoOf,
@@ -290,7 +294,8 @@ export function planSidebarFeedRows(
     defaultHostId,
     pinnedDisplayPolicy: view.pinnedDisplayPolicy,
     filterRepoIds: effectiveFilters.filterRepoIds,
-    hiddenProjects
+    hiddenProjects,
+    hostScoped
   })
   return {
     visibleWorktrees,
@@ -304,10 +309,7 @@ export function planSidebarFeedRows(
       hostOptions,
       normalizeExecutionHostOrder(view.workspaceHostOrder ?? domains.desktop?.workspaceHostOrder)
     ),
-    hostScoped: projectWindowScope
-      ? false
-      : view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
-        view.visibleWorkspaceHostIds !== null,
+    hostScoped,
     ...(projectWindowScope ? { projectWindowScope } : {})
   }
 }

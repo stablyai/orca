@@ -65,6 +65,8 @@ describe('Task Folder Source Control RPCs', () => {
     }
     const store = {
       getRepos: () => [],
+      getProjects: () => [],
+      getProjectGroups: () => [],
       getSettings: () => ({ workspaceDir: '' }),
       getAllWorktreeMeta: () => ({ 'folder::task': meta }),
       getWorktreeMetaForHost: (id: string, host: string) =>
@@ -265,6 +267,8 @@ describe('Task Folder Source Control RPCs', () => {
     }
     const runtime = new OrcaRuntimeService(
       partialRuntimeStore({
+        getProjectGroups: () => [],
+        getProjects: () => [],
         getRepos: () => [repo],
         getRepo: (id) => (id === repo.id ? repo : undefined),
         getAllWorktreeMeta: () => rows,

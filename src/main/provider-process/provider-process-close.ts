@@ -28,7 +28,9 @@ export type ProviderProcessClosePolicy = {
 }
 
 export type ProviderProcessCloseInput = {
-  child: Pick<ProviderChild, 'pid' | 'kill'> & { stdin?: ProviderChild['stdin'] | null }
+  child: Pick<ProviderChild, 'pid' | 'kill' | 'waitForClaudeRefresh'> & {
+    stdin?: ProviderChild['stdin'] | null
+  }
   exitPromise: Promise<void>
   rootVerdict: () => DescendantTreeVerdict
   supervised?: boolean
@@ -90,6 +92,10 @@ export async function closeProviderProcess(
   input: ProviderProcessCloseInput
 ): Promise<ProviderProcessCloseResult> {
   const { child, policy, tree } = input
+  const refresh = child.waitForClaudeRefresh?.()
+  if (refresh) {
+    await refresh
+  }
   if (tree) {
     await tree.capture()
   }

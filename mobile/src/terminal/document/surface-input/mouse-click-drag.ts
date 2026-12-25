@@ -116,7 +116,7 @@ export function beginMouseDrag(scope: TerminalDocumentScope, gesture: TerminalMo
   gesture.mode = 'selecting'
   scope.selMode = 'select'
   resetDocumentPredictiveEcho(scope)
-  scope.sel = { anchor: anchor, focus: anchor, activeHandle: 'end' }
+  scope.sel = { anchor, focus: anchor, activeHandle: 'end' }
   scope.selectionOverlay!.classList.add('active')
   notify(scope, { type: 'set-select-mode', enabled: true })
   applyXtermSelection(scope)

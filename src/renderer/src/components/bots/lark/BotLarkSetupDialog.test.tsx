@@ -153,7 +153,7 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     view.rerender(
       <TooltipProvider>
         <ConfirmationDialogProvider>
-          <BotLarkSetupDialog bot={BOT} open={true} onOpenChange={vi.fn()} />
+          <BotLarkSetupDialog bot={BOT} open onOpenChange={vi.fn()} />
         </ConfirmationDialogProvider>
       </TooltipProvider>
     )

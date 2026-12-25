@@ -20,6 +20,7 @@ import {
 } from '../../runtime/terminal/recovery/terminal-usage-limit-onward'
 import { makeRow, NOW } from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
 import { AgentSessionResumeClaims } from '../../runtime/session-lifecycle/projection/agent-session-resume-claims'
+import { rowsReportResumeHold } from '../../runtime/session-lifecycle/projection/provider-session-holders'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { automaticSwitchCutIdentity } from '../../providers/accounts/automatic-account-switch'
 import { filterManagedSwitchCuts } from '../../providers/accounts/automatic-switch-onward-cuts'
@@ -66,7 +67,11 @@ for (const paneKey of [PANE, moved]) {
     })
     const exits = new Map<string, () => void>()
     const claims = new AgentSessionResumeClaims({
-      reported: (hold) => host['hookStoreReportsResumeHold'](hold),
+      reported: (hold) =>
+        rowsReportResumeHold(
+          host.getAgentRowsForProviderSession(hold.agent, hold.providerSession),
+          hold
+        ),
       watchExit: (id, exit) => {
         exits.set(id, exit)
         return () => {
@@ -287,16 +292,16 @@ it.each([
     for (const key of [PANE, moved].filter((key) => key !== destination)) {
       expect(server.getStatusSnapshotForPane(key)).toEqual([])
     }
-    expect(server['transcriptPollScheduler'].peek(destination)).toBeUndefined()
+    expect(server['transcriptPolls']['scheduler'].peek(destination)).toBeUndefined()
   }
 )
 
 it('does not create a poll when a working pane without a rollout moves and returns', async () => {
   await startCodex()
   server.transferPaneAuthority(PANE, moved, 'pty-1')
-  expect(server['transcriptPollScheduler'].peek(moved)).toBeUndefined()
+  expect(server['transcriptPolls']['scheduler'].peek(moved)).toBeUndefined()
   server.returnPaneAuthority(PANE, 'pty-1')
-  expect(server['transcriptPollScheduler'].peek(PANE)).toBeUndefined()
+  expect(server['transcriptPolls']['scheduler'].peek(PANE)).toBeUndefined()
   expect(server.getStatusSnapshotForPane(PANE)[0]?.state).toBe('working')
 })
 

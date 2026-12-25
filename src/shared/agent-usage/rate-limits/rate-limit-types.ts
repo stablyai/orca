@@ -80,6 +80,8 @@ export type UsageRateLimitFailureKind =
   | 'rate-limited'
   | 'cli-unavailable'
   | 'usage-unavailable'
+  /** Muse: signed in, but nothing was used in the current window, so there is no reading. */
+  | 'usage-not-reported'
   | 'unknown'
 
 /** Renderer-only: why a provider set up on this device shows no usage under the owning host. */
@@ -309,6 +311,8 @@ export type RateLimitState = {
   grokAuthConfigured: boolean
   /** Presence of Cursor Keychain/legacy auth/IDE login only; tokens never leave main. */
   cursorAuthConfigured: boolean
+  /** Explicit checks can change sign-in status while stale usage keeps its timestamp. */
+  cursorStatusRevision?: number
   /** Presence of GitHub Copilot CLI login or verified allowance only; no OAuth tokens are used. */
   copilotAuthConfigured: boolean
   /** Expose GLM Coding Plan key presence only; retain secret in main and keep ZCode visible across reloads/refreshes. */
@@ -332,7 +336,17 @@ export type RuntimeTargetUsageProvider = 'claude' | 'codex'
 export type AttributedProviderUsage = {
   accountId: string | null
   reading: ProviderRateLimits | null
+  /** Automatic usage was off when this read began, so only an explicit read could have fetched. */
+  automaticUsageOff?: true
+  /** Opaque login behind an explicit reading taken while automatic usage was off, or the target's
+   *  current one when the caller's kept reading has none yet. */
+  login?: string
+  /** The target no longer holds the login the caller's kept reading was taken for. */
+  heldLoginChanged?: true
 }
+
+/** The `login` of each reading the caller keeps while automatic usage is off; null when unknown. */
+export type HeldTargetUsageLogins = Partial<Record<RuntimeTargetUsageProvider, string | null>>
 
 /** Providers a runtime-target read covers; Copilot has no Orca-selected account, so it is always the System default. */
 export type TargetUsageReadProvider = RuntimeTargetUsageProvider | 'copilot'

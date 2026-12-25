@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { translate } from '@/i18n/i18n'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { makeTerminalTab } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
 import { chatRequest, getHoverAgentLines } from './hover-agent-lines'
 

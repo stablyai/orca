@@ -8,6 +8,7 @@ import type { ExplorerTarget } from './mobile-file-explorer-mutations'
 import { runUpload } from './mobile-file-explorer-upload-run'
 import { watchClientsForReconnect } from './mobile-file-explorer-upload-client-watch'
 import { forgetProgress, setProgress } from './mobile-file-explorer-upload-progress'
+import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 
 /** `offline`: waits for the host to come back, then starts that file again (the host dropped what it had). */
 /** `unconfirmed`: the commit got no answer, so the row asks the user to check rather than retry. */
@@ -55,7 +56,7 @@ const NO_ROWS: readonly UploadRow[] = []
 // Page-wide, so closing and reopening Files keeps the queue and its progress.
 let jobs: readonly Job[] = []
 const batches = new Map<string, Batch>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 const rowsByScope = new Map<string, readonly UploadRow[]>()
 let keepAlive: ReturnType<typeof setInterval> | null = null
 let running = false
@@ -83,9 +84,7 @@ function publish(next: readonly Job[]): void {
     clearInterval(keepAlive)
     keepAlive = null
   }
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 function resume(which: (job: Job) => boolean): void {
@@ -280,11 +279,6 @@ async function run(job: Job): Promise<void> {
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 // A scope keeps its snapshot while its own jobs are unchanged, so one workspace's upload doesn't repaint
 // another's Files; empty scopes aren't kept.
 function rowsFor(scope: string): readonly UploadRow[] {
@@ -304,7 +298,7 @@ function rowsFor(scope: string): readonly UploadRow[] {
 /** This workspace's uploads that haven't landed yet, in the order they were picked. */
 export function useUploadRows(scope: string): readonly UploadRow[] {
   return useSyncExternalStore(
-    subscribe,
+    listeners.subscribe,
     () => rowsFor(scope),
     () => NO_ROWS
   )

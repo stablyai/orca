@@ -232,10 +232,8 @@ export function createStructuredAgentSessionTabSurface(
         background: options?.background,
         ...(visible ? { now: host.deps.now?.() ?? Date.now() } : {})
       })
-      if (!visible) {
-        if (!options?.deferHiddenNotice) {
-          notifyTabHidden(host, sessionId, actualId ?? undefined)
-        }
+      if (!visible && !options?.deferHiddenNotice) {
+        notifyTabHidden(host, sessionId, actualId ?? undefined)
       }
       publishVisibility(sessionId, visible, options?.background)
     },

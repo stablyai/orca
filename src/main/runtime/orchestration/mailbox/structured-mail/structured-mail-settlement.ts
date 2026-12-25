@@ -6,7 +6,7 @@ import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-jo
 import type {
   JournalMailObservation,
   StructuredSendAnswer
-} from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+} from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import { structuredMailCardIdOf } from '../structured-pointer/structured-pointer-operation-id'
 import {
   observeStructuredMailAttempt,

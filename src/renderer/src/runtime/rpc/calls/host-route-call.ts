@@ -1,3 +1,4 @@
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { getHostOperationOwnership } from '../../../../../shared/execution-host/host-operation-ownership'
 import { callRuntimeRpc } from './runtime-rpc-call'
 import type { HostRoute } from '../targets/runtime-client-target'
@@ -34,7 +35,7 @@ type HostRouteCallOptions = Pick<
  */
 export async function callHostRoute<TResult>(
   route: HostRoute,
-  method: string,
+  method: RpcMethodName,
   params?: unknown,
   options: HostRouteCallOptions = {}
 ): Promise<TResult> {

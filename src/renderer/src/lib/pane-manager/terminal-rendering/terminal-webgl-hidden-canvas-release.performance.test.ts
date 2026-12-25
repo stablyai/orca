@@ -447,7 +447,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
       mod.stopReleasingWebglCanvasBacking(c)
     }
 
-    // Finding #12: Measured hidden prewarm (real layout box, isVisible=false) registered before the visible pane
+    // Measured hidden prewarm (real layout box, isVisible=false) registered before the visible pane
     // defers after visible paint on unminimize, and promotes immediately on selection without waiting for resize.
     const measuredOrder: string[] = []
     let measuredVisible = false
@@ -636,7 +636,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
       expect(control.canLightResumePaneRendering((visit) => newer.some(visit))).toBe(true)
       control.resumeLightTabPaneRendering(newer, newer)
 
-      // P2 #7: With 6 synchronized owners A-F oldest-first, reclassifying A as full-hidden must evict A and B (retaining C,D,E,F).
+      // With 6 synchronized owners A-F oldest-first, reclassifying A as full-hidden must evict A and B (retaining C,D,E,F).
       const syncOwners = Array.from({ length: 6 }, () => ({
         owner: {},
         pane: createFakePane({ syncOutput: true })
@@ -718,7 +718,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     ).toBe(true)
     expect(speculativePrewarm.pane.webglAddon).toBeNull()
     expect(activeTabs.every((tab) => tab.pane.webglAddon !== null)).toBe(true)
-    // Finding #13: Still-leased keyboard neighbor (retain: 'spare-only') does NOT evict when full,
+    // Still-leased keyboard neighbor (retain: 'spare-only') does NOT evict when full,
     // stays warm when spare capacity exists, and yields first when a real tab needs the slot.
     const spareNeighborFull = { owner: {}, pane: createFakePane() }
     expect(
@@ -755,7 +755,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
       control.resumeLightTabPaneRendering([tab.pane], tab.owner)
     }
 
-    // Finding #14: Synchronized speculative neighbor yields BEFORE blocking or evicting a real active tab.
+    // Synchronized speculative neighbor yields BEFORE blocking or evicting a real active tab.
     const realSyncTabs = Array.from({ length: 5 }, () => ({
       owner: {},
       pane: createFakePane({ syncOutput: true })
@@ -787,7 +787,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     expect(incomingRealOrdinary.pane.webglAddon).not.toBeNull()
     expect(realSyncTabs.every((tab) => tab.pane.webglAddon !== null)).toBe(true)
 
-    // Finding #15: Reduced full-hide cap (6->4) trims existing entries even when incoming admission fails (pruning speculative first).
+    // Reduced full-hide cap (6->4) trims existing entries even when incoming admission fails (pruning speculative first).
     control.resumeLightTabPaneRendering([incomingRealOrdinary.pane], incomingRealOrdinary.owner)
     const specForTrim = { owner: {}, pane: createFakePane({ syncOutput: true }) }
     expect(
