@@ -201,7 +201,7 @@ export async function updateIssue(
       payload.dueDate = updates.dueDate
     }
     // labelIds replaces the full set and Linear refuses it beside added/removed ids, which keep concurrent edits.
-    if (updates.addedLabelIds || updates.removedLabelIds) {
+    if (updates.addedLabelIds?.length || updates.removedLabelIds?.length) {
       payload.addedLabelIds = updates.addedLabelIds
       payload.removedLabelIds = updates.removedLabelIds
     } else if (updates.labelIds !== undefined) {

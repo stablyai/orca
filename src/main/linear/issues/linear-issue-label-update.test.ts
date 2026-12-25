@@ -27,7 +27,7 @@ it('sends only the changed label, which Linear applies without replacing the oth
 
   await updateIssue('issue-1', { labelIds: ['bug', 'ui'], addedLabelIds: ['ui'] })
   await updateIssue('issue-1', { labelIds: ['ui'], removedLabelIds: ['bug'] })
-  await updateIssue('issue-1', { labelIds: ['ui'] })
+  await updateIssue('issue-1', { labelIds: ['ui'], addedLabelIds: [] })
 
   expect(sent).toEqual([
     { addedLabelIds: ['ui'] },

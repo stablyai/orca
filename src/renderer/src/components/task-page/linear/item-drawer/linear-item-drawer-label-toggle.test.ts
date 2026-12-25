@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { useLinearIssueEditController } from './linear-item-drawer-edit-controller'
 import { initLinearIssueEditState } from './linear-item-drawer-types'
