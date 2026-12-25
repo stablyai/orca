@@ -42,7 +42,9 @@ export function buildProjectSectionCatalog(
   /** The host's own groups (projectGroup.list), for a desktop whose catalog carries none. */
   hostProjectGroups: readonly ProjectGroup[],
   visibleHostIds: readonly ExecutionHostId[] | null,
-  projectOrderBy: ProjectOrderBy | null
+  projectOrderBy: ProjectOrderBy | null,
+  /** Manual rank for a read whose desktop serves no catalog (home); undefined keeps first-row order. */
+  manualRepoOrder?: ReadonlyMap<string, number>
 ): ProjectSectionCatalog {
   const shown = (repos: readonly SectionRepo[]) =>
     visibleHostIds
@@ -52,6 +54,7 @@ export function buildProjectSectionCatalog(
     return {
       ...NO_PROJECT_SECTION_CATALOG,
       repos: shown(desktopRepos),
+      repoOrder: manualRepoOrder,
       projectOrderBy: projectOrderBy ?? NO_PROJECT_SECTION_CATALOG.projectOrderBy
     }
   }

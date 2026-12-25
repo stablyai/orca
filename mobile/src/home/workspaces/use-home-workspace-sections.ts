@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useQueries } from '@tanstack/react-query'
 import {
   folderWorkspaceKey,
   workspaceKeyOfRow
@@ -10,7 +11,11 @@ import {
 import { resolveHostDisplay } from '../../../../src/shared/execution-host/host-display-resolution'
 import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
 import { summarizeActiveWorkspaceFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import { hostObserverOptions } from '../../query/host-query'
+import { hostProjectSectionsQuery } from '../../host-screen/catalog/use-host-project-sections'
+import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { homeManualRepoOrderRankById } from './home-project-order'
 import { homeRepoKey, catalogRepos, useHomeRepoCatalogs } from './use-home-repo-catalogs'
 import { classifyLegacyHostName } from '../../host-catalog/host-name-identity'
 import type { HostProfile } from '../../host-catalog/host-profile'
@@ -75,6 +80,24 @@ export function useHomeWorkspaceSections(args: {
     [clients, worktreeInfo, shown]
   )
   const catalogs = useHomeRepoCatalogs(targets, active)
+  // Each desktop's own sidebar order, so Manual matches it without grouping this list by its projects.
+  const projectSections = useQueries({
+    queries: targets.map(({ hostId, client }) => ({
+      ...hostObserverOptions(
+        hostProjectSectionsQuery,
+        client,
+        hostId,
+        HOST_LIST_TARGET,
+        NO_HOST_LIST_INPUT
+      ),
+      enabled: active
+    })),
+    combine: (results) =>
+      Object.fromEntries(
+        targets.map(({ hostId }, i) => [hostId, results[i]?.data?.sections ?? null])
+      ),
+    subscribed: active
+  })
   const titles = useMemo(
     () => new Map(hosts.map((host) => [host.id, homeComputerTitle(host)])),
     [hosts]
@@ -140,8 +163,16 @@ export function useHomeWorkspaceSections(args: {
     [allRepos]
   )
   const projectCatalog = useMemo(
-    () => buildProjectSectionCatalog(null, allRepos, [], null, view.projectOrderBy),
-    [allRepos, view.projectOrderBy]
+    () =>
+      buildProjectSectionCatalog(
+        null,
+        allRepos,
+        [],
+        null,
+        view.projectOrderBy,
+        homeManualRepoOrderRankById(shown, projectSections)
+      ),
+    [allRepos, view.projectOrderBy, projectSections, shown]
   )
   const hiddenProjects = useMemo(
     () => indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID),
