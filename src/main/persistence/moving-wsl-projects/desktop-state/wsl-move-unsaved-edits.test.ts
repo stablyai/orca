@@ -140,6 +140,12 @@ const read = (partitions: RemoteServerPureClientPartitions): unknown =>
     ...(file.strandedDrafts ?? []).map((text) => text.dirtyDraftContent)
   ])
 
+/** Whether the window can tell that a file's text came with a move. */
+const marks = (partitions: RemoteServerPureClientPartitions): unknown =>
+  (partitions.readLastSeenSession(HOST)?.openFilesByWorktree?.[HOST_ID] ?? []).map(
+    (file) => file.fromProjectMove
+  )
+
 beforeEach(() => {
   profileDir = mkdtempSync(join(tmpdir(), 'wsl-move-edits-'))
   committed = new Set()
@@ -163,6 +169,7 @@ it('shows every unsaved text of a moved file once the move committed, also after
   expect(read(after)).toEqual([])
   commit(after, 'move-1')
   expect(read(after)).toEqual([[HOST_FILE, 'one', 'two']])
+  expect(marks(after)).toEqual([true])
 })
 
 it('takes up text typed after the edits were kept, and keeps one no window lists any more', async () => {
@@ -296,6 +303,13 @@ it('lets a text the host already held keep the tab before the first settle', asy
   committed.add('move-1')
   saveBeforeSettle([draft('on host', HOST_FILE)])
   expect(read(partitions)).toEqual([[HOST_FILE, 'on host', 'moved']])
+  expect(marks(partitions)).toEqual([true])
+})
+
+it('keeps an edit when the saved session no longer names its workspace', async () => {
+  await moveBeforeFirstSettle()
+  savedOnHost = getDefaultWorkspaceSession()
+  expect(read(await launch(false))).toEqual([[HOST_FILE, 'v1']])
 })
 
 it('puts the hand-over on disk at once, so a crash cannot repeat it', async () => {
@@ -328,7 +342,8 @@ it('throws when the edits cannot reach the disk', async () => {
 })
 
 it('hands the edits over only once the host session is seeded: the windows save until then', () => {
-  localFiles = [draft('typed')]
+  const { dirtyDraftContent: _saved, ...clean } = draft('', `${UNC}\\b.txt`)
+  localFiles = [draft('typed'), clean]
   const cutover = wslMoveCutoverFixture(
     'move-1',
     'destination-committed',
@@ -345,7 +360,11 @@ it('hands the edits over only once the host session is seeded: the windows save 
     rewrittenStores: ['ui-routing', 'host-session-seed']
   })
   expect(readNow()).toMatchObject({
-    [HOST_ID]: [{ filePath: HOST_FILE, dirtyDraftContent: 'typed' }]
+    [HOST_ID]: [
+      { filePath: HOST_FILE, dirtyDraftContent: 'typed' },
+      // Saved since: its staged text must go.
+      { filePath: '/home/dev/app/b.txt' }
+    ]
   })
 })
 
