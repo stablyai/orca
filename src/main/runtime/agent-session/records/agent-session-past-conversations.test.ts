@@ -293,7 +293,8 @@ describe('past conversations of a chat', () => {
     expect(opened('c-old')).toEqual(['c-old:chat-dup'])
     await switchTo(store, 'chat-dup', 'codex')
 
-    for (const at of [store, await restarted()]) {
+    for (const reopen of [async () => store, restarted]) {
+      const at = await reopen()
       expect(at.getRecord('chat-dup')?.pastConversations).toEqual(
         claudePast('c-old', 'c-old', 'c-new')
       )

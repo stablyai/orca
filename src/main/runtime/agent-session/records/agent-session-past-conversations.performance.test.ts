@@ -8,8 +8,13 @@ import {
   type AgentSessionPastConversation
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { agentSessionLeaseFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { countIo, expectIoAtScale } from '../../../../shared/testing/operation-count.test-support'
 import { historyRowsOfChatsNamed } from '../../../ai-vault/structured-sessions/structured-chat-name-search'
 import { findResumeOwnership } from '../../../ai-vault/structured-sessions/structured-session-ownership'
+import {
+  initializeJournalDomainDatabase,
+  openJournalDomainDatabase
+} from '../../../native-chat/agent-session-journal/database/journal-domain-database'
 import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/journal-writer-store-effect'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { DeletedChatConversation } from '../../../native-chat/chat-deletion/deleted-chats'
@@ -22,10 +27,7 @@ import {
   deleteRuntime,
   releasedChat
 } from './agent-session-past-conversations.test-fixture'
-import {
-  seedTestAgentSessionRecordStore,
-  withTestAgentSessionDatabase
-} from './agent-session-record-store-persistence.test-fixture'
+import { seedTestAgentSessionRecordStore } from './agent-session-record-store-persistence.test-fixture'
 import { prepareAgentSessionStoreCachePatch } from './agent-session-store-cache'
 import {
   getAgentSessionConversation,
@@ -130,47 +132,54 @@ describe('past conversation work contracts', () => {
     )
   })
 
-  it('renews a chat with 1,000 past conversations by the bytes and rows of one with none', async () => {
-    const renewal = async (count: number) => {
-      const dir = mkdtempSync(join(tmpdir(), 'orca-past-renew-'))
-      try {
-        const lease = agentSessionLeaseFixture({
-          sessionId: 'chat-held',
-          runtimeFence: 2,
-          provenHandleLinkId: 'link-chat-held-0'
-        })
-        const chat = releasedChat('chat-held', 'claude', ['c-1'], {
-          lease,
-          pastConversations: pastIds(count)
-        })
-        await seedTestAgentSessionRecordStore(dir, { records: [chat] })
-        return await withTestAgentSessionDatabase(dir, (db) => {
-          const childProbe = { outcome: 'identity-matched', matchedOn: ['held-child'] } as const
-          const renew = { sessionId: chat.sessionId, fence: lease.runtimeFence, childProbe }
-          const before = Number(db.prepare('SELECT total_changes() AS n').get()?.n)
-          const { writes, value } = applyJournalWriterStoreEffect(db, {
-            kind: 'store',
-            mutation: {
-              input: {
-                kind: 'command',
-                command: { kind: 'renew', renewals: [{ ...renew, now: 40_000 }], leaseTtlMs: 9_000 }
-              }
-            }
-          })
-          return {
-            reply: JSON.stringify({ writes, value }).length,
-            links: writes.pastConversations.length,
-            rows: Number(db.prepare('SELECT total_changes() AS n').get()?.n) - before,
-            saved: db.prepare('SELECT length(record_json) AS n FROM agent_session_records').get()?.n
+  it('renews a chat with 1,000 past conversations by the SQL, bytes and rows of one with 100', async () => {
+    const lease = agentSessionLeaseFixture({
+      sessionId: 'chat-held',
+      runtimeFence: 2,
+      provenHandleLinkId: 'link-chat-held-0'
+    })
+    const childProbe = { outcome: 'identity-matched', matchedOn: ['held-child'] } as const
+    const renewal = { sessionId: 'chat-held', fence: 2, childProbe, now: 40_000 }
+    const sizes: unknown[] = []
+    const io = countIo()
+    try {
+      await expectIoAtScale(
+        async (count) => {
+          const dir = mkdtempSync(join(tmpdir(), 'orca-past-renew-'))
+          const held = { lease, pastConversations: pastIds(count) }
+          const records = [releasedChat('chat-held', 'claude', ['c-1'], held)]
+          await seedTestAgentSessionRecordStore(dir, { records })
+          const { db } = openJournalDomainDatabase(await initializeJournalDomainDatabase(dir))
+          const changes = () => Number(db.prepare('SELECT total_changes() AS n').get()?.n)
+          const before = changes()
+          io.spy('sql', db, 'prepare', 'exec')
+          return { dir, db, changed: () => changes() - before }
+        },
+        ({ db }) => {
+          const command = { kind: 'renew', renewals: [renewal], leaseTtlMs: 9_000 } as const
+          const mutation = { input: { kind: 'command', command } } as const
+          const { writes, value } = applyJournalWriterStoreEffect(db, { kind: 'store', mutation })
+          expect(writes.pastConversations).toEqual([])
+          sizes.push(JSON.stringify({ writes, value }).length)
+        },
+        {
+          n: 100,
+          ceiling: { fs: 0, rpc: 0, sql: 3 },
+          io,
+          cleanup: ({ dir, db, changed }) => {
+            expect(changed()).toBe(1)
+            sizes.push(
+              db.prepare('SELECT length(record_json) AS n FROM agent_session_records').get()?.n
+            )
+            db.close()
+            rmSync(dir, { recursive: true, force: true })
           }
-        })
-      } finally {
-        rmSync(dir, { recursive: true, force: true })
-      }
+        }
+      )
+    } finally {
+      io.restore()
     }
-    const none = await renewal(0)
-    expect(none).toMatchObject({ links: 0, rows: 1 })
-    expect(await renewal(1_000)).toEqual(none)
+    expect(sizes.slice(2)).toEqual(sizes.slice(0, 2))
   })
 
   it.each([100, 10_000])(
