@@ -224,14 +224,10 @@ export function ClientHostedBrowserPagePane(props: Props) {
       }
       const url = redactKagiSessionToken(state.url)
       const bump = countsHistoryVisit(state.kind, url)
-      const metadata = {
-        url,
-        title:
-          state.title || (url && !isBlankBrowserUrl(url) ? getBrowserDisplayTitle('', url) : url),
-        loading: state.loading,
-        canGoBack: state.canGoBack,
-        canGoForward: state.canGoForward
-      }
+      const { loading, canGoBack, canGoForward } = state
+      const pageTitle =
+        state.title || (url && !isBlankBrowserUrl(url) ? getBrowserDisplayTitle('', url) : url)
+      const metadata = { url, title: pageTitle, loading, canGoBack, canGoForward }
       const validDocument =
         Boolean(state.url) && !state.errorPage && !state.loadError && !state.hasCertificateFailure
       const presentDocument =
@@ -255,9 +251,9 @@ export function ClientHostedBrowserPagePane(props: Props) {
       }
       updatePageStateFromGuest(browserTab.id, {
         ...(presentDocument && !activeLoadFailure ? { title: metadata.title } : {}),
-        loading: metadata.loading,
-        canGoBack: metadata.canGoBack,
-        canGoForward: metadata.canGoForward,
+        loading,
+        canGoBack,
+        canGoForward,
         loadError: activeLoadFailure
       })
       const current = readCurrentPage()
@@ -272,10 +268,13 @@ export function ClientHostedBrowserPagePane(props: Props) {
         const title = getBrowserDisplayTitle(metadata.title, metadata.url)
         recordHistoryFromGuest(metadata.url, title, current.faviconUrl, { bump })
       }
+      if (observeUrl && state.kind === 'snapshot') {
+        chrome.showMissedFavicon()
+      }
     }
     const onNavigate = (): void => setFindOpen(false)
     webview.addEventListener('did-navigate', onNavigate)
-    const unbindChrome = bindBrowserClientPageChromeListeners(webview, {
+    const chrome = bindBrowserClientPageChromeListeners(webview, {
       browserPageId: browserTab.id,
       updatePageState: (pageId, updates) => updatePageStateFromGuest(pageId, updates),
       publishFavicon: (faviconUrl) => publisher.publishFavicon(faviconUrl),
@@ -293,7 +292,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
       unsubscribeMetadata()
       webview.removeEventListener('did-fail-load', onFailLoad)
       webview.removeEventListener('did-navigate', onNavigate)
-      unbindChrome()
+      chrome.unbind()
       unbindAnnotationDocument()
       guestLoss.dispose()
       publisher.dispose()

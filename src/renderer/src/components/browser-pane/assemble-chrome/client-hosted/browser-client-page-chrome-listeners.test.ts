@@ -1,6 +1,15 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest'
-import { acceptBrowserGuestMetadata } from '../../host-guest/metadata/browser-guest-metadata-cache'
+import {
+  buildBrowserPage,
+  buildWorkspaceFromPage
+} from '@/store/slices/browser/pages/browser-page-records'
+import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
+import type { BrowserTabPageState } from '../../describe-page/browser-page-types'
+import {
+  acceptBrowserGuestMetadata,
+  subscribeBrowserGuestMetadata
+} from '../../host-guest/metadata/browser-guest-metadata-cache'
 import { createBrowserClientPageRetainedElements } from '../../host-guest/client-pages/browser-client-page-retained-elements'
 import { reportedBrowserGuestFavicons } from '../../host-guest/metadata/browser-guest-reported-favicons'
 import { bindBrowserClientPageChromeListeners } from './browser-client-page-chrome-listeners'
@@ -51,17 +60,20 @@ function loopbackGuest({ committed = true } = {}) {
     setUrl(PAGE_URL)
     commit(PAGE_URL)
   }
-  const bind = () => {
+  const bind = (updateStore?: (updates: BrowserTabPageState) => void) => {
     const shown: unknown[] = []
     const published: unknown[] = []
-    const unbind = bindBrowserClientPageChromeListeners(webview, {
+    const chrome = bindBrowserClientPageChromeListeners(webview, {
       browserPageId: 'page-1',
-      updatePageState: (_pageId, updates) => shown.push(updates.faviconUrl),
+      updatePageState: (_pageId, updates) => {
+        shown.push(updates.faviconUrl)
+        updateStore?.(updates)
+      },
       publishFavicon: (faviconUrl) => published.push(faviconUrl),
       dismissAddressBarSuggestions: () => {},
       applyViewportPreset: () => {}
     })
-    return { shown, published, unbind }
+    return { shown, published, ...chrome }
   }
   const emitIcon = (favicons = ['http://127.0.0.1:3773/favicon.ico']): void => {
     webview.dispatchEvent(Object.assign(new Event('page-favicon-updated'), { favicons }))
@@ -194,6 +206,7 @@ it('shows the icon of a page that loaded before any pane showed it', async () =>
   guest.emitIcon()
   guest.finishLoad()
   const pane = guest.bind()
+  pane.showMissedFavicon()
   guest.answers[0]?.(PNG_16)
   await vi.waitFor(() => expect(pane.shown).toEqual([PNG_16]))
   expect(pane.published).toEqual([PNG_16])
@@ -227,6 +240,7 @@ it.each([
   closed.unbind()
   guest.emitIcon(favicons)
   const reopened = guest.bind()
+  reopened.showMissedFavicon()
   expect(reopened.shown).toEqual([expected])
   reopened.unbind()
 })
@@ -236,6 +250,7 @@ it('never shows a missed icon on another site', () => {
   guest.emitIcon(['https://cdn.example.com/icon.png'])
   guest.navigate('https://example.com/')
   const pane = guest.bind()
+  pane.showMissedFavicon()
   guest.finishLoad()
   expect(pane.shown).toEqual([])
   pane.unbind()
@@ -260,6 +275,7 @@ it('forgets an icon that came before the site was known', () => {
   guest.emitIcon(['https://cdn.example.com/icon.png'])
   guest.navigate('https://example.com/')
   const pane = guest.bind()
+  pane.showMissedFavicon()
   guest.finishLoad()
   expect(pane.shown).toEqual([])
   pane.unbind()
@@ -269,4 +285,42 @@ it('does not keep inline icons that are too long to read', () => {
   const guest = loopbackGuest()
   guest.emitIcon([`data:image/png;base64,${'A'.repeat(64 * 1024)}`, PNG_16])
   expect(reportedBrowserGuestFavicons(guest.webview)?.favicons).toEqual([PNG_16])
+})
+
+it("keeps each page's own icon in history when the guest moved on while its pane was closed", () => {
+  const store = createTestStore()
+  const page = { ...buildBrowserPage('ws', 'wt', PAGE_URL), id: 'page-1' }
+  seedStore(store, {
+    browserPagesByWorkspace: { ws: [page] },
+    browserTabsByWorktree: { wt: [buildWorkspaceFromPage('ws', 'wt', page, [page.id])] }
+  })
+  const guest = loopbackGuest()
+  const openPane = (): (() => void) => {
+    const actions = store.getState()
+    const pane = guest.bind((updates) => actions.updateBrowserPageState('page-1', updates))
+    const unsubscribe = subscribeBrowserGuestMetadata('page-1', guest.webview, (state) => {
+      if (state) {
+        actions.setBrowserPageUrl('page-1', state.url)
+        const favicon = store.getState().browserPagesByWorkspace.ws?.[0]?.faviconUrl
+        actions.addBrowserHistoryEntry(state.url, state.url, favicon)
+        pane.showMissedFavicon()
+      }
+    })
+    return () => {
+      unsubscribe()
+      pane.unbind()
+    }
+  }
+  const closePane = openPane()
+  guest.emitIcon(['https://cdn.example.com/a.png'])
+  closePane()
+  const nextUrl = 'http://127.0.0.1:3773/next'
+  guest.navigate(nextUrl)
+  guest.emitIcon(['https://cdn.example.com/b.png'])
+  openPane()()
+  const icons = store.getState().browserUrlHistory.map((row) => [row.url, row.faviconUrl])
+  expect(Object.fromEntries(icons)).toEqual({
+    [PAGE_URL]: 'https://cdn.example.com/a.png',
+    [nextUrl]: 'https://cdn.example.com/b.png'
+  })
 })

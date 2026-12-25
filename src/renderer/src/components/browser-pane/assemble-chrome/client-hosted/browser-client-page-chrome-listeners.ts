@@ -38,7 +38,11 @@ export function bindBrowserClientPageChromeListeners(
     /** CDP overrides don't survive a cross-origin load, and the guest may have loaded while no pane showed it. */
     applyViewportPreset: (trigger: 'attach' | 'load') => void
   }
-): () => void {
+): {
+  unbind: () => void
+  /** Call once the page's stored URL is the guest's: the icon is also written to that URL's history row. */
+  showMissedFavicon: () => void
+} {
   const guestUrl = (): string | null => cachedBrowserGuestMetadata(webview)?.url ?? null
   let faviconRequestId = 0
   const clearFavicon = (): void => {
@@ -169,7 +173,6 @@ export function bindBrowserClientPageChromeListeners(
   if (isChromeExtensionPageUrl(guestUrl())) {
     showExtensionPageFavicon()
   }
-  showMissedFavicon()
   webview.addEventListener('dom-ready', onDomReady)
   webview.addEventListener('did-navigate', onDidNavigate)
   webview.addEventListener('did-finish-load', onDidFinishLoad)
@@ -177,7 +180,7 @@ export function bindBrowserClientPageChromeListeners(
   webview.addEventListener('did-start-navigation', onLeaveDocument)
   webview.addEventListener('did-redirect-navigation', onLeaveDocument)
   webview.addEventListener('focus', onFocus)
-  return () => {
+  const unbind = (): void => {
     faviconRequestId += 1
     webview.removeEventListener('dom-ready', onDomReady)
     webview.removeEventListener('did-navigate', onDidNavigate)
@@ -187,4 +190,5 @@ export function bindBrowserClientPageChromeListeners(
     webview.removeEventListener('did-redirect-navigation', onLeaveDocument)
     webview.removeEventListener('focus', onFocus)
   }
+  return { unbind, showMissedFavicon }
 }
