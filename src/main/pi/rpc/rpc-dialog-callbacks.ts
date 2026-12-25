@@ -7,6 +7,7 @@ import {
 import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import type { ProviderTimelineWithdrawalCause } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
+import { placePiRpcNotice, type PiRpcNoticeTurns } from './rpc-idle-rows'
 import { piRpcDialogPresentation, type PiRpcDialogPresentation } from './rpc-extension-dialogs'
 import { PiRpcBackgroundWork } from './background-work/rpc-background-work'
 import {
@@ -18,7 +19,6 @@ import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-
 
 type Callback = { presentation: PiRpcDialogPresentation; claimed: boolean; bytes: number }
 const DECORATION = new Set([
-  'notify',
   'setStatus',
   'setWidget',
   'setTitle',
@@ -42,7 +42,8 @@ export class PiRpcDialogCallbacks {
     private readonly send: (frame: JsonlRpcRecord) => Promise<void>,
     private readonly onFailed: (error: Error) => void,
     backgroundWorkDirectory: string | null,
-    private readonly onChildWork: (evidence: AgentChildWorkEvidence[]) => void
+    private readonly onChildWork: (evidence: AgentChildWorkEvidence[]) => void,
+    private readonly turns: PiRpcNoticeTurns
   ) {
     this.backgroundWork = new PiRpcBackgroundWork(backgroundWorkDirectory)
     this.childWork = [PI_RPC_SUBAGENTS_CHANNEL, PI_RPC_BACKGROUND_COMMANDS_CHANNEL].map(
@@ -82,10 +83,14 @@ export class PiRpcDialogCallbacks {
     ) {
       return
     }
+    const id = typeof frame.id === 'string' || typeof frame.id === 'number' ? frame.id : null
+    if (frame.method === 'notify') {
+      this.showNotice(frame, id)
+      return
+    }
     if (typeof frame.method === 'string' && DECORATION.has(frame.method)) {
       return
     }
-    const id = typeof frame.id === 'string' || typeof frame.id === 'number' ? frame.id : null
     if (id !== null && this.pending.has(String(id))) {
       throw new Error('Pi dialog identity or capacity violation')
     }
@@ -127,6 +132,21 @@ export class PiRpcDialogCallbacks {
     this.pending.set(key, { presentation, claimed: false, bytes })
     this.pendingBytes += bytes
     this.lane.apply([{ type: 'request.open', request: key, body: presentation.body }])
+  }
+
+  /** `/mcp` and the like report only via notify (no reply); Pi's frame id keeps a replay on its row. */
+  private showNotice(frame: JsonlRpcRecord, id: string | number | null): void {
+    const text = typeof frame.message === 'string' ? frame.message.trimEnd() : ''
+    if (id === null || !text || Buffer.byteLength(text) > PI_RPC_MAX_DIALOG_BYTES) {
+      return
+    }
+    const type = frame.notifyType
+    const tone = type === 'warning' || type === 'error' ? type : 'notice'
+    placePiRpcNotice(
+      [{ type: 'item.close', item: `pi-notify:${id}`, body: { kind: 'status', tone, text } }],
+      this.turns,
+      this.lane
+    )
   }
 
   private refuseDialog(id: string | number): void {
