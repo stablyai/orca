@@ -214,8 +214,15 @@ export abstract class OrcaRuntimeWithWorktreeTerminalStops extends OrcaRuntimeWi
     return this.sharedWorktreeSleeps.sleep(...args)
   }
 
-  /** Puts one terminal to sleep beside other live ones; false until its stop is verified. */
-  async sleepTerminalBesideOthers(worktreeSelector: string, ptyId: string): Promise<boolean> {
+  /** Puts one resumable agent's terminal to sleep beside other live ones; false until its stop is verified. */
+  async sleepTerminalBesideOthers(
+    worktreeSelector: string,
+    ptyId: string,
+    stillEligible: () => boolean
+  ): Promise<boolean> {
+    if (!this.sleepResumeRecords.mayResume(ptyId)) {
+      return false
+    }
     const { id } = await this.resolveWorkspaceSelector(worktreeSelector)
     const release = await this.terminalLeases.acquire(
       id,
@@ -226,10 +233,19 @@ export abstract class OrcaRuntimeWithWorktreeTerminalStops extends OrcaRuntimeWi
       this.assertAgentSleepAdmitted(ptyId)
       // Why before the stop: a PTY's exit clears its hook rows, and with them the session ids.
       const resumeCapture = await this.sleepResumeRecords.capture(id, new Set([ptyId]))
-      this.sleptAgents.noteWorkspaceSleepStops([ptyId])
+      if (!resumeCapture.get(ptyId)?.records.length) {
+        return false
+      }
       const stop = await this.exactTerminalStop.stop(worktreeSelector, [ptyId], {
         keepHistory: true,
-        targetOnly: true
+        targetOnly: true,
+        confirmStop: () => {
+          if (!stillEligible()) {
+            return false
+          }
+          this.sleptAgents.noteWorkspaceSleepStops([ptyId])
+          return true
+        }
       })
       if (stop.remainingLivePtyIds?.includes(ptyId)) {
         return false

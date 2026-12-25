@@ -2,7 +2,11 @@ import type { AutomationRun } from '../../../shared/automations/history/automati
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationService } from '../automation-service'
-import { createRunTerminalRetention, type RunTerminalRetention } from './run-terminal-retention'
+import {
+  createRunTerminalRetention,
+  type RunTerminalRetention,
+  type RunTerminalRetentionDeps
+} from './run-terminal-retention'
 import { runPaneKeepsRunPty, runTabWasFocused } from './run-terminal-workspace-session'
 
 export type RunOwnHandleRuntime = Pick<
@@ -28,21 +32,24 @@ export function createRuntimeRunTerminalRetention(
   store: Store,
   runtime: OrcaRuntimeService
 ): RunTerminalRetention {
+  const terminalClientUse: RunTerminalRetentionDeps['terminalClientUse'] = (run) => {
+    if (runTabWasFocused(runtime, run)) {
+      return 'used'
+    }
+    return run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown'
+  }
+  const runPaneHoldsLiveWork = (run: AutomationRun): boolean =>
+    !!run.terminalPaneKey &&
+    runtime
+      .getAgentStatusRowsForPane(run.terminalPaneKey)
+      .some((row) => !row.providerSessionOnly && row.state !== 'done')
+
   return createRunTerminalRetention({
     listRuns: (automationId) => store.listAutomationRuns(automationId),
-    terminalClientUse: (run) => {
-      if (runTabWasFocused(runtime, run)) {
-        return 'used'
-      }
-      return run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown'
-    },
+    terminalClientUse,
     runTerminalAlive: (run) => runOwnHandle(runtime, run) !== null,
     runPaneKept: (run) => runPaneKeepsRunPty(runtime, run),
-    runPaneHoldsLiveWork: (run) =>
-      !!run.terminalPaneKey &&
-      runtime
-        .getAgentStatusRowsForPane(run.terminalPaneKey)
-        .some((row) => !row.providerSessionOnly && row.state !== 'done'),
+    runPaneHoldsLiveWork,
     shellAloneAtPrompt: (run) =>
       run.terminalPtyId
         ? runtime.confirmTerminalShellAlone(run.terminalPtyId)
@@ -79,7 +86,11 @@ export function createRuntimeRunTerminalRetention(
           // Another live terminal keeps the workspace awake: only the run's own terminal sleeps.
           (sleep.stoppedPtyIds.length === 0 &&
             sleep.livePtyIds.includes(ptyId) &&
-            (await runtime.sleepTerminalBesideOthers(worktree, ptyId)))
+            (await runtime.sleepTerminalBesideOthers(
+              worktree,
+              ptyId,
+              () => terminalClientUse(run) === 'unused' && !runPaneHoldsLiveWork(run)
+            )))
         if (!slept) {
           return false
         }
