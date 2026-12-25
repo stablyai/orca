@@ -8,7 +8,7 @@ import {
   OWNER_ACTS_FOR,
   soleTeammateOfActsFor,
   type BotRequestAsker
-} from '../../../shared/bots/bot-acts-for'
+} from '../../../shared/bots/access/bot-acts-for'
 import { askedByLine } from './bot-owner-writes'
 import { journalSubmission } from '../bot-journal-submission.test-fixture'
 import { requestAskersOf } from './bot-request-askers-of'

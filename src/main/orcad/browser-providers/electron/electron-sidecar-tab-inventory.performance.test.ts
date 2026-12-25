@@ -136,15 +136,17 @@ async function setupFleet() {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store double for headless runtime.
   const runtime = new OrcaRuntimeService(store as never)
-  vi.spyOn(runtime, 'resolveBrowserWorkspace').mockImplementation(async (selector) => {
-    const id = selector.startsWith('id:') ? selector.slice(3) : selector
-    const ws = workspaceById.get(id)
-    if (!ws) {
-      throw new Error(`Unknown workspace: ${selector}`)
+  vi.spyOn(runtime['workspaceSelection'], 'resolveForBrowser').mockImplementation(
+    async (selector) => {
+      const id = selector.startsWith('id:') ? selector.slice(3) : selector
+      const ws = workspaceById.get(id)
+      if (!ws) {
+        throw new Error(`Unknown workspace: ${selector}`)
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test only needs resolved workspace identity.
+      return ws as never
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test only needs resolved workspace identity.
-    return ws as never
-  })
+  )
   vi.spyOn(runtime, 'resolveWorkspaceSelector').mockImplementation(async (selector) => {
     const id = selector.startsWith('id:') ? selector.slice(3) : selector
     const ws = workspaceById.get(id)

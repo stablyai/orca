@@ -1,7 +1,8 @@
 // What a bot chat's agent was given, as far as Orca knows: per session, in memory.
 import { join } from 'node:path'
+import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { botContextNoteBody, type BotContextChange } from '../../shared/bots/bot-context-note'
+import { botContextNoteBody, type BotContextChange } from '../../shared/bots/turns/bot-context-note'
 import { type BotListReceipt, freshBotLists, unknownBotLists } from './bot-turn-lists'
 import type { BotMemoryTopics } from './bot-turn-memory-update'
 import {
@@ -13,7 +14,7 @@ import {
   changedBotMemoryTopics,
   botTurnFingerprint as fingerprint
 } from './bot-turn-memory-update'
-import type { BotTurnSkills } from './bot-turn-linked-skills'
+import { type BotTurnSkills, skillsAfterCompaction } from './bot-turn-linked-skills'
 import type { BotTurnCarried } from './bot-turn-carried'
 import type { BotTurnMemorySnapshot } from './bot-turn-memory-receipt'
 import type { BotHomeFilesystem } from './bot-home'
@@ -59,14 +60,31 @@ export type BotTurnGiven = BotTurnSkills & {
   receiptAtStart: BotTurnMemorySnapshot | null
   /** The journal read through at the last turn end; null before the first. */
   scannedThrough: number | null
+  /** Where the chat's last turn end before Orca started read through; null: not saved. */
+  resumedAfter: AgentJournalCursor | null
   /** Monotonic counter bumped on launch, handover/plan, and turnEnded entry so stale ends never mark idle. */
   turnEpoch: number
   /** Highest completedAt observed across settled turns; null until a turn with a finite completedAt settles. */
   lastTurnCompletedAt: number | null
   /** True while a turn may be in flight (from launch/handover/plan/turnEnded entry until endBotTurnMemory settles). */
   turnActive: boolean
+  /** The latest turn whose facts no turn end has marked yet; null: none. */
+  untaggedEpoch: number | null
   /** Orca's Tools and Rules: the host's now, and what the agent holds. */
   orcaRules: BotTurnRules
+}
+
+export function runningBotTurn(turnEpoch: number) {
+  return { turnEpoch, turnActive: true, untaggedEpoch: turnEpoch }
+}
+
+export const readThroughKey = ({ epoch, sequence }: AgentJournalCursor): string =>
+  `${epoch}:${sequence}`
+
+function parsedReadThrough(key: string | undefined): AgentJournalCursor | null {
+  const [, epoch, digits] = /^(.+):(\d+)$/.exec(key ?? '') ?? []
+  const sequence = Number(digits)
+  return epoch && Number.isSafeInteger(sequence) ? { epoch, sequence } : null
 }
 
 /** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
@@ -127,9 +145,13 @@ export function launchedBotTurnGiven(launch: {
     memoryAtStart: null,
     receiptAtStart: null,
     scannedThrough: kept?.scannedThrough ?? null,
+    resumedAfter: kept
+      ? kept.resumedAfter
+      : parsedReadThrough(resumed ? recordedKeys?.readThrough : undefined),
     turnEpoch: (prior?.turnEpoch ?? 0) + 1,
     lastTurnCompletedAt: resumed ? (prior?.lastTurnCompletedAt ?? null) : null,
     turnActive: true,
+    untaggedEpoch: prior?.untaggedEpoch ?? null,
     skillsNow: null,
     skills: fingerprint(null),
     launchedSkills: fingerprint(null),
@@ -152,7 +174,7 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     idleItems: null,
     personTurns: null,
     firstRunRulesGiven: false,
-    skills: entry.skills === entry.launchedSkills ? entry.skills : null,
+    skills: skillsAfterCompaction(entry),
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory

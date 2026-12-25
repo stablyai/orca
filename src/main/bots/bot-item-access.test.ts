@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { DispatchCreator } from '../runtime/orchestration/db/dispatch-depth'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
@@ -41,10 +41,14 @@ const sources = {
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'orca-bot-item-access-'))
   db = new OrchestrationDb(join(directory, 'orchestration.db'))
-  db.recordBotConversationActsFor(OWNER_CHAT, { actsFor: [...OWNER_ACTS_FOR] })
-  db.recordBotConversationActsFor(TEAMMATE_CHAT, { actsFor: [teammate('acct-2')] })
+  db.botConversationActsFor.recordBotConversationActsFor(OWNER_CHAT, {
+    actsFor: [...OWNER_ACTS_FOR]
+  })
+  db.botConversationActsFor.recordBotConversationActsFor(TEAMMATE_CHAT, {
+    actsFor: [teammate('acct-2')]
+  })
   // acct-2's linked Slack login, as the cloud stamps it.
-  db.recordBotConversationActsFor(SLACK_CHAT, {
+  db.botConversationActsFor.recordBotConversationActsFor(SLACK_CHAT, {
     actsFor: [
       {
         kind: 'person',
@@ -57,7 +61,7 @@ beforeEach(() => {
       }
     ]
   })
-  db.recordBotConversationActsFor(SHARED_CHAT, {
+  db.botConversationActsFor.recordBotConversationActsFor(SHARED_CHAT, {
     actsFor: [teammate('acct-2'), teammate('acct-3')]
   })
   store = BotItemsStore.open(':memory:')
