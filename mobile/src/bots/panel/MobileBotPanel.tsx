@@ -12,7 +12,7 @@ import {
   type BotItemFilter
 } from '../../../../src/shared/bots/bot-item-groups'
 import { usePhonePanelNeedsYouAsks } from '../items/phone-needs-you-asks'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 import { OptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../../components/bottom-drawer/bottom-drawer-modal-host'

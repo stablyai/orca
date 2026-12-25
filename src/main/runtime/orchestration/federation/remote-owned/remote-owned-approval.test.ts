@@ -226,7 +226,7 @@ async function createPairedApprovalRig() {
   })
   const server = await localRuntime.resolveOrchestrationWorkerServer(REMOTE_ENV_ID)
   const link = openRemoteRunLink(localDb, localRun.id, server)
-  const peerRun = remoteDb.admitPeerRun({
+  const peerRun = remoteDb.peerRuns.admitPeerRun({
     peerFingerprint: peers.homePeerFingerprint,
     peerRun: {
       runId: localRun.id,
