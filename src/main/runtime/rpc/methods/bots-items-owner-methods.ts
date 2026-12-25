@@ -30,6 +30,7 @@ import {
   withBotItemMarkWrites
 } from './bots-items-owner-mark-prune'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
+import { BOT_ITEM_OWNER_EDIT_METHOD } from './bots-items-owner-edit'
 import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import {
   assertItemsOfBot,
@@ -302,6 +303,7 @@ export const BOT_ITEMS_OWNER_METHODS = [
   LIST,
   SHOW,
   BOT_ITEM_OWNER_COMMENT_METHOD,
+  BOT_ITEM_OWNER_EDIT_METHOD,
   STATUS,
   SNOOZE,
   OPENED,

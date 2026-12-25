@@ -254,6 +254,16 @@ export const BotItemsOwnerSnooze = lazyZodSchema(() =>
   })
 )
 
+/** The owner's rename of one item. Hosts advertising BOTS_ITEM_EDIT_CAPABILITY. */
+export const BotItemsOwnerEdit = lazyZodSchema(() =>
+  z.object({
+    ...Owner,
+    item: Item,
+    title: requiredString('An item needs a title.'),
+    expectedVersion: z.number().int().positive().optional()
+  })
+)
+
 export const BotItemsOwnerReassign = lazyZodSchema(() =>
   z.object({
     ...Owner,

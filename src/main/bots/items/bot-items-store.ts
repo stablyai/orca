@@ -7,6 +7,13 @@ import { BotItemError } from './bot-item-error'
 import { ensureKeptWaitingAsks, hasKeptWaitingAsks } from '../bot-item-waiting-ask-keep'
 import { migrateBotItems } from './bot-items-schema'
 import { BotItemsOwner } from './bot-items-owner'
+import { assertBotItemVersion } from './bot-items-edits'
+import {
+  assertBotItemText,
+  mailsItemChat,
+  type BotItemOwnerActor,
+  type BotItemWriteOutcome
+} from '../bot-items-input'
 import {
   BotPrWatchTables,
   type BotPrWatchArmInput,
@@ -231,5 +238,37 @@ export class BotItemsStore extends BotItemsOwner {
         // Best-effort release of idle SQLite page cache.
       }
     }
+  }
+
+  /** The owner's title rename from the panel. Recorded as `edited`, as the bot's own rename is. */
+  ownerEdit(
+    uid: string,
+    title: string,
+    actor: BotItemOwnerActor,
+    expectedVersion?: number,
+    now = Date.now()
+  ): BotItemWriteOutcome {
+    assertBotItemText('title', title)
+    const next = title.trim()
+    if (!next) {
+      throw new BotItemError('invalid_argument', 'An item needs a title.')
+    }
+    return this.transaction(() => {
+      const item = this.requireItem(uid)
+      assertBotItemVersion(item, expectedVersion)
+      if (item.title === next) {
+        return { uid, eventId: null, unchanged: true }
+      }
+      this.writeFields(item, { title: { to: next } })
+      const eventId = this.appendEvent(
+        uid,
+        'edited',
+        actor,
+        { fields: { title: { from: item.title, to: next } } },
+        mailsItemChat(item, actor),
+        now
+      )
+      return { uid, eventId }
+    })
   }
 }
