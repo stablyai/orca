@@ -89,6 +89,17 @@ function ClaudeAccounts({
   // System default belongs to the host home, never a WSL distro.
   const systemDefaultEmail =
     accountRuntime.runtime === 'host' ? claudeAccounts.systemDefaultEmail : undefined
+  // An unused host also gets a timestamped 'unavailable' reading when no credentials exist.
+  const configured =
+    !summary.loaded ||
+    visibleClaudeAccounts.length > 0 ||
+    Boolean(
+      systemDefaultEmail ||
+      (accountRuntime.runtime === 'host' && claudeAccounts.systemDefaultNeedsSignIn)
+    ) ||
+    summary.systemUsage?.status === 'ok' ||
+    summary.systemUsage?.status === 'error' ||
+    Boolean(summary.systemUsage?.usageMetadata?.apiKeyBilling)
   const systemDefaultAuthWarning = summary.systemActive
     ? getClaudeSystemDefaultAuthWarning({
         runtime: accountRuntime.runtime,
@@ -113,8 +124,9 @@ function ClaudeAccounts({
       id="accounts-claude"
       name={name}
       count={summary.count}
-      current={summary.current}
-      limits={systemClaudeNeedsSignIn ? null : summary.limits}
+      configured={configured}
+      current={configured ? summary.current : undefined}
+      limits={configured && !systemClaudeNeedsSignIn ? summary.limits : null}
       matches={showSystem}
       matchedCount={
         query
@@ -137,6 +149,13 @@ function ClaudeAccounts({
       >
         {!summary.loaded ? (
           <AccountRosterStatus model={model} />
+        ) : !configured ? (
+          <AccountCardPlaceholder>
+            {t(
+              'auto.components.settings.Settings.21f09426ea',
+              'Orca uses your existing logins. Add accounts here to switch between them.'
+            )}
+          </AccountCardPlaceholder>
         ) : (
           <>
             <SavedAccountList
