@@ -150,8 +150,8 @@ export function closeContentTabThroughLayoutOwner(
     settle(null)
     // The host owns this layout, but this computer saved the chat's tab, even one that never started.
     if (isWslMovedFolderChat(get().wslMovedProjects, tab.worktreeId, tab)) {
-      const command = { type: 'closeTabs' as const, tabIds: [tab.id] as [string] }
-      callLayoutApply({ kind: 'local' }, tab.worktreeId, command, () => {})
+      const tabIds: [string] = [tab.id]
+      callLayoutApply({ kind: 'local' }, tab.worktreeId, { type: 'closeTabs', tabIds }, () => {})
     }
   }
   return sent
