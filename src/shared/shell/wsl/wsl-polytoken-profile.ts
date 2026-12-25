@@ -4,7 +4,10 @@ export const WSL_POLYTOKEN_KEYS = ['POLYTOKEN_CONFIG_PATH', 'XDG_CONFIG_HOME'] a
 export const WSL_POLYTOKEN_CAPTURE = `_orca_save_polytoken_profile() {
 ${WSL_POLYTOKEN_KEYS.map(
   (key) => `  case ":\${ORCA_WSL_POLYTOKEN_KEYS:-}:" in
-    *:${key}:*) export ORCA_WSL_${key}_VALUE="\${${key}-}"; unset ${key} ;;
+    *:${key}:*)
+      export ORCA_WSL_${key}_VALUE="\${${key}-}"
+      if [ "\${1-}" != keep ]; then unset ${key}; fi
+      ;;
   esac`
 ).join('\n')}
   unset ORCA_WSL_POLYTOKEN_KEYS

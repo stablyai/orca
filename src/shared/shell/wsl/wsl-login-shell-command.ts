@@ -158,9 +158,8 @@ export function buildWslInteractiveLoginShellCommand(): string {
     '      case "$_orca_shell_ready_root" in',
     "        *'$'*|*'`'*|*'\\'*) ;;",
     '        *)',
-    // If ~/.profile replaces ENV, nothing of ours runs after it to unset this; it then holds only the
-    // user's own former ENV value.
-    '          _orca_save_polytoken_profile',
+    // A profile can replace ENV and bypass our restore. Keep the original exports as a fallback.
+    '          _orca_save_polytoken_profile keep',
     '          if [ -n "${ENV+x}" ]; then export ORCA_WSL_USER_ENV="$ENV"; fi',
     '          export ENV="${_orca_shell_ready_root}/sh/env"',
     '          ;;',

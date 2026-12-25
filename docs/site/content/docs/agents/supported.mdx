@@ -82,7 +82,11 @@ For WSL status and restore, use a current Orca guest relay and `curl`, and launc
 
 When you resume a saved WSL launch, Orca uses its recorded paths even if Settings has changed. In that pane, an explicit `POLYTOKEN_CONFIG_PATH` or `XDG_CONFIG_HOME` wins over the same variable exported by Bash, Zsh or Fish startup files. Orca restores only the values you supplied, after the shell loads its normal configuration. A literal assignment on the executable still wins. To use a new login profile instead, clear the corresponding override and start a new launch.
 
-This requires Orca’s shell startup hooks (Fish 2.7 or newer for Fish). If your login script replaces the shell or skips those hooks, use a literal assignment on the executable.
+Fish 2.7–3.0 supports the startup hook, but not the `NAME=value polytoken` command syntax. Set the paths in Orca Settings or upgrade to Fish 3.1 or newer before using that syntax.
+
+If your sh, dash or ash profile replaces `ENV`, Orca leaves the saved paths exported but can't restore them after startup. If the profile also changes those paths, or replaces the shell, use a literal assignment on the executable in a shell that supports it.
+
+A connected WSL relay doesn't mean the launch is registered. If setup reports an existing hook file, complete the manual merge below and relaunch through Orca to enable status and resume.
 
 WSL Polytoken events are live only. Orca doesn't replay them from disk or the relay cache. If the relay restarts, relaunch or resume through Orca to register the pane again. Events missed while disconnected can't be recovered. Disabling hooks stops new approvals but doesn't erase previously recorded status or sessions.
 
