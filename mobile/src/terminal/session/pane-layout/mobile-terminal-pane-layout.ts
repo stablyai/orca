@@ -39,6 +39,8 @@ export function resolveTerminalPaneHandles(
   return companion ? [active, companion] : [active]
 }
 
+const NO_TERMINALS: readonly string[] = []
+
 /** The panes on screen. Chat covers a split, so only its own terminal stays (it keeps its input lease under another screen);
  *  other terminals park under another screen as a hidden tab's do and resume on return. */
 export function visibleSessionTerminals(
@@ -52,7 +54,7 @@ export function visibleSessionTerminals(
   if (showNativeChat) {
     return activeHandle ? [activeHandle] : []
   }
-  return routeShown ? panes : []
+  return routeShown ? panes : NO_TERMINALS
 }
 
 /** Each terminal row's last terminal handle, kept while the row waits for a new one. */
