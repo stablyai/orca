@@ -49,14 +49,10 @@ import { nativeAndWslGitUpstreamStatusReadOwner } from '../source-control/upstre
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
 
-function explicitPushTarget(target: GitPushTarget): { remote: string; refspec: string } {
-  return { remote: target.remoteName, refspec: `HEAD:${target.branchName}` }
-}
-
 export async function gitPush(
   worktreePath: string,
-  _publish = false,
-  pushTarget?: GitPushTarget,
+  publish = false,
+  target?: GitPushTarget,
   options: { forceWithLease?: boolean } & GitRuntimeOptions = {}
 ): Promise<void> {
   // Mid-am HEAD holds only part of the patch series; publishing it would push an incomplete branch.
@@ -64,19 +60,20 @@ export async function gitPush(
     throw new Error('Finish or abort the git am in progress before pushing.')
   }
   try {
-    if (pushTarget) {
-      await validateGitPushTarget(worktreePath, pushTarget, options)
+    if (target) {
+      await validateGitPushTarget(worktreePath, target, options)
     }
     const runGit: GitCommandRunner = (args) =>
       gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
     // Honor configured fork push targets; Git's default remote applies only to first publication.
-    const resolution = pushTarget
-      ? { kind: 'target' as const, ...explicitPushTarget(pushTarget) }
+    const resolution = target
+      ? { kind: 'target' as const, remote: target.remoteName, refspec: `HEAD:${target.branchName}` }
       : await resolveConfiguredGitPushTarget(runGit)
     if (resolution.kind === 'rejected') {
       // The renderer shows only prefixed diagnostic lines; without one it says to check the connection.
       throw new Error(`fatal: ${resolution.message}`)
     }
+    const preserveUpstream = 'preserveUpstream' in resolution && resolution.preserveUpstream
     const forceWithLeaseArg = options.forceWithLease
       ? resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
         ? `--force-with-lease=refs/heads/${resolution.requireAbsentRemoteBranch}:`
@@ -85,7 +82,7 @@ export async function gitPush(
     const args = [
       'push',
       ...(forceWithLeaseArg ? [forceWithLeaseArg] : []),
-      '--set-upstream',
+      ...(publish || !preserveUpstream ? ['--set-upstream'] : []),
       '--end-of-options',
       ...(resolution.kind === 'target'
         ? [resolution.remote, resolution.refspec]
