@@ -120,8 +120,6 @@ const COPY: Record<CodeHostFailureCode, (detail: string | null) => string | null
     translate('codeHost.errors.github.reviewOwnPullRequest', EN['github.reviewOwnPullRequest']),
   'github.reviewPendingElsewhere': () =>
     translate('codeHost.errors.github.reviewPendingElsewhere', EN['github.reviewPendingElsewhere']),
-  'github.descriptionConflict': () =>
-    translate('codeHost.errors.github.descriptionConflict', EN['github.descriptionConflict']),
   'gitlab.projectUnresolved': () =>
     translate('codeHost.errors.gitlab.projectUnresolved', EN['gitlab.projectUnresolved']),
   'gitlab.unexpectedResponse': () =>

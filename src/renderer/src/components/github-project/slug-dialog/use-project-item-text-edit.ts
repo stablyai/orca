@@ -82,7 +82,6 @@ export function useProjectItemBodyEdit({
   const [bodyDraft, setBodyDraft] = useState('')
   const [bodySaving, setBodySaving] = useState(false)
   const [bodyStart, setBodyStart] = useState('')
-  const [newerBody, setNewerBody] = useState<string | null>(null)
   const commitBody = useCallback(async () => {
     if (bodyDraft === body || !row) {
       setEditingBody(false)
@@ -100,11 +99,6 @@ export function useProjectItemBodyEdit({
     if (!res) {
       return
     }
-    if (!res.ok && res.currentBody !== undefined) {
-      setBodyStart(res.currentBody)
-      setNewerBody(res.currentBody)
-      return
-    }
     if (!res.ok) {
       toast.error(projectViewErrorMessage(res.error))
       return
@@ -119,12 +113,10 @@ export function useProjectItemBodyEdit({
     editing: editingBody,
     draft: bodyDraft,
     saving: bodySaving,
-    newerBody,
     setDraft: setBodyDraft,
     start: () => {
       setBodyDraft(body)
       setBodyStart(body)
-      setNewerBody(null)
       setEditingBody(true)
     },
     cancel: () => setEditingBody(false),

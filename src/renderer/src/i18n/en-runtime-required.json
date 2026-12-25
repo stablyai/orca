@@ -2281,7 +2281,6 @@
         "autoMergeAlreadyMergeable": "This pull request can already be merged. Use Merge instead of auto-merge.",
         "autoMergeDisableFailed": "Failed to disable auto-merge for pull request: {{detail}}",
         "autoMergeEnableFailed": "Failed to enable auto-merge for pull request: {{detail}}",
-        "descriptionConflict": "Not saved. This part of the description was also changed on GitHub. Copy what you want to keep from the newer text; saving again replaces it.",
         "issuePermissionDenied": "You don't have permission to edit this issue. Check your GitHub token scopes.",
         "issuesDisabled": "Issues are disabled on this repository.",
         "mergeQueueAddFailed": "Failed to add pull request to the merge queue: {{detail}}",

@@ -31341,8 +31341,7 @@
         "rerunPermissionDenied": "No tienes permiso para volver a ejecutar checks en este repositorio. Comprueba los alcances de tu token de GitHub.",
         "rerunTargetNotFound": "No se encontró el recurso de GitHub que se iba a volver a ejecutar — puede que haya caducado o se haya eliminado.",
         "rerunRejected": "No se pudieron volver a ejecutar los checks — {{detail}}",
-        "rerunFailed": "No se pudieron volver a ejecutar los checks: {{detail}}",
-        "descriptionConflict": "No se guardó. Esta parte de la descripción también se cambió en GitHub. Copia del texto más reciente lo que quieras conservar; si guardas de nuevo, lo reemplazas."
+        "rerunFailed": "No se pudieron volver a ejecutar los checks: {{detail}}"
       },
       "gitlab": {
         "projectUnresolved": "No se pudo determinar el proyecto de GitLab para este repositorio",

@@ -1,7 +1,6 @@
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
-import { NewerDescriptionNotice } from '@/components/github/newer-description-notice'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubWorkItemDetails } from '../../../../../shared/github/work-items/work-item-types'
@@ -21,7 +20,6 @@ export function ProjectItemDescription({
   const t = useTranslate()
   return edit.editing ? (
     <div className="flex flex-col gap-2">
-      <NewerDescriptionNotice newerBody={edit.newerBody} />
       <textarea
         autoFocus
         aria-label={t('auto.components.GitHubItemDialog.52b20b56f7', 'Description')}

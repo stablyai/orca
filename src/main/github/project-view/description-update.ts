@@ -1,7 +1,6 @@
 import { runRest } from './project-rest'
 import { projectGhExecOptions } from './project-host-execution'
 import { mergeDescriptionEdit } from '../work-items/description-merge'
-import { codeHostFailureText } from '../../../shared/source-control/code-host-failure-copy'
 import type { GitHubProjectMutationResult } from '../../../shared/github/projects/project-result-types'
 
 /** The body to write for an edit, with what others wrote since it started. */
@@ -24,11 +23,5 @@ export async function resolveDescriptionUpdate(
   if (!read.ok) {
     return read
   }
-  const currentBody = read.data.body ?? ''
-  const merged = await mergeDescriptionEdit(baseBody, body, currentBody)
-  if (merged === null) {
-    const message = codeHostFailureText('github.descriptionConflict')
-    return { ok: false, error: { type: 'validation_error', message }, currentBody }
-  }
-  return { ok: true, body: merged }
+  return { ok: true, body: await mergeDescriptionEdit(baseBody, body, read.data.body ?? '') }
 }

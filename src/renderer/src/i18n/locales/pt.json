@@ -31250,8 +31250,7 @@
         "rerunPermissionDenied": "Você não tem permissão para executar verificações novamente neste repositório. Verifique os escopos do seu token do GitHub.",
         "rerunTargetNotFound": "O recurso do GitHub a ser executado novamente não foi encontrado — ele pode ter expirado ou sido excluído.",
         "rerunRejected": "Não foi possível executar as verificações novamente — {{detail}}",
-        "rerunFailed": "Falha ao executar as verificações novamente: {{detail}}",
-        "descriptionConflict": "Não foi salvo. Esta parte da descrição também foi alterada no GitHub. Copie do texto mais recente o que quiser manter; salvar de novo o substitui."
+        "rerunFailed": "Falha ao executar as verificações novamente: {{detail}}"
       },
       "gitlab": {
         "projectUnresolved": "Não foi possível determinar o projeto do GitLab para este repositório",

@@ -31,14 +31,9 @@ export type GitHubDescriptionSaved = {
   body?: string
 }
 
-export type GitHubDescriptionRefused = {
-  /** GitHub's text, when others changed the same lines and nothing was saved. */
-  currentBody?: string
-}
-
 export type GitHubIssueUpdateResult =
   | ({ ok: true } & GitHubDescriptionSaved)
-  | ({ ok: false; error: string } & GitHubDescriptionRefused)
+  | { ok: false; error: string }
 
 export type GitHubPullRequestStateUpdate = {
   state: 'open' | 'closed'

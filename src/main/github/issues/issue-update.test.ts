@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { updateIssue } from './issue-update'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 
@@ -38,30 +38,76 @@ it('passes a label holding a comma or quote to gh as one CSV field', async () =>
   ])
 })
 
-it('never drops description text that others wrote since the edit started', async () => {
-  let onGitHub = ''
-  vi.mocked(ghExecFileAsync).mockImplementation(async (args, options) => {
-    if (args.includes('PATCH')) {
-      onGitHub = JSON.parse(String(options?.stdin)).body
-    }
-    return { stdout: JSON.stringify({ body: onGitHub }), stderr: '' }
-  })
+describe('saving a description others edited meanwhile', () => {
   const repository = { owner: 'acme', repo: 'project', host: 'github.com' }
-  const save = (baseBody: string, body: string) =>
-    updateIssue('/repo', 7, { body, baseBody }, null, {}, undefined, repository)
+  let onGitHub = ''
 
-  onGitHub = '- [x] cart\r\n- [ ] total\r\n\r\nCause (ana): rounding.\r\n'
-  const both = '- [x] cart\n- [ ] total twice\n\nCause (ana): rounding.'
-  const merged = await save('- [ ] cart\r\n- [ ] total\r\n', '- [ ] cart\n- [ ] total twice')
-  expect(onGitHub).toBe(both)
-  expect(merged).toMatchObject({ ok: true, body: both })
+  beforeEach(() => {
+    vi.mocked(ghExecFileAsync)
+      .mockReset()
+      .mockImplementation(async (args, options) => {
+        if (args.includes('PATCH')) {
+          onGitHub = JSON.parse(String(options?.stdin)).body
+        }
+        return { stdout: JSON.stringify({ body: onGitHub }), stderr: '' }
+      })
+  })
 
-  onGitHub = 'Steps by ana'
-  const refused = await save('Steps', 'Steps by me')
-  expect(onGitHub).toBe('Steps by ana')
-  expect(refused).toMatchObject({ ok: false, currentBody: 'Steps by ana' })
+  it.each([
+    {
+      name: 'keeps a ticked box and a paragraph beside our own line',
+      base: '- [ ] cart\r\n- [ ] total\r\n',
+      theirs: '- [x] cart\r\n- [ ] total\r\n\r\nCause (ana): rounding.\r\n',
+      mine: '- [ ] cart\n- [ ] total twice',
+      saved: '- [x] cart\n- [ ] total twice\n\nCause (ana): rounding.'
+    },
+    {
+      name: 'keeps both when both add at the end',
+      base: 'Steps',
+      theirs: 'Steps\n\nby ana',
+      mine: 'Steps\n\nby me',
+      saved: 'Steps\n\nby ana\n\nby me'
+    },
+    {
+      name: 'keeps both when the description was empty',
+      base: '',
+      theirs: 'by ana',
+      mine: 'by me',
+      saved: 'by ana\nby me'
+    },
+    {
+      name: 'adds the same text once',
+      base: 'Steps',
+      theirs: 'Steps\nsame\nby ana',
+      mine: 'Steps\nsame\nby ana',
+      saved: 'Steps\nsame\nby ana'
+    },
+    {
+      name: 'writes ours on a line both changed, and keeps the rest of theirs',
+      base: 'Title\nSteps\nEnd',
+      theirs: 'Title\nSteps by ana\nEnd\nCause',
+      mine: 'Title\nSteps by me\nEnd',
+      saved: 'Title\nSteps by me\nEnd\nCause'
+    },
+    {
+      name: 'writes ours unchanged when only line endings differ',
+      base: 'Steps\nEnd',
+      theirs: 'Steps\r\nEnd\r\n',
+      mine: 'Steps\nEnd  \n',
+      saved: 'Steps\nEnd  \n'
+    }
+  ])('$name', async ({ base, theirs, mine, saved }) => {
+    onGitHub = theirs
+    const updates = { body: mine, baseBody: base }
+    const result = await updateIssue('/repo', 7, updates, null, {}, undefined, repository)
+    expect(onGitHub).toBe(saved)
+    expect(result).toMatchObject({ ok: true, ...(saved === mine ? {} : { body: saved }) })
+  })
 
-  // Having seen the newer text, a second save replaces it on purpose.
-  await expect(save('Steps by ana', 'Steps by me')).resolves.toMatchObject({ ok: true })
-  expect(onGitHub).toBe('Steps by me')
+  it('reads nothing first for a client that sends no starting text', async () => {
+    onGitHub = 'by ana'
+    await updateIssue('/repo', 7, { body: 'by me' }, null, {}, undefined, repository)
+    expect(onGitHub).toBe('by me')
+    expect(ghExecFileAsync).toHaveBeenCalledTimes(1)
+  })
 })

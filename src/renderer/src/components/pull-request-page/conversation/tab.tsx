@@ -20,8 +20,7 @@ import {
 } from '../../../../../shared/source-control/review-comments/pr-comment-audience'
 import { groupPRComments } from '../../../../../shared/source-control/review-comments/pr-comment-groups'
 import { resolveCommentReplyTarget } from '@/components/github/comment-reply-target-state'
-import type { WorkItemBodyUpdate } from '@/components/github/github-work-item-edit-mutations'
-import { saveBodyEdit, useBodyEditStart } from '@/components/github/use-body-edit-start'
+import { runWorkItemBodyUpdate } from '@/components/github/github-work-item-edit-mutations'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
 import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
 import {
@@ -108,11 +107,8 @@ export function ConversationTab({
   const [bodyDraft, setBodyDraft] = useState(body)
   const [bodyEditing, setBodyEditing] = useState(false)
   const [bodySaving, setBodySaving] = useState(false)
-  const bodyStartRef = useRef(body)
-  const [newerBody, setNewerBody] = useState<string | null>(null)
-  useBodyEditStart(bodyStartRef, setNewerBody, body, bodyEditing)
-  const runWorkItemBodyUpdate = (update: WorkItemBodyUpdate) =>
-    saveBodyEdit(update, bodyStartRef, setNewerBody)
+  // A refresh may bring newer text while the editor is open; the host merges against this one.
+  const [bodyEditStart, setBodyEditStart] = useState(body)
   const bodyTextareaRef = useRef<HTMLTextAreaElement>(null)
   const bodyTextareaFocusFrameRef = useRef<number | null>(null)
   const canUseRepoMutationContext = canUseGitHubRepoContext(repoPath, sourceContext)
@@ -203,6 +199,7 @@ export function ConversationTab({
         sourceContext,
         projectOrigin,
         body: resolvedBodyDraft,
+        baseBody: bodyEditStart,
         parsedSlug: bodySlug
       })
       onBodyUpdated(resolvedBodyDraft, representation)
@@ -219,6 +216,7 @@ export function ConversationTab({
   }, [
     announce,
     bodyChanged,
+    bodyEditStart,
     resolvedBodyDraft,
     bodySaving,
     bodySlug,
@@ -316,7 +314,6 @@ export function ConversationTab({
           bodyChanged={bodyChanged}
           body={body}
           bodyUnavailable={bodyUnavailable}
-          newerBody={newerBody}
           onRetryBody={onMutated}
           bodyImageUrls={bodyImageUrls}
           resolvedBodyDraft={resolvedBodyDraft}
@@ -329,6 +326,7 @@ export function ConversationTab({
           }}
           onStartEdit={() => {
             setBodyDraft(body)
+            setBodyEditStart(body)
             setBodyEditing(true)
           }}
           onSave={() => {

@@ -44,8 +44,6 @@ export const CODE_HOST_FAILURE_COPY = {
     "GitHub doesn't let you approve or request changes on your own pull request.",
   'github.reviewPendingElsewhere':
     'You have a review in progress on GitHub for this pull request. Submit or discard it on GitHub first.',
-  'github.descriptionConflict':
-    'Not saved. This part of the description was also changed on GitHub. Copy what you want to keep from the newer text; saving again replaces it.',
   'gitlab.projectUnresolved': 'Could not resolve GitLab project for this repository',
   'gitlab.unexpectedResponse': 'Unexpected response from GitLab',
   'gitlab.commentBodyRequired': 'Comment body is required',

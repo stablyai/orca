@@ -30869,8 +30869,7 @@
         "reviewBodyRequired": "提交此评审前请先写评论。",
         "reviewHeadChanged": "请刷新拉取请求并审查最新提交，然后再提交评审。",
         "reviewOwnPullRequest": "GitHub 不允许对自己的拉取请求批准或请求修改。",
-        "reviewPendingElsewhere": "你在 GitHub 上对该拉取请求有一个进行中的评审，请先在 GitHub 上提交或丢弃它。",
-        "descriptionConflict": "未保存。描述的这一部分在 GitHub 上也被修改了。请从较新的文本中复制你想保留的内容，再次保存会替换它。"
+        "reviewPendingElsewhere": "你在 GitHub 上对该拉取请求有一个进行中的评审，请先在 GitHub 上提交或丢弃它。"
       },
       "gitlab": {
         "projectUnresolved": "无法确定此仓库的 GitLab 项目",

@@ -30613,8 +30613,7 @@
         "rerunPermissionDenied": "Bu repository'de kontrolleri yeniden çalıştırma izniniz yok. GitHub belirtecinizin kapsamlarını kontrol edin.",
         "rerunTargetNotFound": "Yeniden çalıştırılacak GitHub kaynağı bulunamadı — süresi dolmuş veya silinmiş olabilir.",
         "rerunRejected": "Kontroller yeniden çalıştırılamadı — {{detail}}",
-        "rerunFailed": "Kontroller yeniden çalıştırılamadı: {{detail}}",
-        "descriptionConflict": "Kaydedilmedi. Açıklamanın bu bölümü GitHub'da da değiştirildi. Yeni metinden korumak istediklerinizi kopyalayın; yeniden kaydederseniz onun yerine geçer."
+        "rerunFailed": "Kontroller yeniden çalıştırılamadı: {{detail}}"
       },
       "gitlab": {
         "projectUnresolved": "Bu repository için GitLab projesi belirlenemedi",

@@ -110,11 +110,7 @@ async function resolveIssueBody(
       ghOptions
     )
     const issue: { body?: string | null } = JSON.parse(stdout)
-    const currentBody = issue.body ?? ''
-    const merged = await mergeDescriptionEdit(baseBody, body, currentBody)
-    return merged === null
-      ? { ...codeHostFailure('github.descriptionConflict'), currentBody }
-      : { ok: true, body: merged }
+    return { ok: true, body: await mergeDescriptionEdit(baseBody, body, issue.body ?? '') }
   } catch (err) {
     return classifiedFailure(classifyGhError(errorMessage(err)))
   } finally {

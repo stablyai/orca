@@ -37,7 +37,7 @@ export async function updateIssueBySlug(
     return { ok: false, error: authError }
   }
   const base = `repos/${args.owner}/${args.repo}/issues/${args.number}`
-  // Before any write, so a refused description leaves the issue as it was.
+  // Before any write, so a failed read leaves the issue as it was.
   const description = await resolveDescriptionUpdate(base, args.host, args.updates)
   if (!description.ok) {
     return description

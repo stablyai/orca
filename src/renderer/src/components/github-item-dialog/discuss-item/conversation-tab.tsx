@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
 import {
@@ -50,8 +50,7 @@ import {
   addIssueCommentForRepo,
   addPRReviewCommentReplyForRepo
 } from '@/components/github/github-work-item-comment-mutations'
-import type { WorkItemBodyUpdate } from '@/components/github/github-work-item-edit-mutations'
-import { saveBodyEdit, useBodyEditStart } from '@/components/github/use-body-edit-start'
+import { runWorkItemBodyUpdate } from '@/components/github/github-work-item-edit-mutations'
 import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-item-dialog-types'
 import {
   EMPTY_GITHUB_ISSUE_TIMELINE_ITEMS,
@@ -121,11 +120,8 @@ export function ConversationTab({
   const [bodyDraft, setBodyDraft] = useState(body)
   const [bodyEditing, setBodyEditing] = useState(false)
   const [bodySaving, setBodySaving] = useState(false)
-  const bodyStartRef = useRef(body)
-  const [newerBody, setNewerBody] = useState<string | null>(null)
-  useBodyEditStart(bodyStartRef, setNewerBody, body, bodyEditing)
-  const runWorkItemBodyUpdate = (update: WorkItemBodyUpdate) =>
-    saveBodyEdit(update, bodyStartRef, setNewerBody)
+  // A refresh may bring newer text while the editor is open; the host merges against this one.
+  const [bodyEditStart, setBodyEditStart] = useState(body)
   const canUseRepoMutationContext = canUseGitHubRepoContext(repoPath, sourceContext)
   const botAuthorOverrides = usePRBotAuthorOverrides()
   const commentCounts = useMemo(
@@ -184,6 +180,7 @@ export function ConversationTab({
         sourceContext,
         projectOrigin,
         body: resolvedBodyDraft,
+        baseBody: bodyEditStart,
         parsedSlug: prRepo
       })
       onBodyUpdated(resolvedBodyDraft, representation)
@@ -201,6 +198,7 @@ export function ConversationTab({
   }, [
     announce,
     bodyChanged,
+    bodyEditStart,
     resolvedBodyDraft,
     bodySaving,
     item,
@@ -345,13 +343,15 @@ export function ConversationTab({
           bodyChanged={bodyChanged}
           body={body}
           bodyUnavailable={bodyUnavailable}
-          newerBody={newerBody}
           onRetryBody={onMutated}
           bodyImageUrls={bodyImageUrls}
           resolvedBodyDraft={resolvedBodyDraft}
           markdownGitHubRepo={markdownGitHubRepo}
           setBodyDraft={setBodyDraft}
-          setBodyEditing={setBodyEditing}
+          setBodyEditing={(editing) => {
+            setBodyEditStart(body)
+            setBodyEditing(editing)
+          }}
           onSaveBody={() => {
             void handleSaveBody()
           }}

@@ -31341,8 +31341,7 @@
         "rerunPermissionDenied": "Vous n'avez pas l'autorisation de relancer les vérifications sur ce dépôt. Vérifiez les scopes de votre token GitHub.",
         "rerunTargetNotFound": "Ressource GitHub à relancer introuvable — elle a peut-être expiré ou été supprimée.",
         "rerunRejected": "Impossible de relancer les vérifications — {{detail}}",
-        "rerunFailed": "Échec de la relance des vérifications : {{detail}}",
-        "descriptionConflict": "Non enregistré. Cette partie de la description a aussi été modifiée sur GitHub. Copiez ce que vous voulez garder du texte plus récent ; enregistrer à nouveau le remplace."
+        "rerunFailed": "Échec de la relance des vérifications : {{detail}}"
       },
       "gitlab": {
         "projectUnresolved": "Impossible de déterminer le projet GitLab pour ce dépôt",
