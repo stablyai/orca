@@ -1,6 +1,6 @@
 // The shared, ordered fallback-agent list: where a chat moves when its agent hits a usage limit.
 import * as z from 'zod'
-import { BOT_AGENTS } from '../bots/bot-agents'
+import { BOT_AGENTS } from '../bots/core/bot-agents'
 
 /** Agents the list may name: the ones a chat can switch to in place. */
 export const FALLBACK_AGENT_CHOICES = BOT_AGENTS

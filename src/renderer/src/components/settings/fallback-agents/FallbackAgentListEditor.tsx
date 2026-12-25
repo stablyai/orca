@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,

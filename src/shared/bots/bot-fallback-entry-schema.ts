@@ -1,7 +1,7 @@
 // Schemas for a bot's fallback entries: lenient as saved, strict as sent.
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { BOT_AGENTS } from './bot-agents'
+import { BOT_AGENTS } from './core/bot-agents'
 import { FALLBACK_AGENTS_MAX } from '../settings/shared-fallback-agents'
 import {
   fallbackEffortOffered,
