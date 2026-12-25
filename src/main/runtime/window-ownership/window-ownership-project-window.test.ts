@@ -239,7 +239,10 @@ describe('WindowOwnershipService project-window invariants', () => {
       identity: { deviceRegistry: null },
       nativeChatDefault: () => false
     })
-    const { hosts, watches } = createProjectCatalogTestHosts(['box', 'other'])
+    const { hosts, pairingRevisions, watches } = createProjectCatalogTestHosts(['box', 'other'])
+    let runtimeId = 'rt-box'
+    let rowsReply = Promise.withResolvers<void>()
+    rowsReply.resolve()
     const worktrees = [
       { worktreeId: WS_1, repoId: REPO_A, worktreeInstanceId: 'root' },
       { worktreeId: WS_B, repoId: REPO_B }
@@ -250,21 +253,24 @@ describe('WindowOwnershipService project-window invariants', () => {
         const listing = await hosts.list()
         const box = listing.statusByEnvironmentId.get('box')
         if (box?.status) {
-          box.status = { ...box.status, hostDescriptor: { installationId } }
+          box.status = { ...box.status, runtimeId, hostDescriptor: { installationId } }
         }
-        return listing
+        return {
+          ...listing,
+          environments: listing.environments.map((environment) =>
+            environment.id === 'box' ? { ...environment, runtimeId } : environment
+          )
+        }
       },
       resolve: async () => null,
       hostsBrowserPage: () => false,
-      call: async (host, method, params, options) =>
-        method === 'rpc.callInParts' || method === 'worktree.ps'
-          ? {
-              id: method,
-              ok: true,
-              _meta: { runtimeId: 'rt-box' },
-              result: { worktrees: [...worktrees] }
-            }
-          : hosts.call(host, method, params, options),
+      call: async (host, method, params, options) => {
+        if (method !== 'rpc.callInParts' && method !== 'worktree.ps') {
+          return hosts.call(host, method, params, options)
+        }
+        await rowsReply.promise
+        return { id: method, ok: true, _meta: { runtimeId }, result: { worktrees: [...worktrees] } }
+      },
       watchChanges: (host, expected, callbacks) => {
         const watch = hosts.watchChanges(host, expected, callbacks)
         callbacks.onChange({ catalog: false })
@@ -283,9 +289,9 @@ describe('WindowOwnershipService project-window invariants', () => {
         throw new Error(claim.code)
       }
       await vi.waitFor(() => expect(owner(WS_1)).toBe(claim.windowKey))
-      const listedId = () =>
-        runtime.ownershipRows.peekSnapshot().servers.find((s) => s.hostId === hostId)?.host
-          ?.installationId
+      const box = () =>
+        runtime.ownershipRows.peekSnapshot().servers.find((s) => s.hostId === hostId)
+      const listedId = () => box()?.host?.installationId
       expect(listedId()).toBe(parentId)
       await runtime.noteWorkspaceCreated(row(WS_B, REPO_B, { instanceId: 'child' }))
       await vi.waitFor(() => expect(windowOwnership.ownerOf(ID_B)).toBe(claim.windowKey))
@@ -297,6 +303,39 @@ describe('WindowOwnershipService project-window invariants', () => {
         MAIN_WINDOW_KEY
       )
       expect(windowOwnership.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+
+      const relist = async () => {
+        rowsReply = Promise.withResolvers()
+        await runtime.ownershipRows.sync()
+        await windowOwnership.reconcileMembershipNow()
+      }
+      const answer = async () => {
+        rowsReply.resolve()
+        await runtime.ownershipRows.refresh('box')
+        await windowOwnership.reconcileMembershipNow()
+      }
+      const childOwners: string[] = []
+      const stopOwners = windowOwnership.onStateChanged(() =>
+        childOwners.push(windowOwnership.ownerOf(ID_B))
+      )
+      for (runtimeId of ['rt-restarted', 'rt-restarted-before-answering']) {
+        await relist()
+        expect(box()?.freshness).toBe('unverifiable')
+        expect(windowOwnership.ownerOf(ID_B)).toBe(claim.windowKey)
+      }
+      await answer()
+      stopOwners()
+      expect(box()?.freshness).toBe('live')
+      expect(windowOwnership.ownerOf(ID_B)).toBe(claim.windowKey)
+      expect(childOwners).not.toContain(MAIN_WINDOW_KEY)
+
+      pairingRevisions.set('box', 2)
+      await relist()
+      expect(box()?.rows).toEqual([])
+      expect(windowOwnership.ownerOf(ID_B)).toBe(MAIN_WINDOW_KEY)
+      await answer()
+      expect(windowOwnership.ownerOf(ID_B)).toBe(claim.windowKey)
+
       installationId = '00000000-0000-4000-8000-000000000002'
       const notifiedIds: (string | null | undefined)[] = []
       const stop = runtime.ownershipRows.revision.onChange(() => notifiedIds.push(listedId()))

@@ -27,7 +27,7 @@ import { fetchPairedServerEntry } from './paired-server-rows-fetch'
 // Owner-approved fallback for changes a server announces no event for (status-only, older servers).
 export const FALLBACK_REFRESH_MS = 30_000
 
-/** Cache paired-server rows without a window; refresh on contact/events/reads and, with fallback demand, every 30s. Contact gaps make rows unverifiable until a post-gap fetch; only removal/re-pair drops them. */
+/** Cache paired-server rows without a window; refresh on contact/events/reads and, with fallback demand, every 30s. Contact gaps and server restarts make rows unverifiable until the next fetch; only removal/re-pair drops them. */
 export class PairedServerRowsProducer implements ServerWorktreeRows {
   private readonly servers = new Map<string, ServerEntry>()
   private hosts: MobileDesktopRelayHosts | null = null
@@ -197,8 +197,10 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     const fences = new Map(
       listing.environments.map((environment) => [environment.id, relayHostFence(environment)])
     )
+    const replaced = new Map<string, ServerEntry>()
     for (const [environmentId, entry] of this.servers) {
       if (fences.get(environmentId) !== entry.fence) {
+        replaced.set(environmentId, entry)
         this.retire(entry)
       }
     }
@@ -215,12 +217,9 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
       this.displayedHosts = displayed
       this.revision.bump()
     }
-    for (const host of shown.values()) {
-      if (!this.servers.has(host.environmentId)) {
-        this.servers.set(
-          host.environmentId,
-          newPairedServerEntry(host.environmentId, relayHostFence(host.identity), host.identity)
-        )
+    for (const [environmentId, host] of shown) {
+      if (!this.servers.has(environmentId)) {
+        this.servers.set(environmentId, newPairedServerEntry(host, replaced.get(environmentId)))
         this.revision.bump()
       }
     }

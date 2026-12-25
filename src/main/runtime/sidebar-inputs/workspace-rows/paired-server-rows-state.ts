@@ -3,6 +3,7 @@ import type {
   MobileDesktopRelayHostListing,
   MobileDesktopRelayHostWatch
 } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
+import { relayHostFence } from '../../mobile-desktop-relay/mobile-relay-host-descriptions'
 import type { RowsRefresh } from '../../mobile-desktop-relay/mobile-relay-host-rows-reads'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
 export type ServerEntry = {
@@ -14,6 +15,8 @@ export type ServerEntry = {
   contactGeneration: number
   /** Null until a fetch under this pairing answered. */
   rows: MobileRelayServerWorktreeRow[] | null
+  /** What an earlier server process under this pairing last answered; shown until rows are set. */
+  priorRows: MobileRelayServerWorktreeRow[] | null
   /** performance.now() when the fetch behind rows was sent; null with them. */
   rowsSentAt: number | null
   /** performance.now() when the fetch behind rows landed; null with them. */
@@ -33,17 +36,20 @@ export type ServerEntry = {
 }
 
 export function newPairedServerEntry(
-  environmentId: string,
-  fence: string,
-  identity: ServerEntry['identity']
+  { environmentId, identity }: Pick<ServerEntry, 'environmentId' | 'identity'>,
+  replaced: ServerEntry | undefined
 ): ServerEntry {
   return {
     environmentId,
-    fence,
+    fence: relayHostFence(identity),
     identity,
     inContact: false,
     contactGeneration: 0,
     rows: null,
+    priorRows:
+      replaced?.identity.pairingRevision === identity.pairingRevision
+        ? (replaced.rows ?? replaced.priorRows)
+        : null,
     rowsSentAt: null,
     rowsReceivedAt: null,
     confirmed: false,
