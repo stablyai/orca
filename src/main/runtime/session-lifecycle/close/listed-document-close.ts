@@ -23,7 +23,7 @@ export class ListedDocumentClose {
     >
   ) {}
 
-  /** `declined` answers when whoever shows it kept it. */
+  /** `declined` answers when whoever shows it kept it; the caller awaits `closed` itself, one tick sooner than a combined outcome. */
   start(ask: DocumentAsk): {
     closed: Promise<boolean>
     declined: MobileSessionTabCloseOutcome

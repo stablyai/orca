@@ -13,7 +13,7 @@ export type PtyInventoryRequest = {
   deadline: number | undefined
   /** One host asked: null for this machine; undefined asks every host. */
   connectionId: string | null | undefined
-  retryStale: boolean
+  isStaleRetry: boolean
   options: PtyInventoryRefreshOptions | undefined
 }
 
@@ -27,7 +27,7 @@ export class PtyCensus {
     listing: PtyInventoryListing,
     readonly request: PtyInventoryRequest,
     /** The newest liveness observation when the listing was asked for: anything later outranks it. */
-    readonly askedAt: number
+    readonly observationWhenAsked: number
   ) {
     this.queriedHostIds = new Set(listing.hostIds)
     this.allLivePtyIds = new Set(listing.processes.map((session) => session.id))

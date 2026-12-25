@@ -251,10 +251,6 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     return this.botSessionHooks
   }
 
-  set botSessions(hooks: BotSessionHooks) {
-    this.setBotSessions(hooks)
-  }
-
   setBotSessions(hooks: BotSessionHooks): void {
     this.botSessionHooks = hooks
     this.work.catchUp()

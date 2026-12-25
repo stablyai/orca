@@ -33,6 +33,7 @@ export function installCommandSurfaces(
     nativeChatDraftResolutions: startupPrompts.nativeChatDraftResolutions,
     subscriptions: events.subscriptions,
     mobileNotifications: events.mobileNotifications,
+    promptSettlements: events.promptSettlements,
     accounts: host.accounts,
     mobileSpeechOwners: commands.mobileSpeechOwners,
     browserDrivers: browser.browserDrivers,

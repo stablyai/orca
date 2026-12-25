@@ -17,6 +17,7 @@ import { RuntimeWorktreeLifecycleEvents } from '../workspaces/lifecycle/runtime-
 import type { RuntimeWorktreeLifecycleEvent } from '../workspaces/lifecycle/worktree-lifecycle-event'
 import { RuntimeWorkspaceNavigation } from '../workspaces/startup/runtime-workspace-navigation'
 import type { RuntimeEvents, RuntimeEventsDeps } from './runtime-events-contract'
+import { StructuredPromptSettlements } from './structured-prompt-settlements'
 
 export class RuntimeEventsPart implements RuntimeEvents {
   /** First, because the fields below send on it. */
@@ -34,6 +35,9 @@ export class RuntimeEventsPart implements RuntimeEvents {
     new RuntimeWorktreeLifecycleEvents<RuntimeWorktreeLifecycleEvent>()
   readonly subscriptions = new RuntimeSubscriptionRegistry()
   readonly mobileNotifications = new RuntimeMobileNotificationController()
+  readonly promptSettlements = new StructuredPromptSettlements((state) =>
+    this.mobileNotifications.reconcileStructuredPromptAttention(state)
+  )
   readonly agentList = new AgentListVerdictMirror((paneKeys) => this.emitAgentListChanged(paneKeys))
   readonly workspaceNavigation = new RuntimeWorkspaceNavigation({
     getNotifier: () => this.deps.window.notifier,

@@ -94,7 +94,7 @@ export class NamedTerminals {
   }
 
   retainedPty(handle: string): RuntimePtyWorktreeRecord | undefined {
-    const pty = this.issuedForPty(handle)
+    const pty = this.ptyIssuedTo(handle)
     // Once no pane shows it, the alias only answers exit waits (exitWaitPty).
     return pty && this.leavesOf(pty.ptyId).length > 0 ? pty : undefined
   }
@@ -103,7 +103,7 @@ export class NamedTerminals {
     try {
       return this.pty(handle)
     } catch (error) {
-      const pty = this.issuedForPty(handle)
+      const pty = this.ptyIssuedTo(handle)
       if (!pty) {
         throw error
       }
@@ -170,7 +170,7 @@ export class NamedTerminals {
   }
 
   /** The PTY a pane issued this handle for, while it is still the same process. */
-  private issuedForPty(handle: string): RuntimePtyWorktreeRecord | undefined {
+  private ptyIssuedTo(handle: string): RuntimePtyWorktreeRecord | undefined {
     const ptyId = this.identity.firstIncarnationPtyId(handle)
     const issued = ptyId === undefined ? undefined : this.identity.incarnations.get(ptyId)
     const pty = ptyId ? this.identity.ptys.get(ptyId) : undefined

@@ -18,7 +18,7 @@ import { UnconfirmedWorkerStartReporter } from './turn-stops/unconfirmed-worker-
 import { coordinatorMailboxDeps } from './turn-stops/worker-coordinator-mailbox-deps'
 import { hostWorkerTurnStopDeps } from './turn-stops/worker-turn-stop-host-deps'
 import type { WorkerTurnStopReportDeps } from './turn-stops/worker-turn-stop-report'
-import { startUnrefTimeout } from './unref-timeout'
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 
 /** The controllers behind `AgentWorkersPart`; all of them report through one set of report deps. */
 export function createAgentWorkersControls(

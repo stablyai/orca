@@ -1,4 +1,4 @@
-import { unrefTimer } from '#shared/timers/unref-timer'
+import { unrefTimer } from './unref-timer'
 
 /** A timeout that never keeps the process running. */
 export function startUnrefTimeout(run: () => void, delayMs: number): { cancel: () => void } {

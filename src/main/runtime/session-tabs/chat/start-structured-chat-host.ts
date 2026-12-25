@@ -111,9 +111,7 @@ function sessionEventDeps(
     botAttentionDeliveryDeps: () => bots.botAttentionDeliveryDeps(),
     // Gives installed bots' older background chats their rows once the chat host is up.
     backfillBotBackgroundChats: () => backfillInstalledBotBackgroundChats(() => bots.wiredBots()),
-    dispatchMobileNotification: events.mobileNotifications.dispatch,
-    // Through the command surface, so a kept desktop banner hears its prompt settle too.
-    reconcileStructuredPromptAttention: (state) =>
-      events.mobileNotifications.reconcileStructuredPromptAttention(state)
+    dispatchMobileNotification: (event, retry) => events.mobileNotifications.dispatch(event, retry),
+    reconcileStructuredPromptAttention: (state) => events.promptSettlements.settle(state)
   } satisfies Partial<ChatHostBootstrap>
 }

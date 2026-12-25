@@ -34,7 +34,12 @@ export class WorkerRecoveryPart implements WorkerRecovery {
         terminalLastOutput(records.ptysById.get(ptyId)) ??
         (await LazyTerminalIo.loadTerminalHistoryLastOutput(ptyId))
     }
-    this.controls = createWorkerRecoveryControls(deps, this)
+    this.controls = createWorkerRecoveryControls(deps, {
+      lostWorkerReport: this.lostWorkerReport,
+      reconcileLegacyWorkerTerminals: (options) => this.reconcileLegacyWorkerTerminals(options),
+      refreshRestoredOrchestrationAuthority: (connectionId) =>
+        this.refreshRestoredOrchestrationAuthority(connectionId)
+    })
     this.legacyWorkerRecoveryPersistence = this.controls.persistence
     this.legacyWorkerRecovery = this.controls.sweep
     this.terminalWorkerRestartResume = this.controls.restartResume

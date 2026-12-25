@@ -24,6 +24,7 @@ export class BotWorkStores {
     const db = new BotsDbWorkerClient()
     const workRuntime = botWorkRuntime(deps)
     this.botWork = runtimeBotWork(workRuntime, db)
+    // Reads `botItems` only once items change.
     this.journal = journaledItemsNotice(this, changed)
     this.botItems = runtimeBotItems({
       db,

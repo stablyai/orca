@@ -18,7 +18,7 @@ export class PaneRestartsPart implements PaneRestarts {
   readonly agentPaneRestarts: AgentPaneRestarts
 
   private readonly inPlaceRestarts: InPlacePaneRestarts
-  private readonly replacedPaneStopState: ReplacedPaneStops
+  private readonly replacedPaneStops: ReplacedPaneStops
 
   constructor(private readonly deps: PaneRestartsDeps) {
     this.paneRestartAdmission = createRestartAdmission(deps)
@@ -34,7 +34,7 @@ export class PaneRestartsPart implements PaneRestarts {
       this.paneRestartAdmission,
       createRestartedPaneRows(deps)
     )
-    this.replacedPaneStopState = new ReplacedPaneStops(deps)
+    this.replacedPaneStops = new ReplacedPaneStops(deps)
   }
 
   /** Restarts a pane's agent conversation in a new terminal in the same tab and leaf. */
@@ -99,11 +99,11 @@ export class PaneRestartsPart implements PaneRestarts {
   }
 
   markReplacedPaneStop(command: WindowLayoutCommand, ptyId: string): (stopped: boolean) => void {
-    return this.replacedPaneStopState.mark(command, ptyId)
+    return this.replacedPaneStops.mark(command, ptyId)
   }
 
   replacedPaneStopOf(command: WindowLayoutCommand): ReturnType<PaneRestarts['replacedPaneStopOf']> {
-    return this.replacedPaneStopState.get(command)
+    return this.replacedPaneStops.get(command)
   }
 
   movePaneLaunchFacts(from: string, to: string, ptyId: string | null): void {

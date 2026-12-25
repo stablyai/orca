@@ -28,7 +28,7 @@ export class WindowTabListAcceptance {
 
   constructor(
     private readonly window: SessionTabListsDeps['window'],
-    readonly accepted: Map<string, AcceptedRendererMobileSnapshot>,
+    private readonly accepted: Map<string, AcceptedRendererMobileSnapshot>,
     private readonly publisher: TabListPublisher
   ) {
     this.publishedSnapshotOf = createPublishedSnapshotLookup(publisher.publishedSnapshots)

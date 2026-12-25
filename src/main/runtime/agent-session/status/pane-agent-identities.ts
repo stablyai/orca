@@ -21,7 +21,7 @@ export class PaneAgentIdentities {
     return isTuiAgent(agent) ? agent : null
   }
 
-  /** Who reads what is typed now: a launch command's agent does not count once its shell is back. */
+  /** What Orca launched outranks the program in front; a launch command's agent stops counting once its shell is back. */
   inputAgent(ptyId: string): TerminalAgent | null {
     const pty = this.recordOf(ptyId)
     return (

@@ -28,7 +28,7 @@ export type AgentPromptTarget = { handle: string; ptyId: string; generation: num
 export type AgentPromptAttemptSignals = {
   /** Until Enter is written: the caller's cancel or the process's end stops it. */
   deliverySignal: AbortSignal
-  /** Until the paste: also ends when the caller stops watching. */
+  /** For the paste and for later Enter retries: also ends when the caller stops watching. */
   admissionSignal: AbortSignal
   lifecycleSignal: AbortSignal
 }

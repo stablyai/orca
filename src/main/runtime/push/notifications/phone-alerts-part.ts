@@ -1,3 +1,4 @@
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
@@ -26,7 +27,7 @@ export class PhoneAlertsPart implements PhoneAlerts {
         getRuntimeDesktopSurface().translateNotification?.(key, fallback) ?? fallback,
       dispatch: (event) => events.mobileNotifications.dispatch(event),
       onClientEvent: (listener, options) => events.clientEvents.on(listener, options),
-      setTimer: startUnrefTimer,
+      setTimer: startUnrefTimeout,
       now: Date.now
     })
   }
@@ -49,10 +50,4 @@ export class PhoneAlertsPart implements PhoneAlerts {
     const listed = catalog.resolvedWorktrees.peek()?.worktrees
     return readTerminalAgentWorkspaceLabels(host.store, listed, worktreeId, fallback)
   }
-}
-
-function startUnrefTimer(run: () => void, delayMs: number): { cancel: () => void } {
-  const timer = setTimeout(run, delayMs)
-  timer.unref?.()
-  return { cancel: () => clearTimeout(timer) }
 }

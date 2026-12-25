@@ -17,7 +17,7 @@ import { RestoredPaneTerminals } from './restored-pane-terminals'
 import type { RestoredPanes, RestoredPanesDeps } from './restored-panes-contract'
 
 export class RestoredPanesPart implements RestoredPanes {
-  private restoredPanes: PaneStarter | null = null
+  private starter: PaneStarter | null = null
   private readonly terminals: RestoredPaneTerminals
   private readonly sleptPaneLayout = {
     hostIdsForTab: (worktreeId: string, tabId: string) =>
@@ -30,13 +30,13 @@ export class RestoredPanesPart implements RestoredPanes {
   }
 
   get openedPaneStarter(): PaneStarter | null {
-    return this.restoredPanes
+    return this.starter
   }
 
   /** Every start of a main-owned pane goes through this one per-pane starter. */
   paneStarter(): PaneStarter {
-    this.restoredPanes ??= this.openPaneStarter()
-    return this.restoredPanes
+    this.starter ??= this.openPaneStarter()
+    return this.starter
   }
 
   /** Start once if no terminal exists; all workspace wakes and non-window restore triggers use this in main-owned layouts. Null if main no longer holds the pane. */
@@ -118,7 +118,7 @@ export class RestoredPanesPart implements RestoredPanes {
   }
 
   forgetRestoredPaneStart(ptyId: string): void {
-    this.restoredPanes?.forget(ptyId)
+    this.starter?.forget(ptyId)
   }
 
   notePtyEndedOnItsOwn(pty: RuntimePtyWorktreeRecord): void {
@@ -143,13 +143,7 @@ export class RestoredPanesPart implements RestoredPanes {
       failed: (pane, error) => paneStarts.showRestored(keyOf(pane), { failed: error }),
       startEnded: (pane) => paneStarts.endStarting(keyOf(pane)),
       clearStatus: (pane) => paneStarts.showRestored(keyOf(pane), 'clear'),
-      start: (...start) => this.startRestoredPaneTerminal(...start)
+      start: (...start) => this.terminals.start(...start)
     })
-  }
-
-  private startRestoredPaneTerminal(
-    ...start: Parameters<RestoredPaneTerminals['start']>
-  ): Promise<StartedPty> {
-    return this.terminals.start(...start)
   }
 }

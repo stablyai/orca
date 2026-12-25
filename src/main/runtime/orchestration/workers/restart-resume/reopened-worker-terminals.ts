@@ -1,6 +1,6 @@
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { startUnrefTimeout } from '../unref-timeout'
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import { paneConversation, paneLiveSessions } from './pane-runs-conversation'
 import { sendRestartContinuePrompt } from './restart-continue-prompt'
 import type { TerminalWorkerRestartResumeDeps } from './terminal-worker-restart-resume'

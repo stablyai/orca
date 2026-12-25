@@ -25,7 +25,7 @@ export class PtyInventoryReader {
     if (floating) {
       return floating
     }
-    const askedAt = this.ptyHost.ptyLiveness.observationSequence
+    const observationWhenAsked = this.ptyHost.ptyLiveness.observationSequence
     const listing = await this.listings.list(
       request.targetWorktreeId !== null,
       request.deadline,
@@ -40,7 +40,7 @@ export class PtyInventoryReader {
     }
     const sessions = listing.processes
     const { controllerIdentityByPtyId } = buildControllerTerminalIdentities(sessions)
-    const census = new PtyCensus(listing, request, askedAt)
+    const census = new PtyCensus(listing, request, observationWhenAsked)
     const filing = new LiveSessionFiling(this.deps, this.ptyHost, census, controllerIdentityByPtyId)
     for (const session of sessions) {
       filing.file(session)
@@ -87,10 +87,10 @@ export class PtyInventoryReader {
     targetWorktreeId,
     deadline,
     connectionId,
-    retryStale,
+    isStaleRetry,
     options
   }: PtyInventoryRequest): Promise<PtyControllerInventory | null> | null {
-    const mayRetry = targetWorktreeId !== null && (deadline ? Date.now() < deadline : !retryStale)
+    const mayRetry = targetWorktreeId !== null && (deadline ? Date.now() < deadline : !isStaleRetry)
     return mayRetry
       ? this.deps
           .registry()

@@ -152,7 +152,7 @@ export class PtyHostPart implements PtyHost {
       targetWorktreeId,
       deadline,
       connectionId,
-      retryStale,
+      isStaleRetry: retryStale,
       options
     })
   }

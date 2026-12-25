@@ -22,6 +22,7 @@ export function createAgentMailControls(
   messageArrived: AgentMail['notifyMessageArrived']
 ) {
   const { orchestration, records, input, resume, workers } = deps
+  // Pointers, notifications and restored mail refer to each other, so each reaches the rest only when called.
   const recheck = () => terminalMail.recheck
   const deliver = (handle: string, reservedTypes?: ReadonlySet<string>) =>
     terminalMail.deliverForHandle(handle, reservedTypes)

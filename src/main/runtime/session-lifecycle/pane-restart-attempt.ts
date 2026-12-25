@@ -125,7 +125,7 @@ export class PaneRestartAttempt {
     )
   }
 
-  stopRequest(resume: ResumeCommand, starter: PaneStarter): StopRequest {
+  stopRequest(command: ResumeCommand, starter: PaneStarter): StopRequest {
     const { pty, paneRef, ptyController } = this.pane
     const { agent, providerSession, manualMove, useSelectedAccount } = this.session
     return {
@@ -137,8 +137,8 @@ export class PaneRestartAttempt {
       leafId: paneRef.leafId,
       paneKey: this.paneKey,
       providerSession,
-      command: resume.command,
-      launchEnv: resume.env,
+      command: command.command,
+      launchEnv: command.env,
       worker: this.worker,
       manual: manualMove,
       checkBeforeStop: () => this.refusalBeforeStop(),
@@ -204,7 +204,7 @@ export class PaneRestartAttempt {
   }
 
   createOptions(
-    resume: ResumeCommand,
+    command: ResumeCommand,
     historySeed: ReplacementCreateOptions['historySeed'],
     followup: Followup | undefined
   ): ReplacementCreateOptions {
@@ -217,13 +217,13 @@ export class PaneRestartAttempt {
           this.committed = true
         }
       },
-      command: resume.command,
-      env: resume.env,
-      startupCommandDelivery: resume.startupCommandDelivery,
+      command: command.command,
+      env: command.env,
+      startupCommandDelivery: command.startupCommandDelivery,
       ...(followup && { startupFollowup: this.startupFollowup(followup) }),
-      launchConfig: resume.launchConfig,
-      launchAgent: resume.launchAgent,
-      launchRuntime: resume.launchRuntime,
+      launchConfig: command.launchConfig,
+      launchAgent: command.launchAgent,
+      launchRuntime: command.launchRuntime,
       ...(resumed ? { resumeProviderSession: resumed.providerSession } : {}),
       spawnIntent: 'user-resume',
       presentation: 'background',

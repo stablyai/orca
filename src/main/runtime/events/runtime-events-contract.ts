@@ -15,12 +15,14 @@ import type { WorkspaceLookups } from '../workspaces/catalog/workspace-lookups-c
 import type { RuntimeWorktreeLifecycleEvents } from '../workspaces/lifecycle/runtime-worktree-lifecycle-events'
 import type { RuntimeWorktreeLifecycleEvent } from '../workspaces/lifecycle/worktree-lifecycle-event'
 import type { RuntimeWorkspaceNavigation } from '../workspaces/startup/runtime-workspace-navigation'
+import type { StructuredPromptSettlements } from './structured-prompt-settlements'
 
 /** The client event bus and the change notices sent on it. */
 export type RuntimeEvents = {
   readonly clientEvents: RuntimeClientEventBus
   readonly worktreeLifecycleEvents: RuntimeWorktreeLifecycleEvents<RuntimeWorktreeLifecycleEvent>
   readonly mobileNotifications: RuntimeMobileNotificationController
+  readonly promptSettlements: StructuredPromptSettlements
   readonly emitClientEvent: (event: RuntimeClientEvent) => void
   /** The live desktop window's Agents-list verdicts; null with no window, so worktree.ps falls back to host marks. */
   readonly agentList: AgentListVerdictMirror

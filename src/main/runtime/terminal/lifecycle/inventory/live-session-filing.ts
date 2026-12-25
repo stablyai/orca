@@ -21,7 +21,7 @@ export class LiveSessionFiling {
 
   file(session: PtyProcessInfo): void {
     // The owning inventory positively observed this PTY, providing host evidence of life.
-    this.ptyHost.ptyLiveness.markLive(session.id, this.census.askedAt)
+    this.ptyHost.ptyLiveness.markLive(session.id, this.census.observationWhenAsked)
     const place = this.workspaces.placeOf(session)
     const identity = this.identityByPtyId.get(session.id)
     this.deps.records.providerTerminalHandles.adopt(

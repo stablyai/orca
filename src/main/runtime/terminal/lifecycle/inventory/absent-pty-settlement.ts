@@ -70,7 +70,7 @@ export class AbsentPtySettlement {
       this.census.addLiveInTarget(pty.ptyId)
     }
     this.records.setPtyConnected(pty, true)
-    this.ptyHost.ptyLiveness.markLive(pty.ptyId, this.census.askedAt)
+    this.ptyHost.ptyLiveness.markLive(pty.ptyId, this.census.observationWhenAsked)
   }
 
   private noteUnobserved(ptyId: string): void {
@@ -83,7 +83,7 @@ export class AbsentPtySettlement {
     const tracked = this.ptyHost.ptyLiveness.tracked(ptyId)
     return (
       tracked !== undefined &&
-      tracked.observedAt > this.census.askedAt &&
+      tracked.observedAt > this.census.observationWhenAsked &&
       tracked.verdict.status === 'unverifiable'
     )
   }

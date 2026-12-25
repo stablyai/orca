@@ -3,7 +3,7 @@ import { RendererStatusMembership } from '../../session-graph/renderer-status-me
 import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { SavedConversationTitlePublisher } from '../chat/saved-conversation-title-publication'
-import { ClosedTabReasonPublisher } from '../terminal-retirement/closed-tab-reason-publication'
+import { publishLaterCloseReasons } from '../terminal-retirement/closed-tab-reason-publication'
 import type { SessionTabLists, SessionTabListsDeps } from './session-tab-lists-contract'
 import { SessionTitlePublishers } from './session-title-publisher'
 import type { TabListTouches } from './tab-list-touches'
@@ -41,8 +41,7 @@ export function createTabListLabels(
     emitSnapshot: (snapshot) => tabs.emitMobileSessionTabsSnapshot(snapshot)
   })
 
-  // Follows the store by itself from here on.
-  new ClosedTabReasonPublisher({
+  publishLaterCloseReasons({
     getStore: () => host.store,
     getSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
     getSnapshots: () => tabs.mobileSessionTabsByWorktree,
