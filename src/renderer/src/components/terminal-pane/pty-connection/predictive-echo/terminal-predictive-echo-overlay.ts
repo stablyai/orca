@@ -3,6 +3,8 @@ import type { PredictiveEchoOverlayState } from '../../../../../../shared/termin
 import {
   applyOverlayCursorStyle,
   createBlankOverlayCursorCell,
+  readCellDecorations,
+  readCellDecorationStyle,
   readOverlayCursorCell,
   resolveOverlayBarCursorWidth,
   resolveOverlayCursorStyle,
@@ -24,16 +26,8 @@ type CellMetrics = {
   cellHeight: number
 }
 
-const MASK_UNDERLINE_STYLES: Record<number, string> = {
-  2: 'double',
-  3: 'wavy',
-  4: 'dotted',
-  5: 'dashed'
-}
-
 export type TerminalPredictiveEchoOverlay = {
   render: (state: PredictiveEchoOverlayState) => void
-  invalidateMetrics: () => void
   hide: () => void
   dispose: () => void
 }
@@ -51,7 +45,6 @@ export function createTerminalPredictiveEchoOverlay(
   let reusableCell: IBufferCell | null = null
   const cellPool: HTMLSpanElement[] = []
   let activeCount = 0
-  let metrics: CellMetrics | null = null
   let lastRevision = -1
   let lastRenderKey = ''
   let lastTypographyKey = ''
@@ -78,34 +71,24 @@ export function createTerminalPredictiveEchoOverlay(
       cursorMaskEl = dom.mask
     }
     screen.appendChild(layer)
-    metrics = null
+    lastRenderKey = ''
     return layer
   }
 
-  const readMetrics = (root: HTMLDivElement): CellMetrics | null => {
-    const cols = terminal.cols
-    const rows = terminal.rows
-    if (cols <= 0 || rows <= 0) {
+  const readMetrics = (): CellMetrics | null => {
+    const { cols, rows, options } = terminal
+    // The renderer sizes `.xterm-screen` from css.canvas, so this matches its box without a layout read.
+    const canvas = terminal.dimensions?.css.canvas
+    if (!canvas || cols <= 0 || rows <= 0) {
       return null
     }
-    const screen = root.parentElement
-    if (!screen) {
-      return null
-    }
-    const rect = screen.getBoundingClientRect()
-    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1
-    // Why: cell size follows the screen box, so a width-only resize must bust the cache too.
-    const key = `${cols}|${rows}|${rect.width}|${rect.height}|${terminal.options.fontFamily ?? ''}|${terminal.options.fontSize ?? 14}|${String(terminal.options.fontWeight ?? 'normal')}|${terminal.options.lineHeight ?? 1}|${terminal.options.letterSpacing ?? 0}|${dpr}`
-    if (metrics && metrics.key === key) {
-      return metrics
-    }
-    const cellWidth = rect.width / cols
-    const cellHeight = rect.height / rows
+    const cellWidth = canvas.width / cols
+    const cellHeight = canvas.height / rows
     if (!(cellWidth > 0) || !(cellHeight > 0)) {
       return null
     }
-    metrics = { key, cols, rows, cellWidth, cellHeight }
-    return metrics
+    const key = `${cols}|${rows}|${cellWidth}|${cellHeight}|${options.fontFamily}|${options.fontSize}|${options.fontWeight}|${options.fontWeightBold}|${options.letterSpacing}`
+    return { key, cols, rows, cellWidth, cellHeight }
   }
 
   const syncTypography = (root: HTMLDivElement, cellHeight: number): void => {
@@ -184,13 +167,6 @@ export function createTerminalPredictiveEchoOverlay(
     }
     const width = Math.max(1, cell?.getWidth() ?? 1)
     cursorMaskEl.textContent = cell?.isInvisible() ? ' ' : cell?.getChars() || ' '
-    const decoration = [
-      cell?.isUnderline() ? 'underline' : '',
-      cell?.isStrikethrough() ? 'line-through' : '',
-      cell?.isOverline() ? 'overline' : ''
-    ]
-      .filter(Boolean)
-      .join(' ')
     Object.assign(cursorMaskEl.style, {
       display: 'block',
       width: `${m.cellWidth * width + 0.75}px`,
@@ -198,14 +174,12 @@ export function createTerminalPredictiveEchoOverlay(
       transform: `translate3d(${maskCol * m.cellWidth}px, ${liveRow * m.cellHeight}px, 0)`,
       backgroundColor: colors.bg,
       boxShadow: `-0.75px 0 0 0 ${colors.bg}`,
-      // Why: the mask repaints the live glyph, so keep its dim/bold/italic/decoration styling.
-      color: cell?.isDim() ? `color-mix(in srgb, ${colors.fg} 55%, transparent)` : colors.fg,
+      // 50% is xterm's own dim opacity.
+      color: cell?.isDim() ? `color-mix(in srgb, ${colors.fg} 50%, transparent)` : colors.fg,
       fontWeight: cell?.isBold() ? String(terminal.options.fontWeightBold ?? 'bold') : '',
       fontStyle: cell?.isItalic() ? 'italic' : '',
-      textDecoration: decoration || 'none',
-      textDecorationStyle: cell?.isUnderline()
-        ? (MASK_UNDERLINE_STYLES[cell.getUnderlineStyle()] ?? '')
-        : ''
+      textDecoration: readCellDecorations(cell) || 'none',
+      textDecorationStyle: readCellDecorationStyle(cell)
     })
   }
 
@@ -249,13 +223,12 @@ export function createTerminalPredictiveEchoOverlay(
         hide()
         return
       }
-      const m = readMetrics(root)
+      const m = readMetrics()
       if (!m) {
         hide()
         return
       }
-      // Why: metrics in the key so a font/screen resize repaints even at the same revision.
-      const renderKey = `${state.revision}|${buf.cursorY}|${buf.cursorX}|${buf.baseY}|${colors.fg}|${colors.bg}|${colors.cursorColor}|${colors.cursorAccent}|${cursorStyle}|${barWidth}|${cursorCell.drawCol}|${cursorCell.width}|${blockGlyphKey}|${m.cellWidth}|${m.cellHeight}|${terminal.options.fontFamily ?? ''}|${terminal.options.fontSize ?? 14}|${String(terminal.options.fontWeight ?? 'normal')}|${terminal.options.letterSpacing ?? 0}`
+      const renderKey = `${state.revision}|${buf.cursorY}|${buf.cursorX}|${buf.baseY}|${colors.fg}|${colors.bg}|${colors.cursorColor}|${colors.cursorAccent}|${cursorStyle}|${barWidth}|${cursorCell.drawCol}|${cursorCell.width}|${blockGlyphKey}|${m.key}`
       if (visible && renderKey === lastRenderKey) {
         return
       }
@@ -305,15 +278,10 @@ export function createTerminalPredictiveEchoOverlay(
         })
       }
     },
-    invalidateMetrics() {
-      metrics = null
-      lastRenderKey = ''
-    },
     hide,
     dispose() {
       disposed = true
       visible = false
-      metrics = null
       lastRenderKey = ''
       lastState = null
       unsubscribeFocus?.()
