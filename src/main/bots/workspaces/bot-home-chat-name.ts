@@ -6,7 +6,7 @@ import {
   botHomes,
   legacyTeammateHomeNames,
   type BotHomeOf
-} from '../../../shared/bots/bot-home-of'
+} from '../../../shared/bots/chats/bot-home-of'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'

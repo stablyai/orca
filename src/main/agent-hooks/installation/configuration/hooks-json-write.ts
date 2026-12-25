@@ -48,6 +48,8 @@ export function writeHooksJson(
     defaultMode?: number
     serialized?: string
     computedFrom?: string | null
+    /** Replace a symlink with a file of its own instead of writing to its target. */
+    replaceLink?: boolean
   }
 ): boolean {
   const hasComputedFrom =
@@ -59,7 +61,7 @@ export function writeHooksJson(
       return isDefinitiveAbsence(error) ? null : undefined
     }
   }
-  const writePath = resolveHooksJsonWritePath(configPath)
+  const writePath = options?.replaceLink ? configPath : resolveHooksJsonWritePath(configPath)
   const serialized = options?.serialized ?? `${JSON.stringify(config, null, 2)}\n`
   const existing = readRaw(writePath)
   // Identical reinstalls must not rotate away the last recoverable backup.
@@ -89,7 +91,7 @@ export function writeHooksJson(
   // Unique temp paths isolate concurrent writers and preserve the original on write failure.
   const tmpPath = join(dir, `.${Date.now()}-${randomUUID()}.tmp`)
   const stillCurrent = (): boolean => {
-    if (hasComputedFrom) {
+    if (hasComputedFrom && !options?.replaceLink) {
       let currentPath: string
       try {
         currentPath = resolveHooksJsonWritePath(configPath)

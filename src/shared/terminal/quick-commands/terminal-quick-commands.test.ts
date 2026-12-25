@@ -1,0 +1,58 @@
+import { expect, it } from 'vitest'
+import { flattenTerminalQuickCommand } from './terminal-quick-commands'
+
+it.each<[string, NodeJS.Platform | undefined, string[], string]>([
+  [
+    'subshell with an if block',
+    'darwin',
+    ['(', '  value="hello"', '  if [ -n "$value" ]; then', '    echo "$value"', '  fi', ')'],
+    '( value="hello"; if [ -n "$value" ]; then echo "$value"; fi; )'
+  ],
+  ['loop', 'linux', ['for f in a b', 'do', 'echo $f', 'done'], 'for f in a b; do echo $f; done'],
+  ['function', 'linux', ['hi() {', 'echo hi', '}', 'hi'], 'hi() { echo hi; }; hi'],
+  [
+    'nested if in a POSIX else',
+    'linux',
+    ['if a; then', 'b', 'else', 'if c; then', 'd', 'fi', 'fi'],
+    'if a; then b; else if c; then d; fi; fi'
+  ],
+  [
+    'nested if in a fish else',
+    'linux',
+    ['if a', 'b', 'else', 'if c', 'd', 'end', 'end'],
+    'if a; b; else; if c; d; end; end'
+  ],
+  [
+    'nested if in a fish else, with a quoted then',
+    'linux',
+    ['if a', 'b', 'else', 'if c', "echo 'x; then'", 'end', 'end'],
+    "if a; b; else; if c; echo 'x; then'; end; end"
+  ],
+  ['continuation', 'darwin', ['echo a \\', '  b\\', '  c', 'ls'], 'echo a   b  c; ls'],
+  ['continuation ended by a blank line', 'darwin', ['echo a \\', '', 'ls'], 'echo a; ls'],
+  ['escaped backslash', 'darwin', ['echo a\\\\', 'ls'], 'echo a\\\\; ls'],
+  ['Windows path', 'win32', ['cd C:\\', 'dir'], 'cd C:\\; dir'],
+  ['path on an unknown host', undefined, ['cd C:\\', 'dir'], 'cd C:\\; dir'],
+  ['operators', undefined, ['a &&', 'b |', 'c ||', 'd &', 'e;', 'f'], 'a && b | c || d & e; f'],
+  ['escaped operator', 'linux', ['find . -exec rm {} \\;', 'ls'], 'find . -exec rm {} \\;; ls'],
+  ['comments', undefined, ['# first', 'echo a', '  # second', 'echo b'], 'echo a; echo b'],
+  ['PowerShell block comment', 'win32', ['<#', 'note', '#>', 'dir'], '<#; note; #>; dir'],
+  [
+    'heading inside quotes',
+    'linux',
+    ['claude "don\'t', '# Tests', 'skip"', '# note', 'ls'],
+    'claude "don\'t; # Tests; skip"; ls'
+  ],
+  [
+    'words that only look like syntax',
+    'linux',
+    ['echo then', 'echo {', 'ls'],
+    'echo then; echo {; ls'
+  ]
+])('joins a saved script: %s', (_name, hostPlatform, lines, expected) => {
+  const { command } = flattenTerminalQuickCommand(
+    { id: 'id', label: 'Label', command: lines.join('\r\n'), appendEnter: true },
+    hostPlatform
+  )
+  expect(command).toBe(expected)
+})
