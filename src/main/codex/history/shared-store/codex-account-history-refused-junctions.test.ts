@@ -7,6 +7,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
@@ -35,6 +36,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 })
 
 const ROLLOUT = 'rollout-2026-11-14T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.jsonl'
+const LOCK = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.lock'
 const LINKED = ['archived_sessions', 'rollout-migrations', 'sessions', 'thread-writer-locks']
 const roots: string[] = []
 
@@ -99,7 +101,7 @@ describe('Codex account history where junctions are refused', () => {
     const locks = join(f.store, 'thread-writer-locks')
     symlinkSync(locks, join(f.account, 'thread-writer-locks'), 'junction')
     junctions.refused = /./
-    const release = await holdThreadLock(join(locks, '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.lock'))
+    const release = await holdThreadLock(join(locks, LOCK))
     try {
       expect(await f.share()).toBe('busy')
       expect(await f.unshare()).toBe(false)
@@ -112,36 +114,54 @@ describe('Codex account history where junctions are refused', () => {
     expect(links(f.account)).toEqual([])
   })
 
-  it('never leaves shared history under a private lock folder', async () => {
-    const f = fixture()
-    expect(await f.share()).toBe('shared')
-    junctions.refused = /junction-probe|thread-writer-locks/
-
-    expect(await f.share()).toBe('private')
-
-    expect(links(f.account)).toEqual([])
-    expect(readFileSync(join(f.store, 'sessions', ROLLOUT), 'utf8')).toBe('account history\n')
-  })
-
-  it.each(['share', 'unshare'] as const)(
-    'turns a linked home private on %s without touching the store, and links it again later',
-    async (pass) => {
+  it.each([/./, /junction-probe|thread-writer-locks/])(
+    'leaves a home another session linked alone when links match %s',
+    async (refused) => {
       const f = fixture()
       expect(await f.share()).toBe('shared')
-      expect(links(f.account)).toEqual(LINKED)
-      junctions.refused = /./
+      const config = readFileSync(join(f.account, 'config.toml'), 'utf8')
+      const lock = join('thread-writer-locks', LOCK)
+      const release = await holdThreadLock(join(f.account, lock))
+      try {
+        junctions.refused = refused
 
-      expect(await f[pass]()).toBe(pass === 'share' ? 'private' : true)
+        await expect(f.share()).rejects.toMatchObject({ code: 'UNKNOWN' })
 
-      expect(links(f.account)).toEqual([])
-      expect(readdirSync(join(f.account, 'sessions'))).toEqual([])
-      expect(readFileSync(join(f.account, 'config.toml'), 'utf8')).toBe('')
-      expect(existsSync(join(f.account, 'state_5.sqlite'))).toBe(false)
-      expect(readFileSync(join(f.store, 'sessions', ROLLOUT), 'utf8')).toBe('account history\n')
-
-      junctions.refused = null
-      expect(await f.share()).toBe('shared')
-      expect(links(f.account)).toEqual(LINKED)
+        expect(links(f.account)).toEqual(LINKED)
+        expect(readFileSync(join(f.account, 'config.toml'), 'utf8')).toBe(config)
+        const [mine, theirs] = [f.account, f.store].map((home) => statSync(join(home, lock)))
+        expect(mine.ino).toBe(theirs.ino)
+      } finally {
+        await release()
+      }
     }
   )
+
+  it('turns a linked home private once no writer holds a lock, and links it again later', async () => {
+    const f = fixture()
+    expect(await f.share()).toBe('shared')
+    const release = await holdThreadLock(join(f.account, 'thread-writer-locks', LOCK))
+    try {
+      junctions.refused = /./
+      expect(await f.unshare()).toBe(false)
+      expect(links(f.account)).toEqual(['thread-writer-locks'])
+      // Nothing in the home shows any more which conversation the writer reached through it.
+      expect(await f.unshare()).toBe(false)
+      expect(links(f.account)).toEqual(['thread-writer-locks'])
+    } finally {
+      await release()
+    }
+
+    expect(await f.unshare()).toBe(true)
+
+    expect(links(f.account)).toEqual([])
+    expect(readdirSync(join(f.account, 'sessions'))).toEqual([])
+    expect(readFileSync(join(f.account, 'config.toml'), 'utf8')).toBe('')
+    expect(existsSync(join(f.account, 'state_5.sqlite'))).toBe(false)
+    expect(readFileSync(join(f.store, 'sessions', ROLLOUT), 'utf8')).toBe('account history\n')
+
+    junctions.refused = null
+    expect(await f.share()).toBe('shared')
+    expect(links(f.account)).toEqual(LINKED)
+  })
 })

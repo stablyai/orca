@@ -1,65 +1,62 @@
-import { mkdir, stat } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { lstatIfPresent, removeDirectoryLink } from '../../../filesystem/merged-directory-link'
-import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
-import { HISTORY_DIRECTORIES } from './codex-account-history-fastpath'
-import { readEntries, regularFiles } from './codex-account-history-folder-listing'
+import { isLinkedDirectory, removeDirectoryLink } from '../../../filesystem/merged-directory-link'
+import { isSharedDirectoryName } from './codex-account-history-fastpath'
+import { readEntries } from './codex-account-history-folder-listing'
 import { namesStoreFolder } from './codex-account-memories-tree'
-import { holdThreadLockFolders, WRITER_LOCKS } from './codex-thread-writer-locks'
+import { holdThreadLockFolders, keepsThreadLock, WRITER_LOCKS } from './codex-thread-writer-locks'
 
-/** A Windows link into the store that this process, and so a Codex it starts, can't go through. */
-export async function isUnreadableStoreLink(
-  link: string,
+/** `unreadable`: a link into the store that this process, and so a Codex it starts, can't go through. */
+export async function storeLinkState(
+  accountHome: string,
   storeHome: string,
   name: string
-): Promise<boolean> {
-  if (!(await lstatIfPresent(link))?.isSymbolicLink()) {
-    return false
-  }
+): Promise<'linked' | 'unreadable' | null> {
+  const link = join(accountHome, name)
   try {
-    await stat(link)
-    return false
-  } catch (error) {
-    return !isDefinitiveAbsence(error) && (await namesStoreFolder(link, storeHome, name))
+    return (await isLinkedDirectory(link, join(storeHome, name))) ? 'linked' : null
+  } catch {
+    return (await namesStoreFolder(link, storeHome, name)) ? 'unreadable' : null
   }
 }
 
 /**
- * Swaps lock folder links for real folders. False, with the links kept, while a Codex in a session
- * that can follow them may be writing one of this home's own conversations under the store's lock.
+ * Swaps the home's unreadable store links for real folders. False, with the links kept, while any
+ * thread lock is held in the store: a Codex in a session that can follow the links may hold it
+ * through this home.
  */
-export async function replaceLockLinks(
+export async function replaceUnreadableLinks(
   accountHome: string,
-  storeHome: string,
-  names: string[]
+  storeHome: string
 ): Promise<boolean> {
-  const ownLocks = new Set<string>()
-  for (const folder of HISTORY_DIRECTORIES) {
-    for await (const { path } of regularFiles(join(accountHome, folder))) {
-      const threadId = parseCodexRolloutThreadId(path)?.threadId
-      if (threadId) {
-        ownLocks.add(`${threadId}.lock`)
-      }
+  const links: string[] = []
+  for (const { name } of await readEntries(accountHome)) {
+    if (
+      isSharedDirectoryName(name) &&
+      (await storeLinkState(accountHome, storeHome, name)) === 'unreadable'
+    ) {
+      links.push(join(accountHome, name))
     }
   }
+  if (links.length === 0) {
+    return true
+  }
   const storeLocks = join(storeHome, WRITER_LOCKS)
-  const hold = ownLocks.size > 0 ? await holdThreadLockFolders([storeLocks]) : null
-  if (ownLocks.size > 0 && !hold) {
+  await mkdir(storeLocks, { recursive: true })
+  const hold = await holdThreadLockFolders([storeLocks])
+  if (!hold) {
     return false
   }
   try {
-    const locks = hold ? await readEntries(storeLocks) : []
-    if (hold?.stillHeld() === false || locks.some(({ name }) => ownLocks.has(name.toLowerCase()))) {
+    if ((await keepsThreadLock(storeLocks)) || !hold.stillHeld()) {
       return false
     }
-    for (const name of names) {
-      const link = join(accountHome, name)
+    for (const link of links) {
       await removeDirectoryLink(link)
       await mkdir(link)
     }
     return true
   } finally {
-    await hold?.release()
+    await hold.release()
   }
 }

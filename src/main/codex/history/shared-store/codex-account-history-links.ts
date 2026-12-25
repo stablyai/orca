@@ -37,7 +37,7 @@ import {
 } from './codex-account-history-fastpath'
 import { setAsideCodexDatabases } from './codex-account-databases-set-aside'
 import { migrateStaleMemoriesLinks } from './codex-account-memories-migration'
-import { isUnreadableStoreLink, replaceLockLinks } from './codex-account-unreadable-links'
+import { replaceUnreadableLinks, storeLinkState } from './codex-account-unreadable-links'
 import {
   forgetSettledConflicts,
   recordSettledConflicts
@@ -136,11 +136,15 @@ export async function shareCodexAccountHistory(
   if (args.platform === 'win32') {
     const refusal = await junctionRefusal(args.accountHome, storeLocks)
     if (refusal) {
+      for (const name of HISTORY_DIRECTORIES) {
+        if (await storeLinkState(args.accountHome, args.storeHome, name)) {
+          // Another session that can follow the links set this home up and may be using it.
+          throw refusal
+        }
+      }
       // Codex can't go through the links either and fails to start on them.
       args.onWarning(refusal)
-      return (await unshareCodexAccountHistory({ ...args, onlyUnreadable: true }))
-        ? 'private'
-        : 'busy'
+      return (await replaceUnreadableLinks(args.accountHome, args.storeHome)) ? 'private' : 'busy'
     }
   }
   let failed = false
@@ -236,13 +240,11 @@ export async function shareCodexAccountHistory(
  * stale memories links from older builds copy back into real folders, and the home's pre-share
  * databases (they list files that now live in the store) move aside so Codex starts a private
  * index. History already shared stays in the store. False when a link or migration stayed.
- * `onlyUnreadable` keeps the links this process can follow, unless it can't follow the lock folder's.
  */
 export async function unshareCodexAccountHistory(args: {
   accountHome: string
   storeHome: string
   platform?: NodeJS.Platform
-  onlyUnreadable?: boolean
   onWarning: (error: unknown) => void
 }): Promise<boolean> {
   const platform = args.platform ?? process.platform
@@ -257,33 +259,16 @@ export async function unshareCodexAccountHistory(args: {
   }
   let unlinked = false
   let unshareComplete = true
-  const names = (await readEntries(args.accountHome))
-    .map((entry) => entry.name)
-    .filter(isSharedDirectoryName)
-  const unreadable = new Set<string>()
-  for (const name of platform === 'win32' ? names : []) {
-    if (await isUnreadableStoreLink(join(args.accountHome, name), args.storeHome, name)) {
-      unreadable.add(name)
-    }
-  }
-  const keepReadable = args.onlyUnreadable && !unreadable.has(WRITER_LOCKS)
-  for (const name of names) {
-    if (name.endsWith('-locks') || (keepReadable && !unreadable.has(name))) {
+  for (const { name } of await readEntries(args.accountHome)) {
+    if (
+      !isSharedDirectoryName(name) ||
+      // Lock folders stay shared: swapping them could split a live writer's namespace.
+      name.endsWith('-locks') ||
+      !(await storeLinkState(args.accountHome, args.storeHome, name))
+    ) {
       continue
     }
     const link = join(args.accountHome, name)
-    const linked =
-      unreadable.has(name) ||
-      (await isLinkedDirectory(link, join(args.storeHome, name)).catch((error: unknown) => {
-        if (args.onlyUnreadable) {
-          // The user's own link elsewhere, refused too.
-          return false
-        }
-        throw error
-      }))
-    if (!linked) {
-      continue
-    }
     try {
       if (!unlinked) {
         await writeFile(join(args.accountHome, UNSHARE_PENDING), '')
@@ -296,24 +281,18 @@ export async function unshareCodexAccountHistory(args: {
       args.onWarning(error)
     }
   }
-  // Lock folders stay shared: swapping them could split a live writer's namespace. Links Codex
-  // can't use go last, so shared history never sits under private locks.
-  const lockLinks = names.filter((name) => name.endsWith('-locks') && unreadable.has(name))
+  await writeSharedSqliteHome(args.accountHome, null)
+  // Codex can't start on lock folder links it can't use. They go last, so shared history never sits
+  // under private locks.
   const locksUsable =
-    lockLinks.length === 0 ||
+    platform !== 'win32' ||
     (unshareComplete &&
-      (await replaceLockLinks(args.accountHome, args.storeHome, lockLinks).catch(
-        (error: unknown) => {
-          args.onWarning(error)
-          return false
-        }
-      )))
+      (await replaceUnreadableLinks(args.accountHome, args.storeHome).catch((error: unknown) => {
+        args.onWarning(error)
+        return false
+      })))
   const pending = join(args.accountHome, UNSHARE_PENDING)
-  const historyStayed = !unlinked && !(await lstatIfPresent(pending))
-  if (!(historyStayed && args.onlyUnreadable)) {
-    await writeSharedSqliteHome(args.accountHome, null)
-  }
-  if (historyStayed) {
+  if (!unlinked && !(await lstatIfPresent(pending))) {
     return memoriesMigrated && unshareComplete && locksUsable
   }
   const holding = join(args.accountHome, PRE_SHARE_DATABASES_DIR, String(Date.now()))
