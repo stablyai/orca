@@ -42,6 +42,7 @@ import {
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { differingPaths } from './wsl-move-manifest-difference'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
+import { withoutWindowsWorktreeLocation } from '../../../../shared/wsl-move/wsl-move-worktree-location'
 import { isWslMoveWorktreeAt, withoutWslMoveWorkspacesAt } from './wsl-move-unmoved-workspaces'
 import { withoutWindowsShellChoices } from '../desktop-state/wsl-move-windows-shell-choices'
 import {
@@ -138,7 +139,13 @@ export function exportWslMoveManifest(
   // The retained mark is this desktop's record; the host must never receive it.
   const repos = pickLocalRows(store.getRepos(), request.repoIds, isLocalRepo, (id) =>
     missing.push(id)
-  ).map(withoutOrcadRetainedMarker)
+  ).map((repo) =>
+    withoutWindowsWorktreeLocation(
+      withoutOrcadRetainedMarker(repo),
+      request.distro,
+      request.mappedDrives
+    )
+  )
   const allGroups = store.getProjectGroups()
   const allFolders = store.getFolderWorkspaces()
   const folderWorkspaces = pickLocalRows(

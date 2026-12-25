@@ -80,6 +80,8 @@ export type WslMoveCatalogRows = {
   projectGroups: readonly ProjectGroup[]
   /** This computer's saved tabs, of workspaces the user can still open. */
   savedTabs: WslMoveSessionTabs
+  /** The distro whose Git makes a repo's worktrees; undefined for Git for Windows. */
+  gitDistroOf?: (repo: Repo) => string | undefined
 }
 
 export type WslMoveTerminalScope = {

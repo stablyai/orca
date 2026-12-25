@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // After a move, a bridge project whose folder is already another project on the host stays behind
 // (host-path-conflict). The host row must not keep offering a move that would take nothing.
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -107,6 +107,47 @@ describe('the Move offer for a project on a mapped drive', () => {
     await vi.waitFor(() =>
       expect(screen.getByTestId('wsl-move-host-offer').textContent).toContain('1 project')
     )
+  })
+
+  it('counts one with a Windows Worktree location only while the distro makes its worktrees', async () => {
+    vi.stubGlobal('navigator', { userAgent: 'Windows NT 10.0' })
+    vi.stubGlobal('api', {
+      ...window.api,
+      wslDriveProject: {
+        mappedDrives: vi.fn(async (letters: string[]) =>
+          letters.map((letter) => ({
+            letter,
+            share: letter === 'W' ? '\\\\wsl.localhost\\Ubuntu\\home\\me' : null
+          }))
+        )
+      }
+    })
+    const runWith = (git: 'wsl' | 'windows-host') =>
+      useAppStore.setState({
+        projects: [
+          {
+            id: 'p',
+            displayName: 'p',
+            badgeColor: '#000000',
+            sourceRepoIds: ['mapped'],
+            localWindowsRuntimePreference: {
+              kind: 'wsl',
+              distro: 'Ubuntu',
+              ...(git === 'windows-host' ? { git } : {})
+            },
+            createdAt: 0,
+            updatedAt: 0
+          }
+        ]
+      })
+    runWith('wsl')
+    showRow([{ ...repo('mapped', 'W:\\proj'), worktreeBasePath: 'C:\\trees' }])
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('wsl-move-host-offer').textContent).toContain('1 project')
+    )
+
+    act(() => runWith('windows-host'))
+    expect(screen.queryByTestId('wsl-move-host-offer')).toBeNull()
   })
 
   it('counts a legacy-split repo on a mapped drive, which the planner moves too', () => {

@@ -52,6 +52,7 @@ type WslMovePlanState = {
   repos: readonly Repo[]
   folderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
+  gitDistroOf?: (repo: Repo) => string | undefined
 }
 
 /** What the destination host holds now, read before planning: the journal alone can't say. */
