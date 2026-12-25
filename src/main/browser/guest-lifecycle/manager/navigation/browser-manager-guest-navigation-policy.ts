@@ -10,6 +10,7 @@ import {
   recordGuestHttpStatus
 } from './browser-main-frame-navigation'
 import { readGuestNavigationState } from '../../navigation/browser-guest-navigation-state'
+import { noteGuestFavicons } from './browser-guest-tab-favicon'
 import { getLastDesktopUserInputStartedAt } from '../../input/browser-guest-input-gesture'
 import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../../../../../shared/browser/identity/browser-subframe-unload'
 import {
@@ -26,11 +27,7 @@ import {
   noteBrowserStartedLoadCommitted
 } from '../../prompts/browser-external-app-launch'
 import { isSameExtensionNavigation } from '../../../../../shared/browser/extensions/browser-extension-url'
-import {
-  browserNavigationLeavesFaviconOrigin,
-  pickDisplayableFaviconUrl,
-  remoteTabFaviconUrl
-} from '../../../../../shared/browser/browser-favicon-url'
+import { browserNavigationLeavesFaviconOrigin } from '#shared/browser/browser-favicon-url'
 
 import { WindowPageRows } from '../window-page-rows'
 
@@ -178,8 +175,12 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         return
       }
       // Like the tab strip: a load that fails on the new origin never commits to clear it.
-      if (!isInPlace && browserNavigationLeavesFaviconOrigin(guest.getURL(), url)) {
-        this.remoteTabFaviconUrlByGuestId.delete(guest.id)
+      if (
+        !isInPlace &&
+        this.remoteTabFaviconUrlByGuestId.has(guest.id) &&
+        browserNavigationLeavesFaviconOrigin(guest.getURL(), url)
+      ) {
+        this.remoteTabFaviconUrlByGuestId.set(guest.id, null)
       }
       // getURL() still names the committed document; UA writers need the in-flight target.
       this.startPendingNavigation(guest.id, url, isStartedByOwnPage(guest, event.initiator))
@@ -217,8 +218,11 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         noteBrowserStartedLoadCommitted(guest)
       }
       // A redirect can still land on another origin.
-      if (browserNavigationLeavesFaviconOrigin(publishedUrl, url)) {
-        this.remoteTabFaviconUrlByGuestId.delete(guest.id)
+      if (
+        this.remoteTabFaviconUrlByGuestId.has(guest.id) &&
+        browserNavigationLeavesFaviconOrigin(publishedUrl, url)
+      ) {
+        this.remoteTabFaviconUrlByGuestId.set(guest.id, null)
       }
       publishedUrl = redactKagiSessionToken(guest.getURL())
       publishedHistory = readHistory()
@@ -253,17 +257,9 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
     // A listed page's icon arriving publishes; later swaps (animated or status icons) ride the page's
     // next publish instead of one per frame.
     const faviconUpdatedHandler = (_event: Electron.Event, favicons: string[]): void => {
-      if (!this.isListedAsServerPage(guest.id) && !this.windowPageRows.observed) {
-        return
-      }
-      const next = remoteTabFaviconUrl(pickDisplayableFaviconUrl(favicons))
-      const hadIcon = this.remoteTabFaviconUrlByGuestId.has(guest.id)
-      if (next) {
-        this.remoteTabFaviconUrlByGuestId.set(guest.id, next)
-      } else {
-        this.remoteTabFaviconUrlByGuestId.delete(guest.id)
-      }
-      if (next && !hadIcon) {
+      const pageId = this.tabIdByWebContentsId.get(guest.id)
+      const arrived = noteGuestFavicons(this.remoteTabFaviconUrlByGuestId, guest, pageId, favicons)
+      if (arrived && (this.isListedAsServerPage(guest.id) || this.windowPageRows.observed)) {
         this.notifyBrowserGuestStateChanged(guest.id)
       }
     }
