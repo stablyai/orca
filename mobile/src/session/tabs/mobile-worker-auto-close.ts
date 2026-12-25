@@ -13,6 +13,7 @@ import { ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY } from '../../../../s
 import {
   pollWorkerAutoClose,
   publishWorkerAutoClose,
+  readPublishedIsWorker,
   readPublishedWorkerAutoClose,
   readWorkerAutoCloseReply,
   subscribeWorkerAutoClose,
@@ -34,13 +35,17 @@ export function workerSubjectOf(tab: MobileSessionTab | undefined): MobileWorker
 
 const autoCloseReplySchema = z.unknown().transform(readWorkerAutoCloseReply)
 
+const workerReplySchema = z
+  .looseObject({ worker: z.boolean().optional() })
+  .transform((reply) => ({ state: readWorkerAutoCloseReply(reply), worker: reply.worker }))
+
 const workerAutoCloseRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'orchestration.worker-auto-close',
     method: 'orchestration.workerAutoClose',
     acceptance: 'require-result-or-throw',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('worker-auto-close', autoCloseReplySchema)
+    read: rpcResultVariant('worker-auto-close', workerReplySchema)
   })
 )
 
@@ -59,7 +64,7 @@ const REQUEST_OPTIONS = { timeoutMs: 5_000, budgetSpansConnect: true }
 function requestMobileWorkerAutoClose(
   client: RpcClient,
   subject: MobileWorkerSubject
-): Promise<WorkerAutoCloseState | null> {
+): Promise<z.infer<typeof workerReplySchema>> {
   return workerAutoCloseRead
     .request(client, subject, REQUEST_OPTIONS)
     .then((reply) => workerAutoCloseRead.interpret(reply))
@@ -69,7 +74,9 @@ export function readMobileWorkerAutoClose(
   client: RpcClient,
   subject: MobileWorkerSubject
 ): Promise<WorkerAutoCloseState | null> {
-  return requestMobileWorkerAutoClose(client, subject).catch(() => null)
+  return requestMobileWorkerAutoClose(client, subject)
+    .then((reply) => reply.state)
+    .catch(() => null)
 }
 
 export function setMobileWorkerKeptOpen(
@@ -134,12 +141,16 @@ export function useMobileWorkerAutoClose(
     const initialDelayMs = current
       ? Math.min(current.intervalMs, Math.max(0, current.at - Date.now()))
       : 0
+    let worker: boolean | undefined
     return pollWorkerAutoClose(
       // A failed read says nothing about the worker, so the poll keeps what was last known.
       () =>
-        requestMobileWorkerAutoClose(client, subject).catch(() =>
-          readPublishedWorkerAutoClose(key)
-        ),
+        requestMobileWorkerAutoClose(client, subject)
+          .then((reply) => {
+            worker = reply.worker
+            return reply.state
+          })
+          .catch(() => readPublishedWorkerAutoClose(key)),
       (next) => {
         const intervalMs = workerAutoClosePollIntervalMs(next)
         nextPollRef.current = {
@@ -148,7 +159,7 @@ export function useMobileWorkerAutoClose(
           at: Date.now() + intervalMs,
           intervalMs
         }
-        publishWorkerAutoClose(key, next)
+        publishWorkerAutoClose(key, next, worker)
       },
       initialDelayMs
     )
@@ -181,7 +192,7 @@ export function useMobileWorkerAutoClose(
   return { state, nowMs, keepOpen }
 }
 
-/** Whether the tab is itself a worker, from the state the strip polls; a terminal bound to a worker is not. */
+/** Whether the tab is itself a worker, from the reply the strip polls. */
 export function useMobileTabIsWorker(tab: MobileSessionTab | undefined): boolean {
   const subject = workerSubjectOf(tab)
   const key = subject ? JSON.stringify(subject) : null
@@ -190,10 +201,7 @@ export function useMobileTabIsWorker(tab: MobileSessionTab | undefined): boolean
     [key]
   )
   // A boolean snapshot, so the strip's polls and countdown don't re-render the header.
-  return useSyncExternalStore(subscribe, () => {
-    const state = readPublishedWorkerAutoClose(key)
-    return state !== null && (state.kept || !state.boundTo)
-  })
+  return useSyncExternalStore(subscribe, () => readPublishedIsWorker(key))
 }
 
 /** For a long-pressed worker tab: Keep open while it may still close, Allow auto-close once kept. */

@@ -4,6 +4,7 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import type { WorkerTerminalReleaseRuntime } from '../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { FederatedDispatchRow } from '../../../../orchestration/db/orchestration-records'
 import { keptOpenStopRefusal } from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
+import { isWorkerPane } from '../../../../orchestration/db/worker-terminal/worker-terminal-pane-resources'
 import {
   keepPaneOpen,
   paneAutoCloseState
@@ -31,7 +32,8 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
       return {
         autoClose: paneKey
           ? paneAutoCloseState(runtime.getOrchestrationDb(), runtime, paneKey)
-          : null
+          : null,
+        worker: paneKey ? isWorkerPane(runtime.getOrchestrationDb(), paneKey) : false
       }
     }
   }),

@@ -4,6 +4,7 @@ import {
   WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL
 } from '../pane-key-match'
 import type { OrchestrationDb } from '../orchestration-db'
+import { WORKER_TERMINAL_RELEASABLE_ROW_SQL } from '../../terminal-authority/release/worker-terminal-ownership'
 
 type PaneResource = { id: string; owner_dispatch_id: string; pane_key: string }
 
@@ -34,4 +35,9 @@ export function findPaneResources(
     )
     .all(paneKeyMatchSuffix(paneKey)) as PaneResource[]
   return candidates.filter((candidate) => isEquivalentPaneKey(candidate.pane_key, paneKey))
+}
+
+/** Whether the pane is a worker's own, however it closes and whatever the auto-close setting. */
+export function isWorkerPane(db: OrchestrationDb, paneKey: string): boolean {
+  return findPaneResources(db, paneKey, WORKER_TERMINAL_RELEASABLE_ROW_SQL).length > 0
 }
