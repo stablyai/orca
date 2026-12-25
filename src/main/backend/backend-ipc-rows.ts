@@ -36,9 +36,9 @@ export type RegisterBackendIpcRowsOptions = {
 }
 
 /** Registers every backend-owned desktop IPC row on `coreIpcHost` and returns sender cleanup. */
-export function registerBackendIpcRows(
+export async function registerBackendIpcRows(
   options: RegisterBackendIpcRowsOptions
-): (senderId: number) => void {
+): Promise<(senderId: number) => void> {
   const {
     userDataPath,
     coreIpcHost,
@@ -71,7 +71,7 @@ export function registerBackendIpcRows(
       senderCleanups.push(cb)
     }
   })
-  registerCleanup(registerBackendDesktopStateIpcHandlers(ipcOptions))
+  registerCleanup(await registerBackendDesktopStateIpcHandlers(ipcOptions))
   const disposeFilesystem = registerBackendFilesystemIpcHandlers(ipcOptions)
   const disposeNotebooks = registerBackendNotebookIpcHandlers(ipcOptions)
   const disposeCatalog = registerBackendCatalogIpcHandlers(ipcOptions)

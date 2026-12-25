@@ -171,7 +171,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   terminalIpcHost.attachRuntime(runtime)
   const previews = new BackendTerminalPreview(runtime)
   registerCleanup(() => previews.dispose())
-  const onCoreIpcSenderCleanup = registerBackendIpcRows({
+  const onCoreIpcSenderCleanup = await registerBackendIpcRows({
     userDataPath: config.paths.userData,
     coreIpcHost,
     runtime,
