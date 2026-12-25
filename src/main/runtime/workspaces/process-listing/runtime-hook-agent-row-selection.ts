@@ -12,7 +12,10 @@ import type { AgentProviderSessionMetadata } from '../../../../shared/agent-sess
 import type { ProgramStatusFacet } from '../../../../shared/program-status/facet'
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { mapExplicitAgentStateToRuntimeTerminalStatus } from './runtime-worktree-status-projection'
-import { mainAgentState } from '../../../../shared/agent-status/lifecycle/main-agent-status'
+import {
+  mainAgentDoneAt,
+  mainAgentState
+} from '../../../../shared/agent-status/lifecycle/main-agent-status'
 import { publishedSessionFields } from '../../session-lifecycle/projection/published-session-fields'
 
 /** One hook-server row projected into the shape the runtime's own readers consume. */
@@ -134,6 +137,8 @@ export function selectFreshExplicitAgentStatus(args: HookRowJoin): {
   stateStartedAt: number
   /** When the main agent's own turn began; null while it rests, even if child work keeps the row working. */
   mainAgentWorkingStartedAt: number | null
+  /** When the main agent's last turn ended; null while it runs or before its first. */
+  mainAgentRestedAt: number | null
 } | null {
   const row = selectFreshExplicitAgentStatusRow(args)
   if (!row) {
@@ -146,7 +151,10 @@ export function selectFreshExplicitAgentStatus(args: HookRowJoin): {
     updatedAt: row.receivedAt,
     stateStartedAt,
     mainAgentWorkingStartedAt:
-      mainAgentState(row) === 'working' ? (row.mainAgent?.stateStartedAt ?? stateStartedAt) : null
+      mainAgentState(row) === 'working' ? (row.mainAgent?.stateStartedAt ?? stateStartedAt) : null,
+    mainAgentRestedAt: row.sessionBoundary
+      ? null
+      : (mainAgentDoneAt({ ...row, stateStartedAt }) ?? null)
   }
 }
 
