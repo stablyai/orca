@@ -24289,7 +24289,8 @@
         "unverifiable": "{{value0}} konnte nicht geprüft werden: {{value1}}",
         "unresolved": "{{value0}} konnte in diesem Arbeitsbereich nicht aufgelöst werden",
         "folderUnavailable": "Dieser Computer kann den Ordner {{value0}} nicht öffnen",
-        "orcaBrowserFailed": "{{value0}} konnte nicht im Orca-Browser geöffnet werden"
+        "orcaBrowserFailed": "{{value0}} konnte nicht im Orca-Browser geöffnet werden",
+        "movedProjectUnavailable": "{{project}} wurde nach {{distro}} verschoben, aber Orca kann es dort nicht finden."
       },
       "contextUsage": {
         "label": "Kontext: {{used}} von {{window}} Token, {{percent}} % genutzt",

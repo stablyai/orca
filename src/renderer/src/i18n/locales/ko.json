@@ -23167,7 +23167,8 @@
         "unverifiable": "{{value0}}을(를) 확인하지 못했습니다: {{value1}}",
         "unresolved": "이 워크스페이스에서 {{value0}}을(를) 찾을 수 없습니다",
         "folderUnavailable": "이 컴퓨터에서 {{value0}} 폴더를 열 수 없습니다",
-        "orcaBrowserFailed": "Orca 브라우저에서 {{value0}}을(를) 열지 못했습니다"
+        "orcaBrowserFailed": "Orca 브라우저에서 {{value0}}을(를) 열지 못했습니다",
+        "movedProjectUnavailable": "{{project}}이(가) {{distro}}(으)로 이동되었지만 Orca가 그곳에서 찾을 수 없습니다."
       },
       "contextUsage": {
         "label": "컨텍스트 {{used}}/{{window}} 토큰, {{percent}}% 사용",
