@@ -8,6 +8,7 @@ import {
   buildPtyTerminalWaitResult
 } from './terminal-wait-results'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
+import { sawTerminalSpawn } from '../input/terminal-command-paint-record'
 import { isCursorInAgentComposer } from '../input/agent-composer-draft-reader'
 import { detectExplicitIdleStatusFromTitle } from './terminal-wait-detection'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
@@ -278,7 +279,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   }
 
   protected getAdoptedPtyExplicitIdleStatus(pty: RuntimePtyWorktreeRecord): AgentStatus | null {
-    const title = pty.lastOscTitle ?? this.getAdoptedPtyTitle(pty)
+    // A process this run started prints its own title; the pane's saved one may be the exited agent's.
+    const title = pty.lastOscTitle ?? (sawTerminalSpawn(pty) ? null : this.getAdoptedPtyTitle(pty))
     return title ? detectExplicitIdleStatusFromTitle(title) : null
   }
 

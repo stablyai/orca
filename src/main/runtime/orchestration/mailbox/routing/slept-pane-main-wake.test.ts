@@ -11,6 +11,7 @@ import {
 } from '../../../terminal/layout/bind-first-pane.test-fixture'
 import { eraseRpcMethods, isStreamingMethod } from '../../../rpc/core'
 import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
+import { TERMINAL_SEND_METHODS } from '../../../rpc/methods/terminal/terminal-send-method'
 import type { RuntimePtyController } from '../../../terminal/lifecycle/runtime-pty-controller-contract'
 import { storeOf } from '../../../terminal/layout/profile-session-store.test-fixture'
 import type { RestoredPaneTrigger } from '../../../terminal/recovery/restored-pane-start'
@@ -33,6 +34,8 @@ const READY_TITLE = {
   codex: '\x1b]0;Codex done\x07',
   antigravity: '\x1b]0;Antigravity ready\x07'
 }
+/** Orca's own title at the end of a turn, which the tab keeps after the agent exits. */
+const SAVED_READY_TITLE = { codex: 'Codex ready', antigravity: 'Antigravity ready' }
 const SIBLING_LEAF_ID = '33333333-3333-4333-8333-333333333333'
 
 /** With the switch on, main owns the pane, so main starts every slept-pane wake itself. */
@@ -138,7 +141,10 @@ describe('main wakes a slept pane it owns', () => {
   ] as const)(
     'holds a %s wake under its old terminal id until the resumed agent itself is ready (printed before the spawn reply: %s)',
     async (agent, printsFirst) => {
-      const slept = await agentSleptPane({ agent }, { launchAgent: agent })
+      const slept = await agentSleptPane(
+        { agent },
+        { launchAgent: agent, tabTitle: SAVED_READY_TITLE[agent] }
+      )
       resumeUnderOldTerminalId(slept.runtime, agent, printsFirst)
       let settled = 0
       const wake = Promise.resolve(
@@ -165,7 +171,10 @@ describe('main wakes a slept pane it owns', () => {
   ])(
     'types no follow-up into a woken pane that %s',
     async (_case, output, timeoutMs, lastError) => {
-      const slept = await agentSleptPane({}, { launchAgent: 'codex' })
+      const slept = await agentSleptPane(
+        {},
+        { launchAgent: 'codex', tabTitle: SAVED_READY_TITLE.codex }
+      )
       await registerSecondPane(slept.runtime)
       resumeUnderOldTerminalId(slept.runtime, 'codex')
       vi.spyOn(slept.runtime, 'readLaunchedAgentForeground').mockResolvedValue('shell')
@@ -190,13 +199,39 @@ describe('main wakes a slept pane it owns', () => {
       slept.db.close()
     }
   )
+
+  it('types a terminal send into a woken pane only once its agent reports ready', async () => {
+    const slept = await agentSleptPane({}, { tabTitle: SAVED_READY_TITLE.codex })
+    resumeUnderOldTerminalId(slept.runtime, 'codex')
+    const terminalSend = eraseRpcMethods(TERMINAL_SEND_METHODS).find(
+      ({ name }) => name === 'terminal.send'
+    )
+    assert(terminalSend && !isStreamingMethod(terminalSend))
+    const sent = terminalSend.handler(
+      terminalSend.params?.parse({ terminal: slept.handle, text: 'rm -rf build' }),
+      { runtime: slept.runtime }
+    )
+    await untilResumed(slept.runtime, slept.handle)
+    slept.runtime.onPtyData(PTY_ID, '$ ', 2)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(slept.write).not.toHaveBeenCalled()
+
+    slept.runtime.onPtyData(PTY_ID, READY_TITLE.codex, 3)
+    await expect(sent).resolves.toMatchObject({ send: { accepted: true } })
+    expect(slept.write).toHaveBeenCalledExactlyOnceWith(PTY_ID, 'rm -rf build', 'driving')
+    slept.db.close()
+  })
 })
 
 /** An idle agent that Agent Sleep stopped in-session, its sleep record saved where main's layout
  *  reads it, and no window graph since. */
 async function agentSleptPane(
   fields: Partial<SleepingAgentSessionRecord> = {},
-  { keepSleepRow = false, launchAgent }: { keepSleepRow?: boolean; launchAgent?: TuiAgent } = {}
+  {
+    keepSleepRow = false,
+    launchAgent,
+    tabTitle
+  }: { keepSleepRow?: boolean; launchAgent?: TuiAgent; tabTitle?: string } = {}
 ) {
   const db = createDatabase('orca-slept-main-wake-')
   const rows: AgentStatusIpcPayload[] = []
@@ -215,7 +250,7 @@ async function agentSleptPane(
   const settleStop = runtime.intentionalPtyStops.mark(PTY_ID, 'reversible', 'mailbox-incarnation')
   await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { providerExitObserved: true })
   settleStop(true)
-  persistSleepRecord(runtime, { terminalHandle: handle, ...fields })
+  persistSleepRecord(runtime, { terminalHandle: handle, ...fields }, tabTitle)
   // Main re-composes its panes on the exit, with no window graph.
   await new Promise((resolve) => setImmediate(resolve))
   // Main's hook store keeps the sleep's row while the app runs; a restart starts with none.
@@ -227,7 +262,8 @@ async function agentSleptPane(
 
 function persistSleepRecord(
   runtime: Awaited<ReturnType<typeof createRuntime>>['runtime'],
-  fields: Partial<SleepingAgentSessionRecord>
+  fields: Partial<SleepingAgentSessionRecord>,
+  tabTitle?: string
 ): void {
   const store = storeOf(runtime)!
   const session = store.getWorkspaceSession!('local')!
@@ -247,6 +283,16 @@ function persistSleepRecord(
   store.setWorkspaceSession!(
     {
       ...session,
+      ...(tabTitle === undefined
+        ? {}
+        : {
+            tabsByWorktree: {
+              ...session.tabsByWorktree,
+              [WORKTREE_ID]: session.tabsByWorktree[WORKTREE_ID]!.map((tab) =>
+                tab.id === TAB_ID ? { ...tab, title: tabTitle } : tab
+              )
+            }
+          }),
       sleepingAgentSessionsByPaneKey: {
         ...session.sleepingAgentSessionsByPaneKey,
         [PANE_KEY]: record
@@ -297,6 +343,7 @@ function resumeUnderOldTerminalId(
       agentLaunchAuthority: { launchToken: 'woken-launch', launchAgent: agent }
     })
     runtime.registerPreAllocatedHandleForPty(PTY_ID, name)
+    runtime.vouchSpawnedTerminal(PTY_ID)
     return PTY_ID
   }
 }

@@ -256,6 +256,10 @@ export class TerminalCommandPaint {
     this.reattach = 'vouched'
   }
 
+  sawSpawn(): boolean {
+    return this.reattach === 'vouched'
+  }
+
   /** Output was lost: paint and boundaries since are unknown. A reattached process's retained frame
    *  is never vouched after one, and a fence still awaiting its command holds until a fresh paint;
    *  otherwise every report and any paint count, as with no markers, except the reports a seen
