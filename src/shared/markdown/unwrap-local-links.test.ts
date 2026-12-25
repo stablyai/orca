@@ -30,6 +30,26 @@ describe('unwrapLocalLinks', () => {
     )
   })
 
+  it('unwraps local links and images with CommonMark titles, keeping web titles and malformed links intact', () => {
+    expect(unwrapLocalLinks('See [report](/Users/x/report.pdf "Q3 Report").')).toBe('See report.')
+    expect(unwrapLocalLinks("See [report](/Users/x/report.pdf 'Q3 Report').")).toBe('See report.')
+    expect(unwrapLocalLinks('See [report](/Users/x/report.pdf (Q3 Report)).')).toBe('See report.')
+    expect(unwrapLocalLinks('Open [Q3](</Users/x/My Documents/report.pdf> "Final").')).toBe(
+      'Open Q3.'
+    )
+    expect(unwrapLocalLinks('![Chart](/Users/x/chart.png "Revenue")')).toBe('Chart')
+    expect(unwrapLocalLinks('See [a"b](/Users/x/report.pdf "say \\"hi\\" (v1)").')).toBe('See a"b.')
+    const web =
+      '[Docs](https://example.com "Docs") and [A](<https://example.com/a b> \'A\') and ![L](https://example.com/l.png (Logo))'
+    expect(unwrapLocalLinks(web)).toBe(web)
+    expect(unwrapLocalLinks('Malformed [a](/Users/x/report.pdf "unclosed) stays.')).toBe(
+      'Malformed [a](/Users/x/report.pdf "unclosed) stays.'
+    )
+    expect(unwrapLocalLinks('Plain [a](https://example.com) then "quoted") stays.')).toBe(
+      'Plain [a](https://example.com) then "quoted") stays.'
+    )
+  })
+
   it('unwraps angle-bracket local paths with spaces or unbalanced parentheses without leaking host paths', () => {
     expect(unwrapLocalLinks('Open [Quarterly Report](</Users/x/My Documents/report.pdf>).')).toBe(
       'Open Quarterly Report.'

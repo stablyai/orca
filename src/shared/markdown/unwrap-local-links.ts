@@ -101,10 +101,10 @@ function unwrapOutsideFences(segment: string): string {
   for (let pass = 0; pass < MAX_NESTING_PASSES; pass += 1) {
     const next = replaceInlineLinks(
       text,
-      (label, url, rawUrl, isImage) => {
+      (label, url, rawUrl, isImage, rawSuffix) => {
         if (WEB_LINK_PROTOCOL_RE.test(url)) {
           const destination = needsAngleBrackets(rawUrl) ? `<${rawUrl}>` : rawUrl
-          const raw = `${isImage ? '!' : ''}[${label}](${destination})`
+          const raw = `${isImage ? '!' : ''}[${label}](${destination}${rawSuffix})`
           return isImage ? stash(restore(raw)) : raw
         }
         const restoredLabel = restore(label)
