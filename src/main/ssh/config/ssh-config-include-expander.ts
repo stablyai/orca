@@ -7,6 +7,7 @@ import { parseSshConfigDirective, splitOpenSshArguments } from './ssh-config-arg
 type PathApi = typeof posix | typeof win32
 
 type IncludeExpansionContext = {
+  canonicalPaths: Map<string, string | null>
   cache: Map<string, string>
   home: string
   pathApi: PathApi
@@ -27,6 +28,7 @@ export function expandSshConfigIncludes(configPath: string): string {
   const localHostname = hostname()
 
   const context: IncludeExpansionContext = {
+    canonicalPaths: new Map(),
     cache: new Map(),
     home,
     pathApi,
@@ -45,7 +47,7 @@ function expandSshConfigFile(
   activeStack: string[],
   enclosingBlock = 'Host *'
 ): string[] {
-  const canonicalPath = getCanonicalPath(filePath)
+  const canonicalPath = getCanonicalPath(filePath, context)
   if (!canonicalPath || activeStack.includes(canonicalPath)) {
     return []
   }
@@ -149,7 +151,7 @@ function resolveIncludePaths(pattern: string, context: IncludeExpansionContext):
         // Later repeats through a link change no host, so they must not multiply work or fill the cap.
         const firstPaths = new Map<string, string>()
         for (const path of found) {
-          const realPath = getCanonicalPath(path) ?? path
+          const realPath = getCanonicalPath(path, context) ?? path
           if (firstPaths.has(realPath)) {
             continue
           }
@@ -293,12 +295,19 @@ function hasGlobPattern(input: string): boolean {
   return /[*?[]/.test(input)
 }
 
-function getCanonicalPath(filePath: string): string | null {
-  try {
-    return realpathSync.native(filePath)
-  } catch {
-    return null
+function getCanonicalPath(filePath: string, context: IncludeExpansionContext): string | null {
+  const cached = context.canonicalPaths.get(filePath)
+  if (cached !== undefined) {
+    return cached
   }
+  let resolved: string | null
+  try {
+    resolved = realpathSync.native(filePath)
+  } catch {
+    resolved = null
+  }
+  context.canonicalPaths.set(filePath, resolved)
+  return resolved
 }
 
 function getCurrentUid(): string | undefined {
