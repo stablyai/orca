@@ -3,7 +3,7 @@ import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle
 import {
   errorRows,
   openStopJournal
-} from '../../../native-chat/agent-session-journal/journal-stop-writer.test-fixture'
+} from '../../../native-chat/agent-session-journal/stops/journal-stop-writer.test-fixture'
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 
 // Claude's error result after a person's Stop, through the real translator into the real journal

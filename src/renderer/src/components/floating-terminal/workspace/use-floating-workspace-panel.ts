@@ -13,7 +13,7 @@ import {
   requestFloatingTerminalOpenMaximized
 } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
 import { createFloatingWorkspaceTourInteractionSnapshot } from '@/components/floating-terminal/workspace/floating-workspace-tour-interaction-snapshot'
-import { persistFloatingTerminalPanelOpen } from '../state/floating-terminal-panel-view-state'
+import { persistFloatingTerminalPanelOpen } from '@/store/workspaces/floating/floating-terminal-panel-view-state'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {

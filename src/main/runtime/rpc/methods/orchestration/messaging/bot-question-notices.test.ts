@@ -14,7 +14,7 @@ import {
   type ChatStateReader
 } from '../../../../../native-chat/agent-session-wire/observations/chat-turn-running'
 import type { StructuredAgentSessionStatusState } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-status-journal-projection'
-import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
+import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-view'
 import { botQuestionNotices } from './bot-question-notices'
 
 const BRAVO_SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000301')

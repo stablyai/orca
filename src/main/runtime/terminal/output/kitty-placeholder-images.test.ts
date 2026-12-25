@@ -1,3 +1,4 @@
+import { inspect } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { KittyPlaceholderImages } from './kitty-placeholder-images'
@@ -24,6 +25,11 @@ function restoredIds(images: KittyPlaceholderImages, ids = ANY): string[] {
   return images
     .replayCommands(ids)
     .flatMap((command) => /Ga=p,U=1,q=2,i=(\d+)/.exec(command)?.[1] ?? [])
+}
+
+/** Whether any object still reachable from the cache holds these bytes. */
+function holdsPayload(images: KittyPlaceholderImages, payload: string): boolean {
+  return inspect(images, { depth: null, maxStringLength: null }).includes(payload)
 }
 
 afterEach(() => {
@@ -115,5 +121,28 @@ describe('KittyPlaceholderImages', () => {
       ['2', '3'],
       ['2', '3']
     ])
+  })
+
+  it('holds no bytes of an image once it is reset, deleted, evicted or aborted', async () => {
+    const { images, print, write } = createTerminal()
+    const upload = 'a=T,U=1,i=1;SENTINEL'
+    await print(upload)
+    expect(holdsPayload(images, 'SENTINEL')).toBe(true)
+    await write('\x1bc')
+    expect(holdsPayload(images, 'SENTINEL')).toBe(false)
+    await print(upload)
+    await print('a=d,d=I,i=1')
+    expect(holdsPayload(images, 'SENTINEL')).toBe(false)
+    await print('a=T,U=1,i=1,m=1;SENTINEL')
+    await write('\x1b_Gm=1;SENTINEL\x18')
+    expect(holdsPayload(images, 'SENTINEL')).toBe(false)
+
+    // Other terminals push this upload out while its command is still open.
+    await write('\x1b_Ga=T,U=1,i=1;SENTINEL')
+    const sixMib = 'A'.repeat(6 * MIB)
+    for (let count = 0; count < 6; count++) {
+      await createTerminal().print(`a=T,U=1,i=1;${sixMib}`)
+    }
+    expect(holdsPayload(images, 'SENTINEL')).toBe(false)
   })
 })

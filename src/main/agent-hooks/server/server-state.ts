@@ -39,7 +39,7 @@ import type {
 } from './server-types'
 import { RevisionedMap } from './revisioned-map'
 import { noteRestoredStateEdge } from './status-restored-state'
-import type { TerminalModelWait } from './server-model-wait'
+import type { TerminalModelWait } from './terminal-model-waits'
 import { forgetAgentExit, type AgentExitEvidence } from './agent-exit-evidence'
 import { paneAgentIdentity, type PaneAgentIdentity } from './pane-agent-identity'
 import { cliWriterTopology } from './cli-writer-observation'
@@ -56,6 +56,8 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
     /** The host's word that the pane's shell holds its PTY alone, whatever launch it ran; null
      *  where the host gives none (remote, Windows), so a command mark stands as on main. */
     confirmShellAlone?(paneKey: string, agent?: string): Promise<boolean | null>
+    /** The command line of the agent in the pane's foreground; null where the host can't read it. */
+    readForegroundCommandLine?(paneKey: string, agent: string): Promise<string | null>
     /** The pane's agent ended, proven: its process gone, its shell alone, or its own end hook. */
     agentExited?(paneKey: string): void
     /** Claude waited on its model this long with no hook; true keeps the stopwatch running. */
@@ -125,7 +127,8 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
             ? { sessionOwner: presence.process }
             : {}),
           // A shared host's conversation never leaves a saved record, so one is the pane's.
-          executionHost: row ? (legacy ? cliWriterTopology(row) : 'shared') : 'pane-owned'
+          executionHost: row ? (legacy ? cliWriterTopology(row) : 'shared') : 'pane-owned',
+          ...(row?.attachedFrom ? { attachedClient: true as const } : {})
         }
       : null
   }
@@ -262,7 +265,6 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
   protected statusPersistDueAt = 0
   protected lastStatusPersistStartedAt = Number.NEGATIVE_INFINITY
   protected lastPersistedAuthorityFingerprint: string | null = null
-  protected assistantMessageRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   protected activeHookTurnCompletedAtByPaneKey = new Map<string, number>()
   protected closedAgentStatusTabIds = new Set<string>()
   protected closedAgentStatusPaneKeys = new Set<string>()

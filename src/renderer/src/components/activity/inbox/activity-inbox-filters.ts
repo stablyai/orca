@@ -17,18 +17,18 @@ export function filterActivityInboxEntries(
   entries: readonly ActivityInboxEntry[],
   {
     unreadsOnly,
-    keptWhileUnreadsOnly,
+    popoverItemKey,
     statusFilter,
     searchQuery
   }: {
     unreadsOnly: boolean
-    keptWhileUnreadsOnly: ReadonlySet<string>
+    popoverItemKey: string | null
     statusFilter: ActivityInboxStatusFilter
     searchQuery: string
   }
 ): ActivityInboxEntry[] {
   return entries.filter((entry) => {
-    if (unreadsOnly && !isListedUnderUnreads(entry, keptWhileUnreadsOnly)) {
+    if (unreadsOnly && !isListedUnderUnreads(entry, popoverItemKey)) {
       return false
     }
     return (
@@ -40,9 +40,12 @@ export function filterActivityInboxEntries(
 
 export function isListedUnderUnreads(
   entry: ActivityInboxEntry,
-  keptWhileUnreadsOnly: ReadonlySet<string>
+  popoverItemKey: string | null
 ): boolean {
-  return (!entry.gone && needsActivityInboxAttention(entry)) || keptWhileUnreadsOnly.has(entry.key)
+  return (
+    (!entry.gone && needsActivityInboxAttention(entry)) ||
+    (entry.kind === 'item' && entry.key === popoverItemKey)
+  )
 }
 
 export function matchesActivityInboxStatusFilter(

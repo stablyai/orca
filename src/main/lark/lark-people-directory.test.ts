@@ -183,6 +183,46 @@ describe('listLarkCandidatePeople', () => {
     }
   })
 
+  // `orca lark post "@Ada"` messages the only Ada in this result, so a missed second one is a wrong recipient.
+  it.each(['member list', 'chat page'])(
+    'lists a namesake who joined after a %s failed, once all the groups load',
+    async (failing) => {
+      let down = true
+      const inOps = [{ openId: 'ou_ada', name: 'Ada' }]
+      const { host, store } = makeHost({
+        listChats: async ({ pageToken } = {}) => {
+          if (!pageToken) {
+            return { items: [{ chatId: 'oc_ops', name: 'Ops' }], hasMore: true, pageToken: 'p2' }
+          }
+          if (down && failing === 'chat page') {
+            throw new Error('temporary 503')
+          }
+          return { items: [{ chatId: 'oc_launch', name: 'Launch' }], hasMore: false }
+        },
+        listChatMembers: async (chatId) => {
+          if (down && chatId === 'oc_launch') {
+            throw new Error('temporary 503')
+          }
+          return { items: chatId === 'oc_ops' ? [...inOps] : [], hasMore: false }
+        }
+      })
+      try {
+        const partial = await listLarkDirectory(host, APP_ID, OWN_APPS, 'ada', 1_000)
+        expect(partial.people).toEqual([{ openId: 'ou_ada', name: 'Ada' }])
+
+        inOps.push({ openId: 'ou_ada_second', name: 'Ada' })
+        down = false
+        const retried = await listLarkDirectory(host, APP_ID, OWN_APPS, 'ada', 1_250)
+        expect(retried.people).toEqual([
+          { openId: 'ou_ada', name: 'Ada' },
+          { openId: 'ou_ada_second', name: 'Ada' }
+        ])
+      } finally {
+        store.close()
+      }
+    }
+  )
+
   it('offers other bots in a chat, marked as such, and never the bot’s own apps', async () => {
     const { host, store } = makeHost({
       listChats: async () => ({ items: [{ chatId: 'oc_ok', name: 'Ops' }], hasMore: false }),

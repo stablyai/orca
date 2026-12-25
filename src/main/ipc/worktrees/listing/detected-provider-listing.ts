@@ -260,7 +260,7 @@ export async function listDetectedWorktreesForCapturedRepo(
     // Retained rows need their scan-failure cause to explain why they are unavailable.
     const unavailableReason = describeWorktreeScanFailure(err)
     const failureKind = classifyWorktreeScanFailure(unavailableReason)
-    // A distro the gate would not start (E9), or an offline bridge, is expected: keep stored rows
+    // A distro the gate would not start, or an offline bridge, is expected: keep stored rows
     // (so each can still be removed from Orca), and re-list once a stopped distro runs.
     const wslDistroStopped = wslDistroNotRunningForScanFailure(err)
     if (wslDistroStopped || wslBridgeOfflineRefusalDistro(err) !== null) {

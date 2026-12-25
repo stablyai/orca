@@ -56,6 +56,9 @@ type RawPane = {
   terminal: { modes: { synchronizedOutputMode: boolean } }
 }
 
+// The rebuild queue holds panes weakly; the app holds them, so the test must too or GC empties the queue.
+const heldPanes: ManagedPaneInternal[] = []
+
 function fakePane(): { pane: ManagedPaneInternal; raw: RawPane } {
   const raw = {
     webglAddon: newAddon(),
@@ -66,6 +69,7 @@ function fakePane(): { pane: ManagedPaneInternal; raw: RawPane } {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rebuilder reads only the addon, deferral and context-loss flags, the container's connection and the terminal's modes, all supplied here.
   const pane = raw as unknown as ManagedPaneInternal
+  heldPanes.push(pane)
   return { pane, raw }
 }
 
@@ -84,6 +88,7 @@ describe('atlas-rebuild context recreation', () => {
   beforeEach(async () => {
     vi.useFakeTimers()
     vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setTimeout(callback, 16))
+    heldPanes.length = 0
     attaches.count = 0
     interactionHold.ms = 0
     parked.value = false

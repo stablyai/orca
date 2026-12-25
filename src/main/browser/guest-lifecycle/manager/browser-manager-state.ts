@@ -111,7 +111,8 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   protected readonly clearedLoadErrorsByGuestId = new Map<number, BrowserLoadError>()
   protected readonly httpStatusByGuestId = new Map<number, { status: number; pathKey: string }>()
   // Offscreen pages have no renderer to hold their icon for session-tab rows.
-  protected readonly remoteTabFaviconUrlByGuestId = new Map<number, string>()
+  /** Null once a guest is known to show no icon; absent until it says. */
+  protected readonly remoteTabFaviconUrlByGuestId = new Map<number, string | null>()
   // A viewer's mute outlives the page's guest, as a desktop tab re-mutes each new guest.
   protected readonly mutedOffscreenPageIds = new Set<string>()
   protected browserGuestStateChangedListener: ((worktreeId: string) => void) | null = null

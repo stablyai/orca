@@ -1,4 +1,4 @@
-// Slice 10: a file IPC call into an offline bridge project is refused before any allowed-roots
+// A file IPC call into an offline bridge project is refused before any allowed-roots
 // lookup or realpath, either of which would touch the distro over 9P.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Path from 'node:path'

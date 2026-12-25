@@ -1,4 +1,5 @@
 import {
+  isRuntimePathAbsolute,
   normalizeRuntimePathForComparison,
   normalizeRuntimePathForLocalPlatform
 } from '../file-access/cross-platform-path'
@@ -98,6 +99,25 @@ export function splitWorktreeId(worktreeId: string): ParsedWorktreeId | null {
     repoId: worktreeId.slice(0, separatorIdx),
     worktreePath: worktreeId.slice(separatorIdx + WORKTREE_ID_SEPARATOR.length)
   }
+}
+
+/** A folder name can end in ASCII spaces; any other outer whitespace is never part of a path. */
+export function endsInSpacesOnly(value: string): boolean {
+  return value === value.trimStart() && /^ +$/.test(value.slice(value.trimEnd().length))
+}
+
+/** Workspace ids are trimmed, except that `repoId::/path ` keeps the spaces ending its folder name. */
+export function isWorkspaceIdSpacingValid(workspaceId: string): boolean {
+  if (workspaceId === workspaceId.trim()) {
+    return true
+  }
+  const parsed = splitWorktreeId(workspaceId)
+  return (
+    parsed !== null &&
+    parsed.repoId !== '' &&
+    isRuntimePathAbsolute(parsed.worktreePath) &&
+    endsInSpacesOnly(workspaceId)
+  )
 }
 
 /** `worktreeId` with its path mapped; the repo id and a folder workspace's instance suffix stay. */

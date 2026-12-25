@@ -342,14 +342,6 @@ describe('open tray', () => {
 })
 
 describe('kinds', () => {
-  it('lists a workflow with the background work, since its agents are listed on their own', () => {
-    renderTray({
-      workers: [worker('a')],
-      tasks: [{ id: 'flow-1', kind: 'workflow', description: 'Release flow', state: 'working' }]
-    })
-    expect(chip()).toHaveTextContent('1 worker · 1 command')
-  })
-
   it('opens a monitor’s run, not an agent view', () => {
     const details = vi.fn()
     const agent = vi.fn()

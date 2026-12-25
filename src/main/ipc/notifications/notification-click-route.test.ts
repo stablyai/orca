@@ -18,7 +18,7 @@ vi.mock('../../window/ownership/workspace-selection', () => ({ selectWorkspace }
 const { openNotificationClickRoute, resolveChatNoticeClickRoute, resolveOwnerNoticeClickTarget } =
   await import('./notification-click-route')
 const { notifyBotItemQuestion } = await import('../../bots/bot-item-question-notice')
-const { notifyBotCouldNotFinish } = await import('../../bots/bot-could-not-finish')
+const { notifyBotCouldNotFinish } = await import('../../bots/automations/bot-could-not-finish')
 
 describe('resolveChatNoticeClickRoute', () => {
   beforeEach(() => {
