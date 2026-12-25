@@ -1,6 +1,6 @@
-import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { expectElementWraps } from '../../../component-fixtures/expect-element-wraps'
+import { expectElementWraps } from '@/component-fixtures/expect-element-wraps'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
 import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
 
