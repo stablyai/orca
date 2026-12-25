@@ -1,14 +1,16 @@
 import { stat } from 'node:fs/promises'
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import { droidVerdictFields } from '../../../shared/agent-hook-listener/providers/droid/droid-turn-outcome'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { retainClaudeLeadModel } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
-import { claudeReplyModelChange } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-transcript-reply-model'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
+import { droidVerdictFields } from '#shared/agent-hook-listener/providers/droid/droid-turn-outcome'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import { retainClaudeLeadModel } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
+import { claudeReplyModelChange } from '#shared/agent-hook-listener/providers/claude/transcripts/claude-transcript-reply-model'
 import {
   areAllAntigravityReadSlotsAbandoned,
   isAntigravityTranscriptPathStalled
-} from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-async-reads'
-import { normalizeAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-hook-listener/providers/antigravity/antigravity-transcript-async-reads'
+import { normalizeAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import type { LocalHookAdmission } from './local-hook-admission'
 import {
   replyModelRead,
   replyRead,
@@ -16,14 +18,7 @@ import {
   type StopTranscriptFind,
   type StopTranscriptRead
 } from './server-stop-transcript-reads'
-import { AgentHookServerStatusRetries } from './server-status-retries'
-import {
-  stampReplayedHookTimestamp,
-  type EnrichedAgentHookEventPayload,
-  type IncomingAgentHookEvent,
-  type NormalizedLocalHook
-} from './server-types'
-import { firstHookHeardObserver } from '../../telemetry/agent-hook-telemetry'
+import type { EnrichedAgentHookEventPayload, NormalizedLocalHook } from './server-types'
 
 /** One Stop's pending transcript reads. Each retries on its own timer and publishes its find at
  *  once; any later hook that changes the row ends them all. */
@@ -31,8 +26,8 @@ type StopReplyClaim = {
   readonly source: AgentHookSource
   readonly body: unknown
   readonly paneKey: string
-  readonly token: string
-  readonly generation: number
+  /** False once hooks were turned off or the server restarted. */
+  readonly hooksCurrent: () => boolean
   /** The Stop's row as last published; each read adds to it only while the pane still holds it. */
   row: EnrichedAgentHookEventPayload
   pendingReads: number
@@ -43,72 +38,35 @@ type StopReplyClaim = {
 
 /** A Stop that came without its reply gets it from the transcript, and a Droid Stop its turn
  *  verdict, read off the event loop. */
-export abstract class AgentHookServerStopTranscriptReply extends AgentHookServerStatusRetries {
+export class StopReplyReads {
   /** One per pane with a read in flight; any later hook that changes the row ends it. */
-  private readonly stopReplyClaims = new Map<string, StopReplyClaim>()
+  private readonly claims = new Map<string, StopReplyClaim>()
 
-  /** Whatever cancels a pending reply retry also ends the pane's pending reads. */
-  protected override clearAssistantMessageRetry(paneKey: string): void {
-    super.clearAssistantMessageRetry(paneKey)
-    const claim = this.stopReplyClaims.get(paneKey)
+  constructor(
+    private readonly state: HookListenerState,
+    private readonly host: {
+      /** A check that answers false once hooks were turned off or the server restarted. */
+      hooksFence: () => () => boolean
+      localHooks: Pick<LocalHookAdmission, 'accepts'>
+      restate: (row: AgentHookEventPayload) => EnrichedAgentHookEventPayload | undefined
+    }
+  ) {}
+
+  end(paneKey: string): void {
+    const claim = this.claims.get(paneKey)
     if (claim) {
-      this.endStopReplyClaim(claim)
+      this.endClaim(claim)
     }
   }
 
-  /** Server stop or status hooks off: every pending reply retry and read ends. */
-  protected clearAllAssistantMessageRetries(): void {
-    for (const timer of this.assistantMessageRetryTimers.values()) {
-      clearTimeout(timer)
+  endAll(): void {
+    for (const claim of this.claims.values()) {
+      this.endClaim(claim)
     }
-    this.assistantMessageRetryTimers.clear()
-    for (const claim of this.stopReplyClaims.values()) {
-      this.endStopReplyClaim(claim)
-    }
-  }
-
-  /** Applies a live hook, then reads the reply text it did not carry and a Droid Stop's verdict. */
-  protected applyLocalHookAndReply(
-    source: AgentHookSource,
-    body: unknown,
-    event: IncomingAgentHookEvent,
-    normalized: NormalizedLocalHook
-  ): EnrichedAgentHookEventPayload | undefined {
-    const rowBefore = this.state.lastStatusByPaneKey.get(event.paneKey)
-    const enriched = this.applyObservedLocalHook(event, normalized.onAccepted)
-    if (!enriched) {
-      return undefined
-    }
-    // A refused hook must not retry onto, or end the read of, the row it lost to.
-    if (enriched !== rowBefore) {
-      firstHookHeardObserver.onHook?.(enriched.payload.agentType, 'local', enriched.paneKey)
-      if (!normalized.stopTranscriptPath) {
-        this.scheduleAssistantMessageRetry(source, body, enriched)
-      }
-    }
-    this.followStopReply(source, body, rowBefore, enriched, normalized)
-    return enriched
-  }
-
-  /** Spool replay applies with its recorded receipt, then follows up on a Stop's reply the same way. */
-  protected applyReplayAndReply(
-    source: AgentHookSource,
-    body: unknown,
-    event: AgentHookEventPayload,
-    normalized: NormalizedLocalHook,
-    receivedAt: number
-  ): EnrichedAgentHookEventPayload | undefined {
-    const rowBefore = this.state.lastStatusByPaneKey.get(event.paneKey)
-    const replay = stampReplayedHookTimestamp(event, receivedAt, rowBefore)
-    const enriched = this.applyObservedLocalHook(replay, normalized.onAccepted, receivedAt)
-    if (enriched) {
-      this.followStopReply(source, body, rowBefore, enriched, normalized)
-    }
-    return enriched
   }
 
   /** After every applied live hook: it ends the pane's pending reads, or starts them for its Stop. */
-  protected followStopReply(
+  follow(
     source: AgentHookSource,
     body: unknown,
     rowBefore: AgentHookEventPayload | undefined,
@@ -119,10 +77,7 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
     if (enriched === rowBefore) {
       return
     }
-    const previousClaim = this.stopReplyClaims.get(enriched.paneKey)
-    if (previousClaim) {
-      this.endStopReplyClaim(previousClaim)
-    }
+    this.end(enriched.paneKey)
     // A child's held permission card is not the lead's Stop row; restating it would drop the card.
     if (enriched.toolAgentId !== undefined) {
       return
@@ -157,35 +112,34 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
       source,
       body,
       paneKey: enriched.paneKey,
-      token: this.token,
-      generation: this.statusHookGeneration,
+      hooksCurrent: this.host.hooksFence(),
       row: enriched,
       pendingReads: reads.length,
       timers: new Set()
     }
-    this.stopReplyClaims.set(enriched.paneKey, claim)
+    this.claims.set(enriched.paneKey, claim)
     // A slow or stalled read never holds back the other's find.
     for (const [transcriptPath, read] of reads) {
-      this.readStopTranscript(claim, transcriptPath, read)
+      this.readTranscript(claim, transcriptPath, read)
     }
   }
 
   /** Claude's statusline names the live model, even an unchanged one, so it wins over a pending
    *  Stop read of the model that wrote the reply. */
-  protected supersedeStopReplyModel(paneKey: string): void {
-    const claim = this.stopReplyClaims.get(paneKey)
+  supersedeModel(paneKey: string): void {
+    const claim = this.claims.get(paneKey)
     if (claim) {
       claim.replyModelSuperseded = true
     }
   }
 
-  private endStopReplyClaim(claim: StopReplyClaim): void {
+  private endClaim(claim: StopReplyClaim): void {
     for (const timer of claim.timers) {
       clearTimeout(timer)
     }
     claim.timers.clear()
-    if (this.stopReplyClaims.get(claim.paneKey) === claim) {
-      this.stopReplyClaims.delete(claim.paneKey)
+    if (this.claims.get(claim.paneKey) === claim) {
+      this.claims.delete(claim.paneKey)
     }
   }
 
@@ -195,11 +149,9 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
   private currentStopRow(claim: StopReplyClaim): AgentHookEventPayload | undefined {
     const row = this.state.lastStatusByPaneKey.get(claim.paneKey)
     const stop = claim.row
-    return this.statusHooksEnabled &&
-      this.token === claim.token &&
-      this.statusHookGeneration === claim.generation &&
-      this.stopReplyClaims.get(claim.paneKey) === claim &&
-      this.acceptsHook(claim.source, claim.body, claim.paneKey) &&
+    return claim.hooksCurrent() &&
+      this.claims.get(claim.paneKey) === claim &&
+      this.host.localHooks.accepts(claim.source, claim.body, claim.paneKey) &&
       row &&
       !('paneSleep' in row && row.paneSleep) &&
       !('providerSessionOnly' in row && row.providerSessionOnly) &&
@@ -215,7 +167,7 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
 
   /** The Stop already applied in hook order; one read off the event loop retries on its own budget
    *  until it finds what it reads, then adds that to the Stop's row. */
-  private readStopTranscript(
+  private readTranscript(
     claim: StopReplyClaim,
     transcriptPath: string,
     read: StopTranscriptRead,
@@ -223,7 +175,7 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
     progress: { scannedSize?: number } = {}
   ): void {
     if (!this.currentStopRow(claim)) {
-      this.endStopReplyClaim(claim)
+      this.endClaim(claim)
       return
     }
     const scan = async (): Promise<StopTranscriptFind | undefined> => {
@@ -249,7 +201,7 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
     void scan().then((found) => {
       const row = this.currentStopRow(claim)
       if (!row) {
-        this.endStopReplyClaim(claim)
+        this.endClaim(claim)
         return
       }
       const delay = found ? undefined : read.retryDelayMs(attempt)
@@ -257,23 +209,23 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
         // Stop can precede the transcript flush.
         const timer = setTimeout(() => {
           claim.timers.delete(timer)
-          this.readStopTranscript(claim, transcriptPath, read, attempt + 1, progress)
+          this.readTranscript(claim, transcriptPath, read, attempt + 1, progress)
         }, delay)
         timer.unref?.()
         claim.timers.add(timer)
         return
       }
       if (found) {
-        this.restateStopRow(claim, row, found)
+        this.restateRow(claim, row, found)
       }
       claim.pendingReads -= 1
       if (claim.pendingReads === 0) {
-        this.endStopReplyClaim(claim)
+        this.endClaim(claim)
       }
     })
   }
 
-  private restateStopRow(
+  private restateRow(
     claim: StopReplyClaim,
     row: AgentHookEventPayload,
     { text, verdict, model }: StopTranscriptFind
@@ -304,8 +256,8 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
       })
     }
     // The restate is this Stop's own row change: it must not end the Stop's other read.
-    this.stopReplyClaims.delete(claim.paneKey)
-    const restated = this.applyRestatedStatus({
+    this.claims.delete(claim.paneKey)
+    const restated = this.host.restate({
       ...row,
       payload,
       // The whole reply answers the lead's turn; the row keeps only its capped preview.
@@ -318,6 +270,6 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
       retainClaudeLeadModel(this.state, claim.paneKey, newModel)
     }
     claim.row = restated ?? claim.row
-    this.stopReplyClaims.set(claim.paneKey, claim)
+    this.claims.set(claim.paneKey, claim)
   }
 }
