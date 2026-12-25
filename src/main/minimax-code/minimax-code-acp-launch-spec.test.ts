@@ -4,8 +4,11 @@ import { expect, it, onTestFinished } from 'vitest'
 import { checkAgentLaunchModelPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
 import { AcpScriptedAgent } from '../acp/process/testing/acp-scripted-agent.test-support'
 import { AcpSessionRuntime } from '../acp/protocol/acp-session-runtime'
-import { applyAcpSessionOption } from '../acp/options/acp-session-option-write'
-import { acpSteerMode } from '../acp/turns/acp-turn-dispatch-contract'
+import {
+  applyAcpSessionOption,
+  needsAcpInteractionMode
+} from '../acp/options/acp-session-option-write'
+import { waitForAcpInteractionMode } from '../acp/session/acp-dispatch-gates'
 import { AcpStructuredOptions } from '../acp/options/acp-structured-options'
 import type { AcpStructuredSession } from '../acp/session/acp-structured-session-contract'
 import { applyAcpMessageOptions } from '../acp/turns/acp-message-execution-options'
@@ -143,23 +146,43 @@ it('waits for the requested mode before steering and leaves permissions alone', 
       { key: 'interactionMode', value },
       { agent: spec.agent, timeoutMs: 1000 }
     )
-  const steer = (interactionMode: 'plan' | 'default') =>
-    acpSteerMode(
-      options,
-      {
-        body: { kind: 'message', role: 'user', blocks: [] },
-        executionOptions: { interactionMode }
-      },
-      false
-    )
-  await switchTo('plan')
-  expect(steer('plan')).toBe('wait')
+  const idle = Promise.withResolvers<void>()
+  const turns = {
+    running: true,
+    withdrawalEpoch: 0,
+    withdrawnSince: (epoch: number) =>
+      epoch === turns.withdrawalEpoch ? null : ('stopped' as const),
+    whenIdle: () => idle.promise
+  }
+  const submit = async (interactionMode: 'plan' | 'default', liveTurnId?: string) => {
+    await waitForAcpInteractionMode(options, turns, {
+      liveTurnId,
+      executionOptions: { interactionMode }
+    })
+    if (needsAcpInteractionMode(options, interactionMode)) {
+      await switchTo(interactionMode)
+    }
+  }
+  await expect(submit('plan', 'active')).rejects.toMatchObject({ outcome: { state: 'rejected' } })
+  const withdrawn = submit('plan')
+  turns.withdrawalEpoch++
+  turns.running = false
+  idle.resolve()
+  await expect(withdrawn).rejects.toMatchObject({ outcome: { state: 'rejected' } })
+  expect(agent.frames.some((frame) => frame.method === 'session/set_mode')).toBe(false)
+  await submit('plan')
+  expect(needsAcpInteractionMode(options, 'plan')).toBe(true)
   options.adoptCurrentMode('plan')
-  expect(steer('plan')).toBe('steer')
-  await switchTo('default')
-  expect(steer('default')).toBe('wait')
+  turns.running = true
+  await submit('plan', 'active')
+  await expect(submit('default', 'active')).rejects.toMatchObject({
+    outcome: { state: 'rejected' }
+  })
+  turns.running = false
+  await submit('default')
+  expect(needsAcpInteractionMode(options, 'default')).toBe(true)
   options.adoptCurrentMode('default')
-  expect(steer('default')).toBe('steer')
+  expect(needsAcpInteractionMode(options, 'default')).toBe(false)
   expect(options.reportedPermissionMode(spec.permissionModeConfig?.values)).toBe('auto')
   options.adoptSession({})
   await expect(switchTo('plan')).rejects.toThrow('offers no session option')

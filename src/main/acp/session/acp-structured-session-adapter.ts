@@ -15,7 +15,6 @@ import type { AcpStructuredSession } from './acp-structured-session-contract'
 import * as msgOptions from '../turns/acp-message-execution-options'
 import * as stop from '../turns/acp-structured-stop'
 import { acpSteerCommand, refuseLiveModelCommand } from '../turns/acp-pending-steers'
-import { acpSteerMode } from '../turns/acp-turn-dispatch-contract'
 import { acpDispatchPrompt } from '../turns/acp-prompt-content'
 import * as adapterDeps from './acp-structured-session-adapter-deps'
 import { readAcpLiveOptions } from '../options/acp-live-options'
@@ -33,7 +32,6 @@ import { AcpTextTasks } from '../text-task/acp-text-task'
 import { supportsAcpStructuredLocation } from './acp-structured-location-support'
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
-import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { AcpSessionDispatchGates } from './acp-dispatch-gates'
 
 type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
@@ -112,8 +110,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       return rejectedAcpDispatch(lost)
     }
     const session = this.live(input.sessionId)
-    const mail = orchestrationMailNotice(input.body.from) !== null
-    return this.dispatchGates.track(session, mail, () => this.dispatchTo(session, input, mail))
+    return this.dispatchGates.track(session, input, (mail) => this.dispatchTo(session, input, mail))
   }
 
   private async dispatchTo(
@@ -175,7 +172,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
             steerCommand: acpSteerCommand(session, input.body),
             ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
           },
-          acpSteerMode(session.options, input, mail)
+          mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
         this.children.staleModels.admitted(sessionId, session.options)
       })

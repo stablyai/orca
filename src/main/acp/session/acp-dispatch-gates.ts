@@ -1,3 +1,9 @@
+import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
+import {
+  refuseLiveInput,
+  type StructuredAgentSessionDispatchInput
+} from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
+import { needsAcpInteractionMode } from '../options/acp-session-option-write'
 import type { AcpStructuredSession } from './acp-structured-session-contract'
 import * as childState from './children/acp-structured-child'
 import type { AcpStructuredChild } from './children/acp-structured-child'
@@ -9,11 +15,19 @@ export class AcpSessionDispatchGates {
   /** Sessions where a queue check actually observed preparation gating, needing a wake on release. */
   private readonly gated = new WeakSet<AcpStructuredSession>()
 
-  async track<T>(session: AcpStructuredSession, mail: boolean, run: () => Promise<T>): Promise<T> {
+  async track<T>(
+    session: AcpStructuredSession,
+    input: StructuredAgentSessionDispatchInput,
+    run: (mail: boolean) => Promise<T>
+  ): Promise<T> {
+    const mail = orchestrationMailNotice(input.body.from) !== null
     const map = mail ? this.preparingMail : this.preparingQueued
     map.set(session, (map.get(session) ?? 0) + 1)
     try {
-      return await run()
+      if (session.options.modes) {
+        await waitForAcpInteractionMode(session.options, session.turns, input)
+      }
+      return await run(mail)
     } finally {
       const remaining = (map.get(session) ?? 1) - 1
       map.set(session, remaining)
@@ -50,5 +64,31 @@ export class AcpSessionDispatchGates {
 
   private isPreparing(session: AcpStructuredSession): boolean {
     return Boolean(this.preparingMail.get(session) || this.preparingQueued.get(session))
+  }
+}
+
+/** A deferred session/set_mode belongs to a fresh prompt. A live batch cannot follow it there. */
+export async function waitForAcpInteractionMode(
+  options: AcpStructuredSession['options'],
+  turns: Pick<
+    AcpStructuredSession['turns'],
+    'running' | 'whenIdle' | 'withdrawalEpoch' | 'withdrawnSince'
+  >,
+  input: Pick<StructuredAgentSessionDispatchInput, 'executionOptions' | 'liveTurnId' | 'signal'>
+): Promise<void> {
+  const mode = input.executionOptions?.interactionMode
+  if (!mode || !needsAcpInteractionMode(options, mode)) {
+    return
+  }
+  if (input.liveTurnId !== undefined) {
+    refuseLiveInput()
+  }
+  if (turns.running) {
+    const epoch = turns.withdrawalEpoch
+    await turns.whenIdle(input.signal)
+    input.signal?.throwIfAborted()
+    if (turns.withdrawnSince(epoch)) {
+      refuseLiveInput()
+    }
   }
 }
