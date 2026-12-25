@@ -42,6 +42,7 @@ import type { OverlayHooks } from './remote-server-layout-types'
 import { TextsSavedToSession } from './remote-server-texts-saved-to-session'
 import { MergedOverlays } from './remote-server-merged-overlays'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { PerServerJsonFile } from './per-server-json-file'
 import { RemoteServerTabSelectionStore } from './remote-server-tab-selection-store'
 
@@ -158,6 +159,7 @@ export class RemoteServerDesktopOverlayStore {
           draft: () => true
         })
       }
+      this.savedToSession.onWindowClosed(environmentId)
     }
     this.recoveredTexts.forEach((pages) => pages.delete(windowKey))
   }
@@ -269,18 +271,17 @@ export class RemoteServerDesktopOverlayStore {
   async listUnsavedFiles(environmentId: string): Promise<string[]> {
     await this.ready()
     const saved = this.readSaved(environmentId)
-    const { readMovedDrafts, savesToSession } = this.hooks
-    return unsavedServerFileKeys(this.entries.get(environmentId), saved, {
-      readMovedDrafts,
-      ...(savesToSession?.(environmentId) ? { liveWindowKeys: this.liveWindowKeys() } : {})
-    })
+    return unsavedServerFileKeys(this.entries.get(environmentId), saved, this.hooks.readMovedDrafts)
   }
 
   listEnvironmentIds = (): string[] => [...this.entries.keys()]
 
   /** Before the settle: a kept text a window saved to its session can be discarded there from then on. */
-  noteSavedSession = (environmentId: string, textsSavedBy: string | null): Promise<void> =>
-    this.savedToSession.noteSaved(environmentId, textsSavedBy)
+  noteSavedSession = (
+    environmentId: string,
+    windowKey: string,
+    carriedFiles: boolean
+  ): Promise<void> => this.savedToSession.noteSaved(environmentId, windowKey, carriedFiles)
 
   private saveSoon(environmentId: string): void {
     this.mergedCache.delete(environmentId)
@@ -317,12 +318,11 @@ export class RemoteServerDesktopOverlayStore {
     this.mergedCache.delete(environmentId)
     this.tabSelection.remove(environmentId)
     const entry = this.entries.get(environmentId)
-    if (!entry?.draftsInitialized) {
+    if (this.savedToSession.retire(environmentId) || !entry?.draftsInitialized) {
       return null
     }
     this.saveSoon(environmentId)
-    const shown = splitRetiredTexts(entry, this.liveWindowKeys())
-    return this.hooks.savesToSession?.(environmentId) ? null : shown
+    return splitRetiredTexts(entry, this.liveWindowKeys(), [MAIN_WINDOW_KEY])
   }
 
   /** Unsaved texts are on disk when this returns; throws when that failed. */

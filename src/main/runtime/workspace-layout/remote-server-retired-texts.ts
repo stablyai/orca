@@ -37,12 +37,14 @@ const addDraft = (
 }
 
 /**
- * Leaves in `entry` the texts no open window's tab shows. The others are returned for the saved
- * session, where windows save theirs until they settle on the server again.
+ * Leaves in `entry` the texts no tab of a saving window shows. The others are returned for the saved
+ * session, where windows save theirs until they settle on the server again. Another window can close
+ * with its server tabs, and the main window's next save would drop its text there: it is no saving one.
  */
 export function splitRetiredTexts(
   entry: PersistedServerOverlay,
-  liveWindowKeys: readonly string[]
+  liveWindowKeys: readonly string[],
+  savingWindowKeys: readonly string[]
 ): Drafts {
   const shown: Record<string, PersistedOpenFile> = {}
   const live = liveWindowKeys.flatMap((key) => entry.byWindow[key] ?? [])
@@ -52,8 +54,8 @@ export function splitRetiredTexts(
   const kept = emptyOverlayBucket()
   for (const windowKey of orderedWindowKeys(entry.byWindow).toReversed()) {
     for (const [tabKey, draft] of Object.entries(entry.byWindow[windowKey]!.drafts)) {
-      const isShown = liveWindowKeys.includes(windowKey) && !draft.waiting
-      if (isShown && isOlderCopy(tabKey, draft)) {
+      const isShown = savingWindowKeys.includes(windowKey) && !draft.waiting
+      if (liveWindowKeys.includes(windowKey) && !draft.waiting && isOlderCopy(tabKey, draft)) {
         continue
       }
       addDraft(isShown ? shown : kept.drafts, tabKey, readableDraft(draft, undefined))

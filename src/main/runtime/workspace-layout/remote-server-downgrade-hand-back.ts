@@ -29,6 +29,6 @@ export function handBackOnDowngrade(
   } else if (!hasSaved) {
     return true
   }
-  overlay.savedToSession.keepBeside(environmentId)
+  overlay.savedToSession.onKept(environmentId)
   return false
 }

@@ -13,27 +13,17 @@ import {
   releaseStagedDrafts,
   type ReadMovedDrafts
 } from './remote-server-moved-drafts'
-import { splitRetiredTexts } from './remote-server-retired-texts'
 
-/**
- * One key per file. `saved` counts until windows first settled on the server; later it is an old copy.
- * `liveWindowKeys`: windows save there again, so what these showed counts only from `saved`.
- */
+/** One key per file. `saved` counts while windows save their texts there; later it is an old copy. */
 export function unsavedServerFileKeys(
   stored: PersistedServerOverlay | undefined,
   saved: WorkspaceSessionState | null | undefined,
-  {
-    readMovedDrafts = () => null,
-    liveWindowKeys
-  }: { readMovedDrafts?: ReadMovedDrafts; liveWindowKeys?: readonly string[] } = {}
+  readMovedDrafts: ReadMovedDrafts = () => null
 ): string[] {
   // A copy, since these steps would record that a window read the texts.
   const entry = structuredClone(stored)
   if (entry) {
     releaseStagedDrafts(entry, readMovedDrafts)
-    if (liveWindowKeys && entry.draftsInitialized) {
-      splitRetiredTexts(entry, liveWindowKeys)
-    }
     followSavedSession(entry, saved, false)
   }
   const sources = [

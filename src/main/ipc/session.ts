@@ -75,7 +75,8 @@ export function registerSessionHandlers(
     if (environmentId) {
       void runtime.remoteServerLayouts?.partitions.overlay.noteSavedSession(
         environmentId,
-        save.openFilesByWorktree ? windowKey : null
+        windowKey,
+        save.openFilesByWorktree !== undefined
       )
     }
   }
