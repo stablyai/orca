@@ -3,6 +3,7 @@ import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { openIt, saved, text } from './drafts.mjs'
 import { asPrerelease } from './released.mjs'
+import { typedApart } from './typed-apart.mjs'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
@@ -343,6 +344,6 @@ async function secondtext(tag, w, how) {
   log('on disk ' + JSON.stringify(q.wsl('-d', 'qarun', '-u', 'u', '--', 'cat', `${cw}/a.txt`))); await end('second end'); await openIt(cw); await q.sleep(4000); const two = await texts('restart 2'); await q.shot(tag + '-restart2')
   log(how === 'both' ? `RESULT both, restart 2: SECOND ${/SECOND/.test(two)}, MAINTEXT ${/MAINTEXT/.test(two)}, recovered ${/recovered/.test(two)}` : `RESULT ${how}, second window back ${back}: unsaved SECOND after restart 2 ${/SECOND/.test(two)} (must be false), on disk ${JSON.stringify(q.wsl('-d', 'qarun', '-u', 'u', '--', 'cat', `${cw}/a.txt`))}`); await kill()
 }
-const EXTRA = { secondtext, mixed, movewin, plainwindow, never, earlywindow, firstmount, downgrade, towindow, selected, real, switching, slow, early, shared, failed, back }
+const EXTRA = { apart: typedApart({ begin, kill, tabMenu, menuItem, TAB, VIEW, off }), secondtext, mixed, movewin, plainwindow, never, earlywindow, firstmount, downgrade, towindow, selected, real, switching, slow, early, shared, failed, back }
 const wrap = async (n, f) => { try { await f() } catch (e) { log(`CASE ${n} THREW ${e.stack}`); try { await q.killApp() } catch {} } }
 export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => EXTRA[n] ? EXTRA[n]('ed' + id, 'e' + id, ...a) : n === 'known' ? known('ed' + id, 'e' + id, ...a) : n === 'fresh' ? fresh('ed' + id, 'e' + id) : n === 'again' ? again2('ed' + id, 'e' + id, ...a) : n === 'late' ? late('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }

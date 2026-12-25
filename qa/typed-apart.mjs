@@ -1,0 +1,66 @@
+// #82365: two windows show the same unsaved text of a host file and each types on. how: back (the second window's tab moves back) | stored (then the main tab, with the other text stored beside it, moves out) | early (after a restart the tab moves out before the stored text was recovered)
+import * as q from './lib.mjs'
+import { openIt, saved } from './drafts.mjs'
+const { step, log, js } = q
+export const typedApart = ({ begin, kill, tabMenu, menuItem, TAB, VIEW, off }) => async function apart(tag, w, how) {
+  const P = await begin(tag, w), cw = P[0][2]
+  await step('move', () => q.moveAll('qarun'), 900); await q.leaveSettings(); await q.sleep(6000); await openIt(cw); await q.click(TAB); await q.sleep(2000)
+  const typeIn = async (key, word) => {
+    const X = await q.win(key); if (!X) return log(`NO WINDOW ${key}`)
+    let p; for (let i = 0; i < 60 && !Array.isArray(p); i++) { p = await X.ev(q.rect(VIEW)); if (!Array.isArray(p)) await q.sleep(200) }
+    if (!Array.isArray(p)) { X.close(); return log(`NO EDITOR in ${key}`) }
+    await X.clickAt(p); await X.press('End', 35, 2); for (const c of word) await X.char(c); await q.sleep(1500)
+    log(`typed ${word}in ${key}: ${JSON.stringify(await X.ev(`return ${VIEW}?.innerText`))}`); X.close()
+  }
+  const texts = async (t) => {
+    const r = await q.eachWindow(`return {drafts:Object.entries(g().editorDrafts||{}).map(([k,v])=>[decodeURIComponent(k).split('/').slice(-2).join('/'),v]),waiting:Object.values(g().strandedEditorDrafts||{}).flat().map(d=>d.dirtyDraftContent),open:(g().openFiles||[]).filter(f=>/a.*\\.txt/.test(f.filePath)).map(f=>[f.filePath.split('/').slice(-2).join('/'),f.isDirty])}`)
+    for (const [k, x] of r) log(`TEXTS ${t}: ${String(k).slice(0, 8)} ${JSON.stringify(x)}`)
+    await q.shot(`${tag}-${t.replace(/\W+/g, '-')}`); return JSON.stringify(r)
+  }
+  const count = (r, x) => r.split(x).length - 1
+  const verdict = (t, r, ...words) => log(`RESULT ${how}, ${t}: ${words.map((x) => `${x} shown ${count(r, x)} times`).join(', ')}, recovered tabs ${count(r, '(recovered')}`)
+  const end = async (t) => { await q.sleep(9000); log('end by force ' + (await q.killApp()).slice(0, 40)); await q.sleep(1500); log(`SAVED ${t}\n` + saved(tag, ['/' + w + '/'])); q.hold('qarun') }
+  const restart = async (t) => { await end(t); await step('restart ' + t, () => q.startApp(tag, off)); await q.sleep(14000); await openIt(cw); await q.sleep(5000) }
+  const out = async () => { await q.click(TAB); await q.sleep(1000); log(await tabMenu()); log(await menuItem('^Move to New Window')); await q.sleep(9000) }
+  const rightClick = async (Y, p) => { for (const type of ['mousePressed', 'mouseReleased']) await Y.send('Input.dispatchMouseEvent', { type, x: p[0], y: p[1], button: 'right', clickCount: 1 }) }
+  const home = async () => {
+    const Y = await q.win('*'); if (!Y) return log('NO SECOND WINDOW')
+    const p = await Y.ev(TAB); if (!Array.isArray(p)) { Y.close(); return log('NO TAB in the second window') }
+    await rightClick(Y, p); await q.sleep(1200)
+    log('its menu ' + JSON.stringify(await Y.ev(`return [...document.querySelectorAll('[role=menuitem]')].filter(e=>e.offsetParent).map(e=>e.innerText.trim())`)))
+    const item = (re) => Y.ev(`const e=[...document.querySelectorAll('[role=menuitem]')].find(e=>e.offsetParent&&new RegExp(A.re).test(e.innerText.trim()));if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`, { re }).catch(() => null)
+    let at = await item('^Move (back|to (Main )?Window)'); if (Array.isArray(at)) await Y.clickAt(at); await q.sleep(1500)
+    at = await item('^(Move to )?Main Window'); if (Array.isArray(at)) await Y.clickAt(at)
+    log('second step ' + JSON.stringify(at)); await q.sleep(9000); try { Y.close() } catch {}
+  }
+  await out()
+  log('same file in the main window ' + JSON.stringify(await js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path===A.p);g().setActiveWorktree(w.id);await zz(800);await g().openFile({filePath:A.p+'/a.txt',relativePath:'a.txt',worktreeId:w.id,language:'plaintext',mode:'edit'});await zz(3500);return (g().openFiles||[]).filter(f=>f.worktreeId===w.id).map(f=>[f.filePath,f.isDirty])`, { p: cw })))
+  const same = await texts('same text in both'); if (count(same, 'DRAFT-cw') < 2) log('NOTE: the main window did not take the same unsaved text; it starts from what it shows')
+  await typeIn('main', 'MAINTEXT '); await typeIn('*', 'SECOND '); await q.sleep(3000)
+  const b = await texts('typed on apart'); if (!/SECOND/.test(b) || !/MAINTEXT/.test(b)) { log('SETUP: a text is missing before the tab moves, case not run'); return kill() }
+  await home(); verdict('tab moved back', await texts('tab moved back'), 'SECOND', 'MAINTEXT')
+  if (how === 'back') for (const t of ['after a restart', 'after a second restart']) { await restart(t); verdict(t, await texts(t), 'SECOND', 'MAINTEXT') }
+  if (how === 'stored') {
+    await openIt(cw); await out(); verdict('main tab moved out', await texts('main tab moved out'), 'SECOND', 'MAINTEXT'); await typeIn('*', 'MORE ')
+    await restart('after the move out'); verdict('after a restart', await texts('after a restart'), 'SECOND', 'MAINTEXT', 'MORE')
+  }
+  if (how === 'early') {
+    await end('before the early move')
+    const rec = `return [Object.values(g().strandedEditorDrafts||{}).flat().map(d=>d.dirtyDraftContent),(g().openFiles||[]).filter(f=>/recovered/.test(f.filePath)).length]`
+    const start = q.startApp(tag, off), t0 = Date.now(); let M = null, at = null
+    while (Date.now() - t0 < 60000 && !Array.isArray(at)) { M ??= await q.win('main').catch(() => null); at = M ? await M.ev(q.rect(VIEW)).catch(() => null) : null; if (!Array.isArray(at)) await q.sleep(20) }
+    if (!Array.isArray(at)) log('SETUP: no editor after the restart')
+    else {
+      log(`editor after ${Date.now() - t0} ms, waiting texts and recovered tabs ${JSON.stringify(await M.ev(rec))}`)
+      await M.clickAt(at); await M.press('End', 35, 2); for (const c of 'EARLY ') M.char(c)
+      const t = await M.ev(TAB); if (Array.isArray(t)) await rightClick(M, t)
+      let m = null; for (let i = 0; i < 100 && !Array.isArray(m); i++) { m = await M.ev(q.rect(`[...document.querySelectorAll('[role=menuitem]')].find(e=>e.offsetParent&&/^Move to New Window/.test(e.innerText.trim()))`)); if (!Array.isArray(m)) await q.sleep(10) }
+      const last = await M.ev(rec); if (Array.isArray(m)) await M.clickAt(m)
+      log(`moved out ${Date.now() - t0} ms after the start at ${JSON.stringify(m)}, just before it: ${JSON.stringify(last)}`)
+      if (!last?.[0]?.length) log('SETUP: the stored text was already recovered or not there when the tab left: third case NOT reached')
+    }
+    await start; await q.sleep(9000); verdict('tab left early', await texts('tab left early'), 'SECOND', 'MAINTEXT', 'EARLY')
+    await restart('after the early move'); verdict('after a restart', await texts('after a restart'), 'SECOND', 'MAINTEXT', 'EARLY')
+  }
+  log(`on disk ${JSON.stringify(q.wsl('-d', 'qarun', '-u', 'u', '--', 'cat', `${cw}/a.txt`))} (must be the file as committed)`); await kill()
+}
