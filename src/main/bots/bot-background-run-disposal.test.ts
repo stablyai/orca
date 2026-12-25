@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { startWithinLimit, watchBackgroundRun } from './bot-background-run'
-import { backgroundRunPower } from './bot-background-run-power'
+import { startWithinLimit, watchBackgroundRun } from './automations/bot-background-run'
+import { backgroundRunPower } from './automations/bot-background-run-power'
 import type { BotRunSend, BotTurnEnd } from './bot-run-turn-watch'
 
 it('stops a background start that delivers after its owner has disposed the run', async () => {

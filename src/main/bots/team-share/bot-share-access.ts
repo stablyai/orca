@@ -12,10 +12,11 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type {
   BotShareProvisionedPhone,
   BotShareProvisionPhoneParams
-} from '../../../shared/bots/bot-share-phone'
+} from '../../../shared/bots/sharing/bot-share-phone'
 import type { BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
-import type { BotShareOfferMint } from '../bot-team-share-deliveries'
+import type { BotShareOfferMint } from '../sharing/bot-team-share-deliveries'
+import type { AccountPhone } from '../../runtime/rpc/server/pairing/device-entry'
 import type { MobilePairingOffer } from '../../runtime/rpc/server/runtime-rpc-pairing-types'
 import type {
   ConnectorDelivery,
@@ -37,10 +38,19 @@ export type BotShareDevices = {
   /** The key teammates seal held messages to: this host's pairing E2EE key, null without one. */
   getE2EEPublicKey: () => string | null
   /** A pairing code for a phone signed in to this account, beside the QR on screen. */
-  createAccountPhoneOffer: (deviceName: string | undefined) => Promise<MobilePairingOffer>
+  createAccountPhoneOffer: (
+    deviceName: string | undefined,
+    pass: AccountPhone & { until: number }
+  ) => Promise<MobilePairingOffer>
+  endAccountPhones: (removedSessionIds?: readonly string[]) => void
+  /** The same for these sign-ins' phones of teammates. */
+  endTeammatePhones: (sessionIds: readonly string[]) => void
+  forgetAccountPhones: (keptAccount: string | null) => void
   discardPendingMobilePairingDevice: (deviceId: string) => void
   /** One of the owner's own paired computers, as known now: not a teammate's, not revoked or unknown. */
   isOwnerDevice: (deviceId: string) => boolean
+  /** No pairing or share here has this device any more; false while the saved ones can't be read whole. */
+  isPairingGone: (deviceId: string) => boolean
   /** The share a teammate's device (their desktop or its phone) calls as, by the scope admission
    *  stamps on it; null for anyone else's. */
   teammateOfDevice: (deviceId: string) => { botId: string; accountId: string } | null

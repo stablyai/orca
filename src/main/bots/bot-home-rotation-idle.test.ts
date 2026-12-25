@@ -9,9 +9,11 @@ it('refuses automatic retirement in the host lane while a real turn is running',
     await rig.workingSend()
     let observed: string | null = null
     await expect(
-      rig.host.close(HOST_TEST_SESSION, 'evict', (work) => {
-        observed = work.state
-        return work.state === 'idle'
+      rig.host.close(HOST_TEST_SESSION, 'evict', {
+        admit: (work) => {
+          observed = work.state
+          return work.state === 'idle'
+        }
       })
     ).rejects.toThrow()
     expect(observed).toBe('busy')
@@ -29,9 +31,11 @@ it('admits a released idle chat after reopening its real store and journal', asy
     await rig.crashRestartHostFromDisk()
     await rig.host.journalReads(HOST_TEST_SESSION)
     let state: string | null = null
-    await rig.host.close(HOST_TEST_SESSION, 'evict', (work) => {
-      state = work.state
-      return work.sessionId === HOST_TEST_SESSION && work.state === 'idle'
+    await rig.host.close(HOST_TEST_SESSION, 'evict', {
+      admit: (work) => {
+        state = work.state
+        return work.sessionId === HOST_TEST_SESSION && work.state === 'idle'
+      }
     })
     expect(state).toBe('idle')
     expect(rig.store.getConversation(HOST_TEST_SESSION)?.ownerObservation.claimStatus).toBe(
@@ -44,9 +48,11 @@ it('admits a released idle chat after reopening its real store and journal', asy
     await rig.crashRestartHostFromDisk()
     await rig.host.journalReads(HOST_TEST_SESSION)
     await expect(
-      rig.host.close(HOST_TEST_SESSION, 'evict', (work) => {
-        state = work.state
-        return work.state === 'idle'
+      rig.host.close(HOST_TEST_SESSION, 'evict', {
+        admit: (work) => {
+          state = work.state
+          return work.state === 'idle'
+        }
       })
     ).rejects.toThrow()
     expect(state).toBe('unknown')
@@ -71,26 +77,26 @@ it('refuses a stale summary cursor in the final idle-close lane even after new w
     )
     let state: string | null = null
     await expect(
-      rig.host.close(HOST_TEST_SESSION, 'evict', (work) => {
-        state = work.state
-        return (
-          work.state === 'idle' &&
-          work.cursor?.epoch === before.epoch &&
-          work.cursor.sequence === before.sequence
-        )
+      rig.host.close(HOST_TEST_SESSION, 'evict', {
+        admit: (work) => {
+          state = work.state
+          return (
+            work.state === 'idle' &&
+            work.cursor?.epoch === before.epoch &&
+            work.cursor.sequence === before.sequence
+          )
+        }
       })
     ).rejects.toThrow()
     expect(state).toBe('idle')
     const after = journal.cursor()
     expect(after.sequence).toBeGreaterThan(before.sequence)
-    await rig.host.close(
-      HOST_TEST_SESSION,
-      'evict',
-      (work) =>
+    await rig.host.close(HOST_TEST_SESSION, 'evict', {
+      admit: (work) =>
         work.state === 'idle' &&
         work.cursor?.epoch === after.epoch &&
         work.cursor.sequence === after.sequence
-    )
+    })
   } finally {
     await rig.dispose()
   }

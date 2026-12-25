@@ -7,9 +7,9 @@ import { SwitchRow } from '../host-screen/workspace-options/workspace-option-row
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { botHomeRotationSet } from './bot-home-rotation-operation'
-import { botSaveErrorMessage } from './mobile-bot-sheet-copy'
+import { botSaveErrorMessage } from './core/mobile-bot-sheet-copy'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { RouteBot } from './use-route-bot'
+import type { RouteBot } from './panel/use-route-bot'
 
 const useBotHomeRotationForm = createBotHomeRotationFormHook({ useState, useRef })
 

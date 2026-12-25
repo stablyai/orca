@@ -7,14 +7,14 @@ import type {
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import {
-  isPlainObject,
+  hooksJsonErrorStatus,
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { isCrashBlankedFileContent } from '../../shared/file-content/blank-file-content'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
-import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
   readHooksJsonRemoteWithRaw,
@@ -25,7 +25,8 @@ import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
+  buildWindowsCmdPaneEarlyExitLine,
+  buildWindowsHookCoordinateGuardLines
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import { readManagedHookEventsFromJson } from '../agent-hooks/installation/configuration/managed-hooks-json-events'
@@ -39,19 +40,19 @@ import {
   type DroidHooksFile
 } from './droid-hook-config-files'
 import { droidFactoryDir } from './droid-factory-dir'
+import { isPlainRecord } from '../../shared/validation/plain-record'
+import { errorMessage } from '../../shared/errors/error-message'
 
 function getManagedScriptFileName(): string {
   return process.platform === 'win32' ? 'droid-hook.cmd' : 'droid-hook.sh'
 }
 
-function getManagedScriptPath(): string {
-  return getSharedManagedScriptPath(getManagedScriptFileName())
-}
+const getManagedScriptPath = (): string => getSharedManagedScriptPath(getManagedScriptFileName())
 
 function getManagedCommand(scriptPath: string): string {
-  // Factory runs hooks through cmd.exe, so inline pane checks avoid a second cmd.exe or PowerShell outside Orca.
+  // Factory runs hooks through cmd.exe, where unquoted profile spaces split the path.
   return process.platform === 'win32'
-    ? wrapWindowsGuardedBatchHookCommand(scriptPath, { quoting: 'cmd-inline' })
+    ? wrapWindowsBatchHookCommand(scriptPath)
     : wrapPosixHookCommand(scriptPath)
 }
 
@@ -60,8 +61,9 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
+      buildWindowsCmdPaneEarlyExitLine(),
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
+      ...buildWindowsHookCoordinateGuardLines(),
       buildWindowsAgentHookPostCommand('droid'),
       'exit /b 0',
       ''
@@ -112,11 +114,20 @@ type DroidConfigFiles = {
 
 function readDroidConfigFiles(): DroidConfigFiles | AgentHookInstallStatus {
   const settingsPath = join(droidFactoryDir(), 'settings.json')
-  const { raw: settingsRaw, config: settings } = readHooksJsonWithRaw(settingsPath)
+  const { raw: settingsRaw, config: settings, unparsable } = readHooksJsonWithRaw(settingsPath)
+  const hooksFile = readDroidHooksFile(droidFactoryDir())
   if (!settings) {
-    return droidHookError(settingsPath, 'Could not parse Factory settings.json')
+    const detail = 'Could not parse Factory settings.json'
+    const managedHooksPresent =
+      !isCrashBlankedFileContent(hooksFile.raw) &&
+      hasManagedDroidHooks(hooksFile.events, getManagedScriptFileName())
+    return {
+      ...hooksJsonErrorStatus('droid', settingsPath, detail, unparsable),
+      managedHooksPresent,
+      ...(managedHooksPresent ? { additionalConfigPaths: [hooksFile.path] } : {})
+    }
   }
-  return { hooksFile: readDroidHooksFile(droidFactoryDir()), settingsPath, settings, settingsRaw }
+  return { hooksFile, settingsPath, settings, settingsRaw }
 }
 
 type DroidConfigUpdate = {
@@ -179,7 +190,7 @@ function buildStatus(
 ): AgentHookInstallStatus {
   // Droid's merge: each hooks-file key replaces the same settings.json key.
   const effective: DroidHookEvents = {
-    ...(isPlainObject(settings.hooks) ? settings.hooks : {}),
+    ...(isPlainRecord(settings.hooks) ? settings.hooks : {}),
     ...hooksFile.events
   }
   const eventNames = DROID_EVENTS.map((event) => event.eventName)
@@ -310,7 +321,7 @@ export class DroidHookService {
         return buildStatus(next, command, 'droid-hook.sh')
       }
     } catch (err) {
-      return droidHookError(remoteSettingsPath, err instanceof Error ? err.message : String(err))
+      return droidHookError(remoteSettingsPath, errorMessage(err))
     }
   }
 

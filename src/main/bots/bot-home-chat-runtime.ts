@@ -1,7 +1,7 @@
 import { sameJournalCursor } from '../native-chat/agent-session-journal/replay/journal-cursor'
 import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
-import { botHomeOfChat } from './bot-conversation-acts-for'
-import { requireStructuredHost } from './bot-structured-host'
+import { botHomeOfChat } from './access/bot-conversation-acts-for'
+import { requireStructuredHost } from './hosts/bot-structured-host'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botChatSessions, startBotSession } from './bot-chat-session'
 import { botHomeActsFor } from '../../shared/bots/bot-home-of'
@@ -65,6 +65,7 @@ export function runtimeBotChats(
         inPlace: true
       })
     },
+    holdTabPlace: (sessionId) => runtime.holdChatTabPlace(sessionId),
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
     closeChat: async (sessionId) => {
@@ -74,16 +75,19 @@ export function runtimeBotChats(
       const live = automatic.liveSessionId()
       let reason = 'unknown'
       try {
-        await awaitedHost.close(live, 'evict', (work) => {
-          const current = automatic.admit()
-          const reading = (awaitedHost?.reads.subscriberCount(live) ?? 1) > 0
-          reason = `${work.state}; same=${work.sessionId === live}; current=${current}; reading=${reading}`
-          const expected = automatic.summaryCursor?.()
-          const summarized =
-            !expected || (!!work.cursor && sameJournalCursor(expected, work.cursor))
-          return (
-            work.sessionId === live && work.state === 'idle' && current && !reading && summarized
-          )
+        await awaitedHost.close(live, 'evict', {
+          evictedBy: 'bot-chat-replaced',
+          admit: (work) => {
+            const current = automatic.admit()
+            const reading = (awaitedHost?.reads.subscriberCount(live) ?? 1) > 0
+            reason = `${work.state}; same=${work.sessionId === live}; current=${current}; reading=${reading}`
+            const expected = automatic.summaryCursor?.()
+            const summarized =
+              !expected || (!!work.cursor && sameJournalCursor(expected, work.cursor))
+            return (
+              work.sessionId === live && work.state === 'idle' && current && !reading && summarized
+            )
+          }
         })
       } catch {
         throw new Error(`home_rotation_deferred: ${reason}`)

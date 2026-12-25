@@ -15,6 +15,7 @@ import {
 import { runProcessSync } from '@orca/process-host'
 import { describeProcessFailure } from '../../tool-invocation/process-failure-message.mjs'
 import { ensureUnpackagedProviderExec } from '../posix/unpackaged-provider-exec.mjs'
+import { buildHostProcessQueryMacos } from '../macos/build-process-query-macos.mjs'
 import {
   nativeRuntimeModules,
   isSharedNativePackage,
@@ -58,6 +59,7 @@ if (process.argv.includes(CHILD_CHECK_FLAG)) {
 
 if ((runtime === 'node' || runtime === 'electron') && process.platform !== 'win32') {
   ensureUnpackagedProviderExec()
+  buildHostProcessQueryMacos()
 }
 
 if (runtime === 'node') {
@@ -353,6 +355,7 @@ function loadNativeModule(moduleName) {
     if (
       !security.currentUserSid() ||
       !security.hasNativeExport('tcpClientOwnerAsync') ||
+      !security.hasNativeExport('driveConnectionsAsync') ||
       !security.hasNativeExport('compareAndWriteGenericCredential') ||
       !security.hasNativeExport('dpapiUnprotectData')
     ) {

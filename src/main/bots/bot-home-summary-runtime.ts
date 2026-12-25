@@ -5,10 +5,10 @@ import {
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../shared/bot-types'
-import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../shared/bots/access/bot-acts-for'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botTurns, runtimeBotAutomationSessions } from './bot-automation-sessions'
-import { systemBackgroundRunPower } from './bot-background-run-power'
+import { systemBackgroundRunPower } from './automations/bot-background-run-power'
 import {
   awaitRunEnd,
   runGate,
@@ -16,10 +16,10 @@ import {
   stopIfKept,
   watchBackgroundRun,
   type RunStart
-} from './bot-background-run'
-import { withBackgroundRun } from './bot-background-run-history'
+} from './automations/bot-background-run'
+import { withBackgroundRun } from './automations/bot-background-run-history'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
-import { requireStructuredHostUnlessShuttingDown } from './bot-structured-host'
+import { requireStructuredHostUnlessShuttingDown } from './hosts/bot-structured-host'
 import { homeSummaryPrompt, homeSummaryText, type HomeSummarySource } from './bot-home-summary'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { watchHomeSummarySource } from './bot-home-summary-source-watch'

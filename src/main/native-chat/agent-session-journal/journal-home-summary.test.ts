@@ -2,12 +2,12 @@ import { expect, it } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import type { JournalContinuationBoundary } from './journal-reads'
 import { migrateJournalDomainSchema } from './database/journal-domain-migrations'
-import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
+import { writeJournalDomainCurrentItem } from './items/journal-domain-current-item'
 import { runJournalTransaction } from './database/journal-database'
 import {
   journalDomainContextHead,
   readJournalDomainContinuation
-} from './journal-sql-continuation-context'
+} from './continuation/journal-sql-continuation-context'
 import { readHomeSummarySource, homeSummaryPrompt } from '../../bots/bot-home-summary'
 
 it('summarizes bounded real journal prose and rejects changed or unavailable source snapshots', async () => {

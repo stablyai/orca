@@ -1,10 +1,9 @@
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // `bots.googleSetup.importHostKey`: the owner's Import file for an agent on this host, from another
 // computer. The key its Orca browser saved here is imported here, or listed for the owner to pick;
 // older clients never call it.
 import { GoogleSetupImportHostKey } from '../../../../shared/rpc-contract/google-setup-params'
 import { importGoogleSetupKeySavedHere } from '../../../google/google-setup-saved-key'
-import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { answerGoogleSetupCard, whose, withBlocker } from './bots-google-setup'
@@ -39,7 +38,7 @@ export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
             file
           )
         : { found: false as const, candidates: [] }
-      return { ...imported, ...(await withBlocker(context, botId, googleSetupRuns().get(botId))) }
+      return { ...imported, ...(await withBlocker(context, botId)) }
     }
   })
 ]

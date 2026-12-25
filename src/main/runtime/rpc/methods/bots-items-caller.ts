@@ -2,8 +2,8 @@
 // that bot. Look around and Tidy-up runs resolve to their bot too, so they may read but never write.
 import type { Bot } from '../../../../shared/bot-types'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
-import { isBotBackgroundRun } from '../../../bots/bot-background-run-records'
-import { botOfCaller } from '../../../bots/bot-of-caller'
+import { isBotBackgroundRun } from '../../../bots/automations/bot-background-run-records'
+import { botOfCaller } from '../../../bots/access/bot-of-caller'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { BotItemError } from '../../../bots/bot-item-error'
 import type { BotItemBotActor } from '../../../bots/bot-items-input'

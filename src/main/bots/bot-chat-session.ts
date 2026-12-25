@@ -1,6 +1,6 @@
 // An agent's sessions are native chats in its home folder; each person it works with has one ongoing
 // Home Chat: the owner's, shared with its direct messages, and one per teammate it is shared with.
-import { opensHostTab } from '../../shared/bots/bot-acts-for'
+import { opensHostTab } from '../../shared/bots/access/bot-acts-for'
 import { actsForTabPerson } from './team-share/teammate-rules'
 import type { BotSessionStart } from './bot-session-start'
 import { randomUUID } from 'node:crypto'
@@ -12,10 +12,11 @@ import type { Bot } from '../../shared/bot-types'
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHome, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeLifecycle, type BotHomeHandover } from './bot-home-lifecycle'
+import { botHomePlace } from './bot-home-place'
 import type { ChatStatusLineHost } from './bot-chat-status-line'
-import { botStructuredHost } from './bot-structured-host'
+import { botStructuredHost } from './hosts/bot-structured-host'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
-export { requireStructuredHost } from './bot-structured-host'
+export { requireStructuredHost } from './hosts/bot-structured-host'
 import {
   botMessageBody,
   deliver,
@@ -139,17 +140,19 @@ export function botChatSessions(deps: BotChatDependencies) {
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
-      const replaceHome = () => replace(host, bot, of, requestedBy)
-      return shown(host, bot, of, await runKeyedSerializedOperation(queues, key, replaceHome))
+      const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
+      const replaceHome = () => replace(host, bot, of, requestedBy, place)
+      return place.show(bot, await runKeyedSerializedOperation(queues, key, replaceHome))
     })
 
   const adoptContinuedHome = (botId: string, of: BotHomeOf, replaced: string, next: string) =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const key = sessionLockKey(botId, botHomeRootOf(host)(replaced))
-      const adoptHome = () => adopt(host, bot, of, replaced, next)
+      const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
+      const adoptHome = () => adopt(host, bot, of, replaced, next, place)
       const saved = await runKeyedSerializedOperation(queues, key, adoptHome)
       if (saved) {
-        await shown(host, saved, of, next)
+        await place.show(saved, next)
       }
       return saved !== null
     })
@@ -264,7 +267,8 @@ export async function startBotSession(
 ): Promise<string> {
   const sessionId = input.sessionId ?? randomUUID()
   if (input.actsFor) {
-    runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
+    const { botConversationActsFor } = runtime.getOrchestrationDb()
+    botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
   }
   const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.

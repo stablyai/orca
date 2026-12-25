@@ -5,13 +5,11 @@ import {
   computerOpenPath,
   ComputerRegisterSchema,
   THIS_COMPUTER_PATH,
-  type ComputerOpenAnswer,
+  type ComputerRefusal,
   type ComputerRegisterRequest,
   type PendingComputerOpen
 } from '../../shared/connector-computer-contract'
-import { sealComputerCode } from '../../shared/bots/bot-team-share-seal'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import type { ConnectorFailure } from '../connector-cloud/connector-cloud-request'
 import type { InviteWakeEvent } from '../connector-cloud/connector-invite-wake'
@@ -23,7 +21,12 @@ import {
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { isBackgroundRefreshSuspended, onSystemResume } from '../power/system-power-lifecycle'
 import type { MobilePairingOffer } from '../runtime/rpc/server/runtime-rpc-pairing-types'
+import type { AccountPhone } from '../runtime/rpc/server/pairing/device-entry'
+import type { SignedInPhones } from './signed-in-phones'
+import type { TeammatePhones } from './teammate-phones'
 import { phoneOpenRefusal } from './phone-open-refusal'
+import { makePhoneCode, type MadeCode } from './phone-code'
+import type { PhonePass, PhonePassVerifier } from './phone-pass-verifier'
 import { phoneSignInOn } from './phone-sign-in-switch'
 
 // Between registers, unless the wake offer names its own; a phone is let in only within ten minutes of one.
@@ -44,17 +47,19 @@ export type PhoneAccountAccessDeps = {
   /** Null until this computer has its pairing key. */
   computer: () => Pick<ComputerRegisterRequest, 'name' | 'platform' | 'publicKey'> | null
   onComputerReady: (listener: () => void) => () => void
-  mintCode: (deviceName: string | undefined) => Promise<MobilePairingOffer | undefined>
+  passes: Pick<PhonePassVerifier, 'verify'>
+  mintCode: (
+    deviceName: string | undefined,
+    pass: PhonePass
+  ) => Promise<MobilePairingOffer | undefined>
   discardCode: (deviceId: string) => void
+  /** Cuts off every phone opened by sign-in, until each shows its pass again. */
+  endPhones: () => void
+  phones: SignedInPhones
+  teammates: TeammatePhones
+  /** The account this computer is linked to, its session loaded or not; null once signed out. */
+  linkedAccount: () => string | null
   random?: () => number
-}
-
-type MadeCode = {
-  answer: ComputerOpenAnswer
-  deviceId: string
-  expiresAt: number
-  /** Whether the cloud took it; unknown when its reply was lost. */
-  taken: boolean | 'unknown'
 }
 
 const relayBlocked = () => isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.mobileRelay)
@@ -74,6 +79,14 @@ export class PhoneAccountAccess {
   private stops: (() => void)[] = []
 
   constructor(private readonly deps: PhoneAccountAccessDeps) {}
+
+  get phones(): SignedInPhones {
+    return this.deps.phones
+  }
+
+  get teammates(): TeammatePhones {
+    return this.deps.teammates
+  }
 
   start(): void {
     if (this.deps.kind !== 'desktop' || this.stops.length > 0) {
@@ -97,6 +110,7 @@ export class PhoneAccountAccess {
   }
 
   private changed(): void {
+    this.deps.phones.keepOnly(this.deps.linkedAccount())
     const account = phoneSignInOn() ? this.deps.cloud.signedInAccount() : null
     this.serve(account && JSON.stringify([account, relayBlocked()]))
   }
@@ -104,6 +118,9 @@ export class PhoneAccountAccess {
   private serve(next: string | null): void {
     if (next === this.serving) {
       return
+    }
+    if (this.serving !== null) {
+      this.deps.endPhones()
     }
     this.serving = next
     for (const code of this.codes.values()) {
@@ -176,11 +193,13 @@ export class PhoneAccountAccess {
   private async register(): Promise<number> {
     const { invites, signedInAccount } = this.deps.cloud
     const { serving } = this
+    await this.phones.load()
     const computer = this.deps.computer()
     // Signing out, quitting or not ready yet: ask nothing.
     if (!computer || !signedInAccount()) {
       return REGISTER_INTERVAL_MS
     }
+    void this.phones.signOutRemoved()
     const body: ComputerRegisterRequest = {
       v: 1,
       ...computer,
@@ -196,10 +215,12 @@ export class PhoneAccountAccess {
     this.failures = 0
     const { openRequests, removedSessionIds, serverNow, wake } = result.value
     void invites.offerComputers(wake?.wakeUrl ?? null)
+    this.phones.heard(removedSessionIds)
+    this.teammates.heard(result.value.removedShareSessionIds)
     let resendMs = 0
     for (const request of openRequests) {
       if (request.expiresAt > serverNow && this.serving === serving) {
-        resendMs = Math.max(resendMs, await this.answer(request, removedSessionIds))
+        resendMs = Math.max(resendMs, await this.answer(request))
       }
     }
     // Within a sixth either way, so computers that started together drift apart.
@@ -236,54 +257,55 @@ export class PhoneAccountAccess {
     }
   }
 
-  /** The code for one phone, sealed to it; null when none could be made. */
-  private async makeCode(request: PendingComputerOpen): Promise<MadeCode | null> {
-    let deviceId: string | null = null
-    try {
-      const offer = await this.deps.mintCode(request.deviceName)
-      if (!offer?.available) {
-        return null
-      }
-      deviceId = offer.deviceId
-      const sealedCode = sealComputerCode(NODE_PAIRED_E2EE_PRIMITIVES, {
-        sealKey: request.sealKey,
-        code: { v: 1, requestId: request.requestId, pairingUrl: offer.pairingUrl }
-      })
-      return {
-        answer: { v: 1, state: 'opened', sealedCode },
-        deviceId,
-        expiresAt: request.expiresAt,
-        taken: false
-      }
-    } catch (error) {
-      console.warn('[phone-access] could not make a code for a phone', error)
-      if (deviceId) {
-        this.deps.discardCode(deviceId)
-      }
-      return null
+  /** What a connected phone's newer pass proves, or why it doesn't count. */
+  async renew(phone: AccountPhone, token: string): Promise<PhonePass | string> {
+    await this.deps.phones.load()
+    const pass = await this.deps.passes.verify(token)
+    if (typeof pass === 'string') {
+      return pass
     }
+    if (pass.sessionId !== phone.sessionId || pass.phoneKey !== phone.phoneKey) {
+      return 'bad_pass'
+    }
+    return this.serving === null ? 'try_again' : (this.refusal(pass) ?? pass)
+  }
+
+  private refusal(phone: PhonePass): ComputerRefusal | null {
+    // Making a code takes time too.
+    if (phone.until <= Date.now()) {
+      return 'pass_expired'
+    }
+    return phoneOpenRefusal({
+      phone,
+      account: this.deps.cloud.signedInAccount(),
+      removedSessionIds: this.deps.phones.sessionIds(),
+      kind: this.deps.kind,
+      relayBlocked: relayBlocked()
+    })
   }
 
   /** How soon the answer should go again; 0 once the cloud took or settled it. */
-  private async answer(
-    request: PendingComputerOpen,
-    removedSessionIds: readonly string[]
-  ): Promise<number> {
-    const { cloud, kind, discardCode } = this.deps
+  private async answer(request: PendingComputerOpen): Promise<number> {
+    const { cloud, discardCode, passes } = this.deps
     const { requestId } = request
-    const refusal = () =>
-      phoneOpenRefusal({
-        request,
-        account: cloud.signedInAccount(),
-        removedSessionIds,
-        kind,
-        relayBlocked: relayBlocked()
-      })
-    let reason = refusal()
+    const { serving } = this
+    const pass = await passes.verify(request.phonePass)
+    if (this.serving !== serving) {
+      return 0
+    }
+    if (pass === 'try_again') {
+      return ANSWER_RETRY_MS
+    }
     let code = this.codes.get(requestId) ?? null
-    if (!reason && !code) {
-      const { serving } = this
-      code = await this.makeCode(request)
+    const refusal = () => {
+      if (typeof pass === 'string') {
+        return pass
+      }
+      return code && code.phoneKey !== pass.phoneKey ? 'bad_pass' : this.refusal(pass)
+    }
+    let reason = refusal()
+    if (!reason && !code && typeof pass !== 'string') {
+      code = await makePhoneCode(this.deps, request, pass)
       // Signed out, switched off or ruled out while the code was made.
       reason = refusal()
       if (this.serving !== serving) {

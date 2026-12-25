@@ -85,9 +85,14 @@ export function useMobileMarkdownFileLinkOpener({
     if (params.confined === '1') {
       requestSeqRef.current += 1
       current.onOpenFailed(
-        translate('bots.items.link.fileOutside', "{{path}} isn't in this bot's folder", {
-          path: pathText
-        })
+        // Without a workspace path (a chat attachment), nothing says where the target is.
+        params.relativePath
+          ? translate('bots.items.link.fileOutside', "{{path}} isn't in this bot's folder", {
+              path: pathText
+            })
+          : translate('files.markdownFileLink.openFailed', "Couldn't open {{path}}", {
+              path: pathText
+            })
       )
       return
     }

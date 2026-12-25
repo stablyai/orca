@@ -3,9 +3,12 @@ import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { botLookAround, lookAroundSupported } from '../../../../../shared/bots/bot-look-around'
-import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
-import { lookAroundValue, tidyUpValue } from '../bot-settings-row-states'
+import {
+  botLookAround,
+  lookAroundSupported
+} from '../../../../../shared/bots/look-around/bot-look-around'
+import { botTidyUp } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
+import { lookAroundValue, tidyUpValue } from './bot-settings-row-states'
 import type { BotSettingsPage } from './bot-settings-place'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>

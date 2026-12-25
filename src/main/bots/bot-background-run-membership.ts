@@ -1,4 +1,7 @@
-import { backgroundRunSessionIds, type BackgroundRuns } from './bot-background-run-history'
+import {
+  backgroundRunSessionIds,
+  type BackgroundRuns
+} from './automations/bot-background-run-history'
 
 export function backgroundRunMembershipChanged(
   before: BackgroundRuns | undefined,

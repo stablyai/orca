@@ -2,8 +2,8 @@ import { expect, it } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import { migrateJournalDomainSchema } from './database/journal-domain-migrations'
 import { runJournalTransaction } from './database/journal-database'
-import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
-import { readJournalDomainItems } from './journal-sql-item-reads'
+import { writeJournalDomainCurrentItem } from './items/journal-domain-current-item'
+import { readJournalDomainItems } from './history/journal-sql-item-reads'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
 it('keeps context outside the bounded rotation window unknown while preserving full readers', () => {

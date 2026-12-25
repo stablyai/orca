@@ -3,7 +3,7 @@ import { mkdtemp, rm, mkdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BotLookAroundStore, lookAroundFileIo } from './bot-look-around-store'
-import { withBackgroundRun } from './bot-background-run-history'
+import { withBackgroundRun } from './automations/bot-background-run-history'
 import { assertLookAroundMayCall } from '../runtime/rpc/look-around-rpc-guard'
 
 it('keeps reply-only authority after trimming, deleting the bot and reopening disk state, and refuses failed persistence', async () => {

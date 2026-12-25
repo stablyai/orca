@@ -8,7 +8,7 @@ import type { WebhookAdapterId } from '../../../../../shared/connector-webhook-c
 import type { AutomationBotResultsTo } from '../../../../../shared/automations/automation-definition'
 import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
 import type { WebhookErrorCode } from './webhook-host-client'
-import { readOrcaCloudSignedOut } from '../orca-cloud-signed-out'
+import { readOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -17,7 +17,7 @@ import {
   webhookHostReady,
   webhookStatusFact,
   type WebhookStatusFact
-} from '../../../../../shared/bots/webhook-card-view'
+} from '../../../../../shared/bots/connectors/webhook-card-view'
 
 /** "results to Chat": where the automation sends its results, never assumed. */
 export function webhookResultsTo(resultsTo: AutomationBotResultsTo): string {

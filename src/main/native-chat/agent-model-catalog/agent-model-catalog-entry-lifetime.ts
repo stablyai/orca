@@ -10,13 +10,14 @@ import type { AgentModelCatalogPersistence } from './agent-model-catalog-persist
 import type { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import {
   agentModelCatalogEntryWithSuccess,
-  agentModelCatalogListingKey,
   entryWithConfiguredDefault,
   type AgentModelCatalogConfiguredChoice,
   type AgentModelCatalogEntry,
   type AgentModelCatalogSuccess,
   type AgentModelCatalogSource
 } from './agent-model-catalog-entry'
+import { agentModelCatalogListingKey } from './agent-model-catalog-listing-key'
+import { newestModelList } from './agent-model-catalog-models'
 
 export function evictAgentModelCatalogEntries(
   entries: Map<string, AgentModelCatalogEntry>,
@@ -96,6 +97,9 @@ export function createAgentModelCatalogEntryFactory(
   }
 }
 
+const liveListWins = ({ discovered, live }: AgentModelCatalogEntry): boolean =>
+  newestModelList(discovered, live) === live
+
 function writeAgentModelCatalogSuccess(
   state: {
     entries: Map<string, AgentModelCatalogEntry>
@@ -157,7 +161,8 @@ function writeAgentModelCatalogSuccess(
     previous !== observed &&
     (!previous ||
       previous.unavailable !== observed.unavailable ||
-      agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(observed))
+      agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(observed) ||
+      (observed.discovered?.listsEveryModel && liveListWins(previous) !== liveListWins(observed)))
   const stamp = state.inputStampFor(fingerprint) ?? undefined
   const now = state.now()
   let entry = observed

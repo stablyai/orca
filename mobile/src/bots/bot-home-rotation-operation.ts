@@ -1,6 +1,6 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
-import { phoneBotReply } from './host-bots-operations'
+import { phoneBotReply } from './core/host-bots-operations'
 
 export const botHomeRotationSet = bindDeferredRpcOperation(
   defineRpcOperation({

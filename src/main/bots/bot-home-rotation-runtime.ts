@@ -18,8 +18,8 @@ import {
   conversationRecordReader,
   resolveLineageRunningSession
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { systemBackgroundRunPower } from './bot-background-run-power'
-import { requireStructuredHostUnlessShuttingDown } from './bot-structured-host'
+import { systemBackgroundRunPower } from './automations/bot-background-run-power'
+import { requireStructuredHostUnlessShuttingDown } from './hosts/bot-structured-host'
 import { runtimeBotChats } from './bot-chat-session'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'

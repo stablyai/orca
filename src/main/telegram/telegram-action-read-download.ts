@@ -5,7 +5,7 @@ import type {
   ConnectorActionResponse
 } from '../../shared/connector-action-contract'
 import { classifyDownloadedAttachment } from '../external-conversations/connector-inbound-attachments'
-import { canIncludeLocalGroupAttachments } from '../local-connectors/admission'
+import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { abortedLocalAction, type LocalActionContext } from '../local-connectors/chat-actions'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { parseTelegramRef, type TelegramActionHost } from './telegram-action-refs'

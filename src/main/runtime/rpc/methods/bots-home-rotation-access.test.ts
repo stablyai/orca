@@ -8,7 +8,9 @@ import {
 } from '../../../bots/team-share/teammate-tabs.test-support'
 import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
 import { RpcDispatcher } from '../dispatcher'
-import { ALL_RPC_METHODS } from './rpc-method-registry'
+import { loadAllRpcMethods } from './rpc-method-registry'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 withTeamSharingOn()
 afterEach(settleTeammateRig)
