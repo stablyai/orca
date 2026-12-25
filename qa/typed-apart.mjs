@@ -21,6 +21,9 @@ export const typedApart = ({ begin, kill, tabMenu, menuItem, TAB, VIEW, off }) =
   const verdict = (t, r, ...words) => log(`RESULT ${how}, ${t}: ${words.map((x) => `${x} shown ${count(r, x)} times`).join(', ')}, recovered tabs ${count(r, '(recovered')}`)
   const end = async (t) => { await q.sleep(9000); log('end by force ' + (await q.killApp()).slice(0, 40)); await q.sleep(1500); log(`SAVED ${t}\n` + saved(tag, ['/' + w + '/'])); q.hold('qarun') }
   const restart = async (t) => { await end(t); await step('restart ' + t, () => q.startApp(tag, off)); await q.sleep(14000); await openIt(cw); await q.sleep(5000) }
+  // the second window may load late: look again after a minute, then after another restart
+  const later = async (word) => { await q.sleep(60000); verdict('a minute later', await texts('a minute later'), 'SECOND', 'MAINTEXT', word); await restart('a minute later'); verdict('after a second restart', await texts('after a second restart'), 'SECOND', 'MAINTEXT', word); await q.sleep(60000); verdict('a minute after that', await texts('a minute after that'), 'SECOND', 'MAINTEXT', word); await second() }
+  const second = async () => { const Y = await q.win('*').catch(() => null); if (!Y?.send) return log('NO SECOND WINDOW at the end'); log('second window shows ' + JSON.stringify(await Y.ev(`return ${VIEW}?.innerText`).catch(String))); Y.close() }
   const out = async () => { await q.click(TAB); await q.sleep(1000); log(await tabMenu()); log(await menuItem('^Move to New Window')); await q.sleep(9000) }
   const rightClick = async (Y, p) => { for (const type of ['mousePressed', 'mouseReleased']) await Y.send('Input.dispatchMouseEvent', { type, x: p[0], y: p[1], button: 'right', clickCount: 1 }) }
   const home = async () => {
@@ -42,7 +45,7 @@ export const typedApart = ({ begin, kill, tabMenu, menuItem, TAB, VIEW, off }) =
   if (how === 'back') for (const t of ['after a restart', 'after a second restart']) { await restart(t); verdict(t, await texts(t), 'SECOND', 'MAINTEXT') }
   if (how === 'stored') {
     await openIt(cw); await out(); verdict('main tab moved out', await texts('main tab moved out'), 'SECOND', 'MAINTEXT'); await typeIn('*', 'MORE ')
-    await restart('after the move out'); verdict('after a restart', await texts('after a restart'), 'SECOND', 'MAINTEXT', 'MORE')
+    await restart('after the move out'); verdict('after a restart', await texts('after a restart'), 'SECOND', 'MAINTEXT', 'MORE'); await later('MORE')
   }
   if (how === 'early') {
     await end('before the early move')
@@ -60,7 +63,7 @@ export const typedApart = ({ begin, kill, tabMenu, menuItem, TAB, VIEW, off }) =
       if (!last?.[0]?.length) log('SETUP: the stored text was already recovered or not there when the tab left: third case NOT reached')
     }
     await start; await q.sleep(9000); verdict('tab left early', await texts('tab left early'), 'SECOND', 'MAINTEXT', 'EARLY')
-    await restart('after the early move'); verdict('after a restart', await texts('after a restart'), 'SECOND', 'MAINTEXT', 'EARLY')
+    await restart('after the early move'); verdict('after a restart', await texts('after a restart'), 'SECOND', 'MAINTEXT', 'EARLY'); await later('EARLY')
   }
   log(`on disk ${JSON.stringify(q.wsl('-d', 'qarun', '-u', 'u', '--', 'cat', `${cw}/a.txt`))} (must be the file as committed)`); await kill()
 }
