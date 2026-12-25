@@ -12,6 +12,8 @@ import { shutdownRoutedDegradedSession } from './daemon-routed-session-shutdown'
 
 export const DEGRADED_DAEMON_RECOVERY_RETRY_MS = 30_000
 
+export type DaemonSpawnProbeVerdict = 'healthy' | 'cannot-spawn' | 'unreachable'
+
 export class DegradedDaemonFreshSpawnRouter {
   private target: IPtyProvider
   private recovery: Promise<boolean> | null = null
@@ -20,14 +22,14 @@ export class DegradedDaemonFreshSpawnRouter {
 
   private readonly current: DaemonPtyAdapter
   private readonly fallback: IPtyProvider
-  private readonly probeCurrent: (() => Promise<boolean>) | null
+  private readonly probeCurrent: (() => Promise<DaemonSpawnProbeVerdict>) | null
   private readonly historyPath?: string
 
   constructor(
     opts: {
       current: DaemonPtyAdapter
       fallback: IPtyProvider
-      probeCurrentDaemonSpawn?: () => Promise<boolean>
+      probeCurrentDaemonSpawn?: () => Promise<DaemonSpawnProbeVerdict>
       historyPath?: string
     },
     private readonly sessionProviders: Map<string, IPtyProvider>
@@ -70,12 +72,13 @@ export class DegradedDaemonFreshSpawnRouter {
       return this.recovery
     }
     const recovery = probeCurrent()
-      .catch(() => false)
       .then(
-        async (healthy) =>
-          healthy ||
-          // Its sessions were the only reason to keep a daemon that cannot start terminals.
-          ((await this.current.replaceIdleDaemonForFreshSpawns()) && (await probeCurrent()))
+        async (verdict) =>
+          verdict === 'healthy' ||
+          // Counting sessions on an unreachable daemon would stall fallback terminals.
+          (verdict === 'cannot-spawn' &&
+            (await this.current.replaceIdleDaemonForFreshSpawns()) &&
+            (await probeCurrent()) === 'healthy')
       )
       .catch(() => false)
       .then((healthy) => {

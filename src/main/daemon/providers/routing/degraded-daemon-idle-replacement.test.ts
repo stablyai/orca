@@ -45,7 +45,7 @@ beforeEach(async () => {
     current,
     legacy: [],
     fallback: new LocalPtyProvider(),
-    probeCurrentDaemonSpawn: async () => daemon !== kept
+    probeCurrentDaemonSpawn: async () => (daemon === kept ? 'cannot-spawn' : 'healthy')
   })
 })
 
