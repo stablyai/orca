@@ -6,7 +6,7 @@ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import {
   isSharedBotNewChatId,
   type SharedBotHostView
-} from '../../../../../shared/bots/shared-bot-hosts'
+} from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { readSharedBotHosts, subscribeSharedBotHosts } from './shared-bot-host-catalog'
@@ -18,7 +18,7 @@ export async function swapSharedBotNewChat(
   workspaceId: string,
   tab: Pick<Tab, 'id' | 'entityId'>
 ): Promise<boolean> {
-  const { sessionId } = await callRuntimeRpc<{ sessionId: string }>(
+  const { sessionId } = await callRuntimeRpc(
     { kind: 'environment', environmentId: host.environmentId },
     'bots.session.start',
     { botId: host.botId, newChatId: tab.entityId }

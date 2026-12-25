@@ -14,7 +14,7 @@ import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useBotHome } from '../../settings/bots/use-bot-home-file'
-import { updateBotReporting } from '../bot-update-reporting'
+import { updateBotReporting } from './bot-update-reporting'
 import {
   type BotItemOpenRequest,
   declineBotItemOpenRequest,

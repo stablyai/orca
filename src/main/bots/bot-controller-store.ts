@@ -1,7 +1,8 @@
+import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
-import { botOnSetup } from '../../shared/bots/bot-agent-setup'
-import type { BotLaunch } from '../../shared/bots/bot-launch'
+import { botOnSetup } from '../../shared/bots/settings/bot-agent-setup'
+import type { BotLaunch } from '../../shared/bots/chats/bot-launch'
 import {
   botHome,
   botHomeAgent,
@@ -13,18 +14,14 @@ import {
 } from '../../shared/bots/bot-home-of'
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import { readBotHomePicture } from './bot-avatar-revision'
-import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import { readBotHomePicture } from './avatars/bot-avatar-revision'
+import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './workspaces/bot-home'
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
 type OfferStorage = Pick<
   RuntimeStore,
-  | 'getBotOfferRow'
-  | 'saveBotOfferRow'
-  | 'saveBotOfferDraft'
-  | 'flushPendingOrThrowAsync'
-  | 'getBotsIncludingPending'
+  'saveBotOfferDraft' | 'flushPendingOrThrowAsync' | 'getBotsIncludingPending'
 >
 
 export type BotStore = Required<
@@ -39,14 +36,17 @@ export type BotStore = Required<
     | 'updateFolderWorkspace'
   >
 > &
-  OfferStorage
+  OfferStorage &
+  Pick<RuntimeStore, 'parts'>
 
-export type BotOfferStore = BotStore & Required<OfferStorage>
+export type BotOfferStore = BotStore &
+  Required<OfferStorage> &
+  StorePartsPick<{ bots: 'getBotOfferRow' | 'saveBotOfferRow' }>
 
 export function requireBotOfferStore(store: BotStore): asserts store is BotOfferStore {
   if (
-    !store.getBotOfferRow ||
-    !store.saveBotOfferRow ||
+    !store.parts?.bots?.getBotOfferRow ||
+    !store.parts.bots.saveBotOfferRow ||
     !store.saveBotOfferDraft ||
     !store.flushPendingOrThrowAsync ||
     !store.getBotsIncludingPending

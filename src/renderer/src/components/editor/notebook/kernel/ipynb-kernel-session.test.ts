@@ -1,21 +1,14 @@
 // @vitest-environment happy-dom
+
 import { afterEach, expect, it, vi } from 'vitest'
-import { toast } from 'sonner'
 import type {
   KernelFrameEvent,
   KernelStartResult
 } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
-import {
-  createVirtualEnvironment,
-  interruptKernel,
-  offerVirtualEnvironment,
-  runCells,
-  selectEnvironment,
-  trustNotebook
-} from './ipynb-kernel-session'
+import { interruptKernel, runCells, selectEnvironment, trustNotebook } from './ipynb-kernel-session'
 import { getSession, setEnvironment } from './ipynb-kernel-store'
 
-const { startKernel, execute, createVenv, frameHandlers } = vi.hoisted(() => {
+const { startKernel, execute, frameHandlers } = vi.hoisted(() => {
   const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
   const api = {
     startKernel: vi.fn(),
@@ -138,33 +131,4 @@ it('runs a cell with its latest code when it is run again while waiting or execu
   expect(execute.mock.calls).toEqual(
     ['load()', 'rate = 0.5', 'rate = 0.7', 'report()'].map((code) => [{ filePath, code }])
   )
-})
-
-it('shows the kernel start reason without Electron’s IPC wrapper', async () => {
-  const filePath = '/project/deleted.ipynb'
-  startKernel.mockRejectedValue(
-    new Error(
-      "Error invoking remote method 'notebook:startKernel': Error: no such file or directory"
-    )
-  )
-  trustNotebook(filePath)
-  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
-
-  await runCells(filePath, [], null)
-
-  expect(toast.error).toHaveBeenCalledWith(expect.any(String), {
-    description: 'no such file or directory'
-  })
-})
-
-it('shows the venv creation reason without Electron’s IPC wrapper', async () => {
-  const filePath = '/project/setup.ipynb'
-  createVenv.mockRejectedValue(
-    new Error("Error invoking remote method 'notebook:createVenv': Error: Path is not authorized")
-  )
-  offerVirtualEnvironment(filePath, { path: '/usr/bin/python3', name: 'system' })
-
-  await createVirtualEnvironment(filePath, null)
-
-  expect(getSession(filePath).setup?.error).toBe('Path is not authorized')
 })

@@ -13,7 +13,7 @@ import {
   readSpoolFile
 } from '../../shared/agent-hook-listener/transport/agent-hook-spool'
 import { buildAgentResumeStartupPlan } from '../../shared/agent-launch/startup/tui-agent-resume-startup'
-import { sanitizeHydratedEntry } from '../agent-hooks/server/server-persistence-validation'
+import { sanitizeHydratedEntry } from '../agent-hooks/server/persistence/saved-status-validation'
 import { polytokenHookScript } from './polytoken-hook-script'
 
 it.skipIf(process.platform === 'win32')(

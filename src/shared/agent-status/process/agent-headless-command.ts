@@ -9,6 +9,7 @@ import { isPrimeAgentHeadlessOneShotCommand } from './prime-agent-headless-comma
 import { isPolytokenHeadlessCommand } from './polytoken-command'
 import { isReasonixHeadlessOneShotCommand } from './reasonix-headless-command'
 import { isMiniMaxCodeNonInteractiveCommand } from './minimax-code-non-interactive-command'
+import { isOpenClaudeHeadlessCommand } from './openclaude-headless-command'
 import { isPrintModeHeadlessOneShotCommand } from './print-mode-headless-command'
 import type { TerminalAgent } from '../identity/terminal-agent'
 
@@ -20,6 +21,7 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   qoder: isQoderHeadlessCommand,
   'qoder-cn': isQoderHeadlessCommand,
   claude: isPrintModeHeadlessOneShotCommand,
+  openclaude: isOpenClaudeHeadlessCommand,
   codebuddy: isCodebuddyNonInteractiveCommand,
   trae: isPrintModeHeadlessOneShotCommand,
   'prime-agent': isPrimeAgentHeadlessOneShotCommand,

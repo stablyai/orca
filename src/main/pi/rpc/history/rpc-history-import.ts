@@ -7,7 +7,7 @@ import { legacyItemBody } from '../../../native-chat/agent-session-journal/histo
 import { decodePiSessionEntryLine } from '../../../native-chat/agent-session-journal/history-import/journal-pi-active-branch'
 import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import type { JournalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
-import { journalKeyBatches } from '../../../native-chat/agent-session-journal/journal-key-batches'
+import { journalKeyBatches } from '../../../native-chat/agent-session-journal/history/journal-key-batches'
 import {
   continuedOutsideNotice,
   continuedOutsideRecordId,

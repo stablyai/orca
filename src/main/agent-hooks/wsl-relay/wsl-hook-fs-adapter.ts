@@ -17,6 +17,7 @@ import {
   type WslFsStat
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export async function installWslGuestHooks(options: {
   mux: SshChannelMultiplexer
@@ -60,11 +61,7 @@ export async function installWslGuestHooks(options: {
       })
     )
   } catch (error) {
-    warn(
-      `[agent-hooks] WSL agent detection for '${distro}' failed: ${
-        error instanceof Error ? error.message : String(error)
-      }`
-    )
+    warn(`[agent-hooks] WSL agent detection for '${distro}' failed: ${errorMessage(error)}`)
     return
   }
   const { claudeVersion, polytokenConfigDir } = detected
@@ -83,9 +80,7 @@ export async function installWslGuestHooks(options: {
         )
       }
     } catch (error) {
-      warn(
-        `[agent-hooks] WSL Codex hook install for '${distro}' failed: ${error instanceof Error ? error.message : String(error)}`
-      )
+      warn(`[agent-hooks] WSL Codex hook install for '${distro}' failed: ${errorMessage(error)}`)
     }
   }
   // Redirected Codex homes use the canonical runtime writer; the relay adapter handles other agents.

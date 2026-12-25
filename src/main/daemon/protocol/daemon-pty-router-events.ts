@@ -19,4 +19,6 @@ export type DaemonPtyRouterExitEvent = {
   replacedByRestart?: true
   /** The session's host went away (a WSL bridge pane's distro stopped); its pane and history stay to cold-restore. */
   hostLost?: true
+  /** With `hostLost`: this whole host is going down, so nothing should respawn the session now. */
+  hostStopping?: true
 }

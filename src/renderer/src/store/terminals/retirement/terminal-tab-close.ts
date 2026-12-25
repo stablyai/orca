@@ -1,8 +1,9 @@
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
-} from '@/components/terminal-pane/provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { withoutSleepingSessionsOfTab } from './sleeping-session-tab-retirement'
 import { sweepRetiredTerminalTabState } from './retired-terminal-tab-state-sweep'
 import { getRecentlyClosedTabPosition } from '../../slices/tabs/recently-closed-tab-position'
 import { pushClosedTerminalTabSnapshot } from '../tabs/recently-closed-terminal-tabs'
@@ -161,15 +162,9 @@ export function createTerminalTabCloseActions(
             s.lastTerminalInputAtByPaneKey,
             tabId
           )
-          const sleepingDraft = recordDraft(s.sleepingAgentSessionsByPaneKey)
-          if (retiresSession) {
-            for (const [paneKey, record] of Object.entries(s.sleepingAgentSessionsByPaneKey)) {
-              if (paneKey.startsWith(`${tabId}:`) || record.tabId === tabId) {
-                sleepingDraft.delete(paneKey)
-              }
-            }
-          }
-          const nextSleepingAgentSessionsByPaneKey = sleepingDraft.finish()
+          const nextSleepingAgentSessionsByPaneKey = retiresSession
+            ? withoutSleepingSessionsOfTab(s.sleepingAgentSessionsByPaneKey, tabId)
+            : s.sleepingAgentSessionsByPaneKey
           const nextPendingStartupByTabId = omitAddressedByTabId(s.pendingStartupByTabId)
           const nextAutomaticAgentResumeClaimsByTabId = omitByTabId(
             s.automaticAgentResumeClaimsByTabId

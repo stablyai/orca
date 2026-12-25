@@ -1,4 +1,4 @@
-// Route supported layout intents to paired main under its IDs only when frames draw the workspace and layout.intents.v1 is supported (H5c). Close/start/name RPCs retain server terminal-side effects. Editor opens preserve window-proposed IDs (H5d).
+// Route supported layout intents to paired main under its IDs only when frames draw the workspace and layout.intents.v1 is supported. Close/start/name RPCs retain server terminal-side effects. Editor opens preserve window-proposed IDs.
 
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -96,7 +96,7 @@ function isServerRouted(
 export type ServerLayoutApply = {
   route: ServerLayoutApplyRoute
   command: WindowLayoutCommand
-  /** When true, desktop main runs S6/S7 ownership routing (claim joining/quiesce) before forwarding to the server. */
+  /** When true, desktop main runs ownership routing (claim joining/quiesce) before forwarding to the server. */
   viaDesktopMain?: true
 }
 

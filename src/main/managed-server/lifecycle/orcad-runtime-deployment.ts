@@ -15,7 +15,7 @@ import {
   type OrcadManagedDeployResult
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import { runTargetLifecycle } from '../../ipc/ssh/ssh-target-lifecycle-queue'
+import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import {
   closeOrcadManagedTunnel,

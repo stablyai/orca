@@ -10,6 +10,7 @@ import {
   isLockedWorktreeRemovalError,
   isSubmoduleWorktreeRemovalRefusal
 } from '../../../../shared/worktree/removal/removal'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { removeHostEmptyDirectory } from '../../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import {
@@ -226,7 +227,7 @@ function shouldRethrowFallbackError(error: unknown, signal?: AbortSignal): boole
   if (signal?.aborted || error instanceof CheckoutIdentityRefusal) {
     return true
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return isLockedWorktreeRemovalError(message) || isSubmoduleWorktreeRemovalRefusal(message)
 }
 
