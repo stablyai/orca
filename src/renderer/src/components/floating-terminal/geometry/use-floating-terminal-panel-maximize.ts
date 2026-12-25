@@ -8,7 +8,7 @@ import {
 } from './floating-terminal-panel-bounds'
 import { getDefaultFloatingTerminalPanelBoundsState } from './floating-terminal-panel-initial-bounds'
 import { RESET_FLOATING_TERMINAL_PANEL_LAYOUT_EVENT } from './floating-terminal-panel-layout-reset'
-import { persistFloatingTerminalPanelMaximized } from '../state/floating-terminal-panel-view-state'
+import { persistFloatingTerminalPanelMaximized } from '@/store/workspaces/floating/floating-terminal-panel-view-state'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
 
 type FloatingTerminalPanelMaximizeInput = Pick<

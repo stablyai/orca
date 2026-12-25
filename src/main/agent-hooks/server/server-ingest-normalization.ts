@@ -24,8 +24,7 @@ import {
   isOpenCodeSharedServerPost
 } from '../../../shared/agent-hook-listener/opencode-session-registry'
 import type { EnrichedAgentHookEventPayload, NormalizedLocalHook } from './server-types'
-import type { AgentHookServerTmuxStatus } from './server-tmux-status'
-import { AgentHookServerHookRowFiling } from './server-hook-row-filing'
+import { AgentHookServerTmuxStatus } from './server-tmux-status'
 import { getClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
 import {
@@ -33,7 +32,7 @@ import {
   type PrefetchedHookScope
 } from './server-hook-transcript-prefetch'
 
-export abstract class AgentHookServerIngestNormalization extends AgentHookServerHookRowFiling {
+export abstract class AgentHookServerIngestNormalization extends AgentHookServerTmuxStatus {
   protected readonly hookTranscriptPrefetch = new ServerHookTranscriptPrefetch()
 
   protected readonly attributionDiagnostics = new AgentHookAttributionDiagnostics()
@@ -101,7 +100,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       incoming.hookEventName === 'UserPromptSubmit' &&
       this.programStatusFacets.claimPrompt(applied.paneKey)
     ) {
-      this.settleClaudePromptBlocked(applied)
+      this.interrupts.settleClaudePromptBlocked(applied)
     }
     return applied
   }
@@ -135,7 +134,8 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     const event = this.fileLocalHookRow(value.event, source, body)
     retainTmuxHookWriterTopology(event, body)
     const droidVerdictTranscriptPath = droidStopTranscriptPath(source, event, body)
-    return { ...value, event, stopTranscriptPath: skipped.at(-1), droidVerdictTranscriptPath }
+    const hook = { ...value, event, stopTranscriptPath: skipped.at(-1), droidVerdictTranscriptPath }
+    return this.modelWaits.followLocalHook(source, hook)
   }
 
   private normalizeLocalHookPayloadNow(
@@ -160,7 +160,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       })
       retainOpenCodeWriterTopology(event, source, body)
       if (event?.hookEventName === 'SessionStart' && isOpenCodeSharedServerPost(source, body)) {
-        this.kickOpenCodeBinder(source)
+        this.openCodeSessionBinding.kick(source)
       }
       return {
         event,
@@ -199,18 +199,18 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     source: AgentHookSource,
     aliasedBody: unknown
   ): NormalizedLocalHook['event'] {
-    if (!this.acceptsHook(source, aliasedBody)) {
+    if (!this.localHooks.accepts(source, aliasedBody)) {
       return null
     }
     const normalized = this.normalizeLocalHookPayload(source, aliasedBody)
     if (source === 'muse' && !normalized.event) {
-      this.rearmIgnoredMuseHook(aliasedBody)
+      this.transcriptPolls.rearmIgnoredMuseHook(aliasedBody)
     }
     const { disposition: statusDisposition, liftRestartTokenFence } = normalized.event
       ? this.resolveLocalHookStatusDisposition(
           source,
           normalized.event,
-          this.readHookRootEvidence === undefined
+          this.readHookRootEvidence !== undefined
         )
       : { disposition: 'suppress' as const, liftRestartTokenFence: undefined }
     if (normalized.event && statusDisposition !== 'suppress') {
@@ -244,8 +244,8 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       )
       if (enriched) {
         this.checkAgentPresenceAfterHook(event, enriched)
-        this.scheduleTranscriptPoll(source, aliasedBody, enriched)
-        this.firstLocalHook?.(enriched.paneKey)
+        this.transcriptPolls.schedule(source, aliasedBody, enriched)
+        this.localHooks.notifyFirst(source, aliasedBody, enriched.paneKey)
       }
       return event
     }
@@ -254,7 +254,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
 
   // Spool records are durable replay evidence, not a live observation.
   protected ingestSpoolRecord(record: SpoolRecord, answerBy?: number): Promise<void> | void {
-    if (!isAgentHookSource(record.source) || !this.acceptsHook(record.source, record)) {
+    if (!isAgentHookSource(record.source) || !this.localHooks.accepts(record.source, record)) {
       return
     }
     const token = this.token
@@ -286,7 +286,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
   }
 
   private applySpoolHook(record: SpoolRecord, body: unknown): void {
-    if (!isAgentHookSource(record.source) || !this.acceptsHook(record.source, record)) {
+    if (!isAgentHookSource(record.source) || !this.localHooks.accepts(record.source, record)) {
       return
     }
     const normalized = this.normalizeLocalHookPayload(record.source, body, true)
@@ -317,7 +317,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     const row = this.applyReplayAndReply(record.source, body, event, normalized, record.receivedAt)
     // Replay defers children whose rollout path is unresolved; only the poll finds and reads them.
     if (row && record.source === 'codex') {
-      this.requestReplayTranscriptPoll(body, row)
+      this.transcriptPolls.requestAfterReplay(body, row)
     }
     if (event.payload.state !== 'done') {
       this.withdrawReplayObservation(this.resolvePaneKeyAlias(event.paneKey))

@@ -15,7 +15,7 @@ import {
   setFrameDrawnServerWorkspaces,
   setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { resetMirroredTerminalHandlesForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
+import { resetMirroredTerminalTabsForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { layoutFrameSourceHolds } from '../frames/layout-frame-source-holds'
 import { createTestStore } from '../../../store/testing/app-store-test-fixture'
@@ -101,7 +101,7 @@ function layoutFor(worktreeId: string, tabs: PublishedTab[]): PublishedWorkspace
   }
 }
 
-describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
+describe('paired server layout frames lifecycle', () => {
   const harness = createServerHarness(mocks)
 
   beforeEach(() => {
@@ -112,14 +112,14 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     mocks.resyncCalls.length = 0
     setFrameDrawnServerWorkspaces(ENV, new Set())
     setPureClientServerEnvironment(ENV, null)
-    resetMirroredTerminalHandlesForTests()
+    resetMirroredTerminalTabsForTests()
   })
 
   afterEach(() => {
     harness.uninstallAll()
     setFrameDrawnServerWorkspaces(ENV, new Set())
     setPureClientServerEnvironment(ENV, null)
-    resetMirroredTerminalHandlesForTests()
+    resetMirroredTerminalTabsForTests()
     vi.unstubAllGlobals()
   })
 
@@ -512,6 +512,15 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     )
     expect(holds.bindsRows).toBe(true)
     expect(holds.hidesHosted).toBe('desktopOnly')
+    const splitWsKey = workspaceIdentityOf(toRuntimeExecutionHostId(ENV), WT)
+    setWindowOwnershipSnapshot({
+      claims: [],
+      ownerByWorkspace: {},
+      splitByWorkspace: { [splitWsKey]: [{ windowKey: 'tab-1', tabIds: ['host-tab-1'] }] }
+    })
+    expect(holds.isSplitAcrossWindows?.(WT)).toBe(true)
+    expect(holds.isSplitAcrossWindows?.('wt-empty')).toBe(false)
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
 
     // Brand-new empty workspaces owned by this window are NOT blocked (initial terminal seeder must still run),
     // while workspaces owned by another window ARE blocked from mirror resurrection.

@@ -20,7 +20,7 @@ import type {
   ConnectorStartInput,
   ConversationKey
 } from '../external-conversations/external-conversation-types'
-import { readTestJournalItems } from '../native-chat/agent-session-journal/journal-observation.test-support'
+import { readTestJournalItems } from '../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { HOST_TEST_SESSION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -285,7 +285,7 @@ describe('Telegram group and topic context isolation', () => {
           album: [
             { message_id: 903, date, ...TOPIC, caption: 'first' },
             {
-              message_id: 904,
+              message_id: 950,
               date,
               ...TOPIC,
               caption: `${HANDLE} compare these`,
