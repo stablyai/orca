@@ -6459,6 +6459,7 @@
       "nothingForYou": "Rien ne vous est assigné"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "Votre clé est stockée sur l’ordinateur qu’Orca utilise pour les tâches.",
       "connect": "Se connecter",
       "createWorkspaceIn": "Créer un espace de travail dans",
       "description": "Description",
@@ -6546,6 +6547,11 @@
       "hostBusy": "Cet hôte est occupé. Réessayez dans un instant."
     },
     "jiraConnect": {
+      "savedTitle": "Compte Jira enregistré",
+      "refreshFailed": "Impossible d’actualiser Jira pour le moment.",
+      "refreshStillFailed": "Toujours impossible d’actualiser Jira.",
+      "savedTargetMoved": "Jira est enregistré, mais Orca utilise désormais un autre ordinateur pour les tâches.",
+      "tasksComputerStorageHint": "Votre jeton est stocké sur l’ordinateur qu’Orca utilise pour les tâches.",
       "title": "Connecter Jira",
       "siteUrl": "votre-equipe.atlassian.net",
       "email": "E-mail Atlassian",

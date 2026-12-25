@@ -5,16 +5,16 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import {
   BOT_SHARE_ERRORS,
   type BotShareErrorCode
-} from '../../../../../shared/bots/bot-share-errors'
+} from '../../../../../shared/bots/sharing/bot-share-errors'
 import { botShareErrorCode, botShareErrorMessage } from './bot-share-error-copy'
 import type {
   BotShareCandidateSummary,
   BotSharePartFile
-} from '../../../../../shared/bots/bot-package'
-import type { BotOwnedShare } from '../../../../../shared/bots/bot-share-status'
-import type { BotSharePicks } from '../../../../../shared/bots/bot-share-picks'
-import type { BotShareOutsidePick } from '../../../../../shared/bots/bot-share-skill-picks'
-import type { BotShareReview } from '../../../../../shared/bots/bot-share-received'
+} from '../../../../../shared/bots/sharing/bot-package'
+import type { BotOwnedShare } from '../../../../../shared/bots/sharing/bot-share-status'
+import type { BotSharePicks } from '../../../../../shared/bots/sharing/bot-share-picks'
+import type { BotShareOutsidePick } from '../../../../../shared/bots/sharing/bot-share-skill-picks'
+import type { BotShareReview } from '../../../../../shared/bots/sharing/bot-share-received'
 import type { SkillCloudOperation } from '../../../../../shared/skills/sharing/skill-cloud-contract'
 
 /** What the owner ticked; an absent list shares all of that part, except memory (off unless named). */

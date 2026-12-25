@@ -14,7 +14,7 @@ import {
 import {
   createPairedHostReadLimiter,
   PAIRED_READS_AT_ONCE
-} from '../../../shared/bots/paired-host-read-limiter'
+} from '../../../shared/bots/hosts/paired-host-read-limiter'
 import { onBotsChanged } from './bots-changed-window-event'
 import {
   markBotsListFailed,
