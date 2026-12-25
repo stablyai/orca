@@ -13,6 +13,11 @@ export type LinearIssueTextDraftState = LinearIssueText & {
 // Text refused after its editor closed; the next editor of that issue shows it once.
 const refusedAfterClose = new Map<string, Partial<LinearIssueText>>()
 
+type LinearIssueTextSave = { issueId: string; field: LinearIssueTextField }
+// Saves can settle out of order; only the last one started for a field may bring its text back.
+const latestSaves = new Map<string, LinearIssueTextSave>()
+const latestSaveKey = ({ issueId, field }: LinearIssueTextSave): string => `${field}:${issueId}`
+
 function getLinearIssueText(issue: LinearIssueTextDraftSource): LinearIssueText {
   return { title: issue.title, description: issue.description ?? '' }
 }
@@ -68,6 +73,26 @@ export function isRefusedLinearIssueText(
   field: LinearIssueTextField
 ): boolean {
   return state[field] === state.refused[field] && state[field] !== state.source[field]
+}
+
+export function startLinearIssueTextSave(
+  issueId: string,
+  field: LinearIssueTextField
+): LinearIssueTextSave {
+  const save = { issueId, field }
+  latestSaves.set(latestSaveKey(save), save)
+  delete refusedAfterClose.get(issueId)?.[field]
+  return save
+}
+
+export function isLatestLinearIssueTextSave(save: LinearIssueTextSave): boolean {
+  return latestSaves.get(latestSaveKey(save)) === save
+}
+
+export function endLinearIssueTextSave(save: LinearIssueTextSave): void {
+  if (isLatestLinearIssueTextSave(save)) {
+    latestSaves.delete(latestSaveKey(save))
+  }
 }
 
 export function keepRefusedLinearIssueText(

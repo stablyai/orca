@@ -23,11 +23,14 @@ import {
 } from './linear-issue-text-save-plan'
 import {
   createLinearIssueTextDraftState,
+  endLinearIssueTextSave,
   forgetRefusedLinearIssueText,
+  isLatestLinearIssueTextSave,
   isRefusedLinearIssueText,
   keepRefusedLinearIssueText,
   resolveLinearIssueTextDraftState,
-  restoreRefusedLinearIssueText
+  restoreRefusedLinearIssueText,
+  startLinearIssueTextSave
 } from './linear-issue-text-draft-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -114,6 +117,7 @@ export function LinearIssueTextEditor({
       }
 
       const { patch } = savePlan
+      const save = startLinearIssueTextSave(issue.id, field)
       setSavingField(field)
       try {
         const result = await writeLinearIssue(issue, patch, providerSettings, () =>
@@ -124,10 +128,12 @@ export function LinearIssueTextEditor({
         }
       } catch (error) {
         const text = field === 'title' ? titleDraft : (descriptionOverride ?? descriptionDraft)
-        if (mountedRef.current && lastIssueIdRef.current === issue.id) {
-          setDraftState((current) => restoreRefusedLinearIssueText(current, issue, field, text))
-        } else {
-          keepRefusedLinearIssueText(issue.id, field, text)
+        if (isLatestLinearIssueTextSave(save)) {
+          if (mountedRef.current && lastIssueIdRef.current === issue.id) {
+            setDraftState((current) => restoreRefusedLinearIssueText(current, issue, field, text))
+          } else {
+            keepRefusedLinearIssueText(issue.id, field, text)
+          }
         }
         toast.error(
           error instanceof Error
@@ -140,6 +146,7 @@ export function LinearIssueTextEditor({
                 )
         )
       } finally {
+        endLinearIssueTextSave(save)
         if (mountedRef.current && lastIssueIdRef.current === issue.id) {
           setSavingField(null)
         }

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { Editor } from '@tiptap/core'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useLinearIssuePublication } from '@/lib/work-items/linear/useLinearIssuePublication'
@@ -82,9 +83,9 @@ it("saves typed text on a new issue even when it matches the previous issue's te
   ])
 })
 
-const openedIssue = referenceLinearIssue({ id: 'refused', description: '* one' })
-function OpenedIssue() {
-  const { issue } = useLinearIssuePublication(openedIssue, defaultScopeSource(null))
+const refusedIssue = referenceLinearIssue({ id: 'refused', description: '* one' })
+function OpenedIssue({ opened = refusedIssue }) {
+  const { issue } = useLinearIssuePublication(opened, defaultScopeSource(null))
   return (
     <TooltipProvider>
       {issue ? <LinearIssueTextEditor issue={issue} fields="description" /> : null}
@@ -123,5 +124,49 @@ it.each(['stays open', 'is closed before the answer'])(
         ['refused', { description: '- typed one' }]
       ]
     )
+  }
+)
+
+it.each(['before the newer save', 'after the newer save'])(
+  'never offers refused text over a newer saved text when the refusal arrives %s',
+  async (refusal) => {
+    const showError = vi.spyOn(toast, 'error')
+    const opened = referenceLinearIssue({ id: `refused ${refusal}`, description: '* one' })
+    let refuse: () => void = () => {}
+    vi.mocked(linearUpdateIssue).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          refuse = () => resolve({ ok: false, error: 'No permission' })
+        })
+    )
+    const first = render(<OpenedIssue opened={opened} />)
+    act(() => {
+      descriptionBox().editor.commands.insertContentAt(3, 'typed ')
+    })
+    await clickInAndOut()
+    first.unmount()
+
+    const second = render(<OpenedIssue opened={opened} />)
+    if (refusal === 'before the newer save') {
+      await act(async () => refuse())
+    }
+    act(() => {
+      descriptionBox().editor.commands.setContent('- better one', { contentType: 'markdown' })
+    })
+    await clickInAndOut()
+    second.unmount()
+    if (refusal === 'after the newer save') {
+      await act(async () => refuse())
+    }
+    expect(showError).toHaveBeenCalledWith('No permission')
+
+    render(<OpenedIssue opened={{ ...opened, description: '- better one' }} />)
+    expect(descriptionBox().textContent).toBe('better one')
+    expect(screen.queryByText('Failed to update description')).toBeNull()
+    await clickInAndOut()
+    expect(vi.mocked(linearUpdateIssue).mock.calls.map(([, , updates]) => updates)).toEqual([
+      { description: '- typed one' },
+      { description: '- better one' }
+    ])
   }
 )
