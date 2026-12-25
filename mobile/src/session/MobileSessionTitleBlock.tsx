@@ -24,6 +24,7 @@ export function MobileSessionTitleBlock({
   forked = false,
   leading,
   subtitle,
+  branch,
   status,
   accessibilityLabel,
   onPress,
@@ -38,6 +39,8 @@ export function MobileSessionTitleBlock({
   /** Before the title: the tab's mark, or a bot's avatar. */
   leading?: ReactNode
   subtitle: string
+  /** The workspace's branch, after the subtitle; each half truncates on its own. */
+  branch?: string | null
   /** The connection's dot, shown only while something is wrong with it. */
   status: { state: ConnectionState; verdict?: ConnectionVerdict } | null
   accessibilityLabel: string
@@ -55,6 +58,11 @@ export function MobileSessionTitleBlock({
       <Text style={styles.subtitle} numberOfLines={1}>
         {subtitle}
       </Text>
+      {branch ? (
+        <Text style={styles.subtitle} numberOfLines={1}>
+          {`· ${branch}`}
+        </Text>
+      ) : null}
     </>
   )
   const side = (row: MobileSessionTabSummary | undefined) =>
@@ -76,7 +84,8 @@ export function MobileSessionTitleBlock({
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole={onPress ? 'button' : 'header'}
-        accessibilityLabel={accessibilityLabel}
+        // An explicit label replaces the nested text, so it has to name the branch too.
+        accessibilityLabel={branch ? `${accessibilityLabel}, ${branch}` : accessibilityLabel}
         accessibilityHint={
           onPress ? t('session.tabBar.actionsHint', 'Shows actions for this tab') : undefined
         }

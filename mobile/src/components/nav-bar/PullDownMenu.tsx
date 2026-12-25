@@ -207,6 +207,7 @@ export function PullDownMenu({
                             style={[
                               styles.item,
                               index > 0 && styles.itemDivider,
+                              action.hintLines ? styles.itemWrapped : null,
                               pressFeedbackStyle('row', pressed, {
                                 fill: colors.translucentFill,
                                 reduceMotion
@@ -219,8 +220,9 @@ export function PullDownMenu({
                                 {action.label}
                               </Text>
                               {/* No tooltips on a phone: a disabled item says why, a destructive one what it replaces. */}
-                              {(action.disabled || action.destructive) && action.hint ? (
-                                <Text style={styles.hint} numberOfLines={2}>
+                              {(action.disabled || action.destructive || action.hintLines) &&
+                              action.hint ? (
+                                <Text style={styles.hint} numberOfLines={action.hintLines || 2}>
                                   {action.hint}
                                 </Text>
                               ) : null}
@@ -237,7 +239,9 @@ export function PullDownMenu({
                             ) : 'renderIcon' in action && action.renderIcon ? (
                               action.renderIcon()
                             ) : (
-                              Icon && <Icon size={17} color={tint} strokeWidth={2} />
+                              Icon && (
+                                <Icon size={17} color={tint} strokeWidth={2} style={styles.icon} />
+                              )
                             )}
                           </MotionView>
                         )}
@@ -362,6 +366,9 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.separator
   },
+  itemWrapped: { paddingVertical: spacing.sm },
+  // Keeps web SVGs from shrinking beside wrapped text.
+  icon: { flexShrink: 0 },
   itemDisabled: {
     opacity: 0.4
   },

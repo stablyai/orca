@@ -32,6 +32,7 @@ import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/term
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
 import { useMobileWorkerKeepOpenActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
+import { useMobileSessionDirectoryActions } from './use-mobile-session-directory-actions'
 import {
   mobileSessionHeaderMenuScopeKey,
   resolveMobileSessionHeaderMenu
@@ -156,8 +157,10 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
     browserProfileLabel !== null
       ? `${t('session.browserProfile.title', 'Profile')} · ${browserProfileLabel}`
       : null
+  const directoryActions = useMobileSessionDirectoryActions(controller, menuTab)
   // Files, Source control and Checks live in the tabs sidebar.
   const workspace: ActionSheetAction[] = [
+    ...directoryActions,
     ...(showAgentSessionHistoryAction
       ? [
           {

@@ -85,6 +85,7 @@ export function MobileSessionHeader({
     worktreeId,
     forceReconnectHost,
     worktreeName,
+    worktreeBranch,
     setHeaderMoreActionsTarget,
     requestLeaveSession,
     showConnectionRetry,
@@ -147,6 +148,9 @@ export function MobileSessionHeader({
     : worktreeName || t('session.header.terminalTitle', 'Terminal')
   // A bot's place line says how it's doing (Paused, Working…), as its header always has.
   const place = routeBot && botStatus ? `${routeBot.bot.name} · ${botStatus.line}` : workspace
+  // The branch often repeats the workspace's name, which then says it already.
+  const branch =
+    !routeBot && !connectionIssue && worktreeBranch !== worktreeName ? worktreeBranch : null
   const leading = (
     <>
       {revealSidebar ? (
@@ -171,6 +175,7 @@ export function MobileSessionHeader({
       forked={isForkedChatTab(active.tab)}
       leading={<MobileSessionTabMark row={active} size={16} />}
       subtitle={connectionIssue ? terminalSummary : place}
+      branch={branch}
       status={connectionIssue ? statusDot : null}
       accessibilityLabel={
         isForkedChatTab(active.tab) ? mobileForkAccessibleName(active.title, t) : active.title
