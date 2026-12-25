@@ -8,7 +8,7 @@ import {
   openBotItemWithChat,
   withBotItemOpenIntent
 } from '@/components/bots/items/bot-item-chat-open'
-import { openBotItemNumber } from '@/components/bots/items/bot-item-open'
+import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
 import { seedBotItemView } from '@/components/bots/items/use-bot-item-view'
 import { botItemLastRead, showBotItem } from '@/components/bots/items/use-bot-items'
 import { openBotFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
@@ -35,11 +35,12 @@ export async function openRoutedBotItem(
   order?: number
 ): Promise<void> {
   const latest = beginLinkOpenRequest(order)
-  if (!latest()) {
-    return
-  }
   const open = async (signal?: AbortSignal) => {
-    // Startup restores the selected workspace. Only user input can supersede it during hydration.
+    // A superseded Review still needs a reply on its channel.
+    if (!latest() || signal?.aborted) {
+      return false
+    }
+    // Startup restores the selected workspace. Watch for user input until hydration finishes.
     const input = new AbortController()
     const cancel = () => input.abort()
     window.addEventListener('pointerdown', cancel, { capture: true, signal: input.signal })
@@ -72,6 +73,14 @@ export async function openRoutedBotItem(
           return false
         }
       }
+      // Match local folder Review: queue its UID immediately, even when the item isn't cached.
+      if (request.reviewId) {
+        if (!runFromOwnerRouting(() => openBotHome(bot))) {
+          return false
+        }
+        runFromOwnerRouting(() => openBotItem(bot, uid))
+        return true
+      }
       const cached =
         botItemLastRead(bot, uid) ?? botNeedsYouItemsLastRead(bot)?.find((item) => item.uid === uid)
       const shown = cached
@@ -83,7 +92,6 @@ export async function openRoutedBotItem(
       if (shown) {
         seedBotItemView(bot, shown)
       }
-      // Review acknowledges the pane immediately and aborts its handshake on success.
       runFromOwnerRouting(() => openBotItemWithChat(bot, uid, cached ?? shown?.item, latest))
       return true
     })
