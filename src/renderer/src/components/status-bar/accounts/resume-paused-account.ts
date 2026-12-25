@@ -7,12 +7,9 @@ import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisio
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AutomaticAccountSwitchProvider } from '../../../../../shared/settings/host-owned-settings'
-import {
-  readPausedAccountIds,
-  type PausedAccounts
-} from '../../../../../shared/settings/paused-accounts'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AutomaticAccountSwitchProvider } from '#shared/settings/host-owned-settings'
+import { readPausedAccountIds, type PausedAccounts } from '#shared/settings/paused-accounts'
 
 const lastResumeByHost = new Map<string, Promise<void>>()
 
