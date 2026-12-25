@@ -69,7 +69,7 @@ describe('the work record through the bots DB worker', () => {
       ['side-2', { location: { workspaceId: BOT_HOME } }],
       ['other-chat', { location: { workspaceId: 'repo-1::/work/other' } }]
     ])
-    // SAFETY: botOfSession reads only deps.store.getConversation(sessionId).location.workspaceId.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botOfSession reads only deps.store.getConversation(sessionId).location.workspaceId.
     setStructuredAgentSessionHost({
       deps: { store: { getConversation: (id: string) => conversations.get(id) } }
     } as unknown as StructuredAgentSessionHost)
@@ -89,7 +89,7 @@ describe('the work record through the bots DB worker', () => {
         { sessionId, workspaceId: BOT_HOME }
       )({ taskId: `task-${dispatchId}`, dispatchId })
     const callForget = (callerSessionId: string, pairedDeviceId?: string) => {
-      // SAFETY: bots.work.forget reads only pairedDeviceId, runtime.bots.{assertEnabled,list}, and runtime.botWork.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.work.forget reads only pairedDeviceId, runtime.bots.{assertEnabled,list}, and runtime.botWork.
       const context = {
         pairedDeviceId,
         runtime: {

@@ -243,10 +243,7 @@ export class BotWorkRecord {
     return [...found]
   }
 
-  /** The owner said to forget this conversation's work, superseded rows too: its next request
-   *  starts fresh. When no connector conversation named the current turn (Home, a side chat, a
-   *  group room, an automation run), falls back to the chat's own work record under `fallbackBotId`,
-   *  matching `prepareBotWorkerStart`. */
+  /** Closes superseded rows too; a turn no connector named uses `prepareBotWorkerStart`'s chat address. */
   async forget(sessionId: string, fallbackBotId?: string): Promise<boolean> {
     const turn: Pick<BotTurnAddress, 'botId' | 'address'> | null =
       (await this.turnOf(sessionId)) ??
