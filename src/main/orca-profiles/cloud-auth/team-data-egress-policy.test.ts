@@ -10,6 +10,7 @@ import {
   saveVerifiedOpenAiCompatibleSpeechProvider,
   saveVerifiedOpenAiSpeechApiKey
 } from '../../speech/openai-api-key-verification'
+import { saveVerifiedGrokSpeechProvider } from '../../speech/grok-speech-provider-verification'
 import { OpenAiTranscriptionSession } from '../../speech/openai-transcription-client'
 
 const { blocked, fetch, readKey, runOperation } = vi.hoisted(() => ({
@@ -108,6 +109,9 @@ it('contacts no speech provider to check credentials while cloud voice is off', 
       model: 'whisper',
       apiKey: 'k'
     })
+  ).rejects.toThrow(CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR)
+  await expect(
+    saveVerifiedGrokSpeechProvider({ baseUrl: '', model: '', apiKey: 'k' })
   ).rejects.toThrow(CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR)
   expect(fetch).not.toHaveBeenCalled()
 })

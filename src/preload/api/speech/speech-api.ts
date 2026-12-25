@@ -2,6 +2,8 @@ import type { SecretAtRestProtection } from '../../../shared/secure-storage/secr
 import type { DictationCleanupResult } from '../../../shared/speech/dictation/dictation-cleanup'
 import type {
   DictationContext,
+  GrokSpeechProvider,
+  GrokSpeechProviderSummary,
   OpenAiCompatibleSpeechProvider,
   OpenAiCompatibleSpeechProviderSummary,
   SpeechErrorEvent,
@@ -26,6 +28,11 @@ export type SpeechApi = {
   /** A blank key keeps the saved one while the base URL is unchanged. */
   saveOpenAiCompatibleProvider: (provider: OpenAiCompatibleSpeechProvider) => Promise<void>
   clearOpenAiCompatibleProvider: () => Promise<void>
+  /** Never returns the saved key. */
+  getGrokProvider: () => Promise<GrokSpeechProviderSummary | null>
+  /** A blank key keeps the saved one while the base URL is unchanged. */
+  saveGrokProvider: (provider: GrokSpeechProvider) => Promise<void>
+  clearGrokProvider: () => Promise<void>
   downloadModel: (modelId: string) => Promise<void>
   cancelDownload: (modelId: string) => Promise<void>
   deleteModel: (modelId: string) => Promise<void>

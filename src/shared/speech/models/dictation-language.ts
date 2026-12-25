@@ -27,6 +27,12 @@ export const PARAKEET_V3_LANGUAGES: readonly string[] =
 export const NEMOTRON_DICTATION_LANGUAGES: readonly string[] =
   'ar bg cs da de en es et fi fr hi hr hu it ja ko nl pl pt ro ru sk sv tr uk vi zh'.split(' ')
 
+// The languages xAI lists for speech-to-text; 'no' and 'tl' go out as its 'nb' and 'fil'.
+export const GROK_DICTATION_LANGUAGES: readonly string[] =
+  'ar bg bs ca cs da de el en es fa fi fr hi hr hu id it ja ko mk ms nl no pl pt ro ru sk sv th tl tr uk ur vi yue zh'.split(
+    ' '
+  )
+
 /** The language a setting means is spoken: Traditional Chinese is spoken as 'zh'. */
 export function spokenDictationLanguage(setting: string | undefined): string | undefined {
   return setting === DICTATION_LANGUAGE_TRADITIONAL_CHINESE ? 'zh' : setting
