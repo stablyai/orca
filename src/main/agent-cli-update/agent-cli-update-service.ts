@@ -242,6 +242,7 @@ async function updateAgentCli(
       }
       const launch = await agentCliUpdaterLaunch(agent, cli)
       result = await runAgentCliUpdater({
+        agent,
         valid,
         onStart: () => {
           run.started = true
