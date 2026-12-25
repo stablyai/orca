@@ -78,8 +78,8 @@ async function listAfterRestart(state: 'waiting' | 'working', screen: string) {
     getSize: () => ({ cols: 120, rows: 40 })
   })
   vi.spyOn(
-    fake<{ listResolvedWorktreeSnapshot: () => Promise<unknown> }>(runtime),
-    'listResolvedWorktreeSnapshot'
+    fake<{ snapshot: () => Promise<unknown> }>(runtime.worktreeCatalog),
+    'snapshot'
   ).mockResolvedValue({
     worktrees: [
       {

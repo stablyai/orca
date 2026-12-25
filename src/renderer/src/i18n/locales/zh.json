@@ -7769,7 +7769,8 @@
           "deleteFailed": "Orca 无法从云端删除此内容",
           "deleted": "已从云端删除",
           "moreActions": "{{name}} 的更多操作",
-          "deletePackage": "从云端删除"
+          "deletePackage": "从云端删除",
+          "deleteWithLinks": "连同所有链接一起删除"
         },
         "SkillSharedLinksView": {
           "loading": "正在加载分享链接…",
@@ -22656,9 +22657,6 @@
         "openTerminal": "在终端中回答",
         "recommended": "推荐",
         "stepOf": "第 {{value0}} 个，共 {{value1}} 个",
-        "answered": "已回答",
-        "previous": "上一个问题",
-        "nextQuestion": "下一个问题",
         "back": "返回",
         "skipAndSubmit": "跳过并提交",
         "questionStepLabel": "{{value0}}，第 {{value1}} 个，共 {{value2}} 个",
@@ -23740,6 +23738,7 @@
         "workflowCount_one": "{{count}} 个工作流",
         "workflowsRegion": "工作流",
         "tasksRegion": "后台任务",
+        "doneCount": "{{count}} 个已完成",
         "workflowAgentCount": "{{done}}/{{total}} 个智能体"
       },
       "webhookSetup": {
@@ -28269,7 +28268,7 @@
       "chatBillingDetail": "按量付费",
       "chatBillingShort": "GCP",
       "loginNow": "agy 当前的登录",
-      "signedInUnread": "agy 已登录",
+      "signedInUnread": "已登录",
       "unreadDetail": "显示账户以查看是哪一个。macOS 可能会要求你允许访问钥匙串。",
       "showAccount": "显示账户",
       "agyCli": "agy CLI",
@@ -30433,7 +30432,9 @@
       "cancelled": "移动已取消。未移动任何内容",
       "finishedEarlierMove": "Orca 先完成了之前一次移到 {{distro}} 的操作。请重新加载窗口，然后重新开始此次移动",
       "mappedDriveUnverifiable": "Orca 无法检查部分项目所在的驱动器号。请确保该驱动器已连接，然后重试",
-      "nothingMovable": "这些项目暂时都无法移到 {{distro}} 主机。每个项目都会说明原因"
+      "nothingMovable": "这些项目暂时都无法移到 {{distro}} 主机。每个项目都会说明原因",
+      "unsavedTextNotKept": "未移动任何内容，因为移动无法保留这些文件中未保存的更改。请保存或关闭它们后重试：",
+      "windowNotSaved": "未移动任何内容，因为有 Orca 窗口未能及时保存其未保存的文本。请重试"
     },
     "step": {
       "preparing": "准备中",
@@ -30600,6 +30601,11 @@
       "openSettings": "打开 WSL 主机设置",
       "driveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的项目，而此项目没有 Orca 可以打开的 Windows 驱动器路径。你可以将其从 Orca 中移除。你的文件会保留在原处。",
       "folderDriveNoPathWhy": "Orca 不再通过 WSL 打开 Windows 驱动器上的文件夹，而这些文件夹没有 Orca 可以打开的 Windows 驱动器路径。你可以从 Orca 中移除这些文件夹工作区。你的文件会保留在原处。"
+    },
+    "typingLock": {
+      "title": "正在完成项目移动…",
+      "giveBackTitle": "正在准备再次移动项目…",
+      "description": "未保存的文本会保留。稍后即可继续输入。终端和聊天会继续运行"
     }
   },
   "automations": {
