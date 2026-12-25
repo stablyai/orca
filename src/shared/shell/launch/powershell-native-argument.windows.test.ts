@@ -207,10 +207,10 @@ describe.each(POWERSHELLS)(
             cwd: root
           })
           expect(result.code, JSON.stringify(result)).toBe(0)
-          const recorded = (await readFile(capturePath, 'utf8'))
+          const recorded: string[][] = (await readFile(capturePath, 'utf8'))
             .trim()
             .split(/\r?\n/)
-            .map((line) => JSON.parse(line) as string[])
+            .map((line) => JSON.parse(line))
           expect(recorded).toEqual([...emptyArgCases, ...cmdArgCases])
         } finally {
           await rm(root, { recursive: true, force: true })
@@ -264,10 +264,10 @@ it.skipIf(!isWindows)(
         env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('ORCA_')))
       })
       expect(result.code, JSON.stringify(result)).toBe(0)
-      const recorded = (await readFile(capturePath, 'utf8'))
+      const recorded: string[][] = (await readFile(capturePath, 'utf8'))
         .trim()
         .split(/\r?\n/)
-        .map((line) => JSON.parse(line) as string[])
+        .map((line) => JSON.parse(line))
       expect(recorded).toEqual([expected, []])
     } finally {
       await rm(root, { recursive: true, force: true })
