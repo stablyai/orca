@@ -15,9 +15,9 @@ import {
   agentJournalTurnOpener,
   type AgentJournalTurnOpenerRows
 } from '../../shared/agent-session/journal/agent-session-journal-turn-opener'
-import type { BotMemorySourcesAfter } from '../native-chat/agent-session-journal/chat-reads/journal-domain-bot-memory-sources'
 import {
   type BotMemorySources,
+  type BotMemoryAfter,
   botMemorySourceLabel,
   botMemorySourcesOf
 } from '../../shared/bots/bot-memory-source'
@@ -145,10 +145,10 @@ export function ownerOnlyTurns(
 export type BotChatJournal = {
   /** Where the chat's person messages after `after` came from; all of them when null or when it
    *  names another journal epoch. Never its rows. */
-  sourcesAfter: (sessionId: string, after: BotMemorySourcesAfter) => Promise<BotMemorySources>
+  sourcesAfter: (sessionId: string, after: BotMemoryAfter) => Promise<BotMemorySources>
   /** Batched multi-session `sourcesAfter` for peers in one host database read. */
   sourcesAfterMany: (
-    sessions: readonly { sessionId: string; after: BotMemorySourcesAfter }[]
+    sessions: readonly { sessionId: string; after: BotMemoryAfter }[]
   ) => Promise<BotMemorySources>
   latestTurn: (sessionId: string) => Promise<readonly AgentJournalRenderItem[] | null>
   /** Batched multi-session `turnRanSince` (up to `limit` matches) in one host database read. */
@@ -288,7 +288,7 @@ export function besideTurn(
     }
     return concurrent
   }
-  const sourcesFrom = (chat: BotTurnBeside): BotMemorySourcesAfter =>
+  const sourcesFrom = (chat: BotTurnBeside): BotMemoryAfter =>
     chat.scannedThrough ?? (recordKnown ? (chat.resumedAfter ?? null) : null)
   const turnSources = (): BotMemorySources => botMemorySourcesOf(own.turn.map(({ body }) => body))
   return {

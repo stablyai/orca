@@ -2,12 +2,10 @@
 import type Database from '../../../sqlite/sync-database'
 import {
   type BotMemorySources,
+  type BotMemoryAfter,
   gatherBotMemorySources
 } from '../../../../shared/bots/bot-memory-source'
-import {
-  type BotMemorySourcesAfter,
-  readJournalDomainBotMemorySources
-} from './journal-domain-bot-memory-sources'
+import { readJournalDomainBotMemorySources } from './journal-domain-bot-memory-sources'
 import { readJournalDomainTurnRanSince } from './journal-domain-send-and-prompt-reads'
 import type {
   JournalSqlDatabaseRead,
@@ -89,7 +87,7 @@ export function readJournalSqlTurnsRanSince(
 /** Multi-session `botMemorySources` merged in one WAL snapshot, bounded by `gatherBotMemorySources`. */
 export function readJournalSqlBotMemorySourcesBatch(
   db: Database.Database,
-  sessions: readonly { sessionId: string; after: BotMemorySourcesAfter }[]
+  sessions: readonly { sessionId: string; after: BotMemoryAfter }[]
 ): { sources: BotMemorySources; unconverted: string[] } {
   if (sessions.length === 0) {
     return { sources: { places: [], urls: [] }, unconverted: [] }

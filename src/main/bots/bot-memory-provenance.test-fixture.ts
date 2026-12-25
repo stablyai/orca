@@ -7,8 +7,8 @@ import type {
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
-import type { BotMemorySourcesAfter } from '../native-chat/agent-session-journal/chat-reads/journal-domain-bot-memory-sources'
 import type { BotMemoryChange } from '../../shared/bot-memory-lines'
+import type { BotMemoryAfter } from '../../shared/bots/bot-memory-source'
 import { botMemorySourcesOf, gatherBotMemorySources } from '../../shared/bots/bot-memory-source'
 import { botMemoryEditorSave } from './bot-memory-editor-save'
 import { createBotMemoryHistory } from './bot-memory-history'
@@ -107,7 +107,7 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
     bots: async () => ['bot-1']
   })
   const record = createBotMemoryRecord(fs, history)
-  const sourcesOfSession = (sessionId: string, after: BotMemorySourcesAfter) => {
+  const sourcesOfSession = (sessionId: string, after: BotMemoryAfter) => {
     const from = typeof after === 'object' ? (after?.epoch === EPOCH ? after.sequence : 0) : after
     return botMemorySourcesOf(
       (journals.get(sessionId) ?? [])

@@ -14,9 +14,8 @@ import {
 } from '../status/journal-domain-status-inputs'
 import { journalDomainQueueRow } from '../journal-domain-queue-rows'
 import { automationResultNoteOf } from '../../../../shared/bots/automations/bot-automation-result-note'
-import type { BotMemorySources } from '../../../../shared/bots/bot-memory-source'
+import type { BotMemorySources, BotMemoryAfter } from '../../../../shared/bots/bot-memory-source'
 import { readJournalDomainBotMemorySources } from './journal-domain-bot-memory-sources'
-import type { BotMemorySourcesAfter } from './journal-domain-bot-memory-sources'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import type { JournalSqlScope } from './journal-sql-scope'
 import {
@@ -47,7 +46,7 @@ export type JournalConsumerRead =
   | { kind: 'naming-prompt'; hostStartedAt?: number }
   | { kind: 'automation-run'; messageId: string; inputIds: readonly string[] }
   /** Where a bot chat's person messages after `after` came from; all of them when null. */
-  | { kind: 'bot-memory-sources'; after: BotMemorySourcesAfter }
+  | { kind: 'bot-memory-sources'; after: BotMemoryAfter }
   /** Automation-result notes since the last clear, with the sends that read them. */
   | { kind: 'automation-result-notes' }
   | { kind: 'operation-window'; anchors: JournalOperationWindowAnchors }
