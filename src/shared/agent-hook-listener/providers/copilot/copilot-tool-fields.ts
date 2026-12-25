@@ -12,6 +12,7 @@ import {
   readFirstString
 } from '../../interactive-tool'
 import { readLastAssistantFromTranscript } from '../../transcript-lines'
+import { isPlainRecord } from '../../../validation/plain-record'
 
 export function normalizeCopilotEventName(eventName: unknown): unknown {
   if (typeof eventName !== 'string') {
@@ -167,7 +168,9 @@ export function extractCopilotToolFields(
       extractToolResponseText(hookPayload.toolResult) ??
       extractToolResponseText(hookPayload.tool_response) ??
       extractToolResponseText(hookPayload.toolResponse) ??
-      readFirstString(hookPayload, ['error_message', 'errorMessage', 'error', 'message'])
+      readFirstString(hookPayload, ['error_message', 'errorMessage', 'error']) ??
+      (isPlainRecord(hookPayload.error) ? readString(hookPayload.error, 'message') : undefined) ??
+      readString(hookPayload, 'message')
     if (errorText) {
       update.lastAssistantMessage = errorText
       update.lastAssistantMessageIsToolOutput = true

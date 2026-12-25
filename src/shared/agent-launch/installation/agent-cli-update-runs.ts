@@ -1,3 +1,4 @@
+import { compareAppVersions } from '../../app-lifecycle/identity/app-version'
 import { withTimeout } from '../../concurrency/promise-timeout-fallback'
 import {
   AGENT_CLI_UPDATE_AGENTS,
@@ -6,9 +7,10 @@ import {
   type AgentCliUpdateAgent,
   type AgentCliUpdateRunResult
 } from './agent-cli-update'
+import { errorMessage } from '../../errors/error-message'
 
-// Above the host's ten-minute updater limit plus its waits before and after; a later answer still settles the row.
-export const AGENT_CLI_UPDATE_RUN_TIMEOUT_MS = 12 * 60_000
+// Above the host's updater limit; one queued there behind other clients' updates can pass it, and its later answer still settles the row.
+export const AGENT_CLI_UPDATE_RUN_TIMEOUT_MS = 32 * 60_000
 // The host runs three --version probes (5s cap each, some read twice) at a time; 17 agents plus
 // release lookups can approach a minute.
 export const AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS = 2 * 60_000
@@ -25,6 +27,8 @@ export type AgentCliUpdateRun =
       output: string
       /** What Orca ran; absent when nothing ran. */
       command?: string
+      /** The release it aimed for; absent when unread or the host predates it. */
+      latestVersion?: string
       finishedAt: number
     }
 
@@ -59,6 +63,7 @@ export function sameAgentCliUpdates(
         other.installedVersion === update.installedVersion &&
         other.latestVersion === update.latestVersion &&
         other.command === update.command &&
+        other.message === update.message &&
         other.runnable === update.runnable &&
         JSON.stringify(other.models ?? []) === JSON.stringify(update.models ?? [])
       )
@@ -79,6 +84,7 @@ export function agentCliUpdateRunAfter(
     phase: 'failed',
     output: result.output,
     ...(result.command ? { command: result.command } : {}),
+    ...(result.latestVersion ? { latestVersion: result.latestVersion } : {}),
     finishedAt
   }
 }
@@ -103,7 +109,7 @@ export async function callAgentCliUpdateRun(
   const call = run().then(
     (result): AgentCliUpdateRunAnswer => ({ result, answered: true }),
     (error: unknown): AgentCliUpdateRunAnswer => ({
-      result: { ok: false, output: error instanceof Error ? error.message : String(error) },
+      result: { ok: false, output: errorMessage(error) },
       answered: false
     })
   )
@@ -143,6 +149,17 @@ export function agentCliUpdateHostRows(host: AgentCliUpdateHost): AgentCliUpdate
     update: host.updates.find((update) => update.agent === agent) ?? null,
     run: host.runs[agent] ?? null
   }))
+}
+
+/** `row` as an offer: a failure to reach an older release says nothing about the one offered now. */
+export function agentCliUpdateOfferedRow<Row extends AgentCliUpdateHostRow>(row: Row): Row {
+  const { update, run } = row
+  return update &&
+    run?.phase === 'failed' &&
+    run.latestVersion !== undefined &&
+    compareAppVersions(update.latestVersion, run.latestVersion) > 0
+    ? { ...row, run: null }
+    : row
 }
 
 export function agentCliUpdateBusy(row: Pick<AgentCliUpdateHostRow, 'run'>): boolean {

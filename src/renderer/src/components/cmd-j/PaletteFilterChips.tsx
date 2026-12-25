@@ -1,3 +1,4 @@
+import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
 import React, { useMemo } from 'react'
 import { ListFilter, X } from 'lucide-react'
 import { syncCommandPaletteGutterTarget } from '@/components/ui/command-palette-gutter'
@@ -51,7 +52,7 @@ export default function PaletteFilterChips({
     <div
       ref={syncCommandPaletteGutterTarget}
       data-slot="palette-filter-chips"
-      className="mt-2 flex items-center gap-1.5 pl-[25px] pr-[calc(25px+var(--palette-scrollbar-gutter,0px))] text-[11px] text-muted-foreground"
+      className="mt-2 flex h-6 shrink-0 items-center gap-1.5 pl-[25px] pr-[calc(25px+var(--palette-scrollbar-gutter,0px))] text-[11px] text-muted-foreground"
     >
       {/* Why: a fixed anchor the eye can find at one filter, where a bare muted line vanishes. */}
       <ListFilter className="size-3 shrink-0" aria-hidden="true" />
@@ -67,6 +68,7 @@ export default function PaletteFilterChips({
             ) : null}
             <button
               type="button"
+              onKeyDown={handlePaletteButtonKeyDown}
               onClick={() => onFilterChange(togglePaletteFilterValue(filter, chip.field, chip.id))}
               aria-label={t('worktreeJumpPalette.filter.removeChip', 'Remove filter {{value0}}', {
                 value0: chip.label
@@ -85,6 +87,7 @@ export default function PaletteFilterChips({
       </div>
       <button
         type="button"
+        onKeyDown={handlePaletteButtonKeyDown}
         onClick={() => onFilterChange(EMPTY_PALETTE_FILTER)}
         className="ml-1 -mr-1.5 shrink-0 rounded-md px-1.5 py-0.5 hover:bg-accent hover:text-foreground"
       >

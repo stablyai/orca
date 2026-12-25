@@ -16,14 +16,9 @@ import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { requirePeerMailCarrier } from '../identity/agent-server-route'
 import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
 import { withReceiptNext } from '../receipt-next-text'
-import { orchestrationCliName, printOrchestrationResult } from '../agent-view'
-import {
-  isLocalEnvironmentSelector,
-  LOCAL_ENVIRONMENT
-} from '../../hosts/local-environment-selector'
-import { describeRemoteServerSelection } from '../../hosts/remote-server-selection'
-import { quoteCliCommandArgument } from '../../arguments/shell-command-quote'
+import { printOrchestrationResult } from '../agent-view'
 import { formatMessageViewText, toMessageView, type MessageView } from './message-agent-views'
+import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration reply': async (ctx) => {
@@ -67,7 +62,11 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration inbox': async ({ flags, client, json }) => {
     const full = flags.has('full')
     const run = getPresentStringFlag(flags, 'run')
-    const terminal = getPresentStringFlag(flags, 'terminal')
+    const pendingQuestions = flags.has('pending-questions')
+    const terminalFlag = getPresentStringFlag(flags, 'terminal')
+    const terminal = terminalFlag
+      ? await resolveRecipientReference(client, terminalFlag, { flag: '--terminal' })
+      : undefined
     const result = await client.call<{
       messages: MessageSummary[]
       count: number
@@ -75,13 +74,23 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     }>('orchestration.inbox', {
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
       terminal,
-      run
+      run,
+      ...(pendingQuestions ? { pendingQuestions } : {})
     })
     // Why: a server older than v1.4.257 (reachable via --environment) drops `run` and returns every Run's mail.
     if (run && result.result.messages.some((message) => message.run_id !== run)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This server ignores --run. Update Orca on it, or use --terminal run:<run_id>.'
+      )
+    }
+    if (
+      pendingQuestions &&
+      result.result.messages.some((message) => message.question_status !== 'pending')
+    ) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This server ignores --pending-questions. Update Orca on it.'
       )
     }
     if (!full) {
@@ -94,18 +103,19 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
         }),
         text: (fields) =>
           fields.messages.length === 0
-            ? emptyInboxText(terminal, flags, fields.otherMailboxes)
+            ? 'No messages.'
             : fields.messages.map((view) => formatMessageViewText(view)).join('\n\n')
       })
       return
     }
     printResult(result, json, (value) => {
       if (value.count === 0) {
-        return emptyInboxText(terminal, flags, value.otherMailboxes)
+        return 'No messages.'
       }
       return value.messages
         .map((message) => {
-          const head = `${message.id}${formatMessageReadOnlyTag(message)} ${message.from_handle} -> ${message.to_handle ?? '?'}: "${message.subject}"`
+          const status = message.question_status ? ` [${message.question_status}]` : ''
+          const head = `${message.id}${formatMessageReadOnlyTag(message)}${status} ${message.from_handle} -> ${message.to_handle ?? '?'}: "${message.subject}"`
           if (!full) {
             return head
           }
@@ -121,28 +131,6 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
         .join(full ? '\n\n' : '\n')
     })
   }
-}
-
-export function emptyInboxText(
-  terminal: string | undefined,
-  flags: ReadonlyMap<string, string | boolean>,
-  otherMailboxes: string[] = []
-): string {
-  if (otherMailboxes.length === 0) {
-    return 'No messages.'
-  }
-  // Why: the shared helper returns nothing for `local`, so an ambient ORCA_ENVIRONMENT would win on the rerun.
-  const remote = isLocalEnvironmentSelector(flags.get('environment'))
-    ? `--environment ${LOCAL_ENVIRONMENT}`
-    : describeRemoteServerSelection(flags)?.flag
-  const runValue = flags.get('run')
-  // Why: the mailbox list was filtered to this Run; dropping --run shows that mailbox's other Runs.
-  const runFlag =
-    typeof runValue === 'string' && runValue.length > 0
-      ? ` --run ${quoteCliCommandArgument(runValue)}`
-      : ''
-  const command = `${orchestrationCliName()} orchestration inbox --terminal ${otherMailboxes[0]}${remote ? ` ${remote}` : ''}${runFlag}`
-  return `No messages. Mail for ${terminal} is in ${otherMailboxes.join(', ')}; read it with ${command}.`
 }
 
 const INBOX_BODY_PREVIEW_CHARS = 200

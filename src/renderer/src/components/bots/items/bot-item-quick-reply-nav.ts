@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent } from 'react'
-import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { focusAtEnd, isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import type { BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
+import type { BotItemQuickReply } from '../../../../../shared/bots/items/bot-item-ask'
 
 export function stepQuickReplyOptionFocus({
   event,
@@ -26,43 +26,48 @@ export function stepQuickReplyOptionFocus({
     return false
   }
   const direction = event.key === 'ArrowDown' ? 1 : -1
-  if (event.target === otherField && otherField) {
-    // On macOS, let native Cmd+Up/Down jump to start/end of non-empty text before stepping out.
-    if (isMac && otherField.value.length > 0) {
-      const atBoundary =
-        direction < 0
-          ? otherField.selectionStart === 0 && otherField.selectionEnd === 0
-          : otherField.selectionStart === otherField.value.length &&
-            otherField.selectionEnd === otherField.value.length
-      if (!atBoundary) {
-        return false
-      }
+  // On macOS, let native Cmd+Up/Down jump to start/end of non-empty text before stepping out.
+  if (event.target === otherField && otherField && isMac && otherField.value.length > 0) {
+    const atBoundary =
+      direction < 0
+        ? otherField.selectionStart === 0 && otherField.selectionEnd === 0
+        : otherField.selectionStart === otherField.value.length &&
+          otherField.selectionEnd === otherField.value.length
+    if (!atBoundary) {
+      return false
     }
   }
-  event.preventDefault()
-  const totalStops = optionButtons.length + 1
-  const active = document.activeElement
-  let currentIndex = -1
-  if (active === otherField) {
-    currentIndex = optionButtons.length
-  } else if (active instanceof HTMLButtonElement) {
-    currentIndex = optionButtons.indexOf(active)
+  const stops: (HTMLButtonElement | HTMLTextAreaElement)[] = []
+  for (const button of optionButtons) {
+    if (button && !button.disabled) {
+      stops.push(button)
+    }
   }
+  if (otherField && !otherField.disabled) {
+    stops.push(otherField)
+  }
+  const active = document.activeElement
+  if (stops.length === 0 || (stops.length === 1 && stops[0] === active)) {
+    return false
+  }
+  event.preventDefault()
+  const currentIndex =
+    active instanceof HTMLButtonElement || active instanceof HTMLTextAreaElement
+      ? stops.indexOf(active)
+      : -1
   const nextIndex =
     currentIndex === -1
       ? direction > 0
         ? 0
-        : totalStops - 1
-      : (currentIndex + direction + totalStops) % totalStops
-  if (nextIndex === optionButtons.length && otherField) {
-    otherField.focus({ preventScroll: true })
-    const end = otherField.value.length
-    otherField.setSelectionRange(end, end)
+        : stops.length - 1
+      : (currentIndex + direction + stops.length) % stops.length
+  const target = stops[nextIndex]!
+  if (target === otherField) {
+    focusAtEnd(otherField, { preventScroll: true })
     otherField.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   } else {
-    const target = optionButtons[nextIndex]
-    target?.focus({ preventScroll: true })
-    target?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    target.focus({ preventScroll: true })
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
   return true
 }
@@ -74,8 +79,7 @@ export function useQuickReplyPaneKeys({
   isMac,
   replies,
   onPick,
-  onAnswerInBox,
-  onStepped
+  onAnswerInBox
 }: {
   rows: React.RefObject<HTMLDivElement | null>
   optionButtons: React.RefObject<(HTMLButtonElement | null)[]>
@@ -84,7 +88,6 @@ export function useQuickReplyPaneKeys({
   replies: readonly BotItemQuickReply[]
   onPick: (reply: BotItemQuickReply) => void
   onAnswerInBox: (words: string) => void
-  onStepped: () => void
 }): void {
   const onPaneKey = useEffectEvent((event: KeyboardEvent): void => {
     const node = rows.current
@@ -111,16 +114,12 @@ export function useQuickReplyPaneKeys({
       return
     }
     if (isNavCandidate) {
-      if (
-        stepQuickReplyOptionFocus({
-          event,
-          isMac,
-          optionButtons: optionButtons.current.slice(0, replies.length),
-          otherField: field.current
-        })
-      ) {
-        onStepped()
-      }
+      stepQuickReplyOptionFocus({
+        event,
+        isMac,
+        optionButtons: optionButtons.current.slice(0, replies.length),
+        otherField: field.current
+      })
       return
     }
     if (isEditableTarget(event.target)) {
@@ -128,6 +127,9 @@ export function useQuickReplyPaneKeys({
     }
     const index = Number(event.key) - 1
     if (index < replies.length) {
+      if (optionButtons.current[index]?.disabled) {
+        return
+      }
       event.preventDefault()
       onPick(replies[index]!)
     } else if (index === replies.length) {
@@ -136,7 +138,7 @@ export function useQuickReplyPaneKeys({
       if (replies.length === 0) {
         onAnswerInBox('')
       } else {
-        field.current?.focus()
+        focusAtEnd(field.current)
       }
     }
   })

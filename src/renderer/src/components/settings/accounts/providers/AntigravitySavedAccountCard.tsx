@@ -4,8 +4,13 @@ import type { AntigravityAccountSummary } from '../../../../../../shared/agent-a
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { Button } from '../../../ui/button'
 import { AccountCard } from '../account-card'
-import { AccountUsageSummary, AccountUsageDetails } from '../account-card-usage'
-import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
+import type {
+  InactiveAntigravityReadStatus,
+  ProviderRateLimits
+} from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { AntigravityUnreadUsage } from '../../../status-bar/accounts/AntigravityUnreadUsage'
+import { formatTimeAgo } from '../../../status-bar/usage/provider-usage-labels'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
@@ -25,6 +30,7 @@ export function AntigravitySavedAccountCard({
   drifted,
   selecting,
   limits,
+  unreadStatus,
   paused = false,
   adc,
   expiredTag,
@@ -47,6 +53,8 @@ export function AntigravitySavedAccountCard({
   drifted: boolean
   selecting: boolean
   limits?: ProviderRateLimits
+  /** Why an inactive account has no reading, once its host has tried; nullish otherwise. */
+  unreadStatus: InactiveAntigravityReadStatus | undefined | null
   paused?: boolean
   adc: boolean
   expiredTag: string
@@ -71,7 +79,13 @@ export function AntigravitySavedAccountCard({
     title,
     namedEmail
   ])
-  const subtitle = joinAccountDetails([namedEmail, note])
+  const lastRead =
+    !active && !note && limits?.updatedAt
+      ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {
+          time: formatTimeAgo(limits.updatedAt, t)
+        })
+      : null
+  const subtitle = joinAccountDetails([namedEmail, note ?? lastRead])
   const canRemove = !expired && !active
   const isEditing = rename?.editingId === account.id
   const renaming = rename?.pendingIds.has(account.id) === true
@@ -112,6 +126,7 @@ export function AntigravitySavedAccountCard({
     ) : null
   return (
     <AccountCard
+      accountId={account.id}
       orderHandle={orderHandle}
       stackActions={expired}
       title={
@@ -129,7 +144,25 @@ export function AntigravitySavedAccountCard({
       }
       active={current}
       label={label}
-      usage={limits && <AccountUsageSummary limits={limits} />}
+      usage={
+        limits ? (
+          <AccountCardUsage
+            provider="antigravity"
+            reading={limits}
+            isRefreshing={false}
+            paused={paused}
+            t={t}
+          />
+        ) : !active && unreadStatus != null ? (
+          paused ? (
+            <span className="opacity-60">
+              <AntigravityUnreadUsage status={unreadStatus} />
+            </span>
+          ) : (
+            <AntigravityUnreadUsage status={unreadStatus} />
+          )
+        ) : undefined
+      }
       info={limits && <AccountUsageDetails limits={limits} />}
       paused={paused}
       editing={isEditing}

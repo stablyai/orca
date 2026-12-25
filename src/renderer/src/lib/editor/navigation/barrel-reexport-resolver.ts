@@ -1,6 +1,8 @@
-import { isRelativeSpecifier } from './import-candidate-paths'
+import { isRelativeSpecifier, toModuleStartTarget } from './import-candidate-paths'
+import { findLocalSymbolImport } from './import-path-resolver'
 import { resolveGrammarForFile, type TreeSitterGrammarId } from './language-grammar-registry'
 import { readModuleExports } from './navigation-worker-client'
+import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
 const MAX_REEXPORT_HOPS = 2
@@ -27,7 +29,7 @@ export type ResolveBarrelReexportParams = {
  */
 export async function resolveThroughBarrelReexports(
   params: ResolveBarrelReexportParams
-): Promise<(ModuleTarget & SymbolDefinitionSite)[]> {
+): Promise<SymbolDefinitionTarget[]> {
   const maxHops = params.passive ? 1 : MAX_REEXPORT_HOPS
   const visitedMaxHops = new Map<string, number>([
     [`${params.startFilePath}\0${params.symbolName}`, maxHops]
@@ -41,15 +43,17 @@ export async function resolveThroughBarrelReexports(
     symbolName: string,
     hopsLeft: number,
     requireExport: boolean
-  ): Promise<(ModuleTarget & SymbolDefinitionSite)[]> => {
+  ): Promise<SymbolDefinitionTarget[]> => {
     if (params.signal?.aborted) {
       return []
     }
-    const { links, localExport, sites, exportedSites } = await readModuleExports(
-      grammarId,
-      currentContent,
-      symbolName
-    )
+    const {
+      links,
+      localExport,
+      sites,
+      exportedSites,
+      defaultExportLine = []
+    } = await readModuleExports(grammarId, currentContent, symbolName)
     if (params.signal?.aborted) {
       return []
     }
@@ -57,10 +61,23 @@ export async function resolveThroughBarrelReexports(
       return exportedSites.map((site) => ({ ...currentTarget, ...site }))
     }
     const explicitLinks = links.filter((link) => !link.isWildcard)
-    let fallback: SymbolDefinitionSite[] = []
+    // `import { Order } from './impl'; export { Order }` re-exports the imported binding locally.
+    if (explicitLinks.length === 0 && localExport && sites.length === 0) {
+      const localImport = findLocalSymbolImport(currentContent, localExport, 'ecmascript', {
+        allowNonRelative: true
+      })
+      if (localImport) {
+        explicitLinks.push({
+          specifier: localImport.specifier,
+          exportedName: localImport.isDefault ? 'default' : localImport.importedName,
+          ...(localImport.isNamespace ? { isNamespace: true } : {})
+        })
+      }
+    }
+    let fallback: SymbolDefinitionSite[] = defaultExportLine
     if (explicitLinks.length === 0) {
       if (localExport || (!requireExport && links.length === 0)) {
-        return sites.map((site) => ({ ...currentTarget, ...site }))
+        return (sites.length > 0 ? sites : fallback).map((site) => ({ ...currentTarget, ...site }))
       }
       fallback = requireExport ? [] : sites
     }
@@ -86,7 +103,11 @@ export async function resolveThroughBarrelReexports(
       }
       visitedMaxHops.set(visitKey, nextHops)
       if (link.isNamespace) {
-        return [{ ...nextTarget, line: 1, column: 1, endLine: 1, endColumn: 1 }]
+        // A module has no signature, so hover keeps the export line.
+        if (params.passive && fallback.length > 0) {
+          break
+        }
+        return [toModuleStartTarget(nextTarget)]
       }
       totalReads += 1
       const fileData = await params.readFile(nextTarget.filePath).catch(() => null)

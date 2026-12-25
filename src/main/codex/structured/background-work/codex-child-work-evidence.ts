@@ -16,13 +16,13 @@ import {
   type CodexChildToolCall
 } from './codex-child-work-translation'
 import { readRecord } from '../../app-server/codex-item-field-readers'
-import '../items/codex-structured-item-translation'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import {
   codexThreadWaitsOnUser,
   readCodexTurnId
 } from '../../app-server/codex-structured-thread-facts'
 import { CODEX_TOKEN_USAGE_METHOD, readCodexThreadTokenTotal } from './codex-subagent-activity'
+import { CodexSubagentEffortChecks } from './codex-subagent-effort'
 import type { CodexExecutionChild, CodexSubagentExecutions } from './codex-subagent-executions'
 import { markLiveEvidenceOccurrence } from '../../../native-chat/agent-session-wire/command-details/structured-command-occurrence'
 
@@ -41,6 +41,7 @@ type ChildFacts = {
   lastMessage?: { turnId: string | null; text: string }
   totalTokens?: number
   waiting: boolean
+  liveSeen?: boolean
   /** The last observation handed to the host, so an unchanged re-derivation sends nothing. */
   published?: string
 }
@@ -76,6 +77,7 @@ function commandLive(
 }
 
 export class CodexChildWorkEvidence {
+  readonly effortChecks = new CodexSubagentEffortChecks()
   private readonly facts = new Map<string, ChildFacts>()
   private pending: CodexPendingChildWork[] = []
 
@@ -88,6 +90,12 @@ export class CodexChildWorkEvidence {
 
   restateCommands(commands: readonly CodexBackgroundCommandChange[]): void {
     this.queueCommands(commands)
+  }
+
+  restateChild(threadId: string): void {
+    if (threadId !== this.primaryThreadId) {
+      this.queueChild(threadId)
+    }
   }
 
   /** Call after the tracker applies the frame; observations use its updated execution state. */
@@ -124,6 +132,7 @@ export class CodexChildWorkEvidence {
       }
     }
     this.facts.clear()
+    this.effortChecks.clear()
     this.queueCommands(commands)
     this.pending.push((observedAt) => ({ type: 'session-ended', observedAt }))
   }
@@ -205,20 +214,28 @@ export class CodexChildWorkEvidence {
       return
     }
     const { turnId, state } = child.execution
+    if (state === 'working') {
+      facts.liveSeen = true
+    }
+    if (facts.liveSeen && child.effort === null && child.unresolvedEffort !== null) {
+      this.effortChecks.noteWorking(threadId)
+    }
     if (state !== 'working') {
       facts.openCalls.clear()
       facts.waiting = false
       const lastMessage = ofTurn(facts.lastMessage, turnId)?.text
       const { totalTokens } = facts
+      const effort = child.effort ?? undefined
       const outcome = codexChildTurnOutcome(state)
       const published = this.publish(
         facts,
-        JSON.stringify(['ended', turnId, state]),
+        JSON.stringify(['ended', turnId, state, effort ?? null]),
         (observedAt) => ({
           type: 'ended',
           observedAt,
           handle: { idKind: 'thread_id', id: threadId, runId: turnId },
           outcome,
+          ...(effort !== undefined ? { effort } : {}),
           ...(lastMessage ? { lastMessage } : {}),
           ...(totalTokens !== undefined ? { totalTokens } : {})
         })

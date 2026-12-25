@@ -15,6 +15,7 @@ import {
 } from './antigravity-transcript-source-discovery'
 import {
   digestAntigravityText,
+  extractAntigravityBoundedMessageText,
   extractAntigravityMessageText,
   normalizeAntigravityText
 } from './antigravity-transcript-prompt-digests'
@@ -56,7 +57,7 @@ function isDamagedConversationRecord(record: Record<string, unknown>): boolean {
   if (typeof step !== 'string' || !/^\d+$/.test(step)) {
     return true
   }
-  // Tool-only and thinking-only PLANNER_RESPONSE steps omit `content`, which decodeAntigravityTranscriptLine skips.
+  // Tool-only and thinking-only PLANNER_RESPONSE steps omit `content`.
   if (isPlannerResponse && record.content === undefined) {
     return false
   }
@@ -261,6 +262,10 @@ function applyTranscriptLine(
   if (!parsedRecord || isDamagedConversationRecord(parsedRecord)) {
     return { ok: false, reason: 'malformed' }
   }
+  if (antigravityDecoder.isAntigravitySystemMessageRecord(parsedRecord)) {
+    turnOverlay.recordTranscriptSystemMessage(overlay)
+    return null
+  }
   const decoded = antigravityDecoder.decodeAntigravityTranscriptRecord(parsedRecord)
   if (!decoded || (decoded.message.role !== 'user' && decoded.message.role !== 'assistant')) {
     return null
@@ -291,7 +296,7 @@ function applyTranscriptLine(
     body,
     bodyDigest: digestAntigravityText(serializedBody),
     fullText,
-    boundedText: extractAntigravityMessageText(body).text,
+    boundedText: extractAntigravityBoundedMessageText(body, LEGACY_IMPORT_BLOCK_LIMITS),
     ...(rawBoundedText !== undefined ? { rawBoundedText } : {}),
     ...(contextStripped ? { contextStripped: true as const } : {}),
     ...(altFullText !== undefined ? { altFullText } : {}),

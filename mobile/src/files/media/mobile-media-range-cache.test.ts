@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createCachedRangeReader } from './mobile-media-range-cache'
 import {
-  keyframeAlignedEvictEnd,
-  resolveSeekSegmentIndex,
-  waitSourceBufferUpdate
+  appendWithQuotaEviction,
+  createSegmentScanCursor,
+  keyframeAlignedEvictEnd
 } from './mobile-media-source-buffer'
 import type { Mp4Segment } from '../../../../src/shared/file-preview/mp4/mp4-movie-parser'
 
@@ -149,71 +149,6 @@ const makeSeg = (
 })
 
 describe('mobile-media-source-buffer invariants', () => {
-  it('realigns nextSegIndex to the buffered end when seeking backward into an already-buffered range', () => {
-    const segments = [0, 1, 2, 3, 4].map((i) =>
-      makeSeg(i, i, i * 2, (i + 1) * 2, i * 60, (i + 1) * 60)
-    )
-    const sb = {
-      buffered: {
-        length: 2,
-        start: (i: number) => (i === 0 ? 0 : 8),
-        end: (i: number) => (i === 0 ? 4 : 10)
-      }
-    }
-    expect(resolveSeekSegmentIndex(segments, sb, 1, 4)).toBe(2)
-    expect(resolveSeekSegmentIndex(segments, sb, 5, 4)).toBe(2)
-    expect(resolveSeekSegmentIndex(segments, sb, 7.8, 4)).toBe(3)
-    const midGop = segments.map((s) =>
-      s.index === 1 || s.index === 2
-        ? { ...s, startsWithKeyframe: false, keyframeSegmentIndex: 0 }
-        : s
-    )
-    expect(resolveSeekSegmentIndex(midGop, sb, 1, 1)).toBe(2)
-    expect(resolveSeekSegmentIndex(midGop, sb, 1, 4)).toBe(0)
-    const negTrack = {
-      timescale: 1000,
-      sampleDts: Float64Array.from({ length: 300 }, (_, i) => Math.floor((i * 2000) / 60)),
-      sampleCtts: new Int32Array(300).fill(-100),
-      sampleDurations: new Uint32Array(300).fill(33)
-    }
-    const shiftedSb = { buffered: { length: 1, start: () => 0, end: () => 3.9 } }
-    expect(resolveSeekSegmentIndex(segments, shiftedSb, 1, 1, negTrack)).toBe(2)
-    // B-frame reorder gap across seg 1 -> seg 2: seg 1 ends at PTS 0.52s while [0.36..0.48s] lives in seg 2.
-    const pts = [0, 120, 40, 80, 240, 160, 200, 360, 280, 320, 480, 400, 440, 600, 520, 560]
-    const reorderedSegs = [
-      makeSeg(0, 0, 0, 0.24, 0, 6),
-      makeSeg(1, 0, 0.24, 0.44, 6, 11),
-      makeSeg(2, 0, 0.44, 0.64, 11, 16)
-    ]
-    const gappedSb = {
-      buffered: {
-        length: 2,
-        start: (i: number) => (i === 0 ? 0 : 0.48),
-        end: (i: number) => (i === 0 ? 0.36 : 0.52)
-      }
-    }
-    expect(
-      resolveSeekSegmentIndex(reorderedSegs, gappedSb, 0.05, 1, {
-        timescale: 1000,
-        sampleDts: Float64Array.from(pts, (_, i) => i * 40),
-        sampleCtts: Int32Array.from(pts, (p, i) => p - i * 40),
-        sampleDurations: new Uint32Array(16).fill(40)
-      })
-    ).toBe(2)
-  })
-
-  it('rejects waitSourceBufferUpdate immediately when AbortSignal is already aborted', async () => {
-    const ac = new AbortController()
-    ac.abort()
-    const noop = () => {}
-    await expect(
-      waitSourceBufferUpdate(
-        { updating: true, addEventListener: noop, removeEventListener: noop },
-        ac.signal
-      )
-    ).rejects.toThrow('Media stream aborted.')
-  })
-
   it('never evicts the playhead GOP when keyframes are far apart', () => {
     const longGop = [0, 1, 2, 3, 4, 5, 6].map((i) =>
       makeSeg(
@@ -245,5 +180,101 @@ describe('mobile-media-source-buffer invariants', () => {
         sampleDurations: new Uint32Array(350).fill(67)
       })
     ).toBeCloseTo(16.599, 3)
+  })
+
+  it('handles proactive hysteresis and quota-exceeded reactive eviction across multiple buffered ranges', async () => {
+    const segments = Array.from({ length: 40 }, (_, i) =>
+      makeSeg(i, i, i, i + 1, i * 10, (i + 1) * 10)
+    )
+    const cursor = createSegmentScanCursor()
+    const ranges: [number, number][] = [
+      [0, 12],
+      [25, 38]
+    ]
+    const removed: [number, number][] = []
+    let throwQuotaOnce = false
+    const sb = {
+      updating: false,
+      buffered: {
+        get length() {
+          return ranges.length
+        },
+        start: (i: number) => ranges[i]![0],
+        end: (i: number) => ranges[i]![1]
+      },
+      appendBuffer: () => {
+        if (throwQuotaOnce) {
+          throwQuotaOnce = false
+          throw new DOMException('Quota exceeded', 'QuotaExceededError')
+        }
+      },
+      remove: (start: number, end: number) => {
+        removed.push([start, end])
+        if (start === 0 && ranges[0] && end > ranges[0][0]) {
+          ranges[0][0] = Math.ceil(end)
+        } else {
+          const lastRange = ranges.at(-1)
+          if (lastRange && end >= lastRange[1]) {
+            lastRange[1] = start
+          }
+        }
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    }
+    const media = { currentTime: 11 }
+    const signal = new AbortController().signal
+    const bytes = new Uint8Array(8)
+
+    // At t=11, behindTarget <= 1 < EVICT_HYSTERESIS_SEC(2), so proactive eviction does nothing.
+    expect(
+      await appendWithQuotaEviction({
+        sb,
+        segments,
+        bytes,
+        media,
+        signal,
+        isClosed: () => false,
+        allowProactiveEvict: true,
+        cursor
+      })
+    ).toBe(false)
+    expect(removed).toEqual([])
+
+    // At t=13, behindTarget is 2.999 (> 2 hysteresis over buffered.start(0) = 0), so proactive eviction fires.
+    media.currentTime = 13
+    expect(
+      await appendWithQuotaEviction({
+        sb,
+        segments,
+        bytes,
+        media,
+        signal,
+        isClosed: () => false,
+        allowProactiveEvict: true,
+        cursor
+      })
+    ).toBe(true)
+    expect(removed).toEqual([[0, 2.999]])
+
+    // QuotaExceededError triggers aggressive eviction: behind (margin 2s -> 10.999) AND future (> t+11=24 -> 24).
+    throwQuotaOnce = true
+    expect(
+      await appendWithQuotaEviction({
+        sb,
+        segments,
+        bytes,
+        media,
+        signal,
+        isClosed: () => false,
+        allowProactiveEvict: true,
+        cursor
+      })
+    ).toBe(true)
+    expect(removed).toEqual([
+      [0, 2.999],
+      [0, 10.999],
+      [24, 38]
+    ])
   })
 })

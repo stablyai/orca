@@ -36,13 +36,20 @@ export async function setStructuredAgentSessionTabVisibility(
     ? host.deps.store.setSessionTabVisibility(sessionId, visible, tabId, options)
     : host.deps.store.setSessionTabVisibility(sessionId, visible, tabId))
   if (!visible) {
-    void host.restartResume.dismiss([sessionId]).catch(() => {
-      host.deps.logger.warn('forgetting recovery records on chat close failed', {
-        scope: 'tab-close-recovery-dismiss',
-        sessionId
-      })
-    })
+    dismissRecovery(host, [sessionId])
   }
+}
+
+function dismissRecovery(
+  host: Parameters<typeof setStructuredAgentSessionTabVisibility>[0],
+  sessionIds: readonly string[]
+): void {
+  void host.restartResume.dismiss(sessionIds).catch(() => {
+    host.deps.logger.warn('forgetting recovery records on chat close failed', {
+      scope: 'tab-close-recovery-dismiss',
+      sessionId: sessionIds[0]
+    })
+  })
 }
 
 export type StructuredAgentSessionTab = {
@@ -80,7 +87,7 @@ export function syncStructuredSessionLocationFromStore(
 
 export function createStructuredAgentSessionTabSurface(
   host: Parameters<typeof setStructuredAgentSessionTabVisibility>[0] & {
-    deps: Pick<StructuredAgentSessionHostDeps, 'recoveryCapsule' | 'now'> & {
+    deps: Pick<StructuredAgentSessionHostDeps, 'recoveryCapsule' | 'now' | 'onSessionAtRest'> & {
       store: Pick<
         AgentSessionRecordStore,
         | 'getVisibleSessionTabIndex'
@@ -91,12 +98,14 @@ export function createStructuredAgentSessionTabSurface(
         | 'listConversations'
         | 'listVisibleSessionIds'
         | 'isSessionTabVisible'
+        | 'isSessionInBackground'
       >
     }
   },
   sessions: TabSessions,
   delivery: Pick<
     StructuredAgentSessionClientDelivery,
+    | 'closeSession'
     | 'forgetStatus'
     | 'publishStatus'
     | 'publishSavedStatusGroup'
@@ -105,7 +114,35 @@ export function createStructuredAgentSessionTabSurface(
   >,
   recover: (ids: readonly string[]) => Promise<void>
 ) {
+  function publishVisibility(sessionId: string, visible: boolean, background = false): void {
+    delivery.publishStatus(sessionId)
+    // Tab visibility and handle closure jointly determine status-row lifetime.
+    if (!visible && !sessions.get(sessionId)?.child) {
+      const removed =
+        !background &&
+        !sessions.has(sessionId) &&
+        removeClosedChatStatus(host.deps.store, delivery, sessionId)
+      if (!removed) {
+        delivery.forgetStatus(sessionId)
+      }
+    }
+  }
+
   return {
+    finishHiddenSessionTabs: (ids: readonly string[]) => {
+      dismissRecovery(host, ids)
+      for (const id of ids) {
+        try {
+          publishVisibility(id, false)
+        } catch (error) {
+          host.deps.logger.warn('publishing a closed chat failed', {
+            scope: 'tab-close-hide',
+            sessionId: id,
+            error
+          })
+        }
+      }
+    },
     rekeyWorkspaceLocations: (sessionIds: readonly string[]): void => {
       const atRest: { conversation: AgentSessionConversationView; markerAt?: number }[] = []
       for (const sessionId of sessionIds) {
@@ -195,26 +232,36 @@ export function createStructuredAgentSessionTabSurface(
         background: options?.background,
         ...(visible ? { now: host.deps.now?.() ?? Date.now() } : {})
       })
-      if (!visible) {
-        if (!options?.deferHiddenNotice) {
-          notifyTabHidden(host, sessionId, actualId ?? undefined)
-        }
+      if (!visible && !options?.deferHiddenNotice) {
+        notifyTabHidden(host, sessionId, actualId ?? undefined)
       }
-      delivery.publishStatus(sessionId)
-      // Tab visibility and handle closure jointly determine status-row lifetime.
-      if (!visible && !sessions.get(sessionId)?.child) {
-        const record =
-          !options?.background && !sessions.has(sessionId)
-            ? host.deps.store.getConversation(sessionId)
-            : null
-        if (record) {
-          delivery.removeStatus([{ sessionId, agent: record.provider }])
-        } else {
-          delivery.forgetStatus(sessionId)
-        }
+      publishVisibility(sessionId, visible, options?.background)
+    },
+    /** Closing a chat with neither a tab nor a background run removes its row; before
+     *  `closeSession`, so that close skips `revokeLive` while still cancelling queued publishes. */
+    closeSession: ((sessionId, options) => {
+      if (!options.listed && !host.deps.store.isSessionInBackground(sessionId)) {
+        removeClosedChatStatus(host.deps.store, delivery, sessionId)
       }
-    }
+      delivery.closeSession(sessionId, options)
+      // Told here too: work still counted as running when the chat closes reports no end.
+      host.deps.onSessionAtRest?.(sessionId)
+    }) satisfies StructuredAgentSessionClientDelivery['closeSession']
   }
+}
+
+/** A closed chat with no tab leaves every reader's status list; false once its record is gone. */
+function removeClosedChatStatus(
+  store: Pick<AgentSessionRecordStore, 'getConversation'>,
+  delivery: Pick<StructuredAgentSessionClientDelivery, 'removeStatus'>,
+  sessionId: string
+): boolean {
+  const record = store.getConversation(sessionId)
+  if (!record) {
+    return false
+  }
+  delivery.removeStatus([{ sessionId, agent: record.provider }])
+  return true
 }
 
 function notifyTabHidden(

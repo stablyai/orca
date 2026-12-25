@@ -1,17 +1,19 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { NATIVE_CHAT_ROOT_SELECTOR } from '@/components/native-chat/paste/native-chat-paste-request'
+import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
+import { shouldPreserveEditableFocus } from '@/lib/text-input/focus/editable-focus-preservation'
 import { replacesComposerMidDraft } from './native-chat-prompt-card-draft-handoff'
 
 const PROMPT_CARD_WANTS_FOCUS_SELECTOR = '[data-native-chat-prompt-card-focus]'
 export const PROMPT_CARD_FOCUS_TARGET_SELECTOR =
   '[data-native-chat-prompt-card-focus-target]:not(:disabled)'
 
-function focusPromptCard(card: HTMLElement): void {
+export function focusPromptCard(card: HTMLElement): void {
   const target = card.querySelector<HTMLElement>(PROMPT_CARD_FOCUS_TARGET_SELECTOR)
   // Keys typed into a draft the card replaced must not press an answer.
   if (target && !(target instanceof HTMLButtonElement && replacesComposerMidDraft(card))) {
     // A no-options card's answer field or an approval's default: show the ring even after a click.
-    target.focus({ focusVisible: true })
+    focusAtEnd(target, { focusVisible: true })
     return
   }
   // A question card takes focus itself, so no option opens looking picked; it is the key sink.
@@ -90,12 +92,14 @@ export function useNativeChatPromptCardFocus(
     previousStepRef.current = step
     const card = cardRef.current
     const active = document.activeElement
-    // Arriving cards must not steal keys from find or queued-message edits.
+    // Arriving cards must not steal keys from a field still in use, find or queued-message edits.
     if (
       card &&
       shouldFocus &&
       isInNativeChatPaneOf(card, active) &&
-      (active === card || !card.contains(active) || stepChanged) &&
+      (card.contains(active)
+        ? active === card || stepChanged
+        : !shouldPreserveEditableFocus(active)) &&
       !active?.closest('[data-native-chat-find-bar], [data-queued-message-editor]')
     ) {
       focusPromptCard(card)
