@@ -8,10 +8,11 @@ import { build } from 'esbuild'
 import { runProcess } from '@orca/process-host'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 import type { LinearRun } from './bot-automation-eval-linear'
-import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request'
+import type { BotWorkPullRequest } from '../../shared/bots/work/bot-work-pull-request'
 import { buildBotPreamble } from '../../main/bots/bot-preamble'
+import { botConnectedChatApps } from '../../shared/connectors/chat-app-registry'
 import { writeOwnerToolShims } from './bot-automation-eval-owner-tools'
 import type { StandInMessage } from '../bot-orchestration-eval/bot-orchestration-eval-mail'
 import type { StandInWorker } from '../bot-orchestration-eval/bot-orchestration-eval-workers'
@@ -328,7 +329,8 @@ export async function runBotTurn(input: {
       name: EVAL_BOT.name,
       agent: input.agent,
       soul: null,
-      memory: input.memory ?? null
+      memory: input.memory ?? null,
+      chatApps: state.bots[0] ? botConnectedChatApps(state.bots[0]) : []
     })
     const result = await runProcess({
       program: input.agent,

@@ -1,3 +1,5 @@
+import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+
 type SocketDeadlineClockReading = { wallMs: number; monotonicMs: number }
 
 let outsideForegroundSince: SocketDeadlineClockReading | null = null
@@ -5,7 +7,7 @@ let inBackground = false
 let wasBackgrounded = false
 let lastBackgroundResumeAt: number | null = null
 let completedSleepGapMs = 0
-const backgroundListeners = new Set<() => void>()
+const backgroundListeners = createListenerSet()
 
 function readSocketDeadlineClock(): SocketDeadlineClockReading {
   return { wallMs: Date.now(), monotonicMs: performance.now() }
@@ -23,9 +25,14 @@ function totalSleepGapMs(now: SocketDeadlineClockReading): number {
 
 export function recordSocketDeadlineAppState(state: string | null | undefined): void {
   const prevInBackground = inBackground
-  inBackground = state === 'background'
-  if (inBackground) {
+  if (state === 'background') {
+    inBackground = true
     wasBackgrounded = true
+  } else if (state === 'inactive') {
+    // Keep background true across iOS's background -> inactive -> active resume until active records resume and nudges reconnects.
+    inBackground = wasBackgrounded
+  } else {
+    inBackground = false
   }
   if (state === 'background' || state === 'inactive') {
     outsideForegroundSince ??= readSocketDeadlineClock()
@@ -37,12 +44,12 @@ export function recordSocketDeadlineAppState(state: string | null | undefined): 
     if (wasBackgrounded) {
       wasBackgrounded = false
       lastBackgroundResumeAt = Date.now()
-      backgroundListeners.forEach((notify) => notify())
+      backgroundListeners.notify()
       return
     }
   }
   if (inBackground !== prevInBackground) {
-    backgroundListeners.forEach((notify) => notify())
+    backgroundListeners.notify()
   }
 }
 
@@ -58,12 +65,7 @@ export function getLastBackgroundResumeAt(): number | null {
   return lastBackgroundResumeAt
 }
 
-export function subscribeAppBackgroundState(listener: () => void): () => void {
-  backgroundListeners.add(listener)
-  return () => {
-    backgroundListeners.delete(listener)
-  }
-}
+export const subscribeAppBackgroundState = backgroundListeners.subscribe
 
 export function startSocketDeadlineClock(): () => number {
   const armed = readSocketDeadlineClock()

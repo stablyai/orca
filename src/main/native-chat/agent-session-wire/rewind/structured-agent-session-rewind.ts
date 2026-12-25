@@ -238,7 +238,7 @@ export async function rewindStructuredAgentSession(
             }
             return rewindRefusal(reason)
           }
-          const { filesRestored, filesRollbackIncomplete } = await finalizeStructuredRewindFiles(
+          const { filesRestored, filesPartlyRestored } = await finalizeStructuredRewindFiles(
             context,
             sessionId,
             fence,
@@ -268,7 +268,7 @@ export async function rewindStructuredAgentSession(
               epoch: cursor.epoch,
               ...(contextFloor ? { sequence: cursor.sequence } : {}),
               ...(restoreFiles ? { filesRestored: filesRestored === true } : {}),
-              ...(filesRollbackIncomplete ? { filesRollbackIncomplete: true } : {})
+              ...(filesPartlyRestored ? { filesRollbackIncomplete: true, filesPartlyRestored } : {})
             }
           }
         }
@@ -299,7 +299,7 @@ export async function rewindStructuredAgentSession(
 
 /** Stop the old child so the next start resumes the fork or starts the fresh session. */
 async function stopForFork(context: StructuredAgentSessionMutationContext, sessionId: string) {
-  await context.stopAgent(sessionId, { cause: 'evict', resting: true })
+  await context.stopAgent(sessionId, { cause: 'evict', evictedBy: 'rewind', resting: true })
   return { ok: true as const }
 }
 

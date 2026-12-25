@@ -1,11 +1,14 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { translate } from '../../i18n/mobile-i18n'
 import type { RouteHandoff } from '../../navigation/route-handoff'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useMobileCommitMessageGeneration } from '../commits/use-mobile-commit-message-generation'
+import { UnconfirmedCommitError } from '../commits/unconfirmed-commit'
 import { useMobileSourceControlCommitRunners } from '../commits/use-mobile-source-control-commit-runners'
 import { useMobileSourceControlActionSheetRunners } from './use-mobile-source-control-action-sheet-runners'
+import { useMobileLocalBranchesLoader } from './use-mobile-local-branches-loader'
 import { useMobileStageAllRunner } from './use-mobile-stage-all-runner'
 import { useMobileConflictRunners } from '../conflicts/use-mobile-conflict-runners'
 import type { RuntimeGitLocalBranches } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
@@ -31,7 +34,7 @@ type Params = {
   unstageablePaths: string[]
   router: RouteHandoff
   sendGitRequest: SendGitRequest
-  sendCommitRequest: (message: string) => Promise<unknown>
+  sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
   runGitSyncSteps: () => Promise<void>
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   mountedRef: MutableRefObject<boolean>
@@ -42,6 +45,7 @@ type Params = {
   setGeneratingMessage: (next: boolean) => void
   setShowActionSheet: (next: boolean) => void
   setLocalBranches: (next: RuntimeGitLocalBranches | null) => void
+  setLocalBranchesError: (next: string | null) => void
   setShowBranchPicker: (next: boolean) => void
   recordCommitFailure: RecordMobileCommitFailure
   onOpenHistory?: () => void
@@ -73,6 +77,7 @@ export function useMobileSourceControlRunners(params: Params) {
     setGeneratingMessage,
     setShowActionSheet,
     setLocalBranches,
+    setLocalBranchesError,
     setShowBranchPicker,
     recordCommitFailure,
     onOpenHistory,
@@ -112,7 +117,7 @@ export function useMobileSourceControlRunners(params: Params) {
         triggerError()
         const text = translate('sourceControl.runners.actionFailed', 'Source control action failed')
         setActionError(err instanceof Error ? err.message : text)
-        if (options?.refreshOnError) {
+        if (options?.refreshOnError || err instanceof UnconfirmedCommitError) {
           // Keep the reason visible: a successful reload clears the action error by default.
           await loadStatus({
             force: true,
@@ -230,31 +235,19 @@ export function useMobileSourceControlRunners(params: Params) {
     [onCreatePr, setActionError, setShowActionSheet, status?.branch]
   )
 
-  const openBranchPicker = useCallback(() => {
-    setShowActionSheet(false)
-    setLocalBranches(null)
-    setShowBranchPicker(true)
-    if (client) {
-      void sendGitRequest<RuntimeGitLocalBranches>('git.localBranches')
-        .then((result) => {
-          if (mountedRef.current) {
-            setLocalBranches(result)
-          }
-        })
-        .catch(() => {
-          if (mountedRef.current) {
-            setLocalBranches({ current: null, branches: [] })
-          }
-        })
-    }
-  }, [
+  const loadLocalBranches = useMobileLocalBranchesLoader({
     client,
     mountedRef,
     sendGitRequest,
     setLocalBranches,
-    setShowActionSheet,
-    setShowBranchPicker
-  ])
+    setLocalBranchesError
+  })
+
+  const openBranchPicker = useCallback(() => {
+    setShowActionSheet(false)
+    setShowBranchPicker(true)
+    loadLocalBranches()
+  }, [loadLocalBranches, setShowActionSheet, setShowBranchPicker])
 
   const openHistory = useCallback(() => {
     setShowActionSheet(false)
@@ -269,9 +262,10 @@ export function useMobileSourceControlRunners(params: Params) {
         params: {
           hostId,
           worktreeId,
-          tab: 'history'
+          tab: 'history',
+          [BRIDGE_OPEN_INTENT_ROUTE_PARAM]: '1'
         }
-      } as Parameters<typeof router.push>[0])
+      })
     }
   }, [hostId, onOpenHistory, router, setShowActionSheet, worktreeId])
 
@@ -313,6 +307,7 @@ export function useMobileSourceControlRunners(params: Params) {
     cancelGenerateCommitMessage,
     createPr,
     openBranchPicker,
+    loadLocalBranches,
     openHistory,
     checkoutBranch,
     ...conflictRunners,

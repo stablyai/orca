@@ -10,7 +10,8 @@ export function readSessionSearchSnapshotRows(
     .prepare(
       `SELECT f.path, CAST(f.dev AS REAL) AS dev, CAST(f.ino AS REAL) AS ino,
     f.mtime_ms, f.size_bytes, f.state, f.fail_count, f.failed_mtime_ms, f.byte_offset, f.prefix_hash,
-    f.session_row_id, s.agent, s.content_hash, s.content_hash_count, (s.id IS NOT NULL AND s.cwd IS NULL) AS cwd_missing
+    f.session_row_id, s.agent, s.content_hash, s.content_hash_count, (s.id IS NOT NULL AND s.cwd IS NULL) AS cwd_missing,
+    CASE WHEN s.agent = 'antigravity' THEN s.title END AS title
     FROM files f LEFT JOIN sessions s ON s.id=f.session_row_id
     ${path === undefined ? '' : 'WHERE f.path = ?'}`
     )
@@ -31,6 +32,7 @@ export function readSessionSearchSnapshotRows(
       agent: typeof row.agent === 'string' ? row.agent : null,
       sessionRowId: row.session_row_id === null ? null : Number(row.session_row_id),
       cwdMissing: Number(row.cwd_missing ?? 0) !== 0,
+      title: typeof row.title === 'string' ? row.title : null,
       contentHash: {
         hash: typeof row.content_hash === 'string' ? row.content_hash : null,
         count: Number(row.content_hash_count ?? 0)

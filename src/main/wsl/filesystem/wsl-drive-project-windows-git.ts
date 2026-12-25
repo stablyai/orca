@@ -11,7 +11,10 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import type { Project } from '../../../shared/project/project-types'
-import type { LocalWindowsRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
+import {
+  projectRunsWindowsGit,
+  type LocalWindowsRuntimePreference
+} from '../../../shared/execution-host/project-runtime-preference'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -93,11 +96,9 @@ export async function previewWslDriveProjectWindowsGit(
     preview.blockers.push({ kind: 'windows-git-missing' })
     return preview
   }
-  // Already on Git for Windows: D1c's pair view, so inert records and converted pairs aren't listed.
-  const converted =
-    runtime.status === 'resolved' &&
-    runtime.runtime.kind === 'wsl' &&
-    runtime.runtime.git === 'windows-host'
+  // Already on Git for Windows: the conversion's pair view, so inert records and converted pairs aren't listed.
+  // From the saved preference, as Repair decides it: a missing distro's runtime names no Git.
+  const converted = projectRunsWindowsGit(project)
   for (const repo of repos) {
     const wslAuthored = converted
       ? await convertedWslAuthoredWorktreePaths(deps, repo.path)

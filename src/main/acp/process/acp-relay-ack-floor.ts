@@ -74,6 +74,7 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
   private answeredAt: number | null = null
   /** The running prompts' request ids, whose answer lines end their turn (ids never repeat). */
   promptIds: ReadonlySet<number> | null = null
+  readUpdate = acpSessionUpdateFields
   /** An earlier cut named fewer than it split: this attach's cuts say so too. */
   private carriedOverflow = false
   /** Child sessions open at that cut: their unnamed messages may resume past the prompt's end. */
@@ -92,7 +93,7 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
       this.turnPending = false
       this.turnStart = seq
     }
-    const update = acpSessionUpdateFields(line)
+    const update = this.readUpdate(line)
     const kind = update?.sessionUpdate
     if (!update || !kind) {
       // The running prompt's own answer, a result or an error.

@@ -56,7 +56,7 @@ export async function discoverStoredBotGroups(
   if (!db) {
     return null
   }
-  const state = db.botGroupStorageState()
+  const state = db.botGroups.botGroupStorageState()
   if (startup && state !== 'absent') {
     retireOrphanRoomMail(runtime, db)
   }
@@ -80,8 +80,8 @@ export function retireOrphanRoomMail(runtime: OrcaRuntimeService, db: Orchestrat
       return
     }
     try {
-      for (const id of db.listBotGroupIdsWithUnreadRoomMail()) {
-        db.retireDeletedBotGroupMail(id)
+      for (const id of db.botGroups.mail.listBotGroupIdsWithUnreadRoomMail()) {
+        db.botGroups.retireDeletedBotGroupMail(db, id)
       }
     } catch (error) {
       console.warn('[bot-groups] could not retire deleted room mail', error)
@@ -112,6 +112,16 @@ export async function loadGroupMember(
 /** Cached home folder ids of loaded bot groups without lazily opening SQLite on alert paths. */
 export function loadedBotGroupHomeFolderIds(runtime: OrcaRuntimeService): readonly string[] {
   return botGroupRuntimes.get(runtime)?.homeFolderIds() ?? []
+}
+
+/** A loaded group member session's bot, without loading group storage. */
+export function loadedBotGroupMemberBotId(
+  runtime: OrcaRuntimeService,
+  sessionId: string
+): string | undefined {
+  return isBotGroupMemberSession(sessionId)
+    ? botGroupRuntimes.get(runtime)?.store.memberOf(sessionId)?.member.botId
+    : undefined
 }
 
 /** The bot acting in the group home `workspaceKey`: the member whose chat the session is,

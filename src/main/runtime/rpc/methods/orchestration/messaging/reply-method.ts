@@ -154,7 +154,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       return answerWithHold(receipt, question, answered.duplicate)
     }
 
-    const peerRoute = db.getPeerMailMessage(original.id)
+    const peerRoute = db.peerMail.getPeerMailMessage(original.id)
     if (peerRoute) {
       return await replyOverPeerMail({
         runtime,
@@ -222,7 +222,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         replyTo: original.id,
         runId: recipient.runId,
         // Refuses a group room's second answer, before the original is marked read.
-        payload: botAnswerPayload(db, original, answerTurn !== null)
+        payload: botAnswerPayload(db, original, answerTurn !== null, recipient)
       })
       db.markAsRead([original.id], { kind: 'reply' })
       return stored

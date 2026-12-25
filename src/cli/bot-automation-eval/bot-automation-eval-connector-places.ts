@@ -17,7 +17,7 @@ const SLACK_CHANNEL_ID = /^[CGD][A-Z0-9]+$/
 const SLACK_CHANNEL_MENTION = /^(?:<#([CGD][A-Z0-9]+)(?:\|[^>]*)?>|#([CGD][A-Z0-9]+))$/
 // A channel's link, as slack-action-places.ts reads it.
 const SLACK_LINK =
-  /^https:\/\/[\w.-]*slack\.com\/(?:archives|client\/[A-Z0-9]+)\/([CGD][A-Z0-9]+)(?:\/p(\d{7,}))?\/?(?:\?(.*))?$/i
+  /^https:\/\/(?:[\w-]+\.)*slack\.com\/(?:archives|client\/[A-Z0-9]+)\/([CGD][A-Z0-9]+)(?:\/p(\d{7,}))?\/?(?:\?(.*))?$/i
 
 export type PlaceView = { ref: string; label: string; exact?: true }
 type Refusal = { ok: false; refusal: string; message: string }

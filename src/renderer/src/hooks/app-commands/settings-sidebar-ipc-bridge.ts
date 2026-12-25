@@ -1,9 +1,9 @@
-import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { canShowRightSidebarForView } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { tryFocusActiveBrowserAddressBar } from '@/components/browser-pane/assemble-chrome/address-bar/focus-active-browser-address-bar'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
-import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
+import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { subscribeToUnpairedDeviceAuthNotification } from '../../components/mobile/pairing/unpaired-device-auth-notification'
 import { subscribeToDesktopPairingNotifications } from '../../components/mobile/pairing/desktop-pairing-notification-subscription'
@@ -11,6 +11,8 @@ import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { reconcileAppRailPreview } from '@/store/slices/ui/app-rail-preview-preferences'
+import { openSkillsAfterSettings } from '@/runtime/window-ownership/open-skills-after-settings'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { openPluginInstallLink } from '../../store/plugins/navigation/plugin-preview-request'
@@ -65,9 +67,9 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
   unsubs.push(window.api.ui.onOpenSettings(openSettingsFromShortcut))
   registerMobilePairingIpcBridge(unsubs)
 
-  const unsubscribeOpenSkillShare = window.api.ui.onOpenSkillShare?.((shareId) => {
-    useAppStore.getState().openSkillShare(shareId)
-  })
+  const openSkillShare = (shareId: string): void =>
+    openSkillsAfterSettings(unsubs, () => appStoreActions.openSkillShare(shareId))
+  const unsubscribeOpenSkillShare = window.api.ui.onOpenSkillShare?.(openSkillShare)
   if (unsubscribeOpenSkillShare) {
     unsubs.push(unsubscribeOpenSkillShare)
   }
@@ -87,7 +89,7 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
     void pendingSkillShare
       .then((shareId) => {
         if (shareId) {
-          useAppStore.getState().openSkillShare(shareId)
+          openSkillShare(shareId)
         }
       })
       .catch(() => {})
@@ -152,8 +154,7 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
         showDesktopPairingNotificationToast(notification, {
           openSettingsPage: store.openSettingsPage,
           openSettingsTarget: store.openSettingsTarget,
-          revokeDevice: window.api.mobile.revokeDevice,
-          revokeRuntimeAccess: window.api.mobile.revokeRuntimeAccess
+          revokeDevice: window.api.mobile.revokeDevice
         })
       })
     )

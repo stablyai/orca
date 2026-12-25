@@ -2,11 +2,11 @@ import { join, posix as pathPosix } from 'node:path'
 import { resolveKiroHomeDir } from '../../shared/agent-launch/environment/kiro-home'
 import {
   createManagedCommandMatcher,
+  hasNonEmptySiblingArgs,
   hookDefinitionHasManagedCommand,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
   MANAGED_HOOK_TIMEOUT_MILLISECONDS,
   MANAGED_HOOK_TIMEOUT_SECONDS,
@@ -17,6 +17,7 @@ import {
   wrapWindowsBatchHookCommand,
   wrapWindowsDirectCmdHookCommand
 } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 const KIRO_SCRIPT_BASE = 'kiro-hook'
 
@@ -36,9 +37,9 @@ export function isKiroHooksConfigSupported(config: Record<string, unknown>): boo
     return true
   }
   if (Array.isArray(config.hooks)) {
-    return config.hooks.every(isPlainObject)
+    return config.hooks.every(isPlainRecord)
   }
-  if (!isPlainObject(config.hooks)) {
+  if (!isPlainRecord(config.hooks)) {
     return false
   }
   const hooks = config.hooks
@@ -126,9 +127,12 @@ export function kiroListHookRunsManagedCommand(
   entry: unknown,
   isManagedCommand: (command: string | undefined) => boolean
 ): boolean {
-  const action = isPlainObject(entry) ? entry.action : undefined
+  const action = isPlainRecord(entry) ? entry.action : undefined
   return (
-    isPlainObject(action) && typeof action.command === 'string' && isManagedCommand(action.command)
+    isPlainRecord(action) &&
+    !hasNonEmptySiblingArgs(action) &&
+    typeof action.command === 'string' &&
+    isManagedCommand(action.command)
   )
 }
 
@@ -136,7 +140,7 @@ function managedListHookEvent(
   entry: unknown,
   isManagedCommand: (command: string | undefined) => boolean
 ): string | null {
-  if (!isPlainObject(entry) || !kiroListHookRunsManagedCommand(entry, isManagedCommand)) {
+  if (!isPlainRecord(entry) || !kiroListHookRunsManagedCommand(entry, isManagedCommand)) {
     return null
   }
   return KIRO_HOOK_EVENTS.find((event) => event === entry.trigger) ?? null
@@ -145,7 +149,7 @@ function managedListHookEvent(
 // An upgraded agent carries `permissions`; object-form hooks would knock it out of the universal format.
 function usesListHooks(config: Record<string, unknown>): boolean {
   return (
-    Array.isArray(config.hooks) || (config.hooks === undefined && isPlainObject(config.permissions))
+    Array.isArray(config.hooks) || (config.hooks === undefined && isPlainRecord(config.permissions))
   )
 }
 
@@ -180,8 +184,8 @@ function withHooks(
 function splitDefinitions(value: unknown): { definitions: HookDefinition[]; other: unknown[] } {
   const entries = Array.isArray(value) ? value : []
   return {
-    definitions: entries.filter(isPlainObject),
-    other: entries.filter((entry) => !isPlainObject(entry))
+    definitions: entries.filter(isPlainRecord),
+    other: entries.filter((entry) => !isPlainRecord(entry))
   }
 }
 
@@ -204,7 +208,7 @@ export function applyManagedKiroHooks(
     const entries = Array.isArray(config.hooks) ? config.hooks : []
     return { ...config, hooks: applyManagedKiroListHooks(entries, command, isManagedCommand) }
   }
-  const hooks: Record<string, unknown> = isPlainObject(config.hooks) ? { ...config.hooks } : {}
+  const hooks: Record<string, unknown> = isPlainRecord(config.hooks) ? { ...config.hooks } : {}
   for (const event of KIRO_HOOK_EVENTS) {
     const { definitions, other } = splitDefinitions(hooks[event])
     hooks[event] = [
@@ -228,7 +232,7 @@ export function removeManagedKiroHooks(
     return hooks.length === original.length ? config : withHooks(config, hooks)
   }
   if (
-    !isPlainObject(original) ||
+    !isPlainRecord(original) ||
     !Object.values(original).some((value) => hasManagedDefinition(value, isManagedCommand))
   ) {
     return config
@@ -253,12 +257,12 @@ export function readManagedKiroHookEvents(
   config: unknown,
   isManagedCommand: (command: string | undefined) => boolean
 ): Set<string> {
-  if (isPlainObject(config) && Array.isArray(config.hooks)) {
+  if (isPlainRecord(config) && Array.isArray(config.hooks)) {
     return new Set(
       config.hooks.flatMap((entry) => managedListHookEvent(entry, isManagedCommand) ?? [])
     )
   }
-  const hooks = isPlainObject(config) && isPlainObject(config.hooks) ? config.hooks : {}
+  const hooks = isPlainRecord(config) && isPlainRecord(config.hooks) ? config.hooks : {}
   return new Set(
     KIRO_HOOK_EVENTS.filter((event) => hasManagedDefinition(hooks[event], isManagedCommand))
   )

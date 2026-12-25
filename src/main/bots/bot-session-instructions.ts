@@ -1,9 +1,23 @@
 // A bot session's launch instructions, recorded in its turn context as what its agent was given.
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { Bot } from '../../shared/bot-types'
+import {
+  botConnectedChatApps,
+  type BotChatAppLinks,
+  type ChatAppSource
+} from '../../shared/connectors/chat-app-registry'
+import type { BotSessionPlace } from './bot-orca-cli-command'
 import { botSessionPreamble, type BotRulesOwner } from './bot-preamble'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 import type { BotTurnContext } from './bot-turn-context'
+import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
+import {
+  appendBotBoundProjectInstructions,
+  buildBotBoundProjectInstructions
+} from './bot-project-session-context'
+import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
+import { isStructuredWorkerSession } from '../runtime/orchestration/addressing/orchestration-party'
+import type { SessionPartyReader } from '../runtime/orchestration/addressing/session-party-reader'
 
 function startsFresh(record: BotSessionLaunch): boolean {
   return record.instructionsEachStart || record.providerHandleChain.length === 0
@@ -28,11 +42,93 @@ type BotSessionLaunch = Pick<
   | 'forkedFrom'
   | 'providerSwitchedAtFence'
 > & {
-  location: Pick<AgentSessionRecord['location'], 'workspaceId'>
+  location: Pick<AgentSessionRecord['location'], 'workspaceId'> & BotSessionPlace
   /** Empty until the provider has a conversation to resume. */
   providerHandleChain: readonly unknown[]
   /** See `StructuredAgentDefinition.instructionsEachStart`. */
   instructionsEachStart: boolean
+  /** Connected iMessage bot id on this host, if paired. */
+  imessageBotId?: string | null
+}
+
+/** Whether the agent needs no linked-skills update: its prompt had `section`, or none was ever linked. */
+function linkedSkillsDelivered(
+  record: BotSessionLaunch,
+  neverLinked: boolean,
+  section: string | null
+): boolean {
+  return startsFresh(record) || (neverLinked && section === null)
+}
+
+/** A failed lookup proves no worker, so that session still launches as a bot chat. */
+export function isWorkerSession(
+  sessionId: string,
+  orchestrationDb?: () => SessionPartyReader | null
+): boolean {
+  try {
+    return isOrcaSessionId(sessionId) && isStructuredWorkerSession(sessionId, orchestrationDb?.())
+  } catch (error) {
+    console.warn('[bots] worker lookup failed; launching as a bot chat', sessionId, error)
+    return false
+  }
+}
+
+/** A session's instructions by role: a worker in a bot's home gets only its linked skills and Bound
+ *  Project; a bot chat gets the preamble too, bound to its turn context and live iMessage pairing. */
+export function createBotSessionInstructionsResolver(
+  context: Pick<BotTurnContext, 'launched' | 'workerLaunched' | 'linkedSkillsLaunched'>,
+  deps: {
+    store: () => BotProjectRuntimeEnvStore
+    imessageBotId?: () => string | null
+    orchestrationDb?: () => SessionPartyReader | null
+  }
+) {
+  return async (
+    bot:
+      | (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
+          Partial<Pick<Bot, 'skillProjects' | 'projectId'>> &
+          BotRulesOwner)
+      | null,
+    record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId'>,
+    launchDirectory: string,
+    linkedSkills: string | null = null,
+    instructionsEachStart = false
+  ): Promise<string | null> => {
+    if (bot && isWorkerSession(record.sessionId, deps.orchestrationDb)) {
+      context.workerLaunched(
+        record.sessionId,
+        bot.id,
+        linkedSkills,
+        linkedSkillsDelivered(
+          { ...record, instructionsEachStart },
+          bot.skillProjects === undefined,
+          linkedSkills
+        )
+      )
+      return linkedSkills
+        ? appendBotBoundProjectInstructions(linkedSkills, bot, deps.store())
+        : buildBotBoundProjectInstructions(bot, deps.store())
+    }
+    const instructions = await botSessionInstructions(
+      context,
+      bot ? [bot] : [],
+      { ...record, instructionsEachStart, imessageBotId: deps.imessageBotId?.() ?? null },
+      launchDirectory,
+      linkedSkills
+    )
+    return appendBotBoundProjectInstructions(instructions, bot, deps.store())
+  }
+}
+
+/** Resolves a bot's live connected chat apps for turn-level rules updates. */
+export function botTurnChatApps(
+  botById: (botId: string) => BotChatAppLinks | undefined,
+  imessageBotId?: () => string | null
+): (botId: string) => readonly ChatAppSource[] | null {
+  return (botId) => {
+    const bot = botById(botId)
+    return bot ? botConnectedChatApps(bot, { imessageBotId: imessageBotId?.() ?? null }) : null
+  }
 }
 
 /** A bot session's preamble, read from the folder it runs in, recorded as what its agent has. */
@@ -54,10 +150,12 @@ export async function botSessionInstructions(
       sessionId: record.sessionId,
       workspaceId: record.location.workspaceId,
       launchDirectory,
-      provider: record.provider
+      provider: record.provider,
+      imessageBotId: record.imessageBotId,
+      location: record.location
     },
     fs,
-    (bot, files, agent, block) => {
+    (bot, files, agent, block, cliCommand) => {
       // Unlinking leaves an empty list, so a bot without one never had linked skills to replace.
       neverLinked = bot.skillProjects === undefined
       context.launched(
@@ -70,6 +168,7 @@ export async function botSessionInstructions(
           block,
           agent,
           name: bot.name,
+          cliCommand,
           delivered: rulesDelivered(record),
           recorded: record.instructionsKey ?? null,
           rebuilt: record.instructionsEachStart
@@ -85,7 +184,7 @@ export async function botSessionInstructions(
   context.linkedSkillsLaunched(
     record.sessionId,
     linkedSkills,
-    startsFresh(record) || (neverLinked && linkedSkills === null)
+    linkedSkillsDelivered(record, neverLinked, linkedSkills)
   )
   return linkedSkills ? `${preamble}\n\n${linkedSkills}` : preamble
 }

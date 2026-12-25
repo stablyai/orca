@@ -1,12 +1,31 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
-import { cleanupStoredWorktreeCompanions } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
+import {
+  assertStoredWorktreeCompanionsClean,
+  cleanupStoredWorktreeCompanions
+} from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { preservedBranchCleanupByScope } from './preserved-branch-cleanup'
 import { invalidateAuthorizedRootsCacheForRepo } from './registered-worktree-roots-scoped-invalidation'
 import { removeDeletedCheckoutMetadataAndTransientState } from './worktree-removal-ownership'
+
+export function verifyLocalWorktreeCompanions(
+  context: WorktreeIpcContext,
+  args: RemoveWorktreeArgs,
+  path: string,
+  host: ExecutionHostId
+): Promise<void> {
+  return assertStoredWorktreeCompanionsClean(
+    context.store,
+    args.worktreeId,
+    path,
+    args.force,
+    host,
+    args.allowUnverifiedPtyStop
+  )
+}
 
 export async function purgeRemovedLocalWorktree(input: {
   context: WorktreeIpcContext
@@ -20,6 +39,7 @@ export async function purgeRemovedLocalWorktree(input: {
 }): Promise<void> {
   const { context, args, repoId, canonicalWorktreePath, removalHostId, deleteBranch } = input
   await cleanupStoredWorktreeCompanions(context.store, args.worktreeId, canonicalWorktreePath, {
+    discardSubmoduleWork: args.allowUnverifiedPtyStop,
     force: args.force,
     deleteBranch,
     hostId: removalHostId

@@ -1,7 +1,7 @@
 import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartArgs,
-  AccountDeletionStartResult
+  DesktopAccountDeletionStartResult
 } from '../../../shared/orca-profiles/account-deletion'
 import type {
   OrcaCloudSignInProgress,
@@ -17,6 +17,7 @@ import type {
   RefreshCurrentOrcaProfileAuthResult,
   SelectOrcaProfileOrgArgs,
   SelectOrcaProfileOrgResult,
+  SignOutCurrentOrcaProfileArgs,
   SignOutCurrentOrcaProfileResult,
   SwitchOrcaProfileArgs,
   SwitchOrcaProfileResult,
@@ -53,10 +54,12 @@ export type OrcaProfileApi = {
   ) => () => void
   cancelSignIn: () => Promise<void>
   refreshAuth: () => Promise<RefreshCurrentOrcaProfileAuthResult>
-  signOutCurrent: () => Promise<SignOutCurrentOrcaProfileResult>
+  signOutCurrent: (args?: SignOutCurrentOrcaProfileArgs) => Promise<SignOutCurrentOrcaProfileResult>
   selectOrg: (args: SelectOrcaProfileOrgArgs) => Promise<SelectOrcaProfileOrgResult>
   /** Opens a web console page in the system browser, signed in when auth issues a ticket. */
   openCloudConsole: (args: OrcaCloudConsoleOpenArgs) => Promise<OrcaCloudConsoleOpenResult>
   accountDeletionPreview: () => Promise<AccountDeletionPreviewResult>
-  accountDeletionStart: (args: AccountDeletionStartArgs) => Promise<AccountDeletionStartResult>
+  accountDeletionStart: (
+    args: AccountDeletionStartArgs
+  ) => Promise<DesktopAccountDeletionStartResult>
 }

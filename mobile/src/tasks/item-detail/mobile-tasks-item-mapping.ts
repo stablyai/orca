@@ -1,14 +1,8 @@
-import { getGitHubTaskKind } from '../../../../src/shared/work-items/task-github-search'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 
 import type { RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
-import type {
-  GitHubPreset,
-  GitHubProjectRow,
-  GitHubTaskKind,
-  LinearFilter
-} from '../mobile-tasks-view-state-types'
+import type { GitHubProjectRow, LinearFilter } from '../mobile-tasks-view-state-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { MobilePalette } from '../../theme/mobile-theme'
 import type { JiraIssue } from '../../../../src/shared/jira/jira-types'
@@ -54,24 +48,10 @@ export function formatUpdatedAt(value: string, t: Translate = translate): string
   })
 }
 
-export function normalizeGitHubPreset(value: unknown): GitHubPreset {
-  return value === 'my-issues' ||
-    value === 'prs' ||
-    value === 'my-prs' ||
-    value === 'review' ||
-    value === 'issues'
-    ? value
-    : 'issues'
-}
-
 export function normalizeLinearFilter(value: unknown): LinearFilter {
   return value === 'assigned' || value === 'created' || value === 'completed' || value === 'all'
     ? value
     : 'all'
-}
-
-export function githubKindFromQuery(query: string, fallbackPreset: GitHubPreset): GitHubTaskKind {
-  return getGitHubTaskKind(fallbackPreset, query)
 }
 
 export function projectRowType(row: GitHubProjectRow): 'issue' | 'pr' | null {

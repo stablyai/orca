@@ -18,6 +18,7 @@ export function appendProjectGroupSections(
     projectGroups: readonly ProjectGroup[]
     folderWorkspaces: readonly RenderableFolderWorkspace[]
     hideEmptyGroups: boolean
+    hiddenGroupIds: ReadonlySet<string>
     projectOrderBy: ProjectOrderBy
     repoOrder: Map<string, number> | undefined
   }
@@ -35,6 +36,7 @@ export function appendProjectGroupSections(
       projectGroups: args.projectGroups,
       folderCountByGroupId,
       hideEmptyGroups: args.hideEmptyGroups,
+      hiddenGroupIds: args.hiddenGroupIds,
       projectOrderBy: args.projectOrderBy,
       repoOrder: args.repoOrder
     },

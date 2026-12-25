@@ -2,17 +2,21 @@
 // read; conversation text comes from the host's session search index when the owner turned it on.
 import type { BotChatTreeChat, BotChatTreeWorker } from '../../shared/bots/bot-chat-tree'
 import { orderBotChats } from '../../shared/bots/bot-chat-tree'
-import { botChatTreeForViewer, viewerChatId, type BotChatTreeViewer } from './bot-chat-tree-viewer'
+import {
+  botChatTreeForViewer,
+  viewerChatId,
+  type BotChatTreeViewer
+} from './chat-tree/bot-chat-tree-viewer'
 import {
   botChatTreeDispatchWorker,
   type BotChatTreePlaced
-} from '../../shared/bots/bot-chat-tree-model'
+} from '../../shared/bots/chat-tree/bot-chat-tree-model'
 import {
   BOT_CHAT_SEARCH_LIMIT,
   matchBotChats,
   type BotChatSearchResult,
   type BotChatSearchWorker
-} from '../../shared/bots/bot-chat-search'
+} from '../../shared/bots/chats/bot-chat-search'
 import type { Bot } from '../../shared/bot-types'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { OrchestrationSessionWorker } from '../../shared/orchestration-session-workers'
@@ -28,7 +32,7 @@ import {
   runtimeBotChatTreeHost,
   type BotChatTreeHost,
   type BotChatTreeParts
-} from './bot-chat-tree-host'
+} from './chat-tree/bot-chat-tree-host'
 
 export type BotChatSearchHost = BotChatTreeHost & {
   /** The bot's chats-tree read the search matches against. */
@@ -82,7 +86,10 @@ const indexes = new WeakMap<BotChatTreeParts, Map<string, BotChatSearchIndex>>()
 /** What a search matches against, built once per tree read and viewer so a typing burst's searches
  *  share it. The tree as its reader reads it: their own Home is "Home", anyone else's by name. */
 function searchIndexOf(parts: BotChatTreeParts, viewer: BotChatTreeViewer): BotChatSearchIndex {
-  const viewerKey = viewer.person === 'owner' ? 'owner' : `account:${viewer.person.accountId}`
+  const viewerKey =
+    viewer.person === 'owner'
+      ? `owner:${!!viewer.teammateReads}`
+      : `account:${viewer.person.accountId}`
   const byViewer = indexes.get(parts) ?? new Map<string, BotChatSearchIndex>()
   indexes.set(parts, byViewer)
   const kept = byViewer.get(viewerKey)

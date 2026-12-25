@@ -2,7 +2,9 @@
 
 import type { WorkspaceShare } from '../../../../shared/window-ownership/window-group-claims'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { LayoutClosedTab } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceLayoutRecordChange } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WindowCloseChanges } from './shown-workspace-layouts'
 import type { createWindowDraftSync } from './window-layout-editor-drafts'
 import type { GroupShareChange, WindowGroupShareProjector } from './window-layout-group-share'
 
@@ -13,9 +15,15 @@ export function createWindowShareFrames(params: {
   readonly drawn: Set<string>
   readonly groups: WindowGroupShareProjector
   readonly drafts: ReturnType<typeof createWindowDraftSync>
+  /** Desktop windows only; remote-server fanout omits it so private records stay off other streams. */
+  readonly getClosedTerminalTabs?: (key: string) => Record<string, LayoutClosedTab> | undefined
   readonly getShownLayout: (key: string) => PublishedWorkspaceLayout | undefined
 }) {
   const { shareOf, drawn, groups, drafts } = params
+  const attach = (key: string, layout: PublishedWorkspaceLayout): PublishedWorkspaceLayout => {
+    const closedTerminalTabs = params.getClosedTerminalTabs?.(key)
+    return drafts.attach(key, closedTerminalTabs ? { ...layout, closedTerminalTabs } : layout)
+  }
   /** The window's part of a layout, whole, with its drafts and browser state. */
   const whole = (
     key: string,
@@ -25,9 +33,9 @@ export function createWindowShareFrames(params: {
     drawn.add(key)
     if (share.kind === 'all') {
       groups.forget(key)
-      return drafts.attach(key, layout)
+      return attach(key, layout)
     }
-    return drafts.attach(key, groups.whole(key, layout, share.groupIds))
+    return attach(key, groups.whole(key, layout, share.groupIds))
   }
   const drop = (key: string): boolean => {
     if (!drawn.delete(key)) {
@@ -40,7 +48,7 @@ export function createWindowShareFrames(params: {
   const withDrafts = (key: string, result: GroupShareChange) => {
     const { change, structural } = result
     if (change?.change === 'layout') {
-      return { ...change, layout: drafts.attach(key, change.layout) }
+      return { ...change, layout: attach(key, change.layout) }
     }
     const editorDrafts = structural ? drafts.refilter(key) : undefined
     if (!editorDrafts) {
@@ -88,5 +96,33 @@ export function createWindowShareFrames(params: {
         )
       : { key, change: 'layout', layout: whole(key, share, layout) }
 
-  return { whole, drop, project, ownerChange }
+  const projectAll = (
+    workspaces: readonly WorkspaceLayoutRecordChange[],
+    closes?: WindowCloseChanges
+  ): WorkspaceLayoutRecordChange[] => {
+    const filtered: WorkspaceLayoutRecordChange[] = []
+    const pending = closes && new Map(closes)
+    for (const change of workspaces) {
+      const projected = project(change)
+      if (!projected) {
+        continue
+      }
+      const closedTerminalTabs = pending?.get(change.key)
+      pending?.delete(change.key)
+      filtered.push(
+        projected.change === 'records' && closedTerminalTabs
+          ? { ...projected, closedTerminalTabs }
+          : projected
+      )
+    }
+    // The public layout or this window's share of it may be unchanged.
+    for (const [key, closedTerminalTabs] of pending ?? []) {
+      if (drawn.has(key) && shareOf(key).kind !== 'none') {
+        filtered.push({ key, change: 'records', closedTerminalTabs })
+      }
+    }
+    return filtered
+  }
+
+  return { whole, drop, project, projectAll, ownerChange }
 }

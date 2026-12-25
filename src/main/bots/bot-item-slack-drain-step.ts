@@ -1,9 +1,9 @@
 // Single-intent open and terminal sync execution for BotItemSlackDrain.
-import type {
-  ConnectorItemAskSyncRequest,
-  ConnectorItemAskTerminalReason
-} from '../../shared/connector-item-ask-contract'
-import { sanitizeSlackItemAskPayload } from '../connector-cloud/connector-slack-text'
+import * as ask from '../../shared/connector-item-ask-contract'
+import {
+  sanitizeSlackItemAskPayload,
+  sanitizeSlackItemAskTitle
+} from '../connector-cloud/connector-slack-text'
 import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
 import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import {
@@ -16,20 +16,14 @@ import {
   type DrainPassCtx,
   type DrainRuntime
 } from './bot-item-slack-drain-confirm'
+import * as dr from './bot-item-slack-drain-refresh'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
+import * as bo from '../telemetry/bot-outcomes'
 
 const RETRY_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000] as const
 const PERMANENT_HTTP = new Set([400, 403, 404, 413, 422])
 type Intent = BotItemSlackIntentRecord
 
-const baseReq = (i: Intent) => ({
-  v: 1 as const,
-  botId: i.botId,
-  itemUid: i.itemUid,
-  cycle: i.cycle,
-  revision: i.revision,
-  conversation: { source: 'slack' as const, externalId: i.externalId }
-})
 const recordRetry = (rt: DrainRuntime, rKey: string, after: number | null, exhaust = false) => {
   const d = rt.deps.retryDelaysMs ?? RETRY_MS
   const n = exhaust ? d.length + 1 : (rt.retries.get(rKey)?.attempts ?? 0) + 1
@@ -38,7 +32,7 @@ const recordRetry = (rt: DrainRuntime, rKey: string, after: number | null, exhau
   setBounded(rt.retries, rKey, { attempts: done ? d.length : n, nextAt, exhausted: done })
   return done
 }
-const retire = async (c: DrainPassCtx, i: Intent, r: ConnectorItemAskTerminalReason) => (
+const retire = async (c: DrainPassCtx, i: Intent, r: ask.ConnectorItemAskTerminalReason) => (
   c.rt.retries.delete(revKey(i.itemUid, i.cycle, i.revision)),
   await c.store.retireSlackIntents({ uid: i.itemUid, cycle: i.cycle }, r, c.rt.now()),
   c.rt.requestRerun(),
@@ -48,7 +42,7 @@ const retire = async (c: DrainPassCtx, i: Intent, r: ConnectorItemAskTerminalRea
 async function sendAndSettle(
   ctx: DrainPassCtx,
   i: Intent,
-  req: ConnectorItemAskSyncRequest,
+  req: ask.ConnectorItemAskSyncRequest,
   num?: number
 ) {
   const { rt, store, accountId, epoch, signal } = ctx
@@ -63,10 +57,12 @@ async function sendAndSettle(
   if (!res.ok) {
     if (res.status === 401) {
       rt.retries.delete(rKey)
+      ctx.postPass?.failIf(req.state === 'open', rKey, 'unauthorized')
       return false
     }
     const perm = res.status !== null && PERMANENT_HTTP.has(res.status)
-    if (recordRetry(rt, rKey, res.retryAfterMs, perm) && num !== undefined) {
+    const done = recordRetry(rt, rKey, res.retryAfterMs, perm)
+    if (done && num !== undefined) {
       await noteOnce(
         rt,
         i,
@@ -74,14 +70,19 @@ async function sendAndSettle(
         perm ? (res.error ?? 'Slack refused it') : "Orca Cloud couldn't post it"
       )
     }
+    const r = bo.slackPostFailureReasonForHttpStatus(res.status)
+    ctx.postPass?.failIf(done && req.state === 'open', rKey, r)
     return false
   }
   const { status, receiptId, error } = res.value
   const openOk = req.state === 'open' && (status === 'posted' || status === 'queued')
   if (status !== 'retired' && status !== 'stale' && !openOk) {
-    if (recordRetry(rt, rKey, null) && num !== undefined) {
+    const done = recordRetry(rt, rKey, null)
+    if (done && num !== undefined) {
       await noteOnce(rt, i, num, error ?? "Orca Cloud couldn't post it")
     }
+    const cause = status === 'active_cycle_conflict' ? 'active_cycle_conflict' : 'delivery_failed'
+    ctx.postPass?.failIf(done && req.state === 'open', rKey, cause)
     return false
   }
   const acked = await store.ackSlackIntent(i.itemUid, i.cycle, i.revision)
@@ -96,20 +97,35 @@ async function sendAndSettle(
   if (receiptId) {
     setBounded(rt.receipts, cKey, receiptId)
   }
-  return (
-    status === 'queued' ? scheduleConfirm(ctx, i, num!, req, 0) : cancelConfirm(rt, cKey), true
-  )
+  if (status === 'queued') {
+    return (scheduleConfirm({ rt, accountId, epoch }, i, num!, req, 0), true)
+  }
+  return (cancelConfirm(rt, cKey), ctx.postPass?.notePosted(rKey), true)
 }
 
-/** Sends terminal retirement using ONLY original cycle and bound externalId (never new title/content). */
-export const executeTerminalIntent = (ctx: DrainPassCtx, i: Intent): Promise<boolean> => {
+/** Sends terminal retirement using original cycle and bound externalId, with redacted title/number when available. */
+export async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promise<boolean> {
   const cKey = cycleKey(i.itemUid, i.cycle)
   cancelConfirm(ctx.rt, cKey)
   ctx.rt.receipts.delete(cKey)
-  return sendAndSettle(ctx, i, {
-    ...baseReq(i),
+  const item = await ctx.store.get(i.itemUid)
+  if (ctx.rt.stale(ctx.epoch, ctx.signal)) {
+    return false
+  }
+  const title = item ? sanitizeSlackItemAskTitle(item.title) : ''
+  const itemNumber =
+    item &&
+    Number.isInteger(item.number) &&
+    item.number >= 1 &&
+    item.number <= ask.CONNECTOR_ITEM_ASK_LIMITS.maxItemNumber
+      ? item.number
+      : undefined
+  return await sendAndSettle(ctx, i, {
+    ...dr.baseReq(i),
     state: 'terminal',
-    reason: i.terminalReason ?? 'moved_on'
+    reason: i.terminalReason ?? 'moved_on',
+    ...(title ? { title } : {}),
+    ...(itemNumber !== undefined ? { itemNumber } : {})
   })
 }
 
@@ -143,19 +159,8 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
     rt.retries.delete(rKey)
     return false
   }
-  const badItem =
-    item.status !== 'needs_you' ||
-    item.ownerBotId !== i.botId ||
-    item.chatId !== i.rootChatId ||
-    item.assigneeKind !== null
-  const badEv =
-    !ev ||
-    ev.id !== i.desiredEvent ||
-    ev.kind !== 'commented' ||
-    ev.actor.kind !== 'bot' ||
-    ev.actor.botId !== i.botId ||
-    ev.actor.chatId !== i.rootChatId ||
-    ev.data.suppressSlackOriginCard === true
+  const badItem = !dr.isValidOpenItem(item, i)
+  const badEv = !dr.isValidOpenEvent(ev, i)
   if (!link || badItem || !botItemLinkMatchesOrigin(link, i) || badEv) {
     return await retire(
       ctx,
@@ -169,9 +174,8 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
     try {
       pending = await rt.deps.replyPending(link)
     } catch {
-      if (!rt.stale(epoch, signal)) {
-        recordRetry(rt, rKey, null)
-      }
+      const done = !rt.stale(epoch, signal) && recordRetry(rt, rKey, null)
+      ctx.postPass?.failIf(done, rKey, 'reply_check_failed')
       return false
     }
     if (rt.stale(epoch, signal)) {
@@ -199,6 +203,7 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
         'redacting local paths made choices indistinguishable — answer it in Orca'
       )
     }
+    ctx.postPass?.failIf(true, rKey, clean.reason)
     if (i.ackedRevision > 0) {
       return await retire(ctx, i, col ? 'continue_in_orca' : 'moved_on')
     }
@@ -209,14 +214,95 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
   return await sendAndSettle(
     ctx,
     i,
-    {
-      ...baseReq(i),
-      state: 'open',
-      askEventId: i.desiredEvent,
-      itemNumber: item.number,
-      title: clean.title,
-      content: clean.content
-    },
+    dr.openSyncRequest(i, item.number, clean.title, clean.content),
     item.number
   )
+}
+
+/** Paginates dirty intents for one host/account and executes them with bounded item concurrency. */
+export const drainDirtyPages = (ctx: DrainPassCtx, hostId: string, active: Set<string>) => {
+  const { rt, accountId, epoch, signal } = ctx
+  let acctOk = true
+  const ok = () =>
+    acctOk &&
+    !rt.stale(epoch, signal) &&
+    (!rt.deps.knownAccountId || rt.deps.knownAccountId() === accountId)
+  return bo.runSlackQuestionCardPostPass(ok, (postPass) =>
+    drainLoop({ ...ctx, postPass }, hostId, active, () => (acctOk = false))
+  )
+}
+
+async function drainLoop(ctx: DrainPassCtx, hostId: string, active: Set<string>, off: () => void) {
+  const { rt, store, accountId, epoch, signal } = ctx
+  const seen = new Set<string>()
+  const openExternalIds = new Set<string>()
+  for (let afterUid = '', afterCycle = 0; ;) {
+    const page = await store.slackIntentsDirtyPage(accountId, hostId, afterUid, afterCycle, 100)
+    if (page.length === 0 || rt.stale(epoch, signal)) {
+      break
+    }
+    const byItem = new Map<string, Intent[]>()
+    for (const r of page) {
+      seen.add(revKey(r.itemUid, r.cycle, r.revision))
+      if (r.state === 'open') {
+        openExternalIds.add(r.externalId)
+      }
+      const list = byItem.get(r.itemUid) ?? []
+      list.push(r)
+      byItem.set(r.itemUid, list)
+    }
+    const queue = [...byItem.entries()].filter(([uid]) => !active.has(uid))
+    let cursor = 0
+    const count = Math.min(Math.max(1, rt.deps.maxConcurrency ?? 4), queue.length)
+    await Promise.all(
+      Array.from({ length: count }, async () => {
+        while (cursor < queue.length && !rt.stale(epoch, signal)) {
+          const [uid, intents] = queue[cursor++]!
+          if (active.has(uid)) {
+            continue
+          }
+          active.add(uid)
+          try {
+            for (const i of intents) {
+              if (rt.stale(epoch, signal) || (rt.deps.accountId() !== accountId && (off(), 1))) {
+                break
+              }
+              const rKey = revKey(i.itemUid, i.cycle, i.revision)
+              const prefix = `${cycleKey(i.itemUid, i.cycle)}:`
+              for (const k of rt.retries.keys()) {
+                if (k.startsWith(prefix) && k !== rKey) {
+                  rt.retries.delete(k)
+                }
+              }
+              if (i.state === 'open' && rt.deferred.has(i.externalId)) {
+                break
+              }
+              const retry = rt.retries.get(rKey)
+              const blocked = retry && (retry.exhausted || retry.nextAt > rt.now())
+              const fn = i.state === 'terminal' ? executeTerminalIntent : executeOpenIntent
+              try {
+                if (blocked || !(await fn(ctx, i))) {
+                  break
+                }
+              } catch (error) {
+                if (!rt.stale(epoch, signal)) {
+                  rt.warn(error)
+                  const done = recordRetry(rt, rKey, null) && i.state === 'open'
+                  ctx.postPass?.failIf(done, rKey, 'drain_failed')
+                }
+                break
+              }
+            }
+          } finally {
+            active.delete(uid)
+          }
+        }
+      })
+    )
+    if (page.length < 100 || rt.stale(epoch, signal)) {
+      break
+    }
+    ;({ itemUid: afterUid, cycle: afterCycle } = page.at(-1)!)
+  }
+  return { seen, openExternalIds }
 }
