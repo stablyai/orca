@@ -18,7 +18,7 @@ import {
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { parseCheckoutOverwrittenPaths, parseCheckoutSkippedPaths } from './checkout-skipped-paths'
+import { parseCheckoutOverwriteRefusal, parseCheckoutSkippedPaths } from './checkout-skipped-paths'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
@@ -46,11 +46,6 @@ function filesLeftBehindMessage(branch: string, skippedPaths: readonly string[])
   const files = skippedPaths.length === 1 ? '1 file' : `${skippedPaths.length} files`
   const pronoun = skippedPaths.length === 1 ? 'it' : 'them'
   return `Switched to ${branch}, but ${files} kept the old branch's content because another program has ${pronoun} open (${skippedPaths[0]}). Close that program, then discard the changes Orca shows for ${pronoun} to finish the switch.`
-}
-
-function overwrittenFilesMessage(paths: readonly string[]): string {
-  const location = paths.length === 1 ? paths[0] : `${paths[0]} and other paths`
-  return `Switching branches would replace or delete files Git isn't tracking at ${location}. Move or delete those files, then switch.`
 }
 
 /** Git's own progress lines on stderr; never the reason a switch reported an error. */
@@ -285,9 +280,9 @@ export async function switchBranchGuarded(
         landedTarget !== branch ||
         (commitTarget && (await readCurrentBranch(worktreePath, options)) !== null)
       ) {
-        const overwritten = parseCheckoutOverwrittenPaths(readGitCommandFailureStderr(error) ?? '')
-        if (overwritten.length > 0) {
-          throw new BranchSwitchRefusedError(overwrittenFilesMessage(overwritten))
+        const overwrite = parseCheckoutOverwriteRefusal(readGitCommandFailureStderr(error) ?? '')
+        if (overwrite) {
+          throw new BranchSwitchRefusedError(overwrite)
         }
         if (commitTarget) {
           throw new Error(

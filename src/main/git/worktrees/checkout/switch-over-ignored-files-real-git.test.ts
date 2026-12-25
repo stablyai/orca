@@ -7,6 +7,7 @@ import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-ch
 import { getStatus } from '../../source-control/status/status-read'
 import { BranchSwitchRefusedError, switchBranchGuarded } from './branch-switch'
 import { checkoutBranch } from './checkout'
+import { parseCheckoutOverwriteRefusal } from './checkout-skipped-paths'
 
 installRealWorkerThreadChildProcesses()
 
@@ -55,17 +56,20 @@ afterEach(() => {
 
 describe('switching to a branch that tracks a path ignored here', () => {
   it.each([
-    { ignored: 'local.env', named: 'local.env' },
-    { ignored: 'cache/entry', named: 'cache' }
-  ])('refuses, names $named and keeps $ignored', async ({ ignored, named }) => {
+    {
+      ignored: 'local.env',
+      refusal:
+        'The following untracked working tree files would be overwritten by checkout: local.env'
+    },
+    {
+      ignored: 'cache/entry',
+      refusal: 'Updating the following directories would lose untracked files in them: cache'
+    }
+  ])('refuses with the path Git names and keeps $ignored', async ({ ignored, refusal }) => {
     mkdirSync(join(repo, 'cache'), { recursive: true })
     writeFileSync(join(repo, ignored), 'MINE=1\n')
 
-    await expect(switchToFeat()).rejects.toThrow(
-      new BranchSwitchRefusedError(
-        `Switching branches would replace or delete files Git isn't tracking at ${named}. Move or delete those files, then switch.`
-      )
-    )
+    await expect(switchToFeat()).rejects.toThrow(new BranchSwitchRefusedError(refusal))
     expect(git('branch', '--show-current')).toBe('main')
     expect(readFileSync(join(repo, ignored), 'utf8')).toBe('MINE=1\n')
   })
@@ -75,4 +79,17 @@ describe('switching to a branch that tracks a path ignored here', () => {
     expect((await switchToFeat()).branch).toBe('feat')
     expect(readFileSync(join(repo, 'other.env'), 'utf8')).toBe('MINE=1\n')
   })
+})
+
+it.each([
+  [
+    'error: The following untracked working tree files would be removed by checkout:\r\n\ta.env\r\n\tb c.env\r\nPlease move or remove them before you switch branches.\r\nAborting\r\n',
+    'The following untracked working tree files would be removed by checkout: a.env, b c.env'
+  ],
+  [
+    'error: Your local changes to the following files would be overwritten by checkout:\n\tapp.ts\nPlease commit your changes or stash them before you switch branches.\nAborting\n',
+    null
+  ]
+])('reads the refusal in %j', (stderr, refusal) => {
+  expect(parseCheckoutOverwriteRefusal(stderr)).toBe(refusal)
 })
