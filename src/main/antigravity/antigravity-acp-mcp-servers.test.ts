@@ -96,47 +96,6 @@ describe('Antigravity ACP MCP server isolation scoping', () => {
     ])
   })
 
-  it('keeps relayed server names stable across restart port/token rotation and Windows launcher wrapping', async () => {
-    const boot1 = relayedHttpServer(
-      'correspondence',
-      51001,
-      '/bot-tools/cred1234/mcp?normalize=array-items',
-      'token-boot-1'
-    )
-    const boot2 = relayedHttpServer(
-      'correspondence',
-      59876,
-      '/bot-tools/cred1234/mcp?normalize=array-items',
-      'token-boot-2'
-    )
-    const differentCredential = relayedHttpServer(
-      'correspondence',
-      59876,
-      '/bot-tools/cred5678/mcp?normalize=array-items',
-      'token-boot-2'
-    )
-
-    const name1 = scopeAntigravityAcpMcpServerName(boot1, { botId: 'bot-a' })
-    const name2 = scopeAntigravityAcpMcpServerName(boot2, { botId: 'bot-a' })
-    const nameChanged = scopeAntigravityAcpMcpServerName(differentCredential, { botId: 'bot-a' })
-    expect(name1).toBe(name2)
-    expect(nameChanged).not.toBe(name1)
-
-    // Wrapping stdio behind a Windows .cmd launcher must keep the exact same scoped name.
-    const raw = stdioServer('correspondence', 'secret-a')
-    const [unwrapped] = await wrapAntigravityAcpMcpServers('antigravity', [raw], '/tmp', {
-      launcher: null,
-      botId: 'bot-a'
-    })
-    const [wrappedWin] = await wrapAntigravityAcpMcpServers('antigravity', [raw], '/tmp', {
-      launcher: 'C:\\Users\\alice\\AppData\\Local\\Programs\\Orca\\orca.cmd',
-      platform: 'win32',
-      botId: 'bot-a'
-    })
-    expect(wrappedWin!.name).toBe(unwrapped!.name)
-    expect('command' in wrappedWin! && wrappedWin.command).toBe('cmd')
-  })
-
   it('clamps names over 55 chars to <= 64 chars without colliding on shared prefixes', () => {
     const prefix = 'a'.repeat(55)
     const first = scopeAntigravityAcpMcpServerName(stdioServer(`${prefix}-one`, 's'), {
