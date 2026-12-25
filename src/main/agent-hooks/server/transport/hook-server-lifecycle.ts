@@ -78,7 +78,7 @@ export class HookServerLifecycle {
     if (runtimeEnv.endpointDir) {
       void this.parts.claudeViews.restore(join(runtimeEnv.endpointDir, 'claude-agent-views.json'))
     }
-    await (owner.isIngressHeld ? undefined : openIngress())
+    await (options?.holdIngress ? undefined : openIngress())
   }
 
   /** Held, there is no server object yet, and the owner was loaded without draining the offline hook spool. */
