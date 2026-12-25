@@ -10,6 +10,8 @@ import {
   openTopologyStore,
   reopenTopologyStore
 } from '../../../persistence/terminal-topology/testing/terminal-topology-profile-fixture'
+import { isWslMoveLayoutCommandRefused } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal'
+import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { applyWindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import { createRuntimeChatTabLayoutQueue } from './startup-chat-tab-batch'
@@ -70,16 +72,18 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-it('saves the close of a kept chat, one or several, and refuses to close a tab the move left', async () => {
-  const seeded = await seedRecordedWslMove({
-    kind: 'folder',
-    id: 'folder-1',
-    displayName: 'notes',
-    path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\notes',
-    distro: 'Ubuntu'
-  })
+const MOVED_FOLDER: WslMovedProject = {
+  kind: 'folder',
+  id: 'folder-1',
+  displayName: 'notes',
+  path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\notes',
+  distro: 'Ubuntu'
+}
+
+it('saves the close of a kept chat once the host owns the project, and refuses to close a tab the move left', async () => {
+  const moving = await seedRecordedWslMove(MOVED_FOLDER, { phase: 'quiesced' })
   const directory = mkdtempSync(join(tmpdir(), 'orca-moved-chat-close-'))
-  cleanups.push(seeded.cleanup, () => rmSync(directory, { recursive: true, force: true }))
+  cleanups.push(moving.cleanup, () => rmSync(directory, { recursive: true, force: true }))
   let store = await openTopologyStore(directory, profileWithMovedFolder())
   const local = (): [typeof LOCAL_EXECUTION_HOST_ID] => [LOCAL_EXECUTION_HOST_ID]
   const savedOrder = () =>
@@ -98,18 +102,26 @@ it('saves the close of a kept chat, one or several, and refuses to close a tab t
     worktreeId: KEY,
     change: { close: `session-${n}`, tabId: `chat-${n}` }
   })
+  const closeInWindow = (tabId: string) =>
+    applyWindowLayoutCommand(store, local, { type: 'closeTabs', workspace: KEY, tabIds: [tabId] })
+  const refused = { ok: false, code: 'wsl_move_in_progress' }
+
+  expect(await closeInWindow('chat-1')).toEqual(refused)
   expect(savedOrder()).toEqual([TABS])
 
+  const seeded = await seedRecordedWslMove(MOVED_FOLDER)
+  cleanups.push(seeded.cleanup)
   await queue([close(1)])
   expect(savedOrder()).toEqual([['term-1', 'chat-2', 'chat-3']])
 
-  await expect(
-    applyWindowLayoutCommand(store, local, {
-      type: 'closeTabs',
-      workspace: KEY,
-      tabIds: ['term-1']
-    })
-  ).resolves.toEqual({ ok: false, code: 'wsl_move_in_progress' })
+  expect(await closeInWindow('term-1')).toEqual(refused)
+  expect(
+    isWslMoveLayoutCommandRefused(
+      { type: 'closeTabs', workspace: KEY, tabIds: ['chat-2', 'term-1'] },
+      store
+    )
+  ).toBe(true)
+  expect(savedOrder()).toEqual([['term-1', 'chat-2', 'chat-3']])
 
   await queue([close(2), close(3)])
   store = await reopenTopologyStore(store, directory)

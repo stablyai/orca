@@ -411,6 +411,37 @@ describe('a moved folder workspace', () => {
     }
   )
 
+  it('drops the live tabs of a workspace that was not moved when the host has none saved', async () => {
+    await hydrate()
+    useAppStore.setState({ wslMovedProjects: [], workspaceSessionReady: true })
+    const otherWorkspace = {
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: { 'folder:other': [] }
+    }
+    const rehydrator = createWindowOwnershipMoveInRehydrator({
+      store: useAppStore,
+      getSession: async () => otherWorkspace,
+      unsaved: {
+        among: (session, keys) => wslMovedFoldersUnsavedOnHost([], session, keys),
+        show: async () => {}
+      },
+      acknowledged: new AcknowledgedWorkspaceSessionEntries(),
+      onResumeAfterHold: () => {},
+      runHydration: (apply) => apply()
+    })
+    try {
+      ownedBy('window-2')
+      await settle()
+      ownedBy('main')
+      await rehydrator.waitForWriteHold()
+      await settle()
+      expect(chatsHere()).toEqual([])
+    } finally {
+      rehydrator.dispose()
+      ownedBy('main')
+    }
+  })
+
   it('leaves a kept chat it already draws in place, and adds none once another window has the folder', async () => {
     await hydrate()
     await connect()
