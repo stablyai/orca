@@ -92,19 +92,20 @@ export function chooseInitialContinuationAgent(args: {
 }): TuiAgent | null {
   const available = (agent: TuiAgent | null | undefined): agent is TuiAgent =>
     !!agent && args.availableAgents.includes(agent)
-  const legacy = available(args.sourceAgent)
-    ? args.sourceAgent
-    : isTuiAgent(args.defaultAgent) && available(args.defaultAgent)
+  const legacy =
+    isTuiAgent(args.defaultAgent) && available(args.defaultAgent)
       ? args.defaultAgent
-      : (args.automaticAgents[0] ?? null)
+      : available(args.sourceAgent)
+        ? args.sourceAgent
+        : (args.automaticAgents[0] ?? null)
   if (!args.isStartable) {
     return legacy
   }
   const ordered = [
     ...new Set(
       [
-        available(args.sourceAgent) ? args.sourceAgent : null,
         isTuiAgent(args.defaultAgent) && available(args.defaultAgent) ? args.defaultAgent : null,
+        available(args.sourceAgent) ? args.sourceAgent : null,
         ...args.automaticAgents.filter((agent) => args.availableAgents.includes(agent)),
         ...args.availableAgents
       ].filter((agent): agent is TuiAgent => agent !== null)

@@ -3,7 +3,10 @@
 // turn under that build, and a rename on the next turn of each chat.
 
 import type { BotAgent } from '../../shared/bot-types'
-import { formatBotRulesText, formatBotRulesUpdate } from '../../shared/bots/bot-rules-update-text'
+import {
+  formatBotRulesText,
+  formatBotRulesUpdate
+} from '../../shared/bots/turns/bot-rules-update-text'
 import { botConnectedChatApps, type ChatAppSource } from '../../shared/connectors/chat-app-registry'
 import type { StructuredAgentSessionTurnContextPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botTurnFingerprint as fingerprint } from './bot-turn-memory-update'
@@ -95,7 +98,7 @@ export function withBotRulesUpdate(
    *  open set it), it is what the agent's context holds. */
   held: string | null | undefined,
   plan: StructuredAgentSessionTurnContextPlan | null,
-  keep: (rules: BotTurnRules) => void
+  keep: (rules: BotTurnRules, sent?: boolean) => void
 ): StructuredAgentSessionTurnContextPlan | null {
   const moved = held !== undefined && held !== known.recorded
   const rules = moved ? { ...known, held, recorded: held } : known
@@ -116,7 +119,7 @@ export function withBotRulesUpdate(
     given: (receipt) => {
       plan?.given(receipt)
       if (receipt.instructionsRecorded) {
-        keep({ ...rules, held: key, recorded: key })
+        keep({ ...rules, held: key, recorded: key }, send)
       }
     }
   }

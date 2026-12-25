@@ -50,11 +50,19 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'publishedWork'
     | 'conversation'
   > & {
+    readStatusSummary?: StructuredAgentSessionHost['readStatusSummary']
+    willAskAgain?: StructuredAgentSessionHost['willAskAgain']
     deps: {
       store: {
-        getConversation(sessionId: string): { currentFence: number; provider?: string } | null
+        getConversation(
+          sessionId: string
+        ): { currentFence: number; provider?: string; asyncQuestionsSkippedThrough?: string } | null
         getRecord?(sessionId: string): ConversationSwitchRecord | null
       }
+      journalDatabase?: Pick<
+        StructuredAgentSessionHost['deps']['journalDatabase'],
+        'isClosed' | 'readers'
+      >
     }
   }
 
@@ -129,6 +137,7 @@ export function watchChatNews(
     chat?.subscribeTurnCompletions({
       id: 'external-conversations',
       includePrompts: true,
+      includeReopened: true,
       // Two writes can have the same preview and therefore no pane change.
       onObserved: onPlan
         ? (sessionId, running) => {

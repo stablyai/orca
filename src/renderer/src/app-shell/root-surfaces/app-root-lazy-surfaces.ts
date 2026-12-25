@@ -73,7 +73,7 @@ export const FloatingTerminalPanel = lazy(
   )
 )
 // Load the pet asset/overlay only when enabled.
-export const PetOverlay = lazy(() => import('../../components/pet/PetOverlay'))
+export const PetSurface = lazy(() => import('../../components/pet/PetSurface'))
 // Avoid fetching onboarding assets for users past first launch.
 export const OnboardingFlow = lazy(() => import('../../components/onboarding/OnboardingFlow'))
 // Headless toast driver over async-loaded restart offers.

@@ -50,10 +50,8 @@ export class StructuredAgentSessionHost {
     (sessionId) => this.restartResume.onAgentStarted(sessionId),
     (sessionId) => {
       this.background.publish(sessionId)
-      if (
-        this.conversationDelivery?.hasPendingOffAccount(sessionId) &&
-        !this.clientDelivery.childWorkOpen(sessionId)
-      ) {
+      const pending = this.conversationDelivery?.hasPendingOffAccount(sessionId)
+      if (pending && !this.clientDelivery.childWorkOpen(sessionId)) {
         this.conversationDelivery.retryOffAccount(sessionId)
       }
     },
@@ -332,6 +330,9 @@ export class StructuredAgentSessionHost {
   commandDetail: Background['commandDetail'] = (...a) => this.background.commandDetail(...a)
 
   publishChildWorkEvidence = this.clientDelivery.publishChildWork
+  hasChildWorkOpen = this.clientDelivery.childWorkOpen
+  publishPromptSuggestion: StructuredAgentSessionClientDelivery['subscribers']['promptSuggestions']['publish'] =
+    (id, s) => this.clientDelivery.subscribers.promptSuggestions.publish(id, s)
   unsubscribe = (id: string, key: string): void => this.clientDelivery.subscribers.close(id, key)
 
   subscribeStatus = this.clientDelivery.subscribeStatus
@@ -343,6 +344,7 @@ export class StructuredAgentSessionHost {
   subscribeTurnCompletions = this.clientDelivery.subscribeTurnCompletions
   private readonly idleCompaction = usageLimit.startIdleCompaction(this.mutationContext, this)
   readStatusSummary = this.clientDelivery.readStatusSummary
+  willAskAgain = this.clientDelivery.turnCompletionFeed.reopened.willAsk
   /** The usage-limit continue as the journal stands now, ahead of the next status publish. */
   readUsageLimitContinue = async (id: string) =>
     this.usageLimitContinue.readState(id, await this.clientDelivery.readUsageLimitCut(id, true))

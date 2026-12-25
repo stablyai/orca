@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
 // One app-wide position: people slide the palette off their own site's header, which sits in the same place on every page.
 export const ANNOTATE_PALETTE_POSITION_STORAGE_KEY = 'orca.browser.annotate-palette-position-v2'
@@ -12,7 +13,7 @@ export const DEFAULT_ANNOTATE_PALETTE_POSITION: AnnotatePalettePosition = { x: 0
 
 let cachedPosition: AnnotatePalettePosition | null = null
 let persistedV2 = false
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function tryParseCoordinate(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value)
@@ -112,9 +113,7 @@ export function reloadAnnotatePalettePosition(): AnnotatePalettePosition {
   persistedV2 = false
   const next = getAnnotatePalettePosition()
   if (!prev || prev.x !== next.x || prev.y !== next.y) {
-    for (const listener of listeners) {
-      listener()
-    }
+    listeners.notify()
   }
   return next
 }
@@ -132,18 +131,15 @@ export function setAnnotatePalettePosition(position: AnnotatePalettePosition): v
   cachedPosition = next
   writeStoredPosition(next)
   if (changed) {
-    for (const listener of listeners) {
-      listener()
-    }
+    listeners.notify()
   }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
 }
 
 /** The saved palette position (x 0.5 = centred, y 0 = top, y 1 = bottom). */
 export function useAnnotatePalettePosition(): AnnotatePalettePosition {
-  return useSyncExternalStore(subscribe, getAnnotatePalettePosition, getAnnotatePalettePosition)
+  return useSyncExternalStore(
+    listeners.subscribe,
+    getAnnotatePalettePosition,
+    getAnnotatePalettePosition
+  )
 }

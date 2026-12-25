@@ -77,10 +77,13 @@ export class SessionSearchFileRecords {
       return null
     }
     // Older indexes can carry half-pairs; only a complete identity can prove replacement.
-    if (identity && row.dev !== null && row.ino !== null) {
-      if (row.dev !== identity.dev || row.ino !== identity.ino) {
-        return null
-      }
+    if (
+      identity &&
+      row.dev !== null &&
+      row.ino !== null &&
+      (row.dev !== identity.dev || row.ino !== identity.ino)
+    ) {
+      return null
     }
     return {
       byteOffset: row.byte_offset === PARTIAL_FILE_CURSOR ? null : row.byte_offset,

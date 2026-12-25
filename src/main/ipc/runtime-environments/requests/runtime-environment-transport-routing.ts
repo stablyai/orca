@@ -14,7 +14,6 @@ import {
   type ManagedRuntimeCallPreparation
 } from '../managed-orcad/runtime-environment-managed-tunnel'
 import type * as Rpc from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { withRuntimeUnreachableHint } from './runtime-environment-unreachable-hint'
 import { enqueueRuntimeCall } from './runtime-environment-call-queue'
 import {
@@ -29,7 +28,7 @@ import {
 import { shouldUseSharedControlEnvelope } from '../connections/runtime-environment-shared-control-envelope'
 import { sendEnvelopedOneShotCall } from './runtime-environment-runtime-pinned-send'
 import { resumeAfterIdleStop } from './runtime-environment-idle-stop-resume'
-import { answerSharedHostFirst } from './runtime-environment-shared-hosts'
+import { answerSharedHostFirst } from '../../../bots/shared-with-me/runtime-environment-shared-hosts'
 import { prepareSharedHostOutboundParams } from '../shared-host-folder-scope'
 import { openRelayHostLink } from '../connections/runtime-environment-relay-host-link'
 import {

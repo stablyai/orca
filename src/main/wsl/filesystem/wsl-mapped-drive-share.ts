@@ -122,8 +122,11 @@ export async function resolveWslMappedDrivePath(
   return tail === '' || tail === '.' ? share : `${share}\\${tail}`
 }
 
-/** What a drive letter maps to right now; `unverifiable` when Windows didn't answer in time. */
-export type WslMappedDriveRead = { share: string | null } | 'unverifiable'
+/**
+ * What a drive letter maps to right now; `unverifiable` when Windows didn't answer in time,
+ * `disconnected` when it found nothing at a letter last known in WSL.
+ */
+export type WslMappedDriveRead = { share: string | null } | 'unverifiable' | 'disconnected'
 
 type FreshLookup = { serial: number; settled: Promise<WslMappedDriveRead> }
 // Serials order fresh lookups, so a request can tell one started after it from an older one.
@@ -137,7 +140,7 @@ function startFreshLookup(key: string, deps: WslMappedDriveShareDeps): FreshLook
       (real) => ({ share: rememberWslMappedDriveRead(key, real, deps.now()) }),
       // No such drive, or not one Windows can resolve: nowhere, unless last known in WSL.
       (): WslMappedDriveRead =>
-        rememberWslMappedDriveFailure(key, deps.now()) ? 'unverifiable' : { share: null }
+        rememberWslMappedDriveFailure(key, deps.now()) ? 'disconnected' : { share: null }
     )
   }
   freshLookups.set(key, entry)

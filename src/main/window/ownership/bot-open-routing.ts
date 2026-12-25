@@ -139,7 +139,7 @@ async function routePoppedOutChatTab(
   }
   const tabId = structuredAgentSessionTabId(request.target.sessionId)
   const tabOwnerKey = ownerOfTab(homeIdentity, tabId)
-  // A chat popped out into its own tab window lives there rather than in the home's window (§8).
+  // A chat popped out into its own tab window lives there rather than in the home's window.
   if (tabOwnerKey === homeOwnerKey) {
     return false
   }

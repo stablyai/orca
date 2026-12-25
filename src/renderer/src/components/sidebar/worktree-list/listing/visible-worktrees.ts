@@ -6,7 +6,6 @@ import {
   buildWorktreeComparator,
   sortWorktreesSmart
 } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
-import './visible-worktree-activity-inputs'
 import { buildVisibleWorktreeOptionsFromState } from './visible-worktree-options-from-state'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store'
@@ -43,8 +42,8 @@ import {
   isSecondarySidebarWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { readRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
-import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
-import { computeBotWindowUnmountedRows } from '@/components/bots/bot-window-shortcut-targets'
+import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
+import { computeBotWindowUnmountedRows } from '@/components/bots/hosts/bot-window-shortcut-targets'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import {
   getWindowSidebarFilters,
@@ -58,7 +57,7 @@ export type VisibleWorktreeShortcutTarget = {
   id: string
   executionHostId?: Worktree['hostId']
   lineageGroupKey?: string
-  /** Present for collapsed popped-out project marker rows (W26); selecting focuses that window. */
+  /** Present for collapsed popped-out project marker rows; selecting focuses that window. */
   focusWindowKey?: string
 }
 /** Publish rendered order for shortcut parity; [] means no visible rows, null means the list is unmounted. */

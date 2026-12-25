@@ -1,4 +1,7 @@
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { resolveWorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
+import { isEndedWithTurnUnproven } from '../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import {
   releaseFederatedWorker,
@@ -28,6 +31,15 @@ import {
 import { workerKeepOpenReason } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { keptOpenReleaseRefusal } from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
 import { workerWorktreeProvenRemoved } from './release/worker-worktree-removal-proof'
+
+function isUncontinuedUnprovenStop(db: OrchestrationDb, dispatchId: string): boolean {
+  const worker = db.getWorkerDispatch(dispatchId)
+  return (
+    worker !== undefined &&
+    isEndedWithTurnUnproven(worker) &&
+    resolveWorkerLineage(db, dispatchId)?.latest.id === dispatchId
+  )
+}
 
 export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
   defineOrchestrationMethod({
@@ -67,14 +79,18 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
         }
       }
       if (requested.disposition === 'already_released') {
-        if (!requested.resource) {
+        const { resource } = requested
+        if (!resource) {
           await closeWorkerBoundTerminals(runtime, db, params.dispatch)
+        } else if (isUncontinuedUnprovenStop(db, params.dispatch)) {
+          // Its exit released the terminal without closing what the worker opened.
+          await closeWorkerBoundTerminals(runtime, db, resource.origin_dispatch_id)
         }
         return {
           dispatchId: params.dispatch,
           state: 'already_released',
           processAction: 'none',
-          archive: archiveSummary(requested.resource)
+          archive: archiveSummary(resource)
         }
       }
       if (requested.disposition === 'retained') {
