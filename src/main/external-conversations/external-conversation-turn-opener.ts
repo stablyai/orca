@@ -9,7 +9,7 @@ import { connectorReplyStampsOf } from '../../shared/agent-session/journal/journ
 import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
-import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/journal-turn-opener-rows'
+import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/items/journal-turn-opener-rows'
 import { readAutomationRunMessage } from '../../shared/automations/automation-run-message'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 
@@ -169,12 +169,11 @@ export function stampedRequests(
     .flatMap((stamp) => [stamp.deliveryId, ...(stamp.carried ?? [])])
 }
 
-/** Whether a request of this Lark chat opened its session's running turn. */
-export function opensLarkRequest(
-  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId'>,
-  turnOpener: (sessionId: string) => AgentJournalRenderItem | null
+/** Whether `opener` is this conversation's own request, whose answer the reply outbox sends it. */
+export function opensRequest(
+  link: Pick<ExternalConversationLink, 'source' | 'externalId'>,
+  opener: AgentJournalRenderItem | null
 ): boolean {
-  const opener = link.source === 'lark' ? turnOpener(link.sessionId) : null
   return !!opener && stampedRequests(connectorReplyStampsOf(opener, [opener]), link).length > 0
 }
 

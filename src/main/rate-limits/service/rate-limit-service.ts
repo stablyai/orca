@@ -70,7 +70,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   setKimiHomeResolver(resolver: KimiHomeResolver): void {
-    this.kimiHomeResolver = resolver
+    this.kimiUsage.homeResolver = resolver
     this.credentialChangeWatcher.clear('kimi')
   }
 
@@ -90,18 +90,18 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     resolver: () => OpenCodeGoRateLimitConfig,
     apiKeyResolver?: () => string | null | Promise<string | null>
   ): void {
-    this.openCodeGoConfigResolver = resolver
-    this.openCodeGoApiKeyResolver = apiKeyResolver ?? null
+    this.openCodeGoUsage.configResolver = resolver
+    this.openCodeGoUsage.apiKeyResolver = apiKeyResolver ?? null
   }
   setMiniMaxConfigResolver(
     resolver: () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
   ): void {
-    this.miniMaxConfigResolver = resolver
+    this.miniMaxUsage.configResolver = resolver
   }
   setZcodePlanConfigResolver(
     resolver: () => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>
   ): void {
-    this.zcodePlanConfigResolver = resolver
+    this.zcodeUsage.configResolver = resolver
   }
   setGeminiCliOAuthEnabledResolver(resolver: GeminiCliOAuthEnabledResolver): void {
     this.geminiCliOAuthEnabledResolver = resolver
@@ -109,7 +109,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   setDeepSeekConfigResolver(
     resolver: () => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>
   ): void {
-    this.deepSeekConfigResolver = resolver
+    this.deepSeekUsage.configResolver = resolver
   }
 
   async refreshDeepSeek(): Promise<RateLimitState> {
@@ -273,7 +273,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   stop(): void {
     this.publicationStopped = true
-    this.cursorRefresh = undefined
+    this.cursorSignInRefresh.forget()
     this.usagePublication.clear()
     this.abortActiveFetchCycle()
     this.clearQueuedFetches()
@@ -304,10 +304,10 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         muse: withoutExpiredMuseWeekly(this.state.muse),
         antigravity: this.publishedAntigravity(),
         ...persisted,
-        opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
-        grokAuthConfigured: this.grokAuthConfigured,
-        cursorAuthConfigured: this.cursorAuthConfigured,
-        cursorStatusRevision: this.cursorStatusRevision,
+        opencodeGoApiKeyConfigured: this.openCodeGoUsage.apiKeyConfigured,
+        grokAuthConfigured: this.grokUsage.authConfigured,
+        cursorAuthConfigured: this.cursorUsage.authConfigured,
+        cursorStatusRevision: this.cursorUsage.statusRevision,
         copilotAuthConfigured: this.copilotAuthConfigured,
         claudeTarget: this.claudeFetchTarget,
         codexTarget: this.codexFetchTarget,

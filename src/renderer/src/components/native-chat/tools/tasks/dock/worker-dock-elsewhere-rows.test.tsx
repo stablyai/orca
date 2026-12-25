@@ -70,14 +70,14 @@ function tray(props: Partial<Props>) {
   )
 }
 
-/** The card's list as laid out: a 312 px viewport of 52 px rows, so the virtualizer has a window
+/** The card's list as laid out: a 312 px viewport of 32 px rows, so the virtualizer has a window
  *  and the scroll anchor has row positions. */
 function laidOut() {
   const row = (element: HTMLElement) => element.dataset.index !== undefined
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
     this: HTMLElement
   ) {
-    return this.getAttribute('role') === 'region' ? 312 : row(this) ? 52 : 0
+    return this.getAttribute('role') === 'region' ? 312 : row(this) ? 32 : 0
   })
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(400)
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
@@ -94,7 +94,7 @@ function laidOut() {
           ...[...this.querySelectorAll<HTMLElement>(':scope > div')].map(
             (child) => Number.parseFloat(child.style.height) || 0
           ),
-          this.querySelectorAll('[data-index]').length * 52
+          this.querySelectorAll('[data-index]').length * 32
         )
       : 0
   })
@@ -109,7 +109,7 @@ function laidOut() {
   vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
     this: HTMLElement
   ) {
-    return row(this) ? Number(this.dataset.index) * 52 : 0
+    return row(this) ? Number(this.dataset.index) * 32 : 0
   })
 }
 
@@ -158,17 +158,17 @@ it('the keyboard reaches the last of more than 30 other chats, and Home returns 
 it('a live update keeps the list where it was scrolled among the other chats', () => {
   laidOut()
   const own = [worker('a'), worker('b')]
-  const props = { workerIdentities: own, elsewhere: chats(7) }
+  const props = { workerIdentities: own, elsewhere: chats(16) }
   const { rerender } = render(tray({ ...props, workerRows: new Map(own.map((r) => [r.id, r])) }))
   const list = viewport()
   // Past the second worker, then on into the other chats.
-  for (const top of [60, 300]) {
+  for (const top of [40, 200]) {
     list.scrollTop = top
     fireEvent.scroll(list)
   }
   // A new snapshot of the same rows (a rename, a worker's progress).
   act(() => rerender(tray({ ...props, workerRows: new Map(own.map((r) => [r.id, { ...r }])) })))
-  expect(list.scrollTop).toBe(300)
+  expect(list.scrollTop).toBe(200)
 })
 
 it('a live update keeps a windowed list where one jump scrolled it among the other chats', () => {
@@ -178,12 +178,12 @@ it('a live update keeps a windowed list where one jump scrolled it among the oth
   const { rerender } = render(tray({ ...props, workerRows: new Map(own.map((r) => [r.id, r])) }))
   const list = viewport()
   // Past the second worker, then far down in one move (a scrollbar drag), before the window follows.
-  for (const top of [60, 1500]) {
+  for (const top of [40, 900]) {
     list.scrollTop = top
     fireEvent.scroll(list)
   }
   act(() => rerender(tray({ ...props, workerRows: new Map(own.map((r) => [r.id, { ...r }])) })))
-  expect(list.scrollTop).toBe(1500)
+  expect(list.scrollTop).toBe(900)
 })
 
 it('the chat in view stays put when this chat’s first worker arrives and its note goes away', () => {
@@ -200,7 +200,7 @@ it('the chat in view stays put when this chat’s first worker arrives and its n
   }
   const props = { elsewhere: chats(12), incomplete: true }
   const { rerender } = render(tray(props))
-  list().scrollTop = 300
+  list().scrollTop = 180
   fireEvent.scroll(list())
   const before = shownAt('elsewhere:chat-6')
   const own = [worker('a')]

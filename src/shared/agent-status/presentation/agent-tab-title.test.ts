@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { deriveGeneratedTabTitle } from './agent-tab-title'
+import { resolvePaneHeaderTitle } from './pane-header-title'
 
 describe('deriveGeneratedTabTitle', () => {
   it.each([
@@ -18,6 +19,22 @@ describe('deriveGeneratedTabTitle', () => {
     ['Fix abcdefghijklmnopqrstuvwxyzabcdefghi.json', 'Fix abcdefghijklmnopqrstuvwxyzabcdefghi']
   ])('keeps dots inside file names and versions: %s', (prompt, title) => {
     expect(deriveGeneratedTabTitle(prompt)).toBe(title)
+  })
+
+  it.each([
+    ['1. Fix login timeout\n2. Add a test', 'Fix login timeout'],
+    ['01) Fix login timeout 02) Add a test', 'Fix login timeout'],
+    ['1) Finish step 2. Then add a test', 'Finish step 2'],
+    ['1.UI polish 2.Add tests', 'UI polish'],
+    ['1、修复登录超时 2、补测试', '修复登录超时'],
+    ['1. Upgrade Node to 2.5 first', 'Upgrade Node to 2.5 first'],
+    ['1.', '1'],
+    ['1.MD needs updating', '1', '1.MD needs updating']
+  ])('names a numbered list after its first item: %s', (prompt, title, paneTitle = title) => {
+    expect(deriveGeneratedTabTitle(prompt)).toBe(title)
+    expect(resolvePaneHeaderTitle({ agentStatus: { agentType: 'codex', prompt } }).title).toBe(
+      paneTitle
+    )
   })
 
   it('keeps vowel signs and combining accents in the title', () => {
@@ -50,6 +67,7 @@ describe('deriveGeneratedTabTitle', () => {
     )
     expect(deriveGeneratedTabTitle('...fix auth timeout')).toBe('Fix auth timeout')
     expect(deriveGeneratedTabTitle('? why does login fail')).toBe('Why does login fail')
+    expect(deriveGeneratedTabTitle('1. https://example.com 2. Add a test')).toBe('Add a test')
     expect(deriveGeneratedTabTitle('https://example.com')).toBeNull()
   })
 

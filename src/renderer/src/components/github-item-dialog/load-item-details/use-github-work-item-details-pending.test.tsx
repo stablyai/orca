@@ -209,7 +209,7 @@ describe('useGitHubWorkItemDetails detailsPending', () => {
   })
 })
 
-describe('useGitHubWorkItemDetails WSL wake (E9)', () => {
+describe('useGitHubWorkItemDetails WSL wake', () => {
   it('reads a restored page passively and wakes only on Retry', async () => {
     loadDetails.mockRejectedValue(new Error("WSL distro 'Ubuntu' is not running."))
     await mount()
