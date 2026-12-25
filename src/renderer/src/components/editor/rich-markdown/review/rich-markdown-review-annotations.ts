@@ -12,6 +12,7 @@ import { getRichMarkdownSelectionVisibleText } from './rich-markdown-visible-tex
 import {
   getRichMarkdownCommentBlocks,
   getRichMarkdownSerializedCommentBlocks,
+  mayCountSerializedLines,
   type RichMarkdownCommentBlock
 } from './rich-markdown-comment-blocks'
 
@@ -86,9 +87,9 @@ export function getRichMarkdownAnnotationHighlightRangesForComment(
   const bodyLineNumber = Math.max(1, comment.lineNumber - markdownSourceLineOffset)
   const readFileBlocks = () => prebuiltBlocks ?? getRichMarkdownCommentBlocks(editor)
   const readSerializedBlocks = () => getRichMarkdownSerializedCommentBlocks(editor)
-  for (const readBlocks of comment.countsFileLines
-    ? [readFileBlocks]
-    : [readSerializedBlocks, readFileBlocks]) {
+  for (const readBlocks of mayCountSerializedLines(comment)
+    ? [readSerializedBlocks, readFileBlocks]
+    : [readFileBlocks]) {
     const block = readBlocks().find(
       (candidate) => candidate.startLine <= bodyLineNumber && bodyLineNumber <= candidate.endLine
     )

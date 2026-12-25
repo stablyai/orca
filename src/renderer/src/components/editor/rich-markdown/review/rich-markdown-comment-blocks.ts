@@ -1,5 +1,6 @@
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import {
   readRichMarkdownCommittedBlocks,
   type RichMarkdownCommittedBlocks
@@ -137,6 +138,13 @@ export function getRichMarkdownSerializedCommentBlocks(
   editor: Editor
 ): readonly RichMarkdownCommentBlock[] {
   return readCommentBlocks(editor, serializedBlocksByEditor, null)
+}
+
+/** Whether a note may hold a serialized line; every rich-editor note has selected text. */
+export function mayCountSerializedLines(
+  comment: Pick<DiffComment, 'selectedText' | 'countsFileLines'>
+): boolean {
+  return Boolean(comment.selectedText?.trim()) && !comment.countsFileLines
 }
 
 function readCommentBlocks(
