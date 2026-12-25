@@ -131,6 +131,8 @@ export type WslMoveRefusal = {
   terminalNames?: string[]
   /** With `exit_other_daemon`. */
   otherDaemon?: WslMoveOtherDaemon
+  /** With `wsl_move_cancelled`: the move had already paused the projects' terminals. */
+  afterPause?: true
   /** With `wsl_move_nothing_new`, or when no project of the distro exports: which stay, and why. */
   refused?: WslMoveRefusedProject[]
 }
