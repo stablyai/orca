@@ -22,7 +22,7 @@ import type { RuntimePtyController } from '../../../terminal/lifecycle/runtime-p
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type { TerminalDeliveryRecheck } from '../../../terminal/wait/terminal-delivery-recheck'
 import type { ObservedAgentStatusPaneIdentity } from '../../../../agent-hooks/observations/agent-status-ipc-boundary'
-import type { PaneAgentIdentity } from '../../../../agent-hooks/server/pane-agent-identity'
+import type { PaneAgentIdentity } from '../../../../agent-hooks/server/panes/pane-agent-identity'
 import type { PtyPaneKeys } from '../../../terminal/identity/pty-pane-keys'
 import type { TuiIdleEvidenceSource } from '../../../terminal/wait/tui-idle-evidence-source'
 import type { TerminalScreenIdle } from '../../../terminal/output/terminal-screen-idle'

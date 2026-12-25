@@ -16,6 +16,7 @@ import {
   noticeRemovedUnsavedFiles,
   type ConfirmedUnsavedDiscards
 } from './removed-workspace-unsaved-files'
+import { dropKeptLateEdits } from '../../editor/buffers/editor-buffer-kept'
 import type { AppStoreSet } from '../../../types'
 
 /** Clears worktree-owned renderer state after successful removal so a reused identity cannot inherit stale preferences. */
@@ -64,6 +65,10 @@ export function applyRemoveWorktreeSuccessState(
     const removedActiveWorktree = s.activeWorktreeId === worktreeId
     return {
       editorBufferKeepRequest,
+      editorBufferKept: dropKeptLateEdits(
+        s.editorBufferKept,
+        (kept) => kept.worktreeId === worktreeId
+      ),
       ...removeWorkspaceUnreadState(s, [{ id: worktreeId }]),
       ...retireWorkspaceActivityStamps(s, [{ id: worktreeId }]),
       ...removeWorktreeLayout(s, {
@@ -133,6 +138,7 @@ export function applyRemoveWorktreeSuccessState(
       // Why: git status/compare caches stop refreshing once the worktree is deleted; remove them so no stale badges/diffs linger.
       gitStatusByWorktree: omitByWorktree(s.gitStatusByWorktree),
       gitStatusHeadByWorktree: omitByWorktree(s.gitStatusHeadByWorktree),
+      gitStatusIgnoreCaseByWorktree: omitByWorktree(s.gitStatusIgnoreCaseByWorktree),
       gitRebaseIndexObservationByWorktree: omitByWorktree(
         s.gitRebaseIndexObservationByWorktree ?? {}
       ),

@@ -32,19 +32,19 @@ vi.mock('../../../../hosts/platform-probe/host-descriptor', async (original) => 
   getPublishedHostDescriptor: () => ({ installationId: 'install_a' })
 }))
 vi.mock(
-  '../../../../../bots/bot-session-tabs',
+  '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/chats/bot-chat-session',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
+  '../../../../../bots/chats/bot-chat-mail-hold',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatMailHoldMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-status-line',
+  '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatStatusLineMock
 )
 vi.mock('../messaging/recipient-routing', async (importOriginal) =>
@@ -93,13 +93,16 @@ describe('agents on a paired server messaging an agent on this computer', () => 
         runtime: side.runtime,
         orchestrationCaller: sessionCaller(address)
       } as RpcContext)
-    const docsMail = () => rig.computer.db.getUnreadMessages(DOCS_HOME).map((mail) => mail.body)
+    const docsMail = () =>
+      rig.computer.db.inbox.getUnreadMessages(DOCS_HOME).map((mail) => mail.body)
     await allowed()
     const sent = await ask()
-    await vi.waitFor(() => expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+    await vi.waitFor(() =>
+      expect(rig.computer.db.inbox.getUnreadMessages(DOCS_HOME)).toHaveLength(1)
+    )
     await replyAs(rig.computer, DOCS_HOME, sent.message.id, 'docs/install.md')
     await vi.waitFor(() => expect(askerMail()).toEqual(['docs/install.md']))
-    const [answer] = rig.server.db.getUnreadMessages(ASKER)
+    const [answer] = rig.server.db.inbox.getUnreadMessages(ASKER)
 
     Object.assign(state, { pairing: 'fingerprint_b', deviceId: 'device_b' })
     await vi.waitFor(() =>
@@ -115,7 +118,9 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     expect(askerMail()).toEqual(['docs/install.md'])
 
     await ask({ subject: 'And the changelog?' })
-    await vi.waitFor(() => expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+    await vi.waitFor(() =>
+      expect(rig.computer.db.inbox.getUnreadMessages(DOCS_HOME)).toHaveLength(1)
+    )
     await replyAs(rig.server, ASKER, answer!.id, 'Thanks')
     await vi.waitFor(() => expect(docsMail()).toContain('Thanks'))
     expect(docsMail()).not.toContain('Lost')
@@ -175,7 +180,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
       await call('pairedServerAsks.decide', { messageId: sent.message.id, decision: 'once' })
     ).toEqual({ decided: true })
     await vi.waitFor(() =>
-      expect(rig.computer.db.getUnreadMessages(DOCS_HOME).map((mail) => mail.id)).toEqual([
+      expect(rig.computer.db.inbox.getUnreadMessages(DOCS_HOME).map((mail) => mail.id)).toEqual([
         sent.message.id
       ])
     )
@@ -200,7 +205,9 @@ describe('agents on a paired server messaging an agent on this computer', () => 
   it('clears the switch and declines what waits on unpair; a new pairing starts off', async () => {
     await allowed()
     const sent = await ask()
-    await vi.waitFor(() => expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+    await vi.waitFor(() =>
+      expect(rig.computer.db.inbox.getUnreadMessages(DOCS_HOME)).toHaveLength(1)
+    )
     await setAccess(false)
     const waiting = await ask({ subject: 'Second' })
     await vi.waitFor(async () =>
@@ -208,7 +215,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     )
     await setAccess(true)
     await vi.waitFor(() =>
-      expect(rig.computer.db.getUnreadMessages(DOCS_HOME).map((mail) => mail.id)).toContain(
+      expect(rig.computer.db.inbox.getUnreadMessages(DOCS_HOME).map((mail) => mail.id)).toContain(
         waiting.message.id
       )
     )
@@ -216,7 +223,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     await setAccess(true)
     const held = await ask({ subject: 'Third' })
     await vi.waitFor(() =>
-      expect(rig.computer.db.getUnreadMessages(DOCS_HOME).map((mail) => mail.id)).toContain(
+      expect(rig.computer.db.inbox.getUnreadMessages(DOCS_HOME).map((mail) => mail.id)).toContain(
         held.message.id
       )
     )
@@ -237,7 +244,9 @@ describe('agents on a paired server messaging an agent on this computer', () => 
       await allowed()
       const sent = await ask()
 
-      await vi.waitFor(() => expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+      await vi.waitFor(() =>
+        expect(rig.computer.db.inbox.getUnreadMessages(DOCS_HOME)).toHaveLength(1)
+      )
       const record = JSON.parse(rig.computer.db.botRequests.getBotRequest(sent.message.id)!.record)
       expect(record.askers).toEqual([{ kind: 'owner' }, DANA_ASKER])
       expect(turnActsForOwner({ askers: record.askers })).toBe(false)
@@ -249,7 +258,9 @@ describe('agents on a paired server messaging an agent on this computer', () => 
   it('delivers a reply only to an agent that took part in its conversation', async () => {
     await allowed()
     const sent = await ask()
-    await vi.waitFor(() => expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+    await vi.waitFor(() =>
+      expect(rig.computer.db.inbox.getUnreadMessages(DOCS_HOME)).toHaveLength(1)
+    )
     const { dispatch_id: conversationId } = queued(sent.message.id)
     const reply = (to: string) => ({
       senderLabel: 'Ranger',
@@ -272,8 +283,8 @@ describe('agents on a paired server messaging an agent on this computer', () => 
       payload: reply(DOCS_HOME)
     })
 
-    expect(rig.computer.db.getMessageById('forged_1')).toBeFalsy()
-    expect(rig.computer.db.getMessageById('forged_2')).toBeFalsy()
+    expect(rig.computer.db.inbox.getMessageById('forged_1')).toBeFalsy()
+    expect(rig.computer.db.inbox.getMessageById('forged_2')).toBeFalsy()
     expect(
       rig.computer.db.peerMail.getPeerMailConversation('conversation_never_opened')
     ).toBeFalsy()
@@ -304,7 +315,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
       impostor
     )
 
-    expect(rig.computer.db.getMessageById('m_x')).toBeFalsy()
+    expect(rig.computer.db.inbox.getMessageById('m_x')).toBeFalsy()
     expect(getPairedServerAccess(rig.computer.db, 'fingerprint_x')).toBeNull()
     settleRemovedPairedServer(rig.computer.runtime, rig.computer.db, 'env_s', 'Build Box')
     expect(access()).toBeNull()

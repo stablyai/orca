@@ -1,4 +1,4 @@
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
   StructuredAgentSessionCaller,
@@ -138,8 +138,8 @@ export function wireStructuredAgentSessionQueuedMessages(
     onOpened: (sessionId: string) => {
       const journal = sessions.get(sessionId)?.journal
       if (journal) {
-        // Installed before anything reads the next card, so every reader applies the one mail rule.
-        journal.queuedMessages.mailOwed = (source) =>
+        // Installed before anything reads the next card, so every reader applies the one custody rule.
+        journal.queuedMessages.messageOwed = (source) =>
           context().deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
       }
       journal?.queuedMessages.editLeases.onDeadline(() => {

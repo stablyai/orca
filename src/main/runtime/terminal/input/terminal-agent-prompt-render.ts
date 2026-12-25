@@ -71,7 +71,6 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
       getPaneAgent: (ptyId) => this.getPaneTerminalAgent(ptyId),
       getPtyAgent: (ptyId) => this.getPtyAgent(ptyId),
       prefersProvider: (ptyId) => this.providerSnapshotPreferredPtys.has(ptyId),
-      getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
       readWaitScreen: (ptyId) => this.readCurrentTerminalWaitScreen(ptyId)
     },
     this.terminalScreens,
@@ -82,6 +81,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     {
       getPtyAgent: (ptyId) => this.getPtyAgent(ptyId),
       getActivity: (handle, ptyId) => this.getAgentPromptActivity(handle, ptyId),
+      isEarlierPromptTurn: (...args) => this.agentPromptCorrelation.isEarlierPromptTurn(...args),
       isStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
       blocksMail: (ptyId) => this.terminalInputHolds.blocksMail(ptyId),
       getLifecycleSignal: (ptyId) => this.ptyGenerations.signal(ptyId),

@@ -1,5 +1,5 @@
+import { isValidPaneKey } from '../../agent-hooks/server/panes/pane-cache-keys'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import { isValidPaneKey } from '../../agent-hooks/server/server-status-identity'
 import { parseLegacyNumericPaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import {
   clearMigrationUnsupportedPtysByTabPrefix,

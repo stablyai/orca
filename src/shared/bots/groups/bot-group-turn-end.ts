@@ -1,4 +1,4 @@
-import type { BotGroupLiveReader } from '../bot-group-journal'
+import type { BotGroupLiveReader } from './bot-group-journal'
 import type {
   AgentJournalRenderItem,
   AgentJournalTurnItem
@@ -8,7 +8,7 @@ import {
   agentTurnVerdict,
   type AgentTurnOutcome
 } from '../../agent-status/lifecycle/agent-turn-outcome'
-import type { BotGroupTurn } from '../bot-group-schema'
+import type { BotGroupTurn } from './bot-group-schema'
 
 export type BotGroupSavedTurnStatus =
   | { workedSeconds: number; verdict?: AgentTurnOutcome }

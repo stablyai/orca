@@ -40,3 +40,7 @@ describe('htmlToText links', () => {
     ).toBe('https://acme.test (https://evil.test)')
   })
 })
+
+it('keeps text on opposite sides of a horizontal rule on separate lines', () => {
+  expect(htmlToText('Total: 42<HR class="divider"/>Previous: 37')).toBe('Total: 42\nPrevious: 37')
+})
