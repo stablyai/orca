@@ -23,7 +23,19 @@ const PROXIED_SSH = 'proxied-repo::/srv/proxied'
 
 afterEach(() => vi.unstubAllGlobals())
 
-it("stops this computer's terminals and quits, leaving paired and WSL servers' terminals running", async () => {
+// Which workspace, and whose copy of it, is selected must not change what closes.
+const selections = [
+  { active: 'a server workspace', activeWorktreeId: SERVER, host: null, twinKills: [] },
+  { active: "a server's twin", activeWorktreeId: TWIN, host: 'runtime:env-server', twinKills: [] },
+  {
+    active: "this computer's twin",
+    activeWorktreeId: TWIN,
+    host: 'local',
+    twinKills: ['pty-twin', 'ssh:devbox@@pty-2']
+  }
+] as const
+
+it.each(selections)("stops only this computer's terminals from $active", async (selected) => {
   // Tab id -> its workspace and the PTYs of its panes.
   const tabs: Record<string, { workspace: string; ptyIds: string[]; host?: string }> = {
     local: { workspace: LOCAL, ptyIds: ['pty-local'] },
@@ -60,7 +72,8 @@ it("stops this computer's terminals and quits, leaving paired and WSL servers' t
     workspaceSessionReady: true,
     terminalStartupRestorationReady: true,
     hydrationSucceeded: true,
-    activeWorktreeId: SERVER,
+    activeWorktreeId: selected.activeWorktreeId,
+    activeWorkspaceExecutionHostId: selected.host,
     repos: [
       { id: 'local-repo', executionHostId: 'local' },
       { id: 'ssh-repo', connectionId: 'devbox' },
@@ -143,11 +156,9 @@ it("stops this computer's terminals and quits, leaving paired and WSL servers' t
     'wsl-server',
     'wsl-server-unloaded'
   ])
-  expect(killPty.mock.calls.flat().toSorted()).toEqual([
-    'pty-folder',
-    'pty-legacy-ssh',
-    'pty-local',
-    'ssh:devbox@@pty-1'
-  ])
+  const killed = ['pty-folder', 'pty-legacy-ssh', 'pty-local', 'ssh:devbox@@pty-1']
+  expect(killPty.mock.calls.flat().toSorted()).toEqual(
+    [...killed, ...selected.twinKills].toSorted()
+  )
   expect(quit).toHaveBeenCalledTimes(1)
 })

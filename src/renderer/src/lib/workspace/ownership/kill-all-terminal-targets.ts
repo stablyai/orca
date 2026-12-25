@@ -68,21 +68,22 @@ function ownedTerminalIdsByWorktree(state: KillAllTerminalSurfaceState): Map<str
       }
     }
   }
+  // Selecting one host's copy of a contested workspace doesn't say whose its tabs are.
+  const unselected = { ...state, activeWorkspaceExecutionHostId: null }
   const owned = new Map<string, Set<string>>()
   for (const [worktreeId, byTerminal] of evidenceByWorktree) {
-    const workspaceOwner = resolveTerminalPtyOwner(state, worktreeId).kind
-    if (workspaceOwner === 'runtime') {
+    const isContested = resolveTerminalPtyOwner(unselected, worktreeId).kind === 'ambiguous'
+    if (!isContested && resolveTerminalPtyOwner(state, worktreeId).kind === 'runtime') {
       continue
     }
     // A server's split pane or a pending tab's host stamp keeps the whole tab open, even in our workspace.
     const ids = new Set<string>()
     for (const [terminalId, { rowPtyId, unifiedHost }] of byTerminal) {
       const ptyIds = collectPtyIdsForTab(state, terminalId, rowPtyId)
-      const isOwned =
-        workspaceOwner === 'ambiguous'
-          ? isOwnedInContestedWorkspace(state, worktreeId, ptyIds, unifiedHost)
-          : parseExecutionHostId(unifiedHost)?.kind !== 'runtime' &&
-            !ptyIds.some(isRemoteRuntimePtyId)
+      const isOwned = isContested
+        ? isOwnedInContestedWorkspace(state, worktreeId, ptyIds, unifiedHost)
+        : parseExecutionHostId(unifiedHost)?.kind !== 'runtime' &&
+          !ptyIds.some(isRemoteRuntimePtyId)
       if (isOwned) {
         ids.add(terminalId)
       }
