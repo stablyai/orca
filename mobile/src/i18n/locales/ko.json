@@ -410,6 +410,14 @@
       "bothUpdated": "소울과 메모리 업데이트됨",
       "memoryUpdated": "메모리 업데이트됨"
     },
+    "sessionDivider": {
+      "newAgentSession": "새 {{agent}} 세션",
+      "newSession": "새 에이전트 세션",
+      "historyNotCarried": "이전 메시지는 이어받지 않았습니다",
+      "earlierMessages": "이전 메시지",
+      "notCarriedOver": "이어받지 않음",
+      "carriedOver": "이어받음"
+    },
     "tidyUp": {
       "tidiedMemory": "메모리 정리됨",
       "changes_one": "변경 {{count}}개",
@@ -696,7 +704,10 @@
     },
     "tidyUpOff": {
       "turnedOff_one": "정리가 꺼졌습니다: 최근 정리 {{count}}회가 실패했습니다. {{error}}",
-      "turnedOff_other": "정리가 꺼졌습니다: 최근 정리 {{count}}회가 실패했습니다. {{error}}"
+      "turnedOff_other": "정리가 꺼졌습니다: 최근 정리 {{count}}회가 실패했습니다. {{error}}",
+      "title": "정리가 꺼져 있습니다",
+      "meta_one": "최근 정리에 실패했습니다",
+      "meta_other": "최근 정리 {{count}}회가 실패했습니다"
     },
     "ask": {
       "answerPlaceholder": "답변을 입력하세요",
@@ -1379,6 +1390,22 @@
       "checks_other": "확인 {{count}}회",
       "last-check": "마지막 목표 확인"
     },
+    "piGoal": {
+      "label": "목표",
+      "statusLabel": "상태",
+      "objectiveLabel": "목표",
+      "usageLabel": "사용량",
+      "tokenUsage": "{{used}} / {{budget}} 토큰",
+      "status": {
+        "active": "활성",
+        "continuation": "계속 중",
+        "paused": "일시 중지됨",
+        "resumed": "재개됨",
+        "cleared": "지워짐",
+        "budgetLimited": "예산에 도달함",
+        "complete": "달성됨"
+      }
+    },
     "rewind": {
       "title": "여기로 되감을까요?",
       "confirmation": "이 메시지와 그 이후의 모든 내용을 버릴까요? 메시지가 입력창으로 돌아와 편집하고 다시 보낼 수 있습니다. 디스크의 파일 변경 사항은 유지됩니다.",
@@ -1530,7 +1557,10 @@
     },
     "lookAroundOff": {
       "turnedOff_one": "주변 둘러보기가 꺼졌습니다: 최근 {{count}}회 확인에 실패했습니다. 설정에서 다시 켜세요.",
-      "turnedOff_other": "주변 둘러보기가 꺼졌습니다: 최근 {{count}}회 확인에 실패했습니다. 설정에서 다시 켜세요."
+      "turnedOff_other": "주변 둘러보기가 꺼졌습니다: 최근 {{count}}회 확인에 실패했습니다. 설정에서 다시 켜세요.",
+      "title": "둘러보기가 꺼져 있습니다",
+      "meta_one": "최근 확인에 실패했습니다",
+      "meta_other": "최근 {{count}}회 확인에 실패했습니다"
     },
     "sharedHeld": {
       "waiting": "{{owner}}의 컴퓨터 대기 중",
@@ -1696,6 +1726,9 @@
       "waitingOnCommands_other": "명령어 {{count}}개가 끝나기를 기다리는 중",
       "waitingOnTasks_one": "백그라운드 작업 {{count}}개가 끝나기를 기다리는 중",
       "waitingOnTasks_other": "백그라운드 작업 {{count}}개가 끝나기를 기다리는 중"
+    },
+    "botNotice": {
+      "settings": "설정"
     },
     "question": {
       "fromChat": "‘{{chat}}’에서 온 질문",
@@ -2265,7 +2298,6 @@
         "ranTimes": "{{count}}회 실행",
         "didNotFinish": "미완료 {{count}}건",
         "messages": "메시지 {{count}}개",
-        "since": "{{time}}부터",
         "count": "업데이트 {{count}}개",
         "memoryUpdated": "메모리 업데이트됨",
         "toolAdded": "도구 추가됨",
@@ -7956,7 +7988,8 @@
       "backToAgent": "에이전트 및 모델로 돌아가기",
       "useChatDefaults": "채팅 기본값 사용",
       "tidyEveryDayLine": "매일 {{time}} 이후",
-      "tidyEveryWeekLine": "7일마다 {{time}} 이후"
+      "tidyEveryWeekLine": "7일마다 {{time}} 이후",
+      "backToChat": "채팅으로 돌아가기"
     },
     "newHomeChat": {
       "action": "새 홈 채팅",
