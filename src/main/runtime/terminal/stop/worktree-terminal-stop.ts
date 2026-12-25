@@ -40,12 +40,13 @@ export async function commitRuntimeSessionEdit(
     () => {
       const store = getStore()
       const read = store?.getWorkspaceSession?.bind(store)
-      const writeFull = store?.setWorkspaceSession?.bind(store)
+      const snapshots = store?.parts?.sessionSnapshots
+      const writeFull = snapshots?.setWorkspaceSession?.bind(snapshots)
       const runDurableMutation = store?.runDurableMutation?.bind(store)
       if (!read || !writeFull || !runDurableMutation) {
         return null
       }
-      const writePatch = store?.patchWorkspaceSession?.bind(store)
+      const writePatch = snapshots?.patchWorkspaceSession?.bind(snapshots)
       return {
         read,
         writeFull,

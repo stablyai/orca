@@ -97,7 +97,7 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     })
 
     const session = store.getWorkspaceSession()
-    store.setWorkspaceSession({
+    store.parts.sessionSnapshots.setWorkspaceSession({
       ...session,
       openFilesByWorktree: {
         ...session.openFilesByWorktree,

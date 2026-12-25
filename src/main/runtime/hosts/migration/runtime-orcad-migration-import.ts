@@ -21,17 +21,9 @@ import {
   getOrcadMigrationCatalogState,
   stageOrcadMigrationCatalogDurably
 } from './orcad-migration-catalog-import'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { RuntimeStore, RuntimeStoreParts } from '../../construction/runtime-store-contract'
 
-type MigrationStoreKey =
-  | 'stageOrcadMigrationCatalog'
-  | 'commitStagedOrcadMigrationCatalog'
-  | 'stageOrcadMigrationSnapshotChunk'
-  | 'stageOrcadMigrationBlobChunk'
-  | 'abortStagedOrcadMigrationCatalog'
-  | 'abortStagedOrcadMigrationCatalogByReference'
-  | 'getOrcadMigrationCatalogState'
-  | 'flushPendingOrThrowAsync'
+type MigrationImport = NonNullable<RuntimeStoreParts['orcadCatalogImports']>
 
 export type RuntimeOrcadMigrationImportHost = {
   getStore(): RuntimeStore | null
@@ -54,7 +46,7 @@ export class RuntimeOrcadMigrationImport {
     options: { signal?: AbortSignal } = {}
   ): Promise<OrcadMigrationCatalogState> {
     return stageOrcadMigrationCatalogDurably({
-      store: this.requireMigrationStore('stageOrcadMigrationCatalog', 'flushPendingOrThrowAsync'),
+      store: this.requireFlushableMigrationStore('stageOrcadMigrationCatalog'),
       manifest,
       signal: options.signal
     })
@@ -68,10 +60,7 @@ export class RuntimeOrcadMigrationImport {
     } = {}
   ): Promise<OrcadMigrationCatalogState> {
     return commitStagedOrcadMigrationCatalogDurably({
-      store: this.requireMigrationStore(
-        'commitStagedOrcadMigrationCatalog',
-        'flushPendingOrThrowAsync'
-      ),
+      store: this.requireFlushableMigrationStore('commitStagedOrcadMigrationCatalog'),
       manifest,
       signal: options.signal,
       expectedBlobs: options.expectedBlobs,
@@ -86,15 +75,14 @@ export class RuntimeOrcadMigrationImport {
     request: OrcadMigrationSnapshotChunkRequest
   ): OrcadMigrationSnapshotChunkResult {
     // SAFETY: The virtual Store may differ from the checked Store; preserve its native failure.
-    return this.requireMigrationStore('stageOrcadMigrationSnapshotChunk')
-      .stageOrcadMigrationSnapshotChunk!(request)
+    return this.requireMigrationStore('stageOrcadMigrationSnapshotChunk').parts!
+      .orcadCatalogImports!.stageOrcadMigrationSnapshotChunk!(request)
   }
 
   stageBlobChunk(request: OrcadMigrationBlobChunkRequest): OrcadMigrationBlobChunkResult {
     // SAFETY: The virtual Store may differ from the checked Store; preserve its native failure.
-    return this.requireMigrationStore('stageOrcadMigrationBlobChunk').stageOrcadMigrationBlobChunk!(
-      request
-    )
+    return this.requireMigrationStore('stageOrcadMigrationBlobChunk').parts!.orcadCatalogImports!
+      .stageOrcadMigrationBlobChunk!(request)
   }
 
   async abortCatalog(
@@ -102,10 +90,7 @@ export class RuntimeOrcadMigrationImport {
     options: { signal?: AbortSignal } = {}
   ): Promise<OrcadMigrationCatalogAbortResult> {
     return abortStagedOrcadMigrationCatalogDurably({
-      store: this.requireMigrationStore(
-        'abortStagedOrcadMigrationCatalog',
-        'flushPendingOrThrowAsync'
-      ),
+      store: this.requireFlushableMigrationStore('abortStagedOrcadMigrationCatalog'),
       manifest,
       signal: options.signal
     })
@@ -116,10 +101,7 @@ export class RuntimeOrcadMigrationImport {
     options: { signal?: AbortSignal } = {}
   ): Promise<OrcadMigrationCatalogReferenceAbortResult> {
     return abortStagedOrcadMigrationCatalogByReferenceDurably({
-      store: this.requireMigrationStore(
-        'abortStagedOrcadMigrationCatalogByReference',
-        'flushPendingOrThrowAsync'
-      ),
+      store: this.requireFlushableMigrationStore('abortStagedOrcadMigrationCatalogByReference'),
       reference,
       signal: options.signal
     })
@@ -138,8 +120,8 @@ export class RuntimeOrcadMigrationImport {
     const store = this.host.getStore()
     // Every daemon start calls this; no pending blobs must cost no inventory.
     if (
-      !store?.installPendingOrcadMigrationReceivedBlobs ||
-      !store.hasPendingOrcadMigrationShellHistory?.()
+      !store?.parts?.orcadBlobInstalls?.installPendingOrcadMigrationReceivedBlobs ||
+      !store.parts?.orcadBlobInstalls?.hasPendingOrcadMigrationShellHistory?.()
     ) {
       return
     }
@@ -148,7 +130,7 @@ export class RuntimeOrcadMigrationImport {
       console.warn('[orcad-migration] shell history waits: the terminal inventory did not answer')
       return
     }
-    store.installPendingOrcadMigrationReceivedBlobs({
+    store.parts.orcadBlobInstalls.installPendingOrcadMigrationReceivedBlobs({
       worktreeHasLiveShells: this.worktreeHasLiveShells
     })
   }
@@ -156,20 +138,28 @@ export class RuntimeOrcadMigrationImport {
   /** A worktree's last shell may just have ended, freeing its history to be installed. */
   installDeferredShellHistory(worktreeId: string): void {
     try {
-      this.host.getStore()?.installDeferredOrcadMigrationShellHistory?.(worktreeId, {
-        worktreeHasLiveShells: this.worktreeHasLiveShells
-      })
+      this.host
+        .getStore()
+        ?.parts?.orcadBlobInstalls?.installDeferredOrcadMigrationShellHistory?.(worktreeId, {
+          worktreeHasLiveShells: this.worktreeHasLiveShells
+        })
     } catch (error) {
       console.error('[orcad-migration] installing deferred shell history failed:', error)
     }
   }
 
   // Check the captured Store, not a potentially different virtual return.
-  private requireMigrationStore(...methods: MigrationStoreKey[]): RuntimeStore {
-    const store = this.host.getStore()
-    if (!store || methods.some((method) => typeof store[method] !== 'function')) {
+  private requireMigrationStore(method: keyof MigrationImport): RuntimeStore {
+    if (typeof this.host.getStore()?.parts?.orcadCatalogImports?.[method] !== 'function') {
       throw new Error('runtime_unavailable')
     }
     return this.host.requireStore()
+  }
+
+  private requireFlushableMigrationStore(method: keyof MigrationImport): RuntimeStore {
+    if (typeof this.host.getStore()?.flushPendingOrThrowAsync !== 'function') {
+      throw new Error('runtime_unavailable')
+    }
+    return this.requireMigrationStore(method)
   }
 }

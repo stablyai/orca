@@ -531,8 +531,16 @@ describe('automation runs keyed row patches', () => {
     const [automation] = store.listAutomations()
     expect(automation).toBeDefined()
 
-    const r1 = store.createAutomationRun(automation!, 1_700_000_001_000, 'scheduled')
-    const r2 = store.createAutomationRun(automation!, 1_700_000_002_000, 'scheduled')
+    const r1 = store.parts.automations.createAutomationRun(
+      automation!,
+      1_700_000_001_000,
+      'scheduled'
+    )
+    const r2 = store.parts.automations.createAutomationRun(
+      automation!,
+      1_700_000_002_000,
+      'scheduled'
+    )
     await store.flushPendingOrThrowAsync()
 
     authority.captures.length = 0
@@ -541,10 +549,14 @@ describe('automation runs keyed row patches', () => {
     // Pause a failing write for r1, then mutate r2 while the failed write is in flight.
     const gate = authority.pause()
     authority.failNextWrite()
-    store.updateAutomationRun({ runId: r1.id, status: 'dispatch_failed', error: 'first-failure' })
+    store.parts.automations.updateAutomationRun({
+      runId: r1.id,
+      status: 'dispatch_failed',
+      error: 'first-failure'
+    })
     const firstFlush = store.flushPendingOrThrowAsync()
     await gate.started.promise
-    store.updateAutomationRun({ runId: r2.id, status: 'completed', error: null })
+    store.parts.automations.updateAutomationRun({ runId: r2.id, status: 'completed', error: null })
     // Clear the failed attempt's capture right before resolving so we observe only the retry.
     authority.captures.length = 0
     authority.automationRunPatchCaptures.length = 0
@@ -620,7 +632,11 @@ describe('automation runs keyed row patches', () => {
     })
 
     // Updating the unique run hits the worker's document fallback and retries seamlessly.
-    store.updateAutomationRun({ runId: 'unique-id', status: 'dispatch_failed', error: 'cancelled' })
+    store.parts.automations.updateAutomationRun({
+      runId: 'unique-id',
+      status: 'dispatch_failed',
+      error: 'cancelled'
+    })
     await store.flushPendingOrThrowAsync()
 
     // Deleting automation-2 removes the duplicate IDs; the next write normalizes back to rows.
@@ -646,7 +662,7 @@ describe('automation runs keyed row patches', () => {
       unavailableReason: null,
       unavailableMessage: null
     }
-    store.updateAutomationRun({
+    store.parts.automations.updateAutomationRun({
       runId: 'unique-id',
       status: 'dispatch_failed',
       error: 'cancelled',
