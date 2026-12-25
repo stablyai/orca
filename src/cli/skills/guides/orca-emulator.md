@@ -54,6 +54,7 @@ device.
 | Single tap               | `ORCA emulator tap <x> <y> --json`                          | Normalized 0..1 coordinates.                                                                                                                                          |
 | Multi-step gesture       | `ORCA emulator gesture '<json>' --json`                     | Begin/move/end points. Use `tap` for a single tap.                                                                                                                    |
 | Type text                | `ORCA emulator type "text" --json`                          | Any text. US keyboard text on a US hardware layout is typed as keys; other text is pasted via the simulator pasteboard.                                               |
+| Type a password          | `ORCA emulator type --text-stdin --device <udid> --json`    | Pipe the text in. See "Typing a password".                                                                                                                            |
 | Press keyboard key       | `ORCA emulator key ArrowUp --json`                          | `Backspace`, `Delete`, `Enter`, `Tab`, `Escape`, `Space`, `ArrowUp` (and the other arrows), `Home`, `End`, `PageUp`, `PageDown`. Needs an attached session.           |
 | Hardware button          | `ORCA emulator button home --json`                          | `home` and `side_button` are documented by the CLI spec; other names such as `swipe_home`, `app_switcher`, `lock`, and `siri` are forwarded to serve-sim unvalidated. |
 | Rotate device            | `ORCA emulator rotate landscape_left --json`                | The orientation persists for subsequent gestures.                                                                                                                     |
@@ -124,6 +125,30 @@ and retry.
   `xcrun simctl spawn <udid> launchctl kickstart -k system/com.apple.backboardd` (this closes
   running apps), then `kill` and attach again. A user can do the same in the emulator pane with
   `Repair input…`, under More actions.
+
+## Typing a password
+
+`pass show test-app/login | ORCA emulator type --text-stdin --device <udid> --json` types a password.
+Orca keeps the text out of process arguments, its own output and logs, and the clipboard.
+Screenshots, `ax` and live viewers still show whatever the field shows, and the app receives the
+text. Pipe it from a password manager or a file only you can read. A shell command that contains the
+password, or an environment variable that holds it, can expose it before Orca reads it.
+
+- `--device` must be the exact UDID of a booted simulator, not a name.
+- Only US keyboard characters are accepted. Other text, or a simulator whose hardware keyboard is not
+  U.S., fails with `emulator_unsupported` and nothing is typed.
+- One trailing newline is dropped; submit with
+  `ORCA emulator key Enter --device <udid>`.
+- If typing fails partway, the error says part of the text may have been entered. Clear the field
+  before you try again.
+
+Check the route with harmless text first. Success means the keys were sent, not that a field took
+them:
+
+1. Find a plain text field with `ORCA emulator ax --device <udid> --json` and tap its center.
+2. `printf 'smoke-test' | ORCA emulator type --text-stdin --device <udid> --json`.
+3. Run `ax` again and check that the field's `value` is `smoke-test`.
+4. Only then focus the password field and pipe the password.
 
 ## Examples
 
