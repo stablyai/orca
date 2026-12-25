@@ -66,58 +66,11 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
   }
 
   subscribeToPtyExit(ptyId: string, listener: () => void): () => void {
-    const lifecycleGeneration = this.getPtyLifecycleGeneration(ptyId)
-    if (this.isPtyKnownExited(ptyId)) {
-      listener()
-      return () => {}
-    }
-    let listeners = this.ptyExitListenersByPtyId.get(ptyId)
-    if (!listeners) {
-      listeners = new Set()
-      this.ptyExitListenersByPtyId.set(ptyId, listeners)
-    }
-    let active = true
-    const unsubscribe = (): void => {
-      if (!active) {
-        return
-      }
-      active = false
-      listeners!.delete(listener)
-      if (listeners!.size === 0 && this.ptyExitListenersByPtyId.get(ptyId) === listeners) {
-        this.ptyExitListenersByPtyId.delete(ptyId)
-      }
-    }
-    listeners.add(listener)
-    if (
-      this.getPtyLifecycleGeneration(ptyId) !== lifecycleGeneration ||
-      this.isPtyKnownExited(ptyId)
-    ) {
-      unsubscribe()
-      listener()
-    }
-    return unsubscribe
+    return this.ptyExitListeners.subscribe(ptyId, listener)
   }
 
-  /** Resolves once a registered PTY's exit reaches its runtime record; false on timeout. */
   waitForPtyExitRecord(ptyId: string, timeoutMs: number): Promise<boolean> {
-    if (!this.ptysById.has(ptyId) || this.isPtyKnownExited(ptyId)) {
-      return Promise.resolve(true)
-    }
-    return new Promise((resolve) => {
-      let unsubscribe = (): void => {}
-      const timer = setTimeout(
-        () => {
-          unsubscribe()
-          resolve(false)
-        },
-        Math.max(0, timeoutMs)
-      )
-      timer.unref?.()
-      unsubscribe = this.subscribeToPtyExit(ptyId, () => {
-        clearTimeout(timer)
-        resolve(true)
-      })
-    })
+    return this.ptyExitListeners.waitForRecord(ptyId, timeoutMs)
   }
 
   protected rememberPtyLivenessVerdict(ptyId: string, verdict: PtyLivenessVerdict): void {
