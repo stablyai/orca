@@ -6,8 +6,17 @@ const ENV = 'wsl:Ubuntu'
 const mocks = vi.hoisted(() => {
   const state: Record<string, unknown> = {}
   const opened: string[] = []
+  const openedIn: (object | undefined)[] = []
   const disk = { isFull: false, drafts: 0 }
-  return { state, read: vi.fn(), refused: new Set<string>(), opened, connected: true, disk }
+  return {
+    state,
+    read: vi.fn(),
+    refused: new Set<string>(),
+    opened,
+    openedIn,
+    connected: true,
+    disk
+  }
 })
 
 vi.mock('@/store', () => ({ useAppStore: { getState: () => mocks.state } }))
@@ -23,9 +32,23 @@ vi.mock('@/store/slices/runtime-status/views/runtime-status-subscriptions', () =
 vi.mock('@/runtime/hosts/connections/runtime-host-connection-state', () => ({
   runtimeHostConnectionStateForEntry: () => (mocks.connected ? 'connected' : 'disconnected')
 }))
+const hostRow = { worktreeId: 'app::/home/dev/app', executionHostId: 'runtime:wsl%3AUbuntu' }
+vi.mock('@/components/editor/model-lifetime/retention/stranded-draft-workspace', () => ({
+  strandedDraftWorkspace: (
+    _state: unknown,
+    worktreeId: string,
+    { runtimeEnvironmentId }: { runtimeEnvironmentId?: string }
+  ) => {
+    if (runtimeEnvironmentId !== ENV) {
+      return 'wait'
+    }
+    return worktreeId === hostRow.worktreeId ? hostRow : 'active'
+  }
+}))
 vi.mock('@/components/editor/model-lifetime/retention/closed-unsaved-files-toast', () => ({
-  reopenClosedUnsavedFiles: async (files: { content: string }[]) => {
+  reopenClosedUnsavedFiles: async (files: { content: string; workspace?: object }[]) => {
     mocks.opened.push(...files.map(({ content }) => content))
+    mocks.openedIn.push(...files.map(({ workspace }) => workspace))
     return files.filter(({ content }) => mocks.refused.has(content))
   }
 }))
@@ -52,6 +75,7 @@ beforeEach(() => {
   mocks.connected = true
   mocks.refused.clear()
   mocks.opened = []
+  mocks.openedIn = []
   mocks.disk = { isFull: false, drafts: 0 }
   mocks.read.mockReset().mockResolvedValue({ content: 'on disk', truncated: false })
   mocks.state = {
@@ -96,6 +120,15 @@ it('asks no host that is not connected, and offers without asking when there is 
   expect(mocks.read).not.toHaveBeenCalled()
 })
 
+it('offers another host’s text without comparing it with a file of the same path', async () => {
+  mocks.read.mockResolvedValue({ content: 'same', truncated: false })
+  const elsewhere = [{ externalSshTargetId: 'box' }, { runtimeEnvironmentId: 'other server' }]
+  for (const file of elsewhere) {
+    expect(await offered(edit('same', file))).toEqual(['same'])
+  }
+  expect(mocks.read).not.toHaveBeenCalled()
+})
+
 it('never wakes the host to compare, and offers a text whose file is gone there', async () => {
   mocks.read.mockRejectedValue(new Error('not found'))
   expect(await offered(edit('lost'))).toEqual(['lost'])
@@ -127,4 +160,13 @@ it('does not open a text twice when the first answer could not be saved', async 
   expect(await openKeptEdits([edit('one')])).toBe(true)
   expect(mocks.opened).toEqual(['one'])
   expect(mocks.state.settings).toMatchObject({ wslMoveKeptEditsAnswered: ['id-one'] })
+})
+
+it('opens a text in its moved workspace, also another host’s file, and in the current one when that is gone', async () => {
+  await openKeptEdits([
+    edit('own'),
+    edit('ssh', { runtimeEnvironmentId: undefined, externalSshTargetId: 'box' }),
+    edit('stayed', { worktreeId: 'app::\\\\nas\\app' })
+  ])
+  expect(mocks.openedIn).toEqual([hostRow, hostRow, undefined])
 })
