@@ -1,4 +1,7 @@
-import { isTerminalTabPinnedInSession } from './paired-host-terminal-close'
+import {
+  closePairedHostLeafFirst,
+  isTerminalTabPinnedInSession
+} from './paired-host-terminal-close'
 import type { WorktreePtyHostFence } from '../../workspaces/removal/worktree-pty-host-fence'
 import type { RuntimeTerminalClose } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimePtyTabCloseAuthority } from '../../terminal/records/runtime-terminal-state-records'
@@ -15,7 +18,6 @@ import { closeMainOwnedPaneByHandle } from '../layout/main-handle-close'
 import { ExplicitClosePtyStops, NO_STOP } from './explicit-terminal-close-pty-stops'
 import { ExplicitTabClose } from './explicit-tab-close'
 import { OrcaRuntimeWithFocusTerminal } from '../../terminal/focus/focus-terminal'
-import { closePairedHostLeafFirst } from './paired-host-terminal-close'
 
 export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRuntimeWithFocusTerminal {
   protected abstract getResolvedWorktreeMap(): Promise<Map<string, ResolvedWorktree>>

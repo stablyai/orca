@@ -16,8 +16,6 @@ import type { OrcaRuntimeWithBindPtyIncarnationHandle as BindPtyIncarnationHandl
 import { tabListOfPty } from '../person/person-workspace-target'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
 import type { MobileSessionTabSubscription } from '../../construction/runtime-identity-state'
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPublication } from '../publication/session-tabs-change-publication'
-import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as SessionTabsProjection } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
 import { PtyBackedSessionPublication } from '../publication/pty-backed-session-publication'
 import { TerminalSurfaceRetirements } from '../terminal-retirement/terminal-surface-retirements'
 import { StatusTabListLookup } from './status-tab-list-lookup'
@@ -54,12 +52,12 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   protected abstract hasAuthoritativeWindow(): boolean
 
   protected abstract createMobileSessionTabsDelivery(): ReturnType<
-    SessionTabsPublication['createMobileSessionTabsDelivery']
+    ScheduleMobileSessionTabsChangedMethods['createMobileSessionTabsDelivery']
   >
 
   protected abstract toMobileSessionTabsResult(
-    ...args: Parameters<SessionTabsProjection['toMobileSessionTabsResult']>
-  ): ReturnType<SessionTabsProjection['toMobileSessionTabsResult']>
+    ...args: Parameters<PruneMobileSessionTabGroupLayoutMethods['toMobileSessionTabsResult']>
+  ): ReturnType<PruneMobileSessionTabGroupLayoutMethods['toMobileSessionTabsResult']>
 
   protected abstract selectMobileSessionTabsListeners(
     worktree?: string,

@@ -6,7 +6,10 @@ import { OrcaRuntimeWithRuntimeId } from '../../construction/runtime-identity-st
 import { TeammateWorkspaceFrames, TeammateWorkspaceEnding } from './teammate-workspace-frame'
 import { SessionTabListOwners } from './session-tab-list-owners'
 import { ClientTabListReads } from './client-tab-list-reads'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type {
+  RuntimeMobileSessionTabsResult,
+  RuntimeMobileSessionTabsSnapshot
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { BotShareDevices } from '../../../bots/team-share/bot-share-access'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
@@ -15,7 +18,6 @@ import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as Projection } fr
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as Publication } from '../publication/session-tabs-change-publication'
 import { chatTabPersonOf, sharedHomeAgent } from '../../../bots/team-share/chat-tab-person'
 import type { ClientPageList } from '../../browser/client-pages/runtime-browser-client-page'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   homeTabListOf,
   HOST_STATE_PERSON,

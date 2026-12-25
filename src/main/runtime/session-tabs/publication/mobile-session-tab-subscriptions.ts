@@ -1,4 +1,4 @@
-import { toWireTabList } from '../person/person-workspace-target'
+import { tabListOfPty, toWireTabList } from '../person/person-workspace-target'
 import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
 import type {
   ClientHostedPageObservation,
@@ -13,7 +13,6 @@ import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } fro
 import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from './session-tabs-change-publication'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
-import { tabListOfPty } from '../person/person-workspace-target'
 import { CHAT_PANE_ADDRESS_PREFIX } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadlessTabProperties {
