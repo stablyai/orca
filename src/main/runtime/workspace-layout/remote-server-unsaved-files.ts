@@ -65,11 +65,12 @@ export function unsavedServerFileKeys(
   hooks: OverlayHooks
 ): string[] {
   const machine = new Set([environmentId])
-  const relayed = (hooks.listSavedSessionHostIds?.() ?? []).flatMap((hostId) => {
-    const id = runtimeEnvIdOf(hostId)
-    return id && isRelayedThroughAny(id, machine) ? [id] : []
-  })
-  const keys = [environmentId, ...relayed].flatMap((id) =>
+  const savedHosts = (hooks.listSavedSessionHostIds?.() ?? []).map(runtimeEnvIdOf)
+  // Stored texts can outlive their host's saved session.
+  const relayed = [...entries.keys(), ...savedHosts].filter(
+    (id): id is string => !!id && isRelayedThroughAny(id, machine)
+  )
+  const keys = [...new Set([environmentId, ...relayed])].flatMap((id) =>
     unsavedFileKeysOf(entries.get(id), hooks.readStoredSession?.(toRuntimeExecutionHostId(id)), {
       readMovedDrafts: hooks.readMovedDrafts,
       ...(hooks.savesToSession?.(id) ? { liveWindowKeys: hooks.getLiveWindowKeys?.() ?? [] } : {})

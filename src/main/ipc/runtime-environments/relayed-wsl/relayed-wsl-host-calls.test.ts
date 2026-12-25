@@ -75,7 +75,7 @@ const { callRelayedWslHost } = await import('./relayed-wsl-host-calls')
 const { listRelayedWslHosts } = await import('./relayed-wsl-host-list')
 const { relayedWslHostsFrom } =
   await import('../../../../shared/remote-runtime/relay/relayed-wsl-host-rows')
-const { clearRelayedWslHostIdleMarksForTests } = await import('./relayed-wsl-host-idle-marks')
+const { forgetRelayedWslHostIdleMarksExcept } = await import('./relayed-wsl-host-idle-marks')
 const { clearRelayedWslHostRuntimeIdsForTests } = await import('./relayed-wsl-host-runtime-ids')
 
 const relaying = (capabilities: string[], verification = 'verified') => ({
@@ -88,7 +88,7 @@ beforeEach(() => {
   snapshots.clear()
   sent.length = 0
   disconnected.clear()
-  clearRelayedWslHostIdleMarksForTests()
+  forgetRelayedWslHostIdleMarksExcept(new Set())
   clearRelayedWslHostRuntimeIdsForTests()
   replyMeta.runtimeId = 'wsl-runtime'
   refusal.next = null
@@ -125,7 +125,11 @@ describe('relayed WSL host calls', () => {
   it('wakes no host for an untagged call sent before its machine listed its hosts', async () => {
     snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
     await callRelayedWslHost('/data', target, { method: 'repo.list' })
-    expect(sent.map((args) => args.at(-1))).toEqual([{ idlePassive: true }])
+    refusal.next = { code: 'internal_error', message: 'the list failed' }
+    await listRelayedWslHosts('/data')
+    await callRelayedWslHost('/data', target, { method: 'repo.list' })
+    const calls = sent.filter((args) => args[2] === 'repo.list')
+    expect(calls.map((args) => args.at(-1))).toEqual([{ idlePassive: true }, { idlePassive: true }])
   })
 
   it('wakes the host for a click made before its machine listed its hosts', async () => {

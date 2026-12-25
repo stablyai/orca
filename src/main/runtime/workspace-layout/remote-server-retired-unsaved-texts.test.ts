@@ -462,7 +462,12 @@ it("counts the files of the machine's own WSL hosts, and of no other machine's",
       }
     ])
   )
-  expect(await layouts.partitions.overlay.listUnsavedFiles(ENV)).toEqual([
+  const storedOnly = 'relayed-wsl:env-retired:wsl%3ADebian'
+  layouts.partitions.onPureClientActivated(storedOnly)
+  layouts.partitions.setHandoverSettled(storedOnly, true, {}, saved)
+  layouts.partitions.applyDesktopOverlayPatch(storedOnly, 'main', { draftsSet: draft('typed') })
+  expect((await layouts.partitions.overlay.listUnsavedFiles(ENV)).sort()).toEqual([
+    pureClientDraftTabKey(WS, FILE),
     pureClientDraftTabKey('wsl-0::/w', FILE)
   ])
 })

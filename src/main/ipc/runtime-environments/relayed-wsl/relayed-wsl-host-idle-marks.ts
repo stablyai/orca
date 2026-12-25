@@ -61,8 +61,3 @@ export function mayRelayedWslHostBeIdle(target: RelayedWslHostTarget): boolean {
 export function clearRelayedWslHostIdleMark(target: RelayedWslHostTarget): void {
   idleByMachine.get(target.pairedEnvironmentId)?.delete(toRelayedWslHostEnvironmentId(target))
 }
-
-export function clearRelayedWslHostIdleMarksForTests(): void {
-  idleByMachine.clear()
-  listedMachines.clear()
-}
