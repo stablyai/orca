@@ -40,14 +40,12 @@
 1 src/renderer/src/components/wsl-move/wsl-move-scope-rows.ts
 1 src/renderer/src/components/wsl-move/wsl-move-slept-pane-bindings.ts
 1 src/renderer/src/hooks/ipc-events/browser/browser-automation-bootstrap-lease.ts
-1 src/renderer/src/hooks/ipc-events/browser/browser-request-ipc-bridge.ts
+1 src/renderer/src/hooks/ipc-events/browser/browser-request-handlers.ts
 1 src/renderer/src/hooks/ipc-events/browser/browser-tab-split-placement.ts
 2 src/renderer/src/hooks/ipc-events/terminal/terminal-ui-routing-ipc-bridge.ts
 1 src/renderer/src/lib/agent-session/accounts/claude/claude-pane-inventory.ts
 1 src/renderer/src/lib/agent-session/accounts/codex/codex-stale-pane-sweep.ts
 2 src/renderer/src/lib/agent-session/history/session-names/terminal-session-name-sync.ts
-2 src/renderer/src/lib/agent-session/history/title-sync/ai-vault-tab-title-placement-inputs.ts
-2 src/renderer/src/lib/agent-session/history/title-sync/ai-vault-tab-title-sync-inputs.ts
 1 src/renderer/src/lib/agent-session/identity/claude-session-pane-holders.ts
 1 src/renderer/src/lib/agent-session/launch/pane/agent-launch-tab-publication.ts
 1 src/renderer/src/lib/agent-session/launch/structured-agent-session-launch-unconfirmed-recheck.ts
@@ -55,7 +53,6 @@
 1 src/renderer/src/lib/agent-session/open/open-agent-message-sender.ts
 1 src/renderer/src/lib/agent-session/resume/host-mirror-handle-gap-wait.ts
 1 src/renderer/src/lib/agent-session/resume/legacy-worker-terminal-recovery-event.ts
-2 src/renderer/src/lib/agent-status/aggregation/worktree-agent-status.ts
 1 src/renderer/src/lib/agent-status/ownership/agent-status-pane-ownership.ts
 2 src/renderer/src/lib/browser/palette/browser-palette-page-entries.ts
 1 src/renderer/src/lib/browser/workspace/browser-workspace-tab-activation.ts
@@ -117,13 +114,13 @@
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-hydration.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-layout-plan.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-reconnect-plan.ts
-2 src/renderer/src/store/terminals/hydration/workspace-terminal-row-plan.ts
+1 src/renderer/src/store/terminals/hydration/workspace-terminal-row-plan.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-ssh-placeholders.ts
 1 src/renderer/src/store/terminals/layout/terminal-chat-pane-layout-owner.ts
 1 src/renderer/src/store/terminals/ownership/active-tab-owner-worktree.ts
 1 src/renderer/src/store/terminals/ownership/terminal-tab-location.ts
 1 src/renderer/src/store/terminals/ownership/terminal-tab-owner-index.ts
-2 src/renderer/src/store/terminals/parking/terminal-parking-input-owner.ts
+1 src/renderer/src/store/terminals/parking/terminal-parking-input-owner.ts
 1 src/renderer/src/store/terminals/retirement/legacy-relay-bridged-tab-close.ts
 2 src/renderer/src/store/terminals/retirement/terminal-notice-removal.ts
 1 src/renderer/src/store/terminals/retirement/terminal-pty-ownership-index.ts # walks one tab's own leaf map, read by tab id, not every workspace

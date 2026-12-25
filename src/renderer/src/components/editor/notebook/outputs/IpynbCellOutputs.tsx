@@ -1,5 +1,4 @@
 import { cn } from '@/lib/class-names'
-import '@/lib/terminal/appearance/terminal-theme'
 import { getTheme } from '@/lib/terminal/appearance/terminal-themes-data'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
@@ -91,6 +90,8 @@ function DisplayItem({ item }: { item: IpynbOutputItem }): React.JSX.Element | n
       <img
         src={uri}
         alt={item.mime}
+        loading="lazy"
+        decoding="async"
         className="mx-3 max-h-[520px] max-w-full self-start object-contain"
       />
     ) : null

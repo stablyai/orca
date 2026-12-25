@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { afterPendingGroupOpens } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { sideGroupPlacement } from '@/lib/browser/documents/side-group-placement'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 
@@ -17,6 +18,7 @@ export function openMarkdownPreviewToSide(params: {
   if (!side) {
     return
   }
+  const createdSide = side.existingSibling === null
   const targetGroupId =
     side.existingSibling ??
     state.createEmptySplitGroup(worktreeId, side.sourceGroupId, 'right', { activate: false })
@@ -37,4 +39,10 @@ export function openMarkdownPreviewToSide(params: {
     },
     { targetGroupId, placementWorkspaceId: worktreeId }
   )
+  if (createdSide) {
+    // Why: main may answer with a preview tab another window shows, which never fills the split.
+    afterPendingGroupOpens(targetGroupId, () =>
+      useAppStore.getState().closeEmptyGroup(worktreeId, targetGroupId)
+    )
+  }
 }

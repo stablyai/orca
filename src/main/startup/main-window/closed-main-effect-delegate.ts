@@ -2,7 +2,7 @@ import type { AppWindowEntry } from '../../window/app-window-registry'
 
 // Pin one fallback window while main is closed so working and done land in the same completion coordinator.
 let closedMainEffectDelegateWebContentsId: number | null = null
-// Keep active main-owned working baselines so a newly pinned delegate announces turns that started before main closed (F4).
+// Keep active main-owned working baselines so a newly pinned delegate announces turns that started before main closed.
 export const activeMainWorkingByPaneKey = new Map<string, Record<string, unknown>>()
 export const seededDelegatePanes = new Set<string>()
 
@@ -48,7 +48,7 @@ export function clearClosedMainEffectDelegatePin(): void {
   }
 }
 
-export function resetClosedMainEffectDelegateForTests(): void {
+export function clearClosedMainEffectDelegateState(): void {
   closedMainEffectDelegateWebContentsId = null
   activeMainWorkingByPaneKey.clear()
   seededDelegatePanes.clear()

@@ -24,8 +24,12 @@ import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-se
 import { isValidEnvironmentVariableName } from '../../../../shared/shell/launch/environment-overlay'
 import { withSelectedCodexHomeForOtherAgent } from './structured-chat-codex-home-env'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
-import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env-keys'
-import { REMOTE_RUNTIME_SELECTOR_ENV_KEYS } from '../../../ipc/pty/host-env/inherited-orca-identity-env'
+import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../pty/host-env/spawn-env-keys'
+import { REMOTE_RUNTIME_SELECTOR_ENV_KEYS } from '../../../pty/host-env/inherited-orca-identity-env'
+import {
+  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
+  NATIVE_CHAT_SCRATCH_DIR_ENV
+} from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveStructuredWorkerIdentityForSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 
 /** Remove inherited pane identity so hooks and the CLI cannot attribute the chat to the host's launching pane; the seal keeps a worker's own handle. */
@@ -154,9 +158,23 @@ export function sealSharedToolProcessChild(
   env: Readonly<Record<string, string>>,
   envToDelete: readonly string[]
 ): { env: Record<string, string>; envToDelete: string[] } {
-  const sealed: Record<string, string> = { ...env, [ORCA_STRUCTURED_SESSION_ENV]: '1' }
+  const caseInsensitive = process.platform === 'win32'
+  const scratchKeys = new Set([NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV])
+  const sealed: Record<string, string> = {
+    ...Object.fromEntries(
+      Object.entries(env).filter(
+        ([key]) => !scratchKeys.has(caseInsensitive ? key.toUpperCase() : key)
+      )
+    ),
+    [ORCA_STRUCTURED_SESSION_ENV]: '1'
+  }
   applyThisAppCli(sealed)
-  return withoutCallerIdentity(sealed, [...envToDelete, ...STRUCTURED_CHILD_ENV_TO_DELETE])
+  return withoutCallerIdentity(sealed, [
+    ...envToDelete,
+    ...STRUCTURED_CHILD_ENV_TO_DELETE,
+    NATIVE_CHAT_SCRATCH_DIR_ENV,
+    LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+  ])
 }
 
 /** Layer session-scoped project env under agent env without resurrecting scrubbed keys. */

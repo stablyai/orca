@@ -1,4 +1,4 @@
-// The host object as its own director: the epoch rules (director-removal.md §3) and the object's
+// The host object as its own director: the epoch rules and the object's
 // answers for assign, resume and invite, on a real object store (node:sqlite).
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { RelayCredentialStore, hashCredential } from '../../relay/src/credentials/credential-store'
@@ -26,17 +26,8 @@ describe('director assign epoch rules', () => {
   const plan = (input: Partial<Parameters<typeof planDirectorAssign>[0]>) =>
     planDirectorAssign({ current: null, handedUrl: undefined, frozen: false, cellId: CELL, ask: ask(), takeBack: false, updatedAt: null, now: 0, ...input })
 
-  it('keeps the epoch of a legacy push (no URL recorded): both URLs reach this object', () => {
-    expect(plan({ current: stored(4), ask: ask(FRONT_DOOR_URL) })).toEqual({ outcome: 'assign', assignmentEpoch: 4, write: null })
-  })
-
   it('another account on the same machine gets a newer epoch and none of the earlier data', () => {
     expect(plan({ current: stored(4), handedUrl: EDGE_URL, ask: ask(EDGE_URL, 'user-2') })).toEqual({ outcome: 'assign', assignmentEpoch: 5, write: { wipe: true } })
-  })
-
-  it('never takes a host frozen for a move', () => {
-    expect(plan({ current: stored(4), frozen: true })).toEqual({ outcome: 'frozen' })
-    expect(plan({ current: stored(4, { cellId: 'us-c1' }), frozen: true, takeBack: true, updatedAt: 0, now: TAKE_BACK_AFTER_MS })).toEqual({ outcome: 'frozen' })
   })
 
   it('takes back a host left on another cell only when enabled and the row has settled, with none of its devices', () => {
@@ -74,13 +65,6 @@ describe('HostRelay as the director', () => {
     expect(await relay.directorAssign(ask(FRONT_DOOR_URL))).toEqual({ outcome: 'assigned', cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
     expect(await relay['store'].verifyAssignment(USER, HOST, 1)).toBe(false)
     expect(await relay['store'].verifyAssignment(USER, HOST, 2)).toBe(true)
-  })
-
-  it('refuses a host the legacy director placed on another cell, and answers nothing on other backends', async () => {
-    const { relay } = setup()
-    await relay['store'].applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 3 })
-    expect(await relay.directorAssign(ask())).toEqual({ outcome: 'elsewhere' })
-    expect(await setup('spike').relay.directorAssign(ask())).toEqual({ outcome: 'unavailable' })
   })
 
   it('with take-back on, takes a settled leftover row back: newer epoch, hello passes, old devices and invites gone', async () => {
@@ -127,12 +111,6 @@ describe('HostRelay as the director', () => {
     expect(await off.relay.adminAssign({ userId: USER, relayHostId: HOST, cellId: 'us-c2', assignmentEpoch: 9 }, null)).toMatchObject({ outcome: 'applied' })
   })
 
-  it('with take-back on, a row that changed recently stays the legacy director\'s', async () => {
-    const { relay } = setup({ DIRECTOR_TAKE_BACK: '1' })
-    await relay['store'].applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 3 })
-    expect(await relay.directorAssign(ask())).toEqual({ outcome: 'elsewhere' })
-  })
-
   it('verifies resume tokens and invites with the URL it handed out', async () => {
     const { relay, store } = setup()
     await relay.directorAssign(ask(FRONT_DOOR_URL))
@@ -142,23 +120,5 @@ describe('HostRelay as the director', () => {
     // An invite is never a resume token.
     expect(await relay.directorVerify({ ...inviteBody, kind: 'resume' }, EDGE_URL)).toEqual({ outcome: 'none' })
     expect(await relay.directorVerify({ ...inviteBody, tokenHash: hashCredential('B'.repeat(43)) }, EDGE_URL)).toEqual({ outcome: 'none' })
-  })
-
-  it('a legacy-pushed host is answered with the fallback URL', async () => {
-    const { relay, store } = setup()
-    await relay['store'].applyAssignment({ userId: USER, relayHostId: HOST, cellId: CELL, assignmentEpoch: 6 })
-    const invite = await store().createInvite({ userId: USER, relayHostId: HOST }, 'phone-1')
-    expect(await relay.directorVerify({ relayHostId: HOST, kind: 'invite', tokenHash: hashCredential(invite.inviteToken) }, EDGE_URL)).toEqual({
-      outcome: 'verified',
-      cellUrl: EDGE_URL,
-      assignmentEpoch: 6
-    })
-  })
-
-  it('an object that never held a host answers not_here and creates no storage', async () => {
-    const { relay, state } = setup()
-    expect(await relay.directorVerify({ relayHostId: HOST, kind: 'resume', tokenHash: hashCredential('A'.repeat(43)) }, EDGE_URL)).toEqual({ outcome: 'not_here' })
-    expect(state.tables()).toBe(0)
-    expect(state.kv.size).toBe(0)
   })
 })

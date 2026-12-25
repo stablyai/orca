@@ -3,7 +3,7 @@
 import { type FSWatcher, mkdtempSync, rmSync, watch, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type * as ParcelWatcher from '@parcel/watcher'
+import { withDefaultParcelWatcherBackend } from '../native-subscriptions/parcel-watcher-backend'
 import { loadParcelWatcher } from '../native-subscriptions/parcel-watcher-module-loader'
 import {
   hasShallowWatchDelivered,
@@ -18,8 +18,6 @@ import {
   CANARY_STALL_BACKOFF_MAX_MS
 } from './parcel-watcher-delivery-health'
 
-export { CANARY_STALL_BACKOFF_INITIAL_MS, CANARY_STALL_BACKOFF_MAX_MS }
-
 const CANARY_INTERVAL_MS = 10_000
 const CANARY_EVENT_TIMEOUT_MS = 5_000
 const CANARY_MAX_MISSES = 2
@@ -27,11 +25,11 @@ const CANARY_NEXT_PROBE_DELAY_MS = CANARY_INTERVAL_MS - CANARY_EVENT_TIMEOUT_MS
 const INDEPENDENT_PROBE_WINDOW_MS = 5_000
 const INDEPENDENT_PROBE_WRITE_INTERVAL_MS = 1_000
 // Even an apparent OS stall may hide a deadlock; bound it with a crash-fuse-limited restart.
-export const CANARY_STALL_RESTART_AFTER_MS = 15 * 60_000
+const CANARY_STALL_RESTART_AFTER_MS = 15 * 60_000
 // Disarm non-macOS canary probes only up to the crawl timeout so a wedged crawl cannot blind recovery forever.
 export const MAX_CRAWL_CANARY_DISARM_MS = RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS
 
-export type WatcherCanaryActivity = {
+type WatcherCanaryActivity = {
   revision: number
   liveSubscriptions: number
   /** Start time of the in-flight native subscribe, or null when none is running. */
@@ -44,7 +42,7 @@ export type WatcherCanaryActivity = {
 export type WatcherDeliveryHealth = 'healthy' | 'stalled' | 'unknown'
 
 /** Returns the revision a probe is valid for, or null when the canary is disarmed. */
-export function armedCanaryRevision(
+function armedCanaryRevision(
   activity: WatcherCanaryActivity,
   platform: NodeJS.Platform,
   now = Date.now()
@@ -80,8 +78,8 @@ export async function startWatcherDeliveryCanary(
   try {
     canaryDir = configuredCanaryDir ?? mkdtempSync(join(tmpdir(), 'orca-watcher-canary-'))
     const watcher = await loadParcelWatcher()
-    // Match the Windows subscriptions so the canary never probes for Watchman.
-    const opts: ParcelWatcher.Options = process.platform === 'win32' ? { backend: 'windows' } : {}
+    // Pin the native OS backend so the canary never probes for Watchman.
+    const opts = withDefaultParcelWatcherBackend()
     await watcher.subscribe(
       canaryDir,
       (err) => {

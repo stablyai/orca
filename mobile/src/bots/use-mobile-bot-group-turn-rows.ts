@@ -211,10 +211,14 @@ export function deriveMobileBotGroupTurnNoReply({
 }): string | null {
   const settledClock = clock && clock.state !== 'running' ? clock : null
   const noReplyKind =
-    !settledClock && !turn.error && shownCount === 0 ? botGroupSavedTurnNoReplyKind(turn) : null
+    (!settledClock || turn.continuedBy !== undefined) && !turn.error && shownCount === 0
+      ? botGroupSavedTurnNoReplyKind(turn)
+      : null
   return noReplyKind === 'stopped'
     ? t('bots.groups.stoppedBeforeReply', 'Stopped before replying')
     : noReplyKind === 'no-reply'
       ? t('bots.groups.noReply', 'Ended without a reply')
-      : null
+      : noReplyKind === 'continued'
+        ? t('bots.groups.continuedInNextMessage', 'Continued with your next message')
+        : null
 }

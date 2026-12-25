@@ -201,7 +201,7 @@ type MentionGroup = readonly NativeChatRoomMention[] | undefined
 export function groupNativeChatMentionValues(
   files: readonly string[],
   mentions: MentionGroup,
-  after: Record<'agents' | 'chats' | 'terminals', MentionGroup>
+  after: Partial<Record<'agents' | 'chats' | 'terminals', MentionGroup>>
 ) {
   const leading = (from: number, group: MentionGroup) => {
     const values = new Set(group?.map(nativeChatMentionValue))

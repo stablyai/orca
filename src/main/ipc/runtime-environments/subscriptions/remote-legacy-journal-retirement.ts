@@ -2,11 +2,20 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { isTelemetryEnabled, onTelemetryAvailable, track } from '../../../telemetry/client'
 import { hasTelemetrySessionBudget, reserveBurstToken } from '../../../telemetry/burst-cap'
-import { legacyJournalRetirementSchema } from '../../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
+import {
+  legacyJournalRetirementSchema,
+  legacyJournalRetirementTelemetrySchema
+} from '../../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
 import type { LegacyJournalRetirementClaimParams } from '../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 
-const claimSchema = lazyZodSchema(() => z.strictObject({ receipt: z.uuid(), event: z.unknown() }))
+const claimSchema = lazyZodSchema(() =>
+  z.strictObject({
+    receipt: z.uuid(),
+    event: z.unknown(),
+    hostAppVersion: z.unknown().optional()
+  })
+)
 const CLAIM_RETRY_MS = 60_000
 let consumer: string | undefined
 const decisions = new Map<string, boolean>()
@@ -15,11 +24,19 @@ function canAcceptSessionTelemetry(): boolean {
   return hasTelemetrySessionBudget() && isTelemetryEnabled()
 }
 
-function acceptClaim(event: unknown, canCapture: () => boolean): boolean {
+function acceptClaim(event: unknown, hostAppVersion: unknown, canCapture: () => boolean): boolean {
   if (!canCapture() || !canAcceptSessionTelemetry()) {
     return false
   }
-  const parsed = legacyJournalRetirementSchema.safeParse(event)
+  const base = legacyJournalRetirementSchema.safeParse(event)
+  if (!base.success) {
+    return false
+  }
+  const parsed = legacyJournalRetirementTelemetrySchema.safeParse({
+    ...base.data,
+    runtime: 'remote',
+    ...(hostAppVersion !== undefined ? { host_app_version: hostAppVersion } : {})
+  })
   try {
     return parsed.success && track('legacy_journal_retirement', parsed.data)
   } catch {
@@ -29,7 +46,7 @@ function acceptClaim(event: unknown, canCapture: () => boolean): boolean {
 
 function recordClaimDecision(
   runtimeId: string,
-  { receipt, event }: { receipt: string; event: unknown },
+  { receipt, event, hostAppVersion }: { receipt: string; event: unknown; hostAppVersion?: unknown },
   canCapture: () => boolean
 ): boolean {
   const key = `${runtimeId}:${receipt}`
@@ -37,7 +54,7 @@ function recordClaimDecision(
   if (known !== undefined) {
     return known
   }
-  const accepted = acceptClaim(event, canCapture)
+  const accepted = acceptClaim(event, hostAppVersion, canCapture)
   decisions.set(key, accepted)
   if (decisions.size > 1024) {
     decisions.delete(decisions.keys().next().value!)

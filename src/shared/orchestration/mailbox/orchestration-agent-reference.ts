@@ -62,12 +62,6 @@ export function agentReferenceNote(
   return `[Orca agent "${label}": ${address} — message it with ${send}]`
 }
 
-export function terminalAgentReference(reference: OrchestrationAgentReference): string | null {
-  return isPublicOrchestrationAddress(reference.address)
-    ? `${printableAgentLabel(reference.label)}${AGENT_REFERENCE_MARK}${reference.address}) `
-    : null
-}
-
 const NOTE_HEAD = /^\[Orca (agent|chat|terminal) "((?:[^"\\]|\\.)*)": (\S+) — /
 const NOTE_SESSION = /page its agent's transcript with orca agent read (\S+), /
 

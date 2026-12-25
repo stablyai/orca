@@ -1,4 +1,5 @@
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 
 export const QuickOpen = lazy(() => import('../../components/file-actions/quick-open/QuickOpen'))
 export const WorkspaceCleanupDialog = lazy(
@@ -64,12 +65,24 @@ export const SetupGuideTelemetryObserver = lazy(() =>
     default: module.SetupGuideTelemetryObserver
   }))
 )
-export const FloatingTerminalPanel = lazy(() =>
-  import('../../components/floating-terminal/FloatingTerminalPanel').then((module) => ({
-    default: module.FloatingTerminalPanel
-  }))
+export const FloatingTerminalPanel = lazy(
+  withTerminalWebglPrime(() =>
+    import('../../components/floating-terminal/FloatingTerminalPanel').then((module) => ({
+      default: module.FloatingTerminalPanel
+    }))
+  )
 )
 // Load the pet asset/overlay only when enabled.
-export const PetOverlay = lazy(() => import('../../components/pet/PetOverlay'))
+export const PetSurface = lazy(() => import('../../components/pet/PetSurface'))
 // Avoid fetching onboarding assets for users past first launch.
 export const OnboardingFlow = lazy(() => import('../../components/onboarding/OnboardingFlow'))
+// Headless toast driver over async-loaded restart offers.
+export const NativeChatResumeToasts = lazy(() =>
+  import('../../components/native-chat-recovery/toast/NativeChatResumeToastHost').then(
+    (module) => ({ default: module.NativeChatResumeToasts })
+  )
+)
+export const WorkspaceCleanupSetupDialog = lazy(
+  () => import('../../components/settings/workspace-cleanup/WorkspaceCleanupSetupDialog'),
+  { reloadKey: 'workspace-cleanup-setup-dialog' }
+)
