@@ -123,6 +123,9 @@ async function readAcpLaunchInvocation(
   const baseInvocation = {
     ...invocation,
     ...resolved,
+    ...(spec.agent === 'dsh' && commandSettings?.dshLocalGateway
+      ? { hasDshGatewaySettings: true as const }
+      : {}),
     ...(defaultEnv ? { defaultEnv } : {}),
     ...(auth ? { antigravityChatAuth: auth } : {}),
     ...(isSettingsCurrent ? { isSettingsCurrent } : {}),
@@ -229,7 +232,7 @@ export function acpStructuredLaunchPart(
       inherited
     })
     const { mcpServers, orcaMcpServerNames, toolsKey } = await launchMcp.resolveAcpLaunchMcpServers(
-      spec,
+      invocation,
       deps.dataDirectory,
       mcp,
       { cwd, env: launched.env, envToDelete: launched.envToDelete, inherited }

@@ -11,7 +11,6 @@ import {
 } from '../generated/acp-protocol.generated'
 import { acpKeptAgent, restorableAcpSession, type AcpKeptAgent } from './acp-kept-agent-state'
 import type { AcpRelayedProcess } from './acp-kept-agent'
-import type { AcpRelayTurns } from './acp-relay-turns'
 import type { KeptAcpAdoptedPrompt } from './acp-structured-connection'
 
 const SESSION_STARTS = new Set(['session/new', 'session/load', 'session/resume'])
@@ -39,10 +38,11 @@ export class AcpKeptSession {
   private startTaken = false
   private updatesTaken = false
   private owedFresh: boolean
+  readonly gatewayChanged?: true
   private onRelease?: () => void
 
   constructor(
-    relayed: { child: RelayedProviderChild; turns: AcpRelayTurns; freshOwed?: boolean },
+    relayed: Pick<AcpRelayedProcess, 'child' | 'turns' | 'freshOwed' | 'gatewayChanged'>,
     private readonly calls: AcpPendingCalls,
     /** Delivers a kept state update as if the agent had just sent it. */
     private readonly notify: (method: string, params: unknown) => void,
@@ -55,6 +55,7 @@ export class AcpKeptSession {
     const { child, turns } = relayed
     this.child = child
     this.owedFresh = relayed.freshOwed === true
+    this.gatewayChanged = relayed.gatewayChanged
     this.kept = acpKeptAgent(child, options?.sessionId)
     if (!initializedChildren.has(child)) {
       initializedChildren.add(child)

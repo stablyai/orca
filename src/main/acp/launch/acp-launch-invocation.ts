@@ -145,6 +145,7 @@ export type AcpLaunchInvocation = StructuredAgentCommand & {
   /** The managed release's version, when the launch runs one. */
   version?: string
   kept?: AcpKeptLaunch
+  hasDshGatewaySettings?: true
   env: Record<string, string>
   envToDelete: string[]
   defaultEnv?: Readonly<Record<string, string>>

@@ -19,16 +19,32 @@ export function gatewayKeyOverride(settings: GatewayKeySettings): string | undef
   return readDshGatewayKey(structuredAgentSettingsEnv('dsh', settings), {})
 }
 
-/** A kept process reads its original patch. Keep both the route and the credential out of its note. */
-export async function dshGatewayRelayKey(env: Readonly<Record<string, string>>): Promise<string> {
-  const route = env.ORCA_DSH_GATEWAY
-  if (!route) {
-    return 'off'
+const GATEWAY_MARKER = ':dsh:'
+
+/** The relay also records MCP tools, which can change independently of the gateway. */
+export function dshGatewayChanged(note: string | undefined, toolsKey: string | undefined): boolean {
+  const gateway = toolsKey?.split(GATEWAY_MARKER)[1]
+  if (gateway === undefined) {
+    return note?.includes(GATEWAY_MARKER) ?? false
   }
-  return createHmac('sha256', await mcpServerSetKeySecret())
+  return !note?.endsWith(`${GATEWAY_MARKER}${gateway}`)
+}
+
+/** A kept process reads its original patch. Keep both the route and the credential out of its note. */
+export async function dshGatewayRelayKey(
+  env: Readonly<Record<string, string>>,
+  toolsKey = ''
+): Promise<string> {
+  const route = env.ORCA_DSH_GATEWAY
+  const prefix = `${toolsKey}${GATEWAY_MARKER}`
+  if (!route) {
+    return `${prefix}off`
+  }
+  const digest = createHmac('sha256', await mcpServerSetKeySecret())
     .update(JSON.stringify(['dsh-gateway', route, env[DSH_GATEWAY_KEY_ENV]]))
     .digest('hex')
     .slice(0, 32)
+  return `${prefix}${digest}`
 }
 
 /** Compare the prepared key at dispatch without starting another shell capture. */

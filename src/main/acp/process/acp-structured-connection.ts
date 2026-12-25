@@ -18,6 +18,7 @@ export type AcpKeptSessionLike = Pick<
   | 'answerStart'
   | 'agentExited'
   | 'freshOwed'
+  | 'gatewayChanged'
   | 'replaySettled'
   | 'launchOutgrown'
   | 'owesPrompt'

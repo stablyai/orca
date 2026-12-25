@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { access, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
@@ -69,6 +70,8 @@ function dshInstallDirectories(input: {
   return [join(homePath, '.local', 'bin'), '/usr/local/bin']
 }
 
+const GATEWAY_PLACEHOLDER = 'ORCA_DSH_GATEWAY_PLACEHOLDER'
+
 function dshGatewayPatch(env: Readonly<Record<string, string>>): unknown[] {
   if (!env.ORCA_DSH_GATEWAY) {
     return []
@@ -84,7 +87,7 @@ function dshGatewayPatch(env: Readonly<Record<string, string>>): unknown[] {
       displayName: 'Local gateway',
       api: gateway.api,
       baseURL: gateway.baseUrl,
-      apiKeyEnv: GATEWAY_KEY,
+      apiKeyEnv: env[GATEWAY_KEY] ? GATEWAY_KEY : GATEWAY_PLACEHOLDER,
       models: [{ id: gateway.model }]
     }
   }
@@ -250,9 +253,12 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
       env.ORCA_DSH_GATEWAY = JSON.stringify(gateway)
       // Pin the checked key before project variables merge, including when it came from the host.
       const key = readDshGatewayKey(env, inherited)
-      deleteEnvKeys(env, [GATEWAY_KEY])
-      // pi-ai requires a nonempty bearer token even for unauthenticated local servers.
-      env[GATEWAY_KEY] = key || 'local'
+      deleteEnvKeys(env, [GATEWAY_KEY, GATEWAY_PLACEHOLDER])
+      env[GATEWAY_KEY] = key ?? ''
+      // pi-ai requires a nonempty bearer. Keep the disposable value out of the relay identity.
+      if (!key) {
+        env[GATEWAY_PLACEHOLDER] = randomUUID()
+      }
     } else {
       delete env.ORCA_DSH_GATEWAY
       removed.push('ORCA_DSH_GATEWAY')
