@@ -2,8 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { publishBots, readHostBots } from '@/lib/bot-catalog-snapshot'
-import { botLarkGroupReplyMode, type Bot } from '../../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { botLarkGroupReplyMode, type Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { saveLarkGroupReplyMode } from './LarkGroupReplyModeRow'
 
 const BASE_BOT: Bot = {
@@ -85,8 +85,10 @@ describe('saveLarkGroupReplyMode persistence invariants', () => {
       runtime: {
         call: async ({ method }: { method: string }) => {
           if (method === 'bots.update') {
-            // Simulate a concurrent unrelated edit published while bots.update is in flight.
-            publishBots([{ ...BASE_BOT, name: 'RenamedBot' }], undefined, LOCAL_EXECUTION_HOST_ID)
+            // Simulate a concurrent unrelated edit while preserving the bot's current larkGroupReplyMode.
+            const current =
+              readHostBots(LOCAL_EXECUTION_HOST_ID).find((b) => b.id === BASE_BOT.id) ?? BASE_BOT
+            publishBots([{ ...current, name: 'RenamedBot' }], undefined, LOCAL_EXECUTION_HOST_ID)
             return {
               ok: true,
               result: {

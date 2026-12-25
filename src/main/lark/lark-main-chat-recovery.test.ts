@@ -379,8 +379,227 @@ describe('Lark main_chat parent recovery authorization, lookup budget, and order
     // Meanwhile, same-conversation B MUST still be queued behind A!
     expect(order).not.toContain('om_race_B')
 
+    // Release A's dispatch -> B runs strictly AFTER A!
     convADispatchHold.resolve()
     await vi.waitFor(() => expect(order).toContain('om_race_B'))
     expect(order.indexOf('om_race_A')).toBeLessThan(order.indexOf('om_race_B'))
+  })
+
+  it('isolates parent-lookup budget per chat so noisy group traffic does not drop an authorized follow-up in another group', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const chat2 = 'oc_grp_isolated_2'
+    const clock = 1_700_000_020_000
+    const inst = await bootHost({ now: () => clock })
+
+    // Seed main_chat thread in CHAT_ID and a separate main_chat thread in chat2 (quoting om_earlier_2).
+    await pushGroup('om_g1_open', '@_user_1 start in group 1')
+    await pushGroup(
+      'om_g2_open',
+      '@_user_1 start in group 2',
+      { parent_id: 'om_earlier_2', root_id: 'om_earlier_2' },
+      true,
+      'ou_owner',
+      chat2
+    )
+    await vi.waitFor(() => expect(inst.deliveries).toHaveLength(2))
+    await inst.host.stateStore.flush()
+
+    appConfig!.messagesById!['om_g2_unpersisted_preview'] = [
+      {
+        message_id: 'om_g2_unpersisted_preview',
+        chat_id: chat2,
+        parent_id: 'om_g2_open',
+        root_id: 'om_earlier_2',
+        msg_type: 'interactive',
+        sender: { id: APP_ID, sender_type: 'app' },
+        body: { content: JSON.stringify({ title: 'Group 2 preview' }) }
+      }
+    ]
+
+    // Exhaust Group 1's 10-lookup budget with 12 distinct unseen human replies.
+    for (let i = 0; i < 12; i += 1) {
+      await pushGroup(
+        `om_g1_noise_${i}`,
+        `group 1 noise ${i}`,
+        { parent_id: `om_g1_unseen_${i}`, root_id: 'om_earlier' },
+        false,
+        'ou_owner',
+        CHAT_ID
+      )
+    }
+    await pushGroup('om_g1_sync', '@_user_1 sync group 1')
+    await vi.waitFor(() => expect(inst.deliveries).toHaveLength(3))
+    expect(
+      server!.getMessageRequests.filter((r) => r.messageId.startsWith('om_g1_unseen_'))
+    ).toHaveLength(10)
+
+    // Authorized follow-up in Group 2 referencing unpersisted preview MUST still recover and route!
+    await pushGroup(
+      'om_g2_follow_after_g1_burst',
+      'continue group 2',
+      { parent_id: 'om_g2_unpersisted_preview', root_id: 'om_earlier_2' },
+      false,
+      'ou_owner',
+      chat2
+    )
+    await vi.waitFor(() =>
+      expect(inst.deliveries.some((d) => d.deliveryId === 'om_g2_follow_after_g1_burst')).toBe(true)
+    )
+    expect(inst.deliveries.find((d) => d.deliveryId === 'om_g2_follow_after_g1_burst')).toEqual({
+      kind: 'send',
+      externalId: `${APP_ID}:om_g2_open`,
+      deliveryId: 'om_g2_follow_after_g1_burst'
+    })
+  })
+
+  it('bounds tenant token wait by caller timeoutMs without aborting shared token fetch or firing late getMessage', async () => {
+    const tokenRelease = Promise.withResolvers<Response>()
+    let tokenFetches = 0
+    let getMessageFetches = 0
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input)
+      if (url.includes('/tenant_access_token/internal')) {
+        tokenFetches += 1
+        return tokenRelease.promise
+      }
+      getMessageFetches += 1
+      return new Response(JSON.stringify({ code: 0, data: { items: [] } }), { status: 200 })
+    }
+
+    const client = new LarkRestClient({
+      appId: APP_ID,
+      appSecret: 'sec_rec',
+      region: 'feishu',
+      baseUrl: server!.baseUrl,
+      fetchImpl,
+      timeoutMs: 15_000
+    })
+
+    // Caller passes a short 50ms budget; must reject promptly while token fetch stays stalled.
+    await expect(
+      client.getMessage('om_slow_tok_parent', { maxRateLimitRetries: 0, timeoutMs: 50 })
+    ).rejects.toThrow(/timed out/i)
+    expect(tokenFetches).toBe(1)
+    expect(getMessageFetches).toBe(0)
+
+    // Shared token fetch was NOT aborted: resolving it fills tokenCache without starting the timed-out getMessage.
+    tokenRelease.resolve(
+      new Response(
+        JSON.stringify({ code: 0, tenant_access_token: 't-shared-cached', expire: 7200 }),
+        { status: 200 }
+      )
+    )
+    const cachedToken = await client.getTenantAccessToken()
+    expect(cachedToken).toBe('t-shared-cached')
+    expect(tokenFetches).toBe(1)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(getMessageFetches).toBe(0)
+
+    // Deterministic shared deadline: if token acquisition consumes the entire timeoutMs budget, getMessage is skipped.
+    let clock = 1_700_000_030_000
+    let lateGetFetches = 0
+    const spentClient = new LarkRestClient({
+      appId: APP_ID,
+      appSecret: 'sec_rec',
+      region: 'feishu',
+      baseUrl: server!.baseUrl,
+      now: () => clock,
+      fetchImpl: async (input) => {
+        if (String(input).includes('/tenant_access_token/internal')) {
+          clock += 50
+          return new Response(
+            JSON.stringify({ code: 0, tenant_access_token: 't-spent', expire: 7200 }),
+            { status: 200 }
+          )
+        }
+        lateGetFetches += 1
+        return new Response(JSON.stringify({ code: 0, data: { items: [] } }), { status: 200 })
+      },
+      timeoutMs: 15_000
+    })
+    await expect(
+      spentClient.getMessage('om_budget_spent', { maxRateLimitRetries: 0, timeoutMs: 50 })
+    ).rejects.toThrow(/timed out/i)
+    expect(lateGetFetches).toBe(0)
+  })
+
+  it('holds unbound replies to an opening main_chat status card until onOpened records its ID, preserving order without blocking other chats', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const otherChatId = 'oc_grp_open_other'
+    const order: string[] = []
+    const inst = await bootHost({
+      onSend: (deliveryId) => {
+        order.push(deliveryId)
+      }
+    })
+
+    // Seed an existing conversation in another chat to verify cross-group non-blocking.
+    await pushGroup('om_other_seed', '@_user_1 seed other', {}, true, 'ou_owner', otherChatId)
+    await vi.waitFor(() => expect(inst.deliveries).toHaveLength(1))
+    inst.host.stateStore.recordThreadReplyMessage(APP_ID, 'om_other_seed', 'om_other_seed_card')
+    await inst.host.stateStore.flush()
+    order.length = 0
+
+    // Hold returning M1's status-card replyMessage response AFTER FakeLarkServer already created it.
+    const openingCardCreated = Promise.withResolvers<string>()
+    const openingReplyRelease = Promise.withResolvers<void>()
+    const realReply = LarkRestClient.prototype.replyMessage
+    vi.spyOn(LarkRestClient.prototype, 'replyMessage').mockImplementation(async function (
+      this: LarkRestClient,
+      input
+    ) {
+      const res = await realReply.call(this, input)
+      if (input.messageId === 'om_open_race_1') {
+        openingCardCreated.resolve(res.messageId)
+        await openingReplyRelease.promise
+      }
+      return res
+    })
+
+    const getsBefore = server!.getMessageRequests.length
+    // M1 quotes om_earlier so Feishu sets follow-ups' root_id=om_earlier (NOT om_open_race_1).
+    await pushGroup('om_open_race_1', '@_user_1 start main chat turn', {
+      parent_id: 'om_earlier',
+      root_id: 'om_earlier'
+    })
+    const statusCardId = await openingCardCreated.promise
+
+    // User immediately replies twice to the visible status card BEFORE M1's HTTP response returns!
+    await pushGroup(
+      'om_follow_opening_1',
+      'first immediate follow-up',
+      { parent_id: statusCardId, root_id: 'om_earlier' },
+      false
+    )
+    await pushGroup(
+      'om_follow_opening_2',
+      'second immediate follow-up',
+      { parent_id: statusCardId, root_id: 'om_earlier' },
+      false
+    )
+
+    // Meanwhile, another chat MUST NOT be blocked by M1's in-flight opening!
+    await pushGroup(
+      'om_other_chat_during_open',
+      'other chat unaffected',
+      { parent_id: 'om_other_seed_card' },
+      false,
+      'ou_owner',
+      otherChatId
+    )
+    await vi.waitFor(() => expect(order).toContain('om_other_chat_during_open'))
+
+    // Now release M1's replyMessage HTTP response -> onOpened records statusCardId -> M2 & M3 bind cleanly in order!
+    openingReplyRelease.resolve()
+    await vi.waitFor(() => expect(order).toContain('om_follow_opening_2'))
+    expect(order.filter((id) => id !== 'om_other_chat_during_open')).toEqual([
+      'om_open_race_1',
+      'om_follow_opening_1',
+      'om_follow_opening_2'
+    ])
+    // Resolved locally via onOpened with ZERO getMessage API calls for the opening status card!
+    expect(
+      server!.getMessageRequests.slice(getsBefore).filter((r) => r.messageId === statusCardId)
+    ).toEqual([])
   })
 })

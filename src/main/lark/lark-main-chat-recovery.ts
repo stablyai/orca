@@ -8,24 +8,41 @@ import {
   findGroupThreadForEvent,
   resolveLarkGroupThread
 } from './lark-group-reply-mode'
+import { awaitWithinTimeout } from './lark-http-response'
+import {
+  applyThreadHandledRecord,
+  createParentLookupBudget,
+  registerChatOpening,
+  setThreadPendingPreviewRecord,
+  type LarkThreadPendingPreview
+} from './lark-main-chat-recovery-state'
 import { isLarkAddressedToOther, larkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore, LarkThreadRecord } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
-export type LarkThreadPendingPreview = {
-  readonly cardMessageId?: string
-  readonly fileKey: string
-}
+export { applyThreadHandledRecord, setThreadPendingPreviewRecord, type LarkThreadPendingPreview }
 
 const PARENT_LOOKUP_TIMEOUT_MS = 3_000
 const MAX_NON_OWN_PARENTS = 500
-const PARENT_LOOKUP_WINDOW_MS = 60_000
-const MAX_PARENT_LOOKUPS_PER_WINDOW = 10
 
 const chatRecoveryGates = new WeakMap<Map<string, Promise<void>>, Map<string, Promise<void>>>()
+const chatOpenings = new WeakMap<Map<string, Promise<void>>, Map<string, Set<Promise<void>>>>()
+
 const isMainChatRecord = (t: Pick<LarkThreadRecord, 'replyMode' | 'threadId'>): boolean =>
   effectiveLarkGroupReplyMode(t.replyMode, t.threadId) === 'main_chat'
+
+function mapFor<V>(
+  weak: WeakMap<Map<string, Promise<void>>, Map<string, V>>,
+  queues: Map<string, Promise<void>>
+): Map<string, V> {
+  let inner = weak.get(queues)
+  if (!inner) {
+    inner = new Map()
+    weak.set(queues, inner)
+  }
+  return inner
+}
 
 function canRecoverMainChatParent(
   bot: Pick<Bot, 'paused' | 'members'> | null | undefined,
@@ -51,28 +68,36 @@ function canRecoverMainChatParent(
   )
 }
 
-export function applyThreadHandledRecord(
-  existing: LarkThreadRecord,
-  createTime: string | null | undefined,
-  now: number,
-  reset: boolean
-): LarkThreadRecord | null {
-  if (createTime === null) {
-    if (!existing.lastHandledCreateTime) {
-      return null
-    }
-    const { lastHandledCreateTime: _cleared, ...rest } = existing
-    return { ...rest, updatedAt: now }
+async function waitForGroupParent(
+  deps: {
+    stateStore: LarkStateStore
+    resolveMainChatParent?: (
+      app: LarkAppCredential,
+      event: LarkInboundMessageEvent
+    ) => Promise<void>
+  },
+  app: LarkAppCredential,
+  event: LarkInboundMessageEvent,
+  eligible: boolean,
+  pending: (id?: string) => string | undefined,
+  hasMainChatInGroup: () => boolean,
+  waitForOpenings?: readonly Promise<void>[]
+): Promise<void> {
+  if (waitForOpenings && !findGroupThreadForEvent(deps.stateStore, event.appId, event)) {
+    await awaitWithinTimeout(Promise.allSettled(waitForOpenings), PARENT_LOOKUP_TIMEOUT_MS).catch(
+      () => undefined
+    )
   }
-  const nextMs = createTime?.trim() ? Number(createTime) : Number.NaN
-  if (!Number.isFinite(nextMs)) {
-    return null
-  }
-  const prev = existing.lastHandledCreateTime
-  return {
-    ...existing,
-    updatedAt: now,
-    lastHandledCreateTime: !reset && prev && Number(prev) > nextMs ? prev : createTime
+  if (
+    eligible &&
+    event.parentId &&
+    deps.resolveMainChatParent &&
+    !findGroupThreadForEvent(deps.stateStore, event.appId, event) &&
+    !pending(event.parentId) &&
+    !pending(event.rootId) &&
+    hasMainChatInGroup()
+  ) {
+    await deps.resolveMainChatParent(app, event)
   }
 }
 
@@ -101,24 +126,36 @@ export async function runLarkGroupInOrder(
   const mentionedBot = Boolean(
     app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
   )
-  const needsRecovery = Boolean(
-    !threadId &&
-    event.parentId &&
-    deps.resolveMainChatParent &&
-    canRecoverMainChatParent(deps.getBot?.(app.botId), app, event, mentionedBot) &&
-    !deps.stateStore.findThread(appId, { replyMessageId: event.parentId }) &&
-    !pending(event.parentId) &&
-    !pending(event.rootId) &&
+  const chatKey = `${appId}:${event.chatId}`
+  const existingNow = !threadId
+    ? findGroupThreadForEvent(deps.stateStore, appId, event)?.threadId
+    : undefined
+  const unboundNow = !threadId && !existingNow && !pending(event.parentId) && !pending(event.rootId)
+  const eligible = canRecoverMainChatParent(deps.getBot?.(app.botId), app, event, mentionedBot)
+  const openingsMap = !threadId ? mapFor(chatOpenings, topicQueues) : undefined
+  const activeOpenings = openingsMap?.get(chatKey)
+  // Snapshot older openings before registering this opening so waits stay strictly acyclic.
+  const waitForOpenings =
+    unboundNow && event.parentId && eligible && activeOpenings && activeOpenings.size > 0
+      ? [...activeOpenings]
+      : undefined
+  const hasMainChatInGroup = (): boolean =>
     deps.stateStore
       .listThreadsForApp(appId)
       .some((t) => t.chatId === event.chatId && isMainChatRecord(t))
+  const needsRecoveryNow = Boolean(
+    unboundNow &&
+    event.parentId &&
+    deps.resolveMainChatParent &&
+    eligible &&
+    !deps.stateStore.findThread(appId, { replyMessageId: event.parentId }) &&
+    hasMainChatInGroup()
   )
-  const gates = !threadId
-    ? (chatRecoveryGates.get(topicQueues) ??
-      chatRecoveryGates.set(topicQueues, new Map()).get(topicQueues)!)
-    : undefined
-  const chatKey = `${appId}:${event.chatId}`
-  const prevGate = gates?.get(chatKey)
+  const finishOpening =
+    openingsMap && unboundNow && mentionedBot && eligible
+      ? registerChatOpening(openingsMap, chatKey)
+      : undefined
+
   const enqueue = (): Promise<void> => {
     const existing = !threadId
       ? findGroupThreadForEvent(deps.stateStore, appId, event)?.threadId
@@ -136,57 +173,43 @@ export async function runLarkGroupInOrder(
         )
       : run()
   }
-  if (!gates || (!needsRecovery && !prevGate)) {
-    return enqueue()
+
+  const gates = !threadId ? mapFor(chatRecoveryGates, topicQueues) : undefined
+  const prevGate = gates?.get(chatKey)
+  if (!gates || (!needsRecoveryNow && !waitForOpenings && !prevGate)) {
+    try {
+      return await enqueue()
+    } finally {
+      finishOpening?.()
+    }
   }
-  const { promise: myGate, resolve } = Promise.withResolvers<void>()
+
+  const { promise: myGate, resolve: resolveGate } = Promise.withResolvers<void>()
   gates.set(chatKey, myGate)
   let work: Promise<void>
   try {
-    await prevGate
-    if (
-      needsRecovery &&
-      event.parentId &&
-      !deps.stateStore.findThread(appId, { replyMessageId: event.parentId })
-    ) {
-      await deps.resolveMainChatParent!(app, event)
+    try {
+      await prevGate
+      await waitForGroupParent(
+        deps,
+        app,
+        event,
+        eligible,
+        pending,
+        hasMainChatInGroup,
+        waitForOpenings
+      )
+      work = enqueue()
+    } finally {
+      if (gates.get(chatKey) === myGate) {
+        gates.delete(chatKey)
+      }
+      resolveGate()
     }
-    work = enqueue()
+    return await work
   } finally {
-    if (gates.get(chatKey) === myGate) {
-      gates.delete(chatKey)
-    }
-    resolve()
+    finishOpening?.()
   }
-  return work
-}
-
-export function setThreadPendingPreviewRecord(
-  existing: LarkThreadRecord,
-  deliveryId: string,
-  preview: LarkThreadPendingPreview | null,
-  now: number
-): LarkThreadRecord | null {
-  const prev = existing.pendingPreviews
-  if (!preview) {
-    if (!prev || !(deliveryId in prev)) {
-      return null
-    }
-    const { [deliveryId]: _removed, ...rest } = prev
-    const { pendingPreviews: _old, ...base } = existing
-    return Object.keys(rest).length > 0
-      ? { ...base, pendingPreviews: rest, updatedAt: now }
-      : { ...base, updatedAt: now }
-  }
-  const cur = prev?.[deliveryId]
-  if (cur && cur.fileKey === preview.fileKey && cur.cardMessageId === preview.cardMessageId) {
-    return null
-  }
-  const nextEntry: LarkThreadPendingPreview = {
-    ...(preview.cardMessageId ? { cardMessageId: preview.cardMessageId } : {}),
-    fileKey: preview.fileKey
-  }
-  return { ...existing, pendingPreviews: { ...prev, [deliveryId]: nextEntry }, updatedAt: now }
 }
 
 export function buildLarkThreadContext(
@@ -227,26 +250,13 @@ export function createMainChatParentResolver(
 ): (app: LarkAppCredential, event: LarkInboundMessageEvent) => Promise<void> {
   const inFlight = new Map<string, Promise<void>>()
   const nonOwnParents = new Set<string>()
-  const lookupTimestamps = new Map<string, number[]>()
+  const consumeLookupBudget = createParentLookupBudget(now)
   const rememberNonOwn = (key: string): void => {
     nonOwnParents.delete(key)
     nonOwnParents.add(key)
     if (nonOwnParents.size > MAX_NON_OWN_PARENTS) {
       nonOwnParents.delete(nonOwnParents.values().next().value!)
     }
-  }
-  const consumeLookupBudget = (appId: string): boolean => {
-    const ts = now()
-    const recent = (lookupTimestamps.get(appId) ?? []).filter(
-      (t) => t > ts - PARENT_LOOKUP_WINDOW_MS
-    )
-    if (recent.length >= MAX_PARENT_LOOKUPS_PER_WINDOW) {
-      lookupTimestamps.set(appId, recent)
-      return false
-    }
-    recent.push(ts)
-    lookupTimestamps.set(appId, recent)
-    return true
   }
 
   return (app, event) => {
@@ -267,7 +277,7 @@ export function createMainChatParentResolver(
     }
     const run = (async () => {
       const client = clients.get(app.appId)
-      if (!client || client.quotaPause?.() || !consumeLookupBudget(app.appId)) {
+      if (!client || client.quotaPause?.() || !consumeLookupBudget(app.appId, event.chatId)) {
         return
       }
       const items = await client
