@@ -318,10 +318,11 @@ export class RemoteServerPureClientPartitions {
       if (!this.handoverSettledEnvs.has(envId) || this.verifiedNonPureEnvs.has(envId)) {
         return
       }
+      this.ensureOverlayMigrated(envId, storedSession)
+      // After the saved texts are in: one whose workspace this list leaves out is marked too.
       if (liveSnapshot) {
         this.overlay.noteListed(envId, this.lastSeen.update(envId, liveSnapshot))
       }
-      this.ensureOverlayMigrated(envId, storedSession)
     })
     if (added) {
       this.notifyExclusion(envId)

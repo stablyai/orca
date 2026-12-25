@@ -159,6 +159,17 @@ it('keeps the text over a Connect that fails between two disconnects', () => {
   expect(storedTexts()).toEqual(['typed'])
 })
 
+it('offers a text whose workspace the first list after Connect left out and the next has without the tab', () => {
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
+  connection(1).dispose()
+  layouts.partitions.onPureClientActivated(ENV)
+  layouts.partitions.setHandoverSettled(ENV, true, {}, saved)
+  settle()
+  const files = layouts.partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[WS]
+  // The mark by which windows recover a text no tab shows.
+  expect(files).toMatchObject([{ dirtyDraftContent: 'typed', fromProjectMove: true }])
+})
+
 it('keeps a new text in a workspace removed here and made anew while disconnected', () => {
   const layout = { worktreeId: WS, groups: [], tabs: [], editorFiles: [], browserTabs: [] }
   layouts.partitions.applyDesktopOverlayPatch(
