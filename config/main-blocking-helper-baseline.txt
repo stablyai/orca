@@ -85,7 +85,6 @@
 1 src/main/bots/bot-chat-close-request.ts
 4 src/main/bots/bot-chat-replacement.ts
 2 src/main/bots/bot-chat-search-host.ts
-2 src/main/bots/bot-chat-session.ts
 4 src/main/bots/bot-finished-chat-close.ts
 4 src/main/bots/bot-finished-chat-sweeps.ts
 1 src/main/bots/bot-group-mail-root.ts
