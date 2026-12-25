@@ -83,8 +83,8 @@ export type BotActingTurn = {
 }
 
 export type BotActingTurnLookups = {
-  /** Whether a message is a bot request Orca admitted. */
-  isBotRequest: (messageId: string) => boolean
+  /** The bot requests a mail stands for, by Orca's records (`requestIdsOfMail`); none for other mail. */
+  requestIdsOf: (messageId: string) => readonly string[]
   /** Whom an admitted bot request acts for, from Orca's record of it; null when unreadable. */
   botRequestActsFor: (messageId: string) => BotRequestActsFor | null
   /** Whom the conversation acts for, as Orca recorded it when the conversation started. */
