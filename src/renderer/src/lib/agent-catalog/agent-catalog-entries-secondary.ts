@@ -160,6 +160,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'deepai-code',
+      label: translate('auto.lib.agent.catalog.deepai_code_label', 'DeepAI Code'),
+      cmd: 'deepai-code',
+      homepageUrl: 'https://deepai.org/docs#deepai-code'
     }
   ]
 }
