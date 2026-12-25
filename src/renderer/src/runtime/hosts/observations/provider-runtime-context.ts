@@ -23,12 +23,6 @@ export function isEnvironmentRuntimeContextKey(key: string | null | undefined): 
   return key?.startsWith('runtime:') ?? false
 }
 
-export function hasRemoteProviderRuntime(
-  settings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null | undefined
-): boolean {
-  return Boolean(settings?.activeRuntimeEnvironmentId?.trim())
-}
-
 let providerRuntimeSessionGeneration = 0
 const providerRuntimeSessionGenerationListeners = createListenerSet()
 

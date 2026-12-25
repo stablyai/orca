@@ -3,16 +3,13 @@ import {
   settledRequest,
   committedTransaction
 } from '@/app-shell/storage/indexeddb-connection'
-import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
-import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
-import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 
 export type PendingClose = { revision?: number } & (
   | { kind: 'chat'; tabId?: string }
@@ -35,6 +32,8 @@ export type SavedThread = {
   workspace: string
   agent: string
   title: string
+  /** The title is only the sidebar's label for a chat without a name. */
+  untitled?: boolean
   at: number
   chat: string | null
   cwd?: string
@@ -75,10 +74,7 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
   await committedTransaction(tx)
 }
 
-export function describe(
-  thread: AgentPaneThread,
-  reported: string | undefined
-): SavedThread | null {
+export function describe(thread: SidebarThread, reported: string | undefined): SavedThread | null {
   const { paneKey: pane, agentType: agent, worktree, tab } = thread
   const chat = chatPaneKeySessionId(pane)
   const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
@@ -103,6 +99,7 @@ export function describe(
     cwd: entry?.providerSession?.cwd,
     pane,
     title: thread.paneTitle,
+    untitled: thread.untitledChat || undefined,
     turn:
       entry?.turnStartedAt ??
       // A conversation command or background child work keeps the row working without a request turn.
@@ -119,48 +116,6 @@ export function describe(
 
     at: thread.latestTimestamp || tab.createdAt
   }
-}
-
-const closedRows = new WeakMap<SavedThread, SidebarThread>()
-
-export function closedThread(
-  saved: SavedThread,
-  worktree: Worktree,
-  store: Pick<ActivityThreadSnapshot['storeData'], 'repos'>
-): SidebarThread {
-  const repo = findIndexedRepoOwnerForHost(store.repos, worktree.repoId, saved.host)
-  const cached = closedRows.get(saved)
-  if (cached && cached.worktree === worktree && cached.repo === repo) {
-    return cached
-  }
-  const id = `history:${saved.key}`
-  const thread: SidebarThread = {
-    saved,
-    paneKey: id,
-    worktree,
-    repo,
-    paneTitle: saved.title,
-    agentType: saved.agent,
-    latestTimestamp: saved.at,
-    tab: {
-      id,
-      worktreeId: saved.workspace,
-      createdAt: saved.at,
-      ptyId: null,
-      title: saved.title,
-      customTitle: null,
-      color: null,
-      sortOrder: 0
-    },
-    unread: false,
-    events: [],
-    latestEvent: null,
-    currentAgentEntry: null,
-    currentAgentState: null,
-    responsePreview: ''
-  }
-  closedRows.set(saved, thread)
-  return thread
 }
 
 const WEEK = 7 * 24 * 60 * 60 * 1000
@@ -251,13 +206,18 @@ export function mergeThread(
   const completionAt = newTurn ? undefined : prior?.completionAt
   const done = newTurn ? false : (prior?.done ?? prior?.archived ?? false)
   const at = Math.max(old?.at ?? 0, prior?.at ?? 0, row.at)
-  const keepsTitle = standInTitle || (!!prior && prior.at > row.at && !newTurn && !named)
+  const keepsTitle =
+    standInTitle ||
+    (row.untitled && !prior?.untitled) ||
+    (!!prior && prior.at > row.at && !newTurn && !named)
   const title = (keepsTitle && prior?.title) || row.title
+  const untitled = title === row.title ? row.untitled : prior?.untitled
   const reopenedAt = newTurn ? now : prior?.reopenedAt
   if (
     old &&
     old.at === at &&
     old.title === title &&
+    old.untitled === untitled &&
     old.pane === row.pane &&
     old.provider === provider &&
     old.cwd === cwd &&
@@ -279,6 +239,7 @@ export function mergeThread(
       provider,
       cwd,
       title,
+      untitled,
       at,
       archived: undefined,
       done,

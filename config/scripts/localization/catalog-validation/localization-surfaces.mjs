@@ -106,6 +106,7 @@ export const LOCALIZATION_SURFACES = {
       GOOGLE_HOST_COPY,
       ...NATIVE_CHAT_SHARED_FORMATTERS,
       path.join('src', 'shared', 'source-control', 'review-comments', 'pr-comment-time.ts'),
+      path.join('src', 'shared', 'github', 'comments', 'hidden-comment-label.ts'),
       path.join('src', 'shared', 'remote-runtime', 'relay', 'relayed-wsl-hosts.ts'),
       path.join('src', 'shared', 'agent-usage', 'rate-limits', 'cursor-usage-buckets.ts'),
       path.join('src', 'shared', 'native-chat', 'tools', 'native-chat-tool-identity.ts')
@@ -143,6 +144,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'bot-first-look-words.ts'),
       path.join('src', 'shared', 'bots', 'bot-failure-copy.ts'),
       path.join('src', 'shared', 'bots', 'bot-item-status-name.ts'),
+      path.join('src', 'shared', 'github', 'comments', 'hidden-comment-label.ts'),
       path.join('src', 'shared', 'automations', 'automation-wait-label.ts'),
       path.join('src', 'shared', 'automations', 'item-wait-copy.ts'),
       path.join('src', 'shared', 'bots', 'bot-look-around-every-label.ts'),

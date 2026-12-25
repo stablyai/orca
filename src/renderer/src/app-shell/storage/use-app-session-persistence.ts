@@ -111,13 +111,14 @@ export function useAppSessionPersistence(): void {
           }
         }
       },
-      // Persist in-memory provider session IDs for cold resume after daemon death (#5232); layout-owner main captures its own panes during quit staging.
+      // Persist in-memory provider session IDs for cold resume after daemon death (#5232); main captures its own panes during quit staging.
       captureSleepingAgentSessions: () => {},
       // Reread after capture setters populate scrollback; the earlier gating snapshot lacks it.
       buildSessionSnapshots: () => {
         const freshState = useAppStore.getState()
         const { snapshots } = buildWorkspaceSessionHostSnapshots(
-          buildWorkspaceSessionPayload(freshState),
+          // Title-only changes trigger no save, so this is where the shown titles reach disk.
+          buildWorkspaceSessionPayload(freshState, { shownTitles: true }),
           freshState
         )
         return snapshots

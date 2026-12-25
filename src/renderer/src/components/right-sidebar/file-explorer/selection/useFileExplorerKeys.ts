@@ -246,19 +246,19 @@ export function useFileExplorerKeys(opts: {
       }
 
       // Rows listed through an outside folder link are browse-only; main refuses their writes.
-      if (node && !node.outsideProject) {
-        if (
-          !inToolbar &&
-          e.key === 'Enter' &&
-          !e.metaKey &&
-          !e.ctrlKey &&
-          !e.altKey &&
-          !e.shiftKey
-        ) {
-          e.preventDefault()
-          startRenameRef.current(node)
-          return
-        }
+      if (
+        node &&
+        !node.outsideProject &&
+        !inToolbar &&
+        e.key === 'Enter' &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.shiftKey
+      ) {
+        e.preventDefault()
+        startRenameRef.current(node)
+        return
       }
 
       const wantsDelete = keybindingMatchesAction('fileExplorer.delete', e, platform, keybindings)

@@ -101,7 +101,8 @@ export function extractDeclarationSnippet(
   const docComment = extractPrecedingDocComment(
     sourceText,
     declarationStart,
-    HASH_COMMENT_FAMILIES.has(family)
+    HASH_COMMENT_FAMILIES.has(family),
+    family
   )
   return { signature: dedentedSig, docComment }
 }

@@ -108,6 +108,10 @@ export class OrchestrationMailboxDeliveryTarget {
         }
   }
 
+  isProbing(ptyId: string): boolean {
+    return this.probeDeferrals.has(ptyId)
+  }
+
   /** Resolves once the terminal's running probe, if it can hold mail, has its verdict. */
   async waitForHoldVerdict(ptyId: string): Promise<void> {
     await this.probeDeferrals.get(ptyId)?.holdVerdict?.catch(() => undefined)

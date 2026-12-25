@@ -15,7 +15,6 @@ import { createLiveAgentWorktreeIdsSelector } from '@/lib/workspace/activity/wor
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import './visible-worktrees'
 import { createIncrementalVisibleWorktreesTracker } from './incremental-visible-worktrees'
 import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,

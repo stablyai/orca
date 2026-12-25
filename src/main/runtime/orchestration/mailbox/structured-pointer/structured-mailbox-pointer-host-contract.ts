@@ -17,7 +17,7 @@ import type { ReportFollowUpAction } from '../../../../../shared/orchestration/m
 import type {
   JournalMailAttempt,
   JournalMailObservation
-} from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+} from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 
 export type StructuredPointerSendOutcome =
   /** The chat's queue took it, as it takes a person's message sent while the agent works. */
@@ -57,6 +57,8 @@ export type StructuredMailboxPointerHost = {
   /** A send would start a turn now: nothing running and nothing holding the queue. False when that
    *  can't be read. */
   idle?: (sessionId: string) => Promise<boolean>
+  /** Codex is writing its answer, so only urgent mail goes in now. */
+  writingAnswer?: (sessionId: string) => boolean
   /** Current lease fence; `null` when no record backs the session any more. */
   currentFence: (sessionId: string) => number | null
   /** Coalesced journal publications of a session; returns the unsubscribe. */
@@ -67,6 +69,8 @@ export type StructuredMailboxPointerHost = {
   mailHeld?: StructuredMailOwner['mailHeld']
   /** The chat's agent is running, not still starting. */
   agentReady?: (sessionId: string) => boolean
+  /** Restored mail may go to this chat now: its agent runs, or recovery may start it. */
+  takesRestoredMail?: (sessionId: string, mailboxHandle: string) => boolean
   /** No agent runs in this chat and Orca removed its workspace: mail can never start it. */
   chatGone?: (sessionId: string) => boolean
 }

@@ -8,17 +8,6 @@ import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../..
 import type { WorkspaceStatus } from '../../../shared/worktree/types'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { buildComposerCardProps } from './composer-state/card-projection/composer-card-props'
-import {
-  canResolveFolderSmartGitHubSubmit,
-  getInitialAutoManagedWorkspaceName,
-  getInitialGitHubPrStartPointSelection,
-  getMatchingLinkedTaskSourceContext,
-  isExplicitWorkspaceNameInput,
-  resolveInitialWorkspaceRunSeed,
-  resolveSmartGitHubCreateNames,
-  retargetGitHubPrStartPointSelection,
-  type ComposerDecisions
-} from './composer-state/composer-decisions'
 import { useComposerTargetState } from './composer-state/composer-target-state'
 import type { BaseBranchStartPoint } from './composer-state/workspace-target/target-store-model'
 import type { ParentBranchPrefill } from './composer-state/workspace-start-point/parent-branch-start-point'
@@ -70,19 +59,8 @@ export type UseComposerStateResult = {
   selectAddedProjectRepo: (repoId: string) => void
 }
 
-const COMPOSER_DECISIONS: ComposerDecisions = {
-  canResolveFolderSmartGitHubSubmit,
-  getInitialAutoManagedWorkspaceName,
-  getInitialGitHubPrStartPointSelection,
-  getMatchingLinkedTaskSourceContext,
-  isExplicitWorkspaceNameInput,
-  resolveInitialWorkspaceRunSeed,
-  resolveSmartGitHubCreateNames,
-  retargetGitHubPrStartPointSelection
-}
-
 export function useComposerState(options: UseComposerStateOptions): UseComposerStateResult {
-  const target = useComposerTargetState(options, COMPOSER_DECISIONS)
+  const target = useComposerTargetState(options)
   const external = useComposerExternalSync(target)
   const source = useComposerSourceState(target, external)
   const submit = useComposerSubmitOrchestration(target, external, source)

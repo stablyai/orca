@@ -380,6 +380,7 @@ module.exports = {
     '!src{,/**/*}',
     '!out/desktop-bun-aot{,/**/*}',
     '!out/desktop-bun-aot-core{,/**/*}',
+    '!out/desktop-daemon-jit{,/**/*}',
     '!out/orcad{,/**/*}',
     // Never in app.asar: the template ships via orcadTemplateExtraResource; prebuilds are build inputs.
     '!out/orcad-*{,/**/*}',
@@ -1123,7 +1124,14 @@ module.exports = {
   dmg: {
     artifactName: 'orca-macos-${arch}.${ext}',
     // LZFSE (macOS 10.11+, app requires 13.4+) is smaller and faster to mount than UDZO.
-    format: 'ULFO'
+    format: 'ULFO',
+    // The 1x size sets the Finder window frame; its last 28pt allow for the title bar.
+    background: 'resources/build/dmg-background.png',
+    iconSize: 96,
+    contents: [
+      { x: 132, y: 133 },
+      { x: 388, y: 133, type: 'link', path: '/Applications' }
+    ]
   },
   linux: {
     // No document MIME types: registering a handler for a subtype no other app claims (like text/markdown on stock GNOME)

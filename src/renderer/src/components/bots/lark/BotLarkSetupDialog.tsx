@@ -35,6 +35,7 @@ import { findDuplicateLarkAppError, larkAppAlreadyLinkedErrorForHost } from './l
 import {
   INITIAL_LARK_SETUP_STEP,
   LARK_SETUP_ERR,
+  larkHostSetupError,
   larkRegionSupportsQr,
   reduceLarkSetupStep,
   type LarkSetupStep
@@ -122,7 +123,7 @@ export function BotLarkSetupDialog(p: {
       return
     }
     if (!res.ok) {
-      return dispatch({ type: 'qr_failed', error: res.error })
+      return dispatch({ type: 'qr_failed', error: larkHostSetupError(res) })
     }
     const [ttlMs, expAt] = qrExpiryWindow(res.value)
     sessionIdRef.current = res.value.sessionId
@@ -294,9 +295,7 @@ export function BotLarkSetupDialog(p: {
         error:
           res.error === LARK_SETUP_ERR.appAlreadyLinked
             ? larkAppAlreadyLinkedErrorForHost(bot.hostId)
-            : res.error === LARK_SETUP_ERR.apiRefused && res.detail
-              ? { code: LARK_SETUP_ERR.apiRefused, detail: res.detail }
-              : res.error
+            : larkHostSetupError(res)
       })
     }
     const v = res.value
