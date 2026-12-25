@@ -42,7 +42,7 @@ import {
   wslMoveOrchestratorRecordFor
 } from '../../../wsl-move/wsl-move-orchestrator-status'
 import { wslFailureWithoutCommand } from '../../../wsl-move/wsl-failure-reason'
-import { openWslMoveDialogFor } from '../../../wsl-move/wsl-move-entry'
+import { openWslMoveDialogFor, useWslMoveMovableCount } from '../../../wsl-move/wsl-move-entry'
 import { WslMoveHostRowOffer } from '../../../wsl-move/WslMoveHostRowOffer'
 import { WslHostConnectOnLaunchSwitch } from './WslHostConnectOnLaunchSwitch'
 import {
@@ -163,6 +163,7 @@ export function WslHostRow({
   const distro = environment.orcadDeployment.distro
   const leftoverServerFiles = !unavailableLabel && hasLeftoverServerFiles(status)
   const moveRecord = wslMoveOrchestratorRecordFor(moveRecords, distro)
+  const hasMovableProjects = useWslMoveMovableCount(distro) > 0
   const rawDetail = shown?.detail ? wslHostStatusDetailMessage(shown) : null
   // Its set-aside steps need the whole text.
   const detail = leftoverServerFiles || !rawDetail ? rawDetail : wslFailureWithoutCommand(rawDetail)
@@ -174,7 +175,8 @@ export function WslHostRow({
         : 'off',
     connectOnLaunch,
     // The set-aside steps stay in the row's own line.
-    failure: leftoverServerFiles ? null : (detail ?? undefined)
+    failure: leftoverServerFiles ? null : (detail ?? undefined),
+    hasMovableProjects
   }
   const moveStatus = unavailableLabel ? null : wslMoveOrchestratorLine(moveRecord, t, moveHost)
   const moveSaysWhy = !ready && moveStatus?.kind === 'waiting' && moveStatus.detail !== undefined
