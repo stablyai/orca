@@ -45,6 +45,19 @@ export function isPlacedJournalCandidate(
   return journal !== null && placedKeys!.has(`${candidate.agent}\0${journal.orcaSessionId}`)
 }
 
+export function placedBucketSessionIds(
+  agent: AiVaultSession['agent'],
+  placedKeys: ReadonlySet<string> | null
+): ReadonlySet<string> | undefined {
+  if (agent !== 'claude' || !placedKeys) {
+    return undefined
+  }
+  const prefix = `${agent}\0`
+  return new Set(
+    [...placedKeys].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length))
+  )
+}
+
 export function admitsScopedSession(
   session: AiVaultSession,
   inScope: ReturnType<typeof createAiVaultScopeCwdMatcher>,

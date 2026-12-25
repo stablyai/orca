@@ -9,7 +9,10 @@ import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-va
 import type { AiVaultSearchResponse } from '../../../shared/ai-vault/search/ai-vault-search-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { listStructuredProviderSessionOwnership } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
+import {
+  historyConversation,
+  listStructuredProviderSessionOwnership
+} from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 /** Group-home workspace key that places a chat in Session History, or null when recorded ownership applies. */
@@ -32,6 +35,13 @@ function chatSessionKeys(views: readonly AgentSessionConversationView[]): string
     }
   }
   for (const view of views) {
+    for (const past of view.pastConversations ?? []) {
+      const held = historyConversation(past.provider, past)
+      for (const agent of structuredAgentRuntimeMetadata(held.provider)?.sessionHistory.rowAgents ??
+        []) {
+        keys.add(`${agent}\0${held.providerSessionId}`)
+      }
+    }
     for (const agent of structuredAgentRuntimeMetadata(view.provider)?.sessionHistory.rowAgents ??
       []) {
       keys.add(`${agent}\0${view.sessionId}`)

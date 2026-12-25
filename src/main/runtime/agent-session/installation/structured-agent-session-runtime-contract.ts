@@ -148,6 +148,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   bindWorkerRuntime?: StructuredAgentSessionHostDeps['bindWorkerRuntime']
   readWorkerDockPresence?: StructuredAgentSessionHostDeps['readWorkerDockPresence']
   sessionMembershipCurrent?: StructuredAgentSessionHostDeps['sessionMembershipCurrent']
+  /** See `StructuredAgentSessionHostDeps.groupRoomOwnerWorkspaceId`. */
+  groupRoomOwnerWorkspaceId?: StructuredAgentSessionHostDeps['groupRoomOwnerWorkspaceId']
   conversationNaming?: StructuredAgentSessionHostDeps['conversationNaming']
   /** See `StructuredAgentSessionHostDeps.turnContext`. */
   turnContext?: StructuredAgentSessionHostDeps['turnContext']

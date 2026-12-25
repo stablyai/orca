@@ -56,6 +56,7 @@ import {
   admitsScopedSession,
   effectiveDiscoveryScopePaths,
   isPlacedJournalCandidate,
+  placedBucketSessionIds,
   resolveScopePlacement,
   type ScopePlacement
 } from './session-scope-placed'
@@ -98,6 +99,7 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
       limit: scopeOnly ? args.limit * 2 : args.limit,
       excludedFilePaths: args.alreadyParsedFilePaths,
       issues: args.issues,
+      placedSessionIds: placedBucketSessionIds(inventory.layout.agent, placement.placedKeys),
       signal: args.options.signal
     })
     const selected = new Set(files.map((file) => file.path))
@@ -184,9 +186,9 @@ async function walkInScopeSessions(
       signal,
       listed: false,
       settled: (choice, parsed) => settleWalkChoice(workload, choice, parsed),
-      selectCandidate: (candidate) =>
+      selectCandidate: async (candidate) =>
         isPlacedJournalCandidate(candidate, placement.placedKeys) ||
-        mayBeInScope(candidate, candidateInScope, args.platform, signal),
+        (await mayBeInScope(candidate, candidateInScope, args.platform, signal)),
       admitSession: (session) => admitsScopedSession(session, inScope, placement, true),
       onSessionFound: args.onSessionFound
     })
@@ -295,6 +297,7 @@ export async function prepareScopeScan(
         scopePaths,
         limit: args.limit,
         scopeOnly: scopeOnlyScan(args.options),
+        excludeArchivedClaude: args.options.includeArchived !== true,
         signal: args.options.signal
       },
       issueLimit

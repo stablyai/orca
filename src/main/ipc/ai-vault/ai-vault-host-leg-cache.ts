@@ -8,6 +8,7 @@ import {
   type AiVaultListResult
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostScope } from '../../../shared/execution-host/execution-host'
+import { aiVaultListKeyFlags } from '../../../shared/ai-vault/scanning/ai-vault-local-scan-key'
 import {
   aiVaultCachedDepthServes,
   truncateAiVaultListResult,
@@ -244,8 +245,7 @@ export function buildAiVaultListCacheKey(
         ? [...new Set(scopePaths)].sort()
         : scopePaths,
     executionHostScope,
-    includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true,
-    ...(args?.scopeOnly === true ? { scopeOnly: true } : {}),
+    ...aiVaultListKeyFlags(args),
     ...(args?.scopeOnly === true && args.scopeWorkspaceId
       ? {
           scopeWorkspaceId: args.scopeWorkspaceId,

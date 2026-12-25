@@ -148,7 +148,8 @@ export const AI_VAULT_METHODS = [
               ? { scopeWorkspacePriorIds: params.scopeWorkspacePriorIds }
               : {}),
             ...(params.scopeWorkspaceSharesPath ? { scopeWorkspaceSharesPath: true } : {}),
-            includeAntigravityIdeSessions: params.includeAntigravityIdeSessions
+            includeAntigravityIdeSessions: params.includeAntigravityIdeSessions,
+            includeArchived: params.includeArchived
           },
           signal
         )

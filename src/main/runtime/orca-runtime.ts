@@ -335,7 +335,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   getRemoteLayoutSnapshots = (
     environmentIds?: ReadonlySet<string>
   ): Record<string, RemoteLayoutSnapshot> =>
-    this.store?.getRemoteLayoutSnapshots?.(environmentIds) ?? {}
+    this.store?.parts?.remoteLayoutSnapshots?.getRemoteLayoutSnapshots?.(environmentIds) ?? {}
 
   /** Return the already-open record store without waiting. */
   openedAgentSessionRecordStore = peekOpenedAgentSessionRecordStore
