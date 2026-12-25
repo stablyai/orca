@@ -7,11 +7,14 @@ type Options = {
   onDone?: () => void
 }
 
-const voice = vi.hoisted(() => ({ speaking: true, spoken: [] as unknown[] }))
+const voice = vi.hoisted(() => {
+  const spoken: Options[] = []
+  return { speaking: true, spoken }
+})
 
 vi.mock('expo-speech', () => ({
   maxSpeechInputLength: 4000,
-  speak: (_text: string, options: unknown) => voice.spoken.push(options),
+  speak: (_text: string, options: Options) => voice.spoken.push(options),
   stop: () => Promise.resolve(),
   isSpeakingAsync: () => Promise.resolve(voice.speaking),
   getAvailableVoicesAsync: () => Promise.resolve([])
@@ -32,7 +35,7 @@ async function speak() {
     () => (outcome.how = 'failed')
   )
   await vi.advanceTimersByTimeAsync(0)
-  return { outcome, options: voice.spoken[0] as Options }
+  return { outcome, options: voice.spoken[0] }
 }
 
 // The mic leaves the app's audio session record-only, which iOS plays nothing through.

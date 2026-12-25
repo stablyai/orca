@@ -33,14 +33,12 @@ let current: SpeechSynthesisUtterance | null = null
 const listeners = new Set<() => void>()
 // A sentence that hasn't started by now isn't going to.
 const START_TIMEOUT_MS = 8000
-// Once started, how often to check that the engine is still speaking.
-const ALIVE_CHECK_MS = 1000
 let startTimer: ReturnType<typeof setTimeout> | undefined
-let aliveCheck: ReturnType<typeof setInterval> | undefined
+let endCheck: ReturnType<typeof setTimeout> | undefined
 
 function stopWatching(): void {
   clearTimeout(startTimer)
-  clearInterval(aliveCheck)
+  clearTimeout(endCheck)
 }
 
 function engine(): SpeechSynthesis | null {
@@ -92,14 +90,17 @@ function speakFrom(index: number): void {
     }
     session.started = true
     clearTimeout(startTimer)
-    // The engine can finish without reporting it; two quiet checks tell that from a gap.
-    let quiet = 0
-    aliveCheck = setInterval(() => {
-      quiet = synth.speaking || synth.pending ? 0 : quiet + 1
-      if (quiet >= 2) {
+    // The engine can finish without reporting it: check once the sentence should be over, then less often.
+    watchForSilentEnd(3000 + (utterance.text.length * 100) / utterance.rate)
+  }
+  const watchForSilentEnd = (delay: number): void => {
+    endCheck = setTimeout(() => {
+      if (synth.speaking || synth.pending) {
+        watchForSilentEnd(delay * 2)
+      } else {
         next()
       }
-    }, ALIVE_CHECK_MS)
+    }, delay)
   }
   utterance.onend = next
   // A failed piece is skipped rather than ending the reply.
