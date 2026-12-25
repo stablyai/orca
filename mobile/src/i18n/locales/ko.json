@@ -447,7 +447,9 @@
         "pairedComputer": "페어링된 컴퓨터",
         "notConnected": "연결되지 않았음",
         "declined": "거절됨",
-        "waitingOn": "{{computer}}에서 승인 대기 중"
+        "waitingOn": "{{computer}}에서 승인 대기 중",
+        "couldNotReach": "{{name}}에 연결하지 못했습니다",
+        "waiting": "답변 대기 중"
       },
       "offer": {
         "unknownAgent": "{{bot}}의 에이전트를 인식할 수 없습니다. “편집”에서 선택하세요.",
@@ -490,7 +492,9 @@
         "agentOff": "{{computer}}의 에이전트 설정에서 꺼져 있음",
         "cantRunOn": "{{computer}}에서 실행할 수 없음",
         "respondOnDesktop": "응답하려면 데스크톱에서 이 채팅을 여세요.",
-        "updateAndRespondOnDesktop": "제안한 서버를 업데이트하고 데스크톱에서 이 채팅을 여세요."
+        "updateAndRespondOnDesktop": "제안한 서버를 업데이트하고 데스크톱에서 이 채팅을 여세요.",
+        "fallbackTitle": "새 봇 제안",
+        "createdCapsule": "{{name}}을(를) 생성했습니다"
       },
       "toolAdded": {
         "added": "추가됨",
