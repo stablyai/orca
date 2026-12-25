@@ -64,16 +64,16 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     guest.setWindowOpenHandler(({ url, frameName, disposition, postBody, features, referrer }) => {
       // Spend activation even on popups so it cannot fund a later tab.
       const observed = gesture.consume()
-      const request = { url, frameName, disposition, postBody, features }
-      const noOpener = resolveGuestNoOpenerPopup({ source: guest, gesture, ...request, features })
+      const request: NewBrowserTabPopupRequest = { url, frameName, disposition, postBody, features }
+      const noOpener = resolveGuestNoOpenerPopup({ source: guest, gesture, ...request, referrer })
+      request.referrer = noOpener.httpReferrer
       const externalUrl = normalizeExternalBrowserUrl(url)
       const browserTabId = this.resolvePopupOwnerContext(guest.id)?.browserTabId ?? null
       const shownToViewers = this.isPopupShownToViewers(guest.id, browserTabId)
-      const openExternal = (targetUrl: string): void => {
+      const openExternal = (targetUrl: string): void =>
         openPopupInSystemBrowser(targetUrl, (origin) =>
-          this.forwardOrQueuePopupEvent(guest.id, { origin, action: 'opened-external' })
+          this.guestEvents.reportPopup(guest.id, { origin, action: 'opened-external' })
         )
-      }
       if (externalUrl && !shownToViewers && isSystemBrowserChordPopupRequest(request, observed)) {
         openExternal(externalUrl)
         return { action: 'deny' }
@@ -118,7 +118,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
         openExternal(externalUrl)
       } else if (!this.requestExternalAppLaunch(guest, url, () => referrer.url || null)) {
         // Report only the origin: popup URLs can contain one-time tokens.
-        this.forwardOrQueuePopupEvent(guest.id, { origin: safeOrigin(url), action: 'blocked' })
+        this.guestEvents.reportPopup(guest.id, { origin: safeOrigin(url), action: 'blocked' })
       }
       return { action: 'deny' }
     })
@@ -159,38 +159,34 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     if (!newTabUrl || !answersAsTab) {
       return false
     }
+    const report = (url: string, action: 'blocked' | 'opened-in-orca'): void =>
+      this.guestEvents.reportPopup(guest.id, { origin: safeOrigin(url), action })
     // Scripted opens persist as tabs, so opens without observed input consume a budget.
     if (!observed && !this.tryConsumePageInitiatedTab(ownerContext.rootGuestWebContentsId)) {
-      this.forwardOrQueuePopupEvent(guest.id, { origin: safeOrigin(newTabUrl), action: 'blocked' })
+      report(newTabUrl, 'blocked')
       return true
     }
     const agentOpened = observed?.byAgent !== false && this.isAgentLeadingGuest(guest.id)
     const open = (url: string): void => {
       // A new tab's download would miss the agent's `download` claim, so save the link here.
-      if (this.isAwaitingDownloadFrom(guest.id, ownerContext.rootGuestWebContentsId)) {
+      if (this.downloadClaims.isAwaitingFrom(guest.id, ownerContext.rootGuestWebContentsId)) {
         guest.downloadURL(url)
       } else if (
         this.openLinkInOrcaTab(
           ownerContext.browserTabId,
           url,
           request.disposition !== 'background-tab',
-          agentOpened
+          agentOpened,
+          request.referrer
         )
       ) {
-        this.forwardOrQueuePopupEvent(guest.id, {
-          origin: safeOrigin(url),
-          action: 'opened-in-orca'
-        })
+        report(url, 'opened-in-orca')
       }
     }
     if (/^file:/i.test(newTabUrl)) {
       void openLocalFileLinkAfterCheck(guest, newTabUrl, {
         open,
-        reportBlocked: () =>
-          this.forwardOrQueuePopupEvent(guest.id, {
-            origin: safeOrigin(newTabUrl),
-            action: 'blocked'
-          }),
+        reportBlocked: () => report(newTabUrl, 'blocked'),
         isOwnerCurrent: () =>
           this.resolvePopupOwnerContext(guest.id)?.browserTabId === ownerContext.browserTabId
       })
@@ -218,7 +214,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
   }
 
   reportRouteGuestPopupBlocked(input: { openerWebContentsId: number; url: string }): void {
-    this.forwardOrQueuePopupEvent(input.openerWebContentsId, {
+    this.guestEvents.reportPopup(input.openerWebContentsId, {
       origin: safeOrigin(input.url),
       action: 'blocked'
     })
@@ -310,7 +306,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       return true
     })
     const opened = Boolean(options.webContents || options.nativeWindow || options.loadInitialUrl)
-    this.forwardOrQueuePopupEvent(openerGuest.id, {
+    this.guestEvents.reportPopup(openerGuest.id, {
       origin: safeOrigin(targetUrl),
       action: opened ? 'opened-in-orca' : 'blocked'
     })

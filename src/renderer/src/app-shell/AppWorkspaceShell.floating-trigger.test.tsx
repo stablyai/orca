@@ -45,7 +45,7 @@ vi.mock('@/components/bots/telegram/telegram-setup-request', () => ({
 vi.mock('@/lib/shared-bot-pending-open', () => ({
   useSharedBotPendingBot: () => null
 }))
-vi.mock('@/components/right-sidebar/visibility/right-sidebar-visibility', () => ({
+vi.mock('@/store/slices/right-sidebar/right-sidebar-visibility', () => ({
   showsFloatingRightSidebarToggle: () => false
 }))
 vi.mock('../components/sidebar/index', () => ({ default: () => null }))

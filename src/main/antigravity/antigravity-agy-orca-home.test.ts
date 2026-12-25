@@ -193,6 +193,25 @@ it("brings the user's ~/.gemini rules and skills to agy's layout in the home", a
   expect(existsSync(join(home, 'GEMINI.md'))).toBe(false)
 })
 
+it('copies user hooks on chat start and leaves them untouched on a listing', async () => {
+  const home = folder()
+  const user = folder()
+  const userConfig = join(user, '.gemini', 'config')
+  const source = join(userConfig, 'hooks.json')
+  const dest = join(home, 'config', 'hooks.json')
+  mkdirSync(userConfig, { recursive: true })
+  writeFileSync(source, JSON.stringify({ mine: { Stop: [{ command: 'echo v1' }] } }))
+  const env = { GEMINI_HOME: home, HOME: user, USERPROFILE: user, GEMINI_API_KEY: 'k' }
+
+  await antigravityAgyOrcaAccount.prepare!(env, { method: 'gemini-api-key' })
+  const copied = readFileSync(dest, 'utf8')
+  expect(copied).toContain('echo v1')
+
+  writeFileSync(source, JSON.stringify({ mine: { Stop: [{ command: 'echo v2' }] } }))
+  await antigravityAgyOrcaAccount.prepare!(env, { method: 'gemini-api-key' }, undefined, 'listing')
+  expect(readFileSync(dest, 'utf8')).toBe(copied)
+})
+
 it.skipIf(process.platform === 'win32')(
   'replaces a destination symlink and never traverses a symlinked config directory outside Orca home',
   async () => {

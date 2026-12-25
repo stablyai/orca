@@ -102,7 +102,38 @@ export function azureDevOpsTokenConfigured(config: AzureDevOpsAuthConfig): boole
   return Boolean(config.pat || config.accessToken)
 }
 
-function authHeaders(config: AzureDevOpsAuthConfig): Record<string, string> {
+function isTrustedAzureDevOpsOrigin(
+  targetUrl: string | URL,
+  config: AzureDevOpsAuthConfig
+): boolean {
+  try {
+    const target = typeof targetUrl === 'string' ? new URL(targetUrl) : targetUrl
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+      return false
+    }
+    if (config.apiBaseUrl) {
+      const configured = new URL(normalizeAzureDevOpsApiBaseUrl(config.apiBaseUrl))
+      return target.origin === configured.origin
+    }
+    const host = target.hostname.toLowerCase()
+    return (
+      target.protocol === 'https:' &&
+      (host === 'dev.azure.com' ||
+        (host.endsWith('.visualstudio.com') && host.length > '.visualstudio.com'.length))
+    )
+  } catch {
+    return false
+  }
+}
+
+// Scope Azure DevOps tokens to dev.azure.com / *.visualstudio.com or the configured apiBaseUrl origin.
+export function azureDevOpsAuthHeadersForUrl(
+  targetUrl: string | URL,
+  config: AzureDevOpsAuthConfig = getAzureDevOpsAuthConfig()
+): Record<string, string> {
+  if (!isTrustedAzureDevOpsOrigin(targetUrl, config)) {
+    return {}
+  }
   if (config.accessToken) {
     return { Authorization: `Bearer ${config.accessToken}` }
   }
@@ -166,7 +197,7 @@ export async function requestAzureDevOpsJsonAtBase<T>(
     mainSessionFetch(url, {
       headers: {
         Accept: 'application/json',
-        ...authHeaders(config)
+        ...azureDevOpsAuthHeadersForUrl(url, config)
       },
       signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS)
     })

@@ -7,7 +7,6 @@ import type { BrowserPageInitializationActionParams } from '../../../../shared/b
 import type { z } from 'zod'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { BrowserExecutionHostKeyResolution } from './runtime-browser-client-page-adoption'
-import '../../../browser/network/execution-routes/browser-network-execution-route'
 import { browserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import {
   type ClientHostedBrowserRpcRoute,
@@ -142,16 +141,17 @@ export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntime
     })
   }
 
-  /** On orcad, sends this host's CLI browser commands to the desktop that opted in to serve them. */
+  /** On orcad, sends this host's CLI browser commands to the requesting desktop that opted in to serve them. */
   routeDesktopBrowserBridgeRpc(
     method: string,
     params: unknown,
-    context: Pick<RpcContext, 'caller' | 'signal'>
+    context: Pick<RpcContext, 'caller' | 'signal' | 'orchestrationCompatibilityEvidence'>
   ): Promise<DesktopBrowserBridgeRoute> {
     return routeDesktopBrowserBridgeRpc({
       method,
       params,
       caller: context.caller,
+      requester: context.orchestrationCompatibilityEvidence,
       signal: context.signal,
       hostEnabled: isDesktopBrowserBridgeHostEnabled(),
       registry: getDesktopBrowserBridgeRegistry(this),

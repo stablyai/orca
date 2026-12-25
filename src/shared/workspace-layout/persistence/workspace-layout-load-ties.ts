@@ -5,7 +5,7 @@ import type { WorkspaceSessionPartitionId } from '../../workspace-session/teamma
 import { ReverseIndexedMap } from '../../collections/reverse-indexed-map'
 import { loadWorkspaceLayoutWithoutReport, workspaceKeys } from './workspace-layout-load'
 import {
-  loadedShareRefs,
+  addLoadedShareRefs,
   sliceWorkspaceSession,
   storedShareRefs
 } from './workspace-layout-load-slice'
@@ -231,7 +231,7 @@ export function loadTiedSlice(
     if (!workspace) {
       return null
     }
-    for (const ref of loadedShareRefs(workspace)) {
+    for (const ref of addLoadedShareRefs(workspace, new Set())) {
       for (const sharer of refs.keysFor(ref)) {
         if (!tied.has(sharer)) {
           return null

@@ -1,4 +1,4 @@
-// E9: a request its client tagged a poll (a catalog load, a status sync) opens its link without
+// A request its client tagged a poll (a catalog load, a status sync) opens its link without
 // waking a WSL host Orca stopped idle; a person's own request through the same relay still may.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -140,6 +140,28 @@ describe('a relayed request opening a link to a WSL host', () => {
     await vi.waitFor(() => expect(replies.length).toBeGreaterThanOrEqual(2))
     relay.dispose()
   })
+
+  it.each([undefined, true])(
+    'asks again for a person’s call that joined a refused feed (feed tagged: %s)',
+    async (feedTag) => {
+      const untagged = Promise.withResolvers<null>()
+      const { relay, resolve, client, replies } = relayWithResolve(
+        async (_id, _method, _signal, _background, _audience, personAsked) =>
+          personAsked ? null : untagged.promise
+      )
+      const timer = { id: 'timer', method: 'runtime.clientEvents.subscribe', personAsked: feedTag }
+      await relay.forward(client, 'wsl-1', timer, JSON.stringify(timer))
+      const call = { id: 'call', method: 'repo.list', personAsked: true }
+      await relay.forward(client, 'wsl-1', call, JSON.stringify(call))
+      untagged.reject(new Error('The host is down.'))
+      await vi.waitFor(() => expect(replies).toHaveLength(2))
+      expect(resolve.mock.calls.map((args) => [args[1], args[5]])).toEqual([
+        ['runtime.clientEvents.subscribe', undefined],
+        ['repo.list', true]
+      ])
+      relay.dispose()
+    }
+  )
 
   it('lets a second poll join a link still opening for the first, without ending it', async () => {
     const pollOpen = Promise.withResolvers<null>()

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setPtyHostBindings } from '../pty-host-bindings'
 import { attachMainPtyWindow, detachMainPtyWindow, disposePtyIpc } from '../register-handlers'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { _resetHiddenRendererPtyDeliveryGateForTest } from './pty-hidden-delivery-gate'
 import { disposeActivePtyWindowHolders, movePtyToWindow } from './pty-window-holder'
 import { FakeWindow, setupInstalledPtyHarness } from './pty-window-holder-test-harness'

@@ -3,6 +3,7 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionStartFlights } from '../startup/structured-agent-session-start-flight'
+import type { StructuredAgentSessionEvictedBy } from '../termination/structured-agent-session-stop-cause'
 import type { StructuredAgentSessionDeliveryOrder } from './structured-agent-session-delivery-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
@@ -11,7 +12,7 @@ import type { StructuredAgentSessionAdapter } from '../providers/structured-agen
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
-import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
+import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
 import type { StructuredAgentSessionRanRecorder } from '../options/structured-agent-session-ran-options'
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
@@ -55,7 +56,10 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   clearProviderHandoff?: (sessionId: string) => Promise<void>
   onMessageAdmitted?: (message: AdmittedMessage) => void
   immediatePermission?: (sessionId: string) => AgentChatPermissionChoice | null
-  stopPermissionTransitionChild?: (sessionId: string) => Promise<void>
+  stopPermissionTransitionChild?: (
+    sessionId: string,
+    evictedBy: StructuredAgentSessionEvictedBy
+  ) => Promise<void>
   retainedWork?: (sessionId: string, continuingId: string) => Promise<boolean>
   /** `due`: this chat's tools changed since its child launched and it owes no work (see
    *  `launchToolsRefreshDue`), so the input needs a child that has them; `pending`: it does, but

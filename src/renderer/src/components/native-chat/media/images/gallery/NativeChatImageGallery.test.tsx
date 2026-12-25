@@ -43,6 +43,16 @@ beforeEach(() => {
     const blob = resolveObjectURL(url)
     return { ok: Boolean(blob), blob: async () => blob }
   })
+  // happy-dom never reports a detached image with a blob URL as loaded.
+  vi.stubGlobal(
+    'Image',
+    class {
+      onload?: () => void
+      set src(_: string) {
+        queueMicrotask(() => this.onload?.())
+      }
+    }
+  )
   const rect = new DOMRect(0, 0, 80, 80)
   const rects: DOMRectList = {
     length: 1,

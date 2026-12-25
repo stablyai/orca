@@ -71,6 +71,7 @@ export {
   CONNECTOR_REPLIES_OUTBOX_FEATURE,
   CONNECTOR_RESUME_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
   type ConnectorCloudFeature
 } from '../connector-cloud-features'
 

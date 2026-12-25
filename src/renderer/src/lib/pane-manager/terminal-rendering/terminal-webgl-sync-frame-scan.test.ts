@@ -325,14 +325,18 @@ describe('O(1) DEC-2026 protection, deferred collapse, and post-collapse restore
     expect(terminal.modes.synchronizedOutputMode).toBe(true)
     renderRowsCalls.length = 0
 
+    // happy-dom has no cell metrics, so xterm resets these dimensions on every resize.
+    const setCellGridSize = (): void => {
+      Object.assign(origRenderer.dimensions?.device?.canvas ?? {}, { width: 800, height: 600 })
+    }
+    setCellGridSize()
     restoreReleasedPaneWebglCanvas(pane, { width: 800, height: 600 })
     expect(canvas.width).toBe(800)
     expect(canvas.height).toBe(600)
     expect(renderRowsCalls).toEqual([])
 
     const repairDpr = (mode: 'resize' | 'wake'): void => {
-      // happy-dom has no cell metrics, so xterm resets these dimensions on every resize.
-      Object.assign(origRenderer.dimensions?.device?.canvas ?? {}, { width: 800, height: 600 })
+      setCellGridSize()
       origRenderer._devicePixelRatio = window.devicePixelRatio + 1
       expect(repairPaneWebglCanvasDpr(pane, mode)).toBe('repaired')
       origRenderer._devicePixelRatio = window.devicePixelRatio

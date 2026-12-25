@@ -40,7 +40,7 @@ class ResubmitTestRuntime extends OrcaRuntimeService {
     }
   }
 
-  setupAgentPty(agent: 'codex' | 'antigravity'): void {
+  setupAgentPty(agent: 'codex' | 'antigravity' | 'dsh'): void {
     this.registerPty(PTY_ID, 'repo_1::C:\\Users\\alice\\repo', null, {
       tabId: 'tab_1',
       leafId: '11111111-1111-4111-8111-111111111111',
@@ -137,6 +137,54 @@ describe('resubmitHeldAgentPrompt single-miss resilience and renderGate ordering
     expect(resubmits).toBe(2)
     expect(writes).toEqual([AGENT_PROMPT_SUBMIT, AGENT_PROMPT_SUBMIT])
     expect(runtime.draftReads).toHaveLength(0)
+  })
+
+  it('keeps pressing Enter for a dsh brief painted late and refused past the submit budget (#60465)', async () => {
+    vi.useFakeTimers()
+    const runtime = new ResubmitTestRuntime(null)
+    const startedAt = Date.now()
+    const enterTimes: number[] = []
+    let workingSequence = 0
+    runtime.setPtyController({
+      write: () => {
+        enterTimes.push(Date.now() - startedAt)
+        // dsh takes the brief only once its backend is up, 60 s in.
+        workingSequence = Date.now() - startedAt >= 60_000 ? 1 : 0
+        return true
+      },
+      kill: vi.fn(),
+      getForegroundProcess: async () => null
+    })
+    runtime.setupAgentPty('dsh')
+    runtime.draftReads = [undefined, undefined, undefined, ...Array<string>(200).fill(PROMPT)]
+    const readActivity = (): AgentPromptActivity => ({
+      generation: 1,
+      permissionSequence: 0,
+      workingSequence,
+      explicitWorkingStartedAt: null,
+      outputSequence: 0,
+      status: 'idle'
+    })
+    let retry: Promise<void> | undefined
+
+    const resubmits = await runtime.runResubmit(
+      1,
+      {
+        inputKind: 'orchestration',
+        onHeldPromptRetry: (heldPromptRetry) => {
+          retry = heldPromptRetry
+        }
+      },
+      { baseline: readActivity(), readActivity, prompt: PROMPT, heldBudgetMs: 30_000 }
+    )
+    // The send returned before any retry, so its receipt waits for none of them.
+    expect(resubmits).toBe(0)
+    expect(enterTimes).toEqual([])
+
+    await vi.advanceTimersByTimeAsync(70_000)
+    await retry
+    expect(enterTimes[0]).toBeLessThan(6_000)
+    expect(enterTimes.filter((at) => at >= 60_000)).toHaveLength(1)
   })
 
   it('creates renderGate after Windows Antigravity prompt-file offload using the rewritten short pointer', async () => {

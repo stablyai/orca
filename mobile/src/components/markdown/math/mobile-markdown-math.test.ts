@@ -18,6 +18,11 @@ describe('mobile inline math dollar delimiters', () => {
     ['$5 and $10', []],
     ['$5 for x_1 and ($y$)', ['y']],
     ['Pay $5,000 now, was 6,000$', []],
+    [
+      'Ví dụ: đơn 100$, khách trả toàn bộ bằng thẻ, không dùng credit. Admin tạo credit memo hoàn 100$.',
+      []
+    ],
+    [String.raw`3$\pi$, 4$\pi$`, [String.raw`\pi`, String.raw`\pi`]],
     ['Updated routes/users.$userId.tsx and routes/($locale).$handle.tsx with $x/y$.', ['x/y']]
   ])('%s', (source, expected) => {
     expect(inlineMath(source)).toEqual(expected)

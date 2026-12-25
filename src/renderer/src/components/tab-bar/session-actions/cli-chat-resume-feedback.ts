@@ -14,6 +14,7 @@ import { reopenNativeChatCliForkOrigin } from './native-chat-cli-fork-run'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionConversationOwner } from '../../../../../shared/agent-session/failures/agent-session-refusal-details'
 import type { CliChatResumeSource } from './cli-chat-resume-source'
+import { isWorkerTaskOpenRefusal, workerTaskOpenToastMessage } from './cli-chat-resume-worker-guard'
 
 /** Main's answer to a chat that already holds the conversation: open it when openOwner, else say so. */
 export async function reportCliChatResumeOwner(
@@ -137,6 +138,10 @@ export async function reportCliChatResumeFailure(
     refusal.details?.reason === 'conversationOpenInTerminal'
   ) {
     toast.error(cliConversationExitGuidance(source.agent, inThisTerminal))
+    return
+  }
+  if (isWorkerTaskOpenRefusal(refusal)) {
+    toast.error(workerTaskOpenToastMessage())
     return
   }
   if (refusal?.code === 'agent_session_identity_required') {

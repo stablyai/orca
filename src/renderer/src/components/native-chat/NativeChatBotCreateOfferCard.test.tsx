@@ -25,7 +25,7 @@ import {
   NativeChatBotKickoffContext,
   type NativeChatBotKickoffView
 } from './native-chat-bot-kickoff-view'
-import '../bots/NewBotDialog'
+import '../bots/create/NewBotDialog'
 import { NativeChatBotCreateOfferCard } from './NativeChatBotCreateOfferCard'
 
 const catalog = vi.hoisted(() => {

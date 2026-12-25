@@ -1,9 +1,19 @@
 // With no desktop window, the owner's read/unread/clear marks drive worktree.ps and session tabs
 // through the real dispatcher, runtime, status lookup and profile store without leaking to teammates.
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { O, rig, settleTeammateRig } from '../../../../bots/team-share/teammate-tabs.test-support'
+import { BotChatTreeReadSchema } from '../../../../../shared/bots/bot-chat-tree-schema'
+import { makeTestBot } from '../../../../bots/bot.test-fixture'
+import { root } from '../../../agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
+import {
+  O,
+  TEAMMATE,
+  rig,
+  settleTeammateRig
+} from '../../../../bots/team-share/teammate-tabs.test-support'
 
 afterEach(async () => {
   vi.useRealTimers()
@@ -149,4 +159,180 @@ it('drives headless worktree.ps and session-tab unread across turns, marks, and 
   await r.call('owner-phone', 'agentActivity.clear', { paneKeys: [paneKey], upToTimestamp: 1000 })
   expect(await ps('owner-phone')).toEqual({ listed: false })
   await vi.waitFor(() => expect(unread()).toEqual([]))
+})
+
+it('scopes agentListChanged botIds to the changed bot without leaking private bots to teammates', async () => {
+  const r = await rig()
+  const privateDir = join(root, 'private-bot')
+  const plainDir = join(root, 'plain-workspace')
+  mkdirSync(privateDir, { recursive: true })
+  mkdirSync(plainDir, { recursive: true })
+  const privateFolder = r.profile.createFolderWorkspace({
+    projectGroupId: r.groupId,
+    folderPath: privateDir,
+    name: 'Private bot home',
+    connectionId: null
+  }).id
+  const plainFolder = r.profile.createFolderWorkspace({
+    projectGroupId: r.groupId,
+    folderPath: plainDir,
+    name: 'Non-bot workspace',
+    connectionId: null
+  }).id
+  r.profile.saveBot(makeTestBot({ id: 'bot-private', folderWorkspaceId: privateFolder }))
+  const privateSessionId = await r.create('owner-desk', `id:folder:${privateFolder}`)
+  const plainSessionId = await r.create('owner-desk', `id:folder:${plainFolder}`)
+  expect(r.host.deps.store.getConversation(privateSessionId)?.location.workspaceId).toBe(
+    `folder:${privateFolder}`
+  )
+  expect(r.host.deps.store.getConversation(plainSessionId)?.location.workspaceId).toBe(
+    `folder:${plainFolder}`
+  )
+
+  const bot1Pane = chatPaneKey(O)
+  const bot2Pane = chatPaneKey(privateSessionId)
+  const plainChatPane = chatPaneKey(plainSessionId)
+  const unrelatedTermPane = 'term-unrelated:leaf-1'
+  wireStatusRows(r.runtime, () => [
+    {
+      paneKey: bot1Pane,
+      tabId: `agent-session:${O}`,
+      worktreeId: r.home,
+      connectionId: null,
+      state: 'done',
+      agentType: 'claude',
+      prompt: 'Bot 1 turn',
+      stateStartedAt: 1000,
+      receivedAt: 1000,
+      structuredHost: 'owned'
+    }
+  ])
+
+  const ownerReplies = r.stream('owner-phone', 'runtime.clientEvents.subscribe', null)
+  const mateReplies = r.stream('mate-phone', 'runtime.clientEvents.subscribe', null)
+  const agentListChangedSchema = z.object({
+    type: z.literal('agentListChanged'),
+    botIds: z.array(z.string()).optional()
+  })
+  const agentListEvents = (replies: unknown[]) =>
+    replies.flatMap((reply) => {
+      if (
+        reply &&
+        typeof reply === 'object' &&
+        'ok' in reply &&
+        reply.ok === true &&
+        'result' in reply
+      ) {
+        const parsed = agentListChangedSchema.safeParse(reply.result)
+        return parsed.success ? [parsed.data] : []
+      }
+      return []
+    })
+  const hasReady = (replies: unknown[]) =>
+    replies.some(
+      (reply) =>
+        reply &&
+        typeof reply === 'object' &&
+        'ok' in reply &&
+        reply.ok === true &&
+        'result' in reply &&
+        reply.result &&
+        typeof reply.result === 'object' &&
+        'type' in reply.result &&
+        reply.result.type === 'ready'
+    )
+  await vi.waitFor(() => {
+    expect(hasReady(ownerReplies)).toBe(true)
+    expect(hasReady(mateReplies)).toBe(true)
+  })
+
+  const bot1Unread = async () =>
+    BotChatTreeReadSchema.parse(
+      await r.call('owner-phone', 'bots.chatTree', { botId: TEAMMATE.botId }, 'mobile')
+    ).chats.find((chat) => chat.chatId === O)?.unread
+
+  // Headless unread starts true for finished turn on bot-1.
+  expect(await bot1Unread()).toBe(true)
+
+  // 1) Unrelated terminal pane and non-bot workspace chat mark changes -> botIds: [] (0 bots re-read).
+  await r.call('owner-phone', 'agentActivity.setRead', {
+    paneKeys: [unrelatedTermPane, plainChatPane],
+    read: true,
+    upToTimestamp: 1000
+  })
+  await vi.waitFor(() => expect(agentListEvents(ownerReplies)).toHaveLength(1))
+  expect(agentListEvents(ownerReplies).at(-1)).toEqual({ type: 'agentListChanged', botIds: [] })
+
+  // 2) Headless read mark on bot-1 -> botIds: ['bot-1'], and bots.chatTree unread becomes false.
+  await r.call('owner-phone', 'agentActivity.setRead', {
+    paneKeys: [bot1Pane],
+    read: true,
+    upToTimestamp: 1000
+  })
+  await vi.waitFor(() => expect(agentListEvents(ownerReplies)).toHaveLength(2))
+  expect(agentListEvents(ownerReplies).at(-1)).toEqual({
+    type: 'agentListChanged',
+    botIds: [TEAMMATE.botId]
+  })
+  expect(await bot1Unread()).toBe(false)
+
+  // 3) Headless read mark on private bot-2 -> owner gets ['bot-private'], teammate gets [] (no leak).
+  await vi.waitFor(() => expect(agentListEvents(mateReplies)).toHaveLength(2))
+  await r.call('owner-phone', 'agentActivity.setRead', {
+    paneKeys: [bot2Pane],
+    read: true,
+    upToTimestamp: 1000
+  })
+  await vi.waitFor(() => expect(agentListEvents(ownerReplies)).toHaveLength(3))
+  expect(agentListEvents(ownerReplies).at(-1)).toEqual({
+    type: 'agentListChanged',
+    botIds: ['bot-private']
+  })
+  await vi.waitFor(() => expect(agentListEvents(mateReplies)).toHaveLength(3))
+  expect(agentListEvents(mateReplies).at(-1)).toEqual({ type: 'agentListChanged', botIds: [] })
+
+  // 4) Desktop publication handoff: null -> pub1 is unscoped; pub1 -> pub2 diffing only an unrelated
+  //    pane scopes to []; pub2 -> pub3 diffing bot-1 scopes to ['bot-1']; pub3 -> null is unscoped.
+  const baseVerdict = {
+    listed: true as const,
+    status: 'done' as const,
+    unread: false,
+    clearable: true,
+    sortAt: 1000,
+    title: 'Agent'
+  }
+  r.runtime.setAgentListPublication({
+    publishedAt: 1500,
+    verdicts: { [bot1Pane]: baseVerdict, [unrelatedTermPane]: baseVerdict }
+  })
+  await vi.waitFor(() => expect(agentListEvents(ownerReplies)).toHaveLength(4))
+  expect(agentListEvents(ownerReplies).at(-1)).toEqual({ type: 'agentListChanged' })
+
+  r.runtime.setAgentListPublication({
+    publishedAt: 1600,
+    verdicts: {
+      [bot1Pane]: baseVerdict,
+      [unrelatedTermPane]: { ...baseVerdict, unread: true }
+    }
+  })
+  await vi.waitFor(() => expect(agentListEvents(ownerReplies)).toHaveLength(5))
+  expect(agentListEvents(ownerReplies).at(-1)).toEqual({ type: 'agentListChanged', botIds: [] })
+
+  r.runtime.setAgentListPublication({
+    publishedAt: 1700,
+    verdicts: {
+      [bot1Pane]: { ...baseVerdict, unread: true },
+      [unrelatedTermPane]: { ...baseVerdict, unread: true }
+    }
+  })
+  await vi.waitFor(() => expect(agentListEvents(ownerReplies)).toHaveLength(6))
+  expect(agentListEvents(ownerReplies).at(-1)).toEqual({
+    type: 'agentListChanged',
+    botIds: [TEAMMATE.botId]
+  })
+  expect(await bot1Unread()).toBe(true)
+
+  r.runtime.setAgentListPublication(null)
+  await vi.waitFor(() => expect(agentListEvents(ownerReplies)).toHaveLength(7))
+  expect(agentListEvents(ownerReplies).at(-1)).toEqual({ type: 'agentListChanged' })
 })

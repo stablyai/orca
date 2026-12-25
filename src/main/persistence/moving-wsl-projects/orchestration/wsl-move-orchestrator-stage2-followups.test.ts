@@ -10,10 +10,7 @@ import {
   WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS,
   WslMoveOrchestratorAwayWaits
 } from './wsl-move-orchestrator-away'
-import {
-  WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS,
-  WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS
-} from './wsl-move-orchestrator-failures'
+import { WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS } from './wsl-move-orchestrator-failures'
 
 const MIN = 60_000
 
@@ -61,21 +58,21 @@ describe("Stage 2's away re-check and stored parks", () => {
   })
 
   it('keeps the away re-check through a timer step that found no host up', async () => {
-    const o = startWith(record({ state: { kind: 'deferred', blockers: [], rechecks: 0 } }))
+    const nextCheckAt = ports.now() + MIN
+    const o = startWith(record({ state: { kind: 'done', migrationId: 'm1', nextCheckAt } }))
     await o.trigger('Ubuntu', 'project-opened')
-    // The deferred state's own timer fires first, with no host up: it learns nothing.
-    await ports.advance(WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS[0])
+    // The state's own timer fires first, with no host up: it learns nothing.
+    await ports.advance(MIN)
     expect(ports.prepareHost).not.toHaveBeenCalled()
     away = true
-    await ports.advance(
-      WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS - WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS[0]
-    )
+    await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS - MIN)
     expect(ports.prepareHost).toHaveBeenCalledTimes(1)
   })
 
   it('re-checks again when the state timer due in the same tick held the step (no host up)', async () => {
-    // The deferred state's next timer and the away re-check both fall due five minutes on.
-    const o = startWith(record({ state: { kind: 'deferred', blockers: [], rechecks: 1 } }))
+    // The state's timer and the away re-check both fall due five minutes on.
+    const nextCheckAt = ports.now() + WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS
+    const o = startWith(record({ state: { kind: 'done', migrationId: 'm1', nextCheckAt } }))
     await o.trigger('Ubuntu', 'project-opened')
     away = true
     await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)

@@ -225,6 +225,7 @@ export function useBotOfferCard({
     explicit: Boolean(explicit),
     initial: (explicit ? destination : source) ?? {
       hostId: explicit ? UNRESOLVED_OWNER_HOST_ID : proposer.hostId,
+      installationId: explicit?.installationId,
       label: explicit?.label ?? proposer.name
     },
     routes: acceptance.routes,

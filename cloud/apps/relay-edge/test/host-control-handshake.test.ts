@@ -121,5 +121,29 @@ describe('host control handshake', () => {
     const alarm = await storage.getAlarm()
     expect(alarm === null || alarm > Date.now() + 1_000).toBe(true)
   })
+
+  it('counts a control lost in a reset once, apart from a first connect, a recorded close and a replacement', async () => {
+    const h = setup()
+    const points: { blobs: string[]; doubles: number[] }[] = []
+    h.env.METRICS = { writeDataPoint: (p: { blobs: string[]; doubles: number[] }) => points.push(p) }
+    const lost = () => points.filter((p) => p.blobs[0] === 'control_lost')
+    const events = () => points.map((p) => p.blobs[0]).filter((e) => e === 'control_lost' || e === 'reconnect_gap')
+    const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }
+    await h.activate(assignmentEpoch)
+    await h.activate(assignmentEpoch)
+    // A wake from hibernation keeps the socket, so the next control replaces it.
+    h.wake()
+    await h.activate(assignmentEpoch)
+    expect(events()).toEqual([])
+
+    const relay = h.reset()
+    const back = await h.activate(assignmentEpoch)
+    expect(events()).toEqual(['control_lost'])
+    expect([lost()[0]!.blobs[1], lost()[0]!.blobs[3], lost()[0]!.doubles[0]]).toEqual(['new', 'legacy', 1])
+
+    await relay.webSocketClose(back as never, 1006, '')
+    await h.activate(assignmentEpoch)
+    expect(events()).toEqual(['control_lost', 'reconnect_gap'])
+  })
 })
 

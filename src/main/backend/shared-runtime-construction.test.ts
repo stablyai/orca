@@ -50,7 +50,7 @@ describe('shared-runtime-construction', () => {
     })
 
     await expect(
-      runtime.shareArtifact({
+      runtime.artifacts.share({
         sourceKey: '/r.md',
         fileName: 'r.md',
         content: '# R\n',

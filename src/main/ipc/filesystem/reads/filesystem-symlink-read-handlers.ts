@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   findSymlinkBelowRoot,
@@ -10,7 +9,7 @@ import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-ga
 
 export function registerSymlinkReadHandlers(
   { store }: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   // Why the root: these only lstat or realpath a path lexically below it, never list or read.
   const belowAuthorizedRoot = <T>(rootPath: string, probe: () => Promise<T>): Promise<T> =>

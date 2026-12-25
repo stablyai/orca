@@ -1,5 +1,5 @@
 // `orca bot connectors [--offer <source>]`: what a bot can use where, or a Connect card for its owner.
-import { OFFER_SOURCES } from '../../shared/bots/bot-connector-offer'
+import { connectorOfferWorkspace, OFFER_SOURCES } from '../../shared/bots/bot-connector-offer'
 import { formatBotConnectors, type BotConnectorsView } from '../../shared/bots/bot-connectors-view'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -30,10 +30,11 @@ export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
     if (!source) {
       throw new RuntimeClientError('invalid_argument', `Offer one of: ${OFFER_SOURCES.join(', ')}`)
     }
+    const scopedWorkspace = connectorOfferWorkspace(source, workspace)
     const result = await callBots<{ offered: boolean; message: string }>(
       client,
       'bots.connector.offer',
-      { callerSessionId, source, ...(workspace ? { workspace } : {}) }
+      { callerSessionId, source, ...(scopedWorkspace ? { workspace: scopedWorkspace } : {}) }
     )
     printResult(result, json, (value) => value.message)
   }

@@ -5,7 +5,7 @@ import type {
   AgentSessionTurnActivity
 } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { SqlAgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import type { AgentSessionPublishedWork } from '../../observations/agent-session-published-work'
 import type { StructuredAgentSessionObservedWork } from '../../observations/structured-agent-session-observed-work'
 import type { StructuredAgentSessionWorkFrameReader } from '../../observations/structured-agent-session-status-reader'
@@ -130,6 +130,7 @@ function frameQueueKey(
     journal.cursor(),
     journal.physicalCursor(),
     journal.queuedMessages.revision(),
+    journal.queuedMessages.releasedMailTurn,
     journal.reopenFloor()
   ])
 }

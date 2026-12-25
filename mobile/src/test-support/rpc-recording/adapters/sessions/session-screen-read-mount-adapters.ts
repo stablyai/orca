@@ -100,7 +100,6 @@ export function sessionScreenReadMountAdapters(
             webReadyHandlesRef: { current: new Set() },
             terminalRefs: { current: new Map() },
             terminalUnsubsRef: { current: unsubs },
-            initializedHandlesRef: { current: new Set([HANDLE]) },
             viewportResubscribeBudgetRef: {
               current: {
                 forget: (handle: string) => effect('forget-viewport-budget', { handle }),

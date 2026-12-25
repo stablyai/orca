@@ -138,6 +138,7 @@ function ProjectViewBody({
         repoId={dialogItem.repoId}
         sourceContext={rowActions.dialogSourceContext}
         projectOrigin={dialogItem.origin}
+        openAct={dialogItem.openAct}
         repoLabel={projectDialogRepoLabel(dialogItem.origin, selectedRepoIds)}
         backLabel={t(
           'auto.components.github.project.ProjectViewWrapper.1aa7c952b9',

@@ -1,18 +1,4 @@
-import { readMobileGitStatusResult } from './mobile-diff-review-rpc'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
-
-export async function readFreshGitStatus(
-  worktreeId: string,
-  fallback: MobileGitStatusResult | null,
-  sendGitRequest: <T>(method: string, params?: Record<string, unknown>) => Promise<T>
-): Promise<MobileGitStatusResult | null> {
-  try {
-    const fresh = await sendGitRequest<unknown>('git.status', { worktree: `id:${worktreeId}` })
-    return readMobileGitStatusResult(fresh) ?? fallback
-  } catch {
-    return fallback
-  }
-}
 
 export function getMobilePrEligibilityReadiness(status: MobileGitStatusResult | null): {
   hasUncommittedChanges?: boolean

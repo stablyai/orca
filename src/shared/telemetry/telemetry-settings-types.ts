@@ -57,8 +57,8 @@ export type TelemetrySettings = {
   browserExtensionsBanner?: BrowserExtensionsBannerAssignment
   /** Local UTC-day cursors cap dashboard observations across restarts; at most two writes a day. */
   agentDashboardActiveDays?: Partial<Record<AgentDashboardSurface, number>>
-  /** UTC day of the last unsampled chat send per client; at most two writes a day. */
-  chatMessageSentDays?: Partial<Record<'desktop' | 'mobile', number>>
+  /** UTC day of the last unsampled chat send per client and agent switch outcome; at most three writes a day. */
+  chatMessageSentDays?: Partial<Record<'desktop' | 'mobile' | 'switch', number>>
   /** Picker accepts counted for one UTC day, sent as daily rows once that day ends. */
   pickerAccepts?: {
     day: number
@@ -69,5 +69,10 @@ export type TelemetrySettings = {
     installCohort?: MilestoneInstallCohort
     firstAgentInteractionDay?: number
     meaningfulActivityDay?: number
+  }
+  /** Per-profile cursors for hook telemetry (at most two writes per profile; dashboard takes first per install). */
+  agentHookMilestones?: {
+    firstTerminalStartSeen?: true
+    firstHookHeard?: true
   }
 }

@@ -13,7 +13,8 @@ vi.mock('../startup/main-process-state', () => ({ mainProcessState: { isServeMod
 vi.mock('../wsl/host-lifecycle/wsl-host-gate', () => ({ wslHostsWindowArguments: () => [] }))
 vi.mock('../../shared/backend/desktop-core-owner-switch', async (importOriginal) => ({
   ...(await importOriginal<typeof Owner>()),
-  ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
+  ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true,
+  isDesktopCoreOwnerBackend: () => true
 }))
 
 afterEach(() => {
