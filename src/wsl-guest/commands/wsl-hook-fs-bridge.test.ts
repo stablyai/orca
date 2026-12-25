@@ -26,6 +26,12 @@ import {
   type WslFsResult
 } from '../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 
+function assertWslFsResult<T extends object>(value: unknown): asserts value is WslFsResult<T> {
+  if (typeof value !== 'object' || value === null || !('ok' in value)) {
+    throw new Error('handler did not return a WslFsResult')
+  }
+}
+
 describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs bridge)', () => {
   let home: string
   let handlers: Map<string, MethodHandler>
@@ -38,7 +44,9 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     if (!handler) {
       throw new Error(`no handler registered for ${method}`)
     }
-    return (await handler(params)) as WslFsResult<T>
+    const result = await handler(params)
+    assertWslFsResult<T>(result)
+    return result
   }
 
   beforeEach(() => {

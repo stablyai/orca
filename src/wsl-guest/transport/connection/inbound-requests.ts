@@ -99,7 +99,9 @@ export class InboundRequests {
 }
 
 function toRpcError(err: unknown): RpcError {
-  const { code, data } = err as { code?: unknown; data?: unknown }
+  const thrown = typeof err === 'object' && err !== null ? err : {}
+  const code = 'code' in thrown ? thrown.code : undefined
+  const data = 'data' in thrown ? thrown.data : undefined
   return {
     code:
       typeof code === 'number'
