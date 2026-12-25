@@ -3,6 +3,7 @@ import { AgentSessionAcquisitionRootExitObservedError } from '../../acquisition/
 import type { AgentSessionCloseObserver } from '../../providers/structured-agent-session-adapter-stop'
 import { AgentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isStructuredAgentSessionStopNote } from '#shared/agent-session/view/structured-agent-session-stop-note-identity'
 import { CancelParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
@@ -96,10 +97,10 @@ async function expectPausedSwitch(current: QueuedMessageTestRig, messageId: stri
   expect(
     page.ok &&
       page.page.items.some(
-        ({ body }) =>
+        ({ itemId, body }) =>
+          isStructuredAgentSessionStopNote(itemId) &&
           body.kind === 'status' &&
-          body.tone === 'warning' &&
-          body.text.includes('background commands')
+          body.tone === 'warning'
       )
   ).toBe(true)
 }
