@@ -6,6 +6,7 @@ import { normalizePRBotAuthorOverrides } from '../../../../shared/source-control
 import { normalizeGiteaApiBaseUrlSetting } from '../../../../shared/source-control/gitea-settings'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { normalizeTerminalQuickCommands } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import { normalizeCustomTuiAgents } from '../../../../shared/agent-launch/catalog/custom-tui-agents'
 import {
   parsePredictiveEchoMode,
   parsePredictiveEchoStyle
@@ -187,6 +188,7 @@ export function normalizeLoadedGlobalSettings(
     terminalScrollbackRows: migratedTerminalScrollback.rows,
     terminalDefaultShell: normalizeTerminalDefaultShell(parsed.settings?.terminalDefaultShell),
     terminalQuickCommands: normalizeTerminalQuickCommands(parsed.settings?.terminalQuickCommands),
+    customTuiAgents: normalizeCustomTuiAgents(parsed.settings?.customTuiAgents),
     newTabMenuLayout: normalizeNewTabMenuLayout(parsed.settings?.newTabMenuLayout),
     floatingTerminalNewTabMenuLayout: normalizeNewTabMenuLayout(
       parsed.settings?.floatingTerminalNewTabMenuLayout
