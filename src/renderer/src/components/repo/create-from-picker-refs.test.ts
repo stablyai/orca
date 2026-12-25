@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// A stopped distro's refusal keeps the picker's last-known refs; only Retry reads as a user act (E9).
+// A stopped distro's refusal keeps the picker's last-known refs; only Retry reads as a user act.
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 
@@ -43,8 +43,9 @@ it('keeps the last-known refs while the distro is stopped and wakes it only on R
 
   running = false
   const reopened = renderHook(() => useCreateFromPickerRefs(pickerArgs))
-  await waitFor(() => expect(reopened.result.current.refusedWslDistro).toBe('Ubuntu'))
+  await waitFor(() => expect(reopened.result.current.refusedWslDistro).not.toBeNull())
   await waitFor(() => expect(reopened.result.current.isSearching).toBe(false))
+  expect(reopened.result.current.refusedWslDistro).toEqual({ distro: 'Ubuntu', state: 'stopped' })
   expect(reopened.result.current.defaultBaseRef).toBe('origin/main')
   expect(reopened.result.current.searchResults).toEqual(['origin/main', 'wt1'])
   expect(getDefault.mock.calls.every(([, , options]) => !options.wakeWslDistro)).toBe(true)

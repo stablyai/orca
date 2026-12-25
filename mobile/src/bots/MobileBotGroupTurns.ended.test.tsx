@@ -33,7 +33,7 @@ vi.mock('../session/native-chat/agent-session/use-mobile-structured-agent-sessio
     throw new Error('unexpected session hook')
   }
 }))
-vi.mock('./MobileBotAvatar', () => ({
+vi.mock('./avatars/MobileBotAvatar', () => ({
   MobileBotAvatar: (props: Record<string, unknown>) =>
     createElement('View', { testID: 'mock-bot-avatar', ...props })
 }))

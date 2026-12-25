@@ -352,4 +352,67 @@ describe('connector.act scoped routing', () => {
     })
     expect(postConnectorAction).not.toHaveBeenCalled()
   })
+
+  it('enforces look-around and tidy-up guards on the verified caller session even when params.sessionId spoofs another chat', async () => {
+    const HOME_CHAT = '11111111-1111-4111-8111-111111111111'
+    const LOOK_SESSION = '22222222-2222-4222-8222-222222222222'
+    const TIDY_SESSION = '33333333-3333-4333-8333-333333333333'
+    const makeVerifiedContext = (callerSessionId: string) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.act reads only these runtime and caller fields.
+      ({
+        ...makeContext({ features: ['actions'] }),
+        runtime: {
+          ...makeContext({ features: ['actions'] }).runtime,
+          lookAround: {
+            botOfLook: (id: string) => (id === LOOK_SESSION ? 'bot-1' : null),
+            botOfTidyUp: (id: string) => (id === TIDY_SESSION ? 'bot-1' : null)
+          }
+        },
+        orchestrationCaller: {
+          address: `orca_session_id:${callerSessionId}`,
+          terminalHandle: null,
+          paneKey: null,
+          orcaSessionId: callerSessionId,
+          sessionId: callerSessionId,
+          workspaceId: 'w'
+        }
+      }) as unknown as Parameters<typeof CONNECTOR_ACT_METHOD.handler>[1]
+
+    await expect(
+      CONNECTOR_ACT_METHOD.handler(
+        {
+          sessionId: HOME_CHAT,
+          verb: 'post',
+          ref: 'slack:T1:C1',
+          args: { text: 'bypass attempt' }
+        },
+        makeVerifiedContext(LOOK_SESSION)
+      )
+    ).rejects.toMatchObject({ code: 'look_around_reads_only' })
+    expect(postConnectorAction).not.toHaveBeenCalled()
+
+    await CONNECTOR_ACT_METHOD.handler(
+      {
+        sessionId: HOME_CHAT,
+        verb: 'read',
+        ref: 'slack:T1:C1',
+        args: {}
+      },
+      makeVerifiedContext(LOOK_SESSION)
+    )
+    expect(postConnectorAction).toHaveBeenCalledTimes(1)
+
+    await expect(
+      CONNECTOR_ACT_METHOD.handler(
+        {
+          sessionId: HOME_CHAT,
+          verb: 'read',
+          ref: 'slack:T1:C1',
+          args: {}
+        },
+        makeVerifiedContext(TIDY_SESSION)
+      )
+    ).rejects.toMatchObject({ code: 'look_around_reads_only' })
+    expect(postConnectorAction).toHaveBeenCalledTimes(1)
+  })
 })

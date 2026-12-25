@@ -31,7 +31,8 @@ describe('parseArgs', () => {
     [['plugin', 'shot', '--window', 'acme.todos'], 'window', 'plugin', 'acme.todos'],
     [['automations', 'edit', '--once', '2f9e1c'], 'once', 'id', '2f9e1c'],
     [['automations', 'edit', '--disabled', '2f9e1c'], 'disabled', 'id', '2f9e1c'],
-    [['agent', 'send', '--now', 'orca_session_id:abc', 'Run again'], 'now', 'text', 'Run again']
+    [['agent', 'send', '--now', 'orca_session_id:abc', 'Run again'], 'now', 'text', 'Run again'],
+    [['emulator', 'attach', '--split', 'iPhone 17'], 'split', 'device', 'iPhone 17']
   ])('keeps the positional that follows a switch in %j', (argv, switchFlag, positional, value) => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const parsed = normalizeCommandPositionals(COMMAND_SPECS, parseArgs(argv, paths, COMMAND_SPECS))
@@ -90,12 +91,13 @@ describe('parseArgs', () => {
   it.each([
     [['tab', 'move', '--tab', 't1', '--new-window']],
     [['tab', 'move', '--tab=t1', '--back']],
-    [['tab', 'move', '--back', '--tab', 't1']]
-  ])('reads the tab id after --tab in %j', (argv) => {
+    [['tab', 'move', '--back', '--tab', 't1']],
+    [['emulator', 'close-tab', 't1']]
+  ])('reads the tab id in %j', (argv) => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const parsed = normalizeCommandPositionals(COMMAND_SPECS, parseArgs(argv, paths, COMMAND_SPECS))
 
-    expect(parsed.commandPath).toEqual(['tab', 'move'])
+    expect(parsed.commandPath).toEqual(argv.slice(0, 2))
     expect(parsed.flags.get('tab')).toBe('t1')
     expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
   })

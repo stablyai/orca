@@ -42,6 +42,7 @@ function viewedPromptDelivery(suppressWhenFocused: boolean) {
     readNotificationSettings: () => ({ ...getDefaultNotificationSettings(), suppressWhenFocused }),
     findActiveWindow: () => null,
     isWindowVisible: () => true,
+    isAppFocused: () => true,
     setTrayAttention: () => {},
     isNotificationSupported: () => true,
     dispatchMobileNotification,

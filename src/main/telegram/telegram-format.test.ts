@@ -223,7 +223,23 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('``open `a`')).toBe('``open <code>a</code>')
     expect(markdownToTelegramHtml('`a `` b`')).toBe('<code>a `` b</code>')
     expect(markdownToTelegramHtml('[run `` `cmd` ``](https://example.com)')).toBe(
-      '<a href="https://example.com">run <code>`cmd`</code></a>'
+      '<a href="https://example.com">run `cmd`</a>'
+    )
+  })
+
+  it('writes code in a link label as plain text, since Telegram drops a link around code', () => {
+    expect(
+      markdownToTelegramHtml(
+        '`npm test` in [`a<b>_c_.ts`](https://a.example/1), [**`d&e`**](https://a.example/2)'
+      )
+    ).toBe(
+      '<code>npm test</code> in <a href="https://a.example/1">a&lt;b&gt;_c_.ts</a>, <a href="https://a.example/2"><b>d&amp;e</b></a>'
+    )
+    expect(
+      markdownToTelegramHtml('| File |  |\n|---|---|\n| [`a.ts`](https://a.example/a) | `ok` |')
+    ).toBe('• <b><a href="https://a.example/a">a.ts</a></b>\n  <code>ok</code>')
+    expect(markdownToTelegramHtml('[`secret.txt`](file:///tmp/secret.txt)')).toBe(
+      '<code>secret.txt</code>'
     )
   })
 

@@ -124,6 +124,8 @@ export type PersistedUIState = {
   botsVisibleHostIds?: VisibleWorkspaceHostIds
   /** A bot chat's manual fold in Activity and the sidebar, by `botChatFoldKey`. Absent means none. */
   botChatFolds?: Record<string, BotChatFold>
+  /** Groups whose Items tab shows Everywhere, by `botHostKey`. Absent means every group shows its own work. */
+  botGroupItemsEverywhere?: string[]
   /** Activity's per-item read/clear/unread marks on bots' Needs you items, keyed host\0bot\0uid; this device's own. */
   botItemActivityMarks?: Record<string, BotItemActivityMark>
   /**
@@ -349,6 +351,10 @@ export type PersistedUIState = {
   customPets?: CustomPet[]
   /** Pet overlay size in CSS pixels (square); clamped to [PET_SIZE_MIN, PET_SIZE_MAX] on read. */
   petSize?: number
+  /** Shows the pet in its own always-on-top window instead of inside Orca. */
+  petOutsideWindow?: boolean
+  /** Where that window's pet stands (bottom center, screen DIPs). Desktop-only. */
+  petWindowAnchor?: { x: number; y: number } | null
   /** Legacy keys from before the sidekick -> pet rename; read only during migration, new writes use pet* above. */
   sidekickVisible?: boolean
   sidekickId?: string

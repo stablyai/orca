@@ -15,7 +15,10 @@ import type { RelayClientSocket } from './relay-client-platform'
 const UTF8_ENCODER = new TextEncoder()
 
 type ChannelState = 'awaiting-ready' | 'awaiting-authenticated' | 'ready'
-type OutboundItem = { kind: 'text'; plaintext: string } | { kind: 'binary'; plaintext: Uint8Array }
+type OutboundItem = (
+  | { kind: 'text'; plaintext: string }
+  | { kind: 'binary'; plaintext: Uint8Array }
+) & { attempted?: true }
 
 // Match desktop E2EEChannel: tolerate isolated noise, fail fast on counter desync instead of waiting for liveness timeout.
 const MAX_CONSECUTIVE_DECRYPT_FAILURES = 5
@@ -77,11 +80,12 @@ export class PairedE2EEV2PhysicalChannel {
       // Why: encryption happens only when an admitted item reaches the wire,
       // so a bounded-queue rejection cannot burn an ordered v2 counter.
       send: (item) => {
-        args.socket.send(
+        const frame =
           item.kind === 'text'
             ? channel.sealText(item.plaintext)
             : channel.sealBinary(item.plaintext)
-        )
+        item.attempted = true
+        args.socket.send(frame)
       },
       // Encode natively: Hermes interprets a per-unit loop, which held the phone's thread for each attachment chunk.
       byteLengthOf: (item) =>
@@ -115,6 +119,10 @@ export class PairedE2EEV2PhysicalChannel {
 
   sendBinary(plaintext: Uint8Array): boolean {
     return this.enqueueReady({ kind: 'binary', plaintext })
+  }
+
+  queuedBytes(): number {
+    return this.outboundQueue.queuedBytes()
   }
 
   getTranscriptHashB64(): string | null {
@@ -256,8 +264,8 @@ export class PairedE2EEV2PhysicalChannel {
     if (this.state !== 'ready') {
       return false
     }
-    this.outboundQueue.enqueue(item)
-    return true
+    // Once the socket send starts, even a throw is ambiguous. Only refused frames may retry.
+    return this.outboundQueue.enqueue(item) || !!item.attempted
   }
 }
 function asError(error: unknown): Error {

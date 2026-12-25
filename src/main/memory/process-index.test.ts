@@ -48,6 +48,18 @@ describe('a process tree on Windows after PID reuse', () => {
     expect(collectSubtree(index, 100, undefined, true).sort()).toEqual([100, 300])
   })
 
+  it('keeps every child when a start time is missing', () => {
+    const rows: ProcRow[] = [
+      { pid: 100, ppid: 1, cpu: 0, memory: 1 },
+      { pid: 200, ppid: 100, cpu: 0, memory: 1, startTicks: 1_000n },
+      { pid: 300, ppid: 200, cpu: 0, memory: 1 }
+    ]
+
+    expect(collectSubtree(buildProcessIndex(rows, null, 'rss'), 100, undefined, true)).toEqual([
+      100, 200, 300
+    ])
+  })
+
   it('orders typeperf processes by elapsed time when CIM is unavailable', () => {
     const counters = ['ID Process', 'Creating Process ID', 'Working Set', 'Elapsed Time']
     const header = (name: string): string =>

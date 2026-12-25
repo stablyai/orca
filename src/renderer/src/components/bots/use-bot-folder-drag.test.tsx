@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../shared/bots/bot-sidebar-view'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
+import { saveBotPins } from './bot-pins'
 import { arrangeFolders, readFolderLayout, type FolderLayout } from './bot-sidebar-folders'
 import { dropInBotFolders, type FolderDrag } from './use-bot-folder-drag'
 
@@ -18,9 +19,9 @@ const toastMocks = vi.hoisted(() => ({
 
 vi.mock('sonner', () => ({ toast: toastMocks }))
 
-function makeEntry(id: string): FolderDrag['savedEntries'][number] {
+function makeEntry(id: string): FolderDrag['visibleEntries'][number] {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dropInBotFolders reads only `id` from entries.
-  return { id } as FolderDrag['savedEntries'][number]
+  return { id } as FolderDrag['visibleEntries'][number]
 }
 
 const originalApi = Object.getOwnPropertyDescriptor(window, 'api')
@@ -49,6 +50,70 @@ afterEach(() => {
     Object.defineProperty(window, 'api', originalApi)
   } else {
     Reflect.deleteProperty(window, 'api')
+  }
+})
+
+it.each([
+  { pins: ['local/b'], moves: false },
+  { pins: ['folder:work'], moves: false },
+  { pins: ['folder:work', 'local/b'], moves: false },
+  { pins: ['local/a'], moves: true }
+])('rechecks folder placement when $pins are pinned while saving', async ({ pins, moves }) => {
+  useAppStore.setState({ botSidebarView: { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'recent' } })
+  const layout: FolderLayout = {
+    folders: [{ id: 'work', name: 'Work', icon: 'Box', folded: false, keys: [] }],
+    loose: ['local/a', 'local/b']
+  }
+  const before = JSON.stringify(layout)
+  localStorage.setItem(BOT_FOLDER_KEY, before)
+  const list = document.createElement('div')
+  const target = document.createElement('div')
+  target.dataset.botSidebarEntry = 'local/b'
+  target.getBoundingClientRect = () => DOMRect.fromRect({ height: 40 })
+  list.append(target)
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(target)
+  const order = ['local/a', 'local/b']
+  const lock = Promise.withResolvers<boolean>()
+  let commit!: () => boolean
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: {
+      request: (_name: string, edit: () => boolean) => {
+        commit = edit
+        return lock.promise
+      }
+    }
+  })
+  dropInBotFolders(
+    new PointerEvent('pointerup', { clientY: 35 }),
+    'folder:work',
+    list,
+    {
+      layout,
+      order,
+      visibleEntries: order.map(makeEntry),
+      selectedEntries: [],
+      clearSelection: () => {}
+    },
+    ['folder:work'],
+    true,
+    false
+  )
+  try {
+    expect(saveBotPins(() => ({ keys: pins }))).toBe(true)
+    const saved = commit()
+    lock.resolve(saved)
+    await lock.promise
+    await Promise.resolve()
+    const raw = localStorage.getItem(BOT_FOLDER_KEY)
+    if (moves) {
+      expect(readFolderLayout(raw).loose).toEqual(['local/a', 'local/b', 'folder:work'])
+    } else {
+      expect(raw).toBe(before)
+    }
+    expect(useAppStore.getState().botSidebarView.sortBy).toBe(moves ? 'manual' : 'recent')
+  } finally {
+    saveBotPins(() => ({ keys: [] }))
   }
 })
 
@@ -87,7 +152,7 @@ it('restores both sortBy and the pre-drop folder order on Undo after dragging a 
     list,
     {
       layout: initial,
-      savedEntries: visibleEntries,
+      order: visibleEntries.map(({ id }) => id),
       visibleEntries,
       selectedEntries: [],
       clearSelection: () => {}
@@ -160,7 +225,7 @@ it('preserves active sort when dropping a loose bot onto an expanded folder memb
   const visibleEntries = ['local/a', 'local/c'].map(makeEntry)
   const drag = {
     layout: initial,
-    savedEntries: visibleEntries,
+    order: visibleEntries.map(({ id }) => id),
     visibleEntries,
     selectedEntries: [],
     clearSelection: () => {}
@@ -234,7 +299,7 @@ it('keeps Undo active when folder restore fails and skips switching sort if sort
   const visibleEntries = ['local/a', 'local/b', 'local/c'].map(makeEntry)
   const drag = {
     layout: initial,
-    savedEntries: visibleEntries,
+    order: visibleEntries.map(({ id }) => id),
     visibleEntries,
     selectedEntries: [],
     clearSelection: () => {}

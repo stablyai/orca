@@ -204,9 +204,7 @@ function createHarness(): ObserverHarness {
 }
 
 async function flushMicrotasks(): Promise<void> {
-  for (let i = 0; i < 8; i += 1) {
-    await Promise.resolve()
-  }
+  await new Promise((resolve) => setImmediate(resolve))
 }
 
 const QUIET_ID = automationRunQuietNoticeId('run-42', 'turn-item-1')

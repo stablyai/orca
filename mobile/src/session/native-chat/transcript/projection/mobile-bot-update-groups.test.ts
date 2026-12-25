@@ -119,7 +119,7 @@ describe('mobileBotUpdateGroups', () => {
       askRow,
       mail('m3')
     ]
-    const groups = mobileBotUpdateGroups(rows, NO_TURN_CHROME, null, [], undefined, () => undefined)
+    const groups = mobileBotUpdateGroups(rows, NO_TURN_CHROME, null, [], undefined)
     const group = groups.get('m1')
     expect(group?.updates.map((row) => row.id)).toEqual(['m1', 'status-1', 'ctx-1', 'tidy-1', 'm2'])
     expect(groups.get('ask-1')).toBeUndefined()
@@ -240,16 +240,47 @@ describe('mobileBotUpdateGroups', () => {
     expect(listed.map((row) => row.id)).toEqual(['m1', 'w-rec'])
 
     const withUnrecovered = [...listed, notStarted('fail-only', 'r-bad'), mail('m2')]
-    const groups = mobileBotUpdateGroups(
-      withUnrecovered,
-      NO_TURN_CHROME,
-      null,
-      [],
-      undefined,
-      () => undefined
-    )
-    expect(groups.get('m1')?.updates.map((row) => row.id)).toEqual(['m1', 'w-rec'])
+    const groups = mobileBotUpdateGroups(withUnrecovered, NO_TURN_CHROME, null, [], undefined)
+    // Two sources with one update each stay two rows.
+    expect(groups.get('m1')).toBeUndefined()
+    expect(groups.get('w-rec')).toBeUndefined()
     expect(groups.get('fail-only')).toBeUndefined()
     expect(groups.get('m2')).toBeUndefined()
+  })
+
+  it("keeps an automation's runs in one group between messages, with the runs that didn't finish", () => {
+    const result = (id: string, outcome: 'finished' | 'couldNotFinish'): NativeChatMessage => ({
+      id,
+      role: 'system',
+      source: 'transcript',
+      timestamp: 1,
+      blocks: [
+        {
+          type: 'text',
+          text: 'Hourly check finished',
+          presentation: 'automation-result',
+          automationResult: {
+            automationId: 'hourly',
+            automationName: 'Hourly check',
+            botName: 'Plughino',
+            runId: `run-${id}`,
+            trigger: 'schedule',
+            outcome,
+            result: 'Swept the indexer.',
+            at: 1
+          }
+        }
+      ]
+    })
+    const rows = [
+      result('r1', 'finished'),
+      result('r2', 'couldNotFinish'),
+      mail('m1'),
+      result('r3', 'finished')
+    ]
+    const groups = mobileBotUpdateGroups(rows, NO_TURN_CHROME, null, [], undefined)
+    expect(groups.get('r1')?.updates.map((row) => row.id)).toEqual(['r1', 'r2', 'r3'])
+    expect(groups.get('r2')?.source).toBe('automation:hourly')
+    expect(groups.get('m1')).toBeUndefined()
   })
 })

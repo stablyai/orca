@@ -28,11 +28,12 @@ import {
 } from '../../../native-chat/agent-session-journal/database/journal-legacy-custody'
 import { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import { publishJournalSessionEpoch } from '../../../native-chat/agent-session-journal/durable-rows/journal-row-table'
-import { v1_4_219Journal } from '../../../native-chat/agent-session-journal/journal-legacy-v1-4-219.test-fixture'
+import { v1_4_219Journal } from '../../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-v1-4-219.test-fixture'
+import { v1_4_223Journal } from '../../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-v1-4-223.test-fixture'
 import {
   journalSqlReaderPath,
   journalSqlWorkerPath
-} from '../../../native-chat/agent-session-journal/journal-sql-worker-bundle.test-fixture'
+} from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture'
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
   agentSessionAttachmentStoreRoot
@@ -40,8 +41,8 @@ import {
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { sweepAgentSessionAttachments } from '../../../native-chat/agent-session-attachments/agent-session-attachment-sweep'
 import { structuredAgentSessionAttachmentSweepFacts } from './structured-agent-session-attachment-sweep'
-import { custodyTestWorker } from '../../../native-chat/agent-session-journal/journal-sql-custody-worker.test-fixture'
-import { SqlAgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-sql-store'
+import { custodyTestWorker } from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-custody-worker.test-fixture'
+import { SqlAgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-sql-store'
 import { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import {
   agentSessionLeaseFixture,
@@ -300,6 +301,41 @@ it('takes a v1.4.219 journal as holding no claims, but not a newer one whose cla
   await launch(dropped)
   expect(stored(dropped, ORPHAN)).toBe(true)
 })
+
+it.each(['created', 'upgraded from v1.4.219'])(
+  'takes a v1.4.223 journal it %s as holding no claims, unless a table is unknown or missing',
+  async (origin) => {
+    const historical = () => {
+      const root = profile()
+      const filename = journalDatabasePath(root)
+      if (origin !== 'created') {
+        v1_4_219Journal(filename, 'chat', true)
+      }
+      v1_4_223Journal(filename)
+      upload(root, ORPHAN)
+      return root
+    }
+    const intact = historical()
+    await launch(intact)
+    expect(stored(intact, ORPHAN)).toBe(false)
+
+    for (const change of [
+      'CREATE TABLE attachment_claims_v2 (upload_id TEXT)',
+      'CREATE TABLE agent_session_attachment_sweeps (upload_id TEXT, started_at INTEGER)',
+      'DROP TABLE agent_session_tabs',
+      'PRAGMA user_version = 5'
+    ]) {
+      const sourcePath = journalDatabasePath(historical())
+      const db = new Database(sourcePath)
+      db.exec(change)
+      db.close()
+      const custody = new JournalLegacyCustody(sourcePath, observeJournalLegacyCustody(sourcePath))
+      expect(custody.startPass(), change).toBe(false)
+      expect(custody.lookup(ORPHAN), change).toBe('unknown')
+      custody.endPass()
+    }
+  }
+)
 
 it.each(['claim', 'disappearance'])('latches a source %s observed after open', async (change) => {
   const root = profile()

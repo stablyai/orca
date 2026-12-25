@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Entering GitLab todos, or the todos tab, may start a stopped WSL distro; a launch restore or a
-// rewritten repo row must not (E9).
+// rewritten repo row must not.
 import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -41,7 +41,7 @@ it('wakes on entering todos and not when the repo row is rewritten', async () =>
       useTaskPageGitLabTodosLoading({
         taskSource: 'gitlab',
         gitlabView: 'todos',
-        gitlabRefreshNonce: 0,
+        gitlabReloads: { user: 0, itemsChanged: 0 },
         primaryRepo,
         ...setters
       }),
@@ -64,7 +64,7 @@ it('reads todos restored at launch passively, and wakes for the todos tab the us
       useTaskPageGitLabTodosLoading({
         taskSource: 'gitlab',
         gitlabView,
-        gitlabRefreshNonce: 0,
+        gitlabReloads: { user: 0, itemsChanged: 0 },
         primaryRepo: repoRow(),
         ...setters
       }),
@@ -85,7 +85,11 @@ type Props = { taskSource: Source; gitlabView: 'issues' | 'todos'; primaryRepo: 
 const renderTodos = (initialProps: Props) =>
   renderHook(
     (props: Props) =>
-      useTaskPageGitLabTodosLoading({ ...props, gitlabRefreshNonce: 0, ...setters }),
+      useTaskPageGitLabTodosLoading({
+        ...props,
+        gitlabReloads: { user: 0, itemsChanged: 0 },
+        ...setters
+      }),
     { initialProps }
   )
 const otherRepo: Repo = { ...repoRow(), id: 'repo-b', path: 'C:\\src\\b' }

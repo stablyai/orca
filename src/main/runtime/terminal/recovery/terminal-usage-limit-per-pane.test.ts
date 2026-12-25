@@ -1,3 +1,4 @@
+// @orca-isolated-worker -- Keep the cold pane-account registry and its mocked data directory together.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -388,9 +389,18 @@ it.each(['codex', 'claude', 'antigravity'] as const)(
           key === newPane ? `tok-${provider}` : undefined
       }
     )
+    // A successful restart can forget the old PTY before the switch settles.
+    let firstMatch: ReturnType<typeof persistedPaneAccounts.match> | undefined
     const baseRuntime = makeMockRuntime(pty, {
       ptysById,
-      persistedPaneAccounts,
+      persistedPaneAccounts: {
+        ...persistedPaneAccounts,
+        match: (agent, pane) => {
+          const result = persistedPaneAccounts.match(agent, pane)
+          firstMatch ??= result
+          return result
+        }
+      },
       isReattachedPty: () => true,
       paneOfPty: (record) => ({ paneKey: record?.ptyId === ptyId ? newPane : null }),
       getPtyRecordForPaneKey: (key) => (key === newPane || key === oldPane ? pty : undefined),
@@ -468,6 +478,7 @@ it.each(['codex', 'claude', 'antigravity'] as const)(
 
     trigger.observe(movedToDone({ paneKey: newPane, transition: 'errored' }))
     const outcome = await trigger.awaitLimitSwitch(newPane, row.stateStartedAt)
+    expect(firstMatch).toEqual({ matched: true, accountId: 'acct-a' })
     expect(outcome).toEqual({ outcome: 'moved', continued: true })
     expect(switchAccount).toHaveBeenCalledTimes(1)
     expect(restarted).toEqual([ptyId])

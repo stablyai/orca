@@ -50,7 +50,8 @@ type OrcadProfileStateStartup = {
 
 export async function createOrcadProfileStateStartup(
   userDataPath: string,
-  onPersistenceSaveDelayChanged?: (delayed: boolean) => void
+  onPersistenceSaveDelayChanged?: (delayed: boolean) => void,
+  initializeHomeWorkspace = false
 ): Promise<OrcadProfileStateStartup> {
   const wsl = desktopCoreWslStartup
   initOrcaProfilePaths()
@@ -78,6 +79,7 @@ export async function createOrcadProfileStateStartup(
     profileId: profile.profile.id,
     runtime: 'orcad',
     storageAuthority: 'runtime',
+    initializeHomeWorkspace,
     writerIdleStopMs: orcadProfileWriterIdleStopMs(),
     ...(onPersistenceSaveDelayChanged ? { onPersistenceSaveDelayChanged } : {})
   })
