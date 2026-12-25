@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { resolveWorktreeIncludePaths } from './worktree-include-file'
 import { withoutLinkedWorktrees } from './worktree-include-patterns'
@@ -78,6 +78,33 @@ it('keeps literal lines anchored to the repo root when patterns are present', as
     'keep-out.log'
   ])
 })
+
+it('reads one leading slash on a literal line as the repo root', async () => {
+  expect(await resolveLines('/.envrc', '/.agent/')).toEqual(['.agent', '.envrc'])
+  write('.git/hook.log')
+  const throughParent = `/../${basename(repo)}/debug.log`
+  expect(
+    await resolveLines(
+      '/.envrc',
+      '//debug.log',
+      throughParent,
+      '/.git/hook.log',
+      '/./.git/hook.log'
+    )
+  ).toEqual(['.envrc'])
+})
+
+// Git's refusal of paths below a Windows junction is unverified, and real symlinks need privilege there.
+it.skipIf(process.platform === 'win32')(
+  'keeps the other literal lines when one points below a symlinked folder',
+  async () => {
+    symlinkSync(join(repo, '.agent'), join(repo, 'link.log'))
+    expect(await resolveLines('.envrc', 'link.log', '/link.log/settings.json')).toEqual([
+      '.envrc',
+      'link.log'
+    ])
+  }
+)
 
 it('copies the rest of a matched folder when a literal line names a file inside it', async () => {
   write('.agent/deep/one.json')

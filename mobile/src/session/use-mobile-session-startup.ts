@@ -10,6 +10,7 @@ import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 type MobileSessionStartupScope = Pick<
   MobileSessionKeyboardStateModel,
   | 'worktreeId'
+  | 'tabSwitchSeqRef'
   | 'created'
   | 'isFloatingWorkspaceRoute'
   | 'connState'
@@ -81,6 +82,7 @@ export function useMobileSessionStartup(scope: MobileSessionStartupScope) {
     activeHandleRef,
     activeSessionTabTypeRef,
     pendingSelectionRef,
+    tabSwitchSeqRef,
     selectedSessionTabIdRef,
     pendingBrowserFocusPageIdRef,
     pendingTerminalActivationAttemptRef,
@@ -146,6 +148,7 @@ export function useMobileSessionStartup(scope: MobileSessionStartupScope) {
     clearDelayedActionTimers()
     return () => {
       stopLateTabs?.()
+      tabSwitchSeqRef.current += 1
       sessionTabActionSheetRequestSeqRef.current += 1
       sessionTabActionSheetKeyboardHideSubRef.current?.remove()
       clearPendingLiveInputCommit()
@@ -157,6 +160,7 @@ export function useMobileSessionStartup(scope: MobileSessionStartupScope) {
     clearTerminalCache,
     setSplitTerminalHandles,
     terminalPaneViewportsRef,
+    tabSwitchSeqRef,
     readLastSessionTabs,
     watchLastSessionTabs
   ])

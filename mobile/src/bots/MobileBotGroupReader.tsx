@@ -1,10 +1,11 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import {
   botGroupOperationAdmitted,
   createBotGroupJournalIndexer,
   type BotGroupLiveReader
 } from '../../../src/shared/bots/bot-group'
 import { botGroupTakesOverOf } from '../../../src/shared/bots/bot-group-turn-takeovers'
+import { createKeyedUpdateListeners } from '../host-screen/identity/updates/keyed-update-listeners'
 import { useAppActive } from '../hooks/use-now'
 import type { StructuredMobileSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-contract'
 import type { StructuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
@@ -19,22 +20,64 @@ export type MobileBotGroupSession = StructuredMobileSession & {
   groupTurnItems: BotGroupLiveReader
 }
 
+function createRoomSessions() {
+  const current = new Map<string, MobileBotGroupSession>()
+  // Only working state and pending prompts affect the room outside the turns.
+  let header = { working: new Set<string>(), prompts: new Map<string, MobileBotGroupSession>() }
+  const listeners = createKeyedUpdateListeners()
+  const read = (id: string) => current.get(id)
+  const snapshot = () => header
+  const report = (id: string, session: MobileBotGroupSession | null) => {
+    if (current.get(id) === (session ?? undefined)) {
+      return
+    }
+    if (session) {
+      current.set(id, session)
+    } else {
+      current.delete(id)
+    }
+    const busy = !!session?.isWorking
+    const pending = session?.permission || session?.question ? session : undefined
+    const headerChanged = busy !== header.working.has(id) || pending !== header.prompts.get(id)
+    if (headerChanged) {
+      const working = new Set(header.working)
+      const prompts = new Map(header.prompts)
+      if (busy) {
+        working.add(id)
+      } else {
+        working.delete(id)
+      }
+      if (pending) {
+        prompts.set(id, pending)
+      } else {
+        prompts.delete(id)
+      }
+      header = { working, prompts }
+    }
+    listeners.notify([id], !headerChanged)
+  }
+  return {
+    read,
+    snapshot,
+    report,
+    subscribe: listeners.subscribe,
+    subscribeKey: listeners.subscribeKey
+  }
+}
+
+export type RoomSessionUpdates = Pick<
+  ReturnType<typeof createRoomSessions>,
+  'read' | 'subscribeKey'
+>
+
 export function useMobileBotGroupSessions() {
-  const [sessions, setSessions] = useState<ReadonlyMap<string, MobileBotGroupSession>>(new Map())
-  const report = useCallback(
-    (id: string, session: MobileBotGroupSession | null) =>
-      setSessions((previous) => {
-        const next = new Map(previous)
-        if (session) {
-          next.set(id, session)
-        } else {
-          next.delete(id)
-        }
-        return next
-      }),
-    []
+  const [updates] = useState(createRoomSessions)
+  const { working, prompts } = useSyncExternalStore(
+    updates.subscribe,
+    updates.snapshot,
+    updates.snapshot
   )
-  return { sessions, report }
+  return { working, prompts, report: updates.report, updates }
 }
 
 export const MobileBotGroupReader = memo(function Reader({

@@ -67,6 +67,23 @@ describe('detectTerminalWaitBlockedReason', () => {
     ).toBeNull()
   })
 
+  it('reports the Claude 2.1.332 Code Mode menu, not text that mentions it', () => {
+    const menu = [
+      '  Code Mode (experimental)',
+      '',
+      '  \u276f No, start without it',
+      '    Yes, turn on Code Mode',
+      '',
+      '  Enter to confirm \u00b7 Esc to start without it'
+    ].join('\n')
+    expect(detectTerminalWaitBlockedReason(menu)).toBe('agent-startup-menu-prompt')
+    expect(
+      detectTerminalWaitBlockedReason(
+        'Pick "Yes, turn on Code Mode".\nCode Mode (experimental) is on\nEnter to confirm \u00b7 Esc to cancel'
+      )
+    ).toBeNull()
+  })
+
   it('ends an exited Vibe update menu at a shell prompt that sends no shell markers', async () => {
     await loadHeadlessEmulator()
     const runtime = new OrcaRuntimeService()

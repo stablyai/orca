@@ -53,6 +53,7 @@ import {
   withKiroStandaloneHooksStatus
 } from './standalone-hooks'
 import { isPlainRecord } from '../../shared/validation/plain-record'
+import { errorMessage } from '../../shared/errors/error-message'
 
 // Kiro injects hook stdout into model context; every path must stay silent.
 function getManagedScript(target: 'local' | 'posix' = 'local'): string {
@@ -288,7 +289,7 @@ export class KiroHookService {
       }
       return withKiroStandaloneHooksStatus(buildStatus(agentsDir, files), standalone)
     } catch (err) {
-      return status(agentsDir, 'error', err instanceof Error ? err.message : String(err))
+      return status(agentsDir, 'error', errorMessage(err))
     }
   }
 

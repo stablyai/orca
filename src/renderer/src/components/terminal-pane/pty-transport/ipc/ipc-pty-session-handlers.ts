@@ -49,7 +49,7 @@ export function createIpcPtySessionHandlers({
     {
       data: (data: string, meta?: PtyDataMeta) => void
       replay: (data: string) => void
-      writeUnavailable: () => void
+      writeUnavailable: (inputClosed?: boolean) => void
     }
   >()
   const ownedExitHandlers = new Map<string, (code: number) => void>()
@@ -113,9 +113,9 @@ export function createIpcPtySessionHandlers({
       }
       outputProcessor.processData(chunk, getCallbacks(), undefined, meta)
     }
-    const writeUnavailable = (): void => {
+    const writeUnavailable = (inputClosed?: boolean): void => {
       if (getPtyId() === id) {
-        getCallbacks().onWriteUnavailable?.()
+        getCallbacks().onWriteUnavailable?.(inputClosed)
       }
     }
     ptyReplayHandlers.set(id, replay)

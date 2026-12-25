@@ -54,7 +54,7 @@ import {
   type BotSlackSetUp as SlackSetUpArgs
 } from '../../../shared/rpc-contract/bots-connector-setup-params'
 import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
-import { CONNECT_UPDATE_HOST } from '@/components/bots/bot-host-copy'
+import { CONNECT_UPDATE_HOST } from '@/lib/host-copy/bot-host-copy'
 import { botHostTarget } from './bot-hosts'
 import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 
@@ -110,8 +110,6 @@ export function botSlackCalls(hostId: ExecutionHostId) {
     /** The token is handed to the host's cloud and nowhere else. */
     saveGrant: (args: { refreshToken: string }) =>
       call<{ teamId: string }>(hostId, 'bots.slack.saveGrant', args),
-    forgetGrant: (args: { teamId: string }) =>
-      call<undefined>(hostId, 'bots.slack.forgetGrant', args),
     /** Without a team, the bot's first workspace; `teams` lists every one, from a newer cloud. */
     state: (args: { botId: string; teamId?: string }) =>
       call<ConnectorBotSlackStateResponse>(hostId, 'bots.slack.state', args),

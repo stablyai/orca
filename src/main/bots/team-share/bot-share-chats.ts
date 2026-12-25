@@ -24,7 +24,7 @@ import {
   type BotHomeOf
 } from '../../../shared/bots/bot-home-of'
 import { NO_HOME_CHAT_ID } from '../../../shared/bots/bot-chat-tree-model'
-import { hostChatId } from '../bot-chat-tree-viewer'
+import { hostChatId } from '../chat-tree/bot-chat-tree-viewer'
 import type {
   BotShareCallerScope,
   RpcCallerScope
@@ -36,7 +36,7 @@ import { actingShareScopeOf } from './teammate-view-caller'
 import {
   readBotConversationActsFor,
   type BotConversationActsForSources
-} from '../bot-conversation-acts-for'
+} from '../access/bot-conversation-acts-for'
 import { chatWorkPerson, isWorkOf, readWorkPeople, type WorkPerson } from './work-person'
 
 export function botShareScopeOf(

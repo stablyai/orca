@@ -16,6 +16,7 @@ import type { WslHostDistro } from '../../../../../../shared/remote-runtime/wsl-
 import { getWslHostServerFilesMissingLabel } from './wsl-host-row-status'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWslHostsAcceptNewWork } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { WslHostSetAsideButton } from '../../../wsl-host-set-aside/WslHostSetAsideButton'
 import {
   useWslMoveOrchestratorStatus,
   wslMoveOrchestratorRecordFor
@@ -40,6 +41,7 @@ export function AddWslHostFormPanel({
   onSelectDistro,
   onRefresh,
   onSubmit,
+  onSetAside = null,
   onCancel
 }: {
   distros: readonly WslHostDistro[]
@@ -56,6 +58,8 @@ export function AddWslHostFormPanel({
   /** Re-reads the registered distros, e.g. after `wsl --import` in another window. */
   onRefresh: () => void
   onSubmit: () => void
+  /** The Add met an earlier server's leftover files; null when it did not. */
+  onSetAside?: (() => void) | null
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -230,6 +234,13 @@ export function AddWslHostFormPanel({
           <p role="alert" className="text-xs text-destructive wrap-anywhere">
             {error}
           </p>
+        ) : null}
+        {error && onSetAside ? (
+          <WslHostSetAsideButton
+            distro={selectedDistro}
+            disabled={adding || selectedDistro === ''}
+            onClick={onSetAside}
+          />
         ) : null}
       </div>
 

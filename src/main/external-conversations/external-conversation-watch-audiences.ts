@@ -128,8 +128,9 @@ function standingPrompts(listener: ConversationWatchListener): ConversationWatch
     }
     listener(event)
     if (event.kind === 'snapshot') {
-      for (const { conversation, worktreeId, paneKey, prompt, answers } of event.conversations) {
-        if (prompt) {
+      for (const { trace, prompt, ...entry } of event.conversations) {
+        if (prompt && !trace?.waitsForAgent) {
+          const { conversation, worktreeId, paneKey, answers } = entry
           restated.set(paneKey, prompt.promptId)
           listener({ kind: 'prompt', conversation, worktreeId, paneKey, prompt, answers })
         }

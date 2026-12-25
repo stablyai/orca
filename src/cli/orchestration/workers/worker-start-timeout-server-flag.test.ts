@@ -4,19 +4,23 @@ import { RuntimeClientError } from '../../runtime/connection/types'
 import { resolveOrchestrationCliExecutable } from '../recovery/orchestration-recovery-command'
 import { reconcileWorkerStartTimeout } from './worker-start-timeout'
 
-function pendingClient(): Pick<RuntimeClient, 'call' | 'environmentSelector' | 'isRemote'> {
+const PENDING = {
+  requestId: 'request_1',
+  method: 'orchestration.workerStart',
+  state: 'pending',
+  receipt: { accepted: { dispatchId: 'dispatch:1' } }
+}
+
+function clientAnswering(
+  answer: (on: string | undefined) => unknown
+): Pick<RuntimeClient, 'call' | 'environmentSelector' | 'isRemote'> {
   const client = {
     isRemote: false,
     environmentSelector: null,
-    call: async () => ({
+    call: async (_method: string, params: { on?: string }) => ({
       id: 'request',
       ok: true,
-      result: {
-        requestId: 'request_1',
-        method: 'orchestration.workerStart',
-        state: 'pending',
-        receipt: { accepted: { dispatchId: 'dispatch:1' } }
-      },
+      result: answer(params.on),
       _meta: { runtimeId: 'local' }
     })
   }
@@ -40,13 +44,14 @@ function queryCommandOf(error: RuntimeClientError): string[] | undefined {
 }
 
 async function recoveryQueryCommand(
-  flags?: ReadonlyMap<string, string | boolean>
+  flags?: ReadonlyMap<string, string | boolean>,
+  answer: (on: string | undefined) => unknown = () => PENDING
 ): Promise<string[] | undefined> {
   const error = new RuntimeClientError('runtime_timeout', 'Timed out.', {
     orchestrationRequestId: 'request_1'
   })
   const recovered = await reconcileWorkerStartTimeout(
-    pendingClient(),
+    clientAnswering(answer),
     flags ?? new Map(),
     error
   ).catch((caught: unknown) => caught)
@@ -79,5 +84,43 @@ describe('worker-start timeout recovery target', () => {
       'dispatch:1',
       '--json'
     ])
+  })
+
+  it('asks the paired server about a forwarded start this Orca holds no receipt for', async () => {
+    const query = await recoveryQueryCommand(new Map([['on', 'devbox']]), (on) =>
+      on === 'devbox' ? PENDING : { requestId: 'request_1', state: 'absent' }
+    )
+
+    expect(query?.slice(1)).toEqual([
+      'orchestration',
+      'request-show',
+      '--request',
+      'request_1',
+      '--on',
+      'devbox',
+      '--environment',
+      'local',
+      '--json'
+    ])
+  })
+
+  it.each([
+    ['leaves a completed start only the paired server reports unconfirmed', 'devbox', undefined],
+    ['returns a completed start this Orca recorded', undefined, 'dispatch:1']
+  ])('%s', async (_case, holder, dispatchId) => {
+    const receipt = { dispatchId: 'dispatch:1', taskId: 'task_1', state: 'ready' }
+    const recovered = await reconcileWorkerStartTimeout(
+      clientAnswering((on) =>
+        on === holder
+          ? { ...PENDING, state: 'completed', receipt }
+          : { requestId: 'request_1', state: 'absent' }
+      ),
+      new Map([['on', 'devbox']]),
+      new RuntimeClientError('runtime_timeout', 'Timed out.', {
+        orchestrationRequestId: 'request_1'
+      })
+    )
+
+    expect(recovered?.result.dispatchId).toBe(dispatchId)
   })
 })

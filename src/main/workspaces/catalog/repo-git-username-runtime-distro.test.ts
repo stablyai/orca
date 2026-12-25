@@ -1,4 +1,4 @@
-// A `C:\` project whose runtime is a WSL distro runs its username Git in that distro (E9).
+// A `C:\` project whose runtime is a WSL distro runs its username Git in that distro.
 import { describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../shared/repository/repo-types'
 

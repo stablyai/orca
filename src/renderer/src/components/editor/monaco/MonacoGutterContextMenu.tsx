@@ -10,6 +10,7 @@ import {
 import { useAppStore } from '@/store/index'
 import { getRuntimeGitRemoteFileUrl } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { formatPathLineReference } from '../contextual-copy/line-copy-path'
+import { beginAsyncClipboardCopy } from '@/lib/clipboard/copy-clipboard-text'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { useTranslate } from '@/i18n/use-translate'
@@ -94,11 +95,12 @@ export function MonacoGutterContextMenu({
             if (!resolved) {
               return
             }
+            const isCurrent = beginAsyncClipboardCopy()
             const url = await getRuntimeGitRemoteFileUrl(resolved.git, {
               relativePath: resolved.relativePath,
               ...getRemoteUrlLineRange(line, selection)
             })
-            if (url) {
+            if (url && isCurrent()) {
               window.api.ui.writeClipboardText(url)
             }
           }}

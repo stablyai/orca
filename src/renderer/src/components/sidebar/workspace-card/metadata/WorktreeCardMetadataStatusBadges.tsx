@@ -4,7 +4,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { getReviewChecksTone } from '@/components/github/review-state-presentation'
 import { CircleCheck, CircleX, Clock } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import '../activity/worktree-card-empty-inputs'
 import { checksLabel } from '../review/workspace-review-check-label'
 import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
 import { translate } from '@/i18n/i18n'
