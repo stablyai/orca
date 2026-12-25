@@ -17,7 +17,7 @@ import {
 import { RuntimeOrcadMigrationImport } from '../hosts/migration/runtime-orcad-migration-import'
 import { RuntimeClientScrollback } from '../terminal/output/runtime-client-scrollback'
 import { RuntimeWslMoveTerminalFacts } from '../workspaces/metadata/runtime-wsl-move-terminal-facts'
-import { OrcaRuntimeWithWindowlessTerminalActivity } from '../sidebar-inputs/temporal/orca-runtime-windowless-terminal-activity'
+import { OrcaRuntimeWithTerminalTurnStops } from '../terminal/stop/terminal-turn-stop-request'
 
 type RestartResumeRuntime = Pick<
   OrcaRuntimeService,
@@ -170,7 +170,7 @@ function createTerminalWorkerRestartResume(
 export const RESUME_WORK_ON_RESTART_ENV = 'ORCA_RESUME_WORK_ON_RESTART'
 
 /** Holds what moves work across hosts and restarts, built once every terminal and launch method it uses exists. */
-export abstract class OrcaRuntimeWithTerminalWorkerRestartResume extends OrcaRuntimeWithWindowlessTerminalActivity {
+export abstract class OrcaRuntimeWithTerminalWorkerRestartResume extends OrcaRuntimeWithTerminalTurnStops {
   readonly clientScrollback = new RuntimeClientScrollback({
     getStore: () => this.store,
     resolveWorkspaceSelector: (selector) => this.resolveWorkspaceSelector(selector),
@@ -254,8 +254,8 @@ export abstract class OrcaRuntimeWithTerminalWorkerRestartResume extends OrcaRun
   }
 
   override onPtyExit(
-    ...args: Parameters<OrcaRuntimeWithWindowlessTerminalActivity['onPtyExit']>
-  ): ReturnType<OrcaRuntimeWithWindowlessTerminalActivity['onPtyExit']> {
+    ...args: Parameters<OrcaRuntimeWithTerminalTurnStops['onPtyExit']>
+  ): ReturnType<OrcaRuntimeWithTerminalTurnStops['onPtyExit']> {
     // Read first: the exit may prune the PTY's record.
     const worktreeId = this.ptysById.get(args[0])?.worktreeId
     const result = super.onPtyExit(...args)

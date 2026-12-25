@@ -310,6 +310,8 @@ export type RuntimeMobileSessionTabsSnapshot = {
   tabGroupLayout?: TabGroupLayoutNode | null
   retiredTerminalSurfaces?: RuntimeMobileSessionRetiredTerminalSurface[]
   closedTerminalSurfaces?: RuntimeMobileSessionClosedTerminalSurface[]
+  /** Host-held: the tabs whose removal, seen by this host, left the list with no terminal. */
+  lastTerminalTabIds?: string[]
   /** Desktop publication only; outward session-tab results contain visible rows, not this inventory. */
   browserPageInventory?: BrowserPageInventoryEntry[]
   tabs: RuntimeMobileSessionSnapshotTab[]
@@ -353,6 +355,8 @@ export type RuntimeMobileSessionTabsResult = {
   retiredTerminalSurfaces?: RuntimeMobileSessionRetiredTerminalSurface[]
   /** Absent from older hosts; older clients ignore it. */
   closedTerminalSurfaces?: RuntimeMobileSessionClosedTerminalSurface[]
+  /** The list is empty because the user closed its last terminals. Absent from older hosts, and when the host cannot tell. */
+  emptiedByUser?: true
   tabs: RuntimeMobileSessionClientTab[]
   /** A teammate's own list: when it last gained or lost a tab. Absent from older hosts. */
   tabListChangedAt?: number

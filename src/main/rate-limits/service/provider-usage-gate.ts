@@ -47,6 +47,8 @@ export function hasZcodeConfiguredCredential(result: ZcodePlanResolvedConfig): b
 
 /** Tracks per-provider usage policies, abort signals, and configured-only probe skips. */
 export class ProviderUsageGate {
+  /** Paired clients streaming usage (accounts.subscribe); headless hosts have no window to watch. */
+  viewers = 0
   private museUsageEnabledResolver: MuseUsageEnabledResolver | null = null
   private providerUsagePolicyResolver: ProviderUsagePolicyResolver | null = null
   private readonly abortControllers = new Map<GatedUsageProvider, AbortController>()
@@ -77,26 +79,34 @@ export class ProviderUsageGate {
     this.providerUsagePolicyResolver = resolver
   }
 
-  getPolicy(
+  getPolicy(provider: GatedUsageProvider): ProviderUsagePolicy {
+    return this.resolvePolicy(provider, { hasPairedViewer: this.viewers > 0 })
+  }
+
+  /** Whether a native chat may preview this provider's accounts with nobody watching usage. */
+  isEnabledForPreview(provider: GatedUsageProvider): boolean {
+    return (
+      this.resolvePolicy(provider, { hasPairedViewer: false, nativeChatPreview: true }) !==
+      'disabled'
+    )
+  }
+
+  private resolvePolicy(
     provider: GatedUsageProvider,
-    hasPairedViewer: boolean,
-    nativeChatPreview?: ProviderUsagePolicyContext['nativeChatPreview']
+    context: ProviderUsagePolicyContext
   ): ProviderUsagePolicy {
     if (provider === 'muse' && this.hasDisabledMuseOverride()) {
       return 'disabled'
     }
-    return (
-      this.providerUsagePolicyResolver?.(provider, { hasPairedViewer, nativeChatPreview }) ??
-      'enabled'
-    )
+    return this.providerUsagePolicyResolver?.(provider, context) ?? 'enabled'
   }
 
-  isEnabled(provider: GatedUsageProvider, hasPairedViewer: boolean): boolean {
-    return this.getPolicy(provider, hasPairedViewer) !== 'disabled'
+  isEnabled(provider: GatedUsageProvider): boolean {
+    return this.getPolicy(provider) !== 'disabled'
   }
 
-  isActiveForPolling(provider: ActiveRateLimitProvider, hasPairedViewer: boolean): boolean {
-    const policy = this.getPolicy(provider, hasPairedViewer)
+  isActiveForPolling(provider: ActiveRateLimitProvider): boolean {
+    const policy = this.getPolicy(provider)
     if (policy === 'disabled') {
       return false
     }
@@ -111,10 +121,9 @@ export class ProviderUsageGate {
   }
 
   /** Skipped now for a missing credential, as opposed to turned off. */
-  isMissingCredentialSkip(provider: 'opencode-go' | 'zcode', hasPairedViewer: boolean): boolean {
+  isMissingCredentialSkip(provider: 'opencode-go' | 'zcode'): boolean {
     return (
-      this.configuredOnlySkipped.has(provider) &&
-      this.getPolicy(provider, hasPairedViewer) === 'configured-only'
+      this.configuredOnlySkipped.has(provider) && this.getPolicy(provider) === 'configured-only'
     )
   }
 
@@ -157,12 +166,8 @@ export class ProviderUsageGate {
     )
   }
 
-  settleConfiguredOnlySkip(
-    provider: 'opencode-go' | 'zcode',
-    hasPairedViewer: boolean,
-    hasCredential: boolean
-  ): boolean {
-    if (this.getPolicy(provider, hasPairedViewer) === 'configured-only' && !hasCredential) {
+  settleConfiguredOnlySkip(provider: 'opencode-go' | 'zcode', hasCredential: boolean): boolean {
+    if (this.getPolicy(provider) === 'configured-only' && !hasCredential) {
       this.configuredOnlySkipped.add(provider)
       return true
     }
@@ -212,7 +217,6 @@ export class ProviderUsageGate {
 
   reconcileState(
     state: InternalRateLimitState,
-    hasPairedViewer: boolean,
     onDisabled: (provider: GatedUsageProvider) => void
   ): {
     nextState: InternalRateLimitState
@@ -241,7 +245,7 @@ export class ProviderUsageGate {
     }
 
     for (const [provider, slot] of GATED_PROVIDER_STATE_SLOTS) {
-      const policy = this.getPolicy(provider, hasPairedViewer)
+      const policy = this.getPolicy(provider)
       const previousPolicy = this.recordPolicyTransition(provider, policy)
       const disabledSnapshot = providerDisabledUsageSnapshot(provider)
       if (policy === 'disabled') {
