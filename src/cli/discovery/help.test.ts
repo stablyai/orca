@@ -55,6 +55,7 @@ describe('formatCommandHelp', () => {
 
   it.each([
     ['orchestration', 'send'],
+    ['orchestration', 'run-list'],
     ['worktree', 'create'],
     ['worktree', 'rm'],
     ['agent', 'launch']
