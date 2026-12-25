@@ -2,7 +2,7 @@
 // one it verified as another chat, or verified as none (a paired client, no evidence), says none; the
 // host's own delivery of a run's result reads the turn.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { OWNER_ACTS_FOR } from '../../../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../../../../shared/bots/access/bot-acts-for'
 
 const { reply } = vi.hoisted(() => ({ reply: vi.fn() }))
 // The owner's own turn: only a caller Orca trusts may say so.

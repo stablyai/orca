@@ -2,7 +2,7 @@
 import {
   botChatTreeDispatchIds,
   type BotChatTreeDispatch
-} from '../../shared/bots/bot-chat-tree-model'
+} from '../../shared/bots/chat-tree/bot-chat-tree-model'
 import type { DispatchCreatorLink } from '../runtime/orchestration/db/dispatch-context/dispatch-links-by-id'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 

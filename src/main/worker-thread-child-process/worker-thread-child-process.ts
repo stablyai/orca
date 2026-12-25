@@ -3,7 +3,7 @@ import { monotonicNow } from '../../shared/concurrency/deadline-settle-notifier'
 import { errorMessage } from '../../shared/errors/error-message'
 import { LazyWorkerThreadHost } from '../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
-import { createChildProcessWorker } from './child-process-worker-factory'
+import { createChildProcessHost, isHelper, replaceWhenStalled } from './child-process-helper'
 import type {
   DiscoveryQuery,
   DiscoveryResult,
@@ -54,7 +54,7 @@ export class WorkerThreadChildProcessHost {
   // Settles true on the current worker's 'ready', false if it exits first.
   private ready: { promise: Promise<boolean>; settle: (ready: boolean) => void } | null = null
 
-  constructor(factory: WorkerThreadFactory = createChildProcessWorker) {
+  constructor(factory: WorkerThreadFactory = createChildProcessHost) {
     this.host = new LazyWorkerThreadHost<WorkerThreadServerEvent>({
       factory,
       idleTeardownMs: IDLE_TEARDOWN_MS,
@@ -69,10 +69,16 @@ export class WorkerThreadChildProcessHost {
             ? `Child process worker exited with code ${code}`
             : `Child process worker failed: ${this.workerError}`
         ),
-      isIdle: () => this.idle(),
+      // Replacing a retired helper would fork this process at its current size.
+      isIdle: () => this.idle() && (!isHelper(this.host.current) || this.stalled),
       onUnavailable: (error) =>
         console.warn(`[worker-thread-child-process] worker unavailable. ${errorMessage(error)}`)
     })
+  }
+
+  /** A launch is blocking this host's helper; what it already runs stays with it. */
+  get stalled(): boolean {
+    return isHelper(this.host.current) && this.host.current.stalled
   }
 
   /** Starts or reuses the worker; false while it cannot run. After a failed start, false until a replacement answers. */
@@ -303,9 +309,7 @@ export class WorkerThreadChildProcessHost {
   }
 }
 
-let sharedHost: WorkerThreadChildProcessHost | null = null
-const shared = (): WorkerThreadChildProcessHost =>
-  (sharedHost ??= new WorkerThreadChildProcessHost())
+const shared = replaceWhenStalled(() => new WorkerThreadChildProcessHost())
 export const workerDisabled = (): boolean => process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED === '1'
 
 export function spawnProcessOnWorkerThread(
