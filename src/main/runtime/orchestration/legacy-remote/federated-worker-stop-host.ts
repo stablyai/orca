@@ -1,10 +1,7 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { WorkerStopReceipt } from '../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import { archiveWorkerOutputBeforeStop } from '../../rpc/methods/orchestration/worker/stop/worker-stop-archive'
-import {
-  describeUnconfirmedAgentStop,
-  describeUnconfirmedStop
-} from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { hermesWorkerTurn } from '../workers/lifecycle/hermes-worker-turn'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
@@ -55,19 +52,7 @@ export async function stopRemoteAttachment(
     }
   }
   const turn = hermesWorkerTurn(runtime, observation.terminal)
-  if (turn && !turn.ended() && !(await turn.interrupt())) {
-    const attachment = db.markRemoteAttachmentStopUnknown(
-      params.dispatchId,
-      describeUnconfirmedStop('it is live')
-    )
-    return {
-      dispatchId: params.dispatchId,
-      state: attachment.state,
-      alreadySettled: false,
-      processAction: 'none',
-      lastError: attachment.last_error
-    }
-  }
+  const turnEnded = !turn || turn.ended() || (await turn.interrupt())
   archiveWorkerOutputBeforeStop({
     runtime,
     db,
@@ -77,8 +62,8 @@ export async function stopRemoteAttachment(
   })
   try {
     const close = await runtime.closeTerminal(observation.terminal.handle)
-    if (!close.ptyKilled) {
-      // The tab is retired but the process was never confirmed stopped, so
+    if (!close.ptyKilled || !turnEnded) {
+      // The tab is retired but the process or its turn was never confirmed stopped, so
       // the coordinator must not be told this dispatch reached 'stopped'.
       const attachment = db.markRemoteAttachmentStopUnknown(
         params.dispatchId,

@@ -38,11 +38,8 @@ export function hermesWorkerTurn(
           hookRows: runtime.readAgentStatusOfPanes([paneKey])
         })
       : null
-  const ended = () => {
-    const row = readRow()
-    // Orca infers `interrupted` from the key press alone, before Hermes confirms anything.
-    return row?.state === 'done' && row.interrupted !== true
-  }
+  // An `interrupted` row counts: after a user's Ctrl+C it holds back Hermes' own turn end.
+  const ended = () => readRow()?.state === 'done'
   return {
     ended,
     interrupt: async () => {

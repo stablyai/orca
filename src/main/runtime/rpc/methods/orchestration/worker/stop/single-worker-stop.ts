@@ -6,17 +6,19 @@ import type { WorkerStopReceipt } from '../../../../../../../shared/orchestratio
 import { RemoteCapabilities, RemoteStopReceipt, remoteHelpers } from './worker-stop-remote-receipt'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { RpcContext } from '../../../../core'
-import {
-  describeUnconfirmedAgentStop,
-  describeUnconfirmedStop
-} from '../../../../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { describeUnconfirmedAgentStop } from '../../../../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { hermesWorkerTurn } from '../../../../../orchestration/workers/lifecycle/hermes-worker-turn'
-import { setWorkerStopTurnProven } from '../../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
+import {
+  isWorkerStopTurnUnproven,
+  setWorkerStopTurnProven
+} from '../../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
 import {
   ORCHESTRATION_WORKER_STOP_HELPERS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY
 } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import type { RuntimeTerminalClose } from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { inspectWorkerTerminal } from '../observation/worker-observation'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
 import { refuseFederatedStopWhileKeptOpen } from '../worker-keep-open'
@@ -216,18 +218,9 @@ export async function stopSingleWorker(
   const turn = hermesWorkerTurn(runtime, observation.terminal)
   if (turn && !turn.ended()) {
     setWorkerStopTurnProven(db, dispatchId, false)
-    if (!(await turn.interrupt())) {
-      // Its pane stays open: closing it leaves the turn running with nothing attached to end it.
-      const worker = db.getWorkerDispatch(dispatchId)
-      return unknownReceipt(
-        dispatchId,
-        worker && worker.state !== 'stopping'
-          ? worker
-          : db.markWorkerStopUnknown(dispatchId, describeUnconfirmedStop('it is live')),
-        'none'
-      )
+    if (await turn.interrupt()) {
+      setWorkerStopTurnProven(db, dispatchId, true)
     }
-    setWorkerStopTurnProven(db, dispatchId, true)
   }
   archiveWorkerOutputBeforeStop({
     runtime,
@@ -244,24 +237,9 @@ export async function stopSingleWorker(
     .closeTerminal(liveHandle)
     .then((close) => ({ close }) as const)
     .catch((error: unknown) => ({ error: errorMessage(error) }) as const)
-  // A concurrent process exit already proves and settles stop; do not re-settle or report uncertainty.
-  if (db.getWorkerDispatch(dispatchId)?.state !== 'stopped') {
-    if ('error' in closed) {
-      return unknownReceipt(
-        dispatchId,
-        db.markWorkerStopUnknown(dispatchId, closed.error),
-        'unknown'
-      )
-    }
-    if (!closed.close.ptyKilled) {
-      // Tab retirement alone does not prove the agent stopped.
-      return unknownReceipt(
-        dispatchId,
-        db.markWorkerStopUnknown(dispatchId, describeUnconfirmedAgentStop(closed.close)),
-        'closed_agent_terminal'
-      )
-    }
-    db.settleWorkerStop(dispatchId)
+  const unproven = settleStopAfterClose(db, dispatchId, closed)
+  if (unproven) {
+    return unproven
   }
   bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
   runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
@@ -272,6 +250,41 @@ export async function stopSingleWorker(
     processAction: 'closed_agent_terminal',
     ...('close' in closed ? { close: closed.close } : {})
   }
+}
+
+/** Settles the stop, or returns the receipt of a close that did not prove it. */
+function settleStopAfterClose(
+  db: OrchestrationDb,
+  dispatchId: string,
+  closed: { close: RuntimeTerminalClose } | { error: string }
+): WorkerStopReceipt | null {
+  const worker = db.getWorkerDispatch(dispatchId)
+  // A concurrent process exit already proves and settles stop; do not re-settle or report uncertainty.
+  if (worker?.state === 'stopped') {
+    return null
+  }
+  const processAction = 'error' in closed ? 'unknown' : 'closed_agent_terminal'
+  // The pane's exit already recorded this stop's outcome.
+  if (worker && worker.state !== 'stopping') {
+    return unknownReceipt(dispatchId, worker, processAction)
+  }
+  if ('error' in closed) {
+    return unknownReceipt(
+      dispatchId,
+      db.markWorkerStopUnknown(dispatchId, closed.error),
+      processAction
+    )
+  }
+  if (!closed.close.ptyKilled || (worker && isWorkerStopTurnUnproven(worker))) {
+    // Tab retirement, or a killed PTY whose turn runs elsewhere, does not prove the agent stopped.
+    return unknownReceipt(
+      dispatchId,
+      db.markWorkerStopUnknown(dispatchId, describeUnconfirmedAgentStop(closed.close)),
+      processAction
+    )
+  }
+  db.settleWorkerStop(dispatchId)
+  return null
 }
 
 function settledReceipt(dispatchId: string, state: string): WorkerStopReceipt {
