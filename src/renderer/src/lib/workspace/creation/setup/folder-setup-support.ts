@@ -6,7 +6,10 @@ import {
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import type { WorkspaceHookOwner } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { RuntimeCapability } from '../../../../../../shared/remote-runtime/protocol/protocol-version'
-import { WORKTREE_FOLDER_SETUP_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import {
+  WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY,
+  WORKTREE_FOLDER_SETUP_RUNTIME_CAPABILITY
+} from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 
 export type FolderSetupSupport = 'supported' | 'unsupported' | 'pending'
@@ -36,13 +39,13 @@ type FolderSetupObservation = {
 }
 
 // Active readers own answers; the runtime compatibility cache handles reuse after they leave.
-const folderSetupObservations = new Map<string, FolderSetupObservation>()
+const capabilityObservations = new Map<string, FolderSetupObservation>()
 
-function probeFolderSetup(
+function probeRuntimeCapability(
   environmentId: string,
   capability: RuntimeCapability = WORKTREE_FOLDER_SETUP_RUNTIME_CAPABILITY
 ): Promise<boolean> {
-  const observation = folderSetupObservations.get(`${capability}:${environmentId}`)
+  const observation = capabilityObservations.get(`${capability}:${environmentId}`)
   if (observation?.probe) {
     return observation.probe
   }
@@ -50,7 +53,7 @@ function probeFolderSetup(
     .then((supported) => {
       if (
         observation &&
-        folderSetupObservations.get(`${capability}:${environmentId}`) === observation &&
+        capabilityObservations.get(`${capability}:${environmentId}`) === observation &&
         observation.answer !== supported
       ) {
         observation.answer = supported
@@ -77,7 +80,27 @@ export function resolveFolderSetupSupported(
   const host = folderSetupHost(repo)
   return host.kind === 'known'
     ? Promise.resolve(host.supported)
-    : probeFolderSetup(host.environmentId, capability)
+    : probeRuntimeCapability(host.environmentId, capability)
+}
+
+function clientHookSettingsHost(repo: WorkspaceHookOwner | null | undefined): FolderSetupHost {
+  const host = parseExecutionHostId(repo ? getRepoExecutionHostId(repo) : undefined)
+  if (host?.kind === 'runtime') {
+    return { kind: 'runtime', environmentId: host.environmentId }
+  }
+  return { kind: 'known', supported: host === null || host.kind === 'local' }
+}
+
+export function resolveClientHookSettingsSupported(
+  repo: WorkspaceHookOwner | null | undefined
+): Promise<boolean> {
+  const host = clientHookSettingsHost(repo)
+  return host.kind === 'known'
+    ? Promise.resolve(host.supported)
+    : probeRuntimeCapability(
+        host.environmentId,
+        WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
+      )
 }
 
 export function useFolderSetupSupport(
@@ -85,39 +108,53 @@ export function useFolderSetupSupport(
   capability: RuntimeCapability = WORKTREE_FOLDER_SETUP_RUNTIME_CAPABILITY
 ): FolderSetupSupport {
   const host = folderSetupHost(repo)
+  return useRuntimeCapabilitySupport(host, capability)
+}
+
+export function useClientHookSettingsSupport(
+  repo: WorkspaceHookOwner | null | undefined
+): FolderSetupSupport {
+  return useRuntimeCapabilitySupport(
+    clientHookSettingsHost(repo),
+    WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
+  )
+}
+
+function useRuntimeCapabilitySupport(
+  host: FolderSetupHost,
+  capability: RuntimeCapability
+): FolderSetupSupport {
   const environmentId = host.kind === 'runtime' ? host.environmentId : null
   const subscribe = useCallback(
     (listener: () => void) => {
       if (!environmentId) {
         return () => {}
       }
-      let observation = folderSetupObservations.get(`${capability}:${environmentId}`)
+      let observation = capabilityObservations.get(`${capability}:${environmentId}`)
       if (!observation) {
         observation = { answer: undefined, listeners: new Set() }
-        folderSetupObservations.set(`${capability}:${environmentId}`, observation)
+        capabilityObservations.set(`${capability}:${environmentId}`, observation)
       }
       observation.listeners.add(listener)
       return () => {
         observation.listeners.delete(listener)
         if (
           observation.listeners.size === 0 &&
-          folderSetupObservations.get(`${capability}:${environmentId}`) === observation
+          capabilityObservations.get(`${capability}:${environmentId}`) === observation
         ) {
-          folderSetupObservations.delete(`${capability}:${environmentId}`)
+          capabilityObservations.delete(`${capability}:${environmentId}`)
         }
       }
     },
     [environmentId, capability]
   )
   const answer = useSyncExternalStore(subscribe, () =>
-    environmentId
-      ? folderSetupObservations.get(`${capability}:${environmentId}`)?.answer
-      : undefined
+    environmentId ? capabilityObservations.get(`${capability}:${environmentId}`)?.answer : undefined
   )
   useEffect(() => {
     // Re-asked on mount so an in-place host upgrade shows; a failure stays pending for Create to retry.
     if (environmentId) {
-      probeFolderSetup(environmentId, capability).catch(() => {})
+      probeRuntimeCapability(environmentId, capability).catch(() => {})
     }
   }, [environmentId, capability])
   if (host.kind === 'known') {
