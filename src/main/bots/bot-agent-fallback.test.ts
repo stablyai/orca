@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { BotController } from './core/bot-controller'
@@ -272,5 +273,33 @@ describe('bot agent fallback on a usage limit', () => {
     expect(updates).toEqual([
       { lastFallback: { from: 'claude', to: 'codex', at: now, sessionId: 'owner-home' } }
     ])
+  })
+
+  it('moves a run on an agent its automation pins only when the automation opts in', () => {
+    const bot = botOf()
+    const pinned: AutomationBotTarget = {
+      botId: 'bot-1',
+      runsIn: 'new',
+      resultsTo: 'chat',
+      agentSetup: { agent: 'grok' }
+    }
+    let target: AutomationBotTarget | undefined = pinned
+    const { candidates } = createBotAgentFallback({
+      botOfRecord: () => bot,
+      bots: { update: async () => bot },
+      automationTargetOf: (sessionId) => (sessionId === 'owner-home' ? target : undefined)
+    }).fallback
+    const runOn = (provider: AgentSessionRecord['provider']): AgentSessionRecord => ({
+      ...homeRecord('claude'),
+      provider
+    })
+    expect(candidates(runOn('grok'))).toEqual([])
+    expect(candidates(runOn('codex'))).toEqual([])
+    target = { ...pinned, useBotFallback: true }
+    expect(candidates(runOn('grok'))).toEqual(named('codex', 'gemini'))
+    expect(candidates(runOn('codex'))).toEqual(named('gemini'))
+    // A run on the bot's own agent follows the bot's list whatever the flag says.
+    target = { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' }
+    expect(candidates(runOn('claude'))).toEqual(named('codex', 'gemini'))
   })
 })

@@ -9,9 +9,9 @@ import type { UsageLimitContinueDeps } from './structured-agent-session-usage-li
 import type { UsageLimitFallbackEntry } from './structured-agent-session-usage-limit-fallback-types'
 import {
   sendUsageLimitProviderFallback,
-  UsageLimitProviderFallbackRunner,
-  type UsageLimitFallbackAttempt
+  UsageLimitProviderFallbackRunner
 } from './structured-agent-session-usage-limit-fallback'
+import type { UsageLimitFallbackAttempt } from './structured-agent-session-usage-limit-fallback-move-of'
 
 const RESET_AT = 1_800_000_000_000
 

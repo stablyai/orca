@@ -1,8 +1,8 @@
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
-
-/** Tries a few times, one minute apart, before the chat is left to wait out its limit as before. */
-export const FALLBACK_MAX_ATTEMPTS = 3
-export const FALLBACK_RETRY_MS = 60_000
+import {
+  FALLBACK_MAX_ATTEMPTS,
+  FALLBACK_RETRY_MS
+} from './structured-agent-session-usage-limit-fallback-move-of'
 
 /** Moves an unresponsive chat again a minute later. A retry whose read fails tries again, up to
  *  the attempt limit in a row, so a transient failure never leaves the chat without a retry.

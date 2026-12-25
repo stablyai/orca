@@ -31089,6 +31089,8 @@
       "onEvents": "When something happens…",
       "letBotReact": "Let {{name}} react",
       "letBotReactHelp": "Each result starts a turn so {{name}} can act on it.",
+      "useBotFallback": "Use {{name}}'s fallback agents",
+      "useBotFallbackHelp": "When this agent hits a usage limit, the run moves on to the next one.",
       "runsInUntitledChat": "An untitled chat",
       "agent": "Agent",
       "agentInChat": "This chat's agent",

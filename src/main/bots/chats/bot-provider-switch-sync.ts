@@ -29,6 +29,7 @@ import {
 export type BotProviderSwitchSyncOptions = {
   rootOfSession?: (sessionId: string) => string
   platform?: NodeJS.Platform
+  automationTargetOf?: BotAgentFallbackDeps['automationTargetOf']
 }
 
 export function createBotProviderSwitchSync(
