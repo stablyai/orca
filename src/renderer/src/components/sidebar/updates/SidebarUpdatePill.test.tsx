@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/index'
 import type { AgentCliUpdateHost } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import type * as cliDef from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
+import { SidebarUpdatePill } from './SidebarUpdatePill'
 import { SidebarUpdatePillGate } from './SidebarUpdatePillGate'
 import * as model from './sidebar-update-pill-model'
 
@@ -155,7 +156,7 @@ describe('SidebarUpdatePill', () => {
       ui: { ...window.api?.ui, set: noop, writeClipboardText: noop }
     } as unknown as typeof window.api
 
-    const { unmount } = render(<SidebarUpdatePillGate />)
+    const { unmount } = render(<SidebarUpdatePill />)
     expect(document.querySelector('[data-sidebar-update-pill]')).toBeNull()
 
     setSt({ updateStatus: AVAIL, agentCliUpdates: H([X], runX) })
@@ -174,7 +175,7 @@ describe('SidebarUpdatePill', () => {
     fireEvent.click(await fBtn('Later'))
     expect(useAppStore.getState().dismissedUpdateVersion).toBe('1.5.0')
     unmount()
-    render(<SidebarUpdatePillGate />)
+    render(<SidebarUpdatePill />)
     expect(document.querySelector('[data-sidebar-update-pill]')).toBeNull()
   })
 })
