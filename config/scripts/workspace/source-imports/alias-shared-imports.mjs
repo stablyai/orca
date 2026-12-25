@@ -12,8 +12,8 @@ const SHARED = 'src/shared/'
 const ALIASED_ROOTS = /^src\/(?:main|preload|renderer|cli|wsl-guest)\//
 // electron-vite's config loader externalizes `#` specifiers, and the config imports these.
 const LOADED_BY_ELECTRON_VITE_CONFIG = new Set([
-  'src/main/ipc/pty/host-env/inherited-orca-identity-env.ts',
-  'src/main/ipc/pty/host-env/spawn-env-keys.ts'
+  'src/main/pty/host-env/inherited-orca-identity-env.ts',
+  'src/main/pty/host-env/spawn-env-keys.ts'
 ])
 const SOURCE = /\.[cm]?tsx?$/
 const LOADER = /^(?:require|import|vi\.\w+)$/

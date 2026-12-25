@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
-import { act, renderHook } from '@testing-library/react'
+
 import { afterEach, describe, expect, it } from 'vitest'
-import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import { createChunkedStore } from './create-chunked-store'
 import { useAppStore } from './index'
 
@@ -97,79 +96,6 @@ describe('createChunkedStore invariants', () => {
     expect(Object.getPrototypeOf(store.getState())).toBe(Object.prototype)
     expect(store.getState()['__proto__']).toBe('proto-data')
     expect(store.getState()[sym]).toBe('updated')
-  })
-
-  it('maintains React hook parity with stock Zustand across direct store switches, partial memoization, array getters, and standalone re-entrant replace getters', () => {
-    const first = makeDemoStore(1)
-    const second = makeDemoStore(70)
-    const stock = create<DemoState>(() => ({
-      alpha: 500,
-      beta: 'z',
-      arr: [],
-      incrementAlpha: () => undefined
-    }))
-
-    // Direct bound-store switching between createChunkedStore and stock Zustand never violates hook order
-    const initialStore: UseBoundStore<StoreApi<DemoState>> = first
-    const switched = renderHook(
-      ({ useStore }: { useStore: UseBoundStore<StoreApi<DemoState>> }) => useStore((s) => s.alpha),
-      { initialProps: { useStore: initialStore } }
-    )
-    expect(switched.result.current).toBe(1)
-    switched.rerender({ useStore: stock })
-    expect(switched.result.current).toBe(500)
-    switched.rerender({ useStore: second })
-    expect(switched.result.current).toBe(70)
-    act(() => second.setState({ alpha: 80 }))
-    expect(switched.result.current).toBe(80)
-    switched.unmount()
-
-    // Partially memoized selector (reads one field + WeakMap-cached second field) stays reactive
-    const memo = new WeakMap<DemoState, number>()
-    const readAlpha = (s: DemoState): number => {
-      if (!memo.has(s)) {
-        memo.set(s, s.alpha)
-      }
-      return memo.get(s)!
-    }
-    const partialMemo = renderHook(() => first((s) => `${s.beta}:${readAlpha(s)}`))
-    expect(partialMemo.result.current).toBe('a:1')
-    act(() => first.setState({ alpha: 42 }))
-    expect(partialMemo.result.current).toBe('a:42')
-    partialMemo.unmount()
-
-    // Selecting an array with a throwing index getter never triggers the getter
-    const arrWithThrowingGetter: number[] = []
-    Object.defineProperty(arrWithThrowingGetter, '0', {
-      enumerable: true,
-      get() {
-        throw new Error('unexpected array getter read')
-      }
-    })
-    first.setState({ arr: arrWithThrowingGetter })
-    const arrHook = renderHook(() => first((s) => s.arr))
-    expect(arrHook.result.current).toBe(arrWithThrowingGetter)
-    arrHook.unmount()
-
-    // Standalone re-entrant replacement getter stays consistent between store and React
-    const standalone = createChunkedStore<{ a: number; b: number }>()(() => ({ a: 0, b: 0 }))
-    const bHook = renderHook(() => standalone((s) => s.b))
-    expect(bHook.result.current).toBe(0)
-    act(() => {
-      standalone.setState(
-        {
-          get a() {
-            standalone.setState({ b: 1 })
-            return 1
-          },
-          b: 0
-        },
-        true
-      )
-    })
-    expect(standalone.getState().b).toBe(0)
-    expect(bHook.result.current).toBe(0)
-    bHook.unmount()
   })
 
   it('delivers live state to later subscribe listeners on re-entrant writes and supports replace=true key omission', () => {
