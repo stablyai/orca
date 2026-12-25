@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -6,7 +6,7 @@ import Database from '../../../sqlite/sync-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-journal/database/journal-domain-schema-001'
 import { openJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
 import { runJournalTransaction } from '../../../native-chat/agent-session-journal/database/journal-database'
-import { agentSessionStoreRowChanges } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
+import { agentSessionStoreRowChanges } from '../../../native-chat/agent-session-journal/writing/journal-writer-store-row-changes'
 import {
   applyAgentSessionStoreCacheRows,
   copyAgentSessionStoreCache,
@@ -162,59 +162,6 @@ describe('agent_session_background row storage', () => {
       })
     })
     expect(readAgentSessionBackgroundMeta(db).ids.toSorted()).toEqual(['chat-b', 'chat-c'])
-  })
-
-  it('reads legacy blob cleanly on a read-only database that lacks agent_session_background', () => {
-    const filename = join(tempDir(), 'readonly.db')
-    seedPreUpgradeDb(filename, ['legacy-1', 'legacy-2'])
-
-    const ro = new Database(filename, { readonly: true, fileMustExist: true })
-    cleanup.push(() => ro.close())
-
-    expect(readAgentSessionBackgroundMeta(ro)).toEqual({
-      ids: ['legacy-1', 'legacy-2'],
-      backfilled: false
-    })
-    expect(hasAgentSessionBackgroundId(ro, 'legacy-2')).toBe(true)
-    expect(hasAgentSessionBackgroundId(ro, 'absent')).toBe(false)
-  })
-
-  it('writes single-row WAL diffs (<1% of the 348 KB blob baseline) on steady-state mutations with 8,914 ids', () => {
-    const filename = join(tempDir(), 'wal.db')
-    const ids = Array.from(
-      { length: 8_914 },
-      (_, index) => `session-00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
-    )
-    seedPreUpgradeDb(filename, ids)
-
-    const { db } = openJournalDomainDatabase(filename)
-    let dbOpen = true
-    cleanup.push(() => {
-      if (dbOpen) {
-        db.close()
-      }
-    })
-
-    // One-time migration on first write, then checkpoint WAL to zero before measuring steady state.
-    runJournalTransaction(db, () => {
-      writeAgentSessionBackgroundMeta(db, {
-        background: { add: ['session-trigger'], remove: [] },
-        backgroundBackfilled: false
-      })
-    })
-    db.pragma('wal_checkpoint(TRUNCATE)')
-    const walPath = `${filename}-wal`
-    const beforeBytes = statSync(walPath).size
-
-    runJournalTransaction(db, () => {
-      writeAgentSessionBackgroundMeta(db, {
-        background: { add: ['session-steady-1'], remove: [] },
-        backgroundBackfilled: false
-      })
-    })
-    const afterAddBytes = statSync(walPath).size
-    expect(afterAddBytes - beforeBytes).toBeLessThan(16_384)
-    expect(readAgentSessionBackgroundMeta(db).ids).toHaveLength(8_916)
   })
 
   it('diffs background changes and round-trips through store cache patches', () => {

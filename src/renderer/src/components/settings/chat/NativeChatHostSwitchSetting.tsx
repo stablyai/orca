@@ -17,6 +17,7 @@ export function NativeChatHostSwitchSetting({
   settings: GlobalSettings
   hostScope: SettingsHostScope
   settingKey:
+    | 'nativeChatResumeWorkOnRestart'
     | 'nativeChatAutoContinueAfterUsageLimit'
     | 'nativeChatIdleCompaction'
     | 'nativeChatBackgroundCompaction'
@@ -28,8 +29,9 @@ export function NativeChatHostSwitchSetting({
   const t = useTranslate()
   const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const hostLabel = useSettingsHostLabel(hostScope.target)
-  const { setting, update } = useHostSetting({
+  const { setting, readOnly, update } = useHostSetting({
     owner: hostScope.target,
+    available: hostScope.available,
     settingKey,
     localSettings: settings,
     // The throwing variant, so a failed local save shows the toast instead of only logging.
@@ -45,7 +47,7 @@ export function NativeChatHostSwitchSetting({
     <SettingsSwitchRow
       label={label}
       description={
-        setting.state === 'unsupported'
+        setting.state === 'unsupported' || readOnly
           ? t(
               'components.settings.nativeChat.usageLimitContinueUnsupported',
               'Update Orca on {{host}} to change this setting there.',
@@ -57,7 +59,7 @@ export function NativeChatHostSwitchSetting({
       // A paired web client learns its host's value after load; until then it has none to show.
       disabled={
         setting.state !== 'ready' ||
-        !hostScope.available ||
+        readOnly ||
         (hostScope.target.kind === 'local' && settings[settingKey] === undefined)
       }
       ariaLabel={ariaLabel}

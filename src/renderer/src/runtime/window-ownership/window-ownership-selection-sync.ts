@@ -1,12 +1,16 @@
 import { mayBePickedAutomatically } from '@/lib/workspace/activation/automatic-workspace-pick'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import {
+  isWorkspacePausedForMove,
+  onWorkspacesPausedForMoveResumed
+} from '@/lib/workspace/sleep/move-paused-workspaces'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
   isWorkspaceOwnedByThisWindow,
   currentWindowWorkspaceRef,
-  isSetWindow,
+  isProjectWindow,
+  isSecondarySidebarWindow,
   isTabWindow,
-  isWorkspaceWindow,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
@@ -72,7 +76,11 @@ function pickOwnedSuccessorWorkspace(state: AppState, departedId: string): Owned
   for (const folder of selectFolderWorkspaces(state)) {
     const key = folderWorkspaceKey(folder.id)
     const hostId = folder.executionHostId ?? null
-    if (key !== departedId && isWorkspaceOwnedByThisWindow(key, hostId)) {
+    if (
+      key !== departedId &&
+      !isWorkspacePausedForMove(key) &&
+      isWorkspaceOwnedByThisWindow(key, hostId)
+    ) {
       return { id: key, hostId }
     }
   }
@@ -103,23 +111,23 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
           state.setActiveView('terminal')
         }
         const claim = currentWindowWorkspaceRef()
-        if (claim) {
-          if (
-            state.activeWorktreeId !== claim.workspaceKey ||
-            (state.activeWorkspaceExecutionHostId ?? null) !== claim.hostId
-          ) {
-            activateAndRevealWorkspace(claim.workspaceKey, {
-              executionHostId: claim.hostId,
-              revealInSidebar: false,
-              fromOwnerRouting: true,
-              providesInitialSurface: true
-            })
-          }
+        if (
+          claim &&
+          !isWorkspacePausedForMove(claim.workspaceKey) &&
+          (state.activeWorktreeId !== claim.workspaceKey ||
+            (state.activeWorkspaceExecutionHostId ?? null) !== claim.hostId)
+        ) {
+          activateAndRevealWorkspace(claim.workspaceKey, {
+            executionHostId: claim.hostId,
+            revealInSidebar: false,
+            fromOwnerRouting: true,
+            providesInitialSurface: true
+          })
         }
         return
       }
-      if (isSetWindow() || isWorkspaceWindow()) {
-        // Project, bot, and lineage-rooted workspace windows reconcile selection through set-window-selection-sync.
+      if (isProjectWindow() || isSecondarySidebarWindow()) {
+        // Project, bot, workspace, and mixed sidebar windows reconcile selection through set-window-selection-sync.
         return
       }
       const activeId = state.activeWorktreeId
@@ -159,5 +167,9 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
   })
 
   reconcileSelection()
-  unsubs.push(unsubscribeSnapshot, unsubscribeStore)
+  unsubs.push(
+    unsubscribeSnapshot,
+    unsubscribeStore,
+    onWorkspacesPausedForMoveResumed(reconcileSelection)
+  )
 }

@@ -69,7 +69,7 @@ export function indexFoldersByKey(
 export function overlayWindowSectionRows(
   rows: HostSectionRow[],
   worktreeByIdentity: ReadonlyMap<string, Worktree>,
-  folderByKey: ReadonlyMap<string, FolderWorkspace>
+  folderByKey: ReadonlyMap<string, FolderWorkspace> = EMPTY_FOLDER_BY_KEY
 ): HostSectionRow[] {
   if (rows.length === 0 || (worktreeByIdentity.size === 0 && folderByKey.size === 0)) {
     return rows

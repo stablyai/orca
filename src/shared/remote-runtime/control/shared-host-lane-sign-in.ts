@@ -1,3 +1,4 @@
+import { runEachDespiteErrors } from '../../errors/run-each-despite-errors'
 import { unrefTimer } from '../../timers/unref-timer'
 import { createPairedE2EEClientHandshake } from '../e2ee/paired-e2ee-client-handshake'
 import { PAIRED_E2EE_HANDSHAKE_DEADLINE_MS } from '../e2ee/paired-e2ee-handshake-deadline'
@@ -50,7 +51,16 @@ export function signInOnLane(
   let ready = false
   const socket = lanes.open({
     onMessage: (message) => void channel.handleMessage(message),
-    onClose: (code, reason) => fail(new RelayOuterError(code, false, reason))
+    onClose: (code, reason) => {
+      const hear = (): void =>
+        runEachDespiteErrors([new RelayOuterError(code, false, reason)], fail)
+      // Opening the lane can itself overflow the link, before anything below is there to fail.
+      if (state === 'connecting') {
+        queueMicrotask(hear)
+      } else {
+        hear()
+      }
+    }
   })
   let deadline: ReturnType<typeof setTimeout> | undefined
   const shut = (): void => {
@@ -101,8 +111,8 @@ export function signInOnLane(
   return {
     channel: {
       state: () => state,
-      sendText: (text) => ready && channel.sendText(text),
-      sendBinary: (bytes) => ready && channel.sendBinary(bytes),
+      sendText: (text) => ready && state === 'open' && channel.sendText(text),
+      sendBinary: (bytes) => ready && state === 'open' && channel.sendBinary(bytes),
       close: shut
     },
     start: () => {
