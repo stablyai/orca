@@ -8850,7 +8850,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "Geteilte Links werden geladen…",
-          "noMatches": "Keine Links entsprechen dieser Suche."
+          "noMatches": "Keine Links entsprechen dieser Suche.",
+          "refreshFailed": "Links konnten nicht aktualisiert werden"
         },
         "managedInstall": {
           "versionLabel": "Version",

@@ -7723,7 +7723,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "共有リンクを読み込み中…",
-          "noMatches": "この検索に一致するリンクはありません。"
+          "noMatches": "この検索に一致するリンクはありません。",
+          "refreshFailed": "リンクを更新できませんでした"
         },
         "managedInstall": {
           "versionLabel": "バージョン",

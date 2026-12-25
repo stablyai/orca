@@ -8866,7 +8866,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "正在載入共用連結…",
-          "noMatches": "沒有與此搜尋相符的連結。"
+          "noMatches": "沒有與此搜尋相符的連結。",
+          "refreshFailed": "無法重新整理連結"
         },
         "managedInstall": {
           "versionLabel": "版本",

@@ -8554,7 +8554,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "Chargement des liens partagés…",
-          "noMatches": "Aucun lien ne correspond à cette recherche."
+          "noMatches": "Aucun lien ne correspond à cette recherche.",
+          "refreshFailed": "Impossible d'actualiser les liens"
         },
         "managedInstall": {
           "versionLabel": "Version",
