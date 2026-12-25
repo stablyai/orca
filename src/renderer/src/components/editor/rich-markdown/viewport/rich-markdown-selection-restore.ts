@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react'
 import type { Editor } from '@tiptap/react'
-import { TextSelection } from '@tiptap/pm/state'
+import { Selection, TextSelection } from '@tiptap/pm/state'
 import {
   richMarkdownSelectionCache,
   setWithLRU
@@ -31,13 +31,21 @@ export function useRichMarkdownSelectionSnapshot(
 
 export function restoreRichMarkdownSelection(editor: Editor, viewStateKey: string): void {
   const saved = richMarkdownSelectionCache.get(viewStateKey)
-  if (!saved) {
+  if (saved) {
+    setClampedRichMarkdownSelection(editor, saved)
     return
   }
+  // A document that loads without a text block starts fully selected, so the first key would replace it.
   const { doc, tr } = editor.state
-  // The file can be shorter than when the selection was saved.
+  editor.view.dispatch(tr.setSelection(Selection.atStart(doc)))
+}
+
+/** The document can be shorter than when the offsets were read. */
+export function setClampedRichMarkdownSelection(
+  editor: Editor,
+  { anchor, head }: { anchor: number; head: number }
+): void {
+  const { doc, tr } = editor.state
   const resolve = (position: number) => doc.resolve(Math.min(position, doc.content.size))
-  editor.view.dispatch(
-    tr.setSelection(TextSelection.between(resolve(saved.anchor), resolve(saved.head)))
-  )
+  editor.view.dispatch(tr.setSelection(TextSelection.between(resolve(anchor), resolve(head))))
 }
