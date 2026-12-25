@@ -259,6 +259,16 @@ describe('a saved worktree on another share or in another distro', () => {
     }
   )
 
+  it.each([
+    ['//wsl.localhost/Ubuntu/home/me/wt', 'Ubuntu'],
+    ['//wsl.localhost/UBUNTU/home/me/wt', 'UBUNTU'],
+    ['//wsl$/ubuntu/home/me/wt', 'ubuntu']
+  ])("is looked at when it is in the project's own distro, at %s", async (path, distro) => {
+    vi.mocked(runProcess).mockRejectedValueOnce(new Error('no answer'))
+    await expect(sleep([notFound(path)], { repo })).resolves.toEqual(refused(path))
+    expect(vi.mocked(runProcess).mock.calls[0][0].args).toContain(distro)
+  })
+
   it('starts no other distro in a pause without a plan', async () => {
     const pause = (path: string, state: 'running' | 'stopped' | 'unverifiable') =>
       sleep([notFound(path)], {
