@@ -3,12 +3,12 @@ import type { FleetSessionObservation } from '../../../../../shared/orchestratio
 import { projectOrchestrationFleetAttention } from '../../../../../shared/orchestration/fleet/orchestration-fleet-attention'
 import { resolveFleetWorkerOutcome } from '../../../../../shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
 import { projectLiveness } from '../../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
-import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { OrchestrationProjectionReads } from '../../crew/orchestration-projection-view'
 import type { WorkerAttentionFacts } from '../../db/worker-terminal/worker-terminal-attention-query'
 import type { DispatchContextRow, TaskRow } from '../../db/orchestration-records'
 
 export function buildWorkerAttentionContext(args: {
-  db: OrchestrationDb
+  db: Pick<OrchestrationProjectionReads, 'terminalListing'>
   dispatch: DispatchContextRow
   task: TaskRow | undefined
   evidence: FleetAgentStatusEvidence | undefined
@@ -16,7 +16,7 @@ export function buildWorkerAttentionContext(args: {
   now?: number
 }) {
   const now = args.now ?? Date.now()
-  const facts = args.db.getWorkerAttentionFacts(args.dispatch.id, now)
+  const facts = args.db.terminalListing.getWorkerAttentionFacts(args.dispatch.id, now)
   return projectWorkerAttentionContext({
     facts,
     isRoot: facts.isRoot,
@@ -47,12 +47,14 @@ export function projectWorkerAttentionContext(args: {
     interrupted:
       args.facts.terminationReason === 'operator_close' ||
       args.facts.terminationReason === 'signaled',
+    neverAttached: args.facts.neverAttached,
     liveness: projectLiveness(
       {
         workerState: args.facts.workerState,
         workerStage: args.facts.workerStage,
         dispatchStatus: args.facts.dispatchStatus,
         terminationReason: args.facts.terminationReason,
+        neverAttached: args.facts.neverAttached,
         resource:
           args.facts.hostScope === undefined
             ? null

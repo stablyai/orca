@@ -58,7 +58,7 @@ vi.mock('../../../../hosts/platform-probe/host-descriptor', async (original) => 
   getPublishedHostDescriptor: () => ({ installationId: 'install_dana' })
 }))
 vi.mock(
-  '../../../../../bots/bot-session-tabs',
+  '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
@@ -66,11 +66,11 @@ vi.mock(
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
+  '../../../../../bots/chats/bot-chat-mail-hold',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatMailHoldMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-status-line',
+  '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatStatusLineMock
 )
 vi.mock('../messaging/recipient-routing', async (importOriginal) =>
@@ -354,7 +354,7 @@ describe("a teammate's bots and the agent shared with them", () => {
     await expect(docsAsksRanger({ to: 'bot:Vault' })).rejects.toThrow(
       'Only the agent shared with you'
     )
-    expect(owner.db.getUnreadMessages('orca_session_id:owner-home')).toEqual([])
+    expect(owner.db.inbox.getUnreadMessages('orca_session_id:owner-home')).toEqual([])
   })
 
   /** Dana's switch for a share's host, as Settings › This computer › Messages from other computers sets it. */
@@ -377,6 +377,6 @@ describe("a teammate's bots and the agent shared with them", () => {
       "Dana's Mac isn't connected right now; nothing was sent. Try again when it's online."
     )
     await ask('Review this PR?')
-    await vi.waitFor(() => expect(dana.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+    await vi.waitFor(() => expect(dana.db.inbox.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
   })
 })

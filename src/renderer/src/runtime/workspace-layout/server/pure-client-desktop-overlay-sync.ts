@@ -7,13 +7,14 @@ import type {
   PureClientDesktopOverlayPatch,
   PureClientTabSelection
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import { drawsServerWorkspaceFrames } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { trackDraftChanges } from './ended-editor-drafts'
+import { knowsStoredText, noteTextsHadAtDisconnect } from './stored-texts-known-here'
 import {
   diffBrowserOverlayEntries,
   diffDraftOverlayEntries,
   diffTabSelectionEntries,
+  goneWorkspaces,
   type TrackedDraft,
   type TrackedPages
 } from './pure-client-desktop-overlay-diff'
@@ -23,7 +24,7 @@ export const DEFAULT_OVERLAY_SYNC_DEBOUNCE_MS = 500
 export type PureClientDesktopOverlaySyncOptions = {
   readonly debounceMs?: number
   readonly readStateForUnload?: () => AppState | null
-  readonly sendPatch?: (environmentId: string, patch: PureClientDesktopOverlayPatch) => void
+  readonly sendPatch?: (environmentId: string, patch: PureClientDesktopOverlayPatch) => unknown
 }
 
 export function createPureClientDesktopOverlaySync(
@@ -31,15 +32,15 @@ export function createPureClientDesktopOverlaySync(
   options?: PureClientDesktopOverlaySyncOptions
 ): {
   sync: (state: AppState, force?: boolean) => void
-  flush: (state: AppState) => void
+  /** False when a text did not reach main; the next flush sends it again. */
+  flush: (state: AppState) => Promise<boolean>
   dispose: (flushStateBeforeDispose?: AppState) => void
 } {
   const debounceMs = options?.debounceMs ?? DEFAULT_OVERLAY_SYNC_DEBOUNCE_MS
   const sendPatch =
     options?.sendPatch ??
-    ((envId: string, patch: PureClientDesktopOverlayPatch) => {
-      void window.api?.session?.savePureClientDesktopOverlay?.(envId, patch)?.catch?.(() => {})
-    })
+    ((envId: string, patch: PureClientDesktopOverlayPatch) =>
+      window.api?.session?.savePureClientDesktopOverlay?.(envId, patch))
 
   let lastSeenPages: AppState['browserPagesByWorkspace'] | null = null
   let lastSeenHandles: AppState['remoteBrowserPageHandlesByPageId'] | null = null
@@ -66,6 +67,8 @@ export function createPureClientDesktopOverlaySync(
   const sentDrafts = new Map<string, TrackedDraft>()
   const endedDrafts = new Set<string>()
   const startedDrafts = new Set<string>()
+  const workspacesGone = new Set<string>()
+  let arrivals = Promise.resolve(true)
   const sentPages = new Map<string, TrackedPages>()
   const sentMeta = new Map<string, PureClientDesktopBrowserTabMeta>()
   const sentSelection = new Map<string, PureClientTabSelection>()
@@ -77,8 +80,13 @@ export function createPureClientDesktopOverlaySync(
     }
   }
 
-  /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then. */
+  /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then, and a missing workspace can be back. */
   const noteDraftChanges = (state: AppState): void => {
+    if (state.groupsByWorktree !== lastSeenGroups) {
+      goneWorkspaces(state, environmentId, sentDrafts, sentPages).forEach((key) =>
+        workspacesGone.add(key)
+      )
+    }
     if (
       lastSeenOpenFiles &&
       lastSeenDrafts &&
@@ -112,8 +120,7 @@ export function createPureClientDesktopOverlaySync(
         state,
         environmentId,
         sentDrafts,
-        // Only the main window reads the stored texts at start; elsewhere a clean file may have one waiting.
-        !initializedSent && currentWindowKey() === MAIN_WINDOW_KEY,
+        (tabKey) => !initializedSent && knowsStoredText(environmentId, tabKey),
         endedDrafts,
         startedDrafts
       )
@@ -149,16 +156,38 @@ export function createPureClientDesktopOverlaySync(
     const patch: PureClientDesktopOverlayPatch = {
       ...draftPatch,
       ...browserPatch,
-      ...selectionPatch
+      ...selectionPatch,
+      ...(workspacesGone.size > 0 && (draftPatch.draftsRemove || browserPatch.browserPagesRemove)
+        ? { workspacesGone: [...workspacesGone] }
+        : {})
+    }
+    for (const key of workspacesGone) {
+      // A workspace whose texts leave with a later change is still missing then.
+      if (
+        patch.workspacesGone ||
+        drawsServerWorkspaceFrames(state.groupsByWorktree, environmentId, key)
+      ) {
+        workspacesGone.delete(key)
+      }
     }
     initializedSent = true
     if (Object.keys(patch).length === 0) {
       return
     }
-    sendPatch(environmentId, patch)
+    const earlier = arrivals
+    arrivals = Promise.resolve(sendPatch(environmentId, patch)).then(
+      () => earlier,
+      () => {
+        for (const tabKey of Object.keys(patch.draftsSet ?? {})) {
+          sentDrafts.delete(tabKey)
+        }
+        flushedOpenFiles = null
+        return false
+      }
+    )
   }
 
-  const flush = (state: AppState): void => {
+  const flush = async (state: AppState): Promise<boolean> => {
     if (
       pendingState !== null ||
       state.browserPagesByWorkspace !== flushedPages ||
@@ -183,12 +212,15 @@ export function createPureClientDesktopOverlaySync(
       lastSeenActiveGroups = state.activeGroupIdByWorktree
       flushState(state)
     }
+    const sent = arrivals
+    arrivals = Promise.resolve(true)
+    return sent
   }
 
   const onBeforeUnload = (): void => {
     const state = options?.readStateForUnload?.()
     if (state) {
-      flush(state)
+      void flush(state)
     }
   }
   const hasUnloadListener =
@@ -245,7 +277,10 @@ export function createPureClientDesktopOverlaySync(
         window.removeEventListener('beforeunload', onBeforeUnload)
       }
       if (flushBeforeDispose) {
-        flush(flushBeforeDispose)
+        void flush(flushBeforeDispose)
+      }
+      if (initializedSent) {
+        noteTextsHadAtDisconnect(environmentId, sentDrafts.keys())
       }
       clearTimer()
       pendingState = null
