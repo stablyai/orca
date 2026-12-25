@@ -23,7 +23,7 @@ export async function createRuntimeGitBranch(
       startPoint
     })
   }
-  return callRuntimeRpc<GitCommitActionResult>(
+  return callRuntimeRpc(
     context.target,
     'git.createBranch',
     {
@@ -48,7 +48,7 @@ export async function cherryPickRuntimeGit(
       commitId
     })
   }
-  return callRuntimeRpc<GitCommitActionResult>(
+  return callRuntimeRpc(
     context.target,
     'git.cherryPick',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId },
@@ -69,7 +69,7 @@ export async function revertRuntimeGit(
       commitId
     })
   }
-  return callRuntimeRpc<GitCommitActionResult>(
+  return callRuntimeRpc(
     context.target,
     'git.revert',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId },
@@ -113,7 +113,7 @@ export async function sequencerContinueRuntimeGit(
       operation
     })
   }
-  const result = await callRuntimeRpc<GitCommitActionResult | { ok: boolean }>(
+  const result = await callRuntimeRpc(
     context.target,
     'git.sequencerContinue',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), operation },

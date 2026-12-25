@@ -1,23 +1,67 @@
-import { clearClaudeAnsweredQuestionWait } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
+import { codexRowAfterQuestionSkip } from '#shared/agent-hook-listener/providers/codex/codex-question-skip'
+import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
+import { clearClaudeAnsweredQuestionWait } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
 import {
   claudeSoleAwaitedPermissionCall,
   type ClaudeToolCall
-} from '../../../shared/agent-hook-listener/claude-tool-request-identity'
-
+} from '#shared/agent-hook-listener/claude-tool-request-identity'
 import {
   isAskUserQuestionTool,
   type AgentQuestionAnsweredInferenceRequest
-} from '../../../shared/agent-status/lifecycle/agent-question-answered-intent'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
-
+} from '#shared/agent-status/lifecycle/agent-question-answered-intent'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import type { EnrichedAgentHookEventPayload } from './server-types'
 import { isValidPaneKey } from './server-status-identity'
-import { AgentHookServerRowOwnership } from './server-row-ownership'
 
-export abstract class AgentHookServerQuestionAnswered extends AgentHookServerRowOwnership {
+/** Settles a wait its person answered in the terminal when the agent sends no hook for the answer. */
+export class QuestionAnsweredInference {
+  constructor(
+    private readonly state: HookListenerState,
+    private readonly host: {
+      restate: (row: AgentHookEventPayload) => EnrichedAgentHookEventPayload | undefined
+      /** Runs one restatement; `settles` lets it past the hold on a Claude permission dialog. */
+      settlingPermission: <T>(settles: boolean, restate: () => T) => T
+    }
+  ) {}
+
+  infer(request: AgentQuestionAnsweredInferenceRequest): boolean {
+    return request.codexSkip ? this.inferCodexSkip(request) : this.inferClaudeAnswer(request)
+  }
+
+  /** Codex's skip key drops an async question in its TUI and reports nothing, so the renderer
+   *  forwards the keystroke as a `codexSkip` question inference for a waiting Codex row. */
+  private inferCodexSkip(request: AgentQuestionAnsweredInferenceRequest): boolean {
+    if (!isValidPaneKey(request.paneKey)) {
+      return false
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the server stores only enriched rows here, as the Claude inference already assumes.
+    const existing = this.state.lastStatusByPaneKey.get(request.paneKey) as
+      | EnrichedAgentHookEventPayload
+      | undefined
+    const payload = existing?.payload
+    // Codex keeps emitting hooks behind an open question and a skip may follow a skip, so the
+    // row's clock is no baseline; the prompt still fences a keystroke from a later turn.
+    if (
+      !existing ||
+      existing.providerSessionOnly ||
+      existing.restoredUnconfirmed ||
+      payload?.agentType !== 'codex' ||
+      payload.toolName !== CODEX_ASYNC_QUESTION_TOOL ||
+      payload.state !== 'waiting' ||
+      payload.prompt !== request.baselinePrompt ||
+      Date.now() - existing.receivedAt > AGENT_STATUS_STALE_AFTER_MS
+    ) {
+      return false
+    }
+    const row = codexRowAfterQuestionSkip(this.state, existing)
+    return row !== null && this.host.restate(row) !== undefined
+  }
+
   /** Claude can omit the final hook after AskUserQuestion is answered or dismissed, and sends none
    *  between a permission approval and the approved tool finishing. */
-  inferQuestionAnswered(request: AgentQuestionAnsweredInferenceRequest): boolean {
+  private inferClaudeAnswer(request: AgentQuestionAnsweredInferenceRequest): boolean {
     if (!isValidPaneKey(request.paneKey)) {
       return false
     }
@@ -56,14 +100,9 @@ export abstract class AgentHookServerQuestionAnswered extends AgentHookServerRow
     // Update the producer too so later child hooks cannot resurrect the answered question.
     const restored = clearClaudeAnsweredQuestionWait(this.state, existing.paneKey)
     // The permission hold exists to refuse unrelated working hooks; this restatement is the answer itself.
-    this.settlingClaudePermission = request.claudePermissionApproval === true
-    let inferred: EnrichedAgentHookEventPayload | undefined
-    try {
-      inferred = this.restateAnsweredWait(existing, payload, restored)
-    } finally {
-      // A refused restatement never reaches the update that consumes the flag; never let it reach a real hook.
-      this.settlingClaudePermission = false
-    }
+    const inferred = this.host.settlingPermission(request.claudePermissionApproval === true, () =>
+      this.restateAnsweredWait(existing, payload, restored)
+    )
     if (!inferred) {
       return false
     }
@@ -98,7 +137,7 @@ export abstract class AgentHookServerQuestionAnswered extends AgentHookServerRow
     payload: EnrichedAgentHookEventPayload['payload'],
     restored: ReturnType<typeof clearClaudeAnsweredQuestionWait>
   ): EnrichedAgentHookEventPayload | undefined {
-    return this.applyRestatedStatus({
+    return this.host.restate({
       paneKey: existing.paneKey,
       tabId: existing.tabId,
       worktreeId: existing.worktreeId,
