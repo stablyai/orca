@@ -290,6 +290,8 @@ const RecordedStartOptions = lazyZodSchema(() =>
       })
       .nullish()
   })
+      .nullish()
+  })
 )
 
 export type RecordedWorkerLaunchOptions = {
