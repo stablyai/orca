@@ -18,13 +18,13 @@ import {
   emptyOverlayBucket,
   isOverlayBucketEmpty,
   isStagedDraftsKey,
+  MOVED_KEY_PREFIX,
   sameOverlayDraft,
   STAGED_KEY_PREFIX,
   type PersistedServerOverlay,
   type WindowOverlayBucket
 } from './remote-server-desktop-overlay-parse'
 
-const MOVED_KEY_PREFIX = '__moved__:'
 /** Moved edits the server's saved session holds too: before the first settle its text is the truth. */
 const SAVED_KEY_PREFIX = `${MOVED_KEY_PREFIX}saved:`
 
