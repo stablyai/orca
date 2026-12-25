@@ -171,11 +171,11 @@ function localRowsWithTerminal(): WorkspaceSessionState {
   local.unifiedTabs![KEY]![0]!.contentType = 'terminal'
   return local
 }
-const ownedBy = (windowKey: string) =>
-  setWindowOwnershipSnapshot({
-    claims: [],
-    ownerByWorkspace: { [`${HOST}|${KEY}`]: windowKey }
-  })
+const ownedBy = (windowKey: string, hydrated = true) =>
+  setWindowOwnershipSnapshot(
+    { claims: [], ownerByWorkspace: { [`${HOST}|${KEY}`]: windowKey } },
+    { hydrated }
+  )
 /** Each group's tab order. */
 const chatsHere = () =>
   (useAppStore.getState().groupsByWorktree[KEY] ?? []).map(({ tabOrder }) => tabOrder)
@@ -288,66 +288,76 @@ describe('a moved folder workspace', () => {
     expect(chatsHere().flat()).toContain('tab-kept')
   })
 
-  it('shows the unsaved text the move handed to the host, beside the chat kept here', async () => {
-    const NOTE = '/home/dev/notes/note.txt'
-    const environment = 'wsl:Ubuntu'
-    const note = { relativePath: 'note.txt', worktreeId: KEY, language: 'plaintext' }
-    const onHost = partition(HOST, ['host-1'])
-    onHost.unifiedTabs![KEY]!.push({
-      ...onHost.unifiedTabs![KEY]![0]!,
-      id: 'tab-note',
-      entityId: NOTE,
-      contentType: 'editor',
-      label: 'note.txt',
-      sortOrder: 1
-    })
-    onHost.tabGroups![KEY]![0]!.tabOrder.push('tab-note')
-    onHost.openFilesByWorktree = {
-      [KEY]: [
-        {
-          ...note,
-          filePath: NOTE,
-          runtimeEnvironmentId: environment,
-          dirtyDraftContent: 'typed',
-          fromProjectMove: true
-        }
-      ]
-    }
-    const local = partition('local', ['kept'])
-    // What this computer keeps on disk for a downgrade.
-    local.openFilesByWorktree = {
-      [KEY]: [{ ...note, filePath: `${moved.path}\\note.txt`, dirtyDraftContent: 'typed' }]
-    }
-    const layout = hostLayout('host-1')
-    const listed: PublishedTab = { ...hostChat('note'), kind: 'editor', entityId: NOTE }
-    mocks.server = createFakeServerMain(mocks.streams!, {
-      [KEY]: {
-        ...layout,
-        tabs: [...layout.tabs, listed],
-        groups: [{ ...layout.groups[0]!, tabIds: ['tab-host-1', 'tab-note'] }],
-        editorFiles: [{ filePath: NOTE, relativePath: 'note.txt', language: 'plaintext' }]
+  it.each([
+    ['no second copy once another window has the folder', 'window-2', true, []],
+    ['the text again while this window has the folder', 'main', true, ['typed']],
+    ['the text again until the owners are known', 'window-2', false, ['typed']]
+  ])(
+    'shows the text the move handed over beside the kept chat; when its tab goes, %s',
+    async (_name, owner, ownersKnown, recovered) => {
+      const NOTE = '/home/dev/notes/note.txt'
+      const environment = 'wsl:Ubuntu'
+      const note = { relativePath: 'note.txt', worktreeId: KEY, language: 'plaintext' }
+      const onHost = partition(HOST, ['host-1'])
+      onHost.unifiedTabs![KEY]!.push({
+        ...onHost.unifiedTabs![KEY]![0]!,
+        id: 'tab-note',
+        entityId: NOTE,
+        contentType: 'editor',
+        label: 'note.txt',
+        sortOrder: 1
+      })
+      onHost.tabGroups![KEY]![0]!.tabOrder.push('tab-note')
+      onHost.openFilesByWorktree = {
+        [KEY]: [
+          {
+            ...note,
+            filePath: NOTE,
+            runtimeEnvironmentId: environment,
+            dirtyDraftContent: 'typed',
+            fromProjectMove: true
+          }
+        ]
       }
-    })
-    const texts = () => {
-      const { openFiles, editorDrafts } = useAppStore.getState()
-      return openFiles.map(({ id, filePath }) => [filePath, editorDrafts[id]])
-    }
-    await hydrate(
-      () => onHost,
-      () => local
-    )
-    expect(texts()).toEqual([[NOTE, 'typed']])
-    await connect()
-    expect(texts()).toEqual([[NOTE, 'typed']])
-    expect(chatsHere()).toEqual([['tab-host-1', 'tab-note', 'tab-kept']])
+      const local = partition('local', ['kept'])
+      // What this computer keeps on disk for a downgrade.
+      local.openFilesByWorktree = {
+        [KEY]: [{ ...note, filePath: `${moved.path}\\note.txt`, dirtyDraftContent: 'typed' }]
+      }
+      const layout = hostLayout('host-1')
+      const listed: PublishedTab = { ...hostChat('note'), kind: 'editor', entityId: NOTE }
+      mocks.server = createFakeServerMain(mocks.streams!, {
+        [KEY]: {
+          ...layout,
+          tabs: [...layout.tabs, listed],
+          groups: [{ ...layout.groups[0]!, tabIds: ['tab-host-1', 'tab-note'] }],
+          editorFiles: [{ filePath: NOTE, relativePath: 'note.txt', language: 'plaintext' }]
+        }
+      })
+      const texts = () => {
+        const { openFiles, editorDrafts } = useAppStore.getState()
+        return openFiles.map(({ id, filePath }) => [filePath, editorDrafts[id]])
+      }
+      await hydrate(
+        () => onHost,
+        () => local
+      )
+      expect(texts()).toEqual([[NOTE, 'typed']])
+      await connect()
+      expect(texts()).toEqual([[NOTE, 'typed']])
+      expect(chatsHere()).toEqual([['tab-host-1', 'tab-note', 'tab-kept']])
 
-    // Another window has the folder now, and its text: this one must not recover a second copy.
-    ownedBy('window-2')
-    mocks.server.change(KEY, layout)
-    await settle()
-    expect(texts()).toEqual([])
-    expect(useAppStore.getState().strandedEditorDrafts).toEqual({})
-  })
+      ownedBy(owner, ownersKnown)
+      mocks.server.change(KEY, layout)
+      await settle()
+      expect(texts()).toEqual([])
+      expect(
+        Object.values(useAppStore.getState().strandedEditorDrafts)
+          .flat()
+          .map(({ dirtyDraftContent }) => dirtyDraftContent)
+      ).toEqual(recovered)
+    }
+  )
 
   it('saves the kept chat in no host partition, on quit or as tabs change', async () => {
     await hydrate()

@@ -2,6 +2,7 @@
 
 import {
   getWindowOwnershipSnapshot,
+  hasWindowOwnershipSnapshotHydrated,
   isWorkspaceOwnedByThisWindow,
   workspaceIdentityForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
@@ -38,7 +39,8 @@ export function layoutFrameSourceHolds(
       const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : null
       const { splitByWorkspace } = getWindowOwnershipSnapshot()
       return (
-        !isWorkspaceOwnedByThisWindow(key, hostId) ||
+        // Until it knows the owners, a second window counts every workspace as not its own.
+        (hasWindowOwnershipSnapshotHydrated() && !isWorkspaceOwnedByThisWindow(key, hostId)) ||
         Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length)
       )
     },
