@@ -20,7 +20,10 @@ import {
 /** Lists the user's automations beside the chat; the shared editor dialog does create and edit. */
 export default function AutomationsSidebarPanel(): React.JSX.Element {
   const t = useTranslate()
-  const controller = useAutomationsPageController({ processPendingNavigation: false })
+  const controller = useAutomationsPageController({
+    processPendingNavigation: false,
+    enableContextualTour: false
+  })
   const { list, local, destination, editorActions, managementActions, pageRefresh } = controller
   const { ownerAction, setOwnerAction } = local
   const rows = automationSidebarRows(list.sortedListItems)

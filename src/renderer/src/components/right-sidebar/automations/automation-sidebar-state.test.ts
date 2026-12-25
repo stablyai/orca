@@ -16,12 +16,14 @@ describe('automation sidebar state', () => {
     const entries: Pick<AutomationHostCatalogEntry, 'stableKey' | 'authorityHealth'>[] = [
       { stableKey: 'good', authorityHealth: 'fresh' },
       { stableKey: 'failed', authorityHealth: 'stale-error' },
-      { stableKey: 'unavailable', authorityHealth: 'unavailable' }
+      { stableKey: 'unavailable', authorityHealth: 'unavailable' },
+      { stableKey: 'incompatible', authorityHealth: 'incompatible' }
     ]
 
     expect(automationSidebarFailedHosts(entries).map((entry) => entry.stableKey)).toEqual([
       'failed',
-      'unavailable'
+      'unavailable',
+      'incompatible'
     ])
   })
 

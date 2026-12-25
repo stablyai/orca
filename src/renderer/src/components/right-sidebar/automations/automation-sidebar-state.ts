@@ -11,7 +11,10 @@ export function automationSidebarFailedHosts<
   T extends Pick<AutomationHostCatalogEntry, 'stableKey' | 'authorityHealth'>
 >(entries: readonly T[]): T[] {
   return entries.filter(
-    (entry) => entry.authorityHealth === 'stale-error' || entry.authorityHealth === 'unavailable'
+    (entry) =>
+      entry.authorityHealth === 'stale-error' ||
+      entry.authorityHealth === 'unavailable' ||
+      entry.authorityHealth === 'incompatible'
   )
 }
 

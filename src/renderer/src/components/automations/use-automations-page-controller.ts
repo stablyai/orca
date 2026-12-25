@@ -22,10 +22,11 @@ import { createAutomationsPageNavigation } from './automations-page-navigation'
 import { useAutomationsPageBotFilterRequest } from './use-automations-page-bot-filter-request'
 
 export function useAutomationsPageController({
-  processPendingNavigation = true
-}: { processPendingNavigation?: boolean } = {}) {
+  processPendingNavigation = true,
+  enableContextualTour = true
+}: { processPendingNavigation?: boolean; enableContextualTour?: boolean } = {}) {
   const store = useAutomationsPageStoreState()
-  const local = useAutomationsPageLocalState(store)
+  const local = useAutomationsPageLocalState(store, { enableContextualTour })
   const list = useAutomationsPageListState({ store, local })
   const destination = useAutomationsPageDestinationState({ store, local, list })
   const runsDashboard = useAutomationRunsDashboard({

@@ -30,7 +30,10 @@ import type { SelectedAutomationRunHistoryOutcome } from './runs/use-selected-au
 import type { AutomationsPageStoreState } from './use-automations-page-store-state'
 
 /** React-owned values for the page; host/catalog state remains in dedicated hooks. */
-export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
+export function useAutomationsPageLocalState(
+  store: AutomationsPageStoreState,
+  { enableContextualTour = true }: { enableContextualTour?: boolean } = {}
+) {
   const { defaultAgent, setSelectedId } = store
   const [automations, setAutomations] = useState<Automation[]>([])
   const [automationHostTargetKey, setAutomationHostTargetKey] = useState<string | null>(null)
@@ -120,7 +123,7 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
   } | null>(null)
   useContextualTour(
     'automations',
-    !isLoading && !createOpen && !deleteTarget && !externalDeleteTarget,
+    enableContextualTour && !isLoading && !createOpen && !deleteTarget && !externalDeleteTarget,
     'automations_open'
   )
   const [dontAskDeleteAgain, setDontAskDeleteAgain] = useState(false)
