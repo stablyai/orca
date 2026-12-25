@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Animated, {
   Easing,
@@ -59,10 +59,13 @@ export function AutoHeight({
     [height, measured]
   )
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     // A layout callback queued while open can arrive after the collapse.
     layout.current.open = open
     layout.current.reducedMotion = reducedMotion
+  }, [open, reducedMotion])
+
+  useEffect(() => {
     if (!measured) {
       return
     }
