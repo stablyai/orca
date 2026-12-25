@@ -3,20 +3,55 @@ import { OrcaRuntimeWithRestoredAgentDialogScreen } from './restored-agent-dialo
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { TerminalColorState } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { OrchestrationCallerVerifier } from '../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
+import type { OrchestrationCompatibilityEvidence } from '../../../../shared/orchestration/orchestration-compatibility-evidence'
 import type {
+  OrchestrationCompatibilityCallerAuthority,
   OrchestrationCompatibilitySshAttachmentAuthority,
-  OrchestrationCompatibilitySshTerminal
+  OrchestrationCompatibilitySshTerminal,
+  OrchestrationCompatibilityTerminalAuthority
 } from '../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { resolveRemotePaneTerminalHandle } from '../surface/remote-layout-subscription-pool'
 import { randomUUID } from 'node:crypto'
+import { RuntimeKittyFileReader } from '../../files/paths/runtime-kitty-file-reader'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 
 export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends OrcaRuntimeWithRestoredAgentDialogScreen {
+  readonly kittyFiles = new RuntimeKittyFileReader({
+    resolveLiveLeafForHandle: (handle) => this.resolveLiveLeafForHandle(handle),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getWslDistro: (ptyId) => this.wslDistroByPtyId.get(ptyId),
+    resolveWorkspaceSelector: (selector) => this.resolveWorkspaceSelector(selector),
+    fileRead: (ptyId, request, result) =>
+      this.headlessTerminals.get(ptyId)?.placeholderImages.fileRead(request, result)
+  })
+
   /** Keyed by the attachment that carries each one, so releasing it forgets the terminal. */
   protected readonly orchestrationCompatibilitySshTerminals = new Map<
     string,
     OrchestrationCompatibilitySshTerminal
   >()
+
+  protected readonly orchestrationCallerVerifier = new OrchestrationCallerVerifier({
+    getDispatchAuthority: (handle) => this.getOrchestrationDispatchAuthority(handle),
+    attestHookAuthority: (claim) => this.attestAgentHookCompatibilityAuthorityFn?.(claim) ?? null,
+    paneOf: (pty) => this.paneOfPty(pty),
+    restoredAuthorityByPtyId: this.restoredOrchestrationAuthorityByPtyId,
+    sshTerminals: this.orchestrationCompatibilitySshTerminals,
+    sshAttachments: this.orchestrationCompatibilitySshAttachments
+  })
+
+  abstract getOrchestrationDispatchAuthority(
+    handle: string
+  ): OrchestrationCompatibilityTerminalAuthority | null
+
+  verifyOrchestrationCompatibilityCaller(
+    evidence: OrchestrationCompatibilityEvidence | null | undefined,
+    options?: { currentRuntimeLaunchSufficient?: boolean }
+  ): OrchestrationCompatibilityCallerAuthority | null {
+    return this.orchestrationCallerVerifier.verify(evidence, options)
+  }
+
   private readonly headlessExitHolds = new Map<
     string,
     { count: number; exited: RuntimeHeadlessTerminal | null }
@@ -102,6 +137,11 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     // Why not await writeChain: a reveal must not wait for main to parse a flood backlog.
     // A lagging model may hold older colors than the pane painted before hiding; unknown keeps the pane's.
     return state && state.outputSequence >= parsedThroughSeq ? state.emulator.colorState : undefined
+  }
+
+  /** Never awaits writeChain either; an image still in a parse backlog stays blank. */
+  readPlaceholderImageCommands(ptyId: string, imageIds: ReadonlySet<number>): string[] {
+    return this.headlessTerminals.get(ptyId)?.placeholderImages.replayCommands(imageIds) ?? []
   }
 
   // An exited PTY's held model answers only while no live PTY has taken its id.
@@ -295,5 +335,9 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
 }
 
 function disposeHeadlessEmulator(state: RuntimeHeadlessTerminal): void {
-  state.writeChain.finally(() => state.emulator.dispose()).catch(() => state.emulator.dispose())
+  const dispose = (): void => {
+    state.placeholderImages.dispose()
+    state.emulator.dispose()
+  }
+  state.writeChain.finally(dispose).catch(dispose)
 }

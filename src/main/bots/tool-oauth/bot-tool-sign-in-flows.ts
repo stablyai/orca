@@ -17,6 +17,7 @@ import {
   BotToolSignInError,
   inTransaction,
   keyOf,
+  requireSignInKeyring,
   type BotToolOAuthKey
 } from './bot-tool-oauth'
 import { englishTranslate } from '../../../shared/i18n/english-translate'
@@ -154,6 +155,7 @@ export async function beginFlowSignIn(
   begun: { url: string; grant: number },
   redirectUri: string
 ): Promise<BotToolSignInAttempt> {
+  requireSignInKeyring()
   const { signal } = flow.controller
   const attempt = await beginBotToolSignIn(key, { redirectUri, signal }).catch(
     async (error: unknown) => {
@@ -315,17 +317,4 @@ export async function finishServedBotToolSignIn(
 /** How the tool's latest Connect stands; idle when none ran since Orca started. */
 export function botToolSignInProgress(key: BotToolOAuthKey): BotToolSignInProgress {
   return flows.get(flowKey(key))?.progress ?? { state: 'idle' }
-}
-
-/** Ends the tool's Connect if it still waits on the browser. */
-export function cancelBotToolSignIn(key: BotToolOAuthKey, attemptId?: string): void {
-  const flow = flows.get(flowKey(key))
-  if (
-    flow &&
-    !flow.completing &&
-    (attemptId === undefined ||
-      (flow.progress.state === 'waiting' && flow.progress.attemptId === attemptId))
-  ) {
-    flow.controller.abort()
-  }
 }

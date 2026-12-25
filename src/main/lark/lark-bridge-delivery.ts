@@ -20,6 +20,7 @@ import {
 } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router'
+import { isLarkPermanentSendFailure } from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
 
 export type LarkDeliveryTarget = {
@@ -103,12 +104,14 @@ const isLarkMessageRecalled = (error: unknown): boolean =>
 
 const CONTENT_PATH = /^\/open-apis\/im\/v1\/(?:messages\/[^/]+\/reply|files)$/
 
-/** Lark's gateway refuses some words (such as `sleep 70` as inline code) with an empty 403; a proxy's has a page. */
+// 230022 sensitive content; 230025 too long; 230028 failed the company's data-loss audit.
+const REFUSED_WORDS_CODES = new Set([230022, 230025, 230028])
+
+/** Lark refuses the words: for good with a code above, or its gateway (`sleep 70` as inline code) with an empty 403. */
 export const isLarkTextRefusal = (error: unknown): boolean =>
   error instanceof LarkApiError &&
-  error.httpStatus === 403 &&
-  error.apiMessage === '' &&
-  CONTENT_PATH.test(error.path)
+  ((REFUSED_WORDS_CODES.has(error.code ?? 0) && isLarkPermanentSendFailure(error)) ||
+    (error.httpStatus === 403 && error.apiMessage === '' && CONTENT_PATH.test(error.path)))
 
 const isReplyInThreadRejection = (error: unknown): boolean =>
   error instanceof LarkApiError &&

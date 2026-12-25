@@ -23,14 +23,14 @@ export const handleWillDownload = (
   // host agent's own download may start, and its file goes back to the host.
   if (
     isRemoteCliDrivenGuest(webContents.id) &&
-    !browserManager.awaitsHostRelayedDownload(webContents.id, item)
+    !browserManager.downloadClaims.awaitsHostRelay(webContents.id, item)
   ) {
     event.preventDefault()
     console.info('[desktop-browser-bridge] refused a download from a page an SSH host drives')
     closeDownloadOnlyPopup(webContents, item)
     return
   }
-  browserManager.handleGuestWillDownload({ guestWebContentsId: webContents.id, item })
+  browserManager.downloadIntake.handleWillDownload({ guestWebContentsId: webContents.id, item })
   closeDownloadOnlyPopup(webContents, item)
 }
 
