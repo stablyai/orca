@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_RESOURCES_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { peerCoordinatorCaller } from '../../addressing/orchestration-caller-identity'
@@ -75,9 +76,19 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
             runtimeId: 'rt_server',
             capabilities: [
               ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-              ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+              ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+              ORCHESTRATION_WORKER_RESOURCES_RUNTIME_CAPABILITY
             ]
           }
+        }
+        if (method === 'orchestration.workerShow') {
+          const dispatch =
+            typeof payload === 'object' && payload !== null && 'dispatch' in payload
+              ? payload.dispatch
+              : undefined
+          const worker =
+            typeof dispatch === 'string' ? server.db.getWorkerDispatch(dispatch) : undefined
+          return { worker: { startOptions: JSON.parse(worker?.start_options ?? '{}') } }
         }
         if (refuseNext) {
           refuseNext = false

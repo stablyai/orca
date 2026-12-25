@@ -6,11 +6,13 @@ import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-p
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
 import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
 import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import { StructuredWorkerAccountHome } from './structured-worker-account-home'
 import * as accountHome from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import * as codexAccount from '../../../codex/structured/launch/codex-structured-launch-account'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeConstructionDependencies } from '../../construction/runtime-construction-dependencies'
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
@@ -30,6 +32,7 @@ export type StructuredAgentAccountHomesHost = {
     RuntimeConstructionDependencies['resolveCodexStructuredLaunchHome']
   > | null
   requireStore(): RuntimeStore
+  getOrchestrationDb(): OrchestrationDb | null
   launchEnv(
     agent: StructuredAgentId,
     settings: Partial<StructuredAgentLaunchEnvSettings>
@@ -39,7 +42,11 @@ export type StructuredAgentAccountHomesHost = {
 
 /** Which account home a structured chat of this host launches, reads or lists models under. */
 export class StructuredAgentAccountHomes {
-  constructor(private readonly host: StructuredAgentAccountHomesHost) {}
+  private readonly workerAccounts: StructuredWorkerAccountHome
+
+  constructor(private readonly host: StructuredAgentAccountHomesHost) {
+    this.workerAccounts = new StructuredWorkerAccountHome(host)
+  }
 
   /** Resolve account home through this host's agent registration; null means unregistered and create refuses. */
   resolverFor(
@@ -101,6 +108,10 @@ export class StructuredAgentAccountHomes {
     purpose: 'read' | 'identity' = 'read'
   ): Promise<AgentSessionAccountHome | null> {
     const { provider, location } = record
+    const pinned = this.workerAccounts.read(record)
+    if (pinned) {
+      return pinned
+    }
     const metadata = structuredAgentRuntimeMetadata(provider)
     // A chat with no conversation yet starts wherever the selection now points (its catalog read).
     const beforeFirstTurn =
@@ -145,6 +156,11 @@ export class StructuredAgentAccountHomes {
     targetAccount?: TargetAccount
   ): Promise<AgentSessionAccountHome | codexAccount.CodexPreparedLaunchAccount | null> {
     const { provider, location } = record
+    // An explicit account move overrides the worker's pin.
+    const pinned = targetAccount ? null : await this.workerAccounts.prepare(record, directory)
+    if (pinned) {
+      return pinned
+    }
     if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
       return null
     }

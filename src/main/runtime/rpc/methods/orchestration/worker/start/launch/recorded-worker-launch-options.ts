@@ -4,6 +4,8 @@ import { lazyZodSchema } from '../../../../../../../../shared/schema/lazy-zod-sc
 const RecordedStartOptions = lazyZodSchema(() =>
   z.looseObject({
     agent: z.string().nullish(),
+    skill: z.string().nullish(),
+    account: z.string().nullish(),
     resolvedWorktreeId: z.string().nullish(),
     launch: z
       .looseObject({
@@ -26,6 +28,8 @@ const RecordedStartOptions = lazyZodSchema(() =>
 )
 
 export type RecordedWorkerLaunchOptions = {
+  skill?: string
+  account?: string
   agent?: string
   requestedAgent?: string
   model?: string
@@ -54,6 +58,8 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
   return {
     agent: nonEmptyOption(parsed.data.agent) ?? requestedAgent,
     requestedAgent,
+    skill: nonEmptyOption(parsed.data.skill),
+    account: nonEmptyOption(parsed.data.account),
     model: nonEmptyOption(requested?.model),
     effort: nonEmptyOption(requested?.effort),
     effective: {

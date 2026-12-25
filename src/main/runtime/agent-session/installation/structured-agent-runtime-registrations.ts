@@ -159,6 +159,7 @@ function createClaudeAdapter(
       structuredAgentLaunchSources(context),
       withClaudeWorkspaceTrust(
         claudeStructuredLaunchPart({
+          resolvePinnedAccountId: deps.resolveSessionPinnedAccountId,
           resolveLaunchArgs: () => deps.resolveLaunchArgs('claude'),
           ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),
           resolveAuthPolicy: deps.resolveClaudeAuthPolicy,

@@ -146,12 +146,14 @@ export class StructuredSessionCreates {
         })
       : await this.resolveLaunchIntent(
           { ...input, structuredAgentCliSourceEvidence },
-          this.host.accounts.homes.resolverFor(
-            input.agent,
-            input.worktree,
-            'launch',
-            hostLaunchDirectory
-          )
+          input.accountHome
+            ? async () => input.accountHome!
+            : this.host.accounts.homes.resolverFor(
+                input.agent,
+                input.worktree,
+                'launch',
+                hostLaunchDirectory
+              )
         )
     return !resolved.hostLaunchDirectory && hostLaunchDirectory
       ? { ...resolved, hostLaunchDirectory }

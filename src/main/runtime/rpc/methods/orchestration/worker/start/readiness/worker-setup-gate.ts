@@ -5,9 +5,8 @@ import {
   type WorkerSetupReceipt
 } from '../placement/worker-placement-topology'
 
-function residualWorkerEffects(effects: WorkerEffect[]): WorkerEffect[] {
-  // 'reused_agent_terminal' is the retired verb agent-first creation used for its own agent
-  // terminal; rows persisted before the rename still carry it.
+export function residualWorkerEffects(effects: WorkerEffect[]): WorkerEffect[] {
+  // Keep the retired verb for resources created by older agent-first launches.
   return effects.filter(
     (effect) => effect.action?.startsWith('created') || effect.action === 'reused_agent_terminal'
   )

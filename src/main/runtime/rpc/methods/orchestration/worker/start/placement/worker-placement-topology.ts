@@ -87,6 +87,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   worktreeId: string
   agent: TuiAgent
   launchPreferences?: AgentLaunchPreferences
+  accountEnv?: Record<string, string>
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
   title: string
@@ -107,6 +108,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
     startupAgent: args.agent,
+    accountEnv: args.accountEnv,
     launchSource: 'orchestration',
     suppressStartupUpdatePrompt: true,
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
@@ -134,6 +136,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   agent: TuiAgent
   dispatchId: string
   parentPermission: CoordinatorChatPermission | undefined
+  accountEnv?: Record<string, string>
   /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
   launchPreferences?: AgentLaunchPreferences
   effects: WorkerEffect[]
@@ -165,6 +168,11 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     worktreeId: args.worktreeId,
     agent: args.agent,
     dispatchId: args.dispatchId,
+    accountHome: args.accountEnv
+      ? args.accountEnv.CODEX_HOME
+        ? { variable: 'CODEX_HOME', path: args.accountEnv.CODEX_HOME }
+        : { variable: 'CLAUDE_CONFIG_DIR', path: args.accountEnv.CLAUDE_CONFIG_DIR! }
+      : undefined,
     person: args.person,
     ...(options ? { options } : {})
   })

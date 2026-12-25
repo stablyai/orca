@@ -102,6 +102,7 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
     }),
     requireStore: () =>
       partialRuntimeStore({ getSettings: () => ({ agentWorkspaceTrustEnabled: true }) }),
+    getOrchestrationDb: () => null,
     resolveWorktreePath: async () => root,
     launchEnv: () => launchEnv,
     getCodexLaunchPreparer:

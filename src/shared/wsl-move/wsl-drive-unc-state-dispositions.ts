@@ -51,6 +51,7 @@ export const WSL_DRIVE_UNC_STATE_DISPOSITIONS = {
   migrationUnsupportedPtyEntries: 'rewrite',
   legacyPaneKeyAliasEntries: 'rewrite',
   automations: 'rewrite',
+  pipelines: 'keep',
   // Run history stays as it ran, beside its automation.
   automationRuns: 'keep',
   orcadMigrationImportReceipts: 'keep',

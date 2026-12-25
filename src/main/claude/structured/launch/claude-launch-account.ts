@@ -28,9 +28,16 @@ import {
 } from './claude-config-dir-pin'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
-import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'
+import {
+  CLAUDE_AUTH_ENV_VARS,
+  applyClaudeEnvPatch,
+  applyClaudeLaunchPreparation
+} from '../../../claude-accounts/runtime-auth/environment'
 import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
-import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import {
+  CLAUDE_PROFILE_POINTER_ENV,
+  CLAUDE_INJECTED_CONFIG_DIR_ENV
+} from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
@@ -47,13 +54,30 @@ export async function followsDesktopClaudeSelection(
   )
 }
 
-/** The account a launch runs under is the current selection; the receipt records what it used. */
+/** Prepares a pinned worker account, otherwise the current desktop selection. */
 export async function prepareClaudeLaunchAccount(
-  router: Pick<ClaudeProfileRouter, 'prepareLaunch' | 'systemDefaultHome'> | undefined,
+  router:
+    | (Pick<ClaudeProfileRouter, 'prepareLaunch' | 'systemDefaultHome'> &
+        Partial<Pick<ClaudeProfileRouter, 'prepareAccount'>>)
+    | undefined,
   env: Record<string, string>,
   recordHome: string,
-  followDesktopSelection = false
+  followDesktopSelection = false,
+  pinnedAccountId?: string
 ): Promise<ClaudeAccountRecipe> {
+  if (pinnedAccountId) {
+    if (router && !router.prepareAccount) {
+      throw new Error('Claude account router cannot prepare a pinned account')
+    }
+    const home = router?.prepareAccount ? await router.prepareAccount(pinnedAccountId) : recordHome
+    applyClaudeEnvPatch(
+      env,
+      { CLAUDE_CONFIG_DIR: home, [CLAUDE_INJECTED_CONFIG_DIR_ENV]: home },
+      { stripAuthEnv: true }
+    )
+    delete env[CLAUDE_PROFILE_POINTER_ENV]
+    return { route: 'managed', accountId: pinnedAccountId, home }
+  }
   if (!router) {
     const home = followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
     return { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
@@ -101,6 +125,23 @@ export async function claudeLaunchAccountHome(
     })
   }
   return followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
+}
+
+export function claudePinnedAccountEnvDeletions(
+  initial: readonly string[],
+  accountId: string | undefined,
+  env: NodeJS.ProcessEnv
+): string[] {
+  return [
+    ...initial,
+    ...(accountId
+      ? [
+          ...CLAUDE_AUTH_ENV_VARS,
+          CLAUDE_PROFILE_POINTER_ENV,
+          ...(!env.ANTHROPIC_CUSTOM_HEADERS ? ['ANTHROPIC_CUSTOM_HEADERS'] : [])
+        ]
+      : [])
+  ]
 }
 
 async function claudeTargetId(

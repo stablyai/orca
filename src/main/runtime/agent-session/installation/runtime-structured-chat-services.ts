@@ -63,6 +63,7 @@ export abstract class RuntimeStructuredChatServices extends RuntimeStructuredAge
     getCodexLaunchPreparer: () => this.prepareCodexStructuredLaunchFn,
     getCodexLaunchHomeReader: () => this.resolveCodexStructuredLaunchHomeFn,
     requireStore: () => this.requireStore(),
+    getOrchestrationDb: () => this.getOrchestrationDbIfAvailable(),
     launchEnv: (agent, settings) => this.structuredAgentLaunchEnv(agent, settings),
     resolveWorktreePath: async (selector) =>
       (await this.resolveRuntimeFileTarget(selector)).worktree.path
