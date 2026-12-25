@@ -1,4 +1,5 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
 import { codexUsageProvenance } from './codex-usage-account'
 import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
@@ -12,7 +13,7 @@ import {
 } from './service-result-policy'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import type { FullFetchOptions, GatedUsageProvider } from './service-types'
-import { isSameZcodeAccount, withCurrentZcodeAccount } from './sibling-providers/zcode-usage'
+import { isSameZcodeAccount, zcodeAccountChangedReading } from './sibling-providers/zcode-usage'
 import { isSameUsageTarget } from './usage-reading-source'
 
 /** One read of every provider on the shared queue, applied in batches as they answer. */
@@ -91,20 +92,18 @@ export class FullUsageCycle {
 
     const freshClaude = settleSiblingProviderResult('claude', claudeResult)
     const freshCodex = settleSiblingProviderResult('codex', codexResult)
-    const opencodeGoSettled = settleSiblingProviderResult('opencode-go', opencodeGoResult)
+    const settledGo = settleSiblingProviderResult('opencode-go', opencodeGoResult)
     const opencodeGo: ProviderRateLimits =
-      opencodeGoResult.status === 'fulfilled'
-        ? opencodeGoSettled
-        : { ...opencodeGoSettled, monthly: null }
+      opencodeGoResult.status === 'fulfilled' ? settledGo : { ...settledGo, monthly: null }
     const kimi = settleSiblingProviderResult('kimi', kimiResult)
     const miniMax = settleSiblingProviderResult('minimax', miniMaxResult)
 
     const isCurrent = (provider: GatedUsageProvider): boolean =>
       !providerSignals[provider].aborted && gate.isEnabled(provider)
+    const isCodexCurrent = (): boolean =>
+      isCurrent('codex') && codexGeneration === this.deps.codex.generation
     const latestCodexHome =
-      !codexFetchGated && isCurrent('codex') && codexGeneration === this.deps.codex.generation
-        ? await this.deps.codex.resolveHome(codexTarget)
-        : null
+      !codexFetchGated && isCodexCurrent() ? await this.deps.codex.resolveHome(codexTarget) : null
     const gateAt = latestCodexHome?.skip ? Date.now() : codexGateAt
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
@@ -124,12 +123,10 @@ export class FullUsageCycle {
     // Skips have no provenance and must not reattribute in-flight usage to System Default (#STA-4422).
     const shouldApplyCodex =
       latestCodexHome !== null &&
-      isCurrent('codex') &&
+      isCodexCurrent() &&
       !latestCodexHome.skip &&
-      codexGeneration === this.deps.codex.generation &&
       codexProvenance === codexUsageProvenance(codexTarget, latestCodexHome.homePath)
-    const codexBecameUnavailable =
-      latestCodexHome?.skip && isCurrent('codex') && codexGeneration === this.deps.codex.generation
+    const codexBecameUnavailable = latestCodexHome?.skip && isCodexCurrent()
     // Gated Claude made no attempt; passthrough must not advance failure or stale-policy clocks.
     const shouldApplyClaude =
       !prepared.claudeFetchGated &&
@@ -196,7 +193,7 @@ export class FullUsageCycle {
     })
 
     this.deps.codex.lastFullGate =
-      gateAt !== null && isCurrent('codex') && codexGeneration === this.deps.codex.generation
+      gateAt !== null && isCodexCurrent()
         ? {
             at: gateAt,
             generation: codexGeneration,
@@ -222,7 +219,10 @@ export class FullUsageCycle {
     const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
     const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
-    const zcode = shouldApplyZcode ? withCurrentZcodeAccount(settledZcode) : settledZcode
+    const zcode =
+      shouldApplyZcode && !isZcodeUsageCredentialCurrent(settledZcode)
+        ? zcodeAccountChangedReading(settledZcode)
+        : settledZcode
     if (shouldApplyGemini) {
       backoff.track('gemini', gemini)
     }

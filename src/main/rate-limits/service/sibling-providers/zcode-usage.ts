@@ -2,7 +2,6 @@ import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-lim
 import { resolveZcodePlanCredential } from '../full-cycle-start-state'
 import type { ZcodePlanConfigResolver, ZcodePlanResolvedConfig } from '../service-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { isZcodeUsageCredentialCurrent } from '../../providers/zcode/zcode-usage-credentials'
 import { pendingOrDisabledSnapshot, type SiblingProviderHost } from './sibling-provider-host'
 import { UsageConfigGeneration } from './usage-config-generation'
 
@@ -124,16 +123,14 @@ export function isSameZcodeAccount(
   return account !== undefined && account === reading.usageMetadata?.authProvenance
 }
 
-/** A reading for a plan account that was replaced while it was read must not show its figures. */
-export function withCurrentZcodeAccount(reading: ProviderRateLimits): ProviderRateLimits {
-  return isZcodeUsageCredentialCurrent(reading)
-    ? reading
-    : {
-        ...reading,
-        status: 'unavailable',
-        session: null,
-        weekly: null,
-        monthly: null,
-        error: 'ZCode Coding Plan account changed during refresh'
-      }
+/** The account was replaced while it was read, so its figures must not show. */
+export function zcodeAccountChangedReading(reading: ProviderRateLimits): ProviderRateLimits {
+  return {
+    ...reading,
+    status: 'unavailable',
+    session: null,
+    weekly: null,
+    monthly: null,
+    error: 'ZCode Coding Plan account changed during refresh'
+  }
 }

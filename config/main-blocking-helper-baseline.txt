@@ -1023,7 +1023,7 @@
 4 src/main/rate-limits/providers/zcode/zcode-usage-credentials.ts
 2 src/main/rate-limits/providers/zcode/zcode-usage-fetcher.ts
 1 src/main/rate-limits/service/service-full-cycle-application.ts
-1 src/main/rate-limits/service/service-state.ts
+1 src/main/rate-limits/service/sibling-providers/grok-usage.ts # one-shot: readGrokAuthSession moved here unchanged from service-state.ts, whose row dropped
 1 src/main/remote-policies/release-asset-policy-live-update.ts
 2 src/main/ripgrep/bundled-ripgrep-path.ts
 1 src/main/ripgrep/bundled-ripgrep-spawn.ts

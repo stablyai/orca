@@ -1,4 +1,3 @@
-import { readGrokAuthSession } from '../../providers/grok/grok-auth'
 import { CopilotUsage } from './copilot-usage'
 import { CursorUsage } from './cursor-usage'
 import { DeepSeekUsage } from './deepseek-usage'
@@ -17,7 +16,7 @@ export function createSiblingProviders(host: SiblingProviderHost) {
     cursor: new CursorUsage(host),
     copilot: new CopilotUsage(host),
     deepSeek: new DeepSeekUsage(host),
-    grok: new GrokUsage(host, readGrokAuthSession().status === 'ok'),
+    grok: new GrokUsage(host),
     kimi: new KimiUsage(host),
     miniMax: new MiniMaxUsage(host),
     openCodeGo: new OpenCodeGoUsage(host),
