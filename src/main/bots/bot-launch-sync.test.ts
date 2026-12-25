@@ -234,7 +234,7 @@ describe('bot launch settings apply on the next turn', () => {
   })
 
   it('moves every group seat for each key a save edits, picked values included', async () => {
-    const [sonnet, opus] = ['claude-sonnet-4-6', 'claude-opus-4-6']
+    const [sonnet, opus, haiku] = ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-haiku-4-5']
     const start = { model: sonnet, effort: 'medium' }
     let saved = makeTestBot({
       id: 'bot-seats',
@@ -344,20 +344,18 @@ describe('bot launch settings apply on the next turn', () => {
       }
 
       await pickInRoom('model', opus, opus)
-      expect(saved.launch?.model).toBe(opus)
-      await save({ launch: { model: opus, options: { effort: 'high' } } })
+      expect(saved.launch).toEqual({ model: sonnet, options: { effort: 'medium' } })
+      await save({ launch: { model: sonnet, options: { effort: 'high' } } })
       expect(seats()).toEqual([
         { model: opus, effort: 'high' },
         { model: sonnet, effort: 'high' }
       ])
 
-      await save({ launch: { model: sonnet, options: { effort: 'high' } } })
-      expect(seats()).toEqual([
-        { model: sonnet, effort: 'high' },
-        { model: sonnet, effort: 'high' }
-      ])
+      await save({ launch: { model: haiku } })
+      expect(seats()).toEqual([{ model: haiku }, { model: haiku }])
 
-      await pickInRoom('effort', 'medium', sonnet)
+      await save({ launch: { model: sonnet, options: { effort: 'high' } } })
+      await pickInRoom('effort', 'low', sonnet)
       const running = await cur.workingSend()
       await save({ launch: { model: opus, options: { effort: 'medium' } } })
       const kept = [

@@ -17,7 +17,7 @@ import { createHistoryCatchUpBatches } from '../native-chat/agent-session-wire/a
 import { buildAntigravityReconcileInsertMutations } from './antigravity-imported-turn-record'
 import { digestAntigravityText } from './antigravity-transcript-prompt-digests'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
-import type { JournalPreviewKind } from '../native-chat/agent-session-journal/journal-preview-item-projection'
+import type { JournalPreviewKind } from '../native-chat/agent-session-journal/items/journal-preview-item-projection'
 import {
   MAX_RECONCILE_JOURNAL_ROWS,
   type AntigravityJournalView

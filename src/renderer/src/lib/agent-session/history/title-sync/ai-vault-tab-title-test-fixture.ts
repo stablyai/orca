@@ -1,8 +1,5 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import type {
-  AiVaultSessionTitle,
-  AiVaultSessionTitlesResult
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import type { AiVaultSessionTitle } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
@@ -20,13 +17,6 @@ function terminalTab(worktreeId: string, aiVaultTitle?: TerminalTab['aiVaultTitl
     sortOrder: 0,
     createdAt: 1
   }
-}
-
-export function titleResult(
-  agent: AiVaultSessionTitle['agent'],
-  title: string
-): AiVaultSessionTitlesResult {
-  return { titles: [{ agent, sessionId: `${agent}-session`, title }] }
 }
 
 export function makeState(args: {

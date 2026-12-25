@@ -56,6 +56,7 @@ export type PtySpawnOperationState = Pick<
     attachOnlyView?: unknown
     launchToken?: unknown
     resumeOrigin?: unknown
+    replacesPtyId?: string
   }
   replacedPaneOwner?: ReplacedPaneOwner | null
   paneSpawnOperation?: PaneSpawnOperation

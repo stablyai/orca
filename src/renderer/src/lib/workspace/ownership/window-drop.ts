@@ -9,7 +9,7 @@ import type {
   WindowDropPoint,
   WindowMoveRefusalReason
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
-import type { SidebarDragPreview } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
+import type { SidebarDragPreview } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import { isLeavingList, openFloatingDragRow, type FloatingDragRow } from './floating-drag-row'
 import { endWindowDrag, noteWindowDragLeft, takeWindowDrag } from './window-drag-log'
 import {

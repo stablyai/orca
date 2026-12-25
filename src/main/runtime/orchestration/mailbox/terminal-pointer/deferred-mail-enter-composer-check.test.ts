@@ -473,7 +473,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
         alternateScreen: false,
         visibleProjection: { lines: [RULE, '>', RULE, '? for shortcuts'] }
       }
-      runtime['providerVisibleStateByPtyId'].delete(PTY_ID)
+      runtime['terminalScreens']['providerFrames'].delete(PTY_ID)
 
       const run = createBoundRun(db, 'Reattached provider agy user draft')
       const message = insertDirectRunMessage(db, run.id, 'Do not submit provider draft')
@@ -483,7 +483,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       expect(enterCount(write)).toBe(0)
 
       providerSnapshot = null
-      runtime['providerVisibleStateByPtyId'].delete(PTY_ID)
+      runtime['terminalScreens']['providerFrames'].delete(PTY_ID)
       await vi.advanceTimersByTimeAsync(1_000)
       expect(enterCount(write)).toBe(0)
 
@@ -498,8 +498,8 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
         alternateScreen: false,
         visibleProjection: { lines: [RULE, '> my reattached draft', RULE, '? for shortcuts'] }
       }
-      runtime['providerVisibleStateByPtyId'].delete(PTY_ID)
-      runtime['providerVisibleRetryAtByPtyId'].delete(PTY_ID)
+      runtime['terminalScreens']['providerFrames'].delete(PTY_ID)
+      runtime['terminalScreens']['providerRetryAt'].delete(PTY_ID)
       await vi.advanceTimersByTimeAsync(8_000)
 
       expect(pointerCount(write)).toBe(1)
@@ -577,10 +577,11 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       await vi.advanceTimersByTimeAsync(1_000)
       expect(enterCount(write)).toBe(0)
 
-      // Inject a live keystroke while preparePtyScreenBeforeEnter is awaiting catch-up on the next resume.
+      // Inject a live keystroke while prepareScreenBeforeEnter is awaiting catch-up on the next resume.
       let injectedKeystroke = false
-      const originalPrepare = runtime['preparePtyScreenBeforeEnter'].bind(runtime)
-      vi.spyOn(Object.getPrototypeOf(runtime), 'preparePtyScreenBeforeEnter').mockImplementation(
+      const holds = runtime['terminalInputHolds']
+      const originalPrepare = holds.prepareScreenBeforeEnter.bind(holds)
+      vi.spyOn(holds, 'prepareScreenBeforeEnter').mockImplementation(
         async (ptyId: unknown, options: unknown) => {
           const targetPtyId = String(ptyId)
           const deferred =
@@ -653,7 +654,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
         pointer_enter_pending: 0
       })
       expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(false)
-      expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(false)
+      expect(runtime['deliveryRecheck']['timersByPtyId'].has(PTY_ID)).toBe(false)
     } finally {
       db.close()
     }

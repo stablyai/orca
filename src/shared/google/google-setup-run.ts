@@ -61,8 +61,6 @@ export const GoogleSetupStepStateSchema = lazyZodSchema(() =>
     note: Text(500).optional()
   })
 )
-export type GoogleSetupStepState = z.infer<typeof GoogleSetupStepStateSchema>
-
 /** An owner's answer to one card, recorded so the card locks to it on every client. */
 export const GoogleSetupAnswerSchema = lazyZodSchema(() =>
   z.object({

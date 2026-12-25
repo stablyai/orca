@@ -1,7 +1,8 @@
 // The record this host wrote beside a bot request when it admitted it.
+import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../../../orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
-import type { BotRequestActsFor } from '../../../../../bots/bot-request-asker'
+import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-view'
+import type { BotRequestActsFor } from '../../../../../bots/access/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
 import type { ActingSender } from './bot-recipient'
@@ -20,6 +21,35 @@ export function botRequestRecord(db: OrchestrationDb, messageId: string): BotReq
   } catch {
     return null
   }
+}
+
+const NO_REQUESTS: readonly string[] = []
+const REQUEST_MAIL_SQL = `SELECT 'request' AS kind FROM bot_requests WHERE message_id = ?
+  UNION ALL SELECT 'notice' FROM messages WHERE id = ? AND from_handle = ?
+  LIMIT 1`
+
+// No caller can send as the notice's sender, so its list is Orca's own.
+const NOTICE_REQUESTS_SQL = `SELECT listed.value AS id FROM messages n
+  CROSS JOIN json_each(n.payload, '$.incomingRequestIds') listed
+  WHERE n.id = ? AND n.from_handle = ?`
+
+/** The bot requests a mail stands for: a request itself, or those a replaced Home Chat's handover
+ *  notice lists. All it lists, wherever they are now: a turn on the notice acts for their askers even
+ *  once another Chat has them. */
+export function requestIdsOfMail(db: OrchestrationDb, messageId: string): readonly string[] {
+  const mail = db.db
+    .prepare(REQUEST_MAIL_SQL)
+    .get(messageId, messageId, BOT_SIDE_CHAT_NOTICE_SENDER)
+  if (!mail) {
+    return NO_REQUESTS
+  }
+  if (mail.kind === 'request') {
+    return [messageId]
+  }
+  return db.db
+    .prepare(NOTICE_REQUESTS_SQL)
+    .all(messageId, BOT_SIDE_CHAT_NOTICE_SENDER)
+    .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
 }
 
 /** Whom a request acts for, and the event that started its chain, as this host recorded it; null

@@ -515,3 +515,80 @@ it('keeps a moved cut schedulable when the only room reading is older than a day
   expect(holds.ready('chat', cut, now + 20_000)).toBe(false)
   expect(refreshes).toBe(1)
 })
+
+it('releases a same-account cut early only when the window that stopped it clearly recovered', async () => {
+  const resetsAt = SWITCHED + 4 * 24 * 60 * 60 * 1000
+  const recoveredAt = SWITCHED + 120_000
+  const now = recoveredAt + 30_000
+  const sameAccount = async (
+    current: ProviderRateLimits,
+    turnEndedAt: number | undefined,
+    window: NativeChatUsageLimitCut['window'] = 'weekly'
+  ) => {
+    const holds = new UsageLimitAccountHolds()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attribution reads only these fields
+    const host = {
+      store: {
+        getRecord: () => ({
+          provider: 'codex',
+          location: { wslDistro: null },
+          launchedAccount: { fence: 3, accountHome: HIT, route: 'system' },
+          lease: { runtimeFence: 3 }
+        })
+      },
+      launchAccountHome: async () => HIT,
+      usageLimitAutoContinue: {
+        accountUsage: async () => ({
+          scope: HIT.path,
+          account: { key: HIT.path, read: () => current, refresh: () => false }
+        })
+      }
+    } as unknown as Parameters<UsageLimitAccountHolds['attribute']>[1]
+    const cut = { turnItemId: 'turn-1', turnEndedAt, fence: 3, resetsAt, window }
+    await holds.attribute('chat', host, cut, now)
+    return { holds, cut }
+  }
+  const recovered: ProviderRateLimits = {
+    provider: 'codex',
+    session: {
+      usedPercent: 0,
+      windowMinutes: 300,
+      resetsAt: now + 3_600_000,
+      resetDescription: null
+    },
+    weekly: { usedPercent: 10, windowMinutes: 10_080, resetsAt, resetDescription: null },
+    updatedAt: recoveredAt,
+    error: null,
+    status: 'ok'
+  }
+  const lifted = await sameAccount(recovered, ENDED)
+  expect(lifted.holds.verdict('chat', lifted.cut, now).resetsAt).toBe(recoveredAt)
+  expect(lifted.holds.ready('chat', lifted.cut, now)).toBe(true)
+
+  const weekly = (usedPercent: number) => ({
+    ...recovered,
+    weekly: { usedPercent, windowMinutes: 10_080, resetsAt, resetDescription: null }
+  })
+  for (const blocked of [
+    weekly(98),
+    weekly(99),
+    weekly(100),
+    { ...recovered, updatedAt: ENDED },
+    { ...recovered, updatedAt: ENDED - 1 },
+    { ...recovered, usageMetadata: { source: 'live-session' as const } },
+    { ...recovered, status: 'error' as const, error: 'offline' }
+  ]) {
+    const kept = await sameAccount(blocked, ENDED)
+    expect(kept.holds.verdict('chat', kept.cut, now).resetsAt).toBe(resetsAt)
+    expect(kept.holds.ready('chat', kept.cut, now)).toBe(false)
+  }
+
+  // One model's own limit leaves the account windows with room.
+  const modelLimited = await sameAccount(recovered, ENDED, 'weeklyModel')
+  expect(modelLimited.holds.verdict('chat', modelLimited.cut, now).resetsAt).toBe(resetsAt)
+  expect(modelLimited.holds.ready('chat', modelLimited.cut, now)).toBe(false)
+
+  const missingTurnEnd = await sameAccount(recovered, undefined)
+  expect(missingTurnEnd.holds.verdict('chat', missingTurnEnd.cut, now).resetsAt).toBe(resetsAt)
+  expect(missingTurnEnd.holds.ready('chat', missingTurnEnd.cut, now)).toBe(false)
+})

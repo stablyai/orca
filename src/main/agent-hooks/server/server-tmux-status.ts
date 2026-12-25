@@ -1,6 +1,3 @@
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
-import { parseHookPayloadForPrefetch } from '../../../shared/agent-hook-listener/hook-envelope'
-import type { HookServerStartOptions } from './server-types'
 import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
 import { TmuxAgentHookOwner } from '../../../shared/agent-hook-listener/presence/tmux-agent-hook-owner'
 import type { TmuxManagedPty } from '../../../shared/agent-hook-listener/presence/tmux-agent-hook-contract'
@@ -12,12 +9,20 @@ import {
 } from '../../../shared/agent-status/contracts/agent-status-subject'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import { structuredStatusLegacyEvent } from './server-structured-status-row'
+import { normalizeAgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { AgentHookServerOpenCodeBinder } from './server-opencode-binder'
+import { AgentHookServerPersistence } from './server-persistence'
+import { OpenCodeSessionBindingLoop } from './opencode-session-binding-loop'
 import { tmuxCliWriterEvent } from './cli-writer-observation'
 import { agentSightingOf } from '../identity/pane-agent-identities'
+import { firstHookHeardObserver } from '../../telemetry/agent-hook-telemetry'
 
-export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeBinder {
+export abstract class AgentHookServerTmuxStatus extends AgentHookServerPersistence {
+  protected readonly openCodeSessionBinding = new OpenCodeSessionBindingLoop({
+    hookState: () => this.state,
+    localHookFilter: () => this.localHooks.allowLocalHook
+  })
+
   /** Unset in tests and embedders without a process table: every acquisition reads as unknown. */
   protected readHookRootEvidence: HookRootEvidenceReader | undefined
 
@@ -38,7 +43,7 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
       getRoot: (paneKey) => this.tmuxRootResolver(paneKey),
       isRetired: (paneKey) => this.getAgentStatusDisposition(paneKey) === 'suppress',
       canPublish: (event) =>
-        !event.source || this.allowLocalHook?.(event.source, event.paneKey) !== false,
+        !event.source || this.localHooks.allowLocalHook?.(event.source, event.paneKey) !== false,
       publish: (event, observedAt, subject, stateStartedAt) =>
         this.publishTmuxSelectedStatus(event, observedAt, subject, stateStartedAt),
       unavailable: (paneKey, subject) => {
@@ -109,61 +114,19 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     this.recordCurrentAuthorityObservation(after)
     this.notifyStatusChangeListeners()
     this.emitEnrichedStatus(tmuxCliWriterEvent(after))
-    this.firstLocalHook?.(event.paneKey)
-  }
-
-  protected hookPaneAgent: HookServerStartOptions['hookPaneAgent']
-  protected firstLocalHook: HookServerStartOptions['firstLocalHook']
-
-  protected takeLocalHookOptions(options: HookServerStartOptions | undefined): void {
-    this.hookPaneAgent = options?.hookPaneAgent
-    this.allowLocalHook = options?.allowLocalHook
-    this.firstLocalHook = options?.firstLocalHook
-  }
-
-  // OpenClaude shares Claude's route. Replay can precede restoration of the terminal title.
-  private claudeHookAgent(body: unknown, paneKey?: string) {
-    if (!isRecord(body)) {
-      return undefined
+    if (this.localHooks.firstLocalHook) {
+      const agent =
+        normalizeAgentHookWriteTarget(event.source ?? after.payload.agentType ?? '') ?? undefined
+      this.localHooks.firstLocalHook(event.paneKey, agent)
     }
-    const payload =
-      typeof body.payload === 'string'
-        ? parseHookPayloadForPrefetch(body, body.payload)
-        : body.payload
-    if (isRecord(payload) && typeof payload.transcript_path === 'string') {
-      const home = /(?:^|[\\/])\.(openclaude|claude)[\\/]projects[\\/]/i.exec(
-        payload.transcript_path
-      )
-      if (home) {
-        return home[1].toLowerCase() === 'openclaude' ? 'openclaude' : 'claude'
-      }
+    if (firstHookHeardObserver.onHook && event.isReplay !== true) {
+      firstHookHeardObserver.onHook(after.payload.agentType, 'local', event.paneKey)
     }
-    const paneAgent = paneKey ? this.hookPaneAgent?.(paneKey) : undefined
-    return paneAgent === 'openclaude' || paneAgent === 'claude' ? paneAgent : undefined
-  }
-
-  private hookPaneKey(body: unknown) {
-    return isRecord(body) && typeof body.paneKey === 'string'
-      ? this.resolvePaneKeyAlias(body.paneKey.trim())
-      : undefined
-  }
-
-  protected acceptsClaudeRoute(body: unknown): boolean {
-    return this.allowLocalHook?.('claude', this.hookPaneKey(body)) !== false
-  }
-
-  protected acceptsHook(source: AgentHookSource, body: unknown, ownerPane?: string): boolean {
-    if (!this.allowLocalHook) {
-      return true
-    }
-    const paneKey = ownerPane ?? this.hookPaneKey(body)
-    const agent = source === 'claude' ? this.claudeHookAgent(body, paneKey) : source
-    return this.allowLocalHook(agent ?? 'claude', paneKey)
   }
 
   protected ingestTmuxHook(source: AgentHookSource, body: unknown): Promise<boolean> {
-    return this.acceptsHook(source, body)
-      ? this.owner.ingest(source, body, this.env, () => this.acceptsHook(source, body))
+    return this.localHooks.accepts(source, body)
+      ? this.owner.ingest(source, body, this.env, () => this.localHooks.accepts(source, body))
       : Promise.resolve(true)
   }
 

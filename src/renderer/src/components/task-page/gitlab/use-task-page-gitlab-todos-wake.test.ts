@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Entering GitLab todos, or the todos tab, may start a stopped WSL distro; a launch restore or a
-// rewritten repo row must not (E9).
+// rewritten repo row must not.
 import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../shared/repository/repo-types'

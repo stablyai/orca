@@ -55,6 +55,7 @@ const mocks = vi.hoisted(() => {
   }
   const storeState = {
     ...state,
+    getKnownWorktreeById: () => undefined,
     clearSleepingAgentSession: vi.fn(),
     consumeSuppressedPtyExit: () => false,
     isPtyShutdownPending: () => false,
@@ -377,20 +378,6 @@ describe('restored panes and initial activation tabs start in main, never throug
     })
   })
 
-  it('starts an unbound restored pane through main startPane instead of window startFreshSpawn', async () => {
-    // After app relaunch, paneStartOwner is empty and an unbound restored pane has no ptyId or sleeping mark.
-    const session = makeSession()
-
-    runDeferredSessionAttach(session)
-    await flushAsync()
-
-    expect(session.startFreshSpawn).not.toHaveBeenCalled()
-    expect(mocks.layoutApplyCalls).toContainEqual({
-      worktreeId: WORKTREE_ID,
-      command: { type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY }
-    })
-  })
-
   it('starts a hidden unbound restored pane through main only on its first view', async () => {
     const session = makeSession()
     session.deps.isVisibleRef.current = false
@@ -405,7 +392,7 @@ describe('restored panes and initial activation tabs start in main, never throug
     expect(session.startFreshSpawn).not.toHaveBeenCalled()
     expect(mocks.layoutApplyCalls).toContainEqual({
       worktreeId: WORKTREE_ID,
-      command: { type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY }
+      command: { type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY, automatic: true }
     })
   })
 
@@ -624,7 +611,7 @@ describe('restored panes and initial activation tabs start in main, never throug
     expect(connect).toHaveBeenCalledTimes(1)
   })
 
-  it('reattaches a routed pure-client restart once the replacement handle binds and bounds the wait on timeout (S3)', () => {
+  it('reattaches a routed pure-client restart once the replacement handle binds and bounds the wait on timeout', () => {
     vi.useFakeTimers()
     mocks.routing.routedOrigin = true
     const notify = () => mocks.storeSubscribers.forEach((l) => l(mocks.storeState))
@@ -682,7 +669,7 @@ describe('restored panes and initial activation tabs start in main, never throug
     }
   })
 
-  it('starts an unbound pure-client paired pane via startPane instead of fresh spawn and bounds the start wait (S3)', () => {
+  it('starts an unbound pure-client paired pane via startPane instead of fresh spawn and bounds the start wait', () => {
     vi.useFakeTimers()
     mocks.routing.routedOrigin = true
     const notify = () => mocks.storeSubscribers.forEach((l) => l(mocks.storeState))
@@ -719,7 +706,7 @@ describe('restored panes and initial activation tabs start in main, never throug
         expect.objectContaining({ sessionId: 'remote:env-paired-1:h-started' })
       )
 
-      // R3-1: time the server reports the pane as `starting` must NOT trip the 15 s timeout;
+      // Time the server reports the pane as `starting` must NOT trip the 15 s timeout;
       // a slow start (> 15 s) still attaches cleanly once starting clears with its bound handle.
       mocks.reportedErrors.length = 0
       const slowSession = makeSession({ runtimeEnvironmentId: 'env-paired-1' })
@@ -742,7 +729,7 @@ describe('restored panes and initial activation tabs start in main, never throug
         expect.objectContaining({ sessionId: 'remote:env-paired-1:h-slow' })
       )
 
-      // R3-1 + S3 + S7: when the server never reports starting within 15 s, surface failure;
+      // When the server never reports starting within 15 s, surface failure;
       // if the start resolves late after timeout, still attach its terminal and clear the failure card.
       mocks.reportedErrors.length = 0
       mocks.routing.deferApply = true
@@ -812,7 +799,7 @@ describe('restored panes and initial activation tabs start in main, never throug
     await flushAsync()
 
     expect(mocks.layoutApplyCalls.map(({ command }) => command)).toEqual([
-      { type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY }
+      { type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY, automatic: true }
     ])
     expect(session.transport.connect).toHaveBeenCalledTimes(1)
     expect(mocks.reportedErrors).toEqual([])

@@ -1,4 +1,4 @@
-import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
+import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/writing/journal-writer-store-row-changes'
 
 type RecordsChangedListener = (sessionIds: readonly string[], tabsChanged: boolean) => void
 

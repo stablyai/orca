@@ -55,8 +55,21 @@ describe('hasValidBundledMobileWebBundle', () => {
 
     await ensureBundledMobileWebBundleCheckedAsync()
     expect(hasValidBundledMobileWebBundle()).toBe(true)
+  })
+
+  it('advertises a replaced install on the first status check after its manifest returns', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(0)
+    const root = join(scratch, 'out', 'mobile-web')
+    writeSyntheticMobileWebBundle(root, 1)
+    await ensureBundledMobileWebBundleCheckedAsync()
+
     rmSync(join(root, 'manifest.json'))
     expect(await loadBundledMobileWebBundle()).toBeNull()
+    await ensureBundledMobileWebBundleCheckedAsync()
     expect(hasValidBundledMobileWebBundle()).toBe(false)
+
+    writeSyntheticMobileWebBundle(root, 2)
+    await ensureBundledMobileWebBundleCheckedAsync()
+    expect(hasValidBundledMobileWebBundle()).toBe(true)
   })
 })
