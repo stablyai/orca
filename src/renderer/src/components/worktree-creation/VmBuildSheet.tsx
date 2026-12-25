@@ -186,7 +186,7 @@ export function VmBuildSheet({
             }
             onEditRecipe={onEditRecipe}
             onOpenAnyway={() => resolveVmEnvironmentCheckDecision(creationId, 'open-anyway')}
-            deleteFailedCreation={recipe?.useRemoteDefaultRef}
+            deleteFailedCreation={recipe?.fromVmShortcut}
             onDismiss={onDismiss}
           />
         </div>

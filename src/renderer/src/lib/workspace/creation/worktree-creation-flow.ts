@@ -65,7 +65,7 @@ function startWorktreeCreation(creationId: string, request: WorktreeCreationRequ
       creationId,
       originView,
       formatWorkspaceCreateError(error),
-      request.ephemeralVmRecipe?.useRemoteDefaultRef ? request : undefined
+      request.ephemeralVmRecipe?.fromVmShortcut ? request : undefined
     )
   })
 }
@@ -212,10 +212,7 @@ export function continueBackgroundWorktreeCreation(
 export function retryBackgroundWorktreeCreation(creationId: string): void {
   const store = useAppStore.getState()
   const entry = store.pendingWorktreeCreations[creationId]
-  if (
-    !entry ||
-    (entry.request.ephemeralVmRecipe?.useRemoteDefaultRef && entry.status !== 'error')
-  ) {
+  if (!entry || (entry.request.ephemeralVmRecipe?.fromVmShortcut && entry.status !== 'error')) {
     return
   }
   if (entry.chatInputHandedOff && entry.worktreeId) {

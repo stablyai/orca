@@ -24,7 +24,7 @@ export async function prepareWorktreeCreationHooks(
   }
 
   const trustContext = request.ephemeralVmRecipe ? 'vm' : 'workspace'
-  const shortcutRecipe = request.ephemeralVmRecipe?.useRemoteDefaultRef === true
+  const shortcutRecipe = request.ephemeralVmRecipe?.fromVmShortcut === true
   const isCancelled = (): boolean => !useAppStore.getState().pendingWorktreeCreations[creationId]
   const confirmVmRecipe = () =>
     ensureHooksApproved(

@@ -25,7 +25,7 @@ export type EphemeralVmCreationRecipe = {
   recipeId: string
   projectId: string
   checkoutMode?: 'orca-worktree' | 'provisioned-root'
-  useRemoteDefaultRef?: boolean
+  fromVmShortcut?: boolean
   approvedRecipeHash?: string
 }
 
@@ -88,7 +88,7 @@ async function prepareEphemeralVmRecipeRequest(
       recipeId: recipe.recipeId,
       projectId,
       workspaceName: request.name,
-      useRemoteDefaultRef: recipe.useRemoteDefaultRef,
+      fromVmShortcut: recipe.fromVmShortcut,
       approvedVmRecipeHash: recipe.approvedRecipeHash,
       ...(recipe.checkoutMode === 'provisioned-root'
         ? {

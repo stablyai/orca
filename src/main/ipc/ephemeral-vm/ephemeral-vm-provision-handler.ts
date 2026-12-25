@@ -73,7 +73,7 @@ export type EphemeralVmProvisionIpcArgs = {
   workspaceId?: string
   branch?: string
   ref?: string
-  useRemoteDefaultRef?: boolean
+  fromVmShortcut?: boolean
   approvedVmRecipeHash?: string
   provisionId?: string
 }
@@ -119,12 +119,14 @@ export async function handleEphemeralVmProvision(
   // Retain cancellation registration until every signal-consuming provisioning phase settles.
   let releaseProvisionSlot: (() => void) | undefined
   try {
-    const resolvedPluginService =
-      typeof pluginService === 'function' ? await pluginService() : pluginService
     const { recipe, contentHash } = await resolveRecipeForRepo(
       repo.repo.path,
       args.recipeId,
-      await getApprovedPluginVmRecipes(resolvedPluginService)
+      args.fromVmShortcut
+        ? []
+        : await getApprovedPluginVmRecipes(
+            typeof pluginService === 'function' ? await pluginService() : pluginService
+          )
     )
     if (!recipe) {
       return provisionFailure(ephemeralVmFailure('recipeNotFound', { recipeId: args.recipeId }))
@@ -144,7 +146,7 @@ export async function handleEphemeralVmProvision(
     let sourceRef = args.ref
     let expectedRefHead: string | undefined
     if (recipe.checkoutMode === 'provisioned-root') {
-      const source = args.useRemoteDefaultRef
+      const source = args.fromVmShortcut
         ? await resolveProvisionedRootRemoteDefault(store, repo.repo, controller?.signal)
         : await resolveProvisionedRootSource(store, repo.repo, args.ref, controller?.signal)
       if (controller?.signal.aborted) {

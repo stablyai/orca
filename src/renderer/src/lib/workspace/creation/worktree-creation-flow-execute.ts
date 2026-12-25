@@ -52,7 +52,7 @@ export async function executeWorktreeCreation(
     trustedRequest && (await prepareRequestForCreate(creationId, trustedRequest))
   if (!preparedRequest) {
     if (
-      request.ephemeralVmRecipe?.useRemoteDefaultRef &&
+      request.ephemeralVmRecipe?.fromVmShortcut &&
       useAppStore.getState().pendingWorktreeCreations[creationId]?.status === 'error'
     ) {
       appStoreActions.updatePendingWorktreeCreation(creationId, { request })

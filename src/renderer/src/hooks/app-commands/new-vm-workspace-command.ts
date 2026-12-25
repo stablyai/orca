@@ -5,7 +5,7 @@ import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { runBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-flow'
 import { getSuggestedCreatureName } from '@/lib/workspace/creation/worktree-name-suggestions'
-import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
+import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
@@ -25,25 +25,6 @@ import { quickLaunchRoutes } from '../composer-state/submission/quick-creation-r
 export type VmRecipeShortcutModalData = {
   recipes: Pick<OrcaVmRecipe, 'id' | 'name'>[]
   choose: (recipeId: string) => void
-}
-
-const recipePreferences = new Map<string, string>()
-
-function readRecipePreference(key: string): string | null {
-  try {
-    return recipePreferences.get(key) ?? localStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-
-function saveRecipePreference(key: string, recipeId: string): void {
-  recipePreferences.set(key, recipeId)
-  try {
-    localStorage.setItem(key, recipeId)
-  } catch {
-    // Keep the choice for this window even if persistence is unavailable.
-  }
 }
 
 function openVmSetup(repoId: string | null): void {
@@ -108,17 +89,16 @@ async function createVmWorkspace(): Promise<void> {
       now.activeModal === 'none'
     )
   }
-  const result = await window.api.ephemeralVm.listRecipes({ repoId: source.id })
+  const result = await checkRuntimeHooks('local', source.id)
   if (result.status === 'error') {
     throw new Error(
-      ephemeralVmErrorText({
-        error: result.message ?? '',
-        errorCode: result.messageCode,
-        errorParams: result.messageParams
-      })
+      translate(
+        'workspace.vmShortcut.approvalFailed',
+        'Could not confirm the VM recipe. Retry to review and approve it.'
+      )
     )
   }
-  const recipes = result.recipes ?? []
+  const recipes = result.hooks?.environmentRecipes ?? []
   if (recipes.length === 0) {
     if (stillFocused()) {
       openVmSetup(source.id)
@@ -127,7 +107,12 @@ async function createVmWorkspace(): Promise<void> {
   }
 
   const preferenceKey = `orca.vm-workspace-shortcut.recipe:${projectId}`
-  const remembered = recipes.length > 1 ? readRecipePreference(preferenceKey) : null
+  let remembered: string | null = null
+  try {
+    remembered = localStorage.getItem(preferenceKey)
+  } catch {
+    // The chooser still works when storage is disabled.
+  }
   const preferred = recipes.length === 1 ? recipes[0] : recipes.find(({ id }) => id === remembered)
   const start = async (recipe: OrcaVmRecipe): Promise<void> => {
     const [retired, { buildQuickComposerStartup }] = await Promise.all([
@@ -179,7 +164,7 @@ async function createVmWorkspace(): Promise<void> {
           projectId,
           recipeId: recipe.id,
           checkoutMode: recipe.checkoutMode,
-          useRemoteDefaultRef: true
+          fromVmShortcut: true
         },
         name,
         nameWasGenerated: true,
@@ -208,7 +193,11 @@ async function createVmWorkspace(): Promise<void> {
       choose: (recipeId) => {
         const recipe = recipes.find(({ id }) => id === recipeId)
         if (recipe) {
-          saveRecipePreference(preferenceKey, recipeId)
+          try {
+            localStorage.setItem(preferenceKey, recipeId)
+          } catch {
+            // Ask again next time.
+          }
           appStoreActions.closeModal()
           void start(recipe).catch((error: unknown) => toast.error(errorMessage(error)))
         }

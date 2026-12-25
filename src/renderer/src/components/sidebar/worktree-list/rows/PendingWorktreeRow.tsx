@@ -17,7 +17,7 @@ function statusLabel(entry: PendingWorktreeCreation, t: Translate = translate): 
       t('auto.components.sidebar.PendingWorktreeRow.creationFailed', 'Creation failed')
     )
   }
-  if (entry.request.ephemeralVmRecipe?.useRemoteDefaultRef) {
+  if (entry.request.ephemeralVmRecipe?.fromVmShortcut) {
     return t('workspace.vmShortcut.creating', 'Creating VM…')
   }
   return getCreationProgressLabel(entry, t)
@@ -59,7 +59,7 @@ export function PendingWorktreeRow({
   }
 
   const isError = entry.status === 'error'
-  const isFailedVm = isError && entry.request.ephemeralVmRecipe?.useRemoteDefaultRef
+  const isFailedVm = isError && entry.request.ephemeralVmRecipe?.fromVmShortcut
   return (
     <div
       className={cn(
