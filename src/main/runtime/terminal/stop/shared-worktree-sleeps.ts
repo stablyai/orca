@@ -20,7 +20,7 @@ export class SharedWorktreeSleeps {
 
   constructor(
     private readonly host: SharedWorktreeSleepsHost,
-    private readonly terminalSleep: WorktreeTerminalSleep
+    private readonly terminalSleep: Pick<WorktreeTerminalSleep, 'sleep'>
   ) {}
 
   /** `list`: whose terminals (the host list's by default). */
@@ -30,13 +30,14 @@ export class SharedWorktreeSleeps {
   ): Promise<RuntimeWorktreeTerminalSleepResult> {
     const worktree = await this.host.resolveWorkspaceSelector(worktreeSelector)
     const scope = resolveSleepScope(this.host.getRepos(), worktree, options.list)
+    if (options.soleLivePtyId || options.stillWanted || options.workerRelease) {
+      // Why not shared either way: a full sleep would get back one that stopped nothing, and a
+      // guarded one would get back a full sleep that never asked its guard.
+      return await this.terminalSleep.sleep(worktree, scope, options)
+    }
     const existing = this.inFlight.get(scope.key)
     if (existing) {
       return await existing
-    }
-    if (options.soleLivePtyId || options.stillWanted || options.workerRelease) {
-      // Why not shared: a full sleep joining this one would get back a sleep that stopped nothing.
-      return await this.terminalSleep.sleep(worktree, scope, options)
     }
 
     const sleeping = this.terminalSleep.sleep(worktree, scope)
