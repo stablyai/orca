@@ -31,6 +31,7 @@ import type {
   GitHistoryOptions,
   GitHistoryResult
 } from '../../../shared/git/history/git-history-types'
+import type { GitStatusOrigin } from '../../../shared/git/status/git-status-origin'
 import type { PreloadApi } from '../../api-types'
 
 type AbortArgs = { worktreePath: string; connectionId?: string } & GitAbortOperationRequest
@@ -39,6 +40,7 @@ export const gitApi = {
   status: (args: {
     worktreePath: string
     connectionId?: string
+    origin?: GitStatusOrigin
     includeIgnored?: boolean
     includeUpstreamStatus?: boolean
     bypassEffectiveUpstreamNegativeCache?: boolean

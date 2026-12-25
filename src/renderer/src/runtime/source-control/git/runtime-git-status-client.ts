@@ -5,6 +5,7 @@ import type {
 } from '../../../../../shared/git/history/git-history-types'
 import { GIT_CHECK_IGNORE_RPC_PATH_LIMIT } from '../../../../../shared/git/paths/git-check-ignore-stdio'
 import type { GitMutationInFlight } from '../../../../../shared/git/commands/git-mutation-in-flight'
+import type { GitStatusOrigin } from '../../../../../shared/git/status/git-status-origin'
 import type {
   GitConflictOperation,
   GitStagingArea,
@@ -19,6 +20,7 @@ import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-se
 export async function getRuntimeGitStatus(
   context: RuntimeGitContext,
   options?: {
+    origin?: GitStatusOrigin
     admissionTier?: 'interactive' | 'status' | 'background'
     includeIgnored?: boolean
     includeLineStats?: boolean
@@ -33,6 +35,7 @@ export async function getRuntimeGitStatus(
 ): Promise<GitStatusResult> {
   const target = context.target
   const commonArgs = {
+    ...(options?.origin ? { origin: options.origin } : {}),
     ...(options?.admissionTier ? { admissionTier: options.admissionTier } : {}),
     ...(options?.includeIgnored ? { includeIgnored: true } : {}),
     ...(options?.includeLineStats === false ? { includeLineStats: false } : {}),

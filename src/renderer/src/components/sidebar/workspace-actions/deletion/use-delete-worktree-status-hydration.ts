@@ -173,6 +173,7 @@ export function useDeleteWorktreeStatusHydration({
       }
       void getRuntimeGitStatus(gitContext, {
         admissionTier: 'background',
+        origin: 'worktree-delete',
         includeLineStats: false,
         includeUpstreamStatus: false,
         signal

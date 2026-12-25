@@ -210,6 +210,7 @@ async function readLocalGitEvidence(
     (signal) =>
       getStatus(worktree.path, {
         admissionTier: 'background',
+        origin: 'workspace-cleanup',
         includeLineStats: false,
         signal,
         ...(sharedLinkPaths?.length ? { sharedLinkPaths } : {})

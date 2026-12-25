@@ -41,8 +41,10 @@ export const GIT_STATUS_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GitStatusParams,
-    handler: async (params, { runtime, signal, clientCapabilities }) => {
+    handler: async (params, { runtime, signal, clientCapabilities, clientKind }) => {
+      const origin = params.origin ?? (clientKind === 'mobile' ? 'mobile' : undefined)
       const options =
+        origin === undefined &&
         params.includeIgnored === undefined &&
         params.includeLineStats === undefined &&
         params.includeUpstreamStatus === undefined &&
@@ -54,6 +56,7 @@ export const GIT_STATUS_METHODS = [
         signal === undefined
           ? undefined
           : {
+              ...(origin === undefined ? {} : { origin }),
               ...(params.includeIgnored === undefined
                 ? {}
                 : { includeIgnored: params.includeIgnored }),
