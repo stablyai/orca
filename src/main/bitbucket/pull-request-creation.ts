@@ -13,7 +13,7 @@ import {
   HostedReviewApiRequestError,
   requestHostedReviewJson
 } from '../source-control/hosted-review-api-request'
-import { readHostedPullRequestTemplate } from '../source-control/pull-request-template'
+import { readHostedReviewTemplate } from '../source-control/pull-request-template'
 import { authHeaders, getEnvAuthConfig, hasAuth } from './bitbucket-auth-config'
 import { resolveBitbucketAuthConfig } from './resolve-auth'
 import { hasStoredBitbucketCredential } from './credential-store'
@@ -173,8 +173,8 @@ export async function createBitbucketPullRequest(
   }
   // Ignore saved draft defaults because Bitbucket's composer has no control to clear them.
   const description =
-    input.useTemplate && !input.body?.trim()
-      ? await readHostedPullRequestTemplate(repoPath, connectionId)
+    input.useTemplate && !input.body?.trim() && !options.localGitExecOptions?.wslDistro
+      ? await readHostedReviewTemplate(repoPath, connectionId, 'bitbucket')
       : (input.body ?? '')
   const requestBody = {
     title,

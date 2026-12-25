@@ -253,6 +253,9 @@ export type HostedReviewCreationEligibilityArgs = {
   worktreePath?: string
   connectionId?: string | null
   branch: string
+  /** Explicit composer prefill only; routine eligibility probes omit this. */
+  useTemplate?: boolean
+  body?: string
   base?: string | null
   hasUncommittedChanges?: boolean
   hasUpstream?: boolean
