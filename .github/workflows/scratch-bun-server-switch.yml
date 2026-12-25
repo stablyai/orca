@@ -1,0 +1,52 @@
+# SCRATCH, never merged: paired server latency measurement on synthetic data
+name: scratch bun server switch
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-switch]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: scratch-bun-server-switch
+  cancel-in-progress: true
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - run: rustup target add x86_64-unknown-linux-musl
+      - run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=linux-x64-glibc
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build native helpers
+        run: |
+          set -euo pipefail
+          f() { node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$(git ls-files "*/$1" | head -1)" "${@:2}"; }
+          f build-orca-terminal-host.mjs --glibc-floor=server
+          f build-orca-sidecar.mjs --glibc-floor=server
+          f build-journal-file-lock.mjs
+          f build-provider-exec.mjs --target linux-x64-glibc --host-compiler
+      - name: Build the Node tarball and both Bun cores
+        run: |
+          set -euo pipefail
+          n() { node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$@"; }
+          pnpm build:orcad-template --targets linux-x64-glibc
+          n "$(git ls-files '*/pack-orcad-server-artifact.mjs')" --template out/orcad-template --target linux-x64-glibc --expected-runtime node --out-dir out/orca-server
+          B=config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs
+          n $B --target linux-x64-glibc --aot --out-dir out/orcad-aot; cat out/orcad-aot/.aot; du -sh out/orcad-aot
+          bash lab/orcad-jit/slots.sh "$HOME/lab"
+      - name: Switch runtimes both ways
+        run: |
+          cd ~/lab
+          for first in node bun bun; do echo "== start on $first"; timeout 300 node switch.mjs aot $first; done
+          echo "== no Node build beside it"; mv slots/aot/orcad-runtime-fallback.json keep.json
+          node -e "const f=require('fs'),s=JSON.parse(f.readFileSync('keep.json'));s.pairs[0].node='0.0.1+aaaaaaaaaaaa';f.writeFileSync('slots/aot/orcad-runtime-fallback.json',JSON.stringify(s))"
+          timeout 300 node switch.mjs aot bun own
