@@ -117,7 +117,7 @@ describe('AgentHookServer visibleStateStartedAt across ingestion lanes', () => {
       structuredSummary({ status: 'working', statusStartedAt: t0, updatedAt: t0 }),
       STRUCTURED_SUBJECT
     )
-    server.ingestStructuredChildWork(
+    server.structuredChildWork.ingest(
       STRUCTURED_SUBJECT,
       [
         {
@@ -160,7 +160,7 @@ describe('AgentHookServer visibleStateStartedAt across ingestion lanes', () => {
 
     // Subagent ends at tMonitoring while summary.updatedAt stays frozen at tLeadStop -> monitoring begins at tMonitoring.
     vi.setSystemTime(tMonitoring)
-    server.ingestStructuredChildWork(
+    server.structuredChildWork.ingest(
       STRUCTURED_SUBJECT,
       [
         {
@@ -184,7 +184,7 @@ describe('AgentHookServer visibleStateStartedAt across ingestion lanes', () => {
 
     // Background command ends at tDone with frozen summary.updatedAt -> done begins at tDone, not tLeadStop.
     vi.setSystemTime(tDone)
-    server.ingestStructuredChildWork(
+    server.structuredChildWork.ingest(
       STRUCTURED_SUBJECT,
       [
         {
@@ -207,7 +207,7 @@ describe('AgentHookServer visibleStateStartedAt across ingestion lanes', () => {
 
     // New lead turn while monitoring still uses exact statusStartedAt.
     vi.setSystemTime(tDone + 5_000)
-    server.ingestStructuredChildWork(
+    server.structuredChildWork.ingest(
       STRUCTURED_SUBJECT,
       [
         {

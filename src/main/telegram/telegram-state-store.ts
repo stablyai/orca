@@ -116,6 +116,9 @@ export class TelegramStateStore {
     return true
   }
 
+  hasClaimed = (telegramBotId: string, dedupKey: string): boolean =>
+    dedupKey in (this.state.bots[telegramBotId]?.seenMessages ?? {})
+
   /** Forgets claims so an update whose handling failed can be handled again. */
   async releaseMessages(telegramBotId: string, dedupKeys: readonly string[]): Promise<void> {
     await this.load()

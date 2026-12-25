@@ -51,6 +51,7 @@ it('answers from the last good scan only, and never as proof of what exists', as
     [linkedId]: mergeWorktreeMetaForWrite(undefined, { displayName: 'Task' })
   }
   const fixtureStore = partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [repo, remote],
     getRepo: (id) => [repo, remote].find((row) => row.id === id),
     getProjectHostSetups: () => [],

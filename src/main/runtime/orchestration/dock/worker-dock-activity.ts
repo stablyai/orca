@@ -21,6 +21,8 @@ export type WorkerDockActivity = {
   episode: string
   state: WorkerDockEntry['state']
   changedAt: number
+  /** The pane a fresh status was read from. */
+  paneKey?: string
   /** Clean idle eviction; still ages out of the dock like an unverified row. */
   exited?: true
 }
@@ -82,6 +84,19 @@ function statusFresh(status: AgentStatusIpcPayload, now: number): boolean {
 
 export function paneStatuses(runtime: ActivityRuntime, pane: string): AgentStatusIpcPayload[] {
   return runtime.readAgentStatusOfPanes([pane]).filter((row) => row.paneKey === pane)
+}
+
+function resolveActivityChangedAt(
+  kept: WorkerDockActivity | undefined,
+  episode: string,
+  statusStartedAt: number | undefined,
+  now: number
+): number {
+  return kept?.episode === episode
+    ? kept.changedAt
+    : typeof statusStartedAt === 'number' && Number.isFinite(statusStartedAt) && statusStartedAt > 0
+      ? Math.min(statusStartedAt, now)
+      : now
 }
 
 function statusVisibleStartedAt(
@@ -251,17 +266,18 @@ export function deriveActivity(
       ? JSON.stringify([row.process_incarnation, statusStartedAt, state])
       : state
     const kept = previous?.get(id)
-    if (kept?.episode === episode) {
+    const paneKey = fresh && pane ? pane : undefined
+    if (kept?.episode === episode && kept.paneKey === paneKey) {
       next.set(id, kept)
     } else {
-      const changedAt =
-        fresh &&
-        typeof statusStartedAt === 'number' &&
-        Number.isFinite(statusStartedAt) &&
-        statusStartedAt > 0
-          ? Math.min(statusStartedAt, now)
-          : now
-      next.set(id, { episode, state, changedAt, ...(evictedIdle ? { exited: true } : {}) })
+      const changedAt = resolveActivityChangedAt(kept, episode, statusStartedAt, now)
+      next.set(id, {
+        episode,
+        state,
+        changedAt,
+        ...(paneKey ? { paneKey } : {}),
+        ...(evictedIdle ? { exited: true } : {})
+      })
       changed = true
     }
   }

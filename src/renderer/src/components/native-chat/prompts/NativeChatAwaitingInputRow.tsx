@@ -69,7 +69,7 @@ export function NativeChatAwaitingInputRow({
       <span
         ref={pending ? observeOffscreenAnimation : undefined}
         onAnimationStart={pending ? handlePulseAnimationStart : undefined}
-        className={cn('shrink-0', pending && 'agent-working-pulse')}
+        className={cn('shrink-0', pending && 'agent-working-pulse agent-working-pulse-label')}
       >
         {label}
       </span>

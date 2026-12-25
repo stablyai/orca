@@ -2,6 +2,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { WorkerStopReceipt } from '../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import { archiveWorkerOutputBeforeStop } from '../../rpc/methods/orchestration/worker/stop/worker-stop-archive'
 import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   inspectRemoteAttachment,
   observeRemoteAttachmentLiveness
@@ -84,7 +85,7 @@ export async function stopRemoteAttachment(
       close
     }
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     const attachment = db.markRemoteAttachmentStopUnknown(params.dispatchId, reason)
     return {
       dispatchId: params.dispatchId,

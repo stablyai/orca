@@ -228,6 +228,38 @@ it('closes Telegram prompt cards when answered elsewhere, superseded, or their t
   )
 })
 
+it('posts a prompt only Orca can answer once, without its words in a group Orca raised it in', async () => {
+  const h = await createHarness()
+  const event = (raisedBy: 'conversation' | 'orca') => {
+    const text = 'Checks\nRun <lint> & which tests?\nUnit\nE2E'
+    const prompt: ConnectorPrompt = { promptId: 'p-orca', kind: 'unsupported', text, raisedBy }
+    return { kind: 'prompt', prompt }
+  }
+  // An approval that offers no choice isn't one of them, and is not posted.
+  h.emit('telegram:100001001:500002:dm', {
+    kind: 'prompt',
+    prompt: { ...approval('p-empty', 'empty'), options: [] }
+  })
+  h.emit(DM, event('conversation'))
+  h.emit(DM, event('conversation'))
+  h.emit(GROUP, event('orca'))
+  h.emit(GROUP, event('orca'))
+  await vi.waitFor(() => expect(h.sent('Needs attention in Orca.')).toHaveLength(1))
+  h.emit(DM, { ...event('conversation'), answered: true, answeredWith: 'Unit, E2E' })
+
+  const asked = 'Checks\nRun &lt;lint&gt; &amp; which tests?\nUnit\nE2E'
+  await vi.waitFor(() =>
+    expect(h.edits(asked)).toEqual([`${asked}\n\n✓ Selected: Unit, E2E in Orca`])
+  )
+  expect(h.sent('').map(({ body }) => [body.chat_id, body.text, body.reply_markup])).toEqual(
+    expect.arrayContaining([
+      [500001, `${asked}\n\nAnswer in Orca to continue.`, undefined],
+      [-100500, 'Needs attention in Orca.', undefined]
+    ])
+  )
+  expect(h.sent('')).toHaveLength(2)
+})
+
 it('refuses a stale Telegram tap without reopening the card', async () => {
   const h = await createHarness()
   h.emit(DM, { kind: 'prompt', prompt: approval('p-stale', 'stale') })

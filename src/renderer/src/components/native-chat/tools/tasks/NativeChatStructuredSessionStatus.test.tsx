@@ -117,6 +117,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 it.each([
@@ -194,21 +195,32 @@ it.each([
 })
 
 it('uses feed hostClockOffsetMs for worker ages and never falls back to childRowContext idle offset', () => {
+  vi.stubGlobal('IntersectionObserver', undefined)
   const hostNow = Date.parse('2026-12-24T11:53:10Z')
-  const hostStart = Date.parse('2026-12-24T11:48:09Z') // 5m 1s elapsed on host
+  const dispatchCreatedAt = Date.parse('2026-12-24T11:43:50Z') // 9m 20s dispatch lifetime
+  const turnStartedAt = Date.parse('2026-12-24T11:48:09Z') // 5m 1s current turn on host
   vi.useFakeTimers({ now: hostNow, toFake: ['Date'] })
   // Legacy host omits hostNow (feed offset 0) while a 15m-idle mirrored parent reports +900s childRowContext offset.
   hoisted.hostClockOffsetMs = 0
   hoisted.childRowHostClockOffsetMs = 900_000
-  hoisted.workers = [{ ...worker, changedAt: hostStart }]
+  hoisted.workers = [{ ...worker, startedAt: dispatchCreatedAt, changedAt: turnStartedAt }]
   renderStrip(REMOTE)
-  expect(screen.getByText('5m')).toBeInTheDocument()
+  // Running orchestration worker anchors on current turn (changedAt), not dispatch creation (startedAt).
+  expect(screen.getByText('5m 1s')).toBeInTheDocument()
 
   cleanup()
-  // Paired host sending hostNow with client 2m ahead (+120s offset): still displays 5m, not 7m.
+  // Paired host sending hostNow with client 2m ahead (+120s offset): still displays 5m 1s, not 7m 1s.
   vi.setSystemTime(hostNow + 120_000)
   hoisted.hostClockOffsetMs = 120_000
   hoisted.childRowHostClockOffsetMs = 900_000
   renderStrip(REMOTE)
-  expect(screen.getByText('5m')).toBeInTheDocument()
+  expect(screen.getByText('5m 1s')).toBeInTheDocument()
+
+  cleanup()
+  // Non-running worker also compensates relative time for paired-host skew.
+  hoisted.workers = [
+    { ...worker, state: 'idle', startedAt: dispatchCreatedAt, changedAt: turnStartedAt }
+  ]
+  renderStrip(REMOTE)
+  expect(screen.getByText('5 minutes ago')).toBeInTheDocument()
 })

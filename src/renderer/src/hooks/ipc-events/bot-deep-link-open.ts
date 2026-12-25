@@ -14,7 +14,7 @@ import {
   CONNECTOR_SETTINGS_PANE,
   connectorConnectedMessage,
   connectorTripErrorMessage
-} from '@/components/bots/connector-trip-copy'
+} from '@/components/bots/connectors/connector-trip-copy'
 import { redeemConnectorLink } from '@/lib/connector-connect-state'
 import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { botHostTarget } from '@/lib/bot-hosts'

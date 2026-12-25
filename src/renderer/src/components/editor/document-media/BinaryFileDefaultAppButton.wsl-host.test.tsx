@@ -66,7 +66,7 @@ it('offers and performs an in-place open for a WSL host file once the host answe
   )
 })
 
-it('refuses before the share is touched when the stopped host cannot answer (E9)', async () => {
+it('refuses before the share is touched when the stopped host cannot answer', async () => {
   statRemoteRuntimeFile.mockRejectedValue(new Error('Runtime environment is not connected'))
   render(<BinaryFileDefaultAppButton source={source} />)
   fireEvent.click(screen.getByRole('button', { name: 'Open with default app' }))

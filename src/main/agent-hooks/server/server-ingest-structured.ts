@@ -24,8 +24,14 @@ import { structuredStatusLegacyEvent } from './server-structured-status-row'
 import { childWorkBackgroundCommands } from '../../../shared/agent-status/lifecycle/agent-background-wait'
 import { resolveVisibleStateStartedAt } from '../../../shared/agent-status/lifecycle/agent-visible-state-started-at'
 import { AgentHookServerIngestTerminal } from './server-ingest-terminal'
+import { StructuredChildWork } from './structured-child-work'
 
 export abstract class AgentHookServerIngestStructured extends AgentHookServerIngestTerminal {
+  readonly structuredChildWork = new StructuredChildWork(
+    () => this.canonicalStatusStore,
+    this.canonicalSubjectsByPane
+  )
+
   withSavedStructuredStatusGroup(
     visit: (sink: StructuredAgentSessionStatusPublisher) => void
   ): void {
