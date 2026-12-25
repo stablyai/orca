@@ -10,7 +10,13 @@ export const GRAB_GUEST_WHEEL_SCROLL_SCRIPT = `  // Chromium applies a visible r
 
   var TRANSFORM_PROPERTIES = ['transform', 'translate', 'scale', 'rotate', 'perspective', 'offsetPath'];
 
+  // The viewport contains top-layer boxes, whatever their ancestors are.
+  var TOP_LAYER = ':modal, :popover-open, :fullscreen';
+  // Chromium ignores overscroll-behavior on these, even with overflow set.
+  var UNCONTAINED_ELEMENT = /^(svg|fieldset|img|input|video|canvas|audio|object|embed|iframe)$/;
+
   function containsOutOfFlow(style, position) {
+    if (position === 'top-layer') return false;
     if (position === 'absolute' && style.position !== 'static') return true;
     if (style.filter !== 'none' || style.backdropFilter !== 'none') return true;
     if (style.display === 'inline') return false;
@@ -86,13 +92,23 @@ export const GRAB_GUEST_WHEEL_SCROLL_SCRIPT = `  // Chromium applies a visible r
     var escaping = '';
 
     // Leave wheel input unhandled when it can still scroll the document natively.
-    for (var el = start; el && el !== scrollingElement; el = composedParent(el) || frames.shift()) {
+    for (
+      var el = start;
+      el && el !== scrollingElement && el !== document.documentElement;
+      el = composedParent(el) || frames.shift()
+    ) {
       var doc = pickerFrameDom.ownerDocument(el);
       var isFrameViewport = frames.length > 0 && el === doc.documentElement;
       var boundary = getComputedStyle(el);
       if (boundary.display === 'contents') continue;
-      if (escaping && !isFrameViewport && !containsOutOfFlow(boundary, escaping)) continue;
-      escaping = !isFrameViewport && /^(fixed|absolute)$/.test(boundary.position) ? boundary.position : '';
+      if (escaping && !isFrameViewport && !containsOutOfFlow(boundary, escaping)) {
+        if (el.matches(TOP_LAYER)) escaping = 'top-layer';
+        continue;
+      }
+      escaping = '';
+      if (!isFrameViewport && /^(fixed|absolute)$/.test(boundary.position)) {
+        escaping = el.matches(TOP_LAYER) ? 'top-layer' : boundary.position;
+      }
       if (el === doc.body && viewportStyleSource(doc) === el) continue;
       if (isFrameViewport && /^(no|off|noscroll)$/i.test(frames[0].getAttribute('scrolling'))) continue;
       var scroller = isFrameViewport ? doc.scrollingElement || el : el;
@@ -106,8 +122,9 @@ export const GRAB_GUEST_WHEEL_SCROLL_SCRIPT = `  // Chromium applies a visible r
       var scrollsX = width > 0 && !lockedOverflow.test(style.overflowX) && scroller.scrollWidth > width;
       var scrollsY = height > 0 && !lockedOverflow.test(style.overflowY) && scroller.scrollHeight > height;
       // Containment applies at the scroll boundary even if the box has no scroll range.
-      var handled = (width > 0 && boundary.overscrollBehaviorX !== 'auto') ||
-        (height > 0 && boundary.overscrollBehaviorY !== 'auto');
+      var handled = !UNCONTAINED_ELEMENT.test(el.localName) &&
+        ((width > 0 && boundary.overscrollBehaviorX !== 'auto') ||
+          (height > 0 && boundary.overscrollBehaviorY !== 'auto'));
       if (scrollsX || scrollsY) {
         handled = scrollByWheel(
           scroller,

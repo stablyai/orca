@@ -84,7 +84,7 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
 ${GRAB_GUEST_HOVER_TRACKING_SCRIPT}
 ${GRAB_GUEST_WHEEL_SCROLL_SCRIPT}
   function onWheel(e) {
-    if (!e.isTrusted || !e.cancelable || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
+    if (e.target !== host || !e.isTrusted || !e.cancelable || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
     // The host shields clicks (including over iframes), so its wheel target has no page scroller ancestors.
     lastPointer = { x: e.clientX, y: e.clientY };
     scheduleHover();
@@ -110,7 +110,7 @@ ${GRAB_GUEST_WHEEL_SCROLL_SCRIPT}
 
   function stopPointerInput() {
     stopHoverTracking();
-    host.removeEventListener('wheel', onWheel);
+    window.removeEventListener('wheel', onWheel);
     window.removeEventListener('keydown', onOverlayKeyDown, true);
     PRESS_EVENTS.forEach(function(type) { window.removeEventListener(type, onPress, true); });
   }
@@ -119,7 +119,8 @@ ${GRAB_GUEST_WHEEL_SCROLL_SCRIPT}
   window.addEventListener('toggle', raiseOverlay, true);
   window.addEventListener('fullscreenchange', raiseOverlay, true);
   startHoverTracking();
-  host.addEventListener('wheel', onWheel, { passive: false });
+  // Bubble phase on window: a page that cancels the wheel to scroll by script goes first.
+  window.addEventListener('wheel', onWheel, { passive: false });
   window.addEventListener('keydown', onOverlayKeyDown, true);
   PRESS_EVENTS.forEach(function(type) { window.addEventListener(type, onPress, true); });
 
