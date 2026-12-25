@@ -163,6 +163,29 @@ it('says why when the host no longer lists the project', () => {
   expect(error).toHaveBeenCalledOnce()
 })
 
+const SHARE = '\\\\nas\\trees\\wt'
+it.each([
+  [`${OLD_ROOT}\\a.txt`, '/home/dev/repo/a.txt'],
+  ['/home/dev/repo/a.txt', '/home/dev/repo/a.txt'],
+  [`${SHARE}\\a.txt`, undefined],
+  ['~/a.txt', undefined]
+])('reads %s in a chat from a network share as %s', (path, expected) => {
+  hostLists('repo-1')
+  chatRanIn(SHARE)
+  expect(nativeChatLinkActions(createNativeChatFileHref(path), contextOf())?.destination).toBe(
+    expected
+  )
+})
+
+it('does not say the project is gone when only the chat’s folder is unknown', () => {
+  hostLists('repo-1')
+  chatRanIn(SHARE)
+  const error = vi.spyOn(toast, 'error').mockReturnValue('toast')
+  reportUnresolvedChatFileLink('a.txt', contextOf()!)
+  expect(error).toHaveBeenCalledOnce()
+  expect(JSON.stringify(error.mock.calls)).not.toContain('Ubuntu')
+})
+
 it('checks a Windows path in the chat’s text at its Linux path on the host', async () => {
   hostLists('repo-1')
   const { worktreeId, worktreePath, runtimeEnvironmentId, pathBase, wslMove } = contextOf()!
