@@ -66,8 +66,9 @@ export class PairedRuntimeBrowserClientHost {
   private errorReported = false
 
   constructor(private readonly options: PairedRuntimeBrowserClientHostOptions) {
-    this.preReadyPopupCloses = new PreReadyPopupCloseReplayer((method, params) =>
-      this.lease.sendHostRequest(method, params, options.timeoutMs ?? 15_000)
+    this.preReadyPopupCloses = new PreReadyPopupCloseReplayer(
+      (method, params) => this.lease.sendHostRequest(method, params, options.timeoutMs ?? 15_000),
+      { getLivePopups: options.getPopupInventory }
     )
     this.lease = new PairedRuntimeBrowserHostLease({
       environmentId: options.environmentId,
@@ -189,6 +190,24 @@ export class PairedRuntimeBrowserClientHost {
     params: unknown,
     timeoutMs: number
   ): Promise<RuntimeRpcResponse<unknown> | null> {
+    if (
+      params &&
+      typeof params === 'object' &&
+      'openerBrowserPageId' in params &&
+      'browserPageId' in params &&
+      'state' in params &&
+      typeof params.openerBrowserPageId === 'string' &&
+      typeof params.browserPageId === 'string' &&
+      (params.state === 'open' || params.state === 'closed')
+    ) {
+      this.preReadyPopupCloses.noteLivePopupState({
+        openerBrowserPageId: params.openerBrowserPageId,
+        browserPageId: params.browserPageId,
+        state: params.state,
+        revision:
+          'revision' in params && typeof params.revision === 'number' ? params.revision : undefined
+      })
+    }
     if (!this.popupStateNegotiated) {
       return null
     }

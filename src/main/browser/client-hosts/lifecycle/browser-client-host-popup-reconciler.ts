@@ -27,6 +27,7 @@ type PendingCloseEntry = {
 
 export type PreReadyPopupReplayerOptions = {
   openReplayRetryDelayMs?: number
+  getLivePopups?: () => readonly BrowserClientPopupStateSnapshot[] | undefined
 }
 
 function addPendingClose(
@@ -69,6 +70,8 @@ export class PreReadyPopupCloseReplayer {
     Map<string, BrowserClientPopupStateSnapshot>
   >()
   private readonly openReplayRetryDelayMs: number
+  private readonly getLivePopups?: () => readonly BrowserClientPopupStateSnapshot[] | undefined
+  private readonly supersededOpenRevisions = new Map<string, number>()
   private replayEpoch = 0
 
   constructor(
@@ -80,6 +83,26 @@ export class PreReadyPopupCloseReplayer {
   ) {
     this.openReplayRetryDelayMs =
       options.openReplayRetryDelayMs ?? DEFAULT_OPEN_REPLAY_RETRY_DELAY_MS
+    this.getLivePopups = options.getLivePopups
+  }
+
+  noteLivePopupState(update: {
+    openerBrowserPageId: string
+    browserPageId: string
+    state: 'open' | 'closed'
+    revision?: number
+  }): void {
+    const key = popupKey(update)
+    if (update.state === 'closed') {
+      this.supersededOpenRevisions.set(key, Number.MAX_SAFE_INTEGER)
+      return
+    }
+    if (typeof update.revision === 'number') {
+      const previous = this.supersededOpenRevisions.get(key) ?? 0
+      if (update.revision > previous) {
+        this.supersededOpenRevisions.set(key, update.revision)
+      }
+    }
   }
 
   replayOnReady(
@@ -90,6 +113,7 @@ export class PreReadyPopupCloseReplayer {
     const epoch = ++this.replayEpoch
     this.pendingByOpener.clear()
     this.attachedLiveByOpener.clear()
+    this.supersededOpenRevisions.clear()
     if (authority.popupStateProtocolVersion !== 1) {
       return
     }
@@ -164,6 +188,26 @@ export class PreReadyPopupCloseReplayer {
     this.replayEpoch += 1
     this.pendingByOpener.clear()
     this.attachedLiveByOpener.clear()
+    this.supersededOpenRevisions.clear()
+  }
+
+  private isOpenSnapshotStillCurrent(live: BrowserClientPopupStateSnapshot): boolean {
+    const key = popupKey(live)
+    const superseded = this.supersededOpenRevisions.get(key)
+    if (superseded !== undefined && superseded >= live.revision) {
+      return false
+    }
+    const currentLive = this.getLivePopups?.()
+    if (currentLive === undefined) {
+      return true
+    }
+    const match = currentLive.find(
+      (candidate) =>
+        candidate.openerBrowserPageId === live.openerBrowserPageId &&
+        candidate.browserPageId === live.browserPageId &&
+        candidate.openerPageHostGeneration === live.openerPageHostGeneration
+    )
+    return Boolean(match && match.revision === live.revision)
   }
 
   private async replayOpenSnapshotsPaced(
@@ -179,6 +223,9 @@ export class PreReadyPopupCloseReplayer {
       for (let attempt = 0; attempt <= MAX_OPEN_REPLAY_BUSY_RETRIES; attempt += 1) {
         if (this.replayEpoch !== epoch) {
           return
+        }
+        if (!this.isOpenSnapshotStillCurrent(live)) {
+          break
         }
         let busy = false
         try {
