@@ -1,5 +1,5 @@
 import { useRef, useState, type Ref } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native'
 import { ChevronDown, ChevronRight, FileText } from 'lucide-react-native'
 import {
   NATIVE_CHAT_TURN_DIFF_FILE_LIMIT,
@@ -53,7 +53,7 @@ function FileRow({
   file: NativeChatTurnDiffFile
   fontScale: number
   t: Translate
-  ref?: Ref<View>
+  ref?: Ref<HostInstance>
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -187,6 +187,7 @@ export function MobileNativeChatTurnDiffRollup({
     // Disarm before the text-field check, or a later fold and reopen would take focus.
     focusFirstRevealedRef.current = false
     if (
+      typeof document !== 'undefined' &&
       typeof HTMLElement !== 'undefined' &&
       node instanceof HTMLElement &&
       !isTextField(document.activeElement)
