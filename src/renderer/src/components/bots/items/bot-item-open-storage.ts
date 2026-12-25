@@ -6,71 +6,10 @@ import {
 
 export const OPEN_BOT_ITEM_STORAGE_KEY = 'orca.bots.openItem.v1'
 const MAX_ENTRIES = 64
-const MAX_BYTES = 65_536
+const MAX_CODE_UNITS = 65_536
 const MAX_KEYS = 256
 
 export type StoredOpenItem = { uid: string; ownerKey?: string }
-export type ColdRestorePhase = 'cold_pending' | 'cold_deferred' | 'settled'
-export type ColdRestoreState = {
-  phase: ColdRestorePhase
-  stored: StoredOpenItem
-  reported: boolean
-  reason?: 'offline' | 'read_failed'
-}
-export type ColdWalkOpen = {
-  uid: string
-  ownerKey?: string
-  restored?: true
-  cold?: ColdRestoreState
-}
-
-export const storedOpenOf = (entry: ColdWalkOpen, isGroup: boolean): StoredOpenItem | undefined =>
-  entry.cold
-    ? entry.cold.stored
-    : !isGroup
-      ? { uid: entry.uid }
-      : entry.ownerKey
-        ? { uid: entry.uid, ownerKey: entry.ownerKey }
-        : undefined
-
-export function hydrateWalkEntry<T extends ColdWalkOpen>(
-  hasKept: boolean,
-  kept: T | null | undefined,
-  botKey: string,
-  isGroup: boolean,
-  skipColdRestore: boolean | undefined,
-  makeDiskOpen: (stored: StoredOpenItem, cold: ColdRestoreState) => T
-): { open: T | null; persisted: StoredOpenItem | null | undefined } {
-  if (hasKept) {
-    if (!kept) {
-      return { open: null, persisted: null }
-    }
-    if (kept.cold?.phase === 'cold_pending' || kept.cold?.phase === 'cold_deferred') {
-      return skipColdRestore
-        ? { open: null, persisted: undefined }
-        : {
-            open:
-              kept.cold.phase === 'cold_deferred'
-                ? { ...kept, cold: { ...kept.cold, phase: 'cold_pending' as const } }
-                : kept,
-            persisted: kept.cold.stored
-          }
-    }
-    const warm = { ...kept, restored: true as const, cold: undefined }
-    return { open: warm, persisted: storedOpenOf(warm, isGroup) }
-  }
-  if (skipColdRestore) {
-    return { open: null, persisted: undefined }
-  }
-  const stored = readStoredOpenItem(botKey)
-  return stored
-    ? {
-        open: makeDiskOpen(stored, { phase: 'cold_pending', stored, reported: false }),
-        persisted: stored
-      }
-    : { open: null, persisted: null }
-}
-
 export const isGroupWalkKey = (botKey: string): boolean => botKey.startsWith('group:')
 
 export function parseBotRefKey(key: unknown): { hostId: ExecutionHostId; botId: string } | null {
@@ -83,11 +22,10 @@ export function parseBotRefKey(key: unknown): { hostId: ExecutionHostId; botId: 
   return hostId ? { hostId, botId: key.slice(sep + 1) } : null
 }
 
-export const sameStoredOpenItem = (
+const sameStoredOpenItem = (
   a: StoredOpenItem | null | undefined,
   b: StoredOpenItem | null | undefined
-): boolean =>
-  (a?.uid ?? null) === (b?.uid ?? null) && (a?.ownerKey ?? null) === (b?.ownerKey ?? null)
+): boolean => a?.uid === b?.uid && a?.ownerKey === b?.ownerKey
 
 function normalizeEntry(botKey: string, value: unknown): StoredOpenItem | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -104,37 +42,32 @@ function normalizeEntry(botKey: string, value: unknown): StoredOpenItem | null {
   return typeof ownerKey === 'string' && parseBotRefKey(ownerKey) ? { uid, ownerKey } : null
 }
 
-function parseMap(raw: string | null): Map<string, StoredOpenItem> {
-  const next = new Map<string, StoredOpenItem>()
-  if (!raw || raw.length > MAX_BYTES) {
-    return next
+function readMap(): Map<string, StoredOpenItem> {
+  const result = new Map<string, StoredOpenItem>()
+  const raw = window.localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY)
+  if (!raw || raw.length > MAX_CODE_UNITS) {
+    return result
   }
+  let parsed: unknown
   try {
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      return next
-    }
-    let seen = 0
-    for (const key in parsed) {
-      if (Object.hasOwn(parsed, key)) {
-        if (++seen > MAX_KEYS) {
-          break
-        }
-        const entry = normalizeEntry(key, Reflect.get(parsed, key))
-        if (entry) {
-          next.set(key, entry)
-        }
+    parsed = JSON.parse(raw)
+  } catch {
+    return result
+  }
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    for (const key of Object.keys(parsed).slice(0, MAX_KEYS)) {
+      const entry = normalizeEntry(key, Reflect.get(parsed, key))
+      if (entry) {
+        result.set(key, entry)
       }
     }
-  } catch {
-    // Ignore corrupt JSON.
   }
-  return next
+  return result
 }
 
 export function readStoredOpenItem(botKey: string): StoredOpenItem | null {
   try {
-    return parseMap(window.localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY)).get(botKey) ?? null
+    return readMap().get(botKey) ?? null
   } catch {
     return null
   }
@@ -144,43 +77,33 @@ export function readStoredOpenItem(botKey: string): StoredOpenItem | null {
 export function writeStoredOpenItem(
   botKey: string,
   value: StoredOpenItem | null,
-  expected?: StoredOpenItem
+  expected?: StoredOpenItem | null
 ): boolean {
   try {
-    const current = parseMap(window.localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY))
+    const current = readMap()
     const existing = current.get(botKey)
     if (expected !== undefined && !sameStoredOpenItem(existing, expected)) {
       return false
     }
-    if (value === null) {
-      if (!existing) {
-        return true
-      }
-      current.delete(botKey)
-    } else {
-      const normalized = normalizeEntry(botKey, value)
-      if (!normalized) {
-        return false
-      }
-      if (sameStoredOpenItem(existing, normalized)) {
-        return true
-      }
-      current.delete(botKey)
-      current.set(botKey, normalized)
-      while (current.size > MAX_ENTRIES) {
-        const oldest = current.keys().next().value
-        if (oldest !== undefined) {
-          current.delete(oldest)
-        }
-      }
+    const next = value && normalizeEntry(botKey, value)
+    if (value && !next) {
+      return false
     }
-    if (current.size === 0) {
-      window.localStorage.removeItem(OPEN_BOT_ITEM_STORAGE_KEY)
-    } else {
+    if (sameStoredOpenItem(existing, next)) {
+      return true
+    }
+    current.delete(botKey)
+    if (next) {
+      current.set(botKey, next)
+    }
+    if (current.size) {
+      const entries = Array.from(current).slice(-MAX_ENTRIES)
       window.localStorage.setItem(
         OPEN_BOT_ITEM_STORAGE_KEY,
-        JSON.stringify(Object.fromEntries(current))
+        JSON.stringify(Object.fromEntries(entries))
       )
+    } else {
+      window.localStorage.removeItem(OPEN_BOT_ITEM_STORAGE_KEY)
     }
     return true
   } catch {

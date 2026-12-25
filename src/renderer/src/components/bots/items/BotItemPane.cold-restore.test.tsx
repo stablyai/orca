@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { Profiler, useState } from 'react'
+import { Profiler } from 'react'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -9,7 +9,7 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeRpcFailure } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
-import type { BotItemGroups } from '../../../../../shared/bots/bot-item-groups'
+import { groupBotsItems } from '../../../../../shared/bots/bot-item-groups'
 import { BotItemPane } from './BotItemPane'
 import {
   loadedBotItemWalkList,
@@ -35,20 +35,11 @@ vi.mock('./BotItemActivityList', () => ({
   BotItemActivityList: () => <div data-testid="activity-list" />
 }))
 
-const emptyGroups: BotItemGroups = {
-  needs_you: [],
-  working: [],
-  waiting: [],
-  planned: [],
-  snoozed: [],
-  stale: [],
-  closed: []
-}
-
+const list = loadedBotItemWalkList(groupBotsItems([], 0))
 const telemetryTrack = vi.fn(async () => true)
 
 function Panel({ botKey, openUid }: { botKey: string; openUid?: string }) {
-  const walk = useBotItemWalk(loadedBotItemWalkList(emptyGroups), botKey)
+  const walk = useBotItemWalk(list, botKey)
   return (
     <>
       <button type="button" onClick={() => openUid && walk.open(openUid)}>
@@ -72,26 +63,12 @@ function Panel({ botKey, openUid }: { botKey: string; openUid?: string }) {
   )
 }
 
-function Host({
-  botKey,
-  openUid,
-  initialMounted = true,
-  onCommit
-}: {
-  botKey: string
-  openUid?: string
-  initialMounted?: boolean
-  onCommit?: () => void
-}) {
-  const [mounted, setMounted] = useState(initialMounted)
+function host(botKey?: string, openUid?: string, onCommit?: () => void) {
   return (
     <TooltipProvider>
       <textarea data-testid="chat-composer" />
-      <button type="button" onClick={() => setMounted((value) => !value)}>
-        Toggle
-      </button>
       <Profiler id="cold-restore" onRender={() => onCommit?.()}>
-        {mounted ? <Panel botKey={botKey} openUid={openUid} /> : null}
+        {botKey && <Panel botKey={botKey} openUid={openUid} />}
       </Profiler>
     </TooltipProvider>
   )
@@ -104,8 +81,6 @@ function rpcError(code: RuntimeRpcFailure['error']['code']): RuntimeRpcCallError
     error: { code, message: code }
   })
 }
-
-let seq = 0
 
 beforeEach(() => {
   showBotItem.mockReset()
@@ -123,7 +98,7 @@ afterEach(() => {
 
 describe('BotItemPane cold restore', () => {
   it('does not steal focus from a pre-focused composer on cold mount, mid-load remount, or delayed load', async () => {
-    const botKey = botRefKey({ ...fixtureCos, id: `focus-${++seq}` })
+    const botKey = botRefKey(fixtureCos)
     const item = makeTestBotItem(2185, { uid: 'uid-2185', title: 'Track release' })
     localStorage.setItem(OPEN_BOT_ITEM_STORAGE_KEY, JSON.stringify({ [botKey]: { uid: item.uid } }))
 
@@ -132,18 +107,18 @@ describe('BotItemPane cold restore', () => {
     showBotItem.mockReturnValueOnce(firstRead.promise).mockReturnValueOnce(remountRead.promise)
 
     // Focus the chat composer BEFORE mounting the cold-restored panel so a mount-time focus grab fails.
-    render(<Host botKey={botKey} openUid={item.uid} initialMounted={false} />)
+    const { rerender } = render(host())
     const composer = screen.getByTestId('chat-composer')
     composer.focus()
     expect(document.activeElement).toBe(composer)
 
-    act(() => screen.getByRole('button', { name: 'Toggle' }).click())
+    rerender(host(botKey))
     expect(document.activeElement).toBe(composer)
 
     // Unmount and remount mid-load (tab switch): focus stays in the composer while still cold_pending.
-    act(() => screen.getByRole('button', { name: 'Toggle' }).click())
+    rerender(host())
     composer.focus()
-    act(() => screen.getByRole('button', { name: 'Toggle' }).click())
+    rerender(host(botKey))
     expect(document.activeElement).toBe(composer)
 
     // Delayed authoritative read settles as shown: focus still stays in the chat composer.
@@ -159,9 +134,7 @@ describe('BotItemPane cold restore', () => {
     cleanup()
     localStorage.clear()
     showBotItem.mockResolvedValueOnce({ item, events: [], earlierCursor: null })
-    render(
-      <Host botKey={botRefKey({ ...fixtureCos, id: `deliberate-${++seq}` })} openUid={item.uid} />
-    )
+    render(host('deliberate', item.uid))
     screen.getByTestId('chat-composer').focus()
     act(() => screen.getByRole('button', { name: 'Open' }).click())
     await waitFor(() => expect(screen.getByTestId('item-title')).toBeTruthy())
@@ -170,65 +143,39 @@ describe('BotItemPane cold restore', () => {
 
   it.each([
     ['not_found', 'missing'],
-    ['forbidden', 'forbidden']
+    ['forbidden', 'forbidden'],
+    ['network', 'read_failed']
   ] as const)(
-    'clears storage and returns to Home without tombstone flash on any commit for cold %s',
-    async (code, expectedResult) => {
-      const botKey = botRefKey({ ...fixtureCos, id: `gone-${code}-${++seq}` })
-      localStorage.setItem(
-        OPEN_BOT_ITEM_STORAGE_KEY,
-        JSON.stringify({ [botKey]: { uid: `uid-${code}` } })
-      )
-      showBotItem.mockRejectedValueOnce(rpcError(code))
-
-      const commitTexts: string[] = []
-      render(
-        <Host botKey={botKey} onCommit={() => commitTexts.push(document.body.textContent ?? '')} />
-      )
-      await waitFor(() => expect(screen.getByTestId('home-list')).toBeTruthy())
-      expect(commitTexts.length).toBeGreaterThanOrEqual(2)
-      for (const text of commitTexts) {
-        expect(text).not.toMatch(/This item was deleted|Couldn.?t load/i)
+    'returns Home without a deleted notice or alert on any commit for %s',
+    async (code, result) => {
+      const botKey = botRefKey({ ...fixtureCos, id: code })
+      const saved = JSON.stringify({ [botKey]: { uid: `uid-${code}` } })
+      localStorage.setItem(OPEN_BOT_ITEM_STORAGE_KEY, saved)
+      showBotItem.mockRejectedValueOnce(code === 'network' ? new Error('offline') : rpcError(code))
+      let commits = 0
+      const checkCommit = (): void => {
+        commits++
+        expect(document.querySelector('[role="alert"]')).toBeNull()
+        expect(document.body.textContent).not.toMatch(/This item was deleted|Couldn't read items\./)
       }
-      expect(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY)).toBeNull()
+      render(host(botKey, undefined, checkCommit))
+      expect(await screen.findByTestId('home-list')).toBeTruthy()
+      expect(commits).toBeGreaterThanOrEqual(2)
+      expect(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY)).toBe(
+        result === 'read_failed' ? saved : null
+      )
       expect(telemetryTrack).toHaveBeenCalledExactlyOnceWith('bot_item_restore_outcome', {
         panel: 'bot',
-        result: expectedResult
+        result
       })
     }
   )
 
-  it('preserves storage hint on cold read_failed without error flash on any commit', async () => {
-    const botKey = botRefKey({ ...fixtureCos, id: `read-failed-${++seq}` })
-    localStorage.setItem(
-      OPEN_BOT_ITEM_STORAGE_KEY,
-      JSON.stringify({ [botKey]: { uid: 'uid-flaky' } })
-    )
-    showBotItem.mockRejectedValueOnce(new Error('network blip'))
-
-    const commitTexts: string[] = []
-    render(
-      <Host botKey={botKey} onCommit={() => commitTexts.push(document.body.textContent ?? '')} />
-    )
-    await waitFor(() => expect(screen.getByTestId('home-list')).toBeTruthy())
-    expect(commitTexts.length).toBeGreaterThanOrEqual(2)
-    for (const text of commitTexts) {
-      expect(text).not.toMatch(/This item was deleted|Couldn.?t load/i)
-    }
-    expect(JSON.parse(localStorage.getItem(OPEN_BOT_ITEM_STORAGE_KEY) ?? '{}')).toEqual({
-      [botKey]: { uid: 'uid-flaky' }
-    })
-    expect(telemetryTrack).toHaveBeenCalledExactlyOnceWith('bot_item_restore_outcome', {
-      panel: 'bot',
-      result: 'read_failed'
-    })
-  })
-
   it('keeps the deleted notice on a deliberate (non-cold) open', async () => {
-    const botKey = botRefKey({ ...fixtureCos, id: `deliberate-gone-${++seq}` })
+    const botKey = 'deliberate-gone'
     showBotItem.mockRejectedValueOnce(rpcError('not_found'))
 
-    render(<Host botKey={botKey} openUid="uid-gone" />)
+    render(host(botKey, 'uid-gone'))
     act(() => screen.getByRole('button', { name: 'Open' }).click())
     expect(await screen.findByText('This item was deleted.')).toBeTruthy()
     expect(telemetryTrack).not.toHaveBeenCalled()

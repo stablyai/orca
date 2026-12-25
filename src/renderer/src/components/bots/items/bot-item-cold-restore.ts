@@ -1,6 +1,5 @@
 // Cold-restore persistence transitions, view outcome guard, reconnect recovery, and group owner sync.
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
-import { track } from '@/diagnostics/telemetry/telemetry'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import {
   isBotHostListingHydrated,
   readBotHostListFailed,
@@ -12,25 +11,13 @@ import { isBotHostAway } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GroupItemOwner } from '../bot-group-items-scope'
 import { groupMemberKeys } from '../bot-group-members-dialog-roster'
-import {
-  parseBotRefKey,
-  sameStoredOpenItem,
-  writeStoredOpenItem,
-  type ColdRestorePhase,
-  type ColdRestoreState,
-  type ColdWalkOpen,
-  type StoredOpenItem
-} from './bot-item-open-storage'
+import { parseBotRefKey } from './bot-item-open-storage'
 import type { BotItemViewRead } from './use-bot-item-view'
 import type { BotItemWalkController } from './use-bot-item-walk'
 
-export type { ColdRestorePhase, ColdRestoreState }
 export type BotItemRestoreResult =
   | 'shown'
   | 'missing'
@@ -41,95 +28,6 @@ export type BotItemRestoreResult =
 
 const subscribeToNothing = (): (() => void) => () => {}
 
-export function useWalkColdPersistence<T extends ColdWalkOpen>(
-  botKey: string,
-  isGroup: boolean,
-  liveRef: React.RefObject<T | null>,
-  lastPersisted: React.RefObject<StoredOpenItem | null | undefined>,
-  commit: (next: T | null) => void,
-  settle: (next: T | null) => void
-) {
-  const commitStored = useCallback(
-    (next: StoredOpenItem | null): void => {
-      if (lastPersisted.current === undefined || !sameStoredOpenItem(lastPersisted.current, next)) {
-        lastPersisted.current = next
-        writeStoredOpenItem(botKey, next)
-      }
-    },
-    [botKey, lastPersisted]
-  )
-  const persistOpen = (uid: string, ownerKey?: string): void => {
-    if (!isGroup) {
-      commitStored({ uid })
-    } else if (ownerKey) {
-      commitStored({ uid, ownerKey })
-    } else if (lastPersisted.current === undefined || lastPersisted.current?.uid !== uid) {
-      commitStored(null)
-    }
-  }
-  const setOwnerKey = useCallback(
-    (uid: string, ownerKey: string): void => {
-      const prev = liveRef.current
-      if (
-        !isGroup ||
-        prev?.uid !== uid ||
-        prev.ownerKey === ownerKey ||
-        prev.cold?.phase === 'cold_deferred'
-      ) {
-        return
-      }
-      if (prev.cold?.phase === 'cold_pending') {
-        const nextStored: StoredOpenItem = { uid, ownerKey }
-        const wrote = writeStoredOpenItem(botKey, nextStored, prev.cold.stored)
-        if (wrote) {
-          lastPersisted.current = nextStored
-        }
-        commit({
-          ...prev,
-          ownerKey,
-          cold: wrote ? { ...prev.cold, stored: nextStored } : prev.cold
-        })
-      } else {
-        commitStored({ uid, ownerKey })
-        commit({ ...prev, ownerKey })
-      }
-    },
-    [botKey, isGroup, liveRef, lastPersisted, commit, commitStored]
-  )
-  const settleColdRestore = useCallback(
-    (result: BotItemRestoreResult): void => {
-      const prev = liveRef.current
-      if (prev?.cold?.phase !== 'cold_pending') {
-        return
-      }
-      if (!prev.cold.reported) {
-        track('bot_item_restore_outcome', { panel: isGroup ? 'group' : 'bot', result })
-      }
-      if (result === 'shown') {
-        commit({ ...prev, cold: { ...prev.cold, phase: 'settled', reported: true } })
-      } else if (result === 'offline' || result === 'read_failed') {
-        settle({
-          ...prev,
-          cold: { ...prev.cold, phase: 'cold_deferred', reported: true, reason: result }
-        })
-      } else {
-        if (writeStoredOpenItem(botKey, null, prev.cold.stored)) {
-          lastPersisted.current = null
-        }
-        settle(null)
-      }
-    },
-    [botKey, isGroup, liveRef, lastPersisted, commit, settle]
-  )
-  const retryColdRestore = useCallback((): void => {
-    const prev = liveRef.current
-    if (prev?.cold?.phase === 'cold_deferred') {
-      commit({ ...prev, cold: { ...prev.cold, phase: 'cold_pending' } })
-    }
-  }, [liveRef, commit])
-  return { commitStored, persistOpen, setOwnerKey, settleColdRestore, retryColdRestore }
-}
-
 /** Reports a cold-restored item's outcome and masks transient deleted/error chrome during fallback. */
 export function useBotItemColdRestoreOutcome(
   hostId: ExecutionHostId,
@@ -139,28 +37,19 @@ export function useBotItemColdRestoreOutcome(
   onColdRestoreOutcome?: (result: BotItemRestoreResult) => void
 ): { view: BotItemViewRead; deleted: boolean } {
   const { item, refreshed, failed, deleted, forbidden } = view
-  useEffect(
-    () => void (deleted && !onColdRestoreOutcome && onGone?.(uid)),
-    [deleted, onColdRestoreOutcome, onGone, uid]
-  )
   useEffect(() => {
-    const outcome: BotItemRestoreResult | null = !onColdRestoreOutcome
-      ? null
-      : forbidden
-        ? 'forbidden'
-        : deleted
-          ? 'missing'
-          : failed
-            ? isBotHostAway(hostId)
-              ? 'offline'
-              : 'read_failed'
-            : refreshed && item
-              ? 'shown'
-              : null
-    if (onColdRestoreOutcome && outcome) {
-      onColdRestoreOutcome(outcome)
+    if (!onColdRestoreOutcome) {
+      if (deleted) {
+        onGone?.(uid)
+      }
+    } else if (forbidden || deleted) {
+      onColdRestoreOutcome(forbidden ? 'forbidden' : 'missing')
+    } else if (failed) {
+      onColdRestoreOutcome(isBotHostAway(hostId) ? 'offline' : 'read_failed')
+    } else if (refreshed && item) {
+      onColdRestoreOutcome('shown')
     }
-  }, [onColdRestoreOutcome, forbidden, deleted, failed, refreshed, item, hostId])
+  }, [onColdRestoreOutcome, onGone, uid, forbidden, deleted, failed, refreshed, item, hostId])
   return onColdRestoreOutcome && (deleted || failed || forbidden)
     ? { view: { ...view, failed: false, deleted: false }, deleted: false }
     : { view, deleted }
@@ -169,10 +58,7 @@ export function useBotItemColdRestoreOutcome(
 /** Settles offline single-bot cold restores and retries deferred ones once the host comes back live. */
 export function useColdRestoreReconnect(
   hostId: ExecutionHostId | null,
-  walk: Pick<
-    BotItemWalkController,
-    'coldPhase' | 'coldDeferredReason' | 'settleColdRestore' | 'retryColdRestore'
-  >,
+  walk: BotItemWalkController,
   coldOffline = false
 ): void {
   const { coldPhase, coldDeferredReason, settleColdRestore, retryColdRestore } = walk
@@ -184,17 +70,14 @@ export function useColdRestoreReconnect(
   useEffect(() => {
     if (coldOffline) {
       settleColdRestore('offline')
-    } else if (!active) {
-      sawDown.current = false
-    } else {
-      if (coldDeferredReason === 'offline' || state !== 'live') {
-        sawDown.current = true
-      }
-      if (state === 'live' && sawDown.current) {
-        sawDown.current = false
-        retryColdRestore()
-      }
+    } else if (
+      active &&
+      state === 'live' &&
+      (sawDown.current || coldDeferredReason === 'offline')
+    ) {
+      retryColdRestore()
     }
+    sawDown.current = active && state !== 'live'
   }, [coldOffline, settleColdRestore, active, state, coldDeferredReason, retryColdRestore])
 }
 
@@ -229,12 +112,17 @@ export function useGroupOpenItemOwner(
 ): { owner: GroupItemOwner | null; listed: Bot | null; openBot: Bot | null } {
   const { uid: openUid, ownerKey, coldPhase, settleColdRestore, setOwnerKey } = walk
   const walkOwner = parseBotRefKey(ownerKey)
-  const coldOwner = coldPhase === 'cold_pending' ? walkOwner : null
   const owner = openOwner?.uid === openUid ? openOwner : null
   const rawListed = rowBot && owner?.replaced !== botRefKey(rowBot) ? rowBot : null
   const listed =
-    rawListed && (!coldOwner || rawListed.hostId === coldOwner.hostId) ? rawListed : null
-  const effectiveOwner = owner ?? (openUid && coldOwner ? { uid: openUid, ...coldOwner } : null)
+    rawListed && (coldPhase !== 'cold_pending' || rawListed.hostId === walkOwner?.hostId)
+      ? rawListed
+      : null
+  const effectiveOwner =
+    owner ??
+    (walkOwner && (coldPhase === 'cold_pending' || !isBotHostAway(walkOwner.hostId))
+      ? walkOwner
+      : null)
   const openBot =
     listed ??
     (effectiveOwner &&
@@ -262,20 +150,18 @@ export function useGroupOpenItemOwner(
     }
   }, [openUid, openBotKey, setOwnerKey])
   const missingCold = coldPhase === 'cold_pending' && openUid !== null && openBot === null
-  const hostId = missingCold ? (parseExecutionHostId(effectiveOwner?.hostId)?.id ?? null) : null
+  const hostId = missingCold ? (walkOwner?.hostId ?? null) : null
   const hostResult = useSyncExternalStore(
     hostId === null ? subscribeToNothing : subscribeToBotChanges,
     () => readMissingColdHostResult(hostId)
   )
-  const targetKey =
-    hostId && effectiveOwner?.botId ? botRefKey({ hostId, id: effectiveOwner.botId }) : null
-  const configured = targetKey !== null && groupMemberKeys(group).includes(targetKey)
+  const configured = missingCold && ownerKey && groupMemberKeys(group).includes(ownerKey)
   useEffect(() => {
-    const result = !missingCold ? null : !targetKey || !configured ? 'member_removed' : hostResult
-    if (result) {
+    const result = configured ? hostResult : 'member_removed'
+    if (missingCold && result) {
       settleColdRestore(result)
     }
-  }, [missingCold, targetKey, configured, hostResult, settleColdRestore])
+  }, [missingCold, configured, hostResult, settleColdRestore])
   useColdRestoreReconnect(walkOwner?.hostId ?? null, walk)
   return { owner, listed, openBot }
 }
