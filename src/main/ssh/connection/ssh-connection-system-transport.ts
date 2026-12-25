@@ -1,5 +1,6 @@
 import { getOrcaControlSocketPath } from '../system-transport/system-ssh-args'
 import { createSystemSshAskpassBridge } from '../system-transport/system-ssh-askpass'
+import type { UserAskpassRequest } from '../system-transport/user-askpass-helper'
 import {
   shouldUseSystemSshLoopbackRoute,
   startSystemSshLoopbackRoute
@@ -25,7 +26,8 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
     detail: string,
     connectGeneration: number,
     echo?: boolean,
-    abandoned?: AbortSignal
+    abandoned?: AbortSignal,
+    userAskpass?: UserAskpassRequest
   ): Promise<string | null | undefined> {
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       return undefined
@@ -38,7 +40,8 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
         detail,
         echo,
         this.credentialAbortController.signal,
-        abandoned
+        abandoned,
+        userAskpass
       )
     } finally {
       this.openCredentialPrompts -= 1
@@ -131,8 +134,8 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
       !gssapiOnly && this.callbacks.onCredentialRequest
         ? await createSystemSshAskpassBridge({
             fallbackHostDetail: this.target.host || this.target.label,
-            requestCredential: (kind, detail, echo, abandoned) =>
-              this.requestCredential(kind, detail, connectGeneration, echo, abandoned)
+            requestCredential: (kind, detail, echo, abandoned, userAskpass) =>
+              this.requestCredential(kind, detail, connectGeneration, echo, abandoned, userAskpass)
           }).catch((err: unknown) => {
             console.warn('[ssh] Failed to start SSH_ASKPASS bridge:', err)
             return null

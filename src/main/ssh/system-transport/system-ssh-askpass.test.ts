@@ -244,61 +244,6 @@ describe('createSystemSshAskpassBridge', () => {
       expect(existsSync(bridgeDir)).toBe(false)
     }
   )
-
-  it.skipIf(process.platform === 'win32').each([
-    { require: 'force', answeredBy: 'helper' },
-    { require: 'Prefer', answeredBy: 'helper' },
-    { require: '', answeredBy: 'orca' },
-    { require: 'never', answeredBy: 'orca' }
-  ])(
-    'with SSH_ASKPASS_REQUIRE="$require" lets $answeredBy answer credentials but never host keys',
-    async ({ require, answeredBy }) => {
-      const dir = makeTempDir('orca user askpass-')
-      const helperPath = join(dir, 'helper.sh')
-      const helperLog = join(dir, 'prompts')
-      writeFileSync(
-        helperPath,
-        `#!/bin/sh\nprintf '%s|%s\\n' "$SSH_ASKPASS" "$1" >> "${helperLog}"\necho helper\n`,
-        { mode: 0o700 }
-      )
-      vi.stubEnv('SSH_ASKPASS', helperPath)
-      vi.stubEnv('SSH_ASKPASS_REQUIRE', require)
-      let interactionStarts = 0
-      const bridge = await createSystemSshAskpassBridge({
-        fallbackHostDetail: 'host.example',
-        onInteractionStart: () => {
-          interactionStarts += 1
-        },
-        requestCredential: async () => 'orca'
-      })
-      if (!bridge) {
-        throw new Error('Expected an askpass bridge')
-      }
-      const wrapperPath = bridge.env.SSH_ASKPASS ?? ''
-      const env = { ...process.env, ...bridge.env }
-
-      try {
-        const hostKey = await runAskpass(
-          wrapperPath,
-          'Are you sure you want to continue connecting (yes/no/[fingerprint])?',
-          env
-        )
-        expect(hostKey).toMatchObject({ code: 1, stdout: '' })
-        expect(existsSync(helperLog)).toBe(false)
-        expect(interactionStarts).toBe(0)
-
-        const prompt = 'Verify "$(echo pwned)" `id` password:'
-        const reply = await runAskpass(wrapperPath, prompt, env)
-        expect(reply).toMatchObject({ code: 0, stdout: `${answeredBy}\n` })
-        expect(interactionStarts).toBe(1)
-        expect(existsSync(helperLog) ? readFileSync(helperLog, 'utf8') : '').toBe(
-          answeredBy === 'helper' ? `${helperPath}|${prompt}\n` : ''
-        )
-      } finally {
-        await bridge.dispose()
-      }
-    }
-  )
 })
 
 describe('findSystemSshForSecurityKey', () => {

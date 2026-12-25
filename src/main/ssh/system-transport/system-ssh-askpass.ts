@@ -7,11 +7,11 @@ import type { SshCredentialKind } from '../connection/ssh-connection-callbacks'
 import {
   ASKPASS_CLIENT_SCRIPT,
   classifySystemSshAskpassPrompt,
-  findForcedUserAskpass,
   MAX_ASKPASS_REQUEST_BYTES,
-  selectAskpassWrapper,
+  POSIX_ASKPASS_WRAPPER,
   supportsSystemSshAskpass
 } from './system-ssh-askpass-prompt'
+import { findForcedUserAskpass, type UserAskpassRequest } from './user-askpass-helper'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export {
@@ -47,7 +47,9 @@ export type CreateSystemSshAskpassBridgeOptions = {
     detail: string,
     echo: boolean,
     /** Aborts when the ssh that asked has gone, so nothing can use the answer. */
-    abandoned: AbortSignal
+    abandoned: AbortSignal,
+    /** Set when the user's own helper must answer instead of Orca's dialog. */
+    userAskpass?: UserAskpassRequest
   ) => Promise<string | null | undefined>
   onInteractionStart?: () => void
   onInteractionComplete?: () => void
@@ -82,7 +84,7 @@ export async function createSystemSshAskpassBridge(
     return null
   }
   const execPath = options.execPath ?? process.execPath
-  const userAskpass = findForcedUserAskpass()
+  const helperPath = findForcedUserAskpass()
   const tempDir = await mkdtemp(join(tmpdir(), 'orca-ssh-askpass-'))
   const cleanupFiles = (): Promise<void> =>
     rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
@@ -92,8 +94,7 @@ export async function createSystemSshAskpassBridge(
   try {
     await chmod(tempDir, 0o700)
     await writeFile(clientScriptPath, ASKPASS_CLIENT_SCRIPT, { encoding: 'utf8', mode: 0o600 })
-    const wrapper = selectAskpassWrapper(userAskpass)
-    await writeFile(wrapperPath, wrapper, { encoding: 'utf8', mode: 0o700 })
+    await writeFile(wrapperPath, POSIX_ASKPASS_WRAPPER, { encoding: 'utf8', mode: 0o700 })
     await chmod(clientScriptPath, 0o600)
     await chmod(wrapperPath, 0o700)
   } catch (err) {
@@ -167,7 +168,7 @@ export async function createSystemSshAskpassBridge(
       writeJsonReply(socket, { ok: false })
       return
     }
-    if (classification.action === 'notify-presence' || userAskpass) {
+    if (classification.action === 'notify-presence') {
       if (disposed || cancelled) {
         writeJsonReply(socket, { ok: false })
         return
@@ -187,7 +188,8 @@ export async function createSystemSshAskpassBridge(
         classification.kind,
         classification.detail,
         classification.echo,
-        abandoned
+        abandoned,
+        helperPath ? { helperPath, prompt } : undefined
       )
     } catch {
       writeJsonReply(socket, { ok: false })
@@ -303,8 +305,7 @@ export async function createSystemSshAskpassBridge(
     ORCA_SSH_ASKPASS_PORT: String(port),
     ORCA_SSH_ASKPASS_TOKEN: token,
     ORCA_SSH_ASKPASS_EXEC: execPath,
-    ORCA_SSH_ASKPASS_SCRIPT: clientScriptPath,
-    ...(userAskpass ? { ORCA_SSH_USER_ASKPASS: userAskpass } : {})
+    ORCA_SSH_ASKPASS_SCRIPT: clientScriptPath
   }
 
   return {
