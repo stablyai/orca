@@ -109,10 +109,13 @@ async function resolveHead(
       gitReadOptionsForWorktree(fileDir, options)
     )
     // The prefix line is empty at the repo root, so split without trimming inner lines.
-    const [commonDir, prefix, shallow, root, oid] = stdout
+    const [commonDir, prefix, shallow, ...rootAndOid] = stdout
       .replace(/\r/g, '')
       .replace(/\n$/, '')
       .split('\n')
+    const oid = rootAndOid.pop()
+    // A repository folder name can itself contain a newline.
+    const root = rootAndOid.join('\n')
     if (!commonDir || prefix === undefined || !root || !oid) {
       return null
     }
