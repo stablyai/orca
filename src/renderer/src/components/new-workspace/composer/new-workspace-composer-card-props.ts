@@ -1,3 +1,4 @@
+import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
@@ -11,10 +12,12 @@ import type { SetupConfig } from '../../../../../shared/workspace-setup/hooks/or
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 
-import type { SmartWorkspaceNameSelection } from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
+import type {
+  SmartWorkspaceNameFieldProps,
+  SmartWorkspaceNameSelection
+} from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import type { ItsaplanIssue } from '../../../../../shared/itsaplan/itsaplan-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { SetupAgentStartupPolicy } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -92,6 +95,7 @@ export type NewWorkspaceComposerCardProps = {
   projectLocked?: boolean
   name: string
   onNameValueChange: (value: string) => void
+  pendingEmojiShortcodes: PendingWorkspaceEmojiShortcodes
   branchNameOverride: string | undefined
   onBranchNameOverrideChange: (value: string | undefined) => void
   baseBranch?: string
@@ -108,7 +112,7 @@ export type NewWorkspaceComposerCardProps = {
   onSmartNameModeChange?: (mode: SmartNameMode) => void
   smartNameMode?: SmartNameMode
   onSmartLinearIssueSelect: (issue: LinearIssue) => void
-  onSmartJiraIssueSelect?: (issue: JiraIssue, sourceContext: TaskSourceContext) => void
+  onSmartJiraIssueSelect?: SmartWorkspaceNameFieldProps['onJiraIssueSelect']
   onSmartItsaplanIssueSelect?: (issue: ItsaplanIssue, sourceContext: TaskSourceContext) => void
   onOpenJiraSettings?: () => void
   smartNameSelection: SmartWorkspaceNameSelection | null

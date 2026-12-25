@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../../../runtime/browser/commands/browser-commands'
+import { notifyRuntimeBrowserEngineTabsChanged } from '../../../runtime/browser/installation/runtime-browser-engine-tab-events'
 import { BrowserError } from '../../../browser/browser-error'
 import { assertUploadFilesExist } from '../../../browser/cdp/input/browser-upload-files'
 import {
@@ -10,11 +11,8 @@ import {
   type ExternalChromiumLaunch
 } from './external-chromium-browser-session'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
-import {
-  externalChromiumCommandArguments,
-  externalChromiumWaitCommand,
-  normalizeExternalChromiumCommandResult
-} from './external-chromium-command-arguments'
+import { ExternalChromiumIntercepts } from './external-chromium-intercepts'
+import { externalChromiumWaitCommand } from './external-chromium-command-arguments'
 import type { ExternalChromiumPageRecord as PageRecord } from './external-chromium-tab-projection'
 import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
 import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
@@ -36,17 +34,24 @@ export class ExternalChromiumBrowserProcess {
   private readonly session: ExternalChromiumBrowserSession
   private readonly tabs: ExternalChromiumTabRegistry
   private readonly childFrameScopedPages = new Set<string>()
+  private readonly intercepts = new ExternalChromiumIntercepts()
   private readonly heldButtons = { mask: 0 }
   private queue: Promise<void> = Promise.resolve()
   private available = false
 
   constructor(agentBrowserPath: string, launch: ExternalChromiumLaunch, statePath: string) {
-    const onLaunch = (relaunched: boolean): void => this.tabs.resetOffline(relaunched)
+    const onLaunch = (relaunched: boolean): void => {
+      this.tabs.resetOffline(relaunched)
+      if (!relaunched) {
+        this.intercepts.clear()
+      }
+    }
     this.session = new ExternalChromiumBrowserSession(agentBrowserPath, launch, statePath, onLaunch)
     this.tabs = new ExternalChromiumTabRegistry(
       this.session,
       (agentPageId) => this.childFrameScopedPages.delete(agentPageId),
-      () => this.childFrameScopedPages.clear()
+      () => this.childFrameScopedPages.clear(),
+      notifyRuntimeBrowserEngineTabsChanged
     )
   }
 
@@ -82,6 +87,7 @@ export class ExternalChromiumBrowserProcess {
     await this.enqueue(async () => {
       await this.session.stop()
       this.tabs.clear()
+      this.intercepts.clear()
       this.childFrameScopedPages.clear()
       this.heldButtons.mask = 0
     })
@@ -162,9 +168,12 @@ export class ExternalChromiumBrowserProcess {
     if (switched) {
       this.childFrameScopedPages.clear()
     }
-    const beforeUrl = selectedTab?.url
+    const { url: beforeUrl, targetId } = selectedTab ?? {}
     if (typeof params.expectUrl !== 'string') {
-      return this.runOnPage(this.session, page, method, params, { beforeUrl })
+      return this.runOnPage(this.session, page, method, params, {
+        beforeUrl,
+        targetId
+      })
     }
     const guard = new ExpectedPageUrlGuard(params.expectUrl, page.publicPageId)
     const verifyExpectedUrl = this.expectedUrlVerifier(guard, page, method)
@@ -196,11 +205,9 @@ export class ExternalChromiumBrowserProcess {
     page: PageRecord,
     method: string,
     params: Record<string, unknown>,
-    {
-      verifyExpectedUrl,
-      beforeUrl
-    }: { verifyExpectedUrl?: () => Promise<void>; beforeUrl?: string }
+    options: { verifyExpectedUrl?: () => Promise<void>; beforeUrl?: string; targetId?: string }
   ): Promise<unknown> {
+    const { verifyExpectedUrl, beforeUrl, targetId } = options
     if (method === 'browserSnapshot') {
       return captureExternalChromiumSnapshot({
         session: this.session,
@@ -234,6 +241,9 @@ export class ExternalChromiumBrowserProcess {
     }
     if (method === 'browserEval') {
       return session.run(agentBrowserEvalCommand(String(params.expression ?? '')))
+    }
+    if (method === 'browserInterceptEnable') {
+      return this.intercepts.enable(session, params, targetId)
     }
     if (method === 'browserWait') {
       const { args, processTimeoutMs } = externalChromiumWaitCommand(params)
@@ -294,22 +304,16 @@ export class ExternalChromiumBrowserProcess {
       await verifyExpectedUrl()
       session = this.session
     }
-    const command = externalChromiumCommandArguments(method, params, this.tabs.offlineMode(page))
-    if (!command) {
-      throw new BrowserError(
-        'browser_command_unavailable',
-        `${method} is not supported by this browser provider.`
-      )
-    }
-    const result = await runExternalChromiumCommandTrackingFrame(
+    return runExternalChromiumCommandTrackingFrame(
       session,
       this.childFrameScopedPages,
       this.heldButtons,
       page.agentPageId,
       method,
-      command,
+      params,
+      this.intercepts,
+      this.tabs.offlineMode(page),
       (offline) => this.tabs.recordOfflineChange(page, offline, toggled)
     )
-    return normalizeExternalChromiumCommandResult(method, params, result)
   }
 }

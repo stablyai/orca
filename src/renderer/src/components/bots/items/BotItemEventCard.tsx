@@ -14,7 +14,7 @@ import {
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import { BotFoldChevron } from '../BotFoldChevron'
+import { BotFoldChevron } from '../sidebar/BotFoldChevron'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -25,16 +25,17 @@ import {
   BOT_ITEM_STATUSES,
   type BotItem,
   type BotItemEvent
-} from '../../../../../shared/bots/bot-items'
+} from '../../../../../shared/bots/items/bot-items'
 import {
   botItemActorName,
   showsBotItemSenderHeader
-} from '../../../../../shared/bots/bot-item-actor-name'
+} from '../../../../../shared/bots/items/bot-item-actor-name'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
 import { BotItemBotNamesContext, botItemOwnerAssigneeLabel } from './BotItemAssigneeMenu'
 import { botItemStatusName } from './bot-item-status-name'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
+import { BOT_ITEM_RAIL_ICON, BOT_ITEM_RAIL_ROW } from './bot-item-activity-rail'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
 import { BOT_ITEM_MARKDOWN_MUTED, BotItemMarkdown } from './BotItemMarkdown'
 import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
@@ -290,11 +291,17 @@ function OrcaEventRow({
 }): React.JSX.Element {
   const note = event.kind === 'status' || event.kind === 'reassigned' ? str(event.data.note) : ''
   return (
-    <div className="relative flex min-w-0 flex-wrap items-start gap-x-2 px-4 py-[3px] text-xs leading-[18px] text-muted-foreground">
+    <div
+      className={cn(
+        'relative flex min-w-0 flex-wrap items-start gap-x-2 px-4 py-[3px] text-xs leading-[18px] text-muted-foreground',
+        BOT_ITEM_RAIL_ROW
+      )}
+    >
       <span
         className={cn(
           'flex h-[18px] w-5 shrink-0 items-center justify-center bg-[var(--bot-item-surface,var(--sidebar))]',
-          event.kind !== 'edited' && 'self-center'
+          event.kind !== 'edited' && 'self-center',
+          BOT_ITEM_RAIL_ICON
         )}
       >
         <EventIcon event={event} />

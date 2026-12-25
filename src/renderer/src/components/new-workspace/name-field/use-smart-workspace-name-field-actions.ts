@@ -1,5 +1,5 @@
-import { useCallback } from 'react'
-import type React from 'react'
+import { useCallback, useRef } from 'react'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
@@ -12,6 +12,7 @@ import type { StandardEmojiShortcodeEntry } from '../../../../../shared/text/emo
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { buildTaskSourceContextFromRepo } from '../../../../../shared/work-items/task-source-context'
 import type {
+  JiraIssueSelectOptions,
   RepoOption,
   RowEntry,
   SmartWorkspaceNameFieldProps
@@ -22,24 +23,16 @@ import type { useSmartWorkspaceFieldFocusControls } from './use-smart-workspace-
 import type { useWorkItemSourcePresentation } from '../source-search/use-work-item-source-presentation'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
+import {
+  scheduleReplacementFocus,
+  writeReplacementToFocusedInput
+} from '@/components/workspace-emoji/emoji-replacement-input'
 
 type Foundation = ReturnType<typeof useWorkItemSourceSearch> &
   SmartWorkspaceNameFieldProps &
-  ReturnType<typeof useSmartWorkspaceFieldFocusControls>
+  ReturnType<typeof useSmartWorkspaceFieldFocusControls> & { completeCurrentValue: () => void }
 type Presentation = ReturnType<typeof useWorkItemSourcePresentation> & {
   activeEmojiShortcode: ReturnType<typeof getActiveWorkspaceEmojiShortcode>
-}
-
-function scheduleEmojiInputFocus(
-  frameRef: React.RefObject<number | null>,
-  inputRef: React.RefObject<HTMLInputElement | null>,
-  replacement: WorkspaceEmojiReplacement
-): void {
-  frameRef.current = requestAnimationFrame(() => {
-    frameRef.current = null
-    inputRef.current?.focus({ preventScroll: true })
-    inputRef.current?.setSelectionRange(replacement.cursor, replacement.cursor)
-  })
 }
 
 export function useSmartWorkspaceNameFieldActions(
@@ -48,6 +41,7 @@ export function useSmartWorkspaceNameFieldActions(
 ) {
   const {
     resolveRow,
+    completeCurrentValue,
     onBranchSelect,
     onGitHubItemSelect,
     onGitLabItemSelect,
@@ -76,8 +70,10 @@ export function useSmartWorkspaceNameFieldActions(
   const { selectJiraAccount, activeEmojiShortcode } = presentation
 
   const handleSelect = useCallback(
-    (row: RowEntry) => {
+    (row: RowEntry, options?: JiraIssueSelectOptions) => {
       if (row.kind === 'jira-account') {
+        // Choosing an account accepts the URL, so its issue links without a second pick.
+        completeCurrentValue()
         selectJiraAccount(row.site.id)
         return
       }
@@ -101,7 +97,7 @@ export function useSmartWorkspaceNameFieldActions(
           )
           return
         }
-        onJiraIssueSelect?.(row.issue, sourceContext)
+        onJiraIssueSelect?.(row.issue, sourceContext, options)
       } else if (row.kind === 'itsaplan') {
         const sourceContext = resolveRow(row)?.taskSourceContext
         if (!sourceContext) {
@@ -121,6 +117,7 @@ export function useSmartWorkspaceNameFieldActions(
     },
     [
       resolveRow,
+      completeCurrentValue,
       onBranchSelect,
       onGitHubItemSelect,
       onGitLabItemSelect,
@@ -138,11 +135,14 @@ export function useSmartWorkspaceNameFieldActions(
     }
   }, [selectedSource?.url])
   const applyEmojiReplacement = useCallback(
-    (replacement: WorkspaceEmojiReplacement): void => {
+    (replacement: WorkspaceEmojiReplacement, refocus = true): void => {
+      writeReplacementToFocusedInput(localInputRef.current, replacement)
       onValueChange(replacement.value)
       setEmojiCursor(null)
       cancelLocalInputFocusFrame()
-      scheduleEmojiInputFocus(localInputFocusFrameRef, localInputRef, replacement)
+      if (refocus) {
+        scheduleReplacementFocus(localInputFocusFrameRef, localInputRef, replacement)
+      }
     },
     [
       cancelLocalInputFocusFrame,
@@ -161,11 +161,15 @@ export function useSmartWorkspaceNameFieldActions(
     },
     [activeEmojiShortcode, applyEmojiReplacement, value]
   )
+  const currentLink = useLatestHandler(() => crossRepoPrompt?.link)
+  const lookup = useRef(0)
   const acceptGitHubLink = useCallback(
     async (targetRepo: RepoOption): Promise<void> => {
-      if (!crossRepoPrompt) {
+      if (!crossRepoPrompt || currentLink() !== crossRepoPrompt.link) {
         return
       }
+      const request = ++lookup.current
+      const current = () => request === lookup.current && currentLink() === crossRepoPrompt.link
       handledCrossRepoUrlRef.current = debouncedQuery.trim()
       setGithubLoading(true)
       try {
@@ -184,7 +188,23 @@ export function useSmartWorkspaceNameFieldActions(
           number: crossRepoPrompt.link.number,
           type: crossRepoPrompt.link.type,
           wakeWslDistro: true
+        }).catch(() => {
+          if (!current()) {
+            return undefined
+          }
+          toast.error(
+            translate('workspace.sourceSearch.failed', 'Could not search {{value0}}.', {
+              value0: 'GitHub'
+            })
+          )
+          return undefined
         })
+        if (!current()) {
+          return
+        }
+        if (item === null && targetRepo === selectedRepo) {
+          setCrossRepoPrompt((prompt) => (prompt?.link === crossRepoPrompt.link ? null : prompt))
+        }
         if (!item) {
           return
         }
@@ -193,15 +213,19 @@ export function useSmartWorkspaceNameFieldActions(
         setOpen(false)
         setCrossRepoPrompt(null)
       } finally {
-        setGithubLoading(false)
+        if (current()) {
+          setGithubLoading(false)
+        }
       }
     },
     [
       crossRepoPrompt,
+      currentLink,
       debouncedQuery,
       handledCrossRepoUrlRef,
       onGitHubItemSelect,
       onRepoChange,
+      selectedRepo,
       setCrossRepoPrompt,
       setGithubLoading,
       setOpen
@@ -211,15 +235,15 @@ export function useSmartWorkspaceNameFieldActions(
     if (!selectedRepo) {
       return
     }
-    setCrossRepoPrompt(null)
     await acceptGitHubLink(selectedRepo)
-  }, [acceptGitHubLink, selectedRepo, setCrossRepoPrompt])
+  }, [acceptGitHubLink, selectedRepo])
   const handleAddMatchingRepo = useCallback(async (): Promise<void> => {
     if (!crossRepoPrompt || !allowCrossRepoProjectAdd) {
       return
     }
+    const request = lookup.current
     const added = await addRepo()
-    if (!added) {
+    if (!added || lookup.current !== request || currentLink() !== crossRepoPrompt.link) {
       return
     }
     const sourceContext = buildTaskSourceContextFromRepo({
@@ -230,14 +254,32 @@ export function useSmartWorkspaceNameFieldActions(
     const slug = await getRepoSlugCached(added, sourceContext, repoSlugCacheRef.current, {
       wake: true
     })
-    if (slug && sameSlug(slug, crossRepoPrompt.link.slug)) {
+    if (
+      lookup.current === request &&
+      currentLink() === crossRepoPrompt.link &&
+      slug &&
+      sameSlug(slug, crossRepoPrompt.link.slug)
+    ) {
+      setCrossRepoPrompt((prompt) =>
+        prompt === crossRepoPrompt ? { ...prompt, matchingRepo: added } : prompt
+      )
       await acceptGitHubLink(added)
     }
-  }, [acceptGitHubLink, addRepo, allowCrossRepoProjectAdd, crossRepoPrompt, repoSlugCacheRef])
+  }, [
+    acceptGitHubLink,
+    addRepo,
+    allowCrossRepoProjectAdd,
+    crossRepoPrompt,
+    currentLink,
+    repoSlugCacheRef,
+    setCrossRepoPrompt
+  ])
   const dismissCrossRepoPrompt = useCallback((): void => {
+    lookup.current++
+    setGithubLoading(false)
     handledCrossRepoUrlRef.current = debouncedQuery.trim()
     setCrossRepoPrompt(null)
-  }, [debouncedQuery, handledCrossRepoUrlRef, setCrossRepoPrompt])
+  }, [debouncedQuery, handledCrossRepoUrlRef, setCrossRepoPrompt, setGithubLoading])
 
   return {
     handleSelect,

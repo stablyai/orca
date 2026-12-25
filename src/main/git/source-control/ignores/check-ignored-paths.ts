@@ -1,3 +1,5 @@
+import { lstat } from 'node:fs/promises'
+import { isAbsolute, join } from 'node:path'
 import {
   type GitRuntimeOptions,
   gitOptionsForWorktree
@@ -10,9 +12,21 @@ import {
   parseGitCheckIgnorePaths,
   splitGitCheckIgnorePathsByStdinBytes
 } from '../../../../shared/git/paths/git-check-ignore-stdio'
-import { withoutPathsInsideSubmodules } from '../submodules/submodule-paths'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { gitReportedPath } from '../git-pathspec'
+import {
+  hasAncestorInSet,
+  parentDirectoriesOf,
+  withoutPathsInsideSubmodules
+} from '../submodules/submodule-paths'
 
-type CheckIgnoreOptions = GitRuntimeOptions & { noIndex?: boolean }
+const PARENT_LSTAT_CONCURRENCY = 8
+
+type CheckIgnoreOptions = GitRuntimeOptions & {
+  noIndex?: boolean
+  repositoryArgs?: readonly string[]
+}
 
 type GitExecError = Error & { stdout?: string; code?: number | string }
 
@@ -22,7 +36,7 @@ async function runCheckIgnoredPaths(
   options: CheckIgnoreOptions
 ): Promise<string[]> {
   try {
-    const args: string[] = [...GIT_CHECK_IGNORE_STDIN_ARGS]
+    const args: string[] = [...(options.repositoryArgs ?? []), ...GIT_CHECK_IGNORE_STDIN_ARGS]
     if (options.noIndex) {
       args.push('--no-index')
     }
@@ -55,6 +69,25 @@ async function runCheckIgnoredPathChunks(
   return Array.from(ignored)
 }
 
+/** Git accepts a path that is itself a symlink, but refuses anything below one. */
+async function withoutPathsBeyondSymlinks(
+  worktreePath: string,
+  relativePaths: string[],
+  options: GitRuntimeOptions
+): Promise<string[]> {
+  const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
+  const gitPaths = relativePaths.map((path) => gitReportedPath(path, worktreePath, options))
+  const parents = [...parentDirectoriesOf(gitPaths)]
+  const isSymlink = await mapWithConcurrency(parents, PARENT_LSTAT_CONCURRENCY, (parent) =>
+    lstat(join(hostWorktreePath, parent)).then(
+      (stats) => stats.isSymbolicLink(),
+      () => false
+    )
+  )
+  const symlinks = new Set(parents.filter((_, index) => isSymlink[index]))
+  return relativePaths.filter((_, index) => !hasAncestorInSet(gitPaths[index], symlinks))
+}
+
 export async function checkIgnoredPaths(
   worktreePath: string,
   relativePaths: string[],
@@ -66,15 +99,68 @@ export async function checkIgnoredPaths(
   try {
     return await runCheckIgnoredPathChunks(worktreePath, relativePaths, options)
   } catch (error) {
-    // Git rejects the whole batch for one path inside a submodule; look those up only after a failure.
-    const checkable = await withoutPathsInsideSubmodules(
-      worktreePath,
-      relativePaths,
-      options
-    ).catch(() => relativePaths)
+    // Git rejects the whole batch for one path inside a submodule or below a symlink; look those up only after a failure.
+    const checkable = await withoutPathsInsideSubmodules(worktreePath, relativePaths, options)
+      .then((paths) => withoutPathsBeyondSymlinks(worktreePath, paths, options))
+      .catch(() => relativePaths)
     if (checkable.length === relativePaths.length) {
       throw error
     }
     return runCheckIgnoredPathChunks(worktreePath, checkable, options)
   }
+}
+
+async function readExcludesFileSetting(
+  repoPath: string,
+  options: GitRuntimeOptions
+): Promise<string> {
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['config', '--null', '--type=path', '--get', 'core.excludesFile'],
+      gitOptionsForWorktree(repoPath, options)
+    )
+    return stdout.split('\0', 1)[0]
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 1) {
+      return ''
+    }
+    throw error
+  }
+}
+
+/** Git resolves a relative core.excludesFile against the work tree, so pin it to the repository's own. */
+async function relativeExcludesFileArgs(
+  repoPath: string,
+  options: GitRuntimeOptions
+): Promise<string[]> {
+  const excludesFile = await readExcludesFileSetting(repoPath, options)
+  if (!excludesFile || isAbsolute(excludesFile)) {
+    return []
+  }
+  const { stdout } = await gitExecFileAsync(
+    ['rev-parse', '--show-toplevel'],
+    gitOptionsForWorktree(repoPath, options)
+  )
+  return ['-c', `core.excludesFile=${stdout.replace(/\r?\n$/, '')}/${excludesFile}`]
+}
+
+/** Directories ignored by the user's global excludes or info/exclude; no checkout's .gitignore counts. */
+export async function checkDirectoriesIgnoredOutsideGitignore(
+  repoPath: string,
+  commonDir: string,
+  directories: readonly string[],
+  options: GitRuntimeOptions = {}
+): Promise<string[]> {
+  const excludesFileArgs = await relativeExcludesFileArgs(repoPath, options)
+  // The trailing slash makes Git match `name/` rules without the directory existing in info/.
+  const ignored = await runCheckIgnoredPathChunks(
+    join(commonDir, 'info'),
+    directories.map((directory) => `${directory}/`),
+    {
+      ...options,
+      noIndex: true,
+      repositoryArgs: [...excludesFileArgs, '--git-dir=..', '--work-tree=.']
+    }
+  )
+  return ignored.map((directory) => directory.slice(0, -1))
 }

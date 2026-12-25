@@ -10,7 +10,8 @@ import type {
   WorkerRequestTransport,
   WorkerThreadFactory
 } from '../../worker-threads/worker-thread-transport'
-import { BOT_ITEM_ERROR_CODES, type BotItemErrorCode } from '../../../shared/bots/bot-items'
+import { BOT_ITEM_ERROR_CODES, type BotItemErrorCode } from '../../../shared/bots/items/bot-items'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { BotItemError } from '../bot-item-error'
 import { BOT_ITEMS_OPS, type BotItemsCallWrap, type BotItemsRemote } from '../bot-items-ops'
 import { BOT_WORK_OPS, type BotWorkRemote } from '../bot-work-ops'
@@ -96,7 +97,7 @@ export class BotsDbWorkerClient {
         this.timeoutMs
       )
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       if (store !== 'items') {
         // Items' retry advice names an items write; any other store's failure says only what failed.
         throw new Error(`The bots DB worker didn't answer ${store}.${op}: ${message}`)

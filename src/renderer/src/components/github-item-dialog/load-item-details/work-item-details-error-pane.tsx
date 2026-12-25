@@ -23,3 +23,21 @@ export function WorkItemDetailsErrorPane({
     </div>
   )
 }
+
+/** Stands in for a description that could not be read; it must not look empty or be editable. */
+export function WorkItemDescriptionUnavailable({ onRetry }: { onRetry: () => void }) {
+  const t = useTranslate()
+  return (
+    <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+      <span className="min-w-0 flex-1 wrap-anywhere">
+        {t(
+          'auto.components.GitHubItemDialog.unableToLoadDetails',
+          'Unable to load details for this GitHub item.'
+        )}
+      </span>
+      <Button variant="ghost" size="xs" onClick={onRetry}>
+        {t('common.retry', 'Retry')}
+      </Button>
+    </div>
+  )
+}

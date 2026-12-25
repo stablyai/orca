@@ -1,5 +1,5 @@
-import type { BotTidyUpNote } from '../bots/bot-tidy-up'
-import type { LookAroundOffNote, TidyUpOffNote } from '../bots/bot-look-around-off-note'
+import type { BotTidyUpNote } from '../bots/soul-memory/bot-tidy-up'
+import type { LookAroundOffNote, TidyUpOffNote } from '../bots/look-around/bot-look-around-off-note'
 import type { TookOverNotice } from './took-over-notice'
 import type { NativeChatJournalRowFields } from './native-chat-steer-marks'
 import type {
@@ -10,7 +10,7 @@ import type { AgentSessionForkedFromMark } from '../agent-session/conversation-n
 import type { AgentSessionHarnessSwitchRow } from '../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionProviderContextBoundary } from '../agent-session/conversation-context/agent-session-provider-context'
 // IPC-serializable conversation contract: plain JSON only, no classes/Maps/Dates. Sources prefer transcripts, then hooks,
-// then degraded scrollback; docs/plans/2026-06-17-001-feat-native-chat-view-plan.md (KTD2).
+// then degraded scrollback.
 
 import type {
   AgentSessionBackgroundTask,
@@ -35,15 +35,15 @@ import type {
   AutomationRunNotStartedRow
 } from '../agent-journal-orca-card-items'
 import type { AutomationRunMessage } from '../automations/automation-run-message'
-import type { BotItemOwner } from '../bots/bot-item-owner'
+import type { BotItemOwner } from '../bots/items/bot-item-owner'
 import type { WaitEnding } from '../automation-once'
-import type { BotAutomationFacts } from '../bots/bot-automation-rows'
+import type { BotAutomationFacts } from '../bots/automations/bot-automation-rows'
 import type { AgentMessageSource } from '../agent-session/journal/agent-session-message-source'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import type { PersonTypist } from '../agent-session/journal/agent-journal-typed-by'
-import type { BotItemNoteItem, BotItemNoteView } from '../bots/bot-item-note'
-import type { BotContextNote } from '../bots/bot-context-note'
-import type { AutomationResultNote } from '../bots/bot-automation-result-note'
+import type { BotItemNoteItem, BotItemNoteView } from '../bots/items/bot-item-note'
+import type { BotContextNote } from '../bots/turns/bot-context-note'
+import type { AutomationResultNote } from '../bots/automations/bot-automation-result-note'
 
 export const NATIVE_CHAT_SOURCES = ['transcript', 'hook', 'scrape'] as const
 export type NativeChatSource = (typeof NATIVE_CHAT_SOURCES)[number]
@@ -127,6 +127,8 @@ export type NativeChatEditPatchHunk = {
 export type NativeChatEditPatch = {
   filePath?: string
   hunks: NativeChatEditPatchHunk[]
+  /** Set when later rows were dropped: the line counts of the whole edit. */
+  cut?: { added: number; removed: number }
 }
 
 /** The result returned to the agent for a prior tool call. */
@@ -151,7 +153,7 @@ export type NativeChatImageRefBlock = {
 }
 
 /** Collapse in-flight provider states to working. idle means existing but inactive; unverifiable means contact lost without proof of exit
- * (docs/reference/ssh-execution-boundary.md). */
+ * (docs/agents-md-refs/ssh-execution-boundary.md). */
 export const NATIVE_CHAT_SUBAGENT_STATES = [
   'working',
   'idle',
@@ -254,6 +256,8 @@ export type NativeChatBlock =
 export type NativeChatMessage = NativeChatJournalRowFields & {
   /** Client projection: this answer preceded a goal check grouped into its goal row. */
   goalCheckAnswer?: true
+  /** Client projection: the original Claude invocation behind a shortened skill name. */
+  skillInvocation?: { name: string; args: string }
   /** The journal revision a structured row was saved at: a save bumps it, live text keeps it. */
   journalRevision?: number
   /** Stable dedup/list identity across re-reads and appends. */
@@ -265,8 +269,9 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   source: NativeChatSource
   /** Optional provider row cursor; split projections share it for whole-row paging. */
   transcriptOffset?: number
-  /** Canonical display position: JSONL record byte start or database provider sequence, independent of clocks/cursors. */
+  /** Canonical display position; siblings in one record share it and number by transcriptOrderIndex. */
   transcriptOrder?: number
+  transcriptOrderIndex?: number
   /** Model id that produced an assistant response, as the provider API names it. */
   model?: string
   /** The agent's provider that served `model`, where the agent records one. */
@@ -364,21 +369,6 @@ export function nativeChatSemanticRowId(message: NativeChatMessage): string {
   return message.role === 'reasoning' && message.id.endsWith(':reasoning')
     ? message.id.slice(0, -':reasoning'.length)
     : message.id
-}
-
-/** New hosts expose the cursor; older messages retain their reasoning/answer id convention. */
-export function nativeChatMessagesShareTranscriptRow(
-  first: NativeChatMessage,
-  second: NativeChatMessage
-): boolean {
-  if (typeof first.transcriptOffset === 'number' && typeof second.transcriptOffset === 'number') {
-    return first.transcriptOffset === second.transcriptOffset
-  }
-  return (
-    first.role === 'reasoning' &&
-    second.role === 'assistant' &&
-    nativeChatSemanticRowId(first) === second.id
-  )
 }
 
 export const NATIVE_CHAT_TURN_LIFECYCLE_STATES = ['working', 'completed', 'interrupted'] as const

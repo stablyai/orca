@@ -14,27 +14,23 @@ import {
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { searchKeywordTranslator } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 
 export function getRepositoryItsaplanSearchEntry(repo: Repo, t: Translate = translate) {
-  const translateSearchKeyword = searchKeywordTranslator(t)
   return {
     title: t('components.RepositoryItsaplanProjectSection.title', "Default It's a Plan project"),
     description: t(
       'components.RepositoryItsaplanProjectSection.description',
       "Default the It's a Plan issue list to this project. You can change it for each worktree."
     ),
-    keywords: [
-      repo.displayName,
-      ...translateSearchKeyword(
-        'components.RepositoryItsaplanProjectSection.keywordItsaplan',
-        'itsaplan'
-      ),
-      ...translateSearchKeyword(
-        'components.RepositoryItsaplanProjectSection.keywordDefaultProject',
-        'default project'
-      )
-    ]
+    keywords: searchKeywords(
+      [
+        repo.displayName,
+        ['components.RepositoryItsaplanProjectSection.keywordItsaplan', 'itsaplan'],
+        ['components.RepositoryItsaplanProjectSection.keywordDefaultProject', 'default project']
+      ],
+      t
+    )
   }
 }
 

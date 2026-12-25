@@ -66,17 +66,15 @@ export async function fetchMRApprovalState(
           approved_by?: { user?: GitLabRawUser | null }[]
         })
       : null
-  const state =
-    stateRes.status === 'fulfilled'
-      ? (JSON.parse(stateRes.value.stdout) as {
-          rules?: {
-            id?: number
-            name?: string
-            approvals_required?: number
-            approved?: boolean
-          }[]
-        })
-      : null
+  const state: {
+    rules?: {
+      id?: number
+      name?: string
+      approvals_required?: number
+      approved?: boolean
+      approved_by?: unknown[]
+    }[]
+  } | null = stateRes.status === 'fulfilled' ? JSON.parse(stateRes.value.stdout) : null
   return {
     approvalsRequired:
       typeof approvals?.approvals_required === 'number' ? approvals.approvals_required : null,
@@ -88,7 +86,8 @@ export async function fetchMRApprovalState(
       id: rule.id ?? 0,
       name: rule.name ?? 'Approval rule',
       approvalsRequired: rule.approvals_required ?? 0,
-      approved: Boolean(rule.approved)
+      // GitLab marks a rule that needs nobody as approved before anyone approves.
+      approved: Boolean(rule.approved && (rule.approvals_required || rule.approved_by?.length))
     }))
   }
 }

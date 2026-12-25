@@ -8,8 +8,8 @@ import { readCodexPaneAccount } from '../../../codex/configuration/homes/codex-p
 import { THREAD_LOCK_NAME } from '../../../codex/history/shared-store/codex-thread-lock-probe-scripts'
 import type { RuntimePtyController } from '../../../runtime/terminal/lifecycle/runtime-pty-controller-contract'
 import type { RuntimePtySpawnState } from '../runtime/spawn-state'
-import { ptyIncarnationById } from '../provider/ownership-state'
-import { tryGetProviderForPty } from '../provider/registry'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import {
   CODEX_WINDOWS_RESTART_KEPT_RUNNING,
   CODEX_WINDOWS_RESTART_UNAVAILABLE,
@@ -175,6 +175,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   command: string | undefined
   launchEnv?: NodeJS.ProcessEnv
   worker?: { dispatched: boolean; acquire: () => boolean; stopped: () => void }
+  manual?: { stopBegan: boolean }
   claimReplacement?: () => boolean
   checkBeforeStop: () => Refusal | null
 }) {
@@ -222,6 +223,9 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       providerSession && !args.worker?.dispatched ? 'replaced-resume' : 'replaced',
       pty.incarnationId ?? null
     )
+    if (args.manual) {
+      args.manual.stopBegan = true
+    }
     stopAttempted = true
     try {
       stopped = (await ptyController.stopAndWait?.(pty.ptyId)) === true

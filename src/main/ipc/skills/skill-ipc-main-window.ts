@@ -1,16 +1,26 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import type { IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { isFullTrustWindowSender } from '../../window/app-window-registry'
 
-let activeRegistrar: IpcHandleRegistrar = ipcMain
+export type SkillIpcSender = IpcMainInvokeEvent['sender']
 
-export function withSkillIpcRegistrar(ipc: IpcHandleRegistrar, register: () => void): void {
-  const previous = activeRegistrar
-  activeRegistrar = ipc
+type SkillIpcRegistration = {
+  ipc: IpcHandleRegistrar
+  isTrustedSender: (sender: SkillIpcSender) => boolean
+}
+
+let active: SkillIpcRegistration | null = null
+
+export function withSkillIpcRegistrar(
+  ipc: IpcHandleRegistrar,
+  isTrustedSender: SkillIpcRegistration['isTrustedSender'],
+  register: () => void
+): void {
+  const previous = active
+  active = { ipc, isTrustedSender }
   try {
     register()
   } finally {
-    activeRegistrar = previous
+    active = previous
   }
 }
 
@@ -18,8 +28,12 @@ export function handleMainWindowSkillIpc<Args extends unknown[], Result>(
   channel: string,
   listener: (event: IpcMainInvokeEvent, ...args: Args) => Result
 ): void {
-  activeRegistrar.handle(channel, (event, ...args) => {
-    if (!isFullTrustWindowSender(event.sender)) {
+  if (!active) {
+    throw new Error(`Skill IPC registered outside withSkillIpcRegistrar: ${channel}`)
+  }
+  const { ipc, isTrustedSender } = active
+  ipc.handle(channel, (event, ...args) => {
+    if (!isTrustedSender(event.sender)) {
       throw new Error('Unauthorized skill IPC sender')
     }
     return listener(event, ...(args as Args))

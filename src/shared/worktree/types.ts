@@ -250,6 +250,8 @@ export type AutomationWorkspaceProvenanceRequest = {
   createRequestId: string
 }
 
+export type GitPushLease = { upstreamName: string; upstreamOid: string }
+
 export type GitPushTarget = {
   remoteName: string
   branchName: string

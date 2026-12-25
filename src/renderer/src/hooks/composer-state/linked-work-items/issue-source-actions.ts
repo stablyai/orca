@@ -33,7 +33,6 @@ type IssueSourceActionsInput = Pick<
 
 import { useCallback, useMemo } from 'react'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import {
   buildLinearWorkspaceSource as toLinearLinkedWorkItem,
   buildWorkspaceSourceSelection,

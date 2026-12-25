@@ -8,6 +8,7 @@ import {
   type NormalizedWorkItemSourceSearchProps
 } from '../name-field/smart-workspace-name-field-model'
 import { canUseGitLabSmartSource } from './smart-workspace-provider-availability'
+import type { useJiraSourceConnection } from './use-jira-source-connection'
 import type { useWorkItemSourceState } from './use-work-item-source-state'
 import { useTranslate } from '../../../i18n/use-translate'
 import { useItsaplanSourceConnection } from './use-itsaplan-source-connection'
@@ -47,7 +48,7 @@ export function useSmartWorkspaceFieldAvailability({
   linearStatusChecked,
   linearStatusPending,
   checkLinearConnection,
-  jiraSourceConnected
+  jiraConnection
 }: {
   props: NormalizedWorkItemSourceSearchProps
   state: FieldState
@@ -64,7 +65,7 @@ export function useSmartWorkspaceFieldAvailability({
   /** The searched host's Linear status is still loading. */
   linearStatusPending: boolean
   checkLinearConnection: () => Promise<void>
-  jiraSourceConnected: boolean
+  jiraConnection: ReturnType<typeof useJiraSourceConnection>
 }) {
   const t = useTranslate()
   const { disabled, textOnly, repoBackedSourcesDisabled, branchesEnabled, value } = props
@@ -118,7 +119,11 @@ export function useSmartWorkspaceFieldAvailability({
       return linearAvailable
     }
     if (item.id === 'jira') {
-      return jiraSourceConnected
+      return (
+        jiraConnection.status?.connected === true ||
+        jiraConnection.failed ||
+        (storedMode === 'jira' && !jiraConnection.loaded && props.jiraSourceContext !== null)
+      )
     }
     if (item.id === 'itsaplan') {
       return itsaplanConnected && !repoBackedSourcesDisabled
