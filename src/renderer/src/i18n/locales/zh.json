@@ -24685,7 +24685,7 @@
       "draftRestored": "未发送的草稿已恢复到聊天中",
       "draftChanged": "窗格或草稿已发生变化。请重新打开菜单后再试",
       "restoreDraft": "恢复上一次的聊天草稿",
-      "draftCopied": "已复制草稿文本及其中引用的文件",
+      "draftCopied": "已复制草稿文本及其中的文件引用",
       "draftCopyFailed": "无法复制草稿",
       "copyPreviousDraft": "复制上一次的聊天草稿"
     },
