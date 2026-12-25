@@ -56,7 +56,10 @@ export const MobileWorkerAutoCloseStrip = memo(function MobileWorkerAutoCloseStr
     void announce(message).then((spoken) => setUnspoken(spoken ? '' : message))
   })
   useEffect(() => {
-    const timer = unspoken ? setTimeout(() => setUnspoken(''), ANNOUNCEMENT_CLEAR_MS) : undefined
+    if (!unspoken) {
+      return
+    }
+    const timer = setTimeout(() => setUnspoken(''), ANNOUNCEMENT_CLEAR_MS)
     return () => clearTimeout(timer)
   }, [unspoken])
   return (
