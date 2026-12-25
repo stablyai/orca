@@ -10,6 +10,7 @@ export {
   resolveAcpOptionWrite,
   type AcpOptionWrite
 } from './acp-option-write-resolution'
+export { runningGroupedModelId } from './acp-grouped-model-selection'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'

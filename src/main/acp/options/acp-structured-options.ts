@@ -142,11 +142,10 @@ export class AcpStructuredOptions {
       : this.runningModelId(native) !== undefined
   }
 
-  /** The concrete model running when `model` names it or the current selector (a bare family). */
-  runningModelId(model: string): string | undefined {
-    const concrete = this.concreteModelId()
-    return concrete === model || this.currentModel() === model ? concrete : undefined
-  }
+  sessionModels = (): SessionModelState | null => this.models
+
+  /** The concrete model running when `model` names it, the selector, or a grouped family. */
+  runningModelId = (model: string): string | undefined => menu.runningGroupedModelId(this, model)
 
   adoptSatisfiedWrite(key: string, value: string, write: menu.AcpOptionWrite): boolean {
     if (

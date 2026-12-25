@@ -394,4 +394,64 @@ describe('Antigravity backend-changed model restoration', () => {
       detail: { text: 'Gemini 3 Flash (low)', audience: 'log' }
     })
   })
+
+  it('restores bare and :level custom gateway models through a grouped selector (#81469)', async () => {
+    const family = 'gw/model-x'
+    const selector = 'model-x-slug'
+    const medium = `${family}:medium`
+    const high = `${family}:high`
+    const buildCatalog = (
+      currentValue: string,
+      currentConcrete: string
+    ): ReturnType<typeof apiKeyCatalog> => ({
+      models: {
+        currentModelId: currentConcrete,
+        availableModels: [
+          { modelId: 'other-model', name: 'Other Model' },
+          { modelId: medium, name: 'Model X (Medium)' },
+          { modelId: high, name: 'Model X (High)' }
+        ]
+      },
+      configOptions: [
+        {
+          id: 'model',
+          name: 'Model',
+          category: 'model',
+          type: 'select' as const,
+          currentValue,
+          options: [
+            { value: 'other-model', name: 'Other Model' },
+            { value: selector, name: 'Model X' }
+          ]
+        },
+        {
+          id: 'thought_level',
+          name: 'Thought Level',
+          category: 'thought_level',
+          type: 'select' as const,
+          currentValue: 'medium',
+          options: [
+            { value: 'medium', name: 'Medium' },
+            { value: 'high', name: 'High' }
+          ]
+        }
+      ]
+    })
+    const bare = await runSignInReplacement({
+      cursor: JSON.stringify({ v: 1, auth: 'agy-login', model: family, mcp: [] }),
+      response: buildCatalog('other-model', 'other-model')
+    })
+    expect(bare.writes).toEqual([['model', selector]])
+    expect(bare.opened.reportedOptions).toMatchObject({ model: selector, effort: 'medium' })
+
+    const leveled = await runSignInReplacement({
+      cursor: JSON.stringify({ v: 1, auth: 'agy-login', model: high, mcp: [] }),
+      response: buildCatalog('other-model', 'other-model')
+    })
+    expect(leveled.writes).toEqual([
+      ['model', selector],
+      ['thought_level', 'high']
+    ])
+    expect(leveled.opened.reportedOptions).toMatchObject({ model: selector, effort: 'high' })
+  })
 })

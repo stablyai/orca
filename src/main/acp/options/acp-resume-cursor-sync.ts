@@ -18,6 +18,7 @@ import {
 import type { AcpStructuredChild } from '../session/children/acp-structured-child'
 import type { acpReopenTakeover } from '../session/start/acp-session-reopen-failure'
 import { applyAcpConfiguredModel, restoreReplacementModel } from './acp-new-session-model'
+import { resolveGroupedListedSelection } from './acp-grouped-model-selection'
 import { applyAcpSessionOption } from './acp-session-option-write'
 import type { AcpStructuredOptions } from './acp-structured-options'
 
@@ -103,7 +104,17 @@ export async function completeAcpHandshakeLink(
   let restoredModel = offered
   if (started.kind !== 'new' && offered) {
     if (!options.runningModelId(offered)) {
-      await write('model', offered)
+      const split = resolveGroupedListedSelection(options, offered)
+      if (split) {
+        if (options.read().current.model !== split.model) {
+          await write('model', split.model)
+        }
+        if (split.effort && options.read().current.effort !== split.effort) {
+          await write('effort', split.effort)
+        }
+      } else {
+        await write('model', offered)
+      }
     }
     restoredModel = options.runningModelId(offered)
     if (!restoredModel) {

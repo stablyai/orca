@@ -564,3 +564,34 @@ it('restores a saved colon level when the same family resumes on a hyphen level'
   expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, resumed)).toBe(false)
   expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, resumed)).toBe(low)
 })
+
+it('resumes a bare custom gateway model when the live menu groups its :level variants under a selector', () => {
+  const family = 'gw/model-x'
+  const selector = 'model-x-slug'
+  const medium = `${family}:medium`
+  const high = `${family}:high`
+  const cursor = JSON.stringify({ v: 1, auth: 'agy-login', model: family, mcp: [] })
+  const makeGrouped = (currentValue: string, concreteId: string) => ({
+    configOptions: makeDualCfg(
+      currentValue,
+      [
+        [selector, 'Model X'],
+        ['other-model', 'Other Model']
+      ],
+      'high',
+      ['medium', 'high']
+    ),
+    models: makeDualModels(concreteId, [
+      [medium, 'Model X (Medium)'],
+      [high, 'Model X (High)']
+    ])
+  })
+
+  const alreadySelected = makeGrouped(selector, high)
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, alreadySelected)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, alreadySelected)).toBe(high)
+
+  const switchedElsewhere = makeGrouped('other-model', medium)
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, switchedElsewhere)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, switchedElsewhere)).toBe(selector)
+})

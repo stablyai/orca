@@ -153,3 +153,34 @@ it('a Refresh lists its own catalog again past a failure hold and leaves sibling
   expect(store.isListing('other-fp')).toBe(true)
   expect(store.retirementRevision('antigravity')).toBe(revision)
 })
+
+it('drops previously seen bare and :level custom gateway rows once a shorter listing groups them (#81469)', () => {
+  const { write, ids } = catalog()
+  write(
+    [
+      { id: 'gw/model-x', label: 'Model X', isDefault: false, efforts: [] },
+      { id: 'gw/model-x:high', label: 'Model X (High)', isDefault: false, efforts: [] },
+      { id: 'unrelated-model', label: 'Model X', isDefault: false, efforts: [] },
+      ...FULL
+    ],
+    'discovery'
+  )
+  write(
+    [
+      {
+        id: 'model-x-slug',
+        label: 'Model X',
+        isDefault: false,
+        efforts: [
+          { value: 'medium', label: 'Medium' },
+          { value: 'high', label: 'High' }
+        ]
+      }
+    ],
+    'live'
+  )
+  expect(ids()).not.toContain('gw/model-x')
+  expect(ids()).not.toContain('gw/model-x:high')
+  expect(ids()).toContain('unrelated-model')
+  expect(ids()).toContain('model-x-slug')
+})

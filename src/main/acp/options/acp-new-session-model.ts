@@ -12,6 +12,7 @@ import type { AcpStructuredConnection } from '../process/acp-structured-connecti
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { AcpAuthRequiredError, isAcpAuthenticateFailure } from '../transport/acp-errors'
 import { type AcpOptionWriteBound, writeAcpSessionOption } from './acp-session-option-write'
+import { resolveGroupedListedSelection } from './acp-grouped-model-selection'
 import type { AcpStructuredOptions } from './acp-structured-options'
 
 // The model a new session starts on, before the chat's first turn.
@@ -55,10 +56,11 @@ export async function restoreReplacementModel(
     !pinnedModel && pinnedEffort && !listed.some((model) => model.id === raw)
       ? (backend.recordedModel?.(launch.resume?.cursor, pinnedEffort) ?? raw)
       : raw
-  const split = launch.spec.dialect.listedSelection?.(
-    { model: intended, ...(pinnedEffort ? { effort: pinnedEffort } : {}) },
-    listed
-  )
+  const split =
+    launch.spec.dialect.listedSelection?.(
+      { model: intended, ...(pinnedEffort ? { effort: pinnedEffort } : {}) },
+      listed
+    ) ?? resolveGroupedListedSelection(options, intended, pinnedEffort)
   const targetModel = split?.model ?? intended
   const targetEffort = split?.effort ?? pinnedEffort
   const entry = listed.find((model) => model.id === targetModel)
@@ -109,7 +111,8 @@ export async function restoreReplacementModel(
   // from that model carries, as a plain resume does. The switched model's live row decides.
   const ran =
     recorded && !targetEffort
-      ? launch.spec.dialect.listedSelection?.({ model: recorded }, listed)
+      ? (launch.spec.dialect.listedSelection?.({ model: recorded }, listed) ??
+        resolveGroupedListedSelection(options, recorded))
       : null
   const switched = options.read().models.find((model) => model.id === targetModel)
   const level =

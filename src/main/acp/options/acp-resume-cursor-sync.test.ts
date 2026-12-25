@@ -180,6 +180,40 @@ describe('Antigravity grouped selector cold resume', () => {
     expect(colon.writes).toEqual([])
     expect(colon.result.resumeCursor).toBe(cursorFor('gemini-helium:high'))
   })
+
+  it('restores a saved :level custom gateway model across cold resume from another selector (#81469)', async () => {
+    const choices: [string, string][] = [
+      ['other-model', 'Other Model'],
+      ['model-x-slug', 'Model X']
+    ]
+    const efforts = ['medium', 'high']
+    const models = {
+      currentModelId: 'other-model',
+      availableModels: [
+        { modelId: 'other-model', name: 'Other Model' },
+        { modelId: 'gw/model-x:medium', name: 'Model X (Medium)' },
+        { modelId: 'gw/model-x:high', name: 'Model X (High)' }
+      ]
+    }
+    let selectedModel = 'other-model'
+    let selectedEffort = 'medium'
+    const restored = await resumeWith(makeConfig(selectedModel, selectedEffort, choices, efforts), {
+      saved: 'gw/model-x:high',
+      models,
+      onWrite: (value) => {
+        if (value === 'model-x-slug') {
+          selectedModel = value
+        } else {
+          selectedEffort = value
+        }
+        return makeConfig(selectedModel, selectedEffort, choices, efforts)
+      }
+    })
+    expect(restored.writes).toEqual(['model=model-x-slug', 'thought_level=high'])
+    expect(restored.result.resumeCursor).toBe(cursorFor('gw/model-x:high'))
+    expect(restored.options.runningModelId('gw/model-x:medium')).toBeUndefined()
+    expect(restored.options.runningModelId('gw/model-x:high')).toBe('gw/model-x:high')
+  })
 })
 
 describe('mid-session ACP resumeCursor sync', () => {

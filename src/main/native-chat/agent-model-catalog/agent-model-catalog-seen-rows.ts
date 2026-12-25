@@ -29,6 +29,31 @@ function listedUnderNewSpelling(
   )
 }
 
+function stripEffortSuffix(label: string): string | null {
+  if (!label.endsWith(')')) {
+    return null
+  }
+  const open = label.lastIndexOf(' (')
+  return open > 0 ? label.slice(0, open) : null
+}
+
+/** Antigravity custom gateway bare or level-variant rows replaced by a grouped selector (#81469). */
+function supersededByGroupedRow(
+  row: AgentSessionModelOption,
+  listed: readonly AgentSessionModelOption[]
+): boolean {
+  if (!row.id.includes('/') || (row.efforts.length > 0 && row.levelVariants !== true)) {
+    return false
+  }
+  const baseLabel = row.id.includes(':') ? stripEffortSuffix(row.label) : null
+  return listed.some(
+    (model) =>
+      !model.id.includes('/') &&
+      model.efforts.length > 0 &&
+      (model.label === row.label || (baseLabel !== null && model.label === baseLabel))
+  )
+}
+
 /** A probe at least as long as what was seen replaces it. A shorter one, or a chat's listing, adds
  *  to it; after a shorter probe the next read lists again in 5 minutes. */
 export function seenAgentModelRows(
@@ -53,7 +78,9 @@ export function seenAgentModelRows(
     models: [
       ...seen.filter(
         (row) =>
-          !listed.some((model) => model.id === row.id) && !listedUnderNewSpelling(row, listed)
+          !listed.some((model) => model.id === row.id) &&
+          !listedUnderNewSpelling(row, listed) &&
+          !supersededByGroupedRow(row, listed)
       ),
       ...listed
     ],
