@@ -1,13 +1,13 @@
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { createIncrementalNdjsonFramer } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { createIncrementalNdjsonFramer } from '#shared/json-stream/main-process-ndjson-framer'
 import {
   resolveExecutableCommandAsync,
   withCliRuntimeOnPathAsync
-} from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+} from '#shared/shell/command-resolution/node-cli-command-async-resolution'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
@@ -135,7 +135,7 @@ async function readAccountOnce(args: {
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)
   }
   let nextId = 0
-  let sessionOpened = false
+  let sessionId: string | null = null
   const request = async (method: string, params: Record<string, unknown>): Promise<unknown> => {
     const id = ++nextId
     const reply = new Promise<Record<string, unknown>>((resolve) => replies.set(id, resolve))
@@ -157,14 +157,15 @@ async function readAccountOnce(args: {
     send({ method: 'initialized', params: {} })
     // `account/read` needs a session. An ephemeral one runs no model turn or hooks and is never listed.
     const started = await request('session/start', { kind: 'ephemeral' })
-    sessionOpened = true
     const session =
       isPlainRecord(started) && isPlainRecord(started.state) ? started.state.session : null
-    if (!isPlainRecord(session) || typeof session.id !== 'string') {
+    // Also names a folder deleted below.
+    if (!isPlainRecord(session) || typeof session.id !== 'string' || !/^[\w-]+$/.test(session.id)) {
       return { status: 'failed' }
     }
+    sessionId = session.id
     const readAccount = async (): Promise<unknown> => {
-      const read = await request('account/read', { sessionId: session.id })
+      const read = await request('account/read', { sessionId })
       return isPlainRecord(read) ? read.account : null
     }
     let account = await readAccount()
@@ -174,8 +175,8 @@ async function readAccountOnce(args: {
     }
     return { status: 'ok', account }
   } catch (error) {
-    // Vibe reads the Keychain before it answers `session/start`.
-    if (!sessionOpened && deadline.aborted && !args.signal?.aborted) {
+    // Vibe waits for the Keychain in `session/start`, and since 3.2.4 for up to 15 s in `initialize` too.
+    if (sessionId === null && deadline.aborted && !args.signal?.aborted) {
       return { status: 'sign-in-stalled' }
     }
     throw error
@@ -183,8 +184,13 @@ async function readAccountOnce(args: {
     deadline.removeEventListener('abort', onDeadline)
     child.discardOutput()
     void stopVibe(child)
-      // Vibe leaves a folder here for each session it opened.
-      .then(() => rm(join(vibeHome, 'logs/session/plugins/data'), { recursive: true, force: true }))
+      .then(async () => {
+        if (sessionId !== null) {
+          // Vibe leaves this folder behind for every session it opened.
+          const leftover = join(vibeHome, 'logs/session/plugins/data', sessionId)
+          await rm(leftover, { recursive: true, force: true })
+        }
+      })
       .catch(() => {})
   }
 }
