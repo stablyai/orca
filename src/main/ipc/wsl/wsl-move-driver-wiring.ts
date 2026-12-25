@@ -194,6 +194,20 @@ export function createWslMoveDriverDeps(
     connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect),
     isDistroRegistered: (distro, distroGuid) => isWslDistroRegistered(distro, distroGuid),
     exportManifest: (request) => exportWslMoveManifest(store, request),
+    crossProjectRows: () => ({
+      automations: store.listAutomations(),
+      runs: store.listAutomationRuns(),
+      lineage: [
+        ...Object.values(store.getAllWorktreeLineage()).map((row) => ({
+          child: row.worktreeId,
+          parent: row.parentWorktreeId
+        })),
+        ...Object.values(store.getAllWorkspaceLineage()).map((row) => ({
+          child: row.childWorkspaceKey,
+          parent: row.parentWorkspaceKey
+        }))
+      ]
+    }),
     ...wslMoveMappedDrivePorts(store),
     gateInputs: (scope) => collectWslMoveGateInputs(facts, scope),
     refreshTerminals: () => runtime.wslMoveTerminals.refresh(),
