@@ -9,7 +9,6 @@ import {
 } from '@/components/sidebar/workspace-card/slots/WorktreeCardSlot'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 
 /** The row whose hover or keyboard focus `row-end-active:` waits on. */
 const ROW_END_HOST = 'group/row-end'
@@ -45,28 +44,32 @@ export function BotRowMarkGlyph({ mark }: { mark: BotRowMark }): React.JSX.Eleme
   )
 }
 
-/** A row's text: the name with the time or the mark in its place, then a second line. The row's
- *  controls lie over the ends of both, always in the middle. */
+/** A row's text: the name with the time at its end, then a second line. The row's controls and its
+ *  badge sit side by side on the row's middle, as its picture does; hover never covers the badge. */
 export function BotRowText({
   children,
   value = null,
-  mark = null,
   secondLine = null,
   secondLineEnd = null,
   fold = null,
-  menu = null
+  menu = null,
+  badge = null,
+  describedBy
 }: {
   children: React.ReactNode
   /** The time, or what stands in for it. */
   value?: React.ReactNode
-  mark?: BotRowMark | null
   secondLine?: React.ReactNode
   secondLineEnd?: React.ReactNode
   /** A button, or only the arrow (`onToggle` left out) where the whole row folds. */
   fold?: BotRowFold | { open: boolean } | null
   menu?: React.ReactNode
+  /** What waits on the owner, in the time's place. Hover never covers it. */
+  badge?: React.ReactNode
+  /** The id of what else the fold control says, such as its picture's status. */
+  describedBy?: string
 }): React.JSX.Element {
-  const markId = useId()
+  const badgeId = useId()
   const controls = fold !== null || menu !== null
   const underControls = controls && UNDER_CONTROLS
   const covered = cn(
@@ -78,78 +81,92 @@ export function BotRowText({
       ? 'row-end-active:mask-[linear-gradient(to_left,transparent_48px,#000_60px)]'
       : fold && 'row-end-active:mask-[linear-gradient(to_left,transparent_20px,#000_32px)]'
   )
-  return (
-    <div className="relative flex min-w-0 flex-1 flex-col justify-center">
-      <div className={cn('flex flex-col', controls && covered)}>
-        <div className={cn('flex min-w-0 items-center gap-1.5', !controls && covered)}>
-          <span className="flex min-w-0 flex-1 items-center gap-1.5">{children}</span>
-          {value || mark ? (
-            <span
-              className={cn(
-                CARD_TIME_SLOT_CLASS_NAME,
-                // A long summary leaves the name room.
-                'max-w-[60%] text-muted-foreground',
-                underControls
-              )}
-            >
-              {mark ? (
-                <span id={markId} role="img" aria-label={getWorktreeStatusLabel(mark)}>
-                  <BotRowMarkGlyph mark={mark} />
-                </span>
-              ) : typeof value === 'string' ? (
-                // The padding keeps descenders inside the clip.
-                <span className="min-w-0 truncate py-0.5">{value}</span>
-              ) : (
-                value
-              )}
-            </span>
-          ) : null}
-        </div>
-        {secondLineEnd ? (
-          <div className="flex items-center gap-1.5">
-            <div className="min-w-0 flex-1">{secondLine}</div>
-            <span className={cn('flex shrink-0', underControls)}>{secondLineEnd}</span>
-          </div>
-        ) : (
-          secondLine
-        )}
-      </div>
-      {controls ? (
-        <span className="absolute inset-y-0 right-0 flex items-center gap-1.5 can-hover:opacity-0 row-end-active:opacity-100">
-          {/* Touch opens the same menu with a long press on the row; a keyboard still reaches this one. */}
-          {menu ? (
-            <span className="flex not-can-hover:not-has-focus-visible:sr-only">{menu}</span>
-          ) : null}
-          {fold ? (
-            <BotRowChevron
-              fold={fold}
-              describedBy={mark ? markId : undefined}
-              besideMenu={menu !== null}
-            />
-          ) : null}
+  const nameLine = (
+    <div className={cn('flex min-w-0 items-center gap-1.5', !controls && covered)}>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">{children}</span>
+      {value ? (
+        <span
+          className={cn(
+            CARD_TIME_SLOT_CLASS_NAME,
+            // A long summary leaves the name room.
+            'max-w-[60%] text-muted-foreground',
+            underControls
+          )}
+        >
+          {typeof value === 'string' ? (
+            // The padding keeps descenders inside the clip.
+            <span className="min-w-0 truncate py-0.5">{value}</span>
+          ) : (
+            value
+          )}
         </span>
       ) : null}
     </div>
+  )
+  const overlay = controls ? (
+    <span className="absolute inset-y-0 right-0 flex items-center gap-1.5 can-hover:opacity-0 row-end-active:opacity-100">
+      {/* Touch opens the same menu with a long press on the row; a keyboard still reaches this one. */}
+      {menu ? (
+        <span className="flex not-can-hover:not-has-focus-visible:sr-only">{menu}</span>
+      ) : null}
+      {fold ? (
+        <BotRowChevron
+          fold={fold}
+          describedBy={[describedBy, badge && badgeId].filter(Boolean).join(' ') || undefined}
+          besideMenu={menu !== null}
+          besideBadge={Boolean(badge)}
+        />
+      ) : null}
+    </span>
+  ) : null
+  return (
+    <>
+      <div className="relative flex min-w-0 flex-1 flex-col justify-center">
+        <div className={cn('flex flex-col', controls && covered)}>
+          {nameLine}
+          {secondLineEnd ? (
+            <div className="flex items-center gap-1.5">
+              <div className="min-w-0 flex-1">{secondLine}</div>
+              <span className={cn('flex shrink-0', underControls)}>{secondLineEnd}</span>
+            </div>
+          ) : (
+            secondLine
+          )}
+        </div>
+        {overlay}
+      </div>
+      {badge ? (
+        <span
+          id={badgeId}
+          className="ml-2 flex shrink-0 items-center self-center in-data-[worktree-sidebar-drag-preview]:hidden"
+        >
+          {badge}
+        </span>
+      ) : null}
+    </>
   )
 }
 
 export function BotRowChevron({
   fold,
   describedBy,
-  besideMenu = false
+  besideMenu = false,
+  besideBadge = false
 }: {
   fold: BotRowFold | { open: boolean }
   describedBy: string | undefined
   besideMenu?: boolean
+  besideBadge?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const icon = (
     <ChevronDown
       aria-hidden
-      // The shift puts the arrow's ink on the edge, pointing either way.
+      // The shift puts the open arrow's ink on the edge. The same when folded, so it turns in place.
       className={cn(
         'size-3.5 transition-transform',
-        fold.open ? 'translate-x-[2.75px]' : 'translate-x-[4.5px] -rotate-90'
+        !fold.open && '-rotate-90',
+        !besideBadge && 'translate-x-[2.75px]'
       )}
     />
   )
@@ -162,7 +179,8 @@ export function BotRowChevron({
       className={cn(
         'relative flex h-5 cursor-pointer items-center rounded-sm text-muted-foreground outline-none before:absolute before:-inset-x-3 before:-inset-y-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
         // Stops at the gap, off the menu button. Touch hides that button, so it keeps the full reach.
-        besideMenu && 'can-hover:before:-left-1.5'
+        besideMenu && 'can-hover:before:-left-1.5',
+        besideBadge && 'before:-right-1.5'
       )}
       aria-label={
         fold.open
