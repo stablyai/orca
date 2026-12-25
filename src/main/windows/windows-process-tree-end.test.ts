@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WindowsProcessIdentityRow } from './windows-process-table'
 
@@ -7,12 +8,14 @@ type Host = {
   /** Stays listed after its end, as a process does while it exits. */
   lingering: Set<number>
   onEnd: (pid: number) => unknown
+  onRead: () => unknown
 }
 const host = vi.hoisted((): Host => ({
   rows: [],
   refused: new Set(),
   lingering: new Set(),
-  onEnd: () => {}
+  onEnd: () => {},
+  onRead: () => {}
 }))
 
 vi.mock('./windows-process-table', () => {
@@ -20,7 +23,12 @@ vi.mock('./windows-process-table', () => {
     host.rows.find((row) => row.pid === pid)?.creationTimeMs ?? null
   return {
     readWindowsProcessCreationTime: born,
-    readWindowsProcessIdentityTableFresh: () => Promise.resolve().then(() => [...host.rows]),
+    readWindowsProcessIdentityTableFresh: async () => {
+      await nextTurn()
+      const rows = [...host.rows]
+      host.onRead()
+      return rows
+    },
     windowsProcessTreeAddon: () => ({
       terminateProcessByIdentity: (pid: number, creationTimeMs: number) => {
         if (host.refused.has(pid) || born(pid) !== creationTimeMs) {
@@ -51,6 +59,7 @@ beforeEach(() => {
   host.refused = new Set()
   host.lingering = new Set()
   host.onEnd = () => {}
+  host.onRead = () => {}
   taskkill.mockClear()
 })
 
@@ -131,6 +140,25 @@ describe.each([
     expect(running().filter((pid) => !lingering.includes(pid))).toEqual([10, 12])
     expect(taskkill).toHaveBeenCalledTimes(1)
   })
+})
+
+it('still confirms the end after a busy first read, when a member exited by itself', async () => {
+  host.rows = [row(10, 1, 500_000), row(11, 10, 500_100), row(12, 10, 500_200)]
+  host.onRead = () => {
+    host.onRead = () => {}
+    host.rows = host.rows.filter(({ pid }) => pid !== 12)
+    const busyUntil = performance.now() + 300
+    while (performance.now() < busyUntil) {}
+  }
+  host.onEnd = (pid) => {
+    if (pid === 11) {
+      host.rows.push(row(13, 11, NOW - 1))
+    }
+  }
+
+  await expect(endWindowsProcessTree(10, taskkill)).resolves.toBe(true)
+  expect(running()).toEqual([])
+  expect(taskkill).not.toHaveBeenCalled()
 })
 
 it('leaves a refused process reachable from the root for taskkill', async () => {

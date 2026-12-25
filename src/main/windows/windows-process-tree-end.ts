@@ -23,8 +23,10 @@ type TableRead = Promise<WindowsProcessIdentityRow[] | null>
 
 const startRead = (): TableRead => readWindowsProcessIdentityTableFresh().catch(() => null)
 
-const settleBy = (read: TableRead, signal: AbortSignal): TableRead =>
-  waitForPromiseWithSignal(read, signal).catch(() => null)
+/** After a busy spell the timer can fire before a read that has long finished, so it gets one more turn. */
+const settleBy = async (read: TableRead, signal: AbortSignal): TableRead =>
+  (await waitForPromiseWithSignal(read, signal).catch(() => null)) ??
+  Promise.race([read, nextTurn(null)])
 
 /**
  * Ends a tree without starting a process, which would block this thread while security software scans it.
@@ -43,11 +45,9 @@ export async function endWindowsProcessTree(
   const root = { pid: rootPid, born: rootBorn }
   const rootIsItself = (): boolean => readWindowsProcessCreationTime(rootPid) === rootBorn
 
-  const handover = AbortSignal.timeout(HANDOVER_MS)
   const firstRead = startRead()
-  let rows = await settleBy(firstRead, handover)
-  // After a busy spell the timer can fire before a read that has long finished.
-  rows ??= await Promise.race([firstRead, nextTurn(null)])
+  let rows = await settleBy(firstRead, AbortSignal.timeout(HANDOVER_MS))
+  const handover = AbortSignal.timeout(HANDOVER_MS)
   const confirmBy = AbortSignal.timeout(CONFIRM_MS)
   if (!rows && !rootIsItself()) {
     // Only a table still leads to what the root left behind.
@@ -93,7 +93,7 @@ export async function endWindowsProcessTree(
     const isListed = ({ pid, born }: WindowsProcessIdentity): boolean => listed.get(pid) === born
     // A process still listed never lost its pid. One that exited by itself may have lost it at any time.
     const parents = new Map(
-      [...left.map((p) => ({ ...p, untilMs: 0, doubtMs: Infinity })), ...ended.values()].map(
+      [...ended.values(), ...left.map((p) => ({ ...p, untilMs: 0, doubtMs: Infinity }))].map(
         (p) => [p.pid, isListed(p) ? { ...p, untilMs: Infinity } : p] as const
       )
     )
