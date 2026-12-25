@@ -32,8 +32,6 @@ import {
   type HostBotMoveTarget
 } from './HostBotHistoryList'
 
-type HostCopiesReply = { hosts: HostBotCopyHost[] }
-
 /** The copies this coordinator keeps of gone hosts' bots; null until read. `reload` reads again. */
 export function useGoneHostBotCopies(enabled: boolean): {
   hosts: HostBotCopyHost[] | null
@@ -48,12 +46,7 @@ export function useGoneHostBotCopies(enabled: boolean): {
       return
     }
     let live = true
-    callRuntimeRpc<HostCopiesReply>(
-      ownBotHost().target,
-      'bots.hostCopies.list',
-      {},
-      { background: true }
-    )
+    callRuntimeRpc(ownBotHost().target, 'bots.hostCopies.list', {}, { background: true })
       .then((reply) => {
         if (live) {
           setHosts(reply.hosts.filter((host) => host.gone))
@@ -211,7 +204,7 @@ export function HostBotHistoryDialog({
       return
     }
     setBusyBotKey(hostBotCopyKey(copy))
-    callRuntimeRpc<{ bot: { name: string } }>(ownBotHost().target, 'bots.hostCopies.revive', {
+    callRuntimeRpc(ownBotHost().target, 'bots.hostCopies.revive', {
       environmentId: copy.environmentId,
       botId: copy.botId,
       ...(target.to ? { to: target.to } : {})

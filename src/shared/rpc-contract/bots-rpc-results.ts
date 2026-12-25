@@ -17,6 +17,7 @@ import type {
   BotSlackResult,
   ConnectorBotSlackViaOrcaResponse
 } from '../connector-bot-slack-contract'
+import type { HostBotCopyHost } from '../bots/host-bot-copy'
 import type { SkillCloudOperation } from '../skills/sharing/skill-cloud-contract'
 
 // Read loosely: a paired host of another version may send anything.
@@ -52,6 +53,8 @@ export type BotRpcResults = {
   'bots.create': { bot: Bot }
   'bots.discord.state': BotSlackResult<ConnectorDiscordState>
   'bots.groups.list': { groups: BotGroup[] }
+  'bots.hostCopies.list': { hosts: HostBotCopyHost[] }
+  'bots.hostCopies.revive': { bot: { id: string | null; name: string }; on: string | null }
   'bots.import.sources': { sources: BotImportSource[] }
   'bots.list': BotsListAnswer
   'bots.request.outcome': BotRequestCardReading
