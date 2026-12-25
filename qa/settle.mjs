@@ -3,6 +3,7 @@ import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { openIt } from './drafts.mjs'
 import { asPrerelease } from './released.mjs'
+import { documents } from './ssh-old-move.mjs'
 import { spawn } from 'node:child_process'
 import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -34,6 +35,22 @@ async function watch(tag, w, ms, until = null, alone = false) {
   log(`WATCHED ${Math.round((Date.now() - t0) / 1000)} s${until ? `, reached ${done}` : ''}: ${JSON.stringify(seen)}`); return done
 }
 const state = (tag, k) => record(tag).some((x) => x.includes(`"kind":"${k}"`))
+// the saved terminals of a workspace, read while Orca is closed; true when its layout still names a terminal
+function savedTerminals(tag, w) {
+  let named = false; try { for (const [domain, v] of documents(tag)) { const walk = (x, at) => { if (!x || typeof x !== 'object') return; if ('ptyIdsByLeafId' in x) { log(`SAVED LAYOUT ${domain} > ${at.join(' > ').slice(-260)}: ptyIdsByLeafId ${JSON.stringify(x.ptyIdsByLeafId)}`); if (JSON.stringify(at).includes(w) || Object.values(x.ptyIdsByLeafId ?? {}).some((i) => String(i).includes(w))) named ||= Object.values(x.ptyIdsByLeafId ?? {}).some(Boolean); all.push(...Object.values(x.ptyIdsByLeafId ?? {}).filter(Boolean).map((i) => [at.at(-1), i])) } if ('startupCwd' in x || 'shellOverride' in x || ('ptyId' in x && 'id' in x)) { log(`SAVED TAB ${domain} > ${at.join(' > ').slice(-260)}: ${JSON.stringify({ id: x.id, worktreeId: x.worktreeId, startupCwd: x.startupCwd ?? null, shellOverride: x.shellOverride ?? null, ptyId: x.ptyId ?? null })}`); if (JSON.stringify([at, x.worktreeId]).includes(w)) mine.add(x.id) } for (const [k, y] of Object.entries(x)) walk(y, [...at, k]) }, all = [], mine = new Set(); walk(v, []); if (all.some(([t]) => mine.has(t))) named = true } } catch (e) { log('SAVED TERMINALS ' + e.message) } return named
+}
+// the [pty-connect] lines of the window's console with their times: the browser repeats what was logged before
+async function ptyConnect() {
+  try { const l = await (await fetch(`http://127.0.0.1:${q.CDP}/json/list`)).json(), ws = new WebSocket(l.find((x) => x.type === 'page' && /index\.html/.test(x.url)).webSocketDebuggerUrl), o = []; await new Promise((r) => { ws.onopen = r }); ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.method === 'Runtime.consoleAPICalled') { const t = d.params.args.map((a) => a.value ?? a.description ?? '').join(' '); if (/pty|terminal|wsl/i.test(t)) o.push(`${new Date(d.params.timestamp).toISOString().slice(11, 23)} ${t.slice(0, 500)}`) } }; ws.send(JSON.stringify({ id: 1, method: 'Runtime.enable' })); await q.sleep(2000); ws.close(); log('WINDOW CONSOLE\n' + o.join('\n')); log('PTY CONNECT ' + JSON.stringify(await js('return globalThis.__ptyConnectDiag??"not there"')).slice(0, 6000)) } catch (e) { log('WINDOW CONSOLE ' + e.message) }
+}
+const rootRun = (...c) => q.wsl('-d', 'qarun', '-u', 'root', '--', ...c)
+async function recordEnd(dir, stop, from) {
+  const up = q.running().includes('qarun'); writeFileSync(stop, ''); await q.sleep(1500)
+  if (up) log('processes in the distro\n' + rootRun('ps', '-eo', 'lstart,pid,ppid,user,args', '--sort=start_time').split('\n').filter((l) => !/\]$/.test(l)).slice(0, 60).map((l) => l.slice(0, 300)).join('\n')); await kill()
+  log(q.sh('pwsh', ['-NoProfile', '-File', join(q.here, 'process-starts.ps1'), 'read', from, q.out], 180000)); for (const f of ['distro-state.txt', 'app-log-times.txt', 'process-starts-all.txt', 'process-starts-wsl.txt']) try { cpSync(join(q.out, f), join(dir, f)); writeFileSync(join(q.out, f), '') } catch (e) { log(`${f}: ${e.code}`) }
+  const read = (f) => { try { return readFileSync(join(dir, f), 'utf8') } catch { return '' } }, own = /process-record\.mjs|qa-harness/, rows = read('process-starts-wsl.txt').split(/\r?\n/).filter(Boolean); writeFileSync(join(dir, 'process-starts-wsl.txt'), rows.map((l) => (own.test(l) ? 'SCRIPT ' : 'OTHER  ') + l).join('\n'))
+  log('STATE\n' + read('distro-state.txt')); log('NOT FROM THE SCRIPT\n' + rows.filter((l) => !own.test(l)).map((l) => l.slice(0, 900)).join('\n')); return { up, held: /terminal_held_wsl_distro_stopped/.test(read('app-log-times.txt')) }
+}
 const cases = {
   // same profile, same setup: first the switch at 0, then on, which must move (the control)
   async quiet(tag, w) {
@@ -106,12 +123,17 @@ const cases = {
     const dir = join(q.out, `${how}-${w}`), stop = join(dir, 'stop'), from = new Date().toISOString(); mkdirSync(dir, { recursive: true })
     log('stop ' + q.wsl('--terminate', 'qarun')); let t0 = Date.now(); while (q.running().includes('qarun') && Date.now() - t0 < 30000) await q.sleep(200); if (gap > 5) { await q.sleep(gap * 1000); for (let i = 0; i < 4 && q.running().includes('qarun'); i++) await q.stopDistro('qarun') }
     if (q.running().includes('qarun')) { log('SETUP: the distro does not stay stopped, try not run'); return } const before = new Set(readdirSync(q.out)); spawn(process.execPath, [join(q.here, 'process-record.mjs'), q.out, stop], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); await q.sleep(gap > 5 ? 3000 : 1200)
-    log(`Orca starts now, ${Date.now() - t0} ms after the stop`); t0 = Date.now(); log('start ' + await q.startApp(tag, env)); await q.sleep(Math.max(0, 62000 - (Date.now() - t0)))
-    const s = await js(`return {active:g().activeWorktreeId?.replace(/^.*?::/,''),tabs:(g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).map(t=>[t.contentType,t.label]),terminal:[...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(-300)),stopped:(document.body.innerText.match(/[^\\n]*(is stopped|isn.t running|Start qarun)[^\\n]*/g)||[]).slice(0,5),buttons:[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^(Start|Retry|Restart)/.test(b.innerText.trim())).map(b=>b.innerText.trim())}`).catch(String); await q.shot(`${tag}-after-60-s`); const up = q.running().includes('qarun'); writeFileSync(stop, ''); await q.sleep(1500)
-    if (up) log('processes in the distro\n' + root('ps', '-eo', 'lstart,pid,ppid,user,args', '--sort=start_time').split('\n').filter((l) => !/\]$/.test(l)).slice(0, 60).map((l) => l.slice(0, 300)).join('\n')); await kill()
-    log(q.sh('pwsh', ['-NoProfile', '-File', join(q.here, 'process-starts.ps1'), 'read', from, q.out], 180000)); for (const f of ['distro-state.txt', 'app-log-times.txt', 'process-starts-all.txt', 'process-starts-wsl.txt']) try { cpSync(join(q.out, f), join(dir, f)); writeFileSync(join(q.out, f), '') } catch (e) { log(`${f}: ${e.code}`) }
-    const read = (f) => { try { return readFileSync(join(dir, f), 'utf8') } catch { return '' } }, held = /terminal_held_wsl_distro_stopped/.test(read('app-log-times.txt')), own = /process-record\.mjs|qa-harness/
-    log('STATE\n' + read('distro-state.txt')); log('NOT FROM THE SCRIPT\n' + read('process-starts-wsl.txt').split(/\r?\n/).filter((l) => l && !own.test(l)).map((l) => l.slice(0, 700)).join('\n')); log(`RESULT wake ${how}, stopped ${gap} s before: distro ${up ? 'RUNNING' : 'stopped'} after 62 s, restored terminal held ${held} | ${JSON.stringify(s)}`); void before; q.hold('qarun')
+    const ids = savedTerminals(tag, w); log(`Orca starts now, ${Date.now() - t0} ms after the stop`); t0 = Date.now(); log('start ' + await q.startApp(tag, env)); await q.sleep(Math.max(0, 62000 - (Date.now() - t0)))
+    const s = await js(`return {active:g().activeWorktreeId?.replace(/^.*?::/,''),tabs:(g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).map(t=>[t.contentType,t.label]),terminal:[...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(-300)),stopped:(document.body.innerText.match(/[^\\n]*(is stopped|isn.t running|Start qarun)[^\\n]*/g)||[]).slice(0,5),buttons:[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^(Start|Retry|Restart)/.test(b.innerText.trim())).map(b=>b.innerText.trim())}`).catch(String); await q.shot(`${tag}-after-60-s`); await ptyConnect(); const { up, held } = await recordEnd(dir, stop, from)
+    log(`RESULT wake ${how}, stopped ${gap} s before: distro ${up ? 'RUNNING' : 'stopped'} after 62 s, restored terminal held ${held}, terminal id saved in ptyIdsByLeafId ${ids} | ${JSON.stringify(s)}`); void before; q.hold('qarun')
+  },
+  // step 3 of codex-auth-look.mjs: the distro is stopped right after its host is ready, Orca stays open; what starts it again
+  async justready(tag) {
+    use(NEW); log(q.sh('pwsh', ['-NoProfile', '-File', join(q.here, 'process-starts.ps1'), 'on'])); const host = () => js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>[x.distro,x.state])`).catch(String), ready = async () => { let s; for (let i = 0; i < 15; i++) { s = JSON.stringify(await host()); if (/ready/.test(s)) return true; await q.sleep(1000) } log(`host ${s}`); return false }
+    q.hold('qarun'); await step('start app', () => q.startApp(tag, off)); await step('settings', q.basics); await step('add host', () => q.addHost('qarun'), 300); if (!await ready()) { log('SETUP: the host does not connect, try not run'); return void await kill() } await q.sleep(45000); await quit(); await q.sleep(2000)
+    const dir = join(q.out, tag), stop = join(dir, 'stop'), from = new Date().toISOString(); mkdirSync(dir, { recursive: true }); spawn(process.execPath, [join(q.here, 'process-record.mjs'), q.out, stop], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); await q.sleep(1500)
+    await step('start', () => q.startApp(tag, off)); if (!await ready()) { log('not connected by itself, asked by hand'); await q.addHost('qarun'); if (!await ready()) log('SETUP: the host is not ready') } log('host ready ' + JSON.stringify(await host())); const t0 = Date.now(); log('terminate now'); log('terminate done ' + q.wsl('--terminate', 'qarun')); let last = ''; while (Date.now() - t0 < 120000) { const h = JSON.stringify(await host()); if (h !== last) log(`host +${Date.now() - t0} ms ${last = h}`); await q.sleep(500) }
+    await ptyConnect(); const { up } = await recordEnd(dir, stop, from); log(`RESULT justready: distro ${up ? 'RUNNING' : 'stopped'} 120 s after the terminate, see STATE for the time between`); q.hold('qarun')
   },
   // v1.4.322 waits on a busy terminal; asked: the user pressed the row's button there, so the move is theirs and must still finish
   async waiting(tag, w, asked) {

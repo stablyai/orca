@@ -67,6 +67,10 @@ async function round(tag, name, how) {
 }
 // what is saved on this computer while no Orca runs: the server files, a.txt of one project in the saved session, and the server's entry without tokens or keys
 const put = (o, p, v) => { if (!p.length) return v; o ??= {}; o[p[0]] = put(o[p[0]], p.slice(1), v); return o }
+/** the saved profile's documents, from a copy of the database */
+export function documents(tag) {
+  const o = []; for (const f of q.stateFiles(tag).filter((f) => /profile-state\.db$/.test(f))) { const d = join(q.tmp, `copy-${Date.now()}-d`); mkdirSync(d); for (const x of ['', '-wal']) if (existsSync(f + x)) copyFileSync(f + x, join(d, 's.db' + x)); const db = new DatabaseSync(join(d, 's.db')); for (const doc of db.prepare('select * from profile_state_documents').all()) { let v; const m = db.prepare('select * from profile_state_document_parts_meta where domain=?').get(doc.domain); if (m && m.legacy_revision === doc.revision) for (const x of db.prepare('select part_key,payload from profile_state_document_parts where domain=? order by ordinal').all(doc.domain)) v = put(v, JSON.parse(x.part_key), JSON.parse(x.payload)); else try { v = JSON.parse(doc.payload) } catch { continue } o.push([doc.domain, v]) } db.close() } return o
+}
 /** the rows of the saved session whose file path contains the part given, from a copy of the database */
 export function sessionRows(tag, t, part) {
   for (const f of q.stateFiles(tag).filter((f) => /profile-state\.db$/.test(f))) try {
