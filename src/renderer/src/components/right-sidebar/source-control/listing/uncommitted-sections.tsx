@@ -14,7 +14,7 @@ import {
 import { ActionButton } from './action-button'
 import { SectionHeader } from './section-header'
 import { SourceControlSectionFileList } from './section-file-list'
-import { useSourceControlScope } from '../panel/worktree-scope'
+import { useIsSourceControlCard } from '../panel/worktree-scope'
 import {
   getSourceControlSectionViewAction,
   type SourceControlDisplaySection,
@@ -91,7 +91,7 @@ export function SourceControlUncommittedSections(props: {
   getDiffCommentCount: (path: string) => number
   workingTreeAbsentPaths: ReadonlySet<string>
 }): React.JSX.Element {
-  const embedded = useSourceControlScope() !== null
+  const embedded = useIsSourceControlCard()
   const t = useTranslate()
   return (
     <>

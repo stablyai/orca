@@ -212,6 +212,10 @@ export async function drainChildTranscript(
   for (const entry of parseTranscriptLines(lines)) {
     addedTokens +=
       (entry.input_tokens ?? 0) + (entry.cache_read_tokens ?? 0) + (entry.output_tokens ?? 0)
+    // agy appends a content-less SYSTEM_SDK message after a reply; it brings no new work.
+    if (entry.type === 'SYSTEM_MESSAGE' && !entry.content) {
+      continue
+    }
     if (entry.type !== 'PLANNER_RESPONSE') {
       turnEnded = false
       continue

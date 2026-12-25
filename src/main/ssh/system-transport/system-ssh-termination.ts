@@ -9,9 +9,22 @@ import {
 } from '../../pty/process-retirement/pty-descendant-termination'
 import { DESCENDANT_SNAPSHOT_TIMEOUT_MS } from '../../pty/process-retirement/pty-descendant-fresh-table'
 import type { ProcessTableRow } from '../../pty/process-retirement/pty-process-table-parser'
+import {
+  readWindowsProcessCreationTime,
+  readWindowsProcessIdentityTableFresh,
+  type WindowsProcessIdentityRow
+} from '../../windows/windows-process-table'
+import {
+  terminateWindowsProcessTreeMembers,
+  windowsProcessDescendants
+} from '../../windows/windows-process-tree-identity'
 import { killProcess } from './system-ssh-operation-lifecycle'
 
+// Date.now() can trail kernel creation times by one 15.6 ms clock tick, dating a proxy after the kill.
+const WINDOWS_CLOCK_LAG_MS = 16
+
 const awaitingSnapshot = new Set<ChildProcess>()
+const windowsProxySweeps = new Set<Promise<void>>()
 let exitHookInstalled = false
 
 // Orca can exit before a pending snapshot resolves; never drop the SIGTERM it owes.
@@ -32,8 +45,15 @@ export function terminateSystemSsh(proc: ChildProcess): void {
     return
   }
   const pid = proc.pid
-  if (process.platform === 'win32' || !pid) {
+  if (!pid) {
     killProcess(proc)
+    return
+  }
+  if (process.platform === 'win32') {
+    const sweep = terminateWindowsSystemSsh(proc, pid).finally(() =>
+      windowsProxySweeps.delete(sweep)
+    )
+    windowsProxySweeps.add(sweep)
     return
   }
   awaitingSnapshot.add(proc)
@@ -56,6 +76,72 @@ export function terminateSystemSsh(proc: ChildProcess): void {
     }
     killProcess(proc)
   })
+}
+
+/** SIGTERM an ssh trusted to end its own proxy; Windows never runs its handler, so end the proxy too there. */
+export function signalSystemSsh(proc: ChildProcess): boolean {
+  if (process.platform === 'win32') {
+    terminateSystemSsh(proc)
+    return true
+  }
+  return proc.kill('SIGTERM')
+}
+
+/** Orca must not exit first: each sweep's ssh is already dead, so nothing else would end its proxy. */
+export function pendingSystemSshProxySweeps(): Promise<void>[] {
+  return [...windowsProxySweeps]
+}
+
+/** TerminateProcess skips ssh_kill_proxy_command, and a surviving `ssh -W` can hold the remote session open. */
+async function terminateWindowsSystemSsh(proc: ChildProcess, pid: number): Promise<void> {
+  const skip = (reason: string, ...details: unknown[]): void =>
+    console.warn(`[ssh] Left any proxy of ended ssh (pid ${pid}) running: ${reason}`, ...details)
+  const born = readWindowsProcessCreationTime(pid)
+  // Root first: it can start no more proxies, and Windows keeps its pid as their parent.
+  killProcess(proc)
+  // `proc` holds its handle until 'exit', so a later owner's children are born after this.
+  const killedAtMs = Date.now()
+  if (born === null) {
+    skip('the native process reader is missing or could not read its creation time')
+    return
+  }
+  const root = { pid, born }
+  let rows: WindowsProcessIdentityRow[]
+  try {
+    rows = await readWindowsProcessIdentityTableFresh()
+  } catch (error) {
+    skip('the process table is unreadable', error)
+    return
+  }
+  const members = windowsProcessDescendants(
+    proxyChainRows(rows, pid),
+    root,
+    false,
+    killedAtMs + WINDOWS_CLOCK_LAG_MS
+  )
+  if (!members) {
+    skip('its pid was reused')
+    return
+  }
+  terminateWindowsProcessTreeMembers({ root, members })
+}
+
+/** What each ssh in the chain started itself: OpenSSH ends only its own proxy, so a proxy script's children stay. */
+function proxyChainRows(
+  rows: readonly WindowsProcessIdentityRow[],
+  sshPid: number
+): WindowsProcessIdentityRow[] {
+  const sshPids = new Set([sshPid])
+  for (const { pid, name } of rows) {
+    if (name.toLowerCase() === 'ssh.exe') {
+      sshPids.add(pid)
+    }
+  }
+  // Keep the root's row to detect pid reuse. ssh's console host also serves the script's children.
+  return rows.filter(
+    ({ pid, ppid, name }) =>
+      pid === sshPid || (sshPids.has(ppid) && name.toLowerCase() !== 'conhost.exe')
+  )
 }
 
 async function hangUpOrphanedDescendants(descendants: readonly ProcessTableRow[]): Promise<void> {

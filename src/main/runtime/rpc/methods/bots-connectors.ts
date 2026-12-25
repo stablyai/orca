@@ -7,14 +7,20 @@ import {
   type BotConnectorWorkspace,
   type BotConnectorsView,
   type LocalChatConnectorState
-} from '../../../../shared/bots/bot-connectors-view'
+} from '../../../../shared/bots/connectors/bot-connectors-view'
+import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
 import { BotConnectors } from '../../../../shared/rpc-contract/bots-look-around-params'
-import { readGhSignIn } from '../../../bots/bot-local-sign-ins'
-import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
+import { readGhSignIn } from '../../../bots/connectors/bot-local-sign-ins'
+import { orcaSignInServer } from '../../../bots/hosts/orca-sign-in-server'
 import { resolveGoogleConnect } from '../../../google/google-connect-slot'
 import { readGoogleDefaultAccount } from '../../../google/google-credential-store'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { larkConnectorOn } from '../../../lark/lark-switch'
+import {
+  listLocalChatActions,
+  type LocalChatActionRuntime
+} from '../../../local-connectors/chat-actions'
+import { ownerPostTarget } from '../../../local-connectors/post-to-owner'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { CONNECTOR_ACT_METHOD } from './connector-act'
@@ -48,25 +54,66 @@ const CapabilitiesResult = lazyZodSchema(() =>
   })
 )
 
+const OWNER_POST = 'orca bot post --to owner'
+
+/** A paired app's tool and detail. The owner post takes no app, so only the one it reaches offers it. */
+async function ownerPostRoute(
+  source: LocalChatConnectorState['source'],
+  bot: Bot,
+  runtime: LocalChatActionRuntime,
+  pairedDetail: string
+): Promise<Pick<LocalChatConnectorState, 'tool' | 'detail'>> {
+  const target = await ownerPostTarget(runtime, bot.id).catch(() => null)
+  return target && target.source !== source
+    ? {
+        tool: 'orca bot reply',
+        detail: `replies in waking chats; \`${OWNER_POST}\` currently goes to ${CONNECTOR_SOURCE_NAMES[target.source]}${source === 'telegram' ? '; no history' : ''}`
+      }
+    : { tool: OWNER_POST, detail: pairedDetail }
+}
+
 async function readLocalChatConnectors(
   bot: Bot,
-  imessageHost?: { ownerPlace(botId: string): Promise<{ externalId: string } | null> } | null
+  runtime: LocalChatActionRuntime
 ): Promise<{ services: LocalChatConnectorState[]; workspaces: BotConnectorWorkspace[] }> {
+  const adapters = listLocalChatActions()
+  const covered = new Set<string>()
   const services: LocalChatConnectorState[] = []
   const workspaces: BotConnectorWorkspace[] = []
+  const results = await Promise.all(
+    adapters.map(async (adapter) => ({
+      source: adapter.source,
+      caps: await adapter.capabilities(bot, runtime).catch(() => null),
+      places: await adapter.places(bot, runtime).catch(() => [])
+    }))
+  )
+  for (const { source, caps, places } of results) {
+    if (caps) {
+      covered.add(source)
+      services.push(caps)
+    }
+    if (places.length > 0) {
+      covered.add(source)
+      workspaces.push(...places)
+    }
+  }
   const larkApps = botLarkApps(bot)
-  if (larkApps.length > 0) {
+  if (!covered.has('lark') && larkApps.length > 0) {
     const larkOn = larkConnectorOn()
     const pairedOwner = larkApps.some((app) => Boolean(app.ownerOpenId))
     services.push({
       source: 'lark',
-      tool: pairedOwner ? 'orca bot post --to owner' : 'orca bot reply',
       actsAs: 'bot',
       available: larkOn,
       ...(!larkOn ? { unavailableReason: 'Feishu / Lark is turned off for this account.' } : {}),
-      detail: pairedOwner
-        ? 'replies in waking chats; paired owner DM via `orca bot post --to owner`'
-        : 'replies in waking chats'
+      ...(pairedOwner
+        ? await ownerPostRoute(
+            'lark',
+            bot,
+            runtime,
+            `replies in waking chats; paired owner DM via \`${OWNER_POST}\``
+          )
+        : { tool: 'orca bot reply', detail: 'replies in waking chats' })
     })
     workspaces.push(
       ...larkApps.map((app) => ({
@@ -77,19 +124,23 @@ async function readLocalChatConnectors(
     )
   }
   const telegramBots = botTelegramBots(bot)
-  if (telegramBots.length > 0) {
+  if (!covered.has('telegram') && telegramBots.length > 0) {
     const telegramOn = telegramConnectorOn()
     const pairedOwner = telegramBots.some((tb) => Boolean(tb.ownerTelegramUserId))
     services.push({
       source: 'telegram',
-      tool: pairedOwner ? 'orca bot post --to owner' : 'orca bot reply',
       actsAs: 'bot',
       available: telegramOn,
       ...(!telegramOn ? { unavailableReason: 'Telegram is turned off on this host.' } : {}),
       restrictions: ['no history'],
-      detail: pairedOwner
-        ? 'replies in waking chats; paired owner DM via `orca bot post --to owner`; no history'
-        : 'replies in waking chats; no history'
+      ...(pairedOwner
+        ? await ownerPostRoute(
+            'telegram',
+            bot,
+            runtime,
+            `replies in waking chats; paired owner DM via \`${OWNER_POST}\`; no history`
+          )
+        : { tool: 'orca bot reply', detail: 'replies in waking chats; no history' })
     })
     workspaces.push(
       ...telegramBots.map((tb) => ({
@@ -99,16 +150,20 @@ async function readLocalChatConnectors(
       }))
     )
   }
-  if (imessageHost) {
-    const ownerPlace = await imessageHost.ownerPlace(bot.id).catch(() => null)
+  if (!covered.has('imessage') && runtime.imessageHost) {
+    const ownerPlace = await runtime.imessageHost.ownerPlace(bot.id).catch(() => null)
     if (ownerPlace) {
       services.push({
         source: 'imessage',
-        tool: 'orca bot post --to owner',
         actsAs: 'owner',
         available: true,
         restrictions: ['paired owner DM only'],
-        detail: 'paired owner DM only via `orca bot post --to owner`'
+        ...(await ownerPostRoute(
+          'imessage',
+          bot,
+          runtime,
+          `paired owner DM only via \`${OWNER_POST}\``
+        ))
       })
       const generation = ownerPlace.externalId.replace(/^imessage:/, '')
       workspaces.push({
@@ -141,7 +196,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
       readGhSignIn(),
       act('capabilities').catch((error: unknown) => (error instanceof Error ? error : null)),
       act('places').catch((error: unknown) => (error instanceof Error ? error : null)),
-      readLocalChatConnectors(bot, runtime.imessageHost)
+      readLocalChatConnectors(bot, runtime)
     ])
     const sources =
       capabilities && !(capabilities instanceof Error) && capabilities.ok

@@ -1,7 +1,10 @@
 import { win32 } from 'node:path'
-import { resolveWindowsCmdShim } from '@orca/process-host/windows-cmd-shim-resolution'
+import { resolveWindowsCmdShimAsync } from '@orca/process-host/windows-cmd-shim-resolution'
 import { hasExplicitTuiLaunchCommand } from '../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
-import { normalizeWindowsPathSegmentKey } from '../../../../shared/shell/launch/windows-path-budget'
+import {
+  firstWindowsPathKey,
+  normalizeWindowsPathSegmentKey
+} from '../../../../shared/shell/launch/windows-path-budget'
 import { managedAgentCommandFor } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import type {
   StructuredAgentCommand,
@@ -10,11 +13,11 @@ import type {
 import { withWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 
 /** Ensure a Windows .cmd/.bat Pi shim selected via discovery PATH can locate Node under the bounded child PATH. */
-export function resolveDiscoveryWindowsPiShim(
+export async function resolveDiscoveryWindowsPiShimAsync(
   resolved: StructuredAgentCommand,
   env: Readonly<Record<string, string>>,
   commandSettings: StructuredAgentCommandSettings = {}
-): StructuredAgentCommand {
+): Promise<StructuredAgentCommand> {
   if (
     process.platform !== 'win32' ||
     hasExplicitTuiLaunchCommand(commandSettings, 'pi') ||
@@ -27,10 +30,10 @@ export function resolveDiscoveryWindowsPiShim(
   if (!discoveryEnv || discoveryEnv === env) {
     return resolved
   }
-  if (resolveWindowsCmdShim(resolved.command, env)) {
+  if (await resolveWindowsCmdShimAsync(resolved.command, env)) {
     return resolved
   }
-  const discoveryShim = resolveWindowsCmdShim(resolved.command, discoveryEnv)
+  const discoveryShim = await resolveWindowsCmdShimAsync(resolved.command, discoveryEnv)
   if (discoveryShim && !discoveryShim.env) {
     return {
       command: discoveryShim.program,
@@ -38,7 +41,8 @@ export function resolveDiscoveryWindowsPiShim(
     }
   }
   const shimDirKey = normalizeWindowsPathSegmentKey(win32.dirname(resolved.command))
-  const childPath = env.PATH ?? env.Path ?? ''
+  const pathKey = firstWindowsPathKey(env)
+  const childPath = (pathKey ? env[pathKey] : undefined) ?? ''
   const inChildPath = childPath
     .split(';')
     .some((entry) => entry.trim() && normalizeWindowsPathSegmentKey(entry) === shimDirKey)

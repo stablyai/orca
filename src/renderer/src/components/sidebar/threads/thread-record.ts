@@ -3,15 +3,13 @@ import {
   settledRequest,
   committedTransaction
 } from '@/app-shell/storage/indexeddb-connection'
-import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
-import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 
 export type PendingClose = { revision?: number } & (
   | { kind: 'chat'; tabId?: string }
@@ -26,19 +24,28 @@ export type SavedThread = {
   completionAt?: number
   turn?: number
   reopenedAt?: number
+  /** When its idle CLI last reopened the session; a resume opens no turn. */
+  resumedAt?: number
   protectedFromCompletion?: boolean
   key: string
   host: ExecutionHostId
   workspace: string
   agent: string
   title: string
+  /** The title is only the sidebar's label for a chat without a name. */
+  untitled?: boolean
   at: number
   chat: string | null
   cwd?: string
   provider: string | null
   pane: string
 }
-export type SidebarThread = AgentPaneThread & { saved?: SavedThread }
+export type SidebarThread = AgentPaneThread & {
+  saved?: SavedThread
+  untitledChat?: boolean
+  /** The pane has no name for its resumed session yet; a saved one is better. */
+  standInTitle?: boolean
+}
 
 const STORE = 'threads'
 let connect: (() => Promise<IDBDatabase>) | undefined
@@ -67,10 +74,7 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
   await committedTransaction(tx)
 }
 
-export function describe(
-  thread: AgentPaneThread,
-  reported: string | undefined
-): SavedThread | null {
+export function describe(thread: SidebarThread, reported: string | undefined): SavedThread | null {
   const { paneKey: pane, agentType: agent, worktree, tab } = thread
   const chat = chatPaneKeySessionId(pane)
   const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
@@ -95,7 +99,14 @@ export function describe(
     cwd: entry?.providerSession?.cwd,
     pane,
     title: thread.paneTitle,
-    turn: entry?.turnStartedAt ?? (entry?.state === 'working' ? entry.stateStartedAt : undefined),
+    untitled: thread.untitledChat || undefined,
+    turn:
+      entry?.turnStartedAt ??
+      // A conversation command or background child work keeps the row working without a request turn.
+      (entry?.state === 'working' && !entry.commandOnly && !isAgentStatusHeldOpenByChildWork(entry)
+        ? entry.stateStartedAt
+        : undefined),
+    resumedAt: entry?.hasEarlierTurns ? entry.mainAgent?.stateStartedAt : undefined,
     protectedFromCompletion: Boolean(
       thread.currentAgentState ||
       thread.unread ||
@@ -107,54 +118,17 @@ export function describe(
   }
 }
 
-const closedRows = new WeakMap<SavedThread, SidebarThread>()
-
-export function closedThread(
-  saved: SavedThread,
-  worktree: Worktree,
-  store: Pick<ActivityThreadSnapshot['storeData'], 'repos'>
-): SidebarThread {
-  const repo = findIndexedRepoOwnerForHost(store.repos, worktree.repoId, saved.host)
-  const cached = closedRows.get(saved)
-  if (cached && cached.worktree === worktree && cached.repo === repo) {
-    return cached
-  }
-  const id = `history:${saved.key}`
-  const thread: SidebarThread = {
-    saved,
-    paneKey: id,
-    worktree,
-    repo,
-    paneTitle: saved.title,
-    agentType: saved.agent,
-    latestTimestamp: saved.at,
-    tab: {
-      id,
-      worktreeId: saved.workspace,
-      createdAt: saved.at,
-      ptyId: null,
-      title: saved.title,
-      customTitle: null,
-      color: null,
-      sortOrder: 0
-    },
-    unread: false,
-    events: [],
-    latestEvent: null,
-    currentAgentEntry: null,
-    currentAgentState: null,
-    responsePreview: ''
-  }
-  closedRows.set(saved, thread)
-  return thread
-}
-
 const WEEK = 7 * 24 * 60 * 60 * 1000
 
 export function completionDeadline(row: SavedThread) {
   return row.done || row.archived || row.protectedFromCompletion || row.at <= 0
     ? Infinity
     : Math.max(row.at, row.reopenedAt ?? 0) + WEEK
+}
+
+/** What protects a thread ends with its pane, except a stop that is still unconfirmed. */
+export function closedDeadline(row: SavedThread) {
+  return completionDeadline(row.pendingClose ? row : { ...row, protectedFromCompletion: false })
 }
 
 export function settleInactive(row: SavedThread, now: number): SavedThread {
@@ -197,13 +171,8 @@ export function pendingLaunchForPane(
     return
   }
   const pane = `launch-${tab.id}`
-  const key = JSON.stringify([
-    row.host,
-    row.workspace,
-    'terminal',
-    tab.launchAgent ?? row.agent,
-    pane
-  ])
+  const agent = tab.launchAgent ?? row.agent
+  const key = JSON.stringify([row.host, row.workspace, 'terminal', agent, pane])
   const launch = lookup(key)
   if (
     launch?.pane === pane &&
@@ -221,26 +190,34 @@ export function mergeThread(
   old: SavedThread | undefined,
   provisional: SavedThread | undefined,
   now: number,
-  named: boolean
+  named: boolean,
+  standInTitle = false,
+  stopSettled = false
 ): SavedThread {
   const prior =
     provisional && old && provisional !== old
       ? reconcileCompletion(old, provisional)
       : (old ?? provisional)
   const newTurn = !!prior && !!row.turn && row.turn > (prior.turn || prior.at)
-  const pendingClose = newTurn ? undefined : prior?.pendingClose
+  const pendingClose = newTurn || stopSettled ? undefined : prior?.pendingClose
   const turn = Math.max(row.turn ?? 0, prior?.turn ?? 0)
   const provider = row.provider ?? (newTurn ? null : (old?.provider ?? null))
   const cwd = row.cwd ?? (newTurn ? undefined : prior?.cwd)
   const completionAt = newTurn ? undefined : prior?.completionAt
   const done = newTurn ? false : (prior?.done ?? prior?.archived ?? false)
   const at = Math.max(old?.at ?? 0, prior?.at ?? 0, row.at)
-  const title = prior && prior.at > row.at && !newTurn && !named ? prior.title : row.title
+  const keepsTitle =
+    standInTitle ||
+    (row.untitled && !prior?.untitled) ||
+    (!!prior && prior.at > row.at && !newTurn && !named)
+  const title = (keepsTitle && prior?.title) || row.title
+  const untitled = title === row.title ? row.untitled : prior?.untitled
   const reopenedAt = newTurn ? now : prior?.reopenedAt
   if (
     old &&
     old.at === at &&
     old.title === title &&
+    old.untitled === untitled &&
     old.pane === row.pane &&
     old.provider === provider &&
     old.cwd === cwd &&
@@ -250,6 +227,7 @@ export function mergeThread(
     old.completionAt === completionAt &&
     old.turn === turn &&
     old.reopenedAt === reopenedAt &&
+    old.resumedAt === row.resumedAt &&
     old.protectedFromCompletion === row.protectedFromCompletion
   ) {
     return settleInactive(old, now)
@@ -261,6 +239,7 @@ export function mergeThread(
       provider,
       cwd,
       title,
+      untitled,
       at,
       archived: undefined,
       done,
@@ -277,7 +256,11 @@ export function migrateThreadKeys(original: Map<string, SavedThread>, saving: Re
   let rows: Map<string, SavedThread> | undefined
   const removed: string[] = []
   const updates = new Map<string, SavedThread>()
+  const pendingChats: SavedThread[] = []
   for (const row of original.values()) {
+    if (row.pendingClose?.kind === 'chat') {
+      pendingChats.push(row)
+    }
     if (!row.provider || saving.has(row.key)) {
       continue
     }
@@ -295,5 +278,5 @@ export function migrateThreadKeys(original: Map<string, SavedThread>, saving: Re
       updates.set(key, next)
     }
   }
-  return { rows: rows ?? original, removed, updates }
+  return { rows: rows ?? original, removed, updates, pendingChats }
 }

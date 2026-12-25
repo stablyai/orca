@@ -7,6 +7,7 @@ import {
   UsageCallParams
 } from '../../shared/backend/backend-service-contract'
 import { BACKEND_RUNTIME_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
+import { setDesktopCoreOwnerForProcess } from '../../shared/backend/desktop-core-owner-switch'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
@@ -22,12 +23,14 @@ import { clearWindowsStdHandleInheritance } from '../startup/windows-startup/win
 import { installWindowsIsolatedSpawner } from '../startup/windows-startup/windows-isolated-spawner'
 import { dropE2eSpawnLogOutsideE2e } from '../startup/testing/e2e-spawn-log-env'
 import { ignoreInheritedWslHostsGateState } from '../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { createUsageService } from './usage-service'
 import type { DesktopBackendRuntimeHost } from './backend-runtime-host'
 import type { UsageWorktreeCatalog } from '../usage/usage-store-host'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
-import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
+import { stripInternalCompileCacheEnv } from '../../shared/runtime/internal-compile-cache-env'
+import { classifyBackendStartupError } from '../runtime/bun-aot-circuit-breaker'
 import { DESKTOP_OWNER_POLL_MS, watchDesktopOwner } from './backend-desktop-owner-watch'
 
 declare const __ORCA_DESKTOP_AOT_USAGE_ONLY__: boolean | undefined
@@ -141,6 +144,9 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
     throw new Error('Backend contract is unsupported.')
   }
   const isRuntime = config.services.includes('runtime')
+  if (isRuntime) {
+    setDesktopCoreOwnerForProcess('backend')
+  }
   const progress = (stage: string): void => {
     if (isRuntime && !stopping) {
       parent!.postMessage({ type: 'startup-progress', incarnation, stage })
@@ -278,9 +284,10 @@ parent.on('message', (event) => {
     startup = bootstrap(message.config, port)
     void startup.catch((error: unknown) => {
       const code = error instanceof Error && 'code' in error ? ` (${String(error.code)})` : ''
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
+      const errorCode = classifyBackendStartupError(error, abort.signal.aborted)
       console.error(`[backend ${incarnation}] Startup failed: ${reason}${code}`)
-      parent!.postMessage({ type: 'failed', incarnation })
+      parent!.postMessage({ type: 'failed', incarnation, errorCode })
       void stop()
     })
     return

@@ -124,3 +124,5 @@ export function resolveTerminalPaneOwnerContext(
     unresolved: Boolean(unresolved)
   }
 }
+
+export type TerminalPaneOwnerContext = ReturnType<typeof resolveTerminalPaneOwnerContext>
