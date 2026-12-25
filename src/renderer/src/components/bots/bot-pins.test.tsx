@@ -210,17 +210,18 @@ describe('saving', () => {
     act(() => toggleBotPin('local/b', 'b', false))
     expect(result.current.pinned?.listed).toEqual(['local/a'])
     expect(mocks.errors).toHaveLength(1)
-    expect(mocks.undo).toHaveLength(1)
+    expect(mocks.undo).toHaveLength(0)
   })
 
   it('ends Undo once the pins change, even back to the same ones, but not on a fold', () => {
-    putPins(['local/a'])
+    putPins(['local/a', 'local/b'])
     toggleBotPin('local/b', 'b', false)
     putPins(['local/c'])
-    putPins(['local/a', 'local/b'])
+    putPins(['local/a'])
     mocks.undo[0]!()
-    expect(readPins()).toEqual({ keys: ['local/a', 'local/b'], folded: false })
+    expect(readPins()).toEqual({ keys: ['local/a'], folded: false })
 
+    putPins(['local/a', 'local/b'])
     toggleBotPin('local/a', 'a', false)
     saveBotPins(() => ({ folded: true }))
     mocks.undo[1]!()

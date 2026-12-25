@@ -34,7 +34,11 @@ function runtime(
     getStartedAt: () => 1,
     registerSubscriptionCleanup: (id: string, cleanup: () => void) => cleanups.set(id, cleanup),
     cleanupSubscription: (id: string) => cleanups.get(id)?.(),
-    resolveBrowserExecutionHostKeyForWorkspace: vi.fn(async () => resolution)
+    browserRpcRouting: {
+      executionHostKeyOf: vi.fn(async () => resolution),
+      routeToClientPages: async () => ({ handled: false }),
+      routeToDesktopBridge: async () => ({ handled: false })
+    }
   } as unknown as OrcaRuntimeService
 }
 
