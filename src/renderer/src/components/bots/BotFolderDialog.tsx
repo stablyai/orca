@@ -97,7 +97,7 @@ export function BotFolderDialog({
       saved = await saveFolders(
         (value) =>
           applyBotFolderAction(value, { action, id, name, appearance, chosen, order, unfoldsHere }),
-        creating
+        { recoverOnCreate: creating }
       )
     } catch {
       setSavingLayout(null)
