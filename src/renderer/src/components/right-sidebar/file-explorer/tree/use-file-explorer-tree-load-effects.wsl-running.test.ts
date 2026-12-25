@@ -2,7 +2,8 @@
 import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useFileExplorerTreeLoadEffects } from './use-file-explorer-tree-load-effects'
-import { noteFileExplorerRootListed } from './file-explorer-wake-reads'
+import { createFileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
+import { noteFileExplorerRootListed, trackFileExplorerWakeRead } from './file-explorer-wake-reads'
 import { wslDistroStoppedMessage } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 const STOPPED = wslDistroStoppedMessage('orca-qa-f4')
@@ -10,7 +11,10 @@ const ROOT = '\\\\wsl.localhost\\orca-qa-f4\\home\\qa\\proj'
 // Retry's listing below marks ROOT fresh for module lifetime; scoping tests use their own root.
 const OTHER_ROOT = '\\\\wsl.localhost\\orca-qa-f4\\home\\qa\\other'
 const listeners = new Set<(distro: string) => void>()
+const readyListeners = new Set<(incarnation: string) => void>()
 const onRunning = (distro: string): void => listeners.forEach((listener) => listener(distro))
+const onBackendReady = (incarnation = 'inc-2'): void =>
+  readyListeners.forEach((listener) => listener(incarnation))
 
 beforeEach(() => {
   vi.stubGlobal('api', {
@@ -18,6 +22,12 @@ beforeEach(() => {
       onWslDistroRunning: (listener: (distro: string) => void) => {
         listeners.add(listener)
         return () => listeners.delete(listener)
+      }
+    },
+    agentStatus: {
+      onBackendReady: (listener: (incarnation: string) => void) => {
+        readyListeners.add(listener)
+        return () => readyListeners.delete(listener)
       }
     }
   })
@@ -27,6 +37,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   listeners.clear()
+  readyListeners.clear()
 })
 
 function mount(rootError: string | null, root = ROOT) {
@@ -87,4 +98,25 @@ it('leaves a local or SSH root error alone when a WSL distro starts', () => {
   onRunning('orca-qa-f4')
   expect(local).not.toHaveBeenCalled()
   expect(ssh).not.toHaveBeenCalled()
+})
+
+it('asks again after a backend restart even right after a good listing or while a wake read is open', () => {
+  const resetAndLoad = mount(STOPPED)
+  noteFileExplorerRootListed(ROOT)
+  const tracker = createFileExplorerDirLoadTracker()
+  const settle = trackFileExplorerWakeRead(tracker, ROOT, tracker.begin(ROOT))
+  try {
+    onBackendReady('inc-after-good-listing')
+    expect(resetAndLoad).toHaveBeenCalledTimes(1)
+  } finally {
+    settle('superseded')
+  }
+})
+
+it('leaves listed or non-WSL-refused roots alone after a backend restart', () => {
+  const listed = mount(null, OTHER_ROOT)
+  const local = mount('EACCES: permission denied', 'C:\\Users\\qa\\proj')
+  onBackendReady('inc-non-refused')
+  expect(listed).not.toHaveBeenCalled()
+  expect(local).not.toHaveBeenCalled()
 })
