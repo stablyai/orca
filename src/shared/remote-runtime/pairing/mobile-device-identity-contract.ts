@@ -38,7 +38,7 @@ export function parseMobileDeviceIdentity(value: unknown): MobileDeviceIdentity 
   }
   const out: MobileDeviceIdentity = {}
   for (const key of IDENTITY_KEYS) {
-    const field = (value as Record<string, unknown>)[key]
+    const field = Reflect.get(value, key)
     if (typeof field === 'string' && field.length > 0 && field.length <= LIMITS[key]) {
       out[key] = field
     }
