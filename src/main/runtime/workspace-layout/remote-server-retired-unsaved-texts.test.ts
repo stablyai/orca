@@ -307,13 +307,13 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
       expect(storedTexts().toSorted()).toEqual(['since in w2', 'typed since'])
     })
 
-    it('offers its newer text when it closed right after saving', async () => {
-      await saveFromWindow('w2', other('since in w2'))
+    it('keeps its text beside what the main window typed in that file after it closed', async () => {
+      await saveFromWindow('main', draft('typed since'))
       windows = ['main']
       layouts.onWindowClosed('w2')
-      await saveFromWindow('main', draft('typed since'), other('since in w2'))
+      await saveFromWindow('main', other('since in main'))
       await restart()
-      expect(storedTexts()).toContain('since in w2')
+      expect(storedTexts()).toEqual(['since in main', 'in w2'])
     })
   })
 
