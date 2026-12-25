@@ -152,7 +152,7 @@ const MISREAD_MATH = /[<[\]~*]/
 /** Only markup near the end is still open, so no earlier formula needs hiding. */
 const MAX_HIDDEN_MATH = 32
 const HIDDEN_MATH = /\uE000(\d+)\uE000/g
-/** Beside chat math, `a<b` is more often an inequality than a half-written tag: remend would cut the
+/** Beside math, `a<b` is more often an inequality than a half-written tag: remend would cut the
  *  text there, or skip markers up to the next `>`. */
 const INEQUALITY = /<(?=[a-z/])/gi
 const HIDDEN_INEQUALITY = '<\uE001'
@@ -166,13 +166,8 @@ function misreadMath(tokens: readonly Token[]): readonly Token[] {
   return [...new Map(math.map((token) => [token.markup + token.content, token])).values()]
 }
 
-/** remend, with finished formulas hidden. Every copy is, in code too: each comes back as it was. */
-function closeWithoutMath(
-  text: string,
-  math: readonly Token[],
-  chatMath: boolean,
-  options: RemendOptions
-): string {
+/** remend beside math, with finished formulas hidden. Every copy is, in code too: each comes back as it was. */
+function closeWithoutMath(text: string, math: readonly Token[], options: RemendOptions): string {
   if (/[\uE000\uE001]/.test(text)) {
     return remend(text, options)
   }
@@ -180,7 +175,7 @@ function closeWithoutMath(
     const closer = markdownMathCloser(markup)
     return all.replaceAll(markup + content + closer, () => `${markup}\uE000${index}\uE000${closer}`)
   }, text)
-  return remend(chatMath ? hidden.replace(INEQUALITY, HIDDEN_INEQUALITY) : hidden, options)
+  return remend(hidden.replace(INEQUALITY, HIDDEN_INEQUALITY), options)
     .replaceAll(HIDDEN_INEQUALITY, '<')
     .replace(HIDDEN_MATH, (token, index: string) => math[Number(index)]?.content ?? token)
 }
@@ -229,11 +224,12 @@ export function withLastBlockClosed(
   const tail = lastBlock === 0 ? source.text : lines.slice(lastBlock).join('\n')
   const withTail = (text: string): string =>
     lastBlock === 0 ? text : [...lines.slice(0, lastBlock), text].join('\n')
-  // Footnotes come after the last block, wherever they were written.
-  const footnotes = tokens.findIndex(
-    (token, index) => index > lastIndex && token.type === 'footnote_block_open'
-  )
-  const tailTokens = !last ? [] : tokens.slice(lastIndex, footnotes === -1 ? undefined : footnotes)
+  // Footnotes come last in the tokens, wherever they were written.
+  let inTail = true
+  const tailTokens = tokens.slice(last ? lastIndex : tokens.length).filter((token) => {
+    inTail = token.map ? token.map[0] >= lastBlock : inTail
+    return inTail
+  })
   const chatMath = source.env.chatMath && /\\[[(]/.test(tail)
   let openMath = ''
   for (const token of tailTokens) {
@@ -256,16 +252,17 @@ export function withLastBlockClosed(
   // Where closing links would still change finished math or a finished link beside it, only emphasis
   // and code are closed.
   for (const all of [true, false]) {
+    const options: RemendOptions = {
+      linkMode: 'text-only',
+      links: all && !openMath,
+      images: all && !openMath,
+      katex: false,
+      singleTilde: all,
+      // A table's delimiter row (`--`) or body cell is never a setext heading; remend's `\u200b` would break it.
+      setextHeadings: !trimmed.inTable && !openMath
+    }
     const close = (text: string): string =>
-      closeWithoutMath(text, math, chatMath, {
-        linkMode: 'text-only',
-        links: all && !openMath,
-        images: all && !openMath,
-        katex: false,
-        singleTilde: all,
-        // A table's delimiter row (`--`) or body cell is never a setext heading; remend's `\u200b` would break it.
-        setextHeadings: !trimmed.inTable && !openMath
-      })
+      hasMath ? closeWithoutMath(text, math, options) : remend(text, options)
     const closed = openMath
       ? closeBeforeOpenMath(trimmed.text, openMath, close)
       : close(trimmed.text)
