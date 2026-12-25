@@ -2,6 +2,7 @@ import { STAGED_FILE_SAVE_METHODS } from '../../../../shared/file-write/staged-f
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 import { MOBILE_BOT_RPC_METHODS } from './runtime-rpc-mobile-bot-methods'
+import { MOBILE_HOST_ACCOUNT_RPC_METHODS } from './runtime-rpc-mobile-host-account-methods'
 import { MOBILE_HOST_UPDATE_RPC_METHODS } from './runtime-rpc-mobile-host-update-methods'
 import { MOBILE_MCP_SERVER_RPC_METHODS } from './runtime-rpc-mobile-mcp-server-methods'
 import { MOBILE_ORCA_ACCOUNT_RPC_METHODS } from './runtime-rpc-mobile-orca-account-methods'
@@ -48,12 +49,7 @@ export const EXECUTION_HOST_METHODS = [
   'ui.setJiraQuickFilters',
   'ui.getJiraSavedFilters',
   'ui.mutateJiraSavedFilters',
-  // Saved agy accounts belong to the host whose chats run agy.
-  'accounts.antigravityList',
-  'accounts.antigravitySelect',
-  // A terminal's Claude account is read and moved on the host that runs it.
-  'accounts.moveClaudeSession',
-  'accounts.claudeSessionAccount',
+  ...MOBILE_HOST_ACCOUNT_RPC_METHODS,
   'agent.launch',
   'agent.launchReplay',
   // Agent ids, chat records and transcripts live on the host that runs the agent.
