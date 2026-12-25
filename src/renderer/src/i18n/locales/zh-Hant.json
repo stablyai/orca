@@ -23097,6 +23097,10 @@
           }
         },
         "dshGatewayConfirm": {
+          "chatTitle": "允許 DeepSeek Harness 聊天使用此閘道嗎？",
+          "chatDetail": "{{url}}\n\n模型：{{model}}（{{api}}）\n\n在你變更或停用此閘道之前，DeepSeek Harness 可以將聊天內容和已設定或從環境繼承的閘道金鑰傳送至此位址。請僅在信任監聽此位址的程式時允許。",
+          "chatHttpWarning": "HTTP 會以未加密的方式傳送這些資料。",
+          "chatAllow": "允許聊天",
           "title": "要傳送一次 DeepSeek Harness 閘道金鑰嗎？",
           "detail": "{{url}}\n\n請先確認你信任此位址的程式，再繼續操作。Orca 會透過未加密的 HTTP 傳送金鑰，檢查模型 {{model}} 是否可用。",
           "detailHttps": "{{url}}\n\n請先確認你信任此位址的程式，再繼續操作。Orca 會透過 HTTPS 傳送一次金鑰，檢查模型 {{model}} 是否可用。",

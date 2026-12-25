@@ -164,7 +164,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** Claude chats this host starts get Claude's Artifact tool, which adds context to every request. Absent means off. */
     nativeChatClaudeArtifactTool?: boolean
     /** Local DeepSeek Harness chats only. The balance credential is never part of this route. */
-    dshLocalGateway?: DshLocalGateway
+    dshLocalGateway?: DshLocalGateway & { approvedChatTarget?: string }
     /** Main-owned: which settings settings.json decides and which changes it still lacks. */
     settingsFileState?: SettingsFileState
     /** Main sidebar only. Projects and Bots default on, Threads defaults off. */

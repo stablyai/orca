@@ -22898,6 +22898,10 @@
           }
         },
         "dshGatewayConfirm": {
+          "chatTitle": "Autoriser les discussions DeepSeek Harness à utiliser cette passerelle ?",
+          "chatDetail": "{{url}}\n\nModèle : {{model}} ({{api}})\n\nTant que vous ne modifiez pas cette passerelle ou ne la désactivez pas, DeepSeek Harness peut envoyer à cette adresse le contenu des discussions et toute clé de passerelle configurée ou héritée de l’environnement. N’accordez cette autorisation que si vous faites confiance au programme à l’écoute à cette adresse.",
+          "chatHttpWarning": "HTTP transmet ces données sans les chiffrer.",
+          "chatAllow": "Autoriser les discussions",
           "title": "Envoyer la clé de la passerelle DeepSeek Harness une seule fois ?",
           "detail": "{{url}}\n\nContinuez uniquement si vous faites confiance au programme qui répond à cette adresse. Orca enverra la clé via une connexion HTTP non chiffrée pour vérifier si le modèle {{model}} est disponible.",
           "detailHttps": "{{url}}\n\nContinuez uniquement si vous faites confiance au programme qui répond à cette adresse. Orca enverra la clé une seule fois via HTTPS pour vérifier si le modèle {{model}} est disponible.",

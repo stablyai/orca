@@ -22242,6 +22242,10 @@
           }
         },
         "dshGatewayConfirm": {
+          "chatTitle": "¿Permitir que los chats de DeepSeek Harness usen esta puerta de enlace?",
+          "chatDetail": "{{url}}\n\nModelo: {{model}} ({{api}})\n\nHasta que cambies o desactives esta puerta de enlace, DeepSeek Harness podrá enviar a esta dirección el contenido de los chats y cualquier clave de la puerta de enlace configurada o heredada del entorno. Permítelo solo si confías en el programa que escucha en esta dirección.",
+          "chatHttpWarning": "HTTP envía estos datos sin cifrar.",
+          "chatAllow": "Permitir chats",
           "title": "¿Enviar la clave de la puerta de enlace de DeepSeek Harness una sola vez?",
           "detail": "{{url}}\n\nContinúa solo si confías en el programa que responde en esta dirección. Orca enviará la clave por HTTP sin cifrar para comprobar si el modelo {{model}} está disponible.",
           "detailHttps": "{{url}}\n\nContinúa solo si confías en el programa que responde en esta dirección. Orca enviará la clave una sola vez por HTTPS para comprobar si el modelo {{model}} está disponible.",

@@ -4837,6 +4837,10 @@
           }
         },
         "dshGatewayConfirm": {
+          "chatTitle": "Permitir que os chats do DeepSeek Harness usem este gateway?",
+          "chatDetail": "{{url}}\n\nModelo: {{model}} ({{api}})\n\nAté você alterar ou desativar este gateway, o DeepSeek Harness poderá enviar para este endereço o conteúdo dos chats e qualquer chave de gateway configurada ou herdada do ambiente. Só permita se confiar no programa que recebe conexões neste endereço.",
+          "chatHttpWarning": "O HTTP envia esses dados sem criptografia.",
+          "chatAllow": "Permitir chats",
           "title": "Enviar a chave do gateway do DeepSeek Harness uma única vez?",
           "detail": "{{url}}\n\nContinue apenas se você confia no programa que responde neste endereço. O Orca enviará a chave por HTTP sem criptografia para verificar se o modelo {{model}} está disponível.",
           "detailHttps": "{{url}}\n\nContinue apenas se você confia no programa que responde neste endereço. O Orca enviará a chave uma única vez por HTTPS para verificar se o modelo {{model}} está disponível.",

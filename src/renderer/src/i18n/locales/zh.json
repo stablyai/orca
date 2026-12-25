@@ -21995,6 +21995,10 @@
           }
         },
         "dshGatewayConfirm": {
+          "chatTitle": "允许 DeepSeek Harness 聊天使用此网关吗？",
+          "chatDetail": "{{url}}\n\n模型：{{model}}（{{api}}）\n\n在你更改或停用此网关之前，DeepSeek Harness 可以向此地址发送聊天内容和已配置或从环境继承的网关密钥。请仅在信任监听此地址的程序时允许。",
+          "chatHttpWarning": "HTTP 会以未加密的方式发送这些数据。",
+          "chatAllow": "允许聊天",
           "title": "要发送一次 DeepSeek Harness 网关密钥吗？",
           "detail": "{{url}}\n\n请先确认你信任此地址对应的程序，再继续操作。Orca 将通过未加密的 HTTP 发送密钥，检查模型 {{model}} 是否可用。",
           "detailHttps": "{{url}}\n\n请先确认你信任此地址对应的程序，再继续操作。Orca 将通过 HTTPS 发送一次密钥，检查模型 {{model}} 是否可用。",

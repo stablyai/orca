@@ -1,6 +1,6 @@
-import { BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
+import { ipcMain } from 'electron'
 import { checkDshGateway, type DshGatewayStore } from '../dsh/check-dsh-gateway'
-import { translateMain } from '../i18n/main-i18n'
+import { confirmDshGatewayCheck } from './dsh-gateway-confirmation'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type {
   HeldTargetUsageLogins,
@@ -12,53 +12,10 @@ import type {
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { UseClaudeResetGrantParams } from '../../shared/rpc-contract/accounts/accounts-params'
 import type { CodexAccountService } from '../codex-accounts/service'
-import type { DshLocalGateway } from '#shared/settings/dsh-local-gateway'
 import { getSelectedClaudeAccountIdForTarget } from '../claude-accounts/selection/runtime-selection'
 import { getSelectedCodexAccountIdForTarget } from '../codex-accounts/account-management/runtime-selection'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { withCodexUsageRetry } from '../rate-limits/providers/codex/codex-usage-refresh-retry'
-
-async function confirmDshGatewayCheck(
-  sender: WebContents,
-  gateway: DshLocalGateway,
-  signal: AbortSignal
-): Promise<boolean> {
-  if (sender.isDestroyed() || signal.aborted) {
-    return false
-  }
-  const parent = BrowserWindow.fromWebContents(sender)
-  if (!parent || parent.isDestroyed() || !parent.isVisible() || parent.isMinimized()) {
-    return false
-  }
-  const target = { url: `${gateway.baseUrl}/models`, model: gateway.model }
-  const { response } = await dialog.showMessageBox(parent, {
-    type: 'warning',
-    message: translateMain(
-      'auto.main.ipc.dshGatewayConfirm.title',
-      'Send the DeepSeek Harness gateway key once?'
-    ),
-    detail: gateway.baseUrl.startsWith('https:')
-      ? translateMain(
-          'auto.main.ipc.dshGatewayConfirm.detailHttps',
-          '{{url}}\n\nContinue only if you trust the program at this address. Orca will send the key once over HTTPS to check for model {{model}}.',
-          target
-        )
-      : translateMain(
-          'auto.main.ipc.dshGatewayConfirm.detail',
-          '{{url}}\n\nContinue only if you trust the program at this address. Orca will send the key over unencrypted HTTP to check for model {{model}}.',
-          target
-        ),
-    buttons: [
-      translateMain('auto.main.ipc.dshGatewayConfirm.send', 'Send once'),
-      translateMain('auto.main.ipc.dshGatewayConfirm.cancel', 'Cancel')
-    ],
-    defaultId: 1,
-    cancelId: 1,
-    noLink: true,
-    signal
-  })
-  return response === 0 && !signal.aborted && !sender.isDestroyed()
-}
 
 export async function refreshDesktopUsage(
   rateLimits: RateLimitService,

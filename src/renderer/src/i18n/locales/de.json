@@ -23007,6 +23007,10 @@
           }
         },
         "dshGatewayConfirm": {
+          "chatTitle": "Dürfen Chats mit DeepSeek Harness dieses Gateway verwenden?",
+          "chatDetail": "{{url}}\n\nModell: {{model}} ({{api}})\n\nBis du dieses Gateway änderst oder deaktivierst, kann DeepSeek Harness Chatinhalte und jeden konfigurierten oder aus der Umgebung übernommenen Gateway-Schlüssel an diese Adresse senden. Erlaube das nur, wenn du dem Programm vertraust, das an dieser Adresse auf Anfragen wartet.",
+          "chatHttpWarning": "HTTP überträgt diese Daten unverschlüsselt.",
+          "chatAllow": "Chats erlauben",
           "title": "Gateway-Schlüssel für DeepSeek Harness einmalig senden?",
           "detail": "{{url}}\n\nFahre nur fort, wenn du dem Programm unter dieser Adresse vertraust. Orca sendet den Schlüssel über unverschlüsseltes HTTP, um zu prüfen, ob das Modell {{model}} verfügbar ist.",
           "detailHttps": "{{url}}\n\nFahre nur fort, wenn du dem Programm unter dieser Adresse vertraust. Orca sendet den Schlüssel einmal über HTTPS, um zu prüfen, ob das Modell {{model}} verfügbar ist.",

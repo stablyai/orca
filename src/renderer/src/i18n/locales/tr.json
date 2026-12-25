@@ -23010,6 +23010,10 @@
           }
         },
         "dshGatewayConfirm": {
+          "chatTitle": "DeepSeek Harness sohbetlerinin bu ağ geçidini kullanmasına izin verilsin mi?",
+          "chatDetail": "{{url}}\n\nModel: {{model}} ({{api}})\n\nBu ağ geçidini değiştirene veya devre dışı bırakana kadar DeepSeek Harness, sohbet içeriğini ve yapılandırılmış ya da ortamdan devralınmış ağ geçidi anahtarlarını bu adrese gönderebilir. Yalnızca bu adreste bağlantı dinleyen programa güveniyorsanız izin verin.",
+          "chatHttpWarning": "HTTP bu verileri şifrelemeden gönderir.",
+          "chatAllow": "Sohbetlere izin ver",
           "title": "DeepSeek Harness ağ geçidi anahtarı bir defaya mahsus gönderilsin mi?",
           "detail": "{{url}}\n\nYalnızca bu adreste yanıt veren programa güveniyorsanız devam edin. Orca, {{model}} modelinin kullanılabilir olup olmadığını kontrol etmek için anahtarı şifrelenmemiş HTTP bağlantısı üzerinden gönderecek.",
           "detailHttps": "{{url}}\n\nYalnızca bu adreste yanıt veren programa güveniyorsanız devam edin. Orca, {{model}} modelinin kullanılabilir olup olmadığını kontrol etmek için anahtarı HTTPS üzerinden yalnızca bir kez gönderecek.",

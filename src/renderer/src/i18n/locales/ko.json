@@ -21893,6 +21893,10 @@
           }
         },
         "dshGatewayConfirm": {
+          "chatTitle": "DeepSeek Harness 채팅에서 이 게이트웨이를 사용하도록 허용할까요?",
+          "chatDetail": "{{url}}\n\n모델: {{model}} ({{api}})\n\n이 게이트웨이를 변경하거나 비활성화할 때까지 DeepSeek Harness는 채팅 내용과 직접 설정했거나 환경에서 상속한 게이트웨이 키를 이 주소로 전송할 수 있습니다. 이 주소에서 연결을 수신하는 프로그램을 신뢰하는 경우에만 허용하세요.",
+          "chatHttpWarning": "HTTP는 이 데이터를 암호화하지 않고 전송합니다.",
+          "chatAllow": "채팅 허용",
           "title": "DeepSeek Harness 게이트웨이 키를 이번 한 번만 전송할까요?",
           "detail": "{{url}}\n\n이 주소에서 응답하는 프로그램을 신뢰하는 경우에만 계속하세요. Orca는 {{model}} 모델을 사용할 수 있는지 확인하기 위해 암호화되지 않은 HTTP로 키를 전송합니다.",
           "detailHttps": "{{url}}\n\n이 주소에서 응답하는 프로그램을 신뢰하는 경우에만 계속하세요. Orca는 {{model}} 모델을 사용할 수 있는지 확인하기 위해 HTTPS로 키를 한 번만 전송합니다.",
