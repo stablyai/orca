@@ -1,3 +1,4 @@
+import { getIndexedWorktreeRepoIdsByComparableLocalPath } from '../../persistence/loading-store/worktree-metadata/worktree-meta-structure-index'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
   getLocalProjectWorktreeGitOptions,
@@ -22,6 +23,17 @@ function collectRepoIdsWithRegisteredWorktreeMeta(
     typeof store.getAllWorktreeMeta === 'function' ? store.getAllWorktreeMeta() : undefined
   const repoIds = new Set<string>()
   if (worktreeMeta) {
+    const matches = Array.from(candidatePaths, (path) =>
+      getIndexedWorktreeRepoIdsByComparableLocalPath(worktreeMeta, path)
+    )
+    if (matches.every((ids) => ids !== null)) {
+      for (const ids of matches) {
+        for (const id of ids) {
+          repoIds.add(id)
+        }
+      }
+      return repoIds
+    }
     for (const worktreeId in worktreeMeta) {
       if (!Object.hasOwn(worktreeMeta, worktreeId)) {
         continue
@@ -45,7 +57,6 @@ export function getLocalRepoForRegisteredWorktree(
   }
 
   const candidatePaths = getCandidateLocalWorktreePaths(worktreePath, resolvedWorktreePath)
-  // Lazily scan meta once, not once per repo, on frequent IPC paths.
   let repoIdsWithMeta: Set<string> | undefined
   return store
     .getRepos()
@@ -64,7 +75,7 @@ export function getLocalGitOptionsForRepo(
   store: RuntimeStore,
   repo: Repo | undefined
 ): LocalProjectWorktreeGitOptions {
-  if (!repo || typeof store.getProjects !== 'function' || typeof store.getSettings !== 'function') {
+  if (!repo || typeof store.getSettings !== 'function') {
     return {}
   }
   // Match project Git/terminal runtime even for Windows-spelled paths.
@@ -76,7 +87,7 @@ export function getLocalGitOptionsForRegisteredWorktree(
   worktreePath: string,
   resolvedWorktreePath: string
 ): LocalProjectWorktreeGitOptions {
-  if (typeof store.getProjects !== 'function' || typeof store.getSettings !== 'function') {
+  if (typeof store.getSettings !== 'function') {
     return {}
   }
 

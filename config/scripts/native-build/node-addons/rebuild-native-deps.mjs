@@ -592,13 +592,17 @@ function loadNativeModule(moduleName) {
     projectRequire(moduleName).getFocusAssistState()
     return
   }
+  if (moduleName === '@orca/windows-power') {
+    projectRequire(moduleName).isModernStandbyCapable()
+    return
+  }
   if (moduleName === '@orca/windows-registry') {
     projectRequire('./config/scripts/native-build/windows/windows-registry-contract.cjs').probeWindowsRegistryModule(projectRequire, moduleName)
     return
   }
   if (moduleName === '@orca/windows-security') {
     const security = projectRequire(moduleName)
-    if (!security.currentUserSid() || !security.hasNativeExport('tcpClientOwnerAsync') || !security.hasNativeExport('compareAndWriteGenericCredential') || !security.hasNativeExport('dpapiUnprotectData')) throw new Error('stale build without the newest export; rebuild it')
+    if (!security.currentUserSid() || !security.hasNativeExport('tcpClientOwnerAsync') || !security.hasNativeExport('driveConnectionsAsync') || !security.hasNativeExport('compareAndWriteGenericCredential') || !security.hasNativeExport('dpapiUnprotectData')) throw new Error('stale build without the newest export; rebuild it')
     return
   }
   if (moduleName === 'node-pty') {

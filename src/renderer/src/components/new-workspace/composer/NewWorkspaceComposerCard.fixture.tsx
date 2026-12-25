@@ -1,3 +1,4 @@
+import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import React, { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -118,6 +119,7 @@ function ComposerDialogHarness({
   const [setupDecision, setSetupDecision] = useState<'run' | 'skip'>(initialSetupDecision)
   const [startupPolicy, setStartupPolicy] = useState<SetupAgentStartupPolicy>('start-immediately')
   const [sparseSelectedPresetId, setSparseSelectedPresetId] = useState<string | null>(null)
+  const [pendingEmojiShortcodes] = useState(() => new PendingWorkspaceEmojiShortcodes())
   const [createMultiple, setCreateMultiple] = useState(false)
 
   return (
@@ -132,6 +134,8 @@ function ComposerDialogHarness({
         contentClassName="-mx-2 flex-1 overflow-y-auto px-2 pb-1 scrollbar-sleek"
         quickAgent={null}
         onQuickAgentChange={() => {}}
+        defaultTuiAgent={null}
+        onSetDefaultAgent={() => {}}
         eligibleRepos={[repo]}
         selectedRepo={repo}
         repoId={repo.id}
@@ -143,6 +147,7 @@ function ComposerDialogHarness({
         primaryActionLabel="Create worktree"
         name={name}
         onNameValueChange={setName}
+        pendingEmojiShortcodes={pendingEmojiShortcodes}
         branchNameOverride={branch}
         onBranchNameOverrideChange={setBranch}
         baseBranch="origin/main"

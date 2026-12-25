@@ -29,6 +29,9 @@ const BAR_CLASS: Record<UsageHealthTone, string> = {
 /** Grey fill for bars outside a provider's details card, where usage stays uncolored. */
 export const PLAIN_USAGE_BAR_CLASS = 'bg-muted-foreground/40'
 
+/** Empty track for surfaces whose own background matches or nears `bg-muted`. */
+export const STRONG_USAGE_TRACK_CLASS = 'bg-foreground/10'
+
 /**
  * 'health' colors the fill green/yellow/red by consumption (provider details card only);
  * 'plain' keeps it grey everywhere else.

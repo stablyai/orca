@@ -4,6 +4,8 @@ import { Check, Copy, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 
 const PULL_POLICY_ERROR_PREFIX = 'Pull needs a Git pull policy for divergent branches.'
 
@@ -53,9 +55,17 @@ export function PullPolicyRemoteActionNotice({
     return () => window.clearTimeout(timeout)
   }, [copiedCommand])
 
-  const handleCopyCommand = useCallback((command: string) => {
-    void window.api.ui.writeClipboardText(command)
-    setCopiedCommand(command)
+  const handleCopyCommand = useCallback(async (command: string): Promise<void> => {
+    const copied = await copyClipboardText({
+      text: command,
+      failureMessage: translate(
+        'auto.components.settings.AgentSkillSetupPanel.failedToCopyCommand',
+        'Failed to copy command.'
+      )
+    })
+    if (copied) {
+      setCopiedCommand(command)
+    }
   }, [])
 
   return (
@@ -117,7 +127,7 @@ export function PullPolicyRemoteActionNotice({
                           'Copy {{value0}} pull policy command',
                           { value0: label.toLowerCase() }
                         )}
-                        onClick={() => handleCopyCommand(option.command)}
+                        onClick={() => void handleCopyCommand(option.command)}
                       >
                         {copied ? (
                           <Check className="size-3" aria-hidden="true" />

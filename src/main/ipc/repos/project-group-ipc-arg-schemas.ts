@@ -213,6 +213,7 @@ export const ProjectHostSetupUpdateIpcArgs = lazyZodSchema(() =>
     setupId: z.string().min(1),
     hostId: IpcExecutionHostId.optional(),
     updates: z.object({
+      pinFolderProjectId: z.string().trim().min(1).optional(),
       displayName: z.string().optional(),
       path: z.string().optional(),
       worktreeBasePath: z.string().optional(),

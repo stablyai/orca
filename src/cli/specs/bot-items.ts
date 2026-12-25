@@ -166,6 +166,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
       'limit',
       'cursor'
     ],
+    booleanFlags: ['here', 'everyone'],
     notes: [
       'Open items (Needs you, In progress, Waiting, Planned) by default; --all adds closed ones; --status picks exact statuses and wins over --all.',
       '--link <ref> lists only items linking that PR, URL or file; a PR URL and pr:<owner/repo#n> match.',

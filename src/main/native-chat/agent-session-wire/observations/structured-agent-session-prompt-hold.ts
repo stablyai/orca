@@ -25,7 +25,7 @@ type OwedCompletion = {
 export const onlyQuestions = (flag: boolean | undefined) =>
   flag ? { asksOnlyQuestions: true as const } : {}
 
-const sameMark = (a: PromptHoldRequestMark | null, b: PromptHoldRequestMark) =>
+export const sameMark = (a: PromptHoldRequestMark | null, b: PromptHoldRequestMark) =>
   a?.kind === b.kind && a.id === b.id
 
 export type PromptHoldCallbacks = {
@@ -184,7 +184,10 @@ export class SessionPromptHolds {
 /** Shutdown gate that cancels active prompt holds and blocks new ones from arming or firing. */
 export class PromptHoldGate {
   private stopped = false
+  readonly isStopped = (): boolean => this.stopped
   private readonly members = new Set<SessionPromptHolds>()
+
+  constructor(private readonly approvalHolds: { clear: () => void }) {}
 
   create(callbacks: PromptHoldCallbacks): SessionPromptHolds {
     const holds = new SessionPromptHolds(
@@ -215,6 +218,7 @@ export class PromptHoldGate {
 
   stop(): void {
     this.stopped = true
+    this.approvalHolds.clear()
     for (const holds of this.members) {
       holds.clear()
     }

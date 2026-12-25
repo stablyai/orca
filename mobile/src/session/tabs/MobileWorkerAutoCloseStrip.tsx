@@ -6,25 +6,29 @@ import { formatWorkerAutoCloseCountdown } from '../../../../src/shared/orchestra
 import { useMobileWorkerAutoClose, workerSubjectOf } from './mobile-worker-auto-close'
 import type { MobileSessionController } from '../use-mobile-session-controller'
 
+export type MobileWorkerAutoCloseStripController = Pick<
+  MobileSessionController,
+  'client' | 'connState' | 'sessionTabs' | 'activeSessionTabId'
+>
+
 /** Above a temporary orchestration worker's terminal or chat: when it closes, and Keep open. */
 export const MobileWorkerAutoCloseStrip = memo(function MobileWorkerAutoCloseStrip({
   controller
 }: {
-  controller: MobileSessionController
+  controller: MobileWorkerAutoCloseStripController
 }) {
   const t = useMobileTranslation()
   const { client, connState, sessionTabs, activeSessionTabId } = controller
   const subject = workerSubjectOf(sessionTabs.find((tab) => tab.id === activeSessionTabId))
   const { state, nowMs, keepOpen } = useMobileWorkerAutoClose(client, connState, subject)
-  const activeState = state && !state.kept ? state : null
+  // Only once the countdown runs: while the worker works, the rule it states doesn't matter yet.
+  const activeState = state && !state.kept && state.closesAt !== null ? state : null
   const message =
-    activeState === null
+    activeState === null || activeState.closesAt === null
       ? null
-      : activeState.closesAt === null
-        ? t('session.workerAutoClose.running', 'Closes 2m after finishing')
-        : t('session.workerAutoClose.finished', 'Closes in {{countdown}}', {
-            countdown: formatWorkerAutoCloseCountdown(activeState.closesAt, nowMs)
-          })
+      : t('session.workerAutoClose.finished', 'Closes in {{countdown}}', {
+          countdown: formatWorkerAutoCloseCountdown(activeState.closesAt, nowMs)
+        })
   // Only unbound workers get the Worker badge; a bound child terminal is not itself a worker.
   const badge =
     activeState && !activeState.boundTo ? t('session.workerAutoClose.badge', 'Worker') : undefined

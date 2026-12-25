@@ -37,16 +37,25 @@ export class DesktopReceiptInbox {
     })
     void this.tail.catch(warn)
   }
-  private commit(edit: (state: typeof this.state) => boolean | void, current = this.active) {
+  // 'memory' skips the write and 'disk' skips the renderer notice for changes no reader can see.
+  private commit(
+    edit: (state: typeof this.state) => boolean | void | 'memory' | 'disk',
+    current = this.active
+  ) {
     const write = this.tail.then(async () => {
       this.state ??= await readInbox(this.path)
       const next = { ...this.state, machines: this.state.machines.map((m) => ({ ...m })) }
-      if (!current() || edit(next) === false) {
+      const change = current() && edit(next)
+      if (change === false) {
         return false
       }
-      await writeInbox(this.path, next, () => this.active() && current())
+      if (change !== 'memory') {
+        await writeInbox(this.path, next, () => this.active() && current())
+      }
       this.state = next
-      this.changed()
+      if (change !== 'memory' && change !== 'disk') {
+        this.changed()
+      }
       return true
     })
     this.tail = write.catch(warn)
@@ -67,7 +76,7 @@ export class DesktopReceiptInbox {
       } else {
         this.targets.delete(env)
       }
-      if (prior || (target && this.machine(target.id)?.rows.length)) {
+      if ([prior, target].some((t) => t && this.machine(t.id)?.rows.length)) {
         this.changed()
       }
     }
@@ -86,8 +95,12 @@ export class DesktopReceiptInbox {
           const m = s.machines.find((m) => m.id === target.id) ?? empty
           m.aliases = [...m.aliases, env]
           s.machines = [...s.machines.filter((x) => x !== m), m]
+          if (m.rows.length) {
+            return true
+          }
         }
-        return true
+        // A row-less machine's alias is rebuilt on every connect; its next snapshot persists it.
+        return previous?.rows.length ? true : previous ? 'disk' : 'memory'
       })
       for (const [key, notice] of this.batch) {
         if (!this.machine(notice.id)) {
@@ -170,8 +183,9 @@ export class DesktopReceiptInbox {
             fresh.push(r)
           }
         }
+        const shown = m.rows.length || rows.length
         Object.assign(m, { token, seen, rows })
-        return true
+        return shown ? true : 'disk'
       },
       () => this.live(t)
     )

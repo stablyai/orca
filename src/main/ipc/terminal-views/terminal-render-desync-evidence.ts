@@ -7,7 +7,7 @@ import {
   type WriteTerminalRenderDesyncEvidenceArgs,
   type WriteTerminalRenderDesyncEvidenceResult
 } from '../../../shared/terminal/diagnostics/terminal-render-desync-evidence'
-import { isTrustedUIRenderer } from '../ui'
+import { isFullTrustUIRenderer } from '../ui'
 
 const EVIDENCE_DIRECTORY = 'terminal-render-desync-evidence'
 const MAX_PNG_DATA_URL_BYTES = 40 * 1024 * 1024
@@ -23,7 +23,7 @@ export function registerTerminalRenderDesyncEvidenceHandler(
   ipc.handle(
     'terminal:writeRenderDesyncEvidence',
     (event, args: WriteTerminalRenderDesyncEvidenceArgs) => {
-      if (!isTrustedUIRenderer(event.sender)) {
+      if (!isFullTrustUIRenderer(event.sender)) {
         throw new Error('Unauthorized render-desync evidence sender')
       }
       const write = evidenceWriteQueue.then(() =>

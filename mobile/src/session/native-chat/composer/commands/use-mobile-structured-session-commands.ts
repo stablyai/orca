@@ -2,7 +2,9 @@ import { createSettledAgentSessionCommandMenu } from '../../../../../../src/shar
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod'
+import { isAgentChatPermissionChoice } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-values'
 import type { AgentSessionSlashCommand } from '../../../../../../src/shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   bindDeferredRpcOperation,
@@ -13,10 +15,13 @@ import { defineHostQuery, useHostQuery } from '../../../../query/host-query'
 import { hostQueryKey } from '../../../../query/host-query-key'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
 
+type PickedAgentParam = Pick<StructuredAgentSessionTargetSelection, 'agent' | 'permissionMode'>
+
 type Reported = {
   client: RpcClient
   hostId: string
   sessionId: string
+  pickedAgentKey: string
   commands: readonly AgentSessionSlashCommand[]
 }
 
@@ -49,6 +54,14 @@ const sessionCommandsRead = bindDeferredRpcOperation(
   })
 )
 
+const pickedAgentRpcParam = (p?: PickedAgentParam) =>
+  p
+    ? {
+        agent: p.agent,
+        ...(isAgentChatPermissionChoice(p.permissionMode) && { permissionMode: p.permissionMode })
+      }
+    : undefined
+
 // A chat's last reported commands, so a reopened composer's `/` menu has them at once.
 const sessionCommandsQuery = defineHostQuery({
   family: 'agentSession.commands',
@@ -73,6 +86,7 @@ export function useMobileStructuredSessionCommands(args: {
   sessionId: string | null
   enabled: boolean
   commandsOnRequest?: boolean
+  pickedAgent?: PickedAgentParam
 }): {
   commands: readonly AgentSessionSlashCommand[] | undefined
   refresh: () => void
@@ -80,7 +94,11 @@ export function useMobileStructuredSessionCommands(args: {
   setMenuOpen: (open: boolean) => void
   invalidate: () => void
 } {
-  const { client, hostId, sessionId, enabled, commandsOnRequest = false } = args
+  const { client, hostId, sessionId, enabled, commandsOnRequest = false, pickedAgent } = args
+  const rpcPickedAgent = useMemo(() => pickedAgentRpcParam(pickedAgent), [pickedAgent])
+  const pickedAgentKey = rpcPickedAgent
+    ? `${rpcPickedAgent.agent}\0${rpcPickedAgent.permissionMode ?? ''}`
+    : ''
   const menu = useRef<ReturnType<typeof createSettledAgentSessionCommandMenu> | null>(null)
   const menuOpen = useRef(false)
   const [reported, setReported] = useState<Reported | null>(null)
@@ -113,7 +131,7 @@ export function useMobileStructuredSessionCommands(args: {
       async () => {
         const reply = await sessionCommandsRead.request(
           client,
-          { sessionId },
+          { sessionId, ...(rpcPickedAgent ? { pickedAgent: rpcPickedAgent } : {}) },
           {
             timeoutMs: 30_000,
             failWhenDisconnected: true,
@@ -128,12 +146,13 @@ export function useMobileStructuredSessionCommands(args: {
       },
       (result) => {
         if (result.commands !== undefined) {
-          setReported({ client, hostId, sessionId, commands: result.commands })
+          setReported({ client, hostId, sessionId, pickedAgentKey, commands: result.commands })
         } else if (!result.commandsPending) {
           setReported((previous) =>
             previous?.client === client &&
             previous.hostId === hostId &&
-            previous.sessionId === sessionId
+            previous.sessionId === sessionId &&
+            previous.pickedAgentKey === pickedAgentKey
               ? null
               : previous
           )
@@ -148,7 +167,7 @@ export function useMobileStructuredSessionCommands(args: {
       menu.current = null
       owned.dispose()
     }
-  }, [client, commandsOnRequest, enabled, hostId, sessionId])
+  }, [client, commandsOnRequest, enabled, hostId, pickedAgentKey, rpcPickedAgent, sessionId])
 
   const setMenuOpen = useCallback((open: boolean) => {
     menuOpen.current = open
@@ -175,7 +194,10 @@ export function useMobileStructuredSessionCommands(args: {
   return {
     // A menu-read answer outlives the capability flag, which resets while a reconnect re-probes the host.
     commands:
-      reported?.client === client && reported.hostId === hostId && reported.sessionId === sessionId
+      reported?.client === client &&
+      reported.hostId === hostId &&
+      reported.sessionId === sessionId &&
+      reported.pickedAgentKey === pickedAgentKey
         ? reported.commands
         : !commandsOnRequest && hostId && sessionId
           ? (published ?? undefined)

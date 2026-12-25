@@ -158,7 +158,7 @@ export function useFileDeletion({
                   connectionId: currentRoute.connectionId
                 }
               }
-              commitFileExplorerOp({
+              commitFileExplorerOp(options.historyMark, {
                 undo: async () => {
                   // Undo must not overwrite a path recreated since deletion.
                   assertFileWriteApplied(

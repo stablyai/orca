@@ -123,7 +123,6 @@ function rosterFixture(mode: StatusBarUsageMode) {
               providers={ROSTER}
               display="used"
               statusBarUsageMode={mode}
-              onStatusBarUsageModeChange={noop}
               isRefreshing={false}
               onRefresh={noop}
               onOpenProvider={noop}

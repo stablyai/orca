@@ -60,7 +60,6 @@ export function useGitHubItemDialogLinkCopy(workItem: GitHubWorkItem | null): {
         linkCopiedResetTimerRef.current = null
         setLinkCopyState((current) => clearGitHubLinkCopied(current, copiedWorkItemId))
       }, 1500)
-      toast.success(translate('auto.components.GitHubItemDialog.2e77dc2053', 'GitHub link copied'))
     } catch {
       toast.error(
         translate('auto.components.GitHubItemDialog.5fea151559', 'Failed to copy GitHub link')

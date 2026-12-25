@@ -1,13 +1,17 @@
-import type { BrowserWindow } from 'electron'
+import {
+  broadcastToFullWindowsOrFallback,
+  type BroadcastableWindow
+} from '../../../host/full-window-broadcast-port'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { notifyWorktreesChanged } from '../worktree-remote'
-import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
+import { notifyWorktreesChanged } from '../worktree-change-notifications'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 
 type WorktreeCatalogRemoteClientNotifier = Pick<
   OrcaRuntimeService,
   | 'notifyWorktreeCatalogChangedForRemoteClients'
   | 'notifyWorktreeHeadsPatchedForRemoteClients'
   | 'notifyGitStatusChangedForRemoteClients'
+  | 'enrichMissingRepoGitRemoteIdentities'
 >
 
 let remoteClientNotifier: WorktreeCatalogRemoteClientNotifier | null = null
@@ -19,7 +23,7 @@ export function setWorktreeCatalogRemoteClientNotifier(
 }
 
 export function notifyWatchedWorktreeCatalogChanged(
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   repoId: string
 ): void {
   notifyWorktreesChanged(mainWindow, repoId)
@@ -28,11 +32,15 @@ export function notifyWatchedWorktreeCatalogChanged(
 
 /** Every invalidator already ran after the change; the renderer and remote clients still refetch. */
 export function notifyWatchedWorktreeCatalogSettled(
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   repoId: string
 ): void {
-  if (!mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('worktrees:changed', { repoId })
+  if (mainWindow) {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('worktrees:changed', { repoId })
+    }
+  } else {
+    broadcastToFullWindowsOrFallback(null, 'worktrees:changed', { repoId })
   }
   notifyWatchedWorktreeHeadsPatched(repoId)
 }
@@ -69,5 +77,14 @@ export function notifyGitStatusChangedForRemoteClients(
     remoteClientNotifier?.notifyGitStatusChangedForRemoteClients(repoId, worktreePaths)
   } catch (error) {
     console.error('[worktrees] failed to notify remote clients of git status change', error)
+  }
+}
+
+/** A project's shared Git config may have changed, for example by `git remote add`. */
+export function recheckWatchedRepoGitRemote(repoId: string): void {
+  try {
+    remoteClientNotifier?.enrichMissingRepoGitRemoteIdentities(repoId)
+  } catch (error) {
+    console.error('[worktrees] failed to re-check a project for a new Git remote', error)
   }
 }

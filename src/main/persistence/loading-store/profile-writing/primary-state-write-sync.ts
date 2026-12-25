@@ -58,6 +58,14 @@ export function writeToDiskSync(
     runtime.protectedSecrets.commitRetentionUpdates(selective.protectedSecretUpdates)
     markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
     markSessionDomainsDurable(runtime, committedDomains)
+    if (!isCurrent || isCurrent()) {
+      if (runtime.writeTimer) {
+        clearTimeout(runtime.writeTimer)
+        runtime.writeTimer = null
+      }
+      runtime.writeTimerKind = null
+      runtime.firstPendingSaveAt = null
+    }
     authority.scheduleBackup?.()
     return true
   }
@@ -91,6 +99,13 @@ export function writeToDiskSync(
   if (!isCurrent || isCurrent()) {
     runtime.lastWrittenStateHash = stateHash
     runtime.protectedSecrets.commitRetentionUpdates(protectedSecretUpdates)
+
+    if (runtime.writeTimer) {
+      clearTimeout(runtime.writeTimer)
+      runtime.writeTimer = null
+    }
+    runtime.writeTimerKind = null
+    runtime.firstPendingSaveAt = null
   } else {
     runtime.lastWrittenStateHash = null
   }

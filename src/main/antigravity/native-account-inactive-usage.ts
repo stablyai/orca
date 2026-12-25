@@ -5,6 +5,7 @@ import type {
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { AntigravityAccountVault } from './native-account-store'
 import {
+  hasSavedAntigravityAccounts,
   resolvePromptFreeLogin,
   type AntigravityUsageReadDeps
 } from './native-account-usage-reading'
@@ -41,7 +42,7 @@ export async function readInactiveAntigravityAccounts(
   signal?: AbortSignal
 ): Promise<InactiveAntigravityCandidatesSnapshot> {
   const vault = signal?.aborted ? null : await deps.store.read()
-  if (!vault || signal?.aborted) {
+  if (!vault || signal?.aborted || !hasSavedAntigravityAccounts(vault)) {
     return { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] }
   }
   const { login, activeAccountId } = await resolvePromptFreeLogin(deps, vault, false, signal)
@@ -90,13 +91,18 @@ export async function recordInactiveAntigravityUsageReadings(
         const existing = storedAntigravityReading(saved, target)
         if (!existing || existing.updatedAt < input.limits.updatedAt) {
           delete saved.signedOutAt
-          saved.usage = withStoredAntigravityReading(saved, target, {
-            ...input.limits,
-            usageMetadata: {
-              ...input.limits.usageMetadata,
-              account: { id: saved.id, email: saved.email }
-            }
-          })
+          saved.usage = withStoredAntigravityReading(
+            saved,
+            target,
+            {
+              ...input.limits,
+              usageMetadata: {
+                ...input.limits.usageMetadata,
+                account: { id: saved.id, email: saved.email }
+              }
+            },
+            'inactive'
+          )
           mutated = true
         }
       }

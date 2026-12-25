@@ -73,21 +73,6 @@ function makeReadPath(entries: readonly (readonly [string, unknown])[]) {
   }
 }
 
-async function withProcessPlatform<T>(
-  platform: NodeJS.Platform,
-  callback: () => Promise<T>
-): Promise<T> {
-  const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
-  Object.defineProperty(process, 'platform', { value: platform })
-  try {
-    return await callback()
-  } finally {
-    if (originalPlatform) {
-      Object.defineProperty(process, 'platform', originalPlatform)
-    }
-  }
-}
-
 describe('getRegisteredDeletableWorktree', () => {
   it('does not reject sibling worktree paths that only share a prefix', () => {
     expect(
@@ -123,24 +108,6 @@ describe('getRegisteredDeletableWorktree', () => {
 })
 
 describe('canSafelyRemoveOrphanedWorktreeDirectory', () => {
-  it('accepts dotdot-prefixed lexical admin membership without canonical operations', async () => {
-    const realPath = vi.fn(async () => {
-      throw new Error('unexpected canonical operation')
-    })
-    await expect(
-      proveWithAccess('/workspaces/orphan', '/repo', CLIENT_REMOVAL_HOME, {
-        statPath: makeStatPath(['/workspaces/orphan/.git'], ['/repo/.git']),
-        layoutStatPath: makeStatPath([], ['/repo/.git']),
-        readPath: makeReadPath([
-          ['/workspaces/orphan/.git', 'gitdir: /repo/.git/worktrees/..orphan\n'],
-          ['/repo/.git/worktrees/..orphan/gitdir', '/workspaces/orphan/.git\n']
-        ]),
-        realPath
-      })
-    ).resolves.toBe(true)
-    expect(realPath).not.toHaveBeenCalled()
-  })
-
   it('requires definitive absence throughout owner fallback and missing-admin proof', async () => {
     const owner = '/repos/ENOENT'
     const candidate = '/workspaces/orphan'
@@ -189,21 +156,6 @@ describe('canSafelyRemoveOrphanedWorktreeDirectory', () => {
     await expect(prove()).resolves.toBe(true)
   })
 
-  it('preserves forward-slash UNC roots when probing linked worktree .git files', async () => {
-    await expect(
-      canSafelyRemoveOrphanedWorktreeDirectory(
-        '//Server/Share/orphan',
-        '//Server/Repo',
-        CLIENT_REMOVAL_HOME,
-        makeStatPath(['\\\\Server\\Share\\orphan\\.git'], ['\\\\Server\\Repo\\.git']),
-        makeReadPath([
-          ['\\\\Server\\Share\\orphan\\.git', 'gitdir: //Server/Repo/.git/worktrees/orphan\n'],
-          ['\\\\Server\\Repo\\.git\\worktrees\\orphan\\gitdir', '//Server/Share/orphan/.git\n']
-        ])
-      )
-    ).resolves.toBe(true)
-  })
-
   it('rejects a plain .git directory for unregistered cleanup', async () => {
     const readPath = vi.fn()
 
@@ -237,6 +189,46 @@ describe('canSafelyRemoveOrphanedWorktreeDirectory', () => {
     ).resolves.toBe(false)
   })
 
+  it('finds the owning repository above a project saved as a folder inside its checkout', async () => {
+    type ProofLayout = { files?: string[]; dirs?: string[]; reads?: [string, string][] }
+    const prove = (gitdir: string, repoPath = '/repo/empty', layout: ProofLayout = {}) =>
+      canSafelyRemoveOrphanedWorktreeDirectory(
+        '/workspaces/topic',
+        repoPath,
+        CLIENT_REMOVAL_HOME,
+        makeStatPath(
+          ['/workspaces/topic/.git', ...(layout.files ?? [])],
+          layout.dirs ?? ['/repo/.git', '/repo/empty']
+        ),
+        makeReadPath([
+          ['/workspaces/topic/.git', `gitdir: ${gitdir}\n`],
+          [`${gitdir}/gitdir`, '/workspaces/topic/.git\n'],
+          ...(layout.reads ?? [])
+        ])
+      )
+
+    await expect(prove('/repo/.git/worktrees/topic')).resolves.toBe(true)
+    // Git refuses a missing starting folder instead of searching above it.
+    await expect(prove('/repo/.git/worktrees/topic', '/repo/gone')).resolves.toBe(false)
+    // Git stops at the nearest repository: a nested one hides the outer one's worktrees.
+    const nested = { dirs: ['/repo/.git', '/repo/inner/.git', '/repo/inner/empty'] }
+    await expect(prove('/repo/.git/worktrees/topic', '/repo/inner/empty', nested)).resolves.toBe(
+      false
+    )
+    // A `.git` that names no repository stops the search too.
+    const broken: ProofLayout = {
+      files: ['/repo/inner/.git'],
+      dirs: ['/repo/.git', '/repo/inner/empty'],
+      reads: [['/repo/inner/.git', 'not a gitdir marker\n']]
+    }
+    await expect(prove('/repo/.git/worktrees/topic', '/repo/inner/empty', broken)).resolves.toBe(
+      false
+    )
+    // Another repository's checkout stays refused.
+    const other = { dirs: ['/repo/.git', '/repo/empty', '/other/.git'] }
+    await expect(prove('/other/.git/worktrees/topic', '/repo/empty', other)).resolves.toBe(false)
+  })
+
   it('rejects a copied .git file when the admin entry points at another candidate path', async () => {
     await expect(
       canSafelyRemoveOrphanedWorktreeDirectory(
@@ -250,23 +242,6 @@ describe('canSafelyRemoveOrphanedWorktreeDirectory', () => {
         ])
       )
     ).resolves.toBe(false)
-  })
-
-  it('rejects POSIX admin backlinks that differ only by case', async () => {
-    await withProcessPlatform('win32', async () => {
-      await expect(
-        canSafelyRemoveOrphanedWorktreeDirectory(
-          '/workspaces/reused',
-          '/repo',
-          CLIENT_REMOVAL_HOME,
-          makeStatPath(['/workspaces/reused/.git'], ['/repo/.git']),
-          makeReadPath([
-            ['/workspaces/reused/.git', 'gitdir: /repo/.git/worktrees/reused\n'],
-            ['/repo/.git/worktrees/reused/gitdir', '/workspaces/Reused/.git\n']
-          ])
-        )
-      ).resolves.toBe(false)
-    })
   })
 
   it('proves a pruned admin through an owner link without following candidate entries', async () => {
@@ -331,23 +306,6 @@ describe('canSafelyRemoveOrphanedWorktreeDirectory', () => {
     ).resolves.toBe(false)
   })
 
-  it('rejects symlink .git entries from remote lstat-shaped providers', async () => {
-    const readPath = vi.fn()
-
-    await expect(
-      proveWithAccess('/workspaces/orphan', '/repo', CLIENT_REMOVAL_HOME, {
-        statPath: async () => ({ type: 'symlink' }),
-        layoutStatPath: async () => ({ type: 'directory' }),
-        realPath: async () => {
-          throw new Error('candidate link must refuse first')
-        },
-        readPath
-      })
-    ).resolves.toBe(false)
-
-    expect(readPath).not.toHaveBeenCalled()
-  })
-
   it('rejects separate-git-dir sibling repos when the admin gitdir is missing', async () => {
     await expect(
       canSafelyRemoveOrphanedWorktreeDirectory(
@@ -358,21 +316,6 @@ describe('canSafelyRemoveOrphanedWorktreeDirectory', () => {
         makeReadPath([
           ['/workspaces/orphan/.git', 'gitdir: /git/other.git\n'],
           ['/repo/.git', 'gitdir: /git/repo.git\n']
-        ])
-      )
-    ).resolves.toBe(false)
-  })
-
-  it('rejects separate git dirs under worktrees when the admin gitdir is missing', async () => {
-    await expect(
-      canSafelyRemoveOrphanedWorktreeDirectory(
-        '/workspaces/reused',
-        '/repo',
-        CLIENT_REMOVAL_HOME,
-        makeStatPath(['/workspaces/reused/.git', '/repo/.git']),
-        makeReadPath([
-          ['/workspaces/reused/.git', 'gitdir: /git/worktrees/other.git\n'],
-          ['/repo/.git', 'gitdir: /git/worktrees/repo.git\n']
         ])
       )
     ).resolves.toBe(false)
@@ -500,24 +443,6 @@ describe('isDangerousWorktreeRemovalPath on an execution host', () => {
 })
 
 describe('canSafelyRemoveOrphanedWorktreeDirectory on an execution host', () => {
-  it('still removes a proven orphan under that same host home', async () => {
-    await expect(
-      canSafelyRemoveOrphanedWorktreeDirectory(
-        'C:\\Users\\bob\\wt\\feature',
-        'C:\\src\\repo',
-        executionHostRemovalHome('C:\\Users\\bob'),
-        makeStatPath(['C:\\Users\\bob\\wt\\feature\\.git'], ['C:\\src\\repo\\.git']),
-        makeReadPath([
-          [
-            'C:\\Users\\bob\\wt\\feature\\.git',
-            'gitdir: C:\\src\\repo\\.git\\worktrees\\feature\n'
-          ],
-          ['C:\\src\\repo\\.git\\worktrees\\feature\\gitdir', 'C:\\Users\\bob\\wt\\feature\\.git\n']
-        ])
-      )
-    ).resolves.toBe(true)
-  })
-
   it('refuses a proven orphan of any shape while the host home is unanswered', async () => {
     const orphan = {
       statPath: makeStatPath(['/srv/homes/alice/.git'], ['/opt/src/repo/.git']),

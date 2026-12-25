@@ -10,6 +10,12 @@ import {
   hearsTurnCompletionEdge,
   type TurnCompletionAudience
 } from './structured-agent-session-turn-completion-audience'
+import {
+  CoordinatorApprovalHolds,
+  type ApprovalCoordinator
+} from './structured-agent-session-coordinator-approval-hold'
+
+type PromptEdge = Extract<AgentSessionAttentionEdge, { type: 'prompt' }>
 
 export type StructuredAgentSessionTurnCompletionSubscriber = {
   id: string
@@ -18,36 +24,29 @@ export type StructuredAgentSessionTurnCompletionSubscriber = {
   emit: (event: AgentSessionTurnCompletionEvent) => void
   /** Older clients misread prompt arms, so delivery requires opt-in. */
   includePrompts?: boolean
+  /** Its prompts alert a person, so one a coordinator may answer waits for that answer. */
   userNotifications?: boolean
-  /** Only a reported, coordinator-actionable approval can defer a person's alert. */
-  routeWorkerPrompt?: (
-    event: Extract<AgentSessionAttentionEdge, { type: 'prompt' }>
-  ) => void | Promise<boolean>
+  /** Takes a chat's sole approval in place of `emit`; names the live coordinator that may answer it. */
+  routeWorkerPrompt?: (event: PromptEdge) => void | Promise<ApprovalCoordinator | null>
   /** Also hears an end live work holds, when it ends, and not again when it is announced. */
   includeHeld?: boolean
+  /** Also hears a prompt left open before a restart, once its agent is back to take the answer. */
+  includeReopened?: boolean
+  /** Set to hear every successful end, also one a newer turn replaced before it was announced. Called
+   *  first when a turn ends while a sent message waits: its end follows once that message can no
+   *  longer join it, or the chat closes. */
+  onReplyWaits?: (sessionId: string, turnId: string) => void
   /** In-process reconciliation on restore and prompt removal. */
   onState?: (state: StructuredAttentionState) => void
   /** The session closed; a turn it was running ends with no completion. */
   onClosed?: (sessionId: string) => void
   /** Every status observation, before any filtering: whether its lead turn runs now. */
-  onObserved?: (sessionId: string, running: boolean) => void
+  onObserved?: (sessionId: string, running: boolean, awaitingPerson?: boolean) => void
   /** Given a reader of a chat's status as its journal stands now (null when not loaded here). */
   readsState?: (read: ChatStateReader) => void
 }
 
 export class TurnCompletionSubscriberRegistry {
-  private readonly delayed = new Map<string, (state?: StructuredAttentionState) => void>()
-
-  cancelDelayed(sessionId: string): void {
-    this.delayed.get(sessionId)?.()
-  }
-
-  clearDelayed(): void {
-    for (const cancel of this.delayed.values()) {
-      cancel()
-    }
-  }
-
   /** Host-wide subscribers (no `sessionId` filter). */
   private readonly hostWide = new Map<string, StructuredAgentSessionTurnCompletionSubscriber>()
   /** Session-scoped subscribers, keyed by `sessionId` so unrelated chats never visit them. */
@@ -59,6 +58,8 @@ export class TurnCompletionSubscriberRegistry {
   private readonly observed = new Set<StructuredAgentSessionTurnCompletionSubscriber>()
   private readonly state = new Set<StructuredAgentSessionTurnCompletionSubscriber>()
   private readonly closed = new Set<StructuredAgentSessionTurnCompletionSubscriber>()
+  private readonly replyWaits = new Set<StructuredAgentSessionTurnCompletionSubscriber>()
+  readonly approvalHolds = new CoordinatorApprovalHolds()
 
   add(subscriber: StructuredAgentSessionTurnCompletionSubscriber): void {
     this.remove(subscriber.id)
@@ -82,6 +83,9 @@ export class TurnCompletionSubscriberRegistry {
     if (subscriber.onClosed) {
       this.closed.add(subscriber)
     }
+    if (subscriber.onReplyWaits) {
+      this.replyWaits.add(subscriber)
+    }
   }
 
   remove(id: string): StructuredAgentSessionTurnCompletionSubscriber | undefined {
@@ -103,6 +107,7 @@ export class TurnCompletionSubscriberRegistry {
       this.observed.delete(subscriber)
       this.state.delete(subscriber)
       this.closed.delete(subscriber)
+      this.replyWaits.delete(subscriber)
     }
     return subscriber
   }
@@ -111,27 +116,21 @@ export class TurnCompletionSubscriberRegistry {
     return this.observed.size > 0
   }
 
-  notifyObserved(sessionId: string, running: boolean): void {
+  notifyObserved(sessionId: string, running: boolean, awaitingPerson = false): void {
     for (const subscriber of this.observed) {
       if (subscriber.sessionId !== undefined && subscriber.sessionId !== sessionId) {
         continue
       }
       try {
-        subscriber.onObserved?.(sessionId, running)
+        subscriber.onObserved?.(sessionId, running, awaitingPerson)
       } catch {
         // One reader's failure never costs this commit its attention edge.
       }
     }
   }
 
-  publishState(
-    scope: StructuredAttentionState['scope'],
-    sessionId: string,
-    pendingPromptIds: readonly string[],
-    cursor: NonNullable<StructuredAttentionState['journalCursor']>
-  ): void {
-    const state = { scope, sessionId, pendingPromptIds, journalCursor: { ...cursor } }
-    this.delayed.get(state.sessionId)?.(state)
+  notifyState(state: StructuredAttentionState): void {
+    this.approvalHolds.settle(state)
     for (const subscriber of this.state) {
       if (subscriber.sessionId !== undefined && subscriber.sessionId !== state.sessionId) {
         continue
@@ -145,7 +144,7 @@ export class TurnCompletionSubscriberRegistry {
   }
 
   notifyClosed(sessionId: string): void {
-    this.cancelDelayed(sessionId)
+    this.approvalHolds.closed(sessionId)
     for (const subscriber of this.closed) {
       if (subscriber.sessionId !== undefined && subscriber.sessionId !== sessionId) {
         continue
@@ -158,17 +157,32 @@ export class TurnCompletionSubscriberRegistry {
     }
   }
 
+  notifyReplyWaits(sessionId: string, turnId: string): void {
+    for (const subscriber of this.replyWaits) {
+      if (subscriber.sessionId !== undefined && subscriber.sessionId !== sessionId) {
+        continue
+      }
+      try {
+        subscriber.onReplyWaits?.(sessionId, turnId)
+      } catch {
+        // One subscriber's bookkeeping cannot cost another its reply.
+      }
+    }
+  }
+
   broadcast(
     event: AgentSessionAttentionEdge,
     audience: TurnCompletionAudience,
     heard?: Set<string>,
-    singlePrompt = false
+    solePrompt = false
   ): void {
     const recording = audience === 'held-aware'
     const sessionId =
       event.type === 'completion' ? event.completion.sessionId : event.prompt.sessionId
+    const approval =
+      event.type === 'prompt' && solePrompt && !event.prompt.asksOnlyQuestions ? event : null
     const alerts: StructuredAgentSessionTurnCompletionSubscriber[] = []
-    let routed: Promise<boolean> | void = undefined
+    let routed: Promise<ApprovalCoordinator | null> | void = undefined
     const deliver = (subscriber: StructuredAgentSessionTurnCompletionSubscriber): void => {
       if (
         !hearsTurnCompletionEdge(subscriber, audience) ||
@@ -176,16 +190,14 @@ export class TurnCompletionSubscriberRegistry {
       ) {
         return
       }
+      if (approval && subscriber.userNotifications) {
+        alerts.push(subscriber)
+        return
+      }
       try {
-        if (event.type === 'prompt' && singlePrompt && !event.prompt.asksOnlyQuestions) {
-          if (subscriber.routeWorkerPrompt) {
-            routed = subscriber.routeWorkerPrompt(event)
-            return
-          }
-          if (subscriber.userNotifications) {
-            alerts.push(subscriber)
-            return
-          }
+        if (approval && subscriber.routeWorkerPrompt) {
+          routed = subscriber.routeWorkerPrompt(approval)
+          return
         }
         subscriber.emit(event)
         if (recording) {
@@ -204,70 +216,28 @@ export class TurnCompletionSubscriberRegistry {
         deliver(subscriber)
       }
     }
-    if (alerts.length) {
-      this.notifyAfterRouting(sessionId, alerts, event, routed)
+    if (approval && routed) {
+      this.approvalHolds.start(approval.prompt, routed, () => this.alert(alerts, approval))
+    } else if (approval) {
+      this.alert(alerts, approval)
     }
   }
 
-  private notifyAfterRouting(
-    sessionId: string,
-    alerts: StructuredAgentSessionTurnCompletionSubscriber[],
-    event: AgentSessionAttentionEdge,
-    routed: Promise<boolean> | void
+  private alert(
+    subscribers: readonly StructuredAgentSessionTurnCompletionSubscriber[],
+    event: PromptEdge
   ): void {
-    const notify = (): void => {
-      for (const subscriber of alerts) {
-        const current =
-          subscriber.sessionId === undefined ? this.hostWide : this.bySession.get(sessionId)
-        if (current?.get(subscriber.id) !== subscriber) {
-          continue
-        }
-        try {
-          subscriber.emit(event)
-        } catch {
-          this.remove(subscriber.id)
-        }
+    for (const subscriber of subscribers) {
+      const { id, sessionId } = subscriber
+      const listed = sessionId === undefined ? this.hostWide : this.bySession.get(sessionId)
+      if (listed?.get(id) !== subscriber) {
+        continue
+      }
+      try {
+        subscriber.emit(event)
+      } catch {
+        this.remove(id)
       }
     }
-    if (!routed) {
-      notify()
-      return
-    }
-    this.delayed.get(sessionId)?.()
-    const cancel = (state?: StructuredAttentionState): void => {
-      if (
-        state &&
-        event.type === 'prompt' &&
-        state.journalCursor?.epoch === event.prompt.journalCursor?.epoch &&
-        state.pendingPromptIds.includes(event.prompt.promptId)
-      ) {
-        return
-      }
-      clearTimeout(timer)
-      this.delayed.delete(sessionId)
-    }
-    const flush = (): void => {
-      if (this.delayed.get(sessionId) !== cancel) {
-        return
-      }
-      cancel()
-      notify()
-    }
-    // Don't let a slow journal read hold an ordinary alert or a stalled coordinator hide an approval.
-    let timer = setTimeout(flush, 1000)
-    timer.unref?.()
-    this.delayed.set(sessionId, cancel)
-    void routed.then((delegated) => {
-      if (this.delayed.get(sessionId) !== cancel) {
-        return
-      }
-      if (!delegated) {
-        flush()
-        return
-      }
-      clearTimeout(timer)
-      timer = setTimeout(flush, 60_000)
-      timer.unref?.()
-    }, flush)
   }
 }

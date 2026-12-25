@@ -37,6 +37,7 @@ export function mobileMarkdownFileLink(params: MobileFilePreviewRouteParams, pat
     worktreeName: params.worktreeName,
     source: 'worktree',
     relativePath,
+    ...(params.confined ? { confined: params.confined } : {}),
     ...(line !== null ? { line: String(line) } : {}),
     ...(column !== null ? { column: String(column) } : {})
   })

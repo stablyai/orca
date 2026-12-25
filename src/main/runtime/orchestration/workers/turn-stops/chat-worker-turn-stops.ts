@@ -8,6 +8,8 @@ import {
   readWorkingTurnAfterSequence,
   readWorkingTurnStartedAt
 } from '../../db/worker-presence/worker-presence-store'
+import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
+import type { ApprovalCoordinator } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import {
@@ -101,7 +103,7 @@ export function chatWorkerTurnStopReporter(
     readStatus: (
       sessionId: string
     ) => Pick<AgentSessionStatusSummary, 'status' | 'lastAssistantMessage'> | undefined
-  ): void | Promise<boolean> => {
+  ): void | Promise<ApprovalCoordinator | null> => {
     try {
       if (lifetime.signal.aborted) {
         return
@@ -166,7 +168,7 @@ export function chatWorkerTurnStopReporter(
         return
       }
       let approval: AgentJournalApprovalItem | null = null
-      let delegated = false
+      let coordinator: ApprovalCoordinator | null = null
       const deliver = (): void => {
         try {
           if (lifetime.signal.aborted) {
@@ -231,6 +233,9 @@ export function chatWorkerTurnStopReporter(
               deps
             )
             if (payload) {
+              approvals.track(stop.sessionId, payload.approvalId, dispatch.id)
+              // Answered between the read and this report: no later journal change would say so.
+              void approvals.check(stop.sessionId)
               if (
                 reported &&
                 !payload.personOnly &&
@@ -238,11 +243,12 @@ export function chatWorkerTurnStopReporter(
                 payload.allowedActions.includes('deny') &&
                 deps.coordinatorApprovals?.() === true
               ) {
-                delegated = true
+                const live = deps.liveCoordinator?.(dispatchReportMailbox(current, dispatch))
+                // A chat stopped at its own approval cannot answer it.
+                if (live && live.sessionId !== stop.sessionId) {
+                  coordinator = live
+                }
               }
-              approvals.track(stop.sessionId, payload.approvalId, dispatch.id)
-              // Answered between the read and this report: no later journal change would say so.
-              void approvals.check(stop.sessionId)
             }
           }
         } catch (error) {
@@ -263,7 +269,7 @@ export function chatWorkerTurnStopReporter(
           .catch(() => undefined)
           .then(() => {
             deliver()
-            return delegated
+            return coordinator
           })
       } else {
         deliver()

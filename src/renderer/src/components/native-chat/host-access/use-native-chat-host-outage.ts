@@ -1,5 +1,6 @@
 import { useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useNativeChatPaneLifetimeEffect } from '../pane/ownership/native-chat-pane-lifetime'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -26,8 +27,10 @@ export type {
 } from './native-chat-host-outage-latch'
 
 /** Use host connection state; the chat stream cannot establish host availability. */
-export function useNativeChatHostOutage(target: RuntimeClientTarget): NativeChatHostOutage | null {
-  const environmentId = target.kind === 'environment' ? target.environmentId : null
+export function useNativeChatHostOutage(
+  target: RuntimeClientTarget | null
+): NativeChatHostOutage | null {
+  const environmentId = target?.kind === 'environment' ? target.environmentId : null
   const kind = useRuntimeHostStatusSelector(environmentId, (entry) =>
     environmentId === null
       ? null
@@ -38,8 +41,8 @@ export function useNativeChatHostOutage(target: RuntimeClientTarget): NativeChat
       ? runtimeHostContactFromSnapshot(entry.snapshot, entry.status).verdict === 'refused'
       : false
   })
-  const stoppedDistro = useAppStore((s) => {
-    const wsl = environmentId === null ? undefined : s.wslHostStatuses[environmentId]
+  const stoppedDistro = useAppStoreKey('wslHostStatuses', (wslHostStatuses) => {
+    const wsl = environmentId === null ? undefined : wslHostStatuses[environmentId]
     return wsl?.state === 'distro-stopped' ? wsl.distro : null
   })
   const hostLabel = useAppStore((s) =>

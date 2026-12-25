@@ -24,6 +24,8 @@ export type StructuredAgentTranscriptImport = {
   accountHomeCandidates: (input: {
     settings: StructuredAgentTranscriptImportSettings
     selectedAccountHome: AgentSessionAccountHome
+    providerSessionId?: string
+    transcriptPath?: string
   }) => AgentSessionAccountHome[] | Promise<AgentSessionAccountHome[]>
   /** Admission and lookup share one store path; null means this account has none. */
   conversationStore: (input: {
@@ -90,8 +92,16 @@ export function directoryTranscriptImport(directories: {
   }
 }
 
-/** null permits any conversation, e.g. bare --continue. */
-export type StructuredAgentResumeInvocation = { target: string | null }
+/** null permits any conversation, e.g. bare --continue.
+ *  `scope: 'cwd'` marks targetless invocations that only resume sessions in the process's
+ *  working directory (e.g. `claude --continue`).
+ *  `opensPicker` marks targetless invocations where the user picks inside the CLI, from any project
+ *  (e.g. bare `claude --resume`); only a chat that may still be writing refuses one. */
+export type StructuredAgentResumeInvocation = {
+  target: string | null
+  scope?: 'cwd'
+  opensPicker?: true
+}
 
 export type StructuredAgentSessionHistory = {
   /** One CLI may own rows under several names; these also identify terminal-resume binaries. */

@@ -11,11 +11,12 @@ import { rejectedCardTransition } from '../queued-messages/journal-queue-fold'
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { readJournalDomainVisibleItem } from '../journal-domain-visible-item'
-import { readJournalStoredItem } from '../journal-stored-output-rows'
+import { readJournalDomainVisibleItem } from '../items/journal-domain-visible-item'
+import { readJournalStoredItem } from '../items/journal-stored-output-rows'
 import { personStopTookBack, stopMayHaveRejected } from './journal-connector-stop-rule'
 import { withdrawJournalConnectorReplies } from './journal-connector-replies'
-import { readJournalDomainSubmissionAttempt } from '../journal-domain-submission-records'
+import { readJournalDomainSubmissionAttempt } from '../submissions/journal-domain-submission-records'
+import { stoppedPersonalSteerCard } from '../stops/journal-domain-stop-steers'
 import {
   journalDomainQueueRow,
   replaceJournalDomainQueueRow,
@@ -65,7 +66,7 @@ const rowIdsOf = (send: AgentJournalSubmission) => [
 function coveredBy(
   db: Database.Database,
   target: Target,
-  stop: JournalStopEvent | null | undefined,
+  stop: JournalStopEvent | null,
   ids: readonly string[]
 ): boolean {
   const marked = db.prepare(`SELECT 1 FROM journal_connector_replies
@@ -76,8 +77,24 @@ function coveredBy(
   )
 }
 
+// Read at most once per writer transaction: finding the marker reads every item of a long turn.
+function stoppedConversationsOnce(
+  db: Database.Database,
+  target: Target,
+  stop: JournalStopEvent | null
+): () => ReadonlySet<string> {
+  let conversations: ReadonlySet<string> | undefined
+  return () =>
+    (conversations ??=
+      stop?.turnId === undefined ? new Set() : stoppedTurnConversations(db, target, stop.turnId))
+}
+
 // The conversations the Stop's turn answers, by its opener's delivery and any it continued.
-function stoppedTurnConversations(db: Database.Database, target: Target, turnId: string) {
+function stoppedTurnConversations(
+  db: Database.Database,
+  target: Target,
+  turnId: string
+): ReadonlySet<string> {
   const row = db
     .prepare(`SELECT payload_json FROM journal_items INDEXED BY journal_items_named_turn
     WHERE session_id=? AND epoch=? AND turn_id=? AND hidden=0 AND turn_marker=1
@@ -107,13 +124,13 @@ function takenBackOutcome(
   db: Database.Database,
   target: Target,
   covered: boolean,
-  stop: JournalStopEvent | null | undefined,
+  stoppedConversations: () => ReadonlySet<string>,
   ids: readonly string[]
 ): 'stop_covered' | 'withdrawn' {
-  if (!covered || stop?.turnId === undefined) {
+  if (!covered) {
     return 'withdrawn'
   }
-  const answered = stoppedTurnConversations(db, target, stop.turnId)
+  const answered = stoppedConversations()
   const rows = db.prepare(`SELECT account, source, external_id FROM journal_connector_replies
     WHERE session_id=? AND epoch=? AND message_id=? AND outcome IS NULL`)
   const conversations = ids.flatMap((id) => rows.all(target.sessionId, target.epoch, id))
@@ -131,9 +148,10 @@ const withdrawnCard = (card: QueuedMessageRow): QueuedMessageRow => ({
   holdReason: null
 })
 
-/** What a rejected send's card becomes (rejectedCardTransition), except that a connector's card
- *  whose send the saved person's Stop took back leaves the queue instead of waiting again;
- *  withdrawStopRejectedConnectorReplies then tells its rows. */
+/** What a rejected send's card becomes (rejectedCardTransition), except when the saved person's
+ *  Stop took its send back: a connector's card leaves the queue instead of waiting again
+ *  (withdrawStopRejectedConnectorReplies then tells its rows), and a person's steer waits as an
+ *  ordinary card. */
 export function stopRejectedCard(
   db: Database.Database,
   target: Target,
@@ -143,11 +161,12 @@ export function stopRejectedCard(
 ): QueuedMessageRow {
   const settled = rejectedCardTransition(card, send, commandTurnReported)
   const stop = savedStop(db, target)?.event ?? null
-  return settled.state === 'waiting' &&
-    coveredBy(db, target, stop, [settled.messageId]) &&
-    personStopTookBack(send, stop)
+  if (settled.state !== 'waiting' || !personStopTookBack(send, stop)) {
+    return settled
+  }
+  return coveredBy(db, target, stop, [settled.messageId])
     ? withdrawnCard(settled)
-    : settled
+    : stoppedPersonalSteerCard(settled)
 }
 
 /** Withdraws the rows of each send the saved person's Stop took back, once the rejection and any
@@ -156,16 +175,23 @@ function withdrawTakenBack(
   db: Database.Database,
   target: Target,
   send: AgentJournalSubmission,
-  savedAt: number
+  savedAt: number,
+  stop: JournalStopEvent | null,
+  stoppedConversations: () => ReadonlySet<string>
 ): void {
   const ids = rowIdsOf(send)
-  const stop = savedStop(db, target)?.event ?? null
   if (
     ownsOpenReplies(db, target, ids) &&
     !cardStillRuns(db, target, send) &&
     personStopTookBack(send, stop)
   ) {
-    const outcome = takenBackOutcome(db, target, coveredBy(db, target, stop, ids), stop, ids)
+    const outcome = takenBackOutcome(
+      db,
+      target,
+      coveredBy(db, target, stop, ids),
+      stoppedConversations,
+      ids
+    )
     withdrawJournalConnectorReplies(db, target, ids, savedAt, outcome)
   }
 }
@@ -178,7 +204,8 @@ export function withdrawStopRejectedConnectorReplies(
   savedAt: number
 ): void {
   if (send.dispatchState === 'rejected' && stopMayHaveRejected(send)) {
-    withdrawTakenBack(db, target, send, savedAt)
+    const stop = savedStop(db, target)?.event ?? null
+    withdrawTakenBack(db, target, send, savedAt, stop, stoppedConversationsOnce(db, target, stop))
   }
 }
 
@@ -193,7 +220,8 @@ export function withdrawStopTakenBackReplies(
   { covers }: { covers: boolean }
 ): QueuedMessageRow[] {
   const cards: QueuedMessageRow[] = []
-  const stop = savedStop(db, target)?.event
+  const stop = savedStop(db, target)?.event ?? null
+  const stoppedConversations = stoppedConversationsOnce(db, target, stop)
   if (covers && stop?.reason === 'user-stop') {
     db.prepare(`UPDATE journal_connector_replies SET stop_covers_at=?
       WHERE session_id=? AND epoch=? AND outcome IS NULL`).run(
@@ -205,7 +233,7 @@ export function withdrawStopTakenBackReplies(
       const card = withdrawnCard(queued.card)
       replaceJournalDomainQueueRow(db, target, queued, card)
       const ids = [card.messageId]
-      const outcome = takenBackOutcome(db, target, true, stop, ids)
+      const outcome = takenBackOutcome(db, target, true, stoppedConversations, ids)
       withdrawJournalConnectorReplies(db, target, ids, savedAt, outcome)
       cards.push(card)
     }
@@ -213,7 +241,7 @@ export function withdrawStopTakenBackReplies(
   for (const messageId of messageIds) {
     const send = readJournalDomainSubmissionAttempt(db, target, messageId, false)?.submission
     if (send && stopMayHaveRejected(send)) {
-      withdrawTakenBack(db, target, send, savedAt)
+      withdrawTakenBack(db, target, send, savedAt, stop, stoppedConversations)
     }
   }
   return cards

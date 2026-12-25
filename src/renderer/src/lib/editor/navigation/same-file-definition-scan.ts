@@ -26,7 +26,7 @@ export type SameFileDefinitions = {
   ownDeclTargets: SymbolDefinitionTarget[]
   /** Definitions local to a function that does not contain the cursor. */
   outOfScopeTargets: SymbolDefinitionTarget[]
-  /** Real import / `export ... from` statements that mention the symbol, joined in document order.
+  /** Real import / `export ... from` / macro statements that mention the symbol, plus every Rust `mod x;`, joined in document order.
    * Null when the grammar has no import captures or the tree has syntax errors. */
   importStatementsText: string | null
 }
@@ -89,7 +89,8 @@ export async function scanSameFileDefinitions(
   sourceText: string,
   symbolName: string,
   lineNumber: number,
-  column: number
+  column: number,
+  { moduleScopeOnly = false }: { moduleScopeOnly?: boolean } = {}
 ): Promise<SameFileDefinitionScan> {
   const unavailable: SameFileDefinitionScan = { sites: [], importStatementsText: null }
   if (!symbolName || !sourceText.includes(symbolName)) {
@@ -100,7 +101,14 @@ export async function scanSameFileDefinitions(
     grammarId,
     sourceText,
     (tree, grammar) => {
-      const { definitionNodes, importNodes } = collectSymbolCaptures(tree, grammar, symbolName)
+      const captures = collectSymbolCaptures(tree, grammar, symbolName)
+      if (!captures) {
+        return unavailable
+      }
+      const { importNodes } = captures
+      const definitionNodes = captures.definitionNodes.filter(
+        (node) => !moduleScopeOnly || !(node.parent && isInsidePythonLocalScope(node.parent))
+      )
       const sites = definitionNodes.map((node): SameFileDefinitionSite => {
         const site = nodeToSite(node)
         return scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
@@ -111,13 +119,24 @@ export async function scanSameFileDefinitions(
         return { sites, importStatementsText: null }
       }
       const importStatementsText = importNodes
+        .filter((node) => !moduleScopeOnly || !isInsidePythonLocalScope(node))
+        // A Rust `mod net;` proves that `use net::Conn;` is local, so it stays for every symbol.
+        .filter((node) => node.type === 'mod_item' || node.text.includes(symbolName))
         .map((node) => node.text)
-        .filter((statement) => statement.includes(symbolName))
         .join('\n')
       return { sites, importStatementsText }
     },
     unavailable
   )
+}
+
+function isInsidePythonLocalScope(statement: Node): boolean {
+  for (let node = statement.parent; node; node = node.parent) {
+    if (node.type === 'function_definition' || node.type === 'class_definition') {
+      return true
+    }
+  }
+  return false
 }
 
 function isLocalToFunctionOutside(

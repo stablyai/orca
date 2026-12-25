@@ -5,7 +5,7 @@ import type { MessageRow } from '../orchestration-records'
 import type { MessageInsert } from '../messages/message-insert'
 import { everyColumnOf } from '../row-column-lists'
 import type { OrchestrationDb } from '../orchestration-db'
-import type { BotRequestPurpose } from '../../../../bots/bot-request-policy'
+import type { BotRequestPurpose } from '../../../../bots/requests/bot-request-policy'
 
 export const BOT_REQUEST_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS bot_requests (
@@ -208,6 +208,10 @@ const BOT_REQUEST_COLUMNS = everyColumnOf<BotRequestRow>()([
   'created_at',
   'send_key'
 ])
+
+export const BOT_REQUEST_QUALIFIED_COLUMNS = `${BOT_REQUEST_COLUMNS.split(', ')
+  .map((column) => `r.${column}`)
+  .join(', ')}, r.taken_by, r.awaiting`
 
 export function getBotRequest(this: OrchestrationDb, messageId: string): BotRequestRow | undefined {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: BOT_REQUEST_COLUMNS names every column of BotRequestRow.

@@ -14,15 +14,9 @@ import {
   type InactiveCodexAccountInfo,
   type InternalRateLimitState,
   type CodexHomePathResolver,
-  type KimiHomeResolver,
   type ClaudeAuthPreparationResolver,
-  type OpenCodeGoRateLimitConfig,
-  type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
-  type ZcodePlanRateLimitConfig,
-  type DeepSeekRateLimitConfig,
   type GeminiCliOAuthEnabledResolver,
-  type SwitchAccountCheckEntry,
   DEFAULT_POLL_MS
 } from './service-types'
 import { ProviderUsageGate } from './provider-usage-gate'
@@ -30,11 +24,13 @@ import { AntigravityTargetUsageCoordinator } from './antigravity-target-usage-re
 import type { NormalizedCodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
-import type { ClaudeRejectedToken } from '../providers/claude/claude-usage-fetch-options'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
+import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
+import * as icf from './service-inactive-claude-coordination'
+import type * as claudeFresh from './service-claude-freshness'
 
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
@@ -50,19 +46,17 @@ export abstract class RateLimitServiceState {
     copilot: null,
     zcode: null,
     muse: null,
-    deepseek: null
+    deepseek: null,
+    mistralVibe: null
   }
-  protected grokAuthConfigured = readGrokAuthSession().status === 'ok'
-  // Async Keychain/desktop DB probing belongs in fetch cycles, never synchronous construction.
-  protected cursorAuthConfigured = false
+  protected readonly grokAuthConfiguredAtStart = readGrokAuthSession().status === 'ok'
   protected copilotAuthConfigured = false
-  protected openCodeGoApiKeyConfigured = false
   protected pollInterval: number = DEFAULT_POLL_MS
   protected readonly pollScheduler = new UsagePollScheduler()
   protected deferredStartupRefreshTimer: ReturnType<typeof setTimeout> | null = null
   protected readonly credentialChangeWatcher = new CredentialChangeWatcher()
   // Coalesce focus/show/restore bursts into provider-throttled retries.
-  protected lastActiveFailureRetryAtByProvider: Record<ActiveRateLimitProvider, number> = {
+  protected readonly lastActiveFailureRetryAtByProvider: Record<ActiveRateLimitProvider, number> = {
     claude: 0,
     codex: 0,
     gemini: 0,
@@ -75,7 +69,8 @@ export abstract class RateLimitServiceState {
     copilot: 0,
     zcode: 0,
     muse: 0,
-    deepseek: 0
+    deepseek: 0,
+    'mistral-vibe': 0
   }
   // Failures increase activation backoff; success/unavailable resets it.
   protected activeFailureStreakByProvider: Record<ActiveRateLimitProvider, number> = {
@@ -91,20 +86,22 @@ export abstract class RateLimitServiceState {
     copilot: 0,
     zcode: 0,
     muse: 0,
-    deepseek: 0
+    deepseek: 0,
+    'mistral-vibe': 0
   }
   protected mainWindow: BrowserWindow | null = null
+  protected publishStateToWindows: ((state: RateLimitState) => void) | null = null
   /** Paired clients streaming usage (accounts.subscribe); headless hosts have no window to watch. */
   protected usageViewers = 0
   protected detachWindowListeners: (() => void) | null = null
   protected isFetching = false
   // A thrown cycle saves no reading to pace the next automatic refresh.
   protected fetchThrewAt = 0
-  protected fullFetchQueued: { force: boolean } | null = null
-  protected codexOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
-  protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
-  protected grokOnlyFetchQueued = false
-  protected kimiOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
+  protected fullFetchQueued: claudeFresh.QueuedFullFetch | null = null
+  protected codexOnlyFetchQueued: claudeFresh.QueuedGatedFetch = false
+  protected claudeOnlyFetchQueued: claudeFresh.QueuedGatedFetch = false
+  protected grokOnlyFetchQueued: claudeFresh.QueuedGatedFetch = false
+  protected kimiOnlyFetchQueued: claudeFresh.QueuedGatedFetch = false
   protected cursorOnlyFetchQueued = false
   protected copilotOnlyFetchQueued = false
   protected openCodeGoOnlyFetchQueued = false
@@ -112,7 +109,7 @@ export abstract class RateLimitServiceState {
   protected deepseekOnlyFetchQueued = false
   protected isAntigravityFetching = false
   protected isAntigravityCycleRunning = false
-  protected antigravityFetchQueued: { force: boolean; allowDisabled?: boolean } | null = null
+  protected antigravityFetchQueued: AntigravityQueuedFetch | null = null
   protected antigravityFetchStartedAt = 0
   protected antigravityFetchIdleResolvers: (() => void)[] = []
   protected activeFetchAbortControllers = new Set<AbortController>()
@@ -131,50 +128,43 @@ export abstract class RateLimitServiceState {
   protected lastClaudeCheckCompletedAt: number | null = null
   // Capture account attribution once per cycle instead of rerunning auth preparation on every post.
   protected lastClaudeAuthSnapshot: {
+    checkedAt?: number
+    checkStartedAt?: number
     configDir: string | null
     home: string | undefined
     provenance: string
     readingAccount?: UsageReadingAccount
   } | null = null
+
+  protected recordClaudeCheck(reading: ProviderRateLimits | null): void {
+    this.lastClaudeCheckCompletedAt = reading?.updatedAt ?? null
+    const login = this.lastClaudeAuthSnapshot
+    if (!reading) {
+      delete login?.checkedAt
+    } else if (login && reading.status === 'ok') {
+      const start = Math.min(login.checkStartedAt ?? reading.updatedAt, reading.updatedAt)
+      login.checkedAt = Math.max(login.checkedAt ?? 0, start)
+    }
+  }
+
   /** Where the applied host-runtime Claude/Codex readings were taken. */
   protected usageReadingAccounts: Partial<
     Record<'claude' | 'codex', { home: string; provenance: string }>
   > = {}
-  protected opencodeFetchGeneration = 0
-  protected minimaxFetchGeneration = 0
-  protected zcodeFetchGeneration = 0
-  protected deepseekFetchGeneration = 0
   protected antigravityFetchGeneration = 0
   protected antigravitySnapshotGeneration = 0
   protected antigravityUsageAbortController = new AbortController()
-  protected lastOpencodeConfigHash = ''
-  protected lastMiniMaxConfigHash = ''
-  protected lastZcodeConfigHash = ''
-  protected lastDeepSeekConfigHash = ''
   protected codexHomePathResolver: CodexHomePathResolver | null = null
   protected codexFetchTarget: NormalizedCodexAccountSelectionTarget = {
     runtime: 'host',
     wslDistro: null
   }
-  // Runtime policy may change between cycles.
-  protected kimiHomeResolver: KimiHomeResolver | null = null
   protected claudeAuthPreparationResolver: ClaudeAuthPreparationResolver | null = null
   protected claudeFetchTarget: NormalizedClaudeAccountSelectionTarget = {
     runtime: 'host',
     wslDistro: null
   }
-  protected openCodeGoConfigResolver: (() => OpenCodeGoRateLimitConfig) | null = null
-  protected openCodeGoApiKeyResolver: (() => string | null | Promise<string | null>) | null = null
-  protected miniMaxConfigResolver:
-    | (() => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>)
-    | null = null
-  protected zcodePlanConfigResolver:
-    | (() => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>)
-    | null = null
   protected geminiCliOAuthEnabledResolver: GeminiCliOAuthEnabledResolver | null = null
-  protected deepSeekConfigResolver:
-    | (() => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>)
-    | null = null
   protected claudeOAuthUsageEnabledResolver: ClaudeOAuthUsageEnabledResolver | null = null
   protected readonly providerUsageGate = new ProviderUsageGate()
   protected readonly antigravityTargetUsageReads = new AntigravityTargetUsageCoordinator()
@@ -183,25 +173,20 @@ export abstract class RateLimitServiceState {
   protected antigravityAccounts: AntigravityAccountUsage[] = []
   protected inactiveClaudeAccountsResolver: (() => InactiveClaudeAccount[]) | null = null
   protected inactiveCodexAccountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
-  protected networkProxySettingsResolver: (() => NetworkProxySettings) | null = null
+  protected networkProxySettingsResolver: (() => ClaudeUsageProxySettings) | null = null
   protected inactiveClaudeCache = new Map<string, ProviderRateLimits>()
   protected inactiveCodexCache = new Map<string, ProviderRateLimits>()
   protected claudeResetInFlight = false
   protected inactiveClaudeFetching = new Set<string>()
-  protected inactiveClaudeActivePass: {
-    promise: Promise<void>
-    forced: boolean
-    generation: number
-    nativeChatPreview: boolean
-    isAborted: () => boolean
-  } | null = null
-  protected inactiveClaudeQueuedForce: {
-    nativeChatPreview: boolean
-    deferred: PromiseWithResolvers<void>
-  } | null = null
-  protected inactiveClaudeRejectedTokens = new Map<string, ClaudeRejectedToken>()
+  protected inactiveClaudeCoord = icf.createInactiveClaudeCoord()
+  protected get inactiveClaudeQueuedForce() {
+    return this.inactiveClaudeCoord.queuedForce
+  }
+  protected set inactiveClaudeQueuedForce(q) {
+    this.inactiveClaudeCoord.queuedForce = q
+  }
   protected inactiveCodexFetching = new Set<string>()
-  protected inactiveCodexFetchInFlight = false
+  protected inactiveCodexFetchInFlight: { generation: number; done: Promise<void> } | null = null
   protected lastInactiveClaudeFetchAt = 0
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0
@@ -214,7 +199,6 @@ export abstract class RateLimitServiceState {
     readStatus: new Map(),
     inFlightProbes: new Map()
   }
-  protected switchAccountChecks = new Map<string, SwitchAccountCheckEntry>()
   constructor() {}
 
   protected abstract getState(): Promise<RateLimitState>
@@ -263,24 +247,6 @@ export abstract class RateLimitServiceState {
           : { home, provenance }
   }
 
-  protected advanceConfigHash(
-    hashKey: 'lastOpencodeConfigHash' | 'lastMiniMaxConfigHash' | 'lastZcodeConfigHash',
-    genKey: 'opencodeFetchGeneration' | 'minimaxFetchGeneration' | 'zcodeFetchGeneration',
-    skipped: boolean,
-    nextHash: () => string
-  ): boolean {
-    if (skipped) {
-      return false
-    }
-    const next = nextHash()
-    if (next === this[hashKey]) {
-      return false
-    }
-    this[hashKey] = next
-    this[genKey] += 1
-    return true
-  }
-
   protected updateState(next: InternalRateLimitState): void {
     this.state = next
     this.pushToRenderer()
@@ -302,6 +268,18 @@ export abstract class RateLimitServiceState {
         fetching.delete(accountId)
       }
     }
+  }
+
+  protected claudeTargetKey = (t = this.claudeFetchTarget) =>
+    t.runtime === 'wsl' ? `wsl:${(t.wslDistro ?? '').toLowerCase()}` : 'host'
+  protected claudeScope = () => ({ k: this.claudeTargetKey(), g: this.claudeFetchGeneration })
+  protected bindClaudeOutcome = (exp: boolean, t: typeof this.claudeFetchTarget, g: number) => {
+    const k = this.claudeTargetKey(t)
+    const ok = () => g === this.claudeFetchGeneration && k === this.claudeTargetKey()
+    if (this.lastClaudeAuthSnapshot && ok()) {
+      this.lastClaudeAuthSnapshot.checkStartedAt = Date.now()
+    }
+    return icf.bindActiveClaudeOutcome(this.inactiveClaudeCoord, exp, ok)
   }
 
   getAccountRefreshGenerations(): readonly [claude: number, codex: number] {

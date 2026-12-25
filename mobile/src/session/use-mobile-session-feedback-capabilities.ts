@@ -11,7 +11,32 @@ import type { StructuredAgentSessionHostSupport } from './native-chat/agent-sess
 // As long as an action toast stays elsewhere on the phone.
 const TOAST_WITH_ACTION_MS = 5_000
 
-export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTerminalRuntimeModel) {
+type MobileSessionFeedbackCapabilitiesScope = Pick<
+  MobileSessionTerminalRuntimeModel,
+  | 'client'
+  | 'connState'
+  | 'initialCreateWarning'
+  | 'sessionTabs'
+  | 'sessionTabsRef'
+  | 'activeSessionTabId'
+  | 'activeSessionTabIdRef'
+  | 'markdownDocs'
+  | 'markdownDocsRef'
+  | 'createWarningState'
+  | 'setCreateWarningState'
+  | 'setToast'
+  | 'toastHideTimerRef'
+  | 'clientRef'
+  | 'connStateRef'
+  | 'activeSessionTabTypeRef'
+  | 'delayedActionTimersRef'
+  | 'activeSessionTab'
+  | 'onLiveInputSendFailureRef'
+>
+
+export function useMobileSessionFeedbackCapabilities(
+  scope: MobileSessionFeedbackCapabilitiesScope
+) {
   const {
     client,
     connState,

@@ -20,6 +20,8 @@ export type ServerViewReport = {
    *  The next report of each workspace is a refresh, which never outranks another client's. A
    *  server that lacked the method stays skipped: it is the same server for this stream's life. */
   reset: () => void
+  /** Drops this window's view entry on a layout.remoteClient.v1 server when its stream closes. */
+  close: () => void
 }
 
 function only(
@@ -64,11 +66,17 @@ export function createServerViewReport(
   environmentId: string,
   {
     serverTabId,
-    serverLayout: serverLayoutOf = () => undefined
+    serverLayout: serverLayoutOf = () => undefined,
+    viewId,
+    liveViewIds
   }: {
     serverTabId: ServerTabIdOf
     /** The server's layout of a workspace, whose ids the view takes: a new one rebuilds the view. */
     serverLayout?: (key: string) => unknown
+    /** Window identity for layout.remoteClient.v1 servers sharing one control connection across windows. */
+    viewId?: string
+    /** Live desktop window viewIds attached to refresh reports so crashed windows are pruned on the server. */
+    liveViewIds?: () => readonly string[]
   }
 ): ServerViewReport {
   // The view names tabs as the frames drew them; the server knows them by its own ids.
@@ -102,6 +110,7 @@ export function createServerViewReport(
   }
   /** Workspaces reported since the last reset: a first report re-establishes, a later one is a change. */
   const reported = new Set<string>()
+  let everReported = false
   // Store slices are replaced, never edited: unchanged inputs have nothing new to send.
   let seen: [...unknown[]] | null = null
   /** A switch-on server from before the method: it advertises layout intents without it. */
@@ -118,10 +127,16 @@ export function createServerViewReport(
     ) {
       return
     }
+    everReported = true
+    const currentLiveViewIds = refresh && viewId && liveViewIds ? liveViewIds() : undefined
     callRuntimeRpc({ kind: 'environment', environmentId }, 'layout.reportView', {
       activeGroupByWorkspace,
       ...(Object.keys(viewByWorkspace).length > 0 ? { viewByWorkspace } : {}),
-      ...(refresh ? { refresh: true } : {})
+      ...(refresh ? { refresh: true } : {}),
+      ...(viewId ? { viewId } : {}),
+      ...(currentLiveViewIds && currentLiveViewIds.length > 0
+        ? { liveViewIds: currentLiveViewIds }
+        : {})
     }).catch((error: unknown) => {
       if (unsupported) {
         return
@@ -188,6 +203,17 @@ export function createServerViewReport(
       sentViews = new Map()
       seen = null
       reported.clear()
+    },
+    close: () => {
+      if (!viewId || unsupported || !everReported) {
+        return
+      }
+      everReported = false
+      callRuntimeRpc({ kind: 'environment', environmentId }, 'layout.reportView', {
+        activeGroupByWorkspace: {},
+        viewId,
+        closed: true
+      }).catch(() => {})
     }
   }
 }

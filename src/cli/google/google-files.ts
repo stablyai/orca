@@ -36,6 +36,7 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callGoogle, googleCallParams } from './google-call'
 import { attachedFile, refuseForwardedShell, saveDownload } from '../slack/slack-action-files'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 
 type Flags = HandlerContext['flags']
 
@@ -131,7 +132,9 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
       ...(query ? [quoteCliCommandArgument(query)] : []),
       ...(inFolder ? [`--in ${quoteCliCommandArgument(inFolder)}`] : [])
     ]
-    printResult(result, json, (view) => formatDriveList(view, again.join(' ')))
+    printResult(result, json, (view) =>
+      formatDriveList(view, again.join(' '), limit, followUpServerFlag(flags))
+    )
   },
   'drive list': async ({ flags, client, json }) => {
     const folder = getRequiredStringFlag(flags, 'folder')
@@ -143,11 +146,9 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
       ...(page ? { pageToken: page } : {}),
       ...(limit !== undefined ? { limit } : {})
     })
+    const more = `${resolveInvokedCliCommand()} drive list ${quoteCliCommandArgument(folder)}`
     printResult(result, json, (view) =>
-      formatDriveList(
-        view,
-        `${resolveInvokedCliCommand()} drive list ${quoteCliCommandArgument(folder)}`
-      )
+      formatDriveList(view, more, limit, followUpServerFlag(flags))
     )
   },
   'drive read': async ({ flags, client, json, cwd }) => {
@@ -180,7 +181,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
       ref,
       ...(offset !== undefined ? { offset } : {})
     })
-    printResult(result, json, formatDriveRead)
+    printResult(result, json, (view) => formatDriveRead(view, followUpServerFlag(flags)))
   },
   'drive upload': async ({ flags, client, json, cwd }) => {
     const file = await attachedFile(cwd, getRequiredStringFlag(flags, 'path'), {
@@ -233,7 +234,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
       ref: getRequiredStringFlag(flags, 'ref'),
       ...(offset !== undefined ? { offset } : {})
     })
-    printResult(result, json, formatDocsRead)
+    printResult(result, json, (view) => formatDocsRead(view, followUpServerFlag(flags)))
   },
   'docs create': async ({ flags, client, json, cwd }) => {
     const result = await callGoogle<DocsWriteView>(client, 'google.docs.create', {
@@ -285,7 +286,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
       ref: getRequiredStringFlag(flags, 'ref'),
       ...optional(flags, { tab: 'tab', range: 'range' })
     })
-    printResult(result, json, formatSheetsRead)
+    printResult(result, json, (view) => formatSheetsRead(view, followUpServerFlag(flags)))
   },
   'sheets write': async ({ flags, client, json, cwd }) => {
     const result = await callGoogle<SheetsWriteView>(client, 'google.sheets.write', {

@@ -1,6 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
+import { AntigravityAccountSignIn } from './AntigravityAccountSignIn'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import {
   AntigravityAgyAccountRows,
@@ -31,6 +32,7 @@ function signInControls(
   return {
     ownFlow: false,
     alert: null,
+    verification: null,
     pending: false,
     signInDisabled: false,
     url: null,
@@ -39,7 +41,9 @@ function signInControls(
     copyLabel: 'Copy sign-in link',
     start: () => {},
     addAccount: () => {},
+    startForAccount: () => {},
     cancel: () => {},
+    dismissError: () => {},
     send: () => {},
     ...overrides
   } as unknown as AntigravityChatSignInControls
@@ -56,6 +60,7 @@ function rows(
   return (
     <div className="bg-background p-6">
       <SettingsGroup title="Antigravity">
+        {options.signIn && <AntigravityAccountSignIn signIn={options.signIn} busy={false} />}
         <AntigravityAgyAccountRows
           state={state}
           error={
@@ -104,44 +109,6 @@ export const notSignedIn = defineFixture({
       { accounts: [], activeAccountId: null, selectedAccountId: null, currentAccount: null },
       { signIn: signInControls() }
     )
-})
-
-const unifiedLogin: AntigravityAccountState = {
-  accounts: [],
-  activeAccountId: null,
-  selectedAccountId: null,
-  currentAccount: null,
-  agyUnifiedLogin: true
-}
-
-// agy holds the login `agy login` keeps apart, which these rows can't read.
-export const unifiedLoginSignedIn = defineFixture({
-  width,
-  render: () => rows({ ...unifiedLogin, chatUsesAgy: true }, { signIn: signInControls() })
-})
-
-export const unifiedLoginWithSelectedSavedAccount = defineFixture({
-  width,
-  render: () =>
-    rows(
-      {
-        ...unifiedLogin,
-        accounts: [saved],
-        selectedAccountId: saved.id,
-        chatUsesAgy: true
-      },
-      { signIn: signInControls() }
-    )
-})
-
-export const unifiedLoginSignedOut = defineFixture({
-  width,
-  render: () => rows({ ...unifiedLogin, chatAgySignedOut: true }, { signIn: signInControls() })
-})
-
-export const unifiedLoginUnchecked = defineFixture({
-  width,
-  render: () => rows(unifiedLogin, { signIn: signInControls() })
 })
 
 export const notSignedInSignInFailed = defineFixture({
@@ -404,5 +371,49 @@ export const savedLoginExpired = defineFixture({
         currentAccount: { ...loggedIn(saved), expiredAt, cannotRefresh: true }
       },
       { signIn: signInControls() }
+    )
+})
+
+export const verificationRequired = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [saved, personal],
+        activeAccountId: saved.id,
+        selectedAccountId: saved.id,
+        currentAccount: loggedIn(saved)
+      },
+      {
+        signIn: signInControls({
+          verification: {
+            kind: 'verify',
+            href: 'https://accounts.google.com/v3/signin/continue?plt=example&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini&sarp=1&scc=1&flowName=GlifWebSignIn&authuser',
+            host: 'accounts.google.com'
+          }
+        })
+      }
+    )
+})
+
+export const verificationRequiredHelp = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [saved],
+        activeAccountId: saved.id,
+        selectedAccountId: saved.id,
+        currentAccount: loggedIn(saved)
+      },
+      {
+        signIn: signInControls({
+          verification: {
+            kind: 'help',
+            href: 'https://support.google.com/accounts/answer/15437069',
+            host: 'support.google.com'
+          }
+        })
+      }
     )
 })
