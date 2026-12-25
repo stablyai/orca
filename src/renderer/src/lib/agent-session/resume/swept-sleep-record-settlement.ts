@@ -10,16 +10,25 @@ export function sweepTreatsAsFinished(record: SleepingAgentSessionRecord): boole
   return activationTreatsNoteAsFinished(record) && !isWorkspaceSleepRecord(record)
 }
 
-// Main keeps workspace sleep records, so one this sweep settles must leave main's session too.
+const unsentPaneKeysByWorktree = new Map<string, string[]>()
+
+// Main saves the records and layout commands name only listed tabs, so main must drop these itself.
 export function settleSweptRecord(record: SleepingAgentSessionRecord): void {
   useAppStore.getState().clearSleepingAgentSession(record.paneKey)
-  if (!isWorkspaceSleepRecord(record)) {
+  const { worktreeId, paneKey } = record
+  const unsent = unsentPaneKeysByWorktree.get(worktreeId)
+  if (unsent) {
+    unsent.push(paneKey)
     return
   }
-  const { worktreeId, paneKey } = record
+  const paneKeys = [paneKey]
+  unsentPaneKeysByWorktree.set(worktreeId, paneKeys)
   void Promise.resolve()
-    .then(() => window.api.worktrees.retireStrandedSleepRecord({ worktreeId, paneKey }))
+    .then(() => {
+      unsentPaneKeysByWorktree.delete(worktreeId)
+      return window.api.worktrees.retireStrandedSleepRecords({ worktreeId, paneKeys })
+    })
     .catch((error: unknown) =>
-      console.warn('[sleep-resume] could not retire a stranded sleep record', error)
+      console.warn('[sleep-resume] could not retire stranded sleep records', error)
     )
 }

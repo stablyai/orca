@@ -5,6 +5,7 @@ import {
   type ConfirmedShellAgentTitleSession
 } from '../agent-identity/confirmed-shell-agent-title'
 import type { ColdRestoreAgentResumeStartup } from './fresh-spawn-types'
+import { sweptRecordInPane } from './pane-resume-record'
 import type { PtyPaneStartup } from './pty-pane-startup'
 import type { TerminalLaunchResult } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -127,8 +128,9 @@ export function installSavedResumeStartupCancellation(
     }
     const current = state.sleepingAgentSessionsByPaneKey[captured.paneKey]
     if (result.agentResumeRefused === 'unverifiable') {
-      if (!current) {
-        state.rememberSleepingAgentSession(captured)
+      const record = ownsPaneStartup ? sweptRecordInPane(session, captured) : captured
+      if (!state.sleepingAgentSessionsByPaneKey[record.paneKey]) {
+        state.rememberSleepingAgentSession(record)
       }
     } else if (current === captured) {
       state.clearSleepingAgentSession(captured.paneKey)

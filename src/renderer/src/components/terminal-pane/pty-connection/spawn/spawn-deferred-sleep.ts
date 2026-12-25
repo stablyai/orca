@@ -1,4 +1,8 @@
-import { isColdRestoreStartup, paneResumeRecord } from '../startup/pane-resume-record'
+import {
+  isColdRestoreStartup,
+  paneResumeRecord,
+  sweptRecordInPane
+} from '../startup/pane-resume-record'
 import type { RetainedWake } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { releaseDeferredCwdFence, runRequestedPaneWake } from './deferred-spawn-release'
 import { skipPaneResumeOwnedElsewhere } from '../startup/pane-resume-owned-elsewhere'
@@ -93,9 +97,10 @@ export function installSpawnDeferredSleep(session: SpawnDeferredSleepSession): v
   session.keepUnrunResumeHandle = (
     startupOverride: PendingStartupCommand | null | undefined
   ): void => {
-    const captured =
-      startupOverride?.resumeSource?.record ?? session.paneStartup?.resumeSource?.record
-    const record = captured ?? paneResumeRecord(session, startupOverride)
+    const swept = session.paneStartup?.resumeSource?.record
+    const record =
+      startupOverride?.resumeSource?.record ??
+      (swept ? sweptRecordInPane(session, swept) : paneResumeRecord(session, startupOverride))
     if (record && !useAppStore.getState().sleepingAgentSessionsByPaneKey[record.paneKey]) {
       // Why left after a later resume: the next quit capture replaces it, and a pane with a live PTY owns it.
       useAppStore.getState().rememberSleepingAgentSession(record)

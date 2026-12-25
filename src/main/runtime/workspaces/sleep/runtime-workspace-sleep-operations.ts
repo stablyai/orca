@@ -8,7 +8,7 @@ import type {
 import { WorkspaceSleepCoordinator, type LocalSleepRequest } from './workspace-sleep-runtime'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 import type { RecipeVmOpening, RecipeVmState } from './recipe-vm-operations'
-import { dropStrandedSleepRecord } from '../../terminal/stop/worktree-sleep-resume-records'
+import { dropStrandedSleepRecords } from '../../terminal/stop/worktree-sleep-resume-records'
 import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
@@ -202,11 +202,11 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
       : resumed
   }
 
-  /** The window reopened a slept agent whose tab is gone in a fresh tab; this record is spent. */
-  async retireStrandedSleepRecord(worktreeId: string, paneKey: string): Promise<void> {
+  /** The window settled agents whose tabs are gone, reopening any that still had work; these records are spent. */
+  async retireStrandedSleepRecords(worktreeId: string, paneKeys: readonly string[]): Promise<void> {
     await this.commitWorkspaceSessionEdit(
       this.getWorkspaceSessionHostIdForWorktree(worktreeId),
-      (session) => dropStrandedSleepRecord(session, worktreeId, paneKey)
+      (session) => dropStrandedSleepRecords(session, worktreeId, paneKeys)
     )
   }
 
