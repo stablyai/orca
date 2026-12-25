@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode
 } from 'react'
 import { toast } from 'sonner'
@@ -17,7 +18,7 @@ import { useAppStore } from '@/store'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { useBotFolders } from './bot-folder-storage'
+import { subscribeBotFolders } from './bot-folder-preference'
 import { botNeedsYouCount } from './bot-needs-you-read'
 import { subscribeFilterSources } from './folder-filter-sources'
 import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
@@ -50,6 +51,11 @@ import {
 
 type DoneHit = { bot: Bot; paneKey: string; at: number }
 const EMPTY_PERMISSIONS: ReadonlySet<string> = new Set()
+
+/** Bumped for each shared-layout change while a failed restore waits for its retry, so the hook
+ *  re-renders only then and not on every fold change (WC-A). */
+let layoutChangeCount = 0
+const readLayoutChangeCount = (): number => layoutChangeCount
 
 /** A folder's done sessions that still carry an unread marker, newest end first; ties keep a
  *  stable pane-key order so repeated clicks walk the same sequence. */
@@ -87,13 +93,11 @@ function doneHits(state: ReturnType<AppStateView['getState']>, members: readonly
 export function useFolderFilter(
   rows: readonly FolderListRow[],
   grouped?: FolderKeyIndex,
-  permissions: ReadonlySet<string> = EMPTY_PERMISSIONS
+  permissions: ReadonlySet<string> = EMPTY_PERMISSIONS,
+  foldersEnabled = true
 ) {
   const view = useAppStateView()
   const t = useTranslate()
-  // The shared folder layout: wakes the main window's failed-restore retry (WC-1) because the main
-  // window has no own `collapsedGroups` to watch.
-  const sharedFolders = useBotFolders(true)
   const [filter, setFilter] = useState<FolderFilterState>(NO_FILTER)
   const current = useRef<FolderFilterState>(NO_FILTER)
   const doneCursor = useRef(new Map<string, string>())
@@ -154,7 +158,9 @@ export function useFolderFilter(
     }
     const now = snapshotNow()
     const snapN = state.snapN ?? now
-    commit({ ...state, global: true, snapN, snapG: now })
+    // Entering a source ends R18's no-replay: 全部收起 keeps one-source exits folded only until the
+    // next source is entered.
+    commit({ ...state, global: true, snapN, snapG: now, col: false })
     unfold(hitFolderIds(view, rows), () => current.current.global)
   }, [commit, drop, snapshotNow, unfold, view, rows])
 
@@ -173,7 +179,9 @@ export function useFolderFilter(
         snapF.set(folderId, now)
       }
       folders.add(folderId)
-      commit({ ...state, global: state.global, folders, snapN, snapF })
+      // Entering a source ends R18's no-replay: 全部收起 keeps one-source exits folded only until
+      // the next source is entered.
+      commit({ ...state, global: state.global, folders, snapN, snapF, col: false })
       unfold(new Set([folderId]), () => current.current.folders.has(folderId))
     },
     [commit, drop, snapshotNow, unfold]
@@ -244,14 +252,33 @@ export function useFolderFilter(
 
   const filtering = isFiltering(filter)
   // A failed restore keeps its write on the state; retry whenever the window's folds change under it.
-  // A secondary window watches its own `collapsedGroups`; the main window watches the shared layout.
+  // A secondary window watches its own `collapsedGroups`; the main window watches the shared layout —
+  // only counting changes while a restore is pending (WC-A: no whole-layout re-render per fold).
   const ownFolds = useAppStore((state) => (isSecondaryAppWindow() ? state.collapsedGroups : null))
+  const subscribeLayoutChanges = useCallback(
+    (onChange: () => void) =>
+      foldersEnabled
+        ? subscribeBotFolders(() => {
+            if (!current.current.pending) {
+              return
+            }
+            layoutChangeCount += 1
+            onChange()
+          })
+        : () => {},
+    [foldersEnabled]
+  )
+  const layoutChange = useSyncExternalStore(
+    subscribeLayoutChanges,
+    readLayoutChangeCount,
+    readLayoutChangeCount
+  )
   useEffect(() => {
     const state = current.current
     if (state.pending) {
       runWrite(state.pending, () => current.current.pending !== state.pending)
     }
-  }, [ownFolds, sharedFolders, runWrite])
+  }, [ownFolds, layoutChange, runWrite])
   const subscribe = useCallback(
     (listener: () => void) => {
       if (!filtering) {

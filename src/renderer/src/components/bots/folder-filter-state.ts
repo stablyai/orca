@@ -20,7 +20,8 @@ export type FoldSnap = ReadonlyMap<string, boolean>
  *  (those folders only). Both can be on at once; a folder in `folders` follows F before G.
  *  Each source keeps its own snapshot (S-FOLD-1): S0_N at the first entry from N, S0_G when G was
  *  entered, S0_F(a) per folder when its F was entered. `col` records that 全部收起 rewrote them to
- *  COL (R17) so a one-source exit replays nothing (R18). `pending` is a restore not yet landed
+ *  COL (R17) so a one-source exit replays nothing (R18); entering any new source clears it (R18:
+ *  不重放 lasts until the next source is entered). `pending` is a restore not yet landed
  *  (failed save), retried until it does. */
 export type FolderFilterState = {
   readonly global: boolean
@@ -31,8 +32,6 @@ export type FolderFilterState = {
   readonly snapF?: ReadonlyMap<string, FoldSnap>
   readonly col?: boolean
   readonly pending?: FoldWrite | null
-  /** Legacy single-snapshot field kept optional so older state literals (tests) still typecheck. */
-  readonly snap?: FoldSnap | null
 }
 
 /** A fold restore: the snapshot to apply, then the folders a still-active source unfolds again. */

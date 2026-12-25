@@ -1,8 +1,8 @@
 import type { AppStateView } from '@/store/retained-views/app-state-view'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { botHostTarget } from '@/lib/bot-hosts'
+import { botHostTarget, botRefKey } from '@/lib/bot-hosts'
 import { subscribeBotAttention } from '@/lib/bot-catalog-attention'
-import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
@@ -12,7 +12,8 @@ import { rowMembers, type FolderListRow } from './folder-filter-state'
 /** What wakes the list reader while a folder filter is on: status rows of this window's homes (the
  *  agent-status projection), the host feed of homes another window owns (same split as the dot
  *  badge), unread completion markers, and — for S-DOT-7 — a needs-you count appearing or clearing
- *  (published count, attention, bot catalog) so the G keep rule re-runs on the next frame. */
+ *  for a bot this table holds (published count, attention, the catalog's live hosts) so the G keep
+ *  rule re-runs on the next frame. */
 export function subscribeFilterSources(
   view: AppStateView,
   rows: readonly FolderListRow[],
@@ -21,15 +22,25 @@ export function subscribeFilterSources(
   const statuses = view.getState().agentStatusByPaneKey
   const homeKeys = new Set<string>()
   const feeds = new Map<string, ReturnType<typeof getStructuredAgentSessionStatusFeed>>()
+  // Only the bots this table holds can change what it draws: a catalog broadcast for another bot
+  // or another host leaves the reader alone (WC-B).
+  const botKeys = new Set<string>()
+  const hostIds = new Set<string>()
   for (const row of rows) {
     for (const member of rowMembers(row)) {
-      if (member.kind === 'bot' && !member.bot.paused) {
-        const homeKey = folderWorkspaceKey(member.home.id)
-        if (isWorkspaceOwnedByThisWindow(homeKey, member.bot.hostId)) {
-          homeKeys.add(homeKey)
-        } else {
-          feeds.set(homeKey, getStructuredAgentSessionStatusFeed(botHostTarget(member.bot.hostId)))
-        }
+      if (member.kind !== 'bot') {
+        continue
+      }
+      botKeys.add(botRefKey(member.bot))
+      hostIds.add(member.bot.hostId)
+      if (member.bot.paused) {
+        continue
+      }
+      const homeKey = folderWorkspaceKey(member.home.id)
+      if (isWorkspaceOwnedByThisWindow(homeKey, member.bot.hostId)) {
+        homeKeys.add(homeKey)
+      } else {
+        feeds.set(homeKey, getStructuredAgentSessionStatusFeed(botHostTarget(member.bot.hostId)))
       }
     }
   }
@@ -46,8 +57,35 @@ export function subscribeFilterSources(
   }
   stops.push(statuses.subscribeChanges(listener))
   stops.push(subscribeAppStoreKeys(['unreadAgentCompletionPanes'], listener))
-  stops.push(subscribeBotNeedsYou(() => listener()))
-  stops.push(subscribeBotAttention(() => listener()))
-  stops.push(subscribeToBotChanges(() => listener()))
+  stops.push(
+    subscribeBotNeedsYou((key) => {
+      if (botKeys.has(key)) {
+        listener()
+      }
+    })
+  )
+  stops.push(
+    subscribeBotAttention((key) => {
+      if (botKeys.has(key)) {
+        listener()
+      }
+    })
+  )
+  // The catalog broadcasts whole lists; only a host this table's bots live on coming or going can
+  // change how they read (owned home vs host feed), so only that wakes the reader.
+  let liveHosts = readLiveBotHostIds()
+  stops.push(
+    subscribeToBotChanges(() => {
+      const now = readLiveBotHostIds()
+      if (now === liveHosts) {
+        return
+      }
+      const was = liveHosts
+      liveHosts = now
+      if (now.some((id) => hostIds.has(id)) || was.some((id) => hostIds.has(id))) {
+        listener()
+      }
+    })
+  )
   return () => stops.forEach((stop) => stop())
 }
