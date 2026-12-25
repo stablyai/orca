@@ -12,7 +12,7 @@ import { botMemoryEditorSave } from './bot-memory-editor-save'
 import { createBotMemoryHistory } from './bot-memory-history'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { createBotTurnContext } from './bot-turn-context'
-import type { BotChatJournal } from './bot-turn-rows'
+import { type BotChatJournal, lastAnsweredPrompt } from './bot-turn-rows'
 
 export const FOLDER = '/home/me/.orca/bots/scout'
 export const MEMORY = join(FOLDER, 'MEMORY.md')
@@ -126,6 +126,8 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
       }
       return gathered.read()
     },
+    lastAnsweredPrompt: async (sessionId) =>
+      lastAnsweredPrompt({ items: journals.get(sessionId) ?? [], openerIds: new Map() }),
     latestTurn: async (sessionId) => {
       counts.latestTurn += 1
       return journals.get(sessionId) ?? []
@@ -163,17 +165,13 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
     turnEndWaitMs
   )
   const notes: string[] = []
-  /** `delivered: false`: the agent resumed, so what it holds is unknown. */
-  const conversation = (sessionId: string, delivered = true) => {
-    context.launched(
-      sessionId,
-      'bot-1',
-      FOLDER,
-      { soul: 'Be brief.', memory },
-      delivered,
-      HELD_BOT_RULES,
-      !delivered
-    )
+  /** `delivered: false`: the agent resumed, so what it holds is unknown. `earlier`: rows from before
+   *  its launch. */
+  const conversation = (
+    sessionId: string,
+    delivered = true,
+    earlier: AgentJournalItemBody[] = []
+  ) => {
     const journal: AgentJournalRenderItem[] = delivered ? [] : (journals.get(sessionId) ?? [])
     journals.set(sessionId, journal)
     const show = (bodies: AgentJournalItemBody[]): void => {
@@ -187,6 +185,16 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
         })
       }
     }
+    show(earlier)
+    context.launched(
+      sessionId,
+      'bot-1',
+      FOLDER,
+      { soul: 'Be brief.', memory },
+      delivered,
+      HELD_BOT_RULES,
+      !delivered
+    )
     return {
       /** A turn start: what its agent is sent, now given. */
       started: async () => {
@@ -250,7 +258,15 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
         context.turnEnded?.(
           sessionId,
           turnId,
-          async () => ({ items: journal, openerIds: new Map() }),
+          // As the host reads it: a first end's window opens at the turn's own prompt.
+          async (since) => {
+            const opener = turn?.kind === 'turn' ? turn.userItemId : undefined
+            const from = since ?? journal.find(({ itemId }) => itemId === opener)?.sequence ?? 0
+            return {
+              items: journal.filter(({ sequence }) => sequence >= from),
+              openerIds: new Map()
+            }
+          },
           async (_id, body) => void notes.push(`${sessionId}: ${body.text}`)
         )
         await record.after('bot-1', async () => undefined)

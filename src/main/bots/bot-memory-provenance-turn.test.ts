@@ -11,6 +11,15 @@ const DANA = 'Slack, Dana <https://app.slack.com/client/T1/C1>'
 const sources = (text: string) =>
   parseBotMemoryFacts(text).map(({ text: fact, source }) => [fact, source])
 
+const turn = (turnId: string, userItemId: string, at: number) => ({
+  kind: 'turn' as const,
+  turnId,
+  userItemId,
+  state: 'completed' as const,
+  requestedAt: at,
+  completedAt: at + 5
+})
+
 describe('where memories came from', () => {
   it('a Slack fact stays tagged when an owner turn in the same window prints the file', async () => {
     const { conversation, read, write } = bot('')
@@ -178,6 +187,66 @@ describe('where memories came from', () => {
     expect(sources(read())).toEqual([
       ['a', null],
       ['x', DANA]
+    ])
+  })
+
+  // #74213: after a restart, every chat's whole history was named on each line of a rewrite.
+  it("names no idle chat, nor a resumed chat's answered senders, on the owner's new facts", async () => {
+    const { conversation, forget, read, write } = bot(
+      '- kept · from: Webhook GitHub\n- old · from: Webhook GitHub\n'
+    )
+    for (const name of ['A', 'B']) {
+      conversation(`idle-${name}`, false, [
+        said('run', { memorySource: `Automation ${name}` }),
+        { ...turn(`${name}1`, `idle-${name}-0`, 10), state: 'interrupted' }
+      ])
+    }
+    const chat = conversation('chat', false, [
+      said('earlier', asker('Dana')),
+      turn('c1', 'chat-0', 20)
+    ])
+    await chat.started()
+    await forget('old', 'chat')
+    write('- kept\n- old\n- new\n')
+    await chat.ended(said('tidy your memory'), edits('- new'), turn('c2', 'chat-2', 100))
+    expect(sources(read())).toEqual([
+      ['kept', 'Webhook GitHub'],
+      ['old', null],
+      ['new', null]
+    ])
+  })
+
+  it('names a sender still unanswered when the chat resumed', async () => {
+    const { conversation, read, write } = bot('- a\n')
+    const chat = conversation('chat', false, [
+      said('earlier', { memorySource: 'Automation A' }),
+      said('remember X', asker('Dana')),
+      turn('c1', 'chat-0', 20)
+    ])
+    await chat.started()
+    write('- a\n- X\n')
+    await chat.ended(said('go on'), edits('- X'), turn('c2', 'chat-3', 100))
+    expect(sources(read())).toEqual([
+      ['a', null],
+      ['X', DANA]
+    ])
+  })
+
+  it('names a chat that ended earlier when its own turn end could not mark its facts', async () => {
+    const { conversation, failReplaces, read, write } = bot('- a\n')
+    const slack = conversation('slack')
+    await slack.started()
+    write('- a\n- X\n')
+    failReplaces(3)
+    await slack.ended(said('remember X', asker('Dana')), edits('- X'), turn('s1', 'slack-0', 10))
+    expect(read()).toBe('- a\n- X\n')
+
+    const chat = conversation('chat')
+    await chat.started()
+    await chat.ended(said('hi'), turn('c1', 'chat-0', 100))
+    expect(sources(read())).toEqual([
+      ['a', null],
+      ['X', DANA]
     ])
   })
 })

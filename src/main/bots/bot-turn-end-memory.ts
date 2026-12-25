@@ -20,7 +20,7 @@ import {
   botMemoryKnown,
   botTurnFingerprint as fingerprint
 } from './bot-turn-memory-update'
-import type { BotTurnGiven as Given } from './bot-turn-given'
+import { type BotTurnGiven as Given, runningBotTurn } from './bot-turn-given'
 import { memoryFactProof, writtenHomeFileText, wroteMemoryFacts } from './bot-turn-source'
 import {
   besideTurn,
@@ -143,8 +143,7 @@ export function endBotTurnMemory(
     memoryAtStart: null,
     topicsAtStart: null,
     receiptAtStart: null,
-    turnEpoch: endEpoch,
-    turnActive: true
+    ...runningBotTurn(endEpoch)
   })
   return record
     .after(
@@ -156,14 +155,14 @@ export function endBotTurnMemory(
         const turn = since === null ? items : items.filter((item) => item.sequence > since)
         // The other conversations, read only when this end can take a fact into the shared
         // baseline: their outside turns may have written it.
-        const own = { sessionId, scannedThrough: since, turn }
         const opened = turnOpenedAt(items, turnId)
         const { label, alone, alongside } = besideTurn(
-          own,
+          { sessionId, scannedThrough: since, resumedAfter: entry.resumedAfter, turn },
           opened,
           chats,
           () => eligibleTurnPeers(given, sessionId, entry.botId, opened),
-          MAX_CONCURRENT_WRITER_PEERS
+          MAX_CONCURRENT_WRITER_PEERS,
+          recorded !== null
         )
         const ended = turnRows(journal, turnId, turn)
         const edited = hasEditRow(ended)
@@ -288,6 +287,7 @@ export function endBotTurnMemory(
             : null
         update(sessionId, {
           scannedThrough: scanned,
+          ...(now.untaggedEpoch === endEpoch ? { untaggedEpoch: null } : {}),
           ...(settledAt !== null ? { lastTurnCompletedAt: settledAt, turnActive: false } : {}),
           ...(ownSoul !== null ? { soul: ownSoul } : {}),
           ...(ownMemory

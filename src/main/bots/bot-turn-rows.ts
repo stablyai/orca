@@ -40,6 +40,16 @@ export function realTurnCompleted(journal: AgentJournalTurnOpenerRows, turnId: s
   )
 }
 
+/** The sequence of the latest turn's opener; null unless that turn is a completed real one. */
+export function lastAnsweredPrompt(journal: AgentJournalTurnOpenerRows): number | null {
+  const turn = journal.items.findLast(
+    (item) => item.body.kind === 'turn' && isRootAgentJournalItem(item)
+  )?.body
+  return turn?.kind === 'turn' && turn.userItemId && realTurnCompleted(journal, turn.turnId)
+    ? (agentJournalTurnOpener(journal, turn.userItemId)?.sequence ?? null)
+    : null
+}
+
 /** When the ended turn was asked for; null when its row doesn't say. */
 export function turnOpenedAt(
   items: readonly AgentJournalRenderItem[],
@@ -142,12 +152,15 @@ export function ownerOnlyTurns(
 /** A bot's conversations as a turn end reads them, never more of a chat than the end needs. */
 export type BotChatJournal = {
   /** Where the chat's person messages after `after` came from; all of them when null (a chat's
-   *  first end since Orca started can't tell where its last end read through). Never its rows. */
+   *  first end since Orca started may not tell where its last end read through). Never its rows. */
   sourcesAfter: (sessionId: string, after: number | null) => Promise<BotMemorySources>
   /** Batched multi-session `sourcesAfter` for peers in one host database read. */
   sourcesAfterMany: (
     sessions: readonly { sessionId: string; after: number | null }[]
   ) => Promise<BotMemorySources>
+  /** The sequence of the message that opened the chat's latest turn; null unless that turn is a
+   *  completed real one. */
+  lastAnsweredPrompt: (sessionId: string) => Promise<number | null>
   latestTurn: (sessionId: string) => Promise<readonly AgentJournalRenderItem[] | null>
   /** Batched multi-session `turnRanSince` (up to `limit` matches) in one host database read. */
   turnsRanSince: (
@@ -162,6 +175,7 @@ export const NO_BOT_MEMORY_SOURCES: BotMemorySources = { places: [], urls: [] }
 export const NO_BOT_CHAT_JOURNAL: BotChatJournal = {
   sourcesAfter: async () => NO_BOT_MEMORY_SOURCES,
   sourcesAfterMany: async () => NO_BOT_MEMORY_SOURCES,
+  lastAnsweredPrompt: async () => null,
   latestTurn: async () => [],
   turnsRanSince: async () => []
 }
@@ -191,7 +205,14 @@ export function peerTurnRows(
 }
 
 /** One of the bot's conversations at a turn end, and where its last end read through. */
-export type BotTurnBeside = { sessionId: string; scannedThrough: number | null; epoch?: number }
+export type BotTurnBeside = {
+  sessionId: string
+  scannedThrough: number | null
+  /** Where its sources start while `scannedThrough` is null. */
+  resumedAfter?: Promise<number | null> | null
+  epoch?: number
+  untagged?: boolean
+}
 
 /** Same-bot peers that may have overlapped a turn opened at `opened` (settled-before peers excluded). */
 export function eligibleTurnPeers(
@@ -200,7 +221,9 @@ export function eligibleTurnPeers(
     {
       botId: string
       scannedThrough: number | null
+      resumedAfter: Promise<number | null> | null
       turnActive: boolean
+      untaggedEpoch: number | null
       lastTurnCompletedAt: number | null
       turnEpoch: number
     }
@@ -219,7 +242,13 @@ export function eligibleTurnPeers(
         other.lastTurnCompletedAt === null ||
         other.lastTurnCompletedAt >= opened)
     ) {
-      peers.push({ sessionId: id, scannedThrough: other.scannedThrough, epoch: other.turnEpoch })
+      peers.push({
+        sessionId: id,
+        scannedThrough: other.scannedThrough,
+        resumedAfter: other.resumedAfter,
+        epoch: other.turnEpoch,
+        untagged: other.untaggedEpoch !== null
+      })
     }
   }
   return peers
@@ -227,14 +256,16 @@ export function eligibleTurnPeers(
 
 /** The bot's other conversations at a turn end, each read once and only when asked: where the facts
  *  the turn's window wrote came from, and whether no other turn ran beside it since `opened`. The
- *  ended chat's first end since start reads its whole history's sources, as its window opens there;
- *  `turn` is its rows after its last end otherwise. */
+ *  ended chat's first end since start reads its history's sources, all of them unless it knows where
+ *  it resumed; `turn` is its rows after its last end otherwise. */
 export function besideTurn(
   own: BotTurnBeside & { turn: readonly AgentJournalRenderItem[] },
   opened: number | null,
   chats: BotChatJournal,
   conversations: () => readonly BotTurnBeside[],
-  maxConcurrent: number
+  maxConcurrent: number,
+  /** False: every line reads as new, whoever wrote it, so its source may be any of them. */
+  recordKnown: boolean
 ) {
   const peerKey = (peers: readonly BotTurnBeside[]): string =>
     peers.map((peer) => `${peer.sessionId}:${peer.epoch ?? ''}`).join('\0')
@@ -269,6 +300,8 @@ export function besideTurn(
     }
     return concurrent
   }
+  const sourcesFrom = async (chat: BotTurnBeside): Promise<number | null> =>
+    chat.scannedThrough ?? (recordKnown && chat.resumedAfter ? await chat.resumedAfter : null)
   const turnSources = (): BotMemorySources => botMemorySourcesOf(own.turn.map(({ body }) => body))
   return {
     label: () => {
@@ -277,16 +310,28 @@ export function besideTurn(
       if (source === undefined || sourceKey !== key) {
         sourceKey = key
         source = (async (): Promise<string | null> => {
-          const peerBatch = peers.map(({ sessionId, scannedThrough }) => ({
-            sessionId,
-            after: scannedThrough
-          }))
           // Unread history may hold an outside source: no label beats crediting the owner. The turn's
           // own rows, already in that history, come after it.
-          const [ownHistory, peerSources] = await Promise.all([
-            own.scannedThrough === null ? chats.sourcesAfter(own.sessionId, null) : null,
-            peerBatch.length > 0 ? chats.sourcesAfterMany(peerBatch) : NO_BOT_MEMORY_SOURCES
+          const [ownHistory, ran] = await Promise.all([
+            own.scannedThrough === null
+              ? sourcesFrom(own).then((after) => chats.sourcesAfter(own.sessionId, after))
+              : null,
+            alongside()
           ])
+          const ranIds = new Set(ran.map(({ sessionId }) => sessionId))
+          // An idle chat wrote nothing here, unless its own turn end has yet to mark what it did.
+          const writers =
+            recordKnown && ran.length <= maxConcurrent
+              ? peers.filter((peer) => peer.untagged || ranIds.has(peer.sessionId))
+              : peers
+          const peerBatch = await Promise.all(
+            writers.map(async (peer) => ({
+              sessionId: peer.sessionId,
+              after: await sourcesFrom(peer)
+            }))
+          )
+          const peerSources =
+            peerBatch.length > 0 ? await chats.sourcesAfterMany(peerBatch) : NO_BOT_MEMORY_SOURCES
           return botMemorySourceLabel([
             ...(ownHistory ? [ownHistory] : []),
             turnSources(),

@@ -59,14 +59,22 @@ export type BotTurnGiven = BotTurnSkills & {
   receiptAtStart: BotTurnMemorySnapshot | null
   /** The journal read through at the last turn end; null before the first. */
   scannedThrough: number | null
+  /** The chat's `lastAnsweredPrompt` as its first launch since Orca started found it. */
+  resumedAfter: Promise<number | null> | null
   /** Monotonic counter bumped on launch, handover/plan, and turnEnded entry so stale ends never mark idle. */
   turnEpoch: number
   /** Highest completedAt observed across settled turns; null until a turn with a finite completedAt settles. */
   lastTurnCompletedAt: number | null
   /** True while a turn may be in flight (from launch/handover/plan/turnEnded entry until endBotTurnMemory settles). */
   turnActive: boolean
+  /** The latest turn whose facts no turn end has marked yet; null: none. */
+  untaggedEpoch: number | null
   /** Orca's Tools and Rules: the host's now, and what the agent holds. */
   orcaRules: BotTurnRules
+}
+
+export function runningBotTurn(turnEpoch: number) {
+  return { turnEpoch, turnActive: true, untaggedEpoch: turnEpoch }
 }
 
 /** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
@@ -88,6 +96,7 @@ export function launchedBotTurnGiven(launch: {
   recordedKeys?: AgentSessionBotContextKeys
   /** What it held before a compaction cleared them. */
   heldKeys?: AgentSessionBotContextKeys
+  lastAnsweredPrompt: () => Promise<number | null>
 }): BotTurnGiven {
   const { files, delivered, prior, resumed, recordedKeys } = launch
   const lastKeys = resumed ? (recordedKeys ?? launch.heldKeys) : undefined
@@ -127,15 +136,28 @@ export function launchedBotTurnGiven(launch: {
     memoryAtStart: null,
     receiptAtStart: null,
     scannedThrough: kept?.scannedThrough ?? null,
+    resumedAfter: launchedResumedAfter(launch, kept),
     turnEpoch: (prior?.turnEpoch ?? 0) + 1,
     lastTurnCompletedAt: resumed ? (prior?.lastTurnCompletedAt ?? null) : null,
     turnActive: true,
+    untaggedEpoch: prior?.untaggedEpoch ?? null,
     skillsNow: null,
     skills: fingerprint(null),
     launchedSkills: fingerprint(null),
     skillProjects: launch.skillProjects,
     orcaRules: botLaunchedTurnRules(launch.orcaRules)
   }
+}
+
+/** Read only before the chat's first turn here: one completed later may still have facts to mark. */
+function launchedResumedAfter(
+  launch: Parameters<typeof launchedBotTurnGiven>[0],
+  kept: BotTurnGiven | undefined
+): Promise<number | null> | null {
+  if (kept) {
+    return kept.resumedAfter
+  }
+  return launch.resumed && !launch.prior ? launch.lastAnsweredPrompt() : null
 }
 
 /** Forget what the agent holds of home files, recent chats and skill updates (compaction or
