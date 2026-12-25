@@ -34,7 +34,7 @@ import type {
 import type {
   WorkerDispatchAwaitingUsage,
   WorkerDispatchUsage
-} from '../../workers/usage/worker-dispatch-usage'
+} from '../../workers/usage/worker-dispatch-usage-summary'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {

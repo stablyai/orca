@@ -6,7 +6,7 @@ import {
   automationPromptCacheSummaries,
   automationUsagePending
 } from '#shared/automations/history/automation-prompt-cache-breakdown'
-import { summarizeWorkerPromptCache } from '../../../orchestration/workers/usage/worker-dispatch-usage'
+import { summarizeWorkerPromptCache } from '../../../orchestration/workers/usage/worker-dispatch-usage-summary'
 import { recordAndReadWorkerUsage } from './worker-usage-read'
 
 /** This host's prompt cache hit rates per source and agent, and per automation, bot and worker

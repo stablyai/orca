@@ -1,10 +1,15 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
 import type { AutomationUsageInput } from '../../../../../shared/backend/backend-service-contract'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import { readThroughReaderEntry } from '../../db/reader-worker/orchestration-reader-test-fixture'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { toSqliteUtcTimestamp } from '../../db/utc-timestamp'
-import { readWorkerDispatchUsage, summarizeWorkerPromptCache } from './worker-dispatch-usage'
+import { readWorkerDispatchUsage } from './worker-dispatch-usage'
+import { summarizeWorkerPromptCache } from './worker-dispatch-usage-summary'
 import { recordSettledWorkerUsage } from './worker-usage-recorder'
 
 const MINUTE = 60_000
@@ -31,17 +36,29 @@ function known(provider: 'claude' | 'codex', read: number): AutomationRunUsage {
   }
 }
 
+let dir: string
+let stopReading: () => void
 const dbs: OrchestrationDb[] = []
+function openDb(): OrchestrationDb {
+  const db = new OrchestrationDb(path.join(dir, `orchestration-${dbs.length}.db`))
+  dbs.push(db)
+  return db
+}
+beforeEach(() => {
+  dir = mkdtempSync(path.join(tmpdir(), 'orca-worker-dispatch-usage-'))
+  stopReading = readThroughReaderEntry()
+})
 afterEach(() => {
+  stopReading()
   for (const db of dbs.splice(0)) {
     db.close()
   }
+  rmSync(dir, { recursive: true, force: true })
 })
 
 describe('worker Dispatch usage', () => {
   it('records each settled Dispatch once, and measures only Dispatches with a session to themselves', async () => {
-    const db = new OrchestrationDb(':memory:')
-    dbs.push(db)
+    const db = openDb()
     const dispatch = (
       handle: string,
       createdMinutesAgo: number,
@@ -145,8 +162,7 @@ describe('worker Dispatch usage', () => {
 
 describe('paired-server worker Dispatch usage', () => {
   it("reads a worker that ran on a paired server from that server, never from this host's logs", async () => {
-    const db = new OrchestrationDb(':memory:')
-    dbs.push(db)
+    const db = openDb()
     const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'remote task' })
     const { id } = createRootDispatch(db, task.id, 'term_remote')
     const startedAt = NOW - 20 * MINUTE

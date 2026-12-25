@@ -9,7 +9,10 @@ import {
   unavailableAgentUsage,
   type AgentUsageClients
 } from '../../../../usage/agent-window/agent-window-usage'
-import { SESSION_METER_TAIL_MS, type WorkerDispatchAwaitingUsage } from './worker-dispatch-usage'
+import {
+  SESSION_METER_TAIL_MS,
+  type WorkerDispatchAwaitingUsage
+} from './worker-dispatch-usage-summary'
 import { writeWorkerDispatchUsage } from './worker-dispatch-usage-write'
 
 /** Bounds one pass, so a first read after many settled workers stays quick; the rest wait for the next. */

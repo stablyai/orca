@@ -1,7 +1,7 @@
 import type { RpcContext } from '../../core'
 import { recordSettledWorkerUsage } from '../../../orchestration/workers/usage/worker-usage-recorder'
 import { federatedWorkerUsageReader } from '../../../orchestration/workers/usage/federated-worker-usage'
-import type { WorkerDispatchUsage } from '../../../orchestration/workers/usage/worker-dispatch-usage'
+import type { WorkerDispatchUsage } from '../../../orchestration/workers/usage/worker-dispatch-usage-summary'
 import { orchestrationReader } from '../../../orchestration/db/reader-worker/orchestration-reader-client'
 
 /** Records what settled since the last pass, then reads every recorded worker Dispatch. `pending`
