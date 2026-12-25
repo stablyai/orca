@@ -3,6 +3,8 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { formatSshUserFacingError } from './ssh-user-facing-error'
+import { appStoreActions } from '@/store/actions'
 
 /** Only explicit restoreRemoved lifts tombstones; plain config sync must preserve removals. */
 export function useSshConfigSync(onSynced: () => Promise<void>): {
@@ -11,7 +13,7 @@ export function useSshConfigSync(onSynced: () => Promise<void>): {
 } {
   const t = useTranslate()
   const mountedRef = useMountedRef()
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [syncing, setSyncing] = useState(false)
 
   const sync = async (options?: { restoreRemoved?: boolean }): Promise<void> => {
@@ -44,7 +46,7 @@ export function useSshConfigSync(onSynced: () => Promise<void>): {
       if (mountedRef.current) {
         toast.error(
           err instanceof Error
-            ? err.message
+            ? formatSshUserFacingError(err.message)
             : t('auto.components.settings.SshPane.f495689b82', 'Import failed')
         )
       }

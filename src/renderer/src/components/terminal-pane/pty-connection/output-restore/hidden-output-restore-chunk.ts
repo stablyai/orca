@@ -3,24 +3,72 @@ import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import { HIDDEN_OUTPUT_RESTORE_PENDING_CHARS } from './hidden-output-restore-limits'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type {
+  RestoredSnapshotBaseline,
+  PaneSessionBase,
+  HiddenRestoreProgress
+} from '../pane-session-field-groups'
+import type { PaneCapabilityReplies } from '../emulation/pane-capability-replies'
 import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-restore-chunk'
 import {
   EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
   scanTerminalReplyQuerySequences
 } from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
-import { isPrimaryDeviceAttributesQuerySequence } from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
-import { flushTerminalOutput } from '@/lib/pane-manager/pane-terminal-output-scheduler'
-import { writeXtermParseBarrier } from '@/lib/pane-manager/xterm-parse-barrier'
+import {
+  isPrimaryDeviceAttributesQuerySequence,
+  isTerminalPixelSizeQuerySequence
+} from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
+import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
+import { replyTerminalPixelSizeQuery } from '../../emulation/terminal-capability-replies'
 
-export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): void {
+type RestoredSnapshotReconciliation =
+  | { action: 'write'; data: string; meta: PtyDataMeta | undefined }
+  | { action: 'drop-duplicate' }
+  | { action: 'force-fresh-restore' }
+
+export type HiddenOutputRestoreChunk = {
+  answerSnapshotCoveredQueries: (
+    chunk: PendingHiddenOutputRestoreChunk,
+    snapshotSeq: number | null | undefined
+  ) => void
+  queueLiveChunkDuringRestore: (data: string, meta?: PtyDataMeta) => void
+  getChunkDataAfterSnapshot: (
+    chunk: PendingHiddenOutputRestoreChunk,
+    snapshotSeq: number | undefined
+  ) => string | null
+  reconcileChunkAgainstRestoredSnapshot: (
+    data: string,
+    meta: PtyDataMeta | undefined
+  ) => RestoredSnapshotReconciliation
+}
+
+type HiddenOutputRestoreChunkSession = PaneSessionBase &
+  RestoredSnapshotBaseline &
+  HiddenOutputRestoreChunk &
+  HiddenRestoreProgress &
+  PaneCapabilityReplies &
+  Pick<
+    ConnectPanePtySession,
+    | 'transportStreamGeneration'
+    | 'canUseHiddenOutputSnapshot'
+    | 'clearHiddenOutputRestoreState'
+    | 'hiddenOutputRestorePendingOverflow'
+    | 'salvageRendererQueriesFromDiscardedRestoreData'
+    | 'armHiddenOutputRestoreForegroundDeadline'
+    | 'hiddenOutputRestorePendingChars'
+    | 'hiddenOutputRestorePendingChunks'
+  >
+
+export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSession): void {
   let coveredQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   let coveredQueryPtyId: string | null = null
   let coveredQueryGeneration: number | undefined
   let coveredQueryHighWater = 0
   let coveredQuerySnapshotSeq = 0
-  session.answerSnapshotCoveredPrimaryDeviceAttributes = function (
+  session.answerSnapshotCoveredQueries = function (
     chunk: PendingHiddenOutputRestoreChunk,
-    snapshotSeq: number | undefined
+    snapshotSeq: number | null | undefined
   ): void {
     if (typeof chunk.seq !== 'number' || typeof snapshotSeq !== 'number') {
       return
@@ -56,13 +104,12 @@ export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): vo
     )
     coveredQueryHighWater = coveredEndSeq
     coveredQueryScan = mapsToSeq ? scan.state : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
-    let primaryQueryCount = 0
-    for (const query of scan.queries) {
-      if (isPrimaryDeviceAttributesQuerySequence(query.data)) {
-        primaryQueryCount += 1
-      }
-    }
-    if (primaryQueryCount > 0) {
+    const answeredQueries = scan.queries.filter(
+      (query) =>
+        isTerminalPixelSizeQuerySequence(query.data) ||
+        isPrimaryDeviceAttributesQuerySequence(query.data)
+    )
+    if (answeredQueries.length > 0) {
       const streamGeneration = session.transportStreamGeneration
       // Drain earlier reports without disturbing the snapshot's incomplete parser tail.
       flushTerminalOutput(session.pane.terminal)
@@ -74,8 +121,16 @@ export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): vo
         ) {
           return
         }
-        for (let index = 0; index < primaryQueryCount; index += 1) {
-          session.terminalCapabilityRepliesDisposable.replyPrimaryDeviceAttributesQuery()
+        for (const query of answeredQueries) {
+          if (
+            !replyTerminalPixelSizeQuery(
+              session.pane.terminal,
+              session.sendDesktopQueryReplyImmediate,
+              query.data
+            )
+          ) {
+            session.terminalCapabilityRepliesDisposable.replyPrimaryDeviceAttributesQuery()
+          }
         }
       })
     }
@@ -152,11 +207,6 @@ export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): vo
     return chunk.data.slice(offset)
   }
 
-  type RestoredSnapshotReconciliation =
-    | { action: 'write'; data: string; meta: PtyDataMeta | undefined }
-    | { action: 'drop-duplicate' }
-    | { action: 'force-fresh-restore' }
-
   // Why: same slicing as session.getChunkDataAfterSnapshot but for post-restore live chunks, which main's ACK backlog can still deliver at/before the snapshot seq (and can trim seq ranges silently).
   session.reconcileChunkAgainstRestoredSnapshot = function (
     data: string,
@@ -190,7 +240,7 @@ export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): vo
       return { action: 'force-fresh-restore' }
     }
     if (meta.seq <= session.restoredSnapshotBaselineSeq) {
-      session.answerSnapshotCoveredPrimaryDeviceAttributes(
+      session.answerSnapshotCoveredQueries(
         { data, seq: meta.seq, rawLength },
         session.restoredSnapshotBaselineSeq
       )
@@ -204,7 +254,7 @@ export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): vo
       return { action: 'force-fresh-restore' }
     }
     const sliced = data.slice(session.restoredSnapshotBaselineSeq - startSeq)
-    session.answerSnapshotCoveredPrimaryDeviceAttributes(
+    session.answerSnapshotCoveredQueries(
       { data, seq: meta.seq, rawLength },
       session.restoredSnapshotBaselineSeq
     )

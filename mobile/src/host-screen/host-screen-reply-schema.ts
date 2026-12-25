@@ -1,8 +1,13 @@
 import * as z from 'zod'
-import type { PersistedUIState } from '../../../src/shared/persisted-ui-state-types'
-import type { RepoIcon } from '../../../src/shared/repo-icon'
-import { hostUnionArms, salvagedOptional, salvagingArray } from '../../../src/shared/zod-salvage'
-import { NODE_PLATFORM_NAMES } from '../transport/mobile-runtime-host-platform'
+import type { PersistedUIState } from '../../../src/shared/orca-profiles/persisted-ui-state-types'
+import type { RepoIcon } from '../../../src/shared/repository/appearance/repo-icon'
+import { keptCheckoutCertainty } from '../../../src/shared/worktree/create-types'
+import {
+  hostUnionArms,
+  salvagedOptional,
+  salvagingArray
+} from '../../../src/shared/validation/zod-salvage'
+import { NODE_PLATFORM_NAMES } from '../transport/connection/mobile-runtime-host-platform'
 
 export const WORKSPACE_GROUP_BY_ARMS = hostUnionArms<PersistedUIState['groupBy']>({
   none: true,
@@ -29,6 +34,7 @@ const WORKSPACE_AGENT_ACTIVITY_LAYOUT_ARMS = hostUnionArms<
 const repoIconBranches = {
   lucide: z.looseObject({ type: z.literal('lucide'), name: z.string() }),
   emoji: z.looseObject({ type: z.literal('emoji'), emoji: z.string() }),
+  letters: z.looseObject({ type: z.literal('letters'), text: z.string() }),
   image: z.looseObject({
     type: z.literal('image'),
     src: z.string(),
@@ -38,6 +44,7 @@ const repoIconBranches = {
 const mobileRepoIconSchema = z.union([
   repoIconBranches.lucide,
   repoIconBranches.emoji,
+  repoIconBranches.letters,
   repoIconBranches.image
 ])
 
@@ -65,6 +72,9 @@ export const hostRepoCatalogSchema = z
   .looseObject({ repos: hostRepoCatalogRepos })
   .transform((reply) => reply.repos)
 
+/** Image icons' ids by `hostId|repoId` (repoIconFeedKey); older hosts send none. */
+export const hostRepoIconIdsSchema = z.record(z.string(), z.string())
+
 // Snapshot reads: `unchanged` names the catalog the caller holds; older hosts always answer repos.
 export const hostRepoCatalogSnapshotSchema = z.union([
   z
@@ -73,30 +83,29 @@ export const hostRepoCatalogSnapshotSchema = z.union([
   z
     .looseObject({
       repos: hostRepoCatalogRepos,
-      snapshotId: salvagedOptional('snapshotId', z.string().min(1).max(128))
+      snapshotId: salvagedOptional('snapshotId', z.string().min(1).max(128)),
+      repoIconIds: salvagedOptional('repoIconIds', hostRepoIconIdsSchema)
     })
-    .transform(({ repos, snapshotId }) => ({
+    .transform(({ repos, snapshotId, repoIconIds }) => ({
       kind: 'catalog' as const,
       repos,
-      snapshotId: snapshotId ?? null
+      snapshotId: snapshotId ?? null,
+      repoIconIds: repoIconIds ?? {}
     }))
 ])
 
 // Keep target parsing total: absent/malformed targets yield [] and labels degrade to host ids on older hosts. A throw here would also skip the subsequent platform write.
+export const hostSshTargetSummarySchema = z.looseObject({
+  id: z.string(),
+  label: z.string(),
+  // Read raw: an arm a newer desktop adds must leave the badge as it is, not read as a verdict.
+  connected: salvagedOptional('connected', z.boolean()),
+  connectionStatus: salvagedOptional('connectionStatus', z.string())
+})
+
 export const hostSshTargetSummariesSchema = z
   .looseObject({
-    targets: salvagedOptional(
-      'targets',
-      salvagingArray(
-        z.looseObject({
-          id: z.string(),
-          label: z.string(),
-          // Read raw: an arm a newer desktop adds must leave the badge as it is, not read as a verdict.
-          connected: salvagedOptional('connected', z.boolean()),
-          connectionStatus: salvagedOptional('connectionStatus', z.string())
-        })
-      )
-    )
+    targets: salvagedOptional('targets', salvagingArray(hostSshTargetSummarySchema))
   })
   .transform((reply) => reply.targets ?? [])
   .catch(() => [])
@@ -158,12 +167,28 @@ export const hostViewSettingsSchema = z
 // headlessActivationNeedsHostRenderer is a total guard inside a fire-and-forget startup task: a throwing reader would cause an unhandled rejection and skip terminal loading.
 export const hostScreenUnreadReplySchema = z.unknown()
 
+// Whether the host answered the delete by keeping the workspace. Anything unrecognized is a plain acceptance, as older hosts send.
+export const worktreeRemovalReplySchema = z
+  .looseObject({
+    replacementCheckoutAtPath: z.literal(true).optional().catch(undefined),
+    replacementCheckoutUnconfirmed: z.literal(true).optional().catch(undefined)
+  })
+  .catch({})
+  .transform(keptCheckoutCertainty)
+
 // null: no orca.yaml archive script needs trust. Absent (older host) or malformed: unknown, so the hook does not run.
 export const worktreeArchiveHookTrustSchema = z
   .looseObject({
     archiveTrust: salvagedOptional(
       'archiveTrust',
-      z.looseObject({ contentHash: z.string().min(1), scriptContent: z.string() }).nullable()
+      z
+        .looseObject({
+          contentHash: z.string().min(1),
+          scriptContent: z.string(),
+          // The folder every workspace shares, where a folder owner's archive runs; older hosts omit it.
+          sharedFolder: z.string().optional()
+        })
+        .nullable()
     )
   })
   .transform((reply) => reply.archiveTrust)

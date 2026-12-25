@@ -1,15 +1,20 @@
-import React, { useState } from 'react'
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
+import React, { useId, useState } from 'react'
 import { Folder } from 'lucide-react'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { RemoteFileBrowser } from '../../host-path-browser/RemoteFileBrowser'
+import type { CloneFolderOverride } from '../clone-folder/use-clone-folder-override'
+import { CloneFolderNameField } from '../clone-folder/CloneFolderNameField'
+import { localizeCloneFailureGuidance } from './clone-failure-guidance'
 
 type CloneStepProps = {
   cloneUrl: string
   cloneDestination: string
   cloneError: string | null
+  cloneFolder?: CloneFolderOverride | null
   cloneProgress: { phase: string; percent: number } | null
   isCloning: boolean
   disableDestinationPicker?: boolean
@@ -19,6 +24,7 @@ type CloneStepProps = {
   submitDisabled?: boolean
   onUrlChange: (value: string) => void
   onDestChange: (value: string) => void
+  onFolderNameChange?: (value: string) => void
   onPickDestination: () => void
   onClone: () => void
 }
@@ -27,6 +33,7 @@ export function CloneStep({
   cloneUrl,
   cloneDestination,
   cloneError,
+  cloneFolder,
   cloneProgress,
   isCloning,
   disableDestinationPicker = false,
@@ -34,20 +41,34 @@ export function CloneStep({
   cloneTargetLabel,
   onUrlChange,
   onDestChange,
+  onFolderNameChange,
   onPickDestination,
   onClone,
   submitDisabled = false
 }: CloneStepProps): React.JSX.Element {
   const t = useTranslate()
+  const urlFieldId = useId()
+  const destinationFieldId = useId()
   const [browsingDestination, setBrowsingDestination] = useState(false)
   const canBrowseRemoteDestination = Boolean(runtimeEnvironmentId)
-  const canClone = !!cloneUrl.trim() && !!cloneDestination.trim() && !isCloning
+  const [attempted, setAttempted] = useSubmitAttempt()
+  const urlError = useFieldError(attempted && !cloneUrl.trim())
+  const destError = useFieldError(attempted && !cloneDestination.trim())
+  const canClone =
+    !!cloneUrl.trim() &&
+    !!cloneDestination.trim() &&
+    (!cloneFolder || !!cloneFolder.name.trim()) &&
+    !isCloning
+  const submit = (): void => {
+    setAttempted(true)
+    if (canClone && !submitDisabled) {
+      onClone()
+    }
+  }
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
       e.preventDefault()
-      if (canClone) {
-        onClone()
-      }
+      submit()
     }
   }
 
@@ -100,10 +121,12 @@ export function CloneStep({
 
       <div className="space-y-3 pt-1">
         <div className="space-y-1">
-          <label className="text-[11px] font-medium text-muted-foreground">
+          <label htmlFor={urlFieldId} className="text-[11px] font-medium text-muted-foreground">
             {t('auto.components.sidebar.AddRepoSteps.3d4acbe693', 'Git URL')}
           </label>
           <Input
+            id={urlFieldId}
+            {...urlError.props}
             value={cloneUrl}
             onChange={(e) => onUrlChange(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -115,14 +138,20 @@ export function CloneStep({
             disabled={isCloning}
             autoFocus
           />
+          {urlError.hint}
         </div>
 
         <div className="space-y-1">
-          <label className="text-[11px] font-medium text-muted-foreground">
+          <label
+            htmlFor={destinationFieldId}
+            className="text-[11px] font-medium text-muted-foreground"
+          >
             {t('auto.components.sidebar.AddRepoSteps.cloneParentFolder', 'Parent folder')}
           </label>
           <div className="flex gap-2">
             <Input
+              id={destinationFieldId}
+              {...destError.props}
               value={cloneDestination}
               onChange={(e) => onDestChange(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -163,15 +192,26 @@ export function CloneStep({
               <Folder className="size-3.5" />
             </Button>
           </div>
+          {destError.hint}
         </div>
 
-        {cloneError && <p className="text-[11px] text-destructive">{cloneError}</p>}
+        {cloneFolder && onFolderNameChange && (
+          <CloneFolderNameField
+            attempted={attempted}
+            cloneFolder={cloneFolder}
+            disabled={isCloning}
+            onChange={onFolderNameChange}
+            onKeyDown={handleKeyDown}
+          />
+        )}
 
-        <Button
-          onClick={onClone}
-          disabled={!cloneUrl.trim() || !cloneDestination.trim() || isCloning || submitDisabled}
-          className="w-full"
-        >
+        {cloneError && (
+          <p className="text-[11px] text-destructive [overflow-wrap:anywhere]">
+            {localizeCloneFailureGuidance(cloneError, t)}
+          </p>
+        )}
+
+        <Button onClick={submit} disabled={isCloning || submitDisabled} className="w-full">
           {isCloning
             ? t('auto.components.sidebar.AddRepoSteps.69f5b5380d', 'Cloning...')
             : t('auto.components.sidebar.AddRepoSteps.32a7256d85', 'Clone')}

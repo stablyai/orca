@@ -36,6 +36,7 @@ export function SourceControlDialogLayer({
   baseRefRepoId,
   baseRefHostId,
   pickerBaseRef,
+  pickerBaseRefFromReview,
   onSelectBaseRef,
   onUsePrimaryBaseRef,
   sourceControlAiActionsVisible,
@@ -81,8 +82,9 @@ export function SourceControlDialogLayer({
   baseRefHostId?: BaseRefPickerProps['hostId']
   baseRefRepoId: string
   pickerBaseRef: BaseRefPickerProps['currentBaseRef']
+  pickerBaseRefFromReview: boolean
   onSelectBaseRef: BaseRefPickerProps['onSelect']
-  onUsePrimaryBaseRef: NonNullable<BaseRefPickerProps['onUsePrimary']>
+  onUsePrimaryBaseRef: BaseRefPickerProps['onUsePrimary']
   sourceControlAiActionsVisible: boolean
   resolveConflictsEditor: Partial<AgentDialogProps>
   resolveConflictsComposerOpen: boolean
@@ -171,11 +173,13 @@ export function SourceControlDialogLayer({
               )}
             </DialogDescription>
           </DialogHeader>
-          <div className="min-h-0 overflow-y-auto scrollbar-sleek">
+          {/* Why: overflow clips the search field's 3px focus ring; -m-1/p-1 makes room without shifting it. */}
+          <div className="-m-1 min-h-0 overflow-y-auto p-1 scrollbar-sleek">
             <BaseRefPicker
               repoId={baseRefRepoId}
               hostId={baseRefHostId}
               currentBaseRef={pickerBaseRef}
+              currentBaseRefFromReview={pickerBaseRefFromReview}
               onSelect={onSelectBaseRef}
               onUsePrimary={onUsePrimaryBaseRef}
             />

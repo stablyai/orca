@@ -11,7 +11,7 @@ import {
   X
 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { ImeInput } from '@/lib/ime-text-field'
+import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { Button } from '../../ui/button'
 import {
   DropdownMenu,
@@ -131,7 +131,8 @@ export function SshHostsListToolbar(props: SshHostsListToolbarProps): React.JSX.
         ) : (
           <span className="text-xs text-muted-foreground">
             {t('auto.components.settings.SshPaneToolbar.hostCount', '{{count}} hosts', {
-              count: props.totalCount
+              count: props.totalCount,
+              defaultValue_one: '{{count}} host'
             })}
           </span>
         )}

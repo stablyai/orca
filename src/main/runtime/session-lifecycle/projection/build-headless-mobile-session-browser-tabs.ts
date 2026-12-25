@@ -1,17 +1,20 @@
-import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as BrowserOwnership } from '../../session-tabs/mobile-session-publication-preservation'
-import { OrcaRuntimeWithPersistTerminalSurfaceRetirements } from '../../session-tabs/terminal-surface-retirements'
-import type {
-  RuntimeMobileSessionBrowserTab,
-  RuntimeMobileSessionTerminalTab
-} from '../../../../shared/runtime-mobile-session-tab-contracts'
+import type { CoordinatorPaneRetirement } from '../../terminal/lifecycle/coordinator-pane-retirement'
+import type { OrcaRuntimeWithCreateMobileSessionTerminal as MobileTerminalStartup } from '../../terminal/launch/mobile-terminal-create'
+import type { OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal as OwnedMobileTerminalCreate } from '../../terminal/launch/mobile-terminal-owned-create'
+import type { OrcaRuntimeWithCloseStructuredAgentSessionTab as StructuredSessionClose } from '../../session-tabs/chat/structured-session-tab-close'
+import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState as SessionGraphAuthority } from '../../session-graph/session-graph-authority'
+import type { OrcaRuntimeWithWaitForMobileTerminalSurface as MobileTerminalSurface } from '../../terminal/view/mobile-terminal-surface'
+import type { OrcaRuntimeWithCloseHeadlessMobileTerminalTab as HeadlessTerminalClose } from '../../session-tabs/terminal-retirement/headless-terminal-tab-close'
+import type { OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh as MobileSessionRefresh } from './perform-mobile-session-pty-records-refresh'
+import { OrcaRuntimeWithTouchMobileSessionTabsForWorktree } from '../../session-tabs/restoration/mobile-session-membership'
+import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/runtime-session-contracts'
-import { parseAppSshPtyId } from '../../../../shared/ssh-pty-id'
-import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
-import { holdAgentSessionInventory } from '../../agent-session/structured-agent-session-inventory-hold'
-import type { Tab } from '../../../../shared/tab-types'
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import { holdAgentSessionInventory } from '../../session-tabs/inventory/structured-agent-session-inventory-hold'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   captureTerminalCloseRequest,
   resolveTerminalCloseTarget,
@@ -22,86 +25,73 @@ import {
 import type {
   TerminalPaneCloseTarget,
   TerminalSurfaceCloseTarget
-} from '../../../../shared/workspace-layout/terminal-surface-close-target'
+} from '../../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { captureAcknowledgedTerminalTabRetirement } from '../../terminal/surface/workspace-session-terminal-tab-retirement-identity'
 import { closeLeafOrTab } from '../../../persistence/terminal-topology/terminal-topology-commit'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
 
-export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs extends OrcaRuntimeWithPersistTerminalSurfaceRetirements {
-  protected abstract getRendererOwnedBrowserPageIds(
-    ...args: Parameters<BrowserOwnership['getRendererOwnedBrowserPageIds']>
-  ): ReturnType<BrowserOwnership['getRendererOwnedBrowserPageIds']>
-  // Offscreen browser pages live outside renderer graphs; expose session rows or snapshots prune them and close fails with tab_not_found.
-  protected buildHeadlessMobileSessionBrowserTabs(
-    worktreeId: string
-  ): RuntimeMobileSessionBrowserTab[] {
-    const backend = this.offscreenBrowserBackend
-    const rendererPageIds = this.getRendererOwnedBrowserPageIds(worktreeId)
-    // Saved tabs whose page starts on first use are listed as running ones are.
-    const serverTabs =
-      backend && this.agentBrowserBridge?.tabList
-        ? [
-            ...this.agentBrowserBridge
-              .tabList(worktreeId)
-              .tabs.filter((tab) => backend.ownsTab(tab.browserPageId)),
-            ...this.serveBrowserTabs.listUnstarted(worktreeId)
-          ].filter((tab) => !rendererPageIds.has(tab.browserPageId))
-        : []
-    const publishedServerTabs = serverTabs.map((tab) => {
-      const persistedProps = this.getPersistedUnifiedSessionTabProps(
-        worktreeId,
-        this.serveBrowserTabs.unifiedTabId(worktreeId, tab.browserPageId)
-      )
-      return {
-        type: 'browser' as const,
-        // Offscreen pages lack separate workspace identity; use page id like the server browserWorkspaceId fallback.
-        id: tab.browserPageId,
-        title: tab.title || tab.url || 'Browser',
-        browserWorkspaceId: tab.browserPageId,
-        browserPageId: tab.browserPageId,
-        browserProfileId: tab.profileId ?? undefined,
-        url: tab.url || 'about:blank',
-        loading: false,
-        canGoBack: false,
-        canGoForward: false,
-        loadError: tab.loadError ?? undefined,
-        certificateFailure: tab.certificateFailure ?? undefined,
-        ...(persistedProps ? { color: persistedProps.color } : {}),
-        ...(persistedProps ? { isPinned: persistedProps.isPinned === true } : {}),
-        isActive: tab.active === true
-      }
-    })
-    const publishedClientTabs = getRuntimeBrowserPageRegistry(this)
-      .listPages(worktreeId)
-      .map((page) => ({
-        type: 'browser' as const,
-        id: page.browserPageId,
-        title: page.title || page.url || 'Browser',
-        browserWorkspaceId: page.browserPageId,
-        browserPageId: page.browserPageId,
-        browserProfileId: page.browserProfileId,
-        executionHostKey: page.executionHostKey,
-        placement: page.placement,
-        url: page.url,
-        loading: page.loading,
-        canGoBack: page.canGoBack,
-        canGoForward: page.canGoForward,
-        isActive: page.active
-      }))
-    return [...publishedServerTabs, ...publishedClientTabs]
-  }
+export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs extends OrcaRuntimeWithTouchMobileSessionTabsForWorktree {
+  protected abstract getMobileSessionTerminalRetirementProof(
+    ...args: Parameters<StructuredSessionClose['getMobileSessionTerminalRetirementProof']>
+  ): ReturnType<StructuredSessionClose['getMobileSessionTerminalRetirementProof']>
+
+  protected abstract performMobileSessionPtyRecordsRefresh(
+    ...args: Parameters<MobileSessionRefresh['performMobileSessionPtyRecordsRefresh']>
+  ): ReturnType<MobileSessionRefresh['performMobileSessionPtyRecordsRefresh']>
+
+  protected abstract republishMobileSessionTabsSnapshot(
+    ...args: Parameters<StructuredSessionClose['republishMobileSessionTabsSnapshot']>
+  ): ReturnType<StructuredSessionClose['republishMobileSessionTabsSnapshot']>
+
+  protected abstract captureReadyGraphEpoch(
+    ...args: Parameters<SessionGraphAuthority['captureReadyGraphEpoch']>
+  ): ReturnType<SessionGraphAuthority['captureReadyGraphEpoch']>
+
+  protected abstract captureRendererGraphFence(
+    ...args: Parameters<SessionGraphAuthority['captureRendererGraphFence']>
+  ): ReturnType<SessionGraphAuthority['captureRendererGraphFence']>
+
+  protected abstract assertRendererGraphFence(
+    ...args: Parameters<SessionGraphAuthority['assertRendererGraphFence']>
+  ): ReturnType<SessionGraphAuthority['assertRendererGraphFence']>
+
+  protected abstract resolvePtyTabCloseSurfaceAuthority(
+    ...args: Parameters<MobileTerminalSurface['resolvePtyTabCloseSurfaceAuthority']>
+  ): ReturnType<MobileTerminalSurface['resolvePtyTabCloseSurfaceAuthority']>
+
+  protected abstract getMobileSessionTerminalHandle(
+    ...args: Parameters<StructuredSessionClose['getMobileSessionTerminalHandle']>
+  ): ReturnType<StructuredSessionClose['getMobileSessionTerminalHandle']>
+
+  protected abstract closeHeadlessMobileTerminalTab(
+    ...args: Parameters<HeadlessTerminalClose['closeHeadlessMobileTerminalTab']>
+  ): ReturnType<HeadlessTerminalClose['closeHeadlessMobileTerminalTab']>
+
+  protected abstract notifyRendererOfHeadlessTerminalClose(
+    ...args: Parameters<StructuredSessionClose['notifyRendererOfHeadlessTerminalClose']>
+  ): ReturnType<StructuredSessionClose['notifyRendererOfHeadlessTerminalClose']>
+
+  protected abstract isOffscreenMobileSessionBrowserTab(
+    ...args: Parameters<StructuredSessionClose['isOffscreenMobileSessionBrowserTab']>
+  ): ReturnType<StructuredSessionClose['isOffscreenMobileSessionBrowserTab']>
+
+  protected abstract resolveMobileSessionTerminalCommand(
+    ...args: Parameters<MobileTerminalStartup['resolveMobileSessionTerminalCommand']>
+  ): ReturnType<MobileTerminalStartup['resolveMobileSessionTerminalCommand']>
+  protected abstract createRuntimeOwnedMobileSessionTerminal(
+    ...args: Parameters<OwnedMobileTerminalCreate['createRuntimeOwnedMobileSessionTerminal']>
+  ): ReturnType<OwnedMobileTerminalCreate['createRuntimeOwnedMobileSessionTerminal']>
+  protected abstract readonly coordinatorPanes: CoordinatorPaneRetirement
 
   protected getPersistedUnifiedSessionTabProps(
     worktreeId: string,
     tabId: string
   ): Pick<Tab, 'color' | 'isPinned'> | null {
-    const tab =
-      this.getWorkspaceSessionForWorktree(worktreeId)?.unifiedTabs?.[worktreeId]?.find(
-        (candidate) => candidate.id === tabId || candidate.entityId === tabId
-      ) ?? null
+    const tabs = this.getWorkspaceSessionForWorktree(worktreeId)?.unifiedTabs?.[worktreeId]
+    const tab = tabs?.find((candidate) => candidate.id === tabId || candidate.entityId === tabId)
     return tab ? { color: tab.color, isPinned: tab.isPinned } : null
   }
 
@@ -140,6 +130,7 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
         : null
     let ptyIdsToKill: string[] = []
     let refusal: Error | undefined
+    const closingLeafIds = this.coordinatorPanes.leafIdsClosedBy(worktreeId, target)
     const hostIds = () => this.getWorkspaceSessionHostIdsForTab(worktreeId, target.tabId)
     const fenced = acknowledgeTabRetirement !== null
     try {
@@ -170,6 +161,7 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     if (refusal) {
       throw refusal
     }
+    this.coordinatorPanes.retireClosedPanes(worktreeId, target.tabId, closingLeafIds)
     return ptyIdsToKill
   }
 
@@ -218,7 +210,8 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     }
     // Exit may never arrive; leaf-addressed retirement and renderer exit handling are mutually idempotent.
     this.retireClosedTerminalLeafFromMobileSnapshot(worktreeId, target.tabId, target.leafId)
-    this.notifier?.closeTerminalPane?.(target.tabId, target.leafId)
+    this.reconcileAgentStatusForEndedProcessFn?.([`${target.tabId}:${target.leafId}`])
+    this.windowNotifierFor(worktreeId)?.closeTerminalPane?.(target.tabId, target.leafId, worktreeId)
   }
 
   /** A paired client's close of one pane: stops only that pane's process, commits only that pane. */

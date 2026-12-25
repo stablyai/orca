@@ -1,13 +1,24 @@
 import { useAppStore } from '@/store/index'
 import type { RecognizedAgentProcess } from '../../../../../../shared/agent-status/process/agent-process-recognition'
 import { resolveCompatibleAgentTypeForOwner } from '../../../../../../shared/agent-status/title/agent-title-owner'
-import { isRemoteExecutionHostPtyId } from '../../../../../../shared/remote-execution-host-pty-id'
+import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
+
+export type ConfirmedProcessExitRowRetireSession = PaneSessionBase &
+  Pick<
+    ConnectPanePtySession,
+    | 'deferredCommandFinishedStatusDrop'
+    | 'dropCommandFinishedStatusIfSameTurn'
+    | 'deferredConfirmedShellReconcile'
+    | 'reconcileEndedProcessIfPaneQuiet'
+    | 'settleDeferredCommandFinishedStatusDrop'
+  >
 
 /** Retire confirmed process exits even without OSC command marks, as in cmd.exe/Git Bash, which cannot arm a 133;D drop. */
 export function retireLiveAgentRowOnConfirmedProcessExit(
-  session: ConnectPanePtySession,
+  session: ConfirmedProcessExitRowRetireSession,
   exited: RecognizedAgentProcess
 ): void {
   const ptyId = session.transport.getPtyId()
@@ -15,7 +26,7 @@ export function retireLiveAgentRowOnConfirmedProcessExit(
   if (session.deferredCommandFinishedStatusDrop || !ptyId || isRemoteExecutionHostPtyId(ptyId)) {
     return
   }
-  const entry = useAppStore.getState().agentStatusByPaneKey[session.cacheKey]
+  const entry = useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey)
   if (
     !entry ||
     resolveCompatibleAgentTypeForOwner(entry.agentType, exited.agent) !== exited.agent

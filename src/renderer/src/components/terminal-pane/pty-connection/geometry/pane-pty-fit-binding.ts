@@ -1,10 +1,22 @@
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { safeFit } from '@/lib/pane-manager/pane-fit'
-import { bindPanePtyId, getFitOverrideForPty } from '@/lib/pane-manager/mobile-fit-overrides'
+import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
+import {
+  bindPanePtyId,
+  getFitOverrideForPty
+} from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
-export function bindPanePtyFit(session: ConnectPanePtySession): void {
+export type PanePtyFitBinding = {
+  setPanePtyFitBinding: (ptyId: string) => void
+  clearPanePtyFitBinding: () => void
+}
+
+export function bindPanePtyFit(
+  session: PanePtyFitReleaseSession &
+    Pick<ConnectPanePtySession, 'claimPendingVisibleRemoteViewport'>
+): void {
   session.visibleRemoteViewportClaimPtyId = null
   session.pendingVisibleRemoteViewportClaim = false
   session.setPanePtyFitBinding = (ptyId: string): void => {
@@ -38,7 +50,17 @@ export function bindPanePtyFit(session: ConnectPanePtySession): void {
   session.activePanePtyBindingBoundAt = null
 }
 
-export function bindPanePtyFitRelease(session: ConnectPanePtySession): void {
+type PanePtyFitReleaseSession = PaneSessionBase &
+  PanePtyFitBinding &
+  Pick<
+    ConnectPanePtySession,
+    | 'visibleRemoteViewportClaimPtyId'
+    | 'pendingVisibleRemoteViewportClaim'
+    | 'activePanePtyBinding'
+    | 'activePanePtyBindingBoundAt'
+  >
+
+export function bindPanePtyFitRelease(session: PanePtyFitReleaseSession): void {
   session.clearPanePtyFitBinding = (): void => {
     // Clear module-level fit bindings explicitly; DOM removal cannot release them.
     bindPanePtyId(session.pane.id, null, session.deps.tabId)

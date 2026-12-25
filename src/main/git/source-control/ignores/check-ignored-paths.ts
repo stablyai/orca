@@ -1,0 +1,108 @@
+import { lstat } from 'node:fs/promises'
+import { join } from 'node:path'
+import {
+  type GitRuntimeOptions,
+  gitOptionsForWorktree
+} from '../../command-runner/git-runtime-options'
+import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import {
+  encodeGitCheckIgnorePaths,
+  GIT_CHECK_IGNORE_STDIN_ARGS,
+  GIT_CHECK_IGNORE_TIMEOUT_MS,
+  parseGitCheckIgnorePaths,
+  splitGitCheckIgnorePathsByStdinBytes
+} from '../../../../shared/git/paths/git-check-ignore-stdio'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { gitReportedPath } from '../git-pathspec'
+import {
+  hasAncestorInSet,
+  parentDirectoriesOf,
+  withoutPathsInsideSubmodules
+} from '../submodules/submodule-paths'
+
+const PARENT_LSTAT_CONCURRENCY = 8
+
+type CheckIgnoreOptions = GitRuntimeOptions & { noIndex?: boolean }
+
+type GitExecError = Error & { stdout?: string; code?: number | string }
+
+async function runCheckIgnoredPaths(
+  worktreePath: string,
+  relativePaths: string[],
+  options: CheckIgnoreOptions
+): Promise<string[]> {
+  try {
+    const args: string[] = [...GIT_CHECK_IGNORE_STDIN_ARGS]
+    if (options.noIndex) {
+      args.push('--no-index')
+    }
+    const { stdout } = await gitExecFileAsync(args, {
+      ...gitOptionsForWorktree(worktreePath, options),
+      stdin: encodeGitCheckIgnorePaths(relativePaths),
+      timeout: GIT_CHECK_IGNORE_TIMEOUT_MS
+    })
+    return parseGitCheckIgnorePaths(stdout)
+  } catch (error) {
+    const gitError = error as GitExecError
+    if (gitError.code === 1) {
+      return parseGitCheckIgnorePaths(gitError.stdout ?? '')
+    }
+    throw error
+  }
+}
+
+async function runCheckIgnoredPathChunks(
+  worktreePath: string,
+  relativePaths: string[],
+  options: CheckIgnoreOptions
+): Promise<string[]> {
+  const ignored = new Set<string>()
+  for (const chunk of splitGitCheckIgnorePathsByStdinBytes(relativePaths)) {
+    for (const ignoredPath of await runCheckIgnoredPaths(worktreePath, chunk, options)) {
+      ignored.add(ignoredPath)
+    }
+  }
+  return Array.from(ignored)
+}
+
+/** Git accepts a path that is itself a symlink, but refuses anything below one. */
+async function withoutPathsBeyondSymlinks(
+  worktreePath: string,
+  relativePaths: string[],
+  options: GitRuntimeOptions
+): Promise<string[]> {
+  const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
+  const gitPaths = relativePaths.map((path) => gitReportedPath(path, worktreePath, options))
+  const parents = [...parentDirectoriesOf(gitPaths)]
+  const isSymlink = await mapWithConcurrency(parents, PARENT_LSTAT_CONCURRENCY, (parent) =>
+    lstat(join(hostWorktreePath, parent)).then(
+      (stats) => stats.isSymbolicLink(),
+      () => false
+    )
+  )
+  const symlinks = new Set(parents.filter((_, index) => isSymlink[index]))
+  return relativePaths.filter((_, index) => !hasAncestorInSet(gitPaths[index], symlinks))
+}
+
+export async function checkIgnoredPaths(
+  worktreePath: string,
+  relativePaths: string[],
+  options: CheckIgnoreOptions = {}
+): Promise<string[]> {
+  if (relativePaths.length === 0) {
+    return []
+  }
+  try {
+    return await runCheckIgnoredPathChunks(worktreePath, relativePaths, options)
+  } catch (error) {
+    // Git rejects the whole batch for one path inside a submodule or below a symlink; look those up only after a failure.
+    const checkable = await withoutPathsInsideSubmodules(worktreePath, relativePaths, options)
+      .then((paths) => withoutPathsBeyondSymlinks(worktreePath, paths, options))
+      .catch(() => relativePaths)
+    if (checkable.length === relativePaths.length) {
+      throw error
+    }
+    return runCheckIgnoredPathChunks(worktreePath, checkable, options)
+  }
+}

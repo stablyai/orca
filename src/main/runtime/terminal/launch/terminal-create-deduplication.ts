@@ -2,32 +2,134 @@ import { agentPromptRidesLaunchCommand } from '../../../../shared/agent-launch/s
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { TerminalWorkspaceCreationEvidence } from './terminal-workspace-scope'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../../shared/repo-types'
-
-import { OrcaRuntimeWithCreateAgentSession } from '../../session-construction/agent-session/orca-runtime-create-agent-session'
-import type { RuntimeTerminalCreate } from '../../../../shared/runtime-terminal-create-contract'
-import { WORKTREE_CREATE_RESULT_TTL_MS } from '../../workspaces/creation/worktree-create-idempotency'
-import { deriveRemoteRuntimeTerminalCreateHandle } from '../identity/remote-runtime-terminal-create-identity'
-import { withTimeoutResult } from '../../../../shared/promise-timeout-fallback'
-import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../lifecycle/pty-controller-inventory-budget'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type {
+  RuntimeAgentSessionRpcCaller,
+  RuntimeCreateAgentSessionRequest,
+  RuntimeCreateAgentSessionResult,
+  RuntimeEnsureAgentSessionRequest,
+  RuntimeEnsureAgentSessionResult
+} from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { firstSizeFor, type FirstSize, type FirstSizePane } from '../../../pty/pane/pty-first-size'
+import { RuntimeAgentSessionCreation } from '../../session-construction/agent-session/runtime-agent-session-creation'
+import { RuntimeAgentSessionResumption } from '../../session-construction/agent-session/runtime-agent-session-resumption'
+import { OrcaRuntimeWithResolveWorktreeRemovalTarget } from '../../workspaces/workspace-removal-target'
+import { RuntimeAgentLaunchPreparation } from './runtime-agent-launch-preparation'
+import type { TerminalPaneWaits } from '../view/terminal-pane-waits'
+import { RemoteTerminalCreates } from './remote-terminal-creates'
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { WorktreeCreateDedupeOptions } from '../../workspaces/creation/worktree-create-idempotency'
 import { ownerSurfacing } from './terminal-presentation'
-import {
-  type ResolvedWorktree,
-  inferWorktreeIdFromPtyId
-} from '../../workspaces/catalog/runtime-worktree-path-identity'
+import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { getRegisteredSshState } from '../../../ssh/targets/ssh-target-registry'
 import {
-  getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
-  toSshExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host'
+  toSshExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { resolveWorktreeLaunchHost } from '../../workspaces/catalog/worktree-launch-host-repo'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
+import type { TerminalCreateOptions } from './terminal-create-options'
 
-export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRuntimeWithCreateAgentSession {
-  /** A create's scope: its `wslUserAct` lets the folder check start a stopped WSL distro (E9). */
+export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRuntimeWithResolveWorktreeRemovalTarget {
+  private readonly remoteTerminalCreates = new RemoteTerminalCreates({
+    resolveLaunchScope: (selector, options) =>
+      this.resolveTerminalWorkspaceLaunchScope(selector, undefined, options),
+    getPtyController: () => this.ptyController,
+    adoptTerminalHandle: (ptyId, handle) => this.adoptControllerTerminalHandle(ptyId, handle),
+    recordPty: (ptyId, worktreeId, fields) => this.recordPtyWorktree(ptyId, worktreeId, fields),
+    issueHandle: (pty) => this.issuePtyHandle(pty),
+    reattach: (ptyId) => this.mainDaemonAttachments.reconcile(ptyId)
+  })
+
+  private readonly agentLaunchPreparation = new RuntimeAgentLaunchPreparation({
+    getStore: () => this.store,
+    getRuntimeId: () => this.runtimeId,
+    getAccounts: () => this.accounts,
+    ensureStructuredAgentSessionHost: () => this.ensureStructuredAgentSessionHost()
+  })
+
+  private readonly agentSessionCreation = new RuntimeAgentSessionCreation({
+    getStore: () => this.store,
+    getRuntimeId: () => this.runtimeId,
+    getLocalProvider: () => this.getLocalProvider(),
+    resolveLaunchScope: (selector, options) =>
+      this.resolveTerminalWorkspaceLaunchScope(selector, undefined, options),
+    resolveStartupCwd: (workspace, cwd) => this.resolveWorkspaceTerminalStartupCwd(workspace, cwd),
+    createTerminal: (selector, options) => this.createTerminal(selector, options),
+    reconcileTerminalCreate: (...args) => this.remoteTerminalCreates.reconcile(...args)
+  })
+
+  private readonly agentSessionResumption = new RuntimeAgentSessionResumption({
+    getStore: () => this.store,
+    getLocalProvider: () => this.getLocalProvider(),
+    getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
+    readProviderSessionRows: (paneKey) => this.getAgentProviderSessionRowsForPaneFn?.(paneKey),
+    resolveLaunchScope: (selector, options) =>
+      this.resolveTerminalWorkspaceLaunchScope(selector, undefined, options),
+    createClaim: (claim) => this.agentSessionClaimSigner.createClaim(claim),
+    resolveAgentLaunchRuntime: (workspace, agent) =>
+      this.resolveAgentLaunchRuntime(workspace, agent),
+    createTerminal: (selector, options) => this.createTerminal(selector, options)
+  })
+
+  abstract resolveWorkspaceTerminalStartupCwd(
+    workspace: Pick<TerminalWorkspaceLaunchScope, 'path'>,
+    requestedCwd?: string | null
+  ): string | undefined
+  protected abstract buildTerminalWorkspaceEnv(
+    scope: TerminalWorkspaceLaunchScope,
+    baseEnv: Record<string, string>,
+    agentTeamsEnv?: Record<string, string>
+  ): Record<string, string>
+  abstract getAuthoritativeWindowId(missingWindowMessage?: string): number
+  abstract readonly paneWaits: TerminalPaneWaits
+
+  createAgentSession(
+    request: RuntimeCreateAgentSessionRequest,
+    caller?: RuntimeAgentSessionRpcCaller
+  ): Promise<RuntimeCreateAgentSessionResult> {
+    return this.agentSessionCreation.create(request, caller)
+  }
+
+  ensureAgentSession(
+    request: RuntimeEnsureAgentSessionRequest,
+    caller?: RuntimeAgentSessionRpcCaller
+  ): Promise<RuntimeEnsureAgentSessionResult> {
+    return this.agentSessionResumption.ensure(request, caller)
+  }
+
+  dedupeTerminalCreate(
+    ...args: Parameters<RemoteTerminalCreates['dedupe']>
+  ): Promise<RuntimeTerminalCreate> {
+    return this.remoteTerminalCreates.dedupe(...args)
+  }
+
+  resolveAgentTerminalCreateOptions(
+    ...args: Parameters<RuntimeAgentLaunchPreparation['resolveCreateOptions']>
+  ): Promise<TerminalCreateOptions> {
+    return this.agentLaunchPreparation.resolveCreateOptions(...args)
+  }
+
+  checkFreshTerminalStart(
+    ...args: Parameters<RuntimeAgentLaunchPreparation['checkFreshStart']>
+  ): Promise<void> {
+    return this.agentLaunchPreparation.checkFreshStart(...args)
+  }
+
+  /** The first grid of a terminal this process starts in `pane`, from what its windows last measured. */
+  protected firstPaneSize(pane: FirstSizePane): FirstSize {
+    return firstSizeFor(this.getWorkspaceSessionForWorktree(pane.workspaceId), pane, {
+      byGroupId: this.windowPublishers.grids.byGroupId ?? this.terminalGroupGridSizes,
+      singleGroup:
+        this.windowPublishers.grids.singleGroupFor(
+          this.windowPublishers.views.windowIdFor(pane.workspaceId),
+          this.authoritativeWindowId
+        ) ?? this.singleGroupWorkspaceGridSize
+    })
+  }
+
+  /** A create's scope: its `wslUserAct` lets the folder check start a stopped WSL distro. */
   protected resolveTerminalCreateLaunchScope(
     selector: string,
     opts: { wslUserAct?: boolean },
@@ -40,120 +142,6 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       resolvedWorktree,
       resolvedFolder
     )
-  }
-
-  async dedupeTerminalCreate(
-    clientIdentity: string,
-    worktreeSelector: string | undefined,
-    clientMutationId: string | undefined,
-    reconcileExisting: boolean,
-    run: (
-      canonicalWorktreeSelector: string | undefined,
-      preAllocatedHandle: string | undefined
-    ) => Promise<RuntimeTerminalCreate>,
-    options: { wslUserAct?: boolean } = {}
-  ): Promise<RuntimeTerminalCreate> {
-    if (!clientMutationId || !worktreeSelector) {
-      if (reconcileExisting) {
-        throw new Error('runtime_unavailable')
-      }
-      return await run(worktreeSelector, undefined)
-    }
-    const workspace = await this.resolveTerminalWorkspaceLaunchScope(
-      worktreeSelector,
-      undefined,
-      options
-    )
-    const canonicalWorktreeSelector = `id:${workspace.id}`
-    const preAllocatedHandle = deriveRemoteRuntimeTerminalCreateHandle(
-      clientIdentity,
-      workspace.id,
-      clientMutationId
-    )
-    return this.terminalCreateIdempotency.run(
-      clientIdentity,
-      workspace.id,
-      clientMutationId,
-      async () => {
-        if (reconcileExisting) {
-          const adopted = await this.reconcileRemoteTerminalCreate(
-            workspace.id,
-            preAllocatedHandle,
-            // Scope SSH inventory to its host: aggregate listings silently omit unreachable relays and could respawn live work.
-            workspace.connectionId ?? null
-          )
-          if (adopted) {
-            return adopted
-          }
-        }
-        return await run(canonicalWorktreeSelector, preAllocatedHandle)
-      }
-    )
-  }
-
-  protected async reconcileRemoteTerminalCreate(
-    worktreeId: string,
-    terminalHandle: string,
-    // Host-scoped inventory throws for unreachable SSH; aggregate omission cannot prove absence.
-    connectionId?: string | null
-  ): Promise<RuntimeTerminalCreate | null> {
-    if (!this.ptyController?.listProcesses) {
-      throw new Error('runtime_unavailable')
-    }
-    const listed = await withTimeoutResult(
-      this.ptyController.listProcesses(
-        connectionId === undefined ? undefined : getConnectionExecutionHostId(connectionId)
-      ),
-      PTY_CONTROLLER_LIST_TIMEOUT_MS
-    )
-    if (!listed.ok) {
-      // Why: unknown inventory cannot prove the first create failed, so spawning could duplicate a live shell.
-      throw new Error('runtime_unavailable')
-    }
-    const matches = listed.value.filter((session) => session.terminalHandle === terminalHandle)
-    if (matches.length > 1) {
-      throw new Error('terminal_create_identity_conflict')
-    }
-    if (matches.length === 0) {
-      const sameWorktreeHasUnknownIdentity = listed.value.some(
-        (session) =>
-          (session.worktreeId ?? inferWorktreeIdFromPtyId(session.id)) === worktreeId &&
-          !session.terminalHandle
-      )
-      if (sameWorktreeHasUnknownIdentity) {
-        // Why: older retained providers may list the first shell without its handle; absence is not authoritative in that shape.
-        throw new Error('runtime_unavailable')
-      }
-      return null
-    }
-    const session = matches[0]
-    const authoritativeWorktreeId = session.worktreeId ?? inferWorktreeIdFromPtyId(session.id)
-    if (authoritativeWorktreeId !== worktreeId) {
-      // Why: a reused address or forged provider record must never adopt a PTY from another workspace.
-      throw new Error('terminal_create_identity_conflict')
-    }
-    this.adoptControllerTerminalHandle(session.id, terminalHandle)
-    const pty = this.recordPtyWorktree(session.id, worktreeId, {
-      connected: true,
-      title: session.title,
-      ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),
-      ...(session.wslDistro !== undefined
-        ? { wslDistro: session.wslDistro, isWsl: session.wslDistro !== null }
-        : {})
-    })
-    const adoptedHandle = this.issuePtyHandle(pty)
-    if (adoptedHandle !== terminalHandle) {
-      throw new Error('terminal_create_identity_conflict')
-    }
-    // Same as inventory adoption: the stream carries this survivor's title and output.
-    this.mainDaemonAttachments.reconcile(session.id)
-    return {
-      handle: adoptedHandle,
-      ptyId: session.id,
-      worktreeId,
-      title: session.title || null,
-      surface: 'background'
-    }
   }
 
   getPtyExecutionHostMetadata(
@@ -181,6 +169,41 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
     }
   }
 
+  protected deliverTerminalStartupFollowup(
+    terminal: RuntimeTerminalCreate,
+    opts: TerminalCreateOptions,
+    adoptedStablePane: boolean
+  ): RuntimeTerminalCreate {
+    const followup = opts.startupFollowup
+    if (adoptedStablePane) {
+      followup?.onSettled?.(false)
+    } else if (followup) {
+      const { assertBeforePromptWrite } = followup
+      const assertContinuation = () => {
+        assertBeforePromptWrite?.()
+        if (
+          !terminal.ptyId ||
+          this.terminalRunFacts.readLastTypedInputAt(terminal.ptyId) !== null
+        ) {
+          throw new Error('pane_restart_input_held')
+        }
+      }
+      const deliver = () =>
+        this.deliverStartupFollowup(terminal.handle, followup, {
+          terminalCreation: terminal,
+          manualContinuation: followup.manualContinuation,
+          signal: followup.manualContinuation?.signal,
+          assertContinuation: assertBeforePromptWrite && assertContinuation,
+          ...(opts.signal ? { signal: opts.signal } : {})
+        })
+      const accepted = followup.workerBound
+        ? followup.workerBound.then((bound) => bound && deliver())
+        : deliver()
+      void accepted.then(followup.onSettled)
+    }
+    return terminal
+  }
+
   async launchAgentTerminal(
     worktreeSelector: string,
     opts: {
@@ -194,6 +217,10 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       /** Run now is the user's act; a scheduled run is background and a stopped WSL distro holds it. */
       wslUserAct?: true
       surfaceOwner?: false
+      /** Its caller gave up: no terminal spawns and no prompt is delivered after this aborts. */
+      signal?: AbortSignal
+      /** Reports whether `prompt` rode the launch line; when given, the caller delivers an uncarried prompt. */
+      onStartupPromptCarry?: (carried: boolean) => void
     },
     resolvedTarget?: { worktree: ResolvedWorktree; repo: Repo; folderWorkspace?: FolderWorkspace }
   ): Promise<RuntimeTerminalCreate> {
@@ -217,12 +244,20 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
         ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
         ...(opts.sessionOptions !== undefined ? { sessionOptions: opts.sessionOptions } : {}),
         ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),
-        ...(prompt && commandPrompt ? { startupPrompt: prompt } : {}),
+        ...(prompt && commandPrompt
+          ? {
+              startupPrompt: prompt,
+              ...(opts.onStartupPromptCarry
+                ? { onStartupPromptCarry: opts.onStartupPromptCarry }
+                : {})
+            }
+          : {}),
         startupPromptCarry: 'force-line',
         startupPromptDelivery: 'auto-submit',
         ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
         title: opts.title,
         ...(opts.wslUserAct ? { wslUserAct: true } : {}),
+        ...(opts.signal ? { signal: opts.signal } : {}),
         ...ownerSurfacing(opts.surfaceOwner !== false)
       },
       undefined,
@@ -233,46 +268,14 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       void this.deliverStartupFollowup(
         terminal.handle,
         { agent: opts.agent, prompt },
-        {
-          terminalCreation: terminal
-        }
+        { terminalCreation: terminal, ...(opts.signal ? { signal: opts.signal } : {}) }
       )
     }
     return terminal
   }
 
-  // Cellular handoff can lose worktree.create responses; join/reuse successes by clientMutationId briefly, and drop failures for fresh retries.
-  dedupeWorktreeCreate<T>(
-    target: string | { repo: string; repoHostId?: ExecutionHostId },
-    clientMutationId: string | undefined,
-    run: () => Promise<T>
-  ): Promise<T> {
-    if (!clientMutationId) {
-      return run()
-    }
-    // Why the host: two creates for one repo id on different hosts are different creates.
-    const repoKey =
-      typeof target === 'string'
-        ? target
-        : target.repoHostId
-          ? `${target.repoHostId}\0${target.repo}`
-          : target.repo
-    const key = `${repoKey}\0${clientMutationId}`
-    const inflight = this.worktreeCreateByMutationId.get(key)
-    if (inflight) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Callers must use one operation/result type per repo and mutation key.
-      return inflight as Promise<T>
-    }
-    const created = run()
-    this.worktreeCreateByMutationId.set(key, created)
-    const drop = (): void => {
-      if (this.worktreeCreateByMutationId.get(key) === created) {
-        this.worktreeCreateByMutationId.delete(key)
-      }
-    }
-    void created.then(() => {
-      setTimeout(drop, WORKTREE_CREATE_RESULT_TTL_MS).unref?.()
-    }, drop)
-    return created
+  // Cellular handoff and CLI timeouts can lose worktree.create responses; join/reuse successes by clientMutationId and drop failures for fresh retries.
+  dedupeWorktreeCreate<T>(options: WorktreeCreateDedupeOptions, run: () => Promise<T>): Promise<T> {
+    return this.worktreeCreateIdempotency.run(options, run)
   }
 }

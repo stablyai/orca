@@ -8,6 +8,7 @@ import {
   type OrchestrationMessageWaiter
 } from './mailbox-pointer-eligibility'
 import type { OrchestrationMailboxTerminal } from '../routing/mailbox-owner'
+import type { OrchestrationMailboxPointerHolds } from './mailbox-pointer-holds'
 import type {
   OrchestrationMailboxDeliveryFlight,
   OrchestrationMailboxPointerState
@@ -22,16 +23,29 @@ import {
   type WriteSettlement
 } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
+const DEFAULT_POINTER_ENTER_DELAY_MS = 500
+
+function pointerEnterDelayMs(hostDelayMs: number | null): number {
+  const configured = Number(process.env.ORCA_E2E_ORCHESTRATION_POINTER_ENTER_DELAY_MS)
+  return Number.isFinite(configured) && configured >= 1 && configured <= 60_000
+    ? configured
+    : (hostDelayMs ?? DEFAULT_POINTER_ENTER_DELAY_MS)
+}
+
 type StagePointerArgs<TWaiter extends OrchestrationMessageWaiter> = {
   deps: PointerDeliveryDependencies<TWaiter>
   state: OrchestrationMailboxPointerState
+  holds: OrchestrationMailboxPointerHolds
   terminal: OrchestrationMailboxTerminal
   mailboxHandle: string
   messages: readonly OrchestrationMailboxPointerMessage[]
   heldDeliveryId?: string
   newestSequence: number
-  enterDelayMs: number
-  settle: (ptyId: string, flight: OrchestrationMailboxDeliveryFlight) => void
+  settle: (
+    ptyId: string,
+    flight: OrchestrationMailboxDeliveryFlight,
+    excludedMailbox?: string | null
+  ) => void
   redrive: (mailboxHandle: string, force?: boolean) => void
 }
 
@@ -59,8 +73,14 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   ) {
     return
   }
+  // A plain check already reads the terminal's default Dispatch, and older CLIs refuse --dispatch.
+  const isDefaultDispatch =
+    args.mailboxHandle.startsWith('dispatch:') &&
+    args.deps.mailboxOwner.resolve(args.terminal, undefined, { routeDirectMail: false }) ===
+      args.mailboxHandle
   const flight = args.state.beginFlight(ptyId)
   flight.processIncarnation = expectedTarget.processIncarnation
+  flight.mailboxHandle = args.mailboxHandle
   flight.stagedMessageIds = args.messages.map((message) => message.id)
   try {
     if (
@@ -78,32 +98,41 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     return
   }
   // The watermark must not outlive its DB reservation or concurrent delivery stays parked.
-  args.state.setWatermark(args.mailboxHandle, args.newestSequence, ptyId)
+  args.state.setWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)
+  const pointer = formatMessagePointer(
+    args.messages.length,
+    isDefaultDispatch ? undefined : args.mailboxHandle,
+    args.deps.getCliCommand(expectedTarget.terminal.handle),
+    args.heldDeliveryId,
+    expectedTarget.terminal.handle
+  )
   // Only `refused` proves no bytes left, so only `refused` may release the reservation.
   const settlePointerWrite = (settlement: WriteSettlement): void => {
     if (settlement.outcome === 'unverifiable') {
       preserveAmbiguousWrite()
       return
     }
-    finishPointerWriteAndStageEnter(args, ptyId, flight, expectedTarget, settlement)
+    finishPointerWriteAndStageEnter(
+      args,
+      ptyId,
+      flight,
+      expectedTarget,
+      settlement,
+      pointer,
+      pointerEnterDelayMs(args.deps.getWindowsPointerEnterDelayMs(ptyId, pointer))
+    )
   }
   const preserveAmbiguousWrite = (): void => {
     if (!args.state.isCurrentFlight(ptyId, flight)) {
       return
     }
-    args.state.deactivateWatermark(args.mailboxHandle, args.newestSequence, ptyId)
+    args.state.deactivateWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)
     args.settle(ptyId, flight)
   }
+  flight.typedInputRevisionAtWrite = args.deps.readTypedInputRevision?.(ptyId)
+  args.deps.noteTypedNotice?.(ptyId, pointer)
   try {
-    const writeResult = args.deps.writePty(
-      ptyId,
-      formatMessagePointer(
-        args.messages.length,
-        args.mailboxHandle,
-        args.deps.getCliCommand(expectedTarget.terminal.handle),
-        args.heldDeliveryId
-      )
-    )
+    const writeResult = args.deps.writePty(ptyId, pointer)
     if (isSettledWrite(writeResult)) {
       settlePointerWrite(writeResult)
       return
@@ -119,7 +148,9 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
   ptyId: string,
   flight: OrchestrationMailboxDeliveryFlight,
   expectedTarget: OrchestrationMailboxPointerSubmitTarget,
-  settlement: Extract<WriteSettlement, { outcome: 'accepted' | 'refused' }>
+  settlement: Extract<WriteSettlement, { outcome: 'accepted' | 'refused' }>,
+  pointer: string,
+  enterDelayMs: number
 ): void {
   let delayedSettle = false
   try {
@@ -129,22 +160,34 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
     const db = args.deps.getDb()
     if (settlement.outcome === 'refused') {
       db?.markAsUndelivered(flight.stagedMessageIds)
-      if (args.state.clearWatermark(args.mailboxHandle, args.newestSequence, ptyId)) {
+      if (args.state.clearWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)) {
         // A delivery parked behind this watermark has to drain now that it is gone.
         args.redrive(args.mailboxHandle)
       }
       return
     }
-    const submitEnter = (): void =>
+    const earliestEnterAt = performance.now() + enterDelayMs
+    const runSubmit = (submitOptions?: { deferred?: boolean }): void =>
       submitOrchestrationMailboxPointer(
         {
           mailboxOwner: args.deps.mailboxOwner,
           state: args.state,
+          holds: args.holds,
+          getRunningTurnStart: args.deps.getRunningTurnStart,
           getDb: args.deps.getDb,
           resolveSubmitTarget: args.deps.resolveSubmitTarget,
           isLeafPtyProvenAbsent: args.deps.isLeafPtyProvenAbsent,
           isPtyAwaitingUserInput: args.deps.isPtyAwaitingUserInput,
+          preparePtyScreenBeforeEnter: args.deps.preparePtyScreenBeforeEnter,
+          confirmForegroundBeforeEnter: args.deps.confirmForegroundBeforeEnter,
+          isPtyBlockedBeforeEnter: args.deps.isPtyBlockedBeforeEnter,
+          canResumeDeferredEnter: args.deps.canResumeDeferredEnter,
+          readTypedInputRevision: args.deps.readTypedInputRevision,
+          verifyDeferredPointerInComposer: args.deps.verifyDeferredPointerInComposer,
+          armDeliveryRecheck: args.deps.armDeliveryRecheck,
           writePty: args.deps.writePty,
+          armSubmitCheck: args.deps.armSubmitCheck,
+          reportHeldNotice: args.deps.reportHeldNotice,
           settle: args.settle,
           redrive: args.redrive
         },
@@ -152,24 +195,40 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           mailboxHandle: args.mailboxHandle,
           messages: args.messages,
           newestSequence: args.newestSequence,
+          pointer,
           ptyId,
           flight,
-          expectedTarget
+          expectedTarget,
+          resumedFromDeferral: submitOptions?.deferred === true
         }
       )
-    flight.submitEnter = submitEnter
-    const deferredEnter = flight.idleObservedWhileDeferred
-      ? args.state.takeDeferredEnter(ptyId)
-      : null
-    if (!deferredEnter && !flight.deferredUntilIdle) {
+    const submitEnter = (submitOptions?: { deferred?: boolean }): void => {
+      const remainingMs = Math.ceil(earliestEnterAt - performance.now())
+      if (remainingMs <= 0) {
+        runSubmit(submitOptions)
+        return
+      }
+      flight.submitEnter = submitEnter
       flight.enterTimer = setTimeout(() => {
         flight.enterTimer = null
         flight.submitEnter = null
-        submitEnter()
-      }, args.enterDelayMs)
+        runSubmit(submitOptions)
+      }, remainingMs)
+    }
+    flight.submitEnter = submitEnter
+    const canResumeDeferred = args.deps.canResumeDeferredEnter
+      ? args.deps.canResumeDeferredEnter(ptyId)
+      : !args.deps.isPtyAwaitingUserInput(ptyId)
+    if (flight.idleObservedWhileDeferred && canResumeDeferred) {
+      args.state.takeDeferredEnter(ptyId)
+    }
+    if (flight.idleObservedWhileDeferred && !canResumeDeferred) {
+      args.deps.armDeliveryRecheck?.(ptyId)
     }
     delayedSettle = true
-    deferredEnter?.()
+    if (!flight.deferredUntilIdle) {
+      submitEnter()
+    }
   } finally {
     if (!delayedSettle) {
       args.settle(ptyId, flight)

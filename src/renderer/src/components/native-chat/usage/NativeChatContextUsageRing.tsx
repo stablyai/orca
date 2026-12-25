@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Progress } from '@/components/ui/progress'
-import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/utils'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import {
   contextUsageRingReadout,
+  formatContextTokenCount,
   keyContextUsageRows,
   type NativeChatContextUsageSummary
 } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
@@ -62,6 +63,86 @@ function useContextCardOpen(): {
   return { open, setOpen, setOpenAfterHover }
 }
 
+/** Keyed by the provider's stable row id; unknown or missing ids show the provider's name. */
+const CATEGORY_LABELS = new Map<string, (t: Translate) => string>([
+  [
+    'system_prompt',
+    (t) => t('components.native-chat.contextUsage.categories.systemPrompt', 'System prompt')
+  ],
+  [
+    'system_tools',
+    (t) => t('components.native-chat.contextUsage.categories.systemTools', 'System tools')
+  ],
+  [
+    'system_tools_deferred',
+    (t) =>
+      t(
+        'components.native-chat.contextUsage.categories.deferredSystemTools',
+        'System tools (deferred)'
+      )
+  ],
+  ['mcp_tools', (t) => t('components.native-chat.contextUsage.categories.mcpTools', 'MCP tools')],
+  [
+    'mcp_tools_deferred',
+    (t) =>
+      t('components.native-chat.contextUsage.categories.deferredMcpTools', 'MCP tools (deferred)')
+  ],
+  [
+    'mcp_instructions',
+    (t) => t('components.native-chat.contextUsage.categories.mcpInstructions', 'MCP instructions')
+  ],
+  [
+    'custom_agents',
+    (t) => t('components.native-chat.contextUsage.categories.customAgents', 'Custom agents')
+  ],
+  [
+    'memory_files',
+    (t) => t('components.native-chat.contextUsage.categories.memoryFiles', 'Memory files')
+  ],
+  ['skills', (t) => t('components.native-chat.contextUsage.categories.skills', 'Skills')],
+  ['messages', (t) => t('components.native-chat.contextUsage.categories.messages', 'Messages')],
+  [
+    'autocompact_buffer',
+    (t) =>
+      t('components.native-chat.contextUsage.categories.autocompactBuffer', 'Autocompact buffer')
+  ],
+  [
+    'compact_buffer',
+    (t) => t('components.native-chat.contextUsage.categories.compactBuffer', 'Compact buffer')
+  ],
+  ['free_space', (t) => t('components.native-chat.contextUsage.categories.freeSpace', 'Free space')]
+])
+
+/** Deferred rows sit outside the window, so they show tokens rather than a share of it. */
+function ContextUsageRowList({
+  rows,
+  className
+}: {
+  rows: ReturnType<typeof keyContextUsageRows>
+  className: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <ul className={cn('space-y-1 text-xs', className)}>
+      {rows.map(({ key, row }) => (
+        <li key={key} className="flex items-baseline justify-between gap-3">
+          <span
+            className={cn(
+              'min-w-0 truncate',
+              row.deferred ? 'text-muted-foreground' : 'text-foreground'
+            )}
+          >
+            {(row.id ? CATEGORY_LABELS.get(row.id)?.(t) : undefined) ?? row.name}
+          </span>
+          <span className="shrink-0 tabular-nums text-muted-foreground">
+            {row.deferred ? formatContextTokenCount(row.tokens) : `${row.percentage}%`}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** Composer ring for context-window usage; hover, click, tap, or Enter shows the provider's breakdown. */
 export function NativeChatContextUsageRing({
   usage
@@ -69,14 +150,21 @@ export function NativeChatContextUsageRing({
   usage: NativeChatContextUsageSummary
 }): React.JSX.Element {
   const t = useTranslate()
-  const { filled, critical, used, window } = contextUsageRingReadout(usage)
-  const label = t(
-    'components.native-chat.contextUsage.label',
-    'Context {{used}} of {{window}} tokens, {{percent}}% used',
-    { used, window, percent: String(usage.percentage) }
-  )
+  const { filled, critical, tokens } = contextUsageRingReadout(usage)
+  const percent = String(Math.round(usage.percentage * 10) / 10)
+  const label = tokens
+    ? t(
+        'components.native-chat.contextUsage.label',
+        'Context {{used}} of {{window}} tokens, {{percent}}% used',
+        { ...tokens, percent }
+      )
+    : t('components.native-chat.contextUsage.percentLabel', 'Context {{percent}}% used', {
+        percent
+      })
   const { open, setOpen, setOpenAfterHover } = useContextCardOpen()
   const rows = keyContextUsageRows(usage.rows)
+  const counted = rows.filter(({ row }) => !row.deferred)
+  const deferred = rows.filter(({ row }) => row.deferred)
   return (
     <div
       className="flex"
@@ -159,21 +247,21 @@ export function NativeChatContextUsageRing({
                 {t('components.native-chat.contextUsage.title', 'Context')}
               </span>
               <span className="tabular-nums text-muted-foreground">
-                {used}/{window}
+                {tokens ? `${tokens.used}/${tokens.window} (${percent}%)` : `${percent}%`}
               </span>
             </div>
             <Progress value={filled} aria-label={label} className="mt-2 h-1.5" />
-            {rows.length > 0 ? (
-              <ul className="mt-3 space-y-1 text-xs">
-                {rows.map(({ key, row }) => (
-                  <li key={key} className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 truncate text-foreground">{row.name}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">
-                      {row.percentage}%
-                    </span>
-                  </li>
-                ))}
-              </ul>
+            {counted.length > 0 ? <ContextUsageRowList rows={counted} className="mt-3" /> : null}
+            {deferred.length > 0 ? (
+              <div className="mt-3 border-t border-border pt-3">
+                <p className="text-2xs text-muted-foreground">
+                  {t(
+                    'components.native-chat.contextUsage.deferredNote',
+                    'Loaded on demand. Not counted in the used total.'
+                  )}
+                </p>
+                <ContextUsageRowList rows={deferred} className="mt-2" />
+              </div>
             ) : null}
             {usage.estimated ? (
               <p className="mt-3 text-2xs text-muted-foreground">

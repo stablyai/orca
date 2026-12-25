@@ -1,7 +1,8 @@
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
+import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
 
 type BrowserLocalhostWorktreeLabelsSettingProps = {
   settings: Pick<GlobalSettings, 'localhostWorktreeLabelsEnabled'>
@@ -14,19 +15,19 @@ export function BrowserLocalhostWorktreeLabelsSetting({
 }: BrowserLocalhostWorktreeLabelsSettingProps): React.JSX.Element {
   const t = useTranslate()
   const title = t(
-    'auto.components.settings.BrowserLocalhostWorktreeLabelsSetting.8ac8c3ad19',
-    'Localhost Worktree Labels'
+    'auto.components.settings.BrowserLocalhostWorktreeLabelsSetting.1af20fbf51',
+    'Localhost worktree labels'
   )
   const description = t(
     'auto.components.settings.BrowserLocalhostWorktreeLabelsSetting.1db3c8b983',
-    'Open workspace ports as worktree-specific Orca localhost URLs so browser tabs are easier to tell apart.'
+    'Give each worktree its own localhost URLs to distinguish tabs.'
   )
 
   return (
     <SearchableSetting
       title={title}
       description={description}
-      keywords={['browser', 'localhost', 'ports', 'worktree', 'tabs', 'favicon', 'labels']}
+      keywords={getBrowserPaneSettingKeywords('localhostLabels')}
     >
       <SettingsSwitchRow
         label={title}

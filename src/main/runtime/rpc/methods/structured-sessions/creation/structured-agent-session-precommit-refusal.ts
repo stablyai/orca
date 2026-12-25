@@ -10,8 +10,9 @@ import {
   type AgentSessionWireRefusalCode
 } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isAgentSessionCreateAdmissionRefusal } from '../../../../../../shared/agent-session/failures/agent-session-definitive-refusal'
-import { AgentConversationCopyError } from '../../../../../native-chat/agent-conversation-copy-error'
+import { AgentConversationCopyError } from '../../../../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import { tuiAgentDisplayName } from '../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export type StructuredCreateRefused = { refusal: AgentSessionWireRefusal }
 
@@ -22,7 +23,7 @@ const UNCODED_PRECOMMIT_REFUSAL_CODE: AgentSessionWireRefusalCode =
 function wireRefusalCode(error: unknown): AgentSessionWireRefusalCode | null {
   const candidates = [
     error instanceof Error && 'code' in error ? (error as { code: unknown }).code : undefined,
-    error instanceof Error ? error.message : String(error)
+    errorMessage(error)
   ]
   for (const candidate of candidates) {
     if (
@@ -40,12 +41,16 @@ const PRECOMMIT_REFUSAL_MESSAGE = 'Orca cannot open a structured agent chat for 
 function precommitRefusal(error: unknown, agent?: string): AgentSessionWireRefusal {
   // A refusal the host raised keeps its situation; a bare code names none.
   if (isAgentSessionRefusalError(error)) {
-    return agentSessionRefusalFromReference(
+    const refusal = agentSessionRefusalFromReference(
       error.refusal,
       error.cause instanceof AgentConversationCopyError
         ? error.cause.message
         : PRECOMMIT_REFUSAL_MESSAGE
     )
+    return error.cause instanceof AgentConversationCopyError &&
+      error.refusal.createAttemptRefusedBeforeCommit
+      ? { ...refusal, createAttemptRefusedBeforeCommit: true }
+      : refusal
   }
   const code = wireRefusalCode(error)
   if (code) {

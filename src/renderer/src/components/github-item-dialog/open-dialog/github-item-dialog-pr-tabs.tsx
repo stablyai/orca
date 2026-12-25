@@ -1,4 +1,5 @@
 import React from 'react'
+import { ChecksPanelLoadingAnnouncement } from '@/components/right-sidebar/checks-panel/presentation/checks-panel-loading-announcement'
 import { FileText, ListChecks, LoaderCircle, MessageSquare, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -6,15 +7,15 @@ import {
   resolvePullRequestRepo,
   type ItemDialogTab
 } from '@/components/github/github-work-item-identity'
-import { canUseGitHubRepoContext } from '@/lib/github-source-runtime-context'
+import { canUseGitHubRepoContext } from '@/lib/work-items/github/github-source-runtime-context'
 import { useTranslate } from '@/i18n/use-translate'
-import type { PRComment } from '../../../../../shared/github/comment-types'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-request-types'
+import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/task-source-context'
+} from '../../../../../shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { ChecksTab } from '../inspect-pull-request/checks-tab'
 import { ConversationTab } from '../discuss-item/conversation-tab'
 import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-item-dialog-types'
@@ -78,14 +79,25 @@ export function GitHubItemDialogPRTabs({
   const canUseFilesRepoContext = canUseGitHubRepoContext(repoPath, sourceContext)
   const checks = details?.checks ?? []
 
+  const hasFiles = canUseFilesRepoContext && files.length > 0
+  const prRepo = React.useMemo(
+    () => (hasFiles ? resolvePullRequestRepo(workItem, projectOrigin) : null),
+    [hasFiles, workItem, projectOrigin]
+  )
   return (
     <Tabs
       value={tab}
       onValueChange={(value) => setTab(value as ItemDialogTab)}
       className="flex h-full min-h-0 flex-col gap-0"
     >
+      {/* Why: stays mounted across tabs so one polite status covers a sustained cold read (same as the PR page). */}
+      <ChecksPanelLoadingAnnouncement
+        loading={loading && !detailsLoaded}
+        reviewKey={detailsCacheKey ?? ''}
+      />
       <TabsList
         variant="line"
+        aria-label={t('auto.components.GitHubItemDialog.a2495e4784', 'Pull request')}
         className="mx-4 mt-2 justify-start gap-3 border-b border-border/60 bg-transparent"
       >
         <TabsTrigger value="conversation" className="px-2">
@@ -121,6 +133,8 @@ export function GitHubItemDialogPRTabs({
             repoId={effectiveRepoId}
             sourceContext={sourceContext}
             body={body}
+            bodyUnavailable={details?.bodyUnavailable}
+            bodyImageUrls={details?.bodyImageUrls}
             comments={comments}
             timelineItems={timelineItems}
             files={files}
@@ -138,9 +152,9 @@ export function GitHubItemDialogPRTabs({
                 patchCachedPRChecks(detailsCacheKey, nextChecks)
               }
             }}
-            onBodyUpdated={(nextBody) => {
+            onBodyUpdated={(nextBody, representation) => {
               if (detailsCacheKey) {
-                patchCachedWorkItemBody(detailsCacheKey, nextBody)
+                patchCachedWorkItemBody(detailsCacheKey, nextBody, representation)
               }
             }}
             onCommentAdded={onCommentAdded}
@@ -215,7 +229,7 @@ export function GitHubItemDialogPRTabs({
                   repoId={effectiveRepoId ?? ''}
                   sourceContext={sourceContext}
                   prNumber={workItem.number}
-                  prRepo={resolvePullRequestRepo(workItem, projectOrigin)}
+                  prRepo={prRepo}
                   prUrl={workItem.url}
                   headSha={details?.headSha}
                   baseSha={details?.baseSha}

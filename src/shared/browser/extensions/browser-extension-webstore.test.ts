@@ -1,44 +1,23 @@
-import { describe, expect, it } from 'vitest'
-import {
-  isChromeWebStoreUrl,
-  parseChromeWebStoreExtensionInput
-} from './browser-extension-webstore'
+import { expect, it } from 'vitest'
+import { parseChromeWebStoreExtensionInput } from './browser-extension-webstore'
 
-const BITWARDEN = 'nngceckbapebfimnlniiiahkandclblb'
+it('resolves Web Store links to canonical Chrome extension IDs', () => {
+  const id = 'cjpalhdlnbpafiamejdnhcphjbkeiagm'
+  const uppercaseId = 'CJPALHDLNBPAFIAMEJDNHCPHJBKEIAGM'
+  const mixedCaseId = 'cjpalhdlnbpafiameJDNHCPHJBKEIAGM'
+  const current = 'https://chromewebstore.google.com/detail'
+  const legacy = 'https://chrome.google.com/webstore/detail'
 
-describe('parseChromeWebStoreExtensionInput', () => {
-  it.each([
-    '',
-    'bitwarden',
-    BITWARDEN.slice(1),
-    'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz',
-    `http://chromewebstore.google.com/detail/bitwarden/${BITWARDEN}`,
-    `https://chromewebstore.google.com.evil.tld/detail/bitwarden/${BITWARDEN}`,
-    `https://evil.tld/chromewebstore.google.com/detail/bitwarden/${BITWARDEN}`,
-    `https://user@chromewebstore.google.com/detail/bitwarden/${BITWARDEN}`,
-    `https://chromewebstore.google.com/search/${BITWARDEN}`,
-    `https://addons.mozilla.org/detail/${BITWARDEN}`
-  ])('rejects %j', (input) => {
-    expect(parseChromeWebStoreExtensionInput(input)).toBeNull()
-  })
-})
+  const cases = [
+    [`${current}/ublock-origin/${uppercaseId}`, id],
+    [`${legacy}/ublock-origin/${mixedCaseId}`, id],
+    [`${current}/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/${uppercaseId}`, id],
+    [`${current}/${id}/reviews`, id],
+    [`https://chromewebstore.google.com.example.com/detail/${uppercaseId}`, null],
+    [`http://chromewebstore.google.com/detail/${uppercaseId}`, null]
+  ] as const
 
-describe('isChromeWebStoreUrl', () => {
-  it('accepts only the exact store origin', () => {
-    expect(isChromeWebStoreUrl(`https://chromewebstore.google.com/detail/x/${BITWARDEN}`)).toBe(
-      true
-    )
-    expect(isChromeWebStoreUrl('https://chromewebstore.google.com')).toBe(true)
-    for (const url of [
-      'https://chromewebstore.google.com.evil.tld/',
-      'https://evil.chromewebstore.google.com/',
-      'http://chromewebstore.google.com/',
-      'https://chromewebstore.google.com:8443/',
-      'https://evil.tld/?https://chromewebstore.google.com',
-      'chrome-extension://chromewebstore.google.com/',
-      'not a url'
-    ]) {
-      expect(isChromeWebStoreUrl(url), url).toBe(false)
-    }
-  })
+  for (const [input, expected] of cases) {
+    expect.soft(parseChromeWebStoreExtensionInput(input), input).toBe(expected)
+  }
 })

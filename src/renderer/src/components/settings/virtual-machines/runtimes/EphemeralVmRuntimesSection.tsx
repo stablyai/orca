@@ -2,14 +2,17 @@ import { Loader2, RefreshCw } from 'lucide-react'
 import type React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import type { EphemeralVmRuntimeRecord } from '../../../../../../shared/ephemeral-vm-runtimes'
-import { EPHEMERAL_VM_CLEANUP_STOPPED_ERROR } from '../../../../../../shared/ephemeral-vm-recipe-destroy-result'
+import type { EphemeralVmRuntimeRecord } from '../../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { EPHEMERAL_VM_CLEANUP_STOPPED_ERROR } from '../../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-destroy-result'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { ephemeralVmCleanupErrorText } from '@/lib/ephemeral-vm-error-copy'
+import { ephemeralVmCleanupErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
 import { EphemeralVmCleanupStopDialog } from './EphemeralVmCleanupStopDialog'
 import { EphemeralVmRuntimeRow } from './EphemeralVmRuntimeRow'
 import { CloudVmSetupGuide } from './CloudVmSetupGuide'
@@ -60,6 +63,9 @@ export function getEphemeralVmRuntimeStatusLabel(
       'Cleanup running'
     )
   }
+  if (runtime.status === 'provisioning') {
+    return t('auto.components.settings.EphemeralVmRuntimesSection.provisioning', 'Provisioning')
+  }
   if (runtime.cleanupStatus === 'disabled') {
     return t(
       'auto.components.settings.EphemeralVmRuntimesSection.cleanupDisabled',
@@ -97,12 +103,11 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
       } catch (error) {
         if (mountedRef.current && reportError) {
           toast.error(
-            error instanceof Error
-              ? error.message
-              : translate(
-                  'auto.components.settings.EphemeralVmRuntimesSection.cloudVmLoadFailed',
-                  'Couldn’t load Cloud VM runtimes.'
-                )
+            readIpcErrorDetail(error) ??
+              translate(
+                'auto.components.settings.EphemeralVmRuntimesSection.cloudVmLoadFailed',
+                'Couldn’t load Cloud VM runtimes.'
+              )
           )
         }
       } finally {
@@ -118,9 +123,11 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
     void refresh()
   }, [refresh])
 
-  const hasRunningCleanup = runtimes.some(isCleanupRunning) || cleaningId !== null
+  const hasRunningLifecycle =
+    runtimes.some((runtime) => isCleanupRunning(runtime) || runtime.status === 'provisioning') ||
+    cleaningId !== null
   useEffect(() => {
-    if (!hasRunningCleanup) {
+    if (!hasRunningLifecycle) {
       return
     }
     let cancelled = false
@@ -138,7 +145,7 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
         clearTimeout(timer)
       }
     }
-  }, [hasRunningCleanup, refresh])
+  }, [hasRunningLifecycle, refresh])
 
   const cleanupRuntime = async (runtime: EphemeralVmRuntimeRecord): Promise<void> => {
     setCleaningId(runtime.id)
@@ -174,12 +181,11 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.EphemeralVmRuntimesSection.cloudVmCleanupFailedToast',
-                'Couldn’t clean up Cloud VM runtime.'
-              )
+          readIpcErrorDetail(error) ??
+            t(
+              'auto.components.settings.EphemeralVmRuntimesSection.cloudVmCleanupFailedToast',
+              'Couldn’t clean up Cloud VM runtime.'
+            )
         )
         await refresh()
       }
@@ -190,7 +196,10 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
     }
   }
 
-  const copyCleanupCommand = async (runtime: EphemeralVmRuntimeRecord): Promise<void> => {
+  const copyCleanupCommand = async (
+    runtime: EphemeralVmRuntimeRecord,
+    onCopied: (message: string) => void
+  ): Promise<void> => {
     try {
       const result = await window.api.ephemeralVm.getCleanupCommand({ runtimeId: runtime.id })
       const text = result.command
@@ -198,7 +207,7 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
         : result.payloadJson
       await window.api.ui.writeClipboardText(text)
       if (mountedRef.current) {
-        toast.success(
+        onCopied(
           result.command
             ? t(
                 'auto.components.settings.EphemeralVmRuntimesSection.copiedCleanupCommand',
@@ -213,15 +222,31 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.EphemeralVmRuntimesSection.copyCleanupFailed',
-                'Couldn’t copy cleanup command.'
-              )
+          readIpcErrorDetail(error) ??
+            t(
+              'auto.components.settings.EphemeralVmRuntimesSection.copyCleanupFailed',
+              'Couldn’t copy cleanup command.'
+            )
         )
       }
     }
+  }
+
+  const forgetRuntime = async (runtime: EphemeralVmRuntimeRecord): Promise<void> => {
+    try {
+      await window.api.ephemeralVm.forgetRuntime({ runtimeId: runtime.id })
+    } catch (error) {
+      if (mountedRef.current) {
+        toast.error(
+          readIpcErrorDetail(error) ??
+            t(
+              'auto.components.settings.EphemeralVmRuntimesSection.removeFromListFailed',
+              'Couldn’t remove Cloud VM runtime from the list.'
+            )
+        )
+      }
+    }
+    await refresh(false)
   }
 
   const stopCleanup = async (runtime: EphemeralVmRuntimeRecord): Promise<void> => {
@@ -235,12 +260,11 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.EphemeralVmRuntimesSection.stopCleanupFailed',
-                'Couldn’t stop Cloud VM cleanup.'
-              )
+          readIpcErrorDetail(error) ??
+            t(
+              'auto.components.settings.EphemeralVmRuntimesSection.stopCleanupFailed',
+              'Couldn’t stop Cloud VM cleanup.'
+            )
         )
         await refresh(false)
       }
@@ -281,8 +305,8 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
                 {t(
-                  'auto.components.settings.EphemeralVmRuntimesSection.cloudVmRefreshLabel',
-                  'Refresh Cloud VMs'
+                  'auto.components.settings.EphemeralVmRuntimesSection.cca21fb369',
+                  'Refresh cloud VMs'
                 )}
               </TooltipContent>
             </Tooltip>
@@ -290,7 +314,14 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
         }
       />
       {hasRuntimes ? (
-        <div className="divide-y divide-border border-t border-border">
+        <div
+          className={cn(
+            'divide-y divide-border border-t border-border',
+            // Past five runtimes the list scrolls under the guide; the cap shows about five and a half rows.
+            runtimes.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+              'max-h-[21rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+          )}
+        >
           {runtimes.map((runtime) => (
             <EphemeralVmRuntimeRow
               key={runtime.id}
@@ -306,7 +337,8 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
               }
               onCleanup={() => void cleanupRuntime(runtime)}
               onStopCleanup={() => setPendingStop(runtime)}
-              onCopyCleanupCommand={() => void copyCleanupCommand(runtime)}
+              onCopyCleanupCommand={(onCopied) => void copyCleanupCommand(runtime, onCopied)}
+              onForget={() => void forgetRuntime(runtime)}
             />
           ))}
         </div>

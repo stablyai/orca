@@ -1,9 +1,9 @@
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { LinearSlice, LinearSliceGet, LinearSliceSet } from './linear-slice-contract'
+import type { LinearSlice } from './linear-slice-contract'
 import {
   credentialDecryptionMessage,
   isIntegrationCredentialDecryptionError
-} from '../../../../../shared/integration-credential-errors'
+} from '../../../../../shared/secure-storage/integration-credential-errors'
 import { linearGetIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { inflightIssueRequests } from './linear-slice-request-state'
 import {
@@ -11,13 +11,14 @@ import {
   scopedLinearCacheKey,
   canPublishLinearScopeCache
 } from './linear-slice-scope'
-import { evictStaleEntries } from './linear-cache'
 import { openStoreLinearIssueRead } from './linear-issue-read-actions'
-import { mapLinearIssueRead, invalidateLinearIssueReads } from './linear-issue-publication'
+import { mapLinearIssueRead, invalidateLinearIssueReads } from './linear-issue-read-lifecycle'
+import type { AppStoreGet, AppStoreSet } from '../../types'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 export function createLinearIssueDetailActions(
-  set: LinearSliceSet,
-  get: LinearSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<LinearSlice, 'fetchLinearIssue' | 'refreshLinearIssue'> {
   return {
     fetchLinearIssue: (id, workspaceId, options) => {

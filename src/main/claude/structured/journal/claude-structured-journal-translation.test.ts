@@ -1,263 +1,179 @@
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { openAgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-store-factory'
-import { createDeferredStructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import type { ClaudePendingPrompt } from '../../claude-prompt-registry'
-import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
+import { itemBlocks } from '../../../../shared/agent-session/view/structured-agent-session-item-blocks'
+import { buildEditCards } from '../../../../shared/native-chat/tools/native-chat-edit-cards'
+import { storedItem } from '../../../native-chat/agent-session-journal/durable-rows/journal-storage-schema'
 import {
-  closeTestJournalHostDatabases,
-  openTestJournalHostDatabase
-} from '../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
-import { testEventSinkLogging } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger-test-support'
-import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/agent-session-provider-handle-encoding'
+  storageVerdict,
+  strictStorage
+} from '../../../native-chat/agent-session-journal/durable-rows/journal-storage-strict'
+import {
+  BOUNDED_FRAME_ROW_BYTES,
+  boundedFrameItem
+} from '../../../native-chat/agent-session-wire/publication/history/agent-session-bounded-frame-item'
+import { agentJournalItemForWire } from '../../../native-chat/agent-session-wire/publication/history/agent-session-item-wire-form'
+import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 
-// Claude Code 2.1.258 / SDK 0.3.251 capture: only message.id links partial and final frames.
-function streamEvent(uuid: string, event: Record<string, unknown>) {
-  return {
-    type: 'message' as const,
-    sessionId: 'orca-session',
-    message: {
-      type: 'stream_event',
-      uuid,
-      session_id: 'claude-session',
-      parent_tool_use_id: null,
-      event
+describe('createClaudeJournalTranslator disposal', () => {
+  it('clears taskInvocations when the standalone translator is disposed', () => {
+    const translator = createClaudeJournalTranslator({
+      sink: {
+        appendItem: () => {},
+        appendTombstone: () => {},
+        publish: () => {}
+      }
+    })
+
+    translator.taskInvocations.observe({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'live-task',
+      tool_use_id: 'run-live',
+      task_type: 'local_bash',
+      status: 'running'
+    })
+    translator.taskInvocations.observe({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'done-task',
+      tool_use_id: 'run-done',
+      task_type: 'local_bash',
+      status: 'running'
+    })
+    translator.taskInvocations.observe({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: 'done-task',
+      tool_use_id: 'run-done',
+      status: 'completed'
+    })
+
+    expect(translator.taskInvocations.get('live-task')).toBeDefined()
+    expect(translator.taskInvocations.get('done-task')).toBeDefined()
+
+    translator.dispose()
+
+    expect(translator.taskInvocations.get('live-task')).toBeUndefined()
+    expect(translator.taskInvocations.get('live-task', 'run-live')).toBeUndefined()
+    expect(translator.taskInvocations.get('done-task')).toBeUndefined()
+    expect(translator.taskInvocations.get('done-task', 'run-done')).toBeUndefined()
+  })
+})
+
+/** The saved item of one call on /repo/a.txt whose result carries `structuredPatch`. */
+function journaledEdit(
+  name: string,
+  given: Record<string, unknown>,
+  structuredPatch: unknown
+): AgentJournalRenderItem {
+  const written: AgentJournalItemBody[] = []
+  const translator = createClaudeJournalTranslator({
+    sink: {
+      appendItem: (_identity, body) => {
+        written.push(body)
+      },
+      appendTombstone: () => {},
+      publish: () => {}
     }
-  }
-}
-
-function resultFrame(subtype: string, fields: Record<string, unknown>) {
-  return {
-    type: 'message' as const,
-    sessionId: 'orca-session',
-    message: {
-      type: 'result',
-      subtype,
-      duration_ms: 1200,
-      duration_api_ms: 1100,
-      num_turns: 1,
-      session_id: 'claude-session',
-      uuid: `result-${subtype}`,
-      ...fields
-    }
-  }
-}
-
-function streamedTextTurn(input: {
-  messageId: string
-  startUuid: string
-  finalUuid: string
-  chunks: string[]
-}) {
-  const text = input.chunks.join('')
-  return {
-    start: [
-      streamEvent(`${input.messageId}-message-start`, {
-        type: 'message_start',
-        message: { id: input.messageId, role: 'assistant', content: [] }
-      }),
-      streamEvent(input.startUuid, {
-        type: 'content_block_start',
-        index: 0,
-        content_block: { type: 'text', text: '' }
-      })
-    ],
-    deltas: input.chunks.map((chunk, index) =>
-      streamEvent(`${input.messageId}-delta-${index}`, {
-        type: 'content_block_delta',
-        index: 0,
-        delta: { type: 'text_delta', text: chunk }
-      })
-    ),
-    final: {
-      type: 'message' as const,
-      sessionId: 'orca-session',
+  })
+  const input = { file_path: '/repo/a.txt', ...given }
+  const frame = { session_id: 'session', parent_tool_use_id: null }
+  for (const message of [
+    {
+      ...frame,
+      type: 'assistant',
+      uuid: 'call',
       message: {
-        type: 'assistant',
-        uuid: input.finalUuid,
-        session_id: 'claude-session',
-        parent_tool_use_id: null,
-        message: {
-          id: input.messageId,
-          role: 'assistant',
-          content: [{ type: 'text', text }],
-          stop_reason: null
-        }
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 'edit', name, input }]
       }
     },
-    stop: [
-      streamEvent(`${input.messageId}-block-stop`, { type: 'content_block_stop', index: 0 }),
-      streamEvent(`${input.messageId}-message-delta`, {
-        type: 'message_delta',
-        delta: { stop_reason: 'end_turn' }
-      }),
-      streamEvent(`${input.messageId}-message-stop`, { type: 'message_stop' }),
-      resultFrame('success', {
-        is_error: false,
-        result: text,
-        stop_reason: 'end_turn',
-        terminal_reason: 'completed'
-      })
-    ],
-    text
+    {
+      ...frame,
+      type: 'user',
+      uuid: 'result',
+      message: {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: 'edit', content: 'The file was updated.' }]
+      },
+      tool_use_result: { filePath: input.file_path, structuredPatch }
+    }
+  ]) {
+    translator.handle({ type: 'message', sessionId: 'orca', observedAt: 1_000, message })
   }
-}
-
-function assistantMessages<T extends { body: AgentJournalItemBody }>(items: T[]): T[] {
-  return items.filter((item) => item.body.kind === 'message' && item.body.role === 'assistant')
-}
-
-function providerFrameKinds(items: { body: AgentJournalItemBody }[]): string[] {
-  return items.flatMap((item) =>
-    item.body.kind === 'status' && item.body.providerFrame ? [item.body.providerFrame.kind] : []
-  )
-}
-
-const JOURNAL_IDENTITY: AgentSessionJournalIdentity = {
-  sessionId: 'session-1',
-  workspaceId: 'workspace-1',
-  hostId: 'host-1',
-  agent: 'claude',
-  providerHandle: claudeProviderHandle('claude-session', 'leaf-1')
-}
-
-let journalRoot = ''
-
-beforeEach(async () => {
-  journalRoot = await mkdtemp(join(tmpdir(), 'orca-claude-journal-translation-'))
-})
-
-afterEach(async () => {
-  await closeTestJournalHostDatabases()
-  await rm(journalRoot, { recursive: true, force: true })
-})
-
-describe('Claude structured journal translation', () => {
-  it('journals a count-to-200 stream as one assistant item carrying the complete reply', async () => {
-    const journal = await openAgentSessionJournal({
-      identity: JOURNAL_IDENTITY,
-      database: openTestJournalHostDatabase(journalRoot),
-      now: () => 1_700_000_000_000,
-      mintEpoch: () => 'epoch-1'
-    })
-    const deferred = createDeferredStructuredAgentSessionEventSink(testEventSinkLogging())
-    deferred.bind({ journal, fence: 1, publish: vi.fn() })
-    let scheduled: (() => void) | null = null
-    const translator = createClaudeJournalTranslator({
-      sink: deferred.sink,
-      schedule: (run) => {
-        scheduled = run
-        return () => {
-          scheduled = null
-        }
-      }
-    })
-    const numbers = Array.from({ length: 200 }, (_, index) => String(index + 1))
-    // The chunk boundaries the real CLI produced for this prompt.
-    const boundaries = [0, 1, 45, 93, 141, 189, 200]
-    const chunks = boundaries.slice(1).map((end, index) => {
-      const slice = numbers.slice(boundaries[index], end).join('\n')
-      return index === 0 ? slice : `\n${slice}`
-    })
-    const turn = streamedTextTurn({
-      messageId: 'msg_count',
-      startUuid: 'count-start',
-      finalUuid: 'count-final',
-      chunks
-    })
-
-    for (const event of turn.start) {
-      translator.handle(event)
-    }
-    for (const delta of turn.deltas) {
-      translator.handle(delta)
-      // Each chunk lands in its own coalescing window, as it did on the wire.
-      const run = scheduled as (() => void) | null
-      run?.()
-    }
-    translator.handle(turn.final)
-    for (const event of turn.stop) {
-      translator.handle(event)
-    }
-    await deferred.drained()
-
-    const items: AgentJournalRenderItem[] = journal.snapshot().items
-    const assistant = assistantMessages(items)
-    expect(assistant.map((item) => item.itemId)).toEqual([
-      'claude:claude-session:block%3Amsg_count%3A0'
-    ])
-    expect(assistant[0]?.body).toEqual({
-      kind: 'message',
-      role: 'assistant',
-      blocks: [{ type: 'text', text: numbers.join('\n') }]
-    })
-    expect(providerFrameKinds(items)).toEqual([])
-  })
-
-  it('restores a cancelled prompt as terminal history after reopening the journal', async () => {
-    const journal = await openAgentSessionJournal({
-      identity: JOURNAL_IDENTITY,
-      database: openTestJournalHostDatabase(journalRoot),
-      now: () => 1_700_000_000_000,
-      mintEpoch: () => 'epoch-1'
-    })
-    const deferred = createDeferredStructuredAgentSessionEventSink(testEventSinkLogging())
-    deferred.bind({ journal, fence: 1, publish: vi.fn() })
-    const translator = createClaudeJournalTranslator({ sink: deferred.sink })
-    const approval = prompt({
-      requestId: 'permission-1',
-      promptKey: 'permission-1',
-      toolUseId: 'tool-1',
-      toolName: 'Bash',
-      kind: 'approval',
-      input: { command: 'git status' },
-      questionIds: []
-    })
-
-    translator.handle({ type: 'prompt', sessionId: 'orca-session', prompt: approval })
-    translator.handle({
-      type: 'prompt-cancelled',
-      sessionId: 'orca-session',
-      promptKey: approval.promptKey
-    })
-    await expect(deferred.drained()).resolves.toEqual({ ok: true })
-    deferred.close()
-    await journal.close()
-
-    const reopened = await openAgentSessionJournal({
-      identity: JOURNAL_IDENTITY,
-      database: openTestJournalHostDatabase(journalRoot),
-      now: () => 1_700_000_000_000,
-      mintEpoch: () => 'epoch-2'
-    })
-    expect(reopened.snapshot().items).toEqual([
-      expect.objectContaining({
-        body: expect.objectContaining({
-          kind: 'approval',
-          resolution: expect.objectContaining({ state: 'cancelled' })
-        })
-      })
-    ])
-    await reopened.close()
-  })
-})
-
-function prompt(
-  input: Pick<
-    ClaudePendingPrompt,
-    'requestId' | 'promptKey' | 'toolUseId' | 'toolName' | 'kind' | 'input' | 'questionIds'
-  >
-): ClaudePendingPrompt {
-  return {
-    ...input,
-    suggestions: [],
-    settle: () => {}
+  translator.dispose()
+  const body = written.findLast((row) => row.kind === 'tool-call')
+  if (!body) {
+    throw new Error('The edit was not journaled')
   }
+  return { itemId: 'edit', revision: 1, sequence: 1, observedAt: 1_000, body }
 }
+
+function editCardFile(item: AgentJournalRenderItem) {
+  const [card] = buildEditCards(itemBlocks(item)?.blocks ?? []).editCards.values()
+  return card?.files[0]
+}
+
+it("journals Claude's own diff for a Write over an existing file, and the edit card shows it", () => {
+  const content = 'line 1\nline 2\nline 3\nline 4\nline five\nline 5b\nline 6\n'
+  const item = journaledEdit('Write', { content }, [
+    {
+      oldStart: 4,
+      oldLines: 3,
+      newStart: 4,
+      newLines: 4,
+      lines: [' line 4', '-line 5', '+line five', '+line 5b', ' line 6']
+    }
+  ])
+  expect(storageVerdict(strictStorage(storedItem), item)).toBe('stored')
+  const file = editCardFile(item)
+  expect(file).toMatchObject({ path: '/repo/a.txt', added: 2, removed: 1, truncated: false })
+  expect(file?.lines.map((line) => [line.oldLineNumber, line.newLineNumber])).toEqual([
+    [4, 4],
+    [5, null],
+    [null, 5],
+    [null, 6],
+    [6, 7]
+  ])
+})
+
+it('keeps a huge diff small enough for a phone row, with whole lines and the true counts', () => {
+  const row = (side: string, index: number) => `${side} ${index} ${'x'.repeat(100)}`
+  const indexes = Array.from({ length: 1_500 }, (_, index) => index)
+  const lines = indexes.flatMap((index) => [`-${row('old', index)}`, `+${row('new', index)}`])
+  const content = indexes.map((index) => row('new', index)).join('\n')
+  const item = journaledEdit('Write', { content }, [
+    { oldStart: 1, oldLines: 1_500, newStart: 1, newLines: 1_500, lines }
+  ])
+  expect(storageVerdict(strictStorage(storedItem), item)).toBe('stored')
+  const phone = boundedFrameItem(agentJournalItemForWire(item))
+  expect(phone.bytes).toBeLessThanOrEqual(BOUNDED_FRAME_ROW_BYTES)
+  const file = editCardFile(phone.item)
+  expect(file).toMatchObject({ added: 1_500, removed: 1_500, truncated: true })
+  const shown = file?.lines.map((line) => `${line.kind === 'del' ? '-' : '+'}${line.text}`) ?? []
+  expect(shown.length).toBeGreaterThan(200)
+  expect(shown).toEqual(lines.slice(0, shown.length))
+})
+
+it('shows every row of an Edit whose diff was cut, with the true counts', () => {
+  const side = (word: string) => Array.from({ length: 1_200 }, (_, index) => `${word} row ${index}`)
+  const [before, after] = [side('before'), side('after')]
+  const lines = [...before.map((row) => `-${row}`), ...after.map((row) => `+${row}`)]
+  const patch = [{ oldStart: 1, oldLines: 1_200, newStart: 1, newLines: 1_200, lines }]
+  const call = { old_string: before.join('\n'), new_string: after.join('\n') }
+  const file = editCardFile(journaledEdit('Edit', call, patch))
+  expect(file).toMatchObject({ added: 1_200, removed: 1_200, truncated: true })
+  // The card's own limit, not the saved diff's.
+  expect(file?.lines).toHaveLength(2_000)
+})
+
+it('clips a huge line of a cut diff instead of dropping the rows after it', () => {
+  const lines = [` ${'x'.repeat(60_000)}`, '-before', '+after']
+  const patch = [{ oldStart: 1, oldLines: 2, newStart: 1, newLines: 2, lines }]
+  const file = editCardFile(journaledEdit('Write', { content: 'after' }, patch))
+  expect(file).toMatchObject({ added: 1, removed: 1, truncated: true })
+  expect(file?.lines.map((line) => line.text.length)).toEqual([2_000, 6, 5])
+})

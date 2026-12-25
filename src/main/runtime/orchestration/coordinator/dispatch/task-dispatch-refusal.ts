@@ -7,7 +7,7 @@ import {
   taskNotStartableRefusal,
   type DispatchRefusalReceipt,
   type InjectRejectionReason
-} from '../../../../../shared/orchestration-dispatch-refusal-contract'
+} from '../../../../../shared/orchestration/orchestration-dispatch-refusal-contract'
 
 // Callers retain their published wording while code and structured error data are shared.
 
@@ -47,7 +47,7 @@ function toError(receipt: DispatchRefusalReceipt): OrchestrationError {
   return new OrchestrationError(receipt.code, receipt.message, receipt.data)
 }
 
-function unmetTaskDependencies(db: OrchestrationDb, task: TaskRow): string[] {
+export function unmetTaskDependencies(db: OrchestrationDb, task: TaskRow): string[] {
   let deps: unknown
   try {
     deps = JSON.parse(task.deps)

@@ -1,107 +1,180 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setActiveSink } from '../../observability/tracer'
 import { AiVaultScannerServiceClient } from './session-scanner-service-client'
-import { AI_VAULT_SERVICE_SHUTDOWN_TIMEOUT_MS } from './session-scanner-service-client-state'
-import { AI_VAULT_SERVICE_INTERACTIVE_TIMEOUT_MS } from './session-scanner-service-request-deadline'
 import {
-  AiVaultServiceTestChild,
-  aiVaultServiceRequestId,
-  readyAiVaultServiceChild
-} from './session-scanner-service-test-child'
+  AI_VAULT_SERVICE_PROTOCOL_VERSION,
+  type AiVaultServiceRequestBody
+} from './session-scanner-service-protocol'
+import { FakeChild, fakeProcess } from './session-scanner-service-fake-child.test-fixture'
 
-const SCAN = { type: 'request', operation: 'scan', options: {} } as const
-const WORK = { stage: 'finding', agents: [], read: { done: 0, total: 0 } } as const
+const TIMEOUT = 'AI Vault service timed out after 15000ms.'
 
-function setup(): { children: AiVaultServiceTestChild[]; client: AiVaultScannerServiceClient } {
-  const children: AiVaultServiceTestChild[] = []
-  const client = new AiVaultScannerServiceClient({
+function startClient(children: FakeChild[]): AiVaultScannerServiceClient {
+  return new AiVaultScannerServiceClient({
     processFactory: () => {
-      const child = new AiVaultServiceTestChild(12_345 + children.length)
+      const child = new FakeChild()
       children.push(child)
-      return child.asChildProcess()
+      // The client attaches its listeners synchronously after the factory returns.
+      queueMicrotask(() =>
+        child.emit('message', {
+          type: 'ready',
+          protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION,
+          pid: children.length
+        })
+      )
+      return fakeProcess(child)
     },
     init: () => ({ sessionParseCache: null, sessionSearch: null })
   })
-  return { children, client }
 }
 
-async function startScan(
+// Titles honor the child's abort signal, so the real child acknowledges a cancel; subagents and
+// first-prompt reads do not.
+const TITLES: AiVaultServiceRequestBody = {
+  type: 'request',
+  operation: 'titles',
+  requests: [{ agent: 'claude', sessionId: 'session', transcriptPath: '/sessions/session.jsonl' }]
+}
+const SUBAGENTS: AiVaultServiceRequestBody = {
+  type: 'request',
+  operation: 'subagents',
+  request: { agent: 'claude', parentFilePath: '/sessions/parent.jsonl' }
+}
+const FIRST_PROMPT: AiVaultServiceRequestBody = {
+  type: 'request',
+  operation: 'firstPrompt',
+  request: { agent: 'claude', filePath: '/sessions/session.jsonl' }
+}
+
+/** Sends a request through the newest child and returns its id plus how the call ended. */
+async function sendSlowRequest(
   client: AiVaultScannerServiceClient,
-  children: AiVaultServiceTestChild[],
-  signal?: AbortSignal
-): Promise<{ scan: Promise<unknown>; child: AiVaultServiceTestChild; id: number }> {
-  const scan = client.request(SCAN, signal)
+  children: FakeChild[],
+  request: AiVaultServiceRequestBody
+): Promise<{ id: number; outcome: Promise<string> }> {
+  const outcome = client.request(request).then(
+    () => 'resolved',
+    (error: Error) => error.message
+  )
+  // Lets the child report ready; the request deadline starts once the child has the request.
+  await vi.advanceTimersByTimeAsync(0)
   const child = children.at(-1)!
-  readyAiVaultServiceChild(child)
-  await Promise.resolve()
-  return { scan, child, id: aiVaultServiceRequestId(child, 'scan') }
+  const sent = child.sent.findLast(
+    (message): message is { type: 'request'; id: number } =>
+      typeof message === 'object' &&
+      message !== null &&
+      'type' in message &&
+      message.type === 'request'
+  )
+  if (!sent) {
+    throw new Error('request was not sent')
+  }
+  return { id: sent.id, outcome }
 }
-
-function progress(child: AiVaultServiceTestChild, id: number): void {
-  child.emit('message', { type: 'progress', id, work: WORK })
-}
-
-beforeEach(() => {
-  vi.useFakeTimers()
-})
 
 afterEach(() => {
+  setActiveSink(null)
   vi.useRealTimers()
 })
 
-describe('AI Vault service request deadlines', () => {
-  it('retires a stalled interactive call with shutdown first after its fixed bound', async () => {
-    const { children, client } = setup()
-    const subagents = client.request({
-      type: 'request',
-      operation: 'subagents',
-      request: { agent: 'claude', parentFilePath: '/tmp/parent.jsonl' }
-    })
-    const child = children[0]!
-    readyAiVaultServiceChild(child)
-    await Promise.resolve()
-    const rejected = expect(subagents).rejects.toThrow(
-      `AI Vault service timed out after ${AI_VAULT_SERVICE_INTERACTIVE_TIMEOUT_MS}ms.`
-    )
+describe('AiVaultScannerServiceClient request deadlines', () => {
+  it('fails only the overdue request while the child acknowledges the cancel, so it never restarts', async () => {
+    vi.useFakeTimers()
+    const spans: unknown[] = []
+    setActiveSink({ push: (record) => spans.push(record), flush() {}, close() {} })
+    const children: FakeChild[] = []
+    const client = startClient(children)
+    try {
+      // More overdue requests than the restart circuit's three faults per minute.
+      for (let round = 0; round < 4; round++) {
+        const { id, outcome } = await sendSlowRequest(client, children, TITLES)
+        await vi.advanceTimersByTimeAsync(15_000)
+        await expect(outcome).resolves.toBe(TIMEOUT)
+        expect(children[0]!.sent).toContainEqual({ type: 'cancel', id })
+        await vi.advanceTimersByTimeAsync(500)
+        // A cancelled read either unwinds with an error or finishes first; both release the lane.
+        children[0]!.emit(
+          'message',
+          round % 2 === 0
+            ? { type: 'error', id, message: 'cancelled', retryable: true }
+            : { type: 'result', id, operation: 'titles', value: { titles: [] } }
+        )
+      }
+      expect(spans).toContainEqual(
+        expect.objectContaining({
+          name: 'aiVault.service.requestTimeout',
+          attributes: { operation: 'titles' }
+        })
+      )
+      expect(children).toHaveLength(1)
+      expect(children[0]!.sent).not.toContainEqual({ type: 'shutdown' })
+      expect(children[0]!.killed).toBe(false)
 
-    vi.advanceTimersByTime(AI_VAULT_SERVICE_INTERACTIVE_TIMEOUT_MS - 1)
-    expect(child.sent).not.toContainEqual({ type: 'shutdown' })
-    vi.advanceTimersByTime(1)
-
-    await rejected
-    expect(child.sent).toContainEqual({ type: 'shutdown' })
-    expect(child.killed).toBe(false)
-    vi.advanceTimersByTime(AI_VAULT_SERVICE_SHUTDOWN_TIMEOUT_MS)
-    expect(child.killed).toBe(true)
-    client.dispose()
+      const { id, outcome } = await sendSlowRequest(client, children, TITLES)
+      children[0]!.emit('message', {
+        type: 'result',
+        id,
+        operation: 'titles',
+        value: { titles: [] }
+      })
+      await expect(outcome).resolves.toBe('resolved')
+    } finally {
+      client.dispose()
+    }
   })
 
-  it('kills a child that does not acknowledge a cancelled scan', async () => {
-    const { children, client } = setup()
-    const controller = new AbortController()
-    const { scan, child, id } = await startScan(client, children, controller.signal)
+  it('retires a child that does not acknowledge the cancel and moves queued requests on', async () => {
+    vi.useFakeTimers()
+    const children: FakeChild[] = []
+    const client = startClient(children)
+    try {
+      const hung = await sendSlowRequest(client, children, TITLES)
+      void client.request(TITLES).catch(() => undefined)
+      await vi.advanceTimersByTimeAsync(15_000)
+      await expect(hung.outcome).resolves.toBe(TIMEOUT)
+      expect(children[0]!.sent).toContainEqual({ type: 'cancel', id: hung.id })
+      await vi.advanceTimersByTimeAsync(1_999)
+      expect(children[0]!.sent).not.toContainEqual({ type: 'shutdown' })
+      await vi.advanceTimersByTimeAsync(1)
+      expect(children[0]!.sent).toContainEqual({ type: 'shutdown' })
 
-    controller.abort()
-    await expect(scan).rejects.toMatchObject({ name: 'AbortError' })
-    expect(child.sent).toContainEqual({ type: 'cancel', id })
-    vi.advanceTimersByTime(AI_VAULT_SERVICE_SHUTDOWN_TIMEOUT_MS - 1)
-    progress(child, id)
-    expect(child.killed).toBe(false)
-    vi.advanceTimersByTime(1)
-
-    expect(child.killed).toBe(true)
-    client.dispose()
+      // The queued call is sent to the replacement child rather than waiting on the hung one.
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(children).toHaveLength(2)
+      expect(children[1]!.sent).toContainEqual(
+        expect.objectContaining({ type: 'request', operation: 'titles' })
+      )
+    } finally {
+      client.dispose()
+    }
   })
 
-  it('kills a child at once on a malformed progress frame', async () => {
-    const { children, client } = setup()
-    const { scan, child, id } = await startScan(client, children)
-    const rejected = expect(scan).rejects.toThrow('malformed')
+  it.each([
+    ['subagents', SUBAGENTS],
+    ['firstPrompt', FIRST_PROMPT]
+  ])(
+    'retires the child at the deadline for %s, which the child cannot cancel',
+    async (_operation, request) => {
+      vi.useFakeTimers()
+      const children: FakeChild[] = []
+      const client = startClient(children)
+      try {
+        const hung = await sendSlowRequest(client, children, request)
+        void client.request({ type: 'request', operation: 'searchStatus' }).catch(() => undefined)
+        await vi.advanceTimersByTimeAsync(15_000)
+        await expect(hung.outcome).resolves.toBe(TIMEOUT)
+        // No cancel grace: an acknowledgement could only arrive once the read had finished anyway.
+        expect(children[0]!.sent).not.toContainEqual({ type: 'cancel', id: hung.id })
+        expect(children[0]!.sent).toContainEqual({ type: 'shutdown' })
 
-    child.emit('message', { type: 'progress', id })
-
-    await rejected
-    expect(child.killed).toBe(true)
-    expect(child.sent).not.toContainEqual({ type: 'shutdown' })
-    client.dispose()
-  })
+        await vi.advanceTimersByTimeAsync(1_000)
+        expect(children).toHaveLength(2)
+        expect(children[1]!.sent).toContainEqual(
+          expect.objectContaining({ type: 'request', operation: 'searchStatus' })
+        )
+      } finally {
+        client.dispose()
+      }
+    }
+  )
 })

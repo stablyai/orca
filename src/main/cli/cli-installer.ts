@@ -1,20 +1,21 @@
 import { mkdir, unlink } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import type { CliInstallStatus } from '../../shared/cli-install-types'
+import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   pruneAppImageExtractedRoots,
   removeAppImageInstalledPayloads
-} from './appimage-extraction-pruning'
-import { withAppImageRegistrationLock } from './appimage-registration-lock'
+} from './appimage/appimage-extraction-pruning'
+import { withAppImageRegistrationLock } from './appimage/appimage-registration-lock'
 import {
   isAppImageInstalledLauncherCurrent,
   isAppImageInstalledLauncherOwnedBySibling,
   resolveAppImageNamespacePath,
   resolveLegacyAppImageNamespacePath
-} from './appimage-extracted-root'
-import { isAppImageStableLauncherReady } from './appimage-stable-launcher'
-import { CliPathRegistration } from './cli-path-registration'
-import { removeLinuxBareOrcaDispatcher } from './linux-bare-orca-dispatcher'
+} from './appimage/appimage-extracted-root'
+import { isAppImageStableLauncherReady } from './appimage/appimage-stable-launcher'
+import { CliPathRegistration } from './command-paths/cli-path-registration'
+import { removeLinuxBareOrcaDispatcher } from './launchers/linux-bare-orca-dispatcher'
 
 export class CliInstaller extends CliPathRegistration {
   isAppImageRegistrationOwnedBySibling(status: CliInstallStatus): boolean {
@@ -214,10 +215,7 @@ export class CliInstaller extends CliPathRegistration {
     try {
       await removeLinuxBareOrcaDispatcher(this.homePath)
     } catch (error) {
-      console.warn(
-        '[cli] Could not remove the bare orca dispatcher:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[cli] Could not remove the bare orca dispatcher:', errorMessage(error))
     }
   }
 

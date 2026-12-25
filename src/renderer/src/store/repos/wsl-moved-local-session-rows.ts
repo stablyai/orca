@@ -1,12 +1,12 @@
 /**
  * The local partition as startup reads it once WSL hosts own some of its projects: a moved
- * workspace keeps only its native chat tabs (owner decision, option C). Its terminals, editors and
+ * workspace keeps only its native chat tabs. Its terminals, editors and
  * browser tabs are retained on disk for a downgrade, but the host's partition now holds the live
  * copies under the same tab ids, so they must leave before the host partitions merge in.
  */
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace-scope'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   filterWorkspaceRows,
   workspaceIdsNamedByPartition
@@ -14,6 +14,7 @@ import {
 import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
 import { mergeWorkspaceSessionRecordField } from '../../../../shared/workspace-session/workspace-session-host-records'
+import { wslMovedLocalChatIds } from './wsl-moved-host-chat-copies'
 import { isWslMovedChatTab, movedProjectForKey } from './wsl-moved-projects'
 
 // The tab bar alone: hydration picks a chat-only workspace's focus from its groups.
@@ -57,7 +58,24 @@ export function withoutWslMovedLocalRows(
   return rest
 }
 
-type SessionRead = { get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState> }
+/** A host's partition without its dead copies of chats this computer keeps. */
+function withoutHostChatCopies(
+  session: WorkspaceSessionState,
+  projects: readonly WslMovedProject[]
+): WorkspaceSessionState {
+  const localChatIds = wslMovedLocalChatIds(projects)
+  return localChatIds.size > 0
+    ? filterWorkspaceSessionTabs(
+        session,
+        (_owner, tab) => !isWslMovedChatTab(tab) || !localChatIds.has(tab.entityId)
+      )
+    : session
+}
+
+type SessionRead = {
+  get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
+  listPureClientFrozen?: () => Promise<string[]>
+}
 
 /** The session read startup hydrates from, with moved workspaces' retained local rows left out. */
 export function wslMovedSessionReadApi(
@@ -65,7 +83,12 @@ export function wslMovedSessionReadApi(
   api: SessionRead = window.api.session
 ): SessionRead {
   return {
+    ...(api.listPureClientFrozen
+      ? { listPureClientFrozen: () => api.listPureClientFrozen!() }
+      : {}),
     get: async (hostId) =>
-      hostId === undefined ? withoutWslMovedLocalRows(await api.get(), projects) : api.get(hostId)
+      hostId === undefined
+        ? withoutWslMovedLocalRows(await api.get(), projects)
+        : withoutHostChatCopies(await api.get(hostId), projects)
   }
 }

@@ -1,68 +1,95 @@
-// @vitest-environment happy-dom
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { GITHUB_IMAGE_ATTACHMENT_CAPABILITY } from '../../../../shared/github/attachments/image-attachment'
 import { captureGitHubImageUpload } from './github-image-upload'
-const { rpc, revision } = vi.hoisted(() => ({ rpc: vi.fn(), revision: vi.fn() }))
+
+const callRuntimeRpc = vi.fn()
+
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: rpc
+  callRuntimeRpc: (...args: unknown[]) => callRuntimeRpc(...args)
 }))
+
 vi.mock('@/runtime/rpc/environment-revisions/runtime-environment-revision', () => ({
-  getRuntimeEnvironmentRevision: revision
+  getRuntimeEnvironmentRevision: () => 1
 }))
-vi.mock('@/lib/web-client-location', () => ({ isWebClientLocation: () => false }))
-beforeEach(() => {
-  vi.resetAllMocks()
-  revision.mockReturnValue(4)
-})
-it('keeps every staged-byte request on the destination captured before the first await', async () => {
-  const held = Promise.withResolvers<{ capabilities: string[] }>()
-  rpc.mockImplementation(async (_runtime, method) => {
+
+vi.mock('@/app-shell/platform/web-client-location', () => ({
+  isWebClientLocation: () => false
+}))
+
+vi.mock('@/lib/clipboard/images/image-blob-png', () => ({
+  blobToBase64: async () => 'AQID'
+}))
+
+const UPLOAD_URL = 'https://github.com/user-attachments/assets/ok.png'
+const ADDRESS = {
+  runtime: { kind: 'environment' as const, environmentId: 'env-1' },
+  target: { kind: 'repo' as const, repo: 'acme/web', source: 'issue' as const }
+}
+
+function pngFile(name = 'a.png'): File {
+  return new File([new Uint8Array([1, 2, 3])], name, { type: 'image/png' })
+}
+
+function mockSuccessfulUploadCalls(): void {
+  callRuntimeRpc.mockImplementation(async (_runtime: unknown, method: string) => {
     if (method === 'status.get') {
-      return held.promise
+      return { capabilities: [GITHUB_IMAGE_ATTACHMENT_CAPABILITY] }
     }
     if (method === 'clipboard.startImageUpload') {
-      return { uploadId: 'image-1' }
+      return { uploadId: 'upload-1' }
+    }
+    if (method === 'clipboard.appendImageUploadChunk') {
+      return {}
     }
     if (method === 'github.uploadAttachment') {
-      return { url: 'https://github.com/user-attachments/assets/a' }
+      return { url: UPLOAD_URL }
     }
     return {}
   })
-  const address = {
-    runtime: { kind: 'environment' as const, environmentId: 'owner' },
-    target: { kind: 'repo' as const, repo: 'repo-1', source: 'origin' as const }
-  }
-  const upload = captureGitHubImageUpload(address)
-  const result = upload(new File([new Uint8Array([0, 1, 255])], 'a.png', { type: 'image/png' }))
-  address.runtime.environmentId = 'other'
-  address.target.repo = 'repo-2'
-  revision.mockReturnValue(9)
-  held.resolve({ capabilities: ['github.image-attachments.v1'] })
-  await expect(result).resolves.toBe('https://github.com/user-attachments/assets/a')
-  for (const [runtime, , , options] of rpc.mock.calls) {
-    expect(runtime).toEqual({ kind: 'environment', environmentId: 'owner' })
-    expect(options.expectedEnvironmentPairingRevision).toBe(4)
-  }
-  expect(
-    rpc.mock.calls.find((call) => call[1] === 'clipboard.appendImageUploadChunk')?.[2]
-  ).toEqual({ uploadId: 'image-1', offset: 0, contentBase64: 'AAH/' })
-  expect(rpc.mock.calls.find((call) => call[1] === 'github.uploadAttachment')?.[2]).toEqual({
-    uploadId: 'image-1',
-    target: { kind: 'repo', repo: 'repo-1', source: 'origin' },
-    fileName: 'a.png',
-    contentType: 'image/png'
+}
+
+describe('captureGitHubImageUpload capability probe caching', () => {
+  beforeEach(() => {
+    callRuntimeRpc.mockReset()
   })
-})
-it('refuses image intake on an older runtime before sending any bytes', async () => {
-  rpc.mockResolvedValue({ capabilities: [] })
-  await expect(
-    captureGitHubImageUpload({
-      runtime: { kind: 'local' },
-      target: {
-        kind: 'repo',
-        repo: 'repo-1',
-        source: 'issue'
+
+  it('evicts a rejected status.get probe so the next image retries', async () => {
+    let statusCalls = 0
+    callRuntimeRpc.mockImplementation(async (_runtime: unknown, method: string) => {
+      if (method === 'status.get') {
+        statusCalls += 1
+        if (statusCalls === 1) {
+          throw new Error('transient reconnect')
+        }
+        return { capabilities: [GITHUB_IMAGE_ATTACHMENT_CAPABILITY] }
       }
-    })(new File(['a'], 'a.png', { type: 'image/png' }))
-  ).rejects.toThrow('cannot upload images yet')
-  expect(rpc.mock.calls.map((call) => call[1])).toEqual(['status.get'])
+      if (method === 'clipboard.startImageUpload') {
+        return { uploadId: 'upload-1' }
+      }
+      if (method === 'clipboard.appendImageUploadChunk') {
+        return {}
+      }
+      if (method === 'github.uploadAttachment') {
+        return { url: UPLOAD_URL }
+      }
+      return {}
+    })
+
+    const upload = captureGitHubImageUpload(ADDRESS)
+
+    await expect(upload(pngFile('first.png'))).rejects.toThrow('transient reconnect')
+    await expect(upload(pngFile('second.png'))).resolves.toBe(UPLOAD_URL)
+    expect(statusCalls).toBe(2)
+  })
+
+  it('reuses a successful status.get probe across uploads in the same batch', async () => {
+    mockSuccessfulUploadCalls()
+    const upload = captureGitHubImageUpload(ADDRESS)
+
+    await expect(upload(pngFile('first.png'))).resolves.toBe(UPLOAD_URL)
+    await expect(upload(pngFile('second.png'))).resolves.toBe(UPLOAD_URL)
+
+    const statusCalls = callRuntimeRpc.mock.calls.filter((call) => call[1] === 'status.get')
+    expect(statusCalls).toHaveLength(1)
+  })
 })

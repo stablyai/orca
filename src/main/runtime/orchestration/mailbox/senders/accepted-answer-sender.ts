@@ -1,9 +1,7 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import {
-  runCoordinatorKey,
-  runBoundToCoordinator
-} from '../../addressing/orchestration-caller-identity'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../shared/orchestration-party-identity'
+import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
+import { partyReadsRoleMailbox } from '../../addressing/role-mailbox-reader'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
 
 /** Capture only the actor whose exact binding was validated for this answer. */
@@ -76,15 +74,7 @@ export function acceptedAnswerSender(
         ) {
           return
         }
-        if (role.startsWith('run:')) {
-          const run = db.getRun(role.slice(4))
-          if (!run || !runBoundToCoordinator(run, caller)) {
-            return
-          }
-        } else if (
-          db.getActiveDispatchForIdentity(caller.address, caller.paneKey ?? undefined)?.id !==
-          role.slice(9)
-        ) {
+        if (!partyReadsRoleMailbox(db, role, caller)) {
           return
         }
       }

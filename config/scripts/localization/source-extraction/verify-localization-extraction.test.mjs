@@ -1,55 +1,61 @@
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { collectLocalizationKeyReferences } from '../catalog-validation/verify-localization-catalog.mjs'
+import { collectSearchKeywordReferences } from '../catalog-validation/verify-localization-catalog-search-keywords.mjs'
+import { compareExtraction } from './verify-localization-extraction.mjs'
 
-import {
-  collectKeyLiterals,
-  compareExtraction,
-  findUnreferencedKeys
-} from './verify-localization-extraction.mjs'
+const root = path.join(path.sep, 'repo')
+const sampleFile = path.join(root, 'src', 'renderer', 'src', 'sample.ts')
 
-function sourceEvidence(sourceText) {
-  return collectKeyLiterals(sourceText, { literals: new Set(), dynamicPrefixes: new Set() })
-}
+describe('search keyword localization guards', () => {
+  it('extracts searchKeywords tuples into both catalog references and extraction checks', () => {
+    const source = [
+      "import { searchKeywords as keywordsOf } from '../search/settings-search-keywords'",
+      'const keywords = keywordsOf([',
+      '  repo.displayName,',
+      "  'plain-string',",
+      "  ['settings.mcpServers.search.mcp', 'mcp'],",
+      "  ['settings.mcpServers.search.tools', 'tools', { aliases: ['tool'] }]",
+      '], t)'
+    ].join('\n')
 
-describe('verify-localization-extraction', () => {
-  it('rejects missing English declarations and incompatible placeholders', () => {
-    const result = compareExtraction(
-      {
-        menu: {
-          missing: 'Missing',
-          open: 'Open {{name}}'
+    const refs = collectLocalizationKeyReferences(sampleFile, source, root)
+    expect(refs.map(({ key, fallback }) => ({ key, fallback }))).toEqual([
+      { key: 'settings.mcpServers.search.mcp', fallback: 'mcp' },
+      { key: 'settings.mcpServers.search.tools', fallback: 'tools' }
+    ])
+
+    const keywords = collectSearchKeywordReferences(sampleFile, source, root)
+    expect(keywords.map(({ key, fallback }) => ({ key, fallback }))).toEqual([
+      { key: 'settings.mcpServers.search.mcp', fallback: 'mcp' },
+      { key: 'settings.mcpServers.search.tools', fallback: 'tools' }
+    ])
+  })
+
+  it('flags missing and drifted searchKeywords tuples during extraction comparison', () => {
+    const extracted = {
+      settings: {
+        shared: 'Shared'
+      }
+    }
+    const english = {
+      settings: {
+        shared: 'Shared',
+        mcpServers: {
+          search: {
+            tools: 'tools'
+          }
         }
-      },
-      { menu: { open: 'Open {{path}}' } }
-    )
+      }
+    }
+    const searchKeywords = [
+      { key: 'settings.mcpServers.search.missing', fallback: 'missing' },
+      { key: 'settings.mcpServers.search.tools', fallback: 'Tools' },
+      { key: 'settings.shared', fallback: 'shared drifted' }
+    ]
 
-    expect(result.missingFromEnglish).toEqual(['menu.missing'])
-    expect(result.placeholderMismatches).toEqual(['menu.open'])
-  })
-
-  it('keeps plural variants and data-structure keys that extraction cannot see', () => {
-    const evidence = sourceEvidence("const rows = [{ labelKey: 'rows.held' }]")
-    const extracted = new Map([['menu.count', '']])
-
-    expect(
-      findUnreferencedKeys(
-        ['menu.count_one', 'menu.count_other', 'rows.held', 'rows.dead_one', 'menu.stale'],
-        extracted,
-        evidence
-      )
-    ).toEqual(['rows.dead_one', 'menu.stale'])
-  })
-
-  it('keeps keys under a prefix that a translate call composes at runtime', () => {
-    const evidence = sourceEvidence(
-      "translate(`status.label.${state}`)\nt('menu.item.' + id)\nconst id = `rpc.${method}`"
-    )
-
-    expect(
-      findUnreferencedKeys(
-        ['status.label.ready', 'menu.item.open', 'rpc.ping'],
-        new Map(),
-        evidence
-      )
-    ).toEqual(['rpc.ping'])
+    const result = compareExtraction(extracted, english, searchKeywords)
+    expect(result.missingFromEnglish).toEqual(['settings.mcpServers.search.missing'])
+    expect(result.fallbackDrift).toEqual(['settings.shared', 'settings.mcpServers.search.tools'])
   })
 })

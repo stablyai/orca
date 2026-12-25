@@ -23,6 +23,7 @@ const ENTRY_POINTS = [
 
 // Whole lane directories cover new files automatically; only structured-chat files are plain-Node-safe inside runtime/.
 export const STRUCTURED_CHAT_LANES = [
+  { directory: ['src', 'main', 'backend'] },
   { directory: ['src', 'main', 'native-chat'] },
   { directory: ['src', 'main', 'claude'] },
   { directory: ['src', 'main', 'codex'] },
@@ -71,7 +72,7 @@ export function defaultEntryPoints(root = ROOT) {
 }
 
 // Native addons and electron cannot be bundled; externalising them is what the
-// relay build already does (config/scripts/build-wsl-guest.mjs).
+// relay build already does (config/scripts/remote-host-build/wsl-guest/build-wsl-guest.mjs).
 const EXTERNAL = [
   'electron',
   'node-pty',

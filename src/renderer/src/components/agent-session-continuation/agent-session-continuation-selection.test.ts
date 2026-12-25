@@ -1,15 +1,18 @@
 import { expect, it } from 'vitest'
 import { chooseInitialContinuationAgent } from './agent-session-continuation-selection'
 
-it('does not automatically choose an offered-only chat, but preserves source and default intent', () => {
-  const pick = (sourceAgent: 'antigravity' | null, defaultAgent: unknown) =>
+it('preselects the configured default, then the source agent, then the first detected one', () => {
+  const choose = (args: Partial<Parameters<typeof chooseInitialContinuationAgent>[0]>) =>
     chooseInitialContinuationAgent({
-      availableAgents: ['antigravity'],
-      automaticAgents: [],
-      sourceAgent,
-      defaultAgent
+      availableAgents: ['claude', 'codex', 'antigravity'],
+      automaticAgents: ['codex', 'antigravity'],
+      sourceAgent: 'claude',
+      defaultAgent: 'antigravity',
+      ...args
     })
-  expect(pick(null, null)).toBeNull()
-  expect(pick('antigravity', null)).toBe('antigravity')
-  expect(pick(null, 'antigravity')).toBe('antigravity')
+
+  expect(choose({})).toBe('antigravity')
+  expect(choose({ defaultAgent: 'blank' })).toBe('claude')
+  expect(choose({ availableAgents: ['claude', 'codex'] })).toBe('claude')
+  expect(choose({ defaultAgent: null, sourceAgent: null })).toBe('codex')
 })

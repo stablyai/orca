@@ -4,160 +4,162 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
-  statSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type * as Os from 'node:os'
+import { homedir, tmpdir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { localDiskSftp } from '../agent-hooks/installation/remote/local-disk-sftp.test-fixture'
+import { dshHookService } from './hook-service'
 
-import { DshHookService } from './hook-service'
+vi.mock('node:os', async (importOriginal) => ({
+  ...(await importOriginal<typeof Os>()),
+  homedir: vi.fn()
+}))
+// This machine's own DSH must not decide the outcome.
+vi.mock('../../shared/shell/command-resolution/system-cli-install-dirs', () => ({
+  getBaseVersionManagerDirectories: () => [],
+  getSystemCliInstallDirectories: () => []
+}))
+vi.mock('./dsh-install-directories', () => ({ dshInstallDirectories: () => [] }))
 
-// Redirect HOME and USERPROFILE and clear DSH_HOME so tests cannot edit real user config.
+const USER_ROWS = "- id: llm-deepseek\n  config:\n    apiKeyEnv: 'MY_KEY'\n"
+const HOOK_PACKAGES = ['@deepseek-ai/dsh-hooks-claude-code', '@deepseek-ai/dsh-hook-protocol']
+
 let home: string
-let originalHome: string | undefined
-let originalUserProfile: string | undefined
-let originalDshHome: string | undefined
+let patchPath: string
 
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), 'orca-dsh-hook-'))
-  originalHome = process.env.HOME
-  originalUserProfile = process.env.USERPROFILE
-  originalDshHome = process.env.DSH_HOME
-  process.env.HOME = home
-  process.env.USERPROFILE = home
-  delete process.env.DSH_HOME
+  home = mkdtempSync(join(tmpdir(), 'orca-dsh-service-'))
+  patchPath = join(home, '.dsh', 'cordis.patch.yml')
+  vi.mocked(homedir).mockReturnValue(home)
+  vi.stubEnv('DSH_HOME', '')
+  vi.stubEnv('PATH', '')
+  writeAt(patchPath, USER_ROWS)
 })
 
 afterEach(() => {
-  if (originalHome === undefined) {
-    delete process.env.HOME
-  } else {
-    process.env.HOME = originalHome
-  }
-  if (originalUserProfile === undefined) {
-    delete process.env.USERPROFILE
-  } else {
-    process.env.USERPROFILE = originalUserProfile
-  }
-  if (originalDshHome === undefined) {
-    delete process.env.DSH_HOME
-  } else {
-    process.env.DSH_HOME = originalDshHome
-  }
+  vi.unstubAllEnvs()
   rmSync(home, { recursive: true, force: true })
 })
 
-const configPath = (): string => join(home, '.dsh', 'cordis.patch.yml')
-const managedHooksPath = (): string => join(home, '.orca', 'agent-hooks', 'dsh-hooks.json')
-
-function readManagedHooks(): { hooks: Record<string, unknown[]> } {
-  const parsed: { hooks: Record<string, unknown[]> } = JSON.parse(
-    readFileSync(managedHooksPath(), 'utf-8')
-  )
-  return parsed
+function writeAt(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, text)
 }
 
-describe('DshHookService', () => {
-  it('preserves an existing user patch layer through install and remove', () => {
-    const userRows = ['- id: llm-deepseek', '  config:', '    thinking: disabled', ''].join('\n')
-    mkdirSync(join(home, '.dsh'), { recursive: true })
-    writeFileSync(configPath(), userRows, 'utf-8')
+function addPackages(directory: string, packages: readonly string[] = HOOK_PACKAGES): void {
+  for (const name of packages) {
+    writeAt(join(directory, 'node_modules', name, 'package.json'), `{"name":"${name}"}`)
+  }
+}
 
-    const service = new DshHookService()
-    expect(service.install().state).toBe('installed')
-    expect(readFileSync(configPath(), 'utf-8')).toContain('thinking: disabled')
+const readPatch = (): string => readFileSync(patchPath, 'utf8')
 
-    expect(service.remove().state).toBe('not_installed')
-    expect(readFileSync(configPath(), 'utf-8').trimEnd()).toBe(userRows.trimEnd())
+/** Puts a `dsh` command on PATH whose package carries `packages` the way npm nests them. */
+function installDsh(name: string, packages: readonly string[]): void {
+  const packageDir = join(home, name, 'node_modules', '@deepseek-ai', 'dsh')
+  writeAt(join(packageDir, 'package.json'), '{"name":"@deepseek-ai/dsh"}')
+  const entry = join(packageDir, 'lib', 'bin.js')
+  writeAt(entry, '')
+  chmodSync(entry, 0o755)
+  addPackages(packageDir, packages)
+  const bin = join(home, name, 'bin')
+  mkdirSync(bin)
+  if (process.platform === 'win32') {
+    const script = '"%~dp0..\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js"'
+    writeFileSync(join(bin, 'dsh.cmd'), `@${script} %*`)
+  } else {
+    symlinkSync(entry, join(bin, 'dsh'))
+  }
+  vi.stubEnv('PATH', [process.env.PATH, bin].filter(Boolean).join(delimiter))
+}
+
+it('keeps an unloadable row out of the DSH patch', async () => {
+  installDsh('current', [])
+  // Before DSH creates a profile nothing is proven, so the row is written.
+  expect((await dshHookService.install()).state).toBe('installed')
+  expect(readPatch()).toContain('orca-agent-hooks')
+
+  const profiles = join(home, '.dsh', 'profiles')
+  writeAt(join(profiles, 'acp', 'package.json'), '{}')
+  writeAt(join(profiles, 'dsh-tui', 'package.json'), '{}')
+  expect((await dshHookService.getStatus()).detail).not.toContain('restart Orca')
+  const withheld = await dshHookService.install()
+  expect(withheld).toMatchObject({ state: 'partial', managedHooksPresent: true })
+  expect(withheld.detail).toContain('pnpm add @deepseek-ai/dsh-hooks-claude-code@')
+  expect(withheld.detail).toContain('restart Orca')
+  expect(readPatch()).toBe(USER_ROWS)
+
+  // An unreadable profile may be a working one.
+  const unreadable = join(profiles, 'dsh-tui', 'package.json')
+  writeFileSync(unreadable, '{')
+  await dshHookService.install()
+  expect(readPatch()).toContain('orca-agent-hooks')
+  writeFileSync(unreadable, '{}')
+  await dshHookService.install()
+  expect(readPatch()).toBe(USER_ROWS)
+
+  addPackages(join(profiles, 'acp'))
+  expect((await dshHookService.install()).state).toBe('partial')
+  expect(readPatch()).toContain('orca-agent-hooks')
+})
+
+it('keeps the row unless every DSH installation is proven to lack the packages', async () => {
+  writeAt(join(home, '.dsh', 'profiles', 'acp', 'package.json'), '{"dependencies":{}}')
+  await dshHookService.install()
+  expect(readPatch()).toContain('orca-agent-hooks')
+
+  installDsh('current', [])
+  await dshHookService.install()
+  expect(readPatch()).toBe(USER_ROWS)
+
+  installDsh('older', HOOK_PACKAGES)
+  expect(await dshHookService.getStatus()).toMatchObject({
+    state: 'not_installed',
+    managedHooksPresent: false
+  })
+  expect((await dshHookService.install()).detail).not.toContain('restart Orca')
+  expect(readPatch()).toContain('orca-agent-hooks')
+})
+
+it('counts packages all DSH profiles share', async () => {
+  installDsh('current', [])
+  const profiles = join(home, '.dsh', 'profiles')
+  writeAt(join(profiles, 'acp', 'package.json'), '{}')
+  addPackages(profiles)
+  expect((await dshHookService.install()).state).toBe('installed')
+  expect(readPatch()).toContain('orca-agent-hooks')
+})
+
+it('keeps the row on a remote host, whose DSH installation is unknown', async () => {
+  const profile = join(home, '.dsh', 'profiles', 'acp')
+  writeAt(join(profile, 'package.json'), '{}')
+  const partial = await dshHookService.installRemote(localDiskSftp(), home)
+  expect(partial).toMatchObject({ state: 'partial', managedHooksPresent: true })
+  expect(partial.detail).not.toContain('restart Orca')
+  expect(readPatch()).toContain('orca-agent-hooks')
+
+  addPackages(profile)
+  expect((await dshHookService.installRemote(localDiskSftp(), home)).state).toBe('installed')
+})
+
+it('reports withheld hooks as present until they are removed, and stops for a mid-install disable', async () => {
+  installDsh('current', [])
+  writeAt(join(home, '.dsh', 'profiles', 'acp', 'package.json'), '{}')
+  await dshHookService.install()
+  expect(await dshHookService.getStatus()).toMatchObject({
+    state: 'partial',
+    managedHooksPresent: true
+  })
+  expect(await dshHookService.remove()).toMatchObject({
+    state: 'not_installed',
+    managedHooksPresent: false
   })
 
-  it('removes the managed hooks file along with the block', () => {
-    const service = new DshHookService()
-    service.install()
-    service.remove()
-    expect(() => readFileSync(managedHooksPath(), 'utf-8')).toThrow()
-    expect(service.getStatus().state).toBe('not_installed')
-  })
-
-  it('reports partial when an event loses its managed hook', () => {
-    const service = new DshHookService()
-    service.install()
-    const managed = readManagedHooks()
-    delete managed.hooks.Stop
-    writeFileSync(managedHooksPath(), JSON.stringify(managed, null, 2), 'utf-8')
-
-    const status = service.getStatus()
-    expect(status.state).toBe('partial')
-    expect(status.detail).toContain('Stop')
-  })
-
-  it('reports partial until every DSH profile carries the packages the row imports', () => {
-    const profileDir = (name: string): string => join(home, '.dsh', 'profiles', name)
-    const addPackage = (profile: string, pkg: string): void => {
-      const dir = join(profileDir(profile), 'node_modules', ...pkg.split('/'))
-      mkdirSync(dir, { recursive: true })
-      writeFileSync(join(dir, 'package.json'), '{}', 'utf-8')
-    }
-    for (const profile of ['headless', 'web']) {
-      mkdirSync(profileDir(profile), { recursive: true })
-      writeFileSync(join(profileDir(profile), 'package.json'), '{}', 'utf-8')
-    }
-    addPackage('web', '@deepseek-ai/dsh-hooks-claude-code')
-
-    const service = new DshHookService()
-    const status = service.install()
-    expect(status.state).toBe('partial')
-    expect(status.managedHooksPresent).toBe(true)
-    expect(status.detail).toContain(
-      `${profileDir('headless')} (missing @deepseek-ai/dsh-hooks-claude-code, @deepseek-ai/dsh-hook-protocol)`
-    )
-    expect(status.detail).toContain(`${profileDir('web')} (missing @deepseek-ai/dsh-hook-protocol)`)
-
-    for (const profile of ['headless', 'web']) {
-      addPackage(profile, '@deepseek-ai/dsh-hooks-claude-code')
-      addPackage(profile, '@deepseek-ai/dsh-hook-protocol')
-    }
-    expect(service.getStatus()).toMatchObject({ state: 'installed', detail: null })
-  })
-
-  it('reports not_installed when the block points somewhere else', () => {
-    const service = new DshHookService()
-    service.install()
-    writeFileSync(
-      configPath(),
-      readFileSync(configPath(), 'utf-8').replace(managedHooksPath(), '/somewhere/else.json'),
-      'utf-8'
-    )
-    const status = service.getStatus()
-    expect(status.state).toBe('not_installed')
-    expect(status.detail).toContain('/somewhere/else.json')
-  })
-
-  // Windows chmod controls read-only state rather than POSIX permission bits.
-  it.skipIf(process.platform === 'win32')('keeps an owner-only patch file owner-only', () => {
-    const userRows = '- id: llm-deepseek\n  config: {}\n'
-    mkdirSync(join(home, '.dsh'), { recursive: true })
-    writeFileSync(configPath(), userRows, 'utf-8')
-    chmodSync(configPath(), 0o600)
-
-    expect(new DshHookService().install().state).toBe('installed')
-    expect(statSync(configPath()).mode & 0o777).toBe(0o600)
-  })
-
-  it('refuses a flow-style patch file instead of corrupting it', () => {
-    const flow = '[{ id: llm-deepseek }]\n'
-    mkdirSync(join(home, '.dsh'), { recursive: true })
-    writeFileSync(configPath(), flow, 'utf-8')
-
-    const service = new DshHookService()
-    const installed = service.install()
-    expect(installed.state).toBe('error')
-    expect(installed.detail).toContain('flow-style sequence')
-    expect(readFileSync(configPath(), 'utf-8')).toBe(flow)
-
-    const polled = service.getStatus()
-    expect(polled.state).toBe('error')
-    expect(polled.detail).toContain('flow-style sequence')
-  })
+  addPackages(join(home, '.dsh', 'profiles', 'acp'))
+  await dshHookService.install({ shouldContinue: () => false })
+  expect(readPatch()).toBe(USER_ROWS)
 })

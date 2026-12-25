@@ -1,18 +1,18 @@
 // Model profile sessions by host, including routed layout commands and write notifications.
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { getDefaultWorkspaceSession } from '../../../../shared/constants'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { resolveHostId } from '../../../persistence/loading-store/session-host-partitions'
-import { applyCommandToSession } from '../../../persistence/terminal-topology/terminal-pane-admission'
+import { resolveHostId } from '../../../persistence/loading-store/workspace-sessions/session-host-partitions'
+import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-export type SessionStore = {
+type SessionStore = {
   getWorkspaceSession?: (hostId?: string) => WorkspaceSessionState | null | undefined
   setWorkspaceSession?: (session: WorkspaceSessionState, hostId?: string) => void
   getWorkspaceSessionHostIds?: () => readonly string[]
   applyLayoutCommand?: (command: LayoutCommand, hostIds?: readonly string[]) => Promise<unknown>
-} & Pick<RuntimeStore, 'onWorkspaceSessionWritten'>
+} & Pick<RuntimeStore, 'onWorkspaceSessionWritten' | 'retireTerminalSurfaceRows'>
 
 type WriteListener = Parameters<NonNullable<RuntimeStore['onWorkspaceSessionWritten']>>[0]
 
@@ -51,26 +51,6 @@ function announceWrite(store: SessionStore, hostId: string | undefined): void {
   }
 }
 
-/** Drops the in-memory session bindPaneFirst gave a store shared across tests, so none leaks. */
-export function forgetInstalledPaneSession(
-  store: SessionStore & Pick<RuntimeStore, 'getRepos'>
-): void {
-  if (installedLayoutApplies.delete(store)) {
-    delete store.applyLayoutCommand
-  }
-  if (writeListenersByStore.delete(store)) {
-    delete store.onWorkspaceSessionWritten
-  }
-  if (!installedSessionStores.delete(store)) {
-    return
-  }
-  delete store.getWorkspaceSession
-  delete store.setWorkspaceSession
-  if (boundHostIdsByStore.delete(store)) {
-    delete store.getWorkspaceSessionHostIds
-  }
-}
-
 export function storeOf(runtime: OrcaRuntimeService): SessionStore | null {
   return runtime['store'] ?? null
 }
@@ -92,39 +72,41 @@ export function asProfileSessionStore(
       sessions.set(host, next)
       announceWrite(store, host)
     }
+    // The Store's exit retirement, over these sessions.
+    store.retireTerminalSurfaceRows = (retire, _written, host) => {
+      const resolved = resolveHostId(host)
+      const current = store.getWorkspaceSession!(resolved)!
+      const next = retire(current)
+      if (next === current) {
+        return false
+      }
+      store.setWorkspaceSession!(next, resolved)
+      return true
+    }
   }
   if (!store.getWorkspaceSessionHostIds) {
     const hostIds = new Set<string>()
     boundHostIdsByStore.set(store, hostIds)
     store.getWorkspaceSessionHostIds = () => [...hostIds]
   }
-  const { getWorkspaceSession, setWorkspaceSession } = store
   if (!store.applyLayoutCommand) {
     installedLayoutApplies.add(store)
     store.applyLayoutCommand = async (command, hostIds = []) => {
       const host = resolveHostId(hostIds[0])
       const change = applyCommandToSession(
         host,
-        getWorkspaceSession(host) ?? getDefaultWorkspaceSession(),
+        store.getWorkspaceSession?.(host) ?? getDefaultWorkspaceSession(),
         command
       )
       if (change.session) {
-        setWorkspaceSession(change.session, host)
+        store.setWorkspaceSession?.(change.session, host)
       }
       return change.value
     }
   }
   boundHostIdsByStore.get(store)?.add(hostId)
   return {
-    get: (host) => getWorkspaceSession(host) ?? getDefaultWorkspaceSession(),
-    set: (session, host) => setWorkspaceSession(session, host)
+    get: (host) => store.getWorkspaceSession?.(host) ?? getDefaultWorkspaceSession(),
+    set: (session, host) => store.setWorkspaceSession?.(session, host)
   }
-}
-
-/** The session main's layout reads from the runtime's store, as bindPaneFirst left it. */
-export function boundSessionOf(
-  runtime: OrcaRuntimeService,
-  hostId = 'local'
-): WorkspaceSessionState {
-  return storeOf(runtime)?.getWorkspaceSession?.(hostId) ?? getDefaultWorkspaceSession()
 }

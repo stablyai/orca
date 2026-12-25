@@ -1,11 +1,5 @@
-import 'node:crypto'
-import '../../../shared/structured-worker-handle'
-import '../../../shared/workspace-layout/stable-pane-id'
-import { readWorkerTerminalHostScope } from '../../../shared/worker-terminal-host-scope'
-import 'zod'
+import { readWorkerTerminalHostScope } from '../../../shared/orchestration/workers/worker-terminal-host-scope'
 import '../../../shared/agent-session/view/structured-agent-session-projection'
-import '../orchestration/addressing/session-lineage/structured-session-lineage'
-import '../../../shared/execution-host'
 import type { AgentSenderPane } from './agent-sender-live-panes'
 
 export function agentSenderExecutionKey(

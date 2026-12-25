@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import { toast } from 'sonner'
-import { getAgentLabel } from '@/lib/agent-catalog'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -135,7 +135,8 @@ export function useAgentPermissionOverrideNotice() {
             {more(vanished.length)}
           </div>
         ),
-        classNames: { content: '!basis-0', actionButton: '!m-0 !self-start' },
+        // Why: the label embeds the mode name, which in some locales is wider than the toast.
+        classNames: { actionButton: '!h-auto !min-h-8 !shrink !py-1' },
         ...(retained.length
           ? {
               action: {

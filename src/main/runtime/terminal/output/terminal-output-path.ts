@@ -1,17 +1,29 @@
 import type { ApplyLayoutResult, PtyLayoutTarget } from '../layout/terminal-layout-state'
-import type { RuntimeTerminalDriverState as DriverState } from '../../../../shared/runtime-session-contracts'
+import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeWithGetOrchestrationDispatchAuthority } from './terminal-orchestration-authority'
+import { MobileDisplayModes } from '../layout/mobile-display-modes'
 import { clampTerminalViewport } from '../../../../shared/terminal/viewport/terminal-viewport'
 
 export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRuntimeWithGetOrchestrationDispatchAuthority {
+  // A phone must not shrink a terminal it only views where several clients share it: a headless
+  // host's (fixed for the process, so no PTY's mode flips) or a teammate's own. Input or a fit claims it.
+  protected readonly mobileDisplayModes = new MobileDisplayModes({
+    defaultsToDesktop: (ptyId) => this.servesHeadlessGraph || this.isTeammatePtyId(ptyId),
+    isPhonePresent: (ptyId) =>
+      !!this.mobileSubscribers.get(ptyId)?.size ||
+      this.pendingSoftLeavers.has(ptyId) ||
+      this.terminalFitOverrides.has(ptyId)
+  })
+
   protected abstract enqueueLayout(
     ptyId: string,
-    target: PtyLayoutTarget
+    target: PtyLayoutTarget,
+    modeChoice?: symbol
   ): Promise<ApplyLayoutResult>
   abstract mobileTookFloor(
     ptyId: string,
     clientId: string,
-    previousFloor?: DriverState,
+    previousFloor?: RuntimeTerminalDriverState,
     isCurrent?: () => boolean
   ): Promise<void>
   protected abstract resolveDesktopRestoreTarget(ptyId: string): { cols: number; rows: number }
@@ -21,7 +33,7 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
   // Why: legacy mobile RPC entrypoint. After the state-machine rewrite this
   // is a thin shim that computes a `PtyLayoutTarget` and routes through
   // `enqueueLayout`. Keeps the same observable return shape so older mobile
-  // builds continue to work. See docs/mobile-terminal-layout-state-machine.md.
+  // builds continue to work.
   async resizeForClient(
     ptyId: string,
     mode: 'mobile-fit' | 'restore',
@@ -40,6 +52,8 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
         throw new Error('invalid_dimensions')
       }
       const { cols: clampedCols, rows: clampedRows } = clampTerminalViewport(cols, rows)
+
+      const modeChoice = this.mobileDisplayModes.holdChoice(ptyId)
 
       const currentSize = this.getTerminalSize(ptyId)
       const existing = this.terminalFitOverrides.get(ptyId)
@@ -61,20 +75,50 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
         })
       }
 
-      this.freshSubscribeGuard.add(ptyId)
+      const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
       let result: ApplyLayoutResult
       try {
-        result = await this.enqueueLayout(ptyId, {
-          kind: 'phone',
-          cols: clampedCols,
-          rows: clampedRows,
-          ownerClientId: clientId
-        })
+        result = await this.enqueueLayout(
+          ptyId,
+          { kind: 'phone', cols: clampedCols, rows: clampedRows, ownerClientId: clientId },
+          modeChoice
+        )
       } finally {
-        this.freshSubscribeGuard.delete(ptyId)
+        releaseFreshLayout()
       }
       if (!result.ok) {
         throw new Error('resize_failed')
+      }
+      if (
+        this.layouts.get(ptyId) !== result.state ||
+        this.mobileDisplayModes.currentChoice(ptyId) !== modeChoice
+      ) {
+        return {
+          cols: result.state.cols,
+          rows: result.state.rows,
+          previousCols,
+          previousRows,
+          mode: 'mobile-fit'
+        }
+      }
+
+      this.terminalDrivers.cancelDesktopReclaim(ptyId)
+      const pendingRestore = this.pendingRestoreTimers.get(ptyId)
+      if (pendingRestore) {
+        clearTimeout(pendingRestore.timer)
+        this.pendingRestoreTimers.delete(ptyId)
+      }
+
+      if (this.mobileDisplayModes.isPinnedToDesktop(ptyId)) {
+        this.mobileDisplayModes.commit(ptyId, 'auto')
+      }
+
+      const subscriber = this.mobileSubscribers.get(ptyId)?.get(clientId)
+      if (subscriber) {
+        subscriber.viewport = { cols: result.state.cols, rows: result.state.rows }
+        subscriber.wasResizedToPhone = true
+        subscriber.previousCols ??= previousCols
+        subscriber.previousRows ??= previousRows
       }
 
       // Why: mobile-fit via resizeForClient is a deliberate mobile action;
@@ -83,8 +127,8 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
       await this.mobileTookFloor(ptyId, clientId)
 
       return {
-        cols: clampedCols,
-        rows: clampedRows,
+        cols: result.state.cols,
+        rows: result.state.rows,
         previousCols,
         previousRows,
         mode: 'mobile-fit'
@@ -130,6 +174,7 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
     return this.terminalFitOverrides.get(ptyId) ?? null
   }
 
+  /** The window's hydration reads: only terminals it shows. */
   getAllTerminalFitOverrides(): Map<
     string,
     { mode: 'mobile-fit' | 'remote-desktop-fit'; cols: number; rows: number }
@@ -139,10 +184,13 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
       { mode: 'mobile-fit' | 'remote-desktop-fit'; cols: number; rows: number }
     >()
     for (const [ptyId, override] of this.terminalFitOverrides) {
+      if (!this.isOwnerPtyId(ptyId)) {
+        continue
+      }
       result.set(ptyId, { mode: override.mode, cols: override.cols, rows: override.rows })
     }
     for (const ptyId of this.remoteDesktopFloor.ownerPtyIds()) {
-      if (result.has(ptyId)) {
+      if (result.has(ptyId) || !this.isOwnerPtyId(ptyId)) {
         continue
       }
       const size = this.getTerminalSize(ptyId)
@@ -153,11 +201,15 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
     return result
   }
 
-  getAllTerminalDrivers(): Map<string, DriverState> {
-    return this.terminalDrivers.getAll()
+  getAllTerminalDrivers(): Map<string, RuntimeTerminalDriverState> {
+    return new Map([...this.terminalDrivers.getAll()].filter(([ptyId]) => this.isOwnerPtyId(ptyId)))
   }
 
   getBrowserRemoteViewerPages(): string[] {
     return this.edgeCommands.getBrowserRemoteViewerPages()
+  }
+
+  emulatorPortsWatchedBy(device: string): ReadonlySet<number> {
+    return this.edgeCommands.emulatorPortsWatchedBy(device)
   }
 }

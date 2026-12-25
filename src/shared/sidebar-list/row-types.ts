@@ -1,10 +1,14 @@
-import type { WorktreeOccurrence } from '../worktree-occurrence-plan'
+import type { WorktreeLineageSource } from './worktree-lineage-range'
+import type { WorktreeOccurrence } from './lineage/worktree-occurrence-plan'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../project-group-types'
-import type { Repo } from '../repo-types'
+import type { ProjectGroup } from '../project/groups/project-group-types'
+import type { Repo } from '../repository/repo-types'
 import type { DetectedWorktree, WorkspaceStatus, Worktree } from '../worktree/types'
-import type { ExecutionHostId } from '../execution-host'
+import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { PRGroupKey } from '../workspace-view/workspace-pr-groups'
+
+/** A child workspace on its own host: worktree IDs can repeat across paired hosts. */
+export type LineageChildRef = { readonly id: string; readonly hostId: ExecutionHostId }
 
 export type WorktreeGroupBy = 'none' | 'workspace-status' | 'repo' | 'pr-status'
 /** A row's own registration of its repo; the same repo id can be registered on several hosts. */
@@ -24,6 +28,7 @@ export type SidebarHeaderIcon =
   | { kind: 'project' }
   | { kind: 'pr-status'; prGroup: PRGroupKey }
   | { kind: 'workspace-status'; status: WorkspaceStatus }
+  | { kind: 'other-windows' }
 
 /** A worktree's PR lane, read by each client from its own PR facts. */
 export type SidebarPRGroupReader = (worktree: Worktree) => PRGroupKey
@@ -62,9 +67,11 @@ export type WorktreeRow = {
   groupDepth: number
   isLastLineageChild: boolean
   lineageChildCount: number
-  lineageChildWorktreeIds?: readonly string[]
+  lineageChildRefs?: readonly LineageChildRef[]
   lineageGroupKey?: string
   lineageCollapsed?: boolean
+  /** Every workspace nested under this one, collapsed or not; host-qualified. */
+  lineageDescendantIdentities?: WorktreeLineageSource
   hostContextLabel?: string
   showProjectName?: boolean
 }
@@ -113,8 +120,10 @@ export type PendingCreationRow = {
 }
 
 export type FolderWorkspaceRow = {
+  lineageDescendantIdentities?: WorktreeLineageSource
   type: 'folder-workspace'
   key: string
+  pinnedRowKey?: string
   folderWorkspace: FolderWorkspace
   projectGroup: ProjectGroup
   depth: number
@@ -122,9 +131,30 @@ export type FolderWorkspaceRow = {
   hostContextLabel?: string
   /** Workspaces nested under this folder; set only when it has any. */
   lineageChildCount?: number
-  lineageChildWorktreeIds?: readonly string[]
+  lineageChildRefs?: readonly LineageChildRef[]
   lineageGroupKey?: string
   lineageCollapsed?: boolean
+}
+
+export type ProjectWindowMarkerWorktreeRef = {
+  readonly worktreeId: string
+  readonly hostId: ExecutionHostId
+}
+
+/** A popped-out project collapsed to one clickable row with aggregate status and its window label. */
+export type ProjectWindowMarkerRow = {
+  type: 'project-window-marker'
+  key: string
+  windowKey: string
+  windowNumber: number
+  hostId: ExecutionHostId
+  repoId: string
+  repo: Repo | undefined
+  label: string
+  projectGroupDepth?: number
+  hostContextLabel?: string
+  /** Visible member workspaces owned by this project window (post-filter, for aggregate status). */
+  worktreeRefs: readonly ProjectWindowMarkerWorktreeRef[]
 }
 
 /** Stable create/repo identity only: subscribing to full progress records would rebuild the list on phase/loader churn. */
@@ -137,6 +167,7 @@ export type Row =
   | NewExternalWorktreesInboxRow
   | PendingCreationRow
   | FolderWorkspaceRow
+  | ProjectWindowMarkerRow
 
 /** The registration a project header reorders by, or none for a repeated copy. */
 export function getHeaderDragRepo(row: GroupHeaderRow): Repo | undefined {

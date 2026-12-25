@@ -12,10 +12,8 @@ import {
   supersedeInFlightWorkspaceCleanupScans,
   throwIfWorkspaceCleanupScanSuperseded
 } from './workspace-cleanup-broad-scan-registry'
-import {
-  applyWorkspaceCleanupDismissal,
-  enrichWorkspaceCleanupCandidates
-} from './workspace-cleanup-candidate-enrichment'
+import { enrichWorkspaceCleanupCandidates } from './workspace-cleanup-candidate-enrichment'
+import { applyWorkspaceCleanupDismissal } from './workspace-cleanup-dismissal'
 import { getInitialWorkspaceCleanupGitDeferrals } from './workspace-cleanup-local-evidence'
 import {
   beginWorkspaceCleanupScan,
@@ -25,7 +23,13 @@ import {
   finalizeWorkspaceCleanupScan,
   isLatestWorkspaceCleanupScan
 } from './workspace-cleanup-scan-progress'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+import {
+  cancelWorkspaceCleanupHostScan,
+  scanWorkspaceCleanupHosts
+} from './workspace-cleanup-host-scan'
+import { getWorkspaceCleanupFleetSignature } from './workspace-cleanup-scan-freshness'
 
 type SetState = (
   partial: Partial<AppState> | ((state: AppState) => Partial<AppState>),
@@ -38,7 +42,7 @@ export async function scanWorkspaceCleanup(
   args?: WorkspaceCleanupScanArgs
 ): Promise<WorkspaceCleanupScanResult> {
   if (args?.worktreeId !== undefined || args?.worktreeIds !== undefined) {
-    const scan = await window.api.workspaceCleanup.scan(args)
+    const scan = await scanWorkspaceCleanupHosts(args, get())
     const enriched = await enrichWorkspaceCleanupCandidates(scan.candidates, get(), {
       applyDismissals: false
     })
@@ -76,9 +80,11 @@ export async function scanWorkspaceCleanup(
 
   // Supersede changed fleet-scan keys instead of running concurrent scans; legacy suggestion and full-workspace modes remain independent.
   supersedeInFlightWorkspaceCleanupScans(
-    window.api.workspaceCleanup.cancelScan,
+    cancelWorkspaceCleanupHostScan,
     (key) => getWorkspaceCleanupScanKeyMode(key) === (scanArgs.includeAllWorkspaces === true)
   )
+  // Capture topology at scan start so mid-scan workspace/repo/host changes invalidate reuse.
+  const startFleetSignature = getWorkspaceCleanupFleetSignature(get())
   set({
     workspaceCleanupLoading: true,
     workspaceCleanupProgress: null,
@@ -87,7 +93,7 @@ export async function scanWorkspaceCleanup(
   const scanToken = beginWorkspaceCleanupScan()
   const promise = (async () => {
     try {
-      const scan = await window.api.workspaceCleanup.scan(scanArgs, (progress) => {
+      const scan = await scanWorkspaceCleanupHosts(scanArgs, get(), (progress) => {
         enqueueWorkspaceCleanupProgress(progress, scanToken, get, set)
       })
       throwIfWorkspaceCleanupScanSuperseded(scanArgs.scanId)
@@ -111,6 +117,10 @@ export async function scanWorkspaceCleanup(
           }
           return {
             workspaceCleanupScan: result,
+            workspaceCleanupScanRevision: state.workspaceCleanupScanRevision + 1,
+            workspaceCleanupScanSettledAt: Date.now(),
+            workspaceCleanupScanFleetSignature: startFleetSignature,
+            workspaceCleanupGitAttempted: null,
             workspaceCleanupProgress: {
               scanId: state.workspaceCleanupProgress?.scanId ?? scanArgs.scanId,
               scannedAt: result.scannedAt,
@@ -133,9 +143,14 @@ export async function scanWorkspaceCleanup(
   try {
     return await promise
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     if (isLatestWorkspaceCleanupScan(scanToken)) {
-      set({ workspaceCleanupError: message, workspaceCleanupLoading: false })
+      set({
+        workspaceCleanupError: message,
+        workspaceCleanupLoading: false,
+        workspaceCleanupScanSettledAt: null,
+        workspaceCleanupScanFleetSignature: null
+      })
     }
     throw error
   } finally {

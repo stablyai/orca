@@ -4,7 +4,7 @@ import type { BranchSwitchTarget } from '../../../../../shared/git/branch-switch
 import { createStore } from 'zustand/vanilla'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
-import { gitGraphScope } from '@/lib/git-graph-tab'
+import { gitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { gitGraphOwnerKey } from './git-graph-workspace-navigation'
 import { gitCommitActionsSupported } from '@/runtime/source-control/git/git-commit-actions-capability'
 import {
@@ -22,6 +22,7 @@ import type {
   GitHistoryItemRef
 } from '../../../../../shared/git/history/git-history-types'
 import type { GitCommitActionResult } from '../../../../../shared/git/commands/git-commit-action'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   gitGraphActionOutcome,
   gitGraphActionMessage,
@@ -168,7 +169,7 @@ export class GitGraphCommitActionsController {
       result = {
         outcome: landed ? 'landed-with-warning' : 'refused',
         ...(landed ? { commitId: item.id } : {}),
-        message: error instanceof Error ? error.message : String(error)
+        message: errorMessage(error)
       }
     }
     // Only the follow-up view is fenced; the user always hears what the confirmed action did.

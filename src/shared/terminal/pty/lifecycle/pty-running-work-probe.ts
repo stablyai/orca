@@ -1,10 +1,10 @@
-import { isRemoteExecutionHostPtyId } from '../../../remote-execution-host-pty-id'
+import { isRemoteExecutionHostPtyId } from '../../../execution-host/remote-execution-host-pty-id'
 import {
   isClientOnlyUnverifiableInspection,
   type TerminalProcessInspection
 } from './terminal-process-inspection'
 
-/** Owning-host verdicts: see docs/reference/ssh-execution-boundary.md. */
+/** Owning-host verdicts: see docs/agents-md-refs/ssh-execution-boundary.md. */
 export type PtyRunningWorkVerdict = 'live' | 'unverifiable' | 'exited'
 
 export type PtyRunningWorkProbe = {

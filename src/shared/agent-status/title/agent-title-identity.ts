@@ -1,4 +1,6 @@
 import { isQoderTerminalTitle } from './providers/qoder-terminal-title'
+import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
+import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import { getPiStateTitleBrand } from './providers/pi-state-title-marker'
 import {
   AGY_AGENT_NAME_RE,
@@ -14,12 +16,14 @@ import {
   isPiAgentTitle
 } from './agent-title-core'
 import { isDeepSeekBuildTerminalTitle } from './providers/dsb-terminal-title'
+import { isDshTerminalTitle } from './providers/dsh-terminal-title'
 import { isOpenCodeNativeTitle } from './providers/opencode-terminal-title'
 import {
   getPiCompatibleSyntheticAgentLabel,
   getPiCompatibleTitleBrand
 } from './providers/pi-compatible-synthetic-title'
 import { memoizeTitleClassification } from './terminal-title-classification-memo'
+import { agentForWholeTitle } from './agent-title-name-anchoring'
 
 /** Scope prompt-cache timers to Claude title conventions. */
 function computeIsClaudeAgent(title: string): boolean {
@@ -34,6 +38,10 @@ function computeIsClaudeAgent(title: string): boolean {
   }
   if (title.startsWith('. ') || title.startsWith('* ')) {
     return true
+  }
+  // DSH uses braille too; its whale identity must win over the generic Claude spinner heuristic.
+  if (isDshTerminalTitle(title)) {
+    return false
   }
   // Why: a working DeepSeek Build title uses Claude's braille frame.
   if (isDeepSeekBuildTerminalTitle(title)) {
@@ -62,6 +70,9 @@ function computeAgentLabel(title: string): string | null {
   if (isOpenCodeNativeTitle(title)) {
     return 'OpenCode'
   }
+  if (isMCodeTerminalTitle(title)) {
+    return 'MiniMax Code'
+  }
   // Why: Claude task titles can mention another CLI; the prefix is the identity
   // signal, not arbitrary task text.
   if (
@@ -75,6 +86,10 @@ function computeAgentLabel(title: string): string | null {
   const piBrand = getPiStateTitleBrand(title) ?? getPiCompatibleTitleBrand(title)
   if (piBrand) {
     return piBrand
+  }
+  // Why before Gemini: see isDshTerminalTitle -- the two share the star glyph.
+  if (isDshTerminalTitle(title)) {
+    return 'DeepSeek Harness'
   }
   if (isQoderTerminalTitle(title)) {
     return title.includes('Qoder CLI CN') ? 'Qoder CLI CN' : 'Qoder CLI'
@@ -110,17 +125,26 @@ function computeAgentLabel(title: string): string | null {
   if (titleHasAgentName(title, 'devin')) {
     return 'Devin'
   }
-  if (titleHasAgentName(title, 'jcode')) {
+  if (titleHasAgentName(title, 'zcode')) {
+    return 'ZCode'
+  }
+  if (titleHasAgentName(title, 'jcode') || isJcodeIdentityTerminalTitle(title)) {
     return 'Jcode'
   }
   if (titleHasAgentName(title, 'antigravity') || AGY_AGENT_NAME_RE.test(title)) {
     return 'Antigravity'
+  }
+  if (titleHasAgentName(title, 'opencode2')) {
+    return 'OpenCode 2'
   }
   if (titleHasAgentName(title, 'opencode')) {
     return 'OpenCode'
   }
   if (titleHasAgentName(title, 'mimo')) {
     return 'MiMo Code'
+  }
+  if (agentForWholeTitle(title) === 'minimax-code') {
+    return 'MiniMax Code'
   }
   if (titleHasAgentName(title, 'aider')) {
     return 'Aider'

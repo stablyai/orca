@@ -1,72 +1,59 @@
-import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useCallback, useContext, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import type { SlashCommandSuggestion } from '../../../../../../shared/native-chat/input/native-chat-slash-commands'
+import type { SlashCommandSuggestion } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
+import {
+  NATIVE_CHAT_RESUME_COMMAND,
+  withNativeChatOrcaCommands
+} from '../../../../../../shared/native-chat/input/commands/native-chat-orca-commands'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { isAiVaultAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { selectAiVaultPanelWorkspace } from '@/components/right-sidebar/ai-vault/scope/ai-vault-panel-workspace'
 import { openAgentSessionHistoryModal } from '@/components/right-sidebar/ai-vault/panel/agent-session-history-modal'
-import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/native-chat-picker-items'
+import { usePreloadAgentSessionHistoryDialog } from '@/components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
+import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatPickerState } from '@/components/native-chat/composer/pickers/use-native-chat-picker-state'
 import { findNativeChatTabOwnerWorktreeId } from '@/components/native-chat/pane/ownership/native-chat-tab-owner'
 import {
+  textAfterPickedCommand,
   writeNativeChatComposerText,
   type NativeChatComposerInput
-} from '@/components/native-chat/composer/editor/native-chat-composer-input'
+} from '../editor/native-chat-composer-input'
+import { NativeChatSessionHistoryScopeContext } from '../../native-chat-session-history-scope'
 import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
 
-export const NATIVE_CHAT_RESUME_COMMAND = 'resume'
-
 const FORK_DRAFT = /^\/fork(?:\s+([\s\S]*))?$/i
+const FORK_DRAFT_MATCH = /^\s*\/fork(?:\s|$)/i
+const MCP_DRAFT = /^\/mcp\s*$/i
 
-/** Replace the agent’s /resume catalog entry with Orca’s Session History command, and its /usage
- *  and /fork with Orca’s where this chat runs them. */
+/** Orca’s /resume, /usage and /fork rows in this app’s words. */
 export function withNativeChatResumeCommand(
   commands: readonly SlashCommandSuggestion[],
   accountUsage = false,
   fork = false,
   t: Translate = translate
 ): SlashCommandSuggestion[] {
-  const resume: SlashCommandSuggestion = {
-    name: NATIVE_CHAT_RESUME_COMMAND,
-    description: t(
-      'components.native-chat.resumeCommand.description',
-      'Open Agent Session History'
-    ),
-    argumentHint: t('components.native-chat.resumeCommand.argumentHint', '[search]'),
-    orcaOwned: true
-  }
-  if (accountUsage) {
-    commands = [
-      {
-        name: 'usage',
-        description: t(
-          'components.native-chat.usage.description',
-          'Show usage for this chat’s Codex account'
-        ),
-        orcaOwned: true
-      },
-      ...commands.filter((command) => command.name !== 'usage')
-    ]
-  }
-  if (fork) {
-    commands = [
-      {
-        name: 'fork',
-        description: t(
-          'components.native-chat.fork.commandDescription',
-          'Fork this chat from its latest response'
-        ),
-        orcaOwned: true
-      },
-      ...commands.filter((command) => command.name !== 'fork')
-    ]
-  }
-  const at = commands.findIndex(({ name }) => name === NATIVE_CHAT_RESUME_COMMAND)
-  return at === -1
-    ? [...commands, resume]
-    : [...commands.slice(0, at), resume, ...commands.slice(at)]
+  return withNativeChatOrcaCommands(commands, {
+    resume: t('components.native-chat.resumeCommand.description', 'Open Agent Session History'),
+    resumeArgumentHint: t('components.native-chat.resumeCommand.argumentHint', '[search]'),
+    ...(accountUsage
+      ? {
+          usage: t(
+            'components.native-chat.usage.description',
+            'Show account and usage for this chat'
+          )
+        }
+      : {}),
+    ...(fork
+      ? {
+          fork: t(
+            'components.native-chat.fork.commandDescription',
+            'Fork this chat from its latest response'
+          )
+        }
+      : {})
+  })
 }
 
 /** Parse optional /resume search text using host command syntax; null for other drafts. */
@@ -92,7 +79,10 @@ export type NativeChatResumeCommand = {
  *  reaches the agent. */
 export function useNativeChatResumeCommand(args: {
   structuredTransport:
-    | Pick<NativeChatStructuredComposerTransport, 'worktreeId' | 'accountUsage' | 'fork'>
+    | Pick<
+        NativeChatStructuredComposerTransport,
+        'worktreeId' | 'accountUsage' | 'fork' | 'mcpPanel'
+      >
     | undefined
   agent: AgentType
   terminalTabId: string
@@ -112,14 +102,17 @@ export function useNativeChatResumeCommand(args: {
   const { setNotice } = args
   const structured = structuredTransport !== undefined
   const structuredWorktreeId = structuredTransport?.worktreeId
+  usePreloadAgentSessionHistoryDialog(structured)
+  // A room's history spans its members' agents; with no chat agent, nothing replaces the room.
+  const ownConversation = useContext(NativeChatSessionHistoryScopeContext) === 'conversation'
   const usage = structuredTransport?.accountUsage
   const fork = structuredTransport?.fork
-  const openUsage = useCallback(
-    (draft: string): void => {
-      const rest = draft.replace(/^\/\S+\s*/, '')
+  const mcp = structuredTransport?.mcpPanel
+  const openPanel = useCallback(
+    (rest: string, panel: { open: () => void } | undefined): void => {
       // Focus before opening so closing the modal returns to the editor even after a Send click.
       textareaRef.current?.focus()
-      usage?.open()
+      panel?.open()
       setDraft(rest)
       setCaret(rest.length)
       setActiveSuggestion(0)
@@ -130,7 +123,7 @@ export function useNativeChatResumeCommand(args: {
         writeNativeChatComposerText(input, rest, rest.length)
       }
     },
-    [usage, setDraft, setCaret, setActiveSuggestion, setNotice, textareaRef]
+    [setDraft, setCaret, setActiveSuggestion, setNotice, textareaRef]
   )
 
   const runFork = useCallback(
@@ -186,7 +179,11 @@ export function useNativeChatResumeCommand(args: {
         workspace,
         chatTabId: terminalTabId,
         initialQuery: search,
-        ...(isAiVaultAgent(agent) ? { agent } : {})
+        ...(!ownConversation
+          ? { alongside: true as const }
+          : isAiVaultAgent(agent)
+            ? { agent }
+            : {})
       })
       // Attachments stay armed for the next real prompt.
       setDraft('')
@@ -196,6 +193,7 @@ export function useNativeChatResumeCommand(args: {
     },
     [
       agent,
+      ownConversation,
       setActiveSuggestion,
       setCaret,
       setDraft,
@@ -209,11 +207,13 @@ export function useNativeChatResumeCommand(args: {
   const matchesDraft = useCallback(
     (draft: string): boolean =>
       structured &&
-      !isPickedSkill(draft) &&
       (parseNativeChatResumeDraft(draft) !== null ||
         (usage !== undefined && /^\/usage\s*$/i.test(draft)) ||
-        (fork !== undefined && FORK_DRAFT.test(draft.trim()))),
-    [fork, isPickedSkill, structured, usage]
+        // Before goal mode too, so `/mcp` never becomes an objective.
+        (mcp !== undefined && MCP_DRAFT.test(draft)) ||
+        (fork !== undefined && FORK_DRAFT_MATCH.test(draft))) &&
+      !isPickedSkill(draft),
+    [fork, isPickedSkill, mcp, structured, usage]
   )
   const consume = useCallback(
     (draft: string): boolean => {
@@ -221,7 +221,9 @@ export function useNativeChatResumeCommand(args: {
         return false
       }
       if (/^\/usage\s*$/i.test(draft)) {
-        openUsage(draft)
+        openPanel('', usage)
+      } else if (MCP_DRAFT.test(draft)) {
+        openPanel('', mcp)
       } else if (fork && FORK_DRAFT.test(draft.trim())) {
         runFork(draft)
       } else {
@@ -229,7 +231,7 @@ export function useNativeChatResumeCommand(args: {
       }
       return true
     },
-    [fork, matchesDraft, open, openUsage, runFork]
+    [fork, matchesDraft, mcp, open, openPanel, runFork, usage]
   )
 
   const interceptPick = useCallback(
@@ -241,29 +243,35 @@ export function useNativeChatResumeCommand(args: {
           if (
             item.name !== 'resume' &&
             !(item.name === 'usage' && usage) &&
+            !(item.name === 'mcp' && mcp) &&
             !(item.name === 'fork' && fork)
           ) {
             pick(item)
             return
           }
           clearSkillOrigin()
-          if (item.name === 'usage') {
-            openUsage(textareaRef.current?.value ?? '')
+          const rest = textAfterPickedCommand(textareaRef.current, item).trimStart()
+          if (item.name === 'usage' || item.name === 'mcp') {
+            openPanel(rest, item.name === 'usage' ? usage : mcp)
             return
           }
           if (item.name === 'fork') {
-            // The picked token may be partial (`/fo`) with text already typed past it.
-            const rest = (textareaRef.current?.value ?? '').replace(/^\/\S*/, '')
-            runFork(`/fork${rest}`)
+            runFork(`/fork ${rest}`)
             return
           }
           // The caret can sit right after `/resume` with a search already typed past it.
-          open(parseNativeChatResumeDraft(textareaRef.current?.value ?? '') ?? '')
+          const search = parseNativeChatResumeDraft(textareaRef.current?.value ?? '')
+          if (search === null && rest) {
+            // Text past a partial `/res` was no search yet; opening would clear it.
+            pick(item)
+            return
+          }
+          open(search ?? '')
           return
         }
         pick(item)
       },
-    [autocomplete, clearSkillOrigin, fork, open, openUsage, runFork, textareaRef, usage]
+    [autocomplete, clearSkillOrigin, fork, mcp, open, openPanel, runFork, textareaRef, usage]
   )
 
   return { consume, interceptPick, matchesDraft }

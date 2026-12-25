@@ -1,80 +1,91 @@
 // @vitest-environment happy-dom
-
-import '@testing-library/jest-dom/vitest'
-
-import React from 'react'
 import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-const mocks = vi.hoisted(() => ({
-  getStatus: vi.fn(),
-  refreshGrokRateLimits: vi.fn(),
-  grokUsage: vi.fn<() => unknown>(() => null)
-}))
-
-vi.mock('@/lib/agent-catalog', () => ({
-  AgentIcon: () => React.createElement('span', { 'data-testid': 'grok-icon' })
-}))
-
-vi.mock('@/i18n/i18n', () => ({
-  translate: (_key: string, fallback: string, values?: Record<string, string>) => {
-    let result = fallback
-    for (const [key, value] of Object.entries(values ?? {})) {
-      result = result.replace(`{{${key}}}`, value)
-    }
-    return result
-  }
-}))
-
-vi.mock('../../../../store/index', () => ({
-  useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({
-      refreshGrokRateLimits: mocks.refreshGrokRateLimits,
-      settingsSearchQuery: '',
-      rateLimits: { grok: mocks.grokUsage() }
-    })
-}))
-
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store/index'
+import type { GrokAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { GrokAccountsSection } from './GrokAccountsSection'
 
+const initialRateLimits = useAppStore.getState().rateLimits
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  useAppStore.setState({ rateLimits: initialRateLimits })
+})
+
+function stubGrokStatus(status: GrokAccountStatus): void {
+  vi.stubGlobal('api', {
+    grokAccounts: {
+      getStatus: vi.fn().mockResolvedValue(status)
+    }
+  })
+}
+
 describe('GrokAccountsSection', () => {
-  beforeEach(() => {
-    mocks.getStatus.mockResolvedValue({
+  it('omits the Refresh usage instruction for an expired Grok Build 2.0 session', async () => {
+    stubGrokStatus({
       signedIn: true,
-      email: 'dev@example.com',
+      email: 'builder@example.test',
       teamId: null,
       tokenFresh: false,
+      usageSupported: false,
       error: null
     })
-    mocks.refreshGrokRateLimits.mockResolvedValue(undefined)
-    mocks.grokUsage.mockReturnValue(null)
-    Object.defineProperty(window, 'api', {
-      configurable: true,
-      value: { grokAccounts: { getStatus: mocks.getStatus } }
-    })
-  })
-
-  afterEach(() => {
-    cleanup()
-    vi.clearAllMocks()
-  })
-
-  // Why: #15740 — an unreported percentage must be stated, never shown as 0%.
-  it('shows why usage is unknown instead of hiding the row', async () => {
-    mocks.grokUsage.mockReturnValue({
-      provider: 'grok',
-      session: null,
-      weekly: null,
-      updatedAt: Date.now(),
-      error: 'Grok did not report a usage percentage for this account',
-      status: 'unavailable'
+    useAppStore.setState({
+      rateLimits: {
+        ...initialRateLimits,
+        grok: {
+          provider: 'grok',
+          session: null,
+          weekly: null,
+          updatedAt: 1_000,
+          error: 'Grok usage is not available yet for Grok Build 2.0 sign-ins',
+          status: 'unavailable',
+          usageMetadata: { unsupportedUsage: true }
+        }
+      }
     })
 
     render(<GrokAccountsSection />)
 
     expect(
-      await screen.findByText('Grok did not report a usage percentage for this account')
-    ).toBeInTheDocument()
-    expect(screen.queryByText('0%')).not.toBeInTheDocument()
+      await screen.findByText(
+        'Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.'
+      )
+    ).toBeTruthy()
+    expect(
+      screen.getByText('Grok usage is not available yet for Grok Build 2.0 sign-ins')
+    ).toBeTruthy()
+    expect(screen.queryByText(/then click Refresh usage/i)).toBeNull()
+  })
+
+  it('keeps the Refresh usage instruction for an expired standard xAI session', async () => {
+    stubGrokStatus({
+      signedIn: true,
+      email: 'xai@example.test',
+      teamId: null,
+      tokenFresh: false,
+      usageSupported: true,
+      error: null
+    })
+    useAppStore.setState({
+      rateLimits: {
+        ...initialRateLimits,
+        grok: {
+          provider: 'grok',
+          session: null,
+          weekly: null,
+          updatedAt: 1_000,
+          error:
+            'Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.',
+          status: 'error',
+          usageMetadata: { failureKind: 'delegated-refresh-required', source: 'oauth' }
+        }
+      }
+    })
+
+    render(<GrokAccountsSection />)
+
+    expect(await screen.findByText(/then click Refresh usage/i)).toBeTruthy()
   })
 })

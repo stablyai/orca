@@ -1,73 +1,31 @@
-import type { PtyProviderBufferSnapshot } from '../../../providers/pty-provider-contract'
 import type {
   HeadlessSeedMetadata,
-  ProviderTerminalBufferWait,
-  RuntimeHeadlessTerminal
+  RuntimeHeadlessTerminal,
+  RuntimeVisibleTerminalState
 } from '../records/runtime-terminal-state-records'
-import type { OrcaRuntimeWithSerializeTerminalBufferFromAvailableState } from './terminal-buffer-selection'
 import { OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged } from '../layout/terminal-view-presence'
+import type { HeadlessTerminalBuffer } from './headless-buffer-snapshot'
+import { PaintedTerminalReads } from './painted-terminal-reads'
+import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
+import { TerminalBufferSelection } from './terminal-buffer-selection'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import {
-  applyRestoredTerminalTailSeed,
-  buildRestoredTerminalTailSeed,
-  restoredTerminalTailSeedAllowed
+  applyRestoredTerminalTailSeedToTargets,
+  buildRestoredTerminalTailSeed
 } from './tail/terminal-tail-restore-seed'
 
-import { hookLeadTurnState } from '../wait/tui-idle-hook-lane'
-import { agentHookServer } from '../../../agent-hooks/server'
+import { hookLeadTurnState } from '../../../../shared/agent-status/lifecycle/hook-lead-turn-state'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { restoreFromReattachedReadyScreen } from '../wait/reattached-ready-screen'
+import {
+  admitRestoredTerminalReport,
+  hasCommandBoundarySinceReattach,
+  hasTerminalCommandPainted,
+  spendReattachedRepaintRequest
+} from '../input/terminal-command-paint-record'
+import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 
 export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged {
-  protected abstract serializePreferredRestoredTerminalBuffer(
-    ptyId: string,
-    opts?: { scrollbackRows?: number }
-  ): ReturnType<
-    OrcaRuntimeWithSerializeTerminalBufferFromAvailableState['serializePreferredRestoredTerminalBuffer']
-  >
-  protected abstract serializeHeadlessTerminalBuffer(
-    ptyId: string,
-    opts?: { scrollbackRows?: number; includeEmpty?: boolean }
-  ): Promise<{
-    data: string
-    cols: number
-    rows: number
-    cwd?: string | null
-    lastTitle?: string
-    seq?: number
-    source?: 'headless'
-    oscLinks?: TerminalOscLinkRange[]
-    alternateScreen?: boolean
-    scrollbackAnsi?: string
-    kittyKeyboardFlags?: number
-    terminalOwner?: 'shell'
-    // Restore dangling escapes after all resets so the next live chunk completes them (#7329).
-    pendingEscapeTailAnsi?: string
-  } | null>
-  abstract serializeRendererTerminalBuffer(
-    ptyId: string,
-    opts?: { scrollbackRows?: number }
-  ): Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    seq?: number
-    cwd?: string | null
-    lastTitle?: string
-    source?: 'renderer'
-    oscLinks?: TerminalOscLinkRange[]
-    pendingEscapeTailAnsi?: string
-    kittyKeyboardFlags?: number
-  } | null>
-  protected abstract serializeProviderTerminalBuffer(
-    ptyId: string,
-    opts?: { scrollbackRows?: number },
-    wait?: { timeoutMs?: number; retireOnTimeout?: boolean }
-  ): Promise<PtyProviderBufferSnapshot | null>
-  protected abstract awaitProviderTerminalBuffer(
-    ptyId: string,
-    opts?: { scrollbackRows?: number },
-    wait?: { timeoutMs?: number; retireOnTimeout?: boolean }
-  ): Promise<ProviderTerminalBufferWait>
   abstract resolveLeafForHandle(handle: string): { ptyId: string | null } | null
   abstract clearHeadlessTerminalBuffer(ptyId: string): Promise<void>
   abstract resetHeadlessTerminalInputModes(ptyId: string): Promise<void>
@@ -76,6 +34,56 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     dims: { cols: number; rows: number }
   ): RuntimeHeadlessTerminal
   protected abstract applySeededAgentStatus(ptyId: string, title: string): void
+  protected abstract serializeHeadlessTerminalBuffer(
+    ptyId: string,
+    opts?: { scrollbackRows?: number; includeEmpty?: boolean }
+  ): Promise<HeadlessTerminalBuffer | null>
+
+  protected readonly bufferSelection = new TerminalBufferSelection(
+    {
+      getController: () => this.ptyController,
+      prefersProvider: (ptyId) => this.providerSnapshotPreferredPtys.has(ptyId),
+      providerOwnsScrollback: (ptyId) =>
+        this.headlessTerminals.get(ptyId)?.providerOwnsScrollback === true,
+      serializeHeadless: (ptyId, opts) => this.serializeHeadlessTerminalBuffer(ptyId, opts),
+      getCwd: (ptyId) => this.terminalCwds.cwdOf(ptyId),
+      preferTrackedLastTitle: (ptyId, snapshot) => this.preferTrackedLastTitle(ptyId, snapshot)
+    },
+    this.providerBuffers
+  )
+
+  serializeRendererTerminalBuffer(
+    ...args: Parameters<TerminalBufferSelection['serializeRenderer']>
+  ): ReturnType<TerminalBufferSelection['serializeRenderer']> {
+    return this.bufferSelection.serializeRenderer(...args)
+  }
+
+  protected readonly paintedReads = new PaintedTerminalReads(
+    {
+      getModel: (ptyId) => this.headlessTerminals.get(ptyId),
+      getController: () => this.ptyController,
+      getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
+      isCurrentGeneration: (ptyId, generation) => this.isCurrentGeneration(ptyId, generation),
+      getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
+      getSize: (ptyId) => this.getTerminalSize(ptyId),
+      isRecoveredWorker: (ptyId) => this.legacyWorkerRecovery.hasRecoveredPty(ptyId),
+      isUnattachedLocalDaemon: (ptyId) => this.isKnownUnattachedLocalDaemonPty(ptyId)
+    },
+    this.terminalScreens,
+    this.providerBuffers
+  )
+
+  protected readCurrentTerminalWaitScreen(
+    ptyId: string
+  ): Promise<RuntimeVisibleTerminalState | null | undefined> {
+    return this.terminalScreens.readForWait(ptyId)
+  }
+
+  protected captureAgentRestartHistorySeed(
+    ptyId: string
+  ): ReturnType<ProviderTerminalBuffers['captureRestartHistorySeed']> {
+    return this.providerBuffers.captureRestartHistorySeed(ptyId)
+  }
 
   serializeMainTerminalBuffer(
     ptyId: string,
@@ -116,7 +124,7 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     pendingEscapeTailAnsi?: string
     terminalOwner?: 'shell'
   } | null> {
-    const restoredSnapshot = await this.serializePreferredRestoredTerminalBuffer(ptyId, opts)
+    const restoredSnapshot = await this.bufferSelection.serializePreferredRestored(ptyId, opts)
     if (restoredSnapshot) {
       return restoredSnapshot
     }
@@ -128,8 +136,8 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
       return headlessSnapshot
     }
     // Before headless state exists, use the mounted xterm for desktop recovery instead of falsely reporting no snapshot.
-    const rendererSnapshot = await this.serializeRendererTerminalBuffer(ptyId, opts)
-    return rendererSnapshot ?? this.serializeProviderTerminalBuffer(ptyId, opts)
+    const rendererSnapshot = await this.bufferSelection.serializeRenderer(ptyId, opts)
+    return rendererSnapshot ?? this.providerBuffers.serialize(ptyId, opts)
   }
 
   async clearTerminalBuffer(handle: string): Promise<{ handle: string; cleared: boolean }> {
@@ -159,16 +167,8 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     return this.ptyController?.getSize?.(ptyId) ?? null
   }
 
-  // Normal-buffer resize replays scrollback; alt-screen TUIs repaint themselves. Restored partial models defer screen-mode authority to the provider.
   isTerminalAlternateScreen(ptyId: string): boolean {
-    if (this.providerSnapshotPreferredPtys.has(ptyId)) {
-      return this.providerModeTrackersByPtyId.get(ptyId)?.isAlternateScreen ?? false
-    }
-    return (
-      this.headlessTerminals.get(ptyId)?.emulator.isAlternateScreen ??
-      this.providerModeTrackersByPtyId.get(ptyId)?.isAlternateScreen ??
-      false
-    )
+    return this.terminalScreens.isAlternate(ptyId)
   }
 
   // Adopted daemon sessions need retained-history hydration after relaunch or the empty headless model hides history from mobile.
@@ -194,7 +194,7 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     const state = this.createPtyHeadlessTerminalState(ptyId, dims)
     const seededSequence = this.getPtyOutputSequence(ptyId)
     this.headlessTerminals.set(ptyId, state)
-    this.recordOsc7MetadataForPty(ptyId, data)
+    this.terminalCwds.recordOutput(ptyId, data)
     this.recordRecentPtyOutput(ptyId, data)
     state.writeChain = state.writeChain
       .then(async () => {
@@ -236,17 +236,10 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
       })
   }
 
-  /** A reattached live process may print nothing; its silence is observed quiet from the first attach of this generation. */
-  startReattachedOutputClock(ptyId: string): void {
-    const pty = this.ptysById.get(ptyId)
-    if (pty && pty.lastOutputAt === null) {
-      pty.outputObservedSince ??= Date.now()
-    }
-  }
-
   /** A surviving process main never saw live still has its agent's last own report, which the hook
-   *  server restores across restarts. Nothing can type into the terminal while main is down, so the
-   *  report is current as long as an agent, not a shell, still holds the process. */
+   *  server restores across restarts while its writer can still be the pane's agent. Without a report,
+   *  a screen-ruled agent's strong ready screen counts once that agent repaints it: such agents may
+   *  write no title at rest, and a retained frame may be an earlier program's. */
   restoreReattachedAgentStatus(ptyId: string): void {
     const pty = this.ptysById.get(ptyId)
     if (!pty?.connected || pty.lastAgentStatusObservedLive) {
@@ -254,29 +247,60 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     }
     const { incarnationId } = pty
     const generation = this.getPtyLifecycleGeneration(ptyId)
+    // A respawn, an exit or a live report since the reattach decides instead.
+    const isCurrent = (): boolean =>
+      this.ptysById.get(ptyId) === pty &&
+      pty.incarnationId === incarnationId &&
+      this.getPtyLifecycleGeneration(ptyId) === generation &&
+      pty.connected &&
+      !pty.lastAgentStatusObservedLive &&
+      !hasCommandBoundarySinceReattach(pty)
     const paneKeys = [...this.collectAgentStatusPaneKeysForPty(ptyId)]
     void Promise.all([
       this.ptyForegroundAgent.identifyForeground(ptyId),
+      // Why: the ready-screen read needs the seeded snapshot applied.
+      this.headlessTerminals.get(ptyId)?.writeChain,
       ...paneKeys.map((paneKey) => agentHookServer.readRestoredAgentStatus(paneKey))
-    ]).then(([agent, ...reports]) => {
+    ]).then(async ([agent, , ...reports]) => {
       const report = reports.find((candidate) => candidate !== null)
       const turn = agent && report ? hookLeadTurnState(report) : null
-      // A respawn, an exit or a live report since the reattach decides instead.
-      if (
-        !turn ||
-        this.ptysById.get(ptyId) !== pty ||
-        pty.incarnationId !== incarnationId ||
-        this.getPtyLifecycleGeneration(ptyId) !== generation ||
-        !pty.connected ||
-        pty.lastAgentStatusObservedLive
-      ) {
+      // A host that cannot repaint (Windows ConPTY, older daemons) still restores a proven frame.
+      const proven = !turn && !!agent && (await this.isRetainedFrameProven(ptyId, agent))
+      if (!isCurrent()) {
         return
       }
-      this.applyTrackedPtyTitle(ptyId, pty.lastOscTitle ?? '', pty.lastOscTitle ?? '', undefined, {
-        statusOnly: true,
-        status: turn === 'done' ? 'idle' : turn
-      })
+      if (proven) {
+        pty.commandPaint?.vouchRetainedPaint()
+      }
+      if (turn) {
+        this.applyReattachedAgentStatus(ptyId, turn === 'done' ? 'idle' : turn)
+      } else if (agent) {
+        restoreFromReattachedReadyScreen({
+          agent,
+          readScreen: () => this.terminalScreens.readCaughtUpRuled(ptyId),
+          readOutputClockAt: () => this.readOutputClockAt(ptyId),
+          hasPaintedSinceReattach: () => hasTerminalCommandPainted(pty),
+          requestRepaint: () => this.requestReattachedRepaint(ptyId),
+          isCurrent,
+          applyIdle: () => this.applyReattachedAgentStatus(ptyId, 'idle')
+        })
+      }
     })
+  }
+
+  /** One repaint per reattach, whether restored status or a queued wait asks first. */
+  protected requestReattachedRepaint(ptyId: string): void {
+    spendReattachedRepaintRequest(this.ptysById.get(ptyId), () =>
+      this.ptyController?.requestRepaint?.(ptyId)
+    )
+  }
+
+  /** The restored report speaks for the process now running, so it counts as current. */
+  protected applyReattachedAgentStatus(ptyId: string, status: AgentStatus): void {
+    const pty = this.ptysById.get(ptyId)
+    const title = pty?.lastOscTitle ?? ''
+    this.applyTrackedPtyTitle(ptyId, title, title, undefined, { statusOnly: true, status })
+    admitRestoredTerminalReport(pty, Date.now())
   }
 
   protected readOutputClockAt(ptyId: string | null | undefined): number | null {
@@ -291,14 +315,8 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
       const pty = this.getOrCreatePtyWorktreeRecord(ptyId)
       // Why: live bytes outrank the seed — only never-written records take it,
       // so a same-run remount reattach cannot re-apply history it already has.
-      if (pty && restoredTerminalTailSeedAllowed(pty)) {
-        applyRestoredTerminalTailSeed(pty, seed)
+      if (applyRestoredTerminalTailSeedToTargets(pty, this.getLeavesForPty(ptyId), seed)) {
         this.primeWaitBlockedBaselineFromSeededTail(ptyId)
-      }
-      for (const leaf of this.getLeavesForPty(ptyId)) {
-        if (restoredTerminalTailSeedAllowed(leaf)) {
-          applyRestoredTerminalTailSeed(leaf, seed)
-        }
       }
     }
     if (restore.lastTitle) {

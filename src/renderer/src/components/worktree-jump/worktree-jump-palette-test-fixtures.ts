@@ -1,5 +1,5 @@
-import type { Repo } from '../../../../shared/repo-types'
-import type { Tab, TabGroup } from '../../../../shared/tab-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -155,64 +155,5 @@ export function makeRecentTabState(overrides: Partial<AppState> = {}): Partial<A
       'wt-beta': 'group-wt-beta'
     },
     ...overrides
-  }
-}
-
-/** Two host-qualified worktrees intentionally publish the same unified tab id. */
-export function makeDuplicateRecentTabState(): Partial<AppState> {
-  const alpha = makeWorktree('wt-alpha', 'Alpha workspace', { hostId: 'ssh:alpha' })
-  const beta = makeWorktree('wt-beta', 'Beta workspace', { hostId: 'ssh:beta' })
-  return {
-    worktreesByRepo: { 'repo-1': [alpha, beta] },
-    showSleepingWorkspaces: true,
-    ptyIdsByTabId: {
-      'term-alpha': ['pty-term-alpha'],
-      'term-beta': ['pty-term-beta']
-    },
-    tabsByWorktree: {
-      'wt-alpha': [makeTerminalTab('term-alpha', 'wt-alpha', 'Alpha duplicate')],
-      'wt-beta': [makeTerminalTab('term-beta', 'wt-beta', 'Beta duplicate')]
-    },
-    unifiedTabsByWorktree: {
-      'wt-alpha': [makeUnifiedTab('tab-duplicate', 'wt-alpha', 'term-alpha', 'Alpha duplicate')],
-      'wt-beta': [makeUnifiedTab('tab-duplicate', 'wt-beta', 'term-beta', 'Beta duplicate')]
-    },
-    groupsByWorktree: {
-      'wt-alpha': [makeGroup('wt-alpha', ['tab-duplicate'])],
-      'wt-beta': [makeGroup('wt-beta', ['tab-duplicate'])]
-    },
-    activeGroupIdByWorktree: {
-      'wt-alpha': 'group-wt-alpha',
-      'wt-beta': 'group-wt-beta'
-    }
-  }
-}
-
-export function makeManyTabState(count: number): Partial<AppState> {
-  const ids = Array.from({ length: count }, (_, index) => `${index}`)
-  return {
-    worktreesByRepo: {
-      'repo-1': [
-        makeWorktree('wt-many', 'Many workspace'),
-        ...ids.map((id) => makeWorktree(`wt-${id}`, `Spare workspace ${id}`))
-      ]
-    },
-    showSleepingWorkspaces: true,
-    ptyIdsByTabId: Object.fromEntries(ids.map((id) => [`term-${id}`, [`pty-${id}`]])),
-    tabsByWorktree: {
-      'wt-many': ids.map((id) => makeTerminalTab(`term-${id}`, 'wt-many', `Chat ${id}`))
-    },
-    unifiedTabsByWorktree: {
-      'wt-many': ids.map((id) => makeUnifiedTab(`tab-${id}`, 'wt-many', `term-${id}`, `Chat ${id}`))
-    },
-    groupsByWorktree: {
-      'wt-many': [
-        makeGroup(
-          'wt-many',
-          ids.map((id) => `tab-${id}`)
-        )
-      ]
-    },
-    activeGroupIdByWorktree: { 'wt-many': 'group-wt-many' }
   }
 }

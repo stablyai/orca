@@ -1,21 +1,10 @@
-import { readFile, stat } from 'node:fs/promises'
-import type { ExecutionHostId } from '../../shared/execution-host'
-import type { GitHubRepositoryIdentity } from '../../shared/github/pull-request-types'
-import type { RepoKind } from '../../shared/repo-types'
-import {
-  faviconUrlFromWebsite,
-  githubAvatarIcon,
-  githubAvatarSlug,
-  type RepoIcon
-} from '../../shared/repo-icon'
-import { getRepoSlug, getRepoUpstream } from '../github/client/fetch/repo-slug-upstream'
-import {
-  resolveFilesystemRouteForHost,
-  resolveGitRouteForHost
-} from '../providers/execution-host-provider-dispatch'
+import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { RepoKind } from '../../shared/repository/repo-types'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
+import { faviconUrlFromWebsite, type RepoIcon } from '../../shared/repository/appearance/repo-icon'
+import { resolveFilesystemRouteForHost } from '../providers/execution-host-provider-dispatch'
 import { detectGitRemoteIdentity } from '../workspaces/catalog/repo-git-remote-identity'
-import { detectRepoFileIcon } from './repo-icon-file-detection'
-import { joinWorktreeRelativePath } from '../runtime/files/paths/runtime-relative-paths'
+import { detectRepoFileIcon, readLocalIconFile } from './repo-icon-file-detection'
 
 const WEBSITE_HOSTS_TO_SKIP = new Set([
   'github.com',
@@ -49,84 +38,34 @@ function packageHomepageIcon(packageJson: unknown): RepoIcon | null {
 
 async function detectLocalPackageHomepageIcon(repoPath: string): Promise<RepoIcon | null> {
   try {
-    const packageJsonPath = joinWorktreeRelativePath(repoPath, 'package.json')
-    const info = await stat(packageJsonPath)
-    if (!info.isFile() || info.size > 128 * 1024) {
-      return null
-    }
-    return packageHomepageIcon(JSON.parse(await readFile(packageJsonPath, 'utf8')))
+    const bytes = await readLocalIconFile(repoPath, 'package.json', 128 * 1024)
+    return bytes
+      ? packageHomepageIcon(JSON.parse(withoutByteOrderMark(bytes.toString('utf8'))))
+      : null
   } catch {
     return null
   }
 }
 
-// Runtime hosts must be refused: a null connection would read this machine's paths.
-function repoRemoteReadConnection(
-  executionHostId: ExecutionHostId
-): { kind: 'refuse' } | { kind: 'dial'; connectionId: string | null } {
-  const route = resolveGitRouteForHost(executionHostId)
-  switch (route.kind) {
-    case 'local':
-      return { kind: 'dial', connectionId: null }
-    case 'ssh':
-      return { kind: 'dial', connectionId: route.connectionId }
-    case 'runtime':
-      return { kind: 'refuse' }
-  }
-}
-
-export async function detectGitHubAvatarIcon(
+async function detectRepoLocalIcon(
   repoPath: string,
-  executionHostId: ExecutionHostId,
-  upstream?: GitHubRepositoryIdentity | null
-): Promise<RepoIcon | null> {
-  try {
-    const target = repoRemoteReadConnection(executionHostId)
-    if (target.kind === 'refuse') {
-      return null
-    }
-    const slug = githubAvatarSlug(await getRepoSlug(repoPath, target.connectionId), upstream)
-    return slug ? githubAvatarIcon(slug) : null
-  } catch {
-    return null
-  }
-}
-
-export async function detectRepoIcon({
-  repoPath,
-  kind,
-  executionHostId,
-  upstream
-}: {
-  repoPath: string
-  kind: RepoKind
   executionHostId: ExecutionHostId
-  upstream?: GitHubRepositoryIdentity | null
-}): Promise<RepoIcon | undefined> {
+): Promise<RepoIcon | undefined> {
   try {
     const route = resolveFilesystemRouteForHost(executionHostId)
     const fileIcon = await detectRepoFileIcon(repoPath, route)
     if (fileIcon) {
       return fileIcon
     }
-
-    const homepageIcon =
-      route.kind === 'local' ? await detectLocalPackageHomepageIcon(repoPath) : null
-    if (homepageIcon) {
-      return homepageIcon
-    }
-
-    if (kind === 'git') {
-      return (await detectGitHubAvatarIcon(repoPath, executionHostId, upstream)) ?? undefined
-    }
+    return (
+      (route.kind === 'local' ? await detectLocalPackageHomepageIcon(repoPath) : null) ?? undefined
+    )
   } catch {
-    // Icon failures must not prevent repo creation.
+    return undefined
   }
-  return undefined
 }
 
-// A null upstream marks a resolved non-fork and prevents repeated probes.
-export async function detectRepoIconAndUpstream({
+export async function detectRepoLocalMetadata({
   repoPath,
   kind,
   executionHostId
@@ -135,22 +74,13 @@ export async function detectRepoIconAndUpstream({
   kind: RepoKind
   executionHostId: ExecutionHostId
 }) {
-  const remoteRead = repoRemoteReadConnection(executionHostId)
-  const upstream =
-    kind === 'git' && remoteRead.kind === 'dial'
-      ? await getRepoUpstream(repoPath, remoteRead.connectionId)
-      : null
   const gitRemoteIdentity =
     kind === 'git'
-      ? await detectGitRemoteIdentity(repoPath, executionHostId, {
-          // Host Git on purpose: this runs while the project is being added, before it exists.
-          hostGit: true
-        })
+      ? await detectGitRemoteIdentity(repoPath, executionHostId, { hostGit: true })
       : null
-  const repoIcon = await detectRepoIcon({ repoPath, kind, executionHostId, upstream })
+  const repoIcon = await detectRepoLocalIcon(repoPath, executionHostId)
   return {
     ...(repoIcon ? { repoIcon } : {}),
-    ...(gitRemoteIdentity ? { gitRemoteIdentity } : {}),
-    ...(kind === 'git' ? { upstream: upstream ?? null } : {})
+    ...(gitRemoteIdentity ? { gitRemoteIdentity } : {})
   }
 }

@@ -1,3 +1,4 @@
+import { isOlderWindowTerminalStreamEnd } from '../../../../../shared/terminal/stream/terminal-stream-end-verdict'
 import { RELEASE_SYNCHRONIZED_OUTPUT } from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import {
   TerminalStreamOpcode,
@@ -133,7 +134,10 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
         } else if (target === 'initial') {
           stream.callbacks.onSnapshot(data ?? '', pushedMeta)
         } else if (target === 'recovery') {
-          // Pushed recovery replaces screen/scrollback, including empty images, because dropped output leaves an unsafe splice gap (P2-5). RELEASE_SYNCHRONIZED_OUTPUT clears mode 2026: erase-screen alone leaves its latch blocking paint.
+          if (info !== null) {
+            stream.callbacks.onOutputGapRecovered?.()
+          }
+          // Pushed recovery replaces screen/scrollback, including empty images, because dropped output leaves an unsafe splice gap. RELEASE_SYNCHRONIZED_OUTPUT clears mode 2026: erase-screen alone leaves its latch blocking paint.
           stream.callbacks.onSnapshot(
             `${RELEASE_SYNCHRONIZED_OUTPUT}\x1b[2J\x1b[3J\x1b[H${data ?? ''}`,
             pushedMeta
@@ -179,6 +183,9 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
     }
     if (frame.opcode === TerminalStreamOpcode.Error) {
       const message = decodeTerminalStreamText(frame.payload)
+      if (isOlderWindowTerminalStreamEnd(message)) {
+        return
+      }
       if (message === TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR) {
         stream.capacityRejected = true
         return

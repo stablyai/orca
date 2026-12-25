@@ -1,9 +1,9 @@
 import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
-import { normalizeExecutionHostId } from '../../../../../../shared/execution-host'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
-import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal'
+import { normalizeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
 
 export type WorktreeBatchDeleteOptions = {
   forceConfirm?: boolean
@@ -31,6 +31,14 @@ export type WorktreeDeleteWithToastOptions = {
   assertBeforeDispatch?: () => void
 }
 
+/** False only on proof of a replacement: rows can gain an instance id after discovery or migration. */
+export function isSameWorktreeInstance(
+  current: string | undefined,
+  expected: string | undefined
+): boolean {
+  return !current || !expected || current === expected
+}
+
 export function toWorktreeDeleteIdentities(
   worktrees: readonly Pick<Worktree, 'id' | 'instanceId' | 'hostId'>[]
 ): WorktreeDeleteIdentity[] {
@@ -44,7 +52,8 @@ export type WorktreeDeleteTargetLookup = (
 
 export function resolveWorktreeBatchDeleteTargets(
   requestedWorktrees: readonly string[] | readonly WorktreeDeleteIdentity[],
-  lookupTarget: WorktreeDeleteTargetLookup
+  lookupTarget: WorktreeDeleteTargetLookup,
+  options: { includeMainWorktrees?: boolean } = {}
 ): Worktree[] | null {
   // Deduplicate by ID and host so a same-ID twin cannot disappear from the confirmed batch.
   const uniqueRequests = Array.from(
@@ -64,7 +73,7 @@ export function resolveWorktreeBatchDeleteTargets(
     if (typeof request !== 'string' && (!target || target.instanceId !== request.instanceId)) {
       return null
     }
-    if (target && !target.isMainWorktree) {
+    if (target && (options.includeMainWorktrees || !target.isMainWorktree)) {
       targets.push(target)
     }
   }
