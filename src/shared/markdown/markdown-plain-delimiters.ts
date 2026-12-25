@@ -209,3 +209,48 @@ function findOpener(
   bottoms.set(key, closerIdx - 1)
   return -1
 }
+
+const BR_TAG = /<br\s*\/?>/iy
+const AUTOLINK = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/iy
+const SLACK_LABELED_LINK = /<(?:https?:\/\/|mailto:)[^\s<>|]+\|([^<>]+)>/iy
+
+function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {
+  regex.lastIndex = index
+  return regex.exec(text)
+}
+
+/** End offset after a closed HTML comment starting at `start` (`<!--...-->`, `<!-->`, `<!--->`), or -1. */
+export function findHtmlCommentEnd(text: string, start: number, lastClose: number): number {
+  if (text.startsWith('<!-->', start)) {
+    return start + 5
+  }
+  if (text.startsWith('<!--->', start)) {
+    return start + 6
+  }
+  if (start + 4 > lastClose) {
+    return -1
+  }
+  const close = text.indexOf('-->', start + 4)
+  return close === -1 ? -1 : close + 3
+}
+
+/** Matches an inline HTML comment, `<br>`, Slack link, or autolink at `index`, or null. */
+export function matchAngleToken(
+  text: string,
+  index: number,
+  lastCommentClose: number
+): { replacement: string; end: number } | null {
+  if (text.startsWith('<!--', index)) {
+    const end = findHtmlCommentEnd(text, index, lastCommentClose)
+    if (end !== -1) {
+      return { replacement: ' ', end }
+    }
+  }
+  const match =
+    execAt(BR_TAG, text, index) ??
+    execAt(SLACK_LABELED_LINK, text, index) ??
+    execAt(AUTOLINK, text, index)
+  return match
+    ? { replacement: match[1] !== undefined ? match[1].trim() : ' ', end: index + match[0].length }
+    : null
+}

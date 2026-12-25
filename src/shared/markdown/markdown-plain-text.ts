@@ -1,5 +1,5 @@
 import { createMarkdownFenceTracker } from './markdown-fence-scanner'
-import { indexCodeSpans } from './markdown-plain-delimiters'
+import { findHtmlCommentEnd, indexCodeSpans } from './markdown-plain-delimiters'
 import { stripInlineMarkdown } from './markdown-plain-inline'
 
 const THEMATIC_BREAK = /^(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
@@ -66,12 +66,17 @@ export function markdownPlainText(markdown: string): string {
 
 function collectBlockLines(markdown: string): BlockLine[] {
   const rawLines = markdown.split(/\r?\n|\r/)
+  const lastCommentLine =
+    rawLines.length > 1 && markdown.includes('<!--')
+      ? rawLines.findLastIndex((raw) => raw.includes('-->'))
+      : -1
   let fence = createMarkdownFenceTracker()
   const blocks: BlockLine[] = []
   let quoteDepth = 0
   let fenceQuoteDepth = 0
-  for (const rawLine of rawLines) {
-    let line = rawLine
+  let inHtmlComment = false
+  for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
+    let line = rawLines[lineIndex]
     let depth = 0
     const maxDepth = fence.insideFence ? fenceQuoteDepth : Infinity
     while (depth < maxDepth) {
@@ -86,6 +91,17 @@ function collectBlockLines(markdown: string): BlockLine[] {
       fence = createMarkdownFenceTracker()
       fenceQuoteDepth = 0
       blocks.push({ text: '', isCode: false })
+    }
+    if (inHtmlComment) {
+      const close = line.indexOf('-->')
+      if (close === -1) {
+        continue
+      }
+      inHtmlComment = false
+      line = line.slice(close + 3)
+      if (!line.trim()) {
+        continue
+      }
     }
     const wasInside = fence.insideFence
     if (wasInside || rawLines.length > 1 || BARE_FENCE_OPENER.test(line)) {
@@ -106,6 +122,15 @@ function collectBlockLines(markdown: string): BlockLine[] {
       quoteDepth = depth
     }
     const unquoted = line.trim()
+    if (
+      lineIndex < lastCommentLine &&
+      unquoted.startsWith('<!--') &&
+      findHtmlCommentEnd(unquoted, 0, unquoted.lastIndexOf('-->')) === -1
+    ) {
+      inHtmlComment = true
+      blocks.push({ text: '', isCode: false })
+      continue
+    }
     for (const item of expandFlattenedTableLine(unquoted) ?? [{ text: unquoted, isCode: false }]) {
       blocks.push(item)
     }
