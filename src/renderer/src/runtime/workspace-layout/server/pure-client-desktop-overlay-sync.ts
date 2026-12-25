@@ -9,11 +9,13 @@ import type {
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import { drawsServerWorkspaceFrames } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { trackDraftChanges } from './ended-editor-drafts'
 import {
   diffBrowserOverlayEntries,
   diffDraftOverlayEntries,
   diffTabSelectionEntries,
+  goneWorkspaces,
   type TrackedDraft,
   type TrackedPages
 } from './pure-client-desktop-overlay-diff'
@@ -66,6 +68,7 @@ export function createPureClientDesktopOverlaySync(
   const sentDrafts = new Map<string, TrackedDraft>()
   const endedDrafts = new Set<string>()
   const startedDrafts = new Set<string>()
+  const workspacesGone = new Set<string>()
   let arrivals = Promise.resolve(true)
   const sentPages = new Map<string, TrackedPages>()
   const sentMeta = new Map<string, PureClientDesktopBrowserTabMeta>()
@@ -78,8 +81,13 @@ export function createPureClientDesktopOverlaySync(
     }
   }
 
-  /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then. */
+  /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then, and a missing workspace can be back. */
   const noteDraftChanges = (state: AppState): void => {
+    if (state.groupsByWorktree !== lastSeenGroups) {
+      goneWorkspaces(state, environmentId, sentDrafts, sentPages).forEach((key) =>
+        workspacesGone.add(key)
+      )
+    }
     if (
       lastSeenOpenFiles &&
       lastSeenDrafts &&
@@ -150,7 +158,19 @@ export function createPureClientDesktopOverlaySync(
     const patch: PureClientDesktopOverlayPatch = {
       ...draftPatch,
       ...browserPatch,
-      ...selectionPatch
+      ...selectionPatch,
+      ...(workspacesGone.size > 0 && (draftPatch.draftsRemove || browserPatch.browserPagesRemove)
+        ? { workspacesGone: [...workspacesGone] }
+        : {})
+    }
+    for (const key of workspacesGone) {
+      // A workspace whose texts leave with a later change is still missing then.
+      if (
+        patch.workspacesGone ||
+        drawsServerWorkspaceFrames(state.groupsByWorktree, environmentId, key)
+      ) {
+        workspacesGone.delete(key)
+      }
     }
     initializedSent = true
     if (Object.keys(patch).length === 0) {
