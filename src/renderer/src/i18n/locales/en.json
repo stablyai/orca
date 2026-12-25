@@ -24067,7 +24067,11 @@
         "attach": "Attach files",
         "tooManyAttachments": "An answer takes up to {{count}} files.",
         "noAttachments": "This question takes a choice only, so files cannot go with it.",
-        "attachFolded": "Open the question to attach files to its answer."
+        "attachFolded": "Open the question to attach files to its answer.",
+        "backToDraft": "Back to draft",
+        "less": "Less",
+        "full": "Full",
+        "question": "Question"
       },
       "ask": {
         "awaiting": "Awaiting user input:",
@@ -35051,6 +35055,7 @@
         "step2Title": "Add to Discord",
         "step2Desc": "Install the Orca app into a server, or share a one-time invite with a server admin.",
         "existingServers": "Already installed in",
+        "newServers": "New since your invite",
         "addToServer": "Add",
         "step2InviteHint": "Installs the Orca app only — never links anyone’s Discord account. Approve it yourself or send this one-time invite to a server admin.",
         "preparingLink": "Preparing invite link…",
