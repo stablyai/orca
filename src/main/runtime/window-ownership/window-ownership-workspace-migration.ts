@@ -1,13 +1,16 @@
 import {
   buildLocalWorkspaceIdMigrationMap,
   localWorkspaceIdRemap,
-  remapWindowClaims,
+  remappedItemHolders,
   remapWindowPayload,
-  remapWindowView,
   type WindowItemRemap
 } from '../../../shared/window-ownership/window-claim-workspace-migration'
 import {
+  WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+  claimItemIdentity,
+  workspaceClaimItem,
   workspaceIdentityOf,
+  type ClaimItemIdentity,
   type WindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
@@ -16,12 +19,12 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../shared/worktree/host-qualified-identity'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
-import type { WindowOwnershipState } from './window-ownership-state'
+import { EMPTY_VIEW, type WindowOwnershipState } from './window-ownership-state'
 
 function remapIdentityMapEntries<V>(
   map: Map<WorkspaceIdentity, V>,
   identityOldToNew: ReadonlyMap<WorkspaceIdentity, WorkspaceIdentity>,
-  merge: (existing: V, incoming: V) => V,
+  merge: (existing: V, incoming: V, newWs: WorkspaceIdentity) => V,
   changedWorkspaces: Set<WorkspaceIdentity>
 ): boolean {
   let changed = false
@@ -32,7 +35,7 @@ function remapIdentityMapEntries<V>(
     }
     map.delete(oldWs)
     const existing = map.get(newWs)
-    map.set(newWs, existing !== undefined ? merge(existing, value) : value)
+    map.set(newWs, existing !== undefined ? merge(existing, value, newWs) : value)
     changedWorkspaces.add(oldWs)
     changedWorkspaces.add(newWs)
     changed = true
@@ -92,43 +95,68 @@ export function runRemapWindowItems(
   migratedLocalWorktreeIds?: readonly (readonly [string, string])[]
 ): boolean {
   const identityOldToNew = remappedIdentities(state, remap)
+  const holders = remappedItemHolders(state.currentWindowClaims(), remap)
   const affectedWindowKeys = new Set<string>()
   const changedWorkspaces = new Set<WorkspaceIdentity>()
+  const staleItems = new Set<ClaimItemIdentity>()
+  const staleGroups = new Map<WorkspaceIdentity, Map<string, string>>()
   let claimsChanged = false
+  let viewsChanged = false
   const nextWindows: WindowClaims[] = []
 
   for (const [windowKey, claims] of state.claimsByWindow) {
-    const remapped = remapWindowClaims(claims, remap)
-    if (remapped.changed) {
+    const view = state.viewsByWindow.get(windowKey) ?? EMPTY_VIEW
+    const remapped = remapWindowPayload(
+      { v: WINDOW_OWNERSHIP_PAYLOAD_VERSION, claims, view },
+      remap,
+      (item) => holders.get(item) === windowKey
+    )
+    for (const claim of remapped.stale) {
+      staleItems.add(claimItemIdentity(claim))
+      if (claim.kind === 'group') {
+        const ws = workspaceIdentityOf(claim.hostId, claim.workspaceKey)
+        staleGroups.set(ws, (staleGroups.get(ws) ?? new Map()).set(claim.groupId, windowKey))
+      }
+    }
+    if (remapped.claims !== claims) {
       claimsChanged = true
       affectedWindowKeys.add(windowKey)
+    }
+    if (remapped.payload.view !== view) {
+      state.viewsByWindow.set(windowKey, remapped.payload.view)
+      affectedWindowKeys.add(windowKey)
+      viewsChanged = true
     }
     nextWindows.push({ windowKey, claims: remapped.claims })
   }
 
-  let viewsChanged = false
-  for (const [windowKey, view] of state.viewsByWindow) {
-    const nextView = remapWindowView(view, remap)
-    if (nextView !== view) {
-      state.viewsByWindow.set(windowKey, nextView)
-      affectedWindowKeys.add(windowKey)
-      viewsChanged = true
-    }
-  }
-
   let restoredChanged = false
   for (const [windowKey, record] of state.restoredRecordsByKey) {
-    const remapped = remapWindowPayload(record.payload, remap)
+    const remapped = remapWindowPayload(
+      record.payload,
+      remap,
+      (item) => holders.get(item) === windowKey
+    )
     if (remapped.changed) {
       state.restoredRecordsByKey.set(windowKey, { ...record, payload: remapped.payload })
       restoredChanged = true
     }
   }
 
+  // What a window holds only through a claim left behind stays with that claim.
+  const movedOldToNew = new Map(
+    [...identityOldToNew].filter(([oldWs]) => {
+      const item = state.claimByWorkspace.get(oldWs)
+      return !item || !staleItems.has(item)
+    })
+  )
   const appliedChanged = remapIdentityMapEntries(
     state.applied,
-    identityOldToNew,
-    (_existing, incoming) => incoming,
+    movedOldToNew,
+    (existing, incoming, ws) => {
+      const holder = holders.get(workspaceClaimItem(ws))
+      return holder === undefined || holder === incoming ? incoming : existing
+    },
     changedWorkspaces
   )
 
@@ -145,6 +173,10 @@ export function runRemapWindowItems(
     },
     changedWorkspaces
   )
+  // Kept under the old workspace, whose missing layout then closes such a tab window.
+  for (const [ws, groups] of staleGroups) {
+    state.appliedGroups.set(ws, groups)
+  }
   for (const [oldWs, newWs] of identityOldToNew) {
     if (
       state.appliedGroups.has(newWs) &&
@@ -156,7 +188,7 @@ export function runRemapWindowItems(
   }
 
   let ptysChanged = false
-  for (const [oldWs, newWs] of identityOldToNew) {
+  for (const [oldWs, newWs] of movedOldToNew) {
     const ptyIds = state.ptysByWorkspace.get(oldWs)
     if (!ptyIds) {
       continue
@@ -177,7 +209,7 @@ export function runRemapWindowItems(
   let rehydrationChanged = false
   const barrier = state.runtimeRehydration.snapshot()
   for (const pending of barrier.pendingByWindow.values()) {
-    for (const [oldWs, newWs] of identityOldToNew) {
+    for (const [oldWs, newWs] of movedOldToNew) {
       const expiresAt = pending.get(oldWs)
       if (expiresAt === undefined) {
         continue
@@ -189,7 +221,7 @@ export function runRemapWindowItems(
     }
   }
   for (const unhydrated of barrier.unhydratedByWindow.values()) {
-    for (const [oldWs, newWs] of identityOldToNew) {
+    for (const [oldWs, newWs] of movedOldToNew) {
       if (unhydrated.delete(oldWs)) {
         unhydrated.add(newWs)
         rehydrationChanged = true

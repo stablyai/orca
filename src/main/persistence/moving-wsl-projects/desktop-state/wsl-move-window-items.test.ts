@@ -9,6 +9,7 @@ import {
 } from '../../../../shared/window-ownership/window-claims'
 import { WSL_MOVE_CUTOVER_PHASES } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import type { Worktree } from '../../../../shared/worktree/types'
 import { WindowOwnershipService } from '../../../runtime/window-ownership/window-ownership'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
@@ -97,6 +98,9 @@ const AFTER_MOVE = [
   }
 ]
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownership reads only a row's ids and lineage.
+const APP_ROW = { id: LOCAL_APP, repoId: 'repo-1', hostId: 'local' } as Worktree
+
 async function openWindows(records: readonly (typeof WINDOWS)[number][]) {
   const layouts = new Map<string, WorkspaceLayout>()
   const setWindowPayload = vi.fn()
@@ -108,7 +112,7 @@ async function openWindows(records: readonly (typeof WINDOWS)[number][]) {
       hasLayoutPartition: () => true
     },
     catalog: {
-      getMembershipInput: () => ({ rows: [] }),
+      getMembershipInput: () => ({ rows: [APP_ROW] }),
       getRestoreCatalogSnapshot: () => ({
         registeredProjects: new Set([projectIdentityOf('local', 'repo-1')]),
         existingFolderWorkspaces: new Set()
@@ -177,4 +181,85 @@ it('keeps a pulled-out tab until the host lists its workspace, then only while t
   ownership.groups.noteLayoutCommitted()
   await ownership.waitForOwnershipSettled()
   expect(claims()).toEqual([])
+})
+
+it.each([
+  ['the older window first', false],
+  ['the newer window first', true]
+])('keeps a workspace with the window that has it on the host, %s', async (_order, newerFirst) => {
+  const older = WINDOWS[0]
+  const onHost = { hostId: HOST, workspaceKey: HOST_APP } as const
+  const newer = {
+    ...saved('win-on-host', 'workspace', { kind: 'workspace', ...onHost }),
+    payload: {
+      v: 1,
+      claims: [{ kind: 'workspace', ...onHost } as const],
+      view: { activeWorkspace: onHost, activeRepoId: 'repo-1' }
+    }
+  }
+  const windows = newerFirst ? [newer, older] : [older, newer]
+  const kept = expect.arrayContaining([
+    { windowKey: 'win-on-host', claims: [{ kind: 'workspace', ...onHost }] },
+    { windowKey: 'win-workspace', claims: older.payload.claims }
+  ])
+
+  const running = await openWindows(windows)
+  commitMove()
+  running.ownership.remapItems(wslMovedWindowItems(userDataPath))
+  const restarted = await openWindows(withWslMovedWindowItems(windows, userDataPath))
+
+  for (const { ownership, claims } of [running, restarted]) {
+    expect(claims()).toEqual(kept)
+    expect(ownership.ownerOf(workspaceIdentityOf(HOST, HOST_APP))).toBe('win-on-host')
+    expect(ownership.ownerOf(workspaceIdentityOf('local', LOCAL_APP))).toBe('win-workspace')
+    expect(ownership.activeWorkspaceOf('win-workspace')).toEqual({
+      hostId: 'local',
+      workspaceKey: LOCAL_APP
+    })
+  }
+})
+
+it("leaves a workspace with its window when another window's whole project moves to the host", async () => {
+  const onHost = saved('win-on-host', 'workspace', {
+    kind: 'workspace',
+    hostId: HOST,
+    workspaceKey: HOST_APP
+  })
+  const { ownership } = await openWindows([WINDOWS[1], onHost])
+  expect(ownership.ownerOf(workspaceIdentityOf('local', LOCAL_APP))).toBe('win-project')
+  commitMove()
+
+  ownership.remapItems(wslMovedWindowItems(userDataPath))
+
+  expect(ownership.ownerOf(workspaceIdentityOf(HOST, HOST_APP))).toBe('win-on-host')
+})
+
+it('moves the tabs another window does not have, and closes the window of one it does', async () => {
+  const group = (windowKey: string, hostId: typeof HOST | 'local', groupId: string) =>
+    saved(windowKey, 'tab', {
+      kind: 'group',
+      hostId,
+      workspaceKey: hostId === HOST ? HOST_APP : LOCAL_APP,
+      groupId
+    })
+  const { ownership, layouts, claims } = await openWindows([
+    group('win-old-tab', 'local', 'group-notes'),
+    group('win-moving-tab', 'local', 'group-chat'),
+    group('win-tab', HOST, 'group-notes')
+  ])
+  commitMove()
+  ownership.remapItems(wslMovedWindowItems(userDataPath))
+
+  const app = workspaceIdentityOf(HOST, HOST_APP)
+  expect(ownership.groups.ownerOfGroup(app, 'group-notes')).toBe('win-tab')
+  expect(ownership.groups.ownerOfGroup(app, 'group-chat')).toBe('win-moving-tab')
+
+  layouts.set(app, {
+    worktreeId: HOST_APP,
+    tabs: [],
+    groups: ['group-notes', 'group-chat'].map((id) => ({ id, tabOrder: [] }))
+  })
+  ownership.groups.noteLayoutCommitted()
+  await ownership.waitForOwnershipSettled()
+  expect(claims().map(({ windowKey }) => windowKey)).toEqual(['win-moving-tab', 'win-tab'])
 })

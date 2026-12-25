@@ -1,6 +1,7 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { PersistedOwnershipWindowRecord } from '../../../../shared/window-ownership/window-claim-restore'
 import {
+  remappedItemHolders,
   remapWindowPayload,
   type WindowItemRemap
 } from '../../../../shared/window-ownership/window-claim-workspace-migration'
@@ -50,9 +51,21 @@ export function withWslMovedWindowItems<T extends PersistedOwnershipWindowRecord
   userDataPath: string
 ): readonly T[] {
   const remap = wslMovedWindowItems(userDataPath)
-  return records.map((record) => {
-    const payload = decodeWindowOwnershipPayload(record.payload)
-    const remapped = payload && remapWindowPayload(payload, remap)
+  const decoded = records.map((record) => ({
+    record,
+    payload: decodeWindowOwnershipPayload(record.payload)
+  }))
+  const holders = remappedItemHolders(
+    decoded.map(({ record, payload }) => ({
+      windowKey: record.windowKey,
+      claims: payload?.claims ?? []
+    })),
+    remap
+  )
+  return decoded.map(({ record, payload }) => {
+    const remapped =
+      payload &&
+      remapWindowPayload(payload, remap, (item) => holders.get(item) === record.windowKey)
     return remapped?.changed
       ? { ...record, payload: encodeWindowOwnershipPayload(remapped.payload) }
       : record

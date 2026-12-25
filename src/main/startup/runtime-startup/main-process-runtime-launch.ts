@@ -25,7 +25,7 @@ import {
   connectMainProcessConnectorCloud,
   installMainProcessConnectorCloud
 } from '../cloud-startup/main-process-connector-startup'
-import { withMovedProjectsInSavedWindows } from '../wsl-move-saved-windows'
+import { beginSavedWindowRestore } from '../saved-window-restore'
 import { mainProcessState as state } from '../main-process-state'
 import { mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
@@ -271,11 +271,10 @@ export async function initializeMainProcessRuntimeLaunch(
   } else if (state.activeOrcaProfile) {
     installProcessWindowOwnershipAdapter(runtime)
     // Subscribe synchronously and start the async read off the primary window's critical path.
-    const windowListReady = appWindowList.initialize(state.activeOrcaProfile.profileDirectory)
-    void runtime.windowOwnership.beginRestore(
-      windowListReady.then((records) =>
-        withMovedProjectsInSavedWindows(records, app.getPath('userData'))
-      )
+    beginSavedWindowRestore(
+      runtime,
+      state.activeOrcaProfile.profileDirectory,
+      app.getPath('userData')
     )
   }
   let desktopWindow: BrowserWindow | null = null

@@ -3,6 +3,7 @@ import {
   claimItemIdentity,
   type ClaimItemIdentity,
   type WindowClaim,
+  type WindowClaims,
   type WindowOwnershipPayload,
   type WindowOwnershipView,
   type WindowWorkspaceRef
@@ -55,16 +56,58 @@ function remapWindowClaim(claim: WindowClaim, remap: WindowItemRemap): WindowCla
   return next === ref ? claim : { ...claim, hostId: next.hostId, workspaceKey: next.workspaceKey }
 }
 
-/** Remap the claims of one window, deduplicating by claim identity. */
-export function remapWindowClaims(
-  claims: readonly WindowClaim[],
+/** Which window gets each item: one that names it already goes before one whose claim would move there. */
+export function remappedItemHolders(
+  windows: readonly WindowClaims[],
   remap: WindowItemRemap
-): { readonly claims: readonly WindowClaim[]; readonly changed: boolean } {
+): ReadonlyMap<ClaimItemIdentity, string> {
+  const holders = new Map<ClaimItemIdentity, string>()
+  const arriving: [ClaimItemIdentity, string][] = []
+  for (const { windowKey, claims } of windows) {
+    for (const claim of claims) {
+      const remapped = remapWindowClaim(claim, remap)
+      const item: WindowClaim =
+        remapped.kind === 'bot'
+          ? { kind: 'workspace', hostId: remapped.hostId, workspaceKey: remapped.homeWorkspaceKey }
+          : remapped
+      if (remapped !== claim) {
+        arriving.push([claimItemIdentity(item), windowKey])
+      } else if (!holders.has(claimItemIdentity(item))) {
+        holders.set(claimItemIdentity(item), windowKey)
+      }
+    }
+  }
+  for (const [id, windowKey] of arriving) {
+    if (!holders.has(id)) {
+      holders.set(id, windowKey)
+    }
+  }
+  return holders
+}
+
+type RemappedWindowClaims = {
+  readonly claims: readonly WindowClaim[]
+  readonly changed: boolean
+  /** Claims left as they were, because another window has the item they would move to. */
+  readonly stale: readonly WindowClaim[]
+}
+
+/** Remap the claims of one window, deduplicating by claim identity. */
+function remapWindowClaims(
+  claims: readonly WindowClaim[],
+  remap: WindowItemRemap,
+  isMine: (item: ClaimItemIdentity) => boolean
+): RemappedWindowClaims {
   let changed = false
   const next: WindowClaim[] = []
+  const stale: WindowClaim[] = []
   const seen = new Set<ClaimItemIdentity>()
   for (const claim of claims) {
-    const remapped = remapWindowClaim(claim, remap)
+    let remapped = remapWindowClaim(claim, remap)
+    if (remapped !== claim && !isMine(claimItemIdentity(remapped))) {
+      stale.push(claim)
+      remapped = claim
+    }
     if (remapped !== claim) {
       changed = true
     }
@@ -76,35 +119,43 @@ export function remapWindowClaims(
     seen.add(id)
     next.push(remapped)
   }
-  return changed ? { claims: next, changed: true } : { claims, changed: false }
+  return changed ? { claims: next, changed, stale } : { claims, changed, stale }
 }
 
 /** Remap a per-window activeWorkspace pointer when it names a workspace that went elsewhere. */
-export function remapWindowView(
-  view: WindowOwnershipView,
-  remap: WindowItemRemap
-): WindowOwnershipView {
+function remapWindowView(view: WindowOwnershipView, remap: WindowItemRemap): WindowOwnershipView {
   const active = view.activeWorkspace
   const next = active && remap.workspace(active)
   return next === active ? view : { ...view, activeWorkspace: next }
 }
 
-/** Remap the claims and active view inside a persisted ownership payload. */
+/** Remap the claims and active view of one window's payload. */
 export function remapWindowPayload(
   payload: WindowOwnershipPayload,
-  remap: WindowItemRemap
-): { readonly payload: WindowOwnershipPayload; readonly changed: boolean } {
-  const claims = remapWindowClaims(payload.claims, remap)
-  const view = remapWindowView(payload.view, remap)
-  if (!claims.changed && view === payload.view) {
-    return { payload, changed: false }
-  }
+  remap: WindowItemRemap,
+  isMine: (item: ClaimItemIdentity) => boolean = () => true
+): RemappedWindowClaims & { readonly payload: WindowOwnershipPayload } {
+  const claims = remapWindowClaims(payload.claims, remap, isMine)
+  const moved = remapWindowView(payload.view, remap)
+  // A window that keeps a stale claim shows only what it holds.
+  const view =
+    claims.stale.length === 0 || holdsActiveWorkspace(claims.claims, moved) ? moved : payload.view
+  const changed = claims.changed || view !== payload.view
   return {
-    payload: {
-      v: payload.v,
-      claims: claims.claims,
-      view
-    },
-    changed: true
+    ...claims,
+    changed,
+    payload: changed ? { v: payload.v, claims: claims.claims, view } : payload
   }
+}
+
+function holdsActiveWorkspace(
+  claims: readonly WindowClaim[],
+  { activeWorkspace: active }: WindowOwnershipView
+): boolean {
+  return claims.some(
+    (claim) =>
+      (claim.kind === 'workspace' || claim.kind === 'group') &&
+      claim.hostId === active?.hostId &&
+      claim.workspaceKey === active.workspaceKey
+  )
 }
