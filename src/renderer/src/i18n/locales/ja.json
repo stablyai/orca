@@ -27190,6 +27190,7 @@
     }
   },
   "editor": {
+    "foldOrUnfoldLines": "行を折りたたむ／展開する",
     "richMarkdown": {
       "tooLarge": "ファイルがリッチ編集の上限（{{limit}}）を超えています。代わりにソースモードを表示します。",
       "openAnyway": "このまま開く"
