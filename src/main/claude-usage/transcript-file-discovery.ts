@@ -1,7 +1,7 @@
 import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { readdir, realpath } from 'node:fs/promises'
+import { access, constants, readdir, realpath } from 'node:fs/promises'
 import { isDescendantOrEqual } from '../filesystem/local-file-io/filesystem-path-containment'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
@@ -40,6 +40,13 @@ function appendDiscoveredFiles(target: string[], source: readonly string[]): voi
   }
 }
 
+async function isReadable(path: string): Promise<boolean> {
+  return access(path, constants.R_OK).then(
+    () => true,
+    () => false
+  )
+}
+
 /** Transcripts in linked project folders, except folders the scan already reads under a root. */
 async function listLinkedProjectFiles(
   roots: readonly string[],
@@ -64,8 +71,13 @@ async function listLinkedProjectFiles(
       continue
     }
     seen.add(target)
-    // An unreadable link target, such as an offline synced folder, must not fail the whole scan.
-    appendDiscoveredFiles(files, await walkJsonlFiles(link).catch(() => []))
+    // Unreadable folders or files behind a link must not fail the whole scan.
+    const linked = await walkJsonlFiles(link).catch(() => [])
+    const readable = await Promise.all(linked.map(isReadable))
+    appendDiscoveredFiles(
+      files,
+      linked.filter((_, index) => readable[index])
+    )
   }
   return files
 }
