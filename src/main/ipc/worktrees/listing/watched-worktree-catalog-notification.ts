@@ -11,6 +11,7 @@ type WorktreeCatalogRemoteClientNotifier = Pick<
   | 'notifyWorktreeCatalogChangedForRemoteClients'
   | 'notifyWorktreeHeadsPatchedForRemoteClients'
   | 'notifyGitStatusChangedForRemoteClients'
+  | 'enrichMissingRepoGitRemoteIdentities'
 >
 
 let remoteClientNotifier: WorktreeCatalogRemoteClientNotifier | null = null
@@ -76,5 +77,14 @@ export function notifyGitStatusChangedForRemoteClients(
     remoteClientNotifier?.notifyGitStatusChangedForRemoteClients(repoId, worktreePaths)
   } catch (error) {
     console.error('[worktrees] failed to notify remote clients of git status change', error)
+  }
+}
+
+/** A project's shared Git config may have changed, for example by `git remote add`. */
+export function recheckWatchedRepoGitRemote(repoId: string): void {
+  try {
+    remoteClientNotifier?.enrichMissingRepoGitRemoteIdentities(repoId)
+  } catch (error) {
+    console.error('[worktrees] failed to re-check a project for a new Git remote', error)
   }
 }
