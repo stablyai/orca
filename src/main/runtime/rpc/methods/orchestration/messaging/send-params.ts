@@ -127,12 +127,20 @@ export const SendParams = lazyZodSchema(() =>
           path: ['body']
         })
       }
-      if (params.parent !== undefined && params.chat !== 'new') {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: '--parent requires --chat new.',
-          path: ['parent']
-        })
+      if (params.parent !== undefined) {
+        if (params.chat !== 'new') {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: '--parent requires --chat new.',
+            path: ['parent']
+          })
+        } else if (params.on !== undefined || params.onClient !== undefined) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: '--parent is not supported with --on or --on-client peer mail.',
+            path: ['parent']
+          })
+        }
       }
     })
     // Both names of a background-task wake are stored as Orca's one sender.

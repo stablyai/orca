@@ -9,8 +9,15 @@ import { botChatFoldKey, type BotChatTreeChat } from '../../../../shared/bots/bo
 import type { Worktree } from '../../../../shared/worktree/types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotSidebarChats } from './BotSidebarChats'
+import { visibleNodeWorkers } from './BotSidebarChatItem'
+import { BotsRevealProvider } from './bots-sidebar-reveal-context'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import type { BotChatTree } from './use-bot-chat-tree'
 import { resolveBotChatDropKind } from './use-bot-chat-hierarchy-drag'
+import { groupSidebarBotChatsByHierarchy } from '#shared/bots/bot-chat-hierarchy'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
+import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
 
 import type * as BotHostsModule from '@/lib/bot-hosts'
 import type * as BotSessionOpenModule from './bot-session-open'
@@ -118,10 +125,18 @@ function createMockDataTransfer(): DataTransfer {
   } as unknown as DataTransfer
 }
 
-function renderChats(chats: BotChatTreeChat[]) {
+function renderChats(
+  chats: BotChatTreeChat[],
+  options: {
+    workspaces?: Worktree[]
+    workspaceChats?: Record<string, string>
+    onFrontRowShown?: (shown: boolean) => void
+    reveal?: Parameters<typeof BotsRevealProvider>[0]['value']['request']
+  } = {}
+) {
   const tree: BotChatTree = {
     chats,
-    workspaceChats: {},
+    workspaceChats: options.workspaceChats ?? {},
     loadMore: () => {},
     state: 'ready',
     refreshFailed: false,
@@ -129,22 +144,26 @@ function renderChats(chats: BotChatTreeChat[]) {
     changes: null,
     retry: () => {}
   }
+  const workspaces = options.workspaces ?? EMPTY_WORKSPACES
   return render(
     <TooltipProvider>
       <ConfirmationDialogProvider>
-        <BotSidebarChats
-          bot={bot}
-          tree={tree}
-          workspaces={EMPTY_WORKSPACES}
-          allWorkspaces={EMPTY_WORKSPACES}
-          lineageChildrenByParentIdentity={new Map()}
-          activeLine={undefined}
-          steps={{}}
-          onStep={() => {}}
-          showOlder={false}
-          onToggleOlder={() => {}}
-          onOpen={() => {}}
-        />
+        <BotsRevealProvider value={{ request: options.reveal ?? null, settle: () => {} }}>
+          <BotSidebarChats
+            bot={bot}
+            tree={tree}
+            workspaces={workspaces}
+            allWorkspaces={workspaces}
+            lineageChildrenByParentIdentity={new Map()}
+            activeLine={undefined}
+            steps={{}}
+            onStep={() => {}}
+            showOlder={false}
+            onToggleOlder={() => {}}
+            onOpen={() => {}}
+            onFrontRowShown={options.onFrontRowShown}
+          />
+        </BotsRevealProvider>
       </ConfirmationDialogProvider>
     </TooltipProvider>
   )
@@ -391,12 +410,16 @@ describe('BotSidebarChats parent-child hierarchy', () => {
   it('resolves drop kind rules accurately across edge cases', () => {
     const home = makeChat('home', 'Home Chat', { origin: 'home' })
     const homeChild = makeChat('home-child', 'Home Child', { parentChatId: 'home' })
+    const unmadeOwnerHome = makeChat('no-home', 'Home Chat', { origin: 'home' })
+    const unmadeTeammateHome = makeChat('no-home:acct-1', 'Home Chat')
     const parent = makeChat('parent', 'Parent')
     const child = makeChat('child', 'Child', { parentChatId: 'parent' })
     const other = makeChat('other', 'Other')
-    const chats = [home, homeChild, parent, child, other]
+    const chats = [home, homeChild, unmadeOwnerHome, unmadeTeammateHome, parent, child, other]
 
     expect(resolveBotChatDropKind(home, other, chats)).toBeNull()
+    expect(resolveBotChatDropKind(other, unmadeOwnerHome, chats)).toBeNull()
+    expect(resolveBotChatDropKind(other, unmadeTeammateHome, chats)).toBeNull()
     expect(resolveBotChatDropKind(parent, parent, chats)).toBeNull()
     expect(resolveBotChatDropKind(parent, child, chats)).toBeNull()
     expect(resolveBotChatDropKind(parent, other, chats)).toBe('nest')
@@ -467,5 +490,165 @@ describe('BotSidebarChats parent-child hierarchy', () => {
       agent: bot.agent,
       parentChatId: 'sub1'
     })
+  })
+
+  it('orders visibleNodeWorkers to match rendered sidebar order (children before parent workers)', () => {
+    const parentChat = makeChat('parent', 'Parent')
+    const childChat = makeChat('child', 'Child', { parentChatId: 'parent' })
+    const roots = groupSidebarBotChatsByHierarchy<string>([
+      {
+        chat: parentChat,
+        foldable: true,
+        open: true,
+        trailing: null,
+        lines: ['worker-parent'],
+        paging: null,
+        steps: 0
+      },
+      {
+        chat: childChat,
+        foldable: true,
+        open: true,
+        trailing: null,
+        lines: ['worker-child'],
+        paging: null,
+        steps: 0
+      }
+    ])
+    const foldById = new Map([
+      ['parent', 'open' as const],
+      ['child', 'open' as const]
+    ])
+    expect(visibleNodeWorkers(roots[0]!, foldById)).toEqual(['worker-child', 'worker-parent'])
+  })
+
+  it('unfolds a folded parent when revealing a worker whose own child chat worker-fold is already open', () => {
+    const parentFoldKey = botChatFoldKey(bot.hostId, bot.id, 'parent')
+    const childFoldKey = botChatFoldKey(bot.hostId, bot.id, 'child')
+    useAppStore.setState({
+      botChatFolds: {
+        [parentFoldKey]: 'folded',
+        [childFoldKey]: 'open'
+      }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal Worktree fixture containing only fields read by bot sidebar tree and reveal matching
+    const workerLine = {
+      id: 'wt-child-worker',
+      repoId: 'repo-1',
+      name: 'Child worker',
+      branch: 'feat/child',
+      path: '/tmp/wt-child-worker',
+      isMain: false,
+      createdAt: NOW - 10_000,
+      lastActivityAt: NOW - 10_000
+    } as unknown as Worktree
+    const chats: BotChatTreeChat[] = [
+      makeChat('home', 'Home Chat', { origin: 'home' }),
+      makeChat('parent', 'Parent'),
+      makeChat('child', 'Child', { parentChatId: 'parent' })
+    ]
+    renderChats(chats, {
+      workspaces: [workerLine],
+      workspaceChats: { [workerLine.id]: 'child' },
+      reveal: {
+        nonce: 1,
+        beginRename: false,
+        target: {
+          section: 'bots',
+          entryKey: botSidebarEntryKey(bot),
+          hostDown: false,
+          worker: {
+            id: workerLine.id,
+            hostId: null,
+            identity: getWorktreeHostIdentity(workerLine),
+            ancestors: []
+          }
+        }
+      }
+    })
+    expect(useAppStore.getState().botChatFolds[parentFoldKey]).toBe('open')
+  })
+
+  it('keeps an old parent root out of Show older when a descendant workspace has an attention hold', () => {
+    const oldAt = NOW - 48 * 60 * 60 * 1000
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal Worktree fixture for older-chat attention hold test
+    const heldLine = {
+      id: 'wt-attention-child',
+      repoId: 'repo-1',
+      name: 'Waiting worker',
+      branch: 'feat/waiting',
+      path: '/tmp/wt-attention-child',
+      isMain: false,
+      createdAt: oldAt,
+      lastActivityAt: oldAt
+    } as unknown as Worktree
+    // Put attention on the non-active watched workspace belonging to the old child chat.
+    useAppStore.setState({
+      tabsByWorktree: {
+        [heldLine.id]: [makeTab({ id: 'tab-wt-attention-child', worktreeId: heldLine.id })]
+      },
+      runtimePaneTitlesByTabId: {},
+      ptyIdsByTabId: {}
+    })
+    useAppStore
+      .getState()
+      .setAgentStatus(
+        'tab-wt-attention-child:1',
+        { state: 'working', prompt: 'go', agentType: 'claude' },
+        'Claude',
+        undefined,
+        { tabId: 'tab-wt-attention-child', worktreeId: heldLine.id }
+      )
+    const chats: BotChatTreeChat[] = [
+      makeChat('home', 'Home Chat', { origin: 'home', lastActiveAt: NOW }),
+      makeChat('old-parent', 'Old Parent', { lastActiveAt: oldAt }),
+      makeChat('old-child', 'Old Child', { parentChatId: 'old-parent', lastActiveAt: oldAt }),
+      makeChat('old-standalone-1', 'Old Standalone 1', { lastActiveAt: oldAt }),
+      makeChat('old-standalone-2', 'Old Standalone 2', { lastActiveAt: oldAt })
+    ]
+    const { container } = renderChats(chats, {
+      workspaces: [heldLine],
+      workspaceChats: { [heldLine.id]: 'old-child' }
+    })
+    // old-parent must remain visible (not folded into "Show N older") because old-child holds attention.
+    expect(container.querySelector('[data-bot-sidebar-chat="old-parent"]')).not.toBeNull()
+    expect(container.querySelector('[data-bot-sidebar-chat="old-child"]')).not.toBeNull()
+  })
+
+  it('reports frontRowShown=false when the active front child chat is hidden under a folded parent', () => {
+    const onFrontRowShown = vi.fn()
+    const childTab = makeStructuredChatTab({
+      id: 'tab-child',
+      entityId: 'child-1',
+      worktreeId: HOME_KEY
+    })
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeWorkspaceKey: HOME_KEY,
+      activeWorktreeId: HOME_KEY,
+      activeGroupIdByWorktree: { [HOME_KEY]: 'group-1' },
+      groupsByWorktree: {
+        [HOME_KEY]: [
+          {
+            id: 'group-1',
+            worktreeId: HOME_KEY,
+            activeTabId: childTab.id,
+            tabOrder: [childTab.id]
+          }
+        ]
+      },
+      unifiedTabsByWorktree: { [HOME_KEY]: [childTab] }
+    })
+    const chats: BotChatTreeChat[] = [
+      makeChat('home', 'Home Chat', { origin: 'home' }),
+      makeChat('parent-1', 'Parent 1'),
+      makeChat('child-1', 'Child 1', { parentChatId: 'parent-1' })
+    ]
+    const { container } = renderChats(chats, { onFrontRowShown })
+    expect(onFrontRowShown).toHaveBeenLastCalledWith(true)
+
+    const toggle = queryButton(container, '[data-bot-chat-hierarchy-toggle="parent-1"]')
+    fireEvent.click(toggle)
+    expect(onFrontRowShown).toHaveBeenLastCalledWith(false)
   })
 })

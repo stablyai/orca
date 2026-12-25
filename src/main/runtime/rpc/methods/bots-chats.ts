@@ -51,7 +51,7 @@ import { refuseUndeliverableSessionRecipientWith } from './orchestration/messagi
 import { botNamed, namedOrCallerBot } from './bots-caller-bot'
 import { BOT_CHATS_CLOSE_METHOD } from './bots-chats-close'
 import { BOT_CHATS_SET_PARENT_METHOD } from './bots-chats-parent'
-import { sanitizeBotChatParents } from '../../../../shared/bots/bot-chat-hierarchy'
+import { sanitizeBotChatParents } from '#shared/bots/bot-chat-hierarchy'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'

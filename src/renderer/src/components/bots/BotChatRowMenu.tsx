@@ -42,7 +42,8 @@ import {
   botChatCanHaveParent,
   botChatCanHaveSubchat,
   botChatParentCandidates
-} from '../../../../shared/bots/bot-chat-hierarchy'
+} from '#shared/bots/bot-chat-hierarchy'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { botErrorMessage } from './bot-presentation'
 import { startAndOpenBotChat } from './bot-session-open'
 
@@ -80,11 +81,12 @@ function BotChatMenuItems({
   const SubTrigger = kind === 'context' ? ContextMenuSubTrigger : DropdownMenuSubTrigger
   const SubContent = kind === 'context' ? ContextMenuSubContent : DropdownMenuSubContent
   const label = t('bots.chats.delete', 'Delete chat')
-  const canCreateSubchat = botChatCanHaveSubchat(chat)
-  const canNest = allChats !== undefined && botChatCanHaveParent(chat)
+  const sharedBot = isSharedBotHost(bot.hostId)
+  const canCreateSubchat = !sharedBot && botChatCanHaveSubchat(chat)
+  const canNest = !sharedBot && allChats !== undefined && botChatCanHaveParent(chat)
   const candidates = canNest ? botChatParentCandidates(chat, allChats) : []
   const showHierarchySection =
-    canCreateSubchat || Boolean(chat.parentChatId) || candidates.length > 0
+    !sharedBot && (canCreateSubchat || Boolean(chat.parentChatId) || candidates.length > 0)
   const setParent = (parentChatId: string | null): void => {
     void callBotRpc(bot, 'bots.chats.setParent', {
       botId: bot.id,
@@ -229,7 +231,7 @@ export function BotChatNewSubchatButton({
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  if (!botChatCanHaveSubchat(chat)) {
+  if (isSharedBotHost(bot.hostId) || !botChatCanHaveSubchat(chat)) {
     return null
   }
   const label = t('bots.chats.newSubchat', 'New sub-chat')

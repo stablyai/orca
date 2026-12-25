@@ -26,6 +26,7 @@ import type { BotChatTree } from './chat-tree/use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import {
   findFoldedRevealChatId,
+  findRevealWorkerChatId,
   toRevealHeld,
   useBotsRevealRequest
 } from './sidebar/bots-sidebar-reveal-context'
@@ -42,7 +43,8 @@ import {
 import {
   BotSidebarChat,
   findFoldedAncestorChatIds,
-  hierarchyContainsChat,
+  hierarchyEveryChatIn,
+  hierarchyShowsChat,
   visibleNodeWorkers
 } from './BotSidebarChatItem'
 import { useBotChatHierarchyDrag } from './use-bot-chat-hierarchy-drag'
@@ -127,10 +129,16 @@ export function BotSidebarChats({
   const revealChatId = reveal?.target.hostDown ? undefined : reveal?.target.chatId
   const revealNonce = reveal?.nonce ?? null
   const setBotChatFold = appStoreActions.setBotChatFold
+  const revealWorkerChatId = findRevealWorkerChatId(view.chats, revealWorker)
   const foldedHolder = findFoldedRevealChatId(view.chats, revealWorker)
   const foldedAncestors = useMemo(
-    () => findFoldedAncestorChatIds(hierarchyRoots, foldedHolder ?? revealChatId ?? null, foldById),
-    [hierarchyRoots, foldedHolder, revealChatId, foldById]
+    () =>
+      findFoldedAncestorChatIds(
+        hierarchyRoots,
+        revealWorkerChatId ?? revealChatId ?? null,
+        foldById
+      ),
+    [hierarchyRoots, revealWorkerChatId, revealChatId, foldById]
   )
   useEffect(() => {
     if (revealNonce === null) {
@@ -176,7 +184,7 @@ export function BotSidebarChats({
     olderRoots: BotSidebarChatHierarchyNode<Worktree>[]
   } => {
     const olderIds = new Set(older.map((chatView) => chatView.chat.chatId))
-    const candidateOlder = hierarchyRoots.filter((node) => olderIds.has(node.view.chat.chatId))
+    const candidateOlder = hierarchyRoots.filter((node) => hierarchyEveryChatIn(node, olderIds))
     if (candidateOlder.length < OLDER_BOT_CHATS_MIN) {
       return {
         recentRoots: hierarchyRoots,
@@ -191,9 +199,9 @@ export function BotSidebarChats({
   }, [hierarchyRoots, older])
   const frontRowShown =
     front !== null &&
-    (showOlder ? [...recentRoots, ...olderRoots] : recentRoots).some((node) =>
-      hierarchyContainsChat(node, front.entityId)
-    )
+    (recentRoots.some((node) => hierarchyShowsChat(node, front.entityId, foldById, false)) ||
+      (showOlder &&
+        olderRoots.some((node) => hierarchyShowsChat(node, front.entityId, foldById, true))))
   // Before paint, so the bot's card and the row never both draw as current.
   useLayoutEffect(() => {
     if (!frontRowShown || !onFrontRowShown) {

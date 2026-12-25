@@ -76,7 +76,19 @@ describe('bot-chat-hierarchy', () => {
     const sibling = makeChat('s1', { title: 'Other topic' })
     const closed = makeChat('closed-1', { closed: true })
     const run = makeChat('run-1', { run: { automationId: 'auto-1', runId: 'r-1' } })
-    const all = [home, parent, child, grandchild, sibling, closed, run]
+    const unmadeOwnerHome = makeChat('no-home', { origin: 'home', title: 'Home Chat' })
+    const unmadeTeammateHome = makeChat('no-home:acct-1', { title: 'Home Chat' })
+    const all = [
+      home,
+      parent,
+      child,
+      grandchild,
+      sibling,
+      closed,
+      run,
+      unmadeOwnerHome,
+      unmadeTeammateHome
+    ]
 
     expect(botChatCanHaveParent(home)).toBe(false)
     expect(botChatCanHaveParent(run)).toBe(false)

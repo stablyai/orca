@@ -125,9 +125,7 @@ export function botChatParentCandidates(
   const descendants = botChatDescendantIds(chat.chatId, chats)
   return chats.filter(
     (candidate) =>
-      !candidate.closed &&
-      !candidate.run &&
-      candidate.chatId !== '' &&
+      botChatCanHaveSubchat(candidate) &&
       candidate.chatId !== chat.chatId &&
       candidate.chatId !== chat.parentChatId &&
       !descendants.has(candidate.chatId)

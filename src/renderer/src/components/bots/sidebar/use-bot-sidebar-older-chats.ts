@@ -17,17 +17,18 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   OLDER_BOT_CHATS_MIN,
   botSidebarChatFoldTimes,
+  propagateBotChatParentFoldTimes,
   splitOlderBotSidebarChats,
   type OlderBotSidebarChats
-} from '../../../../../shared/bots/sidebar/bot-sidebar-older-chats'
-import type { BotChatTreeChat } from '../../../../../shared/bots/bot-chat-tree'
-import { createWorkspaceOriginChatResolver } from '../../../../../shared/bots/sidebar/bot-sidebar-chat-groups'
-import type { BotSidebarChatView } from '../../../../../shared/bots/sidebar/bot-sidebar-tree'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/bots/sidebar/bot-sidebar-older-chats'
+import type { BotChatTreeChat } from '#shared/bots/bot-chat-tree'
+import { createWorkspaceOriginChatResolver } from '#shared/bots/sidebar/bot-sidebar-chat-groups'
+import type { BotSidebarChatView } from '#shared/bots/sidebar/bot-sidebar-tree'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import type { AppState } from '@/store/types'
 import { useShallow } from '@/store/shallow'
 import { createPendingFoldReader, type BotChatChanges } from './use-bot-chat-changes'
@@ -265,8 +266,12 @@ export function useBotSidebarOlderChats(input: {
         times.set(chatId, Number.POSITIVE_INFINITY)
       }
     }
+    propagateBotChatParentFoldTimes(
+      views.map((view) => view.chat),
+      times
+    )
     return times
-  }, [baseTimes, attentionIds, watched])
+  }, [baseTimes, attentionIds, watched, views])
   const changes = dueCount >= OLDER_BOT_CHATS_MIN && fresh && !input.held ? input.changes : null
   const waitingToFold = useMemo(
     () =>

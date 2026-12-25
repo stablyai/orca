@@ -44,7 +44,7 @@ import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/
 import { namedOrCallerBot } from './bots-caller-bot'
 import { ownerOnly } from './bots-caller-gates'
 import { deleteBotHandler } from './bots-delete-cleanup'
-import { defineMethod, type RpcContext, notShared } from '../core'
+import { defineMethod, InvalidArgumentError, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
@@ -246,6 +246,9 @@ export const BOT_METHODS = [
       const onAgent = botOnAgent(bot, params.agent)
       const share = botShareScopeOf(context)
       if (share) {
+        if (params.parentChatId !== undefined) {
+          throw new InvalidArgumentError('Nested sub-chats are not supported on shared bots.')
+        }
         // A teammate picks from the agents the owner's + menu offers, and no other.
         if (
           onAgent.agent !== bot.agent &&
@@ -282,17 +285,26 @@ export const BOT_METHODS = [
         return { sessionId }
       }
       // Like a blank page: an empty top-level chat already open is the new chat, not one more.
-      const existingParents = db.botChatParents?.listBotChatParentsForBot(bot.id)
+      const isNestedChat = (chatId: string): boolean => {
+        if (typeof db.botChatParents?.listBotChatParentsByChatIds === 'function') {
+          return db.botChatParents.listBotChatParentsByChatIds([chatId]).has(chatId)
+        }
+        if (typeof db.botChatParents?.listBotChatParentsForBot === 'function') {
+          return db.botChatParents.listBotChatParentsForBot(bot.id).has(chatId)
+        }
+        return false
+      }
       const reusable = emptyChatReusableBy(runtime, null)
       const empty = await openEmptyBotChat(
         runtimeBotChatTreeHost(runtime),
         onAgent,
-        (chatId) => !existingParents?.has(chatId) && reusable(chatId)
+        (chatId) => !isNestedChat(chatId) && reusable(chatId)
       ).catch((error: unknown) => {
         console.error('[bots] failed to look for an empty chat to reuse:', error)
         return null
       })
-      if (empty === null) {
+      // Revalidate after async lookup in case another request nested the candidate mid-flight.
+      if (empty === null || isNestedChat(empty)) {
         return { sessionId: await startBotSession(runtime, onAgent, { actsFor }) }
       }
       await showBotSessionTab(runtime, onAgent, empty).catch((error: unknown) =>

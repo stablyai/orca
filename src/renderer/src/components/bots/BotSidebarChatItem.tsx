@@ -4,17 +4,14 @@ import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCard
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../shared/bot-types'
-import type { BotChatFold, BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import type { Bot } from '#shared/bot-types'
+import type { BotChatFold, BotChatTreeChat } from '#shared/bots/bot-chat-tree'
 import {
   isSidebarChatNodeOpen,
   type BotSidebarChatHierarchyNode
-} from '../../../../shared/bots/bot-chat-hierarchy'
-import type {
-  BotSidebarChatTrailing,
-  BotSidebarChatView
-} from '../../../../shared/bots/bot-sidebar-tree'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/bots/bot-chat-hierarchy'
+import type { BotSidebarChatTrailing, BotSidebarChatView } from '#shared/bots/bot-sidebar-tree'
+import type { Worktree } from '#shared/worktree/types'
 import type { BotWorkerLines } from './use-bot-worker-lines'
 import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
 import { BotWorkerPaging } from './BotWorkerPaging'
@@ -29,13 +26,28 @@ import {
 import { openBotSession } from './bot-session-open'
 import type { BotChatHierarchyDragController } from './use-bot-chat-hierarchy-drag'
 
-export function hierarchyContainsChat<T>(
+export function hierarchyShowsChat<T>(
   node: BotSidebarChatHierarchyNode<T>,
-  chatId: string
+  chatId: string,
+  foldById: ReadonlyMap<string, BotChatFold | undefined>,
+  folded: boolean
+): boolean {
+  if (node.view.chat.chatId === chatId) {
+    return true
+  }
+  if (folded || !isSidebarChatNodeOpen(node, foldById.get(node.view.chat.chatId))) {
+    return false
+  }
+  return node.children.some((child) => hierarchyShowsChat(child, chatId, foldById, false))
+}
+
+export function hierarchyEveryChatIn<T>(
+  node: BotSidebarChatHierarchyNode<T>,
+  chatIds: ReadonlySet<string>
 ): boolean {
   return (
-    node.view.chat.chatId === chatId ||
-    node.children.some((child) => hierarchyContainsChat(child, chatId))
+    chatIds.has(node.view.chat.chatId) &&
+    node.children.every((child) => hierarchyEveryChatIn(child, chatIds))
   )
 }
 
@@ -78,9 +90,10 @@ export function visibleNodeWorkers<T>(
   if (!open) {
     return []
   }
+  // Matches the sidebar JSX order: child chat subtrees render above the parent chat's own workers.
   return [
-    ...node.view.lines,
-    ...node.children.flatMap((child) => visibleNodeWorkers(child, foldById))
+    ...node.children.flatMap((child) => visibleNodeWorkers(child, foldById)),
+    ...node.view.lines
   ]
 }
 

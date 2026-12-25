@@ -1,5 +1,5 @@
 // `bots.chats.setParent`: nests one of a bot's chats under another chat of the same bot, or moves it back to top level.
-import { BotChatSetParent } from '../../../../shared/rpc-contract/bots-params'
+import { BotChatSetParent } from '#shared/rpc-contract/bots-params'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { setBotChatParentOnRequest } from '../../../bots/bot-chat-parent'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'

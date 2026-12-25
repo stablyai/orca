@@ -1,11 +1,12 @@
 // A request sent with `--chat new` runs in a chat of its own in the receiving bot's home. It acts for
 // whom the request is for, lists for the teammate whose agent sent it, and is closed again when the
 // request went nowhere.
-import type { Bot } from '../../../../../../shared/bot-types'
+import { randomUUID } from 'node:crypto'
+import type { Bot } from '#shared/bot-types'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import {
   closeBotSession,
   requireStructuredHost,
@@ -29,9 +30,11 @@ async function requestConversation(
   record: BotRequestRecord,
   from: string,
   subject: string,
-  teammate: { accountId: string } | undefined
+  teammate: { accountId: string } | undefined,
+  sessionId?: string
 ): Promise<string> {
-  const sessionId = await startBotSession(runtime, bot, {
+  const startedSessionId = await startBotSession(runtime, bot, {
+    ...(sessionId ? { sessionId } : {}),
     background: true,
     actsFor: {
       actsFor: record.askers,
@@ -43,9 +46,9 @@ async function requestConversation(
   await (
     await requireStructuredHost(runtime)
   )
-    .setUserConversationName(sessionId, title, 'rename')
+    .setUserConversationName(startedSessionId, title, 'rename')
     .catch((error: unknown) => console.warn('[bots] could not name a request conversation', error))
-  return sessionId
+  return startedSessionId
 }
 
 /** Admits a reserved request into a chat of its own; when it goes nowhere the chat is closed again
@@ -79,10 +82,36 @@ export async function admitInNewChat(
   if (reserved.kind !== 'reserved') {
     return reserved.receipt
   }
+  const db = parentChatId ? runtime.getOrchestrationDb() : null
+  const preallocatedSessionId = parentChatId ? randomUUID() : undefined
+  if (parentChatId && db && preallocatedSessionId) {
+    try {
+      db.botChatParents.setBotChatParent(bot.id, preallocatedSessionId, parentChatId)
+    } catch (error) {
+      reservation.release()
+      throw error
+    }
+  }
+  const clearParent = (chatId: string): void => {
+    if (parentChatId && db) {
+      db.botChatParents.setBotChatParent(bot.id, chatId, null)
+    }
+  }
   let sessionId: string
   try {
-    sessionId = await requestConversation(runtime, bot, record, from, subject, teammate)
+    sessionId = await requestConversation(
+      runtime,
+      bot,
+      record,
+      from,
+      subject,
+      teammate,
+      preallocatedSessionId
+    )
   } catch (error) {
+    if (preallocatedSessionId) {
+      clearParent(preallocatedSessionId)
+    }
     reservation.release()
     throw error
   }
@@ -94,17 +123,18 @@ export async function admitInNewChat(
   try {
     admitted = reservation.admit(sessionAddress(sessionId))
   } catch (error) {
+    clearParent(sessionId)
     reservation.release()
     await close()
     throw error
   }
   if (!admitted.sent) {
+    clearParent(sessionId)
     reservation.release()
     await close()
     return admitted.receipt
   }
   if (parentChatId) {
-    runtime.getOrchestrationDb().botChatParents.setBotChatParent(bot.id, sessionId, parentChatId)
     runtime.notifyBotsChanged({ botIds: [bot.id], kinds: ['chats'] })
   }
   await showConversationTab(runtime, bot, sessionId)

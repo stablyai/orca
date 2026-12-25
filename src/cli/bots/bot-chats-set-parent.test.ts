@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { BOT_HANDLER_GROUPS } from './bot-handler-groups'
 import { BOT_HANDLERS } from './bot'
+import { FLAG_HELP_TEXT } from '../discovery/flag-help-text'
 
 describe('orca bot chats set-parent CLI handler', () => {
   afterEach(() => {
@@ -26,9 +27,10 @@ describe('orca bot chats set-parent CLI handler', () => {
     return { run: () => BOT_HANDLERS['bot chats set-parent']!(ctx), call, log }
   }
 
-  it('registers bot chats set-parent in BOT_HANDLER_GROUPS', () => {
+  it('registers bot chats set-parent in BOT_HANDLER_GROUPS and documents --parent in FLAG_HELP_TEXT', () => {
     const botGroup = BOT_HANDLER_GROUPS.find((g) => g.name === 'bot')
     expect(botGroup?.keys).toContain('bot chats set-parent')
+    expect(FLAG_HELP_TEXT.parent).toContain('<parent-chat-id|self|none>')
   })
 
   it('sends bots.chats.setParent with explicit parent chat id', async () => {

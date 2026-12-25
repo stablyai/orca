@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type * as BotChatParentModule from '../../../bots/bot-chat-parent'
 import type * as BotChatSessionModule from '../../../bots/bot-chat-session'
 import type * as BotChatTreeHostModule from '../../../bots/chat-tree/bot-chat-tree-host'
 import type * as BotSessionTabShowModule from '../../../bots/bot-session-tab-show'
+import type * as BotShareSessionStartModule from '../../../bots/team-share/bot-share-session-start'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcContext } from '../core'
 
@@ -11,8 +12,17 @@ const mocks = vi.hoisted(() => ({
   startBotSession: vi.fn(),
   openEmptyBotChat: vi.fn(),
   showBotSessionTab: vi.fn(),
-  resolveBotChatParentForNewChat: vi.fn()
+  resolveBotChatParentForNewChat: vi.fn(),
+  startBotShareSession: vi.fn()
 }))
+
+vi.mock('../../../bots/team-share/bot-share-session-start', async (importOriginal) => {
+  const actual = await importOriginal<typeof BotShareSessionStartModule>()
+  return {
+    ...actual,
+    startBotShareSession: mocks.startBotShareSession
+  }
+})
 
 vi.mock('../../../bots/bot-chat-session', async (importOriginal) => {
   const actual = await importOriginal<typeof BotChatSessionModule>()
@@ -121,6 +131,7 @@ describe('bots.session.start with parentChatId', () => {
     mocks.openEmptyBotChat.mockReset()
     mocks.showBotSessionTab.mockReset()
     mocks.resolveBotChatParentForNewChat.mockReset()
+    mocks.startBotShareSession.mockReset()
   })
 
   it('persists parentChatId before startBotSession, skips empty chat reuse, and notifies chats changed', async () => {
@@ -177,6 +188,7 @@ describe('bots.session.start with parentChatId', () => {
     parents.set(subChatId, '00000000-0000-4000-8000-000000000001')
 
     let capturedFilter: ((chatId: string) => boolean) | undefined
+    mocks.showBotSessionTab.mockResolvedValue(undefined)
     mocks.openEmptyBotChat.mockImplementation(async (_host, _bot, filter) => {
       capturedFilter = filter
       return null
@@ -191,5 +203,53 @@ describe('bots.session.start with parentChatId', () => {
     expect(capturedFilter).toBeDefined()
     expect(capturedFilter!(subChatId)).toBe(false)
     expect(capturedFilter!(topChatId)).toBe(true)
+  })
+
+  it('rejects parentChatId for shared bot callers before calling startBotShareSession', async () => {
+    const { runtime } = makeRuntime()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal shared-caller RpcContext stub with bot-share callerScope
+    const sharedContext = {
+      runtime,
+      callerScope: {
+        kind: 'bot-share',
+        botId: bot.id,
+        accountId: 'acct-teammate'
+      }
+    } as unknown as RpcContext
+
+    await expect(
+      startMethod.handler(
+        {
+          botId: bot.id,
+          agent: bot.agent,
+          parentChatId: '00000000-0000-4000-8000-000000000001'
+        },
+        sharedContext
+      )
+    ).rejects.toThrow(/shared/i)
+    expect(mocks.startBotShareSession).not.toHaveBeenCalled()
+  })
+
+  it('starts a new top-level chat if an empty candidate becomes nested during async openEmptyBotChat lookup', async () => {
+    const { context, parents } = makeRuntime()
+    const racedChatId = '00000000-0000-4000-8000-000000000030'
+    const freshTopChatId = '00000000-0000-4000-8000-000000000031'
+
+    mocks.showBotSessionTab.mockResolvedValue(undefined)
+    mocks.openEmptyBotChat.mockImplementation(async (_host, _bot, filter) => {
+      // Initially top-level when snapshot was taken; another request nests it during the async lookup.
+      expect(filter(racedChatId)).toBe(true)
+      parents.set(racedChatId, '00000000-0000-4000-8000-000000000001')
+      return racedChatId
+    })
+    mocks.startBotSession.mockResolvedValue(freshTopChatId)
+
+    const sessionId = expectSessionId(
+      await startMethod.handler({ botId: bot.id, agent: bot.agent }, context)
+    )
+
+    expect(sessionId).toBe(freshTopChatId)
+    expect(mocks.startBotSession).toHaveBeenCalledTimes(1)
+    expect(mocks.showBotSessionTab).not.toHaveBeenCalledWith(expect.anything(), bot, racedChatId)
   })
 })

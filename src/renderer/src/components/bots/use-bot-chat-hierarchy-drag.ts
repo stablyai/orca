@@ -2,12 +2,14 @@ import type React from 'react'
 import { useCallback, useRef, useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { appStoreActions } from '@/store/actions'
-import type { Bot } from '../../../../shared/bot-types'
-import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import type { Bot } from '#shared/bot-types'
+import type { BotChatTreeChat } from '#shared/bots/bot-chat-tree'
 import {
   botChatCanHaveParent,
+  botChatCanHaveSubchat,
   botChatDescendantIds
-} from '../../../../shared/bots/bot-chat-hierarchy'
+} from '#shared/bots/bot-chat-hierarchy'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 export const BOT_CHAT_DRAG_MIME = 'application/x-orca-bot-chat'
 
@@ -67,12 +69,7 @@ export function resolveBotChatDropKind(
   if (targetChat === null) {
     return draggedChat.parentChatId ? 'top-level' : null
   }
-  if (
-    targetChat.chatId === '' ||
-    targetChat.chatId === draggedChat.chatId ||
-    targetChat.closed ||
-    targetChat.run
-  ) {
+  if (targetChat.chatId === draggedChat.chatId || !botChatCanHaveSubchat(targetChat)) {
     return null
   }
   if (draggedChat.parentChatId === targetChat.chatId) {
@@ -108,6 +105,7 @@ export function useBotChatHierarchyDrag(
   bot: Bot,
   allChats: readonly BotChatTreeChat[]
 ): BotChatHierarchyDragController {
+  const sharedBot = isSharedBotHost(bot.hostId)
   const [draggingChatId, setDraggingChatId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<BotChatDropTarget | null>(null)
   const draggingChatIdRef = useRef<string | null>(null)
@@ -201,10 +199,12 @@ export function useBotChatHierarchyDrag(
 
   const getRowBinding = useCallback(
     (chat: BotChatTreeChat): BotChatRowDragBinding => {
-      const draggable = botChatCanHaveParent(chat)
+      const draggable = !sharedBot && botChatCanHaveParent(chat)
       const isDragging = draggingChatId === chat.chatId
       const dropKind =
-        dropTarget?.chatId === chat.chatId && dropTarget.kind === 'nest' ? 'nest' : null
+        !sharedBot && dropTarget?.chatId === chat.chatId && dropTarget.kind === 'nest'
+          ? 'nest'
+          : null
       return {
         draggable,
         isDragging,
@@ -231,6 +231,9 @@ export function useBotChatHierarchyDrag(
         },
         onDragEnd: clearDrag,
         onDragOver: (event) => {
+          if (sharedBot) {
+            return
+          }
           const source = findDraggedChat(event.dataTransfer)
           const kind = resolveBotChatDropKind(source, chat, allChats)
           if (kind !== 'nest') {
@@ -254,6 +257,10 @@ export function useBotChatHierarchyDrag(
           setDropTarget((current) => (current?.chatId === chat.chatId ? null : current))
         },
         onDrop: (event) => {
+          if (sharedBot) {
+            clearDrag()
+            return
+          }
           const source = findDraggedChat(event.dataTransfer)
           const kind = resolveBotChatDropKind(source, chat, allChats)
           clearDrag()
@@ -275,6 +282,7 @@ export function useBotChatHierarchyDrag(
       draggingChatId,
       dropTarget,
       findDraggedChat,
+      sharedBot,
       updateDropTarget
     ]
   )

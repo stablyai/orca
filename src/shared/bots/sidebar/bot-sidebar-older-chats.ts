@@ -153,6 +153,15 @@ export function botSidebarChatFoldTimes<T extends BotSidebarWorkspaceLike>(
     )
   }
   // Propagate holds/activity upward so a parent with a recent or held child chat never folds away.
+  propagateBotChatParentFoldTimes(chats, times)
+  return times
+}
+
+/** Propagates later or infinite fold times from child chats up to every valid ancestor chat. */
+export function propagateBotChatParentFoldTimes(
+  chats: readonly Pick<BotChatTreeChat, 'chatId' | 'parentChatId'>[],
+  times: Map<string, number>
+): void {
   const listedIds = new Set(chats.map((chat) => chat.chatId))
   const rawParents = new Map<string, string>()
   for (const chat of chats) {
@@ -174,7 +183,6 @@ export function botSidebarChatFoldTimes<T extends BotSidebarWorkspaceLike>(
       ancestor = validParents.get(ancestor)
     }
   }
-  return times
 }
 
 function addTo(map: Map<string, Set<string>>, key: string, value: string): void {

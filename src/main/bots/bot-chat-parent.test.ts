@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../shared/bot-types'
-import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { listBotChats } from '../runtime/rpc/methods/bots-chats'
 import { SendParams } from '../runtime/rpc/methods/orchestration/messaging/send-params'
@@ -301,7 +301,7 @@ describe('bot chat parent-child hierarchy (db, validation, list & tree)', () => 
     expect(overlaidById.get(ID_CHILD_B)?.parentChatId).toBeUndefined()
   })
 
-  it('validates SendParams --parent requires --chat new', () => {
+  it('validates SendParams --parent requires --chat new and rejects --on / --onClient peer sends', () => {
     const ok = SendParams.safeParse({
       to: 'bot:Planner',
       chat: 'new',
@@ -318,5 +318,25 @@ describe('bot chat parent-child hierarchy (db, validation, list & tree)', () => 
       subject: 'Sub-task'
     })
     expect(bad.success).toBe(false)
+
+    const badPeer = SendParams.safeParse({
+      on: 'remote-server',
+      to: 'bot:Planner',
+      chat: 'new',
+      parent: ID_PARENT,
+      type: 'handoff',
+      subject: 'Sub-task'
+    })
+    expect(badPeer.success).toBe(false)
+
+    const badClientPeer = SendParams.safeParse({
+      onClient: 'laptop',
+      to: 'bot:Planner',
+      chat: 'new',
+      parent: ID_PARENT,
+      type: 'handoff',
+      subject: 'Sub-task'
+    })
+    expect(badClientPeer.success).toBe(false)
   })
 })
