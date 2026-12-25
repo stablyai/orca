@@ -52,19 +52,25 @@ function setLocked(reason: WslMoveTypingLockReason | null): void {
 }
 
 /** `payload`: what the window saves; null when it saves nothing, as after a failed load of its session. */
-function unsavedFilesOf(payload: WorkspaceSessionState | null): WslMoveUnsavedFile[] {
+function unsavedFilesOf(
+  payload: WorkspaceSessionState | null,
+  reason: WslMoveTypingLockReason = 'move'
+): WslMoveUnsavedFile[] {
   return filesWithUnsavedEdits(useAppStore.getState()).flatMap((file) => {
     const fileKey = editorFileKey(file)
-    const inSession = (payload?.openFilesByWorktree?.[file.worktreeId] ?? []).some(
-      (row) => row.dirtyDraftContent !== undefined && editorFileKey(row) === fileKey
-    )
-    return inSession && file.runtimeEnvironmentId
+    const inSession =
+      file.mode === 'edit' &&
+      (payload?.openFilesByWorktree?.[file.worktreeId] ?? []).some(
+        (row) => row.dirtyDraftContent !== undefined && editorFileKey(row) === fileKey
+      )
+    // Give-back reloads every host's tabs, including drafts another window may also have saved.
+    return reason === 'move' && inSession && file.runtimeEnvironmentId
       ? []
       : [{ worktreeId: file.worktreeId, fileKey, path: file.relativePath, inSession }]
   })
 }
 
-async function saveTypedText(): Promise<WslMoveWindowSave> {
+async function saveTypedText(reason: WslMoveTypingLockReason): Promise<WslMoveWindowSave> {
   const opened = useAppStore.getState()
   if (!shouldPersistWorkspaceSession(opened)) {
     return { saved: true, unsavedFiles: unsavedFilesOf(null) }
@@ -82,7 +88,7 @@ async function saveTypedText(): Promise<WslMoveWindowSave> {
   const stored = await persistWorkspaceSessionByHost(window.api.session, payload, state)
   return {
     saved: stored && chatsSaved && framesSaved.every(Boolean),
-    unsavedFiles: unsavedFilesOf(payload)
+    unsavedFiles: unsavedFilesOf(payload, reason)
   }
 }
 
@@ -103,7 +109,7 @@ export async function followWslMoveTypingLock(
     return
   }
   setLocked(request.reason)
-  const save = await saveTypedText().catch((error: unknown): WslMoveWindowSave => {
+  const save = await saveTypedText(request.reason).catch((error: unknown): WslMoveWindowSave => {
     console.warn('[wsl-move] This window could not save before the move:', error)
     return { saved: false, unsavedFiles: [] }
   })

@@ -197,8 +197,19 @@ export function releaseWslMovesForNewHostNow(
           .map(({ id }) => wslMoveRowKey({ kind: 'folder', id }))
       ]),
     lockWindow: async () => {
-      // Goes on without an answer: the user asked for this, and a silent window has no newer text.
-      await lockWslMoveWindows('give-back')
+      const { saved, unsavedFiles } = await lockWslMoveWindows('give-back')
+      if (!saved) {
+        throw new Error('window_not_saved')
+      }
+      // One session slot cannot restore two windows' versions of the same draft.
+      const drafts = new Set<string>()
+      for (const { worktreeId, fileKey, inSession } of unsavedFiles) {
+        const key = JSON.stringify([worktreeId, fileKey])
+        if (!inSession || drafts.has(key)) {
+          throw new Error('window_not_saved')
+        }
+        drafts.add(key)
+      }
     },
     unlockWindow: unlockWslMoveWindows,
     reloadWindow: reloadWslMoveWindowsNow

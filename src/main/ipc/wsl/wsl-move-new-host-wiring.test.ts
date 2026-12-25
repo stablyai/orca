@@ -12,6 +12,10 @@ import {
 } from '../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
 import * as core from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-operations'
+import {
+  setWslMoveReloadableWindows,
+  type WslMoveReloadableWindow
+} from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { wslMoveJournalKey } from '../../../shared/wsl-move/wsl-move-cutover'
 import { listWslMoveCutoverChain } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite-stores'
@@ -95,12 +99,6 @@ vi.mock('../../wsl/discovery/wsl-distro-registry-id', async (actual) => ({
     { id: 'c0ffee00-1234-4abc-9def-0123456789ab', distro: 'Ubuntu', version: 2 }
   ]
 }))
-vi.mock('../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold', () => ({
-  lockWslMoveWindows: async () => ({ saved: true, unsavedFiles: [] }),
-  unlockWslMoveWindows: () => {},
-  reloadWslMoveWindowsNow: async () => {}
-}))
-
 /** The orchestrator's driver, which reads the host only once something connected it. */
 function driverReading(
   connectHost: (
@@ -135,6 +133,7 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
     seedWslMoveCutover(userDataPath, wslMoveCutoverFixture('m0', 'retained'))
   })
   afterEach(async () => {
+    setWslMoveReloadableWindows(() => [])
     wiring.service = null
     wiring.foldersAsked = []
     catalogs = {}
@@ -173,6 +172,55 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
       pairingPublicKeyB64: OLD_KEY
     })
   })
+
+  it.each(['edited diff', 'competing draft', 'failed save'])(
+    'keeps the move journal and both windows editable after a secondary %s',
+    async (problem) => {
+      const draft = {
+        worktreeId: 'w',
+        fileKey: 'editor::local:a.md',
+        path: 'a.md',
+        inSession: true
+      }
+      const locked = new Set<string>()
+      let reloadStarted = false
+      function windowFor(name: string): WslMoveReloadableWindow {
+        return {
+          isDestroyed: () => false,
+          lockAndSave: async () => {
+            locked.add(name)
+            if (name === 'main') {
+              return { saved: true, unsavedFiles: problem === 'competing draft' ? [draft] : [] }
+            }
+            return problem === 'failed save'
+              ? { saved: false, unsavedFiles: [] }
+              : { saved: true, unsavedFiles: [{ ...draft, inSession: problem !== 'edited diff' }] }
+          },
+          unsavedFiles: async () => [],
+          unlock: () => locked.delete(name),
+          allowUnload: () => {
+            reloadStarted = true
+            return () => {}
+          },
+          onLoadedOrGone: (done) => {
+            queueMicrotask(done)
+            return () => {}
+          },
+          reload: () => {}
+        }
+      }
+      const windows = [windowFor('main'), windowFor('secondary')]
+      setWslMoveReloadableWindows(() => windows)
+      const holding = { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0, repos: [] }
+      await expect(moveToHost('fresh', holding).result).resolves.toEqual({
+        kind: 'failed',
+        detail: 'window_not_saved'
+      })
+      expect(chain()).toEqual(['m0'])
+      expect(locked.size).toBe(0)
+      expect(reloadStarted).toBe(false)
+    }
+  )
 
   it('deploys and pairs a fresh distro’s new server, then frees the projects to move again', async () => {
     const holding = { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0, repos: [] }
