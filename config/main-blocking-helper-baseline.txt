@@ -1391,6 +1391,7 @@
 2 src/main/runtime/rpc/methods/orchestration/worker/start/local-worker-start.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-start-agent-placement.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation.ts
+1 src/main/runtime/rpc/methods/orchestration/worker/start/worker-agent-fallback-move.ts # a fallback move starts the next agent through the same worker start a retry uses
 2 src/main/runtime/rpc/methods/orchestration/worker/start/worker-handoff-link.ts # looks up who an item's handoff mail reached, by primary key, once per new worker started on such an item
 10 src/main/runtime/rpc/methods/orchestration/worker/start/worker-question-link.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/start/worker-retry-launch-defaults.ts
