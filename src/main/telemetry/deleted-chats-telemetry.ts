@@ -1,6 +1,23 @@
 import type { WorkspaceCleanupRunTrigger } from '../../shared/workspace-cleanup/workspace-cleanup-run'
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type {
+  DeletedChatsDiscardFailureReason,
+  DeletedChatsDiscardStage
+} from '../../shared/telemetry/schemas/telemetry-deleted-chats-event-schemas'
+import { storageCapacityErrorCode } from '../../shared/errors/storage-capacity-error'
+import { isSqliteCorruption, isSqliteDriverError } from '../sqlite/sqlite-read-failure'
+import { JOURNAL_READER_START_TIMEOUT_CODE } from '../native-chat/agent-session-journal/journal-sql-failure'
+import {
+  JOURNAL_WRITER_EXITED_CODE,
+  JournalIndeterminateWriteError
+} from '../native-chat/agent-session-journal/journal-sql-owner-worker'
+import {
+  isBackgroundRefreshSuspended,
+  systemPowerGeneration
+} from '../power/system-power-lifecycle'
+import { isHostStoppingOrShuttingDown } from '../startup/quit/host-shutdown-state'
 import { track } from './client'
+import { HEALTH_SAMPLE_RATE } from './event-sampling'
 
 type CleanupRunProps = EventProps<'chat_history_cleanup_run'>
 type CountBucket = CleanupRunProps['nested_parents_bucket']
@@ -121,17 +138,102 @@ export function reportChatHistoryCleanupRun(run: {
   })
 }
 
+const SQLITE_BUSY = 5
+const SQLITE_LOCKED = 6
+const SQLITE_NOMEM = 7
+const SQLITE_DISK_ERRCODES = new Set([8, 10, 14])
+
+function errorCode(error: unknown): string | undefined {
+  return error !== null &&
+    typeof error === 'object' &&
+    'code' in error &&
+    typeof error.code === 'string'
+    ? error.code
+    : undefined
+}
+
+function sqlitePrimaryErrcode(error: unknown): number | null {
+  if (
+    !isSqliteDriverError(error) ||
+    typeof error !== 'object' ||
+    error === null ||
+    !('errcode' in error)
+  ) {
+    return null
+  }
+  const { errcode } = error
+  return typeof errcode === 'number' && Number.isFinite(errcode) ? errcode & 0xff : null
+}
+
+/** Classifies discard failures from error classes and codes only, never message text. */
+export function classifyDeletedChatsDiscardFailure(
+  stage: DeletedChatsDiscardStage,
+  error: unknown
+): DeletedChatsDiscardFailureReason {
+  if (storageCapacityErrorCode(error) !== null) {
+    return 'disk_full'
+  }
+  const chain = error instanceof Error && error.cause !== undefined ? [error, error.cause] : [error]
+  let writerStopped = false
+  for (const current of chain) {
+    const code = errorCode(current)
+    if (code === JOURNAL_READER_START_TIMEOUT_CODE) {
+      return 'reader_start_timeout'
+    }
+    if (isSqliteCorruption(current)) {
+      return 'database_damaged'
+    }
+    const primary = sqlitePrimaryErrcode(current)
+    if (primary === SQLITE_BUSY || primary === SQLITE_LOCKED) {
+      return 'database_busy'
+    }
+    if (primary === SQLITE_NOMEM) {
+      return 'unexpected'
+    }
+    if (primary !== null && SQLITE_DISK_ERRCODES.has(primary)) {
+      return 'disk_error'
+    }
+    if (current instanceof JournalIndeterminateWriteError || code === JOURNAL_WRITER_EXITED_CODE) {
+      writerStopped = true
+    }
+  }
+  if (stage === 'find') {
+    return 'reader_stopped'
+  }
+  return writerStopped ? 'writer_stopped' : 'unexpected'
+}
+
 /** One background pass deleting deleted chats' saved rows; reported once, if it did anything. */
 export class DeletedChatsDiscardPass {
-  failed = false
+  stage: DeletedChatsDiscardStage = 'find'
+  private failed = false
+  private failedStage: DeletedChatsDiscardStage | undefined
+  private failureReason: DeletedChatsDiscardFailureReason | undefined
   private chats = 0
   private bytes = 0
   private readonly startedAt = performance.now()
+  private readonly powerGeneration = systemPowerGeneration()
+
+  constructor(private readonly stopped?: AbortSignal) {}
 
   /** One writer page: the bytes it freed, and whether it was the chat's last. */
   note(page: { more: unknown }): void {
     this.bytes += 'bytes' in page && typeof page.bytes === 'number' ? page.bytes : 0
     this.chats += !page.more && 'discarded' in page && page.discarded === true ? 1 : 0
+  }
+
+  fail(error: unknown): void {
+    if (
+      this.stopped?.aborted ||
+      isHostStoppingOrShuttingDown() ||
+      isBackgroundRefreshSuspended() ||
+      systemPowerGeneration() !== this.powerGeneration
+    ) {
+      return
+    }
+    this.failed = true
+    this.failedStage = this.stage
+    this.failureReason = classifyDeletedChatsDiscardFailure(this.stage, error)
   }
 
   report(): void {
@@ -142,6 +244,10 @@ export class DeletedChatsDiscardPass {
       chats_bucket: countBucket(this.chats),
       bytes_bucket: bytesBucket(this.bytes),
       failed: this.failed,
+      ...(this.failed && this.failedStage && this.failureReason
+        ? { stage: this.failedStage, failure_reason: this.failureReason }
+        : {}),
+      sample_rate: HEALTH_SAMPLE_RATE,
       elapsed_ms_bucket: durationBucket(performance.now() - this.startedAt)
     })
   }

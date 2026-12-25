@@ -23,7 +23,6 @@ import {
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   ApplyLayoutResult,
-  LayoutQueueEntry,
   PendingRestoreTimer,
   PendingSoftLeaverEntry,
   PtyLayoutState,
@@ -320,16 +319,13 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   // applyLayout alone writes layout, fit overrides and PTY resize; triggers enter enqueueLayout.
   protected layouts = new Map<string, PtyLayoutState>()
 
-  // Serialize resize awaits to preserve seq order; coalesce only same-kind/same-owner viewport ticks, retaining mode/floor changes and other owners for fairness.
-  protected layoutQueues = new Map<string, LayoutQueueEntry>()
-
   // The first subscribe creates the layout entry; bypass the missing-entry short circuit until that enqueue resolves.
   protected readonly freshSubscribeGuard = new TerminalFreshLayoutGuards()
 
   protected stats: StatsCollector | null = null
 
   // Why: create and drift probes must share one fetch/freshness owner.
-  protected readonly remoteFetches = new RuntimeRemoteFetchController()
+  readonly remoteFetches = new RuntimeRemoteFetchController()
 
   protected readonly worktreeBaseReconciliation = new RuntimeWorktreeBaseReconciliation(
     this.remoteFetches,

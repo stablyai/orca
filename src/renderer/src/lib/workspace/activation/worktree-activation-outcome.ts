@@ -29,7 +29,7 @@ export type WorkspaceRevealOptions = WorktreeActivationSurfaceSelection & {
   keepFolds?: boolean
   showWorkspaceList?: boolean
   clearSidebarFilters?: boolean
-  /** Main already routed this activation to the owning window; skip renderer ownership re-routing (F7). */
+  /** Main already routed this activation to the owning window; skip renderer ownership re-routing. */
   fromOwnerRouting?: boolean
 }
 

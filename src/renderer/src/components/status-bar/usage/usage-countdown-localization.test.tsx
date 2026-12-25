@@ -20,6 +20,7 @@ import {
 } from './rate-limit-window-localized-label'
 import { ProviderSegment } from './StatusBarProviderSegment'
 import { GroupedPoolUsage } from './usage-grouped-pools'
+import { useUsageAfterReset } from './useResetCountdownClock'
 import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
 
 const NOW = Date.UTC(2026, 0, 2, 10, 0)
@@ -154,6 +155,36 @@ it('uses the active duration notation in verbose chips, warning pools, expiry an
   expect(view.getByText(/^90\s*% 5h \(47min\)$/)).toBeTruthy()
   expect(view.getByText('La prochaine expire dans 47min')).toBeTruthy()
   expect(view.getByText(/se réinitialise dans 47min$/)).toBeTruthy()
+})
+
+it('drops a reset limit within a minute of a clock jump, in the bar and the card, without idle renders', () => {
+  const usage = { ...limits(null), session: usageWindow(300, NOW + 2 * HOUR, 100) }
+  let barRenders = 0
+  function Bar(): React.JSX.Element {
+    barRenders += 1
+    return <ProviderSegment p={useUsageAfterReset(usage).limits} display="used" />
+  }
+  const view = render(
+    <>
+      <div data-testid="bar">
+        <Bar />
+      </div>
+      <div data-testid="card">
+        <ProviderPanel p={usage} />
+      </div>
+    </>
+  )
+  const shown = (id: string): string => view.getByTestId(id).textContent ?? ''
+  expect(shown('bar')).toContain('100%')
+  expect(shown('card')).toContain('100%')
+
+  act(() => vi.advanceTimersByTime(30 * MINUTE))
+  expect(barRenders).toBe(1)
+
+  vi.setSystemTime(NOW + 8 * HOUR)
+  act(() => vi.advanceTimersByTime(MINUTE + 1))
+  expect(shown('bar')).toBe('0% 5h')
+  expect(shown('card')).not.toContain('100%')
 })
 
 it('localizes the default caller and headline return values without changing duration boundaries', async () => {

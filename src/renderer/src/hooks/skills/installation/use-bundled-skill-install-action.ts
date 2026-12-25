@@ -1,10 +1,10 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { BundledSkillPlan } from '../../../../../shared/skills/bundled/bundled-skill-plan'
-import { bundledSkillSetupAttentionMessage } from '@/components/skills/setup/bundled-skill-setup-result-copy'
+import { bundledSkillSetupAttentionMessage } from '@/lib/skills/presentation/bundled-skill-setup-result-copy'
 import {
   bundledSkillSetupChanges,
   type BundledSkillSetupChanges
-} from '@/components/skills/setup/bundled-skill-setup-copy'
+} from '@/lib/skills/presentation/bundled-skill-setup-copy'
 import { useEffect, useState } from 'react'
 import {
   bundledSkillInstallAction,
@@ -29,7 +29,7 @@ import {
   skillBackupHost,
   skillBackupLocation,
   type SkillBackupLocation
-} from '@/components/skills/freshness/skill-backup-location'
+} from '@/lib/skills/presentation/skill-backup-location'
 
 /** `unknown`: the owning host's check failed. */
 export type BundledSkillInstallActionState =

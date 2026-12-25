@@ -25,7 +25,6 @@ import {
   routeAgentStatusHostSend,
   tagAgentStatusSnapshotForSender
 } from './backend-agent-status-routing'
-import { maybeBroadcastWslRetry } from './backend-desktop-host-actions'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 import { worktreeSenderWindow } from './backend-worktree-visibility'
 
@@ -124,10 +123,6 @@ export function createBackendCoreIpcForwarder(
       )
       if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {
         options.noteAiVaultScanProgress?.(args[0], result !== null && result !== undefined)
-      }
-      if (channel === 'hooks:readIssueCommand' || channel === 'repos:getBaseRefDefault') {
-        const key = channel === 'hooks:readIssueCommand' ? 'issue-command' : 'base-ref-default'
-        maybeBroadcastWslRetry(result, args[0], key)
       }
       if (channel === 'agentStatus:getSnapshot' && Array.isArray(result)) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Array.isArray guards it and the getSnapshot handler returns AgentStatusIpcPayload[].

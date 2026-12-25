@@ -82,7 +82,7 @@ export function renderWorktreeItemRow(
   const windowMarkerLabel = windowMarkerOwnerKey
     ? formatWindowLabel(windowMarkerOwnerKey, ctx.ownershipIndex.snapshot)
     : null
-  // A marker row is owned by another window; never highlight it as locally active (even when a nested child is active, W4).
+  // A marker row is owned by another window; never highlight it as locally active (even when a nested child is active).
   const isActiveWorktree =
     !isWindowMarker &&
     isActiveSidebarWorkspace(itemRow.worktree, {
