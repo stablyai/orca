@@ -5,7 +5,12 @@ import {
   MAX_OPTION_LABEL,
   AgentSessionOptions
 } from './structured-agent-session-message-params'
-import { Identifier, SessionId } from './structured-agent-session-identifiers'
+import {
+  Identifier,
+  SessionId,
+  WorkspaceIdentifier,
+  WorktreeIdentifier
+} from './structured-agent-session-identifiers'
 import { AGENT_SESSION_ID_MAX_LENGTH as MAX_ID_LENGTH } from '../../agent-session/agent-session-wire'
 import { CREATE_TAB_FIELDS } from './structured-agent-session-create-tab-params'
 import { isStructuredAgentId } from '../../agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -49,7 +54,7 @@ export const ExecutionLocation = lazyZodSchema(() =>
     .object({
       executionHostId: ExecutionHostId,
       wslDistro: Identifier('Invalid WSL distro').nullable(),
-      workspaceId: Identifier('Invalid workspace id'),
+      workspaceId: WorkspaceIdentifier,
       workspaceKind: z.enum(['git-worktree', 'folder'])
     })
     .strict()
@@ -82,7 +87,7 @@ export const AttachParams = lazyZodSchema(() =>
 export const CreateSupportParams = lazyZodSchema(() =>
   z
     .object({
-      worktree: Identifier('Invalid worktree selector'),
+      worktree: WorktreeIdentifier,
       agent: StructuredAgent,
       resumeFrom: ResumeWriterAdmission.optional()
     })
@@ -135,7 +140,7 @@ export const CreateIntentParams = lazyZodSchema(() =>
   z
     .object({
       envelope: MutationEnvelope,
-      worktree: Identifier('Invalid worktree selector'),
+      worktree: WorktreeIdentifier,
       agent: StructuredAgent,
       ...SOURCE_FIELDS,
       ...CREATE_TAB_FIELDS,
