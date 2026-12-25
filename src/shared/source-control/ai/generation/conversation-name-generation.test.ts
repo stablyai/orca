@@ -8,7 +8,9 @@ describe('sanitizeGeneratedConversationName', () => {
     '⚠ failed to construct executor: plan model not',
     '⚠ agent executor error: generating and executing: model not found',
     '⚠ INVALID_ARGUMENT (code 400): bad request',
-    '⚠ request failed with status 503: unavailable'
+    '⚠ request failed with status 503: unavailable',
+    '⚠ request failed with empty body (code 503)',
+    '⚠ There was a network issue connecting to the server, please try again.'
   ])('rejects a provider error banner instead of saving it as a title: %s', (banner) => {
     expect(sanitizeGeneratedConversationName(banner)).toBeNull()
   })
