@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
+import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
 import { StructuredAgentSessionTurnCompletionFeed } from './structured-agent-session-turn-completion-feed'
 

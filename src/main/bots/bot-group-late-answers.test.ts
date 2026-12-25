@@ -34,7 +34,7 @@ const { chats, reading } = vi.hoisted(() => {
   const reading: { wait: Promise<void> | null } = { wait: null }
   return { chats: new Map<string, Chat>(), reading }
 })
-vi.mock('./bot-structured-host', async (load) => ({
+vi.mock('./hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
     journalReads: (sessionId: string) => ({

@@ -69,7 +69,7 @@ vi.mock('../../../google/google-connect-slot', () => ({
     }
   })
 }))
-vi.mock('../../../bots/bot-of-caller', () => ({
+vi.mock('../../../bots/access/bot-of-caller', () => ({
   BOT_TOKEN_ENDED: 'ended',
   botOfToken: (_runtime: unknown, token?: string) =>
     token ? { kind: 'bot', bot: BOT } : { kind: 'owner' }

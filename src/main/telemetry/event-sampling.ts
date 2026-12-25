@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto'
 import type { EventName } from '../../shared/telemetry/telemetry-event-classification'
 import type { TelemetrySettings } from '../../shared/telemetry/telemetry-settings-types'
+import {
+  isWorkflowOutcomeEventName,
+  isWorkflowOutcomeSampledInstallId,
+  workflowOutcomeSlotFromProps
+} from '../../shared/telemetry/schemas/telemetry-workflow-outcome-schemas'
 import type { Store } from '../persistence/loading-store/store'
 
 export const HEALTH_SAMPLE_RATE = 0.05
@@ -54,6 +59,7 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
 
 // Diagnostic repeats add nothing after the first per reason in a session.
 const unattributedHookReasonsSeen = new Set<string>()
+const workflowOutcomeSlotsSeen = new Set<number>()
 const deletedChatsDiscardFailuresSeen = new Set<string>()
 
 function deletedChatsDiscardFailureKey(props: Readonly<Record<string, unknown>>): string | null {
@@ -108,6 +114,13 @@ export function telemetryEventSampleRate(
   if (name === 'agent_hook_unattributed') {
     return unattributedHookReasonsSeen.has(stringProp(props, 'reason') ?? '') ? 0 : 1
   }
+  if (isWorkflowOutcomeEventName(name)) {
+    if (!isWorkflowOutcomeSampledInstallId(savedTelemetry()?.installId)) {
+      return 0
+    }
+    const slot = workflowOutcomeSlotFromProps(name, props)
+    return slot === null || workflowOutcomeSlotsSeen.has(slot) ? 0 : 1
+  }
   if (name === 'deleted_chats_discard') {
     if (!isHealthSampled(savedTelemetry()?.installId)) {
       return 0
@@ -127,6 +140,13 @@ export function noteTelemetryEventQueued(
 ): void {
   if (name === 'agent_hook_unattributed') {
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
+    return
+  }
+  if (isWorkflowOutcomeEventName(name)) {
+    const slot = workflowOutcomeSlotFromProps(name, props)
+    if (slot !== null) {
+      workflowOutcomeSlotsSeen.add(slot)
+    }
     return
   }
   if (name === 'deleted_chats_discard') {
@@ -164,5 +184,6 @@ export function noteTelemetryEventQueued(
 export function resetEventSamplingForSession(): void {
   chatMessageSentDay.clear()
   unattributedHookReasonsSeen.clear()
+  workflowOutcomeSlotsSeen.clear()
   deletedChatsDiscardFailuresSeen.clear()
 }

@@ -53,7 +53,7 @@ function isUnaskedWslStart(opts: WslStartHoldFacts): boolean {
 
 /**
  * The distro an unasked start of a WSL shell naming none lands in: `wsl.exe`'s default. Fails
- * closed when WSL can't say which that is, since the start would boot whichever it is (E9).
+ * closed when WSL can't say which that is, since the start would boot whichever it is.
  */
 export async function unnamedWslShellHoldDistro(
   hold: WslStartHoldFacts | undefined
@@ -70,7 +70,7 @@ export async function unnamedWslShellHoldDistro(
 
 /**
  * Launch restore, a reload, a remount or main's background start (orchestration, automations,
- * recovery) the user did not ask for would start a stopped distro's `wsl.exe` (E9). It starts
+ * recovery) the user did not ask for would start a stopped distro's `wsl.exe`. It starts
  * only when a settled read proves the distro running; a stopped or unanswered read holds it
  * until the user's Start.
  */
@@ -132,7 +132,7 @@ export async function holdPassiveRestoreOfStoppedWslDistro(
   }
 }
 
-/** E9 at a spawn's start, before any provider or cwd probe; the provider's hold reuses this read. */
+/** Holds an unasked start of a stopped distro at the spawn's start, before any provider or cwd probe; the provider's hold reuses this read. */
 export async function holdSpawnStartOfStoppedWslDistro(
   hold:
     | Omit<Parameters<typeof holdPassiveRestoreOfStoppedWslDistro>[0], 'wslHoldReadAnchor'>
