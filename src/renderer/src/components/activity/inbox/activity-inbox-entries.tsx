@@ -99,6 +99,8 @@ type EntryRowProps = {
   isFirst?: boolean
   selected: boolean
   popoverOpen?: boolean
+  /** Set for an item Unreads keeps past its reply, which reads nothing: whether it is known to have left Needs you. */
+  keptLeft?: boolean
   onPopoverOpenChange?: (key: string, open: boolean, restoreFocus?: boolean) => void
   onClosePopover?: () => void
   onOpened: (entry: ActivityInboxEntry) => void
@@ -136,6 +138,7 @@ function sameEntryRowProps(prev: EntryRowProps, next: EntryRowProps): boolean {
     prev.isFirst === next.isFirst &&
     prev.selected === next.selected &&
     prev.popoverOpen === next.popoverOpen &&
+    prev.keptLeft === next.keptLeft &&
     prev.onPopoverOpenChange === next.onPopoverOpenChange &&
     prev.onClosePopover === next.onClosePopover &&
     prev.onOpened === next.onOpened &&
@@ -149,6 +152,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
   isFirst = false,
   selected,
   popoverOpen = false,
+  keptLeft,
   onPopoverOpenChange,
   onClosePopover,
   onOpened,
@@ -172,6 +176,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
           isFirst={isFirst}
           selected={selected}
           popoverOpen={popoverOpen}
+          keptLeft={keptLeft}
           onPopoverOpenChange={onPopoverOpenChange}
           onClosePopover={onClosePopover}
           onOpened={onOpened}
@@ -294,33 +299,30 @@ function ItemEntryRow({
   entry,
   isFirst,
   selected,
-  popoverOpen,
+  popoverOpen = false,
+  keptLeft,
   onPopoverOpenChange,
   onClosePopover,
   onOpened
-}: RowProps<'item'> & {
-  popoverOpen: boolean
-  onPopoverOpenChange?: (key: string, open: boolean, restoreFocus?: boolean) => void
-  onClosePopover?: () => void
-}): React.JSX.Element {
+}: RowProps<'item'> & Omit<EntryRowProps, 'entry' | 'onOpenThread'>): React.JSX.Element {
   const { bot, item } = entry
   const t = useTranslate()
   const ask = item.question?.gist ?? item.waitingAsk
   // Kept only because it was opened, it left Needs you (answered, snoozed or moved on): not proof of an answer.
   // Said only once a fresh read of the bot's Needs you items, from a host live now, shows it; until then (a host
-  // reconnecting or offline) the row keeps its question. Only a kept row reads them.
-  const list = useBotNeedsYouItems(entry.gone ? bot : null)
+  // reconnecting or offline) the row keeps its question. Only a kept row reads them, and none that Unreads keeps past its reply.
+  const list = useBotNeedsYouItems(entry.gone && keptLeft === undefined ? bot : null)
   const hostLive = useSyncExternalStore(
     subscribeToBotChanges,
     () => entry.gone === true && readBotHostState(bot.hostId) === 'live'
   )
   const botDropped = useSyncExternalStore(
     subscribeToBotChanges,
-    () => entry.gone === true && isBotDroppedByLiveHost(bot.hostId, bot.id)
+    () => entry.gone === true && isBotDroppedByLiveHost(bot.hostId, bot.id, keptLeft !== undefined)
   )
-  const now = useNow(60_000, entry.gone === true)
+  const now = useNow(60_000, entry.gone === true && keptLeft === undefined)
   const status =
-    entry.gone && botItemLeftNeedsYou(list, item.uid, now, hostLive)
+    entry.gone && (keptLeft || botItemLeftNeedsYou(list, item.uid, now, hostLive))
       ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
       : ask || t('activityInbox.itemNeedsYou', 'Needs you')
   const canOpenInBot =

@@ -39,7 +39,7 @@ import {
 
 // Toasts and the dictation pill render outside the React tree, and item rows handle their own toggle/switch on click.
 // Nested menus/dialogs/pickers inside BotItemView are React descendants, so Radix DismissableLayer keeps them open.
-// Under Unreads, removing the anchor on pointerdown would move the pressed row before its click.
+// Under Unreads, closing on pointerdown can end windowing and remount the pressed row before its click.
 const KEEP_OPEN_OUTSIDE_SELECTOR =
   '[data-sonner-toaster], [data-dictation-pill], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls], [data-activity-inbox-scroll="unread"] [data-activity-inbox-key]'
 
@@ -249,9 +249,7 @@ export function ActivityInboxBotItemPopoverFrame({
             }
             anchorRef.current
               ?.querySelector<HTMLButtonElement>('[data-activity-inbox-row-button]')
-              ?.focus({
-                preventScroll: true
-              })
+              ?.focus()
           }
         }}
         onEscapeKeyDown={(event) => {
