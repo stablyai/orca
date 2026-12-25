@@ -239,7 +239,7 @@ function SidebarAgentsListBody({
         showOptionsMenu={false}
         showInlineActions={false}
         onShowRead={
-          readFilter === 'unread' && scopeVisibleThreads.length > 0
+          readFilter === 'unread' && !query.trim() && scopeVisibleThreads.length > 0
             ? () => setReadFilter('all')
             : undefined
         }
