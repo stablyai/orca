@@ -1,0 +1,91 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { encodePairingOffer } from '../../shared/remote-runtime/pairing/pairing'
+import {
+  closeAdmittedEnvironmentStore,
+  useInlineEnvironmentStoreForCli
+} from '../../shared/remote-runtime/host-store/runtime-environment-store-execution'
+import { runCliMain } from '../cli-main'
+import { RuntimeClient } from '../runtime/client'
+import { addEnvironmentFromPairingCode } from '../runtime/pairing/environments'
+
+const PANE = { worktreeId: 'repo-1::/srv/app', tabId: 'tab-1', leafId: 'leaf-1' }
+let userDataPath: string
+let environmentId: string
+
+beforeEach(async () => {
+  userDataPath = mkdtempSync(join(tmpdir(), 'orca-switch-window-'))
+  vi.stubEnv('ORCA_USER_DATA_PATH', userDataPath)
+  for (const name of ['ORCA_ENVIRONMENT', 'ORCA_PAIRING_CODE', 'ORCA_REMOTE_PAIRING']) {
+    vi.stubEnv(name, '')
+  }
+  useInlineEnvironmentStoreForCli()
+  const saved = await addEnvironmentFromPairingCode(userDataPath, {
+    name: 'other-mac',
+    pairingCode: encodePairingOffer({
+      v: 2,
+      endpoint: 'ws://127.0.0.1:1',
+      deviceToken: 'token',
+      publicKeyB64: Buffer.alloc(32, 1).toString('base64')
+    })
+  })
+  environmentId = saved.id
+})
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+  await closeAdmittedEnvironmentStore()
+  rmSync(userDataPath, { recursive: true, force: true })
+  process.exitCode = undefined
+})
+
+/** Switches to a terminal on a paired computer whose own window is open; returns which windows moved. */
+async function switchPairedTerminal(options: {
+  knownHere: boolean
+  terminal?: { connected?: boolean; orphaned?: boolean }
+}) {
+  const moved: string[] = []
+  vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async function (
+    this: RuntimeClient,
+    method,
+    params
+  ) {
+    let result: unknown
+    if (this.isRemote && method === 'terminal.show') {
+      result = { terminal: { ...PANE, connected: true, ...options.terminal } }
+    } else if (this.isRemote && method === 'terminal.focus') {
+      moved.push('paired computer')
+      result = { focus: { handle: 'term_1', ...PANE, navigated: true } }
+    } else if (!this.isRemote && method === 'terminal.reveal') {
+      expect(params).toEqual({ ...PANE, executionHostId: `runtime:${environmentId}` })
+      if (options.knownHere) {
+        moved.push('this computer')
+      }
+      result = { reveal: { navigated: options.knownHere } }
+    } else {
+      throw new Error(`unexpected ${method}`)
+    }
+    return { id: 'call', ok: true, result, _meta: { runtimeId: 'host' } }
+  })
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  await runCliMain(
+    ['terminal', 'switch', '--environment', 'other-mac', '--terminal', 'term_1', '--json'],
+    userDataPath
+  )
+  expect(JSON.parse(String(log.mock.lastCall?.[0]))).toMatchObject({
+    result: { focus: { handle: 'term_1', tabId: 'tab-1', navigated: true } }
+  })
+  return moved
+}
+
+it('moves the window in front of the caller, and the paired computer only as a fallback (#31073)', async () => {
+  expect(await switchPairedTerminal({ knownHere: true })).toEqual(['this computer'])
+  expect(await switchPairedTerminal({ knownHere: false })).toEqual(['paired computer'])
+  // Only its own computer can give a tabless terminal a tab.
+  expect(await switchPairedTerminal({ knownHere: true, terminal: { orphaned: true } })).toEqual([
+    'paired computer'
+  ])
+})
