@@ -69,8 +69,8 @@ it('adds new home sessions incrementally without re-walking historical Dispatche
     records.set(newSession, makeRecord(newSession))
     committed([newSession], false)
 
-    const dispatch = db.createDispatchContext({
-      taskId: db.createTask({ runId: 'run_legacy_local', spec: 'New chat work' }).id,
+    const dispatch = db.dispatches.createDispatchContext({
+      taskId: db.tasks.createTask({ runId: 'run_legacy_local', spec: 'New chat work' }).id,
       creator: { kind: 'session', orcaSessionId: newSession },
       assigneeHandle: formatOrcaSessionAddress(workerSession),
       maxDepth: 10
@@ -97,8 +97,8 @@ it('adds new home sessions incrementally without re-walking historical Dispatche
     // A new chat whose pre-existing dispatch targets an already-known worker must fall back to full walk.
     db.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?").run(dispatch.id)
     walkSpy.mockClear()
-    db.createDispatchContext({
-      taskId: db.createTask({ runId: 'run_legacy_local', spec: 'Colliding worker' }).id,
+    db.dispatches.createDispatchContext({
+      taskId: db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Colliding worker' }).id,
       creator: { kind: 'session', orcaSessionId: collidingSession },
       assigneeHandle: formatOrcaSessionAddress(workerSession),
       maxDepth: 10

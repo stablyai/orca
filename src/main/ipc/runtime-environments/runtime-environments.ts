@@ -295,14 +295,19 @@ export async function registerRuntimeEnvironmentHandlers(
   })
   registerRuntimeEnvironmentPortForwardHandlers({
     getUserDataPath,
-    store,
+    savedForwards: store.parts.pairedPortForwards,
     getStatusSnapshots: getRuntimeEnvironmentStatusSnapshots
   })
   registerRuntimeEnvironmentPassiveHandlers(
     getUserDataPath,
     readDesktopConnectorAccount,
     (environment, method, response) => {
-      recordHostRepoCatalogAnswer(store, environment, method, response)
+      recordHostRepoCatalogAnswer(
+        store.parts.hostRepoCatalogSnapshots,
+        environment,
+        method,
+        response
+      )
       noteWslHostWorktreeListing(environment, method, response)
     },
     store
@@ -323,7 +328,7 @@ export async function registerRuntimeEnvironmentHandlers(
         return
       }
       // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 mirror remote frames into profile-state.db.
-      recordRemoteLayoutFrame(store, environmentId, method, response)
+      recordRemoteLayoutFrame(store.parts.remoteLayoutSnapshots, environmentId, method, response)
     }
   })
   await startSavedRuntimeEnvironments(store, hostInitialization)

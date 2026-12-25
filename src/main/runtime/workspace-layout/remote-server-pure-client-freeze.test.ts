@@ -366,17 +366,24 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
         diskSessions.get(hostId ?? LOCAL_EXECUTION_HOST_ID) ?? getDefaultWorkspaceSession(),
       getWorkspaceSessionHostIds: () => [...diskSessions.keys()],
       getSshTargets: () => [],
-      setWorkspaceSession: (next: WorkspaceSessionState, hostId?: string | null) => {
-        setCalls += 1
-        diskSessions.set(hostId ?? LOCAL_EXECUTION_HOST_ID, next)
-      },
-      patchWorkspaceSession: (patch: Partial<WorkspaceSessionState>, hostId?: string | null) => {
-        patchCalls += 1
-        const key = hostId ?? LOCAL_EXECUTION_HOST_ID
-        diskSessions.set(key, {
-          ...(diskSessions.get(key) ?? getDefaultWorkspaceSession()),
-          ...patch
-        })
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState, hostId?: string | null) => {
+            setCalls += 1
+            diskSessions.set(hostId ?? LOCAL_EXECUTION_HOST_ID, next)
+          },
+          patchWorkspaceSession: (
+            patch: Partial<WorkspaceSessionState>,
+            hostId?: string | null
+          ) => {
+            patchCalls += 1
+            const key = hostId ?? LOCAL_EXECUTION_HOST_ID
+            diskSessions.set(key, {
+              ...(diskSessions.get(key) ?? getDefaultWorkspaceSession()),
+              ...patch
+            })
+          }
+        }
       },
       getDesktopRelayVersion: () => 0,
       flushPendingOrThrowAsync: async () => {}
