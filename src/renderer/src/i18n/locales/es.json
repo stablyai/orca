@@ -1564,6 +1564,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Resaltar caracteres ambiguos",
+      "ambiguousCharactersDescription": "Enmarca las letras que se parecen a caracteres ASCII comunes, como la i sin punto del turco. El Markdown nunca se enmarca.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambiguo",
+      "ambiguousCharactersKeywordConfusable": "confundible",
+      "ambiguousCharactersKeywordHighlight": "resaltar",
       "settingsFile": {
         "edit": "Editar archivo",
         "unreadable": "Orca no puede leer este archivo, así que sigue usando la configuración anterior.",
@@ -3737,6 +3743,11 @@
           "copilotNoWslSignIn": "No se encontró ningún inicio de sesión de GitHub Copilot CLI en WSL ({{distro}}): ejecuta `copilot login` allí.",
           "copilotUnexpectedUsageResponse": "Respuesta inesperada de la API de uso de GitHub Copilot.",
           "copilotCreditsNotReadYet": "Se encontró el inicio de sesión de Copilot CLI, pero aún no se pudieron leer los créditos de IA. Ejecuta un comando de Copilot CLI o inicia sesión en la misma cuenta con `gh auth login`.",
+          "copilotCachedGhSignedOut": "Se muestra el uso en caché de Copilot CLI. Inicia sesión con `gh auth login` para actualizarlo.",
+          "copilotCachedGhMissing": "Se muestra el uso en caché de Copilot CLI. Instala GitHub CLI e inicia sesión para actualizarlo.",
+          "copilotCachedGhMismatch": "Se muestra el uso en caché de Copilot CLI para @{{copilotLogin}}. GitHub CLI tiene la sesión iniciada como @{{ghLogin}}.",
+          "copilotCachedRefreshFailed": "GitHub CLI no pudo actualizar el uso en caché de Copilot CLI.",
+          "copilotCachedWslGhSetup": "Se muestra el uso en caché de Copilot CLI desde WSL ({{distro}}). Inicia sesión en GitHub CLI de Windows como @{{login}} para actualizarlo.",
           "grokRefreshCancelled": "Se canceló la actualización del uso de Grok.",
           "grokCapabilityCheckFailed": "Error en la comprobación de capacidades de Grok CLI",
           "grokUsageTimedOut": "Se agotó el tiempo de espera de la solicitud de uso de Grok",
@@ -23797,7 +23808,9 @@
         "comments": "{{count}} comentarios",
         "unavailable": "Vista previa no disponible.",
         "retry": "Reintentar",
-        "retryKeyHint": "Vista previa no disponible. Pulsa {{key}} para reintentar."
+        "retryKeyHint": "Vista previa no disponible. Pulsa {{key}} para reintentar.",
+        "bareReferencesStopped": "Orca ya no enlazará números como #123",
+        "stopLinkingBareReferences": "Dejar de mostrar esta vista previa para números como #123"
       },
       "webPeek": {
         "unavailable": "No hay vista previa de esta página."
@@ -25197,7 +25210,12 @@
         "backgroundCompactionCopy": "Prepara resúmenes del contexto mientras el agente trabaja en Codex, Claude, Pi y OpenCode 2.3.1 o posterior. Los resúmenes preparados de antemano cuentan para el límite de uso aunque el chat termine antes de que se compacte el contexto.",
         "backgroundCompactionSearchCompact": "compactar",
         "backgroundCompactionSearchBackground": "segundo plano",
-        "backgroundCompactionSearchContext": "contexto"
+        "backgroundCompactionSearchContext": "contexto",
+        "bareGitHubReferencesTitle": "Enlazar #123 con GitHub en el chat",
+        "bareGitHubReferencesCopy": "Abre los issues y pull requests del proyecto. owner/repo#123 y las URL completas siempre siguen enlazados.",
+        "bareGitHubReferencesSearchNumber": "número de issue",
+        "bareGitHubReferencesSearchAutolink": "enlace automático",
+        "bareGitHubReferencesSearchPreview": "vista previa"
       },
       "TerminalInteraction": {
         "copyTrimsGutterDescription": "Elimina solo los espacios iniciales compartidos por todas las líneas seleccionadas.",
@@ -31172,6 +31190,23 @@
       "title": "Finalizando el traslado del proyecto…",
       "giveBackTitle": "Preparando tus proyectos para trasladarlos de nuevo…",
       "description": "Tu texto sin guardar se conserva. Podrás volver a escribir en un momento. Las terminales y los chats siguen en marcha."
+    },
+    "leftOut": {
+      "remove": "Quitar de este equipo",
+      "nowOnHost": "Su carpeta ahora es un proyecto en el host {{distro}}.",
+      "removeFolderConfirm": "Esto solo quita {{name}} de Orca en este equipo. Sus archivos se quedan donde están y el script de archivado de su grupo no se ejecuta.",
+      "adding": "Agregando…",
+      "openChats_one": "Se cerrará {{count}} chat abierto de este proyecto.",
+      "openChats_other": "Se cerrarán {{count}} chats abiertos de este proyecto.",
+      "openTerminals_one": "Se cerrará {{count}} terminal abierta de este proyecto.",
+      "openTerminals_other": "Se cerrarán {{count}} terminales abiertas de este proyecto.",
+      "addConfirm": "Esto abre la misma carpeta como un proyecto nuevo en el host {{distro}} e inicia {{distro}} si está detenido. Sus chats, su historial y sus automatizaciones se quedan en este equipo y no se trasladan. La copia de aquí se mantiene hasta que la quites, pero ya no puede moverse al host.",
+      "addFolderConfirm": "Esto abre la misma carpeta como un proyecto de carpeta nuevo en el host {{distro}}, fuera de su grupo de aquí, e inicia {{distro}} si está detenido. Sus chats, su historial y sus automatizaciones se quedan en este equipo y no se trasladan. La copia de aquí se mantiene hasta que la quites.",
+      "removeFailed": "No se pudo quitar {{name}} de Orca",
+      "removeLeavesHistory": "No cambia nada en el host {{distro}}. Las pestañas y el historial de terminal de esta copia se quitan de Orca, y sus chats ya no aparecen bajo un proyecto. Sus automatizaciones siguen en la lista, pero dejan de ejecutarse. Nada de esto pasa al host.",
+      "nowInHostProject": "En el host {{distro}}, su carpeta se abre en el proyecto de {{path}}.",
+      "openTerminals_many": "Se cerrarán {{count}} terminales abiertas de este proyecto.",
+      "openChats_many": "Se cerrarán {{count}} chats abiertos de este proyecto."
     }
   },
   "automations": {
@@ -31420,7 +31455,11 @@
         "rerunPermissionDenied": "No tienes permiso para volver a ejecutar checks en este repositorio. Comprueba los alcances de tu token de GitHub.",
         "rerunTargetNotFound": "No se encontró el recurso de GitHub que se iba a volver a ejecutar — puede que haya caducado o se haya eliminado.",
         "rerunRejected": "No se pudieron volver a ejecutar los checks — {{detail}}",
-        "rerunFailed": "No se pudieron volver a ejecutar los checks: {{detail}}"
+        "rerunFailed": "No se pudieron volver a ejecutar los checks: {{detail}}",
+        "reviewBodyRequired": "Escribe un comentario para enviar esta revisión.",
+        "reviewHeadChanged": "Actualiza el pull request y revisa su último commit antes de enviar.",
+        "reviewOwnPullRequest": "GitHub no te permite aprobar ni solicitar cambios en tu propio pull request.",
+        "reviewPendingElsewhere": "Tienes una revisión en curso en GitHub para este pull request. Envíala o descártala primero en GitHub."
       },
       "gitlab": {
         "projectUnresolved": "No se pudo determinar el proyecto de GitLab para este repositorio",
