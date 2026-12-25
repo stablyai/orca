@@ -110,6 +110,7 @@ it.each([
     `${DRIVE_TREE}\\a.txt`,
     '/mnt/c/trees/app-wt/a.txt'
   ],
+  ['a worktree in other letter case', 'C:\\Trees\\App-WT', 'a.txt', '/mnt/c/trees/app-wt/a.txt'],
   ['a worktree the host does not list', 'D:\\trees\\wt', 'a.txt', '/mnt/d/trees/wt/a.txt'],
   ['a removed worktree', '\\\\wsl.localhost\\Ubuntu\\home\\dev\\wt', 'a.txt', '/home/dev/wt/a.txt'],
   ['a worktree on a network share', '\\\\nas\\trees\\wt', 'a.txt', undefined]
@@ -128,7 +129,7 @@ it.each([
   chatRanIn(oldRoot)
   const context = contextOf()
   expect(nativeChatLinkActions(createNativeChatFileHref(path), context)?.destination).toBe(expected)
-  if (oldRoot === DRIVE_TREE) {
+  if (oldRoot.toLowerCase() === DRIVE_TREE.toLowerCase()) {
     expect(context?.worktreeId).toBe(`repo-1::${tree}`)
   }
 })
