@@ -5,7 +5,7 @@ import type { ParsedTerminalFileLink } from './terminal-links'
 const SINGLE_PATH_HEADER = /^(?:(?:---|\+\+\+) [abciow12]\/|(?:rename|copy) (?:from|to) (?!"))/
 const DIFF_COMMAND = 'diff --git '
 const DIFF_PREFIX = /^[abciow12]\//
-const PARENT_SEGMENT = /(?:^|[\\/])\.\.(?:[\\/]|$)/
+const PARENT_SEGMENT = /(?:^|[\\/:])\.\.(?:[\\/]|$)/
 
 function readPathStarts(line: string): { starts: number[]; length: number } | null {
   const header = SINGLE_PATH_HEADER.exec(line)
