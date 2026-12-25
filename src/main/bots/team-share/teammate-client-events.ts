@@ -43,7 +43,11 @@ const byWorkspace =
 export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']]: Decision<T> } = {
   // Re-read triggers whose answers are themselves scoped, and the chat options the agent's chats follow.
   reposChanged: 'pass',
-  agentListChanged: 'pass',
+  // Filter botIds so other bots' ids never reach a workspace teammate.
+  agentListChanged: (event, { botId }) =>
+    event.botIds
+      ? { type: 'agentListChanged', botIds: event.botIds.includes(botId) ? [botId] : [] }
+      : { type: 'agentListChanged' },
   worktreeRowsChanged: 'pass',
   agentOrchestrationChanged: 'pass',
   botQueueFollowUpsChanged: 'pass',

@@ -4,7 +4,10 @@ import type {
   PluginHostCustomEditor,
   PluginHostListEntry
 } from '../../../../../shared/plugins/plugin-list-entry'
-import { matchPluginFile } from '../../../../../shared/plugins/contributions/plugin-file-match'
+import {
+  matchPluginFile,
+  pluginFileMatchRank
+} from '../../../../../shared/plugins/contributions/plugin-file-match'
 import { customEditorMayOpenByDefault } from '../../../../../shared/plugins/contributions/plugin-custom-editor-core-file-types'
 import {
   installedPluginDisplayNames,
@@ -44,12 +47,14 @@ export function collectActivePluginCustomEditors(
 }
 
 /** Editors that open this file, `default` priority first. A plugin never opens an Orca-core file
- *  type by default, so there its editors are only offered. Ties go by plugin key, not list order. */
+ *  type by default, so there its editors are only offered. Defaults go by match, as syntaxes do
+ *  (an exact name, then the longest extension), then by plugin key, not list order. */
 export function customEditorsForFile(
   filePath: string,
   editors: readonly ActivePluginCustomEditor[],
   isolatedFrames = true
 ): ActivePluginCustomEditor[] {
+  const ranks = new Map<ActivePluginCustomEditor, number>()
   const matching = editors.flatMap((editor) => {
     const match = matchPluginFile(filePath, editor)
     if (match === null) {
@@ -57,15 +62,18 @@ export function customEditorsForFile(
     }
     const takesDefault =
       editor.priority === 'default' && customEditorMayOpenByDefault(filePath, match)
-    if (takesDefault && editor.frame === 'isolated' && !isolatedFrames) {
-      return [{ ...editor, priority: 'option' as const, frameUnavailable: true }]
-    }
-    return [{ ...editor, priority: takesDefault ? ('default' as const) : ('option' as const) }]
+    const matched =
+      takesDefault && editor.frame === 'isolated' && !isolatedFrames
+        ? { ...editor, priority: 'option' as const, frameUnavailable: true }
+        : { ...editor, priority: takesDefault ? ('default' as const) : ('option' as const) }
+    ranks.set(matched, pluginFileMatchRank(match))
+    return [matched]
   })
-  const byPlugin = (a: ActivePluginCustomEditor, b: ActivePluginCustomEditor): number =>
-    a.pluginKey < b.pluginKey ? -1 : a.pluginKey > b.pluginKey ? 1 : 0
+  const byMatch = (a: ActivePluginCustomEditor, b: ActivePluginCustomEditor): number =>
+    (ranks.get(b) ?? 0) - (ranks.get(a) ?? 0) ||
+    (a.pluginKey < b.pluginKey ? -1 : a.pluginKey > b.pluginKey ? 1 : 0)
   return [
-    ...matching.filter((editor) => editor.priority === 'default').sort(byPlugin),
+    ...matching.filter((editor) => editor.priority === 'default').sort(byMatch),
     ...matching.filter((editor) => editor.priority !== 'default')
   ]
 }

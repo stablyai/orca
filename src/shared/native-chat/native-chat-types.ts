@@ -265,8 +265,9 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   source: NativeChatSource
   /** Optional provider row cursor; split projections share it for whole-row paging. */
   transcriptOffset?: number
-  /** Canonical display position: JSONL record byte start or database provider sequence, independent of clocks/cursors. */
+  /** Canonical display position; siblings in one record share it and number by transcriptOrderIndex. */
   transcriptOrder?: number
+  transcriptOrderIndex?: number
   /** Model id that produced an assistant response, as the provider API names it. */
   model?: string
   /** The agent's provider that served `model`, where the agent records one. */
@@ -364,21 +365,6 @@ export function nativeChatSemanticRowId(message: NativeChatMessage): string {
   return message.role === 'reasoning' && message.id.endsWith(':reasoning')
     ? message.id.slice(0, -':reasoning'.length)
     : message.id
-}
-
-/** New hosts expose the cursor; older messages retain their reasoning/answer id convention. */
-export function nativeChatMessagesShareTranscriptRow(
-  first: NativeChatMessage,
-  second: NativeChatMessage
-): boolean {
-  if (typeof first.transcriptOffset === 'number' && typeof second.transcriptOffset === 'number') {
-    return first.transcriptOffset === second.transcriptOffset
-  }
-  return (
-    first.role === 'reasoning' &&
-    second.role === 'assistant' &&
-    nativeChatSemanticRowId(first) === second.id
-  )
 }
 
 export const NATIVE_CHAT_TURN_LIFECYCLE_STATES = ['working', 'completed', 'interrupted'] as const

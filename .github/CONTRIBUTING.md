@@ -24,6 +24,8 @@ Use a clear, descriptive branch name that reflects the change, such as `fix/ctrl
 
 ## Code Guidelines
 
+New to the code? Start with [`docs/ARCHITECTURE.md`](https://github.com/stablyai/orca/blob/main/docs/ARCHITECTURE.md): the processes, what each owns, and where new code goes.
+
 - Keep changes scoped to a clear user-facing improvement, bug fix, or refactor.
 - Orca targets macOS, Linux, and Windows. Guard platform-specific code with runtime checks, use `CmdOrCtrl` in Electron menu accelerators, show `⌘`/`⇧` labels on macOS and `Ctrl+`/`Shift+` elsewhere, and build paths with `path.join`. See [cross-platform support](https://github.com/stablyai/orca/blob/main/docs/agents-md-refs/cross-platform-support.md).
 - Orca must work against local repositories, remote servers, and SSH worktrees. Do not assume a process, file, credential, shell, or network path exists only on the local machine.
@@ -37,16 +39,15 @@ Put project-owned types in `.ts` files. `.d.ts` is reserved for ambient shims (e
 
 ## Checks Before Opening a PR
 
-Run the same checks CI runs, after the `mobile/` install above:
+Run this once, right before pushing:
 
 ```bash
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
+pnpm check:changed
 ```
 
-For faster repeat typechecks use `pnpm tc` (or `pnpm tc:node`, `pnpm tc:web`, `pnpm tc:cli`); run `pnpm tc:node` after editing shared tests.
+It runs the checks your changed files need. CI runs the full lint, typecheck, test, and build, so you do not need to run those locally.
+
+While iterating, run only what you touched. For typechecks use `pnpm tc` (or `pnpm tc:node`, `pnpm tc:web`, `pnpm tc:cli`); run `pnpm tc:node` after editing shared tests.
 
 Root checks use the pinned Bun with four threads per project and up to two projects at once. With CPU to spare, try `pnpm tc --bun-threads=8` (up to 16). Different thread counts use separate caches. The E2E lint check caps Bun at 16 threads.
 

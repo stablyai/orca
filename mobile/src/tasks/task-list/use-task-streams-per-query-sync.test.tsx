@@ -11,6 +11,7 @@ import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { reconcileRepoSelection } from '../repositories/hosted-repo-selection'
 import { taskListKey } from '../screen-state/task-query-storage'
+import { readStreamInFlightSource } from './stream-snapshot-sources'
 import type { TasksTab } from './task-view'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useMobileTasksTaskListLoading } from './use-mobile-tasks-task-list-loading'
@@ -105,13 +106,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-function createSyncClient(sent: RecordedCall[]): RpcClient {
+function createSyncClient(
+  sent: RecordedCall[],
+  hold?: { repoIds: Set<string>; resolvers: (() => void)[] }
+): RpcClient {
   const ok = (result: unknown): RpcResponse => ({ id: String(sent.length), ok: true, result })
   return {
     sendRequest: async (method, params) => {
       const record = isRecord(params) ? params : undefined
       sent.push({ method, params: record })
       const repoId = typeof record?.repo === 'string' ? record.repo.replace(/^id:/, '') : ''
+      if (
+        hold?.repoIds.has(repoId) &&
+        (method === 'github.listWorkItemsBatch' ||
+          method === 'github.listWorkItems' ||
+          method === 'gitlab.listWorkItems')
+      ) {
+        await new Promise<void>((resolve) => hold.resolvers.push(resolve))
+      }
       if (method === 'github.listWorkItemsBatch') {
         const queries = Array.isArray(record?.queries)
           ? record.queries.filter((q): q is string => typeof q === 'string')
@@ -175,14 +187,19 @@ function mountHarness(options: {
   selectedGitLabTodoRepoId?: string | null
   visibleProviders: readonly TaskProvider[]
   initialTab?: TasksTab
+  initialDesktopRepos?: readonly RepoSummary[]
   initialServerRepos?: readonly RepoSummary[]
   queryClient: QueryClient
   store: ReturnType<typeof createMemoryStore>
 }) {
   const sent: RecordedCall[] = []
-  const desktopRepos = [LOCAL_A, LOCAL_B]
+  const hold: { repoIds: Set<string>; resolvers: (() => void)[] } = {
+    repoIds: new Set<string>(),
+    resolvers: []
+  }
+  const desktopRepos = [...(options.initialDesktopRepos ?? [LOCAL_A, LOCAL_B])]
   let currentServerRepos = [...(options.initialServerRepos ?? [])]
-  const client = createSyncClient(sent)
+  const client = createSyncClient(sent, hold)
   const persistence = createHostQueryPersistence(options.queryClient, options.store.backend)
   const selectedLinearTeamIds = new Set<string>()
   const repoListEnsureLoaded = async () => [...desktopRepos, ...currentServerRepos]
@@ -302,6 +319,18 @@ function mountHarness(options: {
     },
     setTab: (tab: TasksTab) => {
       act(() => s.setTab(tab))
+    },
+    holdRepos: (repoIds: readonly string[]) => {
+      hold.repoIds = new Set(repoIds)
+    },
+    releaseHeld: async () => {
+      hold.repoIds.clear()
+      await act(async () => {
+        for (const resolve of hold.resolvers.splice(0)) {
+          resolve()
+        }
+        await vi.advanceTimersByTimeAsync(0)
+      })
     },
     flush: async () => {
       for (let i = 0; i < 80; i += 1) {
@@ -481,6 +510,236 @@ describe('useTaskStreams per-query stale sync (STA-32918)', () => {
         after.unmount()
       }
     } finally {
+      issuesClient.clear()
+    }
+  })
+
+  it('evicts disconnected server rows when a widened selection loses an available server while keeping unselected server arrivals quiet (STA-32972)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const store = createMemoryStore('host-1')
+    const harness = mountHarness({
+      selectedRepoIds: [SRV_1.id],
+      initialTab: 'issues',
+      initialServerRepos: [SRV_2],
+      visibleProviders: ['github', 'gitlab'],
+      queryClient,
+      store
+    })
+    try {
+      // SRV_1 is unavailable so Tasks widens to [LOCAL_A, LOCAL_B, SRV_2].
+      await harness.flush()
+      expect(harness.items().map((i) => i.title)).toContain('Assigned issue on server-2')
+      expect(harness.titles()).toContain('GitLab issue on server-2')
+
+      // Also populate For you while widened to [LOCAL_A, LOCAL_B, SRV_2].
+      harness.setTab('for-you')
+      await harness.flush()
+      expect(harness.titles()).toContain('Assigned issue on server-2')
+
+      // Switch back to Issues and disconnect SRV_2 while SRV_1 is still unavailable.
+      harness.setTab('issues')
+      await harness.flush()
+      harness.sent.length = 0
+      harness.connect([])
+      await harness.flush()
+
+      expect(harness.items().map((i) => i.title)).not.toContain('Assigned issue on server-2')
+      expect(harness.items().map((i) => i.title)).toContain('Assigned issue on local-1')
+      expect(harness.titles()).not.toContain('GitLab issue on server-2')
+      expect(harness.titles()).toContain('GitLab issue on local-1')
+
+      // Switching to For you must also reload without SRV_2's rows.
+      harness.setTab('for-you')
+      await harness.flush()
+      expect(harness.titles()).not.toContain('Assigned issue on server-2')
+      expect(harness.titles()).toContain('Assigned issue on local-1')
+
+      // Connecting an unselected server (SRV_2) while still widened must still issue 0 RPCs (STA-32918).
+      harness.sent.length = 0
+      harness.connect([SRV_2])
+      await harness.flush()
+      expect(harness.sent).toEqual([])
+
+      // Once SRV_1 itself loads, disconnecting SRV_1 and then unrelated SRV_2 preserves SRV_1's shown rows.
+      harness.connect([SRV_1, SRV_2])
+      await harness.flush()
+      expect(harness.titles()).toContain('Assigned issue on server-1')
+      harness.sent.length = 0
+      harness.connect([SRV_2])
+      await harness.flush()
+      harness.connect([])
+      await harness.flush()
+      expect(harness.sent).toEqual([])
+      expect(harness.titles()).toContain('Assigned issue on server-1')
+    } finally {
+      harness.unmount()
+      queryClient.clear()
+    }
+  })
+
+  it('keeps a server project saved list in memory and on disk when its server disconnects and returns while viewing another project (STA-32971)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const store = createMemoryStore('host-1')
+    const harness = mountHarness({
+      selectedRepoIds: [SRV_1.id],
+      initialTab: 'for-you',
+      initialServerRepos: [SRV_1],
+      visibleProviders: ['github', 'gitlab'],
+      queryClient,
+      store
+    })
+    try {
+      // Load both For you and Issues for SRV_1.
+      await harness.flush()
+      expect(harness.titles()).toContain('Assigned issue on server-1')
+      harness.setTab('issues')
+      await harness.flush()
+      expect(harness.items().map((i) => i.title)).toEqual(['Assigned issue on server-1'])
+      expect(harness.titles()).toEqual(['GitLab issue on server-1'])
+
+      const srv1ListKey = taskListKey('host-1', {
+        provider: 'github',
+        kind: 'issues',
+        query: 'is:issue is:open',
+        repos: SRV_1.id
+      })
+      expect(queryClient.getQueryData(srv1ListKey)).toBeDefined()
+      const srv1PersistedKeys = [...store.rows.keys()]
+      expect(srv1PersistedKeys.length).toBeGreaterThan(0)
+
+      // Switch to LOCAL_A on the main computer.
+      harness.setRepos([LOCAL_A.id])
+      await harness.flush()
+      expect(harness.items().map((i) => i.title)).toEqual(['Assigned issue on local-1'])
+
+      // Second server (SRV_1) disconnects and reconnects within 10 minutes.
+      harness.sent.length = 0
+      harness.connect([])
+      await harness.flush()
+      harness.connect([SRV_1])
+      await harness.flush()
+
+      // SRV_1's saved list must remain intact in memory and on disk with zero RPCs while viewing LOCAL_A.
+      expect(harness.sent).toEqual([])
+      expect(queryClient.getQueryData(srv1ListKey)).toBeDefined()
+      expect(srv1PersistedKeys.every((key) => store.rows.has(key))).toBe(true)
+
+      // Switching back to SRV_1 on For you within 60s reuses the intact saved stream with 0 RPCs.
+      harness.setTab('for-you')
+      await harness.flush()
+      harness.sent.length = 0
+      harness.setRepos([SRV_1.id])
+      await harness.flush()
+      expect(harness.sent).toEqual([])
+      expect(harness.titles()).toContain('Assigned issue on server-1')
+    } finally {
+      harness.unmount()
+      queryClient.clear()
+    }
+  })
+
+  it('cancels an in-flight [A, B] refresh and keeps zero B items when server B answers and disconnects before A finishes (STA-33049)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
+    const hasInFlight = (qc: QueryClient) =>
+      qc
+        .getQueryCache()
+        .getAll()
+        .some((q) => readStreamInFlightSource(qc, q.queryHash) !== undefined)
+
+    // 1. Batched GitHub streams on For you (all projects selected).
+    const forYouClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const forYou = mountHarness({
+      selectedRepoIds: [],
+      initialDesktopRepos: [LOCAL_A],
+      visibleProviders: ['github'],
+      queryClient: forYouClient,
+      store: createMemoryStore('host-1')
+    })
+    try {
+      await forYou.flush()
+      forYou.sent.length = 0
+      forYou.holdRepos([LOCAL_A.id])
+      forYou.connect([SRV_1])
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(
+        forYou.sent
+          .filter((c) => c.method === 'github.listWorkItemsBatch')
+          .map((c) => c.params?.repo)
+          .sort()
+      ).toEqual(['id:local-1', 'id:server-1'])
+
+      forYou.sent.length = 0
+      forYou.connect([])
+      await forYou.releaseHeld()
+      await forYou.flush()
+
+      expect(
+        forYou.sent
+          .filter((c) => c.method === 'github.listWorkItemsBatch')
+          .map((c) => c.params?.repo)
+      ).toEqual(['id:local-1'])
+      expect(forYou.titles()).toEqual([
+        'Review PR on local-1',
+        'My PR on local-1',
+        'Assigned issue on local-1'
+      ])
+      expect(hasInFlight(forYouClient)).toBe(false)
+    } finally {
+      forYou.unmount()
+      forYouClient.clear()
+    }
+
+    // 2. Non-batched GitLab stream + active GitHub list on Issues (all projects selected).
+    const issuesClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const issues = mountHarness({
+      selectedRepoIds: [],
+      initialDesktopRepos: [LOCAL_A],
+      initialTab: 'issues',
+      visibleProviders: ['github', 'gitlab'],
+      queryClient: issuesClient,
+      store: createMemoryStore('host-1')
+    })
+    try {
+      await issues.flush()
+      issues.sent.length = 0
+      issues.holdRepos([LOCAL_A.id])
+      issues.connect([SRV_1])
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(
+        issues.sent
+          .filter((c) => c.method === 'gitlab.listWorkItems')
+          .map((c) => c.params?.repo)
+          .sort()
+      ).toEqual(['id:local-1', 'id:server-1'])
+      expect(
+        issues.sent
+          .filter((c) => c.method === 'github.listWorkItems')
+          .map((c) => c.params?.repo)
+          .sort()
+      ).toEqual(['id:local-1', 'id:server-1'])
+
+      issues.sent.length = 0
+      issues.connect([])
+      await issues.releaseHeld()
+      await issues.flush()
+
+      expect(
+        issues.sent.filter((c) => c.method === 'gitlab.listWorkItems').map((c) => c.params?.repo)
+      ).toEqual(['id:local-1'])
+      expect(
+        issues.sent.filter((c) => c.method === 'github.listWorkItems').map((c) => c.params?.repo)
+      ).toEqual(['id:local-1'])
+      expect(issues.items().map((i) => i.title)).toEqual(['Assigned issue on local-1'])
+      expect(issues.titles()).toEqual(['GitLab issue on local-1'])
+      expect(hasInFlight(issuesClient)).toBe(false)
+    } finally {
+      issues.unmount()
       issuesClient.clear()
     }
   })

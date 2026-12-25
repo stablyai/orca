@@ -1,3 +1,4 @@
+import { withoutBlockedFullAccess } from '../../../../../shared/agent-launch/permissions/agent-full-access-args'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { useAppStore } from '@/store/index'
@@ -244,12 +245,16 @@ export function buildFreshAccountRestartStartup(
     args,
     getLocalProjectExecutionRuntimeContext(state, args.worktreeId)
   )
+  const shell = resolveStartupShell(target.platform, target.shell)
   const command = resolveAgentLaunchCommand({
+    ...withoutBlockedFullAccess(
+      { cmdOverrides: state.settings?.agentCmdOverrides ?? {} },
+      { agent, platform: target.platform, shell }
+    ),
     agent,
-    cmdOverrides: state.settings?.agentCmdOverrides ?? {},
     platform: target.platform,
     agentHostPlatform: target.agentHostPlatform,
-    shell: resolveStartupShell(target.platform, target.shell)
+    shell
   })
   if (!command.ok) {
     throw new Error(command.error)

@@ -6,16 +6,12 @@ import { useAppStore } from '@/store'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { Bot } from '../../../../shared/bot-types'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
 import type { BotConnectorId } from './AddConnectorDialog'
 import { openBotConnectorsTab } from './bot-settings-open'
 
 const pending = new Map<string, BotConnectorId>()
-const listeners = new Set<() => void>()
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+const listeners = createListenerSet()
 
 /** True when the setup moved to the bot's page, which then starts it; false to start it here. */
 export function handOffConnectorSetup(bot: Bot, connector: BotConnectorId): boolean {
@@ -28,7 +24,7 @@ export function handOffConnectorSetup(bot: Bot, connector: BotConnectorId): bool
     return false
   }
   pending.set(botRefKey(bot), connector)
-  listeners.forEach((listener) => listener())
+  listeners.notify()
   return true
 }
 
@@ -44,5 +40,5 @@ export function takeConnectorSetup(bot: BotRef): BotConnectorId | null {
 export function useConnectorSetupWaiting(bot: BotRef): boolean {
   const key = botRefKey(bot)
   const read = (): boolean => pending.has(key)
-  return useSyncExternalStore(subscribe, read, read)
+  return useSyncExternalStore(listeners.subscribe, read, read)
 }

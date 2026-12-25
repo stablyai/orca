@@ -1,6 +1,8 @@
 // Prompt card posting (with text fallback on send error) and resolved-card patching for LarkBridge.
+import { randomUUID } from 'node:crypto'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
+import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-async-questions'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { PromptCardRetirement } from '../external-conversations/connector-prompt-cards'
@@ -16,6 +18,8 @@ import {
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
 import { larkMentionText } from './lark-mentions'
+import { larkReplyAccount } from './lark-message-text'
+import { noteLarkRequest } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -49,6 +53,7 @@ export async function postLarkPromptCard(
       : (await larkMentionText(client, target, prompt.question)).plain
   const card = buildPromptCard({
     promptId: prompt.promptId,
+    externalId,
     kind: prompt.kind,
     title: rawTitle,
     body,
@@ -93,6 +98,9 @@ export async function postLarkPromptCard(
         kind: prompt.kind,
         title,
         openMessageId: sent.messageId,
+        chatId: target.chatId,
+        isGroup: target.isGroup,
+        ...(isAsyncQuestionPrompt(prompt) ? { answeredByMessage: true as const } : {}),
         options: prompt.options.map((opt) => ({ id: opt.id, label: opt.label }))
       }
     : null
@@ -138,11 +146,13 @@ export async function retireLarkPrompts(
     const resolutionText =
       reason.kind === 'closed'
         ? 'This prompt is no longer pending.'
-        : `✓ ${
-            reason.answeredWith
-              ? `${prompt.kind === 'approval' ? '' : 'Selected: '}${escapeLarkMarkdownInline(reason.answeredWith)} in Orca`
-              : 'Answered in Orca'
-          }`
+        : reason.kind === 'answered_here'
+          ? '✓ Answered here'
+          : `✓ ${
+              reason.answeredWith
+                ? `${prompt.kind === 'approval' ? '' : 'Selected: '}${escapeLarkMarkdownInline(reason.answeredWith)} in Orca`
+                : 'Answered in Orca'
+            }`
     const resolved = buildResolvedPromptCard({ title: prompt.title, resolutionText })
     await client?.patchCardMessage(prompt.openMessageId, resolved).catch((error: unknown) => {
       console.warn('[lark-bridge] failed to patch retired prompt card', {
@@ -158,6 +168,7 @@ export function handleLarkPromptSeamEvent(input: {
   client: LarkRestClient
   router: LarkRouter
   stateStore: LarkStateStore
+  seam?: () => ExternalConversationSeam | null
   getBotNameForApp: (appId: string) => string
   replyInThreadDisabled: Set<string>
   appId: string
@@ -168,17 +179,34 @@ export function handleLarkPromptSeamEvent(input: {
   const { externalId } = event.conversation
   return input.router.promptCards.handle(event, {
     post: async (prompt) => {
-      const target =
-        input.activeTarget ??
-        resolveLarkDeliveryTarget(input.stateStore, input.getBotNameForApp, appId, externalId)
+      const saved = resolveLarkDeliveryTarget(
+        input.stateStore,
+        input.getBotNameForApp,
+        appId,
+        externalId
+      )
+      // The running card's target names the message it opened on; the topic may hold a newer one by now.
+      const latestMessageId = saved?.latestMessageId ?? input.activeTarget?.latestMessageId
+      const target = input.activeTarget ? { ...input.activeTarget, latestMessageId } : saved
       if (!target) {
         throw new Error('no Lark conversation to post the prompt to')
       }
       return postLarkPromptCard(client, target, externalId, prompt, input.replyInThreadDisabled)
     },
-    retire: (cards, why) => retireLarkPrompts(client, cards, why)
+    retire: (cards, why) => retireLarkPrompts(client, cards, why),
+    onShown: (promptId) => input.seam?.()?.promptShown?.(event.conversation, promptId)
   })
 }
+
+const inFlightLarkAnswers = new WeakMap<LarkRouter, Set<string>>()
+
+export const openLarkAsyncQuestion = (
+  deps: { seam: () => ExternalConversationSeam | null; host: () => ExternalConversationHost },
+  externalId: string,
+  promptId: string
+) =>
+  deps.seam()?.openAsyncQuestion(deps.host(), { source: 'lark', externalId }, promptId) ??
+  Promise.resolve(null)
 
 export async function answerLarkPrompt(input: {
   seam: ExternalConversationSeam | null
@@ -189,28 +217,65 @@ export async function answerLarkPrompt(input: {
   prompt: LarkPendingPrompt
   optionId: string
   actorOpenId: string
+  role?: 'owner' | 'member'
+  bindingId?: string
 }): Promise<boolean> {
-  const { seam, prompt, optionId } = input
-  const delivery = seam
-    ? await seam.answer(
-        input.host(),
-        { source: 'lark', externalId: prompt.externalId },
-        prompt.promptId,
-        optionId
-      )
-    : null
-  if (delivery?.outcome !== 'accepted') {
-    if (delivery?.outcome === 'refused' && delivery.reason === 'prompt_not_pending') {
-      input.router.promptCards.drop(prompt)
-    }
+  const { seam, prompt, optionId, actorOpenId, role, bindingId, router } = input
+  const cardKey = `${prompt.appId}:${prompt.openMessageId}`
+  const inFlight = inFlightLarkAnswers.get(router) ?? new Set<string>()
+  inFlightLarkAnswers.set(router, inFlight)
+  // Ignore concurrent duplicate clicks without dropping or retiring the open card.
+  if (inFlight.has(cardKey)) {
     return false
   }
-  void patchResolvedLarkPromptCard(
-    input.client,
-    prompt,
-    optionId,
-    input.actorOpenId,
-    input.resolveActorName
-  )
-  return true
+  inFlight.add(cardKey)
+  const deliveryId = `prompt-answer:${prompt.promptId}:${randomUUID()}`
+  try {
+    const actorName = input.resolveActorName?.(prompt.appId, actorOpenId)
+    const delivery = seam
+      ? await seam.answer(
+          input.host(),
+          { source: 'lark', externalId: prompt.externalId },
+          prompt.promptId,
+          optionId,
+          {
+            deliveryId,
+            asker: {
+              userId: actorOpenId,
+              ...(actorName ? { name: actorName } : {}),
+              role: role ?? 'member',
+              text: optionId,
+              place: {
+                kind: prompt.isGroup ? 'channel' : 'direct_message',
+                id: prompt.chatId ?? prompt.externalId
+              },
+              context: []
+            },
+            reply: {
+              account: larkReplyAccount(prompt.appId),
+              ...(bindingId ? { bindingId } : {})
+            }
+          }
+        )
+      : null
+    if (delivery?.outcome !== 'accepted') {
+      if (delivery?.outcome === 'refused' && delivery.reason === 'prompt_not_pending') {
+        router.promptCards.drop(prompt, false)
+      }
+      return false
+    }
+    if (prompt.answeredByMessage) {
+      noteLarkRequest(prompt.externalId, deliveryId)
+    }
+    void patchResolvedLarkPromptCard(
+      input.client,
+      prompt,
+      optionId,
+      actorOpenId,
+      input.resolveActorName
+    )
+    return true
+  } finally {
+    inFlight.delete(cardKey)
+  }
 }

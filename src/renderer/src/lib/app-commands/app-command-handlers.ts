@@ -39,6 +39,7 @@ type AppStoreState = ReturnType<typeof useAppStore.getState>
 // Share dispatch between KeyboardEvent and synthetic double-tap input.
 export type ShortcutDispatchInput = {
   isComposing?: boolean
+  keyCode?: number
   altGraph?: boolean
   key?: string
   code?: string

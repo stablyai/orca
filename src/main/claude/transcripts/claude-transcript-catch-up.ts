@@ -79,6 +79,8 @@ export async function catchUpClaudeTranscript(input: {
   runningTurn?: {
     itemId: string
     userItemId?: string
+    /** `leafUuid` is this turn's own prompt: every row after it is the turn's, or follows it. */
+    prompted?: boolean
     ended: (end: ClaudeTranscriptTurnEnd) => void
   }
   /** Optional bounds and validation for at-rest reconciliation. */
@@ -268,15 +270,7 @@ export async function catchUpClaudeTranscript(input: {
       rewound: planned.hasRows ? (tail?.rewound ?? !afterFirstPrompt) : null,
       check,
       ...(input.externalAuth ? { externalAuth: input.externalAuth } : {}),
-      ...(input.runningTurn
-        ? {
-            runningTurn: {
-              itemId: input.runningTurn.itemId,
-              ...(input.runningTurn.userItemId ? { userItemId: input.runningTurn.userItemId } : {}),
-              prompted: afterFirstPrompt
-            }
-          }
-        : {})
+      ...(input.runningTurn ? { runningTurn: input.runningTurn } : {})
     })
     try {
       // A tail starts after the first prompt; a whole-chain scan finds it first.

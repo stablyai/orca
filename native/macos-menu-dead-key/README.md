@@ -12,6 +12,10 @@ window creation, and survives menu rebuilds. It does not catch native exceptions
 or change signal handlers. Remove this workaround after the upstream AppKit fix
 is available on the supported macOS versions.
 
+The addon also exports `keyboardType()`, the physical type of the keyboard used last.
+Main reads it on window focus to reuse the cached keyboard layout only while the
+same type of keyboard (ANSI, ISO, JIS) is in use.
+
 To reproduce the native fault without showing or focusing a window:
 
 ```sh

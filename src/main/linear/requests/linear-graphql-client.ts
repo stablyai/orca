@@ -1,4 +1,5 @@
 import { mainSessionFetch } from '../../network/main-session-fetch'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 import {
   AuthenticationLinearError,
   LinearError,
@@ -6,7 +7,6 @@ import {
   ResponseUnreadableLinearError,
   isAuthFailurePayload,
   isRateLimitPayload,
-  isRecord,
   normalizeGraphQLErrors,
   parseLinearError
 } from './linear-graphql-errors'
@@ -125,7 +125,7 @@ export class LinearGraphQLClient {
     let payload: Record<string, unknown> | null = null
     try {
       const parsed: unknown = await response.json()
-      payload = isRecord(parsed) ? parsed : null
+      payload = isPlainRecord(parsed) ? parsed : null
     } catch (parseError) {
       if (response.ok) {
         const message = parseError instanceof Error ? parseError.message : String(parseError)
@@ -154,7 +154,7 @@ export class LinearGraphQLClient {
     return {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: GraphQL response matches caller's selected document shape.
       data: data as Data | undefined,
-      extensions: isRecord(payload?.extensions) ? payload.extensions : undefined,
+      extensions: isPlainRecord(payload?.extensions) ? payload.extensions : undefined,
       headers: response.headers,
       status: response.status
     }

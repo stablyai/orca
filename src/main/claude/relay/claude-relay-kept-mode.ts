@@ -4,6 +4,7 @@ import { readClaudeReportedPermissionMode } from '../structured/startup/claude-s
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { mcpServerSetKey, type McpServerIdentity } from '../../mcp-servers/mcp-server-set-key'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** Claude's own word on its mode: its init, and the status line it writes for each mode change
  *  (the CLI writes these keys first and in this order). */
@@ -116,14 +117,10 @@ export function feedClaudeKeptModeLines(
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function readKeptMode(line: string): string | null | undefined {
   try {
     const frame: unknown = JSON.parse(line)
-    return isRecord(frame) ? readClaudeReportedPermissionMode(frame) : undefined
+    return isPlainRecord(frame) ? readClaudeReportedPermissionMode(frame) : undefined
   } catch {
     return undefined
   }

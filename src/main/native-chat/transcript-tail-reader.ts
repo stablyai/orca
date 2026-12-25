@@ -7,12 +7,15 @@ import type {
 } from '../../shared/native-chat/native-chat-types'
 import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat/native-chat-agent-support'
 import { resolveSessionFilePath, type ResolveSessionFileOptions } from './session-file-resolver'
+import { nativeChatLineDecoderForAgent } from './transcript-decoding/transcript-line-decoder-for-agent'
 import {
-  nativeChatLineDecoderForAgent,
+  nativeChatDecodedMessages,
+  type NativeChatDecodedLineObserver,
   type NativeChatLineDecoder
-} from './transcript-decoding/transcript-line-decoder-for-agent'
+} from './transcript-decoding/transcript-decoded-line'
+import { lineGroupPageStart } from './transcript-decoding/transcript-line-groups'
 import { transcriptFallbackId } from './transcript-streaming/transcript-fallback-id'
-import { inTranscriptFileOrder } from './transcript-streaming/transcript-file-order'
+import { orderTailTranscriptEntries } from './transcript-streaming/transcript-tail-chronological'
 import { extendTranscriptBoundary } from './transcript-watching/transcript-file-version'
 import { nativeChatTurnLifecycleDecoderForAgent } from './transcript-decoding/transcript-turn-lifecycle'
 import {
@@ -45,12 +48,7 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
   signal?: AbortSignal,
   onConsumedBoundary?: (boundary: Buffer) => void,
   sourceOrder = false,
-  onDecodedLine?: (
-    line: string,
-    fallbackId: string,
-    offset: number,
-    message: NativeChatMessage | null
-  ) => void
+  onDecodedLine?: NativeChatDecodedLineObserver
 ): Promise<{
   messages: NativeChatMessage[]
   lifecycle?: L
@@ -148,27 +146,30 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
       }
       cursor = start
     }
-    if (cursor === 0 && lineParts.length > 0 && newestFirst.length <= limit) {
-      decodeLine(0, newestFirst)
+    let hasUnreadEarlier = cursor > 0
+    if (cursor === 0 && lineParts.length > 0) {
+      if (newestFirst.length <= limit) {
+        decodeLine(0, newestFirst)
+      } else {
+        hasUnreadEarlier = true
+      }
     }
-    let latest = Number.NEGATIVE_INFINITY
-    const chronological = newestFirst.toReversed().map((entry) => {
-      const ordered = inTranscriptFileOrder(
-        entry.message,
-        latest,
-        sourceOrder ? entry.offset : undefined
-      )
-      latest = ordered.latest
-      return { message: ordered.message, offset: entry.offset }
-    })
+    let latest: number
+    let chronological: { message: NativeChatMessage; offset: number }[]
+    ;({ chronological, latest } = orderTailTranscriptEntries(newestFirst, sourceOrder))
     // slice(-0) returns everything; non-positive limits must explicitly select nothing.
-    const selected = limit > 0 ? chronological.slice(Math.max(0, chronological.length - limit)) : []
+    // A page never splits one line's messages, so a cursor at the line offset cannot skip siblings.
+    const selectedStart = lineGroupPageStart(
+      chronological.map((e) => e.offset),
+      limit
+    )
+    const selected = chronological.slice(selectedStart)
     return {
       messages: selected.map((entry) => entry.message),
       ...(onDecodedLine ? { messageOffsets: selected.map((entry) => entry.offset) } : {}),
       ...(lifecycle ? { lifecycle } : {}),
       consumedTo,
-      hasMore: limit > 0 && chronological.length > limit,
+      hasMore: limit > 0 && (selectedStart > 0 || hasUnreadEarlier),
       beforeOffset: selected[0]?.offset ?? end,
       ...(Number.isFinite(latest) ? { latestTimestamp: latest } : {}),
       ...(malformedRecordCount > 0 ? { malformedRecordCount } : {}),
@@ -229,9 +230,10 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
     const fallbackId = transcriptFallbackId(filePath, lineOffset)
     // Use provider lifecycle records from the same window; visible assistant text cannot prove completion.
     lifecycle ??= decodeLifecycle?.(line, fallbackId) ?? undefined
-    const message = decode(line, fallbackId)
-    onDecodedLine?.(line, fallbackId, lineOffset, message)
-    if (message) {
+    const decoded = decode(line, fallbackId)
+    onDecodedLine?.(line, fallbackId, lineOffset, decoded)
+    // Newest first: a line's messages push last-to-first so the final reversal restores their order.
+    for (const message of nativeChatDecodedMessages(decoded).toReversed()) {
       messages.push({ message, offset: lineOffset })
     }
   }

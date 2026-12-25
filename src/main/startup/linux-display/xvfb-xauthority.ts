@@ -93,7 +93,7 @@ export function readRunningXvfbAuthPath(
   }
 }
 
-function resolveXauthDirectory(env: NodeJS.ProcessEnv = process.env): string {
+function* xauthDirectoryCandidates(env: NodeJS.ProcessEnv): Generator<string> {
   const uid = process.getuid?.() ?? 0
   const runtimeDir = env.XDG_RUNTIME_DIR?.trim()
   if (runtimeDir) {
@@ -105,24 +105,32 @@ function resolveXauthDirectory(env: NodeJS.ProcessEnv = process.env): string {
         if (process.platform !== 'win32' && (stat.mode & 0o077) !== 0) {
           chmodSync(candidate, 0o700)
         }
-        return candidate
+        yield candidate
       }
     } catch {
       // Unwritable or missing XDG_RUNTIME_DIR falls back to a private mkdtemp directory.
     }
   }
-  return mkdtempSync(join(tmpdir(), EPHEMERAL_DIR_PREFIX))
+  yield mkdtempSync(join(tmpdir(), EPHEMERAL_DIR_PREFIX))
 }
 
 export function createVirtualDisplayAuthFile(
   displayNumber: number,
   env: NodeJS.ProcessEnv = process.env
 ): string {
-  const dir = resolveXauthDirectory(env)
   const uniqueSuffix = `${process.pid}-${randomBytes(4).toString('hex')}`
-  const file = join(dir, `xauth-${displayNumber}-${uniqueSuffix}`)
-  writeFileSync(file, encodeXauthorityFile(displayNumber), { mode: 0o600, flag: 'wx' })
-  return file
+  let writeError: unknown
+  for (const dir of xauthDirectoryCandidates(env)) {
+    const file = join(dir, `xauth-${displayNumber}-${uniqueSuffix}`)
+    try {
+      writeFileSync(file, encodeXauthorityFile(displayNumber), { mode: 0o600, flag: 'wx' })
+      return file
+    } catch (error) {
+      // An existing runtime directory can still be read-only or full.
+      writeError = error
+    }
+  }
+  throw writeError
 }
 
 export function removeVirtualDisplayAuthFile(filePath: string | null): void {

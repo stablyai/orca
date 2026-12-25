@@ -34,6 +34,16 @@ type KeyboardSubscriber = {
 }
 const subscribers = new Set<KeyboardSubscriber>()
 let observing = false
+let interactiveDragActive = false
+let flushInteractiveDrag: (() => void) | null = null
+
+/** While a finger drags the iOS keyboard, hold height reports: the page follows the drag natively, and gets the last one after. */
+export function setInteractiveKeyboardDragActive(active: boolean): void {
+  interactiveDragActive = hostOs() === 'ios' && active
+  if (!interactiveDragActive) {
+    flushInteractiveDrag?.()
+  }
+}
 
 function observeSoftKeyboard(): void {
   if (observing) {
@@ -44,10 +54,20 @@ function observeSoftKeyboard(): void {
   const hideEvent = hostOs() === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide'
   let hiding = false
   let visible = false
+  let pending: (() => void) | null = null
   const reportHeight = (height: number, duration: number) => {
+    if (interactiveDragActive) {
+      pending = () => reportHeight(height, duration)
+      return
+    }
     for (const subscriber of subscribers) {
       subscriber.onShow(height, duration)
     }
+  }
+  flushInteractiveDrag = () => {
+    const next = pending
+    pending = null
+    next?.()
   }
   // App-lifetime observation preserves explicit hide even between subscriber mounts.
   Keyboard.addListener(showEvent, (event) => {
@@ -58,6 +78,7 @@ function observeSoftKeyboard(): void {
   Keyboard.addListener(hideEvent, (event) => {
     hiding = true
     visible = false
+    pending = null
     for (const subscriber of subscribers) {
       subscriber.onHide(event.duration)
     }

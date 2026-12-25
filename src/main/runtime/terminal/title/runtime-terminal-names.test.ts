@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { RuntimeConstructionDependencies } from '../../construction/runtime-construction-dependencies'
+import { publishHeadlessRuntimeGraph } from '../../session-graph/headless-runtime-graph'
 import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import {
   setupLayoutOwnerRuntime,
@@ -165,6 +166,91 @@ it.each([
     }
   }
 )
+
+const LAUNCH_TITLE = 'worker-task_1'
+type LaunchedPane = {
+  runtime: Awaited<ReturnType<typeof setupTerminals>>['runtime']
+  handle: string
+  tabId: string
+}
+const nameTab = ({ runtime, tabId }: LaunchedPane) =>
+  runtime.applyLayoutCommand({
+    type: 'renameTab',
+    workspace: WORKTREE_ID,
+    tabId,
+    kind: 'custom',
+    title: 'Reviewer'
+  })
+
+it.each<{ change: string; apply: (pane: LaunchedPane) => Promise<unknown>; expected: string }>([
+  { change: 'no rename', apply: async () => undefined, expected: LAUNCH_TITLE },
+  {
+    change: 'terminal.rename',
+    apply: ({ runtime, handle }) => runtime.renameTerminal(handle, 'Reviewer'),
+    expected: 'Reviewer'
+  },
+  { change: 'a tab-bar rename', apply: nameTab, expected: 'Reviewer' },
+  {
+    change: 'a reset rename',
+    apply: async (pane) => {
+      await pane.runtime.renameTerminal(pane.handle, 'Reviewer')
+      await pane.runtime.renameTerminal(pane.handle, ' ')
+    },
+    expected: 'vim'
+  },
+  {
+    change: 'terminal.rename in a split tab',
+    apply: async ({ runtime, handle }) => {
+      await runtime.splitTerminal(handle, {})
+      await runtime.renameTerminal(handle, 'Reviewer')
+    },
+    expected: 'Reviewer'
+  }
+])(
+  'lists a headless terminal launched with a title after $change as $expected, as show does',
+  async ({ apply, expected }) => {
+    const { runtime } = await setupTerminals(0)
+    const { handle, tabId, ptyId } = await runtime.createTerminal(`id:${WORKTREE_ID}`, {
+      title: LAUNCH_TITLE
+    })
+    publishHeadlessRuntimeGraph(runtime)
+
+    await apply({ runtime, handle, tabId: tabId! })
+    runtime.onPtyData(ptyId!, '\x1b]0;vim\x07', 1)
+
+    const { terminals } = await runtime.listTerminals(`id:${WORKTREE_ID}`)
+    const listed = terminals.find((terminal) => terminal.ptyId === ptyId)
+    expect(listed?.title).toBe(expected)
+    expect((await runtime.showTerminal(handle)).title).toBe(expected)
+  }
+)
+
+it("renames one of two launched terminals sharing a tab and keeps the other one's name", async () => {
+  const { runtime } = await setupTerminals(0)
+  const first = await runtime.createTerminal(`id:${WORKTREE_ID}`, { title: 'worker-1' })
+  const second = await runtime.createTerminal(`id:${WORKTREE_ID}`, { title: 'worker-2' })
+  publishHeadlessRuntimeGraph(runtime)
+  const listed = async (ptyId: string | null | undefined) => {
+    const { terminals } = await runtime.listTerminals(`id:${WORKTREE_ID}`)
+    return terminals.find((terminal) => terminal.ptyId === ptyId)!
+  }
+  const moved = await runtime.applyLayoutCommand({
+    type: 'movePaneToTab',
+    workspace: WORKTREE_ID,
+    tabId: second.tabId!,
+    leafId: (await listed(second.ptyId)).leafId,
+    expectedPtyId: second.ptyId!,
+    targetTabId: first.tabId!,
+    targetLeafId: (await listed(first.ptyId)).leafId,
+    side: 'right'
+  })
+  expect(moved.ok).toBe(true)
+
+  await runtime.renameTerminal(first.handle, 'Reviewer')
+
+  expect((await listed(first.ptyId)).title).toBe('Reviewer')
+  expect((await listed(second.ptyId)).title).toBe('worker-2')
+})
 
 /** The phone's row for a terminal whose agent titles it, after a phone or CLI rename. */
 async function phoneRowAfterRename(

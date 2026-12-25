@@ -2,6 +2,7 @@ import type { PairedDeviceIds } from '@/store/slices/runtime-status/paired-devic
 import { getVisibleWorkspaceHostIdSet } from '@/components/sidebar/worktree-list/listing/visible-worktree-host-scope'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
+import type { RelayedWslCopies } from '../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import type { AppState } from '@/store/types'
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -81,7 +82,11 @@ function samePairings(
 }
 
 /** Subscribe the Dock sync to the badge integer. Activity stamps and host health live in their own slots, so those writes leave every input here unchanged; addressed worktree writes update only the changed repo keys. */
-export function createUnreadBadgeCountSelector(): (state: AppState) => number {
+export function createUnreadBadgeCountSelector(): (
+  state: AppState,
+  relayedWslCopies?: RelayedWslCopies
+) => number {
+  let previousCopies: RelayedWslCopies | undefined
   let previousState: AppState | undefined
   let pairingSlot: PairedDeviceIds | null = null
   let pairings: ReadonlyMap<string, string> | null = null
@@ -94,7 +99,7 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
   let keptParentCount = 0
   let folderCount = 0
 
-  return (state) => {
+  return (state, relayedWslCopies) => {
     const previous = previousState
     const statePairingSlot = state.hideWorkspacesFromOtherDevices
       ? state.pairedDeviceIdByEnvironmentId
@@ -107,7 +112,12 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
       pairingSlot = statePairingSlot
       pairings = next
     }
-    const scopeStale = previous === undefined || pairingsChanged || !sameHostScope(previous, state)
+    const scopeStale =
+      previous === undefined ||
+      pairingsChanged ||
+      previousCopies !== relayedWslCopies ||
+      !sameHostScope(previous, state)
+    previousCopies = relayedWslCopies
     const reposStale = previous === undefined || scopeStale || previous.repos !== state.repos
     const worktreesStale =
       previous === undefined ||
@@ -130,7 +140,8 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
         repoMap: getIndexedRepoMap(state.repos),
         visibleHostIds: getVisibleWorkspaceHostIdSet(state),
         defaultHostId: getSettingsFocusedExecutionHostId(state.settings),
-        hiddenOtherDevicePairings: pairings
+        hiddenOtherDevicePairings: pairings,
+        relayedWslCopies
       })
     if (worktreesStale || foldersStale) {
       if (worktreesStale) {
@@ -235,7 +246,8 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
           projectGroups: state.projectGroups,
           visibleHostIds: scopeOf().visibleHostIds,
           defaultHostId: scopeOf().defaultHostId,
-          hiddenOtherDevicePairings: pairings
+          hiddenOtherDevicePairings: pairings,
+          relayedWslCopies
         })
       }
     }

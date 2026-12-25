@@ -269,7 +269,8 @@ export function createProjectHostSetupActions(
             ? await window.api.repos.clone({
                 url: args.url,
                 destination: args.destination,
-                folderName: args.folderName
+                folderName: args.folderName,
+                displayName: args.displayName
               })
             : (
                 await callRuntimeRpc<{ repo: Repo }>(
@@ -278,7 +279,8 @@ export function createProjectHostSetupActions(
                   {
                     url: args.url,
                     destination: args.destination,
-                    folderName: args.folderName
+                    folderName: args.folderName,
+                    displayName: args.displayName
                   },
                   // Cloning is the user's act: it may wake an idle-stopped WSL host (#46567).
                   { timeoutMs: 10 * 60_000, wake: true }

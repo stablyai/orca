@@ -1,7 +1,8 @@
 import { ipcMain } from 'electron'
-import type {
-  AccountDeletionPreviewResult,
-  AccountDeletionStartResult
+import {
+  typedEmailMatchesAccount,
+  type AccountDeletionPreviewResult,
+  type AccountDeletionStartResult
 } from '../../../shared/orca-profiles/account-deletion'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -52,7 +53,7 @@ export function registerOrcaProfileAccountDeletionHandlers(
       if (!signedInEmail || !expectedUserId) {
         return { status: 'failed', error: 'reconnect_required', errorCode: 'reconnect_required' }
       }
-      if (submittedEmail.toLowerCase() !== signedInEmail.toLowerCase()) {
+      if (!typedEmailMatchesAccount(submittedEmail, signedInEmail)) {
         return { status: 'failed', error: 'email_mismatch', errorCode: 'email_mismatch' }
       }
       return orcaAccount.accountDeletionStart(signedInEmail, expectedUserId)

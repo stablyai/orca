@@ -6,6 +6,7 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { getActivityCenterSearchEntry } from '../../activity/settings/activity-center-search-entry'
 import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemeral-vms-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 
 /** Only a desktop's own chats read the switch: a web client's chats run on a host the switch
  *  never reaches. */
@@ -16,6 +17,11 @@ export function sharedCodexServersSettingAvailable(): boolean {
 /** Desktop-only: web clients lack the native preload runtime bridge. */
 export function bunAotRuntimeSettingAvailable(): boolean {
   return !isWebClientLocation()
+}
+
+/** Changes this Mac's own terminals, which a web client does not have. */
+export function macTerminalHostIdentitySettingAvailable(): boolean {
+  return !isWebClientLocation() && getShortcutPlatform() === 'darwin'
 }
 
 export const getExperimentalSearchEntry = createLocalizedCatalog(
@@ -190,6 +196,35 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.startup', 'startup')
         ]
       },
+      macTerminalHostIdentity: {
+        title: translate(
+          'settings.experimental.macTerminalHostIdentity.title',
+          'Keep local network access in terminals'
+        ),
+        description: translate(
+          'settings.experimental.macTerminalHostIdentity.description',
+          'Stops terminals on this Mac from losing your local network after an Orca update or crash.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.0d24759f14',
+            'experimental'
+          ),
+          ...translateSearchKeyword(
+            'settings.experimental.macTerminalHostIdentity.kw.localNetwork',
+            'local network'
+          ),
+          ...translateSearchKeyword('settings.experimental.macTerminalHostIdentity.kw.lan', 'lan'),
+          ...translateSearchKeyword(
+            'settings.experimental.macTerminalHostIdentity.kw.noRoute',
+            'no route to host'
+          ),
+          ...translateSearchKeyword(
+            'settings.experimental.macTerminalHostIdentity.kw.terminal',
+            'terminal'
+          )
+        ]
+      },
       slackQuestionCards: {
         title: translate(
           'settings.experimental.slackQuestionCards.title',
@@ -250,7 +285,8 @@ const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
     Object.entries(getExperimentalSearchEntry()).filter(
       ([key]) =>
         (key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()) &&
-        (key !== 'bunAotRuntime' || bunAotRuntimeSettingAvailable())
+        (key !== 'bunAotRuntime' || bunAotRuntimeSettingAvailable()) &&
+        (key !== 'macTerminalHostIdentity' || macTerminalHostIdentitySettingAvailable())
     )
 )
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { ArrowUpRight, LoaderCircle, RefreshCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -25,9 +25,7 @@ import { dismissSuggestion, lookNow, startSuggestion } from './bot-up-next-actio
 import { BotLookSteps } from './BotLookSteps'
 import { markBotUpNextSeen } from '@/lib/bot-up-next-unseen'
 import { useBotHostOffline } from '@/lib/bot-host-views'
-import { useNativeChatComposerGlow } from '@/components/native-chat/native-chat-composer-glow'
 import { cn } from '@/lib/class-names'
-import { botUpNextGlowScope } from './bot-up-next-reveal'
 
 const SOURCE_ICONS = { slack: SlackIcon, linear: LinearIcon, github: GitHubIcon } as const
 
@@ -282,20 +280,11 @@ export function BotUpNextSection({
   const { looking, lookNowClicked } = useLooking(bot, state)
   const [stepsOpen, setStepsOpen] = useState(false)
   const runSessionId = state.running ? state.runSessionId : undefined
-  const glowing = useNativeChatComposerGlow(botUpNextGlowScope(bot.id))
   const fold = useBotPanelFold(bot.id, 'suggestions')
-  // A reveal shows them even when folded; folded, they stay unseen until opened (the sidebar doesn't count them).
-  const open = fold.open || glowing
+  // Folded, they stay unseen until opened (the sidebar doesn't count them).
+  const { open } = fold
   const { newCount, seenWhenOpened } = useNewSuggestions(bot, upNext, open)
-  const sectionRef = useRef<HTMLElement>(null)
-  const hasItems = items.length > 0
-  // Suggestions can load after the click; scroll again when they arrive during the glow.
-  useEffect(() => {
-    if (glowing) {
-      sectionRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    }
-  }, [glowing, hasItems])
-  if (!hasItems && !looking) {
+  if (items.length === 0 && !looking) {
     return null
   }
   const lookButton = (
@@ -320,8 +309,6 @@ export function BotUpNextSection({
   )
   return (
     <BotPanelSection
-      ref={sectionRef}
-      className={cn('rounded-lg', glowing && 'native-chat-composer-glow')}
       title={t('bots.upNext.title', 'Suggestions')}
       fold={{ open, onOpenChange: fold.onOpenChange }}
       // Folded, nothing else says what it hides.

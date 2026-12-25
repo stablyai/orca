@@ -14,6 +14,7 @@ import { WslDriveProjectGitRow } from '../../../wsl-drive-project/WslDriveProjec
 import { WslDriveUncConversionRow } from '../../../wsl-drive-project/WslDriveUncConversionRow'
 import { useWslHostsAcceptNewWork } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { resolveProjectExecutionRuntime } from '../../../../../../shared/execution-host/project-execution-runtime'
+import { projectRunsWindowsGit } from '../../../../../../shared/execution-host/project-runtime-preference'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 
 type RepositoryWindowsRuntimeSectionProps = {
@@ -115,6 +116,7 @@ export function RepositoryWindowsRuntimeSection({
           repoIds={project.sourceRepoIds}
           repoPath={repo.path}
           acceptsNewWork={d1cAvailable}
+          runsWindowsGit={projectRunsWindowsGit(project)}
           resolution={resolveProjectExecutionRuntime({
             appPlatform: 'win32',
             projectId: project.id,

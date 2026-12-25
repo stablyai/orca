@@ -30,7 +30,7 @@ type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown
 function contextRecovery(error: unknown, context: CliErrorContext): ContextRecovery | undefined {
   const code = cliErrorCode(error)
   if (code === 'selector_not_found' && context.worktreeSelector) {
-    return worktreeSelectorRecovery(context.worktreeSelector, errorData(error))
+    return worktreeSelectorRecovery(context.worktreeSelector, errorData(error), context)
   }
   // No selector can name one of two folders sharing an id; only the error's repair step applies.
   if (code === 'selector_ambiguous' && !isDuplicateFolderIdData(errorData(error))) {

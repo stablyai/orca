@@ -8,7 +8,7 @@
 import { spawn, execSync, type ChildProcess } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SignJWT, exportJWK, generateKeyPair, type KeyLike } from 'jose'
@@ -18,8 +18,9 @@ import WebSocket from 'ws'
 import { RelayControlClient } from '../../../../src/main/runtime/mobile-cloud-relay/control-channel/relay-control-client'
 import { CloudRelayTransport } from '../../../../src/main/runtime/rpc/transports/relay-transport'
 import { RelayPhoneHelloSchema } from '../../../../src/shared/remote-runtime/relay/mobile-relay-phone-protocol'
+import { freePort, writeDevVars } from './dev-server'
 
-const PORT = 8788
+const PORT = await freePort()
 const ORIGIN = `http://127.0.0.1:${PORT}`
 const DB_URL = process.env.MVP_DB_URL ?? 'postgres://relay:local-test@127.0.0.1:55433/relay'
 const PGDATA = process.env.MVP_PGDATA ?? '/tmp/relay-edge-mvp-pg'
@@ -157,17 +158,14 @@ async function main(): Promise<void> {
   await new Promise<void>((r) => jwks.listen(0, '127.0.0.1', () => r()))
   const jwksUrl = `http://127.0.0.1:${(jwks.address() as { port: number }).port}/jwks`
 
-  writeFileSync(
-    new URL('../.dev.vars', import.meta.url),
-    [
-      'EDGE_BACKEND=postgres',
-      `RELAY_JWKS_URL=${jwksUrl}`,
-      `RELAY_AUTH_ISSUER=${ISSUER}`,
-      'PING_INTERVAL_MS=3000',
-      'SILENCE_TIMEOUT_MS=9000',
-      'ORPHAN_GRACE_MS=4000'
-    ].join('\n')
-  )
+  const restoreDevVars = writeDevVars([
+    'EDGE_BACKEND=postgres',
+    `RELAY_JWKS_URL=${jwksUrl}`,
+    `RELAY_AUTH_ISSUER=${ISSUER}`,
+    'PING_INTERVAL_MS=3000',
+    'SILENCE_TIMEOUT_MS=9000',
+    'ORPHAN_GRACE_MS=4000'
+  ])
   const stateDir = mkdtempSync(join(tmpdir(), 'relay-edge-mvp-'))
   const dev: ChildProcess = spawn(
     'npx',
@@ -187,6 +185,7 @@ async function main(): Promise<void> {
     }
     await run(host, privateKey, seat, () => jwksHits)
   } finally {
+    restoreDevVars()
     // Never leave the database stopped.
     try {
       execSync(`pg_ctl -D ${PGDATA} status`, { stdio: 'ignore' })

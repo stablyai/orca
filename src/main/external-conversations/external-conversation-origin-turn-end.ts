@@ -9,6 +9,7 @@ import {
   endAdoptedTurn,
   endRepliedTurn,
   legacyTurnWords,
+  readTurnWithoutShown,
   turnReply,
   type ChatTurnEnd,
   type RepliedTurnEnd,
@@ -17,7 +18,8 @@ import {
 import {
   openerAnswerDeliveryId,
   opensConversationReport,
-  reportClaimMatches
+  reportClaimMatches,
+  stampedRequests
 } from './external-conversation-turn-opener'
 
 /** Background-origin follow-up routing, reply words, and live-link claim check for an ended turn. */
@@ -92,6 +94,7 @@ export async function settleReadTurnEnd(input: {
   heard: boolean
   persistedAdopted: LinkedConversation['link']['adoptedTurn']
   mirrored: SlackMirrorTurn | null | undefined
+  shownAsyncIds?: ReadonlySet<string>
   links: () => Promise<ConnectorWorkLink[]>
   emitEndedTurn: (input: {
     end: ChatTurnEnd
@@ -112,11 +115,17 @@ export async function settleReadTurnEnd(input: {
     heard,
     persistedAdopted,
     mirrored,
+    shownAsyncIds,
     links,
     emitEndedTurn,
     deps
   } = input
-  const turn = await end.news.readTurn()
+  const turn = await readTurnWithoutShown(end.news, shownAsyncIds)
+  if (linked.link.source === 'lark') {
+    end.ended.answers = stampedRequests(turn.stamps ?? [], linked.link)
+  } else if (linked.link.source === 'telegram' && turn.stamps && turn.opener !== undefined) {
+    end.ended.answers = stampedRequests(turn.stamps, linked.link)
+  }
   const originEnd = resolveOriginTurnEnd({ turn, linked, origin, paneKey, ended: end.ended })
   const reportLink = originEnd.reported ? () => deps.linkedFor(paneKey)?.link : undefined
   const replied = await endRepliedTurn(

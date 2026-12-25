@@ -117,7 +117,7 @@
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-hydration.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-layout-plan.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-reconnect-plan.ts
-2 src/renderer/src/store/terminals/hydration/workspace-terminal-row-plan.ts
+1 src/renderer/src/store/terminals/hydration/workspace-terminal-row-plan.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-ssh-placeholders.ts
 1 src/renderer/src/store/terminals/layout/terminal-chat-pane-layout-owner.ts
 1 src/renderer/src/store/terminals/ownership/active-tab-owner-worktree.ts

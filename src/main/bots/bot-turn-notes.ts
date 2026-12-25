@@ -9,7 +9,7 @@ import {
   NOTHING_LIVE_KEY
 } from './bot-active-work'
 import { lookAroundIdleItemFacts } from './bot-look-around-prompt'
-import type { BotActiveWorkScope } from './bot-active-work-read'
+import type { BotActiveWorkScope, BotActiveWorkTurn } from './bot-active-work-read'
 import { type BotItemAccess, botItemPeopleOfAudience, botItemsOfPeople } from './bot-item-access'
 import type { BotTurnLists } from './bot-turn-lists'
 import type { BotRecentChatsSection } from './bot-recent-chats'
@@ -17,6 +17,7 @@ import { type BotTurnAudience, botTurnAskerLine, botTurnScope } from './bot-turn
 import { botMessageTypist } from './bot-typed-in-orca'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { BOT_WORK_NOTE_TIMEOUT_MS } from './bot-work-record'
+import { botSessionCliCommand } from './bot-session-cli-command'
 import { botNeedsYouInChatNote, botUnansweredQuestionNote } from './bot-unanswered-question-note'
 
 export type BotTurnNoteSources = {
@@ -31,7 +32,7 @@ export type BotTurnNoteSources = {
   activeWork: (
     botId: string,
     scope: BotActiveWorkScope,
-    agent: BotAgent | undefined
+    turn: BotActiveWorkTurn
   ) => Promise<BotActiveWorkSection>
   /** The agent, for who typed a turn's message (`botMessageTypist`). */
   bot: (botId: string) => Pick<Bot, 'shares'> | null
@@ -64,13 +65,13 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
   const activeWorkSlot = (
     botId: string,
     audience: BotTurnAudience,
-    agent: BotAgent | undefined
+    turn: BotActiveWorkTurn
   ): Promise<BotActiveWorkSection | undefined> =>
     withTimeout<BotActiveWorkSection | undefined>(
       sources.activeWork(
         botId,
         { items: turnItems(audience), workers: botTurnScope(audience).ownerWork },
-        agent
+        turn
       ),
       BOT_WORK_NOTE_TIMEOUT_MS,
       undefined
@@ -84,14 +85,14 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       const audience = sources.audience(sessionId)
       const agent = sources.agent(botId, sessionId)
       const [chats, work] = await Promise.all([
-        botTurnScope(audience).ownerWork
+        botTurnScope(audience).ownerChats
           ? withTimeout(
               sources.recentChats(botId, sessionId, agent),
               BOT_WORK_NOTE_TIMEOUT_MS,
               undefined
             )
           : undefined,
-        activeWorkSlot(botId, audience, agent)
+        activeWorkSlot(botId, audience, { agent, cliCommand: botSessionCliCommand(sessionId) })
       ])
       return {
         chats,
@@ -104,15 +105,22 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       const audience = sources.audience(sessionId)
       const scope = botTurnScope(audience)
       const agent = sources.agent(botId, sessionId)
+      const cliCommand = botSessionCliCommand(sessionId)
       const automationRun = Boolean(message?.automationRun)
       const personTurn = Boolean(message && !message.from && !automationRun && !message.command)
       const unanswered = scope.ownerAsks
-        ? botUnansweredQuestionNote(personTurns, sessionId, personTurn, recorded?.personTurns)
+        ? botUnansweredQuestionNote(
+            personTurns,
+            sessionId,
+            personTurn,
+            recorded?.personTurns,
+            cliCommand
+          )
         : null
-      const work = await activeWorkSlot(botId, audience, agent)
+      const work = await activeWorkSlot(botId, audience, { agent, cliCommand })
       const needsYou =
         !automationRun && work?.needsYou && scope.ownerAsks
-          ? botNeedsYouInChatNote(needsYouSaid, sessionId, work.needsYou)
+          ? botNeedsYouInChatNote(needsYouSaid, sessionId, work.needsYou, cliCommand)
           : null
       // Who asks: this message's typist when that isn't whom the chat is for, else the chat's person.
       const asker = botTurnAskerLine(

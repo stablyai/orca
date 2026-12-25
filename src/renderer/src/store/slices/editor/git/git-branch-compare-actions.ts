@@ -77,6 +77,7 @@ export function createGitBranchCompareActions(
           prevSummary &&
           prevSummary.status === result.summary.status &&
           prevSummary.baseOid === result.summary.baseOid &&
+          prevSummary.resolvedBaseRef === result.summary.resolvedBaseRef &&
           prevSummary.headOid === result.summary.headOid &&
           prevSummary.changedFiles === result.summary.changedFiles
         if (entriesUnchanged && summaryUnchanged) {

@@ -1,4 +1,5 @@
 // A bot link's answers from one paired computer: its own bots, and each server it relays.
+import { MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { BotLinkHostAnswer } from '../../../src/shared/bots/bot-link-resolution'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -119,12 +120,19 @@ export async function readBotComputerAnswers(
       }
     ]
   }
+  const bindPeer =
+    status?.capabilities?.includes(MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY) === true
+  const scoped = (id: ExecutionHostId) => scopeRpcClientToExecutionHost(client, id)
   const answers = await Promise.all(
     servers.map(async (server): Promise<BotComputerAnswer> => {
       const key = hostBotsKey(pairedHostId, server.hostId)
+      const relay = {
+        installationId: server.installationId,
+        bindPeer: bindPeer && !!options?.signal
+      }
       const answer: BotComputerRead =
         server.relay === 'ready'
-          ? await readHostBots(scopeRpcClientToExecutionHost(client, server.hostId), key, options)
+          ? await readHostBots(scoped(server.hostId), key, options, undefined, relay)
           : server.relay === 'update-needed'
             ? { kind: 'no-capability' }
             : { kind: 'unreachable' }

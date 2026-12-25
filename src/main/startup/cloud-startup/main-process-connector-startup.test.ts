@@ -67,6 +67,7 @@ vi.mock('../main-process-state', () => ({
       uninstallHookStatusRepublish: () => (fixture.hookUpdates = false),
       runtime: {
         getConnectorCloud: () => fixture.connector,
+        onBotShareHostKeyReady: () => () => {},
         flushPaneGrids: () => null,
         saveReattachedPaintLedger: () => null,
         stopRestoredMailRedrive: () => {},

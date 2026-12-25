@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList, CommandOption } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
+import { resolveWorktreeBranchLabel } from '@/lib/workspace/display/worktree-default-display-name'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
   getWindowedCommandNavigation,
@@ -25,13 +26,44 @@ function estimateWorkspaceOptionSize(): number {
   return WORKSPACE_OPTION_HEIGHT
 }
 
+/** Names two or more workspaces share; only those need their branch to be told apart. */
+function sharedWorkspaceNames(worktrees: readonly Worktree[]): ReadonlySet<string> {
+  const seen = new Set<string>()
+  const shared = new Set<string>()
+  for (const { displayName } of worktrees) {
+    if (seen.has(displayName)) {
+      shared.add(displayName)
+    }
+    seen.add(displayName)
+  }
+  return shared
+}
+
+function WorkspaceName({
+  worktree,
+  sharedNames
+}: {
+  worktree: Worktree
+  sharedNames: ReadonlySet<string>
+}): React.JSX.Element {
+  const branch = sharedNames.has(worktree.displayName) ? resolveWorktreeBranchLabel(worktree) : ''
+  return (
+    <>
+      {worktree.displayName}
+      {branch ? <span className="text-muted-foreground"> · {branch}</span> : null}
+    </>
+  )
+}
+
 function WorkspaceComboboxList({
   worktrees,
+  sharedNames,
   value,
   setInputNode,
   onSelect
 }: {
   worktrees: Worktree[]
+  sharedNames: ReadonlySet<string>
   value: string
   setInputNode: (node: HTMLInputElement | null) => void
   onSelect: (workspaceId: string) => void
@@ -140,7 +172,9 @@ function WorkspaceComboboxList({
                   <Check
                     className={cn('size-4', value === worktree.id ? 'opacity-100' : 'opacity-0')}
                   />
-                  <span className="truncate">{worktree.displayName}</span>
+                  <span className="truncate">
+                    <WorkspaceName worktree={worktree} sharedNames={sharedNames} />
+                  </span>
                 </CommandOption>
               )
             })}
@@ -179,6 +213,7 @@ export function WorkspaceCombobox({
   const [open, setOpen] = React.useState(false)
   const inputRef = React.useRef<HTMLInputElement | null>(null)
   const focusFrameRef = React.useRef<number | null>(null)
+  const sharedNames = React.useMemo(() => sharedWorkspaceNames(worktrees), [worktrees])
   const selected = worktrees.find((worktree) => worktree.id === value) ?? null
 
   const cancelFocusFrame = React.useCallback((): void => {
@@ -237,7 +272,11 @@ export function WorkspaceCombobox({
           className={cn('h-9 w-full justify-between', triggerClassName)}
         >
           <span className={cn('truncate', !selected && 'text-muted-foreground')}>
-            {selected?.displayName ?? selectWorkspaceLabel}
+            {selected ? (
+              <WorkspaceName worktree={selected} sharedNames={sharedNames} />
+            ) : (
+              selectWorkspaceLabel
+            )}
           </span>
           <ChevronsUpDown className="size-4 opacity-50" />
         </Button>
@@ -253,6 +292,7 @@ export function WorkspaceCombobox({
       >
         <WorkspaceComboboxList
           worktrees={worktrees}
+          sharedNames={sharedNames}
           value={value}
           setInputNode={setInputNode}
           onSelect={handleSelect}

@@ -64,8 +64,16 @@ export function resolveCanonicalPluginWritePath(pluginPath: string): string {
   throw new Error(`Too many levels of symbolic links resolving "${pluginPath}"`)
 }
 
-// Sibling-temp rename prevents reloads from seeing partial or missing plugin files.
-function writeAtomicFile(targetPath: string, content: string): void {
+/**
+ * Sibling-temp rename prevents reloads from seeing partial or missing files.
+ * Replaces an overlay link itself; never follows it into user configuration.
+ * Pass `renameAttempts` 1 where a file locked on Windows must fail at once instead of blocking on retries.
+ */
+export function writeOverlayOpenCodePluginAtomically(
+  targetPath: string,
+  content: string,
+  renameAttempts?: number
+): void {
   const dir = dirname(targetPath)
   mkdirSync(dir, { recursive: true })
   let existingMode: number | undefined
@@ -78,7 +86,7 @@ function writeAtomicFile(targetPath: string, content: string): void {
     if (existingMode !== undefined) {
       chmodSync(tmpPath, existingMode)
     }
-    renameFileWithWindowsRetry(tmpPath, targetPath)
+    renameFileWithWindowsRetry(tmpPath, targetPath, undefined, renameAttempts)
   } finally {
     if (existsSync(tmpPath)) {
       try {
@@ -91,10 +99,5 @@ function writeAtomicFile(targetPath: string, content: string): void {
 // Atomically replace the canonical target, preserving dotfile symlinks.
 export function writeCanonicalOpenCodePluginAtomically(pluginPath: string, source: string): void {
   const targetPath = resolveCanonicalPluginWritePath(pluginPath)
-  writeAtomicFile(targetPath, source)
-}
-
-// Replace overlay links themselves; never follow them into user configuration.
-export function writeOverlayOpenCodePluginAtomically(pluginPath: string, source: string): void {
-  writeAtomicFile(pluginPath, source)
+  writeOverlayOpenCodePluginAtomically(targetPath, source)
 }

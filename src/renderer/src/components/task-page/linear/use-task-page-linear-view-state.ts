@@ -1,4 +1,4 @@
-import { useLinearIssueResult } from '@/lib/work-items/linear/linear-issue-committed-state'
+import { useLinearIssueListResult } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store'
@@ -94,16 +94,16 @@ export function useTaskPageLinearViewStatePrelude(model: TaskPageDetailRoutingMo
   const source = model.linearTaskSourceContext ?? defaultScopeSource(model.settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
   const scope = getLinearSourceScope(source)
-  const linearIssueResult = useLinearIssueResult<LinearIssue[]>(
+  const linearIssueResult = useLinearIssueListResult<LinearIssue[]>(
     JSON.stringify([
       scopeKey,
       selectedLinearWorkspaceId,
       linearMode,
       appliedLinearSearch,
-      linearIssueLimit,
       linearAttributeFilter,
       linearMode === 'in-orca' ? inOrcaLinkedLinearRefsSignature : null
     ]),
+    linearIssueLimit,
     [],
     scope
   )
@@ -149,14 +149,14 @@ export function useTaskPageLinearViewStatePrelude(model: TaskPageDetailRoutingMo
   const [linearProjectIssueLoadingTargetPage, setLinearProjectIssueLoadingTargetPage] = useState<
     number | null
   >(null)
-  const linearProjectIssueResult = useLinearIssueResult<LinearCollectionResult<LinearIssue>>(
+  const linearProjectIssueResult = useLinearIssueListResult<LinearCollectionResult<LinearIssue>>(
     JSON.stringify([
       scopeKey,
       selectedLinearProject?.id,
       selectedLinearProject?.workspaceId,
-      linearProjectTab,
-      linearProjectIssueLimit
+      linearProjectTab
     ]),
+    linearProjectIssueLimit,
     { items: [] },
     scope
   )

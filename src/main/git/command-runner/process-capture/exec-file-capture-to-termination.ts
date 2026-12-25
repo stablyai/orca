@@ -41,7 +41,7 @@ export async function execFileCaptureToTermination(
     options.onTreeTerminationVerified?.()
     throw error
   }
-  if (options.canStart?.() === false) {
+  if (options.canStart?.() === false || options.canDispatch?.() === false) {
     options.onChildTerminated?.()
     options.onTreeTerminationVerified?.()
     throw createAbortError()

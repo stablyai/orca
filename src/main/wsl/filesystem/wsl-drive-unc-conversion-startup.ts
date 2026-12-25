@@ -98,7 +98,10 @@ async function runOne(
     !record.rewrittenStores.includes(WSL_DRIVE_UNC_WORKTREE_LINKS_STEP)
   ) {
     deps.onProgress?.()
-    const pending = await applyWslDriveUncWorktreeLinks(record.worktreeLinks, deps.worktreeLinkIo)
+    const { pending } = await applyWslDriveUncWorktreeLinks(
+      record.worktreeLinks,
+      deps.worktreeLinkIo
+    )
     const now = deps.now?.() ?? new Date()
     const since = record.worktreeLinksPendingSince
     const sinceMs = since === undefined ? now.getTime() : Date.parse(since)

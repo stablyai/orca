@@ -4,16 +4,12 @@ import { botTemplateText } from '../../../../shared/bots/bot-template-text'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { botRefKey, forEachBotHost } from '@/lib/bot-hosts'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
 
 // One list for every surface, keyed by botRefKey: each host reads each SOUL.md once per ask, however many chats show it.
 let purposes: ReadonlyMap<string, string> = new Map()
 let inFlight: Promise<void> | null = null
-const listeners = new Set<() => void>()
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+const listeners = createListenerSet()
 
 const read = (): ReadonlyMap<string, string> => purposes
 
@@ -30,7 +26,7 @@ export function refreshBotPurposes(): Promise<void> {
           )
         )
       )
-      listeners.forEach((listener) => listener())
+      listeners.notify()
     })
     .catch(() => {})
     .finally(() => {
@@ -42,7 +38,7 @@ export function refreshBotPurposes(): Promise<void> {
 /** What each bot is for (by botRefKey), from its SOUL.md, as last read; reading it is left to `refreshBotPurposes`. */
 export function useKnownBotPurposes(): ReadonlyMap<string, string> {
   const t = useTranslate()
-  const known = useSyncExternalStore(subscribe, read, read)
+  const known = useSyncExternalStore(listeners.subscribe, read, read)
   // Why: a template's purpose is saved in English; it reads in the UI language until the owner rewrites it.
   return useMemo(
     () => new Map([...known].map(([key, purpose]) => [key, botTemplateText(purpose, t)])),

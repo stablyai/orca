@@ -1,5 +1,6 @@
 import type { Store } from '../persistence/loading-store/store'
 import { beginProfileShutdownCheckpoint } from '../persistence/profile-shutdown-checkpoint'
+import { closeSettingsFile } from '../settings-file/settings-file-startup'
 import { flushOrcadProfileStoreForShutdown } from '../orcad/host-lifecycle/orcad-lifecycle'
 
 /** Capture acquired profile resources even when activation fails before runtime construction. */
@@ -22,7 +23,7 @@ export class BackendCoreProfileShutdown {
     // Saved while the daemon is still connected; its disconnect runs after this cleanup.
     const [, flushed, setup] = await Promise.allSettled([
       this.paintLedger?.saveReattachedPaintLedger(),
-      this.store ? flushOrcadProfileStoreForShutdown(this.store, this.paneGrids) : undefined,
+      this.flushStore(),
       import('../google/google-setup-runs').then((runs) => runs.settleGoogleSetupRuns())
     ])
     if (flushed.status === 'rejected') {
@@ -30,6 +31,13 @@ export class BackendCoreProfileShutdown {
     }
     if (setup.status === 'rejected') {
       throw setup.reason
+    }
+  }
+
+  private async flushStore(): Promise<void> {
+    if (this.store) {
+      await closeSettingsFile(this.store)
+      await flushOrcadProfileStoreForShutdown(this.store, this.paneGrids)
     }
   }
 }

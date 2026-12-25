@@ -26,6 +26,8 @@ import {
   readJournalSqlRunningRootChats,
   readJournalSqlUsageLimitChats
 } from './journal-sql-usage-limit-lookup'
+import { readJournalSqlRunOnlyChats } from './journal-sql-run-only-chats'
+import { readJournalSqlAsyncQuestionChats } from './journal-sql-async-question-chats'
 import { readJournalSqlBotPeer } from './journal-sql-bot-peer-reads'
 import { journalRowSizeExpression } from './journal-domain-import-discard'
 import { JOURNAL_EPOCH_TABLES } from './journal-domain-maintenance'
@@ -255,6 +257,10 @@ function read(
         kind: 'running-root-chats',
         sessionIds: readJournalSqlRunningRootChats(db, operation.sessionIds)
       }
+    case 'run-only-chats':
+      return { kind: 'run-only-chats', chats: readJournalSqlRunOnlyChats(db, operation.sessionIds) }
+    case 'async-question-chats':
+      return readJournalSqlAsyncQuestionChats(db, operation.sessionIds)
     case 'turn-overlaps':
     case 'turns-ran-since':
     case 'bot-memory-sources-batch':

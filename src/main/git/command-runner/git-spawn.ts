@@ -151,7 +151,10 @@ export async function withGitAdmission(
         liveError ??
         (code === 0 && signal === null
           ? undefined
-          : new Error(`git exited with ${code ?? signal ?? 'unknown'}.`))
+          : Object.assign(new Error(`git exited with ${code ?? signal ?? 'unknown'}.`), {
+              code,
+              signal
+            }))
       finalize(exitError)
     }
     child.on('error', handleError)

@@ -11,7 +11,10 @@ import {
   AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION,
   agentSessionCompactionRow
 } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
-import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type {
+  ProviderTimelineEvent,
+  ProviderTimelineJoin
+} from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { structuredCompactionOutcome } from '../../native-chat/agent-session-wire/operations/structured-conversation-command-outcome'
 import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import {
@@ -32,6 +35,7 @@ export type AcpCompaction = {
   reply: string
   failure?: AcpTurnFailureEvidence
   startedId?: string
+  completedId?: string
   cancelledId?: string
   /** The agent restated context usage during the compaction. */
   usageReported?: true
@@ -48,13 +52,16 @@ export type AcpCompactionFrame = {
 export function readAcpCompactionUpdate(
   compaction: AcpCompaction,
   update: SessionUpdate,
-  dialect: Pick<AcpDialect, 'compactionUpdate'>
+  dialect: Pick<AcpDialect, 'compactionUpdate' | 'providerRetry'>
 ): boolean {
   const report =
     update.sessionUpdate === 'compaction_update' ? update : dialect.compactionUpdate?.(update)
   if (report) {
     if (report.status === 'in_progress') {
       compaction.startedId = report.compactionId
+    }
+    if (report.status === 'completed') {
+      compaction.completedId = report.compactionId
     }
     if (report.status === 'cancelled') {
       compaction.cancelledId = report.compactionId
@@ -69,7 +76,8 @@ export function readAcpCompactionUpdate(
     return true
   }
   if (update.sessionUpdate === 'agent_message_chunk') {
-    if (update.content.type === 'text') {
+    // A retry notice is not the model's reply.
+    if (update.content.type === 'text' && !dialect.providerRetry?.(update)) {
       compaction.reply += update.content.text
     }
     return true
@@ -77,12 +85,29 @@ export function readAcpCompactionUpdate(
   return update.sessionUpdate === 'agent_thought_chunk'
 }
 
+/** A compaction the agent ran on its own, reported as a tool call. Its row also makes a bot's next
+ *  turn restate its files. */
+export function acpOwnCompaction(
+  update: SessionUpdate | undefined,
+  dialect: Pick<AcpDialect, 'compactionUpdate'>,
+  join: ProviderTimelineJoin
+): ProviderTimelineEvent[] | undefined {
+  const isTool =
+    update?.sessionUpdate === 'tool_call' || update?.sessionUpdate === 'tool_call_update'
+  const report = isTool ? dialect.compactionUpdate?.(update) : undefined
+  if (report?.status !== 'completed') {
+    return report && []
+  }
+  const item = `compaction:${report.compactionId}`
+  return [{ type: 'item.close', item, body: agentSessionCompactionRow(), join }]
+}
+
 /** Absorbs compaction output; true suppresses rendering the frame. */
 export function absorbAcpCompactionFrame(
   prompt: { compaction?: AcpCompaction; durationMs?: number },
   extension: AcpCompactionFrame | undefined,
   update: SessionUpdate | undefined,
-  dialect: Pick<AcpDialect, 'compactionUpdate' | 'compactionUsageIsStale'>
+  dialect: Pick<AcpDialect, 'compactionUpdate' | 'compactionUsageIsStale' | 'providerRetry'>
 ): boolean {
   const { compaction } = prompt
   if (!compaction) {
@@ -167,12 +192,20 @@ export function acpCompactionEnd(
   // A cancellation report for an earlier compaction, such as a stale recovery, does not end this one.
   const cancelled =
     compaction.cancelledId !== undefined && compaction.cancelledId === compaction.startedId
+  const completed =
+    compaction.completedId !== undefined &&
+    (compaction.startedId === undefined || compaction.completedId === compaction.startedId)
+  const endedNormally =
+    stopReason === 'end_turn' && reply === undefined && !compaction.failure && !cancelled
+  const unconfirmed =
+    endedNormally &&
+    input.dialect.compactCommandIsOptional &&
+    !completed &&
+    compaction.reply.trim() !== ''
   const verdict = structuredCompactionOutcome({
-    // Normal completion implies compaction unless the reply or a report says otherwise.
-    compacted:
-      stopReason === 'end_turn' && reply === undefined && !compaction.failure && !cancelled,
+    compacted: endedNormally && !unconfirmed,
     interruptRequested: stopReason === 'cancelled' || cancelled,
-    failed: detail ? { detail } : {}
+    failed: unconfirmed ? null : { detail }
   })
   if (verdict.outcome === 'cancellation') {
     return [end(input.cancel === 'close' ? undefined : 'cancellation')]

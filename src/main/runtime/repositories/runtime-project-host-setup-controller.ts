@@ -49,9 +49,8 @@ type RuntimeProjectHostSetupDependencies = RepositoryMetadataOwner & {
   getStore: () => RuntimeStore | null
   listRepos: () => Repo[]
   addRepo: (
-    path: string,
-    kind: 'folder' | 'git',
-    hostId: ExecutionHostId
+    args: ProjectHostSetupExistingFolderArgs,
+    kind: 'folder' | 'git'
   ) => Promise<{ repo: Repo; created: boolean }>
   cloneRepo: (args: ProjectHostSetupCloneArgs) => Promise<Repo>
   invalidateResolvedWorktrees: () => void
@@ -133,7 +132,7 @@ export class RuntimeProjectHostSetupController {
     if (sshTargetId) {
       throw sshTargetNotServedError(sshTargetId)
     }
-    const { repo, created: repoWasCreated } = await this.deps.addRepo(args.path, kind, args.hostId)
+    const { repo, created: repoWasCreated } = await this.deps.addRepo(args, kind)
     // Stored remotes may predate user-added ones; probe current Git state.
     const folderRemote =
       repoWasCreated && repo.gitRemoteIdentity !== undefined

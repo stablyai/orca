@@ -1,6 +1,5 @@
 /** Rewrite differing source/destination paths, such as WSL via \wsl.localhost; SSH identity rewriting must preserve payload bytes. */
 import type { OrcadMigrationCatalogPayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import {
   decodeSavedLocalPtyId,
   PTY_SESSION_ID_SEPARATOR
@@ -12,6 +11,7 @@ import {
   type OrcadMigrationPathFieldKind,
   type OrcadMigrationPathForm
 } from './orcad-migration-path-fields'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type OrcadMigrationPathRewriter = {
   /** Must return anything it does not recognise as a source path unchanged. */
@@ -75,7 +75,7 @@ function visit(node: unknown, steps: Step[], map: (value: string) => string): un
     }
     return node
   }
-  if (!isRecord(node)) {
+  if (!isPlainRecord(node)) {
     return node
   }
   if (step.type === 'prop') {

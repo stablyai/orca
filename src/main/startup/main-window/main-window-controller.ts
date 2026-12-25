@@ -21,7 +21,7 @@ import {
   notifyMainWindowHidden,
   trackMainWindowShown
 } from '../../window/visibility/main-window-visibility'
-import { setTrayAttention } from '../../tray/system-tray'
+import { clearTrayAttentionOnFocus, setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred } from './main-window-actions'
 import { showRendererRecoveryPrompt } from './main-window-renderer-recovery-prompt'
 import { installMainWindowAgentStatusListeners } from './main-window-agent-status'
@@ -133,9 +133,15 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       if (details.reason === 'launch-failed' && !state.isQuitting) {
         void recordRendererLaunchFailureProbe(details)
       }
-      // Only unplanned deaths: clean exits and expected reload teardown are not bundle mismatches.
+      // On macOS a renderer started after a bundle swap can exit with code 3 before loading, even as "clean-exit".
+      const failedMacReopen =
+        process.platform === 'darwin' &&
+        app.isPackaged &&
+        details.reason === 'clean-exit' &&
+        details.exitCode === 3 &&
+        !liveness.rendererDocumentLoaded
       if (
-        isCrashReportReason(details.reason) &&
+        (isCrashReportReason(details.reason) || failedMacReopen) &&
         getExpectedTeardownScope(webContentsId, false) === 'none'
       ) {
         void installedBundleRestart.onRendererExit()
@@ -229,11 +235,9 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.webContents.on('did-finish-load', onFirstWindowLoad)
   state.hasOpenedMainWindow = true
   window.on('closed', () => {
-    // The registry already dropped this window; a replacement may have registered since.
-    if (!mainWindow()) {
-      if (state.isServeMode) {
-        applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
-      }
+    // The registry already dropped this window; a replacement or a pop-out window may still be open.
+    if (state.isServeMode && !hasFullTrustWindow()) {
+      applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
     }
     clearExpectedRendererReload(rendererWebContentsId)
     if (!hasFullTrustWindow()) {
@@ -284,6 +288,8 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.on('minimize', notifyMainWindowHidden)
   window.on('show', () => setTrayAttention(false))
   window.on('restore', () => setTrayAttention(false))
+  app.off('browser-window-focus', clearTrayAttentionOnFocus)
+  app.on('browser-window-focus', clearTrayAttentionOnFocus)
   installMainWindowAgentStatusListeners({
     onRecordAgentState: (agentType, status) =>
       recordCoalescedCrashBreadcrumb({

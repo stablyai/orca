@@ -156,4 +156,25 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
     expect(result).toEqual({ status: 'deleting' })
     expect(accountDeletionStart).toHaveBeenCalledWith('Jane@Example.com', 'usr_1')
   })
+
+  it('ignores direction marks around a copied address but not inside it', async () => {
+    accountDeletionStart.mockResolvedValue({ status: 'deleting' })
+    const start = handlers.get('orcaProfiles:accountDeletionStart')!
+
+    for (const email of [
+      '\u2068someone-else@example.com\u2069',
+      '\u2068jane\u200e@example.com\u2069',
+      '\u2068\u2069'
+    ]) {
+      await expect(start(createSenderEvent(), { email })).resolves.toMatchObject({
+        errorCode: 'email_mismatch'
+      })
+    }
+    expect(accountDeletionStart).not.toHaveBeenCalled()
+
+    await expect(
+      start(createSenderEvent(), { email: ' \u2068jane@example.com\u2069 ' })
+    ).resolves.toEqual({ status: 'deleting' })
+    expect(accountDeletionStart).toHaveBeenCalledWith('Jane@Example.com', 'usr_1')
+  })
 })

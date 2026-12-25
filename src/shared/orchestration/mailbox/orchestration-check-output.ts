@@ -183,7 +183,7 @@ function formatLegacyAwareCheckMessages(
       }
       if (!legacyReadOnly && message.follow_up) {
         lines.push(`[${formatReportFollowUpLine(message.follow_up)}]`)
-      } else if (!legacyReadOnly && offersReplyHint(message.from_handle)) {
+      } else if (!legacyReadOnly && offersReplyHint(message.from_handle, message.type)) {
         const replyTarget = message.to_handle ?? checkedTerminal
         const replyFrom =
           replyTarget.startsWith('run:') || replyTarget.startsWith('dispatch:')

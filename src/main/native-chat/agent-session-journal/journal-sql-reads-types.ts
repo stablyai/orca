@@ -21,6 +21,7 @@ import type {
   JournalAcpHistoryRead,
   JournalAcpHistoryRow
 } from './journal-domain-acp-history'
+import type { JournalAcpBackgroundTasksRead } from './journal-domain-acp-background-tasks'
 import type { BotMemorySources } from '../../../shared/bots/bot-memory-source'
 import type { JournalBotAsk } from '../../../shared/bots/bot-ask-row'
 import type { AgentSessionForkedFrom } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -103,6 +104,10 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   acpHistoryRows(itemIds: readonly string[]): Promise<JournalAcpHistoryRow[]>
   /** One byte-budgeted page of saved rows by key, as an item visit shortens them. */
   acpHistoryItems(itemIds: readonly string[]): Promise<JournalAcpHistoryItems>
+  /** Expired background-task rows for one ACP provider thread, without scanning chat history. */
+  acpBackgroundTasks(
+    read: Omit<JournalAcpBackgroundTasksRead, 'kind'>
+  ): Promise<AgentJournalRenderItem[]>
   hasProviderTurn(nativeId: string, sinceFence?: number): Promise<boolean>
   savedItemIds(itemIds: readonly string[]): Promise<string[]>
   forkMarkerGroup(

@@ -168,7 +168,9 @@ export function liveComputerRows(args: {
   t: Translate
 }): { rows: HomeBotRow[]; nextTimeChangeAt: number } {
   const { place, answer, own, groups, groupBots, homes, ownWork, now, t } = args
-  const workersOf = own ? workersByHome(args.worktreeInfo, args.installationId) : null
+  const workersOf = own
+    ? workersByHome(args.worktreeInfo, answer.bots.length, args.installationId)
+    : null
   const access = bucketActiveAccessRequests(args.accessRequests, now)
   let nextTimeChangeAt = access.nextExpiryAt
   const rows: HomeBotRow[] = []

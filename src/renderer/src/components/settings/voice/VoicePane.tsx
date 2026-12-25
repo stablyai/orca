@@ -34,6 +34,8 @@ import {
   suggestSpeechModel
 } from '../../../../../shared/speech/models/speech-model-suggestion'
 import { appStoreActions } from '@/store/actions'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 
 type VoicePaneProps = {
   settings: GlobalSettings
@@ -56,7 +58,8 @@ export function VoicePane({
   const systemLanguageTag = useLanguageReadiness((s) => s.detection?.detectedTag)
   // null until main answers, so the status and list never show a state the catalog would contradict.
   const [loadedCatalog, setCatalog] = useState<SpeechModelManifest[] | null>(null)
-  const catalog = loadedCatalog ?? []
+  const cloudBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.cloudVoice)
+  const catalog = (loadedCatalog ?? []).filter((m) => !cloudBlocked || m.provider === 'local')
   const permission = useInlineSuccess()
   const [permissionPending, setPermissionPending] = useState(false)
   const [openAiDialogOpen, setOpenAiDialogOpen] = useState(false)
@@ -246,7 +249,9 @@ export function VoicePane({
     }
   }
 
-  const selectedState = modelStates.find((s) => s.id === voiceSettings.sttModel)
+  const selectedState = selectedModel
+    ? modelStates.find((s) => s.id === selectedModel.id)
+    : undefined
   const ratingLanguage =
     speechModelRatingLanguage(
       voiceSettings.dictationLanguage,
@@ -302,6 +307,7 @@ export function VoicePane({
           ratingLanguage={ratingLanguage}
           setUpModelId={setUpModelId}
           setUpPending={permissionPending}
+          cloudBlocked={cloudBlocked}
           onSetUp={setUpDictation}
           onUpdateVoiceSettings={updateVoiceSettings}
           onOpenCloudSetup={openCloudSetup}
@@ -352,12 +358,14 @@ export function VoicePane({
         onUpdateVoiceSettings={updateVoiceSettings}
       />
 
-      <VoiceCleanupSettings
-        settings={settings}
-        voiceSettings={voiceSettings}
-        onUpdateVoiceSettings={updateVoiceSettings}
-        writeSourceControlAiSettings={writeSourceControlAiSettings}
-      />
+      {cloudBlocked ? null : (
+        <VoiceCleanupSettings
+          settings={settings}
+          voiceSettings={voiceSettings}
+          onUpdateVoiceSettings={updateVoiceSettings}
+          writeSourceControlAiSettings={writeSourceControlAiSettings}
+        />
+      )}
 
       <SettingsGroup title={t('components.settings.voice.advanced.title', 'Advanced')}>
         <VoiceSpeechGpuSetting

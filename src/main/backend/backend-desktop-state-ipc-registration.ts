@@ -43,6 +43,7 @@ import {
   withCommittedStoreTrustedOrcaHooks
 } from '../runtime/client/mutate-trusted-orca-hooks'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { registerBackendSettingsFileIpc } from './backend-settings-file-ipc'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../telemetry/automatic-account-switch-limit-telemetry'
 import { ensureChatUiLaunchTipCohort } from '../telemetry/chat-ui-launch-tip-cohort'
 import { track } from '../telemetry/client'
@@ -179,6 +180,10 @@ export function registerBackendDesktopStateIpcHandlers(
     })
     return readSettledSettings()
   })
+  const unsubscribeSettingsFile = registerBackendSettingsFileIpc(
+    opts,
+    applyBackendSettingsSideEffects
+  )
   registrar.handle(
     'settings:set-perf-notice-off',
     (_event, args: { id: PerfNoticeId; off: boolean }) => {
@@ -294,6 +299,7 @@ export function registerBackendDesktopStateIpcHandlers(
 
   return () => {
     unsubscribeSettings?.()
+    unsubscribeSettingsFile()
     unsubscribeUI?.()
     unsubscribeTrustedHooks()
     for (const channel of BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS) {

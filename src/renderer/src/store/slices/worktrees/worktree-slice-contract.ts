@@ -48,6 +48,7 @@ import type {
 import type { WorktreeRemovalTarget } from '../../../../../shared/worktree/removal/removal'
 import type { TerminalGitHubPRLink } from '../../../../../shared/terminal/links/terminal-github-pr-link-detector'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { PreservedBranchCleanup } from '../../../../../shared/git/branches/preserved-branch-cleanup'
 import type { PreservedBranchForceDeleteFailure } from '../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
 import type { TerminalPaneRecoveryOutcome } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type {
@@ -73,7 +74,7 @@ import type {
   WorktreeDeleteStateTarget
 } from './teardown/worktree-delete-state-types'
 
-import type { RendererRemoveWorktreeResult } from './teardown/renderer-remove-worktree-result'
+import type { WorktreeRemovalOutcome } from './teardown/renderer-remove-worktree-result'
 
 import type { PendingSidebarParents } from './metadata/pending-sidebar-parents'
 
@@ -237,7 +238,7 @@ export type WorktreeSlice = {
     target: WorktreeRemovalTarget,
     force?: boolean,
     options?: RemoveWorktreeOptions
-  ) => Promise<({ ok: true } & RendererRemoveWorktreeResult) | { ok: false; error: string }>
+  ) => Promise<WorktreeRemovalOutcome>
   markWorktreesDeleting: (worktrees: readonly (string | WorktreeDeleteStateTarget)[]) => void
   markWorktreesQueuedForDeletion: (
     worktrees: readonly (string | WorktreeDeleteStateTarget)[]
@@ -248,6 +249,7 @@ export type WorktreeSlice = {
     expectedHead: string,
     options?: {
       suppressToast?: boolean
+      confirmation?: PreservedBranchCleanup
       hostId?: ExecutionHostId
       runtimeEnvironmentId?: string
     }

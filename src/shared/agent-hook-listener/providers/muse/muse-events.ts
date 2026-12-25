@@ -12,6 +12,7 @@ import {
   foldAgentLeadStatus
 } from '../../../agent-status/lifecycle/agent-lead-status-fold'
 import { createMuseSessionLogState, readMusePendingUserInput } from './muse-session-log'
+import { readMuseStartingEffort, settleMuseEffortChange } from './muse-live-effort'
 import type { HookListenerState } from '../../listener-state'
 import type { MusePaneState } from './muse-pane-state'
 import {
@@ -36,13 +37,21 @@ function getMusePaneState(state: HookListenerState, paneKey: string): MusePaneSt
   return pane
 }
 
-function isChildSessionEvent(pane: MusePaneState, hookPayload: Record<string, unknown>): boolean {
+/** The child session this hook belongs to, or undefined for the main agent's own hooks. */
+function childSessionIdOfEvent(
+  pane: MusePaneState,
+  hookPayload: Record<string, unknown>
+): string | undefined {
   const sessionId = readString(hookPayload, 'session_id')
-  if (!sessionId) {
-    return false
+  const turnId = readString(hookPayload, 'turn_id')
+  // Muse 1.5 children report the parent's session_id and carry their own id as turn_id.
+  if (turnId && pane.childSessionIds.has(turnId)) {
+    return turnId
   }
   // Muse1.3 children reuse session_id as turn_id, including after a listener restart loses SubagentStart.
-  return pane.childSessionIds.has(sessionId) || readString(hookPayload, 'turn_id') === sessionId
+  return sessionId && (pane.childSessionIds.has(sessionId) || turnId === sessionId)
+    ? sessionId
+    : undefined
 }
 
 function readChildSessionId(hookPayload: Record<string, unknown>): string | undefined {
@@ -92,9 +101,9 @@ export function normalizeMuseEvent(
     }
     return null
   }
-  if (isChildSessionEvent(pane, hookPayload)) {
-    const childSessionId = readString(hookPayload, 'session_id')
-    if (childSessionId && pane.runningChildren.has(childSessionId)) {
+  const childSessionId = childSessionIdOfEvent(pane, hookPayload)
+  if (childSessionId) {
+    if (pane.runningChildren.has(childSessionId)) {
       pane.runningChildren.set(childSessionId, Date.now())
     }
     return null
@@ -106,6 +115,10 @@ export function normalizeMuseEvent(
   const sessionId = readString(hookPayload, 'session_id')
   if (sessionId && pane.log?.sessionId !== sessionId) {
     pane.log = createMuseSessionLogState(sessionId)
+  }
+  if (eventName === 'SessionStart' && pane.log) {
+    pane.log.effort = {}
+    void readMuseStartingEffort(pane.log.effort, readString(hookPayload, 'model'))
   }
 
   const toolName = readString(hookPayload, 'tool_name')
@@ -150,6 +163,7 @@ export function normalizeMuseEvent(
   if (stateName === 'working' && pane.log) {
     // Muse emits no request_user_input hook; only the session log proves its wait.
     const pendingInput = readMusePendingUserInput(pane.log, readString(hookPayload, 'turn_id'))
+    void settleMuseEffortChange(pane.log.effort, readString(hookPayload, 'model'))
     if (pendingInput) {
       stateName = 'waiting'
       toolEventName = 'PreToolUse'
@@ -193,6 +207,7 @@ export function normalizeMuseEvent(
       resetOnNewTurn: isNewTurnEvent('muse', eventName)
     }),
     agentType: 'muse',
+    model: readString(hookPayload, 'model'),
     toolName: snapshot.toolName,
     toolInput: snapshot.toolInput,
     interactivePrompt: snapshot.interactivePrompt,

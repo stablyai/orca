@@ -24,7 +24,6 @@ export { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS }
 export type AcpToolBackgroundOptions = {
   executeOnly?: boolean
   include?: (call: { name: string }) => boolean
-  excludeCallId?: string
   liveInTurn?: boolean
   liveExecuteOnly?: boolean
   unverifiable?: boolean

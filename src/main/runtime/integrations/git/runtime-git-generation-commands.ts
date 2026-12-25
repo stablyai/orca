@@ -296,11 +296,9 @@ export class RuntimeGitGenerationCommands {
     if (!localEnv.ok) {
       return { success: false, error: localEnv.error }
     }
-    return discoverCommitMessageModelsLocal(
-      typedAgentId,
-      localEnv.env,
-      agentCommandOverride,
-      wslDistro ? { cwd: target.worktree.path, wslDistro } : undefined
-    )
+    return discoverCommitMessageModelsLocal(typedAgentId, localEnv.env, agentCommandOverride, {
+      cwd: target.worktree.path,
+      wslDistro
+    })
   }
 }

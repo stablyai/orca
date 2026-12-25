@@ -188,17 +188,23 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
       }
       return false
     }
-    if (event.type === 'keydown') {
+    if (
+      event.type === 'keydown' &&
+      event.shiftKey &&
+      pane.terminal.buffer.active.type !== 'alternate' &&
+      getKittyKeyboardFlags() === 0
+    ) {
       const shouldSyncCurrentTerminal = (): boolean =>
         managerRef.current?.getPanes().some((candidate) => candidate.terminal === pane.terminal) ===
         true
-      if (event.key === 'PageUp' || event.key === 'Home') {
+      // Only Shift+PageUp/Down trigger xterm's built-in scroll; bare Home/End/PageUp/Down send escape bytes.
+      if (event.key === 'PageUp') {
         markTerminalPinnedViewport(pane.terminal)
         syncTerminalScrollIntentSoon(pane.terminal, {
           preservePinnedAtBottom: true,
           shouldSync: shouldSyncCurrentTerminal
         })
-      } else if (event.key === 'PageDown' || event.key === 'End') {
+      } else if (event.key === 'PageDown') {
         syncTerminalScrollIntentSoon(pane.terminal, { shouldSync: shouldSyncCurrentTerminal })
       }
     }

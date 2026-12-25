@@ -23,7 +23,9 @@ export function createStructuredAgentSessionPublicationWiring(input: {
     agents: () => input.deps().agents,
     observe: (id, journal, rows) => {
       input.client().requestFailures.observe(id, journal, rows)
+      input.client().turnCompletionFeed.replyEnds.noteCommit(id, rows)
       input.observeRows()?.(id, journal, rows)
+      input.deps().sidecarPromptSuggestions?.observeCommit(id, journal, rows)
       observeNativeChatPromptSubmissions(journal, rows)
       const delivery = input.delivery()
       if (delivery?.hasPendingOffAccount(id)) {
@@ -36,6 +38,7 @@ export function createStructuredAgentSessionPublicationWiring(input: {
     },
     forget: (id) => {
       input.client().requestFailures.forget(id)
+      input.deps().sidecarPromptSuggestions?.forget(id)
       // A closed chat's undecided run is asked again at its next open.
       forgetProviderRelayRunVerdict(id)
       takeProviderRelayFrontRefused(id)

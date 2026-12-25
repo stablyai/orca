@@ -1,9 +1,7 @@
 import React from 'react'
-import { Terminal } from 'lucide-react'
 import { useAppStore } from '@/store'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveNotificationTabOwner } from '@/attention/notification-subject-owner'
 import { terminalLayoutContainsLeaf } from '../../../../../../shared/workspace-session/workspace-session-pane-ownership'
@@ -53,12 +51,10 @@ function focusOrigin(workspace: Worktree, tab: Tab, paneKey: string | undefined)
 
 export function WorkspaceAttachmentOrigins({
   item,
-  workspace,
-  compact = false
+  workspace
 }: {
   item: WorkspaceAttachment
   workspace: Worktree
-  compact?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const names = useStructuredChatTabNames()
@@ -68,9 +64,7 @@ export function WorkspaceAttachmentOrigins({
     return null
   }
   return (
-    <div
-      className={compact ? 'flex shrink-0 items-center' : 'flex flex-wrap items-center gap-1 pl-5'}
-    >
+    <div className="flex flex-wrap items-center gap-1 pl-5">
       {origins.map((origin) => {
         const tab = tabs.find(
           (candidate) =>
@@ -87,35 +81,6 @@ export function WorkspaceAttachmentOrigins({
           origin.agent ||
           t('workspace.links.terminal', 'Terminal')
         const description = t('workspace.links.seenIn', 'Seen in {{label}}', { label })
-        if (compact) {
-          const unavailable = t('workspace.links.unavailableTab', 'Tab unavailable')
-          return (
-            <Tooltip key={getWorkspaceAttachmentOriginKey(origin)}>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  className="size-4"
-                  aria-disabled={!tab || undefined}
-                  aria-label={tab ? description : `${description} · ${unavailable}`}
-                  onKeyDown={(event) => event.stopPropagation()}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    if (tab) {
-                      focusOrigin(workspace, tab, origin.paneKey)
-                    }
-                  }}
-                >
-                  <Terminal className="size-3 text-muted-foreground" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                {tab ? description : `${description} · ${unavailable}`}
-              </TooltipContent>
-            </Tooltip>
-          )
-        }
         return tab ? (
           <Button
             key={getWorkspaceAttachmentOriginKey(origin)}

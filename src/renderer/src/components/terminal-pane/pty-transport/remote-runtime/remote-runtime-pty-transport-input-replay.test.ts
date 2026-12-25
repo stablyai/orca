@@ -8,6 +8,10 @@ import {
 import { createRemoteRuntimeTransportMocks } from '../remote/remote-runtime-pty-transport-test-harness'
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
 import './recovery/remote-runtime-pty-recovery-state'
+import {
+  BRACKETED_PASTE_END,
+  BRACKETED_PASTE_START
+} from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import { runTerminalPasteOperationWithTimeout } from '../../input/paste/terminal-paste-operation-timeout'
 import { writeTerminalPastePtyInput } from '../../input/paste/terminal-pty-paste-writer'
 import { executeTerminalPastePlan } from '../../input/paste/terminal-paste-executor'
@@ -120,6 +124,32 @@ function pasteChunk(transport: Parameters<typeof writeTerminalPastePtyInput>[0],
   )
 }
 
+function chunkedPastePlan(body: string): TerminalPastePlan {
+  return {
+    target: {
+      kind: 'terminal',
+      paneId: 1,
+      leafId: 'pane:1',
+      ptyId: 'remote:terminal-1',
+      runtime: { platform: 'linux', runtimeKey: 'remote', kind: 'remote-runtime' }
+    },
+    payload: {
+      plainText: body,
+      source: 'keyboard',
+      byteLength: body.length,
+      lineCount: body.split('\n').length - 1,
+      hasRichText: false,
+      hasControlSequences: false,
+      lineEndingByteLength: body.split('\n').length - 1
+    },
+    mode: 'chunked',
+    newlinePolicy: 'preserve',
+    runtimeKey: 'remote',
+    bracketed: true,
+    redactedDiagnostic: ''
+  }
+}
+
 async function connectPane(
   capabilities: Record<string, 1>,
   callbacks: { onWriteUnavailable?: () => void } = {},
@@ -219,30 +249,7 @@ describe('remote pane input across a silent outage', () => {
   it('cancels a bracketed paste whose opener ack was lost, without sending the multiline body', async () => {
     const { transport } = await connectPane({ inputAck: 1 })
     const body = 'echo first\necho second\n'
-    const plan: TerminalPastePlan = {
-      target: {
-        kind: 'terminal',
-        paneId: 1,
-        leafId: 'pane:1',
-        ptyId: 'remote:terminal-1',
-        runtime: { platform: 'linux', runtimeKey: 'remote', kind: 'remote-runtime' }
-      },
-      payload: {
-        plainText: body,
-        source: 'keyboard',
-        byteLength: body.length,
-        lineCount: 2,
-        hasRichText: false,
-        hasControlSequences: false,
-        lineEndingByteLength: 2
-      },
-      mode: 'chunked',
-      newlinePolicy: 'preserve',
-      runtimeKey: 'remote',
-      bracketed: true,
-      redactedDiagnostic: ''
-    }
-    const pasted = executeTerminalPastePlan(plan, {
+    const pasted = executeTerminalPastePlan(chunkedPastePlan(body), {
       pasteText: () => {},
       writePty: (data, signal) => writeTerminalPastePtyInput(transport, data, 'driving', signal)
     })
@@ -257,6 +264,41 @@ describe('remote pane input across a silent outage', () => {
     await expect(pasted).resolves.toMatchObject({ status: 'cancelled' })
     expect(sentText()).not.toContain('echo first')
     transport.destroy?.()
+  })
+
+  it('closes an interrupted bracketed paste before later typing, even after a long hold', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { transport, streamId } = await connectPane({ inputAck: 1 })
+    const body = 'x'.repeat(40 * 1024)
+    const pasted = executeTerminalPastePlan(chunkedPastePlan(body), {
+      pasteText: () => {},
+      writePty: (data, signal) => writeTerminalPastePtyInput(transport, data, 'driving', signal),
+      isHoldingInput: () => transport.isHoldingInput?.() === true
+    })
+    await vi.waitFor(() => expect(sentText()).toBe(BRACKETED_PASTE_START))
+    emitInputAck(streamId, sentInputs()[0].seq)
+    await vi.waitFor(() => expect(sentInputs()).toHaveLength(2))
+    emitInputAck(streamId, sentInputs()[1].seq)
+    subscriptionCallbacks?.onClose?.()
+
+    await vi.advanceTimersByTimeAsync(TERMINAL_REMOTE_PASTE_OPERATION_TIMEOUT_MS + 1_000)
+    await expect(pasted).resolves.toMatchObject({
+      status: 'cancelled',
+      reason: 'target-disconnected'
+    })
+    expect(transport.sendInput('ls\r', 'driving')).toBe(true)
+
+    const reattach = subscribeFrameCount()
+    attachStream(latestSubscribePayload().streamId, { inputAck: 1 })
+    await vi.waitFor(() => expect(sentInputs(reattach)).toHaveLength(1))
+    expect(sentInputs(reattach)[0].text).toBe(BRACKETED_PASTE_END)
+    emitInputAck(latestSubscribePayload().streamId, sentInputs(reattach)[0].seq)
+    await vi.waitFor(() =>
+      expect(sentInputs(reattach).map((input) => input.text)).toEqual([BRACKETED_PASTE_END, 'ls\r'])
+    )
   })
 
   it.each([1, 2])(

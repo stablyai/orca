@@ -151,21 +151,24 @@ type MemberBase = {
   onWarning?: (warning: string) => void
 }
 
+/** The refs a member's base name can mean, in the order they are tried. */
+export function taskFolderBaseCandidates(ref: string | undefined, remote: string): string[] {
+  const trimmed = ref?.trim()
+  if (!trimmed || trimmed.startsWith('-') || trimmed.includes('\0')) {
+    return []
+  }
+  if (trimmed.startsWith('refs/') || trimmed.startsWith(`${remote}/`)) {
+    return [trimmed]
+  }
+  return trimmed.includes('/')
+    ? [trimmed, `${remote}/${trimmed}`]
+    : [`${remote}/${trimmed}`, trimmed]
+}
+
 async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string | undefined> {
   const rawRemote = args.memberDefaultRemote?.trim()
   const remote = assertSafeGitArg(rawRemote || 'origin', 'remote')
-  const expand = (ref: string | undefined): string[] => {
-    const trimmed = ref?.trim()
-    if (!trimmed || trimmed.startsWith('-') || trimmed.includes('\0')) {
-      return []
-    }
-    if (trimmed.startsWith('refs/') || trimmed.startsWith(`${remote}/`)) {
-      return [trimmed]
-    }
-    return trimmed.includes('/')
-      ? [trimmed, `${remote}/${trimmed}`]
-      : [`${remote}/${trimmed}`, trimmed]
-  }
+  const expand = (ref: string | undefined): string[] => taskFolderBaseCandidates(ref, remote)
   const override = args.memberOverrideBase?.trim()
   const projectBase = args.memberDefaultBase?.trim() || (rawRemote && `${remote}/HEAD`)
   const candidates = override
@@ -225,12 +228,13 @@ async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string 
   return undefined
 }
 
+/** Returns the base ref the member's branch started from, if one was named. */
 export async function addTaskFolderGitMember(
   args: MemberBase & {
     branchName: string
     checkoutPath: string
   }
-): Promise<void> {
+): Promise<string | undefined> {
   const branch = assertSafeGitArg(args.branchName, 'branch')
   if (await taskFolderBranchExists(args.repoPath, branch)) {
     throw new Error(
@@ -260,4 +264,5 @@ export async function addTaskFolderGitMember(
       { ...options, remoteTrackingBase: remoteTrackingBase ?? undefined }
     )
   }
+  return base
 }

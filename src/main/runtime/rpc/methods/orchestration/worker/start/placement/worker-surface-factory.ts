@@ -20,7 +20,7 @@ type WorkerSurfaceFactoryArgs = {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   dispatchId: string
-  taskId: string
+  terminalTitle: string
   parentPermission?: CoordinatorChatPermission
   launch: { preferences?: AgentLaunchPreferences }
   effects: WorkerEffect[]
@@ -74,7 +74,7 @@ export function workerSurfaceFactory(
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
-        taskId: args.taskId,
+        title: args.terminalTitle,
         effects: args.effects,
         person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
       })

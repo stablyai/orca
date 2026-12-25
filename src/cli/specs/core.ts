@@ -107,7 +107,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'allow-failed-archive-hook'
     ],
     notes: [
-      'Needs an explicit workspace: --worktree current and active are refused, and the error names the selector they resolve to right now, as `git worktree remove` needs a path. For a non-root folder workspace, removes its Orca entry and stops its sessions without deleting the folder or touching Git. The folder project root cannot be removed with this command. For a group folder workspace (folder:<id>, or a path:/name: selector that matches one), Orca forgets it and the folder stays on disk; --delete-branch is refused; --run-hooks runs its group Archive script on supported hosts.',
+      'Needs an explicit workspace: --worktree current and active are refused, and the error names the selector they resolve to right now, as `git worktree remove` needs a path. For a non-root folder workspace, removes its Orca entry and stops its sessions without deleting the folder or touching Git. But if the entry has its own Git checkouts (taskFolderMembers in orca worktree list --json), it deletes them; without --force it refuses over uncommitted changes there, but not over ignored files. The folder project root cannot be removed with this command. For a group folder workspace (folder:<id>, or a path:/name: selector that matches one), Orca forgets it and the folder stays on disk; --delete-branch is refused; --run-hooks runs its group Archive script on supported hosts.',
       'Use --worktree "id:<full-instance-id>" with the full id from orca worktree list --json to select one folder workspace; several entries can share the same path.',
       "For a Git worktree, once any archive hook and the Git checks pass, removal stops its terminals and agent sessions even without --force; without --force it then refuses if Orca cannot prove they exited, possibly after some have already stopped. A folder workspace's sessions are stopped best-effort with no exit check.",
       'Works from a terminal or agent session inside the workspace it removes: after every check passes, Orca answers with removing: true and stopsCaller: true, then stops that workspace, the caller included, and removes it. A failure after that answer keeps the workspace and reaches only the Orca log. An Orca too old to answer first refuses instead.',
@@ -176,7 +176,15 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Wait for a terminal condition',
     usage:
       'orca terminal wait [--terminal <handle>] --for exit|tui-idle [--timeout-ms <ms>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'for', 'timeout-ms']
+    allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'for', 'timeout-ms'],
+    notes: [
+      'exit waits until the process of the terminal itself ends. A command typed into a shell can finish while the shell stays open, so read the terminal to see that. tui-idle waits until an agent CLI such as Claude Code or Codex stops working and shows its prompt.',
+      'Always pass --timeout-ms. A timeout means the condition has not been met yet, not that the terminal failed.'
+    ],
+    examples: [
+      'orca terminal wait --terminal term_abc123 --for exit --timeout-ms 60000 --json',
+      'orca terminal wait --terminal term_abc123 --for tui-idle --timeout-ms 300000 --json'
+    ]
   },
   {
     path: ['terminal', 'create'],
@@ -209,7 +217,8 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'terminal'],
     notes: [
       'It asks an Orca window to show the terminal; agents should run it only when the user asked to switch.',
-      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming."
+      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming.",
+      'This is a request. With --json, result.focus.navigated: false means no window confirmed it, so do not tell the user their screen changed.'
     ],
     examples: ['orca terminal switch --terminal term_abc123']
   },
@@ -219,7 +228,10 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Set or clear the title of a terminal tab',
     usage: 'orca terminal rename [--terminal <handle>] [--title <text>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'title'],
-    notes: ['Omit --title or pass an empty string to reset to the auto-generated title.'],
+    notes: [
+      'Omit --title or pass an empty string to reset to the auto-generated title.',
+      'A chat tab has no terminal handle; rename it with `orca chat rename`.'
+    ],
     examples: [
       'orca terminal rename --terminal term_abc123 --title "RUNNER"',
       'orca terminal rename --terminal term_abc123 --json'
@@ -233,6 +245,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'orca terminal split [--terminal <handle>] [--direction horizontal|vertical] [--command <text>] [--retry-split <leafId>] [--keep-open] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'direction', 'command', 'retry-split', 'keep-open'],
     notes: [
+      '--direction vertical puts the panes side by side; --direction horizontal stacks them.',
       'Run from an orchestration worker, the new pane closes when that worker closes; pass --keep-open to keep it.',
       'A timeout does not mean the split failed: the pane may still open and run --command. Re-run the same command with --retry-split <leafId> from the error to wait for that pane instead of splitting again.'
     ],

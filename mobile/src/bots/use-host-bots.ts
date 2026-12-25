@@ -29,7 +29,7 @@ export function useHostBots(args: {
   serverHosts: readonly MobileRelayHost[]
   /** Current connection's confirmed relay hosts snapshot; null until discovery confirms. */
   confirmedServerHosts?: readonly MobileRelayHost[] | null
-  /** Incremented by pull-to-refresh so failed first-read targets retry even when worktree IDs are unchanged. */
+  /** Incremented by pull-to-refresh, which reads every host's listing again. */
   refreshGeneration?: number
   /** True while a kept-mounted sidebar is hidden: stops timers and reads while preserving listings. */
   paused?: boolean
@@ -112,7 +112,7 @@ export function useHostBots(args: {
     if (enabled && lastRefreshGeneration.current !== refreshGeneration) {
       lastRefreshGeneration.current = refreshGeneration
       if (pairedHostId) {
-        botQueries.retryListings(cache, pairedHostId)
+        botQueries.rereadListings(cache, pairedHostId)
       }
     }
   }, [cache, enabled, deadlines, refreshGeneration, pairedHostId, timers])

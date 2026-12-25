@@ -90,7 +90,7 @@ export function MobileSessionSidebar({
     if (tab.id !== activeSessionTabId) {
       // The one tab switch that buzzes: the user picked it. Landing tabs, splits and links stay quiet.
       triggerSelection()
-      switchSessionTab(tab)
+      switchSessionTab(tab, { wakeWslDistro: true })
     }
     if (!sidebar.docked) {
       sidebar.close()

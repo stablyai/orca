@@ -7,11 +7,11 @@ import type {
 import type { StructuredAgentSessionAdapterStop } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { optionAnswerWithDescription } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-option-answer'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import {
   CLAUDE_MCP_ELICITATION_PROMPT_PREFIX,
   claudePromptQuestions,
   isClaudeElicitationReply,
-  isClaudePromptRecord,
   readClaudePromptString,
   type ClaudePendingPrompt,
   type ClaudePromptReply
@@ -92,7 +92,7 @@ function questionAnswer(prompt: ClaudePendingPrompt, questionId: string, optionI
   const question = claudePromptQuestions(prompt.input)[questionIndex]
   const options = Array.isArray(question?.options) ? question.options : []
   const option = options[optionIndex]
-  const record = isClaudePromptRecord(option) ? option : null
+  const record = isPlainRecord(option) ? option : null
   const label = record ? readClaudePromptString(record.label) : null
   if (decoded.questionId === `q${questionIndex + 1}` && label) {
     return optionAnswerWithDescription(label, record?.description)
@@ -102,7 +102,7 @@ function questionAnswer(prompt: ClaudePendingPrompt, questionId: string, optionI
   }
   const legacyChoice = options.some(
     (candidate) =>
-      isClaudePromptRecord(candidate) && readClaudePromptString(candidate.label) === decoded.answer
+      isPlainRecord(candidate) && readClaudePromptString(candidate.label) === decoded.answer
   )
   return decoded.questionId === questionId && (legacyChoice || decoded.answer.trim().length > 0)
     ? decoded.answer

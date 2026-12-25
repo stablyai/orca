@@ -203,7 +203,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       queriedRepos: RepoSummary[],
       taskPage = 0,
       isCurrent: () => boolean = () => true,
-      options?: { wakeWslDistro?: TasksWslWake; query?: string }
+      options?: { wakeWslDistro?: TasksWslWake; query?: string; perRepoLimit?: number }
     ): Promise<GitHubItemsPageResult> =>
       fetchGitHubItemsPageRequest(
         requestClient,
@@ -223,7 +223,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       queries: readonly string[],
       taskPage = 0,
       isCurrent: () => boolean = () => true,
-      options?: { wakeWslDistro?: TasksWslWake }
+      options?: { wakeWslDistro?: TasksWslWake; perRepoLimit?: number }
     ): Promise<GitHubItemsPageResult[]> =>
       fetchGitHubItemsBatchRequest(
         requestClient,

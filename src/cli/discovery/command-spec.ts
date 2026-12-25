@@ -1,6 +1,8 @@
 export type CommandSpec = {
   path: string[]
   aliases?: string[][]
+  // Former paths that still dispatch but stay out of help, agent-context and suggestions.
+  retiredPaths?: string[][]
   argumentMode?: 'parsed' | 'passthrough'
   // Prevent typo recovery from suggesting destructive actions for unrelated commands.
   destructive?: boolean
@@ -27,5 +29,5 @@ export type CommandSpec = {
 export type IdentityFlag = 'from' | 'terminal'
 
 export function specPaths(spec: CommandSpec): string[][] {
-  return spec.aliases ? [spec.path, ...spec.aliases] : [spec.path]
+  return [spec.path, ...(spec.aliases ?? []), ...(spec.retiredPaths ?? [])]
 }

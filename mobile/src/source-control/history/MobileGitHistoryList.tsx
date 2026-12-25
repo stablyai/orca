@@ -130,12 +130,18 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       try {
         // The base PRs and rebases target; without one the host lists HEAD's whole history.
         // A failed lookup is a load failure; only a repo with no base gets HEAD's whole history.
-        const readBaseRef = async () =>
-          (await resolveMobileBranchBaseRefs(client, worktreeId)).readEffectiveBaseRef()
-        let baseRef = await readBaseRef()
+        const readBaseRefs = () => resolveMobileBranchBaseRefs(client, worktreeId)
+        const baseRefs = await readBaseRefs()
+        let baseRef = await baseRefs.readEffectiveBaseRef()
         let result = await fetchMobileGitHistory(client, worktreeId, { baseRef, skip: 0 }, wake)
-        // The passive base lookup may have met the distro this read just started; ask once more.
-        const startedBase = wake && baseRef === null ? await readBaseRef().catch(() => null) : null
+        // The passive base lookup was refused by the distro this read just started; ask once more.
+        const startedBase =
+          wake && baseRefs.defaultBaseRefused
+            ? await readBaseRefs().then(
+                (started) => started.readEffectiveBaseRef(),
+                () => null
+              )
+            : null
         if (startedBase !== null) {
           baseRef = startedBase
           result = await fetchMobileGitHistory(client, worktreeId, { baseRef, skip: 0 })

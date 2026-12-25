@@ -87,7 +87,11 @@ function listed(state: SharedBotHostsState, { placeholder = true } = {}): void {
       { hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' },
       ...state.hosts.map((view) => ({
         hostId: toRuntimeExecutionHostId(view.environmentId),
-        state: view.accepting ? ('connecting' as const) : ('offline' as const),
+        state: view.hostFull
+          ? ('full' as const)
+          : view.accepting
+            ? ('connecting' as const)
+            : ('offline' as const),
         ...(placeholder ? { placeholder: sharedBotPlaceholder(view) } : {})
       }))
     ],
@@ -147,6 +151,19 @@ export const acceptedOffline = defineFixture({
   setup: () =>
     listed({
       hosts: [{ ...ACCEPTED, accepting: false, link: 'offline' }],
+      sharing: true,
+      requests: []
+    }),
+  render: () => <Sidebar />
+})
+
+/** Its owner's computer is on but has as many connections as it takes: the row says that. */
+export const acceptedHostFull = defineFixture({
+  width: 300,
+  store: STORE,
+  setup: () =>
+    listed({
+      hosts: [{ ...ACCEPTED, accepting: false, link: 'offline', hostFull: true }],
       sharing: true,
       requests: []
     }),

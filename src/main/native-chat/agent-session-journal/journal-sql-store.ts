@@ -162,7 +162,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     }
   }
 
-  write(
+  protected writeCommand(
     operation: JournalSqlStoreOperation,
     prepare?: JournalSqlStorePrepare
   ): Promise<JournalWriterCommit> {

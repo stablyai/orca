@@ -1,5 +1,5 @@
 import { buildImageDataUri } from '../../../../../../shared/file-preview/image-data-uri'
-import { isRecord } from '../document/ipynb-parse'
+import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
 
 const ATTACHMENT_PREFIX = 'attachment:'
 
@@ -21,7 +21,7 @@ export function resolveIpynbAttachmentImageDataUri(
 ): string | undefined {
   const name = decodeAttachmentName(src.slice(ATTACHMENT_PREFIX.length))
   const bundle = attachments && Object.hasOwn(attachments, name) ? attachments[name] : undefined
-  if (!isRecord(bundle)) {
+  if (!isPlainRecord(bundle)) {
     return undefined
   }
   for (const [mime, value] of Object.entries(bundle)) {
@@ -69,7 +69,7 @@ function sameEntries(
   if (a === b) {
     return true
   }
-  if (!isRecord(a) || !isRecord(b)) {
+  if (!isPlainRecord(a) || !isPlainRecord(b)) {
     return false
   }
   const keysA = Object.keys(a)

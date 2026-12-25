@@ -36,7 +36,7 @@ import { useGroupItemOwnerCheck, type GroupItemOwner } from './bot-group-items-s
 import { useBotItemsHeldView } from './items/use-bot-items-held-view'
 import { useBotItemOpenRequest } from './items/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
-import { useBotItemWalk } from './items/use-bot-item-walk'
+import { loadedBotItemWalkList, useBotItemWalk } from './items/use-bot-item-walk'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import { useBotGroupItems } from './use-bot-group-items'
 import type { BotNeedView } from './use-bot-now'
@@ -118,7 +118,10 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const facePictures = useMemo(() => shareGroupAvatarUploads(pictures), [pictures])
   useEffect(() => facePictures.retain(members), [facePictures, members])
   const [openOwner, setOpenOwner] = useState<GroupItemOwner | null>(null)
-  const walk = useBotItemWalk(merged.list, walkKey)
+  const walk = useBotItemWalk(
+    isHeld ? loadedBotItemWalkList(merged.list.groups) : merged.list,
+    walkKey
+  )
   const openItem = (uid: string, ownerBotId?: string, ownerHostId?: string): void => {
     setReturnTo(null)
     setOpenOwner(ownerBotId ? { uid, botId: ownerBotId, hostId: ownerHostId } : null)

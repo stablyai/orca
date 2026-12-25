@@ -5,18 +5,21 @@ import type {
   TaskFolderMemberCheckout,
   TaskFolderRecord
 } from '../../../../shared/project/task-folder/task-folder-types'
+import { englishTranslate } from '../../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { copyCompanionIncludedFiles } from './task-folder-include-copy'
 import { addTaskFolderGitMember, runTaskFolderGit } from './task-folder-git'
 import type {
   ProjectMultiMemberWorktreePlan,
   ResolvedWorktreeMember
 } from './project-worktree-companion-members'
+import { memberPathKey } from './member-folder-names'
 import { linkLooseFiles } from './link-loose-files'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 
 function pathsOverlap(left: string, right: string): boolean {
-  const a = left.toLowerCase()
-  const b = right.toLowerCase()
+  const a = memberPathKey(left)
+  const b = memberPathKey(right)
   return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
 }
 
@@ -98,7 +101,7 @@ export async function materializePlainFolderTaskFolder(args: {
   refreshRemoteBase?: boolean
 }): Promise<{
   taskFolderId: string
-  staleBaseWarning?: string
+  warning?: string
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
   linkedRootEntries: string[]
@@ -149,7 +152,7 @@ export async function materializePlainFolderTaskFolder(args: {
         continue
       }
 
-      await addTaskFolderGitMember({
+      const baseRef = await addTaskFolderGitMember({
         repoPath: companion.sourcePath,
         memberDisplayName: companion.displayName,
         memberOverrideBase: memberBaseBranches?.[companion.memberId],
@@ -186,17 +189,33 @@ export async function materializePlainFolderTaskFolder(args: {
         relativePath,
         ...(companion.repoId ? { repoId: companion.repoId } : {}),
         branch: branchName,
+        ...(baseRef ? { baseRef } : {}),
         ...(gitdirPath ? { gitdirPath } : {}),
         ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
         branchCreatedByOrca: true
       })
     }
 
-    const linkedRootEntries = await linkLooseFiles(
+    const { linkedRootEntries, failure } = await linkLooseFiles(
       plan.anchor.sourcePath,
       taskRootPath,
       usedRelativePaths
     )
+
+    if (failure) {
+      const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+      warnings.push(
+        failure === 'cross-device'
+          ? translate(
+              'newWorkspace.looseFilesAcrossDrives',
+              'Orca couldn’t link some files outside Git across drives. Open them in the project folder or create a workspace on the same drive as the project.'
+            )
+          : translate(
+              'newWorkspace.looseFilesUnavailable',
+              'Orca couldn’t link some files outside Git to this workspace. Open them in the project folder.'
+            )
+      )
+    }
 
     const now = Date.now()
     const record: TaskFolderRecord = {
@@ -217,7 +236,7 @@ export async function materializePlainFolderTaskFolder(args: {
     )
 
     return {
-      ...(warnings.length ? { staleBaseWarning: warnings.join(' ') } : {}),
+      ...(warnings.length ? { warning: warnings.join(' ') } : {}),
       taskFolderId,
       taskFolderRoot: taskRootPath,
       members,

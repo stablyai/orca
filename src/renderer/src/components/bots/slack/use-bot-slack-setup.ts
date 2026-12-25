@@ -26,17 +26,11 @@ import {
 import {
   initialSlackSetupStep,
   refusedSlackSetupStep,
+  type SetupMount,
   type SlackSetUpOptions,
   type BotSlackSetupStep
 } from './slack-setup-step'
 import { openedKey, openedSlackPages, type OpenedSlackPage } from './slack-opened-pages'
-
-/** One open of the dialog, compared by identity. */
-type SetupMount = {
-  readonly openedAt: number
-  readonly admission: AbortController
-  started: boolean
-}
 
 /** `teamId`: finish or update the bot's app in that workspace; none: its first, or another one. */
 export function useBotSlackSetup(
@@ -133,7 +127,7 @@ export function useBotSlackSetup(
     async (
       teamId: string,
       mount: SetupMount | null,
-      { sharedAccountId, only, unasked, orca }: SlackSetUpOptions = {}
+      { sharedAccountId, only, unasked, orca, ask }: SlackSetUpOptions = {}
     ) => {
       if (mount === null || mounted.current !== mount) {
         return
@@ -145,7 +139,8 @@ export function useBotSlackSetup(
         setStep(orca ? { ...orca, busy: true } : { kind: 'setting-up' })
       }
       const host = botSlackCalls(bot.hostId)
-      const args = { botId: bot.id, teamId, ...(only ? {} : { viaOrca: true as const }) }
+      const viaOrca = { viaOrca: true, adminRequest: ask ? 'send' : 'offer' } as const
+      const args = { botId: bot.id, teamId, ...(only ? {} : viaOrca) }
       const result = await settleSlackSetup(
         teamId,
         () =>
@@ -167,7 +162,7 @@ export function useBotSlackSetup(
           await showOrca(result.step, mount, open)
         } else {
           void refreshBotSlack(bot)
-          setStep(result.step)
+          setStep({ ...result.step, ...(sharedAccountId ? { sharedAccountId } : {}) })
         }
         return
       }
@@ -270,7 +265,9 @@ export function useBotSlackSetup(
   const expired = useSlackLinkExpired(linkStep?.link?.expiresAt ?? null)
   const { installed, otherUser, uncertain, view } = useSlackApprovalOutcome(
     bot,
-    step.kind === 'prepare' || step.kind === 'orca' ? step.teamId : (linkStep?.teamId ?? null),
+    step.kind === 'prepare' || step.kind === 'orca' || step.kind === 'admin'
+      ? step.teamId
+      : (linkStep?.teamId ?? null),
     (linkStep !== null && !expired) || step.kind === 'orca',
     step.kind === 'waiting' ? step.returnUrl : null,
     step.kind === 'orca' ? step : null
@@ -321,8 +318,8 @@ export function useBotSlackSetup(
     desktopTeamNames,
     view,
     retry: start,
-    setUp: (setupTeam: string, sharedAccountId?: string) =>
-      setUp(setupTeam, mounted.current, { sharedAccountId }),
+    setUp: (setupTeam: string, sharedAccountId?: string, ask?: true) =>
+      setUp(setupTeam, mounted.current, { sharedAccountId, ask }),
     connectOnly: (setupTeam: string, sharedAccountId?: string) =>
       setUp(setupTeam, mounted.current, { sharedAccountId, only: true }),
     continueInSlack,

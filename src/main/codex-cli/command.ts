@@ -12,9 +12,11 @@ import {
 import { WINDOWS_ONLY_AGENT_CLI_DIR } from './windows-only-agent-cli'
 import { isAbsolute } from 'node:path'
 import {
+  installedManagedAgentCommand,
   managedAgentCommand,
   type ManagedAgentCliId
 } from '../managed-agent-cli/managed-agent-cli-registry'
+import { probeOpenCodeCliVersion } from '../opencode/model-launch/opencode-cli-version'
 import { readWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 
 export {
@@ -129,7 +131,17 @@ export async function resolveOpenCodeCommandForDelete(): Promise<string> {
     return opencode2
   }
   const opencode = await lookup('opencode')
-  return opencode ?? `${WINDOWS_ONLY_AGENT_CLI_DIR}/opencode`
+  if (opencode && isAbsolute(opencode)) {
+    // A 1.x `opencode` cannot delete 2.x sessions, so Orca's copy is used then.
+    const useManagedCopy =
+      installedManagedAgentCommand('opencode2') !== null &&
+      (await probeOpenCodeCliVersion({ executablePath: opencode, env: process.env })).pluginApi ===
+        'v1'
+    if (!useManagedCopy) {
+      return opencode
+    }
+  }
+  return managedAgentCommand('opencode2') ?? opencode ?? `${WINDOWS_ONLY_AGENT_CLI_DIR}/opencode`
 }
 
 export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {

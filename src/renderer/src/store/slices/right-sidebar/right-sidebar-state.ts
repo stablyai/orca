@@ -1,3 +1,4 @@
+import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
 import type { EditorGet, EditorSet } from '../editor/types/editor-set-get'
 import type {
   ActiveRightSidebarTab,
@@ -20,10 +21,13 @@ export type RightSidebarState = {
   rightSidebarTabBeforeBots: ActiveRightSidebarTab | null
   rightSidebarExplorerView: RightSidebarExplorerView
   rightSidebarRouteRequestId: number
+  /** An Explorer reveal targets a specific workspace. Other requests follow the active page. */
+  rightSidebarRouteWorktreeId: string | null
   /** Whether the latest route asked Agents to focus its search box (keyboard activation of its tab). */
   rightSidebarRouteFocusesVaultSearch: boolean
   /** Set to ask the Agent Session Search panel to widen to all computers and focus its box. */
   aiVaultSearchFocusRequested: boolean
+  /** Explicit folder choices for this session, retained when Settings unmounts the sidebar. */
   rightSidebarTabByWorktree: Record<string, ActiveRightSidebarTab>
   rightSidebarExplorerViewByWorktree: Record<string, RightSidebarExplorerView>
   /** In memory: the tab the mounted sidebar renders, which differs from rightSidebarTab when that tab is hidden here. */
@@ -40,6 +44,8 @@ export type RightSidebarState = {
   setRightSidebarOpen: (open: boolean) => void
   setRightSidebarWidth: (width: number) => void
   setRightSidebarTab: (tab: ActiveRightSidebarTab, options?: { focusVaultSearch?: boolean }) => void
+  reconcileRightSidebarTab: (previous: ActiveRightSidebarTab, tab: ActiveRightSidebarTab) => void
+  rememberRightSidebarTab: (workspaceKey: string, tab: ActiveRightSidebarTab | null) => void
   showRightSidebarFiles: () => void
   showRightSidebarSearch: (payload?: {
     query?: string | null
@@ -60,6 +66,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     rightSidebarTabBeforeBots: null,
     rightSidebarExplorerView: 'files',
     rightSidebarRouteRequestId: 0,
+    rightSidebarRouteWorktreeId: null,
     rightSidebarRouteFocusesVaultSearch: false,
     aiVaultSearchFocusRequested: false,
     rightSidebarTabByWorktree: {},
@@ -79,9 +86,31 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
       set((s) => ({
         rightSidebarTab: tab,
         rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+        rightSidebarRouteWorktreeId: null,
         rightSidebarRouteFocusesVaultSearch: tab === 'vault' && options?.focusVaultSearch === true,
         ...(tab === 'explorer' ? { rightSidebarExplorerView: 'files' as const } : {})
       })),
+    // Cleaning a stale global route must not issue a request against the currently visible folder.
+    reconcileRightSidebarTab: (previous, tab) =>
+      set((s) =>
+        s.rightSidebarTab === previous
+          ? {
+              rightSidebarTab: tab,
+              rightSidebarExplorerView: 'files',
+              rightSidebarRouteFocusesVaultSearch: false
+            }
+          : {}
+      ),
+    rememberRightSidebarTab: (workspaceKey, tab) =>
+      set((s) =>
+        (s.rightSidebarTabByWorktree[workspaceKey] ?? null) === tab
+          ? {}
+          : {
+              rightSidebarTabByWorktree: replaceRecordEntries(s.rightSidebarTabByWorktree, [
+                [workspaceKey, tab]
+              ])
+            }
+      ),
     showRightSidebarFiles: () =>
       set((s) => {
         const id = s.activeWorktreeId
@@ -92,6 +121,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
           rightSidebarTab: 'explorer',
           rightSidebarExplorerView: 'files',
           rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          rightSidebarRouteWorktreeId: null,
           ...(id && {
             rightSidebarExplorerViewByWorktree: {
               ...s.rightSidebarExplorerViewByWorktree,
@@ -128,6 +158,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
           rightSidebarTab: 'explorer' as const,
           rightSidebarExplorerView: 'files' as const,
           rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          rightSidebarRouteWorktreeId: null,
           ...(s.activeWorktreeId
             ? {
                 rightSidebarExplorerViewByWorktree: {
@@ -187,6 +218,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
         rightSidebarOpen: true,
         rightSidebarTab: 'vault' as const,
         rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+        rightSidebarRouteWorktreeId: null,
         aiVaultSearchFocusRequested: true
       })),
     clearAiVaultSearchFocusRequest: () => set({ aiVaultSearchFocusRequested: false }),

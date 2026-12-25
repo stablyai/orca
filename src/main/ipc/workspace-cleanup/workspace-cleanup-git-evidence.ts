@@ -48,6 +48,7 @@ export type WorkspaceCleanupGitEvidence = {
   branch?: string
   missingCheckout?: boolean
   blockers: WorkspaceCleanupBlocker[]
+  blockersByRepo?: Record<string, WorkspaceCleanupBlocker[]>
 }
 
 /** Unique changed paths; null when the status read was capped, since the total is then unknown. */

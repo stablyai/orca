@@ -59,7 +59,7 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
           }
 
           if (error && (error as NodeJS.ErrnoException & { killed?: boolean }).killed) {
-            if (execOptions?.timeoutError) {
+            if (execOptions?.timeoutError && !execOptions.connectOnly) {
               reject(execOptions.timeoutError)
               return
             }
@@ -70,7 +70,10 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
                 this.destroySession(sessionName)
               }
             }
-            reject(new BrowserError('browser_error', 'Browser command timed out'))
+            reject(
+              execOptions?.timeoutError ??
+                new BrowserError('browser_error', 'Browser command timed out')
+            )
             return
           }
 

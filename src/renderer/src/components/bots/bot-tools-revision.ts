@@ -1,6 +1,8 @@
+import { createListenerSet } from '../../../../shared/collections/listener-set'
+
 // Bumped by every change from this window, so the Tools section, Connectors and chat cards read again.
 let revision = 0
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 export function toolsRevision(): number {
   return revision
@@ -8,9 +10,7 @@ export function toolsRevision(): number {
 
 /** Tells every reader to look again; `changed` also drops what was read before. */
 export function notifyToolReaders(): void {
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 export function changed(): void {
@@ -22,7 +22,4 @@ export function retryBotToolCheck(): void {
   changed()
 }
 
-export function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribe = listeners.subscribe

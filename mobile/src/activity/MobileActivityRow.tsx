@@ -13,7 +13,6 @@ import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/host-bots-read'
 import { itemQuestionLine } from '../bots/items/MobileBotItemRow'
-import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import { feedAskLine } from '../home/feed-ask-line'
 import { PressWash } from '../components/list/PressWash'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
@@ -76,7 +75,7 @@ function rowText(entry: ActivityEntry, project: ActivityProject | null, t: Trans
       // An ask reads the same here as on Feed.
       rowNeedsYou(row)
         ? feedAskLine(row.entry.agent, t)
-        : markdownPreviewLine(agentListPreview(row.entry.agent, group, row.title))
+        : agentListPreview(row.entry.agent, group, row.title)
     ]
       .filter(Boolean)
       .join(' · '),

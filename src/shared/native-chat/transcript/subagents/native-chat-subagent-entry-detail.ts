@@ -18,7 +18,8 @@ export function subagentEntryDetail(entry: NativeChatSubagentEntry): string | nu
     working && entry.operation
       ? formatAgentToolPreviewLine(
           { toolName: entry.operation.toolName, toolInput: entry.operation.input },
-          false
+          false,
+          true
         )
       : ''
   // Lines become separate clauses, so list items don't run together on one row.
@@ -76,6 +77,14 @@ function maskCodeSpans(text: string): { masked: string; restore: (value: string)
     masked: masked + text.slice(cursor),
     restore: (value) => value.replace(token, (_, at: string) => contents[Number(at)])
   }
+}
+
+/** The task's own name: empty when the host had none and wrote its `subagent` placeholder, whose ordinal stays. */
+export function subagentGivenName(label: string): string {
+  return label
+    .trim()
+    .replace(/^subagent(?=\s+\d+$|$)/i, '')
+    .trim()
 }
 
 /** `claude-opus-5-5` reads as `Opus 5.5`, `gpt-5.5` as `GPT-5.5`: the chat already names the provider. */

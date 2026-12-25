@@ -202,6 +202,7 @@ export async function forceDeletePreservedBranchBatch(
             .getState()
             .forceDeletePreservedBranch(branch.worktreeId, branch.branchName, branch.expectedHead, {
               suppressToast: true,
+              confirmation: branch,
               ...(branch.hostId ? { hostId: branch.hostId } : {}),
               ...(branch.runtimeEnvironmentId
                 ? { runtimeEnvironmentId: branch.runtimeEnvironmentId }

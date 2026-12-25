@@ -165,6 +165,14 @@ export function sharedBotHostOf(hostId: ExecutionHostId): SharedBotHostView | nu
     : null
 }
 
+/** The user opened something on this host: main ends any wait after a refusal. */
+export function dialSharedBotHostNow(hostId: ExecutionHostId): void {
+  const shared = sharedBotHostOf(hostId)
+  if (shared && shared.link !== 'live') {
+    void window.api.sharedBotHosts.dialHeldNow?.({ environmentId: shared.environmentId })
+  }
+}
+
 /** `sharedBotHostOf` as a yes/no, for filters that skip shared agents' hosts. */
 export function isSharedBotHost(hostId: ExecutionHostId): boolean {
   return sharedBotHostOf(hostId) !== null

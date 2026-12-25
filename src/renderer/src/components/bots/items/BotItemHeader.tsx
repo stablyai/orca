@@ -68,6 +68,7 @@ export function BotItemHeader({
       <fieldset disabled={offline} className="contents">
         <div>
           <h2
+            data-bot-item-title=""
             title={item.title}
             className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
           >

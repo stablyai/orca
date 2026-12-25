@@ -4,6 +4,7 @@ export type CliErrorContext = {
   commandPath?: readonly string[]
   /** The `--worktree` value this invocation sent; the runtime's error never echoes it. */
   worktreeSelector?: string
+  worktreeServerFlag?: string
   /** The runtime error omits the original --repo selector. */
   repoSelector?: string
   terminalSelector?: { value: string; serverFlag?: string; environmentId?: string }

@@ -50,11 +50,18 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'publishedWork'
     | 'conversation'
   > & {
+    readStatusSummary?: StructuredAgentSessionHost['readStatusSummary']
     deps: {
       store: {
-        getConversation(sessionId: string): { currentFence: number; provider?: string } | null
+        getConversation(
+          sessionId: string
+        ): { currentFence: number; provider?: string; asyncQuestionsSkippedThrough?: string } | null
         getRecord?(sessionId: string): ConversationSwitchRecord | null
       }
+      journalDatabase?: Pick<
+        StructuredAgentSessionHost['deps']['journalDatabase'],
+        'isClosed' | 'readers'
+      >
     }
   }
 
@@ -121,14 +128,23 @@ export type ChatNews =
 export function watchChatNews(
   chats: ConversationChatHost,
   listener: (news: ChatNews) => void,
-  id = 'external-conversations',
+  onPlan?: (sessionId: string, revision: string) => void,
   // A turn's words go out with that turn, even when its workers hold its end.
   includeHeld = true
 ): () => void {
   const subscribe = (chat: ConversationChat | null): (() => void) =>
     chat?.subscribeTurnCompletions({
-      id,
+      id: 'external-conversations',
       includePrompts: true,
+      // Two writes can have the same preview and therefore no pane change.
+      onObserved: onPlan
+        ? (sessionId, running) => {
+            const revision = running && chat.publishedWork(sessionId)?.planWrite?.revision
+            if (revision) {
+              onPlan(sessionId, revision)
+            }
+          }
+        : undefined,
       includeHeld,
       onClosed: (sessionId) => listener({ kind: 'closed', sessionId }),
       emit: (event) => {

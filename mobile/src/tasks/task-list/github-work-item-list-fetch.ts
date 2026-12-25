@@ -177,13 +177,11 @@ export async function fetchGitHubItemsPageRequest(
   query: string,
   taskPage = 0,
   isCurrent: () => boolean = () => true,
-  options?: { wakeWslDistro?: TasksWslWake }
+  options?: { wakeWslDistro?: TasksWslWake; perRepoLimit?: number }
 ): Promise<GitHubItemsPageResult> {
-  const perRepoLimit = getTaskPagePerRepoLimit(
-    queriedRepos.length,
-    PER_REPO_FETCH_LIMIT,
-    CROSS_REPO_DISPLAY_LIMIT
-  )
+  const perRepoLimit =
+    options?.perRepoLimit ??
+    getTaskPagePerRepoLimit(queriedRepos.length, PER_REPO_FETCH_LIMIT, CROSS_REPO_DISPLAY_LIMIT)
   const apiPage = taskPageToGitHubApiPage(taskPage)
   const results = await mapWithConcurrency(queriedRepos, GITHUB_REPO_CONCURRENCY, (repo) =>
     withGitHubClientSlot(requestClient, () =>
@@ -208,16 +206,14 @@ export async function fetchGitHubItemsBatchRequest(
   queries: readonly string[],
   taskPage = 0,
   isCurrent: () => boolean = () => true,
-  options?: { wakeWslDistro?: TasksWslWake }
+  options?: { wakeWslDistro?: TasksWslWake; perRepoLimit?: number }
 ): Promise<GitHubItemsPageResult[]> {
   if (queries.length === 0) {
     return []
   }
-  const perRepoLimit = getTaskPagePerRepoLimit(
-    queriedRepos.length,
-    PER_REPO_FETCH_LIMIT,
-    CROSS_REPO_DISPLAY_LIMIT
-  )
+  const perRepoLimit =
+    options?.perRepoLimit ??
+    getTaskPagePerRepoLimit(queriedRepos.length, PER_REPO_FETCH_LIMIT, CROSS_REPO_DISPLAY_LIMIT)
   const apiPage = taskPageToGitHubApiPage(taskPage)
   const runLegacyQueries = async (repo: RepoSummary): Promise<GitHubRepoQueryOutcome[]> => {
     const outcomes: GitHubRepoQueryOutcome[] = []

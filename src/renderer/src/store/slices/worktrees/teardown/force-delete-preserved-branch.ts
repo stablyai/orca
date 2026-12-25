@@ -6,12 +6,17 @@ import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
 import {
-  preservedBranchCleanupKey,
+  preservedBranchCleanupScopeKey,
   type PreservedBranchCleanup
 } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import type { ForceDeleteWorktreeBranchResult } from '../../../../../../shared/worktree/create-types'
 
-import { preservedBranchRuntimeTargetByCleanupKey } from './preserved-branch-cleanup-target'
+import {
+  forgetPreservedBranchCleanup,
+  hasPendingRemoval,
+  preservedBranchRuntimeTargetByScope,
+  type PreservedBranchRequest
+} from './preserved-branch-cleanup-target'
 import { ambiguousWorkspaceOwnerMessage } from '@/lib/workspace/ownership/duplicate-paired-servers'
 import { notPendingMessage } from '../../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
 import {
@@ -42,11 +47,11 @@ export function createForceDeletePreservedBranch(
           ? { runtimeEnvironmentId: options.runtimeEnvironmentId }
           : {})
       }
-      const requestedCleanupKey = preservedBranchCleanupKey(requestedCleanup)
-      const exactRetainedTarget = preservedBranchRuntimeTargetByCleanupKey.get(requestedCleanupKey)
+      const requestedCleanupKey = preservedBranchCleanupScopeKey(requestedCleanup)
+      const exactRetainedTarget = preservedBranchRuntimeTargetByScope.get(requestedCleanupKey)
       const matchingRetainedTargets = exactRetainedTarget
         ? [exactRetainedTarget]
-        : [...preservedBranchRuntimeTargetByCleanupKey.values()].filter(
+        : [...preservedBranchRuntimeTargetByScope.values()].filter(
             ({ cleanup }) =>
               cleanup.worktreeId === worktreeId &&
               cleanup.branchName === branchName &&
@@ -57,12 +62,28 @@ export function createForceDeletePreservedBranch(
         (options?.hostId || options?.runtimeEnvironmentId || matchingRetainedTargets.length !== 1
           ? undefined
           : matchingRetainedTargets[0])
-      if ((options?.hostId || options?.runtimeEnvironmentId) && !retainedTarget) {
-        throw new PreservedBranchRendererRefusal(
-          'cleanup_not_pending',
-          notPendingMessage(branchName)
-        )
+      // A newer removal can reuse the same key while this call waits for compatibility.
+      const retainedKey = retainedTarget
+        ? preservedBranchCleanupScopeKey(retainedTarget.cleanup)
+        : requestedCleanupKey
+      const assertPending = () => {
+        const current = preservedBranchRuntimeTargetByScope.get(retainedKey)
+        if (
+          current !== retainedTarget ||
+          hasPendingRemoval(retainedKey) ||
+          (current &&
+            (current.cleanup.branchName !== branchName ||
+              current.cleanup.expectedHead !== expectedHead)) ||
+          (options?.confirmation && options.confirmation !== current?.cleanup) ||
+          (!current && (options?.hostId || options?.runtimeEnvironmentId))
+        ) {
+          throw new PreservedBranchRendererRefusal(
+            'cleanup_not_pending',
+            notPendingMessage(branchName)
+          )
+        }
       }
+      assertPending()
       // Ambiguous routes could delete another host’s branch. Localize this toast; keep the earlier main-mirroring throw verbatim (orca-runtime.ts, ipc/worktrees.ts).
       if (!retainedTarget && matchingRetainedTargets.length > 1) {
         throw new PreservedBranchRendererRefusal(
@@ -72,8 +93,17 @@ export function createForceDeletePreservedBranch(
       }
       const cleanupHostId = options?.hostId ?? retainedTarget?.cleanup.hostId
       // Why: the removed row no longer records its nested HUB owner, so retain the deletion-time route.
-      const target =
-        retainedTarget?.target ?? runtimeTargetForWorkspaceOwner(get(), { workspaceId: worktreeId })
+      const retained = retainedTarget?.target
+      const request: Partial<PreservedBranchRequest> =
+        typeof retained === 'function' ? retained() : { target: retained }
+      const { target: saved, expectedEnvironmentRuntimeId, selectorRuntimeId } = request
+      if (selectorRuntimeId && !retainedTarget?.cleanupId) {
+        throw new PreservedBranchRendererRefusal(
+          'cleanup_not_pending',
+          notPendingMessage(branchName)
+        )
+      }
+      const target = saved ?? runtimeTargetForWorkspaceOwner(get(), { workspaceId: worktreeId })
       if (!target) {
         throw new Error(ambiguousWorkspaceOwnerMessage(get(), worktreeId))
       }
@@ -84,32 +114,40 @@ export function createForceDeletePreservedBranch(
         parsedCleanupHost.environmentId === target.environmentId
           ? undefined
           : cleanupHostId
+      const runtimeOwner = selectorRuntimeId
+        ? { runtimeId: selectorRuntimeId, cleanupId: retainedTarget?.cleanupId }
+        : undefined
       let result: ForceDeleteWorktreeBranchResult
       if (target.kind === 'local') {
         awaitingElectronIpc = true
-        result = await window.api.worktrees.forceDeletePreservedBranch({
-          worktreeId,
-          branchName,
-          expectedHead,
-          ...(effectiveHostId ? { hostId: effectiveHostId } : {})
-        })
+        result = await window.api.worktrees.forceDeletePreservedBranch(
+          {
+            worktreeId,
+            branchName,
+            expectedHead,
+            ...(runtimeOwner ? { runtimeOwner } : {}),
+            ...(effectiveHostId ? { hostId: effectiveHostId } : {})
+          },
+          assertPending
+        )
         awaitingElectronIpc = false
       } else {
+        const selector = toRuntimeWorktreeSelector(worktreeId)
         result = await callRuntimeRpc<ForceDeleteWorktreeBranchResult>(
           target,
           'worktree.forceDeleteBranch',
           {
-            worktree: toRuntimeWorktreeSelector(worktreeId),
+            worktree: runtimeOwner ? { selector, ...runtimeOwner } : selector,
             branchName,
             expectedHead,
             ...(effectiveHostId ? { hostId: effectiveHostId } : {})
           },
-          { timeoutMs: 15_000 }
+          { timeoutMs: 15_000, expectedEnvironmentRuntimeId, beforeSend: assertPending }
         )
       }
-      preservedBranchRuntimeTargetByCleanupKey.delete(
-        retainedTarget ? preservedBranchCleanupKey(retainedTarget.cleanup) : requestedCleanupKey
-      )
+      if (retainedTarget) {
+        forgetPreservedBranchCleanup(retainedTarget.cleanup)
+      }
       return { ok: true as const, ...result }
     } catch (err) {
       const failure = toPreservedBranchForceDeleteFailure(err, branchName, {

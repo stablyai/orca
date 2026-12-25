@@ -43,12 +43,16 @@ function appendNodes<T extends { id: string } | null>(
 /** Complete independent sources once, then each unfinished thread, before normalizing/sorting. */
 export async function readCompletePRConversation(
   initial: string,
+  withThreadSubject: boolean,
   read: (query: string, variables: Record<string, string>) => Promise<string>
 ): ReturnType<typeof mapPRConversationSources> {
   const sources = parsePRConversationSources(initial)
   try {
     const readSource = async (name: PRConversationSource, cursor: string) =>
-      parsePRConversationSources(await read(reviewConversationQuery(name), { cursor }), name)
+      parsePRConversationSources(
+        await read(reviewConversationQuery(withThreadSubject, name), { cursor }),
+        name
+      )
     await finishSource(
       sources.comments,
       async (cursor) => (await readSource('comments', cursor)).comments

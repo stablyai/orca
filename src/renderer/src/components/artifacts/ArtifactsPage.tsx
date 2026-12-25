@@ -196,6 +196,7 @@ export default function ArtifactsPage(): React.JSX.Element {
           deleteArtifacts={deleteArtifacts}
           clearSelectionRef={clearSelectionRef}
           hasMore={Boolean(nextCursor)}
+          loading={loading}
           loadingMore={loadingMore}
           loadMore={() => void loadMoreArtifacts()}
           notice={errorNotice}

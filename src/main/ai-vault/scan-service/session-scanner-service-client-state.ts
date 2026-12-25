@@ -15,8 +15,6 @@ import {
 } from './session-scanner-service-protocol'
 
 export const AI_VAULT_SERVICE_READY_TIMEOUT_MS = 5_000
-// Cold starts on Windows under antivirus or post-sleep contention regularly exceed 5 s.
-export const WINDOWS_AI_VAULT_SERVICE_READY_TIMEOUT_MS = 15_000
 export const AI_VAULT_SERVICE_MAX_CALLS = 16
 export const AI_VAULT_SERVICE_IDLE_TIMEOUT_MS = 5 * 60_000
 export const AI_VAULT_SERVICE_BACKGROUND_RECONCILE_IDLE_TIMEOUT_MS = 15_000
@@ -100,16 +98,6 @@ export class AiVaultServiceInvalidations {
     }
     this.pending.clear()
   }
-}
-
-export function createAiVaultServiceReadyWaiter(
-  timeoutMs: number,
-  onTimeout: () => void
-): AiVaultServiceReadyWaiter {
-  const { promise, resolve, reject } = Promise.withResolvers<ChildProcess>()
-  const timer = setTimeout(onTimeout, timeoutMs)
-  timer.unref?.()
-  return { promise, resolve, reject, timer }
 }
 
 export function retireAiVaultServiceChild(child: ChildProcess): void {
@@ -292,13 +280,6 @@ export type AiVaultServicePendingCall = {
   sent: boolean
   startRetried: boolean
   scanListener?: AiVaultServiceScanListener
-}
-
-export type AiVaultServiceReadyWaiter = {
-  promise: Promise<ChildProcess>
-  resolve: (child: ChildProcess) => void
-  reject: (error: Error) => void
-  timer: NodeJS.Timeout
 }
 
 export class AiVaultServiceIdleRetirement {

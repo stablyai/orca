@@ -1,6 +1,6 @@
-// Activity with the app rail on: one flat list of notifications, unread above read, newest first in each. Read rows
-// stay, at a lighter title weight, until you clear them; Unreads hides read news but keeps to-dos and every bot
-// item still in Needs you. Never a monitor of what is running.
+// Activity with the app rail on: one flat list of notifications, newest first. Read rows stay, at a lighter title
+// weight, until you clear them; Unreads hides read news but keeps to-dos and every bot item still in Needs you, and
+// lists unread above read. Never a monitor of what is running.
 import { recomputeOn } from '@/lib/recompute-on'
 import React, {
   useCallback,
@@ -216,8 +216,8 @@ export default function ActivityInbox({
   )
   // On every entry, filtered or not, so a filter or search never drops a row's group.
   const ordering = useMemo(
-    () => orderActivityInboxEntries(committedRanks, entries),
-    [committedRanks, entries]
+    () => orderActivityInboxEntries(committedRanks, entries, unreadsOnly),
+    [committedRanks, entries, unreadsOnly]
   )
   useEffect(() => {
     // Only a change commits: committing equal ranks would render again for nothing.

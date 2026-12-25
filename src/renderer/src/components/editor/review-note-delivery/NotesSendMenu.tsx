@@ -18,9 +18,11 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { SendNotesButton, type SendNotesButtonSize } from './SendNotesButton'
+import { useNotesPlacement } from './notes-placement-workspace'
 
 const ReviewNotesSendMenuContent = lazy(() =>
   import('./ReviewNotesSendMenuContent').then((module) => ({
@@ -226,6 +228,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
   )
 
   const effectiveSendMenuOpen = sendMenuOpen && ownsTargetMode
+  const placement = useNotesPlacement(worktreeId, sendMenuMounted, sendMenuOpen)
   const openPrompts = useMemo(
     () =>
       effectiveSendMenuOpen
@@ -233,6 +236,20 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         : null,
     [effectiveSendMenuOpen, sendableScopes]
   )
+  const placementFor = (scope: SendableNotesScope<TNote> | null) =>
+    placement && {
+      workspaceId: placement.workspaceId,
+      prompt:
+        effectiveSendMenuOpen && scope
+          ? scopePrompt({
+              ...scope,
+              notes: scope.notes.map((note) => ({
+                ...note,
+                filePath: placement.toAgentPath(note.filePath)
+              }))
+            })
+          : ''
+    }
   if (sendMenuOpen && !ownsTargetMode) {
     // Clear stale local open state before painting another target’s menu.
     setSendMenuOpen(false)
@@ -356,12 +373,14 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                         worktreeId={worktreeId}
                         groupId={groupId}
                         prompt={openPrompts?.get(scope.id) ?? ''}
+                        placement={placementFor(scope)}
                         promptDelivery="submit-after-ready"
                         launchSource="notes_send"
                         canSendPrompt={canSendNotes(scope.notes)}
                         onPromptDelivered={() => markDelivered(scope.notes)}
                         onPromptHandedOff={holdInFlight(scope.notes)}
                       />
+                      <DropdownMenuLateItemsFocus />
                     </Suspense>
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
@@ -373,6 +392,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                 worktreeId={worktreeId}
                 groupId={groupId}
                 prompt={(defaultScope && openPrompts?.get(defaultScope.id)) ?? ''}
+                placement={placementFor(defaultScope)}
                 promptDelivery="submit-after-ready"
                 launchSource="notes_send"
                 canSendPrompt={canSendNotes(defaultScope?.notes ?? [])}
@@ -383,6 +403,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                 }}
                 onPromptHandedOff={holdInFlight(defaultScope?.notes ?? [])}
               />
+              <DropdownMenuLateItemsFocus />
             </Suspense>
           )}
           {menuFooter}

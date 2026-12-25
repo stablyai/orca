@@ -41,7 +41,7 @@ export function escapeCardHtml(text: string): string {
   return text.replace(/[<>&]/g, (c) => (c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;'))
 }
 
-function escapeCardMarkdown(text: string): string {
+export function escapeCardMarkdown(text: string): string {
   return text.replace(/[\\*_~`[\]()<>&]/g, (ch) => {
     if (ch === '<') {
       return '&lt;'

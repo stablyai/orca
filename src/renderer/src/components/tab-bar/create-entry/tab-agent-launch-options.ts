@@ -42,7 +42,7 @@ export type TabAgentLaunchOption = {
 export const BOT_CHAT_OPTION_ID_PREFIX = 'bot-chat:'
 
 function normalizeAgentAlias(value: string): string {
-  return value.trim().toLowerCase()
+  return normalizeMatchQuery(value)
 }
 
 function compactAgentAlias(value: string): string {

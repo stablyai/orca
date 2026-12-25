@@ -8,6 +8,7 @@ import { createClaudeGlobalConfig } from './claude-global-config-creation'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export {
   claudeGlobalConfigCandidates,
@@ -35,10 +36,6 @@ export function toClaudeTrustKey(folderPath: string, style: ClaudeTrustPathStyle
   return style === 'win32' ? normalized.replaceAll('\\', '/') : normalized
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export type ClaudeGlobalConfigChange =
   | { kind: 'unchanged' }
   | { kind: 'refuse' }
@@ -48,20 +45,20 @@ export function applyClaudeFolderTrust(
   config: Record<string, unknown>,
   folderKeys: readonly string[]
 ): ClaudeGlobalConfigChange {
-  if (config.projects !== undefined && !isPlainObject(config.projects)) {
+  if (config.projects !== undefined && !isPlainRecord(config.projects)) {
     return { kind: 'refuse' }
   }
   const projects: Record<string, unknown> = { ...config.projects }
   const alreadyTrusted = folderKeys.every((key) => {
     const entry = projects[key]
-    return isPlainObject(entry) && entry.hasTrustDialogAccepted === true
+    return isPlainRecord(entry) && entry.hasTrustDialogAccepted === true
   })
   if (alreadyTrusted) {
     return { kind: 'unchanged' }
   }
   for (const key of folderKeys) {
     const entry = projects[key]
-    projects[key] = isPlainObject(entry)
+    projects[key] = isPlainRecord(entry)
       ? { ...entry, hasTrustDialogAccepted: true }
       : { hasTrustDialogAccepted: true }
   }
@@ -102,7 +99,7 @@ async function readConfigAt(
 async function readConfigObject(target: string): Promise<Record<string, unknown> | null> {
   try {
     const parsed: unknown = parseJsonWithoutByteOrderMark(await readFile(target, 'utf-8'))
-    return isPlainObject(parsed) ? parsed : null
+    return isPlainRecord(parsed) ? parsed : null
   } catch {
     return null
   }

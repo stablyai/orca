@@ -4,6 +4,8 @@ import { createWebWorkspaceSessionApi } from './web-workspace-session-api'
 import { patchHostSlice } from '../../../lib/workspace/persistence/workspace-session-host-entries-write'
 import { AcknowledgedWorkspaceSessionEntries } from '../../../lib/workspace/persistence/workspace-session-acknowledged-entries'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
+import { saveStoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 
 const REMOTE_HOST_ID: ExecutionHostId = 'runtime:web-1'
 
@@ -66,5 +68,38 @@ describe('createWebWorkspaceSessionApi', () => {
     expect(stored.activeRepoId).toBe('repo-1')
     expect(stored.activeWorktreeId).toBe('repo-1::/wt')
     expect(stored.lastVisitedAtByWorktreeId).toEqual({ 'repo-1::/wt': 1234 })
+  })
+
+  it('reopens the active workspace after a reload while a server is paired', async () => {
+    saveStoredWebRuntimeEnvironment({
+      id: 'web-env-1',
+      name: 'Orca Server',
+      createdAt: 1,
+      updatedAt: 1,
+      lastUsedAt: null,
+      runtimeId: null,
+      preferredEndpointId: 'ws-1',
+      endpoints: [
+        {
+          id: 'ws-1',
+          kind: 'websocket',
+          label: 'WebSocket',
+          endpoint: 'ws://127.0.0.1:1',
+          deviceToken: 'token',
+          publicKeyB64: 'key'
+        }
+      ]
+    })
+    const sessionApi = createWebWorkspaceSessionApi().session!
+    await sessionApi.set({
+      ...getDefaultWorkspaceSession(),
+      activeRepoId: 'repo-1',
+      activeWorktreeId: 'repo-1::/srv/repo'
+    })
+
+    const reloaded = await sessionApi.get()
+
+    expect(reloaded.activeRepoId).toBe('repo-1')
+    expect(reloaded.activeWorktreeId).toBe('repo-1::/srv/repo')
   })
 })

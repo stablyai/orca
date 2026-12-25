@@ -1,14 +1,12 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { findCopyRows } from './worktree-diff-comments-selector'
+import { replaceCopyNotes } from './replace-copy-notes'
 import { diffCommentOwnerKey, findOwnedFolder, type DiffCommentOwner } from './diff-comment-owner'
 import type { getExecutionHostIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { writeDiffCommentsToHost } from './diff-comment-host-write'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { latestReconciled, recordReconciledSwap } from './diff-comment-reconciled-arrays'
 import {
   clearDiffCommentFailureOwner,
@@ -173,7 +171,7 @@ export function enqueueDiffCommentPersist(
         : mutation.previous) ?? []
     ).map(normalizeDiffComment)
     let sent: DiffComment[] = []
-    let writeAttempted = false
+    let sentBase: DiffComment[] | undefined
     try {
       const scope = parseWorkspaceKey(worktreeId)
       if (scope?.type === 'folder' && mutation.owner.kind === 'folder') {
@@ -202,7 +200,7 @@ export function enqueueDiffCommentPersist(
         normalize: normalizeDiffComment
       })
       const diffCommentsBase = base instanceof Promise ? await base : base
-      writeAttempted = true
+      sentBase = diffCommentsBase
       await writeDiffCommentsToHost(mutation.owner, { diffComments: requested, diffCommentsBase })
     } catch (err) {
       // Why: converge to what actually landed; rollback's identity guard no-ops when a later mutation owns the array.
@@ -215,8 +213,7 @@ export function enqueueDiffCommentPersist(
         state: get(),
         floorKey,
         owner: mutation.owner,
-        writeAttempted,
-        floor,
+        sentBase,
         sent
       })
       throw err
@@ -237,7 +234,6 @@ export function mutateDiffComments(
   mutate: (existing: DiffComment[]) => DiffComment[] | null
 ): DiffCommentMutation | null {
   const worktreeId = owner.worktreeId
-  const repoId = getRepoIdFromWorktreeId(worktreeId)
   let previous: DiffComment[] | undefined
   let next: DiffComment[] | null = null
   set((s) => {
@@ -265,9 +261,8 @@ export function mutateDiffComments(
     if (owner.kind !== 'worktree') {
       return s
     }
-    const repoList = s.worktreesByRepo[repoId]
     const rows = findCopyRows(s, worktreeId, owner.authority)
-    if (!repoList || rows.length === 0) {
+    if (rows.length === 0) {
       return s
     }
     previous = rows.at(-1)?.diffComments
@@ -276,10 +271,7 @@ export function mutateDiffComments(
       return s
     }
     next = computed
-    const nextList: Worktree[] = repoList.map((w) =>
-      rows.includes(w) ? { ...w, diffComments: computed } : w
-    )
-    return { worktreesByRepo: replaceRecordEntries(s.worktreesByRepo, [[repoId, nextList]]) }
+    return replaceCopyNotes(s, owner, computed)
   })
   if (next === null) {
     return null
@@ -295,7 +287,6 @@ function rollback(
   { next, owner }: DiffCommentMutation
 ): void {
   const expectedCurrent = latestReconciled(next)
-  const repoId = getRepoIdFromWorktreeId(worktreeId)
   set((s) => {
     const scope = parseWorkspaceKey(worktreeId)
     if (scope?.type === 'folder') {
@@ -312,24 +303,9 @@ function rollback(
         )
       }
     }
-    const repoList = s.worktreesByRepo[repoId]
-    if (!repoList) {
-      return s
-    }
     // Rollback only rows still holding this mutation’s array; later mutations and untouched twins must survive.
-    const targets =
-      owner.kind === 'worktree'
-        ? findCopyRows(s, worktreeId, owner.authority).filter(
-            (w) => w.diffComments === expectedCurrent
-          )
-        : []
-    // Removed worktrees return before remapping to avoid pointless identity churn/notifications.
-    if (targets.length === 0) {
-      return s
-    }
-    const nextList: Worktree[] = repoList.map((w) =>
-      targets.includes(w) ? { ...w, diffComments: previous } : w
-    )
-    return { worktreesByRepo: replaceRecordEntries(s.worktreesByRepo, [[repoId, nextList]]) }
+    return owner.kind === 'worktree'
+      ? replaceCopyNotes(s, owner, previous, (row) => row.diffComments === expectedCurrent)
+      : s
   })
 }
