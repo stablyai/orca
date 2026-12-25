@@ -4,6 +4,7 @@ import {
   getRepoDialableSshTargetId,
   isRepoOnCatalogHost
 } from '../../shared/execution-host/execution-host'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { Repo } from '../../shared/repository/repo-types'
 import { MAX_ORCA_YAML_COLLECTION_ENTRIES } from '../../shared/workspace-setup/orca-yaml-file-limit'
 import { readContainedPipeline } from './read-contained-pipeline'
@@ -17,7 +18,7 @@ import { joinWorktreeRelativePath } from '../runtime/files/paths/runtime-relativ
 function fileError(error: unknown): PipelineValidation {
   return {
     valid: false,
-    diagnostics: [{ path: '$', message: error instanceof Error ? error.message : String(error) }]
+    diagnostics: [{ path: '$', message: errorMessage(error) }]
   }
 }
 
