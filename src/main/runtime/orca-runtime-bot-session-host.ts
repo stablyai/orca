@@ -64,8 +64,11 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
     }
   }
 
-  /** A bot session's gate on a queued message; the runtime overrides it. */
-  protected assertStructuredQueuedMessageAllowed(_sessionId: string, _messageId: string): void {}
+  /** A bot session's gate on a queued message. */
+  protected abstract assertStructuredQueuedMessageAllowed(
+    sessionId: string,
+    messageId: string
+  ): void
 
   private readonly wiredBotLookup = createBotLookupIndex(() => this.wiredBots())
 

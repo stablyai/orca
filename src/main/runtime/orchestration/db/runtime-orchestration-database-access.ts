@@ -331,11 +331,16 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     return this.orchestrationFederation.syncDispatchAfterCurrent(dispatchId)
   }
 
+  abstract ensureOrchestrationPeerMailRelay(): void
+  protected abstract stopOrchestrationPeerMailRelay(): void
+
   ensureOrchestrationFederationRelay(runId?: string, options?: { keepAwake?: boolean }): void {
     this.orchestrationFederation.ensureRelay(runId, options)
+    this.ensureOrchestrationPeerMailRelay()
   }
 
   stopOrchestrationFederationRelay(): void {
     this.orchestrationFederation.stopRelay()
+    this.stopOrchestrationPeerMailRelay()
   }
 }
