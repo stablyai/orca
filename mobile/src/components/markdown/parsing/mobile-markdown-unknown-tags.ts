@@ -60,9 +60,29 @@ const CODE_BLOCK = /^\s*<(?:\?|!\[CDATA\[|(?:script|style|textarea)[\s>])/i
 
 const isPaired = (text: string, mark: string): boolean => text.split(mark).length % 2 === 1
 
+/** Whether an offset is inside code or math opened on its line; asked in order, so it reads once. */
+function openMarkReader(html: string): (offset: number) => boolean {
+  let at = 0
+  let inCode = false
+  let inMath = false
+  return (offset) => {
+    for (; at < offset; at += 1) {
+      const char = html[at]
+      inCode = char !== '\n' && (char === '`') !== inCode
+      inMath = char !== '\n' && (char === '$') !== inMath
+    }
+    return inCode || inMath
+  }
+}
+
 /** Whether tag-shaped text is a tag and not an inequality (`i<len) … =>`) that runs over code, math or
  *  Markdown to a later `>`. */
-function isTag(tag: string, html: string, offset: number): boolean {
+function isTag(
+  tag: string,
+  html: string,
+  offset: number,
+  isInMark: (offset: number) => boolean
+): boolean {
   const afterWord = /[\w<]/.test(html[offset - 1] ?? '')
   if (HTML_TAG.test(tag)) {
     // `Map<string>` is one; `n<max then stop\n>` only reads like one.
@@ -74,8 +94,7 @@ function isTag(tag: string, html: string, offset: number): boolean {
   if (!/[`$]/.test(tag)) {
     return true
   }
-  const line = html.slice(html.lastIndexOf('\n', offset) + 1, offset)
-  return ['`', '$'].every((mark) => isPaired(line, mark) && isPaired(tag, mark))
+  return !isInMark(offset) && isPaired(tag, '`') && isPaired(tag, '$')
 }
 
 /** The text with its tokens as the tags they stand for. */
@@ -102,11 +121,12 @@ function hideTypedTags(block: string, env: MathEnv): string {
   const drawn = htmlRendersAsText(html, mobileMarkdownAllowedTagNames)
     ? NO_TAGS
     : mobileMarkdownAllowedTagNames
+  const isInMark = openMarkReader(html)
   return html.replace(TAG_SHAPED, (tag, name: string | undefined, offset: number) =>
     name === undefined ||
     drawn.has(name.toLowerCase()) ||
     AUTOLINK.test(tag) ||
-    !isTag(tag, html, offset)
+    !isTag(tag, html, offset, isInMark)
       ? tag
       : hide(tag)
   )
