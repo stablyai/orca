@@ -13,7 +13,8 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHomeOfChat } from './access/bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import { botHomeLifecycle, type BotHomeHandover, type BotHomePlace } from './bot-home-lifecycle'
+import { botHomeLifecycle, type BotHomeHandover } from './bot-home-lifecycle'
+import { botHomePlace } from './bot-home-place'
 import type { ChatStatusLineHost } from './bot-chat-status-line'
 import { botStructuredHost, requireStructuredHost } from './hosts/bot-structured-host'
 export { requireStructuredHost } from './hosts/bot-structured-host'
@@ -70,9 +71,6 @@ export type BotChatDependencies = BotHomeHandover & {
   isTabActive?: (bot: Bot, sessionId: string) => boolean
   /** Makes the chat's tab its workspace's active one without showing that workspace. */
   activateTab?: (bot: Bot, sessionId: string) => Promise<void>
-  /** Call before a chat is closed for its replacement; the returned call shows the replacement on
-   *  the devices and split groups that showed it. */
-  holdTabPlace?: (sessionId: string) => (nextSessionId: string) => void
   /** Repairs a persisted-visible tab missing from the live snapshot without reloading durable visibility. */
   syncVisibleTab?: (host: BotChatHost, bot: Bot, sessionId: string) => boolean
   /** Stops the Chat and removes its tab; its history stays. A close that cannot be proven keeps the tab. */
@@ -127,20 +125,6 @@ export function botChatSessions(deps: BotChatDependencies) {
     return sessionId
   }
 
-  const homePlace = (host: BotChatHost, of: BotHomeOf): BotHomePlace => {
-    let take: ((nextSessionId: string) => void) | undefined
-    return {
-      hold: (replaced) => {
-        take = deps.holdTabPlace?.(replaced)
-      },
-      show: async (bot, sessionId) => {
-        await shown(host, bot, of, sessionId)
-        take?.(sessionId)
-        return sessionId
-      }
-    }
-  }
-
   /** That person's Home session id, created on first use. */
   const ensure = (botId: string, of: BotHomeOf): Promise<string> =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) =>
@@ -165,7 +149,7 @@ export function botChatSessions(deps: BotChatDependencies) {
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
-      const place = homePlace(host, of)
+      const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
       const replaceHome = () => replace(host, bot, of, requestedBy, place)
       return place.show(bot, await runKeyedSerializedOperation(queues, key, replaceHome))
     })
@@ -173,7 +157,7 @@ export function botChatSessions(deps: BotChatDependencies) {
   const adoptContinuedHome = (botId: string, of: BotHomeOf, replaced: string, next: string) =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const key = sessionLockKey(botId, botHomeRootOf(host)(replaced))
-      const place = homePlace(host, of)
+      const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
       const adoptHome = () => adopt(host, bot, of, replaced, next, place)
       const saved = await runKeyedSerializedOperation(queues, key, adoptHome)
       if (saved) {

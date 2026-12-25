@@ -18,6 +18,7 @@ import type { MoveRunChat } from '../automations/run-history/run-writer'
 import { carryQueuedMessages } from './bot-chat-queued-carry'
 import type { BotChatDependencies, BotChatHost } from './bot-chat-session'
 import { botHomeRootOf, nameNewHome } from './bot-home-chat-name'
+import type { BotHomePlace, BotHomePlaceHost } from './bot-home-place'
 import { markChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
 import { writeInChatThrough } from './bot-chat-status-line'
 import { agentSessionHostStatusBody } from '../../shared/agent-session/view/agent-session-host-status-rows'
@@ -39,8 +40,8 @@ function continuedFollow(
   )
 }
 
-/** What a replaced Home Chat's Runs need to follow it to the new one. */
-export type BotHomeHandover = {
+/** What a replaced Home Chat's place and Runs need to follow it to the new one. */
+export type BotHomeHandover = BotHomePlaceHost & {
   /** Hands active Runs and chat-bound waits from a replaced Home Chat to its replacement. */
   handOverRuns?: (
     bot: Bot,
@@ -49,13 +50,6 @@ export type BotHomeHandover = {
     nextSessionId: string
   ) => Promise<void>
   moveRunChat: MoveRunChat
-}
-
-/** Where a retiring Home is shown, kept for the Home that takes over. */
-export type BotHomePlace = {
-  hold: (replacedSessionId: string) => void
-  /** Lists the Home, then shows it where the held one was. Repeating it after a failure is safe. */
-  show: (bot: Bot, sessionId: string) => Promise<string>
 }
 
 export function botHomeLifecycle(
