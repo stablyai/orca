@@ -54,6 +54,7 @@ async function startRun(run: { terminalPaneKey?: string; chatSessionId?: string 
     const { session = 'session-a', ...fields } = more
     statuses.set(paneKey, {
       paneKey,
+      worktreeId: WORKTREE_ID,
       state,
       prompt: 'Run',
       connectionId: null,
@@ -62,7 +63,7 @@ async function startRun(run: { terminalPaneKey?: string; chatSessionId?: string 
       ...(run.chatSessionId ? {} : { providerSession: { key: 'session_id', id: session } }),
       ...fields
     })
-    marks.observe(WORKTREE_ID, paneKey)
+    marks.observe(paneKey)
     return settled()
   }
   return { marks, mark, report, settled, workers, unread, saving }

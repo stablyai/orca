@@ -20,8 +20,8 @@ export type AutomationRunMarksHost = {
 
 /** Keeps on a run's tab whether its own work is over, so every window and computer shows the same. */
 export class AutomationRunMarks {
-  /** Finished runs whose workers are not, by pane key. */
-  private readonly waiting = new Map<string, string>()
+  /** Pane keys of finished runs whose workers are not. */
+  private readonly waiting = new Set<string>()
   /** The conversation each run began in. */
   private readonly sessions = new Map<string, string>()
   private settling: Promise<unknown> = Promise.resolve()
@@ -38,12 +38,13 @@ export class AutomationRunMarks {
     if (target) {
       await this.write(run.workspaceId, target.tab, { pane: target.pane })
       // Its first statuses may have come before the mark.
-      this.observe(run.workspaceId, paneKey)
+      this.observe(paneKey)
     }
   }
 
-  observe(workspace: string, paneKey: string): void {
-    if (this.find(workspace, paneKey)?.tab.automationRun) {
+  observe(paneKey: string): void {
+    const workspace = this.statusOf(paneKey)?.worktreeId
+    if (workspace && this.find(workspace, paneKey)?.tab.automationRun) {
       // In turn: a write in flight must land before the next status is judged against it.
       this.settling = this.settling
         .then(() => this.settle(workspace, paneKey))
@@ -52,9 +53,12 @@ export class AutomationRunMarks {
   }
 
   workersChanged(): void {
-    for (const [paneKey, workspace] of this.waiting) {
-      this.observe(workspace, paneKey)
-    }
+    this.waiting.forEach((paneKey) => this.observe(paneKey))
+  }
+
+  private statusOf(paneKey: string) {
+    const rows = this.host.statusesOf(paneKey).filter((row) => !row.providerSessionOnly)
+    return rows.toSorted((a, b) => b.receivedAt - a.receivedAt)[0]
   }
 
   private find(workspace: string, paneKey: string) {
@@ -70,10 +74,7 @@ export class AutomationRunMarks {
     this.waiting.delete(paneKey)
     const found = this.find(workspace, paneKey)
     const mark = found?.tab.automationRun
-    const status = this.host
-      .statusesOf(paneKey)
-      .filter((row) => !row.providerSessionOnly)
-      .toSorted((a, b) => b.receivedAt - a.receivedAt)[0]
+    const status = this.statusOf(paneKey)
     if (!found || mark?.pane !== found.pane || !status) {
       return
     }
@@ -96,7 +97,7 @@ export class AutomationRunMarks {
       !status.restoredUnconfirmed
     ) {
       if (this.hasOpenWorkers(paneKey)) {
-        this.waiting.set(paneKey, workspace)
+        this.waiting.add(paneKey)
       } else {
         this.sessions.delete(paneKey)
         await this.write(workspace, found.tab, { ...mark, over: true })
