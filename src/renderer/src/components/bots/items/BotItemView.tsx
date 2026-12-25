@@ -13,6 +13,7 @@ import { useBotItemViewFileContext, useBotItemWebLinkSource } from './bot-item-l
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
+import { botItemEarlyQuestion } from '../../../../../shared/bots/bot-item-question-view'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 import { botItemOtherDraftsScope } from './bot-item-other-drafts'
 import type { BotItemHeldAnswer } from '../../../../../shared/bots/bot-item-held-answers'
@@ -190,23 +191,18 @@ export function BotItemBody(
   // Queue one interruptible mount so store updates cannot keep Activity waiting in a new lane.
   useEffect(() => void startTransition(() => setActivityMounted(true)), [])
   const activityShown = view.eventsRead && activityMounted
-  const activityLoading = !activityShown && !view.failed && !deleted
-  // Its question, when known, shows with the header: the rest of the Activity comes in above it.
-  const questionId = item.status === 'needs_you' ? item.question?.eventId : undefined
-  const question = useMemo(
-    () => view.events.filter((event) => event.id === questionId),
-    [view.events, questionId]
-  )
-  const activity = activityShown ? view.events : question.length > 0 ? question : null
-  // Alone, the skeleton takes only the room left in the pane, so it never makes the page scroll.
-  const skeletonOnly = activityLoading && !activity
+  const activityReading = !activityShown && !view.failed && !deleted
+  // Until then its open question shows alone, from the item itself: its list row holds it whole.
+  const early = activityShown ? null : botItemEarlyQuestion(item)
+  // With no question, the skeleton takes only the room left in the pane, so it never makes the page scroll.
+  const activityLoading = activityReading && !early
   const follow = useBotTranscriptFollow({
     itemCount: view.events.length + pending.shown.length,
     isWorking: false,
     isVisible: true,
     preserveReaderOnViewportResize: true,
     // The rest landing above the question is placed by the scroll to it; the anchor would move it twice.
-    disableReaderAnchor: activity !== null && !activityShown
+    disableReaderAnchor: early !== null
   })
   const { scrollRef, contentRef, scrollerProps, showJump, jumpToLatest, leaveEnd } = follow
   // From the comment box or a quick reply: shown at once, then sent to the host.
@@ -223,9 +219,10 @@ export function BotItemBody(
     }),
     [fileLinkContext, runtimeContext]
   )
+  const events = early ?? view.events
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   const { steps, sent, quick, fromBox, answerNone, answerWaiting, waitingLine, replyMark } =
-    useBotItemQuestionSteps(viewBot, item, view.events, sendLatest, pending.shown, view.eventsRead)
+    useBotItemQuestionSteps(viewBot, item, events, sendLatest, pending.shown, view.eventsRead)
   const quickReplies = useMemo(
     () =>
       deleted
@@ -303,7 +300,7 @@ export function BotItemBody(
                         // Chromium's selection autoscroll jumps to the top while the sticky title is dragged over.
                         className={cn(
                           'scrollbar-sleek min-h-0 flex-1 overflow-y-auto scroll-pb-[var(--native-chat-dock-fade)] [overflow-anchor:none] has-[[data-bot-item-title]:active]:overflow-y-hidden has-[[data-bot-item-title]:active]:[scrollbar-gutter:stable]',
-                          skeletonOnly && 'flex flex-col'
+                          activityLoading && 'flex flex-col'
                         )}
                       >
                         <BotItemHeader
@@ -320,7 +317,7 @@ export function BotItemBody(
                           className={cn(
                             'flex flex-col gap-4 pt-2',
                             GUTTER,
-                            skeletonOnly && 'min-h-0 flex-1'
+                            activityLoading && 'min-h-0 flex-1'
                           )}
                         >
                           {item.description ? (
@@ -355,7 +352,9 @@ export function BotItemBody(
                               ) : null}
                             </dl>
                           </fieldset>
-                          <section className={cn('pb-6', skeletonOnly && 'min-h-0 overflow-clip')}>
+                          <section
+                            className={cn('pb-6', activityLoading && 'min-h-0 overflow-clip')}
+                          >
                             <h3 className="mb-1.5 text-xs text-muted-foreground">
                               {t('bots.items.view.activity', 'Activity')}
                             </h3>
@@ -370,14 +369,13 @@ export function BotItemBody(
                               </Button>
                             ) : null}
                             {/* From the list's row, the Activity shows once read: never a false "No comments". */}
-                            {activityLoading ? <BotItemActivityLoading /> : null}
-                            {activity ? (
+                            {activityReading ? <BotItemActivityLoading /> : null}
+                            {activityShown || early ? (
                               <BotItemBotNamesContext value={botNames}>
                                 <BotItemActivityList
                                   bot={bot}
-                                  item={item}
-                                  events={activity}
-                                  partial={!activityShown}
+                                  item={early ? { ...item, links: [] } : item}
+                                  events={events}
                                   pending={pending}
                                   quickReplies={quickReplies}
                                   onWindowDrawn={follow.repinIfFollowing}

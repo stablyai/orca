@@ -54,21 +54,29 @@ export function botItemQuestionEvent(item: BotItem, question: BotItemQuestion): 
   const context = question.text.endsWith(rest)
     ? question.text.slice(0, question.text.length - rest.length).trim()
     : question.gist
+  const asked = question.asked ?? {
+    actor: { kind: 'bot' as const, botId: item.owner.botId, chatId: item.chat.id },
+    at: item.updatedAt
+  }
   return {
     id: question.eventId,
     kind: 'commented',
-    actor: question.asked?.actor ?? {
-      kind: 'bot',
-      botId: item.owner.botId,
-      chatId: item.chat.id
-    },
     data: {
       text: question.text,
       ...(ask ? { ask: { ...ask, ...(context ? { context } : {}) } } : {}),
       ...(question.images ? { images: question.images } : {})
     },
-    at: question.asked?.at ?? item.updatedAt
+    ...asked
   }
+}
+
+/** The question an unread item's page can show by itself. Null while the item lacks what its card
+ *  shows: who asked (older hosts) or the answers some of its lines already have. */
+export function botItemEarlyQuestion(item: BotItem): BotItemEvent[] | null {
+  const question = item.status === 'needs_you' ? item.question : null
+  return question?.asked && !question.partiallyAnswered
+    ? [botItemQuestionEvent(item, question)]
+    : null
 }
 
 function askOfDecisions(decisions: readonly BotItemDecision[]): BotItemAsk {

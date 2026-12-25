@@ -25,7 +25,7 @@ const read: BotItemViewRead = {
 const CARD_HEIGHT = 300
 const VIEW_HEIGHT = 500
 
-/** The question's card under `above` px of content, in a 500 px pane. */
+/** The question's card under `above` px of content, its Activity from 100 px on, in a 500 px pane. */
 function Page({ above, eventsRead }: { above: number; eventsRead: boolean }) {
   const follow = useBotTranscriptFollow({
     itemCount: eventsRead ? 2 : 1,
@@ -53,24 +53,31 @@ function Page({ above, eventsRead }: { above: number; eventsRead: boolean }) {
     size(scroller, 'scrollHeight', above + CARD_HEIGHT)
     size(card, 'offsetHeight', CARD_HEIGHT)
     scroller.getBoundingClientRect = () => new DOMRect(0, 0, 400, VIEW_HEIGHT)
+    const section = scroller.querySelector('section')!
+    section.getBoundingClientRect = () => new DOMRect(0, 100 - scroller.scrollTop, 400, above)
     card.getBoundingClientRect = () => new DOMRect(0, above - scroller.scrollTop, 400, CARD_HEIGHT)
   }
   return (
-    <div ref={layout} data-scroller="">
+    <div ref={layout} data-scroller="" {...follow.scrollerProps}>
       <div ref={follow.contentRef}>
-        <div {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: 'e5' }} />
+        <section>
+          <div {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: 'e5' }} />
+        </section>
       </div>
     </div>
   )
 }
 
-it('keeps the question where the reader scrolled it when the rest of the Activity lands', () => {
+it.each([
+  // 350 px down the pane, as before the 3400 px above it came in.
+  { reads: 'the question', from: 250, to: 3650 },
+  { reads: 'the fields above the Activity', from: 0, to: 0 }
+])('leaves a reader who scrolled to $reads there when the rest lands', ({ from, to }) => {
   const { container, rerender } = render(<Page above={600} eventsRead={false} />)
   const scroller = container.querySelector<HTMLElement>('[data-scroller]')!
   scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true }))
-  scroller.scrollTop = 250
+  scroller.scrollTop = from
   scroller.dispatchEvent(new Event('scroll'))
   rerender(<Page above={4000} eventsRead />)
-  // 350 px down the pane, as before the 3400 px above it came in.
-  expect(4000 - scroller.scrollTop).toBe(350)
+  expect(scroller.scrollTop).toBe(to)
 })

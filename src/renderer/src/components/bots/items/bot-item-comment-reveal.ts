@@ -179,15 +179,17 @@ export function useScrollToInitialBotItemQuestion(
   const settled = useRef<{ questionId: string | undefined; final: boolean } | null>(null)
   // Set once the reader scrolls, presses or types in the item; a fresh read then never moves them.
   const readerMoved = useRef(false)
-  // While its question shows alone: where the reader's last scroll left that card, null at the end.
-  const alone = useRef(false)
+  // Where a scroll while the question shows alone left its card, below the header. Null at the end, and
+  // with the fields above the Activity in view: the rest coming in below them moves nothing there.
   const leftAt = useRef<number | null>(null)
   const noteScroll = useLatestHandler((scroller: HTMLElement): void => {
-    const card = alone.current ? questionCard(scroller, questionId) : null
+    const card = settled.current ? null : questionCard(scroller, questionId)
+    const edge = scroller.getBoundingClientRect().top + stickyHeaderInset(scroller)
     const isAtEnd = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 1
+    const section = card?.closest('section')?.getBoundingClientRect()
     leftAt.current =
-      card && !isAtEnd
-        ? card.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+      card && section && section.top < edge && !isAtEnd
+        ? card.getBoundingClientRect().top - edge
         : null
   })
   useEffect(() => {
@@ -216,17 +218,13 @@ export function useScrollToInitialBotItemQuestion(
   }, [scrollRef, noteScroll])
   useLayoutEffect(() => {
     const done = settled.current
-    const wasAlone = alone.current
-    alone.current = !eventsRead || !activityMounted
-    if (done?.final || alone.current) {
+    if (done?.final || !eventsRead || !activityMounted) {
       return
     }
     if (readerMoved.current) {
-      const scroller = scrollRef.current
-      const card = questionCard(scroller, questionId)
-      // The rest came in around the question: its card stays where the reader had it.
-      if (wasAlone && leftAt.current !== null && scroller && card) {
-        scrollMessageToTop(card, undefined, leftAt.current - stickyHeaderInset(scroller))
+      const card = questionCard(scrollRef.current, questionId)
+      if (card && leftAt.current !== null) {
+        scrollMessageToTop(card, undefined, leftAt.current)
       }
       settled.current = { questionId, final: true }
       return
