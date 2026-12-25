@@ -230,13 +230,15 @@ export async function replaceInDoc(
       problems.push(breaks ? spansBreak : notInDoc)
     } else if (count > 1 && !args.all) {
       problems.push(`${timesInDoc}, or pass --all.`)
-    } else if (!args.suggest && index < args.pairs.length - 1) {
+    } else if (
       // Suggest mode: how Google matches later pairs against pending suggestions is unverified.
-      if (!(await preview.replace(found, pair.new))) {
-        // Later pairs can't be checked without this one.
-        problems.push(`${timesInDoc}.`)
-        break
-      }
+      !args.suggest &&
+      index < args.pairs.length - 1 &&
+      !(await preview.replace(found, pair.new))
+    ) {
+      // Later pairs can't be checked without this one.
+      problems.push(`${timesInDoc}.`)
+      break
     }
   }
   if (problems.length > 0) {
