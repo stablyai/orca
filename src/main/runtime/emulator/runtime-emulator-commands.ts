@@ -31,12 +31,16 @@ import {
   isNonOwnerManagedEmulatorShutdown,
   type RuntimeEmulatorCommandHost
 } from './runtime-emulator-command-host'
+import { SimulatorInputRepair, type SimulatorRepairParams } from './simulator-input-repair'
 
 export type { RuntimeEmulatorCommandHost } from './runtime-emulator-command-host'
 
 export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
   private readonly attachCommands: RuntimeEmulatorAttach
   private readonly tabCommands: RuntimeEmulatorTabCommands
+  private readonly inputRepair = new SimulatorInputRepair((ended) =>
+    notifyEmulatorSessionEnded(this.host, ended, false)
+  )
   constructor(host: RuntimeEmulatorCommandHost) {
     super(host)
     this.tabCommands = new RuntimeEmulatorTabCommands(host)
@@ -106,12 +110,9 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
     return RuntimeEmulatorCommands.OK
   }
 
-  async emulatorRotate(params: {
-    orientation: string
-    device?: string
-    emulator?: string
-    worktree?: string
-  }): Promise<{ ok: true }> {
+  async emulatorRotate(
+    params: EmulatorTargetParams & { orientation: string }
+  ): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveWorktreeId(params.worktree)
     await bridge.rotate(params.orientation, {
@@ -137,12 +138,12 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
     return RuntimeEmulatorCommands.OK
   }
 
-  async emulatorExec(params: {
-    command: string
-    device?: string
-    emulator?: string
-    worktree?: string
-  }): Promise<unknown> {
+  async emulatorRepairInput(params: SimulatorRepairParams): Promise<{ reconnect: boolean }> {
+    const bridge = this.requireEmulatorBridge()
+    return this.inputRepair.repair(bridge, await this.resolveWorktreeId(params.worktree), params)
+  }
+
+  async emulatorExec(params: EmulatorTargetParams & { command: string }): Promise<unknown> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveWorktreeId(params.worktree)
     return bridge.exec(params.command, {
