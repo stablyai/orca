@@ -8,6 +8,7 @@ import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.te
 import { WebhookCallEnds } from './webhook-call-ends'
 import { WebhookHostLedger, type LedgerCallState } from './webhook-host-ledger'
 import { StoredLedger } from './webhook-host-ledger-schemas'
+import { WebhookHostService } from './webhook-host-service'
 
 const callId = (name: string) => `call_${name.padEnd(20, '0')}`
 
@@ -15,14 +16,19 @@ let folder: string
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'orca-webhook-ends-'))
 })
-afterEach(() => rmSync(folder, { recursive: true, force: true }))
+afterEach(() => {
+  vi.useRealTimers()
+  rmSync(folder, { recursive: true, force: true })
+})
+
+const callsOnDisk = () =>
+  StoredLedger.parse(JSON.parse(readFileSync(join(folder, 'webhook-host.json'), 'utf8'))).calls
 
 /** The calls the file still says the cloud must hear of. */
 function owedOnDisk(): string[] {
-  const { calls } = StoredLedger.parse(
-    JSON.parse(readFileSync(join(folder, 'webhook-host.json'), 'utf8'))
-  )
-  return calls.filter((call) => call.over).map((call) => call.callId)
+  return callsOnDisk()
+    .filter((call) => call.over)
+    .map((call) => call.callId)
 }
 
 /** One process's ledger and connection over the same folder; `sent` is what the cloud took. */
@@ -54,7 +60,7 @@ function launch(cloudTakes = true, account = () => 'ada') {
         automationId: 'a1',
         triggerId: 'wh-wh_aaaaaaaaaaaaaaaa',
         deliveryId: `delivery-${name}`,
-        occurredAt: 1,
+        occurredAt: Date.now(),
         epoch: 1
       },
       1
@@ -145,4 +151,41 @@ it("leaves an account's file alone when another signs in before its confirmed en
   account = 'ada'
   // Read from its file again, so that end is said once more.
   expect(ledger.calls()).toMatchObject([{ callId: callId('nobody'), over: 'refused' }])
+})
+
+it('drops calls past retention for an account that signs in after the start', async () => {
+  const day = 24 * 60 * 60 * 1000
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: day })
+  const before = launch(false)
+  before.end('old', 'refused')
+  vi.setSystemTime(5 * day)
+  before.end('recent', 'refused')
+
+  vi.setSystemTime(9 * day)
+  let account: string | null = null
+  const service = new WebhookHostService({
+    userDataPath: folder,
+    account: () => account,
+    cloud: () => null,
+    automations: { list: () => [], runs: () => [], setTriggers: () => {}, remove: () => {} },
+    botFolder: () => null,
+    botFolders: () => [],
+    botExists: () => false,
+    newerAgentBotIds: () => new Set(),
+    bot: () => undefined,
+    notifyOwner: () => {},
+    runForEvent: async () => null
+  })
+  await service.start()
+  account = 'ada'
+  const { acks, sent } = launch()
+  service.helloAnswered({}, acks.webhookEnded)
+  await vi.waitFor(() => expect(sent).toEqual([said('recent', 'refused')]))
+  expect(callsOnDisk().map((call) => call.callId)).toEqual([callId('recent')])
+
+  // The minute sweep runs from here on, without a restart.
+  vi.setSystemTime(13 * day)
+  vi.advanceTimersByTime(60_000)
+  expect(callsOnDisk()).toEqual([])
+  service.stop()
 })
