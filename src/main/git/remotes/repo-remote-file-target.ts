@@ -104,16 +104,11 @@ export async function getRemoteFileTarget(
         ),
         controller.signal
       )
-    // Public forges never pay for the gh sign-in probe; an alias of one can sit beside an Enterprise remote.
+    // Public forges never pay for the gh sign-in probe.
     if (hostedRemotes.size === 0) {
-      checkpoint()
-      await resolveAliases([...urls.keys()])
       const authBatch: GitHubHostAuthBatch = new Map()
       for (const [remote, url] of urls) {
         checkpoint()
-        if (hostedRemotes.has(remote)) {
-          continue
-        }
         const enterprise = await waitForPromiseWithSignal(
           resolveEnterpriseGitHubRemote(repoPath, url, options, authBatch),
           controller.signal
@@ -302,7 +297,10 @@ export async function getRemoteFileTarget(
           urls.has(name) &&
           !hostedRemotes.has(name) &&
           (published.has(name) ||
-            (!known && (!fallback || name === upstreamRemote || name === 'origin')))
+            (!known &&
+              (commit
+                ? name === onlyRemote
+                : !fallback || name === upstreamRemote || name === 'origin')))
       )
     await resolveAliases(aliases)
     return select()
