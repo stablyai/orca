@@ -14,7 +14,6 @@ import {
 } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import {
-  endLaunch,
   holdLaunch,
   recordReattachedLaunch,
   retireLaunch,
@@ -77,7 +76,7 @@ export class DaemonLaunchNotes {
       this.host.getPtyController()?.setLaunchNote?.(ptyId, { retire: pty.launchEvidence.token })
     }
     if (pty) {
-      endLaunch(pty)
+      retireLaunch(pty)
     }
     return pty
   }

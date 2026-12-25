@@ -1,86 +1,127 @@
-import { expect, it } from 'vitest'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
+import { SessionShellReadyBarrier } from '../../../../daemon/sessions/session-shell-ready-barrier'
+import { captureWorkerResumeSession } from '../../../rpc/methods/orchestration/worker/follow-up/worker-resume-session-capture'
+import { seedReadyWorker } from '../../../terminal/lifecycle/worker-in-place-replacement.test-fixture'
 import {
-  endLaunch,
-  endedLaunchConfig,
-  recordFreshLaunch,
-  retireLaunch,
-  type PtyLaunchFacts
-} from '../../../terminal/launch/launch-evidence'
+  createRuntime,
+  LAUNCH_TOKEN,
+  LEAF_ID,
+  PANE_KEY,
+  PTY_ID,
+  TAB_ID,
+  WORKTREE_ID
+} from '../../mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { OrchestrationDb } from '../orchestration-db'
-import { readWorkerResumeSession, recordWorkerResumeSession } from './worker-follow-up-lineage'
+import { readWorkerResumeSession } from './worker-follow-up-lineage'
 
-function endedLaunch(agent: TuiAgent, agentArgs: string): PtyLaunchFacts {
-  const pty: PtyLaunchFacts = { incarnationId: null }
-  recordFreshLaunch(pty, { agent, token: 'token', config: { agentArgs, agentEnv: {} } })
-  endLaunch(pty)
-  endLaunch(pty)
-  return pty
-}
+const READY = '\x1b]777;orca-shell-ready\x07'
+const START = '\x1b]133;C\x07'
+const finish = (exitCode: number) => `\x1b]133;D;${exitCode}\x07`
 
-function workerTerminal(ownership: 'owned' | 'external') {
-  const db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
-    objective: 'work',
-    coordinatorHandle: null,
-    coordinatorPaneKey: null
+let dispose = (): void => {}
+afterEach(() => dispose())
+
+async function launchedWorker(agent: 'antigravity' | 'grok', agentArgs: string) {
+  const database = new OrchestrationDb(':memory:')
+  const statuses: AgentStatusIpcPayload[] = []
+  const { runtime } = await createRuntime(database, {
+    launchAgent: null,
+    getPublicAgentStatusSnapshotForPane: () => statuses
   })
-  const task = db.createTask({ runId: run.id, spec: 'work' })
-  const { dispatch } = db.createStartingWorkerDispatch({
-    creator: { kind: 'system' },
-    maxDepth: 9,
-    taskId: task.id,
-    startOptions: { topology: 'current' }
+  runtime.registerPty(PTY_ID, WORKTREE_ID, null, {
+    tabId: TAB_ID,
+    leafId: LEAF_ID,
+    incarnationId: 'mailbox-incarnation',
+    agentLaunchAuthority: {
+      launchToken: LAUNCH_TOKEN,
+      launchAgent: agent,
+      launchConfig: { agentArgs, agentEnv: {} }
+    }
   })
-  const { id } = db.createWorkerTerminalResourceStatement({
-    dispatchId: dispatch.id,
-    worktreeId: 'repo::/worktree',
-    terminalHandle: 'term_worker',
-    paneKey: 'tab_worker:pane_worker',
-    processIncarnation: 'process_worker',
-    ownership
+  const dispatchId = seedReadyWorker(database)
+  database.db.prepare('UPDATE worker_terminal_resources SET resume_session = NULL').run()
+
+  const emulator = new HeadlessEmulator({ cols: 80, rows: 24 })
+  const shell = new SessionShellReadyBarrier({
+    sessionId: PTY_ID,
+    subprocess: {
+      pid: 1,
+      shellPath: '/bin/bash',
+      getForegroundProcess: () => 'bash',
+      write: () => {},
+      resize: () => {},
+      kill: () => {},
+      forceKill: () => {},
+      terminateOwnedTree: () => 'unavailable',
+      signal: () => {},
+      onData: () => {},
+      onExit: () => {},
+      dispose: () => {}
+    },
+    responderParser: emulator.responderParser,
+    shellReadySupported: true,
+    shellReadyTimeoutMs: undefined,
+    installDeviceAttributesFilter: () => {},
+    releaseDeviceAttributesFilter: () => {},
+    acceptStartupIngress: (data) => runtime.onPtyData(PTY_ID, data, Date.now())
   })
+  dispose = () => {
+    shell.dispose()
+    emulator.dispose()
+    database.close()
+  }
+  shell.tryEnqueue(`${agent} ${agentArgs}\r`)
   return {
-    /** The recipe a reopen would replay after `agent` reported this conversation. */
-    report(pty: PtyLaunchFacts, agent: TuiAgent, conversation: string) {
-      const endedConfig = endedLaunchConfig(pty, agent)
-      recordWorkerResumeSession(db, id, {
-        paneKey: 'tab_worker:pane_worker',
-        processIncarnation: 'process_worker',
+    /** Terminal output, and the foreground reads its marks ask for. */
+    async print(...chunks: string[]) {
+      for (const chunk of chunks) {
+        shell.ingestSubprocessData(chunk)
+        await new Promise((read) => setImmediate(read))
+      }
+    },
+    /** The arguments a reopen replays once the agent in the terminal reports `conversation`. */
+    replayedArgs(conversation: string) {
+      statuses.splice(0, statuses.length, {
+        paneKey: PANE_KEY,
         connectionId: null,
-        agent,
+        launchToken: LAUNCH_TOKEN,
+        agentType: agent,
         providerSession: {
           key: agent === 'grok' ? 'session_id' : 'conversation_id',
           id: conversation
         },
-        ...(endedConfig ? { endedLaunchConfig: endedConfig } : {}),
-        observedAt: 1
+        state: 'done',
+        prompt: '',
+        receivedAt: 1,
+        stateStartedAt: 1
       })
-      return readWorkerResumeSession(db.getWorkerTerminalResource(id))?.launchConfig?.agentArgs
+      const worker = database.getWorkerTerminalResourceByOwner(dispatchId)!
+      captureWorkerResumeSession(runtime, database, worker, 0)
+      const saved = readWorkerResumeSession(database.getWorkerTerminalResource(worker.id))
+      expect(saved?.providerSession.id).toBe(conversation)
+      return saved?.launchConfig?.agentArgs
     }
   }
 }
 
-it.each([
+describe.each([
   ['antigravity', '--dangerously-skip-permissions'],
   ['grok', '--permission-mode bypassPermissions']
-] as const)(
-  'keeps the %s launch arguments when its launch ended before its conversation was saved',
-  (agent, args) => {
-    const worker = workerTerminal('owned')
-    const pty = endedLaunch(agent, args)
+] as const)('the %s launch arguments a reopened worker replays', (agent, args) => {
+  it('survive finish marks the shell prints before running the launch', async () => {
+    const worker = await launchedWorker(agent, args)
+    // The prompt reports a finish from its hook, split across reads, then from its own text.
+    await worker.print('\x1b]133;D', ';0\x07\x1b]133;A\x07', READY, `${finish(0)}$ `)
+    await worker.print(`${agent}\r\n${START}`, 'agent screen')
+    expect(worker.replayedArgs('launched')).toBe(args)
+  })
 
-    expect(worker.report(pty, agent, 'launched')).toBe(args)
-    expect(worker.report(pty, agent, 'launched')).toBe(args)
-    // A later conversation can be an agent the user typed.
-    expect(worker.report(pty, agent, 'typed')).toBeUndefined()
-  }
-)
-
-it('never gives an ended recipe to a terminal the user owns or to another process', () => {
-  const pty = endedLaunch('antigravity', '--dangerously-skip-permissions')
-  expect(workerTerminal('external').report(pty, 'antigravity', 'typed')).toBeUndefined()
-
-  retireLaunch(pty)
-  expect(workerTerminal('owned').report(pty, 'antigravity', 'typed')).toBeUndefined()
+  it('are not given to an agent typed after a launch that ended with no conversation', async () => {
+    const worker = await launchedWorker(agent, args)
+    await worker.print(READY, `$ ${agent}\r\n${START}`, 'agent screen', `${finish(130)}$ `)
+    await worker.print(`${agent}\r\n${START}`, 'agent screen')
+    expect(worker.replayedArgs('typed')).toBeUndefined()
+  })
 })

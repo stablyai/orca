@@ -37,8 +37,6 @@ export type ExactWorkerProviderSession = {
   providerSession: AgentProviderSessionMetadata
   /** The recipe Orca launched this worker's agent with; a reopen replays it. */
   launchConfig?: SleepingAgentLaunchConfig
-  /** The same recipe once that launch ended, when an agent typed later can report too. */
-  endedLaunchConfig?: SleepingAgentLaunchConfig
   observedAt: number
 }
 
