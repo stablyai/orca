@@ -9,6 +9,7 @@ import type { Store } from '../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../text-generation/execution/commit-message-agent-environment'
 import { rewritePrompt } from '../text-generation/requests/prompt-rewrite'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import { isFullTrustRendererSender } from './renderer-requests/main-renderer-sender-trust'
 
 export function registerPromptRewrite(
   ipc: IpcHandleRegistrar,
@@ -18,6 +19,9 @@ export function registerPromptRewrite(
   const pending = new Map<number, { id: string; cancel: () => void }>()
   const starts: number[] = []
   ipc.handle('nativeChat:cancelRewrite', (event, id: unknown) => {
+    if (!isFullTrustRendererSender(event.sender)) {
+      return
+    }
     const current = pending.get(event.sender.id)
     if (current && current.id === id) {
       current.cancel()
@@ -25,7 +29,11 @@ export function registerPromptRewrite(
   })
   ipc.handle(
     'nativeChat:rewritePrompt',
-    async ({ sender }, request: PromptRewriteRequest): Promise<PromptRewriteResult> => {
+    async (event, request: PromptRewriteRequest): Promise<PromptRewriteResult> => {
+      const { sender } = event
+      if (!isFullTrustRendererSender(sender)) {
+        return { status: 'invalid' }
+      }
       if (
         typeof request?.text !== 'string' ||
         !canRewritePrompt(request.text) ||

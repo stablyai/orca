@@ -149,6 +149,7 @@ export async function runGenerationRequest(input: {
   let result = await runClaudeGenerationAttempts({
     agentId: input.params.agentId,
     canOmitEffort: Boolean(params.thinkingLevel),
+    allowOmitSessionPersistence: input.operation !== 'prompt-rewrite',
     run: (attempt): Promise<InternalTextGenerationResult> => {
       if (
         attempt.strictMcp &&
