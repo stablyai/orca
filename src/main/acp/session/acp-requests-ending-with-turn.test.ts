@@ -31,7 +31,7 @@ function question(toolCallId: string) {
 
 /** The agent asks during a prompt, then settles that prompt without ever withdrawing the question. */
 async function askThenEndTurn(
-  toolCallId: string,
+  request: string | { method: string; params: unknown },
   spec?: AcpLaunchSpec,
   settle = (agent: AcpScriptedAgent, prompt: FakeFrame) =>
     agent.reply(prompt, { stopReason: 'end_turn' })
@@ -48,7 +48,11 @@ async function askThenEndTurn(
   )
   await tick()
   let reply: FakeFrame | undefined
-  void agent.request(7, 'session/request_permission', question(toolCallId)).then((frame) => {
+  const { method, params } =
+    typeof request === 'string'
+      ? { method: 'session/request_permission', params: question(request) }
+      : request
+  void agent.request(7, method, params).then((frame) => {
     reply = frame
   })
   for (let i = 0; i < 3; i++) {
@@ -63,6 +67,30 @@ async function askThenEndTurn(
 }
 
 describe('requests an agent abandons with its turn', () => {
+  it("withdraws Hermes' unanswered clarify form when its prompt ends", async () => {
+    const { session, reply, steps } = await askThenEndTurn(
+      {
+        method: 'elicitation/create',
+        params: {
+          sessionId: 'agent-1',
+          mode: 'form',
+          message: 'Which branches?',
+          requestedSchema: {
+            type: 'object',
+            properties: {
+              answer: { type: 'array', items: { type: 'string', enum: ['main', 'dev'] } }
+            },
+            required: ['answer']
+          }
+        }
+      },
+      HERMES_LAUNCH_SPEC
+    )
+    expect(session.prompts.size).toBe(0)
+    expect(reply()?.result).toEqual({ action: 'cancel' })
+    expect(steps).toContainEqual(WITHDRAWN)
+  })
+
   it("withdraws Hermes' unanswered question when its prompt ends", async () => {
     const { session, reply, steps } = await askThenEndTurn('clarify-1', HERMES_LAUNCH_SPEC)
     expect(session.prompts.size).toBe(0)
