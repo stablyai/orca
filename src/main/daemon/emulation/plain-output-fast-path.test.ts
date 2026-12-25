@@ -115,12 +115,23 @@ function screenState(terminal: Terminal): string {
   ])
 }
 
-function expectSameScreen(cols: number, rows: number, writes: readonly (string | Uint8Array)[]) {
+type Resize = { cols: number; rows: number }
+
+function expectSameScreen(
+  cols: number,
+  rows: number,
+  writes: readonly (string | Uint8Array | Resize)[]
+) {
   const slow = createTerminal(cols, rows, false)
   const fast = createTerminal(cols, rows, true)
   for (const [index, write] of writes.entries()) {
-    coreOf(slow).writeSync(write)
-    coreOf(fast).writeSync(write)
+    for (const terminal of [slow, fast]) {
+      if (typeof write === 'string' || write instanceof Uint8Array) {
+        coreOf(terminal).writeSync(write)
+      } else {
+        terminal.resize(write.cols, write.rows)
+      }
+    }
     if (screenState(fast) !== screenState(slow)) {
       throw new Error(
         `Screens differ at ${cols}x${rows} after ${JSON.stringify(writes.slice(0, index + 1))}`
@@ -165,6 +176,8 @@ const PIECES: readonly ((random: (limit: number) => number) => string)[] = [
   () => '─│┌',
   (random) => `\x1b[1;7;3${random(8)}m`,
   () => '\x1b[22;23;27;39;49m',
+  () => '\x1b[5;8;9m',
+  () => '\x1b[25;28;29m',
   () => '\x1b[4:3m',
   () => '\x1b[58;5;9m',
   () => '\x1b[0m',
@@ -177,7 +190,11 @@ const PIECES: readonly ((random: (limit: number) => number) => string)[] = [
   () => '\x1b(0',
   () => '\x1b(B',
   () => '\x1b[K',
-  () => '\x1b[1K',
+  (random) => `\x1b[${random(4)}K`,
+  (random) => `\x1b[4${random(8)}m\x1b[2K`,
+  (random) => `\x1b[${random(9)}${'ABCDGX'[random(6)]}`,
+  (random) => `\x1b[${random(9)}${'ABCDGX'[random(6)]}${['a', '漢', '\t', '\x1b[1K'][random(4)]}`,
+  () => '漢a\t漢\t',
   () => '\x1b[2J',
   (random) => `\x1b[${1 + random(5)}P`,
   (random) => `\x1b[${1 + random(5)}@`,
@@ -192,7 +209,6 @@ const PIECES: readonly ((random: (limit: number) => number) => string)[] = [
   () => '\x1b[?1049h',
   () => '\x1b[?1049l',
   () => '\x1b[5b',
-  () => '\x1b[A',
   () => '\x1b7',
   () => '\x1b8',
   () => '\x1b[1"q',
@@ -234,6 +250,15 @@ describe('plain output fast path', () => {
     ['no wrap at the edge', ['\x1b[?7l', 'abcdefghijklmnopqrstuvwxyz', '漢']],
     ['scrolling inside a region', ['\x1b[2;4r\x1b[2;1H', `a\r\nb\r\nc\r\nd\r\n${'e'.repeat(50)}`]],
     ['the alternate screen and back', ['one\x1b[?1049h', 'two'.repeat(20), '\x1b[?1049lthree']],
+    ['a tab onto the right half of a wide character', ['1234567漢\rab\tX']],
+    ['a move onto the right half of a wide character', ['1234567漢\rab\x1b[6CX']],
+    ['a wrapped line erased in color', [`${'x'.repeat(25)}\x1b[44m\x1b[2K`]],
+    ['a cursor move at the right edge', [`${'x'.repeat(20)}\x1b[2Dy`]],
+    ['a move up inside a scroll region', ['\x1b[2;4r\x1b[3;1Ha\x1b[9Ab']],
+    [
+      'an erase that ends inside a wide character after the alternate screen shrank',
+      ['\x1b[?1049h漢漢漢漢', { cols: 7, rows: 5 }, '\x1b[K']
+    ],
     [
       'UTF-8 bytes split inside a character',
       [Uint8Array.of(0x61, 0xe6), Uint8Array.of(0xbc, 0xa2, 0x62)]

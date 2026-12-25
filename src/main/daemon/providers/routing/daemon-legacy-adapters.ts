@@ -7,6 +7,7 @@ import {
 import { legacyDaemonMayStillRun } from '../../launch/daemon-legacy-process-liveness'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
+import type { DaemonPtyAdapterOptions } from '../adapter/daemon-pty-adapter-options'
 import {
   getDaemonPidPath,
   getDaemonSocketPath,
@@ -181,37 +182,23 @@ export async function createLegacyDaemonAdapters(
       }
     }
     const options = { ...endpoint, profileScope: runtimeDir, runtimeDir, historyPath }
+    const source = imported
     remaining.push(
-      imported ? new ImportedLegacyAdapter(options, imported) : new DaemonPtyAdapter(options)
+      new DaemonPtyAdapter(
+        source ? { ...options, hasHandedOver: hasImportedSourceLeft(runtimeDir, source) } : options
+      )
     )
   }
   return remaining
 }
 
 // A confirmed source can finish its last chat between the socket probe and our first hello.
-class ImportedLegacyAdapter extends DaemonPtyAdapter {
-  constructor(
-    opts: ConstructorParameters<typeof DaemonPtyAdapter>[0],
-    private readonly source: string
-  ) {
-    super(opts)
-  }
-
-  override async listProcesses(opts?: Parameters<DaemonPtyAdapter['listProcesses']>[0]) {
-    try {
-      return await super.listProcesses(opts)
-    } catch (error) {
-      if (
-        this.runtimeDir &&
-        (await endpointGone(this.runtimeDir, this.client)) &&
-        (this.lastAuthenticatedIdentity?.launchNonce ?? this.source) === this.source
-      ) {
-        this.client.legacyReleaseListeners.forEach((notify) => notify(false))
-        return []
-      }
-      throw error
-    }
-  }
+function hasImportedSourceLeft(
+  runtimeDir: string,
+  source: string
+): NonNullable<DaemonPtyAdapterOptions['hasHandedOver']> {
+  return async (client, lastIdentity) =>
+    (await endpointGone(runtimeDir, client)) && (lastIdentity()?.launchNonce ?? source) === source
 }
 
 async function endpointGone(dir: string, client: DaemonClient): Promise<boolean> {

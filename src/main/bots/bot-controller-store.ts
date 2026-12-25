@@ -1,7 +1,7 @@
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
-import { botOnSetup } from '../../shared/bots/bot-agent-setup'
-import type { BotLaunch } from '../../shared/bots/bot-launch'
+import { botOnSetup } from '../../shared/bots/settings/bot-agent-setup'
+import type { BotLaunch } from '../../shared/bots/chats/bot-launch'
 import {
   botHome,
   botHomeAgent,
@@ -14,7 +14,7 @@ import {
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { readBotHomePicture } from './avatars/bot-avatar-revision'
-import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './workspaces/bot-home'
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>

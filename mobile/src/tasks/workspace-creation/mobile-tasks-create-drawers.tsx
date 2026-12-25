@@ -327,8 +327,8 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
       ) : (
         <SettingsNote>
           {t(
-            'tasks.tasksCreateDrawers.keySecurityHint',
-            'Your key is encrypted via the host OS keychain and stored locally.'
+            'tasks.tasksCreateDrawers.tasksComputerKeyHint',
+            'Your key is stored on the computer Orca uses for Tasks.'
           )}
         </SettingsNote>
       )}

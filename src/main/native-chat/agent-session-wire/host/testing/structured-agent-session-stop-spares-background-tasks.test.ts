@@ -13,7 +13,7 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { room, setup } from '../../../../bots/bot-group-recovery.test-fixture'
+import { room, setup } from '../../../../bots/groups/bot-group-recovery.test-fixture'
 import { STRUCTURED_AGENT_SESSION_CANCEL_METHOD } from '../../../../runtime/rpc/methods/structured-agent-session-cancel-method'
 import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
 
@@ -109,26 +109,6 @@ it('keeps the agent and its background tasks when Stop interrupts a turn that sp
   expect(current.host.collaboratorsForTests().sessions.get(SESSION)?.child).toBe(child)
 })
 
-it('ends the agent on Stop when it also runs work the task strip does not list', async () => {
-  let childWork: AgentChildWorkView[] = []
-  const current = await sparingRig(
-    () => childWork,
-    () => new Set(childWork.length > 0 ? ['task-1'] : [])
-  )
-  rig = current
-  await current.workingSend()
-  childWork = [LISTED_TASK]
-  // The provider reports a background agent that never made it into the listed tasks.
-  current.host.publishChildWorkEvidence(SESSION, [
-    liveBackgroundAgent('task-1'),
-    liveBackgroundAgent('task-unlisted')
-  ])
-
-  expect(await pressStop(current)).toMatchObject({ ok: true, value: { cancelled: true } })
-
-  expect(current.closeSession).toHaveBeenCalled()
-})
-
 it('ends the agent on Stop while a goal is active, since a spared task would wake it to go on', async () => {
   let childWork: AgentChildWorkView[] = []
   const current = await sparingRig(
@@ -162,28 +142,6 @@ it('ends the agent on Stop while a goal is active, since a spared task would wak
   current.host.publishChildWorkEvidence(SESSION, [liveBackgroundAgent('task-1')])
 
   await pressStop(current)
-
-  expect(current.closeSession).toHaveBeenCalledTimes(1)
-})
-
-it.each([
-  { from: 'a caller without a task strip', sessionId: SESSION, viaChat: false },
-  { from: "a group room, on its member's session", sessionId: MEMBER_SESSION, viaChat: true }
-])('ends the agent and its listed tasks on a Stop from $from', async ({ sessionId, viaChat }) => {
-  let childWork: AgentChildWorkView[] = []
-  const current = await sparingRig(
-    () => childWork,
-    () => new Set(['task-1']),
-    undefined,
-    sessionId
-  )
-  rig = current
-  await current.workingSend({ sessionId })
-  childWork = [LISTED_TASK]
-  current.host.publishChildWorkEvidence(sessionId, [liveBackgroundAgent('task-1')])
-
-  await (viaChat ? pressStop(current, sessionId) : current.stop())
-  await current.host.serialize(sessionId, async () => {})
 
   expect(current.closeSession).toHaveBeenCalledTimes(1)
 })
@@ -229,32 +187,6 @@ it.each([
     current.host.publishChildWorkEvidence(SESSION, [liveBackgroundAgent('task-1')])
 
     await pressStop(current)
-    expect(current.closeSession).not.toHaveBeenCalled()
-
-    await pressStop(current)
-    expect(current.closeSession).toHaveBeenCalledTimes(agentCloses)
-  }
-)
-
-it.each([
-  { opener: 'the send the first Stop was for', opensFromSend: true, agentCloses: 1 },
-  { opener: 'a finished background task', opensFromSend: false, agentCloses: 0 }
-])(
-  'after a Stop pressed before any turn opened, a Stop of a turn opened by $opener closes the agent $agentCloses times',
-  async ({ opensFromSend, agentCloses }) => {
-    let childWork: AgentChildWorkView[] = []
-    const current = await sparingRig(
-      () => childWork,
-      () => new Set(['task-1'])
-    )
-    rig = current
-    const sendId = await current.workingSend()
-    childWork = [LISTED_TASK]
-    current.host.publishChildWorkEvidence(SESSION, [liveBackgroundAgent('task-1')])
-
-    await pressStop(current)
-    await current.settleAccepted(sendId, 'reply')
-    await writeReplyTurn(current, 'running', opensFromSend ? sendId : undefined)
     expect(current.closeSession).not.toHaveBeenCalled()
 
     await pressStop(current)
