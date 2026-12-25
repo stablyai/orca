@@ -18,13 +18,7 @@ import {
   type TelegramTrackedThread
 } from './telegram-state-codec'
 
-export {
-  TELEGRAM_SEEN_MESSAGE_TTL_MS,
-  type TelegramPendingStatusMessage,
-  type TelegramSeenPerson,
-  type TelegramSentAnswerProgress,
-  type TelegramTrackedThread
-} from './telegram-state-codec'
+export { TELEGRAM_SEEN_MESSAGE_TTL_MS } from './telegram-state-codec'
 
 const MAX_THREADS_PER_BOT = 1_000
 const MAX_MESSAGE_IDS_PER_THREAD = 200
