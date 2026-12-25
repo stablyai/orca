@@ -283,15 +283,6 @@ export function BotFolderRow({
                   </div>
                 </>
               }
-              badge={
-                needsYou ? (
-                  <BotFolderNeedsYou
-                    name={folder.name}
-                    count={needsYou}
-                    onPress={() => onReview(waiting())}
-                  />
-                ) : null
-              }
               menu={
                 // Menu clicks bubble here through the portal; they must not fold the folder.
                 <div
