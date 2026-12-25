@@ -1,3 +1,4 @@
+import { PROFILE_HEADER } from './polytoken-profile-files'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
@@ -9,9 +10,10 @@ import {
 export function polytokenHookScript(directory?: string): string {
   return [
     '#!/bin/sh',
+    ...(directory ? [`${PROFILE_HEADER}${Buffer.from(directory).toString('base64url')}`] : []),
     'payload=$({ command -p head -c 262144 2>/dev/null || head -c 262144; } 2>/dev/null)',
     POSIX_HOOK_STDIN_DRAIN_COMMAND,
-    // Old profiles can retain a registration, but only the selected directory may post events.
+    // A copied registration must not authorize a different profile.
     ...(directory
       ? [
           `[ "\${POLYTOKEN_CONFIG_PATH:-\${XDG_CONFIG_HOME:-$HOME/.config}/polytoken}" -ef ${quotePosixShell(directory)} ] || exit 0`

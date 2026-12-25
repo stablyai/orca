@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import {
-  ensurePolytokenProfile,
+  refreshPolytokenProfile,
   polytokenHostProfile
 } from '../../../agent-hooks/installation/agent-home-login-shell'
 import { polytokenLaunchRoots } from '../../../polytoken/polytoken-launch-roots'
@@ -96,7 +96,7 @@ export async function resolveSkillProviderRoots(
     ? await resolveWslSkillProviderRoots(destination.wslDistro, purpose, undefined, launch)
     : resolveEnvironmentSkillProviderRoots()
   if (discovery && !destination.wslDistro && process.platform !== 'win32') {
-    await ensurePolytokenProfile()
+    await refreshPolytokenProfile()
     roots.polytoken = polytokenSkillRoot(polytokenHostProfile(), launch, destination.homeDirectory)
   }
   if (discovery && 'polytoken' in roots && !roots.polytoken) {

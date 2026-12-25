@@ -90,13 +90,18 @@ let polytokenProfile: NodeJS.ProcessEnv | null | undefined
 
 let pendingProfile: Promise<void> | undefined
 
-export async function ensurePolytokenProfile(): Promise<void> {
-  if (process.platform === 'win32' || polytokenProfile !== undefined) {
+// Share a probe only while it is running: a long-lived host can outlive its shell profile.
+export async function refreshPolytokenProfile(): Promise<void> {
+  if (process.platform === 'win32') {
     return
   }
-  pendingProfile ??= readPolytokenProfile(resolveLoginShell()).then((profile) => {
-    polytokenProfile = profile
-  })
+  pendingProfile ??= readPolytokenProfile(resolveLoginShell())
+    .then((profile) => {
+      polytokenProfile = profile
+    })
+    .finally(() => {
+      pendingProfile = undefined
+    })
   await pendingProfile
 }
 
@@ -131,8 +136,6 @@ export async function adoptLoginShellAgentHomes(
     return
   }
   const names: AgentHomeEnvName[] = ['GROK_HOME', 'KIRO_HOME']
-  const shell = resolveLoginShell()
-  const polytoken = readPolytokenProfile(shell)
   await Promise.all(
     names
       .filter((name) => !env[name])
@@ -143,5 +146,4 @@ export async function adoptLoginShellAgentHomes(
         }
       })
   )
-  polytokenProfile = await polytoken
 }
