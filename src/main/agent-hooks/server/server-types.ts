@@ -4,7 +4,6 @@ import type { RowAgentIdentity } from '../identity/pane-agent-identities'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { PersistedAgentExitEvidence } from './agent-exit-evidence'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import type { AgentStatusClearIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusObservation } from '../../../shared/agent-status/contracts/agent-status-observation'
 import type { LegacyPaneKeyAliasEntry } from '../../../shared/orca-profiles/persisted-state-types'
@@ -170,11 +169,6 @@ export type AgentHookAuthorityAttestation = Readonly<{
   source: 'current_hook' | 'hydrated_commitment'
 }>
 
-export type StatusChangeListener = (statuses: AgentHookStatusChangeEntry[]) => void
-export type StatusFreshnessListener = (status: AgentHookStatusFreshnessObservation) => void
-export type ProviderSessionChangeListener = (
-  providerSessions: AgentHookProviderSessionIdentity[]
-) => void
 export type AgentHookStatusRowIdentity = {
   providerSession?: EnrichedAgentHookEventPayload['providerSession']
   agentType?: EnrichedAgentHookEventPayload['payload']['agentType']
@@ -187,7 +181,6 @@ export type AgentHookStatusRowMutation = {
   after: AgentHookStatusRowIdentity | null
 }
 export type StatusRowMutationListener = (mutation: AgentHookStatusRowMutation) => void
-export type PaneStatusClearListener = (clear: AgentStatusClearIpcPayload) => void
 export type StatusDropListener = (paneKey: string) => void
 export type PaneKeyAliasPersistenceListener = (entries: LegacyPaneKeyAliasEntry[]) => void
 

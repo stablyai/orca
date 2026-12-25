@@ -21,4 +21,26 @@ describe('getGitCloneFailureMessage', () => {
       "fatal: could not read Password for 'https://example.com': terminal prompts disabled This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, sign in with gh auth login, then run gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
     )
   })
+
+  it.each([
+    [
+      'the requested clone path',
+      { clonePath: '  /srv/my repo  ' },
+      'Destination already exists and is not empty: /srv/my repo. Clone into a different folder name, delete the existing folder, or add the existing repository instead.'
+    ],
+    [
+      'the path Git reported',
+      {},
+      'Destination already exists and is not empty: orca. Clone into a different folder name, delete the existing folder, or add the existing repository instead.'
+    ]
+  ])('explains an existing destination using %s', (_label, options, expected) => {
+    const stderr = "fatal: destination path 'orca' already exists and is not an empty directory.\n"
+    expect(getGitCloneFailureMessage(stderr, options)).toBe(expected)
+  })
+
+  it('explains an existing destination without a path', () => {
+    expect(getGitCloneFailureMessage('fatal: repository exists\n')).toBe(
+      'Destination already exists and is not empty. Clone into a different folder name, delete the existing folder, or add the existing repository instead.'
+    )
+  })
 })

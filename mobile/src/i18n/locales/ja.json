@@ -410,6 +410,14 @@
       "bothUpdated": "ソウルとメモリーを更新しました",
       "memoryUpdated": "メモリーを更新しました"
     },
+    "sessionDivider": {
+      "newAgentSession": "新規 {{agent}} セッション",
+      "newSession": "新規 Agent セッション",
+      "historyNotCarried": "以前のメッセージは引き継がれませんでした",
+      "earlierMessages": "以前のメッセージ",
+      "notCarriedOver": "引き継がれていません",
+      "carriedOver": "引き継ぎ済み"
+    },
     "tidyUp": {
       "tidiedMemory": "メモリーを整理しました",
       "changes_one": "{{count}} 件の変更",
@@ -610,6 +618,7 @@
       "signIn": "サインイン",
       "signInHint": "このチャットを実行しているコンピューターでターミナルを開きます",
       "forkedFrom": "分岐元",
+      "forkedFromSchedules": "スケジュールされたタスクは元のチャットに残っています。",
       "notSignedIn": "{{agent}} にサインインしていません。",
       "signInAccountHint": "このチャットを実行しているコンピューターでこのアカウントに再度サインインします",
       "signedInSendAgain": "サインインしました。もう一度送信してください。",
@@ -1096,6 +1105,22 @@
       "checks_other": "チェック {{count}} 回",
       "last-check": "前回の目標チェック"
     },
+    "piGoal": {
+      "label": "目標",
+      "statusLabel": "状態",
+      "objectiveLabel": "目標",
+      "usageLabel": "使用量",
+      "tokenUsage": "{{used}} / {{budget}} トークン",
+      "status": {
+        "active": "アクティブ",
+        "continuation": "継続中",
+        "paused": "一時停止中",
+        "resumed": "再開",
+        "cleared": "削除済み",
+        "budgetLimited": "予算に到達",
+        "complete": "達成"
+      }
+    },
     "rewind": {
       "title": "ここに巻き戻しますか?",
       "confirmation": "このメッセージとそれ以降をすべて破棄しますか? メッセージは入力欄に戻り、編集して再送信できます。ディスク上のファイルの変更は保持されます。",
@@ -1468,7 +1493,10 @@
     },
     "tidyUpOff": {
       "turnedOff_one": "整理をオフにしました: 直近 {{count}} 回の整理が失敗しました。{{error}}",
-      "turnedOff_other": "整理をオフにしました: 直近 {{count}} 回の整理が失敗しました。{{error}}"
+      "turnedOff_other": "整理をオフにしました: 直近 {{count}} 回の整理が失敗しました。{{error}}",
+      "title": "整理はオフです",
+      "meta_one": "直近の整理に失敗しました",
+      "meta_other": "直近 {{count}} 回の整理に失敗しました"
     },
     "mcp": {
       "status": {
@@ -1530,7 +1558,10 @@
     },
     "lookAroundOff": {
       "turnedOff_one": "定期確認がオフになりました：直近 {{count}} 回の確認に失敗しました。設定から再度オンにしてください。",
-      "turnedOff_other": "定期確認がオフになりました：直近 {{count}} 回の確認に失敗しました。設定から再度オンにしてください。"
+      "turnedOff_other": "定期確認がオフになりました：直近 {{count}} 回の確認に失敗しました。設定から再度オンにしてください。",
+      "title": "見回りはオフです",
+      "meta_one": "直近の確認に失敗しました",
+      "meta_other": "直近 {{count}} 回の確認に失敗しました"
     },
     "sharedHeld": {
       "waiting": "{{owner}} さんのコンピューターを待機中",
@@ -1696,6 +1727,9 @@
       "waitingOnCommands_other": "コマンド {{count}} 件の完了待ち",
       "waitingOnTasks_one": "バックグラウンドタスク {{count}} 件の完了待ち",
       "waitingOnTasks_other": "バックグラウンドタスク {{count}} 件の完了待ち"
+    },
+    "botNotice": {
+      "settings": "設定"
     },
     "question": {
       "fromChat": "「{{chat}}」から",
@@ -2270,7 +2304,6 @@
         "ranTimes": "{{count}} 回実行",
         "didNotFinish": "未完了 {{count}} 件",
         "messages": "メッセージ {{count}} 件",
-        "since": "{{time}} 以降",
         "count": "{{count}} 件の更新",
         "memoryUpdated": "メモリを更新しました",
         "toolAdded": "ツールを追加しました",
@@ -7217,6 +7250,11 @@
           "copilotNoWslSignIn": "WSL（{{distro}}）に GitHub Copilot CLI のサインインが見つかりません — そこで `copilot login` を実行してください。",
           "copilotUnexpectedUsageResponse": "GitHub Copilot 使用量 API から予期しない応答が返されました。",
           "copilotCreditsNotReadYet": "Copilot CLI のログインは見つかりましたが、AI クレジットをまだ読み取れませんでした。Copilot CLI コマンドを実行するか、`gh auth login` で同じアカウントにサインインしてください。",
+          "copilotCachedGhSignedOut": "Copilot CLI のキャッシュされた使用量を表示しています。更新するには `gh auth login` でサインインしてください。",
+          "copilotCachedGhMissing": "Copilot CLI のキャッシュされた使用量を表示しています。更新するには GitHub CLI をインストールしてサインインしてください。",
+          "copilotCachedGhMismatch": "@{{copilotLogin}} の Copilot CLI のキャッシュされた使用量を表示しています。GitHub CLI は @{{ghLogin}} としてサインインしています。",
+          "copilotCachedRefreshFailed": "GitHub CLI で Copilot CLI のキャッシュされた使用量を更新できませんでした。",
+          "copilotCachedWslGhSetup": "WSL ({{distro}}) の Copilot CLI のキャッシュされた使用量を表示しています。更新するには、Windows の GitHub CLI に @{{login}} としてサインインしてください。",
           "grokRefreshCancelled": "Grok 使用量の更新がキャンセルされました。",
           "grokCapabilityCheckFailed": "Grok CLI の機能確認に失敗しました",
           "grokUsageTimedOut": "Grok 使用量リクエストがタイムアウトしました",
@@ -7454,7 +7492,8 @@
       "useChatDefaults": "チャットのデフォルトを使用",
       "memoryFiles_one": "{{count}} 個のファイル",
       "tidyEveryDayLine": "毎日 {{time}} 以降",
-      "tidyEveryWeekLine": "7 日ごと {{time}} 以降"
+      "tidyEveryWeekLine": "7 日ごと {{time}} 以降",
+      "backToChat": "チャットに戻る"
     },
     "newHomeChat": {
       "action": "新規ホームチャット",
@@ -7501,7 +7540,19 @@
     },
     "connectorOffer": {
       "paused": "{{host}} で Orca にサインインするまで一時停止中です。",
-      "connect": "{{service}} に接続"
+      "connect": "{{service}} に接続",
+      "slackWhy": "Slack から {{bot}} にメッセージを送れます。",
+      "googleWhy": "{{bot}} がメール、カレンダー、ファイルを使えるようになります。",
+      "linearWhy": "Linear の Issue を {{bot}} に渡せます。",
+      "githubWhy": "Issue や PR で {{bot}} をメンションできます。",
+      "ghSignedOut": "{{host}} で GitHub からサインアウトしています",
+      "ghRunLogin": "そのコンピューターで gh auth login を実行してください。",
+      "copyCommand": "コマンドをコピー",
+      "addAccess": "アクセスを追加",
+      "addMore": "{{bot}} に {{service}} へのアクセスを追加",
+      "moreGitHub": "その他のリポジトリまたは組織",
+      "moreWorkspaces": "別のワークスペース",
+      "connectedCapsule": "{{service}} 接続済み"
     },
     "groups": {
       "manageMembers": "メンバーを管理",
@@ -10429,5 +10480,17 @@
       "app": "アプリをクラッシュさせる"
     },
     "dontSend": "送信しない"
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "{{author}} のコメントは不正利用としてマークされました",
+      "duplicate": "{{author}} のコメントは重複としてマークされました",
+      "lowQuality": "{{author}} のコメントは低品質としてマークされました",
+      "offTopic": "{{author}} のコメントはトピック外としてマークされました",
+      "outdated": "{{author}} のコメントは古い内容としてマークされました",
+      "resolved": "{{author}} のコメントは解決済みとしてマークされました",
+      "spam": "{{author}} のコメントはスパムとしてマークされました",
+      "hidden": "{{author}} の非表示コメント"
+    }
   }
 }

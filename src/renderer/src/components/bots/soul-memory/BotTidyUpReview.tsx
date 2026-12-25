@@ -15,7 +15,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { tidyUpChangeCount, type BotTidyUpView } from '../../../../../shared/bots/bot-tidy-up'
+import {
+  tidyUpChangeCount,
+  type BotTidyUpView
+} from '../../../../../shared/bots/soul-memory/bot-tidy-up'
 
 type TidyUpRun = NonNullable<BotTidyUpView['last']>
 

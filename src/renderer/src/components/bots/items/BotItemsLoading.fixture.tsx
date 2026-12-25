@@ -7,8 +7,8 @@ import {
   stubBotPanel
 } from '../../../component-fixtures/fixture-bot-panel'
 import { RIGHT_SIDEBAR_MIN_WIDTH } from '../../right-sidebar/layout/right-sidebar-width'
-import type { BotActivity, BotWorkerRow } from '../../../../../shared/bots/bot-activity-model'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import type { BotActivity, BotWorkerRow } from '../../../../../shared/bots/work/bot-activity-model'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 
 const now = Date.now()
 const min = 60_000
