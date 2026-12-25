@@ -70,9 +70,9 @@ export function wslHostRemovalPendingMessage(distro: string): string {
 /**
  * Why a saved host can't run now. The WSL hosts setting governs new work only (Stage 1): with it
  * off, saved hosts keep serving their projects, as in serve-only. Once the bridge is offline,
- * off means off (decisions 1 and 4): every connect is refused, the user's own Connect included.
+ * off means off: every connect is refused, the user's own Connect included.
  */
-/** With the bridge offline, the switch off refuses every connect and runtime call (decision 4). */
+/** With the bridge offline, the switch off refuses every connect and runtime call. */
 export function wslHostSwitchedOffRefusal(gate: {
   isEnabled: () => boolean
 }): WslHostAddRefusal | null {
@@ -87,7 +87,7 @@ export function wslHostRunRefusal(gate: {
   if (switchedOff) {
     return switchedOff
   }
-  // Reject missing packaged templates before C4 deploy emits an opaque deep failure.
+  // Reject missing packaged templates before the deploy emits an opaque deep failure.
   return gate.hasServerFiles()
     ? null
     : wslHostAddRefusal('server-files-missing', 'serverFilesMissing')
@@ -114,6 +114,10 @@ export function admitWslHostDistro(args: {
 }): { distro: WslHostDistroCandidate } | WslHostAddRefusal {
   const distro = args.candidates.find((candidate) => sameWslDistro(candidate.name, args.requested))
   if (!distro) {
+    // An unreadable registry lists nothing; "not installed" would send the user to reinstall a working distro.
+    if (args.candidates.length === 0) {
+      return wslHostAddRefusal('failed', 'distroListUnavailable')
+    }
     return wslHostAddRefusal('failed', 'notRegistered', { distro: args.requested })
   }
   if (distro.version === 1) {

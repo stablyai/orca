@@ -2,6 +2,7 @@ import { useStore } from 'zustand'
 import { useShallow } from '@/store/shallow'
 import { createStore } from 'zustand/vanilla'
 import type { PythonEnvironment } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
+import type { CommittedDisplays } from './ipynb-display-updates'
 import type { LiveOutputs } from './ipynb-kernel-outputs'
 import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
 
@@ -9,11 +10,15 @@ export type QueuedCell = { key: string; code: string }
 
 /** A cell's latest run. Outputs live here until the open notebook writes them into its document. */
 export type CellRun = LiveOutputs & {
+  /** Unset for Orca's own notices, which execute nothing. */
+  code?: string
   executionCount: number | null
   startedAt: number
   /** Null while the cell is executing. */
   finishedAt: number | null
   committed: boolean
+  /** Displays of a committed run that later cells can still update. */
+  displays?: CommittedDisplays
 }
 
 type KernelStatus = 'off' | 'starting' | 'ready' | 'dead'
@@ -123,24 +128,37 @@ export function useCellRun(
   )
 }
 
-/** Finished runs whose outputs are not yet in the notebook document. */
+/** Finished runs whose outputs or display updates are not yet in the notebook document. */
+export function uncommittedRuns(session: NotebookKernelSession): [string, CellRun][] {
+  return Object.entries(session.runs).filter(([, run]) => run.finishedAt !== null && !run.committed)
+}
+
+/** Runs to write now; display updates alone wait until the kernel goes idle. */
 export function useUncommittedRunKeys(filePath: string): string[] {
   return useStore(
     store,
-    useShallow((state) =>
-      Object.entries(state.sessions[filePath]?.runs ?? {})
-        .filter(([, run]) => run.finishedAt !== null && !run.committed)
-        .map(([key]) => key)
-    )
+    useShallow((state) => {
+      const session = state.sessions[filePath] ?? IDLE_SESSION
+      const runs = uncommittedRuns(session)
+      // Why: a display can update many times a second, and each write rebuilds the whole document.
+      return runs.some(([, run]) => !run.displays) || runningCellKey(session) === null
+        ? runs.map(([key]) => key)
+        : []
+    })
   )
-}
-
-export function getCellRun(filePath: string, key: string): CellRun | undefined {
-  return getSession(filePath).runs[key]
 }
 
 export function runningCellKey(session: NotebookKernelSession): string | null {
   return Object.entries(session.runs).find(([, run]) => run.finishedAt === null)?.[0] ?? null
+}
+
+/** Queues cells. One already waiting or executing keeps its place and reruns only with new code. */
+export function queueCells(session: NotebookKernelSession, cells: QueuedCell[]): QueuedCell[] {
+  const running = runningCellKey(session)
+  const queue = session.queue.map((queued) => cells.find(({ key }) => key === queued.key) ?? queued)
+  const fresh = cells.filter(({ key }) => !queue.some((queued) => queued.key === key))
+  const edited = fresh.filter(({ key, code }) => key === running && code !== session.runs[key].code)
+  return [...edited, ...queue, ...fresh.filter(({ key }) => key !== running)]
 }
 
 export function setEnvironment(filePath: string, environment: PythonEnvironment): void {

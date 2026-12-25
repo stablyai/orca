@@ -1,4 +1,4 @@
-// Checks for who a bot acts as (design v3): work on GitHub and Linear is done as the owner with `gh`
+// Checks for who a bot acts as: work on GitHub and Linear is done as the owner with `gh`
 // and `orca linear`; where the bot was woken it speaks only through `orca bot reply` or its final
 // answer. bot-orchestration-eval-grading.test.ts runs each against deliberately wrong traces.
 import { isQuietBotResult } from '../../shared/bot-quiet-result'

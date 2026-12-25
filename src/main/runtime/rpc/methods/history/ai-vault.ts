@@ -174,6 +174,9 @@ export const AI_VAULT_METHODS = [
           runtime.prepareAiVaultSessionResume(args)
         )
       }
+      if ('copyCommandOnly' in params) {
+        return withInstalledOpenCode2Command(params, { useRealCodexHome: false })
+      }
       const args: AiVaultPrepareSessionResumeArgs = {
         agent: params.agent,
         ...(params.sessionId ? { sessionId: params.sessionId } : {}),

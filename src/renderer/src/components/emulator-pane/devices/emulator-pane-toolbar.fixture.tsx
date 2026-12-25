@@ -2,18 +2,28 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { EmulatorPaneToolbar } from './emulator-pane-toolbar'
 import { clearRecentEmulatorUrls, rememberEmulatorUrl } from './emulator-recent-urls'
-import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
+import type { EmulatorPlatform } from '../session/emulator-rotation'
+import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
 
-const devices: SimulatorDeviceRow[] = [
-  {
+const DEVICES: Record<EmulatorPlatform, SimulatorDeviceRow> = {
+  ios: {
+    backend: 'ios',
     name: 'iPhone 17 Pro',
     udid: '0F203250-F945-4DD1-A8C8-8F362FAE83E6',
     runtime: 'com.apple.CoreSimulator.SimRuntime.iOS-26-0',
     state: 'Booted'
+  },
+  android: {
+    backend: 'android',
+    name: 'Pixel_9_Pro',
+    udid: 'emulator-5554',
+    osVersion: '16',
+    state: 'Booted'
   }
-]
+}
 
-function toolbarFixture(width: number, isLive: boolean) {
+function toolbarFixture(width: number, isLive: boolean, platform: EmulatorPlatform = 'ios') {
+  const device = DEVICES[platform]
   return defineFixture({
     store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' } },
     width,
@@ -21,20 +31,31 @@ function toolbarFixture(width: number, isLive: boolean) {
     render: () => (
       <div className="overflow-hidden border border-border bg-background text-sm text-foreground">
         <EmulatorPaneToolbar
-          displayName="iPhone 17 Pro"
+          displayName={device.name}
           isLive={isLive}
           loading={false}
-          devices={devices}
-          selectedUdid={devices[0].udid}
+          devices={[device]}
+          selectedUdid={device.udid}
           serverLabel={null}
+          isActive
           onSelectDevice={() => {}}
           onAttach={() => {}}
           onShutdown={() => {}}
-          onHome={() => {}}
-          onRotate={() => {}}
+          frame="match"
+          onFrameChange={() => {}}
+          platform={platform}
+          keyboard={{
+            worktreeId: 'fixture-worktree',
+            deviceId: device.udid,
+            captureRef: { current: null },
+            onSendEscape: () => {}
+          }}
           actions={{
             busy: false,
+            onButton: () => {},
+            onRotate: () => {},
             onShake: () => {},
+            onRepairInput: platform === 'ios' ? () => {} : undefined,
             onScreenshot: () => {},
             onOpenUrl: () => Promise.resolve('No app on this device can open that link.')
           }}
@@ -58,6 +79,12 @@ export const tinyConnected = toolbarFixture(300, true)
 export const narrowDisconnected = toolbarFixture(420, false)
 export const narrowConnected = toolbarFixture(420, true)
 export const wideConnected = toolbarFixture(720, true)
+export const tinyAndroid = toolbarFixture(300, true, 'android')
+export const tinyDisconnectedAndroid = toolbarFixture(300, false, 'android')
+export const narrowAndroid = toolbarFixture(420, true, 'android')
+export const mediumAndroid = toolbarFixture(480, true, 'android')
+export const wideAndroid = toolbarFixture(720, true, 'android')
+export const androidMoreActions = defineFixture({ ...narrowAndroid, interact: openMenu })
 export const moreActions = defineFixture({ ...narrowConnected, interact: openMenu })
 export const openUrl = defineFixture({
   ...narrowConnected,

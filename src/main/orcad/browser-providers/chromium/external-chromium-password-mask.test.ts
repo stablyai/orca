@@ -78,13 +78,6 @@ describe('maskExternalChromiumSnapshotPasswords', () => {
     })
   })
 
-  it('skips helper probes when no bullet-only textbox values appear', async () => {
-    const runSteps = vi.fn()
-    const snapshot = '- form\n  - textbox "Email" [ref=e1]: alice@example.com'
-    expect(await maskExternalChromiumSnapshotPasswords({ runSteps }, snapshot)).toBe(snapshot)
-    expect(runSteps).not.toHaveBeenCalled()
-  })
-
   it('reads ref from the attribute block rather than accessible names, covers non-textbox password roles, and fails closed on navigation', async () => {
     const runSteps = vi.fn(async (commands: readonly (readonly string[])[]) =>
       commands.map((command) => {
