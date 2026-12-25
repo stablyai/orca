@@ -22,7 +22,10 @@ vi.mock('@/lib/agent-session/launch/inventory/useAgentDetectionTarget', () => ({
   useAgentDetectionTargetForWorktree: (worktreeId: string) => ({ kind: 'local', worktreeId })
 }))
 
-const controllerProps = {
+const controllerProps: Omit<
+  Parameters<typeof useTabBarCreateMenuController>[0],
+  'newTabMenuOpen' | 'pickerInventoryNeeded'
+> = {
   worktreeId: 'wt-1',
   resolvedGroupId: 'group-1',
   terminalOnly: false,
@@ -47,7 +50,7 @@ const controllerProps = {
   queueNewActiveTerminalFocusAfterNewTabMenuClose: () => {},
   queueTerminalTabFocusAfterNewTabMenuClose: () => {},
   queueFocusAfterNewTabMenuClose: () => {}
-} as const
+}
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
