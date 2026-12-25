@@ -773,11 +773,11 @@
       "effort": "推理強度",
       "fast": "快速",
       "fastMode": "快速模式",
-      "high": "高",
-      "low": "低",
-      "max": "最大",
-      "medium": "中",
-      "mediumShort": "中",
+      "high": "High",
+      "low": "Low",
+      "max": "Max",
+      "medium": "Medium",
+      "mediumShort": "Med",
       "minimal": "最小",
       "minimalShort": "最小",
       "model": "模型",
@@ -1051,6 +1051,7 @@
         "update": "更新來自",
         "message": "訊息來自",
         "notSentYet": "尚未傳送",
+        "workerWaiting": "等待中",
         "notTakenYet": "尚未接收",
         "namesAndMore": "{{names}} 及另外 {{count}} 個"
       },
@@ -4889,7 +4890,7 @@
       "waitMoment": "請稍候。",
       "pickDropsApprovals": "該代理程式無法在執行前詢問，而此聊天會請求核准，因此聊天會維持使用原本的代理程式。",
       "pickUnavailable": "執行此聊天的電腦無法使用所選的代理程式，因此會維持使用目前的代理程式。請在該電腦安裝該代理程式或選擇其他代理程式。",
-      "workerTaskOpen": "此對話仍有未完成的工作任務。",
+      "workerTaskOpen": "此對話仍有未完成的工作者任務。",
       "waitForWorkerTask": "請在該任務結束後再試一次。"
     },
     "workerAutoClose": {
@@ -6425,10 +6426,10 @@
       "nothingForYou": "沒有指派給你的項目"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "你的金鑰儲存在 Orca 用於任務的電腦上。",
       "connect": "連線",
       "createWorkspaceIn": "選擇建立工作區的存放庫",
       "description": "描述",
-      "keySecurityHint": "你的金鑰會透過主機作業系統的鑰匙圈加密，並儲存於本機。",
       "linearSettingsLink": "開啟 Linear 設定",
       "linearTeam": "Linear 團隊",
       "origin": "origin",
@@ -6512,11 +6513,15 @@
       "hostBusy": "此主機忙碌中，請稍後再試一次。"
     },
     "jiraConnect": {
+      "savedTitle": "Jira 帳號已儲存",
+      "refreshFailed": "暫時無法重新整理 Jira。",
+      "refreshStillFailed": "仍然無法重新整理 Jira。",
+      "savedTargetMoved": "Jira 已儲存，但任務現在使用的是另一台電腦。",
+      "tasksComputerStorageHint": "你的權杖儲存在 Orca 用於任務的電腦上。",
       "title": "連線 Jira",
       "siteUrl": "your-team.atlassian.net",
       "email": "Atlassian 電子郵件",
       "apiToken": "API 權杖",
-      "storageHint": "你的權杖儲存在此主機上，並在其系統支援時加密。",
       "createToken": "建立 API 權杖",
       "failed": "連線失敗",
       "serverNeedsUpdate": "此伺服器需要先更新 Orca。請改為在 Orca 桌面版中連線 Jira。",

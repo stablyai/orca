@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId

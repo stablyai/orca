@@ -177,6 +177,7 @@ export function wslMoveNotMovingLines(
   const refused = preview.refused?.map((entry) => ({
     name: nameOf({ kind: entry.kind === 'repo' ? 'repo' : 'folder', id: entry.id }),
     why: wslMoveScopeRefusalReason(entry, t),
+    ...(entry.details ? { details: entry.details } : {}),
     ...(entry.kind === 'repo' && wslMoveRefusalRepairable(entry.reason)
       ? { repairRepoId: entry.id }
       : {})

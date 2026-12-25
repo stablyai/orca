@@ -10,7 +10,7 @@ import type {
 } from './worktree-base-directory-event-filter'
 import { startBasePoller } from './worktree-base-directory-marker-poller'
 import { startGitCommonWatch } from '../git/worktree-git-common-watch'
-import { WORKTREE_BASE_POLL_INTERVAL_MS } from './worktree-base-poll-interval'
+import { WORKTREE_BASE_POLL_INTERVAL_MS } from '../../../workspaces/catalog/worktree-base-poll-interval'
 
 export type WorktreeBasePollEvent = { type: 'create' | 'update' | 'delete'; path: string }
 

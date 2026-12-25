@@ -17,6 +17,7 @@ import {
   peerWorkerReports,
   settleReadPeerWorkerReports
 } from '../../../../orchestration/db/peer-runs/peer-worker-reports'
+import { forgetReplacedClientPairing } from '../../../../orchestration/db/federation/replaced-client-pairings-store'
 import { waitForPeerMail } from '../../../../orchestration/federation/peer-mail/peer-mail-waiters'
 import {
   PeerMailAckParams,
@@ -234,6 +235,9 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
             ? clientEnvironmentId(ctx.pairedDeviceId, asks.installationId)
             : null
         const db = ctx.runtime.getOrchestrationDb()
+        if (clientEnvironment && asks) {
+          forgetReplacedClientPairing(db, asks.installationId, peerFingerprint)
+        }
         const holdBack = new Set(params.holdBack)
         let items = pendingReplies(db, peerFingerprint, holdBack, clientEnvironment)
         const waitMs = Math.min(Math.max(params.waitMs ?? 0, 0), MAX_PULL_WAIT_MS)
