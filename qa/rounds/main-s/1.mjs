@@ -1,2 +1,2 @@
-import { run } from '../../host-id.mjs'
-await run(['ids'], ['load'])
+import { run } from '../../workspace-stays.mjs'
+await run(true, false)
