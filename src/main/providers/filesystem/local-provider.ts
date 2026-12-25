@@ -10,7 +10,7 @@ import {
   readAuthorizedDocPreviewFileChunk
 } from '../../../shared/document-preview/doc-preview-file-access'
 import { renameLocalPathSerializedByDestination } from '../../filesystem/destination-serialized-local-rename'
-import type { resolveAuthorizedPath as ResolveAuthorizedPath } from '../../ipc/filesystem/access/filesystem-auth'
+import type { ResolveAuthorizedPathOptions } from '../../ipc/filesystem/access/filesystem-auth'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   createLocalDir,
@@ -27,11 +27,17 @@ import type {
 import { writeLocalTextFileWithDiskPrecondition } from '../../filesystem/local-file-io/local-disk-write-precondition'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 
+export type LocalPathAuthorizationOptions = ResolveAuthorizedPathOptions & { mutation?: boolean }
+
 export type LocalFilesystemProviderOptions = {
   /** Read lazily so a call that fails earlier never touches the store. */
   requireStore(): RuntimeStore
   /** Injected: the auth layer reaches the host router, so importing it here would be a cycle. */
-  resolveAuthorizedPath: typeof ResolveAuthorizedPath
+  resolveAuthorizedPath: (
+    path: string,
+    store: RuntimeStore,
+    options?: LocalPathAuthorizationOptions
+  ) => Promise<string>
 }
 
 /** Local twins for runtime commands; reads/listing/watching retain call sites with different limits/shapes. */
@@ -72,11 +78,12 @@ export function createLocalFilesystemProvider(
   // Authorized in the caller's spelling; a UNC drive-mount path is opened by its drive path.
   const authorize = async (path: string) =>
     windowsFsPath(await resolveAuthorizedPath(path, options.requireStore()))
-  // Rename/delete act on the link itself; a copy destination is a new entry, never followed.
-  const authorizeLink = async (path: string) =>
+  const authorizeMutation = async (path: string, preserveSymlink = false) =>
     windowsFsPath(
-      await resolveAuthorizedPath(path, options.requireStore(), { preserveSymlink: true })
+      await resolveAuthorizedPath(path, options.requireStore(), { mutation: true, preserveSymlink })
     )
+  // Rename/delete act on the link itself; a copy destination is a new entry, never followed.
+  const authorizeLink = (path: string) => authorizeMutation(path, true)
   const writeBase64 = async (
     filePath: string,
     contentBase64: string,
@@ -84,7 +91,7 @@ export function createLocalFilesystemProvider(
     createMode?: number
   ) => {
     const content = Buffer.from(contentBase64, 'base64')
-    const authorizedPath = await authorize(filePath)
+    const authorizedPath = await authorizeMutation(filePath)
     await mkdir(dirname(authorizedPath), { recursive: true })
     if (append) {
       await writeFile(authorizedPath, content, { flag: 'a' })
@@ -108,7 +115,7 @@ export function createLocalFilesystemProvider(
     precondition: FileWriteDiskPrecondition | undefined,
     beforeWrite?: (authorizedPath: string) => Promise<void>
   ): Promise<FileWriteResult> => {
-    const authorizedPath = await authorize(filePath)
+    const authorizedPath = await authorizeMutation(filePath)
     try {
       if ((await lstat(authorizedPath)).isDirectory()) {
         throw new Error('Cannot write to a directory')
@@ -157,10 +164,10 @@ export function createLocalFilesystemProvider(
     deletePath: async (targetPath, recursive) => {
       await rm(await authorizeLink(targetPath), { recursive: recursive === true, force: true })
     },
-    createFile: async (filePath) => createLocalFile(await authorize(filePath)),
-    createDir: async (dirPath) => createLocalDir(await authorize(dirPath)),
+    createFile: async (filePath) => createLocalFile(await authorizeMutation(filePath)),
+    createDir: async (dirPath) => createLocalDir(await authorizeMutation(dirPath)),
     createDirNoClobber: async (dirPath) => {
-      const authorizedPath = await authorize(dirPath)
+      const authorizedPath = await authorizeMutation(dirPath)
       assertWindowsUsableEntryName(authorizedPath)
       await mkdir(authorizedPath, { recursive: false })
     },

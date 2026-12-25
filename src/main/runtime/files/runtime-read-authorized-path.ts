@@ -8,7 +8,7 @@ import {
 import { resolveProjectFolderLinkPath } from '../../ipc/shell/project-folder-link-path'
 import { isWindowsReservedDeviceName } from '../../filesystem/windows-entry-name'
 import { assertWslBridgePathOnline } from '../../wsl/filesystem/wsl-unc-access-gate'
-import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
+import { assertOutsideChatCaptures, resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 
 export type ProjectAncestorAuthCache = Map<string, Promise<string | undefined>>
 
@@ -53,6 +53,7 @@ export async function resolveRuntimeReadAuthorizedPath(
       ) {
         throw containedError
       }
+      await assertOutsideChatCaptures(resolved)
       return resolved
     } catch (linkError) {
       throw isPathOutsideAllowedDirectoriesError(linkError) ? containedError : linkError

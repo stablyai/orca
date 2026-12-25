@@ -119,6 +119,7 @@ export class RuntimeStagedFileSaves {
   // An upload keeps the leaf: a link already at that name makes the name taken, not a way through.
   private authorize(path: string, kind: StagedSaveKind): Promise<string> {
     return resolveRuntimeAuthorizedPath(path, this.host.requireStore(), {
+      mutation: true,
       preserveSymlink: kind === 'upload'
     })
   }

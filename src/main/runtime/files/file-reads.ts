@@ -36,7 +36,7 @@ import {
   filePreviewForPath
 } from '../../../shared/file-preview/file-preview-kind'
 import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
-import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
+import { assertOutsideChatCaptures, resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 import { isTaskFolderLinkedDocument } from './task-folder-linked-document'
 import { resolveRuntimeReadAuthorizedPath } from './runtime-read-authorized-path'
 import {
@@ -192,7 +192,8 @@ export class RuntimeFileReads {
       entryPath: entry.path,
       implicitRootPath: implicitRoot?.path ?? null,
       authorizedRootPaths: authorizedRoots.map((root) => root.path),
-      targetPath: target.path
+      targetPath: target.path,
+      checkCanonicalTarget: assertOutsideChatCaptures
     }
     if (boundary.worktree.taskFolderRoot) {
       request.allowLinkedDocument = (entry, asset) =>
