@@ -26,7 +26,8 @@ import {
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIcon } from './provider-usage-labels'
 import { USAGE_WARNING_PERCENT } from './usage-health-tone'
-import { UsageBar } from './usage-meter'
+import { StatusBarUsageLimit } from './StatusBarUsageLimit'
+import { formatWindowLabel } from './rate-limit-window-localized-label'
 import { UsageErrorAlert, getUsageChipDescription } from './UsageErrorAlert'
 import {
   getProviderUsageStatusLabel,
@@ -42,71 +43,47 @@ import { formatBalanceOnlyLabel, formatCompactExtraUsage } from './format-compac
 import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
 import {
   getStatusBarCountdownResetTimestamps,
-  getStatusBarUsageSections
+  getStatusBarUsageSections,
+  type StatusBarUsageSection
 } from '../composition/status-bar-usage-sections'
 import { GroupedPoolUsage } from './usage-grouped-pools'
-import { formatStatusBarSectionLabel } from './usage-pool-label'
-import {
-  createPoolGroupLabelIndex,
-  isGroupedUsagePool
-} from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
+import { cn } from '@/lib/class-names'
 import { useNow } from '@/lib/window-activity/use-now'
 
 const CALM_STALE_USAGE_MAX_AGE_MS = 30 * 60_000
 
-function WindowLabel({
+/** Compact display: a regular-weight bright number with a smaller unit at 70% of its color. */
+function CompactWindowLabel({
   w,
   label,
   display,
-  showLabel = true,
-  labelFirst = false,
-  compact = false
+  showLabel
 }: {
   w: RateLimitWindow
   label: string
   display: UsagePercentageDisplay
-  showLabel?: boolean
-  labelFirst?: boolean
-  /** Compact bar: a regular-weight bright number with a smaller unit at 70% of its color. */
-  compact?: boolean
+  showLabel: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const text = formatBareUsagePercentage(w.usedPercent, display, t)
-  if (compact) {
-    const value = String(getDisplayedUsagePercentage(w.usedPercent, display))
-    const at = text.indexOf(value)
-    const unit = (part: string) =>
-      part.trim() ? <span className="text-[0.82em] opacity-70">{part}</span> : part
-    return (
-      <span className="tabular-nums">
-        {showLabel && labelFirst ? (
-          <span className="text-muted-foreground">{`${label} `}</span>
-        ) : (
-          ''
-        )}
-        {at === -1 ? (
-          <span className="text-foreground">{text}</span>
-        ) : (
-          <span className="text-foreground">
-            {unit(text.slice(0, at))}
-            {value}
-            {unit(text.slice(at + value.length))}
-          </span>
-        )}
-        {showLabel && !labelFirst ? (
-          <span className="text-muted-foreground">{` ${label}`}</span>
-        ) : (
-          ''
-        )}
-      </span>
-    )
-  }
+  const value = String(getDisplayedUsagePercentage(w.usedPercent, display))
+  const at = text.indexOf(value)
+  const unit = (part: string) =>
+    part.trim() ? <span className="text-[0.82em] opacity-70">{part}</span> : part
   return (
     <span className="tabular-nums">
-      {showLabel && labelFirst ? `${label} ` : ''}
-      {text}
-      {showLabel && !labelFirst ? ` ${label}` : ''}
+      {at === -1 ? (
+        <span className="text-foreground">{text}</span>
+      ) : (
+        <span className="text-foreground">
+          {unit(text.slice(0, at))}
+          {value}
+          {unit(text.slice(at + value.length))}
+        </span>
+      )}
+      {showLabel ? <span className="text-muted-foreground">{` ${label}`}</span> : ''}
     </span>
   )
 }
@@ -255,7 +232,6 @@ export function ProviderSegment({
       ? getUsageHeadlineSection(p, t, 'all')
       : getTightestUsageSection(p, t, 'all')
     : null
-  const showLabels = mode === 'verbose' || !compact
   // Why: gate only the clock, never the label, so visibility can't change width and re-trigger itself.
   const now = useResetCountdownClock(
     !p
@@ -365,10 +341,16 @@ export function ProviderSegment({
     isExtraUsageActive(p) || (sections.length > 0 && isSpendWithoutLimit(p.extraUsage))
   const showGroupedPools =
     mode === 'verbose' && groupedBuckets.length > 0 && groupedBuckets.length === sections.length
-  const sectionPoolLabels =
-    !template && !showGroupedPools && mode !== 'compact' && p.buckets?.length
-      ? createPoolGroupLabelIndex(p.buckets)
-      : undefined
+  // Why the fallback: a spent week hides an equally spent 5h limit, so the headline may not be drawn.
+  const tightestShown =
+    sections.find((section) => section.window === tightest?.window) ??
+    sections.find((section) => clampUsedPercent(section.window.usedPercent) >= 100)
+  const showsReset = (section: StatusBarUsageSection): boolean =>
+    mode === 'verbose' &&
+    section === tightestShown &&
+    !section.labelFirst &&
+    section.window !== p.fableWeekly &&
+    (!compact || clampUsedPercent(section.window.usedPercent) >= USAGE_WARNING_PERCENT)
 
   const balanceLabel = sections.length === 0 ? formatBalanceOnlyLabel(p, t) : ''
 
@@ -380,18 +362,12 @@ export function ProviderSegment({
           .join('\n')
       : (!measuring && earlierReading) || undefined
 
+  // Why pr-2: limits sit 14px apart, so the next provider needs a wider gap to read as a new group.
+  const showsLimits = !template && !compactBar && sections.length > 0
+
   return (
-    <span className={chipClass} title={compactTitle}>
+    <span className={cn(chipClass, showsLimits && 'pr-2')} title={compactTitle}>
       <ProviderIcon provider={provider} size={12} />
-      {!template && mode === 'verbose' && tightest && !compact ? (
-        // Why plain: usage is colored only inside a provider's details card, never in the status bar.
-        <UsageBar
-          usedPercent={clampUsedPercent(tightest.window.usedPercent)}
-          display={display}
-          trackClassName="bg-foreground/20"
-          className="h-[6px] w-[48px] shrink-0 *:bg-muted-foreground"
-        />
-      ) : null}
       {template ? (
         <CustomUsageText template={template} limits={p} display={display} now={activeNow} />
       ) : showGroupedPools ? (
@@ -399,30 +375,37 @@ export function ProviderSegment({
           visibleBuckets={groupedBuckets}
           allBuckets={p.buckets ?? []}
           display={display}
+          narrow={compact}
           now={activeNow}
         />
       ) : balanceLabel ? (
         <span className={compactBar ? 'tabular-nums text-foreground' : 'tabular-nums'}>
           {balanceLabel}
         </span>
-      ) : (
-        sections.map((section, index) => (
-          <React.Fragment key={section.key}>
-            {index > 0 ? <span className="text-muted-foreground">·</span> : null}
-            <WindowLabel
-              w={section.window}
-              label={
-                mode === 'compact'
-                  ? section.label
-                  : formatStatusBarSectionLabel(p, section, activeNow, t, sectionPoolLabels)
-              }
-              display={display}
-              showLabel={showLabels && section.label !== '' && !(compactBar && section.labelFirst)}
-              labelFirst={section.labelFirst}
-              compact={compactBar}
-            />
-          </React.Fragment>
+      ) : compactBar ? (
+        sections.map((section) => (
+          <CompactWindowLabel
+            key={section.key}
+            w={section.window}
+            label={section.label}
+            display={display}
+            showLabel={!compact && section.label !== '' && !section.labelFirst}
+          />
         ))
+      ) : (
+        <span className="inline-flex items-center gap-3.5">
+          {sections.map((section) => (
+            <StatusBarUsageLimit
+              key={section.key}
+              name={section.label || formatWindowLabel(section.window.windowMinutes)}
+              window={section.window}
+              display={display}
+              narrow={compact}
+              showReset={showsReset(section)}
+              now={activeNow}
+            />
+          ))}
+        </span>
       )}
       {!template && showBalance && p.extraUsage ? (
         <>
