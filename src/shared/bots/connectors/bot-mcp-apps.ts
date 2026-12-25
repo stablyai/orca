@@ -275,6 +275,15 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     composio: ['todoist']
   },
   {
+    id: 'taskaid',
+    name: 'Taskaid',
+    line: 'Read and update tasks, lists and daily plans',
+    url: 'https://taskaid.ai/mcp',
+    signIn: 'browser',
+    category: 'docs',
+    composio: ['taskaid_mcp']
+  },
+  {
     id: 'zapier',
     name: 'Zapier',
     line: 'Run actions in the apps you set up in Zapier',
