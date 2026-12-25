@@ -239,6 +239,7 @@ export type DetailPayload =
       comments: DetailComment[]
       labels: string[]
       assignees: string[]
+      headSha?: string
       pipelineJobs: {
         id?: number
         name: string

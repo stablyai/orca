@@ -27,3 +27,26 @@ it.each(['Auto-merge enabled', 'Will auto-merge', 'Will merge when pipeline succ
     ).toEqual({ ok: true, autoMerge: true })
   }
 )
+
+const REVIEWED_HEAD = '1111111111111111111111111111111111111111'
+const PUSHED_HEAD = '2222222222222222222222222222222222222222'
+
+it.each<['merge' | 'squash' | 'rebase', string[]]>([
+  ['merge', ['--sha', REVIEWED_HEAD]],
+  ['squash', ['--squash', '--sha', REVIEWED_HEAD]],
+  ['rebase', ['--rebase']]
+])('lands a %s only while the head is the one the caller reviewed', async (method, flags) => {
+  const mergeWhileHeadIs = async (sha: string) => {
+    const glab = vi.mocked(glabExecFileAsync).mockClear()
+    glab.mockResolvedValueOnce({ stdout: JSON.stringify({ sha }), stderr: '' })
+    const project = { host: 'gitlab.com', path: 'grp/app' }
+    const result = await mergeMR('/repo', 7, method, undefined, null, project, REVIEWED_HEAD)
+    return { ok: result.ok, writes: glab.mock.calls.map(([args]) => args).slice(1) }
+  }
+
+  expect(await mergeWhileHeadIs(PUSHED_HEAD)).toEqual({ ok: false, writes: [] })
+  expect(await mergeWhileHeadIs(REVIEWED_HEAD)).toEqual({
+    ok: true,
+    writes: [['mr', 'merge', '7', '-R', 'grp/app', '--yes', ...flags]]
+  })
+})
