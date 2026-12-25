@@ -60,10 +60,13 @@ export function readMobileWorkerAutoClose(
   client: RpcClient,
   subject: MobileWorkerSubject
 ): Promise<WorkerAutoCloseState | null> {
-  return workerAutoCloseRead
-    .request(client, subject, REQUEST_OPTIONS)
-    .then((reply) => workerAutoCloseRead.interpret(reply) ?? null)
-    .catch(() => null)
+  return (
+    workerAutoCloseRead
+      .request(client, subject, REQUEST_OPTIONS)
+      .then((reply) => workerAutoCloseRead.interpret(reply) ?? null)
+      // A failed read says nothing about the worker, so it keeps what was last known.
+      .catch(() => readPublishedWorkerAutoClose(JSON.stringify(subject)))
+  )
 }
 
 export function setMobileWorkerKeptOpen(
@@ -156,7 +159,12 @@ export function useMobileWorkerAutoClose(
 
   const keepOpen = useCallback(() => {
     if (key && client && subject) {
-      publishWorkerAutoClose(key, { kept: true })
+      const current = readPublishedWorkerAutoClose(key)
+      // A bound terminal leaves its worker instead of being kept as one.
+      publishWorkerAutoClose(
+        key,
+        current && !current.kept && current.boundTo ? null : { kept: true }
+      )
       void setMobileWorkerKeptOpen(client, subject, true).catch(() =>
         readMobileWorkerAutoClose(client, subject).then((next) => publishWorkerAutoClose(key, next))
       )
@@ -164,6 +172,21 @@ export function useMobileWorkerAutoClose(
   }, [client, key])
 
   return { state, nowMs, keepOpen }
+}
+
+/** Whether the tab is itself a worker, from the state the strip polls; a terminal bound to a worker is not. */
+export function useMobileTabIsWorker(tab: MobileSessionTab | undefined): boolean {
+  const subject = workerSubjectOf(tab)
+  const key = subject ? JSON.stringify(subject) : null
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeWorkerAutoClose(key, listener),
+    [key]
+  )
+  // A boolean snapshot, so the strip's polls and countdown don't re-render the header.
+  return useSyncExternalStore(subscribe, () => {
+    const state = readPublishedWorkerAutoClose(key)
+    return state !== null && (state.kept || !state.boundTo)
+  })
 }
 
 /** For a long-pressed worker tab: Keep open while it may still close, Allow auto-close once kept. */
