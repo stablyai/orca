@@ -1,5 +1,6 @@
 // What a bot chat's agent was given, as far as Orca knows: per session, in memory.
 import { join } from 'node:path'
+import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { botContextNoteBody, type BotContextChange } from '../../shared/bots/turns/bot-context-note'
 import { type BotListReceipt, freshBotLists, unknownBotLists } from './bot-turn-lists'
@@ -59,8 +60,8 @@ export type BotTurnGiven = BotTurnSkills & {
   receiptAtStart: BotTurnMemorySnapshot | null
   /** The journal read through at the last turn end; null before the first. */
   scannedThrough: number | null
-  /** The chat's `lastAnsweredPrompt` as its first launch since Orca started found it. */
-  resumedAfter: Promise<number | null> | null
+  /** Where the chat's last turn end before Orca started read through; null: not saved. */
+  resumedAfter: AgentJournalCursor | null
   /** Monotonic counter bumped on launch, handover/plan, and turnEnded entry so stale ends never mark idle. */
   turnEpoch: number
   /** Highest completedAt observed across settled turns; null until a turn with a finite completedAt settles. */
@@ -75,6 +76,15 @@ export type BotTurnGiven = BotTurnSkills & {
 
 export function runningBotTurn(turnEpoch: number) {
   return { turnEpoch, turnActive: true, untaggedEpoch: turnEpoch }
+}
+
+export const readThroughKey = ({ epoch, sequence }: AgentJournalCursor): string =>
+  `${epoch}:${sequence}`
+
+function parsedReadThrough(key: string | undefined): AgentJournalCursor | null {
+  const [, epoch, digits] = /^(.+):(\d+)$/.exec(key ?? '') ?? []
+  const sequence = Number(digits)
+  return epoch && Number.isSafeInteger(sequence) ? { epoch, sequence } : null
 }
 
 /** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
@@ -96,7 +106,6 @@ export function launchedBotTurnGiven(launch: {
   recordedKeys?: AgentSessionBotContextKeys
   /** What it held before a compaction cleared them. */
   heldKeys?: AgentSessionBotContextKeys
-  lastAnsweredPrompt: () => Promise<number | null>
 }): BotTurnGiven {
   const { files, delivered, prior, resumed, recordedKeys } = launch
   const lastKeys = resumed ? (recordedKeys ?? launch.heldKeys) : undefined
@@ -136,7 +145,9 @@ export function launchedBotTurnGiven(launch: {
     memoryAtStart: null,
     receiptAtStart: null,
     scannedThrough: kept?.scannedThrough ?? null,
-    resumedAfter: launchedResumedAfter(launch, kept),
+    resumedAfter: kept
+      ? kept.resumedAfter
+      : parsedReadThrough(resumed ? recordedKeys?.readThrough : undefined),
     turnEpoch: (prior?.turnEpoch ?? 0) + 1,
     lastTurnCompletedAt: resumed ? (prior?.lastTurnCompletedAt ?? null) : null,
     turnActive: true,
@@ -147,17 +158,6 @@ export function launchedBotTurnGiven(launch: {
     skillProjects: launch.skillProjects,
     orcaRules: botLaunchedTurnRules(launch.orcaRules)
   }
-}
-
-/** Read only before the chat's first turn here: one completed later may still have facts to mark. */
-function launchedResumedAfter(
-  launch: Parameters<typeof launchedBotTurnGiven>[0],
-  kept: BotTurnGiven | undefined
-): Promise<number | null> | null {
-  if (kept) {
-    return kept.resumedAfter
-  }
-  return launch.resumed && !launch.prior ? launch.lastAnsweredPrompt() : null
 }
 
 /** Forget what the agent holds of home files, recent chats and skill updates (compaction or

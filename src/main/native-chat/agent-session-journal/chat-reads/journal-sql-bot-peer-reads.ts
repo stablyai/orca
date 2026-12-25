@@ -4,7 +4,10 @@ import {
   type BotMemorySources,
   gatherBotMemorySources
 } from '../../../../shared/bots/bot-memory-source'
-import { readJournalDomainBotMemorySources } from './journal-domain-bot-memory-sources'
+import {
+  type BotMemorySourcesAfter,
+  readJournalDomainBotMemorySources
+} from './journal-domain-bot-memory-sources'
 import { readJournalDomainTurnRanSince } from './journal-domain-send-and-prompt-reads'
 import type {
   JournalSqlDatabaseRead,
@@ -86,7 +89,7 @@ export function readJournalSqlTurnsRanSince(
 /** Multi-session `botMemorySources` merged in one WAL snapshot, bounded by `gatherBotMemorySources`. */
 export function readJournalSqlBotMemorySourcesBatch(
   db: Database.Database,
-  sessions: readonly { sessionId: string; after: number | null }[]
+  sessions: readonly { sessionId: string; after: BotMemorySourcesAfter }[]
 ): { sources: BotMemorySources; unconverted: string[] } {
   if (sessions.length === 0) {
     return { sources: { places: [], urls: [] }, unconverted: [] }

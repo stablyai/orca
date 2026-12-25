@@ -13,8 +13,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { requireStructuredHost } from './bot-chat-session'
 import type { JournalOperationWindowAnchors } from '../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { type BotChatJournal, lastAnsweredPrompt, NO_BOT_MEMORY_SOURCES } from './bot-turn-rows'
-import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/items/journal-turn-opener-rows'
+import { type BotChatJournal, NO_BOT_MEMORY_SOURCES } from './bot-turn-rows'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import type { JournalSqlReaderPool } from '../native-chat/agent-session-journal/journal-sql-reader-pool'
 import { gatherBotMemorySources } from '../../shared/bots/bot-memory-source'
@@ -43,7 +42,7 @@ export function botChatJournal(
     sessionId: string
   ) => Promise<Pick<
     JournalSqlReads,
-    'botMemorySources' | 'turnRanSince' | 'operationWindow' | 'canonicalItemIds'
+    'botMemorySources' | 'turnRanSince' | 'operationWindow'
   > | null>,
   database?: () => Pick<JournalSqlReaderPool, 'database'> | null
 ): BotChatJournal {
@@ -120,21 +119,6 @@ export function botChatJournal(
       const gathered = gatherBotMemorySources()
       list.forEach(gathered.sources)
       return gathered.read()
-    },
-    lastAnsweredPrompt: async (sessionId) => {
-      const journal = await readSession(sessionId)
-      if (!journal) {
-        return null
-      }
-      const { snapshot } = await journal.operationWindow({
-        latestTurns: 1,
-        anchorsOnly: true,
-        indexedOnly: true,
-        turnShape: true,
-        withoutSends: true,
-        withoutReasoning: true
-      })
-      return lastAnsweredPrompt(await readJournalTurnOpenerRows(journal, snapshot.items))
     },
     latestTurn: async (sessionId) => {
       const journal = await readSession(sessionId)

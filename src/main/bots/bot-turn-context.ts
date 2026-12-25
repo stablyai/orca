@@ -246,8 +246,7 @@ export function createBotTurnContext(
           resumed,
           // Compacted since: keys still on the record are ones whose clear failed to save.
           recordedKeys: heldAtRest.has(sessionId) ? undefined : recordedKeys,
-          heldKeys: heldAtRest.get(sessionId),
-          lastAnsweredPrompt: () => chats.lastAnsweredPrompt(sessionId).catch(() => null)
+          heldKeys: heldAtRest.get(sessionId)
         })
       )
       heldAtRest.delete(sessionId)
