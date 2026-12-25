@@ -3,7 +3,7 @@
 // question waits, "Replying to" names it above that row. Enter sends, Shift+Enter
 // adds a line; images paste, drop or attach as thumbnails with an "Image #N" pill at the caret, other
 // files as `@path` pills. Uploads go to the item's chat on the bot's host, which then holds them as its own.
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -28,7 +28,6 @@ import { NativeChatImageAttachmentPreview } from '../../native-chat/attachments/
 import { nativeChatImageSendBlock } from '../../native-chat/attachments/chips/native-chat-image-reattach'
 import { useNativeChatComposerAttachments } from '../../native-chat/attachments/chips/use-native-chat-composer-attachments'
 import { useNativeChatFileDrops } from '../../native-chat/attachments/intake/use-native-chat-file-drops'
-import type { NativeChatAttachmentOwner } from '../../native-chat/attachments/uploads/native-chat-attachment-owner'
 import { useNativeChatDraft } from '../../native-chat/drafts/use-native-chat-draft'
 import {
   clearNativeChatComposerDraftIfUnchanged,
@@ -65,6 +64,7 @@ import { BotItemCommentRoom, useBotItemCommentPickers } from './bot-item-comment
 import { useBotItemHostOffline } from './bot-item-offline-context'
 import type { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 import {
+  useBotItemAttachmentOwner,
   useBotItemCommentAttachments,
   type BotItemCommentAttachTarget
 } from './use-bot-item-comment-attachments'
@@ -89,6 +89,7 @@ function BotItemCommentField({
   onSend,
   hidden = false,
   nav,
+  snooze,
   question = null,
   replyMark = NO_REPLY_MARK,
   onShowQuestion,
@@ -114,6 +115,8 @@ function BotItemCommentField({
   onHeld?: (askId: string) => void
   /** The item pane's previous / next arrows, between the attach and mic buttons. */
   nav?: React.ReactNode
+  /** The item's Snooze button, after Attach. */
+  snooze?: React.ReactNode
   ref?: Ref<BotItemCommentBoxHandle>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -176,13 +179,9 @@ function BotItemCommentField({
     pendingChips: attachments.pendingChips,
     setNotice
   })
-  const { blocked } = access
-  const ownerOfSession = fileDrops.resolveAttachmentOwner
-  // Pastes say why nothing attaches where the item's chat can't take files.
-  const resolveAttachmentOwner = useCallback(
-    (): NativeChatAttachmentOwner =>
-      blocked ? { kind: 'not-ready', notice: blocked } : ownerOfSession(),
-    [blocked, ownerOfSession]
+  const resolveAttachmentOwner = useBotItemAttachmentOwner(
+    access.blocked,
+    fileDrops.resolveAttachmentOwner
   )
   const handlePaste = useNativeChatComposerHandle(composer, {
     attachmentScopeKey: scopeKey,
@@ -379,6 +378,7 @@ function BotItemCommentField({
         ) : null}
         <div className={cn('flex flex-wrap items-end gap-0.5', nav && BOT_ITEM_TOOL_ROW_TOUCH_FIT)}>
           {takesFiles ? <NativeChatAttachButton onAttach={fileDrops.pickAttachments} /> : null}
+          {snooze}
           <div ref={field} className={cn('min-w-0 flex-1', layout.slot)}>
             <NativeChatTextAttachmentScope enabled draftScopeKey={scopeKey}>
               <NativeChatPromptEditor

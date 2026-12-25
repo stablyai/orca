@@ -1,9 +1,12 @@
 // Stage the files on the item's host. The host claims them for the chat receiving the comment.
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
 import { botTarget } from '@/lib/bot-hosts'
-import type { NativeChatStructuredAttachmentSession } from '../../native-chat/attachments/uploads/native-chat-attachment-owner'
+import type {
+  NativeChatAttachmentOwner,
+  NativeChatStructuredAttachmentSession
+} from '../../native-chat/attachments/uploads/native-chat-attachment-owner'
 import {
   BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY
@@ -93,4 +96,16 @@ export function useBotItemCommentAttachments(
   }, [environmentId, gone, hostLabel, hostTakes, hostVerified, id, itemTarget, t, target, title])
   // An outage blocks new files but keeps the session that already-attached ones upload through.
   return { ...access, blocked: hostNotice?.text ?? access.blocked, hostNotice }
+}
+
+/** Pastes say why nothing attaches where the item's chat can't take files. */
+export function useBotItemAttachmentOwner(
+  blocked: string | null,
+  ownerOfSession: () => NativeChatAttachmentOwner
+): () => NativeChatAttachmentOwner {
+  return useCallback(
+    (): NativeChatAttachmentOwner =>
+      blocked ? { kind: 'not-ready', notice: blocked } : ownerOfSession(),
+    [blocked, ownerOfSession]
+  )
 }
