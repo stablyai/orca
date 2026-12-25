@@ -51,13 +51,13 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
     worktreeId?: string,
     {
       viewer = 'owner',
-      includeSidebarHidden = false,
+      agentInventory = false,
       hostReadMarks = false
     }: {
       /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
       viewer?: TabPerson
-      /** Agent inventories keep worktrees the sidebar hides: hiding one never stops its agents. */
-      includeSidebarHidden?: boolean
+      /** Agents run in worktrees the sidebar hides and in the floating workspace, so an agent list keeps both. */
+      agentInventory?: boolean
       /** Rows carry the host's own read state with no window: the owner's devices only (`ownsHostReadMarks`). */
       hostReadMarks?: boolean
     } = {}
@@ -68,7 +68,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
     const { worktrees: resolvedWorktrees, platformByRepoId } = this.visibleResolvedWorktreeSnapshot(
       await this.listResolvedWorktreeSnapshot(),
       sourceDefaultsSupported,
-      includeSidebarHidden
+      agentInventory
     )
     const freshPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(resolvedWorktrees)
     const ps = await loadWorktreePsHelpers()
@@ -76,7 +76,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
       store: this.store,
       resolvedWorktrees,
       platformByRepoId,
-      worktreeId
+      worktreeId,
+      includeFloating: agentInventory
     })
     const ptysById = this.ptysVisibleTo(viewer)
     const getSummary = worktreePsView(viewer, summaries, platformByRepoId)
