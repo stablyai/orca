@@ -1,4 +1,4 @@
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
   StructuredAgentSessionCaller,
