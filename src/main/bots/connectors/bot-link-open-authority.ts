@@ -1,4 +1,4 @@
-import type { BotLinkOpenTarget } from '../../../shared/bots/bot-link-open-target'
+import type { BotLinkOpenTarget } from '../../../shared/bots/links/bot-link-open-target'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import {

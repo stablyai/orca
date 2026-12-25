@@ -4,7 +4,7 @@ import { callBotRpc } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import type { BotItemChatOpenTargetResult } from '../../../../../shared/rpc-contract/bots-items-params'
 import { openBotSession } from '../bot-session-open'
 
