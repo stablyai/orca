@@ -17,6 +17,7 @@ import {
 import { startCheckKeepalive } from './check-keepalive'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
+import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   flushOrchestrationStdout,
   resolveCompatibilityCliCommand
@@ -59,7 +60,7 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
     await refuseAgentServerRoute('check', ctx)
     const terminalFlag = getPresentNonBlankStringFlag(flags, 'terminal')
     const terminalFlags = new Map(flags)
-    if (terminalFlag) {
+    if (terminalFlag && terminalFlag !== readInjectedAgentSessionId()) {
       terminalFlags.set(
         'terminal',
         await resolveRecipientReference(client, terminalFlag, { flag: '--terminal' })
