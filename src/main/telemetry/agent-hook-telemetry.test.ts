@@ -69,7 +69,11 @@ vi.mock('posthog-node', () => ({ PostHog: LocalSinkPostHog }))
 vi.mock('electron', () => ({
   app: { isPackaged: false },
   BrowserWindow: { fromWebContents: () => null },
-  ipcMain: { handle: (ch: string, fn: IpcHandleListener) => ipcHandlers.set(ch, fn) }
+  ipcMain: {
+    handle: (ch: string, fn: IpcHandleListener) => ipcHandlers.set(ch, fn),
+    on: () => {},
+    off: () => {}
+  }
 }))
 vi.mock('../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({
