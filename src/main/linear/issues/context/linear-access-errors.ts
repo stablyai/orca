@@ -2,6 +2,7 @@ import type {
   LinearErrorCode,
   LinearIncludeErrorCode
 } from '../../../../shared/linear/agent-access'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { RateLimitedLinearError } from '../../requests/linear-graphql-errors'
 import { linearTransportErrorCodes } from '../../requests/linear-request-recovery'
 
@@ -29,7 +30,7 @@ export function toLinearAccessError(error: unknown): LinearAgentAccessError {
   if (error instanceof LinearAgentAccessError) {
     return error
   }
-  const message = sanitizeLinearErrorMessage(error instanceof Error ? error.message : String(error))
+  const message = sanitizeLinearErrorMessage(errorMessage(error))
   if (error instanceof RateLimitedLinearError) {
     return linearError('linear_rate_limited', message, error.rateLimit)
   }

@@ -3,6 +3,7 @@
 import { resolve } from 'node:path'
 import {
   botToolSignInPastedQuery,
+  type BotToolSignInFailed,
   type BotToolSignInFailure,
   type BotToolSignInProblem,
   type BotToolSignInProgress
@@ -17,6 +18,7 @@ import {
   BotToolSignInError,
   inTransaction,
   keyOf,
+  requireSignInKeyring,
   type BotToolOAuthKey
 } from './bot-tool-oauth'
 import { englishTranslate } from '../../../shared/i18n/english-translate'
@@ -75,12 +77,12 @@ const FLOW_ERRORS = {
   failed: 'refused'
 } satisfies Record<string, BotToolSignInFailure>
 
-export const failureOf = (error: unknown): BotToolSignInFailure => {
+export const failureOf = (error: unknown): BotToolSignInFailed => {
   if (error instanceof BotToolSignInError) {
-    return error.code
+    return { code: error.code, privateOrigin: error.privateOrigin }
   }
   const message = error instanceof Error ? error.message : ''
-  return Object.values(FLOW_ERRORS).find((code) => code === message) ?? 'unavailable'
+  return { code: Object.values(FLOW_ERRORS).find((code) => code === message) ?? 'unavailable' }
 }
 
 /**
@@ -99,7 +101,7 @@ export async function completeFlowSignIn(
     return null
   } catch (error) {
     const { signal } = flow.controller
-    const code = signal.aborted ? endedBy(signal) : failureOf(error)
+    const code = signal.aborted ? endedBy(signal) : failureOf(error).code
     flow.progress = { state: 'failed', code }
     return code
   } finally {
@@ -154,14 +156,17 @@ export async function beginFlowSignIn(
   begun: { url: string; grant: number },
   redirectUri: string
 ): Promise<BotToolSignInAttempt> {
+  requireSignInKeyring()
   const { signal } = flow.controller
   const attempt = await beginBotToolSignIn(key, { redirectUri, signal }).catch(
     async (error: unknown) => {
-      const code = signal.aborted ? endedBy(signal) : failureOf(error)
+      const { code, privateOrigin }: BotToolSignInFailed = signal.aborted
+        ? { code: endedBy(signal) }
+        : failureOf(error)
       if (code === 'unsupported' || code === 'unavailable') {
         await keepProblem(key, flow, begun, code === 'unsupported' ? 'unsupported' : 'unreachable')
       }
-      throw new BotToolSignInError(code)
+      throw new BotToolSignInError(code, privateOrigin)
     }
   )
   await keepProblem(key, flow, begun, undefined)
@@ -242,7 +247,7 @@ export async function serveFlowSignIn(
     .catch((error: unknown) => {
       // A pasted return being exchanged reports its own outcome.
       if (!flow.completing && flow.progress.state !== 'done' && flow.progress.state !== 'failed') {
-        flow.progress = { state: 'failed', code: failureOf(error) }
+        flow.progress = { state: 'failed', ...failureOf(error) }
       }
     })
     .finally(() => {
@@ -250,7 +255,8 @@ export async function serveFlowSignIn(
     })
   const ready = await Promise.race([opened.promise, returned.then(() => null)]).catch(
     (error: unknown) => {
-      throw new BotToolSignInError(failureOf(error))
+      const { code, privateOrigin } = failureOf(error)
+      throw new BotToolSignInError(code, privateOrigin)
     }
   )
   if (!ready) {
@@ -282,7 +288,7 @@ export async function connectBotToolSignIn(
     await open(attempt.authorizationUrl)
   } catch (error) {
     flow.controller.abort()
-    throw new BotToolSignInError(failureOf(error))
+    throw new BotToolSignInError(failureOf(error).code)
   }
   return { attemptId: attempt.id, authorizationOrigin: new URL(attempt.authorizationUrl).origin }
 }

@@ -6,7 +6,7 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { readBots } from '@/lib/bot-catalog-snapshot'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
+import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
 import {
   currentWindowKey,
   ownerWindowKeyOfAgentSession
@@ -18,7 +18,7 @@ import { useAppStore } from '@/store'
 import {
   structuredTabsShowingConversation,
   type StructuredTab
-} from '../status/structured-agent-session-tabs'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import {
   dispatchStructuredPromptAttention,
   dispatchStructuredTurnCompletionAttention

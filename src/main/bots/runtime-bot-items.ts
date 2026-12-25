@@ -87,7 +87,11 @@ export function runtimeBotItems(runtime: {
     automationRunChat: (chatId) =>
       (runtime.store()?.listAutomationRuns?.() ?? []).some((run) =>
         Boolean(run.chatSessionId && rootOf(run.chatSessionId) === chatId)
-      ) || Boolean(runtime.orchestrationDb()?.getBotConversationActsFor(chatId)?.automationId),
+      ) ||
+      Boolean(
+        runtime.orchestrationDb()?.botConversationActsFor.getBotConversationActsFor(chatId)
+          ?.automationId
+      ),
     notify: (scope) => {
       runtime.notify(scope)
       if (scope.itemUids) {

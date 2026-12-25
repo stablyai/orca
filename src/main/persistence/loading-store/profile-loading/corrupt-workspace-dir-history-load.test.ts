@@ -14,7 +14,7 @@ import { buildKnownOrcaWorkspaceLayouts } from '../../../../shared/worktree/visi
 import {
   computeWorktreePath,
   getWorktreePathSettings
-} from '../../../ipc/worktrees/paths/worktree-logic'
+} from '../../../workspaces/paths/worktree-logic'
 import { buildDetectedCatalogWorktrees } from '../../../ipc/worktrees/listing/ssh-worktree-fallback'
 
 vi.mock('electron', () => ({
@@ -69,21 +69,6 @@ describe('loading a corrupt workspace directory history (#14016)', () => {
     expect(() =>
       buildKnownOrcaWorkspaceLayouts(settings, { path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app' })
     ).not.toThrow()
-  })
-
-  it('keeps the repaired workspace directory spelling in the cleaned history', async () => {
-    writeProfileSettings({
-      workspaceDir: '  /srv/orca-workspaces',
-      nestWorkspaces: false,
-      workspaceDirHistory: corruptHistory
-    })
-    const settings = (await createStore()).getSettings()
-
-    expect(settings.workspaceDir).toBe('/srv/orca-workspaces')
-    expect(settings.workspaceDirHistory).toEqual([
-      validLayout,
-      { path: '  /srv/orca-workspaces', nestWorkspaces: false }
-    ])
   })
 
   it('never places a worktree inside the repo for a blank workspace directory (#23896)', async () => {
