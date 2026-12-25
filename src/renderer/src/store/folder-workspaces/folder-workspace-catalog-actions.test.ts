@@ -6,6 +6,11 @@ import { refreshRuntimeSidebar } from '@/hooks/ipc-events/workspace-catalog/runt
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import { getRenderableFolderWorkspaces } from '../../../../shared/sidebar-list/folders/folder-workspace-lanes'
+import type { OpenPerformanceCountInput } from '../../../../shared/telemetry/schemas/telemetry-open-performance-schemas'
+import {
+  RuntimeConnectionChangedBeforeSendError,
+  RuntimeRpcCallError
+} from '../../runtime/rpc/calls/runtime-rpc-result'
 import { makeFolderWorkspace } from './folder-workspace.test-fixture'
 
 const { callRuntimeRpcMock } = vi.hoisted(() => ({ callRuntimeRpcMock: vi.fn() }))
@@ -103,6 +108,12 @@ it('settles a read that a newer read fenced out only once the newer rows are in 
 it('keeps a folder created while paired project groups are still loading', async () => {
   const groupsRead = deferred<{ groups: ProjectGroup[] }>()
   const foldersRead = deferred<Answer>()
+  const counts: OpenPerformanceCountInput[] = []
+  let nowMs = 1_000
+  const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => nowMs)
+  const origApi = window.api
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stubs only telemetryCountOpen for this test.
+  window.api = { telemetryCountOpen: (count) => counts.push(count) } as unknown as Window['api']
   const origFetchRepos = useAppStore.getState().fetchRuntimeEnvironmentRepos
   useAppStore.setState({ fetchRuntimeEnvironmentRepos: async () => [] })
   callRuntimeRpcMock.mockImplementation((_target: unknown, method: string) => {
@@ -121,11 +132,13 @@ it('keeps a folder created while paired project groups are still loading', async
     const refresh = refreshRuntimeSidebar('env-a', { refreshGroups: true })
     await flushMicrotasks()
 
+    nowMs = 1_050
     foldersRead.resolve({
       folderWorkspaces: [makeFolderWorkspace({ id: 'old', projectGroupId: 'g-a', name: 'Old' })]
     })
     await flushMicrotasks()
     expect(useAppStore.getState().folderWorkspaces.map((w) => w.id)).toEqual(['old'])
+    expect(counts).toEqual([])
 
     await useAppStore
       .getState()
@@ -133,6 +146,7 @@ it('keeps a folder created while paired project groups are still loading', async
         { projectGroupId: 'g-a', name: 'New', folderPath: '/tmp/new' },
         { runtimeEnvironmentId: 'env-a' }
       )
+    nowMs = 2_500
     groupsRead.resolve({ groups: [makeGroup({ id: 'g-a', name: 'Group A' })] })
     await refresh
 
@@ -146,7 +160,10 @@ it('keeps a folder created while paired project groups are still loading', async
       ['created', 'Group A'],
       ['old', 'Group A']
     ])
+    expect(counts).toEqual([{ kind: 'host_folders', band: 'lt_3s' }])
   } finally {
+    nowSpy.mockRestore()
+    window.api = origApi
     useAppStore.setState({ fetchRuntimeEnvironmentRepos: origFetchRepos })
   }
 })
@@ -156,6 +173,7 @@ it('keeps restored owners when either list fails and clears them when a newer re
   const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
   const slowGroups = deferred<{ groups: ProjectGroup[] }>()
   const slowFolders = deferred<Answer>()
+  const counts: OpenPerformanceCountInput[] = []
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stubs only the catalog IPC calls used by all-host load.
   window.api = {
@@ -163,7 +181,8 @@ it('keeps restored owners when either list fails and clears them when a newer re
       list: async () => [{ id: 'env-ok' }, { id: 'env-no-groups' }, { id: 'env-no-folders' }]
     },
     projectGroups: { list: async () => [] },
-    folderWorkspaces: { list: async () => [] }
+    folderWorkspaces: { list: async () => [] },
+    telemetryCountOpen: (count) => counts.push(count)
   } as unknown as Window['api']
 
   callRuntimeRpcMock.mockImplementation((target: { environmentId?: string }, method: string) => {
@@ -213,8 +232,71 @@ it('keeps restored owners when either list fails and clears them when a newer re
       )
     ).toHaveLength(1)
     expect(errSpy).not.toHaveBeenCalled()
+    expect(counts).toEqual([
+      { kind: 'host_folders', band: 'lt_1s' },
+      { kind: 'host_folders_failed', reason: 'unreachable' },
+      { kind: 'host_folders_failed', reason: 'unreachable' }
+    ])
   } finally {
     warnSpy.mockRestore()
     errSpy.mockRestore()
+  }
+})
+
+it('classifies paired folder load failures and ignores removed or canceled hosts', async () => {
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const counts: OpenPerformanceCountInput[] = []
+  const pendingRemoved = deferred<Answer>()
+  const rpcError = (code: string, message: string): RuntimeRpcCallError =>
+    new RuntimeRpcCallError({ id: '1', ok: false, error: { code, message } })
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stubs only the catalog IPC calls used by all-host load.
+  window.api = {
+    runtimeEnvironments: {
+      list: async () => [
+        { id: 'env-timeout' },
+        { id: 'env-refused' },
+        { id: 'env-down' },
+        { id: 'env-aborted' },
+        { id: 'env-removed' }
+      ]
+    },
+    projectGroups: { list: async () => [] },
+    folderWorkspaces: { list: async () => [] },
+    telemetryCountOpen: (count) => counts.push(count)
+  } as unknown as Window['api']
+
+  callRuntimeRpcMock.mockImplementation((target: { environmentId?: string }, method: string) => {
+    if (target.environmentId === 'env-removed') {
+      return method === 'projectGroup.list'
+        ? Promise.resolve({ groups: [] })
+        : pendingRemoved.promise
+    }
+    if (target.environmentId === 'env-timeout') {
+      return Promise.reject(rpcError('runtime_timeout', 'Request timed out'))
+    }
+    if (target.environmentId === 'env-refused') {
+      return Promise.reject(rpcError('unauthorized', 'Pairing revoked'))
+    }
+    if (target.environmentId === 'env-down') {
+      return Promise.reject(rpcError('remote_runtime_unavailable', 'Could not connect'))
+    }
+    return Promise.reject(new RuntimeConnectionChangedBeforeSendError('changed'))
+  })
+
+  try {
+    const load = useAppStore.getState().fetchFolderWorkspacesForAllHosts({ withGroups: true })
+    await flushMicrotasks()
+    useAppStore.setState({ removedRuntimeEnvironmentIds: new Set(['env-removed']) })
+    pendingRemoved.reject(rpcError('remote_runtime_unavailable', 'Could not connect'))
+    await load
+
+    expect(counts).toEqual([
+      { kind: 'host_folders_failed', reason: 'timed_out' },
+      { kind: 'host_folders_failed', reason: 'refused' },
+      { kind: 'host_folders_failed', reason: 'unreachable' }
+    ])
+  } finally {
+    warnSpy.mockRestore()
   }
 })

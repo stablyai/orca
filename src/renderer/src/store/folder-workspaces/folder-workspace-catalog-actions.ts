@@ -31,15 +31,25 @@ import {
 } from './folder-workspace-catalog'
 import { reuseEqualRecordMap } from '../../lib/catalog-reconciliation/catalog-record-reconciliation'
 import { getFolderWorkspaceUpdateCoordinator } from './folder-workspace-update-coordinator'
+import {
+  ReplacedFolderWorkspaceReadError,
+  recordHostFoldersFailure,
+  recordHostFoldersLoad
+} from './host-folder-load-timing'
 
-function readHostProjectGroups(get: AppStoreGet, target: RuntimeClientTarget): Promise<boolean> {
+type GroupsReadOutcome = { ok: true } | { ok: false; error: unknown }
+
+function readHostProjectGroups(
+  get: AppStoreGet,
+  target: RuntimeClientTarget
+): Promise<GroupsReadOutcome> {
   return get()
     .fetchProjectGroups({
       runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null,
       throwOnError: true
     })
     .then(
-      () => true,
+      () => ({ ok: true as const }),
       (err) => {
         if (target.kind === 'environment') {
           console.warn(
@@ -49,7 +59,7 @@ function readHostProjectGroups(get: AppStoreGet, target: RuntimeClientTarget): P
         } else {
           console.error('Failed to fetch local project groups for all-host load:', err)
         }
-        return false
+        return { ok: false as const, error: err }
       }
     )
 }
@@ -206,7 +216,7 @@ export function createFolderWorkspaceCatalogActions(
         const { newerLanded } = await readCatalog(target, fence)
         // A host that went away mid-read drops every read quietly; its reconnect reads again.
         if (newerLanded && !(await newerLanded) && isHostCatalogIdentityCurrent(get(), fence)) {
-          throw new Error('The folder workspace read that replaced this one did not land.')
+          throw new ReplacedFolderWorkspaceReadError()
         }
       } catch (err) {
         console.error('Failed to fetch folder workspaces:', err)
@@ -233,7 +243,7 @@ export function createFolderWorkspaceCatalogActions(
         )
       const loadLocal = async (): Promise<void> => {
         try {
-          const groupsSucceeded = !withGroups || (await readHostProjectGroups(get, localTarget))
+          const groupsSucceeded = !withGroups || (await readHostProjectGroups(get, localTarget)).ok
           if ((await readCatalog(localTarget, localFence)).applied && groupsSucceeded) {
             hydratedFolderWorkspaceFences.set(getRuntimeTargetHostId(localTarget), localFence)
           }
@@ -252,12 +262,25 @@ export function createFolderWorkspaceCatalogActions(
         get,
         'folder-workspaces',
         async (target, fence) => {
+          const startedAt = withGroups ? performance.now() : null
           const groups = withGroups ? readHostProjectGroups(get, target) : null
           try {
             const result = await readCatalog(target, fence)
             const foldersLanded = result.applied || isHostCatalogIdentityCurrent(get(), fence)
-            if (foldersLanded && (groups ? await groups : true)) {
+            const groupsOutcome = foldersLanded && groups ? await groups : { ok: true as const }
+            if (foldersLanded && groupsOutcome.ok) {
               hydratedFolderWorkspaceFences.set(getRuntimeTargetHostId(target), fence)
+            }
+            if (
+              startedAt !== null &&
+              result.applied &&
+              isHostCatalogIdentityCurrent(get(), fence)
+            ) {
+              if (groupsOutcome.ok) {
+                recordHostFoldersLoad(performance.now() - startedAt)
+              } else {
+                recordHostFoldersFailure(groupsOutcome.error)
+              }
             }
           } catch (err) {
             console.warn(
@@ -265,6 +288,9 @@ export function createFolderWorkspaceCatalogActions(
               err
             )
             await groups
+            if (startedAt !== null && isHostCatalogIdentityCurrent(get(), fence)) {
+              recordHostFoldersFailure(err)
+            }
           }
         },
         undefined,
