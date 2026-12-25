@@ -425,3 +425,14 @@ it('keeps two texts of a closed window apart that the main window discarded its 
   setApartAfterReconnect('second')
   expect(readTexts()).toEqual(['first', 'second'])
 })
+
+it('forgets a kept text of a closed window that a window read after Disconnect and then discarded', async () => {
+  partitions.applyDesktopOverlayPatch(ENV, 'win-2', { draftsSet: { [TAB_KEY]: file('first') } })
+  partitions.onConnectionRetired(ENV)
+  partitions.onPureClientActivated(ENV)
+  partitions.setHandoverSettled(ENV, true, { [WORKTREE]: movedWorkspace }, null, 'main')
+  await readInWindow()
+  expect(readTexts()).toEqual(['first'])
+  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
+  expect(readTexts()).toEqual([])
+})

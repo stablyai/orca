@@ -175,6 +175,11 @@ const keptTexts = (key: string) =>
     .readDesktopOverlay(ENV)
     ?.openFilesWithDrafts?.[key]?.map(({ dirtyDraftContent }) => dirtyDraftContent)
 
+const allKeptTexts = () =>
+  unsavedDraftFiles(partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[AWAY] ?? []).map(
+    ({ dirtyDraftContent }) => dirtyDraftContent
+  )
+
 async function typeText(key: string): Promise<void> {
   const { openFiles, setEditorDraft, markFileDirty } = useAppStore.getState()
   const { id } = openFiles.find(({ worktreeId }) => worktreeId === key)!
@@ -491,15 +496,26 @@ it('shows the text of a second window that Disconnect closed after the next Conn
   expect(keptTexts(AWAY)).toEqual(['typed in the second window'])
 })
 
-it('does not show a text again that this window discarded while disconnected', async () => {
-  await disconnect()
-  discardShownTexts()
-  // Connected before the window's next save of its session.
-  drawMirror()
-  await connectAgain()
-  await vi.waitFor(() => expect(keptTexts(AWAY)).toBeUndefined())
-  expect(shownTexts()).toEqual({ tabs: [[FILE, undefined]], waiting: [] })
-})
+it.each([
+  ['', false],
+  [', over a Connect that brought no tabs', true]
+])(
+  'does not show a text again that this window discarded while disconnected%s',
+  async (_, fails) => {
+    await disconnect()
+    discardShownTexts()
+    if (fails) {
+      setHostStatus(false)
+      await settle()
+      await disconnect()
+    }
+    // Connected before the window's next save of its session.
+    drawMirror()
+    await connectAgain()
+    await vi.waitFor(() => expect(keptTexts(AWAY)).toBeUndefined())
+    expect(shownTexts()).toEqual({ tabs: [[FILE, undefined]], waiting: [] })
+  }
+)
 
 it('shows the text of a closed second window in the tab this one has of the same file', async () => {
   discardShownTexts()
@@ -534,11 +550,7 @@ it('keeps the text of a closed second window beside the one this window has of t
   await connectAgain()
   await vi.waitFor(() => expect(patches).not.toHaveLength(0))
   expect(shownTexts()).toEqual({ tabs: [[FILE, 'typed']], waiting: [] })
-  const kept = partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[AWAY] ?? []
-  expect(unsavedDraftFiles(kept).map(({ dirtyDraftContent }) => dirtyDraftContent)).toEqual([
-    'typed',
-    'typed in the second window'
-  ])
+  expect(allKeptTexts()).toEqual(['typed', 'typed in the second window'])
 })
 
 it('shows the text of a closed second window once this one discarded its own while disconnected', async () => {
@@ -554,4 +566,21 @@ it('shows the text of a closed second window once this one discarded its own whi
 
   discardShownTexts()
   await vi.waitFor(() => expect(keptTexts(AWAY)).toBeUndefined())
+})
+
+it('forgets the text of a second window that stayed open over Disconnect once it discards it', async () => {
+  shares = { [SECOND]: { kind: 'all' } }
+  typeInSecondWindow()
+  await disconnect()
+  patches.length = 0
+  await connectAgain()
+  await vi.waitFor(() => expect(patches).not.toHaveLength(0))
+  // The open window sends what it still shows.
+  typeInSecondWindow()
+  expect(allKeptTexts()).toEqual(expect.arrayContaining(['typed', 'typed in the second window']))
+
+  applyRemoteDesktopOverlayPatch(layouts, ENV, SECOND, {
+    draftsRemove: [pureClientDraftTabKey(AWAY, FILE)]
+  })
+  expect(allKeptTexts()).toEqual(['typed'])
 })
