@@ -26,6 +26,29 @@ describe('Hermes skill discovery', () => {
       .map((skill) => skill.name)
   }
 
+  async function deletePlacements(directoryPath: string): Promise<string[]> {
+    const skillFilePath = join(directoryPath, 'SKILL.md')
+    const { plan } = await buildSkillDeletePlan({
+      request: {
+        operationId: 'op',
+        skills: [
+          {
+            id: 'skill',
+            name: 'skill',
+            directoryPath,
+            skillFilePath,
+            updatedAt: (await stat(skillFilePath)).mtimeMs
+          }
+        ]
+      },
+      target: { kind: 'native-host', cwd: undefined },
+      repos: [],
+      filesystem: nativeSkillInstallFilesystem,
+      homeDir
+    })
+    return plan.skills[0].placements.map(({ path }) => path)
+  }
+
   beforeEach(async () => {
     vi.stubEnv('LOCALAPPDATA', '')
     vi.stubEnv('HERMES_HOME', '')
@@ -62,28 +85,18 @@ describe('Hermes skill discovery', () => {
     const shared = join(homeDir, '.agents', 'skills', 'foo')
     const link = join(hermesRoot, 'skills', 'foo')
     await symlink(shared, link, 'junction')
-    const skillFilePath = join(shared, 'SKILL.md')
 
-    const { plan } = await buildSkillDeletePlan({
-      request: {
-        operationId: 'op',
-        skills: [
-          {
-            id: 'foo',
-            name: 'foo',
-            directoryPath: shared,
-            skillFilePath,
-            updatedAt: (await stat(skillFilePath)).mtimeMs
-          }
-        ]
-      },
-      target: { kind: 'native-host', cwd: undefined },
-      repos: [],
-      filesystem: nativeSkillInstallFilesystem,
-      homeDir
-    })
+    expect((await deletePlacements(shared)).toSorted()).toEqual([shared, link])
+  })
 
-    expect(plan.skills[0].placements.map(({ path }) => path).toSorted()).toEqual([shared, link])
+  it('deletes a skill once when the profile links its skills folder to the root', async () => {
+    await writeFile(join(hermesRoot, 'active_profile'), 'work\n')
+    const profileSkills = join(hermesRoot, 'profiles', 'work', 'skills')
+    await rm(profileSkills, { recursive: true })
+    await symlink(join(hermesRoot, 'skills'), profileSkills, 'junction')
+    const skill = join(profileSkills, 'root-skill')
+
+    expect(await deletePlacements(skill)).toEqual([skill])
   })
 
   it('keeps a HERMES_HOME that already names a profile', async () => {
