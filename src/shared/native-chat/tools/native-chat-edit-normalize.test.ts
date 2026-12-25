@@ -116,4 +116,38 @@ describe('editFilesFromToolPair', () => {
     const files = editFilesFromToolPair({ name, input, result: { output } })
     expect(files?.[0]?.path).toBe(path)
   })
+
+  it('expands a multi-file Bash edit patch into one card file per path', () => {
+    const files = editFilesFromToolPair({
+      name: 'Bash',
+      input: { command: 'sed -i ...' },
+      result: {
+        output: 'ok',
+        editPatch: {
+          hunks: [],
+          files: [
+            {
+              filePath: '/repo/a.ts',
+              hunks: [
+                {
+                  oldStart: 1,
+                  oldLines: 1,
+                  newStart: 1,
+                  newLines: 2,
+                  lines: ['-old', '+new', '+more']
+                }
+              ]
+            },
+            {
+              filePath: '/repo/b.py',
+              hunks: [{ oldStart: 5, oldLines: 0, newStart: 5, newLines: 1, lines: ['+added'] }]
+            }
+          ]
+        }
+      }
+    })
+    expect(files?.map((file) => file.path)).toEqual(['/repo/a.ts', '/repo/b.py'])
+    expect(files?.[0]).toMatchObject({ added: 2, removed: 1, lineNumbersKnown: true })
+    expect(files?.[1]).toMatchObject({ added: 1, removed: 0, lineNumbersKnown: true })
+  })
 })
