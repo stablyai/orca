@@ -120,7 +120,7 @@ describe('removeProjectForHost with an orphaned repo ID', () => {
 
     store.removeProjectForHost({ id: 'orphan-1', executionHostId: 'local' }, { hostScoped: true })
 
-    expect(store.getSparsePresets('orphan-1')).toEqual([
+    expect(store.parts.sparsePresets.getSparsePresets('orphan-1')).toEqual([
       {
         id: 'preset-1',
         repoId: 'orphan-1',

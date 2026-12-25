@@ -11,6 +11,7 @@ import {
 } from '../../../orca-profiles/project-transfer/profile-project-session-state'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
@@ -110,10 +111,7 @@ export class RepoLifecycleOperations {
     return this.catalog.reorderReposForHost(orderedIds, hostId)
   }
 
-  removeProjectForHost(
-    target: RepoHostTarget,
-    options?: { hostScoped?: boolean }
-  ): void {
+  removeProjectForHost(target: RepoHostTarget, options?: { hostScoped?: boolean }): void {
     const id = target.id
     const hostId = getRepoExecutionHostId(target)
     const { runtime, scheduling } = this
