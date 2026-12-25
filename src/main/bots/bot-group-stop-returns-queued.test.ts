@@ -40,10 +40,10 @@ it('keeps a reserved operation through busy context, post-journal room and queue
   const running = await current.workingSend()
   const operationId = mintAgentSessionOperationId(HOST_TEST_NOW)
   const post = append(group, operationId)
-  vi.spyOn(db, 'getBotGroupPendingContext').mockImplementationOnce(busy)
-  const readRoom = db.getBotGroup.bind(db)
+  vi.spyOn(db.botGroups.messages, 'getBotGroupPendingContext').mockImplementationOnce(busy)
+  const readRoom = db.botGroups.records.getBotGroup.bind(db.botGroups.records)
   const get = vi
-    .spyOn(db, 'getBotGroup')
+    .spyOn(db.botGroups.records, 'getBotGroup')
     .mockImplementationOnce(readRoom)
     .mockImplementationOnce(busy)
   await deliverTurn(groups, post, post.turns[0])
