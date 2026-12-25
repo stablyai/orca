@@ -184,7 +184,7 @@ export class LarkRouter {
     if (
       isGroup &&
       mentionedBot &&
-      event.msgType === 'text' &&
+      (event.msgType === 'text' || event.msgType === 'post') &&
       !author.fromBot &&
       !event.writtenFor &&
       text &&

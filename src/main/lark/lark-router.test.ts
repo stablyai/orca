@@ -377,6 +377,30 @@ describe('LarkRouter', () => {
     }
   )
 
+  it('applies a rich-text reply mode command without forwarding it as a prompt', async () => {
+    const { router, stateStore, routed } = setup([makeApp({})])
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_post',
+      chatId: 'oc_grp_1',
+      chatType: 'group',
+      msgType: 'post',
+      content: JSON.stringify({
+        content: [
+          [
+            { tag: 'at', user_id: '@_user_1' },
+            { tag: 'text', text: ' /replymode thread' }
+          ]
+        ]
+      }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
+    })
+    expect(stateStore.prefersThread(APP_A, 'oc_grp_1')).toBe(true)
+    expect(routed).toHaveLength(0)
+  })
+
   it('preserves quoted teammate context through a reply mode change', async () => {
     const { router, stateStore, routed } = setup([makeApp({})])
     stateStore.upsertThread({
