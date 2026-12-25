@@ -9642,7 +9642,7 @@
       "openOnGitHub": "Відкрити на GitHub",
       "openOnWeb": "Відкрити у браузері",
       "status": "Статус",
-      "title": "Зафіксувати"
+      "title": "Коміт"
     },
     "commitDropdown": {
       "checkOutBranchToPush": "Перемкніться на гілку перед надсиланням комітів",
