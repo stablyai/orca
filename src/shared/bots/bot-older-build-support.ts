@@ -8,7 +8,8 @@ const BOT_AGENTS_OLDER_BUILDS_READ: ReadonlySet<string> = new Set([
   'opencode',
   'omp',
   'pi',
-  'antigravity'
+  'antigravity',
+  'doubao'
 ])
 
 /** Bots saved where an older build, after a rollback, cannot drop them: it ignores keys it does not know. */

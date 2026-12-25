@@ -36,7 +36,9 @@ const ASK_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
   claude: '--permission-mode default',
   'claude-agent-teams': '--permission-mode default',
   grok: '--permission-mode default',
-  codex: '-a on-request -s read-only -c approvals_reviewer=user'
+  codex: '-a on-request -s read-only -c approvals_reviewer=user',
+  // Why: Doubao's top-level CLI takes ask_always/ask_risky/always_allow, unlike ACP's mode ids.
+  doubao: '--permission-mode ask_always'
 }
 
 const ACCEPT_EDITS_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {

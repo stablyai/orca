@@ -13,11 +13,13 @@ import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-a
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import { collapseHomePath } from '../../shared/skills/bundled/bundled-skill-locations'
 import { getDiskBaselineSignature } from '../../shared/file-write/disk-baseline-signature'
+import { publishIfUnchanged } from '../acp/launch/acp-folder-context-file'
 import { writeLocalTextFileWithDiskPrecondition } from '../filesystem/local-file-io/local-disk-write-precondition'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { InvalidArgumentError } from '../runtime/rpc/rpc-argument-errors'
 import { profileStateRoot, type ProfileStatePaths } from './profile-state-root'
+import { writeBotAgentsFile } from './bot-home-agents-file'
 
 type BotFileStamp = { size: number; mtimeMs: number; ctimeMs?: number; ino?: number }
 
@@ -40,6 +42,9 @@ export type BotHomeFilesystem = {
   writeText(path: string, text: string, options?: { exclusive?: boolean }): Promise<boolean>
   /** Writes `text` only if the file still holds `expected`; false when it changed meanwhile. */
   replaceText(path: string, expected: string, text: string): Promise<boolean>
+  /** Replaces the file whole, so a reader never sees a part-written one, and only while it still
+   *  holds `expected` (null: it is still missing); false, changing nothing, when it changed. */
+  replaceTextIfUnchanged(path: string, expected: string | null, text: string): Promise<boolean>
   /** Creates missing parents; false when `path` itself already existed, so two creators never share it. */
   reserveDirectory(path: string): Promise<boolean>
   makeDirectory(path: string): Promise<void>
@@ -75,6 +80,8 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
         expectedSignature: getDiskBaselineSignature(expected)
       })
     ).ok,
+  replaceTextIfUnchanged: (path, expected, text) =>
+    publishIfUnchanged(path, expected, { text, mode: 0o600 }),
   reserveDirectory: async (path) => {
     await mkdir(dirname(path), { recursive: true })
     try {
@@ -286,7 +293,12 @@ export async function writeBotHome(
   }
   for (const file of generatedBotHomeFiles(bot)) {
     const path = join(folder, file.path)
-    if ((await fs.readText(path)) !== file.text) {
+    if (file.path === 'AGENTS.md') {
+      await writeBotAgentsFile(fs, path, file.text, bot.agent === 'doubao')
+      continue
+    }
+    const existing = await fs.readText(path)
+    if (existing !== file.text) {
       await fs.writeText(path, file.text)
     }
   }
