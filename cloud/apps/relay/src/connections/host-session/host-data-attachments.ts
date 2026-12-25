@@ -18,7 +18,7 @@ import type { PhoneConfirmations } from './phone-confirmations.js'
 import { rejectPhone } from './phone-rejection.js'
 import type { PendingConnection } from './session-connections.js'
 
-export type HostDataDial = {
+type HostDataDial = {
   socket: WebSocket
   connId: string
   connTicket: string

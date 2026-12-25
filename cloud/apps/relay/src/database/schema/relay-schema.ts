@@ -30,7 +30,7 @@ export const SCHEMA = [
 ].join('')
 
 // Replace auto-named legacy single-region checks with named bidirectional checks; current-schema databases no-op without either statement dropping the other.
-export const POSTGRES_SCHEMA_MIGRATIONS = [
+const POSTGRES_SCHEMA_MIGRATIONS = [
   POSTGRES_STATEMENT_STATS_MIGRATION,
   `ALTER TABLE relay_region_decisions ADD COLUMN IF NOT EXISTS last_considered_at BIGINT NOT NULL DEFAULT 0`,
   `ALTER TABLE relay_region_decisions ADD COLUMN IF NOT EXISTS cohort_bucket BIGINT NOT NULL DEFAULT 0`,

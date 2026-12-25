@@ -2,7 +2,7 @@ export const POSTGRES_LOCK_TIMEOUT_MS = 1_000
 // Three attempts × 5s timeout = 15s, half the 30s renewal tick, leaving connect-timeout room.
 export const POSTGRES_STATEMENT_TIMEOUT_MS = 5_000
 // Allow routine 5–7s VM stalls to deliver already-timed replies; shorter read deadlines would destroy otherwise healthy clients (connect-burst RCA).
-export const POSTGRES_READ_TIMEOUT_MARGIN_MS = 10_000
+const POSTGRES_READ_TIMEOUT_MARGIN_MS = 10_000
 
 export function relayPostgresStatementTimeoutMs(
   env: NodeJS.ProcessEnv = process.env

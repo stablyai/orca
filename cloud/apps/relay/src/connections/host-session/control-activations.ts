@@ -32,7 +32,7 @@ const CONTROL_LEASE_MS = 6 * 60 * 60 * 1000
 const CONTROL_LEASE_JITTER_MS = 30 * 60 * 1000
 
 // A control whose host proved its key, and the session the proof was made against.
-export type ProvenControl = {
+type ProvenControl = {
   socket: WebSocket
   identity: RelayTokenClaims
   existing: HostSession | null
