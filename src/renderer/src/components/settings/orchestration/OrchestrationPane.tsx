@@ -173,7 +173,7 @@ export function OrchestrationPane({
         heading={t('auto.components.settings.OrchestrationPane.ae79504732', 'How to use it')}
         description={t(
           'auto.components.settings.OrchestrationPane.52e0634e2c',
-          'Ask a coordinator agent to use orchestration for handoffs, worktree handovers, and sequential or parallel child agents.'
+          'Ask a coordinator to hand off worktrees or assign agents in sequence or in parallel.'
         )}
         examples={getOrchestrationUsageExamples()}
         resolveIcon={resolveOrchestrationExampleIcon}

@@ -6,6 +6,7 @@ import {
   useDiffCommentDraftZone,
   type UseDiffCommentDraftZoneArgs
 } from './diff-comment-draft-zone'
+import { EDITOR_PARK_SCOPE_ATTR, hasActiveDiffCommentDraft } from './active-diff-comment-drafts'
 import { renderDiffCommentDraftCard } from './diff-comment-zone-card'
 
 vi.mock('./diff-comment-zone-card', () => ({ renderDiffCommentDraftCard: vi.fn() }))
@@ -33,7 +34,11 @@ function runFrames(): void {
   pending.forEach((callback) => callback(0))
 }
 
-function createFakeEditor(lines: string[]): monacoEditor.ICodeEditor {
+function createFakeEditor(lines: string[], scope?: string): monacoEditor.ICodeEditor {
+  const node = document.createElement('div')
+  if (scope) {
+    node.setAttribute(EDITOR_PARK_SCOPE_ATTR, scope)
+  }
   let nextZone = 0
   const accessor = {
     addZone: () => `zone-${++nextZone}`,
@@ -41,11 +46,12 @@ function createFakeEditor(lines: string[]): monacoEditor.ICodeEditor {
     layoutZone: () => {}
   }
   const editor = {
+    getDomNode: () => node,
     getModel: () => ({ getLinesContent: () => lines }),
     changeViewZones: (callback: (zones: typeof accessor) => void) => callback(accessor),
     focus: () => {}
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the draft zone hook calls only getModel, changeViewZones and focus on its editor.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements the editor methods used by the draft zone.
   return editor as unknown as monacoEditor.ICodeEditor
 }
 
@@ -94,25 +100,28 @@ it('keeps a newer carried draft when an older displaced submit fails', async () 
   expect(lastDraftCard().context.initialBody).toBe('newer note')
 })
 
-it('keeps a draft visible at its carried position when its anchor line was edited', () => {
+it('recovers a queued failure after a collapsed submit succeeds and releases parking on cancel', async () => {
+  const first = Promise.withResolvers<boolean>()
+  const second = Promise.withResolvers<boolean>()
   const initialProps: UseDiffCommentDraftZoneArgs = {
-    editor: createFakeEditor(['one', 'two', 'three', 'four']),
-    captureCreateComment: true,
-    onCreateComment: async () => true
+    editor: createFakeEditor(['one', 'two'], 'collapsed'),
+    onCreateComment: ({ lineNumber }) => (lineNumber === 1 ? first : second).promise
   }
   const { result, rerender } = renderHook(useDiffCommentDraftZone, { initialProps })
+  result.current.onAddCommentClickRef.current({ lineNumber: 1, top: 0 })
+  const older = lastDraftCard().context.onSubmit('retry me')
+  result.current.onAddCommentClickRef.current({ lineNumber: 2, top: 0 })
+  const newer = lastDraftCard().context.onSubmit('sent')
+  first.resolve(false)
+  await older
+  rerender({ ...initialProps, editor: null })
+  second.resolve(true)
+  await newer
+  expect(hasActiveDiffCommentDraft('collapsed')).toBe(true)
 
-  act(() => result.current.onAddCommentClickRef.current({ startLine: 2, lineNumber: 3, top: 0 }))
-  lastDraftCard().context.onBodyChange?.('carried note')
-  rerender({ ...initialProps, editor: createFakeEditor(['one', 'two', 'three edited', 'four']) })
+  rerender(initialProps)
   act(runFrames)
-
-  expect(lastDraftCard().draft).toEqual({ startLine: 2, lineNumber: 3 })
-  expect(lastDraftCard().context.initialBody).toBe('carried note')
-
-  rerender({ ...initialProps, editor: createFakeEditor(['one', 'two edited']) })
-  act(runFrames)
-
-  expect(lastDraftCard().draft).toEqual({ startLine: 2, lineNumber: 2 })
-  expect(lastDraftCard().context.initialBody).toBe('carried note')
+  expect(lastDraftCard().context.initialBody).toBe('retry me')
+  lastDraftCard().context.onCancel()
+  expect(hasActiveDiffCommentDraft('collapsed')).toBe(false)
 })

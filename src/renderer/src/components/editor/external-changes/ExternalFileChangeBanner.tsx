@@ -151,7 +151,8 @@ export function ExternalFileChangeBanner({
   file,
   currentContent,
   reloadContent,
-  binary = false
+  binary = false,
+  readOnly = false
 }: {
   file: OpenFile
   /** The tab's live buffer (draft if dirty) — what "Keep My Edits" keeps. */
@@ -160,6 +161,8 @@ export function ExternalFileChangeBanner({
   reloadContent: (file: OpenFile) => void
   /** A binary custom editor's tab: its edits can't be compared or kept as text. */
   binary?: boolean
+  /** Read-only diff surfaces (such as unstaged symlinks) must not overwrite or keep drafts over disk. */
+  readOnly?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [compareOpen, setCompareOpen] = useState(false)
@@ -213,7 +216,7 @@ export function ExternalFileChangeBanner({
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            {binary ? null : (
+            {binary || readOnly ? null : (
               <Button type="button" size="xs" variant="outline" onClick={handleCompare}>
                 {t('auto.components.editor.ExternalFileChangeBanner.90b2ce7d43', 'Compare')}
               </Button>
@@ -221,13 +224,13 @@ export function ExternalFileChangeBanner({
             <Button type="button" size="xs" variant="outline" onClick={handleReload}>
               {t('auto.components.editor.ExternalFileChangeBanner.3fa2b8d417', 'Reload from Disk')}
             </Button>
-            {/* Only unsaved model edits can overwrite newer disk content. */}
-            {(binary ? file.isDirty : isModelDirty) && (
+            {/* Only unsaved model edits on writable surfaces can overwrite newer disk content. */}
+            {!readOnly && (binary ? file.isDirty : isModelDirty) && (
               <Button type="button" size="xs" variant="outline" onClick={handleOverwrite}>
                 {t('auto.components.editor.ExternalFileChangeBanner.overwrite', 'Overwrite')}
               </Button>
             )}
-            {binary ? null : (
+            {binary || readOnly ? null : (
               <Button
                 type="button"
                 size="xs"

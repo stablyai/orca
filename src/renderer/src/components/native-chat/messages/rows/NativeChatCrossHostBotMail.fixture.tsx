@@ -28,7 +28,7 @@ const pairedBots: Bot[] = [
       id: 'bot-pixel',
       name: 'Pixel',
       folderWorkspaceId: 'folder:pixel',
-      avatar: 'upload:v1'
+      avatar: 'upload:c17650717d524a15'
     })
   ),
   stampBotHost(

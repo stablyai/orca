@@ -36,8 +36,6 @@ export const narrow = defineFixture({ ...off, width: 360 })
 export const infoTooltip = defineFixture({
   ...on,
   interact: (frame) => {
-    frame
-      .querySelector<HTMLButtonElement>('button[aria-label="About Claude usage polling"]')
-      ?.focus()
+    frame.querySelector<HTMLButtonElement>('button[data-slot="tooltip-trigger"]')?.focus()
   }
 })

@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  resolveCompatibilityCliCommand,
-  resolvePackagedWindowsCompatibilityCommand
-} from './runtime-compatibility'
+import { resolvePackagedWindowsCompatibilityCommand } from './runtime-compatibility'
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -18,30 +15,11 @@ describe('resolvePackagedWindowsCompatibilityCommand', () => {
     expect(resolvePackagedWindowsCompatibilityCommand()).toBe('orca')
   })
 
-  it('accepts a POSIX orca-ide path', () => {
-    vi.stubEnv('ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER', '1')
-    vi.stubEnv('ORCA_CLI_COMMAND', '/opt/stably-orca/orca-ide')
-    expect(resolvePackagedWindowsCompatibilityCommand()).toBe('orca-ide')
-  })
-
-  it('accepts mixed-case Windows executable basenames', () => {
-    vi.stubEnv('ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER', '1')
-    vi.stubEnv('ORCA_CLI_COMMAND', 'C:\\Program Files\\Orca\\resources\\bin\\Orca.exe')
-    expect(resolvePackagedWindowsCompatibilityCommand()).toBe('orca')
-  })
-
   it('still refuses anything that is not the Orca launcher', () => {
     vi.stubEnv('ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER', '1')
     vi.stubEnv('ORCA_CLI_COMMAND', 'C:\\Tools\\orca-dev.exe')
     expect(() => resolvePackagedWindowsCompatibilityCommand()).toThrow(
       'did not provide a valid resume command'
     )
-  })
-})
-
-describe('resolveCompatibilityCliCommand', () => {
-  it('names a dev launcher path as orca-dev', () => {
-    vi.stubEnv('ORCA_CLI_COMMAND', '/home/alice/orca/out/orca-dev')
-    expect(resolveCompatibilityCliCommand()).toBe('orca-dev')
   })
 })

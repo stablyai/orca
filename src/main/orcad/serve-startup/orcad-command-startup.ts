@@ -1,8 +1,8 @@
 import { startOrcad } from '../host-runtime/orcad-entry'
 import process from 'node:process'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
-import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { ORCA_SERVE_SUPERVISED_ENV } from '../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { resolveOrcadInstallRoot, resolveUserDataPath } from '../host-runtime/orcad-app-paths'
 import { configureOrcadRemoteUpdaterForLaunch } from '../updates/orcad-remote-updater-eligibility'
 import { ORCAD_USAGE, parseArgs } from './orcad-command-arguments'
@@ -32,8 +32,7 @@ const defaultBeforeStart = (launch: OrcadLaunch): Promise<unknown> =>
       arch: process.arch,
       supervisorOwned: launch.supervisorOwned,
       supervised: process.env[ORCA_SERVE_SUPERVISED_ENV] === '1',
-      managed: Boolean(process.env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]),
-      appImage: Boolean(process.env[ORCA_SERVE_APPIMAGE_ENV])
+      managed: Boolean(process.env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV])
     },
     {
       userDataPath: resolveUserDataPath(),
@@ -62,7 +61,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     process.exit(1)
   }
   await supervisor.armed().catch((error: unknown) => {
-    console.error(`orcad: ${error instanceof Error ? error.message : String(error)}`)
+    console.error(`orcad: ${errorMessage(error)}`)
     process.exit(1)
   })
   const installRoot = resolveOrcadInstallRoot()

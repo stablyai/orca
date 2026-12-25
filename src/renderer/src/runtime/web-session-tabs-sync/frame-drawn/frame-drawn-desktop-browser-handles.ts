@@ -6,13 +6,15 @@ import { findBrowserWorkspaceForRemotePage } from '../tab-projection/mirrored-br
 import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from '../state'
 import { writableWebSessionTabsRecord } from '../snapshots/state-equality-core'
 import { isReadyBrowserTab } from '../tab-projection/terminal-surfaces'
+import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
+import { reclaimBrowserClientHostForAdoptedPage } from '../../browser/client-hosting/restored-client-hosted-browser-host-attach'
 import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
 } from '../../../../../shared/browser/client-hosting/runtime-browser-placement'
 
-/** Frames own client-hosted tabs; session.tabs gives their pages the placement: a staged handle's landing, a handle for a page the frame drew without one (L282), and each placement the server gives the page after that. */
+/** Frames own client-hosted tabs; session.tabs gives their pages the placement: a staged handle's landing, a handle for a page the frame drew without one, and each placement the server gives the page after that. */
 export function adoptFrameDrawnClientHostedBrowserHandles(
   state: WebSessionTabsSyncState,
   snapshot: RuntimeMobileSessionTabsResult,
@@ -45,6 +47,9 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
         'remoteBrowserPageHandlesByPageId',
         batchContext
       )
+    }
+    if (!handle && tab.placement.browserHostClientId === readBrowserClientHostId()) {
+      reclaimBrowserClientHostForAdoptedPage(environmentId)
     }
     annotateBrowserPageHandles(handles, [pageId])
     handles[pageId] = {

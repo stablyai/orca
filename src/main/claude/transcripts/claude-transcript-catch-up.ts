@@ -79,6 +79,8 @@ export async function catchUpClaudeTranscript(input: {
   runningTurn?: {
     itemId: string
     userItemId?: string
+    /** `leafUuid` is this turn's own prompt: every row after it is the turn's, or follows it. */
+    prompted?: boolean
     ended: (end: ClaudeTranscriptTurnEnd) => void
   }
   /** Optional bounds and validation for at-rest reconciliation. */
@@ -91,16 +93,19 @@ export async function catchUpClaudeTranscript(input: {
   validateTail?: (tail: ClaudeTranscriptTail) => boolean
   /** Called only when catch-up declines deterministically (not on transient/stale/abort skips). */
   onDeterministicDecline?: () => void
+  rethrowError?: (error: unknown) => boolean
 }): Promise<boolean> {
   if (input.leafUuid === '' && input.fromFirstPrompt && (await firstTurnSettled(input.sessionId))) {
     return false
   }
+  let blockedByRunningTurn = false
   let complete = false
   let runningTurnEnd: ClaudeTranscriptTurnEnd | null = null
   let settle: (() => void) | undefined
   const outcome = await runHistoryCatchUp({
     agentName: 'Claude',
     scope: 'claude-transcript-catch-up',
+    rethrowError: input.rethrowError,
     sessionId: input.sessionId,
     sink: input.sink,
     ...(input.signal ? { signal: input.signal } : {}),
@@ -146,7 +151,7 @@ export async function catchUpClaudeTranscript(input: {
         throw error
       })
   })
-  if (outcome === 'nothing') {
+  if (outcome === 'nothing' && !blockedByRunningTurn) {
     input.onDeterministicDecline?.()
   }
   const caughtUp = complete && (outcome === 'committed' || outcome === 'checked')
@@ -171,6 +176,7 @@ export async function catchUpClaudeTranscript(input: {
     const planned = await view()
     check()
     if (planned.hasRunningTurn) {
+      blockedByRunningTurn = true
       return null
     }
     // Only a chat on its first turn: an older one without a saved leaf is left as it is.
@@ -264,15 +270,7 @@ export async function catchUpClaudeTranscript(input: {
       rewound: planned.hasRows ? (tail?.rewound ?? !afterFirstPrompt) : null,
       check,
       ...(input.externalAuth ? { externalAuth: input.externalAuth } : {}),
-      ...(input.runningTurn
-        ? {
-            runningTurn: {
-              itemId: input.runningTurn.itemId,
-              ...(input.runningTurn.userItemId ? { userItemId: input.runningTurn.userItemId } : {}),
-              prompted: afterFirstPrompt
-            }
-          }
-        : {})
+      ...(input.runningTurn ? { runningTurn: input.runningTurn } : {})
     })
     try {
       // A tail starts after the first prompt; a whole-chain scan finds it first.
@@ -312,7 +310,7 @@ export async function catchUpClaudeTranscript(input: {
       runningTurnEnd = staging.runningTurnEnd()
       if (
         input.skipEmptyCommit &&
-        (!plans || plans.every((p) => p.serializedMutations.length === 0))
+        (!plans || plans.every((p) => p.serializedMutations.length === 0 && !p.compacted))
       ) {
         return []
       }

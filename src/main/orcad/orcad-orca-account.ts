@@ -1,5 +1,5 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { botAccountSwitchBlocker } from '../bots/bot-account-switch-blocker'
+import { botAccountSwitchBlocker } from '../bots/chats/bot-account-switch-blocker'
 import { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
 import { installOrcaServerSignIn, OrcaServerSignIn } from '../orca-profiles/orca-server-sign-in'

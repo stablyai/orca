@@ -3,10 +3,10 @@ import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accoun
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   automaticAccountSwitchAfter,
-  nextAutomaticAccountSwitchState,
   readHandledSwitchRoot,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
+import { isEligibleSwitchChain, nextManagedSwitchState } from './automatic-switch-source-recording'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
@@ -41,8 +41,7 @@ export function buildOnwardSwitchCut(
     return undefined
   }
   const quota = (cut.signedOut.cause ?? 'signed-out') !== 'signed-out'
-  const { launchedAccount } = record
-  const { accountId: failed, home } = usageLimitCutLaunch(launchedAccount, cut.signedOut.fence)
+  const { accountId: failed, home } = usageLimitCutLaunch(record, cut.signedOut.fence)
   if (quota && failed === undefined) {
     return undefined
   }
@@ -51,7 +50,7 @@ export function buildOnwardSwitchCut(
     (quota && failed && adapter.followHostMove?.(cutId, failed, cut.turnEndedAt, true, false)
       ? failed
       : undefined)
-  const original = usageLimitCutLaunch(launchedAccount, cut.fence, cut.launchAccount).accountId
+  const original = usageLimitCutLaunch(record, cut.fence, cut.launchAccount).accountId
   if (!onwardAccountId || onwardAccountId === original) {
     return undefined
   }
@@ -120,7 +119,7 @@ export function filterManagedSwitchCuts(
 ): { onward: boolean; pending: AutomaticAccountSwitchCut[] } {
   const eligible = cuts.filter((c) => {
     if (
-      c.cut.chain !== 0 ||
+      !isEligibleSwitchChain(c.cut.chain) ||
       c.cut.turnEndedAt <= after ||
       c.cut.turnEndedAt > now ||
       !isCurrent(c)
@@ -261,8 +260,11 @@ export type ManagedRollbackDeps = {
 
 export function createManagedRollbackRecorder(
   provider: OrderedAccountProvider,
-  sourceKey: string | undefined,
-  resetAt: number,
+  resolveCooldown: () => {
+    explicit: Record<string, number>
+    guessed: Record<string, number>
+    resetAt: number
+  },
   handledIds: readonly string[],
   onward: boolean,
   deps: ManagedRollbackDeps,
@@ -273,18 +275,12 @@ export function createManagedRollbackRecorder(
   return {
     beforeCommit: (stillIdle) => {
       const at = deps.now()
-      if (!stillIdle() || !current() || (!onward && resetAt <= at)) {
+      const cd = resolveCooldown()
+      if (!stillIdle() || !current() || (!onward && cd.resetAt <= at)) {
         throw superseded
       }
       const before = deps.settings()
-      const rec = nextAutomaticAccountSwitchState(
-        before,
-        provider,
-        sourceKey,
-        resetAt,
-        handledIds,
-        at
-      )
+      const rec = nextManagedSwitchState(before, provider, cd, handledIds, at)
       deps.saveState(rec)
       undo = () => {
         const patch = restoreAutomaticSwitchStatePatch(deps.settings(), before, rec, provider)

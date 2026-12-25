@@ -1,30 +1,35 @@
 import {
   clearLocalImageCachePins,
-  clearOversizedLocalImageGrace,
+  clearLocalImageGrace,
   evictLocalImageCacheKey,
-  findUnpinnedLocalImageEvictionCandidate,
   isLocalImageCacheKeyPinned,
-  isOversizedLocalImageProtected,
   measureLocalImageCacheUsage,
-  protectOversizedLocalImage,
+  protectLocalImageGrace,
   pruneLocalImageCacheEntries,
-  releaseLocalImageCachePin
+  releaseLocalImageCachePin,
+  scheduleLocalImageGracePrune
 } from './local-image-cache-pinning'
 import {
   BLOB_URL_REVOCATION_GRACE_MS,
   monotonicNow,
+  retireLocalImageUrl,
   revokeAllPendingBlobUrls,
   scheduleBlobUrlRevocation
 } from './local-image-blob-revocation'
 import {
   clearLocalImageCacheKeyListeners,
   notifyLocalImageCacheKeyListeners as notifyKeyListeners,
-  notifyLocalImageCacheKeysListeners as notifyKeysListeners
+  notifyLocalImageCacheKeysListeners as notifyKeysListeners,
+  requestLocalImageRetry
 } from './local-image-cache-key-listeners'
+import { evictForLocalImageAdmission } from './local-image-cache-eviction'
 import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
 
 export { isPendingLocalImageRevocation } from './local-image-blob-revocation'
-export { subscribeToLocalImageCacheKey } from './local-image-cache-key-listeners'
+export {
+  getLocalImageRetryRevision,
+  subscribeToLocalImageCacheKey
+} from './local-image-cache-key-listeners'
 
 const BLOB_URL_CACHE_MAX_SIZE = 48
 // Reusable unpinned cache ceiling; active pinned views share a higher cap so visible images and 50 MiB attachments still display.
@@ -70,74 +75,43 @@ export function localImageBlobFits(key: string, byteLength: number): boolean {
 
 export function cacheLocalImageBlob(key: string, url: string, byteLength: number): boolean {
   if (byteLength > BLOB_URL_CACHE_PINNED_MAX_BYTES) {
-    URL.revokeObjectURL(url)
+    retireLocalImageUrl(url)
     return false
   }
   const now = monotonicNow()
+  const evictedKeys: string[] = []
   const pinned = isLocalImageCacheKeyPinned(key)
   // Large uploads (up to 50 MiB) are seeded just before mounting; protect each until its grace deadline or first pin.
   const oversizedUnpinned = !pinned && byteLength > BLOB_URL_CACHE_MAX_BYTES
   const previousUrl = blobUrlCache.get(key)
-  const { pinnedBytes, unpinnedBytes, unpinnedEntries } = measureLocalImageCacheUsage(
-    blobUrlCache,
-    blobUrlCacheBytes,
+  const admitted = evictForLocalImageAdmission({
+    cache: blobUrlCache,
+    bytesByKey: blobUrlCacheBytes,
     key,
-    now
-  )
-  let projectedTotalBytes = pinnedBytes + unpinnedBytes + byteLength
-  let projectedUnpinnedBytes = unpinnedBytes + (pinned || oversizedUnpinned ? 0 : byteLength)
-  let projectedUnpinnedEntries = unpinnedEntries + (pinned || oversizedUnpinned ? 0 : 1)
-
-  const evictedKeys: string[] = []
-  while (
-    projectedUnpinnedEntries > BLOB_URL_CACHE_MAX_SIZE ||
-    (!oversizedUnpinned && projectedUnpinnedBytes > BLOB_URL_CACHE_MAX_BYTES) ||
-    projectedTotalBytes > BLOB_URL_CACHE_PINNED_MAX_BYTES
-  ) {
-    const overTotal = projectedTotalBytes > BLOB_URL_CACHE_PINNED_MAX_BYTES
-    const candidate =
-      findUnpinnedLocalImageEvictionCandidate(
-        blobUrlCache,
-        blobUrlCacheBytes,
-        BLOB_URL_CACHE_MAX_BYTES,
-        key,
-        now
-      ) ??
-      (overTotal
-        ? findUnpinnedLocalImageEvictionCandidate(
-            blobUrlCache,
-            blobUrlCacheBytes,
-            BLOB_URL_CACHE_MAX_BYTES,
-            key
-          )
-        : undefined)
-    if (candidate === undefined) {
-      URL.revokeObjectURL(url)
-      notifyKeysListeners(evictedKeys)
-      return false
-    }
-    const wasProtected = isOversizedLocalImageProtected(candidate, now)
-    const candidateBytes = evictLocalImageCacheKey(
-      blobUrlCache,
-      blobUrlCacheBytes,
-      candidate,
-      evictedKeys
-    )
-    if (!wasProtected) {
-      projectedUnpinnedEntries -= 1
-      projectedUnpinnedBytes -= candidateBytes
-    }
-    projectedTotalBytes -= candidateBytes
+    byteLength,
+    pinned,
+    oversizedUnpinned,
+    now,
+    maxUnpinnedEntries: BLOB_URL_CACHE_MAX_SIZE,
+    maxUnpinnedBytes: BLOB_URL_CACHE_MAX_BYTES,
+    maxPinnedBytes: BLOB_URL_CACHE_PINNED_MAX_BYTES,
+    evictedKeys
+  })
+  if (!admitted) {
+    retireLocalImageUrl(url)
+    scheduleLocalImageGracePrune(now, blobUrlCache, pruneImageCache)
+    notifyKeysListeners(evictedKeys)
+    return false
   }
   if (previousUrl !== undefined && previousUrl !== url) {
-    URL.revokeObjectURL(previousUrl)
+    retireLocalImageUrl(previousUrl)
   }
   blobUrlCacheBytes.delete(key)
   blobUrlCacheBytes.set(key, byteLength)
   blobUrlCache.delete(key)
   blobUrlCache.set(key, url)
   if (oversizedUnpinned) {
-    protectOversizedLocalImage(
+    protectLocalImageGrace(
       key,
       now + BLOB_URL_REVOCATION_GRACE_MS,
       now,
@@ -145,7 +119,8 @@ export function cacheLocalImageBlob(key: string, url: string, byteLength: number
       pruneImageCache
     )
   } else {
-    clearOversizedLocalImageGrace(key)
+    clearLocalImageGrace(key)
+    scheduleLocalImageGracePrune(now, blobUrlCache, pruneImageCache)
   }
   notifyKeysListeners(evictedKeys)
   notifyKeyListeners(key)
@@ -157,7 +132,7 @@ export function getLocalImageCacheGeneration(): number {
 }
 
 export function touchLocalImageCache(key: string): void {
-  clearOversizedLocalImageGrace(key)
+  clearLocalImageGrace(key)
   const url = blobUrlCache.get(key)
   if (url !== undefined) {
     blobUrlCache.delete(key)
@@ -168,8 +143,6 @@ export function touchLocalImageCache(key: string): void {
 export function unpinLocalImageCache(key: string): void {
   releaseLocalImageCachePin(
     key,
-    blobUrlCacheBytes.get(key) ?? 0,
-    BLOB_URL_CACHE_MAX_BYTES,
     BLOB_URL_REVOCATION_GRACE_MS,
     monotonicNow(),
     blobUrlCache,
@@ -187,14 +160,24 @@ export function isImmutableLocalImageCacheKey(key: string): boolean {
   return isCommittedAgentSessionAttachmentPath(key.slice(key.lastIndexOf('\0') + 1))
 }
 
+export function retryLocalImage(key: string, url: string | undefined): void {
+  if (blobUrlCache.get(key) !== url) {
+    return
+  }
+  if (url) {
+    evictLocalImageCacheKey(blobUrlCache, blobUrlCacheBytes, key, [])
+  }
+  requestLocalImageRetry(key)
+}
+
 export function invalidateLocalImageCache(): void {
-  const staleEntries: [string, string][] = []
+  const staleEntries: [string, string, number][] = []
   for (const [key, url] of blobUrlCache) {
     if (!isImmutableLocalImageCacheKey(key)) {
-      staleEntries.push([key, url])
+      staleEntries.push([key, url, blobUrlCacheBytes.get(key) ?? 0])
       blobUrlCache.delete(key)
       blobUrlCacheBytes.delete(key)
-      clearOversizedLocalImageGrace(key)
+      clearLocalImageGrace(key)
     }
   }
   for (const key of inFlightBlobUrlLoads.keys()) {

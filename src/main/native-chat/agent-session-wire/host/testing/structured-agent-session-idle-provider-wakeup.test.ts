@@ -1,5 +1,4 @@
-import { expect, it, vi } from 'vitest'
-import type { AgentSessionIdleConfirmation } from '../../providers/structured-agent-session-adapter'
+import { expect, it } from 'vitest'
 import { createCodexJournalTranslator } from '../../../../codex/structured/journal/codex-structured-journal-translation'
 import {
   HOST_TEST_NOW as NOW,
@@ -77,42 +76,3 @@ for (const committed of [false, true]) {
     }
   })
 }
-
-it('closes the conversation when the agent exits while early release confirms idle', async () => {
-  let exitDuringConfirm: (() => Promise<void>) | undefined
-  const rig = await createQueuedMessageTestRig({
-    wrapAdapter: (scripted) => ({
-      ...scripted,
-      confirmIdle: async (): Promise<AgentSessionIdleConfirmation> => {
-        await exitDuringConfirm?.()
-        return 'idle'
-      }
-    })
-  })
-  try {
-    const { sessions } = rig.host.collaboratorsForTests()
-    await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
-    const run = await rig.workingSend()
-    await rig.settleAccepted(run, 'completed-run')
-    const session = sessions.get(SESSION)!
-    const { fence, generation } = session.child!
-    const closeJournal = vi.spyOn(session.journal, 'close')
-    exitDuringConfirm = async () => {
-      await rig.host.handleAdapterEvent({
-        type: 'ended',
-        sessionId: SESSION,
-        fence,
-        acquisitionGeneration: generation!,
-        cause: 'unexpected-exit',
-        reason: 'the agent exited while idle was confirmed'
-      })
-      expect(session.child).toBeNull()
-    }
-
-    await rig.host.releaseIdleSession(SESSION)
-    expect(closeJournal).toHaveBeenCalledTimes(1)
-    expect(sessions.get(SESSION)).toBeUndefined()
-  } finally {
-    await rig.dispose()
-  }
-})

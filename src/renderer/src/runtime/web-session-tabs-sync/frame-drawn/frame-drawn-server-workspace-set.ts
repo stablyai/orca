@@ -3,6 +3,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { clearPendingBrowserActivity } from './frame-drawn-browser-activity'
 import { clearPendingFrameDrawnFollowsForEnvironment } from './frame-drawn-follow-intent'
 
 // Why one source per workspace: frames and the mirror writing the same tree would fight.
@@ -20,8 +21,14 @@ export function setFrameDrawnServerWorkspaces(
 ): void {
   if (worktreeIds.size === 0) {
     frameDrawnWorktreeIdsByEnvironment.delete(environmentId)
+    clearPendingBrowserActivity(environmentId)
     clearPendingFrameDrawnFollowsForEnvironment(environmentId)
     return
+  }
+  for (const id of frameDrawnWorktreeIdsByEnvironment.get(environmentId) ?? []) {
+    if (!worktreeIds.has(id)) {
+      clearPendingBrowserActivity(environmentId, id)
+    }
   }
   frameDrawnWorktreeIdsByEnvironment.set(environmentId, new Set(worktreeIds))
 }

@@ -9,6 +9,7 @@ import { unified } from 'unified'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 import { hasLiteralMath, shiftMarkdownPositions } from './markdown-block-tree'
 import { appendToTightList } from './markdown-streaming-list'
+import { appendToParagraph } from './markdown-streaming-paragraph'
 import { appendToTable } from './markdown-streaming-table'
 
 export type MarkdownBlock = {
@@ -112,12 +113,18 @@ function appendToOpenFence(
 
   const newline = last.text.indexOf('\n')
   const raw = source.slice(last.start)
-  if (newline === -1 || raw.includes(raw[0], last.text.length) || /[\r\0]/.test(raw)) {
+  // A closer needs three matching markers and can straddle the append boundary.
+  const closer = raw[0] === '`' ? '```' : '~~~'
+  if (newline === -1 || raw.includes(closer, last.text.length - 2) || /[\r\0]/.test(raw)) {
     return
   }
 
   const text = last.start > 0 ? ownRetainedString(raw) : raw
   const end = { ...code.position.end, offset: text.length }
+  // remend can shorten an open code line by one trailing space.
+  if (text.length < last.text.length) {
+    end.column--
+  }
   for (let i = last.text.length; i < text.length; i++) {
     if (text[i] === '\n') {
       end.line++
@@ -140,7 +147,9 @@ function appendToOpenFence(
     ...(math ? { end: source.length } : {}),
     tree: { type: 'root', children: [updated] }
   }
-  return { ...previous, source, blocks: [...previous.blocks.slice(0, -1), block] }
+  const blocks = previous.blocks.slice()
+  blocks[blocks.length - 1] = block
+  return { ...previous, source, blocks }
 }
 
 // remend can close inline formatting or trim the end while a block streams.
@@ -155,17 +164,23 @@ export function repairStreamingBlock(
   if (
     !tree ||
     tree.children.length !== 1 ||
-    (type !== 'list' && type !== 'table') ||
+    (type !== 'list' && type !== 'table' && type !== 'paragraph' && type !== 'code') ||
+    (type === 'code' && block.text !== `${text} `) ||
     block.literalMath ||
     // A list interrupting a paragraph can have a different first item when parsed alone.
     (block.start !== 0 && !source.endsWith('\n\n', block.start)) ||
-    !text.startsWith(block.text.trimEnd())
+    (type !== 'paragraph' && !text.startsWith(block.text.trimEnd()))
   ) {
     return
   }
   const previous = { source: block.text, blocks: [{ ...block, start: 0, line: 1 }], whole: false }
-  const append = type === 'table' ? appendToTable : appendToTightList
-  const repaired = append(previous, text, block.end !== undefined, parse, 0)?.blocks[0].tree
+  const append =
+    type === 'table' ? appendToTable : type === 'paragraph' ? appendToParagraph : appendToTightList
+  const repaired = (
+    type === 'code'
+      ? appendToOpenFence(previous, text, block.end !== undefined)
+      : append(previous, text, block.end !== undefined, parse, 0)
+  )?.blocks[0].tree
   const position = repaired?.children[0]?.position
   if (!repaired || position?.end.offset !== text.length) {
     return
@@ -201,6 +216,7 @@ export function splitMarkdownTopLevelBlocks(
   }
   if (parse && grewFromPrevious) {
     const extended =
+      appendToParagraph(previous, source, math, parse, candidateBase) ??
       appendToOpenFence(previous, source, math) ??
       appendToTable(previous, source, math, parse, candidateBase) ??
       appendToTightList(previous, source, math, parse, candidateBase)

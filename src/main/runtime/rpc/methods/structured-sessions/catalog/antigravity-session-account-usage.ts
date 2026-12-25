@@ -7,7 +7,17 @@ import type { AgentSessionUsageAccount } from '../../../../../../shared/agent-se
 import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { AGY_HOST_SELECTION } from '../../../../../antigravity/agy-account-selection'
 import { agySignsInWithPersonalGoogle } from '../../../../../antigravity/antigravity-host-acp'
-import { getAntigravityAccountService } from '../../../../../antigravity/native-account-host'
+import { hostShellEnvironment } from '../../../../agent-session/environment/structured-agent-shell-environment'
+import { probeAntigravityUsageVault } from '../../../../../antigravity/native-account-vault-probe'
+import { antigravityCommandName } from '../../../../../rate-limits/providers/antigravity/antigravity-usage-command'
+import {
+  buildAntigravityHostProbeEnv,
+  resolveAntigravityHostProgram
+} from '../../../../../rate-limits/providers/antigravity/antigravity-usage-host-program'
+import {
+  getAntigravityAccountService,
+  getAntigravityAccountVaultPath
+} from '../../../../../antigravity/native-account-host'
 import { isWslHostOrcadProcessAsync } from '../../../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { SessionAccountUsageReader } from './structured-agent-session-account-usage'
 
@@ -38,7 +48,34 @@ function usable(reading: ProviderRateLimits | null | undefined) {
     : null
 }
 
-export const readAntigravityAccountUsage: SessionAccountUsageReader = async ({ runtime }) => {
+async function canReadAccounts(signal: AbortSignal): Promise<boolean> {
+  const vault = await probeAntigravityUsageVault(getAntigravityAccountVaultPath())
+  if (signal.aborted || vault.status === 'error') {
+    return false
+  }
+  // Removals keep an empty vault file, which must not read agy's login before agy is found.
+  if (vault.status === 'present') {
+    const service = await getAntigravityAccountService({ runtime: 'host' })
+    const { accountIds } = await service.readSelection()
+    if (signal.aborted || accountIds.length > 0) {
+      return !signal.aborted
+    }
+  }
+  const platform = process.platform
+  const env = buildAntigravityHostProbeEnv(await hostShellEnvironment(), platform)
+  if (signal.aborted) {
+    return false
+  }
+  return Boolean(await resolveAntigravityHostProgram(antigravityCommandName(), { platform, env }))
+}
+
+export const readAntigravityAccountUsage: SessionAccountUsageReader = async ({
+  runtime,
+  signal
+}) => {
+  if (signal.aborted) {
+    return { status: 'failed' }
+  }
   let method
   try {
     method = resolveAntigravityChatAuthConfig(
@@ -53,10 +90,27 @@ export const readAntigravityAccountUsage: SessionAccountUsageReader = async ({ r
   if (method === 'gemini-api-key' || method === 'agent-platform') {
     return unavailable({ kind: 'billing', method })
   }
+  const eligible = await canReadAccounts(signal).catch(() => false)
+  if (signal.aborted) {
+    return { status: 'failed' }
+  }
+  if (!eligible) {
+    return unavailable(
+      method === 'oauth-business'
+        ? { kind: 'billing', method }
+        : { kind: 'unknown', reason: 'unreadable' }
+    )
+  }
   const guest = await isWslHostOrcadProcessAsync()
+  if (signal.aborted) {
+    return { status: 'failed' }
+  }
   const vault = await getAntigravityAccountService({ runtime: 'host' })
-    .then((service) => service.listAccounts())
+    .then((service) => (signal.aborted ? null : service.listAccounts()))
     .catch(() => null)
+  if (signal.aborted) {
+    return { status: 'failed' }
+  }
   const current = vault?.currentAccount
   if (!vault || guest) {
     return unavailable(
@@ -78,7 +132,11 @@ export const readAntigravityAccountUsage: SessionAccountUsageReader = async ({ r
       displayName: saved?.displayName
     })
   }
-  if (!saved && !(await agySignsInWithPersonalGoogle(homedir()))) {
+  const personal = saved || (await agySignsInWithPersonalGoogle(homedir()))
+  if (signal.aborted) {
+    return { status: 'failed' }
+  }
+  if (!personal) {
     return unavailable({ kind: 'billing', method: 'apiKey' })
   }
   if (!saved && !current) {
@@ -91,6 +149,9 @@ export const readAntigravityAccountUsage: SessionAccountUsageReader = async ({ r
     .getUsageRateLimits()
     ?.getState()
     .catch(() => undefined)
+  if (signal.aborted) {
+    return { status: 'failed' }
+  }
   const hostState = state?.antigravityTarget?.runtime === 'wsl' ? undefined : state
   const active = usable(hostState?.antigravity)
   const identity = active?.usageMetadata?.account

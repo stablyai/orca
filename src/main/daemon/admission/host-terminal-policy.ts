@@ -124,16 +124,20 @@ export class HostTerminalPolicy {
         : null
   }
 
+  private setDefaultMaximum(systemPtyLimit: number | null): void {
+    this.defaultMaximum =
+      systemPtyLimit === null
+        ? DEFAULT_MAX_HOST_TERMINALS
+        : Math.min(Math.ceil(systemPtyLimit / 2), MAX_CONFIGURED_TERMINALS)
+  }
+
   start(log = this.log): Promise<void> {
     this.log = log
     return (this.initialization ??= this.system.read().then(async (systemPtyLimit) => {
       if (this.disposed) {
         return
       }
-      this.defaultMaximum =
-        systemPtyLimit === null
-          ? DEFAULT_MAX_HOST_TERMINALS
-          : Math.min(Math.ceil(systemPtyLimit / 2), MAX_CONFIGURED_TERMINALS)
+      this.setDefaultMaximum(systemPtyLimit)
       await awaitDaemonValueWithinCallerDeadline(this.refresh(), Date.now() + 250)
       if (!this.disposed && this.path && this.environment === null) {
         this.watcher = watchHostTerminalPolicy(this.path, () => void this.refresh())
@@ -231,6 +235,9 @@ export class HostTerminalPolicy {
         operation.wait(() => this.system.read()),
         operation.wait(() => this.refresh())
       ])
+      if (!this.initialization) {
+        this.setDefaultMaximum(systemPtyLimit)
+      }
       return this.observedStatus(systemPtyLimit, daemonNonce)
     })
   }

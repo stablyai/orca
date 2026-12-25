@@ -1,12 +1,18 @@
 import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
 import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
 import type { ClaudeUsagePersistedState } from './types'
-import { estimateCostUsd } from './claude-model-pricing'
-import { addBillableTokens, NO_TOKENS, type ClaudeBillableTokens } from './claude-billable-tokens'
+import { estimateCostUsd, withoutFastLabel } from './claude-model-pricing'
+import {
+  addBillableTokens,
+  NO_TOKENS,
+  totalClaudeTokens,
+  type ClaudeBillableTokens
+} from './claude-billable-tokens'
 import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
 import {
   isRunWorktreeEntry,
-  matchAutomationUsageSessions
+  matchAutomationUsageSessions,
+  pinnedSessionPredatesRun
 } from '../usage/provider-lifecycle/automation-usage-session-match'
 
 type ClaudeUsageStateAccess = {
@@ -80,6 +86,11 @@ export async function resolveAutomationRunUsage(
   const providerSessionId = input.providerSessionId ?? null
   if ((!input.worktreeId && !providerSessionId) || !input.startedAt || !input.completedAt) {
     return unavailable('no_matching_session', 'Run session metadata is incomplete.')
+  }
+
+  // Rescans only move a session's start earlier, so this run can never match.
+  if (pinnedSessionPredatesRun(access.getState().sessions, input)) {
+    return unavailable('no_matching_session', 'No Claude usage session matched this run.')
   }
 
   const scanState = await access.refresh(
@@ -176,14 +187,13 @@ export async function resolveAutomationRunUsage(
   return {
     status: 'known',
     provider: 'claude',
-    model: session.model,
+    model: session.model && withoutFastLabel(session.model),
     inputTokens: totals.inputTokens,
     outputTokens: totals.outputTokens,
     cacheReadTokens: totals.cacheReadTokens,
     cacheWriteTokens: totals.cacheWriteTokens,
     reasoningOutputTokens: null,
-    totalTokens:
-      totals.inputTokens + totals.outputTokens + totals.cacheReadTokens + totals.cacheWriteTokens,
+    totalTokens: totalClaudeTokens(totals),
     estimatedCostUsd,
     estimatedCostSource: estimatedCostUsd === null ? null : 'api_equivalent',
     providerSessionId: session.sessionId,

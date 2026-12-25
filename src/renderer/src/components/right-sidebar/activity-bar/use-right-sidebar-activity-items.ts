@@ -1,7 +1,8 @@
 import { useOriginalFolderProject } from '../folder-workspaces/use-original-folder-project'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import type { AppState } from '@/store/types'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -34,11 +35,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { activityItemStatus } from './activity-bar-item-names'
-import { useBotForWorkspace, useBotGroupForWorkspace } from '../../bots/bot-workspace'
+import { useBotForWorkspace, useBotGroupForWorkspace } from '../../bots/workspaces/bot-workspace'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
-import { useBotNeedsYouCount, useBotNow } from '../../bots/use-bot-now'
-import { usePublishedBotsNeedsYou } from '../../bots/bot-needs-you-published'
-import { useBotGroupMembers } from '../../bots/use-bot-group-members'
+import type { Bot } from '../../../../../shared/bot-types'
+import { usePublishedBotsNeedsYou } from '../../bots/needs-you/bot-needs-you-published'
+import { useBotGroupMembers } from '../../bots/groups/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
 
 export type RightSidebarActivityItems = {
@@ -47,13 +48,43 @@ export type RightSidebarActivityItems = {
   pluginSystemEnabled: boolean
   pluginFetchStatus: PluginPanelsFetchStatus
   installedPluginTabKeys: Set<string>
-  isBotPage: boolean
+  /** Bot pages and group homes lead with Home and arrange from the bot-page order. */
+  showsHomeTab: boolean
+  isGroupHome: boolean
+  groupMembers: readonly Bot[]
+}
+
+/** Counts from the bot's reads (`useBotNow`), which only the loaded sidebar pays for. */
+export type RightSidebarBotBadges = { needsYou: number; connectorsNeedingOwner: number }
+
+const NO_BOT_BADGES: RightSidebarBotBadges = { needsYou: 0, connectorsNeedingOwner: 0 }
+
+const OWNER_FIELDS = [
+  'activeView',
+  'activePendingCreationId',
+  'pendingWorktreeCreations',
+  'activeWorktreeId'
+] as const
+const selectOwnerWorktreeId = (s: Pick<AppState, (typeof OWNER_FIELDS)[number]>): string | null =>
+  selectWorktreeCreationSurfaceShown(s) ? null : s.activeWorktreeId
+
+/** The bot whose page the right sidebar shows; null while the sidebar is closed. */
+export function useRightSidebarActivityBot(rightSidebarOpen: boolean): Bot | null {
+  const ownerId = useAppStoreFields(OWNER_FIELDS, selectOwnerWorktreeId)
+  const shownOwnerId = rightSidebarOpen ? ownerId : null
+  const physicalOwnerId = shownOwnerId ? physicalWorkspaceOf(shownOwnerId) : null
+  const isFolderWorkspace = parseWorkspaceKey(physicalOwnerId ?? '')?.type === 'folder'
+  return useBotForWorkspace(isFolderWorkspace ? physicalOwnerId : null)
 }
 
 export function useRightSidebarActivityItems({
-  rightSidebarOpen
+  rightSidebarOpen,
+  bot,
+  botBadges = NO_BOT_BADGES
 }: {
   rightSidebarOpen: boolean
+  bot: Bot | null
+  botBadges?: RightSidebarBotBadges
 }): RightSidebarActivityItems {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
@@ -79,22 +110,17 @@ export function useRightSidebarActivityItems({
   const isFolder =
     isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) && !hasMultiRepoGitMembers : false)
   const hasProjectOverview = !!useOriginalFolderProject(activeRepo, activeWorktree)
-  const bot = useBotForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isBot = bot !== null
   const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isGroupHome = group !== null
   const groupMembers = useBotGroupMembers(group)
-  const now = useBotNow(bot)
-  const { needs } = now
   // A bot's first tab is Home: its badge counts Orca's asks and items in Needs you. A group's counts
-  // its members' as their own tabs do, published by its open panel.
-  const botNeedsYou = useBotNeedsYouCount(bot, now)
+  // its members' as their own tabs do, even while a plugin replaces Home.
   const groupNeedsYou = usePublishedBotsNeedsYou(groupMembers)
-  const needsYou = isGroupHome ? groupNeedsYou : botNeedsYou
+  const needsYou = isGroupHome ? groupNeedsYou : botBadges.needsYou
   const showsHomeTab = isBot || isGroupHome
   const showsPeopleTab = useCanViewTeammates(bot)
-  // The same read as Activity's count, so connector reads aren't repeated for the tab.
-  const connectorsNeedingOwner = needs.filter((need) => need.kind === 'connector').length
+  const connectorsNeedingOwner = botBadges.connectorsNeedingOwner
   // Creation shows neither the prior chat's workers nor polls for them.
   const hasChatWorkers =
     useFocusedChatWorkers(rightSidebarOpen && !isBot && !creatingWorktree).workers.length > 0 &&
@@ -150,7 +176,7 @@ export function useRightSidebarActivityItems({
         builtInTabNames(builtInItems, t)
       ).map((item) => ({
         ...item,
-        labeledTab: isBot
+        labeledTab: showsHomeTab
       }))
     ]
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
@@ -206,6 +232,8 @@ export function useRightSidebarActivityItems({
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
-    isBotPage: isBot
+    showsHomeTab,
+    isGroupHome,
+    groupMembers
   }
 }

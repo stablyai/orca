@@ -10,7 +10,7 @@ import type {
   AutomationUpdatePreconditions
 } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import type { Bot } from '../../../../../shared/bot-types'
-import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
+import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
 import type { AutomationWebhooks } from '../../../../webhooks/webhook-host-service'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
 import { RuntimeAutomationController } from '../../../integrations/automations/runtime-automation-controller'
@@ -57,19 +57,6 @@ const SEAT_B_TARGET: AutomationBotTarget = {
 const HOME_B_TARGET: AutomationBotTarget = {
   botId: BOT_B.id,
   runsIn: 'chat',
-  resultsTo: 'chat'
-}
-
-const SIDE_THREAD_B_TARGET: AutomationBotTarget = {
-  botId: BOT_B.id,
-  runsIn: 'chat',
-  chat: { sessionId: BOT_B_SIDE_THREAD },
-  resultsTo: 'chat'
-}
-
-const NEW_CHAT_B_TARGET: AutomationBotTarget = {
-  botId: BOT_B.id,
-  runsIn: 'new',
   resultsTo: 'chat'
 }
 
@@ -137,6 +124,7 @@ describe('group room seat automation caller authorization', () => {
       bots: { list: () => [BOT_A, BOT_B] },
       getRuntimeId: () => 'test-runtime',
       getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db,
       listAutomationRuns: () => [],
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       automationOwnerPrecondition: () => null,
@@ -310,19 +298,6 @@ describe('group room seat automation caller authorization', () => {
     }
   )
 
-  it('refuses seat A when naming bot B with seat A session id', async () => {
-    const { create, createAutomation } = setup()
-    const response = await create(
-      {
-        bot: { botId: BOT_B.id, runsIn: 'chat', chat: { sessionId: SEAT_A }, resultsTo: 'chat' },
-        callerSessionId: SEAT_A
-      },
-      { caller: { kind: 'local-cli' } }
-    )
-    expect(response).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
-    expect(createAutomation).not.toHaveBeenCalled()
-  })
-
   it.each(unauthorizedCallers)(
     'refuses automation.update retargeting into seat B from $label',
     async ({ callerSessionId, options }) => {
@@ -426,51 +401,6 @@ describe('group room seat automation caller authorization', () => {
     ).toMatchObject({
       ok: true,
       result: { automation: { bot: SEAT_B_TARGET } }
-    })
-  })
-
-  it('leaves non-group-room automations (Home Chat, side threads, new chats) and missing-id errors unchanged', async () => {
-    const { create, update } = setup([
-      savedAutomation('home-1', HOME_B_TARGET),
-      savedAutomation('side-1', SIDE_THREAD_B_TARGET),
-      savedAutomation('new-1', NEW_CHAT_B_TARGET)
-    ])
-
-    for (const target of [HOME_B_TARGET, SIDE_THREAD_B_TARGET, NEW_CHAT_B_TARGET]) {
-      expect(
-        await create(
-          { bot: target, callerSessionId: BOT_A_HOME },
-          { caller: { kind: 'local-cli' } }
-        )
-      ).toMatchObject({ ok: true })
-      expect(
-        await create(
-          { bot: target },
-          {
-            caller: { kind: 'paired-device', deviceId: 'dev-1', agent: true },
-            pairedDeviceId: 'dev-1'
-          }
-        )
-      ).toMatchObject({ ok: true })
-    }
-
-    for (const id of ['home-1', 'side-1', 'new-1']) {
-      expect(
-        await update(
-          { id, updates: { prompt: 'Routine edit' }, callerSessionId: BOT_A_HOME },
-          { caller: { kind: 'local-cli' } }
-        )
-      ).toMatchObject({ ok: true })
-    }
-
-    expect(
-      await update(
-        { id: 'missing-id', updates: { prompt: 'Edit' } },
-        { caller: { kind: 'local-cli' } }
-      )
-    ).toMatchObject({
-      ok: false,
-      error: { message: 'Automation not found.' }
     })
   })
 

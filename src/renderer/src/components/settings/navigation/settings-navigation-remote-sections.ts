@@ -179,7 +179,7 @@ export function buildProjectSettingsSections(
   const projectSettingsTitle = t('settings.breadcrumb.projectSettings', 'Project Settings')
   const projectSettingsDescription = t(
     'settings.projects.overviewDescription',
-    'Choose a project to configure its repositories, secrets, hooks, and workspace defaults.'
+    'Choose a project to edit repositories, secrets, hooks and workspace defaults.'
   )
   return [
     {

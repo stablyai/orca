@@ -1,6 +1,7 @@
 // The lines about what an agent switched mid-chat: its model, the saved account, or a
 // permission pick waiting for the next message.
 
+import { i18n } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { agentPermissionSettingsSourceName } from '../../../../../../shared/agent-launch/permissions/agent-permission-settings-source'
@@ -8,7 +9,11 @@ import * as Fallback from '../../../../../../shared/native-chat/transcript/notic
 import * as CodexReroute from '../../../../../../shared/native-chat/transcript/notices/codex-model-reroute'
 import {
   AGENT_ACCOUNT_NOT_MOVED_COPY,
-  AGENT_ACCOUNT_SWITCH_COPY
+  AGENT_ACCOUNT_SWITCH_COPY,
+  AGENT_ACCOUNT_UNKNOWN_COPY,
+  agentAccountUnknownCopy,
+  agentAccountUnknownCopyUsable,
+  type AgentAccountUnknownCopy
 } from '../../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
 import {
   AGENT_PERMISSION_NEXT_MESSAGE_COPY,
@@ -16,6 +21,13 @@ import {
 } from '../../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
 import type { NativeChatNoticeLook } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { nativeChatPermissionModeLabel } from '../../session/options/controls/native-chat-permission-mode-labels'
+
+const UNKNOWN_ACCOUNT_KEYS: Record<AgentAccountUnknownCopy, string> = {
+  accountSwitchFromUnknown: 'components.native-chat.notices.accountSwitchFromUnknown',
+  accountSwitchToUnknown: 'components.native-chat.notices.accountSwitchToUnknown',
+  accountSwitchBothUnknown: 'components.native-chat.notices.accountSwitchBothUnknown',
+  accountNotMovedToUnknown: 'components.native-chat.notices.accountNotMovedToUnknown'
+}
 
 export function nativeChatSwitchNoticeText(
   look: Extract<
@@ -25,21 +37,30 @@ export function nativeChatSwitchNoticeText(
   t: Translate
 ): string {
   if (look.kind === 'account-switch') {
+    const values =
+      'reason' in look && look.reason === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+        ? {
+            ...look,
+            reason: t(
+              'components.native-chat.notices.antigravityNativeAccountChanged',
+              ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+            )
+          }
+        : look
+    const unknown = agentAccountUnknownCopy(look)
+    // Until a language has the sentence, its usual one around the English label beats all English.
+    if (
+      unknown &&
+      agentAccountUnknownCopyUsable(
+        unknown,
+        i18n.getResource(i18n.language, 'translation', UNKNOWN_ACCOUNT_KEYS[unknown])
+      )
+    ) {
+      return t(UNKNOWN_ACCOUNT_KEYS[unknown], AGENT_ACCOUNT_UNKNOWN_COPY[unknown], values)
+    }
     return 'reason' in look
-      ? t('components.native-chat.notices.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
-          to: look.to,
-          reason:
-            look.reason === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
-              ? t(
-                  'components.native-chat.notices.antigravityNativeAccountChanged',
-                  ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
-                )
-              : look.reason
-        })
-      : t('components.native-chat.notices.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
-          from: look.from,
-          to: look.to
-        })
+      ? t('components.native-chat.notices.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, values)
+      : t('components.native-chat.notices.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, values)
   }
   if (look.kind === 'permission-next-message') {
     return look.mode === 'own'

@@ -12,6 +12,7 @@ import { PrThreadScreen } from '../pull-request/comments/PrThreadScreen'
 import { useNow } from '../../../hooks/use-now'
 import { useBackClaim } from '../../../navigation/use-back-claim'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { MobileStateButton } from '../../../components/feedback/MobileStateView'
 import { MobileDiffReviewDrawers } from './MobileDiffReviewDrawers'
 import { MobileDiffReviewFileSummary } from './MobileDiffReviewFileSummary'
 import { MobileDiffReviewFooter } from './MobileDiffReviewFooter'
@@ -63,6 +64,10 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
     isGitLab: controller.prSidebarProvider === 'gitlab'
   })
   const item = controller.currentItem
+  const partialBranchError =
+    controller.filter === 'all' && item && controller.screenState.kind === 'ready'
+      ? controller.screenState.branchError
+      : undefined
   const github = controller.github
   const threadCommentActions = useMobilePrCommentActions({
     hostId: controller.hostId,
@@ -163,6 +168,18 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
             {controller.actionError ? (
               <View style={styles.actionError}>
                 <Text style={styles.actionErrorText}>{controller.actionError}</Text>
+              </View>
+            ) : null}
+            {partialBranchError ? (
+              <View style={styles.actionError}>
+                <Text style={styles.actionErrorText}>{partialBranchError}</Text>
+                {controller.retryAction ? (
+                  <MobileStateButton
+                    inRow
+                    label={t('common.retry', 'Retry')}
+                    onPress={controller.retryAction}
+                  />
+                ) : null}
               </View>
             ) : null}
             <MobileDiffReviewBody

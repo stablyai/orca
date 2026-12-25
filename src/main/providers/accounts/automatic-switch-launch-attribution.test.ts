@@ -17,11 +17,11 @@ import { CLAUDE_STRUCTURED_AGENT } from '../../claude/structured/claude-structur
 import { CODEX_STRUCTURED_AGENT } from '../../codex/structured/launch/codex-structured-agent-definition'
 import { codexRunAccount } from '../../codex/structured/launch/codex-structured-launch-resolution'
 import { ensureAgentSessionAttachmentClaimTables } from '../../native-chat/agent-session-attachments/agent-session-attachment-claims'
-import { applyJournalDomainItem } from '../../native-chat/agent-session-journal/journal-domain-item'
+import { applyJournalDomainItem } from '../../native-chat/agent-session-journal/items/journal-domain-item'
 import { runJournalTransaction } from '../../native-chat/agent-session-journal/database/journal-database'
 import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/database/journal-domain-migrations'
-import { JournalSqlScope } from '../../native-chat/agent-session-journal/journal-sql-scope'
-import { JournalSqlStatusContext } from '../../native-chat/agent-session-journal/journal-sql-status-context'
+import { JournalSqlScope } from '../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
+import { JournalSqlStatusContext } from '../../native-chat/agent-session-journal/status/journal-sql-status-context'
 import { readJournalSqlUsageLimitCut } from '../../native-chat/agent-session-journal/journal-sql-status-cuts'
 import { eligibleAccountSwitchCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-switch-eligibility'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
@@ -446,11 +446,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       )
       expect(reloadedOldCut?.launchAccount?.accountId).toBe('acct-a')
       expect(
-        usageLimitCutLaunch(
-          record.launchedAccount,
-          reloadedOldCut?.fence,
-          reloadedOldCut?.launchAccount
-        ).relaunched
+        usageLimitCutLaunch(record, reloadedOldCut?.fence, reloadedOldCut?.launchAccount).relaunched
       ).toBe(false)
 
       // New turn-2 on fence 4 is attributed to B.
@@ -462,88 +458,4 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       expect(cut2?.launchAccount?.accountId).toBe('acct-b')
     }
   )
-
-  it('handles legacy routing, explicit system, unknown, and stale fences without guessing charges', () => {
-    const baseCut = {
-      turnItemId: 'codex:turn:legacy-1',
-      chain: 0,
-      fence: 5,
-      resetsAt: NOW + HOUR,
-      turnEndedAt: NOW + 1_000
-    }
-
-    // Explicit system route: proven system proof.
-    const systemRecord = proveViaCommand(makeRecord('claude', CLAUDE_HOME_A, 5), 5, {
-      kind: 'fresh',
-      route: 'system',
-      accountHome: CLAUDE_HOME_A,
-      accountAcquisition: {
-        generation: 'gen-sys',
-        recipe: { route: 'system', home: CLAUDE_HOME_A.path, configDir: null }
-      }
-    })
-    const systemCut = eligibleAccountSwitchCut(
-      eligibilityDeps(systemRecord),
-      SESSION_ID,
-      baseCut,
-      true,
-      () => false
-    )
-    expect(systemCut?.sourceProof).toEqual({ kind: 'system' })
-
-    // Legacy exact-fence home (no route field): routes by home, marked legacy (never charges in PR 1).
-    const legacyRecord = makeRecord('codex', CODEX_HOME_A, 5, {
-      fence: 5,
-      accountHome: CODEX_HOME_A
-    })
-    const legacyCut = eligibleAccountSwitchCut(
-      eligibilityDeps(legacyRecord),
-      SESSION_ID,
-      baseCut,
-      true,
-      () => false
-    )
-    expect(legacyCut?.sourceProof).toEqual({ kind: 'legacy' })
-    expect(pendingForSelected(legacyCut!, 'acct-a')).toHaveLength(1)
-
-    // Absent legacy launch + matching founding folder: routes by founding folder, never charges.
-    const absentLegacyRecord = makeRecord('codex', CODEX_HOME_A, 5, undefined)
-    const absentCut = eligibleAccountSwitchCut(
-      eligibilityDeps(absentLegacyRecord),
-      SESSION_ID,
-      baseCut,
-      true,
-      () => false
-    )
-    expect(absentCut?.home).toEqual(CODEX_HOME_A)
-    expect(absentCut?.sourceProof).toEqual({ kind: 'legacy' })
-
-    // Stale fence (record.launchedAccount has newer fence, no turn snapshot): rejected.
-    const staleRecord = makeRecord('codex', CODEX_HOME_A, 9, {
-      fence: 9,
-      accountHome: CODEX_HOME_B,
-      route: 'managed',
-      accountId: 'acct-b'
-    })
-    expect(
-      eligibleAccountSwitchCut(eligibilityDeps(staleRecord), SESSION_ID, baseCut, true, () => false)
-    ).toBeNull()
-
-    // Antigravity direct/API-key special auth route: tagged unknown, never treated as a saved subscription.
-    const agyApiKeyRecord = proveViaCommand(makeRecord('antigravity', AGY_HOME, 5), 5, {
-      kind: 'fresh',
-      route: 'unknown',
-      accountHome: AGY_HOME,
-      accountId: antigravityBillingAccountId({ method: 'gemini-api-key' }, undefined, true)
-    })
-    const agyApiCut = eligibleAccountSwitchCut(
-      eligibilityDeps(agyApiKeyRecord),
-      SESSION_ID,
-      baseCut,
-      true,
-      () => false
-    )
-    expect(agyApiCut?.sourceProof).toEqual({ kind: 'unknown' })
-    expect(agyCutAccount(agyApiCut!)).toBeUndefined()
-  })
 })

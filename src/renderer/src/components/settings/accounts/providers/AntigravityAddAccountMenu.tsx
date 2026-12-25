@@ -8,24 +8,23 @@ import {
 import type { AntigravityChatAuthMethod } from '../../../provider-accounts/use-antigravity-chat-auth'
 import { AddAccountDropdown } from '../add-account-dropdown'
 
-/** The header `+`: Google sign-in, then other chat methods; open while any method is offered. */
 export function AntigravityAddAccountMenu({
   provider,
   googleBlocked,
   gateway,
   otherMethods,
-  onGoogle,
+  onSignIn,
   onPick
 }: {
   provider: string
   googleBlocked: string | undefined
   gateway: boolean
   otherMethods: readonly AntigravityChatAuthMethod[]
-  onGoogle: () => void
+  onSignIn: () => void
   onPick: (method: Exclude<AntigravityChatAuthMethod, 'oauth-personal'>) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const googleLabel = gateway
+  const label = gateway
     ? t('accounts.antigravity.gateway', 'Configured gateway')
     : t('accounts.antigravity.signInGoogle', 'Sign in with Google')
   return (
@@ -35,14 +34,14 @@ export function AntigravityAddAccountMenu({
     >
       <MenuItemBlockedReason
         reason={googleBlocked ?? null}
-        label={googleLabel}
+        label={label}
         side="left"
         render={(blocked) => (
           <AntigravityChatAuthMenuItem
             {...blocked}
-            label={googleLabel}
+            label={label}
             hint={antigravityChatAuthMethodHint('oauth-personal', t, gateway)}
-            onSelect={onGoogle}
+            onSelect={onSignIn}
           />
         )}
       />

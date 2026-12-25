@@ -1,15 +1,14 @@
 import { beginEnclosingWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import type { WorktreePurgeTarget } from './worktree-purge-target'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
-  toRuntimeExecutionHostId
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import {
@@ -36,18 +35,20 @@ import { workspaceSurvivingHosts } from './host-twin-purge-scopes'
 import { removeWorktreeVisitEntriesForTargets } from '@/lib/workspace/activation/worktree-visit-recency'
 import { settleAttentionRemovedBy } from '../../workspace-attention/attention-removal-follow-up'
 import { flushRetiredHostEdits } from './removed-workspace-unsaved-files'
+import { forgetRemovedDefaultBrowserProfileHosts } from '../../browser/hosts/browser-host-state'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createPurgeStaleRuntimeHostState(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['purgeStaleRuntimeHostState'] {
-  const purge: WorktreeSlice['purgeStaleRuntimeHostState'] = (removedEnvironmentIds) => {
-    const removed = new Set(removedEnvironmentIds)
+  const purge = (removed: ReadonlySet<string>): void => {
     if (removed.size === 0) {
       return
     }
     // Why before the purge: delayed views must commit text it may offer back.
     flushRetiredHostEdits(get(), removed)
+    forgetRemovedDefaultBrowserProfileHosts(removed)
     // Why no flag settle: the purged host's rows are dropped here, and a surviving same-id row on
     // another host must keep its own flag (a marker-less Mark as unread included).
     settleAttentionRemovedBy(
@@ -309,8 +310,8 @@ export function createPurgeStaleRuntimeHostState(
     )
   }
   return (ids) => {
-    const removed = [...ids]
-    const finishRemovals = removed.map((id) =>
+    const removed = new Set(ids)
+    const finishRemovals = [...removed].map((id) =>
       beginEnclosingWorktreeRemoval({ hostId: toRuntimeExecutionHostId(id) })
     )
     try {

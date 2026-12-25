@@ -70,6 +70,24 @@ function isLaunchedAgent(processName: string, agent: TuiAgent | null): boolean {
   )
 }
 
+/** The root process of one local pane, from a read of that pane alone; undefined once it was replaced. */
+export async function readLocalPtyRootPid(
+  controller: Pick<RuntimePtyController, 'listProcesses'> | null,
+  ptyId: string,
+  expectedIncarnationId?: string
+): Promise<number | undefined> {
+  const panes = await controller?.listProcesses?.(LOCAL_EXECUTION_HOST_ID, {
+    ptyIds: [ptyId],
+    targetOwnerOnly: true
+  })
+  const target = panes?.find((pane) => pane.id === ptyId)
+  return expectedIncarnationId &&
+    target?.incarnationId &&
+    target.incarnationId !== expectedIncarnationId
+    ? undefined
+    : target?.rootProcessId
+}
+
 /** Local POSIX uses a fresh terminal-scoped process group, avoiding slow global scans and stale icon names.
  * SSH accepts agent-positive group evidence then the relay's fresh name; group evidence never proves shell.
  * Windows cannot prove agent from shell/node.exe names or shared jobs, only shell-alone via confirmShellForeground. */
@@ -124,20 +142,7 @@ export async function readLaunchedAgentForeground(
       }
     }
     if (!host.remote) {
-      const target = (
-        await controller.listProcesses?.(LOCAL_EXECUTION_HOST_ID, {
-          ptyIds: [ptyId],
-          targetOwnerOnly: true
-        })
-      )?.find((pane) => pane.id === ptyId)
-      if (
-        expectedIncarnationId &&
-        target?.incarnationId &&
-        target.incarnationId !== expectedIncarnationId
-      ) {
-        return 'unknown'
-      }
-      const rootPid = target?.rootProcessId
+      const rootPid = await readLocalPtyRootPid(controller, ptyId, expectedIncarnationId)
       const rows = rootPid ? await readTerminalProcessRows(rootPid) : null
       return rows && rootPid ? judgeTerminalForeground(rows, rootPid, agent) : 'unknown'
     }
@@ -235,6 +240,23 @@ export async function readAdoptedRootAgentForeground(
     return foreground === 'agent'
       ? await confirmAgentNameAtOwner(controller, ptyId, agent)
       : foreground
+  } catch {
+    return 'unknown'
+  }
+}
+
+/** What a fresh process-table name at a local owner says is in front. Unlike the launched-agent
+ *  read, it names `agent` on Windows and takes no other program for it. */
+export async function readNamedAgentForeground(
+  controller: Pick<RuntimePtyController, 'confirmForegroundProcess'> | null | undefined,
+  ptyId: string,
+  agent: TuiAgent
+): Promise<LaunchedAgentForeground> {
+  try {
+    return judgeFreshForeground(
+      (await controller?.confirmForegroundProcess?.(ptyId)) ?? null,
+      agent
+    )
   } catch {
     return 'unknown'
   }
