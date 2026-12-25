@@ -12,6 +12,7 @@ import type {
 import { applyNotebookOutput, resetNotebookDisplays } from './ipynb-display-updates'
 import { fenced, noticeOutput, startRun, stopRuns } from './ipynb-kernel-runs'
 import {
+  forEachReadySession,
   getSession,
   queueCells,
   runningCellKey,
@@ -314,6 +315,9 @@ function handleFrame({ filePath, frame }: KernelFrameEvent): void {
 
 // Subscribe lazily with the notebook viewer, which owns kernel sessions.
 window.api.notebook.onKernelFrame(handleFrame)
+window.api?.agentStatus?.onBackendReady?.(() =>
+  forEachReadySession((p) => handleFrame({ filePath: p, frame: { type: 'exit', detail: '' } }))
+)
 // A kernel shuts down once its notebook's tab closes, however it closed.
 useAppStore.subscribe((state, previous) => {
   if (state.openFiles === previous.openFiles) {

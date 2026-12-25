@@ -1,6 +1,6 @@
 import { realpath } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { ipcMain, type WebContents } from 'electron'
+import type { WebContents } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { translateMain } from '../i18n/main-i18n'
 import type { Store } from '../persistence/loading-store/store'
@@ -55,7 +55,7 @@ function kernelsOf(owner: WebContents): Map<string, NotebookKernel> {
 }
 
 // Open notebook paths select cwd/venv; project paths canonicalize to their real file.
-export function registerNotebookHandlers(store: Store, ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerNotebookHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'notebook:listPythonEnvironments',
     async (

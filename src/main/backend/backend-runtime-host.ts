@@ -100,11 +100,8 @@ export async function startDesktopBackendRuntimeHost(args: {
   const isHostSendChannel = (channel: string): channel is BackendCoreIpcHostSendChannel =>
     BACKEND_CORE_IPC_HOST_SEND_CHANNELS.some((allowed) => allowed === channel)
   const coreIpcHost = createBackendCoreIpcHost({
-    sendToRenderer: (senderId, channel, sendArgs) => {
-      if (isHostSendChannel(channel)) {
-        hostSend(senderId, channel, sendArgs)
-      }
-    }
+    sendToRenderer: (senderId, channel, sendArgs) =>
+      isHostSendChannel(channel) ? hostSend(senderId, channel, sendArgs) : undefined
   })
   registerCleanup(() => coreIpcHost.dispose())
   const terminalIpcHost = createBackendTerminalIpcHost()

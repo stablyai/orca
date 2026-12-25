@@ -51,6 +51,19 @@ export const FILESYSTEM_DROP_CHANNELS = [
   'fs:storeLocalChatImage'
 ] as const
 
+/** Filesystem download channels kept on Electron main in backend mode (native save dialog + user-chosen path only; avoids extra chunk copies). */
+export const FILESYSTEM_DOWNLOAD_CHANNELS = [
+  'fs:downloadFile',
+  'fs:saveDownloadedFile',
+  'fs:startDownloadedFile',
+  'fs:appendDownloadedFileChunk',
+  'fs:finishDownloadedFile',
+  'fs:cancelDownloadedFile'
+] as const
+
+/** Filesystem invoke channels intentionally owned by Electron main in backend mode. */
+export const MAIN_OWNED_FILESYSTEM_IPC_INVOKE_CHANNELS = [...FILESYSTEM_DOWNLOAD_CHANNELS] as const
+
 /** File mutations that must run once to completion even if their issuing window closes or reloads. */
 export const BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS = [
   'fs:writeFile',

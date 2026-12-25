@@ -11,6 +11,7 @@ import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-
 import { installBackendDesktopSync } from './backend-desktop-sync'
 import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
+import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
@@ -72,11 +73,16 @@ export function registerBackendIpcRows(
   })
   registerCleanup(registerBackendDesktopStateIpcHandlers(ipcOptions))
   const disposeFilesystem = registerBackendFilesystemIpcHandlers(ipcOptions)
+  const disposeNotebooks = registerBackendNotebookIpcHandlers(ipcOptions)
   const disposeCatalog = registerBackendCatalogIpcHandlers(ipcOptions)
-  // Release base-directory watches and folder/file watches together so a stalled helper
-  // terminates within the 5s hard-kill window instead of blocking the final profile save.
+  // Release base-directory watches, folder/file watches, and notebook kernels together so a stalled
+  // helper terminates within the 5s hard-kill window instead of blocking the final profile save.
   registerCleanup(async () => {
-    const results = await Promise.allSettled([disposeCatalog(), disposeFilesystem()])
+    const results = await Promise.allSettled([
+      disposeCatalog(),
+      disposeFilesystem(),
+      disposeNotebooks()
+    ])
     const failures = results.flatMap((result) =>
       result.status === 'rejected' ? [result.reason] : []
     )
