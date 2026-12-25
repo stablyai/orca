@@ -1,11 +1,15 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { workerTabPerson } from '../../../../../../../bots/team-share/chat-tab-person'
 import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
+import {
+  joinWorkerStartWarnings,
+  settleWorkerLaunchPreferencesForMode,
+  type ResolvedWorkerLaunch
+} from '../launch/worker-launch-preferences'
 import {
   createExistingWorktreeWorkerTerminal,
   createStructuredWorkerSessionForWorktree,
@@ -22,7 +26,7 @@ type WorkerSurfaceFactoryArgs = {
   dispatchId: string
   terminalTitle: string
   parentPermission?: CoordinatorChatPermission
-  launch: { preferences?: AgentLaunchPreferences }
+  launch: ResolvedWorkerLaunch
   effects: WorkerEffect[]
 }
 
@@ -67,6 +71,19 @@ export function workerSurfaceFactory(
     createTerminalAgent: async ({ worktreeId }) => {
       recordSurfaceStage(worktreeId)
       const dispatch = args.db.getDispatchContextById(args.dispatchId)
+      let dropped: string | undefined
+      if (args.launch.terminalRefusal) {
+        // The chat this start chose was refused after preflight; the receipt reads the settled launch.
+        const settled = settleWorkerLaunchPreferencesForMode(
+          agent,
+          'terminal',
+          true,
+          args.launch,
+          undefined
+        )
+        args.launch = settled.launch
+        dropped = settled.warning
+      }
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,
         worktreeId,
@@ -79,10 +96,11 @@ export function workerSurfaceFactory(
         person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
       })
       onTerminalCreation(terminal)
+      const warning = joinWorkerStartWarnings(dropped, terminal.warning)
       return {
         handle: terminal.handle,
         terminalCreation: terminal,
-        ...(terminal.warning ? { warning: terminal.warning } : {})
+        ...(warning ? { warning } : {})
       }
     }
   }

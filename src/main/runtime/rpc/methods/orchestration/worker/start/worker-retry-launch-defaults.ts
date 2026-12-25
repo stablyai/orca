@@ -300,7 +300,7 @@ function hasServerResolver(
   return typeof runtime.resolveOrchestrationWorkerServer === 'function'
 }
 
-function resolveLauncher(runtime: RetryLaunchRuntime, selector: string): string | undefined {
+export function resolveLauncher(runtime: RetryLaunchRuntime, selector: string): string | undefined {
   if (isTuiAgent(selector)) {
     return selector
   }

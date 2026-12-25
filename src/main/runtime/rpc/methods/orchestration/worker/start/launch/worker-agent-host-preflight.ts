@@ -9,10 +9,9 @@ import {
 } from '../../../../../../orchestration/workers/launch/worker-agent-computer-words'
 import {
   joinWorkerStartWarnings,
-  settleWorkerLaunchPreferencesForMode
+  settleWorkerLaunchPreferencesForMode,
+  type ResolvedWorkerLaunch
 } from './worker-launch-preferences'
-import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { OrchestrationWorkerLaunchReceipt } from './worker-launch-preferences'
 
 import { chatWorkerMode } from '../../../chat-assignee-admission'
 import { lineageModeForResolvedAgent } from '../worker-chat-lineage'
@@ -33,13 +32,7 @@ export async function preflightWorkerLaunchMode(
     creationTarget?: { repoSelector: string }
     chat: OrcaSessionId | null
     reopensTerminal?: true
-    resolvedLaunch: {
-      launch: {
-        preferences: AgentLaunchPreferences | undefined
-        receipt: OrchestrationWorkerLaunchReceipt
-      }
-      warning?: string
-    }
+    resolvedLaunch: { launch: ResolvedWorkerLaunch; warning?: string }
   }
 ) {
   const decided = lineageModeForResolvedAgent(args.runtime, args.mode, args)

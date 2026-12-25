@@ -4,6 +4,12 @@ import {
   isStructuredOnlyWorkerLaunchPreferences,
   structuredOnlyModelLaunchRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
+import { yieldAgentChoicesToArgs } from '../../../../../../../../shared/agent-launch/choices/agent-choice-layers'
+import { AGENT_COMMAND_OVERRIDE_CONFLICT } from '../../../../../../../../shared/agent-launch/startup/tui-agent-launch-command'
+import {
+  resolveStartupShell,
+  tokenizeStartupCommand
+} from '../../../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -20,6 +26,13 @@ export type OrchestrationWorkerLaunchSelection = {
 export type OrchestrationWorkerLaunchReceipt = {
   requested: OrchestrationWorkerLaunchSelection
   effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
+}
+
+export type ResolvedWorkerLaunch = {
+  preferences: AgentLaunchPreferences | undefined
+  receipt: OrchestrationWorkerLaunchReceipt
+  /** Why a terminal cannot take these inherited preferences; a chat seeds them as its options. */
+  terminalRefusal?: string
 }
 
 export function createWorkerLaunchReceipt(args: {
@@ -93,7 +106,7 @@ export function formatDroppedInheritedLaunchWarning(
     dropped.effort ? `effort ${dropped.effort}` : undefined
   ].filter((part): part is string => Boolean(part))
   const detail = reason.replace(/\s+/g, ' ').trim()
-  return `not carrying over ${parts.join(' / ')} from the earlier worker: ${detail}`
+  return `not carrying over ${parts.join(' / ')}: ${detail}`
 }
 
 export function joinWorkerStartWarnings(
@@ -107,21 +120,24 @@ export function settleWorkerLaunchPreferencesForMode(
   agent: TuiAgent | undefined,
   mode: 'structured' | 'terminal',
   inheritedLaunchPreferences: boolean | undefined,
-  launch: {
-    preferences: AgentLaunchPreferences | undefined
-    receipt: OrchestrationWorkerLaunchReceipt
-  },
+  launch: ResolvedWorkerLaunch,
   warning: string | undefined
-) {
+): { launch: ResolvedWorkerLaunch; warning: string | undefined } {
   if (
     !agent ||
     mode === 'structured' ||
-    !isStructuredOnlyWorkerLaunchPreferences(agent) ||
     (!launch.preferences?.model && !launch.preferences?.effort)
   ) {
     return { launch, warning }
   }
-  const message = structuredOnlyModelLaunchRefusal(agent)
+  const message =
+    launch.terminalRefusal ??
+    (isStructuredOnlyWorkerLaunchPreferences(agent)
+      ? structuredOnlyModelLaunchRefusal(agent)
+      : undefined)
+  if (!message) {
+    return { launch, warning }
+  }
   if (!inheritedLaunchPreferences) {
     throw new OrchestrationError('capability_unsupported', message)
   }
@@ -138,18 +154,15 @@ export function resolveWorkerLaunchPreferences(
   args: Parameters<typeof checkAgentLaunchModelPreferences>[0] & {
     inheritedLaunchPreferences?: boolean
   }
-): {
-  preferences: AgentLaunchPreferences | undefined
-  receipt: OrchestrationWorkerLaunchReceipt
-  warning?: string
-} {
+): ResolvedWorkerLaunch {
   const checked = checkAgentLaunchModelPreferences(args)
   if ('refusal' in checked) {
     if (args.inheritedLaunchPreferences && (args.model || args.effort)) {
+      const { agent, model, effort } = args
       return {
-        preferences: undefined,
-        receipt: createWorkerLaunchReceipt({ agent: args.agent }),
-        warning: formatDroppedInheritedLaunchWarning(args, checked.refusal.message)
+        preferences: { model, effort },
+        receipt: createWorkerLaunchReceipt({ agent, model, effort }),
+        terminalRefusal: checked.refusal.message
       }
     }
     throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
@@ -157,8 +170,34 @@ export function resolveWorkerLaunchPreferences(
   const { preferences } = checked
   return {
     preferences,
-    receipt: createWorkerLaunchReceipt({ agent: args.agent, ...preferences })
+    receipt: createWorkerLaunchReceipt({ agent: args.agent, ...preferences }),
+    ...(args.inheritedLaunchPreferences &&
+    preferences &&
+    isStructuredOnlyWorkerLaunchPreferences(args.agent)
+      ? { terminalRefusal: structuredOnlyModelLaunchRefusal(args.agent) }
+      : {})
   }
+}
+
+/** Why a terminal cannot add these preferences to the user's own command for the agent, which already sets one. */
+export function agentCommandOverrideRefusal(
+  runtime: Pick<OrcaRuntimeService, 'requireStore'>,
+  agent: TuiAgent,
+  { model, effort }: { model?: string; effort?: string }
+): string | undefined {
+  const override = runtime.requireStore().getSettings().agentCmdOverrides?.[agent]
+  if (!override) {
+    return undefined
+  }
+  const command = tokenizeStartupCommand(override, resolveStartupShell(process.platform))
+  if (!command.ok) {
+    return AGENT_COMMAND_OVERRIDE_CONFLICT
+  }
+  const requested = { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
+  const kept = yieldAgentChoicesToArgs(agent, requested, command.tokens)
+  return Object.keys(kept).length < Object.keys(requested).length
+    ? AGENT_COMMAND_OVERRIDE_CONFLICT
+    : undefined
 }
 
 export function assertWorkerLaunchPreferencesCreateTerminal(args: {
