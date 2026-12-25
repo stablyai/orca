@@ -36,3 +36,30 @@ describe('SendParams forQuestion', () => {
     expect(parsed.data?.forQuestion).toBeUndefined()
   })
 })
+
+describe('SendParams on compatibility', () => {
+  it('normalizes empty on to absent for a non-automation sender', () => {
+    const parsed = getCompiledSchema(SendParams).safeParse({
+      to: 'dispatch:ctx_1',
+      subject: 'Follow up',
+      forQuestion: 'msg_1',
+      on: '',
+      senderPaneKey: ''
+    })
+    expect(parsed.success).toBe(true)
+    expect(parsed.data?.on).toBeUndefined()
+    expect(parsed.data?.senderPaneKey).toBeUndefined()
+  })
+
+  it('keeps empty on absent for a non-automation interrupt', () => {
+    const parsed = getCompiledSchema(SendParams).safeParse({
+      to: 'dispatch:ctx_1',
+      subject: 'Interrupt',
+      type: 'status',
+      interrupt: true,
+      on: ''
+    })
+    expect(parsed.success).toBe(true)
+    expect(parsed.data?.on).toBeUndefined()
+  })
+})

@@ -16,6 +16,10 @@ import {
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
 import { storedSenderName } from '../../../../../../shared/orchestration/mailbox/background-wake-sender'
+import {
+  automationSenderRefusal,
+  isAutomationSender
+} from '../../../../../../shared/orchestration/mailbox/automation-sender'
 
 const SEND_MESSAGE_TYPE_ERROR = [
   `Invalid --type. Expected one of: ${MESSAGE_TYPES.join(', ')}.`,
@@ -39,7 +43,7 @@ export const SendParams = lazyZodSchema(() =>
       threadId: OptionalString,
       payload: OptionalString,
       // Use remint-stable pane keys to attest worker_done/heartbeat; from handles only route.
-      senderPaneKey: OptionalString,
+      senderPaneKey: OptionalPlainString,
       run: OptionalString,
       /** With `to: bot:<name>`, the one of that bot's chats the mail lands in instead of its Home Chat;
        *  `new` starts a new chat for it. */
@@ -49,8 +53,8 @@ export const SendParams = lazyZodSchema(() =>
       item: OptionalString,
       /** With `item`: files on this computer, sent with the mail into the item's chat. */
       files: z.array(z.string().min(1).max(4096)).max(30).optional(),
-      // A paired server: this Orca carries the mail there and the replies back (`send --on`).
-      on: OptionalString,
+      // Keep an empty value through automation validation, then restore legacy optional-string semantics.
+      on: OptionalPlainString,
       // A paired computer's agent: it pulls the mail while connected and decides there (`send --on-client`).
       // Supplied but empty is refused, never read as a local send.
       onClient: z.string().trim().min(1, 'Missing --on-client computer').optional(),
@@ -65,6 +69,15 @@ export const SendParams = lazyZodSchema(() =>
       devMode: OptionalBoolean
     })
     .superRefine((params, ctx) => {
+      // Other senders retain the old empty-on normalization; automation must see its presence.
+      const on = params.on === '' && !isAutomationSender(params.from) ? undefined : params.on
+      // A terminal-less sender never reaches lifecycle, worker or group mail: only a status to a bot.
+      if (isAutomationSender(params.from)) {
+        const message = automationSenderRefusal({ ...params, on, from: params.from })
+        if (message) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['from'] })
+        }
+      }
       if (isDispatchMutationMessageType(params.type) && params.to && isGroupAddress(params.to)) {
         // Lifecycle authority targets one coordinator; fanout would leak signals to unrelated terminals.
         ctx.addIssue({
@@ -74,7 +87,7 @@ export const SendParams = lazyZodSchema(() =>
         })
       }
       if (params.interrupt) {
-        const message = sendInterruptArgumentError(params)
+        const message = sendInterruptArgumentError({ ...params, on })
         if (message) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['interrupt'] })
         }
@@ -86,7 +99,7 @@ export const SendParams = lazyZodSchema(() =>
             message: `--for cannot be used with --type ${params.type}.`,
             path: ['forQuestion']
           })
-        } else if (params.on !== undefined || params.onClient !== undefined) {
+        } else if (on !== undefined || params.onClient !== undefined) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             message:
@@ -106,7 +119,7 @@ export const SendParams = lazyZodSchema(() =>
           ? '--delivery immediate cannot be combined with --interrupt.'
           : isDispatchMutationMessageType(params.type)
             ? `--delivery immediate cannot be used with --type ${params.type}.`
-            : params.on !== undefined || params.onClient !== undefined
+            : on !== undefined || params.onClient !== undefined
               ? '--delivery immediate targets a local worker Dispatch (`--to dispatch:<id>`), not --on or --on-client peer mail.'
               : params.item !== undefined
                 ? '--delivery immediate cannot be combined with --item.'
@@ -130,6 +143,12 @@ export const SendParams = lazyZodSchema(() =>
     .transform((params): typeof params => ({
       ...params,
       ...(params.from === undefined ? {} : { from: storedSenderName(params.from) }),
+      ...(params.on === '' ? { on: undefined } : {}),
+      ...(params.senderPaneKey === '' ? { senderPaneKey: undefined } : {}),
+      // The bot path needs a type; an automation sender's only one is a status, so omitting it means that.
+      ...(isAutomationSender(params.from) && params.type === undefined
+        ? { type: 'status' as const }
+        : {}),
       ...(params.body === '' ? { body: undefined } : {})
     }))
 )

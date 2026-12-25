@@ -198,7 +198,7 @@ async function resolveImplicitOrchestrationCaller(
 }
 
 // --from bypasses implicit resolution and could consume another pane's mailbox; never suggest it here.
-function structuredSessionRefusal(flagName: 'from' | 'terminal'): RuntimeClientError {
+export function structuredSessionRefusal(flagName: 'from' | 'terminal'): RuntimeClientError {
   return new RuntimeClientError(
     'no_active_sender_terminal',
     `This chat session has no orchestration identity of its own, so --${flagName} cannot be inferred, ` +
