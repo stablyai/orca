@@ -2,12 +2,12 @@
 // "none of the person's", and a client would keep a chat of theirs from going unread.
 import { expect, it, vi } from 'vitest'
 import { BotsDisabledError } from '../../../../shared/bots-switch'
-import type * as ChatTreeHost from '../../../bots/bot-chat-tree-host'
+import type * as ChatTreeHost from '../../../bots/chat-tree/bot-chat-tree-host'
 import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
 
 // The host's session records: none until they open, then an empty store. The bot has no side chats.
 const records = vi.hoisted(() => ({ open: false }))
-vi.mock('../../../bots/bot-chat-tree-host', async (actual) => ({
+vi.mock('../../../bots/chat-tree/bot-chat-tree-host', async (actual) => ({
   ...(await actual<typeof ChatTreeHost>()),
   runtimeBotChatTreeHost: () => ({
     bots: () => [],
