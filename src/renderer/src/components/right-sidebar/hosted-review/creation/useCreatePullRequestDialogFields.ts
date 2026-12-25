@@ -101,43 +101,44 @@ export function useCreatePullRequestDialogFields({
     eligibilityDefaultBaseRef: eligibility?.defaultBaseRef
   })
 
-  const markFieldDirty = useCallback((field: PullRequestFieldName): void => {
+  const markFieldDirty = useCallback((field: PullRequestFieldName): PullRequestFieldRevisions => {
     fieldRevisionsRef.current = {
       ...fieldRevisionsRef.current,
       [field]: fieldRevisionsRef.current[field] + 1
     }
+    return fieldRevisionsRef.current
   }, [])
 
   const setUserBase = useCallback(
     (value: string): void => {
       baseEditedByUserRef.current = true
-      markFieldDirty('base')
+      const revisions = markFieldDirty('base')
       setBase(value)
-      keepCreateReviewFields(operationStore, branch, { base: value }, { base: 1 })
+      keepCreateReviewFields(operationStore, branch, { base: value }, { base: revisions.base })
     },
     [branch, markFieldDirty, operationStore]
   )
   const setUserTitle = useCallback(
     (value: string): void => {
-      markFieldDirty('title')
+      const revisions = markFieldDirty('title')
       setTitle(value)
-      keepCreateReviewFields(operationStore, branch, { title: value }, { title: 1 })
+      keepCreateReviewFields(operationStore, branch, { title: value }, { title: revisions.title })
     },
     [branch, markFieldDirty, operationStore]
   )
   const setUserBody = useCallback(
     (value: string): void => {
-      markFieldDirty('body')
+      const revisions = markFieldDirty('body')
       setBody(value)
-      keepCreateReviewFields(operationStore, branch, { body: value }, { body: 1 })
+      keepCreateReviewFields(operationStore, branch, { body: value }, { body: revisions.body })
     },
     [branch, markFieldDirty, operationStore]
   )
   const setUserDraft = useCallback(
     (value: boolean): void => {
-      markFieldDirty('draft')
+      const revisions = markFieldDirty('draft')
       setDraft(value)
-      keepCreateReviewFields(operationStore, branch, { draft: value }, { draft: 1 })
+      keepCreateReviewFields(operationStore, branch, { draft: value }, { draft: revisions.draft })
     },
     [branch, markFieldDirty, operationStore]
   )
