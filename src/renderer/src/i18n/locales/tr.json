@@ -30112,6 +30112,7 @@
       "moved": "Projeleri {{distro}} ana makinesi altında görmek için bu pencereyi yeniden yükleyin. Orca, yeniden yüklemeden önce kaydedilmemiş dosyaları yedekler.",
       "automationsPendingOne": "Bir otomasyon şimdilik ana makinede kapalı. Orca, ana makineden otomasyonu yeniden açmasını istemeye devam ediyor.",
       "automationsPendingMany": "{{n}} otomasyon şimdilik ana makinede kapalı. Orca, ana makineden bunları yeniden açmasını istemeye devam ediyor.",
+      "leftAsleep": "Bazı terminaller uyutuldu. Çalışma alanlarını açtığınızda yeniden başlarlar.",
       "reset": "Taşıma durdu ve her şey eski hâline getirildi. Projeler bu bilgisayarda eskisi gibi çalışır; duraklatılan terminaller onları açtığınızda yeniden başlar.",
       "resetReason": "Durma nedeni: {{detail}}",
       "waiting": "Taşıma {{distro}} ana makinesine ulaşmış olabilir, ancak ana makine yanıt vermiyor. Bu projeler, ana makine yanıt verene kadar burada salt okunur kalır. Ana makineyi Ayarlar'dan bağlayın, ardından bu iletişim kutusunu yeniden açıp bir taşıma başlatın: Orca önce bu taşımayı tamamlar veya geri alır.",

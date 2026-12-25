@@ -131,6 +131,8 @@ export type WslMoveRefusal = {
   terminalNames?: string[]
   /** With `exit_other_daemon`. */
   otherDaemon?: WslMoveOtherDaemon
+  /** The workspaces whose terminals the refused move put to sleep. */
+  putToSleepWorkspaceIds?: string[]
   /** With `wsl_move_nothing_new`: the projects that can't move, and why. */
   refused?: WslMoveRefusedProject[]
 }

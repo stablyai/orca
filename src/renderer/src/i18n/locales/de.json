@@ -29402,6 +29402,7 @@
       "moved": "Dieses Fenster neu laden, um die Projekte unter dem {{distro}}-Host anzuzeigen. Orca sichert ungespeicherte Dateien vor dem Neuladen.",
       "automationsPendingOne": "Eine Automatisierung ist auf dem Host vorerst deaktiviert. Orca fordert den Host weiterhin auf, sie wieder zu aktivieren.",
       "automationsPendingMany": "{{n}} Automatisierungen sind auf dem Host vorerst deaktiviert. Orca fordert den Host weiterhin auf, sie wieder zu aktivieren.",
+      "leftAsleep": "Einige Terminals wurden in den Ruhezustand versetzt. Sie starten wieder, wenn Sie ihren Arbeitsbereich öffnen.",
       "reset": "Der Verschiebevorgang wurde gestoppt und alles wurde wiederhergestellt. Die Projekte funktionieren auf diesem Computer wie zuvor; pausierte Terminals starten beim Öffnen wieder.",
       "resetReason": "Grund für den Abbruch: {{detail}}",
       "waiting": "Der Verschiebevorgang hat den {{distro}}-Host möglicherweise erreicht, aber der Host antwortet nicht. Diese Projekte bleiben hier schreibgeschützt, bis der Host wieder antwortet. Den Host in den Einstellungen verbinden, dann diesen Dialog erneut öffnen und einen Verschiebevorgang starten: Orca schließt zuerst den bisherigen Vorgang ab oder macht ihn rückgängig.",

@@ -30828,6 +30828,7 @@
       "moved": "Recarga esta ventana para ver los proyectos en el host {{distro}}. Orca guarda una copia de los archivos sin guardar antes de recargar.",
       "automationsPendingOne": "Una automatización está desactivada en el host por ahora. Orca sigue pidiendo al host que la vuelva a activar.",
       "automationsPendingMany": "{{n}} automatizaciones están desactivadas en el host por ahora. Orca sigue pidiendo al host que las vuelva a activar.",
+      "leftAsleep": "Algunas terminales se pusieron en reposo. Se inician de nuevo al abrir su espacio de trabajo.",
       "reset": "El traslado se detuvo y todo volvió a su sitio. Los proyectos funcionan en este equipo como antes; las terminales en pausa se reinician al abrirlas.",
       "resetReason": "Por qué se detuvo: {{detail}}",
       "waiting": "Puede que el traslado haya llegado al host {{distro}}, pero el host no responde. Estos proyectos siguen en solo lectura aquí hasta que responda. Conecta el host en Configuración, vuelve a abrir este diálogo e inicia un traslado: Orca primero termina o deshace este.",

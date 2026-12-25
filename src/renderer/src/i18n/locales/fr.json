@@ -30828,6 +30828,7 @@
       "moved": "Rechargez cette fenêtre pour voir les projets sous l'hôte {{distro}}. Orca sauvegarde les fichiers non enregistrés avant de recharger.",
       "automationsPendingOne": "Une automatisation est désactivée sur l'hôte pour l'instant. Orca continue de demander à l'hôte de la réactiver.",
       "automationsPendingMany": "{{n}} automatisations sont désactivées sur l'hôte pour l'instant. Orca continue de demander à l'hôte de les réactiver.",
+      "leftAsleep": "Certains terminaux ont été mis en veille. Ils redémarrent quand vous ouvrez leur espace de travail.",
       "reset": "Le déplacement s'est arrêté et tout a été remis en place. Les projets fonctionnent sur cet ordinateur comme avant ; les terminaux en pause redémarrent quand vous les ouvrez.",
       "resetReason": "Raison de l'arrêt : {{detail}}",
       "waiting": "Le déplacement a peut-être atteint l'hôte {{distro}}, mais l'hôte ne répond pas. Ces projets restent en lecture seule ici jusqu'à ce qu'il réponde. Connectez l'hôte dans les Paramètres, puis rouvrez cette boîte de dialogue et lancez un déplacement : Orca termine ou annule d'abord celui-ci.",

@@ -30737,6 +30737,7 @@
       "moved": "Recarregue esta janela para ver os projetos no host {{distro}}. O Orca faz backup dos arquivos não salvos antes de recarregar.",
       "automationsPendingOne": "Uma automação está desativada no host por enquanto. O Orca continua pedindo ao host para reativá-la.",
       "automationsPendingMany": "{{n}} automações estão desativadas no host por enquanto. O Orca continua pedindo ao host para reativá-las.",
+      "leftAsleep": "Alguns terminais foram suspensos. Eles iniciam novamente quando você abre o espaço de trabalho deles.",
       "reset": "A movimentação parou e tudo foi restaurado. Os projetos funcionam neste computador como antes; os terminais pausados reiniciam quando você os abre.",
       "resetReason": "Por que parou: {{detail}}",
       "waiting": "A movimentação pode ter chegado ao host {{distro}}, mas o host não está respondendo. Estes projetos ficam somente leitura aqui até ele responder. Conecte o host em Configurações, abra esta caixa de diálogo novamente e inicie uma movimentação: o Orca conclui ou desfaz esta primeiro.",

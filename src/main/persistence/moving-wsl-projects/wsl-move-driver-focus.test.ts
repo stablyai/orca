@@ -42,7 +42,10 @@ const FOCUS = {
   activeWorkspaceExecutionHostId: null
 }
 
-async function runRefusedMove(focus: typeof FOCUS): Promise<WslMoveProgressEvent[]> {
+async function runRefusedMove(
+  focus: typeof FOCUS,
+  sessionsAfterPause: readonly string[] = []
+): Promise<WslMoveProgressEvent[]> {
   journalSleptWslMove.mockResolvedValue({ outcome: 'refused', code: 'wsl_move_cancelled' })
   const events: WslMoveProgressEvent[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run reads only these before its journal.
@@ -50,6 +53,10 @@ async function runRefusedMove(focus: typeof FOCUS): Promise<WslMoveProgressEvent
     newMigrationId: () => 'move-1',
     now: () => new Date(0),
     progress: (event: WslMoveProgressEvent) => events.push(event),
+    listPanes: () =>
+      (calls.includes('pause') ? sessionsAfterPause : ['session-1']).map((sessionId) => ({
+        sessionId
+      })),
     sessionFocus: () => {
       calls.push('focus')
       return focus
@@ -80,5 +87,14 @@ describe("the move's focus before its pause", () => {
     const events = await runRefusedMove({ ...FOCUS, activeWorktreeId: 'repo-9::C:\\src\\other' })
     expect(events.at(-1)).toMatchObject({ result: { outcome: 'refused' } })
     expect(events.at(-1)).not.toHaveProperty('focusBeforePause')
+  })
+  it('names the workspaces a refused move left asleep, and none whose terminals still run', async () => {
+    const asleep = await runRefusedMove(FOCUS)
+    expect(asleep.at(-1)?.result).toMatchObject({
+      putToSleepWorkspaceIds: [FOCUS.activeWorktreeId]
+    })
+    calls.length = 0
+    const awake = await runRefusedMove(FOCUS, ['session-1'])
+    expect(awake.at(-1)?.result).not.toHaveProperty('putToSleepWorkspaceIds')
   })
 })

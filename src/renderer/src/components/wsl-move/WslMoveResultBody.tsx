@@ -3,6 +3,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import type { WslMoveResult } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { LazyChunkRecoveryReloadOutcome } from '@/app-shell/startup/lazy-chunk-recovery-reload'
 import { wslMoveBrowserLoginsNotCopied, wslMoveRefusalMessage } from './wsl-move-copy'
@@ -70,6 +72,13 @@ export function WslMoveResultBody({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const activeWorkspaceKey = useAppStoreKey('activeWorkspaceKey')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const openWorkspaceId = getActiveSidebarWorkspaceId(activeWorkspaceKey, activeWorktreeId)
+  // The open workspace's terminals already started again.
+  const leftAsleep =
+    result.outcome === 'refused' &&
+    result.putToSleepWorkspaceIds?.some((id) => id !== openWorkspaceId)
   const needsReload =
     result.outcome === 'moved' ||
     (result.outcome === 'refused' && result.code === 'wsl_move_finished_earlier_move')
@@ -156,6 +165,14 @@ export function WslMoveResultBody({
                   <li key={reason}>{reason}</li>
                 ))}
               </ul>
+            ) : null}
+            {leftAsleep ? (
+              <p data-testid="wsl-move-left-asleep">
+                {t(
+                  'wslMove.result.leftAsleep',
+                  'Some terminals were put to sleep. They start again when you open their workspace.'
+                )}
+              </p>
             ) : null}
           </div>
         ) : null}

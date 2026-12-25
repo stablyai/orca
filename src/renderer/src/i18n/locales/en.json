@@ -29616,6 +29616,7 @@
       "moved": "Reload this window to see the projects under the {{distro}} host. Orca backs up unsaved files before it reloads.",
       "automationsPendingOne": "One automation is off on the host for now. Orca keeps asking the host to turn it back on.",
       "automationsPendingMany": "{{n}} automations are off on the host for now. Orca keeps asking the host to turn them back on.",
+      "leftAsleep": "Some terminals were put to sleep. They start again when you open their workspace.",
       "reset": "The move stopped and everything was put back. The projects work on this computer as before; paused terminals start again when you open them.",
       "resetReason": "Why it stopped: {{detail}}",
       "waiting": "The move may have reached the {{distro}} host, but the host is not answering. These projects stay read-only here until it does. Connect the host in Settings, then open this dialog again and start a move: Orca finishes or undoes this one first.",
