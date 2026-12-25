@@ -5005,9 +5005,8 @@
         "unreadableSkillSource": "技能資料夾沒有回應，因此此狀態可能不完整。"
       },
       "useMacosTccPromptNotice": {
-        "titleOne": "macOS 剛剛顯示了檔案存取提示",
-        "titleMany": "macOS 已顯示 {{count}} 個檔案存取提示",
-        "subtitle": "開啟「完全取用磁碟」後就不會再出現這些提示。",
+        "fileAccessTitle": "macOS 要求存取檔案",
+        "subtitle": "開啟「完全取用磁碟」可減少這些提示。",
         "enable": "開啟「完全取用磁碟」",
         "close": "關閉",
         "dismiss": "不再顯示"
