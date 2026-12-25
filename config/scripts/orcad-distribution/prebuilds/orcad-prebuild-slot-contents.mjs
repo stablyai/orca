@@ -1,11 +1,15 @@
-// Slot manifests bind N-API/libc/glibc floor and file hashes to node-pty-prebuilt-slot.ts; N-API lets pinned and host Node share binaries (D2/D6).
+// Slot manifests bind N-API/libc/glibc floor and file hashes to node-pty-prebuilt-slot.ts; N-API lets pinned and host Node share binaries.
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import {
   ORCAD_PROVIDER_EXEC_FILENAME,
-  ORCAD_PROVIDER_EXEC_SLOT_FILE
+  ORCAD_PROVIDER_EXEC_SLOT_FILE,
+  ORCAD_TERMINAL_HOST_SLOT_FILE,
+  ORCAD_WORKTREE_COW_CLONE_SLOT_FILE,
+  orcadTargetShipsTerminalHost,
+  orcadTargetShipsWorktreeCowClone
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 
 const require = createRequire(import.meta.url)
@@ -39,6 +43,16 @@ export function findCompatAddonGaps(targetFilenames, compatSources) {
 /** Every POSIX slot carries the provider exec helper its server launches agent CLIs through. */
 export function slotNeedsProviderExec(slot) {
   return !slot.startsWith('win32-')
+}
+
+/** Non-compat Linux glibc slots ship the Rust PTY host alongside node-pty. */
+export function slotNeedsTerminalHost(slot) {
+  return orcadTargetShipsTerminalHost(slot) && !isCompatSlot(slot)
+}
+
+/** Non-compat Linux glibc slots ship the reflink helper that makes worktree creates cheap. */
+export function slotNeedsWorktreeCowClone(slot) {
+  return orcadTargetShipsWorktreeCowClone(slot) && !isCompatSlot(slot)
 }
 
 export function isCompatSlot(slot) {
@@ -163,13 +177,13 @@ export function highestGlibcNeed(binaryPaths, readVersionNeeds) {
   for (const path of binaryPaths) {
     for (const need of readVersionNeeds(path)) {
       const match = /^GLIBC_(\d+(?:\.\d+)*)$/.exec(need.name)
-      if (!need.weak && match) {
-        if (
-          !highest ||
-          compareGlibcVersions(parseGlibcVersion(match[1]), parseGlibcVersion(highest)) > 0
-        ) {
-          highest = match[1]
-        }
+      if (
+        !need.weak &&
+        match &&
+        (!highest ||
+          compareGlibcVersions(parseGlibcVersion(match[1]), parseGlibcVersion(highest)) > 0)
+      ) {
+        highest = match[1]
       }
     }
   }
@@ -210,7 +224,9 @@ export function findSlotProblems(manifest, prebuildsDir, requiredSlots) {
     }
     const required = [
       ...(isCompatSlot(slot) ? Object.keys(COMPAT_SLOT_ADDONS) : []),
-      ...(slotNeedsProviderExec(slot) ? [ORCAD_PROVIDER_EXEC_SLOT_FILE] : [])
+      ...(slotNeedsProviderExec(slot) ? [ORCAD_PROVIDER_EXEC_SLOT_FILE] : []),
+      ...(slotNeedsTerminalHost(slot) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : []),
+      ...(slotNeedsWorktreeCowClone(slot) ? [ORCAD_WORKTREE_COW_CLONE_SLOT_FILE] : [])
     ]
     for (const file of required) {
       if (!Object.hasOwn(entry.files ?? {}, file)) {

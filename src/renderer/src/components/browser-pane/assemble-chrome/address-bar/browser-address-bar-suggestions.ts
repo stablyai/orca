@@ -13,8 +13,10 @@ import type { WorkspaceDocHistoryEntry } from '../../../../../../shared/workspac
 import {
   formatBrowserHistoryUrl,
   historyHost,
+  isVisitedBrowserUrl,
   matchBrowserHistory,
-  prepareBrowserHistoryEntries
+  prepareBrowserHistoryEntries,
+  type PreparedBrowserHistoryEntry
 } from '@/lib/browser/history/browser-history-match'
 import { displayableFaviconUrl } from '../../../../../../shared/browser/browser-favicon-url'
 import { formatBrowserPaletteUrl } from '@/lib/browser/palette/browser-palette-search'
@@ -93,6 +95,44 @@ export function buildBrowserAddressBarSuggestions(
 
 const siteFaviconCache = new WeakMap<readonly BrowserHistoryEntry[], Map<string, string>>()
 
+type PreparedWorkspaceDocHistory = {
+  prepared: readonly PreparedBrowserHistoryEntry[]
+  rowByEntry: Map<BrowserHistoryEntry, BrowserAddressBarSuggestion>
+}
+
+const preparedWorkspaceDocHistoryCache = new WeakMap<
+  readonly WorkspaceDocHistoryEntry[],
+  PreparedWorkspaceDocHistory
+>()
+
+function prepareWorkspaceDocHistory(
+  workspaceDocHistory: readonly WorkspaceDocHistoryEntry[]
+): PreparedWorkspaceDocHistory {
+  const cached = preparedWorkspaceDocHistoryCache.get(workspaceDocHistory)
+  if (cached) {
+    return cached
+  }
+  const rowByEntry = new Map<BrowserHistoryEntry, BrowserAddressBarSuggestion>()
+  const documentEntries: BrowserHistoryEntry[] = workspaceDocHistory.map((doc) => {
+    const row = toWorkspaceDocSuggestion(doc)
+    const entry: BrowserHistoryEntry = {
+      url: row.url,
+      normalizedUrl: row.url,
+      title: row.title,
+      lastVisitedAt: row.lastVisitedAt,
+      visitCount: row.visitCount
+    }
+    rowByEntry.set(entry, row)
+    return entry
+  })
+  const prepared: PreparedWorkspaceDocHistory = {
+    prepared: prepareBrowserHistoryEntries(documentEntries),
+    rowByEntry
+  }
+  preparedWorkspaceDocHistoryCache.set(workspaceDocHistory, prepared)
+  return prepared
+}
+
 function siteFaviconsForHistory(
   browserUrlHistory: readonly BrowserHistoryEntry[]
 ): Map<string, string> {
@@ -145,28 +185,17 @@ function buildSuggestionRows({
       MAX_BROWSER_ADDRESS_BAR_SUGGESTIONS
     )
   }
-  const documentRows = workspaceDocHistory.map(toWorkspaceDocSuggestion)
-  const documentEntries: BrowserHistoryEntry[] = documentRows.map((row) => ({
-    url: row.url,
-    normalizedUrl: row.url,
-    title: row.title,
-    lastVisitedAt: row.lastVisitedAt,
-    visitCount: row.visitCount
-  }))
-  const docRowByEntry = new Map<BrowserHistoryEntry, BrowserAddressBarSuggestion>()
-  documentEntries.forEach((entry, index) => docRowByEntry.set(entry, documentRows[index]))
-  // Prepare the stable caller array directly so keystrokes reuse the lowercase cache.
+  // Prepare the stable caller arrays directly so keystrokes reuse lowercase and NFC caches.
   const preparedHistory = prepareBrowserHistoryEntries(browserUrlHistory)
-  const prepared =
-    documentEntries.length === 0
-      ? preparedHistory
-      : [...preparedHistory, ...prepareBrowserHistoryEntries(documentEntries)]
+  const preparedDocs =
+    workspaceDocHistory.length === 0 ? null : prepareWorkspaceDocHistory(workspaceDocHistory)
+  const prepared = preparedDocs ? [...preparedHistory, ...preparedDocs.prepared] : preparedHistory
   // Keep low-priority path-tail recall because every address-bar result is still navigable.
   const historySuggestions: BrowserAddressBarSuggestion[] = matchBrowserHistory({
     prepared,
     query: trimmed,
     limit: MAX_BROWSER_ADDRESS_BAR_SUGGESTIONS - 1
-  }).map(({ entry }) => docRowByEntry.get(entry) ?? toBrowserHistorySuggestion(entry))
+  }).map(({ entry }) => preparedDocs?.rowByEntry.get(entry) ?? toBrowserHistorySuggestion(entry))
 
   const target = resolveBrowserNavigationTarget(trimmed, searchEngine, {
     kagiSessionLink
@@ -192,7 +221,12 @@ function buildSuggestionRows({
   // Row zero follows Enter: use a valid inline completion, otherwise the typed action.
   const completion =
     inline === true ? findInlineCompletion(value, historySuggestions) : shownCompletion(inline)
-  if (completion) {
+  // Like Chrome, a visited address typed in full opens as typed, not a deeper page under it.
+  const typedInFull =
+    inline === true &&
+    target?.isSearch === false &&
+    isVisitedBrowserUrl(browserUrlHistory, target.url)
+  if (completion && !typedInFull) {
     const { text, url } = completion
     const completedRow: BrowserAddressBarSuggestion = {
       ...(historySuggestions.find((row) => row.url === url) ?? {

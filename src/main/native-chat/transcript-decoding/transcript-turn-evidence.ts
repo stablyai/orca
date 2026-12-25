@@ -7,8 +7,12 @@ import { resolveNativeChatTranscriptAgent } from '../../../shared/native-chat/na
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
+import { nativeChatDecodedMessages, type NativeChatDecodedLine } from './transcript-decoded-line'
 import { decodeClaudeTurnLifecycle, decodeCodexTurnLifecycle } from './transcript-turn-lifecycle'
-import { claudeMessageWithoutSyntheticText } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
+import {
+  claudeMessageWithoutSyntheticText,
+  isClaudeTranscriptErrorRow
+} from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 
 export type NativeChatTurnEvidence = {
   state: 'working' | 'completed'
@@ -29,7 +33,8 @@ export function nativeChatTurnEvidenceObserverForAgent(agent: AgentType) {
   let proved = false
   let invalid = false
   return {
-    observe(line: string, fallbackId: string, offset: number, message: NativeChatMessage | null) {
+    observe(line: string, fallbackId: string, offset: number, decoded: NativeChatDecodedLine) {
+      const message = nativeChatDecodedMessages(decoded).at(-1) ?? null
       if (proved || invalid || (newest && newest.state !== 'completed')) {
         return
       }
@@ -53,8 +58,14 @@ export function nativeChatTurnEvidenceObserverForAgent(agent: AgentType) {
         if (marker.state !== 'completed') {
           return
         }
+        // A provider failure ends the turn without proving that the agent answered.
+        const failed =
+          provider === 'codex'
+            ? asRecord(record?.payload)?.error != null
+            : record && isClaudeTranscriptErrorRow(record)
         const reason = asRecord(record?.message)?.stop_reason
         if (
+          failed ||
           activityAfterEnd ||
           (provider === 'claude' &&
             !['end_turn', 'max_tokens', 'stop_sequence', 'refusal'].includes(String(reason)))

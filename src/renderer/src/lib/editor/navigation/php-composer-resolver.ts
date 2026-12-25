@@ -1,7 +1,8 @@
-import { parse as parseJsonc } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { createTimedLruCache } from './definition-candidate-ranking'
 import { joinWorktreePath, normalizePosixUnderRoot } from './import-candidate-paths'
 import type { LanguageImportMatch } from './language-import-resolvers'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export type ComposerPsr4Rule = {
   namespacePrefix: string
@@ -23,8 +24,9 @@ export function clearComposerPsr4Cache(): void {
 
 /** Parses `autoload["psr-4"]` and `autoload-dev["psr-4"]` rules from `composer.json`. */
 export function parseComposerPsr4Json(jsonText: string): readonly ComposerPsr4Rule[] {
-  const raw: unknown = parseJsonc(jsonText)
-  if (typeof raw !== 'object' || raw === null) {
+  const errors: ParseError[] = []
+  const raw: unknown = parseJsonc(jsonText, errors, { allowTrailingComma: true })
+  if (errors.length > 0 || typeof raw !== 'object' || raw === null) {
     return []
   }
   const rules: ComposerPsr4Rule[] = []
@@ -86,7 +88,7 @@ export async function loadWorktreeComposerPsr4(
       return rules
     } catch (error) {
       // Negative-cache ENOENT so repos without composer.json do not hit disk/RPC on every hover.
-      const msg = error instanceof Error ? error.message : String(error)
+      const msg = errorMessage(error)
       if (/ENOENT|no such file|not found/i.test(msg)) {
         composerCache.set(key, [])
       }
@@ -136,11 +138,13 @@ const PHP_USE_STMT_PATTERN = /^[^\S\r\n]*use\s+(?:(?:function|const)\s+)?([^;{}\
 const PHP_REQUIRE_PATTERN =
   /\b(?:require|include)(?:_once)?\s*(?:\(\s*)?(__DIR__\s*\.\s*)?['"]([^'"\n]{1,512})['"]/g
 
-/** Resolves PHP `use Namespace\Class;`, PHP 7+ group `use App\{Foo, Bar};`, and `require_once` files. */
+/** Resolves PHP `use Namespace\Class;`, PHP 7+ group `use App\{Foo, Bar};`, and `require_once` files.
+ * `importText` holds the real `use` statements from the syntax tree (raw source when unparsed). */
 export async function findPhpLocalSymbolImport(
   worktreePath: string,
   currentRelativePath: string,
   sourceText: string,
+  importText: string,
   symbolName: string,
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
   cacheScopeKey = 'local'
@@ -154,7 +158,7 @@ export async function findPhpLocalSymbolImport(
     return candidates.length > 0 ? { candidates, importedName: shortName } : null
   }
 
-  for (const match of sourceText.matchAll(PHP_GROUP_USE_PATTERN)) {
+  for (const match of importText.matchAll(PHP_GROUP_USE_PATTERN)) {
     const prefix = match[1]
     for (const rawItem of match[2].split(',')) {
       const item = rawItem.trim()
@@ -172,7 +176,7 @@ export async function findPhpLocalSymbolImport(
     }
   }
 
-  for (const match of sourceText.matchAll(PHP_USE_STMT_PATTERN)) {
+  for (const match of importText.matchAll(PHP_USE_STMT_PATTERN)) {
     for (const rawItem of match[1].split(',')) {
       const item = rawItem.trim().replace(/^\\+/, '')
       const aliasParts = /^([A-Za-z_]\w*(?:\\[A-Za-z_]\w*)+)(?:\s+as\s+([A-Za-z_]\w*))?$/.exec(item)

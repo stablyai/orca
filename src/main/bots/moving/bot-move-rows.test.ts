@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
-import { migrateBotItems } from '../bot-items-schema'
+import { migrateBotItems } from '../items/bot-items-schema'
 import { exportBotItemRows, importBotItemRows, type BotMoveItemRows } from './bot-move-rows'
 import { botMoveNewRowIds } from './bot-move-row-ids'
 

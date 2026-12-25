@@ -7,11 +7,11 @@ import {
   type McpServerConnection
 } from '../../shared/mcp-servers/mcp-servers'
 import type { BotController } from '../bots/bot-controller'
-import { botHomeFolder } from '../bots/bot-home'
-import type { BotLookAroundStore } from '../bots/bot-look-around-store'
-import { botOfCaller, botOfToken } from '../bots/bot-of-caller'
-import { resolveBotMcpWorkspaceKey } from '../bots/bot-project-session-context'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botHomeFolder } from '../bots/workspaces/bot-home'
+import type { BotLookAroundStore } from '../bots/look-around/bot-look-around-store'
+import { botOfCaller, botOfToken } from '../bots/access/bot-of-caller'
+import { resolveBotMcpWorkspaceKey } from '../bots/workspaces/bot-project-session-context'
+import { botOfHomeWorkspace } from '../../shared/bots/workspaces/bot-homes'
 import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import {

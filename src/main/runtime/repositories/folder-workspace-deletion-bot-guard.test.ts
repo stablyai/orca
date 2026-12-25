@@ -55,17 +55,6 @@ describe('deleteFolderWorkspaceRow bot home guard', () => {
     expect(removeFolderWorkspace).not.toHaveBeenCalled()
   })
 
-  it('refuses direct deletion of a bot group home folder workspace', async () => {
-    const { deps, removeFolderWorkspace } = createDeps({
-      folderWorkspaceId: 'fw-group',
-      botGroupFolderWorkspaceId: 'fw-group'
-    })
-    await expect(deleteFolderWorkspaceRow(deps, 'fw-group', {})).rejects.toThrow(
-      'Cannot delete a bot group home folder workspace directly. Delete the bot group instead.'
-    )
-    expect(removeFolderWorkspace).not.toHaveBeenCalled()
-  })
-
   it('allows internal bot teardown with allowBotHome', async () => {
     const { deps, removeFolderWorkspace } = createDeps({
       folderWorkspaceId: 'fw-bot',

@@ -1,8 +1,4 @@
-import { protocol } from 'electron'
-import {
-  PLUGIN_IMAGE_SCHEME,
-  parsePluginImageUrl
-} from '../../../shared/plugins/images/plugin-image-url'
+import { parsePluginImageUrl } from '../../../shared/plugins/images/plugin-image-url'
 import { pluginThemeBackgroundFile } from '../contributions/plugin-theme-background-image'
 import { readCheckedPluginImage, type CheckedPluginImage } from './plugin-image-read'
 import { readCheckedPluginThemeVideo } from './plugin-theme-video-read'
@@ -11,7 +7,6 @@ import { declaredPluginImages } from './plugin-image-artifact-validation'
 import type { PluginImageCache } from './plugin-image-cache'
 import { readPluginFontSlot, type CheckedPluginFont } from './plugin-font-files'
 import { parsePluginFontSlot } from '../../../shared/plugins/contributions/plugin-font-contribution'
-import { createMediaRangeResponse } from '../../media/media-range-response'
 
 export type PluginImageProtocolDependencies = {
   cache: Pick<PluginImageCache, 'get'>
@@ -85,6 +80,7 @@ export function createPluginImageRequestHandler(
         // Why ranges: for non-HTTP schemes Chromium writes the body at the requested offset, so a
         // mid-file request must get only that slice.
         const { bytes } = asset
+        const { createMediaRangeResponse } = await import('../../media/media-range-response')
         const response = await createMediaRangeResponse(request, asset.mimeType, {
           size: bytes.byteLength,
           read: async (offset, length) => bytes.subarray(offset, offset + length),
@@ -112,10 +108,4 @@ export function createPluginImageRequestHandler(
       return new Response(null, { status: 404 })
     }
   }
-}
-
-export function installPluginImageProtocolHandler(
-  dependencies: PluginImageProtocolDependencies
-): void {
-  protocol.handle(PLUGIN_IMAGE_SCHEME, createPluginImageRequestHandler(dependencies))
 }

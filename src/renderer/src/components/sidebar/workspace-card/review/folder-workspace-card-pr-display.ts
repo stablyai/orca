@@ -12,7 +12,8 @@ type FolderWorkspaceCardPrDisplayArgs = {
   folderIdentity: string
   /** selectSidebarChildrenByParentIdentity */
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
-  repoMap: ReadonlyMap<string, Repo>
+  /** getIndexedRepoMap */
+  repoMap: Map<string, Repo>
   hostedReviewCache: AppState['hostedReviewCache'] | null
   prCache: AppState['prCache'] | null
   settings?: AppState['settings']
@@ -45,7 +46,7 @@ export function getFolderWorkspaceCardPrDisplay({
 
   const reviews = buildParentPrChecksRows({
     worktrees: attachedWorktrees,
-    repoById: repoMap,
+    repoMap,
     settings: settings ?? null,
     hostedReviewCache: hostedReviewCache ?? {},
     prCache: prCache ?? {},
@@ -72,6 +73,16 @@ function parentPrChecksRowToCardDisplay(row: ParentPrChecksRow): WorktreeCardPrD
     title: row.title,
     ...(row.reviewState ? { state: row.reviewState } : {}),
     ...(row.reviewUrl ? { url: row.reviewUrl } : {}),
+    ...toFolderReviewTone(row)
+  }
+}
+
+type FolderReviewTone = Pick<WorktreeCardPrDisplay, 'status' | 'checksSummary'>
+
+function toFolderReviewTone(
+  row: Pick<ParentPrChecksRow, 'status' | 'checkTone' | 'checksSummary'>
+): FolderReviewTone {
+  return {
     status: row.checkTone === 'cancelled' ? 'failure' : row.checkTone,
     // Review attention tones must not be reinterpreted as check outcomes.
     checksSummary: ['failing', 'pending', 'cancelled', 'success', 'neutral'].includes(row.status)
