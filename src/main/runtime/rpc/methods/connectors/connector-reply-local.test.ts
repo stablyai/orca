@@ -30,7 +30,7 @@ import {
   readOwedJournalConnectorReplies
 } from '../../../../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import { JournalSqlConnectorReplies } from '../../../../native-chat/agent-session-journal/connector-replies/journal-sql-connector-replies'
-import { migrateJournalDomainSchema } from '../../../../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../../../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import Database from '../../../../sqlite/sync-database'
 import { FakeTelegramServer } from '../../../../telegram/__tests__/fake-telegram-server'

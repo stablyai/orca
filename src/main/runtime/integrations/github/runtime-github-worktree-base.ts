@@ -65,7 +65,7 @@ export async function resolveRuntimeGitHubWorktreeBase(
     fetchGitHubPullRequestHeadRef(repo, remote, prNumber, targetBranch, {
       localGitExecOptions
     })
-  // A paired client's push-target ensure asks unprompted; it must not start a stopped distro (E9).
+  // A paired client's push-target ensure asks unprompted; it must not start a stopped distro.
   return resolvePrStartPointUnlessWslStopped(
     { path: repo.path, wslDistro: localGitExecOptions.wslDistro },
     { wakeWslDistro: args.wakeWslDistro },

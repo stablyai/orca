@@ -7,7 +7,7 @@ import { AgentSessionAttachmentExpiredError } from '../agent-session-attachments
 import {
   JournalHostFactsNeededError,
   type JournalHostFactsNeeded
-} from './journal-writer-host-facts'
+} from './writing/journal-writer-host-facts'
 import {
   QueuedMessageNotConsumableError,
   QueuedMessageNotOwedError

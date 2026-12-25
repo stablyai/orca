@@ -35,12 +35,23 @@ export function useBotSidebarReorder(
   groupedDrag?: FolderListDrag,
   selection?: Pick<FolderListDrag, 'selectedEntries' | 'clearSelection'>,
   /** In saved order, also what other windows hold, so a drop keeps their places. */
-  everyEntry = entries
+  everyEntry = entries,
+  pins = NO_KEYS
 ) {
-  const botIdsByBucket = useMemo(
-    () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
-    [entries]
-  )
+  // A pin holds no place among the loose rows, whose order is saved on their hosts.
+  const botIdsByBucket = useMemo(() => {
+    if (!pins.length) {
+      return new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]])
+    }
+    const own = new Set(pins)
+    const loose: string[] = []
+    for (const { id } of entries) {
+      if (!own.has(id)) {
+        loose.push(id)
+      }
+    }
+    return new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, loose]])
+  }, [entries, pins])
   const folders = groupedDrag?.layout.folders
   const folderDrag = canReorder ? groupedDrag : undefined
   const listedEntries = groupedDrag?.visibleEntries
@@ -170,19 +181,20 @@ export function useBotSidebarReorder(
       return multi.placeDrag(point)
     },
     onWindowDrop:
-      folderDrag || window.api?.ownership?.dropTarget
+      folderDrag || pins.length || window.api?.ownership?.dropTarget
         ? (event, id) => {
-            if (folderDrag) {
+            if (folderDrag || pins.includes(id)) {
               const drop = window.api?.ownership?.dropTarget && outside(event, id)
               if (drop) {
                 return drop
               }
               const keys = batchRef.current.keys
-              if (multiId) {
-                const target = multi.dropAt(event)
-                if (target) {
+              if (multiId && folderDrag) {
+                const drop = multi.dropAt(event)
+                if (drop) {
                   const clearSelection = batchRef.current.clearSelection ?? (() => {})
-                  saveFolderDrop(target, { ...folderDrag, clearSelection }, multiKeys, manual)
+                  const from = { ...folderDrag, clearSelection }
+                  saveFolderDrop(drop.target, from, drop.keys, manual, drop.release)
                 }
                 return true
               }
@@ -191,10 +203,11 @@ export function useBotSidebarReorder(
                   event,
                   id,
                   listRef.current,
-                  { ...folderDrag, clearSelection: batchRef.current.clearSelection },
+                  folderDrag && { ...folderDrag, clearSelection: batchRef.current.clearSelection },
                   keys,
                   canReorder,
-                  manual
+                  manual,
+                  pins
                 )
               }
               return true
@@ -224,7 +237,9 @@ export function useBotSidebarReorder(
     folderDrag,
     manual
   })
-  useBotFolderDrag(listRef, folderDrag && !multiId ? liveId : null, drag.sessionRef, canReorder)
+  const pinDrag = draggingId !== null && pins.includes(draggingId)
+  const marks = folderDrag ? !multiId : pinDrag
+  useBotFolderDrag(listRef, marks ? liveId : null, drag.sessionRef, canReorder)
   function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
     const selected = selection?.selectedEntries ?? folderDrag?.selectedEntries
     const clearSelection = selection?.clearSelection ?? folderDrag?.clearSelection
@@ -252,6 +267,6 @@ export function useBotSidebarReorder(
     onHandlePointerDown,
     listDrag: multi.listDrag,
     offsets: canReorder && !folderDrag && !multi.outside ? state.previewOffsetsById : undefined,
-    dropIndicatorY: canReorder && !multi.outside ? state.dropIndicatorY : null
+    dropIndicatorY: canReorder && !pinDrag && !multi.outside ? state.dropIndicatorY : null
   }
 }

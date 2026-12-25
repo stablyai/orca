@@ -1,4 +1,5 @@
 import { unfoldBotFolder } from './bot-folder-storage'
+import { hydrateBotPins, isBotPin } from './bot-pins'
 import { useAppStore } from '@/store'
 import { selectFocusedTab } from '@/lib/focused-chat-workers'
 import type { TabContentType } from '../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -142,14 +143,15 @@ export function setBotSidebarSearchHasQuery(hasQuery: boolean): void {
  * Whether Cmd+K may reveal this entry: the sidebar shows an unfolded Bots section, the entry is listed under
  * the current view options, and the sidebar's own search isn't showing results. When false, nothing changes.
  */
-export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
+export function canRevealBotSidebarEntry(entry: RevealableEntry, sidebarKey: string): boolean {
   const state = useAppStore.getState()
+  const hidesPaused = state.botSidebarView.hidePausedBots && !isBotPin(sidebarKey)
   return (
     state.sidebarOpen &&
     !botsFolded(state) &&
     (state.sidebarBody ?? 'workspaces') !== 'agents' &&
     selectBotsListed(state) &&
-    !(entry.kind === 'bot' && entry.paused && state.botSidebarView.hidePausedBots) &&
+    !(entry.kind === 'bot' && entry.paused && hidesPaused) &&
     !(
       entry.kind === 'bot' &&
       state.botSidebarView.hideSharedBots &&
@@ -228,12 +230,13 @@ export function revealBotSidebarRowAfterOpen({
   /** The tab the open showed: the bot's chat, the group's room, or the home's active tab. */
   destinationTabId: string
 }): void {
+  hydrateBotPins()
   const deadline = performance.now() + READY_DEADLINE_MS
   const live = (): boolean =>
     generation === currentBotPaletteGeneration() && performance.now() < deadline
   const eligible = (): boolean => {
     const entry = readEntry()
-    return entry !== null && canRevealBotSidebarEntry(entry)
+    return entry !== null && canRevealBotSidebarEntry(entry, sidebarKey)
   }
   const wait = (): void => {
     if (!live()) {

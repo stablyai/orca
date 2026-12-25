@@ -12,15 +12,15 @@ import type { AgentJournalMessageItem } from '../../shared/agent-session/journal
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import Database from '../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
-import { applyJournalDomainGenerationSettlement } from '../native-chat/agent-session-journal/journal-domain-generation-settlement'
-import { readJournalDomainReturnedCards } from '../native-chat/agent-session-journal/journal-domain-queue-reads'
+import { applyJournalDomainGenerationSettlement } from '../native-chat/agent-session-journal/item-lifecycle/journal-domain-generation-settlement'
+import { readJournalDomainReturnedCards } from '../native-chat/agent-session-journal/queued-messages/journal-domain-queue-reads'
 import { journalDomainQueueRow } from '../native-chat/agent-session-journal/journal-domain-queue-rows'
 import {
   journalDomainCarriedCards,
   settleJournalDomainCarriedCards
-} from '../native-chat/agent-session-journal/journal-domain-carried-cards'
+} from '../native-chat/agent-session-journal/queued-messages/journal-domain-carried-cards'
 import { readJournalConnectorReplies } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
 import { actsForOwner, OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'

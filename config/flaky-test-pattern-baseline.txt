@@ -13,7 +13,7 @@
 1 test-no-byte-wise-buffer-equal:src/main/git/source-control/diffs/file-diff-encoding.test.ts
 1 test-no-byte-wise-buffer-equal:src/main/google/google-default-account.test.ts
 1 test-no-byte-wise-buffer-equal:src/main/managed-data-accounts/profile-removal-recovery.test.ts
-1 test-no-byte-wise-buffer-equal:src/main/native-chat/agent-session-journal/journal-legacy-file-lock.test.ts
+1 test-no-byte-wise-buffer-equal:src/main/native-chat/agent-session-journal/legacy-retirement/journal-legacy-file-lock.test.ts
 1 test-no-byte-wise-buffer-equal:src/main/native-chat/checkpoints/git-checkpoint-lfs-pointer-guard.test.ts
 1 test-no-byte-wise-buffer-equal:src/main/node-runtime/managed-runtime-installation.test.ts
 1 test-no-byte-wise-buffer-equal:src/main/orcad/artifact-slots/orcad-artifact-materializer.test.ts

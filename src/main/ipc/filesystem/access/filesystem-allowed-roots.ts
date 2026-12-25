@@ -193,7 +193,7 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
               getWorktreeMirrorDistroForRuntime(projectRuntimeByRepoId.get(repo.id))
             ),
             ALLOWED_ROOT_WSL_HOME_DEADLINE_MS,
-            // An uncached home is only probed while its distro runs (E9).
+            // An uncached home is only probed while its distro runs.
             readWslHome,
             () => {
               usedDeadlineFallback = true

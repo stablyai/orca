@@ -9,7 +9,7 @@ import {
 } from './branch-ref-snapshot-owners'
 import { BranchSnapshotMetadata } from './branch-ref-snapshot-metadata'
 import {
-  createBranchRefProjection,
+  createBranchRefPageCollector,
   projectBranchRefs,
   type BranchRef
 } from './branch-ref-snapshot-data'
@@ -135,16 +135,7 @@ export class BranchRefSnapshotStore {
     const remotes = await (context?.remotes ?? readBranchRemoteNames(identity.cwd, identity.git))
     const request = JSON.stringify([identity.checkoutKey, query, limit, remoteOnly])
     const page: BaseRefSearchResult[] = []
-    const project = createBranchRefProjection(remotes, query, remoteOnly)
-    const collect = (ref: BranchRef): boolean => {
-      if (page.length < limit) {
-        const row = project(ref)
-        if (row) {
-          page.push(row)
-        }
-      }
-      return page.length >= limit
-    }
+    const collect = createBranchRefPageCollector(page, remotes, query, limit, remoteOnly)
     const capture = await this.capture(owner, identity, request, collect, page, null)
     if (capture.snapshot) {
       return projectBranchRefs(capture.snapshot.refs, remotes, query, limit, remoteOnly)

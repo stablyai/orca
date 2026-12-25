@@ -6,7 +6,7 @@ import {
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { Bot } from '../../shared/bot-types'
-import type { StructuredSendAnswer } from '../native-chat/agent-session-journal/journal-mail-observation'
+import type { StructuredSendAnswer } from '../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { StructuredSessionMail } from '../runtime/orchestration/mailbox/routing/structured-session-mail'

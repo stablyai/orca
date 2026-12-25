@@ -81,7 +81,7 @@ const db = {
   getBotConversationActsFor: (id: string) => (records[id] ? { actsFor: records[id] } : undefined),
   getBotRequest: () => undefined,
   // No mail here is a handover notice.
-  db: { prepare: () => ({ all: () => [] }) }
+  db: { prepare: () => ({ get: () => undefined }) }
 } as unknown as OrchestrationDb
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add-time read reads only the seam and its host.
 const runtime = { getExternalConversationSeam: () => null } as unknown as OrcaRuntimeService
