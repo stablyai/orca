@@ -1,6 +1,7 @@
-import type { Editor } from '@tiptap/react'
-import { Fragment, type Attrs } from '@tiptap/pm/model'
-import { TextSelection } from '@tiptap/pm/state'
+import type { Command, Editor } from '@tiptap/react'
+import { Fragment, type Attrs, type Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { TextSelection, type Transaction } from '@tiptap/pm/state'
+import { readOrderedTaskListAttrs } from './rich-markdown-ordered-task-list'
 
 type ListItemTypeName = 'listItem' | 'taskItem'
 
@@ -39,18 +40,41 @@ function resolveListItemContext(editor: Editor): ListItemContext | null {
   return found ? { ...found, parentItemType: null } : null
 }
 
+const isNumberedList = (node: ProseMirrorNode): boolean =>
+  node.type.name === 'orderedList' || readOrderedTaskListAttrs(node.attrs).ordered
+
+/** Subtasks of a numbered checklist stay numbered; sinking alone would nest them as a bullet checklist. */
+const sinkListItem =
+  (itemType: ListItemTypeName): Command =>
+  ({ commands, tr }) => {
+    const { $from, $to } = tr.selection
+    // The range that sinks. A selection that leaves a nested list moves items of the outer one.
+    const range = $from.blockRange($to, (node) => node.firstChild?.type.name === itemType)
+    const numbering = readOrderedTaskListAttrs(range?.parent.attrs)
+    const previous = range?.parent.maybeChild(range.startIndex - 1)
+    if (!commands.sinkListItem(itemType)) {
+      return false
+    }
+    if (range && numbering.ordered && previous?.lastChild?.type !== range.parent.type) {
+      const nestedListPos = tr.selection.$from.before(range.depth + 2)
+      tr.setNodeMarkup(nestedListPos, undefined, { ...numbering, start: 1 })
+    }
+    return true
+  }
+
 export function indentRichMarkdownListItem(editor: Editor): boolean {
   const context = resolveListItemContext(editor)
+  const itemType = context?.itemType ?? 'listItem'
   const { $from, $to } = editor.state.selection
-  if (context?.itemType !== 'listItem' || $from.index(context.itemDepth - 1) !== 0) {
-    return editor.commands.sinkListItem(context?.itemType ?? 'listItem')
+  if (!context || $from.index(context.itemDepth - 1) !== 0) {
+    return editor.commands.command(sinkListItem(itemType))
   }
 
   const depth = context.itemDepth - 1
-  const range = $from.blockRange($to, (node) => node.type.name === 'orderedList')
+  const range = $from.blockRange($to, isNumberedList)
   const previous = $from.node(depth - 1).maybeChild($from.index(depth - 1) - 1)
-  if (range?.depth !== depth || previous?.type !== range.parent.type) {
-    return editor.commands.sinkListItem('listItem')
+  if (range?.depth !== depth || previous?.type !== range.parent.type || !isNumberedList(previous)) {
+    return editor.commands.command(sinkListItem(itemType))
   }
 
   // A restarted list has no previous item to sink under. Join only the selected prefix.
@@ -64,7 +88,7 @@ export function indentRichMarkdownListItem(editor: Editor): boolean {
       tr.join($from.before(depth))
       return true
     })
-    .sinkListItem('listItem')
+    .command(sinkListItem(itemType))
     .run()
 }
 
@@ -144,5 +168,28 @@ function retypeListAtCursor(editor: Editor, target: ListItemTypeName): void {
   const tr = state.tr.replaceWith(listPos, listPos + list.nodeSize, retyped)
   // Retyping replaces the subtree; keep the selected text instead of the replacement cursor.
   tr.setSelection(TextSelection.create(tr.doc, from, to))
+  if (target === 'listItem' && readOrderedTaskListAttrs(list.attrs).ordered) {
+    insertTaskMarkers(tr, listPos, list.children.slice(0, selectedEnd))
+  }
   editor.view.dispatch(tr)
+}
+
+/** Write `[x]` back as text: a plain ordered item has no checkbox, but the file must keep its marker. */
+function insertTaskMarkers(
+  tr: Transaction,
+  listPos: number,
+  tasks: readonly ProseMirrorNode[]
+): void {
+  let itemPos = listPos + 1
+  const starts = tasks.map((task) => {
+    const textStart = itemPos + 2
+    itemPos += task.nodeSize
+    return textStart
+  })
+  // Back to front, so an insert does not move the positions still to come.
+  for (let index = tasks.length - 1; index >= 0; index--) {
+    const marker = tr.doc.type.schema.text(tasks[index].attrs.checked ? '[x] ' : '[ ] ')
+    // Not insertText: it collapses a selection that ends where the marker goes, and only that item would be lifted.
+    tr.insert(starts[index], marker)
+  }
 }
