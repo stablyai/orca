@@ -20,6 +20,9 @@ the user named earlier. A retry or a fresh start here carries
 changes; the same start against an unchanged failure (an unreachable host)
 fails the same way, so report it instead.
 
+Never retry, replace or restart work the user cancelled, such as a Task with
+result `cancelled`, unless the user asks for it again; Orca does not refuse it.
+
 `worker-stop` exits 1 with `stop_unknown` when it cannot prove the agent
 stopped; check `worker-show` before acting again.
 
@@ -52,7 +55,12 @@ owned live agent or one with exact identity but unverifiable liveness. Respect
 identity, custody, and Keep open refusals; never close or reuse an unknown or
 user-owned process. Claim cancellation only on a confirmed stopped result. On
 `stop_unknown`, inspect `worker-show` and the receipt, then report the unresolved
-blocker; do not blindly repeat stop, retry, or start fresh.
+blocker; do not blindly repeat stop, retry, or start fresh. After a confirmed
+stop, record the cancellation:
+
+```text
+ORCA orchestration task-update --id <task_id> --status failed --result cancelled --run <owning_run_id>
+```
 
 For explicit intentional abandonment, use
 `ORCA orchestration worker-abandon --dispatch <dispatch_id>` to fence and
@@ -93,3 +101,20 @@ It starts in that terminal's workspace; omit `--agent`, `--model`, `--effort`, a
 new-worktree creation. Follow [Placement and remote execution](placement-and-remote.md)
 for execution-host selection and Dispatch-addressed follow-ups. After starting
 independent work, end your turn; Orca wakes you. Follow a receipt's `next` action.
+
+## Discard one cancelled worker's draft
+
+A cancellation alone does not permit deletion. Remove the worker's worktree only
+when all of this is proven; otherwise keep it and report what is missing:
+
+- The user asked to discard this draft, and its Task, Dispatch, host, worktree and
+  branch (`worker-show`, `worktree show`) are exactly the ones the user meant.
+- The worktree was created for this worker, not reused or shared.
+- The worker and all its helpers are `exited`. A `stopped` state with
+  `processAction: none` is no proof, nor is a stop receipt with `helperStopError`,
+  `helperWarning`, or a helper that is `kept_open`, `starting` or `unconfirmed`.
+- No other worker, agent, terminal or worktree on that host uses the checkout or
+  the branch. `worker-list` with `scope.source: bound` shows only your own Run.
+
+Check again right before removing, then remove only that worktree with
+`ORCA worktree rm`. Delete its branch only when the user asked for that too.

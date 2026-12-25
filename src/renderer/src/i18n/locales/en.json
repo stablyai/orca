@@ -6923,12 +6923,10 @@
             "8c17d6786d": "Close Pane",
             "copyTerminalId": "Copy Terminal ID",
             "2cf85a6a55": "Copy Pane ID",
-            "39809d152f": "Set Title…",
-            "clearPaneTitle": "Clear Pane Title",
-            "06c2b0f043": "Equalize Pane Sizes",
-            "98bccf4fa2": "Split Terminal Down",
-            "20e565d865": "Split Terminal Right",
-            "8a7ddb8b8a": "Fork Agent Session…",
+            "06c2b0f043": "Equalize Panes",
+            "98bccf4fa2": "Split Pane Down",
+            "20e565d865": "Split Pane Right",
+            "8a7ddb8b8a": "Fork Agent",
             "0a82b0608c": "Add Quick Command…",
             "9528a65ef8": "No quick commands",
             "3ce594a4a0": "Global",
@@ -7364,8 +7362,8 @@
             "20baa43c05": "None",
             "60f958ec75": "Pin Tab",
             "417722e9c2": "Unpin Tab",
-            "splitTerminalRight": "Split terminal right",
-            "splitTerminalDown": "Split terminal down"
+            "splitTerminalRight": "Split Pane Right",
+            "splitTerminalDown": "Split Pane Down"
           },
           "TabBar": {
             "b1a132357f": "New tab",
@@ -8901,7 +8899,8 @@
           "deleteFailed": "Orca could not delete this from the Cloud.",
           "deleted": "Deleted from the Cloud",
           "moreActions": "More actions for {{name}}",
-          "deletePackage": "Delete from the Cloud"
+          "deletePackage": "Delete from the Cloud",
+          "deleteWithLinks": "Delete with all links"
         },
         "SkillSharedLinksView": {
           "loading": "Loading shared links…",
@@ -16912,8 +16911,10 @@
           "searchLanguages": "Search languages…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "Codex sign-in didn't finish",
           "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again.",
           "codexSignInUnavailable": "Codex sign-in is temporarily unavailable. Please try again in a minute.",
+          "claudeSignInClosedEarly": "Claude sign-in didn't finish",
           "claudeSignInFailed": "Claude sign-in failed. Please try again.",
           "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `{{command}}` is on your {{pathVariable}} (restart Orca if you just installed it), then try again."
         },
@@ -19475,8 +19476,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "Thinking…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "Split Terminal Down",
-            "e370fa8c2b": "Split Terminal Right",
+            "ca2cfbf188": "Split Pane Down",
+            "e370fa8c2b": "Split Pane Right",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "Edit",
             "0d93c298a7": "throw src/auth",
@@ -24067,9 +24068,6 @@
         "openTerminal": "Answer in terminal",
         "recommended": "Recommended",
         "stepOf": "{{value0}} of {{value1}}",
-        "answered": "Answered",
-        "previous": "Previous question",
-        "nextQuestion": "Next question",
         "back": "Back",
         "skipAndSubmit": "Skip and submit",
         "questionStepLabel": "{{value0}}, {{value1}} of {{value2}}",
@@ -24218,7 +24216,10 @@
         "backTo": "Back to {{value0}}",
         "role": {
           "generalPurpose": "General purpose"
-        }
+        },
+        "loadingSteps": "Loading its steps…",
+        "earlierSteps": "Earlier steps aren’t shown",
+        "stepsUnread": "Its steps couldn’t be read"
       },
       "rewind": {
         "unsupported": "This chat can't go back to an earlier message.",
@@ -24393,7 +24394,7 @@
       },
       "dismissDeliveryNotice": "Dismiss",
       "editDeliveryNotice": "Edit",
-      "addSelectionToChat": "Add to chat",
+      "addSelectionToChat": "Add to Chat",
       "messageNotSent": "Message not sent",
       "userMessage": {
         "showFull": "Show full message",
@@ -24829,7 +24830,7 @@
         "statusCanContinueNow": "{{agent}} can continue now.",
         "titleCanContinueNow": "{{agent}} can continue now",
         "turnOnAutoContinue": "Auto-continue on reset",
-        "titleLimitHit": "{{agent}} limit hit",
+        "titleLimitHit": "Account limit hit",
         "titleModelLimitHit": "{{model}} limit hit",
         "titleUnnamedModelLimitHit": "Model limit hit",
         "titleIsBack": "{{agent}} is back",
@@ -25505,7 +25506,13 @@
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
         "otherChats": "Other chats",
         "untitledChat": "Untitled chat",
-        "unknownAgent": "Agent"
+        "unknownAgent": "Agent",
+        "workflowCount_one": "{{count}} workflow",
+        "workflowCount_other": "{{count}} workflows",
+        "workflowsRegion": "Workflows",
+        "tasksRegion": "Background tasks",
+        "doneCount": "{{count}} done",
+        "workflowAgentCount": "{{done}}/{{total}} agents"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",
@@ -25687,14 +25694,31 @@
       },
       "groupMember": {
         "sendInRoom": "Send messages in the group chat."
+      },
+      "workflowRun": {
+        "failed": "Failed",
+        "running": "Running",
+        "queued": "Queued",
+        "stopped": "Stopped",
+        "unknown": "Status unknown",
+        "notRun": "Not run",
+        "done": "Done",
+        "failedCount": "{{count}} failed",
+        "runFailed": "Run failed",
+        "progress": "{{done}} of {{total}} dispatched agents done",
+        "unphased": "Agents",
+        "more": "+{{count}} more",
+        "phaseTitle": "Phase {{index}}",
+        "phasePosition": "Phase {{position}}/{{phases}}",
+        "notListed": "{{count}} more not listed"
       }
     },
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
           "openTerminalCopy": "Open a copy in terminal",
-          "switchToTerminalView": "Continue in terminal",
-          "switchToChatView": "Continue in chat",
+          "switchToTerminalView": "Continue in Terminal",
+          "switchToChatView": "Continue in Chat",
           "allowAutoClose": "Allow Auto-Close",
           "scrollColorsLeft": "Scroll colors left",
           "scrollColorsRight": "Scroll colors right"
@@ -25929,7 +25953,7 @@
     },
     "agentSessionContinuation": {
       "preparingContext": "Preparing saved chat context…",
-      "handOffToAnotherAgent": "Hand off to agent",
+      "handOffToAnotherAgent": "Hand Off to Agent",
       "untitledSession": "Current session",
       "agent": "Agent",
       "selectAgent": "Select an Agent",
@@ -25979,7 +26003,8 @@
         "copyOrcaSessionId": "Copy Orca Session ID",
         "orcaSessionIdTooltip": "Orca's ID for this agent, separate from the agent CLI's own session ID. Agents use it to refer to each other through Orca.",
         "orcaSessionIdCopied": "Orca session ID copied",
-        "orcaSessionIdCopyFailed": "Unable to copy Orca session ID"
+        "orcaSessionIdCopyFailed": "Unable to copy Orca session ID",
+        "copyId": "Copy ID"
       },
       "hostFile": {
         "updateHostForOutsideFiles": "Update Orca on {{value0}} to open files outside its workspaces"
@@ -28573,7 +28598,7 @@
       "chatBillingDetail": "pay per use",
       "chatBillingShort": "GCP",
       "loginNow": "agy's login right now",
-      "signedInUnread": "agy is signed in",
+      "signedInUnread": "Signed in",
       "unreadDetail": "Show the account to see which one. macOS may ask you to allow keychain access.",
       "showAccount": "Show account",
       "agyCli": "agy CLI",
@@ -29023,13 +29048,7 @@
       "taskBatchDescription": "Removes these workspaces from Orca and deletes their Git worktrees, including ignored files. Original repositories and linked folders are kept.",
       "taskDescription": "Deletes all worktrees in this workspace from disk, including ignored files. Original repositories and linked folders are kept.",
       "taskChanges": "Commit or stash changes in each repository before deleting.",
-      "taskUnavailable": "Orca couldn’t check every repository. Restore missing checkouts to their original paths and try again.",
-      "deletesChats_one": "Chats are permanently deleted too, because {{settings}} is on in Settings.",
-      "deletesChats_other": "Chats are permanently deleted too, because {{settings}} are on in Settings.",
-      "deletesChats": "Chats are permanently deleted too, because {{settings}} are on in Settings.",
-      "deletesSomeChats_one": "Chats in some of these workspaces are permanently deleted too, because {{settings}} is on in Settings.",
-      "deletesSomeChats_other": "Chats in some of these workspaces are permanently deleted too, because {{settings}} are on in Settings.",
-      "deletesSomeChats": "Chats in some of these workspaces are permanently deleted too, because {{settings}} are on in Settings."
+      "taskUnavailable": "Orca couldn’t check every repository. Restore missing checkouts to their original paths and try again."
     }
   },
   "projectBoard": {
@@ -29701,7 +29720,9 @@
       "cancelled": "Move cancelled. Nothing was moved.",
       "finishedEarlierMove": "Orca first finished an earlier move into {{distro}}. Reload the window, then start this move again.",
       "mappedDriveUnverifiable": "Orca could not check a drive letter some projects are saved on. Make sure the drive is connected, then try again.",
-      "nothingMovable": "None of these projects can move to the {{distro}} host yet. Each one says why."
+      "nothingMovable": "None of these projects can move to the {{distro}} host yet. Each one says why.",
+      "unsavedTextNotKept": "Nothing was moved, because the move could not keep the unsaved changes in these files. Save or close them, then try again:",
+      "windowNotSaved": "Nothing was moved, because an Orca window could not save its unsaved text in time. Try again."
     },
     "step": {
       "preparing": "Preparing",
@@ -29750,7 +29771,9 @@
       "gitUnreadable": "Orca couldn’t read its Git details in time to check them, so it stays on this computer. Check again in a moment.",
       "mappedDriveUnverifiable": "Orca couldn’t check where its drive letter points just now. Open the drive in File Explorer so Windows reconnects it, then choose Check again.",
       "hostPathConflict": "Its folder is already a different project on the WSL host, so it stays on this computer. Remove one of them, then Check again.",
-      "movePathDuplicate": "Another project in this move uses the same folder, so it stays on this computer. Remove one of them, then Check again."
+      "movePathDuplicate": "Another project in this move uses the same folder, so it stays on this computer. Remove one of them, then Check again.",
+      "outsideWorkspaceTabsMore": "It has open tabs in folders this distro can’t reach ({{paths}} and {{more}} more). Mount their drives in WSL, or close the terminals, files and browser tabs in those workspaces, then Check again. Chats can stay open.",
+      "outsideWorkspaceTabs": "It has open tabs in a folder this distro can’t reach ({{paths}}). Mount its drive in WSL, or close the terminals, files and browser tabs there, then Check again. Chats can stay open."
     },
     "reloadToast": {
       "title": "Reload to finish the move"
@@ -29866,6 +29889,11 @@
       "openSettings": "Open WSL hosts settings",
       "driveNoPathWhy": "Orca no longer opens Windows-drive projects through WSL, and this one has no Windows drive path Orca can open. You can remove it from Orca. Your files stay where they are.",
       "folderDriveNoPathWhy": "Orca no longer opens Windows-drive folders through WSL, and these have no Windows drive path Orca can open. You can remove these folder workspaces from Orca. Your files stay where they are."
+    },
+    "typingLock": {
+      "title": "Finishing the project move…",
+      "giveBackTitle": "Getting your projects ready to move again…",
+      "description": "Your unsaved text is kept. You can type again in a moment. Terminals and chats keep running."
     }
   },
   "onboarding": {
@@ -30147,14 +30175,14 @@
       "terminalClear": "Clear active pane",
       "terminalFocusNextPane": "Focus next pane",
       "terminalFocusPreviousPane": "Focus previous pane",
-      "terminalEqualizePaneSizes": "Equalize pane sizes",
+      "terminalEqualizePaneSizes": "Equalize panes",
       "terminalExpandPane": "Expand / collapse pane",
       "chatFind": "Find in chat",
       "terminalToggleNativeChat": "Switch between Chat UI and terminal",
       "terminalClosePane": "Close active pane",
       "terminalCopySessionId": "Copy Session ID",
-      "terminalSplitRight": "Split terminal right",
-      "terminalSplitDown": "Split terminal down",
+      "terminalSplitRight": "Split pane right",
+      "terminalSplitDown": "Split pane down",
       "terminalSwitchInputSource": "Switch input source / language (native)",
       "newAgentTab": "New {{agent}} tab",
       "tabNewBrowserSplitRight": "New browser tab in right split",
@@ -30411,7 +30439,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}} was added to {{distro}}",
+    "addedNext": "Start agents and terminals from the new entry. The Windows entry keeps Source Control, worktrees and branches.",
+    "back": "Back",
     "choice": "Keep on {{drive}}, run agents in {{distro}}",
+    "confirm": "Confirm",
+    "done": "Done",
     "updateHost": "Update Orca in {{distro}} to run agents on a Windows-drive folder there.",
     "warning": "For agents and terminals only. Source Control, worktrees and branches stay in the Windows entry. Edits made from Windows appear on refresh. Search and Quick Open can be slow or time out on large folders. Git that agents run there themselves can report false line-ending changes and be slow."
   },
@@ -31182,7 +31215,7 @@
       "serveSimUnavailable": "serve-sim is unavailable.",
       "serveSimNoEndpoints": "serve-sim did not return stream endpoints.",
       "serveSimEndpointUnreachable": "serve-sim started but its stream endpoint is not reachable.",
-      "deviceHubInputBlocked": "Xcode's Device Hub has taken over input for this simulator, so taps and typing won't reach it. Quit Device Hub, then attach the simulator again.",
+      "deviceHubInputBlocked": "Xcode's Device Hub or another automation tool has taken over input for this simulator, so taps and typing may not reach it. Quit that tool and attach the simulator again, or use Repair input in the emulator pane.",
       "androidSdkMissing": "Android SDK not found. Install Android Studio and set ANDROID_HOME.",
       "adbUnavailable": "adb is unavailable.",
       "noAndroidDevices": "No Android devices or AVDs found. Create one in Android Studio.",
@@ -31280,6 +31313,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "No frame"
+    },
+    "repair": {
+      "title": "Repair input on {{device}}?",
+      "description": "This restarts the simulator's system UI and closes its running apps, so unsaved app state may be lost. The simulator stays on.",
+      "action": "Repair input",
+      "shared": "Other workspaces are using this simulator too, and will be disconnected.",
+      "restarted": "Restarted the simulator's input services. Try a tap to check that input works.",
+      "failed": "Couldn't repair the simulator's input.",
+      "working": "Repairing input and reconnecting…",
+      "open": "Repair input…"
     }
   },
   "ephemeralVm": {
@@ -34862,6 +34905,7 @@
       "signInFailure": {
         "unsupported": "This app isn’t supported yet.",
         "unavailable": "Can’t reach this app. Check the address, then try again.",
+        "privateSignInServer": "This app’s sign-in server, {{origin}}, is on a private address. Orca blocks that for an app on a public address.",
         "noTool": "This bot no longer has that tool.",
         "desktopOnly": "Sign in from Orca on {{host}}.",
         "noKeyring": "This computer has no system keyring, so Orca can’t save a sign-in here.",
@@ -35427,6 +35471,14 @@
       "footnote": "Slack messages aren’t affected. You can change this anytime in Settings › Bots.",
       "usePrevious": "Use previous",
       "keepNew": "Keep new default"
+    },
+    "pins": {
+      "saveFailed": "Could not save pins on this device.",
+      "added": "{{name}} pinned",
+      "removed": "{{name}} unpinned",
+      "position": "{{name}}, {{at}} of {{count}}",
+      "also": "Also pinned:",
+      "last": "Last pending decision"
     },
     "folders": {
       "none": "No folder",

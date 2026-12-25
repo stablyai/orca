@@ -75,7 +75,12 @@ export function reportChatWorkerClosedByUser(
           options: { workerProcessExited: true, terminationReason: 'operator_close' },
           // A worker-stop in flight settles its own stop once its close returns.
           processExited: false,
-          gone: { reason: 'lost', cause: 'it was closed in Orca', lastOutput: undefined }
+          gone: {
+            reason: 'lost',
+            closedBy: 'user',
+            cause: 'the user closed its chat',
+            lastOutput: undefined
+          }
         },
         deps
       )

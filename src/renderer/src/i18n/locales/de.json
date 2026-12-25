@@ -6825,8 +6825,6 @@
             "8c17d6786d": "Bereich schließen",
             "copyTerminalId": "Terminal-ID kopieren",
             "2cf85a6a55": "Bereichs-ID kopieren",
-            "39809d152f": "Titel festlegen…",
-            "clearPaneTitle": "Bereichstitel leeren",
             "06c2b0f043": "Bereichsgrößen angleichen",
             "98bccf4fa2": "Terminal nach unten teilen",
             "20e565d865": "Terminal nach rechts teilen",
@@ -8788,7 +8786,8 @@
           "deleteFailed": "Orca konnte dieses Element nicht aus der Cloud löschen.",
           "deleted": "Aus der Cloud gelöscht",
           "moreActions": "Weitere Aktionen für {{name}}",
-          "deletePackage": "Aus der Cloud löschen"
+          "deletePackage": "Aus der Cloud löschen",
+          "deleteWithLinks": "Mit allen Links löschen"
         },
         "SkillSharedLinksView": {
           "loading": "Geteilte Links werden geladen…",
@@ -16800,8 +16799,10 @@
           "searchLanguages": "Sprachen suchen…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "Codex-Anmeldung wurde nicht abgeschlossen",
           "codexSignInTimedOut": "Die Codex-Anmeldung hat zu lange gedauert. Bitte versuche es erneut.",
           "codexSignInUnavailable": "Die Codex-Anmeldung ist vorübergehend nicht verfügbar. Bitte versuche es in einer Minute erneut.",
+          "claudeSignInClosedEarly": "Claude-Anmeldung wurde nicht abgeschlossen",
           "claudeSignInFailed": "Claude-Anmeldung fehlgeschlagen. Bitte versuche es erneut.",
           "claudeCliNotFound": "Claude-Code-CLI nicht gefunden. Installiere Claude Code, stelle sicher, dass `{{command}}` in deinem {{pathVariable}} liegt (starte Orca neu, falls du es gerade installiert hast), und versuche es erneut."
         },
@@ -17193,11 +17194,11 @@
             "a1f2c8d901": "Anzeigen"
           },
           "SourceControl": {
+            "1406954883": "Alle Notizen löschen…",
             "memberPushSkipped": "Lokaler Commit erstellt. Ein anderer Vorgang läuft noch. Danach pushen.",
             "memberReviewChanged": "Das Repository hat sich geändert. Vor dem nächsten Versuch die Ansicht aktualisieren und die Änderungen prüfen.",
             "incompleteTaskIndex": "Die Quellcodeverwaltung kann nicht alle Änderungen anzeigen. Vor dem Commit den Umfang der Änderungen reduzieren und die Ansicht aktualisieren.",
             "createPrIntentReviewStaged": "Vorgemerkte Änderungen prüfen und anschließend „PR erstellen“ erneut versuchen.",
-            "1406954883": "Alle Notizen löschen…",
             "conflictsSection": "Konflikte",
             "cc05b2d088": "In File Explorer öffnen",
             "03194cfff4": "Lokaler Sitzungsstatus, abgeleitet von einem hier geöffneten Konflikt.",
@@ -23929,9 +23930,6 @@
         "openTerminal": "Im Terminal antworten",
         "recommended": "Empfohlen",
         "stepOf": "{{value0}} von {{value1}}",
-        "answered": "Beantwortet",
-        "previous": "Vorherige Frage",
-        "nextQuestion": "Nächste Frage",
         "back": "Zurück",
         "skipAndSubmit": "Überspringen und senden",
         "questionStepLabel": "{{value0}}, {{value1}} von {{value2}}",
@@ -24080,7 +24078,10 @@
         "show": "Anzeigen",
         "role": {
           "generalPurpose": "Allgemeiner Zweck"
-        }
+        },
+        "loadingSteps": "Schritte werden geladen…",
+        "earlierSteps": "Frühere Schritte werden nicht angezeigt",
+        "stepsUnread": "Die Schritte konnten nicht gelesen werden"
       },
       "rewind": {
         "unsupported": "Dieser Chat kann nicht zu einer früheren Nachricht zurückgesetzt werden.",
@@ -25155,7 +25156,13 @@
         "subagentCount_other": "{{count}} Unteragenten",
         "subagentsAndCommandsRegion": "Unteragenten und Hintergrundbefehle",
         "allMixedRegion": "Worker, Unteragenten und Hintergrundbefehle",
-        "unknownAgent": "Agent"
+        "unknownAgent": "Agent",
+        "workflowCount_one": "{{count}} Workflow",
+        "workflowCount_other": "{{count}} Workflows",
+        "workflowsRegion": "Workflows",
+        "tasksRegion": "Hintergrundaufgaben",
+        "doneCount": "{{count}} fertig",
+        "workflowAgentCount": "{{done}}/{{total}} Agenten"
       },
       "webhookSetup": {
         "heading": "Webhook einrichten",
@@ -25240,7 +25247,7 @@
         "statusCanContinueNow": "{{agent}} kann jetzt fortfahren.",
         "titleCanContinueNow": "{{agent}} kann jetzt fortfahren",
         "turnOnAutoContinue": "Beim Zurücksetzen automatisch fortsetzen",
-        "titleLimitHit": "{{agent}} hat das Limit erreicht",
+        "titleLimitHit": "Kontolimit erreicht",
         "titleModelLimitHit": "Limit für {{model}} erreicht",
         "titleUnnamedModelLimitHit": "Modell-Limit erreicht",
         "titleIsBack": "{{agent}} ist wieder verfügbar",
@@ -25525,6 +25532,23 @@
       },
       "groupMember": {
         "sendInRoom": "Sende Nachrichten im Gruppenchat."
+      },
+      "workflowRun": {
+        "failed": "Fehlgeschlagen",
+        "running": "Läuft",
+        "queued": "In Warteschlange",
+        "stopped": "Gestoppt",
+        "unknown": "Status unbekannt",
+        "notRun": "Nicht ausgeführt",
+        "done": "Fertig",
+        "failedCount": "{{count}} fehlgeschlagen",
+        "runFailed": "Lauf fehlgeschlagen",
+        "progress": "{{done}} von {{total}} zugewiesenen Agenten fertig",
+        "unphased": "Agenten",
+        "more": "+{{count}} weitere",
+        "phaseTitle": "Phase {{index}}",
+        "phasePosition": "Phase {{position}}/{{phases}}",
+        "notListed": "{{count}} weitere nicht aufgeführt"
       }
     },
     "tab": {
@@ -28316,7 +28340,7 @@
       "chatBillingDetail": "nutzungsbasiert",
       "chatBillingShort": "GCP",
       "loginNow": "Aktuelle agy-Anmeldung",
-      "signedInUnread": "agy ist angemeldet",
+      "signedInUnread": "Angemeldet",
       "unreadDetail": "Zeige das Konto an, um zu sehen, welches es ist. macOS fragt eventuell nach Zugriff auf den Schlüsselbund.",
       "showAccount": "Konto anzeigen",
       "agyCli": "agy-CLI",
@@ -29456,7 +29480,9 @@
       "hostLaunchUnproven": "Der Orca-Server in {{distro}} läuft mit dieser Orca-Version, kann diese Projekte aber nicht übernehmen, daher hilft ein Update nicht. Er wurde möglicherweise außerhalb der WSL-Hosts gestartet, etwa von einem SSH-Host. Entferne den Host {{distro}} in den Einstellungen und füge ihn dann erneut hinzu.",
       "hostNotWslLaunched": "Der Orca-Server in {{distro}} wurde nicht als WSL-Host gestartet (meist hat ihn ein SSH-Host für diese Distribution gestartet), daher kann er diese Projekte nicht übernehmen. Ein Update hilft nicht. Wähle in den Einstellungen beim Host {{distro}} „Als WSL-Host neu starten“ und versuche es dann erneut.",
       "mappedDriveUnverifiable": "Orca konnte einen Laufwerksbuchstaben, auf dem einige Projekte gespeichert sind, nicht prüfen. Stelle sicher, dass das Laufwerk verbunden ist, und versuche es dann erneut.",
-      "nothingMovable": "Keines dieser Projekte kann bisher auf den Host {{distro}} verschoben werden. Bei jedem steht, warum."
+      "nothingMovable": "Keines dieser Projekte kann bisher auf den Host {{distro}} verschoben werden. Bei jedem steht, warum.",
+      "unsavedTextNotKept": "Es wurde nichts verschoben, weil die nicht gespeicherten Änderungen in diesen Dateien beim Verschieben verloren gegangen wären. Die Dateien speichern oder schließen und erneut versuchen:",
+      "windowNotSaved": "Es wurde nichts verschoben, weil ein Orca-Fenster seinen nicht gespeicherten Text nicht rechtzeitig sichern konnte. Erneut versuchen."
     },
     "step": {
       "preparing": "Vorbereiten",
@@ -29621,6 +29647,11 @@
       "openSettings": "WSL-Host-Einstellungen öffnen",
       "driveNoPathWhy": "Orca öffnet Projekte auf Windows-Laufwerken nicht mehr über WSL, und dieses hat keinen Windows-Laufwerkspfad, den Orca öffnen kann. Du kannst es aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
       "folderDriveNoPathWhy": "Orca öffnet Ordner auf Windows-Laufwerken nicht mehr über WSL, und diese haben keinen Windows-Laufwerkspfad, den Orca öffnen kann. Du kannst diese Ordner-Workspaces aus Orca entfernen. Deine Dateien bleiben, wo sie sind."
+    },
+    "typingLock": {
+      "title": "Projektverschiebung wird abgeschlossen…",
+      "giveBackTitle": "Projekte werden für die erneute Verschiebung vorbereitet…",
+      "description": "Nicht gespeicherter Text bleibt erhalten. Gleich kann wieder getippt werden. Terminals und Chats laufen weiter."
     }
   },
   "onboarding": {
@@ -30166,7 +30197,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}} wurde zu {{distro}} hinzugefügt",
+    "addedNext": "Starten Sie Agenten und Terminals über den neuen Eintrag. Quellcodeverwaltung, Worktrees und Branches bleiben im Windows-Eintrag.",
+    "back": "Zurück",
     "choice": "Auf {{drive}} lassen, Agenten in {{distro}} ausführen",
+    "confirm": "Bestätigen",
+    "done": "Fertig",
     "updateHost": "Orca in {{distro}} aktualisieren, um dort Agenten in einem Ordner auf einem Windows-Laufwerk auszuführen.",
     "warning": "Nur für Agenten und Terminals. Quellcodeverwaltung, Worktrees und Branches bleiben im Windows-Eintrag. Änderungen aus Windows erscheinen beim Aktualisieren. Suche und Schnellöffnen können bei großen Ordnern langsam sein oder abbrechen. Git, das Agenten dort selbst ausführen, kann falsche Zeilenende-Änderungen melden und langsam sein."
   },
@@ -30833,7 +30869,7 @@
       "serveSimUnavailable": "serve-sim ist nicht verfügbar.",
       "serveSimNoEndpoints": "serve-sim hat keine Stream-Endpunkte zurückgegeben.",
       "serveSimEndpointUnreachable": "serve-sim wurde gestartet, aber der Stream-Endpunkt ist nicht erreichbar.",
-      "deviceHubInputBlocked": "Device Hub von Xcode hat die Eingabe für diesen Simulator übernommen, daher kommen Tippen und Texteingabe nicht an. Beende Device Hub und verbinde den Simulator erneut.",
+      "deviceHubInputBlocked": "Device Hub von Xcode oder ein anderes Automatisierungstool hat die Eingabe für diesen Simulator übernommen, daher kommen Tippen und Texteingabe möglicherweise nicht an. Beende das Tool und verbinde den Simulator erneut, oder nutze „Eingabe reparieren“ im Emulatorbereich.",
       "androidSdkMissing": "Android SDK nicht gefunden. Android Studio installieren und ANDROID_HOME setzen.",
       "adbUnavailable": "adb ist nicht verfügbar.",
       "noAndroidDevices": "Keine Android-Geräte oder AVDs gefunden. Eines in Android Studio erstellen.",
@@ -30962,6 +30998,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "Kein Rahmen"
+    },
+    "repair": {
+      "title": "Eingabe auf {{device}} reparieren?",
+      "description": "Dadurch wird die Systemoberfläche des Simulators neu gestartet und laufende Apps werden geschlossen. Nicht gespeicherte App-Daten können verloren gehen. Der Simulator bleibt eingeschaltet.",
+      "action": "Eingabe reparieren",
+      "shared": "Dieser Simulator wird auch in anderen Arbeitsbereichen verwendet. Deren Verbindung wird getrennt.",
+      "restarted": "Die Eingabedienste des Simulators wurden neu gestartet. Tippe zum Testen auf den Bildschirm.",
+      "failed": "Die Eingabe des Simulators konnte nicht repariert werden.",
+      "working": "Eingabe wird repariert und neu verbunden…",
+      "open": "Eingabe reparieren…"
     }
   },
   "ephemeralVm": {

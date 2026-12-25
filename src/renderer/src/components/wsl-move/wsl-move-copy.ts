@@ -134,6 +134,12 @@ export function wslMoveRefusalMessage(
     case 'wsl_move_pause_failed':
       return wslMovePauseFailedMessage(refusal, t)
     case 'wsl_move_scope_changed':
+      if (refusal.detail === 'unsaved-text-not-kept') {
+        return t(
+          'wslMove.refusal.unsavedTextNotKept',
+          'Nothing was moved, because the move could not keep the unsaved changes in these files. Save or close them, then try again:'
+        )
+      }
       return t(
         'wslMove.refusal.scopeChanged',
         'A project changed while the move was getting ready, so nothing was moved. Check the projects and try again.'

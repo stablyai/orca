@@ -24,7 +24,7 @@
 3 src/main/artifacts/artifact-create-intent-store.ts
 2 src/main/artifacts/artifact-share-record-store.ts
 1 src/main/automations/external-managers/external-manager-discovery.ts
-2 src/main/bots/bot-access-request-watch.ts
+2 src/main/bots/access/bot-access-request-watch.ts
 1 src/main/bots/bot-look-around-store.ts
 3 src/main/bots/bot-tool-credentials.ts
 1 src/main/bots/bot-tool-secret-scrub.ts
@@ -340,7 +340,6 @@
 5 src/main/pi/managed-extensions/titlebar-extension-service.ts
 3 src/main/plugins/appearance/plugin-appearance-service.ts
 2 src/main/plugins/development/plugin-dev-watcher.ts
-2 src/main/plugins/installation/plugin-install-staging.ts
 1 src/main/plugins/installation/plugin-install.ts
 1 src/main/plugins/panels/plugin-source-transpile-client.ts
 3 src/main/plugins/storage/plugin-secrets-store.ts
@@ -403,7 +402,6 @@
 5 src/main/runtime/rpc/transports/unix-socket-transport.ts
 3 src/main/runtime/rpc/transports/websocket/ws-fallback-port-store.ts
 2 src/main/runtime/terminal/launch/claude-agent-teams-shim-env.ts
-1 src/main/runtime/workspaces/persisted-surfaces/crew-operations.ts
 1 src/main/server/serve-pairing-output.ts
 1 src/main/speech/model-manager.ts
 2 src/main/speech/speech-model-http-download.ts

@@ -1,12 +1,14 @@
 const TARGET_CHAR = String.raw`[^\s"'\x60<>|,;]`
-// Why: Yarn and pnpm print local packages as `pkg@workspace:packages/pkg`; a one-letter host is a Windows drive, and `:40:` a grep line number.
-const HOST = String.raw`@(?!(?:workspace|file|link|portal|patch):)(?:\[[^\s[\]]+\]|[\p{L}\p{N}][\p{L}\p{N}._-]+):(?!\d+:|\s)`
+// Why: Yarn and pnpm print local packages as `pkg@workspace:packages/pkg`; a one-letter host is a Windows drive, and a lone `:40` (also `:40:`) a line number.
+const HOST = String.raw`@(?!(?:workspace|file|link|portal|patch):)(?:\[[^\s[\]]+\]|[\p{L}\p{N}][\p{L}\p{N}._-]+):(?!\d+(?::|(?!${TARGET_CHAR}))|\s)`
 // Why: `user@host:~/proj$ ` and `user@host:~/proj (main)$ ` are prompts whose folder is on the terminal's own host.
 const SHELL_PROMPT_END = String.raw`(?:(?<=[$#%])|(?: \([^()]*\))?(?: ?[$%❯➜]|[#>]))(?!\S)`
 const URL_TOKEN = String.raw`:\/\/[^\s"'\x60<>()[\]{}|]*`
-const QUOTED_TARGET = String.raw`(["'])[^\s"'\x60/\\@]+${HOST}[^"'\r\n]*\1`
+const QUOTED_TARGET = String.raw`(?:"[^\s"'\x60/\\@]+${HOST}[^"\r\n]*"|'[^\s"'\x60/\\@]+${HOST}[^'\r\n]*')`
+// Why: only a quote right before a path character opens (`host:"/tmp/a b"`); after a bare `host:` it closes the text around it.
+const INLINE_QUOTED_PATH = String.raw`(?=["'][\p{L}\p{N}_.~/$])(?:"[^"\r\n]*"|'[^'\r\n]*')`
 // Why: like scp, a slash before the colon means a local path.
-const UNQUOTED_TARGET = String.raw`(?<=(?:^|[\s"'\x60()[\]{}<>|,;])[^\s"'\x60()[\]{}<>|,;/\\@]+)${HOST}${TARGET_CHAR}*(?:${SHELL_PROMPT_END}(?<shellPrompt>)|)`
+const UNQUOTED_TARGET = String.raw`(?<=(?:^|[\s"'\x60()[\]{}<>|,;])[^\s"'\x60()[\]{}<>|,;/\\@]+)${HOST}(?:${INLINE_QUOTED_PATH})?(?:\\["']|${TARGET_CHAR})*(?:${SHELL_PROMPT_END}(?<shellPrompt>)|)`
 
 // Why: a rooted folder at the line start is a prompt whatever follows it (`user@host:~/proj main $`, or a two-line prompt); a time, symbol or `(venv)` may come first, also glued to a `[` (`┌─[user@host:~/proj]`).
 const LINE_START_PROMPT_REGEX = new RegExp(

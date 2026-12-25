@@ -26,6 +26,7 @@ import { readStreamSnapshotSource, recordStreamSnapshotSource } from './stream-s
 import type { TaskStream } from './task-streams'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useTaskStreams, type TaskStreamsModel } from './use-task-streams'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 vi.mock('react-native', () => ({}))
 vi.mock('../../query/host-query-persistence', async (importOriginal) => {
@@ -88,10 +89,6 @@ function itemForQuery(repoId: string, query: string) {
     updatedAt: '2026-12-20T00:00:00Z',
     author: 'carol'
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function createForYouHarness(options: {

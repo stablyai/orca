@@ -11,9 +11,10 @@
  * rebinds it: a manifest taken before Sleep would carry scrollback Sleep then rewrites.
  */
 import type { WslMoveRequest, WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
-import type {
-  WslMoveCutover,
-  WslMoveFocusBeforePause
+import {
+  wslMoveRewriteDrives,
+  type WslMoveCutover,
+  type WslMoveFocusBeforePause
 } from '../../../shared/wsl-move/wsl-move-cutover'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
@@ -46,6 +47,10 @@ import {
   wslMoveCopyBytes
 } from './execution/wsl-move-driver-transfer'
 import { proveStillExited, WslMoveStop } from './execution/wsl-move-driver-exit-recheck'
+import {
+  refuseForUnkeptText,
+  saveWindowsBeforeCommit
+} from './execution/wsl-move-driver-window-save'
 import { pauseWslMoveScope } from './execution/wsl-move-driver-pause'
 import { quiesceWslMove } from './quiescence/wsl-move-quiesce'
 import { finishWslMove as finish } from './execution/wsl-move-driver-finish'
@@ -58,7 +63,8 @@ import {
 } from './orchestration/wsl-move-running-moves'
 import {
   holdWslMoveWindowWritesForCommit,
-  settleWslMoveWindowWriteHoldForCommit
+  settleWslMoveWindowWriteHoldForCommit,
+  unlockWslMoveWindowsWithoutCommit
 } from './quiescence/wsl-move-window-write-hold'
 
 import { runAsWslBridgeMove } from '../../wsl/host-lifecycle/wsl-bridge-offline'
@@ -75,7 +81,7 @@ export async function moveProjectsToWslHost(
   running.migrationId = migrationId
   let pausedFocus: WslMoveFocusBeforePause | null = null
   // Anything unforeseen: back to zero without the host, which never resets a possible commit.
-  // The run may read a bridge project that is offline (slice 10): moving it is the way out.
+  // The run may read a bridge project that is offline: moving it is the way out.
   return runAsWslBridgeMove(() =>
     reportWslMoveRunEnd(
       deps,
@@ -90,7 +96,7 @@ export async function moveProjectsToWslHost(
           .finally(() => {
             releaseWslMoveRun(request.distro, running)
             // Committed runs settled it in `finish`; any other end leaves the window as it was.
-            settleWslMoveWindowWriteHoldForCommit(false)
+            settleWslMoveWindowWriteHoldForCommit(migrationId, false)
           }),
       () => pausedFocus
     )
@@ -123,6 +129,10 @@ async function runMove(
   if (prepared.blockers.length > 0) {
     return refusal('wsl_move_terminals_blocked', { blockers: prepared.blockers })
   }
+  const unkeptText = await refuseForUnkeptText()
+  if (unkeptText) {
+    return unkeptText
+  }
   if (signal.aborted || deps.mayPause?.() === false) {
     return refusal('wsl_move_cancelled')
   }
@@ -143,7 +153,7 @@ async function runMove(
     migrationId,
     scope.workspaceIds,
     request.sleptPanes,
-    prepared.plan.mappedDrives
+    wslMoveRewriteDrives(prepared.plan)
   )
   try {
     const journaled = await journalSleptWslMove(
@@ -239,9 +249,13 @@ async function moveQuiesced(
     bytesTotal
   })
   await sendWslMoveBlobs(host, staged, blobs)
+  stopIfCancelled()
+  await saveWindowsBeforeCommit(deps, prepared, migrationId)
   // Still short of `blobs-transferred`: no commit can exist yet, so a refusal here always resets.
   await proveStillExited(deps, quiesced, prepared)
   stopIfCancelled()
+  // Before `blobs-transferred`, so a failed write resets without the host's answer.
+  deps.keepUnsavedEdits(staged)
   const transferred = advanceWslMove(deps, staged, 'blobs-transferred')
   deps.progress({
     distro,
@@ -254,7 +268,7 @@ async function moveQuiesced(
   // From here a cancel can no longer be honoured: the host may commit whatever this run sees.
   running.commitRequested = true
   // The host publishes the moved projects at commit; an open window must not save its view of them.
-  holdWslMoveWindowWritesForCommit()
+  holdWslMoveWindowWritesForCommit(migrationId)
   deps.progress({ distro, step: 'switching', migrationId, phase: transferred.phase })
   const committed = await commitWslMove(deps, host, transferred, blobs.descriptors)
   return finish(deps, distro, committed.migrationId)
@@ -268,6 +282,7 @@ async function putBack(
   detail: string,
   cause?: unknown
 ): Promise<WslMoveResult> {
+  unlockWslMoveWindowsWithoutCommit(migrationId)
   let reset: Awaited<ReturnType<typeof resetWslMoveToZero>>
   try {
     reset = await resetWslMoveToZero(

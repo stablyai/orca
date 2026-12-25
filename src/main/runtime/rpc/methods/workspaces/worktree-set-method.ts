@@ -13,8 +13,8 @@ export const WORKTREE_SET_METHOD = defineMethod({
     assertHostAccountPinUpdates(params)
     const acknowledgement =
       params.acknowledgeAttention === true && params.isUnread === false
-        ? await runtime
-            .prepareWorkspaceAttentionAcknowledgement(params.worktree)
+        ? await runtime.workspaceChatRecords
+            .attentionAcknowledgement(params.worktree)
             .catch((error: unknown) => {
               console.warn('[notifications] Could not capture workspace read boundary', error)
               return undefined
@@ -103,7 +103,10 @@ export const WORKTREE_SET_METHOD = defineMethod({
       )
       .catch((error: unknown) => {
         // A moved chat's workspace has no row to write once its retained row is gone; the read still counts.
-        if (acknowledgement && runtime.isRowlessWslMovedWorkspace(params.worktree)) {
+        if (
+          acknowledgement &&
+          runtime.structuredSessionLocations.isRowlessWslMovedWorkspace(params.worktree)
+        ) {
           runtime.acknowledgeNotificationAttention(acknowledgement, callerScope)
         }
         throw error

@@ -4,6 +4,10 @@ import type {
   WorkspaceActivityFactsSnapshot,
   WorkspaceTerminalLiveness
 } from '../../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
+import {
+  buildWorkspaceReviewFacts,
+  type WorkspaceReviewFactsSnapshot
+} from '../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import { SidebarClock } from '../sidebar-clock'
 import {
@@ -24,6 +28,21 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
 
   getWorkspaceActivityFacts(): WorkspaceActivityFactsSnapshot {
     return this.workspaceActivityFacts.snapshot()
+  }
+
+  /** Read host-persisted PR facts on demand; windows save cache updates within a second, while orcad uses its existing profile. */
+  async getWorkspaceReviewFacts(): Promise<WorkspaceReviewFactsSnapshot> {
+    if (!this.store) {
+      return { facts: {} }
+    }
+    const { worktrees } = await this.listResolvedWorktreeSnapshot()
+    return {
+      facts: buildWorkspaceReviewFacts(
+        worktrees,
+        this.store.getRepos(),
+        this.store.getGitHubCache().pr
+      )
+    }
   }
 
   protected override installWindowGraph(...args: Parameters<Runtime['installWindowGraph']>) {

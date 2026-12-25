@@ -1,5 +1,5 @@
 import { matchCodexHelperReplies } from './codex-history-replies'
-import type { JournalHistoryItems } from '../../../native-chat/agent-session-journal/journal-history-items'
+import type { JournalHistoryItems } from '../../../native-chat/agent-session-journal/history/journal-history-items'
 import { HISTORY_TOOL_CALL_TYPES } from './codex-history-source-facts'
 import type { CodexHistoryHelper } from './codex-history-helper-import'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'

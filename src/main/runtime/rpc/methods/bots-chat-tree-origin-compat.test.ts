@@ -11,8 +11,8 @@ import { WEB_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runti
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type * as ChatSearchHost from '../../../bots/bot-chat-search-host'
-import { buildBotChatBase } from '../../../bots/bot-chat-tree-base'
-import type * as ChatTreeHost from '../../../bots/bot-chat-tree-host'
+import { buildBotChatBase } from '../../../bots/chat-tree/bot-chat-tree-base'
+import type * as ChatTreeHost from '../../../bots/chat-tree/bot-chat-tree-host'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../../ipc/runtime-client/desktop-renderer-runtime-capabilities'
 import type { AgentSessionRecordReader } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
@@ -97,7 +97,7 @@ const PARTS = vi.hoisted((): { current: ChatTreeHost.BotChatTreeParts | null } =
   current: null
 }))
 
-vi.mock('../../../bots/bot-chat-tree-host', async (actual) => ({
+vi.mock('../../../bots/chat-tree/bot-chat-tree-host', async (actual) => ({
   ...(await actual<typeof ChatTreeHost>()),
   readSharedBotChatTreeParts: async () => PARTS.current!
 }))

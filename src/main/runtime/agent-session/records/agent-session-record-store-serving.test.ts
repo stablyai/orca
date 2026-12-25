@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   journalSqlReaderPath,
   journalSqlWorkerPath
-} from '../../../native-chat/agent-session-journal/journal-sql-worker-bundle.test-fixture'
+} from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture'
 import { initializeJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
 import {
   journalDatabasePath,
@@ -17,8 +17,8 @@ import { acquireOrcadInstanceLock } from '../../../orcad/instance-lock/orcad-ins
 import {
   setLegacyJournalRetirementHost,
   type LegacyJournalRetirementEvent
-} from '../../../native-chat/agent-session-journal/journal-legacy-retirement-outcome'
-import * as legacyRetirementFiles from '../../../native-chat/agent-session-journal/journal-legacy-retirement-files'
+} from '../../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement-outcome'
+import * as legacyRetirementFiles from '../../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement-files'
 import { retireAgentSessionRecordStore } from './agent-session-record-store-slot'
 import * as startupOpen from './local-agent-session-record-store-startup-open'
 import { chatJournalHostServing } from '../../../startup/runtime-startup/chat-journal-startup'

@@ -1,4 +1,4 @@
-// R38 QA: Move to host only read a host that was already connected, so a running distro (restored
+// Move to host only read a host that was already connected, so a running distro (restored
 // or fresh) read as "Couldn't reach" until the user pressed Connect by hand.
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -96,8 +96,9 @@ vi.mock('../../wsl/discovery/wsl-distro-registry-id', async (actual) => ({
   ]
 }))
 vi.mock('../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold', () => ({
-  holdWslMoveWindowWrites: () => {},
-  reloadWslMoveWindowWithWritesHeld: (onReloaded: () => void) => onReloaded()
+  lockWslMoveWindows: async () => ({ saved: true, unsavedFiles: [] }),
+  unlockWslMoveWindows: () => {},
+  reloadWslMoveWindowsNow: async () => {}
 }))
 
 /** The orchestrator's driver, which reads the host only once something connected it. */
@@ -194,7 +195,12 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
       pairingPublicKeyB64: NEW_KEY
     })
     expect(chain()).toEqual([])
-    const state = { repos: [row], folderWorkspaces: [], projectGroups: [] }
+    const state = {
+      repos: [row],
+      folderWorkspaces: [],
+      projectGroups: [],
+      savedTabs: { tabsByWorktree: {} }
+    }
     expect(planWslMove(userDataPath, state, 'Ubuntu', holding)).toMatchObject({
       outcome: 'ready',
       plan: { repoIds: ['repo-1'] }
