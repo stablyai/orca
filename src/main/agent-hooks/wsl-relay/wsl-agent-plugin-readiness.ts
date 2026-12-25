@@ -51,8 +51,15 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
     return false
   }
   const manager = args.manager ?? wslHookRelayManager
+  let enrolled = false
   const launch = polytoken
-    ? { command: args.launchCommand, env: args.launchEnv }
+    ? {
+        command: args.launchCommand,
+        env: args.launchEnv,
+        onEnrolled: () => {
+          enrolled = true
+        }
+      }
     : kind === 'pi' || kind === 'omp'
       ? kind
       : undefined
@@ -64,7 +71,12 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
           return false
         }
         if (polytoken) {
-          return true
+          if (!enrolled) {
+            console.warn(
+              '[agent-hooks] WSL relay connected but Polytoken status and resume are unavailable for this launch. Check hook setup and relaunch.'
+            )
+          }
+          return enrolled
         }
         return Boolean(
           claude

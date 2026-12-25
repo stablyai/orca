@@ -5,12 +5,16 @@ import { installWslGuestHooks, wslPolytokenSettingsKey } from './wsl-hook-fs-ada
 import type { GuestInstallDeps } from './wsl-hook-relay-guest-install'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 
-export type WslPolytokenLaunch = { command?: string; env?: Record<string, string> }
+export type WslPolytokenLaunch = {
+  command?: string
+  env?: Record<string, string>
+  onEnrolled?: () => void
+}
 
 export async function prepareWslPolytokenLaunch(
   deps: GuestInstallDeps,
   state: WslRelayDistroState,
-  { command, env }: WslPolytokenLaunch
+  { command, env, onEnrolled }: WslPolytokenLaunch
 ): Promise<void> {
   const { mux, guestHome, polytokenProfiles, polytokenLaunches } = state
   const pane = env?.ORCA_PANE_KEY
@@ -52,7 +56,10 @@ export async function prepareWslPolytokenLaunch(
     getSettings,
     polytokenProfiles,
     onPolytokenCancelled: () => polytokenLaunches.delete(pane),
-    onLaunchProfile: (profile) => polytokenLaunches.set(pane, { profile, token })
+    onLaunchProfile: (profile) => {
+      polytokenLaunches.set(pane, { profile, token })
+      onEnrolled?.()
+    }
   })
   state.installation = installation
   try {
