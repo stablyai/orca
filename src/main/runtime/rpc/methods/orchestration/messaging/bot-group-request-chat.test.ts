@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type * as RecipientRouting from './recipient-routing'
-import type * as BotGroupRuntime from '../../../../../bots/bot-group-runtime'
+import type * as BotGroupRuntime from '../../../../../bots/groups/bot-group-runtime'
 import type * as BotsChats from '../../bots-chats'
 import {
   DOCS_CHAT,
@@ -18,7 +18,7 @@ const peerScope = vi.hoisted(() => vi.fn())
 const seats = vi.hoisted((): Record<string, string> => ({}))
 // Runs after each seat lookup, so a test can take the seat away mid-send.
 const afterSeatRead = vi.hoisted(() => ({ run: (): void => {} }))
-vi.mock('../../../../../bots/bot-group-runtime', async (original) => {
+vi.mock('../../../../../bots/groups/bot-group-runtime', async (original) => {
   const actual = await original<typeof BotGroupRuntime>()
   return {
     ...actual,
@@ -45,7 +45,7 @@ vi.mock('../../bots-chats', async (original) => ({
   })
 }))
 vi.mock(
-  '../../../../../bots/bot-session-tabs',
+  '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
@@ -53,11 +53,11 @@ vi.mock(
   async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
+  '../../../../../bots/chats/bot-chat-mail-hold',
   async () => (await import('./bot-recipient.test-fixture')).botChatMailHoldMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-status-line',
+  '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
 )
 vi.mock('./recipient-routing', async (original) =>
