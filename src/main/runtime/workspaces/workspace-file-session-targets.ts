@@ -1,7 +1,7 @@
 import { isMobileFileCall } from '../rpc/callers/active-call'
 import { mobileTaskFileRoot } from '../files/mobile-task-file-root'
-import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../terminal/launch/terminal-workspace-scope'
-import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../session-graph/session-graph-authority'
+import type { RuntimeStore } from '../construction/runtime-store-contract'
+import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -13,7 +13,6 @@ import {
   createRepoExecutionHostLookup,
   type ExecutionHostOwnerLookup
 } from '../../../shared/execution-host/worktree-execution-host-resolution'
-import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { buildFolderHostGroupIndex } from '../../../shared/folder-workspaces/folder-host-group-index'
 import { folderIdOfSelector } from '../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
@@ -34,9 +33,6 @@ import {
 } from './catalog/store-workspace-directory-resolution'
 import { folderCatalogOf, type FolderCatalog } from './catalog/workspace-selector-candidates'
 import { isFloatingWorkspaceSelector } from '../../../shared/workspace/identity/floating-workspace-worktree'
-import { RuntimeMarkdownTabOperations } from '../files/paths/runtime-markdown-tab-operations'
-
-const WORKSPACE_PATH_BATCH_CONCURRENCY = 16
 
 type RuntimeFileTargetBatch = {
   readonly scopedReads: ScopedWorktreeReads
@@ -48,48 +44,43 @@ type RuntimeFileTargetBatch = {
 type RuntimeWorkspacePathBatch = RuntimeFileTargetBatch & {
   readonly storeDirectoryReader: StoreWorkspaceDirectoryReader
 }
-export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOperations {
-  protected abstract floatingWorkspaceToResolvedWorktree(
-    ...args: Parameters<
-      OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['floatingWorkspaceToResolvedWorktree']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['floatingWorkspaceToResolvedWorktree']
-  >
 
-  protected abstract resolveFloatingWorkspacePath(
-    ...args: Parameters<
-      OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['resolveFloatingWorkspacePath']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['resolveFloatingWorkspacePath']
-  >
+export type RuntimeWorkspaceFileTargetsHost = {
+  getStore(): RuntimeStore | null
+  requireStore(): RuntimeStore
+  resolveFolderScope(
+    selector: string,
+    options?: { folderCatalog: FolderCatalog }
+  ): Promise<{ folderWorkspace?: FolderWorkspace; connectionId?: string | null } | null>
+  folderToWorktree(folder: FolderWorkspace): ResolvedWorktree
+  resolveFloatingPath(): Promise<string>
+  floatingToWorktree(path: string): ResolvedWorktree
+  resolveGitWorktree(selector: string, scopedReads?: ScopedWorktreeReads): Promise<ResolvedWorktree>
+  /** Matches in a fresh in-memory listing; undefined without one, never starting a Git scan. */
+  peekListedWorktrees(worktreeId: string): readonly ResolvedWorktree[] | undefined
+}
 
-  protected abstract resolveFolderWorkspaceLaunchScope(
-    ...args: Parameters<
-      OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceLaunchScope']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceLaunchScope']
-  >
+/** Where a workspace's files live: its folder and the execution host that reads them. */
+export class RuntimeWorkspaceFileTargets {
+  constructor(private readonly host: RuntimeWorkspaceFileTargetsHost) {}
 
   // Route by worktree host before repo id: same-id host twins and runtime-nested targets cannot use this client's arbitrary repo row (#11163).
-  protected async resolveRuntimeGitTarget(worktreeSelector: string): Promise<{
+  async resolveGitTarget(worktreeSelector: string): Promise<{
     worktree: ResolvedWorktree
     repo?: Repo
     executionHostId: ExecutionHostId
     localGitOptions?: { wslDistro?: string }
   }> {
-    const store = this.requireStore()
+    const store = this.host.requireStore()
     // A folder workspace is its own folder, as its files are (a shared agent's Home is one).
-    const folderScope = await this.resolveFolderWorkspaceLaunchScope(worktreeSelector)
+    const folderScope = await this.host.resolveFolderScope(worktreeSelector)
     if (folderScope?.folderWorkspace) {
       return {
-        worktree: this.folderWorkspaceToResolvedWorktree(folderScope.folderWorkspace),
+        worktree: this.host.folderToWorktree(folderScope.folderWorkspace),
         executionHostId: getConnectionExecutionHostId(folderScope.connectionId)
       }
     }
-    const worktree = await this.resolveGitWorktreeSelector(worktreeSelector)
+    const worktree = await this.host.resolveGitWorktree(worktreeSelector)
     const routing = resolveWorktreeHostRouting(store.getRepos(), worktree)
     if (routing.kind === 'ambiguous') {
       throw new Error('worktree_execution_host_unresolved')
@@ -106,23 +97,23 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
   }
 
   // Resolve the worktree's filesystem host; getRepo(id) conflates host twins, runtime targets, unresolved owners and local paths (#11163).
-  async resolveRuntimeFileTarget(worktreeSelector: string): Promise<{
+  async resolveFileTarget(worktreeSelector: string): Promise<{
     checkoutPath?: string
     worktree: ResolvedWorktree
     executionHostId: ExecutionHostId
   }> {
-    return this.resolveRuntimeFileTargetWithBatch(worktreeSelector)
+    return this.resolveFileTargetWithBatch(worktreeSelector)
   }
 
   /** Resolve a single workspace's directory (TaskFolder root for multi-repo workspaces). */
-  async resolveRuntimeWorkspacePath(workspaceId: string): Promise<string> {
-    const resolved = await this.resolveRuntimeFileTargetWithBatch(`id:${workspaceId}`)
+  async resolveWorkspacePath(workspaceId: string): Promise<string> {
+    const resolved = await this.resolveFileTargetWithBatch(`id:${workspaceId}`)
     return resolved.worktree.taskFolderRoot ?? resolved.worktree.path
   }
 
   /** Create an incremental workspace directory resolver sharing one repo/folder/metadata lookup across calls without triggering cold Git worktree scans. */
-  createRuntimeWorkspacePathResolver(): (workspaceId: string) => Promise<string | null> {
-    const store = this.store
+  createWorkspacePathResolver(): (workspaceId: string) => Promise<string | null> {
+    const store = this.host.getStore()
     const scopedReads = createScopedWorktreeReads()
     const getRepoRegistrations = store?.getRepoRegistrations?.bind(store)
     const hostLookup = getRepoRegistrations
@@ -133,7 +124,7 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
     const batch: RuntimeWorkspacePathBatch = {
       scopedReads,
       storeDirectoryReader: createStoreWorkspaceDirectoryReader(
-        () => this.requireStore(),
+        () => this.host.requireStore(),
         store,
         scopedReads
       ),
@@ -141,10 +132,10 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
       getHostLookup: () =>
         peekScopedRepoOwners(scopedReads) ??
         hostLookup ??
-        readScopedRepoOwners(this.requireStore(), scopedReads),
+        readScopedRepoOwners(this.host.requireStore(), scopedReads),
       getFolderScopeOptions: () => {
         if (!folderScopeOptions) {
-          const catalog = folderCatalogOf(this.store)
+          const catalog = folderCatalogOf(this.host.getStore())
           const foldersById = new Map<string, (typeof catalog.folderWorkspaces)[number][]>()
           for (const folder of catalog.folderWorkspaces) {
             const rows = foldersById.get(folder.id)
@@ -164,36 +155,20 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
         }
         return folderScopeOptions
       },
-      getFloatingWorkspacePath: () => (floatingPathPromise ??= this.resolveFloatingWorkspacePath())
+      getFloatingWorkspacePath: () => (floatingPathPromise ??= this.host.resolveFloatingPath())
     }
     const cache = new Map<string, Promise<string | null>>()
     return (workspaceId: string) => {
       let pending = cache.get(workspaceId)
       if (!pending) {
-        pending = this.resolveRuntimeWorkspaceDirectoryWithBatch(workspaceId, batch)
+        pending = this.resolveDirectoryWithBatch(workspaceId, batch)
         cache.set(workspaceId, pending)
       }
       return pending
     }
   }
 
-  /** Batch-resolve workspace paths sharing one repo/folder/metadata lookup across all ids. */
-  async resolveRuntimeWorkspacePaths(
-    workspaceIds: readonly string[]
-  ): Promise<Map<string, string | null>> {
-    const unique = [...new Set(workspaceIds)]
-    const results = new Map<string, string | null>()
-    if (unique.length === 0) {
-      return results
-    }
-    const resolveOne = this.createRuntimeWorkspacePathResolver()
-    await forEachWithConcurrency(unique, WORKSPACE_PATH_BATCH_CONCURRENCY, async (workspaceId) => {
-      results.set(workspaceId, await resolveOne(workspaceId).catch(() => null))
-    })
-    return results
-  }
-
-  private async resolveRuntimeWorkspaceDirectoryWithBatch(
+  private async resolveDirectoryWithBatch(
     workspaceId: string,
     batch: RuntimeWorkspacePathBatch
   ): Promise<string | null> {
@@ -202,10 +177,9 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
       return await batch.getFloatingWorkspacePath().catch(() => null)
     }
     if (folderIdOfSelector(worktreeSelector) !== undefined) {
-      const folderScope = await this.resolveFolderWorkspaceLaunchScope(
-        worktreeSelector,
-        batch.getFolderScopeOptions()
-      ).catch(() => null)
+      const folderScope = await this.host
+        .resolveFolderScope(worktreeSelector, batch.getFolderScopeOptions())
+        .catch(() => null)
       return folderScope?.folderWorkspace?.folderPath ?? null
     }
     const parsed = splitWorktreeIdForFilesystem(workspaceId)
@@ -213,23 +187,18 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
       return null
     }
     // Read any fresh in-memory fleet snapshot synchronously so a TTL tick cannot trigger cold Git scans.
-    const cachedSnapshot = this.hasFreshResolvedWorktreeCache()
-      ? this.resolvedWorktrees.peek()
-      : null
-    if (cachedSnapshot) {
-      const indexed = this.resolvedWorktrees.matchById(cachedSnapshot.worktrees, workspaceId)
-      if (indexed && indexed.length === 1) {
-        const target = this.runtimeFileTargetForWorktree(indexed[0]!, batch.getHostLookup())
-        return target.worktree.taskFolderRoot?.trim() || target.worktree.path
-      }
-      if (indexed && indexed.length > 1) {
-        throw new Error('worktree_execution_host_unresolved')
-      }
+    const indexed = this.host.peekListedWorktrees(workspaceId)
+    if (indexed && indexed.length === 1) {
+      const target = this.forWorktree(indexed[0]!, batch.getHostLookup())
+      return target.worktree.taskFolderRoot?.trim() || target.worktree.path
+    }
+    if (indexed && indexed.length > 1) {
+      throw new Error('worktree_execution_host_unresolved')
     }
     return batch.storeDirectoryReader.resolveParsedWorktree(workspaceId, parsed)
   }
 
-  private async resolveRuntimeFileTargetWithBatch(
+  private async resolveFileTargetWithBatch(
     worktreeSelector: string,
     batch?: RuntimeFileTargetBatch
   ): Promise<{
@@ -240,29 +209,26 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
     // Floating workspaces have no row; resolve their authority centrally.
     if (isFloatingWorkspaceSelector(worktreeSelector)) {
       return {
-        worktree: this.floatingWorkspaceToResolvedWorktree(
-          await (batch ? batch.getFloatingWorkspacePath() : this.resolveFloatingWorkspacePath())
+        worktree: this.host.floatingToWorktree(
+          await (batch ? batch.getFloatingWorkspacePath() : this.host.resolveFloatingPath())
         ),
         executionHostId: LOCAL_EXECUTION_HOST_ID
       }
     }
     const folderScope =
       folderIdOfSelector(worktreeSelector) !== undefined
-        ? await this.resolveFolderWorkspaceLaunchScope(
-            worktreeSelector,
-            batch?.getFolderScopeOptions()
-          )
+        ? await this.host.resolveFolderScope(worktreeSelector, batch?.getFolderScopeOptions())
         : null
     if (folderScope?.folderWorkspace) {
       // Folder inference already rejects ambiguity; no repo row or runtime-environment owner can override it.
       return {
-        worktree: this.folderWorkspaceToResolvedWorktree(folderScope.folderWorkspace),
+        worktree: this.host.folderToWorktree(folderScope.folderWorkspace),
         executionHostId: getConnectionExecutionHostId(folderScope.connectionId)
       }
     }
 
-    const target = this.runtimeFileTargetForWorktree(
-      await this.resolveGitWorktreeSelector(worktreeSelector, undefined, batch?.scopedReads),
+    const target = this.forWorktree(
+      await this.host.resolveGitWorktree(worktreeSelector, batch?.scopedReads),
       batch?.getHostLookup()
     )
     const { worktree } = target
@@ -276,14 +242,14 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
     return target
   }
 
-  protected runtimeFileTargetForWorktree(
+  forWorktree(
     worktree: ResolvedWorktree,
     repoLookup?: ExecutionHostOwnerLookup<LaunchHostRepo>
   ): {
     worktree: ResolvedWorktree
     executionHostId: ExecutionHostId
   } {
-    const store = this.requireStore()
+    const store = this.host.requireStore()
     const getRepoRegistrations = store.getRepoRegistrations?.bind(store)
     const lookup: ExecutionHostOwnerLookup<LaunchHostRepo> | undefined =
       repoLookup ??

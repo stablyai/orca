@@ -1,6 +1,10 @@
 import { getRepoRegistrationHostIds } from '../../../shared/repository/repo-host-identity'
 import { isRemoteRuntimePtyId } from '../../../shared/remote-runtime/remote-runtime-pty-id'
-import { OrcaRuntimeWithDetectedCheckoutsAndLiveContent } from './workspace-facts/orca-runtime-detected-checkouts-live-content'
+import { OrcaRuntimeWithWorkspaceActivityFacts } from './workspace-facts/orca-runtime-workspace-activity-facts'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { runtimeVisibleRepos } from '../workspaces/catalog/runtime-visible-catalog'
+import { DetectedCheckoutsProducer } from './workspace-rows/detected-checkouts-producer'
+import { WorkspaceLiveContentProducer } from './workspace-facts/workspace-live-content-producer'
 import type { OrcaRuntimeWithAgentTransitions } from '../construction/orca-runtime-agent-transitions'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../../../shared/workspace-view/sleeping-workspace-visibility'
@@ -46,9 +50,18 @@ import type { RpcCallerScope } from '../rpc/callers/rpc-caller-scope'
  * Feeds main's sleeping retention, and owns the host's sort stamps: clients sort by those, so main
  * keeps no order of its own.
  */
-export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDetectedCheckoutsAndLiveContent {
+export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithWorkspaceActivityFacts {
   // The top runtime class builds it; read only after construction.
   declare readonly workspaceRows: WorkspaceRowsProducer | null
+  readonly detectedCheckouts = new DetectedCheckoutsProducer({
+    repos: () => runtimeVisibleRepos(this.store).filter((repo) => !isFolderRepo(repo)),
+    listDetected: (repo) => this.listDetectedWorktreesForResolvedRepo(repo),
+    onClientEvent: (listener, options) => this.onClientEvent(listener, options)
+  })
+  readonly workspaceLiveContent = new WorkspaceLiveContentProducer({
+    leafGroups: () => this.leavesByPtyId.values(),
+    countLivePtys: (worktreeId) => this.getLivePtyIdsForWorktree(worktreeId, 'host').size
+  })
   private readonly sidebarTemporal = new SidebarRetentionOwner(this.sidebarClock, {
     // The durable file keeps the hide form; the window reads it the same way at hydration.
     showSleepingWorkspaces: () =>
@@ -80,7 +93,7 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
       this.workspaceViewers.isViewing(worktreeId, paneKey, hostId),
     onStampsWritten: (worktreeId) => {
       this.invalidateResolvedWorktreeCache()
-      this.sortStampNotices.schedule(worktreeId)
+      this.terminalActivity.stampNotices.schedule(worktreeId)
     },
     isHostListPane: (paneKey, worktreeId) =>
       this.agentTransitions.isHostListPane(paneKey, worktreeId),
@@ -104,10 +117,11 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
       isWslMoveProjectBlocked(this.store ?? undefined, wslMoveProjectRefForWorkspace(worktreeId))
   })
 
-  constructor(
-    ...args: ConstructorParameters<typeof OrcaRuntimeWithDetectedCheckoutsAndLiveContent>
-  ) {
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithWorkspaceActivityFacts>) {
     super(...args)
+    this.workspaceActivityFacts.onWorkspaceRefreshed((worktreeId) =>
+      this.workspaceLiveContent.refresh(worktreeId)
+    )
     this.workspaceActivityFacts.revision.onChange(() => this.sidebarTemporal.noteActivityChange())
     this.store?.onUIChanged?.(() => this.sidebarTemporal.noteViewChange())
     this.terminalRunFacts.onInput((ptyId, now) => this.terminalUse.noteTerminalUse(ptyId, now))
@@ -200,8 +214,8 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
     }
     // Phone ids cannot disambiguate same-id workspaces on two hosts; guessing would clear another host's unread flag.
     if (!this.isTwinRepoWorkspace(worktreeId) && writeUnreadFlag(this.store, workspace, false)) {
-      this.sortStampNotices.cancel(worktreeId)
-      this.notifySortStampsChanged(worktreeId)
+      this.terminalActivity.stampNotices.cancel(worktreeId)
+      this.terminalActivity.notifyStamped(worktreeId)
     }
     return this.workspaceViewers.openPhoneSession(worktreeId)
   }
@@ -234,7 +248,7 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
       detachTransitions()
       detachActivity()
       this.sidebarTemporal.dispose()
-      this.sortStampNotices.dispose()
+      this.terminalActivity.stampNotices.dispose()
     }
   }
 
@@ -248,7 +262,7 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
       isActive: (worktreeId) => worktreeId in facts || paused.has(worktreeIdentityKey(worktreeId)),
       // A sleep this host ran (or is running) is definitive: no grace.
       isUnverifiableGap: (worktreeId) =>
-        !this.terminalSleepStateByHostWorktree.hasWorktree(worktreeId) &&
+        !this.terminalLeases.sleepStates.hasWorktree(worktreeId) &&
         (this.mobileSessionTabsByWorktree
           .get(worktreeId)
           ?.tabs.some((tab) => tab.type === 'terminal') ??

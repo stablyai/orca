@@ -157,6 +157,16 @@ const FILES_REPAIR_SQL =
     'claude_harness_title_files_version',
     `sessions.agent = 'claude' AND sessions.title LIKE '<%'`
   ) +
+  // Handed-off sessions titled with the opening of Orca's hand-off prompt.
+  sessionFilesRepairSql(
+    'handed_off_title_files_version',
+    `sessions.title LIKE 'Continue work from the prior Orca session%' OR sessions.title LIKE 'The saved chat history below provides context%'`
+  ) +
+  // Claude titles opening with editor context, and Codex titles holding a `!` command's record.
+  sessionFilesRepairSql(
+    'injected_block_title_files_version',
+    `(sessions.agent = 'claude' AND (sessions.title LIKE '<ide_%' OR sessions.title LIKE '<terminal name=%' OR sessions.title LIKE '<browser%')) OR (sessions.agent = 'codex' AND sessions.title LIKE '<user_shell_command>%')`
+  ) +
   // Untitled Kiro CLI transcripts indexed with the generated title before the first-Prompt fallback.
   sessionFilesRepairSql(
     'kiro_cli_prompt_title_files_version',

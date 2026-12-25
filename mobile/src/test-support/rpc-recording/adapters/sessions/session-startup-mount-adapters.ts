@@ -89,6 +89,7 @@ export function sessionStartupMountAdapters(
             activeHandleRef,
             activeSessionTabTypeRef: { current: 'terminal' },
             pendingSelectionRef: { current: null },
+            tabSwitchSeqRef: { current: 0 },
             selectedSessionTabIdRef: { current: null },
             pendingBrowserFocusPageIdRef: { current: null },
             pendingTerminalActivationAttemptRef: { current: null },
