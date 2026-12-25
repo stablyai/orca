@@ -17,14 +17,33 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getProjectIdentityKey } from '../../../../shared/project/host-setup/project-host-setup-projection'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type { OrcaVmRecipe } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { loadQuickStartupPlan } from '../composer-state/submission/load-quick-startup-plan'
 import { quickLaunchRoutes } from '../composer-state/submission/quick-creation-request'
 
 export type VmRecipeShortcutModalData = {
-  projectName: string
   recipes: Pick<OrcaVmRecipe, 'id' | 'name'>[]
   choose: (recipeId: string) => void
+}
+
+const recipePreferences = new Map<string, string>()
+
+function readRecipePreference(key: string): string | null {
+  try {
+    return recipePreferences.get(key) ?? localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function saveRecipePreference(key: string, recipeId: string): void {
+  recipePreferences.set(key, recipeId)
+  try {
+    localStorage.setItem(key, recipeId)
+  } catch {
+    // Keep the choice for this window even if persistence is unavailable.
+  }
 }
 
 function openVmSetup(repoId: string | null): void {
@@ -38,7 +57,12 @@ export function createVmWorkspaceFromShortcut(): void {
 
 async function createVmWorkspace(): Promise<void> {
   const origin = useAppStore.getState()
-  if (isWebClientLocation() || origin.activeView !== 'terminal' || isModalBackdropShown()) {
+  if (
+    isWebClientLocation() ||
+    origin.activeView !== 'terminal' ||
+    origin.activeModal !== 'none' ||
+    isModalBackdropShown()
+  ) {
     return
   }
   const focused = selectRepoByIdForActiveWorkspace(origin, origin.activeRepoId)
@@ -52,15 +76,22 @@ async function createVmWorkspace(): Promise<void> {
     return
   }
   const focusedHostId = getRepoExecutionHostId(focused)
-  const projectId =
-    origin.projectHostSetups.find(
-      ({ repoId, hostId }) => repoId === focused.id && hostId === focusedHostId
-    )?.projectId ?? getProjectIdentityKey(focused)
-  const isLocalGit = (repo: typeof focused): boolean =>
+  const projectIds = new Set(
+    origin.projectHostSetups
+      .filter(({ repoId, hostId }) => repoId === focused.id && hostId === focusedHostId)
+      .map(({ projectId }) => projectId)
+  )
+  if (projectIds.size > 1) {
+    openVmSetup(null)
+    return
+  }
+  const projectId = projectIds.values().next().value ?? getProjectIdentityKey(focused)
+  const isLocalGit = (repo: Repo): boolean =>
     isGitRepoKind(repo) && getRepoExecutionHostId(repo) === 'local' && !repo.connectionId
-  const source = isLocalGit(focused)
-    ? focused
-    : origin.repos.find((repo) => isLocalGit(repo) && getProjectIdentityKey(repo) === projectId)
+  const sources = isLocalGit(focused)
+    ? [focused]
+    : origin.repos.filter((repo) => isLocalGit(repo) && getProjectIdentityKey(repo) === projectId)
+  const source = sources.length === 1 ? sources[0] : undefined
 
   if (!source || !origin.settings?.experimentalEphemeralVms) {
     openVmSetup(source?.id ?? null)
@@ -96,10 +127,8 @@ async function createVmWorkspace(): Promise<void> {
   }
 
   const preferenceKey = `orca.vm-workspace-shortcut.recipe:${projectId}`
-  const preferred =
-    recipes.length === 1
-      ? recipes[0]
-      : recipes.find(({ id }) => id === localStorage.getItem(preferenceKey))
+  const remembered = recipes.length > 1 ? readRecipePreference(preferenceKey) : null
+  const preferred = recipes.length === 1 ? recipes[0] : recipes.find(({ id }) => id === remembered)
   const start = async (recipe: OrcaVmRecipe): Promise<void> => {
     const [retired, { buildQuickComposerStartup }] = await Promise.all([
       window.api.worktrees.listRetiredNames({ repoId: source.id }),
@@ -175,12 +204,11 @@ async function createVmWorkspace(): Promise<void> {
     await start(preferred)
   } else if (stillFocused()) {
     const data: VmRecipeShortcutModalData = {
-      projectName: source.displayName,
       recipes: recipes.map(({ id, name }) => ({ id, name })),
       choose: (recipeId) => {
         const recipe = recipes.find(({ id }) => id === recipeId)
         if (recipe) {
-          localStorage.setItem(preferenceKey, recipeId)
+          saveRecipePreference(preferenceKey, recipeId)
           appStoreActions.closeModal()
           void start(recipe).catch((error: unknown) => toast.error(errorMessage(error)))
         }

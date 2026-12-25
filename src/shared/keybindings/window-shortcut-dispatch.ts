@@ -57,7 +57,7 @@ export function resolveWindowShortcutDispatch(
   if (
     (action.type === 'toggleQuickCommandsMenu' ||
       action.type === 'toggleQuickOpen' ||
-      action.type === 'createVmWorkspace') &&
+      (action.type === 'openNewWorkspace' && action.vm)) &&
     isAutoRepeat
   ) {
     return 'consume'

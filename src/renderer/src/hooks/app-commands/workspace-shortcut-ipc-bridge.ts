@@ -106,11 +106,14 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
   )
   unsubs.push(window.api.ui.onToggleQuickCommandsMenu(toggleQuickCommandsMenuFromShortcut))
   unsubs.push(
-    window.api.ui.onOpenNewWorkspace(() => {
-      openNewWorkspaceFromShortcut(useAppStore.getState())
+    window.api.ui.onOpenNewWorkspace((kind) => {
+      if (kind === 'vm') {
+        createVmWorkspaceFromShortcut()
+      } else {
+        openNewWorkspaceFromShortcut(useAppStore.getState())
+      }
     })
   )
-  unsubs.push(window.api.ui.onCreateVmWorkspace(createVmWorkspaceFromShortcut))
   if (window.api.ui.onOpenWorkspaceBoard) {
     unsubs.push(window.api.ui.onOpenWorkspaceBoard(openWorkspaceBoardFromShortcut))
   }

@@ -3,6 +3,7 @@ import type { agentPickerLaunchInputs } from '../../../../../shared/agent-launch
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
 import type {
+  WorkspaceLinkedItem as FolderWorkspaceLinkedTask,
   GitPushTarget,
   WorkspaceLinkedItem,
   WorkspaceStatus
@@ -31,6 +32,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type { EnvironmentDoctorCheck } from '../../../../../shared/workspace-setup/environment-doctor/environment-doctor-types'
 import type { NativeChatComposerDraftImage } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
 import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { EphemeralVmCreationRecipe } from './ephemeral-vm-worktree-creation'
 
 /** Creation phases include renderer preflight, base fetch and worktree add; remote/runtime can skip git phases, while VM recipes provision before runtime creation. */
 export type WorktreeCreationPhase = 'preparing' | 'provisioning-vm' | 'fetching' | 'creating'
@@ -58,13 +60,7 @@ export type WorktreeCreationRequest = {
   /** Source-host commit captured before a provisioned-root recipe starts. */
   ephemeralVmExpectedRefHead?: string
   // Retain a serializable recipe so failed creates can rerun provisioning.
-  ephemeralVmRecipe?: {
-    sourceRepoId: string
-    recipeId: string
-    projectId: string
-    checkoutMode?: 'orca-worktree' | 'provisioned-root'
-    useRemoteDefaultRef?: boolean
-  }
+  ephemeralVmRecipe?: EphemeralVmCreationRecipe
   // Capture local/runtime progress routing at submit so focus changes cannot alter Retry behavior.
   worktreeCreateProgressMode?: WorktreeCreationProgressMode
   name: string
@@ -78,13 +74,12 @@ export type WorktreeCreationRequest = {
   /** Hash of the setup content confirmed at submit; the host compares it with the created branch's. */
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
-  approvedVmRecipeHash?: string
   /** Inspect and confirm scripts on the captured host after the composer closes. */
   hookPreparation?: {
     executionHostId?: ExecutionHostId
     confirmVmRecipe?: boolean
     issueCommand?: {
-      provider: WorkspaceLinkedItem['provider'] | null
+      provider: FolderWorkspaceLinkedTask['provider'] | null
       issueNumber: number
       artifactUrl: string | null
     }
@@ -228,10 +223,11 @@ export { pendingCreationChatDraftScopeKey } from '#shared/native-chat/input/draf
 export function pendingCreationHeldChatMessage(
   entry: Pick<PendingWorktreeCreation, 'heldChatMessage' | 'request'>
 ): string | null {
+  if (entry.heldChatMessage !== undefined) {
+    return entry.heldChatMessage
+  }
   const { quickPrompt, promptDelivery } = entry.request
-  return (
-    entry.heldChatMessage ?? (promptDelivery !== 'draft' && quickPrompt.trim() ? quickPrompt : null)
-  )
+  return promptDelivery !== 'draft' && quickPrompt.trim() ? quickPrompt : null
 }
 
 /** The pending chat surface owns the first message and draft; hand both to the chat launch. */

@@ -23,6 +23,7 @@ export async function readHookScriptContentForApproval(args: {
   groupId?: string
   createSource?: SetupHooksCreateSource
   preinspectedHooks?: OrcaHooks | null
+  requireVmRecipeInspection?: boolean
   pairing?: { isCurrent: () => boolean }
 }): Promise<{ ok: true; scriptContent: string } | { ok: false; approval: HookTrustApproval }> {
   try {
@@ -46,7 +47,7 @@ export async function readHookScriptContentForApproval(args: {
     const sourcePolicy = resolveHookCommandSourcePolicy(repo?.hookSettings?.commandSourcePolicy, {
       hasLocalScript: Boolean(localScript)
     })
-    if (sourcePolicy === 'local-only' && args.scriptKind !== 'vmRecipe') {
+    if (sourcePolicy === 'local-only' && !args.requireVmRecipeInspection) {
       return { ok: false, approval: RUN_ANY }
     }
     let yamlHooks: OrcaHooks | null

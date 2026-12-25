@@ -1,6 +1,10 @@
 import React from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
+import { CommandDialog, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
+import { useTranslate } from '@/i18n/use-translate'
+import type { VmRecipeShortcutModalData } from '@/hooks/app-commands/new-vm-workspace-command'
 
 const WorktreeMetaDialog = lazyWithRetry(
   () => import('./workspace-card/metadata/WorktreeMetaDialog')
@@ -20,9 +24,6 @@ const ForgetSshWorkspaceDialog = lazyWithRetry(
 const WslDriveUncConversionDialog = lazyWithRetry(
   () => import('../wsl-drive-project/WslDriveUncConversionDialog')
 )
-const VmRecipeShortcutDialog = lazyWithRetry(
-  () => import('./workspace-creation/VmRecipeShortcutDialog')
-)
 
 /** Sidebar modal flows, hosted at the app root: Settings opens some while no sidebar is mounted. */
 export function SidebarModalHost(): React.JSX.Element {
@@ -37,5 +38,38 @@ export function SidebarModalHost(): React.JSX.Element {
       {activeModal === 'wsl-drive-unc-convert' ? <WslDriveUncConversionDialog /> : null}
       {activeModal === 'choose-vm-recipe' ? <VmRecipeShortcutDialog /> : null}
     </React.Suspense>
+  )
+}
+
+function VmRecipeShortcutDialog(): React.JSX.Element | null {
+  const t = useTranslate()
+  // The shortcut owns this modal's payload.
+  const { recipes, choose } = useAppStoreKey('modalData') as Partial<VmRecipeShortcutModalData>
+  if (!recipes?.length || !choose) {
+    return null
+  }
+  const title = t('workspace.vmShortcut.chooseRecipe', 'Choose a VM recipe')
+  return (
+    <CommandDialog
+      open
+      title={title}
+      description={title}
+      commandProps={{ tabIndex: 0 }}
+      onOpenChange={(open) => {
+        if (!open) {
+          appStoreActions.closeModal()
+        }
+      }}
+    >
+      <CommandList>
+        <CommandGroup heading={title}>
+          {recipes.map(({ id, name }) => (
+            <CommandItem key={id} value={id} onSelect={choose}>
+              {name}
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      </CommandList>
+    </CommandDialog>
   )
 }

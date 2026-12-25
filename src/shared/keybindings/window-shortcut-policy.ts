@@ -34,8 +34,7 @@ export type WindowShortcutAction =
   | { type: 'toggleRightSidebar' }
   | { type: 'toggleQuickOpen' }
   | { type: 'toggleQuickCommandsMenu' }
-  | { type: 'openNewWorkspace' }
-  | { type: 'createVmWorkspace' }
+  | { type: 'openNewWorkspace'; vm?: true }
   | { type: 'openWorkspaceBoard' }
   | { type: 'openTasks' }
   | { type: 'toggleAgentDashboard' }
@@ -210,7 +209,7 @@ export function resolveWindowShortcutAction(
   }
 
   if (keybindingMatchesAction('workspace.createVm', input, platform, keybindings, options)) {
-    return { type: 'createVmWorkspace' }
+    return { type: 'openNewWorkspace', vm: true }
   }
 
   if (keybindingMatchesAction('workspace.openBoard', input, platform, keybindings, options)) {
@@ -301,9 +300,7 @@ export function getWindowShortcutActionId(action: WindowShortcutAction): Keybind
     case 'toggleQuickCommandsMenu':
       return 'tab.openQuickCommandsMenu'
     case 'openNewWorkspace':
-      return 'workspace.create'
-    case 'createVmWorkspace':
-      return 'workspace.createVm'
+      return action.vm ? 'workspace.createVm' : 'workspace.create'
     case 'openWorkspaceBoard':
       return 'workspace.openBoard'
     case 'openTasks':

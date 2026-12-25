@@ -5,27 +5,47 @@ import { resolveDefaultBaseRefWithLocalGit } from '../git/refs/resolution/repo-d
 import { getLocalProjectGitExecOptions } from '../workspaces/execution-host/project-runtime-git-options'
 import { resolveWorktreeCreateBase } from '../workspaces/creation/worktree-create-base'
 import { resolveWorktreeAddBaseRef } from '../../shared/worktree/base-refs/base-ref'
+import { splitRemoteBranchNameByKnownRemote } from '../../shared/git/remotes/git-effective-upstream'
+import { isSafeGitRefName } from '../../shared/git/status/git-status-upstream-ref'
 
 const PROVISIONED_ROOT_SOURCE_REF_TIMEOUT_MS = 15_000
+const TRACKING_REF_PREFIX = 'refs/remotes/'
 
 export async function resolveProvisionedRootRemoteDefault(
   store: Store,
   repo: Repo,
   signal?: AbortSignal
 ): Promise<{ ref: string; head: string; remoteUrl: string } | null> {
-  const remote = repo.gitRemoteIdentity?.remoteName ?? 'origin'
   const options = {
     ...getLocalProjectGitExecOptions(store, repo),
     signal,
     timeout: PROVISIONED_ROOT_SOURCE_REF_TIMEOUT_MS
   }
+  const runGit = (args: string[]) => gitExecFileAsync(args, options)
   try {
+    const base = repo.worktreeBaseRef?.trim()
+    const tracking =
+      base && (!base.startsWith('refs/') || base.startsWith(TRACKING_REF_PREFIX))
+        ? await splitRemoteBranchNameByKnownRemote(runGit, base.replace(/^refs\/remotes\//, ''))
+        : null
+    if (base?.startsWith('refs/') && !base.startsWith('refs/heads/') && !tracking) {
+      return null
+    }
+    const remote = tracking?.remoteName ?? repo.gitRemoteIdentity?.remoteName ?? 'origin'
+    const branch = tracking?.branchName ?? base?.replace(/^refs\/heads\//, '')
+    const target = !branch || branch === 'HEAD' ? 'HEAD' : `refs/heads/${branch}`
+    if (target !== 'HEAD' && !isSafeGitRefName(target)) {
+      return null
+    }
     const [{ stdout: refs }, { stdout: url }] = await Promise.all([
-      gitExecFileAsync(['ls-remote', '--symref', '--', remote, 'HEAD'], options),
-      gitExecFileAsync(['remote', 'get-url', '--', remote], options)
+      runGit(['ls-remote', '--symref', '--', remote, target]),
+      runGit(['remote', 'get-url', '--', remote])
     ])
-    const ref = /^ref: (refs\/heads\/\S+)\tHEAD\r?$/m.exec(refs)?.[1]
-    const head = /^([a-f0-9]{40}|[a-f0-9]{64})\tHEAD\r?$/m.exec(refs)?.[1]
+    const ref = target === 'HEAD' ? /^ref: (refs\/heads\/\S+)\tHEAD\r?$/m.exec(refs)?.[1] : target
+    const head = refs
+      .split(/\r?\n/)
+      .map((line) => line.split('\t'))
+      .find(([oid, name]) => name === target && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid))?.[0]
     const remoteUrl = url.trim()
     return ref && head && remoteUrl ? { ref, head, remoteUrl } : null
   } catch {
@@ -82,30 +102,26 @@ async function resolveRemoteSource(
   const qualified = await resolveWorktreeAddBaseRef(ref, async (candidate) =>
     Boolean(await resolveHead(candidate))
   )
-  const prefix = 'refs/remotes/'
-  if (!qualified.startsWith(prefix)) {
+  if (!qualified.startsWith(TRACKING_REF_PREFIX)) {
     return null
   }
   try {
-    const { stdout } = await gitExecFileAsync(['remote'], {
-      ...gitOptions,
-      timeout: PROVISIONED_ROOT_SOURCE_REF_TIMEOUT_MS
-    })
-    const shortRef = qualified.slice(prefix.length)
-    const remote = stdout
-      .split(/\r?\n/)
-      .map((entry) => entry.trim())
-      .filter((entry) => shortRef.startsWith(`${entry}/`))
-      .sort((left, right) => right.length - left.length)[0]
-    const branch = remote ? shortRef.slice(remote.length + 1) : ''
-    if (!remote || !branch) {
+    const runGit = (args: string[]) =>
+      gitExecFileAsync(args, {
+        ...gitOptions,
+        timeout: PROVISIONED_ROOT_SOURCE_REF_TIMEOUT_MS
+      })
+    const tracking = await splitRemoteBranchNameByKnownRemote(
+      runGit,
+      qualified.slice(TRACKING_REF_PREFIX.length)
+    )
+    if (!tracking) {
       return null
     }
-    const { stdout: remoteUrl } = await gitExecFileAsync(['remote', 'get-url', '--', remote], {
-      ...gitOptions,
-      timeout: PROVISIONED_ROOT_SOURCE_REF_TIMEOUT_MS
-    })
-    return remoteUrl.trim() ? { ref: `refs/heads/${branch}`, remoteUrl: remoteUrl.trim() } : null
+    const { stdout: remoteUrl } = await runGit(['remote', 'get-url', '--', tracking.remoteName])
+    return remoteUrl.trim()
+      ? { ref: `refs/heads/${tracking.branchName}`, remoteUrl: remoteUrl.trim() }
+      : null
   } catch {
     return null
   }

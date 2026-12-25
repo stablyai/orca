@@ -47,10 +47,7 @@ export function sendResolvedWindowShortcutAction(
       mainWindow.webContents.send('ui:toggleQuickCommandsMenu')
       return
     case 'openNewWorkspace':
-      mainWindow.webContents.send('ui:openNewWorkspace')
-      return
-    case 'createVmWorkspace':
-      mainWindow.webContents.send('ui:createVmWorkspace')
+      mainWindow.webContents.send('ui:openNewWorkspace', ...(action.vm ? ['vm'] : []))
       return
     case 'openWorkspaceBoard':
       mainWindow.webContents.send('ui:openWorkspaceBoard')

@@ -213,7 +213,8 @@ export async function ensureHooksApproved(
   createSource?: SetupHooksCreateSource,
   context: HookTrustContext = 'workspace',
   review?: 'automation',
-  preinspectedHooks?: OrcaHooks | null
+  preinspectedHooks?: OrcaHooks | null,
+  requireVmRecipeInspection = false
 ): Promise<HookTrustApproval> {
   return enqueueTrustPrompt(async () => {
     if (isCancelled() || signal?.aborted) {
@@ -258,6 +259,7 @@ export async function ensureHooksApproved(
       groupId: group?.id,
       createSource,
       preinspectedHooks,
+      requireVmRecipeInspection,
       pairing: paired.pairing
     })
     if (!content.ok) {

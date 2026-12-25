@@ -24,6 +24,7 @@ export async function prepareWorktreeCreationHooks(
   }
 
   const trustContext = request.ephemeralVmRecipe ? 'vm' : 'workspace'
+  const shortcutRecipe = request.ephemeralVmRecipe?.useRemoteDefaultRef === true
   const isCancelled = (): boolean => !useAppStore.getState().pendingWorktreeCreations[creationId]
   const confirmVmRecipe = () =>
     ensureHooksApproved(
@@ -35,7 +36,10 @@ export async function prepareWorktreeCreationHooks(
       isCancelled,
       undefined,
       undefined,
-      trustContext
+      trustContext,
+      undefined,
+      undefined,
+      shortcutRecipe
     )
   const confirmed = await confirmWorkspaceSetupDecision(
     useAppStore.getState,
@@ -72,14 +76,17 @@ export async function prepareWorktreeCreationHooks(
     })
   }
 
-  let approvedVmRecipeHash = request.approvedVmRecipeHash
+  let ephemeralVmRecipe = request.ephemeralVmRecipe
   if (preparation.confirmVmRecipe) {
     const approval = await confirmVmRecipe()
     if (isCancelled()) {
       return null
     }
     if (approval.decision === 'skip') {
-      if (approval.skipReason === 'inspection-failed' || approval.skipReason === 'save-failed') {
+      if (
+        shortcutRecipe &&
+        (approval.skipReason === 'inspection-failed' || approval.skipReason === 'save-failed')
+      ) {
         throw new Error(
           translate(
             'workspace.vmShortcut.approvalFailed',
@@ -90,7 +97,9 @@ export async function prepareWorktreeCreationHooks(
       useAppStore.getState().removePendingWorktreeCreation(creationId)
       return null
     }
-    approvedVmRecipeHash = approval.approvedContentHash
+    if (shortcutRecipe && ephemeralVmRecipe) {
+      ephemeralVmRecipe = { ...ephemeralVmRecipe, approvedRecipeHash: approval.approvedContentHash }
+    }
   }
 
   const prepared: WorktreeCreationRequest = {
@@ -99,7 +108,7 @@ export async function prepareWorktreeCreationHooks(
     executionHostId: request.executionHostId ?? preparation.executionHostId,
     setupDecision,
     ...pickApprovedSetupHashes(confirmed),
-    approvedVmRecipeHash,
+    ...(ephemeralVmRecipe ? { ephemeralVmRecipe } : {}),
     issueCommand
   }
   useAppStore.getState().updatePendingWorktreeCreation(creationId, {

@@ -134,12 +134,10 @@ export const uiStateAndMenuCommandsApi = {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:toggleQuickCommandsMenu', listener)
   },
-  onOpenNewWorkspace: (callback: () => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent) => callback()
+  onOpenNewWorkspace: (callback: (kind?: 'vm') => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, kind?: 'vm') => callback(kind)
     return subscribeToIpc('ui:openNewWorkspace', listener)
   },
-  onCreateVmWorkspace: (callback: () => void): (() => void) =>
-    subscribeToIpc('ui:createVmWorkspace', () => callback()),
   onOpenWorkspaceBoard: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:openWorkspaceBoard', listener)

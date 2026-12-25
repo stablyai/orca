@@ -65,7 +65,7 @@ function startWorktreeCreation(creationId: string, request: WorktreeCreationRequ
       creationId,
       originView,
       formatWorkspaceCreateError(error),
-      request.ephemeralVmRecipe ? request : undefined
+      request.ephemeralVmRecipe?.useRemoteDefaultRef ? request : undefined
     )
   })
 }
@@ -136,10 +136,10 @@ function revealPendingCreation(
   )
   seedPendingChatDraft(creationId, request)
   // Creation UI renders only in terminal view; activate it before publishing the panel.
-  if (select && loaderVisible) {
-    store.setActiveView('terminal')
-  }
   if (select) {
+    if (loaderVisible) {
+      store.setActiveView('terminal')
+    }
     store.setSidebarOpen(true)
   }
 }
@@ -212,7 +212,10 @@ export function continueBackgroundWorktreeCreation(
 export function retryBackgroundWorktreeCreation(creationId: string): void {
   const store = useAppStore.getState()
   const entry = store.pendingWorktreeCreations[creationId]
-  if (!entry || entry.status !== 'error') {
+  if (
+    !entry ||
+    (entry.request.ephemeralVmRecipe?.useRemoteDefaultRef && entry.status !== 'error')
+  ) {
     return
   }
   if (entry.chatInputHandedOff && entry.worktreeId) {

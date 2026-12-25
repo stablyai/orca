@@ -20,6 +20,15 @@ import {
   appendProvisioningWarnings
 } from '@/lib/workspace/creation/pending-creation-provisioning-log'
 
+export type EphemeralVmCreationRecipe = {
+  sourceRepoId: string
+  recipeId: string
+  projectId: string
+  checkoutMode?: 'orca-worktree' | 'provisioned-root'
+  useRemoteDefaultRef?: boolean
+  approvedRecipeHash?: string
+}
+
 export async function prepareRequestForCreate(
   creationId: string,
   request: WorktreeCreationRequest
@@ -33,7 +42,7 @@ export async function prepareRequestForCreate(
 async function prepareEphemeralVmRecipeRequest(
   creationId: string,
   request: WorktreeCreationRequest,
-  recipe: NonNullable<WorktreeCreationRequest['ephemeralVmRecipe']>
+  recipe: EphemeralVmCreationRecipe
 ): Promise<WorktreeCreationRequest | null> {
   const store = useAppStore.getState()
   if (recipe.checkoutMode === 'provisioned-root' && request.sparseCheckout) {
@@ -80,7 +89,7 @@ async function prepareEphemeralVmRecipeRequest(
       projectId,
       workspaceName: request.name,
       useRemoteDefaultRef: recipe.useRemoteDefaultRef,
-      approvedVmRecipeHash: request.approvedVmRecipeHash,
+      approvedVmRecipeHash: recipe.approvedRecipeHash,
       ...(recipe.checkoutMode === 'provisioned-root'
         ? {
             branch: request.branchNameOverride ?? request.name,
