@@ -1,5 +1,14 @@
 // The file with the unsaved texts of paired servers can't be read at startup, and a WSL move writes it later.
-import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmdirSync, rmSync } from 'node:fs'
+import type * as FileOperations from '../../../shared/file-write/windows-retry-file-operations'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  rmSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -10,6 +19,20 @@ import {
   REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
   RemoteServerDesktopOverlayStore
 } from './remote-server-desktop-overlay-store'
+
+const locked = vi.hoisted(() => ({ byAnotherProgram: false }))
+vi.mock('../../../shared/file-write/windows-retry-file-operations', async (original) => {
+  const actual = await original<typeof FileOperations>()
+  return {
+    ...actual,
+    renameFileWithWindowsRetry: (...args: Parameters<typeof actual.renameFileWithWindowsRetry>) => {
+      if (locked.byAnotherProgram && args[1].endsWith('.unreadable')) {
+        throw Object.assign(new Error('locked'), { code: 'EBUSY' })
+      }
+      return actual.renameFileWithWindowsRetry(...args)
+    }
+  }
+})
 
 const WS = 'repo::/ws'
 const file = (dirtyDraftContent: string): PersistedOpenFile => ({
@@ -43,6 +66,15 @@ const move = (): void =>
     isMovedWorkspace: () => true
   })
 
+const filesEndingWith = (suffix: string): string[] =>
+  readdirSync(directory).filter((name) => name.endsWith(suffix))
+
+/** Reading a folder fails with another error than a missing file, on every platform. */
+function makeUnreadable(): void {
+  renameSync(path, `${path}.held`)
+  mkdirSync(path)
+}
+
 function makeReadable(): void {
   rmdirSync(path)
   renameSync(`${path}.held`, path)
@@ -56,14 +88,13 @@ beforeEach(async () => {
   overlay.applyPatch('paired', 'main', draftsSet('typed offline'))
   overlay.applyPatch('other', 'main', draftsSet('typed in another'))
   overlay.dispose()
-  renameSync(path, `${path}.held`)
-  // Reading a folder fails with another error than a missing file, on every platform.
-  mkdirSync(path)
+  makeUnreadable()
   await launch()
 })
 
 afterEach(() => {
   overlay.dispose()
+  locked.byAnotherProgram = false
   vi.restoreAllMocks()
   rmSync(directory, { recursive: true, force: true })
 })
@@ -95,8 +126,90 @@ it('keeps the texts of every server when Orca quits right after the file became 
 it('saves what was typed when Orca quits before the file could be read, and keeps the file', async () => {
   overlay.applyPatch('paired', 'main', draftsSet('typed since'))
   overlay.dispose()
-  expect(readdirSync(directory)).toContain(`${REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME}.unreadable`)
+  expect(filesEndingWith('.unreadable')).toHaveLength(1)
 
   await launch()
   expect(texts('paired')).toEqual(['typed since'])
+})
+
+it('sets the file of a second such run beside that of the first', async () => {
+  overlay.applyPatch('paired', 'main', draftsSet('typed first'))
+  overlay.dispose()
+  rmSync(`${path}.held`)
+  makeUnreadable()
+  await launch()
+  overlay.applyPatch('paired', 'main', draftsSet('typed second'))
+  overlay.dispose()
+  expect(filesEndingWith('.unreadable')).toHaveLength(2)
+})
+
+it('saves what was typed when the unreadable file is gone at quit', async () => {
+  overlay.applyPatch('paired', 'main', draftsSet('typed since'))
+  rmdirSync(path)
+  overlay.dispose()
+
+  await launch()
+  expect(texts('paired')).toEqual(['typed since'])
+})
+
+it('writes what was typed beside a file that can be neither read nor renamed at quit', () => {
+  overlay.applyPatch('paired', 'main', draftsSet('typed since'))
+  locked.byAnotherProgram = true
+  overlay.dispose()
+
+  const [name, ...others] = filesEndingWith('.unsaved')
+  expect(others).toEqual([])
+  expect(readFileSync(join(directory, name!), 'utf8')).toContain('typed since')
+  makeReadable()
+  expect(readFileSync(path, 'utf8')).toContain('typed offline')
+})
+
+it('keeps every server when Orca quits before the first read ends', async () => {
+  makeReadable()
+  overlay = new RemoteServerDesktopOverlayStore()
+  overlay.initialize(directory)
+  overlay.applyPatch('other', 'main', draftsSet('typed at once'))
+  overlay.dispose()
+
+  await launch()
+  expect(texts('paired')).toEqual(['typed offline'])
+  expect(texts('other')).toEqual(['typed at once', 'typed in another'])
+})
+
+it.each(['while Orca runs', 'only at quit'])(
+  'does not bring back a removed server when its file is read %s',
+  async (when) => {
+    overlay.remove('paired')
+    makeReadable()
+    if (when === 'while Orca runs') {
+      await vi.waitFor(move)
+      expect(texts('paired')).toEqual([])
+    }
+    overlay.dispose()
+
+    await launch()
+    expect(texts('paired')).toEqual([])
+    expect(texts('other')).toEqual(['typed in another'])
+  }
+)
+
+it('does not hand over again a move that the late read names as handed over', async () => {
+  makeReadable()
+  const drafts = { [WS]: [file('moved before')] }
+  overlay = new RemoteServerDesktopOverlayStore()
+  overlay.initialize(directory, { readMovedDrafts: () => drafts })
+  await overlay.ready()
+  overlay.stageMovedDrafts('other', {
+    migrationId: 'move-before',
+    drafts,
+    isMovedWorkspace: () => true
+  })
+  expect(texts('other')).toContain('moved before')
+  overlay.dispose()
+  makeUnreadable()
+  await launch()
+  overlay.applyPatch('other', 'main', draftsSet('typed since'))
+  makeReadable()
+  await vi.waitFor(move)
+  expect(overlay.isMoveHandedOver('other', 'move-before')).toBe(true)
 })
