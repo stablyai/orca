@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { parseTaskQuery } from '../../../../shared/work-items/task-query'
+import { parseTaskQuery, stripRepoQualifiers } from '../../../../shared/work-items/task-query'
 import { buildWorkItemListRequest } from './work-item-list-request'
 import { buildWorkItemSearch } from './work-item-search-query'
 
@@ -20,6 +20,24 @@ it('keeps a top-level OR of qualifier groups inside the repo filter', () => {
   })
 })
 
+it('keeps filters joined by AND or OR in the search text', () => {
+  // Why: lifted out as filters, they leave GitHub a bare operator and the search finds nothing.
+  for (const [rawQuery, search, advanced] of [
+    ["is:open label:bug OR label:'y z'", 'is:open (label:bug OR label:"y z")', true],
+    ['is:open author:a label:x OR label:y', 'is:open author:a (label:x OR label:y)', true],
+    ['is:open AND (label:x OR label:y)', 'is:open ((label:x OR label:y))', true],
+    ['is:open label:x OR is:open label:y', 'is:open (label:x OR label:y)', true],
+    // Both sides keep a word, so the filter still applies to the whole search.
+    ['is:open crash label:x OR hang', 'is:open label:x crash OR hang', false]
+  ] as const) {
+    const query = parseTaskQuery(stripRepoQualifiers(`is:issue ${rawQuery}`))
+    expect(buildWorkItemSearch(REPO, query)).toEqual({
+      search: `repo:o/p is:issue ${search}`,
+      advanced
+    })
+  }
+})
+
 it('wraps top-level OR in PR list requests without breaking dangling or ungrouped text', () => {
   // Why: PR searches run on GitHub ISSUE_ADVANCED, where unwrapped top-level OR escapes preceding filters and traps sort:created-desc.
   for (const [rawQuery, expectedSearchTerms] of [
@@ -30,8 +48,8 @@ it('wraps top-level OR in PR list requests without breaking dangling or ungroupe
     ['is:pr is:open foo OR bar', 'is:open (foo OR bar) sort:created-desc'],
     ['is:pr is:open NOT a OR b', 'is:open (NOT a OR b) sort:created-desc'],
     ['is:pr is:open "a \\" OR b" OR c', 'is:open ("a \\" OR b" OR c) sort:created-desc'],
-    // Dangling operators (including bare OR left behind by lifted qualifiers) return 0 if wrapped.
-    ['is:pr is:open author:a OR author:b', 'is:open (author:a OR author:b) OR sort:created-desc'],
+    ['is:pr is:open author:a OR label:b', 'is:open (author:a OR label:b) sort:created-desc'],
+    // Dangling operators return 0 if wrapped.
     ['is:pr is:open foo OR', 'is:open foo OR sort:created-desc'],
     ['is:pr is:open OR foo', 'is:open OR foo sort:created-desc'],
     ['is:pr is:open foo OR bar AND', 'is:open foo OR bar AND sort:created-desc'],
