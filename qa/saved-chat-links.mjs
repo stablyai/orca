@@ -74,7 +74,7 @@ async function letters(tag, w) {
   await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics)
   log('project ' + short(await js(`const r=await g().addRepoPath(A.H,'git');await zz(2500);await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'windows-host'}});await zz(3000);await g().fetchWorktrees(r.id).catch(()=>{});await zz(3000);return g().worktreesByRepo[r.id].map(w=>w.path)`, { H })))
   const o = await step('open the worktree', () => openIt(T)); if (!o?.id) return log('SETUP: the worktree on C: is not listed, case not run'); await step('chat there', () => q.newChat('show-names'), 500); await q.sleep(4000); await cards()
-  await moveIt(tag, () => log('record rewritten by hand ' + sh(`cd ~/${w}/cw/.git/worktrees && for d in *; do echo ${m}/.git > $d/gitdir; done; cat */gitdir; git -C ~/${w}/cw worktree list`)))
+  await moveIt(tag, () => log('record rewritten by hand ' + sh(`cd ~/${w}/cw/.git/worktrees && echo ${m}/.git > App-WT/gitdir; cat App-WT/gitdir; git -C ~/${w}/cw worktree list`)))
   const at = await js(`return Object.values(g().worktreesByRepo).flat().map(x=>x.path)`); if (!at.includes(m)) log(`SETUP: the host does not list the lower-case path ${m}, the results below do not test the case`)
   for (const l of [[LINKS[0][0], LINKS[0][1], 'TREE-A'], [LINKS[1][0], LINKS[1][1], 'TREE-FULL']]) { await clean(); await saved(); const s = await press('letters, after the move', l, tag); log(`RESULT letters, ${l[0]}: opened ${short(s.files?.map((f) => f[0]))}, main folder's text on screen ${/basecw|MAIN-FULL/.test(JSON.stringify(s.text))}`) }
 }
