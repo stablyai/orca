@@ -6,7 +6,8 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { getPtyExecutionHost } from '../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
-import { activeDispatchesByTab, resolveDispatchOwner } from './workspace-cleanup-dispatches'
+import { resolveDispatchOwner } from './workspace-cleanup-dispatch-owner'
+import { activeDispatchesByTab } from './workspace-cleanup-dispatches'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
