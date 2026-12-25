@@ -254,7 +254,7 @@ export class BrowserClientPageMetadataPublisher {
     // Its first, blank document would erase the address it is known by or still opening.
     const held =
       !state.hasAddress &&
-      Boolean(opening ?? namedAddress(page.pendingRestoreUrl ?? state.addressBefore))
+      Boolean(opening ?? namedAddress(page.pendingRestoreUrl) ?? namedAddress(state.addressBefore))
     const reopenAt = opening ?? (held || url.length > MAX_URL_LENGTH ? null : url)
     if (reopenAt) {
       page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, reopenAt)
