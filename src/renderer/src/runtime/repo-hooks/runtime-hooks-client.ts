@@ -141,7 +141,7 @@ export async function checkRuntimeGroupHooks(
 ): Promise<GroupHookCheckResult> {
   const target = getHookInspectionTarget(hostId)
   return target.kind === 'environment'
-    ? callRuntimeRpc<GroupHookCheckResult>(
+    ? callRuntimeRpc(
         target,
         'projectGroup.checkHooks',
         { groupId, ...options },

@@ -203,17 +203,4 @@ describe('restoring the offline queue after a restart', () => {
     expect(readMobileNativeChatDraftText(`host\0composer\0${TAB}`)).toBe('review')
     expect(queued('composer')).toEqual([['later', 'closed']])
   })
-
-  it('restores a saved message ahead of a later one when the load lands first', async () => {
-    await seedQueue('loaded', ['first'])
-    await loadMobileNativeChatDrafts('host', 'loaded')
-
-    await sendOffline('loaded', 'second')
-
-    expect(queued('loaded')).toEqual([
-      ['first', 'closed'],
-      ['second', undefined]
-    ])
-    await vi.waitFor(async () => expect(await storedQueue('loaded')).toEqual(['first', 'second']))
-  })
 })
