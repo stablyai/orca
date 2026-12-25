@@ -121,7 +121,7 @@ export type ProviderTimelineSettlementResolution =
 
 type View = JournalTimelineView
 
-function requestRow(request: ProviderTimelineRequest, incarnation: number) {
+export function requestRow(request: ProviderTimelineRequest, incarnation: number) {
   const identity = createLegacyProviderTimelineIdentityScheme(request).request({
     generation: request.generation,
     key: request.key,

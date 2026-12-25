@@ -5,6 +5,8 @@ import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import type { AcpModelCatalogProbeDeps } from '../../../acp/discovery/acp-model-catalog-probe'
 import type { ClaudeModelCatalogProbeDeps } from '../../../claude/model-catalog/claude-model-catalog-probe'
 import type { CodexModelCatalogProbeDeps } from '../../../codex/structured/catalog/codex-model-catalog-probe'
+import type { ZcodeModelCatalogProbeDeps } from '../../../zcode/structured/catalog/zcode-model-catalog-probe'
+import { resolveZcodeChatCredentials } from '../../../zcode/structured/credentials/zcode-chat-credentials'
 import type { AgentModelCatalogDiscovery } from '../../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { StructuredAgentModelCatalogContext } from '../installation/structured-agent-runtime-registration-types'
 import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
@@ -122,6 +124,33 @@ export function acpModelCatalogDiscovery(
           spec,
           probeDeps
         ),
+      { legacy: false }
+    )
+  }
+}
+
+export function zcodeModelCatalogDiscovery({
+  deps,
+  environment
+}: StructuredAgentModelCatalogContext): AgentModelCatalogDiscovery {
+  const probeDeps: ZcodeModelCatalogProbeDeps = {
+    // The per-agent overlay decides which PATH finds zcode; probing the base environment
+    // would report the CLI missing where a chat launch would find it.
+    resolveEnvironment: () => environment.resolveAgentEnvironment('zcode'),
+    resolveCommandSettings: deps.resolveAgentCommandSettings,
+    resolveLaunchArgs: () => deps.resolveLaunchArgs('zcode'),
+    resolveChatCredentials: () =>
+      resolveZcodeChatCredentials({ site: deps.resolveZcodeChatPlanSite?.() })
+  }
+  return {
+    kind: 'probe',
+    // The projection names the account's current model alongside the listing.
+    listingNamesConfiguredModel: true,
+    probe: lazyModelCatalogProbe(
+      async () =>
+        (
+          await import('../../../zcode/structured/catalog/zcode-model-catalog-probe')
+        ).createZcodeModelCatalogProbe(probeDeps),
       { legacy: false }
     )
   }

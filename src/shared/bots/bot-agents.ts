@@ -29,6 +29,7 @@ export const BOT_AGENTS = [
   'cline',
   'devin',
   'codebuddy',
+  'zcode',
   'muse',
   'dsh',
   'qoder-cn'

@@ -193,9 +193,10 @@ export function ancestry(cwd: string): string[] {
   }
 }
 
-// Grok, Antigravity and Hermes pick models from user-level config, not project model settings.
+// Grok, Antigravity and Hermes pick models from user-level config; zcode keeps its account, model
+// and mode state entirely under its own home — none read project model settings.
 export function agentReadsProjectModelConfig(agent: string): boolean {
-  return agent !== 'grok' && agent !== 'antigravity' && agent !== 'hermes'
+  return agent !== 'grok' && agent !== 'antigravity' && agent !== 'zcode' && agent !== 'hermes'
 }
 
 export async function workspaceMayOverrideDefaultModel(input: {

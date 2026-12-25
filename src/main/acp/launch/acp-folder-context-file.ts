@@ -82,23 +82,26 @@ function orcaBlockRange(existing: string): { start: number; end: number } | null
 /** Writes Orca's text into `cwd`'s `path` whole, so the agent never reads a half-written file.
  *  A symlink on the way, or a file that cannot be read as UTF-8, stays untouched. The result is readable
  *  only by this host's user, a file the user wrote included, since it now carries the bot's
- *  instructions. An inheritable ACL the user set on the folder still applies on top of that. */
+ *  instructions. An inheritable ACL the user set on the folder still applies on top of that.
+ *  Returns the published size in bytes; null when a link, unreadable file or concurrent save prevented it. */
 export async function writeFolderContextFile(
   cwd: string,
   path: string,
   agentName: string,
   text: string
-): Promise<boolean> {
+): Promise<number | null> {
   const realCwd = await realpath(cwd).catch(() => cwd)
   const folders = dirname(path)
     .split(/[\\/]/)
     .filter((segment) => segment && segment !== '.')
   // A linked folder on the way would carry the bot's instructions somewhere else.
   if ((await realFolderUnderRoot(cwd, realCwd, folders)) === 'other') {
-    return false
+    return null
   }
   const target = join(realCwd, path)
-  return replaceWhileUnchanged(
+  let written: number | null = null
+  let published = false
+  const ok = await replaceWhileUnchanged(
     target,
     async () => {
       const info = await lstat(target).catch(() => null)
@@ -109,8 +112,14 @@ export async function writeFolderContextFile(
       // A link may point outside the folder or into a tracked file, so it is left as the user's.
       return info.isSymbolicLink() ? undefined : readContextFile(target, info.mode)
     },
-    (existing) => ({ text: withOrcaText(existing, text, agentName), mode: PRIVATE_MODE })
+    (existing) => {
+      const content = withOrcaText(existing, text, agentName)
+      written = Buffer.byteLength(content)
+      published = true
+      return { text: content, mode: PRIVATE_MODE }
+    }
   )
+  return ok && published ? written : null
 }
 
 async function readContextFile(target: string, mode: number): Promise<ContextFile | undefined> {

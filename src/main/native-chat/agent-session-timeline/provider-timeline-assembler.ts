@@ -118,9 +118,9 @@ export function createProviderTimelineAssembler(
     const writes = decision.writes?.map(
       (write): NonNullable<ProviderTimelineDecision['writes']>[number] => ({
         ...write,
-        onResolved: (outcome) => {
+        onResolved: (outcome, committed) => {
           refused ||= outcome.kind === 'dropped'
-          write.onResolved?.(outcome)
+          write.onResolved?.(outcome, committed)
         }
       })
     )

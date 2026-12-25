@@ -10,13 +10,7 @@ import {
 } from '../records/local-agent-session-record-store-startup-open'
 import { ensureStructuredAgentModelCatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
 import type { StructuredAgentModelCatalogDeps } from './structured-agent-runtime-registration-types'
-import { resolveStructuredCodexAccountKind } from '../environment/structured-agent-account-home'
-import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
-import { claudeStructuredAuthPolicyForSettings } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
-import { resolveStructuredAgentCommandAsync } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
-import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
-import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { structuredAgentCatalogDependencies } from './runtime-structured-agent-catalog-deps'
 import {
   structuredAgentLaunchEnv,
   type StructuredAgentLaunchEnvSettings
@@ -91,35 +85,22 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
   }
 
   protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps &
-    Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits'> &
-    Pick<StructuredAgentSessionRuntimeDeps, 'createWorkspacePathResolver'> {
-    const getSettings = () => this.requireStore().getSettings()
-    return {
-      stateDirectory: getProfileUserDataPath(),
-      // Resolve plain folder workspaces as well as git worktrees (using TaskFolder root for multi-repo workspaces).
+    Pick<
+      StructuredAgentSessionRuntimeDeps,
+      'bindClaudeRateLimits' | 'createWorkspacePathResolver'
+    > {
+    return structuredAgentCatalogDependencies({
+      getSettings: () => this.requireStore().getSettings(),
       // A moved project's chat keeps its folder once its row is gone or its drive letter is reused.
       resolveWorkspacePath: async (workspaceId) =>
         wslMovedChatFolder(this.store, workspaceId) ??
         this.resolveRuntimeWorkspacePath(workspaceId),
       createWorkspacePathResolver: () => this.createRuntimeWorkspacePathResolver(),
-      resolveClaudeCommand: (options) =>
-        resolveStructuredAgentCommandAsync('claude', getSettings(), options),
-      resolveCodexCommand: (options) =>
-        resolveStructuredAgentCommandAsync('codex', getSettings(), options),
-      resolveLaunchArgs: (agent) => structuredAgentConfiguredArgs(agent, getSettings()),
-      resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(getSettings()),
-      resolveClaudeAuthPolicy: () => claudeStructuredAuthPolicyForSettings(getSettings()),
-      resolveAgentLaunchEnv: (agent) =>
-        isTuiAgent(agent) ? this.structuredAgentLaunchEnv(agent, getSettings()) : {},
-      resolveAgentCommandSettings: () => getSettings(),
-      resolveCodexAccountKind: (home) => resolveStructuredCodexAccountKind(home, getSettings()),
-      bindClaudeRateLimits: (home, accountId) =>
-        this.accounts.usageRateLimits()?.bindClaudeRateLimits(home, accountId),
+      structuredAgentLaunchEnv: (agent, settings) => this.structuredAgentLaunchEnv(agent, settings),
+      usageRateLimits: () => this.accounts.usageRateLimits(),
       resolveAgentAccountHome: (agent) => this.structuredAccountHomes.resolve(agent, 'catalog'),
-      ...(this.prepareCodexCatalogProbeHomeFn
-        ? { prepareCodexCatalogProbeHome: this.prepareCodexCatalogProbeHomeFn }
-        : {})
-    }
+      prepareCodexCatalogProbeHomeFn: this.prepareCodexCatalogProbeHomeFn
+    })
   }
 
   async structuredAgentModelCatalog() {
