@@ -30,9 +30,15 @@ export type DeferredObservation = {
 }
 
 // This client's renames still echoing back, by tab: only to hold back stale names in passes.
+// `followed` is the session a pass retitled the tab for, so a late echo is never read as another's.
 export const localNameWriteByTabId = new Map<
   string,
-  { at: number; name: string; replacedNames: readonly string[] }
+  {
+    at: number
+    name: string
+    replacedNames: readonly string[]
+    followed?: { key: string; paneKey: string }
+  }
 >()
 // A person's rename of a tab whose session was known but whose host was not: applied once, to that
 // session, when its host resolves; never moved to another session.
