@@ -1,4 +1,5 @@
 /** What one preview or move result asks of the orchestrator's state machine. */
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   WSL_MOVE_FINISH_PENDING_DETAIL,
   type WslMovePreview,
@@ -32,7 +33,7 @@ export type WslMoveOutcome =
   /** This process already runs the move; a run marked here goes back to waiting. */
   | { next: 'stay' }
   | { next: 'deferred'; blockers: Blockers }
-  | { next: 'transient'; reason: string }
+  | { next: 'transient'; reason: string; error?: string }
   | { next: 'parked'; reason: WslMoveOrchestratorParkReason; conflictPath?: string }
   | ({ next: 'waiting'; migrationId: string } & WslMoveOutcomeSkipped)
   | ({ next: 'done'; migrationId: string } & WslMoveOutcomeSkipped)
@@ -82,6 +83,14 @@ function refusalOutcome(
         reason: 'detail' in preview && preview.detail !== undefined ? HOST_NOT_WSL_LAUNCHED : code
       }
     case 'wsl_move_host_unavailable':
+      return {
+        next: 'transient',
+        reason: code,
+        // Truncated: a connect error can carry a long remote detail, cut between code points.
+        ...('message' in preview && preview.message
+          ? { error: sliceAtCodeUnitLimit(preview.message, 2_000) }
+          : {})
+      }
     case 'wsl_move_pause_failed':
     case 'wsl_move_scope_changed':
       return { next: 'transient', reason: code }

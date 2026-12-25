@@ -62,7 +62,15 @@ export type WslMoveOrchestratorState =
   | { kind: 'waiting-for-host'; migrationId: string }
   /** `waits`: uncounted checks so far (an earlier move still settling), for their cap. */
   /** `retries`: failures that paused nothing, which back off on their own and never park. */
-  | { kind: 'backoff'; nextAttemptAt: number; reason: string; waits?: number; retries?: number }
+  /** `error`: why the host would not connect. */
+  | {
+      kind: 'backoff'
+      nextAttemptAt: number
+      reason: string
+      waits?: number
+      retries?: number
+      error?: string
+    }
   | {
       kind: 'parked'
       reason: WslMoveOrchestratorParkReason

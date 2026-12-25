@@ -159,10 +159,12 @@ export function WslHostRow({
   const distro = environment.orcadDeployment.distro
   const leftoverServerFiles = !unavailableLabel && hasLeftoverServerFiles(status)
   const moveRecord = wslMoveOrchestratorRecordFor(moveRecords, distro)
+  const moveHost = { connected: ready, connectOnLaunch }
   // A done record still shows the projects a replaced distro's host could not re-take.
   const moveLine =
     !unavailableLabel &&
-    (wslMoveOrchestratorLine(moveRecord, t) !== null || hasOpenWslMoveNewDistroProjects(moveRecord))
+    (wslMoveOrchestratorLine(moveRecord, t, moveHost) !== null ||
+      hasOpenWslMoveNewDistroProjects(moveRecord))
   const extraFooter =
     deferred && confirmingUpdate ? (
       <ConfirmStrip
@@ -186,6 +188,7 @@ export function WslHostRow({
       <WslMoveOrchestratorStatusLine
         distro={distro}
         environmentId={environment.id}
+        host={moveHost}
         onRemoveHost={() => onRemove(environment)}
       />
     ) : undefined

@@ -53,7 +53,7 @@ import {
   noteWslMoveSleptPanesAnswerer,
   requestSleptPanes
 } from './wsl-move-orchestrator-slept-panes'
-import { wslHostRemovalPending } from './wsl-move-host-connect'
+import { wslHostRemovalPending, type WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { isWslMoveHostReady, prepareWslMoveOrchestratorHost } from './wsl-move-orchestrator-host'
 import { wslMoveUserPresence } from './wsl-move-user-away'
 import { runWslMoveNotingPause } from './wsl-move-orchestrator-paused-start'
@@ -88,8 +88,9 @@ function publish(records: WslMoveOrchestratorRecord[], choicesLoaded: boolean): 
 
 function createOrchestrator(
   store: Store,
-  driverDeps: () => WslMoveDriverDeps
+  driverDepsFor: WslMoveOrchestratorDriverDeps
 ): WslMoveOrchestrator {
+  const driverDeps = () => driverDepsFor('automatic')
   const userDataPath = app.getPath('userData')
   const sidecar = createWslMoveOrchestratorStore(userDataPath)
   return new WslMoveOrchestrator({
@@ -112,7 +113,8 @@ function createOrchestrator(
     presence: wslMoveUserPresence,
     preview: async (distro, userAsked) =>
       previewWslMove(
-        driverDeps(),
+        // The user's click connects the host as Move in the dialog does; the start finds it connected.
+        driverDepsFor(userAsked ? 'user' : 'automatic'),
         { distro, sleptPanes: await requestSleptPanes() },
         { settleInterrupted: userAsked ? 'finish-now' : 'finish-at-restart' }
       ),
@@ -156,10 +158,12 @@ function createOrchestrator(
   })
 }
 
-/** `driverDeps` is the dialog's driver, but its host connect never boots a stopped distro. */
+/** The dialog's driver; with `automatic`, its host connect never boots a stopped distro. */
+type WslMoveOrchestratorDriverDeps = (hostConnect: WslMoveHostConnectMode) => WslMoveDriverDeps
+
 export function registerWslMoveOrchestrator(
   store: Store,
-  driverDeps: () => WslMoveDriverDeps
+  driverDeps: WslMoveOrchestratorDriverDeps
 ): void {
   for (const channel of WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS) {
     ipcMain.removeHandler(channel)

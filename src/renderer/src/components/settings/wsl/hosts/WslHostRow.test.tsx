@@ -72,6 +72,48 @@ function renderRow(
   )
 }
 
+describe("a WSL host row while the user's own move waits for its host", () => {
+  const waiting = (state: WslMoveOrchestratorRecord['state']): WslMoveOrchestratorRecord => ({
+    distro: 'Ubuntu',
+    state,
+    attempts: 0,
+    appVersion: '1.0.0',
+    updatedAt: 0,
+    answer: null,
+    userAsked: true,
+    userAskedAt: 0
+  })
+  const refused = {
+    kind: 'backoff',
+    nextAttemptAt: 1,
+    reason: 'wsl_move_host_unavailable',
+    error: 'no server'
+  } as const
+
+  it('keeps the move, why its host did not connect, and Check again in view', () => {
+    renderRow(waiting(refused), { connectOnLaunch: true })
+    expect(screen.getByText('no server')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy()
+  })
+
+  it('names Connect on launch, not work that was busy before, until the host connects', () => {
+    const busy = waiting({
+      kind: 'deferred',
+      rechecks: 0,
+      blockers: [{ kind: 'process-running', ids: ['p'], actions: ['wait'] }]
+    })
+    renderRow(busy)
+    const line = () => screen.getByTestId('wsl-move-orchestrator-status').textContent
+    expect(line()).toContain('Connect on launch is off')
+    expect(screen.queryByRole('button', { name: 'Show terminal' })).toBeNull()
+    cleanup()
+    renderRow(busy, {
+      status: { environmentId: 'wsl:ubuntu', distro: 'Ubuntu', state: 'ready', detail: null }
+    })
+    expect(line()).toContain('still busy')
+  })
+})
+
 describe('a WSL host row after Move to host on a replaced distro', () => {
   it('shows the projects its host could not re-take on a done record', () => {
     renderRow(

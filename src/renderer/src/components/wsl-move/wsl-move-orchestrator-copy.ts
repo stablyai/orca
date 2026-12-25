@@ -8,6 +8,8 @@ import type {
 
 export type WslMoveOrchestratorLine =
   | { kind: 'deferred'; text: string }
+  /** The user's move waits for its host to connect; `detail`: why the last try failed. */
+  | { kind: 'host-not-connected'; text: string; detail?: string }
   | { kind: 'stuck'; text: string }
   | { kind: 'declined'; text: string }
   | { kind: 'paused'; text: string }
@@ -15,13 +17,21 @@ export type WslMoveOrchestratorLine =
   | { kind: 'distro-gone'; text: string }
   | { kind: 'distro-replaced'; text: string }
 
+export type WslMoveLineHost = { connected: boolean; connectOnLaunch: boolean }
+
 export function wslMoveOrchestratorLine(
   record: WslMoveOrchestratorRecord | undefined,
-  t: Translate = translate
+  t: Translate = translate,
+  /** The distro's host, where the line shows on its row. */
+  host?: WslMoveLineHost
 ): WslMoveOrchestratorLine | null {
   const state = record?.state
   if (!record || !state) {
     return null
+  }
+  const notConnected = host && !host.connected ? hostNotConnectedLine(record, host, t) : null
+  if (notConnected) {
+    return notConnected
   }
   if (state.kind === 'deferred') {
     return {
@@ -154,6 +164,42 @@ export function wslMoveOrchestratorLine(
     case 'not-now':
       return null
   }
+}
+
+/** Before "still busy", which may be long over: until the host connects, nothing checks it again. */
+function hostNotConnectedLine(
+  record: WslMoveOrchestratorRecord,
+  host: WslMoveLineHost,
+  t: Translate
+): WslMoveOrchestratorLine | null {
+  const { state, distro } = record
+  if (
+    !record.userAsked ||
+    (state.kind !== 'pending' && state.kind !== 'deferred' && state.kind !== 'backoff')
+  ) {
+    return null
+  }
+  if (state.kind === 'backoff' && state.reason === 'wsl_move_host_unavailable') {
+    return {
+      kind: 'host-not-connected',
+      text: t(
+        'wslMove.orchestrator.waitingConnectFailed',
+        "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
+        { distro }
+      ),
+      ...(state.error ? { detail: state.error } : {})
+    }
+  }
+  return host.connectOnLaunch
+    ? null
+    : {
+        kind: 'host-not-connected',
+        text: t(
+          'wslMove.orchestrator.waitingConnectOnLaunchOff',
+          'Your move to the {{distro}} host is waiting because Connect on launch is off. Open one of its projects or choose Check again.',
+          { distro }
+        )
+      }
 }
 
 /** A long path keeps its end, which names the project. */

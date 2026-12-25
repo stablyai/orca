@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as GateModule from '../../wsl/host-lifecycle/wsl-host-gate'
+import { ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import { WSL_HOSTS_INTERNAL_GATE_ENV } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import type * as OrchestratorModule from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
 import type { WslMoveOrchestratorPorts } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
@@ -53,6 +54,12 @@ vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({
   wslMoveAutoStartsEnabled: (settings: never) =>
     state.autoStarts.real ? state.autoStarts.real(settings) : state.gateOpen,
   wslHostsAcceptNewWork: () => state.gateOpen
+}))
+
+vi.mock('./wsl-move-orchestrator-slept-panes', () => ({
+  answerWslMoveSleptPanes: vi.fn(),
+  noteWslMoveSleptPanesAnswerer: vi.fn(),
+  requestSleptPanes: async () => ({})
 }))
 
 // The move's own machinery (driver, preview, journal, new-host release, telemetry) is never run
@@ -117,10 +124,11 @@ async function load() {
     getSettings: () => ({ experimentalWslHosts: true }),
     onSettingsChanged: () => () => {}
   } as never
-  const register = () =>
-    wiring.registerWslMoveOrchestrator(store, () => {
+  const register = (
+    driverDeps: Parameters<typeof wiring.registerWslMoveOrchestrator>[1] = () => {
       throw new Error('driver not used')
-    })
+    }
+  ) => wiring.registerWslMoveOrchestrator(store, driverDeps)
   const installService = () =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start reads only these two members.
     instance.setWslHostService({
@@ -249,4 +257,65 @@ describe('registerWslMoveOrchestrator', () => {
       expect(ports.start).toHaveBeenCalledTimes(starts)
     }
   )
+
+  it.each([
+    ['starts the move once the host connected', null],
+    ['keeps the move waiting, with the reason, when the host will not connect', 'no server']
+  ])("the user's Check again connects a host that is off, and %s", async (_label, failure) => {
+    const { register, installService } = await load()
+    const connect = vi.fn(async () => {
+      if (failure) {
+        throw new Error(failure)
+      }
+    })
+    const hosts = {
+      recordForEnvironment: async () => ({}),
+      getStatuses: () => [],
+      connect,
+      ensureForRuntimeCall: async () => {
+        throw new Error("The WSL host Ubuntu isn't connected.")
+      }
+    }
+    const { connectWslMoveHostService } = await import('./wsl-move-host-connect')
+    const plan =
+      await import('../../persistence/moving-wsl-projects/execution/wsl-move-driver-plan')
+    const { previewWslMove } =
+      await import('../../persistence/moving-wsl-projects/execution/wsl-move-driver-preview')
+    const { fakePorts, ready } =
+      await import('../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support')
+    vi.mocked(previewWslMove).mockImplementation(async (deps, request) => {
+      const host = await plan.connectWslMoveHost(deps, request, false)
+      return 'outcome' in host ? host : ready('Ubuntu')
+    })
+    register(
+      (mode) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the connect reads only this member.
+        ({
+          connectHost: async () => {
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the connect reads only these members.
+            await connectWslMoveHostService(hosts as never, '/profile', 'Ubuntu', mode)
+            return { capabilities: [ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY] }
+          }
+        }) as never
+    )
+    installService()
+    await import('../../persistence/moving-wsl-projects/wsl-move-orchestrator')
+    const wired = state.wired.ports
+    if (!wired || !state.real.load) {
+      throw new Error('the wiring built no orchestrator')
+    }
+    const { WslMoveOrchestrator } = await state.real.load()
+    const ports = fakePorts({ preview: wired.preview, isHostReady: () => false })
+    const orchestrator = new WslMoveOrchestrator(ports)
+    await orchestrator.userAction('Ubuntu', 'retry')
+    await orchestrator.whenIdle()
+    orchestrator.dispose()
+    expect(connect).toHaveBeenCalledOnce()
+    expect(ports.start).toHaveBeenCalledTimes(failure ? 0 : 1)
+    if (failure) {
+      expect(orchestrator.list()).toMatchObject([
+        { userAsked: true, state: { kind: 'backoff', error: 'no server' } }
+      ])
+    }
+  })
 })
