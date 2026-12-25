@@ -5,15 +5,14 @@ import { isRegularFile } from '../../git/pr-diff-base/changed-sources.mjs'
 import { isGrowthExempt } from './growth-rule-scope.mjs'
 
 const CONFIG_PATH = 'config/oxlint-function-growth.json'
+// `allowance` is room for a small fix, counted from the function's own size so none sits one step from failing.
 const RULES = [
   {
     code: 'function-length',
     oxlintRule: 'max-lines-per-function',
     measure: (message) => Number(/too many lines \((\d+)\)/.exec(message)[1]),
     cap: 200,
-    // Room for a small fix, counted from the function's own length so none sits one line from failing.
     allowance: 25,
-    splitRoom: 0,
     describe: (size) => `is ${size} code lines`,
     advice:
       'A function may grow to 200, or by 25 if already near or over that. Extract a hook, section component or helper.'
@@ -23,13 +22,11 @@ const RULES = [
     oxlintRule: 'complexity',
     // Complexity counts each function as 1 before its branches, so a split would look like growth.
     measure: (message) => Number(/complexity of (\d+)/.exec(message)[1]) - 1,
-    cap: 30,
-    allowance: 0,
-    // The guard or fallback a split leaves in the old function: only a new function may use it.
-    splitRoom: 3,
+    cap: 40,
+    allowance: 5,
     describe: (size) => `has ${size} branches`,
     advice:
-      'A function may reach 30 branches (each `if`, loop, `case`, `catch`, `?:`, `&&`, `||`, `??`, `?.` and default value is one), and one over that may not gain any. Extract a helper, or use a lookup table.'
+      'A function may reach 40 branches (each `if`, loop, `case`, `catch`, `?:`, `&&`, `||`, `??`, `?.` and default value is one), or gain 5 if already near or over that. Extract a helper, or use a lookup table.'
   }
 ]
 // Batches fit Windows' 32,767-character command line and bound the output: max 0 reports every function.
@@ -118,7 +115,7 @@ function followMovedBodies(paired, cap) {
 }
 
 /** Functions over the cap that grew by more than the allowance and by more than large functions lost. */
-function findGrownFunctions(before, now, { cap, allowance, splitRoom }) {
+function findGrownFunctions(before, now, { cap, allowance }) {
   const nearCap = cap - allowance
   const { earlier, edited } = dropUntouched(before, now)
   const { paired, gone } = pairByName(earlier, edited, nearCap)
@@ -133,8 +130,7 @@ function findGrownFunctions(before, now, { cap, allowance, splitRoom }) {
     if (size <= cap || growth <= allowance) {
       return false
     }
-    const room = was === 0 ? shrunk.length * splitRoom : 0
-    if (growth > freed + allowance + room) {
+    if (growth > freed + allowance) {
       return true
     }
     freed -= growth

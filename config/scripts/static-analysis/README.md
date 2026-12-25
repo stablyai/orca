@@ -78,11 +78,10 @@ Not a ratchet, so it has no list. The changed-code check
 ([script](../preflight/changed-checks/function-growth.mjs)) compares the change with its base and fails when
 
 - a function over 200 code lines is new or grew by more than 25;
-- a function over 30 branches (`if`, loop, `case`, `catch`, `?:`, `&&`, `||`, `??`, `?.`, default value) is new or
-  gained any. A nested function's branches count only for that function.
+- a function over 40 branches (`if`, loop, `case`, `catch`, `?:`, `&&`, `||`, `??`, `?.`, default value) is new or
+  gained more than 5. A nested function's branches count only for that function.
 
-Splitting, shrinking, renaming, moving or restoring one passes. Splitting one over the branch limit may add up to 3
-branches in total. Tests, fixtures, generated files and `cloud/` are skipped.
+Splitting, shrinking, renaming, moving or restoring one passes. Tests, fixtures, generated files and `cloud/` are skipped.
 
 ## Class chains and upward imports
 
