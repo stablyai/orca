@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import {
   isEligibleSwitchChain,
@@ -132,4 +133,29 @@ export function takeDeferredSwitchCuts(
   )
   deferred.forEach((key) => deferredKeys.add(key))
   return candidates.filter((_, i) => !deferred.has(candidateKeys[i]))
+}
+
+export function deferStaleBatch(
+  batch: readonly AutomaticAccountSwitchCut[],
+  store: StructuredAgentSessionMutationContext['deps']['store'],
+  retrying: ReadonlySet<string>,
+  retry: Set<string>,
+  deferredKeys: Set<string>
+): boolean {
+  const stale = batch.some(({ id, record }) => {
+    const live = record && store.getRecord(id)
+    return live && !isDeepStrictEqual(live.providerHandleChain, record.providerHandleChain)
+  })
+  if (!stale) {
+    return false
+  }
+  // A resume save can invalidate the entire selection. Allow one fresh attempt per cut.
+  for (const { id, cut } of batch) {
+    const key = switchVerdictCutKey(id, cut)
+    if (!retrying.has(key)) {
+      retry.add(key)
+      deferredKeys.add(key)
+    }
+  }
+  return true
 }
