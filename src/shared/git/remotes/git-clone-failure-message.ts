@@ -20,7 +20,7 @@ export const CLONE_DESTINATION_EXISTS_LEAD = 'Destination already exists and is 
 export const CLONE_DESTINATION_EXISTS_ADVICE =
   '. Clone into a different folder name, delete the existing folder, or add the existing repository instead.'
 
-export function formatCloneDestinationExistsMessage(destination: string | null): string {
+function formatCloneDestinationExistsMessage(destination: string | null): string {
   const target = destination ? `: ${destination}` : ''
   return `${CLONE_DESTINATION_EXISTS_LEAD}${target}${CLONE_DESTINATION_EXISTS_ADVICE}`
 }
