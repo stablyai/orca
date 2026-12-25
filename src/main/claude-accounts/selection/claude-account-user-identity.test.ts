@@ -15,6 +15,7 @@ import { checkClaudeTarget } from '../../claude/structured/launch/claude-launch-
 import { getClaudeProfileRouter } from '../profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../profiles/routing/claude-profile-router'
 import { ClaudeAccountService } from '../service'
+import type * as ClaudeAccountFolder from '../sign-in/claude-account-folder'
 import { claudeStateFile, isSameClaudeLogin } from '../sign-in/claude-account-folder'
 import type { ClaudeCommandConfig } from '../sign-in/claude-command-process'
 
@@ -25,6 +26,21 @@ vi.mock('../../macos-keychain/generic-password', async (importOriginal) => ({
     throw Object.assign(new Error('not found'), { code: 44 })
   }
 }))
+
+const hooks = vi.hoisted(() => ({ duringSignInRead: undefined as (() => void) | undefined }))
+vi.mock('../sign-in/claude-account-folder', async (importOriginal) => {
+  const original = await importOriginal<typeof ClaudeAccountFolder>()
+  return {
+    ...original,
+    readClaudeFolderLoginAsync: async (stateFile: string) => {
+      const login = await original.readClaudeFolderLoginAsync(stateFile)
+      if (stateFile.includes('.reauth-')) {
+        hooks.duringSignInRead?.()
+      }
+      return login
+    }
+  }
+})
 
 const cleanups: (() => unknown)[] = []
 beforeEach(() => {
@@ -184,10 +200,9 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[]) {
     home,
     updateSettings,
     settings: getSettings,
-    signInAs: (email: string, id: string, during?: () => void) =>
+    signInAs: (email: string, id: string) =>
       login.mockImplementationOnce(async (_args, folder) => {
         writeLogin(folder.windowsPath, email, id, 'org-a')
-        during?.()
         return ''
       })
   }
@@ -245,14 +260,12 @@ it('saves the user on sign-in and compares it when signing in again', async () =
 
 it('checks a sign-in against a user learned while its login was being read', async () => {
   const { service, settings, signInAs, updateSettings } = savedAccounts([{}])
-  signInAs('a@example.test', 'user-other', () =>
-    // Lands after finish() has looked up the account and before its login read resolves.
-    setImmediate(() =>
-      updateSettings({
-        claudeManagedAccounts: settings().claudeManagedAccounts.map((row) => ({ ...row, ...known }))
-      })
-    )
-  )
+  signInAs('a@example.test', 'user-other')
+  hooks.duringSignInRead = () =>
+    updateSettings({
+      claudeManagedAccounts: settings().claudeManagedAccounts.map((row) => ({ ...row, ...known }))
+    })
+  cleanups.push(() => (hooks.duringSignInRead = undefined))
   await expect(service.reauthenticateAccount('0')).rejects.toThrow('You signed in as')
   expect(settings().claudeManagedAccounts[0]).toMatchObject(known)
 })
