@@ -65,6 +65,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
   const cache = new BridgeConnectionCache()
   let closed = false
   let idCounter = 0
+  let reportedHref: string | undefined
 
   const report = (diagnostic: BridgeRpcClientDiagnostic) => options.onDiagnostic?.(diagnostic)
 
@@ -323,7 +324,11 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     notifyPageFault: notifications.notifyPageFault,
     notifyPagePainted: notifications.notifyPagePainted,
     notifyPageLocation: (href, trail) => {
-      appPresence.navigated()
+      // The stack can change under the same place.
+      if (href !== reportedHref) {
+        reportedHref = href
+        appPresence.navigated()
+      }
       notifications.notifyPageLocation(href, trail)
     },
     claimBack: back.claim,

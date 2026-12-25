@@ -130,9 +130,7 @@ export function usePageOpenTarget(args: {
     pageRoute,
     recordLocation: (rawHref, reportedTrail) => {
       const href = stripOpenIntentParam(rawHref)
-      if (href !== located?.href) {
-        recordPageSession(href)
-      }
+      recordPageSession(href)
       if (sessionId !== null) {
         setLocated({ sessionId, href, trail: reportedTrail })
       }
