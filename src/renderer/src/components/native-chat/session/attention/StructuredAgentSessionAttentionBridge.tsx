@@ -2,7 +2,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import {
   registerAgentSubjectReadCapture,
@@ -13,7 +13,7 @@ import {
 import { findStructuredAgentSessionReadOwner } from '../structured/read/structured-agent-session-read-owner-registry'
 import { structuredAttentionReadObservation } from './structured-attention-read-observation'
 import { useAppStore } from '@/store'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { alertsOnViewedPrompts } from '../../../../../../shared/notifications/notification-source-gate'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -31,18 +31,17 @@ import {
   dispatchStructuredPromptAttention,
   dispatchStructuredTurnCompletionAttention
 } from './structured-attention-dispatch'
-import {
-  getStructuredAgentSessionTabs,
-  type StructuredTab
-} from '../status/structured-agent-session-tabs'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
+import { createAttentionTabsSelector } from './structured-attention-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   readBotBackgroundSessionTabs,
   subscribeBotBackgroundSessionTabs
-} from '../../../bots/bot-background-sessions'
+} from '../../../bots/chats/bot-background-sessions'
+import { useSharedBotTablessAttention } from './shared-bot-tabless-attention'
 
 /** Subscribe per open tab: attention needs that tab’s surface/liveness, and reading it retires its host-pushed phone alerts. */
-function StructuredAgentSessionAttention({
+const StructuredAgentSessionAttention = memo(function StructuredAgentSessionAttention({
   tab,
   owner
 }: {
@@ -51,7 +50,7 @@ function StructuredAgentSessionAttention({
 }): React.JSX.Element | null {
   const target = useMemo(() => structuredAgentSessionTargetForHost(owner), [owner])
   return target ? <StructuredAgentSessionOwnedAttention tab={tab} target={target} /> : null
-}
+})
 
 function StructuredAgentSessionOwnedAttention({
   tab,
@@ -293,10 +292,8 @@ function isLaterCursor(candidate: AgentJournalCursor, current: AgentJournalCurso
 }
 
 export function StructuredAgentSessionAttentionBridge(): React.JSX.Element | null {
-  const tabs = useAppStoreFields(
-    ['unifiedTabsByWorktree'],
-    useShallow((state) => getStructuredAgentSessionTabs(state.unifiedTabsByWorktree))
-  )
+  const [selectTabs] = useState(createAttentionTabsSelector)
+  const tabs = useAppStoreKey('unifiedTabsByWorktree', selectTabs)
   const background = useSyncExternalStore(
     subscribeBotBackgroundSessionTabs,
     readBotBackgroundSessionTabs,
@@ -313,6 +310,7 @@ export function StructuredAgentSessionAttentionBridge(): React.JSX.Element | nul
       return true
     })
   }, [tabs, background])
+  useSharedBotTablessAttention()
   return sessions.length ? <SessionAttentionTargets sessions={sessions} /> : null
 }
 

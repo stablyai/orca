@@ -16,6 +16,7 @@ import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/
 import type { NativeChatPickerState } from '@/components/native-chat/composer/pickers/use-native-chat-picker-state'
 import { findNativeChatTabOwnerWorktreeId } from '@/components/native-chat/pane/ownership/native-chat-tab-owner'
 import {
+  textAfterPickedCommand,
   writeNativeChatComposerText,
   type NativeChatComposerInput
 } from '../editor/native-chat-composer-input'
@@ -23,6 +24,7 @@ import { NativeChatSessionHistoryScopeContext } from '../../native-chat-session-
 import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
 
 const FORK_DRAFT = /^\/fork(?:\s+([\s\S]*))?$/i
+const FORK_DRAFT_MATCH = /^\s*\/fork(?:\s|$)/i
 const MCP_DRAFT = /^\/mcp\s*$/i
 
 /** Orca’s /resume, /usage and /fork rows in this app’s words. */
@@ -107,8 +109,7 @@ export function useNativeChatResumeCommand(args: {
   const fork = structuredTransport?.fork
   const mcp = structuredTransport?.mcpPanel
   const openPanel = useCallback(
-    (draft: string, panel: { open: () => void } | undefined): void => {
-      const rest = draft.replace(/^\/\S+\s*/, '')
+    (rest: string, panel: { open: () => void } | undefined): void => {
       // Focus before opening so closing the modal returns to the editor even after a Send click.
       textareaRef.current?.focus()
       panel?.open()
@@ -206,12 +207,12 @@ export function useNativeChatResumeCommand(args: {
   const matchesDraft = useCallback(
     (draft: string): boolean =>
       structured &&
-      !isPickedSkill(draft) &&
       (parseNativeChatResumeDraft(draft) !== null ||
         (usage !== undefined && /^\/usage\s*$/i.test(draft)) ||
         // Before goal mode too, so `/mcp` never becomes an objective.
         (mcp !== undefined && MCP_DRAFT.test(draft)) ||
-        (fork !== undefined && FORK_DRAFT.test(draft.trim()))),
+        (fork !== undefined && FORK_DRAFT_MATCH.test(draft))) &&
+      !isPickedSkill(draft),
     [fork, isPickedSkill, mcp, structured, usage]
   )
   const consume = useCallback(
@@ -220,9 +221,9 @@ export function useNativeChatResumeCommand(args: {
         return false
       }
       if (/^\/usage\s*$/i.test(draft)) {
-        openPanel(draft, usage)
+        openPanel('', usage)
       } else if (MCP_DRAFT.test(draft)) {
-        openPanel(draft, mcp)
+        openPanel('', mcp)
       } else if (fork && FORK_DRAFT.test(draft.trim())) {
         runFork(draft)
       } else {
@@ -249,18 +250,23 @@ export function useNativeChatResumeCommand(args: {
             return
           }
           clearSkillOrigin()
+          const rest = textAfterPickedCommand(textareaRef.current, item).trimStart()
           if (item.name === 'usage' || item.name === 'mcp') {
-            openPanel(textareaRef.current?.value ?? '', item.name === 'usage' ? usage : mcp)
+            openPanel(rest, item.name === 'usage' ? usage : mcp)
             return
           }
           if (item.name === 'fork') {
-            // The picked token may be partial (`/fo`) with text already typed past it.
-            const rest = (textareaRef.current?.value ?? '').replace(/^\/\S*/, '')
-            runFork(`/fork${rest}`)
+            runFork(`/fork ${rest}`)
             return
           }
           // The caret can sit right after `/resume` with a search already typed past it.
-          open(parseNativeChatResumeDraft(textareaRef.current?.value ?? '') ?? '')
+          const search = parseNativeChatResumeDraft(textareaRef.current?.value ?? '')
+          if (search === null && rest) {
+            // Text past a partial `/res` was no search yet; opening would clear it.
+            pick(item)
+            return
+          }
+          open(search ?? '')
           return
         }
         pick(item)

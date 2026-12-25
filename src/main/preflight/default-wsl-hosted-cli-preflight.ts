@@ -1,17 +1,17 @@
-import { isCommandAvailable } from '../ipc/preflight/preflight-command-exec'
-import type { WslPreflightTarget } from '../ipc/preflight/preflight-wsl-agent-detection'
+import { isCommandAvailable } from './preflight-command-exec'
+import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 import { prunePreflightWslCache } from '../wsl/discovery/preflight-wsl-cache'
 import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
 import type { PreflightStatus, ProviderCliStatus } from './preflight-status'
-import { isGhAuthenticated, isGlabAuthenticated } from './hosted-cli-auth-probe'
+import { probeGhAuthentication, isGlabAuthenticated } from './hosted-cli-auth-probe'
 
 type HostedCliCommand = 'gh' | 'glab'
 type NativeHostedCliStatus = Pick<PreflightStatus, 'gh' | 'glab'>
 type HostedCliFullEntry = { result: NativeHostedCliStatus; expiresAt: number }
 
-const AUTH_PROBES = { gh: isGhAuthenticated, glab: isGlabAuthenticated } satisfies Record<
+const AUTH_PROBES = { gh: probeGhAuthentication, glab: isGlabAuthenticated } satisfies Record<
   HostedCliCommand,
-  (probe: { wslTarget: WslPreflightTarget }) => Promise<boolean>
+  (probe: { wslTarget: WslPreflightTarget }) => ReturnType<typeof probeGhAuthentication>
 >
 
 // Cache per distro and CLI; a short TTL recovers unreachable distros whose failures appear as missing tooling.
@@ -42,16 +42,25 @@ async function probeHostedCliInDistro(
   command: HostedCliCommand,
   distro: string
 ): Promise<ProviderCliStatus> {
-  // Same gate as the full entry: a background read never boots a stopped distro (E9).
+  // Same gate as the full entry: a background read never boots a stopped distro.
   await assertWslDistroRunningForExec(distro)
   const wslTarget = { distro }
   if (!(await isCommandAvailable(command, wslTarget))) {
     return { installed: false, authenticated: false }
   }
-  return {
-    installed: true,
-    authenticated: await AUTH_PROBES[command]({ wslTarget })
+  let timedOut = false
+  const authenticated = await AUTH_PROBES[command]({
+    wslTarget,
+    onWslAuthTimeout: () => {
+      timedOut = true
+    }
+  })
+  if (timedOut) {
+    return { installed: true, authenticated: false, authTimedOut: true }
   }
+  return typeof authenticated === 'boolean'
+    ? { installed: true, authenticated }
+    : { installed: true, ...authenticated }
 }
 
 function freshHostedCliOnlyEntry(cacheKey: string) {
@@ -77,7 +86,7 @@ async function readHostedCliPreferringFullEntry(
     fullEntry.expiresAt > Date.now() &&
     fullEntry.expiresAt >= (freshHostedCliOnlyEntry(cacheKey)?.expiresAt ?? 0)
   ) {
-    return fullStatus
+    return { ...fullStatus, fromWslCache: true }
   }
   return readHostedCliOnly(command, distro, force)
 }
@@ -89,7 +98,7 @@ export async function readNativeAbsentHostedClisFromDefaultDistro(
   force: boolean,
   fullEntry: HostedCliFullEntry | undefined
 ): Promise<NativeHostedCliStatus> {
-  // A stopped distro is not booted for a background read (E9); the next read asks again.
+  // A stopped distro is not booted for a background read; the next read asks again.
   const read = <C extends HostedCliCommand>(command: C): Promise<NativeHostedCliStatus[C]> =>
     nativeAbsent[command]
       ? readHostedCliPreferringFullEntry(command, distro, force, fullEntry).catch(
@@ -108,9 +117,13 @@ async function readHostedCliOnly(
 ): Promise<ProviderCliStatus> {
   const cacheKey = hostedCliOnlyCacheKey(distro, command)
   if (!force) {
-    const hit = freshHostedCliOnlyEntry(cacheKey)?.status ?? hostedCliOnlyInFlight.get(cacheKey)
-    if (hit) {
-      return hit
+    const cached = freshHostedCliOnlyEntry(cacheKey)
+    if (cached) {
+      return { ...cached.status, fromWslCache: true }
+    }
+    const pending = hostedCliOnlyInFlight.get(cacheKey)
+    if (pending) {
+      return pending
     }
   }
   const runId = ++hostedCliOnlyRunCounter

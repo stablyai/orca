@@ -1,17 +1,14 @@
-import type { JournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
+import type { JournalCurrentWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import { structuredAgentSessionChildAcceptsInput } from './structured-agent-session-input-readiness'
 import { codexTurnOptionsDiffer } from '../options/structured-agent-session-message-options'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
-import {
-  failureHoldsMail,
-  visibleResumableQueuePause,
-  type DerivedQueuePause
-} from '../../agent-session-journal/queued-messages/queued-message-pause'
+import type { DerivedQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause'
+import { visibleResumableQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause-visible'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
@@ -92,31 +89,12 @@ export async function visibleQueuePauseOverUsageLimit(
 ): Promise<DerivedQueuePause | null> {
   const limited =
     cards.length > 0 &&
-    pauses.some(failureHoldsMail) &&
+    pauses.some((pause) => pause.usageLimit) &&
     (await journal.reads.usageLimitCut()) !== null
   return visibleResumableQueuePause(
-    limited ? pauses.filter((pause) => !failureHoldsMail(pause)) : pauses,
+    limited ? pauses.filter((pause) => !pause.usageLimit) : pauses,
     cards
   )
-}
-
-/** Publication uses the same SQL barriers and ordered selector as the writer claim. */
-export async function nextStructuredQueuedMessage(
-  input: StructuredQueueGateInput & {
-    journal: AgentSessionJournal
-    cards?: readonly QueuedMessageRow[]
-    steer?: boolean
-    canSteer?: (card: QueuedMessageRow) => boolean | Promise<boolean>
-  }
-): Promise<QueuedMessageRow | null> {
-  const card = await input.journal.queuedMessages.eligibleInputCard(
-    input.authority,
-    input.steer === true,
-    input.cards
-  )
-  return card && (input.work.activeTurnId() === null || (await input.canSteer?.(card)) === true)
-    ? card
-    : null
 }
 
 export function canSteerStructuredQueuedMessage(
@@ -127,9 +105,9 @@ export function canSteerStructuredQueuedMessage(
     stopping: boolean
     adapter: StructuredAgentSessionAdapter
   },
-  card: QueuedMessageRow
+  card: QueuedMessageRow,
+  effectiveOptions = queuedCardTurnOptions(card, undefined, input.record ?? undefined)
 ): boolean {
-  const effectiveOptions = queuedCardTurnOptions(card, undefined, input.record ?? undefined)
   return Boolean(
     input.record &&
     input.work &&

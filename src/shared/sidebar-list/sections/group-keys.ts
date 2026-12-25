@@ -2,8 +2,6 @@ import type { Worktree } from '../../worktree/types'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import { UNGROUPED_PROJECT_GROUP_KEY } from '../../project/groups/project-groups'
 
-import '../../workspace-view/workspace-pr-groups'
-
 const PROJECT_GROUP_KEY_PREFIX = 'project-group:'
 
 export function getProjectGroupHeaderKey(groupId: string | null): string {
@@ -23,16 +21,21 @@ export const PROJECTS_SECTION_GROUP_KEY = 'projects-section'
 
 /** Repo, project, and project-group headers; never status, PR, pinned, lineage, or host sections. */
 export function isProjectSectionGroupKey(key: string): boolean {
-  return key.startsWith('repo:') || key.startsWith('project:') || isProjectGroupHeaderKey(key)
+  return /^(?:repo|project):/.test(key) || isProjectGroupHeaderKey(key)
 }
 
 export function isProjectOrPinnedSectionGroupKey(key: string): boolean {
-  return key === PINNED_GROUP_KEY || isProjectSectionGroupKey(key)
+  return /^pinned(?:$|:host:)/.test(key) || isProjectSectionGroupKey(key)
 }
 
 export const ALL_GROUP_KEY = 'all'
 
 export const OTHER_WINDOWS_GROUP_KEY = 'other-windows'
+
+/** Headings that hold a window's whole list. */
+export function isWholeListGroupKey(key: string): boolean {
+  return [BOTS_GROUP_KEY, PROJECTS_SECTION_GROUP_KEY, ALL_GROUP_KEY].includes(key)
+}
 
 export const LINEAGE_GROUP_PREFIX = 'lineage:'
 

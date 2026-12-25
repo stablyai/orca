@@ -2,7 +2,7 @@ import { statSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Event as ParcelWatcherEvent } from '@parcel/watcher'
-import { WATCHER_ROOT_DELETED } from '../parcel-watcher-process-failure'
+import { WATCHER_ROOT_DELETED } from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type { ShallowWatcherSubscription } from './parcel-watcher-shallow-subscription'
 import { watchFileAcrossReplacement, type RebindingFileWatch } from './rebinding-file-watch'
 

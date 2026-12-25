@@ -4,11 +4,17 @@ import {
 } from '@/lib/browser/navigation/http-link-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { statConfinedFile, type TerminalFileOpenDeps } from './terminal-file-open-deps'
+import {
+  isLiveCwdLink,
+  statConfinedFile,
+  type LiveCwdLink,
+  type TerminalFileOpenDeps
+} from './terminal-file-open-deps'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   getTerminalFileContext,
   mapTerminalFilePath,
+  matchPanePathForm,
   shouldOpenTerminalFileWithSystemDefault,
   terminalLinkWslDistro
 } from '../../host-files/terminal-file-path-mapping'
@@ -16,8 +22,10 @@ import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-des
 import { isTerminalLinkDirectActivation } from '../gestures/terminal-link-activation'
 import { requestTerminalLinkAction } from '../terminal-link-action-request'
 import type { TerminalLinkActionContext } from '../terminal-link-action-request'
+import { findPathFromTerminalCwd } from '../../host-files/terminal-host-workspace-file'
 import { resolveKnownWorktreeRootPathLink } from './terminal-worktree-path-link'
 import { translate } from '@/i18n/i18n'
+import { waitForPromiseWithSignal } from '../../../../../../shared/concurrency/abort-signal-reason'
 import {
   getRevealInFileManagerLabel,
   revealInFileManager
@@ -27,7 +35,6 @@ import {
   getLocalPathOpenOwnerForRoute,
   isLocalPathOpenBlocked
 } from '@/lib/files/os-open/local-path-open-guard'
-import '@/store/slices/editor/tabs/editor-open-target-group'
 import { canOpenLinkInSourceGroup } from '@/lib/links/placement/link-open-intent'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { wslHostDefaultAppOwner } from '@/runtime/files/reads/runtime-file-wsl-host-open'
@@ -43,6 +50,10 @@ export type TerminalFileLinkActionDeps = {
   wslDistro?: string | null
   /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */
   terminalHandle?: string | null
+  /** Original relative link text so paired servers resolve against live terminal cwd first. */
+  relativeLinkPath?: string | null
+  /** Pane cwd fallback sent to the host when live terminal cwd is unavailable. */
+  relativeLinkCwd?: string | null
   /** Chat files belong to their host even when this computer has the same path. */
   hostFileOnly?: boolean
   onOpenFailure?: (failure: FileOpenFailure) => void
@@ -50,10 +61,10 @@ export type TerminalFileLinkActionDeps = {
   sourceTabId?: string | null
   /** Chat menus leave out "Open in new tab"; Open file already places the file beside the chat. */
   omitOpenInNewTab?: boolean
-  /** Require the resolved file to stay inside worktreePath (no cross-workspace fallback, host grant, symlink escape, or directory). */
-  confineToWorktree?: boolean
+  confineTo?: TerminalFileOpenDeps['confineTo']
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
   openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
+  wakeHost?: TerminalFileOpenDeps['wakeHost']
 }
 
 export type FileLinkActions = Pick<
@@ -82,8 +93,38 @@ export function handleTerminalFileLink(
   return requestTerminalLinkAction(event, actionContext, {
     ...actions,
     destination: actionDestination ?? actions.destination,
-    copyValue: actions.destination
+    copyValue: actions.destination,
+    ...(actions.kind === 'file' && isLiveCwdLink(deps)
+      ? { lookUpCopyValue: () => lookUpLiveCwdPath(deps, actions.destination) }
+      : {})
   })
+}
+
+// Why short: browsers drop the right to write the clipboard a few seconds after the click.
+const LIVE_CWD_LOOKUP_MS = 2_000
+
+/** Copy must name the file Open opens, so it asks for the terminal's live cwd as Open does. */
+async function lookUpLiveCwdPath(deps: LiveCwdLink, paneCwdPath: string): Promise<string> {
+  const context = getTerminalFileContext(
+    deps.worktreeId,
+    deps.worktreePath,
+    deps.runtimeEnvironmentId
+  )
+  try {
+    // Why a deadline here: the call's own timeout skips time spent queued or joining a slow host check.
+    const liveCwdPath = await waitForPromiseWithSignal(
+      findPathFromTerminalCwd(context, deps.relativeLinkPath, {
+        terminalHandle: deps.terminalHandle,
+        cwd: deps.relativeLinkCwd,
+        timeoutMs: LIVE_CWD_LOOKUP_MS
+      }),
+      AbortSignal.timeout(LIVE_CWD_LOOKUP_MS)
+    )
+    return liveCwdPath ? matchPanePathForm(liveCwdPath, paneCwdPath) : paneCwdPath
+  } catch {
+    // Why: an unreachable, slow or older host can't name it; the pane's cwd is still the best guess.
+    return paneCwdPath
+  }
 }
 
 /** The file-link popover's rows (open in Orca, default app, reveal), shared by terminal and chat. */
@@ -106,7 +147,7 @@ export function buildFileLinkActions(
     deps.worktreePath,
     deps.runtimeEnvironmentId
   )
-  const worktreeRoot = deps.confineToWorktree
+  const worktreeRoot = deps.confineTo
     ? null
     : resolveKnownWorktreeRootPathLink(mappedPath, useAppStore.getState(), fileContext)
   const canOpenWithSystemDefault = shouldOpenTerminalFileWithSystemDefault(fileContext)
@@ -116,6 +157,7 @@ export function buildFileLinkActions(
     (fileContext.sourceHostResolved && wslHostDefaultAppOwner(fileContext) !== null)
   // Hover is synchronous: avoid a stat per link, so only a trailing separator marks a folder.
   const looksLikeFolder = options?.directoryHint === true || /[/\\]$/.test(mappedPath)
+  const mayBeFolder = line === null && !/\.[^./\\]+$/.test(mappedPath)
   const isMac = navigator.userAgent.includes('Mac')
 
   // Remote default-app opens download first because the OS can only launch local files.
@@ -137,8 +179,8 @@ export function buildFileLinkActions(
               openDetectedFilePath(filePath, line, column, { ...deps, openWithSystemDefault: true })
           }
         : null
-      : // Why: "Open folder" already opens it with the OS here, or reveals it remotely.
-        looksLikeFolder
+      : // Why: "Open folder" may list it in Orca, so a local folder keeps its own OS row.
+        looksLikeFolder && !canOpenWithSystemDefault
         ? null
         : opensInPlace
           ? {
@@ -187,9 +229,9 @@ export function buildFileLinkActions(
         external: true,
         label: getRevealInFileManagerLabel(t),
         run: async () => {
-          if (deps.confineToWorktree) {
+          if (deps.confineTo) {
             const confinedStat = await statConfinedFile(
-              fileContext,
+              deps.confineTo,
               mappedPath,
               beginLinkOpenRequest(),
               deps
@@ -257,10 +299,12 @@ export function buildFileLinkActions(
                       'auto.components.terminal.pane.TerminalLinkActionPopover.openFolder',
                       'Open folder'
                     )
-                  : t(
-                      'auto.components.terminal.pane.TerminalLinkActionPopover.openFile',
-                      'Open file'
-                    ),
+                  : mayBeFolder
+                    ? t('auto.components.right.sidebar.FileExplorerRow.1a3df04ae1', 'Open')
+                    : t(
+                        'auto.components.terminal.pane.TerminalLinkActionPopover.openFile',
+                        'Open file'
+                      ),
               run: () => openDetectedFilePath(filePath, line, column, deps)
             },
             ...(systemDefaultRow ? { alternate: systemDefaultRow } : {})

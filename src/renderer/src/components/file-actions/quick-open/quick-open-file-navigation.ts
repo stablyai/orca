@@ -4,6 +4,7 @@ import {
 } from '../../../../../shared/quick-open/quick-open-path-search'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { joinPath, getRelativePathInsideRoot } from '@/lib/path'
 import { useAppStore } from '@/store'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
@@ -88,21 +89,17 @@ export async function openQuickOpenFile(
   if (target.kind === 'environment' && isAbsolute) {
     let literal: RuntimeTerminalPathResolution | undefined
     if (rawQuery && rawQuery.trim() !== selectedPath) {
-      literal = await callRuntimeRpc<RuntimeTerminalPathResolution>(
-        target,
-        'files.resolveTerminalPath',
-        {
-          worktree: toRuntimeWorktreeSelector(worktreeId),
-          pathText: rawQuery.trim()
-        }
-      )
+      literal = await callRuntimeRpc(target, 'files.resolveTerminalPath', {
+        worktree: toRuntimeWorktreeSelector(worktreeId),
+        pathText: rawQuery.trim()
+      })
       assertCurrent()
       literalSelected = literal.exists
     }
     const resolved =
       literalSelected && literal
         ? literal
-        : await callRuntimeRpc<RuntimeTerminalPathResolution>(target, 'files.resolveTerminalPath', {
+        : await callRuntimeRpc(target, 'files.resolveTerminalPath', {
             worktree: toRuntimeWorktreeSelector(worktreeId),
             pathText: filePath
           })
@@ -171,7 +168,7 @@ export async function openQuickOpenFile(
     if (!fileId) {
       return
     }
-    if (detectLanguage(filePath) === 'markdown') {
+    if (lineRevealNeedsSourceView(filePath, detectLanguage(filePath))) {
       useAppStore.getState().setMarkdownViewMode(fileId, 'source')
     }
     scheduleEditorLineReveal(

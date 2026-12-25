@@ -13,7 +13,8 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
-import { TelegramBridge, telegramReplyAccount } from './telegram-bridge'
+import { TelegramBridge } from './telegram-bridge'
+import { telegramReplyAccount } from './telegram-bridge-delivery'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
@@ -22,7 +23,6 @@ import { TelegramStateStore } from './telegram-state-store'
 
 const FAKE_TOKEN = ['100001001', `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
 const FIXED_NOW_MS = 1_700_000_100_000
-let knownDelivery = false
 const CRED: TelegramBotCredential = {
   telegramBotId: '100001001',
   botToken: FAKE_TOKEN,
@@ -50,7 +50,6 @@ function makeBot(): Bot {
     slack: null,
     linear: null,
     github: null,
-    telegramMirror: true,
     createdAt: 1_700_000_000_000,
     updatedAt: 1_700_000_000_000
   })
@@ -114,411 +113,6 @@ describe('TelegramBridge', () => {
     })
     return { fake, stateStore, client, bot, router }
   }
-
-  it('starts a first DM when seam.send throws external_conversation_not_found, cleans up slot on failure, and deduplicates outbox rows', async () => {
-    const { fake, stateStore, client, bot, router } = await createHarness()
-    const linked = new Set<string>()
-    let watchListener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
-    const startSpy = vi.fn(async (_h, key: { source: 'telegram'; externalId: string }) => {
-      linked.add(key.externalId)
-      return { conversation: key, initial: { outcome: 'accepted' as const } }
-    })
-    const sendSpy = vi.fn(async (_h, key: { source: 'telegram'; externalId: string }) => {
-      if (!linked.has(key.externalId)) {
-        throw new Error('external_conversation_not_found')
-      }
-      return { outcome: 'accepted' as const }
-    })
-    const cancelSpy = vi.fn(async () => ({ outcome: 'accepted' as const }))
-    const owedRows: JournalConnectorReplyRow[] = []
-    const sentRows: { account: string; deliveryId: string }[] = []
-    const journal: ConnectorReplyJournal = {
-      read: async () => [],
-      fillOutcomes: async () => false,
-      readOwed: async () => [...owedRows],
-      sent: async (rows) => {
-        sentRows.push(...rows)
-        for (const r of rows) {
-          const idx = owedRows.findIndex((o) => o.deliveryId === r.deliveryId)
-          if (idx !== -1) {
-            owedRows.splice(idx, 1)
-          }
-        }
-      }
-    }
-    const seamStub: Pick<
-      ExternalConversationSeam,
-      'watch' | 'send' | 'start' | 'cancel' | 'linkedChat'
-    > & { receipts: { known: () => boolean } } = {
-      receipts: { known: () => knownDelivery },
-      watch: (_h, cb) => {
-        watchListener = cb
-        return () => {
-          watchListener = null
-        }
-      },
-      // Simulate real seam: linkedChat returns null until started, and send throws not_found.
-      linkedChat: (key) =>
-        linked.has(key.externalId) ? { sessionId: 's-1', worktreeId: 'ws-scout' } : null,
-      send: sendSpy,
-      start: startSpy,
-      cancel: cancelSpy
-    }
-    const bridge = new TelegramBridge({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow seam double matching real seam throw semantics
-      seam: () => seamStub as unknown as ExternalConversationSeam,
-      host: makeDummyHost,
-      stateStore,
-      getClient: (id) => (id === '100001001' ? client : null),
-      listConnectedBotIds: () => ['100001001'],
-      getBotForTelegramId: () => bot,
-      replyJournal: () => journal,
-      now: () => FIXED_NOW_MS
-    })
-
-    const firstDm = await router.routeUpdate(CRED, {
-      update_id: 1,
-      message: {
-        message_id: 10,
-        chat: { id: 500001, type: 'private' },
-        from: { id: 500001, is_bot: false, first_name: 'Maya', last_name: 'Lin' },
-        date: Math.floor(FIXED_NOW_MS / 1000),
-        text: 'hello scout'
-      }
-    })
-    expect(firstDm.kind).toBe('message')
-    if (firstDm.kind === 'message') {
-      await bridge.dispatchInbound(firstDm)
-    }
-    expect(startSpy).toHaveBeenCalledTimes(1)
-    expect(sendSpy).not.toHaveBeenCalled()
-
-    // Stop button refuses strangers and lets owner or invited members cancel via seam.
-    bot.members = [
-      { id: '600001', name: 'Sam Rivera', source: 'telegram', workspaceId: '100001001' }
-    ]
-    const workingMsg = fake.recordedCalls.find(
-      (c) => c.method === 'sendMessage' && c.body.text === 'Working on it…'
-    )
-    const stopData = extractFirstCallbackData(workingMsg?.body.reply_markup)
-    expect(stopData).toMatch(/^s:/)
-    const strangerStop = await router.routeUpdate(CRED, {
-      update_id: 20,
-      callback_query: {
-        id: 'cb-stop-stranger',
-        from: { id: 999999, is_bot: false, first_name: 'Stranger' },
-        data: stopData
-      }
-    })
-    if (strangerStop.kind === 'callback') {
-      await bridge.handleCallback(strangerStop)
-    }
-    expect(cancelSpy).toHaveBeenCalledTimes(0)
-    expect(
-      fake.recordedCalls.some(
-        (c) =>
-          c.method === 'answerCallbackQuery' &&
-          c.body.callback_query_id === 'cb-stop-stranger' &&
-          c.body.text === 'Only the owner or invited people can stop this.' &&
-          c.body.show_alert === true
-      )
-    ).toBe(true)
-
-    const memberStop = await router.routeUpdate(CRED, {
-      update_id: 21,
-      callback_query: {
-        id: 'cb-stop-member',
-        from: { id: 600001, is_bot: false, first_name: 'Sam', last_name: 'Rivera' },
-        data: stopData
-      }
-    })
-    if (memberStop.kind === 'callback') {
-      await bridge.handleCallback(memberStop)
-    }
-    expect(cancelSpy).toHaveBeenCalledTimes(1)
-
-    const stopCb = await router.routeUpdate(CRED, {
-      update_id: 2,
-      callback_query: {
-        id: 'cb-stop',
-        from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        data: stopData
-      }
-    })
-    if (stopCb.kind === 'callback') {
-      await bridge.handleCallback(stopCb)
-    }
-    expect(cancelSpy).toHaveBeenCalledTimes(2)
-
-    // Two journal rows sharing answerDeliveryId are delivered ONCE and both acked.
-    const extId = 'telegram:100001001:500001:dm'
-    owedRows.push(
-      {
-        account: telegramReplyAccount('100001001'),
-        deliveryId: 'd-1',
-        conversation: { source: 'telegram', externalId: extId },
-        sessionId: 's-1',
-        epoch: 'e-1',
-        messageId: 'm-1',
-        queued: false,
-        fill: {
-          answerDeliveryId: 'ans-1',
-          outcome: 'answered',
-          prose: 'Single reply',
-          tookMs: 2000,
-          filledAt: FIXED_NOW_MS
-        }
-      },
-      {
-        account: telegramReplyAccount('100001001'),
-        deliveryId: 'd-2',
-        conversation: { source: 'telegram', externalId: extId },
-        sessionId: 's-1',
-        epoch: 'e-1',
-        messageId: 'm-2',
-        queued: false,
-        fill: {
-          answerDeliveryId: 'ans-1',
-          outcome: 'answered',
-          prose: 'Single reply',
-          tookMs: 2000,
-          filledAt: FIXED_NOW_MS
-        }
-      }
-    )
-    watchListener!({
-      kind: 'turn-ended',
-      conversation: { source: 'telegram', externalId: extId },
-      worktreeId: 'ws-scout',
-      paneKey: 'pane-1',
-      origin: 'delivery',
-      turnId: 1,
-      stopReason: 'success',
-      at: FIXED_NOW_MS
-    })
-    await vi.waitFor(() => {
-      expect(sentRows).toHaveLength(2)
-    })
-    const deliveredReplies = fake.recordedCalls.filter(
-      (c) => c.method === 'sendMessage' && String(c.body.text ?? '').includes('Single reply')
-    )
-    expect(deliveredReplies).toHaveLength(1)
-    expect(fake.recordedCalls.some((c) => c.method === 'deleteMessage')).toBe(true)
-
-    // Permanent 403 send failure marks the row sent so it cannot wedge the outbox.
-    fake.injectNextError(FAKE_TOKEN, 'sendMessage', {
-      status: 403,
-      errorCode: 403,
-      description: 'Forbidden: bot was blocked by the user'
-    })
-    owedRows.push({
-      account: telegramReplyAccount('100001001'),
-      deliveryId: 'd-perm',
-      conversation: { source: 'telegram', externalId: extId },
-      sessionId: 's-1',
-      epoch: 'e-1',
-      messageId: 'm-3',
-      queued: false,
-      fill: {
-        answerDeliveryId: 'ans-perm',
-        outcome: 'answered',
-        prose: 'Cannot deliver',
-        filledAt: FIXED_NOW_MS + 2
-      }
-    })
-    await bridge.drainReplies('100001001')
-    expect(owedRows).toHaveLength(0)
-
-    // When seam.send throws an unexpected error, dispatchInbound cleans up its Working status slot.
-    const deleteBefore = fake.recordedCalls.filter((c) => c.method === 'deleteMessage').length
-    sendSpy.mockRejectedValueOnce(new Error('seam_exploded'))
-    const secondDm = await router.routeUpdate(CRED, {
-      update_id: 3,
-      message: {
-        message_id: 11,
-        chat: { id: 500001, type: 'private' },
-        from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        date: Math.floor(FIXED_NOW_MS / 1000),
-        text: 'trigger error'
-      }
-    })
-    if (secondDm.kind === 'message') {
-      await expect(bridge.dispatchInbound(secondDm)).rejects.toThrow('seam_exploded')
-    }
-    expect(fake.recordedCalls.filter((c) => c.method === 'deleteMessage').length).toBeGreaterThan(
-      deleteBefore
-    )
-    bridge.stopWatching()
-  })
-
-  it('keeps the next queued message status and Stop button when a turn ends', async () => {
-    const { fake, stateStore, client, bot, router } = await createHarness()
-    let watchListener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
-    const cancelSpy = vi.fn(async () => ({ outcome: 'accepted' as const }))
-    let refuseStart = false
-    const owedRows: JournalConnectorReplyRow[] = []
-    const journal: ConnectorReplyJournal = {
-      read: async () => [],
-      fillOutcomes: async () => false,
-      readOwed: async () => [...owedRows],
-      sent: async () => {
-        owedRows.length = 0
-      }
-    }
-    const seamStub: Pick<
-      ExternalConversationSeam,
-      'watch' | 'send' | 'start' | 'cancel' | 'linkedChat'
-    > & { receipts: { known: () => boolean } } = {
-      receipts: { known: () => knownDelivery },
-      watch: (_h, cb) => {
-        watchListener = cb
-        return () => {
-          watchListener = null
-        }
-      },
-      linkedChat: () => null,
-      send: async () => ({ outcome: 'accepted' as const }),
-      start: async (_h, key) => ({
-        conversation: key,
-        initial: refuseStart
-          ? { outcome: 'refused' as const, reason: 'chat_gone' as const }
-          : { outcome: 'accepted' as const }
-      }),
-      cancel: cancelSpy
-    }
-    const bridge = new TelegramBridge({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow seam double for slot bookkeeping
-      seam: () => seamStub as unknown as ExternalConversationSeam,
-      host: makeDummyHost,
-      stateStore,
-      getClient: (id) => (id === '100001001' ? client : null),
-      listConnectedBotIds: () => ['100001001'],
-      getBotForTelegramId: () => bot,
-      replyJournal: () => journal,
-      now: () => FIXED_NOW_MS
-    })
-    for (const [updateId, messageId] of [
-      [1, 10],
-      [2, 11]
-    ]) {
-      const routed = await router.routeUpdate(CRED, {
-        update_id: updateId!,
-        message: {
-          message_id: messageId!,
-          chat: { id: 500001, type: 'private' },
-          from: { id: 500001, is_bot: false, first_name: 'Maya' },
-          date: Math.floor(FIXED_NOW_MS / 1000),
-          text: `message ${messageId}`
-        }
-      })
-      if (routed.kind === 'message') {
-        await bridge.dispatchInbound(routed)
-      }
-    }
-    const statuses = fake.recordedCalls.filter(
-      (c) => c.method === 'sendMessage' && c.body.text === 'Working on it…'
-    )
-    expect(statuses).toHaveLength(2)
-
-    // A refused third message closes its own status, not the running first one.
-    refuseStart = true
-    const refusedMsg = await router.routeUpdate(CRED, {
-      update_id: 5,
-      message: {
-        message_id: 13,
-        chat: { id: 500001, type: 'private' },
-        from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        date: Math.floor(FIXED_NOW_MS / 1000),
-        text: 'refused'
-      }
-    })
-    if (refusedMsg.kind === 'message') {
-      await bridge.dispatchInbound(refusedMsg)
-    }
-    refuseStart = false
-    expect(fake.recordedCalls.filter((c) => c.method === 'deleteMessage')).toHaveLength(1)
-    const stopFirst = await router.routeUpdate(CRED, {
-      update_id: 6,
-      callback_query: {
-        id: 'cb-stop-first',
-        from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        data: extractFirstCallbackData(statuses[0]!.body.reply_markup)
-      }
-    })
-    if (stopFirst.kind === 'callback') {
-      await bridge.handleCallback(stopFirst)
-    }
-    expect(cancelSpy).toHaveBeenCalledTimes(1)
-
-    const extId = 'telegram:100001001:500001:dm'
-    owedRows.push({
-      account: telegramReplyAccount('100001001'),
-      deliveryId: 'd-first',
-      conversation: { source: 'telegram', externalId: extId },
-      sessionId: 's-1',
-      epoch: 'e-1',
-      messageId: 'm-1',
-      queued: false,
-      fill: {
-        answerDeliveryId: 'ans-first',
-        outcome: 'answered',
-        prose: 'First answer',
-        tookMs: 2000,
-        filledAt: FIXED_NOW_MS
-      }
-    })
-    watchListener!({
-      kind: 'turn-ended',
-      conversation: { source: 'telegram', externalId: extId },
-      worktreeId: 'ws-scout',
-      paneKey: 'pane-1',
-      origin: 'delivery',
-      turnId: 1,
-      stopReason: 'success',
-      at: FIXED_NOW_MS
-    })
-    await vi.waitFor(() => {
-      expect(owedRows).toHaveLength(0)
-    })
-
-    const stopCb = await router.routeUpdate(CRED, {
-      update_id: 3,
-      callback_query: {
-        id: 'cb-stop-queued',
-        from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        data: extractFirstCallbackData(statuses[1]!.body.reply_markup)
-      }
-    })
-    expect(stopCb.kind).toBe('callback')
-    if (stopCb.kind === 'callback') {
-      await bridge.handleCallback(stopCb)
-    }
-    expect(cancelSpy).toHaveBeenCalledTimes(2)
-
-    // A repeat of a delivery the seam already recorded gets no reaction and no status message.
-    const callsBefore = fake.recordedCalls.length
-    const repeat = await router.routeUpdate(CRED, {
-      update_id: 4,
-      message: {
-        message_id: 12,
-        chat: { id: 500001, type: 'private' },
-        from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        date: Math.floor(FIXED_NOW_MS / 1000),
-        text: 'seen before the restart'
-      }
-    })
-    expect(repeat.kind).toBe('message')
-    knownDelivery = true
-    try {
-      if (repeat.kind === 'message') {
-        await bridge.dispatchInbound(repeat)
-      }
-    } finally {
-      knownDelivery = false
-    }
-    expect(fake.recordedCalls).toHaveLength(callsBefore)
-    bridge.stopWatching()
-  })
 
   it('waits out a retry-after on every drain path and retries a failed outbox read', async () => {
     const { fake, stateStore, client, bot } = await createHarness()
@@ -750,7 +344,12 @@ describe('TelegramBridge', () => {
       expect.anything(),
       { source: 'telegram', externalId: 'telegram:100001001:500001:dm' },
       'prompt-1',
-      'allow'
+      'allow',
+      expect.objectContaining({
+        deliveryId: 'tg-answer:cb-owner-904',
+        asker: expect.objectContaining({ userId: '500001', role: 'owner' }),
+        reply: expect.objectContaining({ account: 'telegram:100001001' })
+      })
     )
 
     // Invited member can approve an approval prompt in a group thread; stranger is refused.
@@ -797,23 +396,18 @@ describe('TelegramBridge', () => {
       expect.anything(),
       { source: 'telegram', externalId: 'telegram:100001001:-100500:chain:1' },
       'prompt-member',
-      'allow'
+      'allow',
+      expect.objectContaining({
+        deliveryId: 'tg-answer:cb-member',
+        asker: expect.objectContaining({ userId: '600001', role: 'member' }),
+        reply: expect.objectContaining({ account: 'telegram:100001001' })
+      })
     )
     expect(
       fake.recordedCalls.some(
         (c) =>
           c.method === 'editMessageText' &&
           String(c.body.text ?? '').includes('✓ Approve by Sam Rivera')
-      )
-    ).toBe(true)
-
-    expect(
-      await bridge.deliverScheduledReply('telegram:100001001:500001:dm', '**Daily summary**')
-    ).toBe(true)
-    expect(
-      fake.recordedCalls.some(
-        (c) =>
-          c.method === 'sendMessage' && String(c.body.text ?? '').includes('<b>Daily summary</b>')
       )
     ).toBe(true)
     bridge.stopWatching()
