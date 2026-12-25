@@ -92,8 +92,9 @@ async function switchRoom() {
     setStructuredAgentSessionHost(null)
     await rig.dispose()
   })
+  const power = { on: true }
   const made = setup({
-    bots: { assertEnabled() {}, enabled: () => true, list: () => [env.bot()] },
+    bots: { assertEnabled() {}, enabled: () => power.on, list: () => [env.bot()] },
     ensureStructuredAgentSessionHost: async () => {},
     requireStore: () => ({ getSettings: () => ({}) }),
     listAutomationsForScope: () => ({ automations: [] }),
@@ -183,6 +184,7 @@ async function switchRoom() {
   const said = (index: number) => JSON.stringify(rig.dispatch.mock.calls[index]![0].body)
   return {
     ...made,
+    power,
     env,
     group,
     rig,
@@ -299,6 +301,35 @@ it.each(['a new save', 'an earlier save'])(
     expect(ran.slice(1)).toEqual(['codex:gpt-5.4', 'codex:gpt-5.4'])
     expect(said(1)).toContain('Held before the switch.')
     expect(said(2)).toContain('Carry on.')
+  }
+)
+
+it.each(['paused', 'switched off'])(
+  'keeps a held post for later when the agent changes while the assistant is %s',
+  async (off) => {
+    const { env, power, rig, ran, save, post, settle, reachLimit, said } = await switchRoom()
+    const turnOn = async (on: boolean) => {
+      if (off === 'paused') {
+        await env.bots.update('scout', { paused: !on })
+      } else {
+        power.on = on
+      }
+    }
+    await post('Read the plan.')
+    await settle(0)
+    await reachLimit()
+    await post('Held before the switch.')
+    await rig.host.wakeQueuedMessages.andDeliver(SEAT)
+    await turnOn(false)
+    await save(codex)
+    // A queue woken by the save would have looked by now.
+    await rig.host.serialize(SEAT, async () => {})
+    await turnOn(true)
+    await post('Carry on.')
+    await settle(1)
+    await settle(2)
+    expect(ran.slice(1)).toEqual(['codex:gpt-5.4', 'codex:gpt-5.4'])
+    expect(said(1)).toContain('Held before the switch.')
   }
 )
 
