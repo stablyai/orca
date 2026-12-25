@@ -231,8 +231,8 @@ export function runsBoundToCoordinator(
   if (caller.orcaSessionId === null && caller.paneKey === null) {
     return []
   }
-  const shared = new Set(sharedRunBindings(this, caller).map((binding) => binding.run_id))
-  const rows =
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns the row shape its schema and row type define, like every row cast in db/.
+  const rows = (
     caller.paneKey === null
       ? this.db.prepare(RUNS_BOUND_TO_SESSION_SQL).all(caller.orcaSessionId, caller.orcaSessionId)
       : this.db
@@ -243,8 +243,11 @@ export function runsBoundToCoordinator(
             paneKeyMatchSuffix(caller.paneKey),
             caller.orcaSessionId
           )
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns the row shape its schema and row type define, like every row cast in db/.
-  return (rows as RunRow[]).filter((run) =>
+  ) as RunRow[]
+  const shared = rows.some((run) => run.shared)
+    ? new Set(sharedRunBindings(this, caller).map((binding) => binding.run_id))
+    : new Set<string>()
+  return rows.filter((run) =>
     run.shared ? shared.has(run.id) : runBoundToCoordinator(run, caller)
   )
 }
