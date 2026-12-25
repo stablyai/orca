@@ -11,7 +11,7 @@ import {
   CommandList
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
-import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
+import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
 import { emulatorDeviceDescription, groupEmulatorDevices } from './emulator-device-picker-groups'
 
 type Props = {

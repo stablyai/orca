@@ -266,10 +266,8 @@ export function useSettingsNavigationModel(
     )
     const getHeaderRepo = createSettingsProjectHeaderRepoLookup(model.repos)
     return navSections.flatMap((section) => {
-      if (section.group !== 'repositories') {
-        return []
-      }
-      const project = projectBySection.get(section.id)
+      const project =
+        section.group === 'repositories' ? projectBySection.get(section.id) : undefined
       if (!project) {
         return []
       }

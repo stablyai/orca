@@ -72,8 +72,13 @@ export function useQuickOpenWorkspaceSymbols({
         connectionId: routeConnectionId,
         target
       }
+      const showHits = (hits: WorkspaceSymbolHit[]): void => {
+        if (!controller.signal.aborted) {
+          setSettled({ key: requestKey, symbols: hits, error: null })
+        }
+      }
       void searchWorkspaceSymbols(
-        { worktreePath, query: trimmed, signal: controller.signal },
+        { worktreePath, query: trimmed, signal: controller.signal, onFirstHits: showHits },
         {
           searchFiles: (options, signal) => searchRuntimeFiles(searchContext, options, signal),
           readFile: async (targetPath) => {
@@ -82,11 +87,7 @@ export function useQuickOpenWorkspaceSymbols({
           }
         }
       )
-        .then((hits) => {
-          if (!controller.signal.aborted) {
-            setSettled({ key: requestKey, symbols: hits, error: null })
-          }
-        })
+        .then(showHits)
         .catch((err: unknown) => {
           if (!controller.signal.aborted) {
             const rawMsg = errorMessage(err)

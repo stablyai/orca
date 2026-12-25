@@ -14,7 +14,7 @@
 1 src/main/runtime/browser/client-pages/runtime-browser-client-page-recovery.ts # reconnect: the pages the attaching computer's lease placed, matched against its own inventory (by device, not holder)
 1 src/main/runtime/browser/client-pages/runtime-browser-page-registry.ts # pagesOf itself: the per-list filter over every page
 1 src/main/runtime/construction/runtime-host-services.ts # census: a repo's terminals not known exited, before removing it
-1 src/main/runtime/construction/runtime-repository-command-state.ts # census: a repo's live terminals for repo commands
+1 src/main/runtime/construction/runtime-workspace-commands.ts # census: a repo's live terminals for repo commands
 1 src/main/runtime/construction/runtime-service-state.ts # census: terminal.list over every PTY; a teammate's call is in the method's filtered class
 1 src/main/runtime/integrations/git/runtime-branch-switch-host.ts # census: terminals in a workspace whose branch is switching
 2 src/main/runtime/orchestration/crew/orchestration-terminal-candidates.ts # lookup by pane: the PTYs a worker's pane may hold
@@ -22,7 +22,7 @@
 1 src/main/runtime/orchestration/mailbox/routing/mailbox-terminal-identity.ts # lookup by id: a mailbox names its terminal by handle
 1 src/main/runtime/orchestration/terminal-authority/legacy-worker-terminal-surface.ts # lookup by pane: whether a worker's pane was taken over
 1 src/main/runtime/rpc/methods/browser/browser-client-host.ts # census: page placements when a computer attaches, for reconnect adoption
-3 src/main/runtime/session-graph/session-graph-promotion.ts # census: every live PTY's partition during graph promotion, each partition's own list, and live PTY ids for a workspace's window holder lookup
+3 src/main/runtime/session-graph/windowless-terminal-handoff.ts # census: every live PTY's partition during graph promotion, each partition's own list, and live PTY ids for a workspace's window holder lookup
 3 src/main/runtime/session-lifecycle/projection/agent-session-resume-claims.ts # not PTY records: a resume hold's exit watchers, kept in a map named ptys
 1 src/main/runtime/session-lifecycle/projection/provider-session-holders.ts # lookup by pane: checks whether any other live pane on the host holds the same provider session
 1 src/main/runtime/session-lifecycle/projection/antigravity-running-pane-account-move.ts # census: every live agy terminal on this machine, teammates' included, for a switch of this machine's agy login
@@ -33,20 +33,20 @@
 1 src/main/runtime/session-lifecycle/projection/prune-mobile-session-tab-group-layout.ts # lookup by pane: a host tab's live terminals before pruning its layout
 1 src/main/runtime/session-tabs/layout/headless-pane-move-to-new-tab.ts # lookup by pane: the live PTY in the pane being moved
 1 src/main/runtime/session-tabs/person/teammate-workspace-frame.ts # teardown: every teammate workspace a live PTY is filed under, to end those whose share is gone
-1 src/main/runtime/session-tabs/publication/session-tabs-change-publication.ts # per list: each page is indexed within its own list (pageListOf)
+1 src/main/runtime/session-tabs/publication/runtime-session-tabs-publication.ts # per list: each page is indexed within its own list (pageListOf)
 2 src/main/runtime/session-tabs/restoration/renderer-session-terminal-rescue.ts # lookup by tab: a renderer tab's live shell and its ownership
 1 src/main/runtime/session-tabs/terminal-retirement/explicit-terminal-close-stops.ts # lookup by tab: a tab's live terminals, checked before a close by handle
 1 src/main/runtime/sidebar-inputs/orca-runtime-sidebar-temporal.ts # census: workspace activity times for the sidebar
 3 src/main/runtime/sidebar-inputs/workspace-facts/orca-runtime-workspace-activity-facts.ts # census: workspace liveness and activity facts for the sidebar
 1 src/main/runtime/terminal/adoption/unshown-live-terminal-placement.ts # lookup by pane: live terminals no window shows yet, to place them on the host's layout
-1 src/main/runtime/terminal/focus/focus-terminal.ts # lookup by tab: a workspace's terminals grouped by tab, to focus one
+1 src/main/runtime/terminal/focus/tab-terminals.ts # lookup by tab: a workspace's terminals grouped by tab, to focus one
 1 src/main/runtime/terminal/identity/pty-worktree-record.ts # lookup by pane: follows exported pane keys to their PTY
 2 src/main/runtime/terminal/launch/terminal-workspace-scope.ts # lookup by id: a workspace selector's exact spelling among live PTYs (canonicalizeWorktreeIdSelector)
 2 src/main/runtime/terminal/lifecycle/floating-session-liveness.ts # liveness: known PTY ids and pruning disconnected records
 1 src/main/runtime/terminal/lifecycle/pty-controller-inventory-refresh.ts # census: every record against the daemon's inventory
 1 src/main/runtime/terminal/lifecycle/terminal-view-resources.ts # census: every local agent launch, teammates' included, before updating the host's shared CLI
 1 src/main/runtime/terminal/output/terminal-orchestration-authority.ts # lookup by id: the CLI's target terminal
-1 src/main/runtime/terminal/output/terminal-output-generation.ts # census: output generations of every live terminal
+1 src/main/runtime/terminal/output/terminal-output-streams.ts # census: output generations of every live terminal
 1 src/main/runtime/terminal/query/pty-pane-record.ts # lookup by pane: the PTY recorded for a pane key
 2 src/main/runtime/terminal/query/runtime-terminal-list.ts # census: terminal.list over every PTY; a teammate's call is in the method's filtered class
 1 src/main/runtime/terminal/query/terminal-identity-read-context.ts # lookup by pane: the PTYs recorded for a pane key
