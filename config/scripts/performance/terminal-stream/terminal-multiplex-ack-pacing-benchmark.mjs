@@ -63,7 +63,7 @@ async function run({
     isSoleRemoteTerminalQueryOwner: () => false,
     answerYieldedTerminalQueries: noop,
     resolveLiveLeafForHandle: () => ({ ptyId: 'pty-1' }),
-    requestRendererTerminalTabMount: () => true,
+    rendererTerminalSerializer: { requestTabMount: () => true },
     updateRemoteDesktopViewer: async () => true,
     unregisterRemoteDesktopViewer: async () => true,
     unregisterRemoteDesktopViewers: async () => true,
