@@ -20,11 +20,13 @@ import {
   RemoteServerDesktopOverlayStore
 } from './remote-server-desktop-overlay-store'
 
-const locked = vi.hoisted(() => ({ byAnotherProgram: false }))
+const locked = vi.hoisted(() => ({ byAnotherProgram: false, lastRead: Promise.resolve('') }))
 vi.mock('../../../shared/file-write/windows-retry-file-operations', async (original) => {
   const actual = await original<typeof FileOperations>()
   return {
     ...actual,
+    readTextFileWithWindowsRetryAsync: (filePath: string) =>
+      (locked.lastRead = actual.readTextFileWithWindowsRetryAsync(filePath)),
     renameFileWithWindowsRetry: (...args: Parameters<typeof actual.renameFileWithWindowsRetry>) => {
       if (locked.byAnotherProgram && args[1].endsWith('.unreadable')) {
         throw Object.assign(new Error('locked'), { code: 'EBUSY' })
@@ -102,6 +104,8 @@ afterEach(() => {
 it('keeps the texts of every server when a move writes the file later', async () => {
   overlay.applyPatch('other', 'main', draftsSet('typed since'))
   expect(move).toThrow()
+  // It read again, and must not see the file missing while the test puts it back.
+  await expect(locked.lastRead).rejects.toThrow()
 
   makeReadable()
   await vi.waitFor(move)

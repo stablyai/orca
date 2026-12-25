@@ -1505,6 +1505,7 @@
 1 src/main/runtime/terminal/output/tail/terminal-history-last-output.ts
 2 src/main/runtime/terminal/output/terminal-kitty-file-read.ts
 1 src/main/runtime/terminal/output/terminal-orchestration-authority.ts
+1 src/main/runtime/workspace-layout/per-server-json-file.ts # one-shot at quit, only after a failed read: sets the unreadable file aside, so the last save does not overwrite it
 1 src/main/runtime/workspaces/catalog/repo-worktree-scans.ts
 1 src/main/runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller.ts
 1 src/main/runtime/workspaces/process-listing/workspace-process-listing.ts
