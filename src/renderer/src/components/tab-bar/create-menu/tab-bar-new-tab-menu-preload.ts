@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { resolveChatProgramContext } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { holdChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
@@ -7,6 +8,8 @@ import { workspaceKindForWorktreeId } from '../../../../../shared/agent-launch/c
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 const WARMUP_RELEASE_TIMEOUT_MS = 10_000
+const IDLE_WARMUP_TIMEOUT_MS = 2_000
+const IDLE_WARMUP_FALLBACK_DELAY_MS = 500
 const inFlightWarmups = new Set<string>()
 
 export const LazyTabBarNewTabMenuContent = lazyWithPreload(
@@ -102,4 +105,24 @@ export function warmTabBarNewTabMenu(options: {
     .finally(() => {
       inFlightWarmups.delete(revisionKey)
     })
+}
+
+function scheduleIdleWarmup(warm: () => void): () => void {
+  if (typeof requestIdleCallback !== 'function') {
+    const timer = setTimeout(warm, IDLE_WARMUP_FALLBACK_DELAY_MS)
+    return () => clearTimeout(timer)
+  }
+  const handle = requestIdleCallback(warm, { timeout: IDLE_WARMUP_TIMEOUT_MS })
+  return () => cancelIdleCallback(handle)
+}
+
+/** Why: on Windows the availability check outlasts hover-to-click, so start it once the strip shows. */
+export function useWarmTabBarNewTabMenuWhenIdle(
+  worktreeId: string,
+  showAgentLaunchItems: boolean | undefined
+): void {
+  useEffect(
+    () => scheduleIdleWarmup(() => warmTabBarNewTabMenu({ worktreeId, showAgentLaunchItems })),
+    [worktreeId, showAgentLaunchItems]
+  )
 }
