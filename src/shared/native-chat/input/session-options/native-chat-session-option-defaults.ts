@@ -250,11 +250,13 @@ export function structuredLaunchRequestedOptions(selection: {
 }): Readonly<Record<string, string>> | undefined {
   const { agent, held, seed, explicit } = selection
   // A model replacement skips the host seed, so carry Codex speed with the request.
-  const tier =
+  const carrySpeed =
     agent === 'codex' &&
     (held.model || explicit?.model) &&
     held.fastMode === undefined &&
-    explicit?.fastMode === undefined
+    held.serviceTier === undefined
+  const tier =
+    carrySpeed && explicit?.fastMode === undefined
       ? (explicit?.serviceTier ?? seed?.serviceTier)
       : undefined
   if (!explicit) {
@@ -267,6 +269,9 @@ export function structuredLaunchRequestedOptions(selection: {
     ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {}),
     ...(explicit.interactionMode ? { interactionMode: explicit.interactionMode } : {}),
     ...(tier ? { serviceTier: tier } : {}),
+    ...(changed && carrySpeed && explicit.fastMode !== undefined
+      ? { fastMode: explicit.fastMode }
+      : {}),
     ...(changed ? {} : explicit),
     ...held
   }

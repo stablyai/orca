@@ -107,10 +107,12 @@ export function liveHarnessPick(
     .filter(([id]) => PICKED_IDS.has(id))
     .sort(([a], [b]) => Number(b === 'model') - Number(a === 'model'))
     .flatMap(([id, value]) => {
+      // Codex keeps speed across models. A model's fallback must never become a speed pick.
+      if (modelPicked && entry?.agent === 'codex' && (id === 'serviceTier' || id === 'fastMode')) {
+        return []
+      }
       const row = live.find((candidate) => candidate.id === id)
-      // Why: a picked model passes even when shown; the popover's set writes it only if default or unknown.
-      const repick =
-        modelPicked && (id === 'model' || (id === 'serviceTier' && row?.valueSource === 'default'))
+      const repick = modelPicked && id === 'model'
       if (!row || row.action || (descriptorValue(row) === value && !repick)) {
         return []
       }

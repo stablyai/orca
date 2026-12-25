@@ -30,8 +30,6 @@ import {
   structuredLaunchOptionOverlay,
   settleStructuredLaunchCreateOptions
 } from './structured-agent-session-launch-options'
-import { structuredAgentSessionDrawnValues } from '../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
-import { encodeStructuredAgentSessionOptionValue } from '../../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 import { structuredAgentSessionOwnValue } from '../../../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
 
 /** Freeze what create carries once; later evidence must join this exact input.
@@ -158,15 +156,6 @@ function structuredLaunchCreateOptions(
     { ...requested, ...overlay },
     state.selection.explicit
   )
-  const drawn = structuredAgentSessionDrawnValues(view)
-  // Model and effort remain raw action input; tier retains its existing display projection.
-  const held = Object.fromEntries(
-    Object.entries(overlay).map(([id, encoded]) => {
-      const value = id === 'model' || id === 'effort' ? undefined : drawn[id]?.value
-      const shown = value === undefined ? null : encodeStructuredAgentSessionOptionValue(id, value)
-      return [id, shown ?? encoded]
-    })
-  )
   // A Codex seed can lag the host. Leave the opening turn on the created pair unless chosen.
   const explicit = state.selection.explicit
   const sendSelection =
@@ -175,16 +164,11 @@ function structuredLaunchCreateOptions(
       (key) => Object.hasOwn(overlay, key) || (explicit && Object.hasOwn(explicit, key))
     )
   holdStructuredLaunchCreatePicks(state)
+  // Keep the requested speed on the chat even when the first turn runs at Standard.
   const shown =
     requested?.model !== undefined
-      ? requested.model === overlay.model
-        ? { ...requested, ...held }
-        : requested
-      : {
-          ...structuredAgentSessionSendSelection(view),
-          ...requested,
-          ...held
-        }
+      ? requested
+      : { ...structuredAgentSessionSendSelection(view), ...requested, ...overlay }
   // The level the view holds for an Antigravity model set with none starts with the first message;
   // a chat created empty keeps none until it sends one.
   const effort =

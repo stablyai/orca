@@ -101,6 +101,10 @@ it('remembers Codex speed across models without pinning the workspace default', 
     structuredAgentSessionOptionView(state, seed, {}, { model: 'b' }).record.values.serviceTier
       ?.value
   ).toBe('priority')
+  const explicit = { model: 'a', fastMode: 'false' }
+  const override = structuredAgentSessionOptionView(state, seed, { model: 'b' }, explicit)
+  expect(override.record.values.fastMode?.value).toBe(false)
+  expect(override.record.values.serviceTier).toBeUndefined()
   const standard = applyNativeChatSessionOptionSettingsMutation(fast, {
     type: 'apply-picks',
     agent: 'codex',
