@@ -25,12 +25,15 @@ it('rejects instead of throwing when the host latched to v2 before a legacy hell
       hostPublicKeyB64,
       credential: { kind: 'token', deviceToken: 'device-token' }
     },
-    handshake: createPairedE2EEClientHandshake({
-      primitives: NODE_PAIRED_E2EE_PRIMITIVES,
-      hostPublicKeyB64,
-      framing: 'legacy',
-      legacyGate: { mayUseLegacy: () => false }
-    }),
+    handshake: {
+      ...createPairedE2EEClientHandshake({
+        primitives: NODE_PAIRED_E2EE_PRIMITIVES,
+        hostPublicKeyB64,
+        framing: 'legacy',
+        legacyGate: { mayUseLegacy: () => false }
+      }),
+      v2Refusal: () => null
+    },
     method: 'test.subscribe',
     requestId: 'request-1',
     serializedRequest: '{}',
