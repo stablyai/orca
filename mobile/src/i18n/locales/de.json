@@ -6306,6 +6306,7 @@
       "nothingForYou": "Dir ist nichts zugewiesen"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "Dein Schlüssel wird auf dem Computer gespeichert, den Orca für Aufgaben verwendet.",
       "connect": "Verbinden",
       "createWorkspaceIn": "Arbeitsbereich im Repository erstellen",
       "description": "Beschreibung",
@@ -6392,6 +6393,11 @@
       "hostBusy": "Dieser Host ist ausgelastet. Versuche es gleich erneut."
     },
     "jiraConnect": {
+      "savedTitle": "Jira-Konto gespeichert",
+      "refreshFailed": "Jira konnte noch nicht aktualisiert werden.",
+      "refreshStillFailed": "Jira konnte weiterhin nicht aktualisiert werden.",
+      "savedTargetMoved": "Jira ist gespeichert, aber Orca verwendet für Aufgaben jetzt einen anderen Computer.",
+      "tasksComputerStorageHint": "Dein Token wird auf dem Computer gespeichert, den Orca für Aufgaben verwendet.",
       "title": "Jira verbinden",
       "siteUrl": "dein-team.atlassian.net",
       "email": "Atlassian-E-Mail",
