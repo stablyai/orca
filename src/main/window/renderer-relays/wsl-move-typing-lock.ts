@@ -36,9 +36,10 @@ export function askWindowToLockTyping(
 }
 
 export async function askWindowForUnsavedFiles(
-  contents: WebContents
+  contents: WebContents,
+  reason: WslMoveTypingLockReason
 ): Promise<WslMoveUnsavedFile[]> {
-  return (await ask(contents, (requestId) => ({ phase: 'check', requestId }))).unsavedFiles
+  return (await ask(contents, (requestId) => ({ phase: 'check', requestId, reason }))).unsavedFiles
 }
 
 function ask(

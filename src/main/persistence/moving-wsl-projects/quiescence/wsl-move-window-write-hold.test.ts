@@ -9,7 +9,8 @@ import {
   lockWslMoveWindowsForCommit,
   reloadWslMoveWindowWithWritesHeld,
   setWslMoveReloadableWindows,
-  settleWslMoveWindowWriteHoldForCommit
+  settleWslMoveWindowWriteHoldForCommit,
+  unlockWslMoveWindows
 } from './wsl-move-window-write-hold'
 
 function fakeWindow() {
@@ -101,4 +102,16 @@ it('reloads every window, and resumes saves once all have loaded', async () => {
   expect(isWslMoveWindowWriteHeld()).toBe(true)
   project.finishLoad()
   expect(isWslMoveWindowWriteHeld()).toBe(false)
+})
+
+it('keeps windows a rewrite will reload locked when a give-back stops', async () => {
+  await lockWslMoveWindows()
+  holdWslMoveWindowWrites()
+  await lockWslMoveWindows('give-back')
+  unlockWslMoveWindows()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(main.state).toEqual({ locked: true, reloads: 0 })
+  reloadWslMoveWindowWithWritesHeld()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(main.state.reloads).toBe(1)
 })

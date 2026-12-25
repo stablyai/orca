@@ -27,7 +27,7 @@ export function wslMoveReloadableWindow(contents: WebContents): WslMoveReloadabl
     isDestroyed: () => contents.isDestroyed(),
     reload: () => contents.reload(),
     lockAndSave: (reason) => askWindowToLockTyping(contents, reason),
-    unsavedFiles: () => askWindowForUnsavedFiles(contents),
+    unsavedFiles: (reason) => askWindowForUnsavedFiles(contents, reason),
     unlock: () => unlockWindowTyping(contents),
     allowUnload: () => {
       const allow = (event: Electron.Event): void => event.preventDefault()

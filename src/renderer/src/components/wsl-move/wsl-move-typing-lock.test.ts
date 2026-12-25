@@ -89,7 +89,11 @@ it.each(['lock', 'check'] as const)(
   }
 )
 
-it('refuses give-back while an unmounted combined diff holds the only edit', async () => {
+it.each([
+  { phase: 'lock', reason: 'give-back' },
+  { phase: 'lock', reason: 'late-rewrite' },
+  { phase: 'check', reason: 'late-rewrite' }
+] as const)('names an edit only an unmounted combined diff holds: %o', async (request) => {
   const set = async () => ({ status: 'applied' })
   vi.stubGlobal('api', { session: { set, flush: async () => {} } })
   useAppStore.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
@@ -118,12 +122,11 @@ it('refuses give-back while an unmounted combined diff holds the only edit', asy
     }
   })
   releaseCombinedDiffView(lease)
-  let saved: boolean | undefined
-  await followWslMoveTypingLock(
-    { phase: 'lock', requestId: 'r1', reason: 'give-back' },
-    (result) => {
-      saved = result.saved
-    }
-  )
-  expect(saved).toBe(false)
+  const respond = vi.fn()
+  await followWslMoveTypingLock({ ...request, requestId: 'r1' }, respond)
+  expect(respond).toHaveBeenCalledWith({
+    requestId: 'r1',
+    saved: true,
+    unsavedFiles: [expect.objectContaining({ path: 'a.md', inSession: false })]
+  })
 })

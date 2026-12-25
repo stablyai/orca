@@ -30,6 +30,8 @@ import {
   readWslMoveDriveWorkspaces,
   settledWslMoveDrivePaths
 } from '../manifest-scope/wsl-move-drive-workspaces'
+import { pendingWslMoveDesktopRewriteStores } from '../desktop-state/wsl-move-desktop-rewrite-stores'
+import { refuseForUnkeptText } from './wsl-move-driver-unkept-text'
 import type { WslMoveDriverDeps, WslMoveHost, WslMoveTerminalScope } from './wsl-move-driver-ports'
 
 import { assertWslMoveManifestFits } from '../manifest-scope/wsl-move-manifest-budget'
@@ -115,7 +117,7 @@ export async function settleInterruptedWslMove(
   }
   if (head.phase === 'destination-committed') {
     // Committed, its desktop rewrite still owed (e.g. an automatic settle left it for a restart).
-    return finishCommittedOnDesktop(deps, settle)
+    return finishCommittedOnDesktop(deps, request.distro, settle)
   }
   if (
     WSL_MOVE_CUTOVER_PHASES.indexOf(head.phase) >
@@ -131,7 +133,7 @@ export async function settleInterruptedWslMove(
     return refusal('wsl_move_already_in_flight', { detail: reset.reason })
   }
   if (reset.outcome === 'committed') {
-    return finishCommittedOnDesktop(deps, settle)
+    return finishCommittedOnDesktop(deps, request.distro, settle)
   }
   return null
 }
@@ -139,6 +141,7 @@ export async function settleInterruptedWslMove(
 /** The desktop half of a committed earlier move: now, or the next start's pass before any window. */
 async function finishCommittedOnDesktop(
   deps: WslMoveDriverDeps,
+  distro: string,
   settle: WslMoveInterruptedSettle
 ): Promise<WslMoveRefusal> {
   if (settle === 'finish-at-restart') {
@@ -150,8 +153,17 @@ async function finishCommittedOnDesktop(
   await deps.finishOnDesktop().catch((error: unknown) => {
     console.warn('[wsl-move] Finishing an interrupted move on this desktop paused:', error)
   })
-  // The window must reload before another move starts under it.
-  return refusal('wsl_move_finished_earlier_move')
+  const head = listWslMoveCutoverChain(deps.userDataPath, wslMoveJournalKey(distro)).at(-1)
+  const windowsWait =
+    head?.phase === 'destination-committed' &&
+    pendingWslMoveDesktopRewriteStores(head.rewrittenStores).some(
+      (store) => store.side === 'main' && store.windowState
+    )
+  // The window must reload before another move starts under it; naming what it waits for comes first.
+  return (
+    (windowsWait ? await refuseForUnkeptText('late-rewrite') : null) ??
+    refusal('wsl_move_finished_earlier_move')
+  )
 }
 
 /** The distro's host, connected and able to take a move; `resetIfUnregistered`: an earlier move whose distro is gone resets. */

@@ -10,7 +10,7 @@ import type {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { hasUnsavedCombinedDiffEdits } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
+import { unsavedCombinedDiffSections } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { filesWithUnsavedEdits } from '@/components/editor/save/flush/edits-dropped-on-close'
 import {
   flushClosingEditorBuffers,
@@ -26,8 +26,7 @@ import {
 } from '@/lib/workspace/persistence/workspace-session'
 import {
   buildHostSessionRouting,
-  persistWorkspaceSessionByHost,
-  type HostSessionRouting
+  persistWorkspaceSessionByHost
 } from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import { useAppStore } from '@/store'
 
@@ -60,15 +59,17 @@ function setLocked(reason: WslMoveTypingLockReason | null): void {
 /** `payload`: what the window saves; null when it saves nothing, as after a failed load of its session. */
 function unsavedFilesOf(
   payload: WorkspaceSessionState | null,
-  giveBackRouting?: HostSessionRouting
+  reason: WslMoveTypingLockReason
 ): WslMoveUnsavedFile[] {
-  return filesWithUnsavedEdits(useAppStore.getState()).flatMap((file) => {
+  const state = useAppStore.getState()
+  const routing = reason === 'move' ? null : buildHostSessionRouting(state)
+  const files = filesWithUnsavedEdits(state).flatMap((file) => {
     const fileKey = editorFileKey(file)
     // Only local writes acknowledge skipped saves. Paired overlays can still be pending.
     const local =
-      !giveBackRouting ||
+      !routing ||
       (!file.runtimeEnvironmentId &&
-        giveBackRouting.hostIdByWorktreeId(file.worktreeId) === LOCAL_EXECUTION_HOST_ID)
+        routing.hostIdByWorktreeId(file.worktreeId) === LOCAL_EXECUTION_HOST_ID)
     const inSession =
       file.mode === 'edit' &&
       local &&
@@ -79,12 +80,22 @@ function unsavedFilesOf(
       ? []
       : [{ worktreeId: file.worktreeId, fileKey, path: file.relativePath, inSession }]
   })
+  const diffs =
+    reason === 'move'
+      ? []
+      : unsavedCombinedDiffSections().map(({ worktreeId, section }) => ({
+          worktreeId,
+          fileKey: section.key,
+          path: section.path,
+          inSession: false
+        }))
+  return [...files, ...diffs]
 }
 
 async function saveTypedText(reason: WslMoveTypingLockReason): Promise<WslMoveWindowSave> {
   const opened = useAppStore.getState()
   if (!shouldPersistWorkspaceSession(opened)) {
-    return { saved: reason !== 'give-back', unsavedFiles: unsavedFilesOf(null) }
+    return { saved: reason !== 'give-back', unsavedFiles: unsavedFilesOf(null, reason) }
   }
   await new Promise((resolve) => setTimeout(resolve, 0))
   const fileIds = opened.openFiles.map((file) => file.id)
@@ -98,15 +109,8 @@ async function saveTypedText(reason: WslMoveTypingLockReason): Promise<WslMoveWi
   const payload = buildWorkspaceSessionPayload(state)
   const stored = await persistWorkspaceSessionByHost(window.api.session, payload, state)
   return {
-    saved:
-      stored &&
-      chatsSaved &&
-      framesSaved.every(Boolean) &&
-      (reason !== 'give-back' || !hasUnsavedCombinedDiffEdits()),
-    unsavedFiles: unsavedFilesOf(
-      payload,
-      reason === 'give-back' ? buildHostSessionRouting(state) : undefined
-    )
+    saved: stored && chatsSaved && framesSaved.every(Boolean),
+    unsavedFiles: unsavedFilesOf(payload, reason)
   }
 }
 
@@ -121,7 +125,8 @@ export async function followWslMoveTypingLock(
   if (request.phase === 'check') {
     const state = useAppStore.getState()
     const unsavedFiles = unsavedFilesOf(
-      shouldPersistWorkspaceSession(state) ? buildWorkspaceSessionPayload(state) : null
+      shouldPersistWorkspaceSession(state) ? buildWorkspaceSessionPayload(state) : null,
+      request.reason
     )
     respond({ requestId: request.requestId, saved: true, unsavedFiles })
     return

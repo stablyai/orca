@@ -1,6 +1,7 @@
 // Record each store only after durable rewrite so crashes retry the unfinished stores.
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { WSL_MOVE_RENDERER_REWRITE_STORE_IDS } from '../../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { OrcadMigrationPathRewriter } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
 
 export type WslMoveDesktopRewriteContext = {
@@ -16,8 +17,8 @@ export const WSL_MOVE_HOST_SESSION_SEED_STORE_ID = 'host-session-seed'
 export type WslMoveMainRewriteStore = {
   id: string
   side: 'main'
-  /** Rewrites state open windows also save, so they lock and save before it runs. */
-  windowState?: true
+  /** Rewrites state open windows also save, so they lock and save into this session before it runs. */
+  windowState?: () => Pick<WorkspaceSessionState, 'openFilesByWorktree'>
   /** Must be idempotent: crashes before the ledger write rerun this step. */
   run: (context: WslMoveDesktopRewriteContext) => Promise<void> | void
   /** Resolve durably before the journal records this store. */

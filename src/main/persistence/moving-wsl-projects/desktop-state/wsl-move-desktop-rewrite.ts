@@ -26,19 +26,13 @@ import {
 import { createUncToLinuxPathRewriter } from '../manifest-scope/wsl-move-path-rewriter'
 import { wslMoveScopeRootPaths } from '../manifest-scope/wsl-move-scope-roots'
 import {
-  lockWslMoveWindows,
+  isWslMoveCommitReloadDue,
   reloadWslMoveWindowWithWritesHeld
 } from '../quiescence/wsl-move-window-write-hold'
+import { lockWindowsForRewriteStep } from './wsl-move-rewrite-window-lock'
 
 // One hung store would stall every serialized pass.
 export const WSL_MOVE_REWRITE_STORE_TIMEOUT_MS = 30_000
-
-let keepSavedText: (cutover: WslMoveCutover) => void = () => {}
-
-/** Called with the windows' last save in the store and still held, so its text reaches the host too. */
-export function setWslMoveSavedTextKeeper(keep: (cutover: WslMoveCutover) => void): void {
-  keepSavedText = keep
-}
 
 export type WslMoveDesktopRewritePassOptions = {
   userDataPath: string
@@ -141,7 +135,8 @@ async function withStoreTimeout(
 
 async function rewriteMainStores(
   options: WslMoveDesktopRewritePassOptions,
-  migrationId: string
+  migrationId: string,
+  followsCommit: boolean
 ): Promise<void> {
   const { userDataPath } = options
   const initial = readCommittedCutover(userDataPath, migrationId)
@@ -149,21 +144,22 @@ async function rewriteMainStores(
     return
   }
   const pending = pendingWslMoveDesktopRewriteStores(initial.rewrittenStores)
-  // Forward only: a window that does not answer has no newer text than it last saved.
-  if (pending.some((store) => store.side === 'main' && store.windowState)) {
-    if (!(await lockWslMoveWindows()).saved) {
-      console.warn('[wsl-move] A window did not save before the desktop rewrite')
-    }
-    try {
-      keepSavedText(initial)
-    } catch (error) {
-      // The windows read the store once more after the rewrite, so this is no reason to stop it.
-      console.warn('[wsl-move] Could not keep the last unsaved text:', errorMessage(error))
-    }
-  }
+  let locked = false
+  let postponed = false
   for (const store of pending) {
-    if (store.side !== 'main') {
+    // Only window steps wait: no later step reads what they write.
+    if (store.side !== 'main' || (store.windowState && postponed)) {
       continue
+    }
+    if (store.windowState) {
+      // A late step asks each time: a slow one before it may have outlasted the lock.
+      locked =
+        (followsCommit && locked) ||
+        (await lockWindowsForRewriteStep(initial, store.windowState, followsCommit))
+      if (!locked) {
+        postponed = true
+        continue
+      }
     }
     const before = readCommittedCutover(userDataPath, migrationId)
     if (!before || before.rewrittenStores.includes(store.id)) {
@@ -200,9 +196,10 @@ async function runPass(options: WslMoveDesktopRewritePassOptions): Promise<void>
     )
     return
   }
+  const followsCommit = isWslMoveCommitReloadDue(committed)
   for (const migrationId of committed) {
     try {
-      await rewriteMainStores(options, migrationId)
+      await rewriteMainStores(options, migrationId, followsCommit)
     } catch (error) {
       // Missing ledger entries make failed stores retry next pass.
       warn(`[wsl-move] Desktop rewrite of move ${migrationId} paused: ${errorMessage(error)}`)
