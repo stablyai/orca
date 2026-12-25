@@ -6,7 +6,7 @@ import { chat } from '../../../codex/structured/threads/codex-thread-catch-up-co
 import Database from '../../../sqlite/sync-database'
 import { openCodeTranscriptDefaultDeps } from '../../transcript-history/opencode/transcript-opencode'
 import { readOpenCodeTranscriptPage } from '../../transcript-history/opencode/transcript-opencode-sqlite-query'
-import { readTestJournalItems } from '../journal-observation.test-support'
+import { readTestJournalItems } from '../chat-reads/journal-observation.test-support'
 import {
   importLegacyTranscriptIntoJournal,
   LEGACY_IMPORT_BLOCK_LIMITS,

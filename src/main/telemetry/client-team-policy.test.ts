@@ -172,6 +172,7 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
 
     const { initTelemetry, isTelemetryEnabled, onTelemetryAvailable, shutdownTelemetry, track } =
       await import('./client')
+    const { firstHookHeardObserver } = await import('./agent-hook-telemetry')
 
     const store = makeStore()
     let scheduledStart: (() => void) | null = null
@@ -188,6 +189,7 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
     const sdk = fakeInstances[0]
     expect(sdk.optedOut).toBe(true)
     expect(isTelemetryEnabled()).toBe(false)
+    expect(firstHookHeardObserver.onHook).toBeNull()
 
     const availableListener = vi.fn()
     const stopListening = onTelemetryAvailable(availableListener)
@@ -199,6 +201,7 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
     expect(sdk.optInCalls).toBe(1)
     expect(sdk.optedOut).toBe(false)
     expect(isTelemetryEnabled()).toBe(true)
+    expect(firstHookHeardObserver.onHook).not.toBeNull()
     expect(availableListener).toHaveBeenCalledTimes(1)
     // Sharing resumed mid-session: stamp the day so activity from while it was off is never sent.
     expect(store.getSettings().telemetry?.sharingWasOff).toBe(false)
@@ -213,6 +216,7 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
     expect(sdk.optOutCalls).toBe(2)
     expect(sdk.optedOut).toBe(true)
     expect(isTelemetryEnabled()).toBe(false)
+    expect(firstHookHeardObserver.onHook).toBeNull()
     expect(store.getSettings().telemetry?.sharingWasOff).toBe(true)
     expect(track('app_opened', {})).toBe(false)
 
@@ -250,15 +254,18 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
 
     const { initTelemetry, isTelemetryEnabled, onTelemetryAvailable, shutdownTelemetry } =
       await import('./client')
+    const { firstHookHeardObserver } = await import('./agent-hook-telemetry')
     // Never run the scheduled start: the SDK client stays deferred for the whole test.
     initTelemetry(makeStore(), () => {})
     const availableListener = vi.fn()
     const stopListening = onTelemetryAvailable(availableListener)
     expect(isTelemetryEnabled()).toBe(false)
+    expect(firstHookHeardObserver.onHook).toBeNull()
 
     observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
     await flushMicrotasks()
     expect(isTelemetryEnabled()).toBe(true)
+    expect(firstHookHeardObserver.onHook).not.toBeNull()
     expect(availableListener).toHaveBeenCalledTimes(1)
 
     // A refresh that changes nothing about consent must not replay admission.
@@ -268,8 +275,10 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
 
     observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(true))
     await flushMicrotasks()
+    expect(firstHookHeardObserver.onHook).toBeNull()
     observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
     await flushMicrotasks()
+    expect(firstHookHeardObserver.onHook).not.toBeNull()
     expect(availableListener).toHaveBeenCalledTimes(2)
 
     stopListening()

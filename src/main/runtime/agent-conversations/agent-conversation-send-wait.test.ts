@@ -24,7 +24,7 @@ import {
   HOST_TEST_THREAD,
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { readTestHostJournal } from '../../native-chat/agent-session-journal/journal-observation.test-support'
+import { readTestHostJournal } from '../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { withTestAgentSessionDatabase } from '../agent-session/records/agent-session-record-store-persistence.test-fixture'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
@@ -906,4 +906,19 @@ it('returns within the deadline under reader contention and propagates abort int
     status: 'unproven',
     reason: 'unread'
   })
+})
+
+it('leaves a chat host install that outlasts the deadline or the caller', async () => {
+  const { runtime, send, agentWait, dispatch } = await start()
+  receiptOf(await send(REQUEST_A, 'cold host'))
+  setStructuredAgentSessionHost(null)
+  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockReturnValue(new Promise(() => {}))
+  const unread = { status: 'unproven', reason: 'unread', orcaSessionId: CHAT }
+  expect(await agentWait(REQUEST_A, 50)).toMatchObject(unread)
+
+  const caller = new AbortController()
+  const params = { requestId: REQUEST_A, timeoutMs: 60_000 }
+  const waiting = dispatch('agent.wait', params, {}, { signal: caller.signal })
+  setImmediate(() => caller.abort())
+  expect(resultOf<AgentWaitResult>(await waiting)).toMatchObject(unread)
 })
