@@ -51,7 +51,9 @@ jobs:
       mobile_dependencies: ${{ steps.filter.outputs.mobile_dependencies }}
       windows_titlebar: ${{ steps.filter.outputs.windows_titlebar }}
       mobile_web_app: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile_web_app }}
+      mobile_web_builder: ${{ steps.filter.outputs.mobile_web_builder }}
       static_analysis: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.static_analysis }}
+      main_bundle: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.main_bundle }}
       typecheck: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.typecheck }}
       xterm_patch_sync: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.xterm_patch_sync }}
       test: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.test }}
@@ -84,6 +86,10 @@ jobs:
             /package.json
             /README.md
             /docs/readme/
+            /docs/ARCHITECTURE.md
+            /mobile/README.md
+            /src/shared/settings/README.md
+            /.github/CONTRIBUTING.md
             /.github/scripts/check-root-directory-entries.mjs
             /.github/scripts/check-required-pr-context.mjs
             /.github/scripts/check-pull-request-job-timeouts.mjs
@@ -112,7 +118,7 @@ jobs:
           node .github/scripts/check-root-directory-entries.mjs "$DIFF_BASE" HEAD
 
       # The full Git index retains link targets outside the sparse working tree.
-      - name: Check README local links
+      - name: Check README links and paths named in code guides
         run: node config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs
 
       - name: Set up Bun for required workflow validation
@@ -497,6 +503,11 @@ jobs:
 
       - wait: changed-code-quality
 
+      # package and e2e skip ordinary PRs, so nothing else builds the Electron main bundle.
+      - name: Build Electron main and preload bundles
+        if: "!cancelled() && needs.code_paths.outputs.main_bundle != 'false'"
+        run: node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs --targets=main,preload
+
   typecheck:
     name: typecheck
     needs: [code_paths]
@@ -819,7 +830,7 @@ jobs:
             src/packages
             src/shared
 
-      # Why no native-runtime: the builder is esbuild; nothing in this job loads node-pty.
+      # Why no native-runtime: the page builder is plain Node; nothing in this job loads node-pty.
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: none
@@ -1268,10 +1279,11 @@ jobs:
 
       - wait: full-source
 
-      # Without a producer or on a rerun, start a local export early.
+      # Without a producer, on a rerun, or when the page's builder changed, start a local export early.
+      # A builder change can break on Windows alone, which the Linux-built page would hide.
       - name: Install mobile dependencies and build the mobile web bundle
         id: windows-mobile-bundle
-        if: (needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package != 'true') || github.run_attempt != 1
+        if: needs.code_paths.outputs.mobile_web_builder == 'true' || (needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package != 'true') || github.run_attempt != 1
         background: true
         shell: bash
         run: *package_mobile_bundle
@@ -1309,7 +1321,7 @@ jobs:
 
       - name: Download the mobile web bundle
         id: shared-mobile
-        if: (needs.code_paths.outputs.mobile_web_app == 'true' || needs.code_paths.outputs.package == 'true') && github.run_attempt == 1
+        if: needs.code_paths.outputs.mobile_web_builder != 'true' && (needs.code_paths.outputs.mobile_web_app == 'true' || needs.code_paths.outputs.package == 'true') && github.run_attempt == 1
         uses: actions/download-artifact@v8
         continue-on-error: true
         with: *package_mobile_download

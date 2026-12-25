@@ -34,7 +34,11 @@ type PurgeStore = {
   getRepos(): readonly (Pick<Repo, 'id' | 'kind'> & Partial<Pick<Repo, 'path'>>)[]
   getWorkspaceSession(hostId?: string | null): WorkspaceSessionState
   getAllWorkspaceSessionPartitionIds(): WorkspaceSessionPartitionId[]
-  removeWorkspaceSessionStateForWorktrees(targets: readonly HostWorktreeTarget[]): void
+  parts: {
+    sessions: {
+      removeWorkspaceSessionStateForWorktrees(targets: readonly HostWorktreeTarget[]): void
+    }
+  }
 }
 
 const ownedByPairedHost = (hostId: string | null | undefined): boolean =>
@@ -108,7 +112,7 @@ function dropInvalidWorkspaces(
   if (targets.length === 0) {
     return
   }
-  store.removeWorkspaceSessionStateForWorktrees(targets)
+  store.parts.sessions.removeWorkspaceSessionStateForWorktrees(targets)
   for (const session of modifiedSessions) {
     persistedKeysByRepoCache.delete(session)
   }

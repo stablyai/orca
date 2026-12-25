@@ -91,14 +91,13 @@ export function findOrcaEntrySlots(
 export function approvalsAtOrcaEntries(
   trustStates: ReadonlyMap<string, CodexHookTrustState>,
   slots: ReadonlyMap<CodexEventName, OrcaEntrySlot>,
-  keySourcePaths: readonly string[],
-  command: string
+  keySourcePaths: readonly string[]
 ): Map<CodexEventLabel, OrcaEntryApproval[]> {
   return new Map(
     [...slots].map(([eventName, slot]) => {
       const eventLabel = CODEX_EVENT_LABEL[eventName]
       const approvals = keySourcePaths.flatMap((sourcePath) => {
-        const key = computeTrustKey({ sourcePath, eventLabel, command, ...slot })
+        const key = computeTrustKey({ sourcePath, eventLabel, ...slot })
         const state = trustStates.get(key)
         return state?.trustedHash ? [{ ...state, key, trustedHash: state.trustedHash }] : []
       })
@@ -152,12 +151,7 @@ export function findStopgapOrcaHashes(found: {
   knownOrcaHashes: readonly CodexHookHashes[]
 }): CodexHookHashes {
   const slots = findOrcaEntrySlots(found.hooks, found.command)
-  const approvals = approvalsAtOrcaEntries(
-    found.trustStates,
-    slots,
-    found.keySourcePaths,
-    found.command
-  )
+  const approvals = approvalsAtOrcaEntries(found.trustStates, slots, found.keySourcePaths)
   return {
     ...computeOrcaCodexHookHashes(found.command),
     ...Object.fromEntries(

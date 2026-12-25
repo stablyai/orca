@@ -71,7 +71,7 @@ export function registerReviewBaseHandlers(
           localGitExecOptions: getLocalProjectGitExecOptions(store, repo)
         })
 
-      // Source Control's push-target ensure asks unprompted; it must not start a stopped distro (E9).
+      // Source Control's push-target ensure asks unprompted; it must not start a stopped distro.
       const { wslDistro } = connectionId ? {} : getWorktreeCreatePrefetchGitOptions(store, repo)
       return resolvePrStartPointUnlessWslStopped(
         { path: repo.path, wslDistro },

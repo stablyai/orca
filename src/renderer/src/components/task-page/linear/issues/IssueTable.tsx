@@ -1,7 +1,7 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { memo, useState } from 'react'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { ChevronDown, FolderOpen, ArrowRight, ExternalLink } from 'lucide-react'
 import { findLinearIssueWorkspaceAttachmentInIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
@@ -18,23 +18,27 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
 
 export function TaskPageLinearIssueTable({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    | 'accountScope'
+    | 'sourceHosts'
+    | 'linearDetail'
+    | 'linearAttachments'
+    | 'linearPresentation'
+    | 'composerActions'
+  >
 }): React.JSX.Element | null {
   const intlLocale = useIntlLocale()
   const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<string>>(() => new Set())
-  const {
-    selectedLinearWorkspaceId,
-    linearTaskSourceContext,
-    selectedLinearIssueId,
-    openLinearDetailPage,
-    linearIssueAttachmentIndex,
-    effectiveLinearDisplayProperties,
-    linearIssueGridStyle,
-    linearIssueListRows,
-    handleOpenOrUseLinearItem
-  } = model
+  const { selectedLinearWorkspaceId } = groups.accountScope
+  const { linearTaskSourceContext } = groups.sourceHosts
+  const { selectedLinearIssueId, openLinearDetailPage } = groups.linearDetail
+  const { linearIssueAttachmentIndex } = groups.linearAttachments
+  const { effectiveLinearDisplayProperties, linearIssueGridStyle, linearIssueListRows } =
+    groups.linearPresentation
+  const { handleOpenOrUseLinearItem } = groups.composerActions
   let sectionCollapsed = false
   return (
     <div className={cn('divide-y divide-border/50', LIST_TABLE_SPAN_TRACKS_CLASS)}>
@@ -103,21 +107,20 @@ export function TaskPageLinearIssueTable({
   )
 }
 
-type IssueRowProps = Pick<
-  TaskPageComposerActionsModel,
-  | 'linearTaskSourceContext'
-  | 'effectiveLinearDisplayProperties'
-  | 'linearIssueGridStyle'
-  | 'openLinearDetailPage'
-  | 'handleOpenOrUseLinearItem'
-> & {
-  issue: LinearIssue
-  selected: boolean
-  showWorkspace: boolean
-  attachedWorkspace: Worktree | null
-  updatedLabel: string | null
-  intlLocale: string
-}
+type IssueRowProps = Pick<TaskPageGroups['sourceHosts'], 'linearTaskSourceContext'> &
+  Pick<
+    TaskPageGroups['linearPresentation'],
+    'effectiveLinearDisplayProperties' | 'linearIssueGridStyle'
+  > &
+  Pick<TaskPageGroups['linearDetail'], 'openLinearDetailPage'> &
+  Pick<TaskPageGroups['composerActions'], 'handleOpenOrUseLinearItem'> & {
+    issue: LinearIssue
+    selected: boolean
+    showWorkspace: boolean
+    attachedWorkspace: Worktree | null
+    updatedLabel: string | null
+    intlLocale: string
+  }
 
 const LinearIssueRow = memo(function LinearIssueRow({
   issue,

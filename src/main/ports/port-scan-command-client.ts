@@ -16,6 +16,7 @@ import {
   type PortScanCommandRequest,
   type PortScanCommandResponse
 } from './port-scan-command-protocol'
+import { errorMessage } from '../../shared/errors/error-message'
 
 // libuv spawns block their calling thread; keep probes off Electron main via the shared lazy FIFO worker (#11161).
 
@@ -95,10 +96,6 @@ export class PortScanCommandClient {
       ? new PortScanCommandTimeoutError(response.error, response.retryListing)
       : new Error(response.error)
   }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 const WORKER_ENTRY_FILENAME = 'port-scan-command-worker-entry.js'

@@ -1,4 +1,4 @@
-import { BotLinkOpenTargetSchema } from '../../bots/bot-link-open-target'
+import { BotLinkOpenTargetSchema } from '../../bots/links/bot-link-open-target'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { SessionTabListPerson } from './session-tab-list-person-params'

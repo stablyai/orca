@@ -118,8 +118,15 @@ export function useWslOwnerUsage(
   // Why: a provider the desktop already fetches for this distro uses its live state, not a copy.
   const claudeLive = distro !== null && isDistroTarget(local.claudeTarget, distro)
   const codexLive = distro !== null && isDistroTarget(local.codexTarget, distro)
+  // Why no key: dropping the subscription evicts a cached reading the moment OAuth usage is turned off.
+  const claudeOAuthUsageOff = useAppStoreKey(
+    'settings',
+    (settings) => settings?.claudeOAuthUsageEnabled === false
+  )
   const claudeKey =
-    distro && !claudeLive ? wslProviderUsageKey(distro, 'claude', claudeAccount) : null
+    distro && !claudeLive && !claudeOAuthUsageOff
+      ? wslProviderUsageKey(distro, 'claude', claudeAccount)
+      : null
   const codexKey = distro && !codexLive ? wslProviderUsageKey(distro, 'codex', codexAccount) : null
   // Why: mirror main's Copilot usage policy so disabled Copilot neither sends IPC nor caches a 90s skipped null.
   const copilotEnabled = useAppStoreFields(
@@ -204,7 +211,10 @@ export function useWslOwnerUsage(
       return null
     }
     const providers = {
-      claude: providerState(claudeLive, local.claude, claudeEntry),
+      claude:
+        claudeOAuthUsageOff && !claudeLive
+          ? { kind: 'value' as const, reading: null }
+          : providerState(claudeLive, local.claude, claudeEntry),
       codex: providerState(codexLive, local.codex, codexEntry),
       antigravity: antigravity.provider,
       ...(copilotKey
@@ -228,6 +238,7 @@ export function useWslOwnerUsage(
     local,
     claudeLive,
     codexLive,
+    claudeOAuthUsageOff,
     claudeEntry,
     codexEntry,
     copilotEnabled,
@@ -240,8 +251,10 @@ export function useWslOwnerUsage(
   ])
 
   const { claudeTarget, codexTarget } = local
-  // Why: the GLM chip shows this desktop's saved-plan reading; a disabled one stays unfetched.
+  // Why: these chips show this desktop's saved-key reading; a disabled one stays unfetched.
   const refreshGlm = local.zcodePlanApiKeyConfigured === true && isProviderConfigured(local.zcode)
+  const refreshDeepSeek =
+    local.deepseekApiKeyConfigured === true && isProviderConfigured(local.deepseek)
   const { triggerRefresh: refreshAntigravity } = antigravity
   const refresh = useCallback(
     async (
@@ -278,6 +291,9 @@ export function useWslOwnerUsage(
         codexLive && showCodex ? window.api.rateLimits.refreshCodexForTarget(codexTarget) : null,
         (all || refreshProvider === 'zcode') && refreshGlm
           ? window.api.rateLimits.refreshZcode()
+          : null,
+        (all || refreshProvider === 'deepseek') && refreshDeepSeek
+          ? window.api.rateLimits.refreshDeepSeek()
           : null
       ])
     },
@@ -293,7 +309,8 @@ export function useWslOwnerUsage(
       claudeTarget,
       codexTarget,
       refreshAntigravity,
-      refreshGlm
+      refreshGlm,
+      refreshDeepSeek
     ]
   )
 

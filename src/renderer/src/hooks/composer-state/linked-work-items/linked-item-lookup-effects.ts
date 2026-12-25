@@ -1,31 +1,4 @@
-import type { ComposerModel } from '../composer-model'
-
-type LinkedItemLookupEffectsInput = Pick<
-  ComposerModel,
-  | 'baseBranch'
-  | 'linkPopoverOpen'
-  | 'linkQuery'
-  | 'normalizedLinkQuery'
-  | 'prefetchWorkItems'
-  | 'prefetchWorktreeCreateBase'
-  | 'repoId'
-  | 'selectedRepo'
-  | 'selectedRepoConnectionId'
-  | 'selectedRepoGitHubSourceContext'
-  | 'selectedRepoIsGit'
-  | 'selectedRepoSshStatus'
-  | 'setLinkDebouncedQuery'
-  | 'setLinkDirectItem'
-  | 'setLinkDirectLoading'
-  | 'setLinkItems'
-  | 'setLinkItemsLoading'
-  | 'setSetupDecision'
-  | 'setupConfig'
-  | 'setupPolicy'
-  | 'shouldWaitForSetupCheck'
-  | 'sshConnectedGeneration'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { canUseRepoBackedComposerSources } from '@/lib/workspace/creation/new-workspace-ssh-gate'
 import { useEffect } from 'react'
 import { PER_REPO_FETCH_LIMIT } from '../../../../../shared/work-items/work-item-pagination'
@@ -36,31 +9,40 @@ import {
   lookupGitHubWorkItemForSource
 } from '@/lib/work-items/github/github-work-item-source-lookup'
 
-export function useLinkedItemLookupEffects(input: LinkedItemLookupEffectsInput) {
+export function useLinkedItemLookupEffects(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'derivedComposerState'
+  >
+) {
+  const { prefetchWorkItems, prefetchWorktreeCreateBase, sshConnectedGeneration } =
+    groups.composerTargetStore
   const {
-    baseBranch,
-    linkPopoverOpen,
-    linkQuery,
-    normalizedLinkQuery,
-    prefetchWorkItems,
-    prefetchWorktreeCreateBase,
     repoId,
     selectedRepo,
     selectedRepoConnectionId,
-    selectedRepoGitHubSourceContext,
     selectedRepoIsGit,
-    selectedRepoSshStatus,
+    selectedRepoSshStatus
+  } = groups.runtimeTargetSelection
+  const { selectedRepoGitHubSourceContext } = groups.sourceContextState
+  const { baseBranch, parentBranchPrefill } = groups.workspaceIdentityState
+  const {
+    linkPopoverOpen,
+    linkQuery,
     setLinkDebouncedQuery,
     setLinkDirectItem,
     setLinkDirectLoading,
     setLinkItems,
     setLinkItemsLoading,
-    setSetupDecision,
-    setupConfig,
-    setupPolicy,
-    shouldWaitForSetupCheck,
-    sshConnectedGeneration
-  } = input
+    setSetupDecision
+  } = groups.asyncComposerState
+  const { normalizedLinkQuery, setupConfig, setupPolicy, shouldWaitForSetupCheck } =
+    groups.derivedComposerState
 
   // Warm PR cache before Start-from opens to avoid its initial loading frame.
   const canPrefetchSelectedRepoWorkItems = canUseRepoBackedComposerSources({
@@ -71,13 +53,17 @@ export function useLinkedItemLookupEffects(input: LinkedItemLookupEffectsInput) 
   const prefetchSshConnectedGeneration =
     selectedRepoConnectionId && selectedRepoSshStatus === 'connected' ? sshConnectedGeneration : 0
 
+  // Each prefetched base takes its own prepared checkout.
+  const baseIsUndecided = parentBranchPrefill === 'undecided'
+
   useEffect(() => {
-    if (!repoId || !selectedRepoIsGit || !canPrefetchSelectedRepoWorkItems) {
+    if (!repoId || !selectedRepoIsGit || !canPrefetchSelectedRepoWorkItems || baseIsUndecided) {
       return
     }
     void prefetchWorktreeCreateBase(repoId, baseBranch)
   }, [
     baseBranch,
+    baseIsUndecided,
     canPrefetchSelectedRepoWorkItems,
     prefetchSshConnectedGeneration,
     prefetchWorktreeCreateBase,
@@ -223,9 +209,4 @@ export function useLinkedItemLookupEffects(input: LinkedItemLookupEffectsInput) 
     setLinkDirectItem,
     setLinkDirectLoading
   ])
-
-  return {
-    canPrefetchSelectedRepoWorkItems,
-    prefetchSshConnectedGeneration
-  }
 }

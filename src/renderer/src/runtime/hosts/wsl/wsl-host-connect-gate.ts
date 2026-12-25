@@ -28,7 +28,7 @@ export function selectWslHostsServing(state: WslHostsGateState): boolean {
 
 /**
  * Whether saved hosts connect. Today a saved host keeps serving with the setting off; once the
- * bridge is offline (decision 4) off means off: no host connects, and bridge projects stay offline
+ * bridge is offline, off means off: no host connects, and bridge projects stay offline
  * with Move or Remove.
  */
 export function selectWslHostsConnect(
