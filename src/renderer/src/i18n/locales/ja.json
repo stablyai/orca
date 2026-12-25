@@ -1456,8 +1456,6 @@
         "undoTip": "MEMORY.md をこの整理の前の状態に戻します。トピックファイルとアーカイブのコピーはそのまま残ります。",
         "undoAction": "元に戻す",
         "showAll": "すべて表示（{{count}} 件）",
-        "everyDayAfterLine": "毎日 {{time}} 以降",
-        "everySevenDaysAfterLine": "7 日ごと {{time}} 以降",
         "everyDay": "毎日",
         "everySevenDays": "7 日ごと",
         "subtitle": "新規チャットがあるときにメモリーを整理します。",
@@ -35476,6 +35474,7 @@
     },
     "homeAgentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
+      "titleWithModel": "{{name}} を {{agent}} · {{model}} に切り替えますか？",
       "action": "{{agent}} に切り替える",
       "body": "ホームチャット、新規チャット、オートメーションは {{agent}} を使用します。他のチャットと Slack スレッドは変わりません。"
     },

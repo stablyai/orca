@@ -239,10 +239,3 @@ export function releaseAgyUnifiedFlagWatch(): void {
   seenSlot = undefined
   deferredSignIn = null
 }
-
-/** Test-only reset for process-local keyring masking state across isolated test cases. */
-export function resetAgyUnifiedFlagWatchForTesting(): void {
-  releaseAgyUnifiedFlagWatch()
-  maskEpoch += 1
-  keyringSlot = undefined
-}

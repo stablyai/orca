@@ -243,7 +243,7 @@ export function applyCacheCommitToPartitionStores(
 }
 
 type RemoteStatusDecision =
-  | { readonly kind: 'forget'; readonly removeLastSeen: boolean }
+  | { readonly kind: 'forget'; readonly retired: boolean }
   | { readonly kind: 'ignore' }
   | { readonly kind: 'downgrade' }
   | { readonly kind: 'activate'; readonly identity: string }
@@ -267,7 +267,7 @@ export function classifyRemoteStatusDecision(
   clearRefused: () => void
 ): RemoteStatusDecision {
   if (snapshot.retired || snapshot.verification === 'blocked') {
-    return { kind: 'forget', removeLastSeen: Boolean(snapshot.retired) }
+    return { kind: 'forget', retired: Boolean(snapshot.retired) }
   }
   const identity = statusIdentityOf(snapshot)
   if (refused) {

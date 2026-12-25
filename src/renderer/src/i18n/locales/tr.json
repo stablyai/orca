@@ -2408,8 +2408,6 @@
         "undoTip": "MEMORY.md dosyasını bu temizlikten önceki hâline döndürür. Konu dosyalarındaki ve arşivdeki kopyalar kalır.",
         "undoAction": "Geri al",
         "showAll": "Tümünü göster ({{count}})",
-        "everyDayAfterLine": "Her gün {{time}} sonrası",
-        "everySevenDaysAfterLine": "Her 7 günde bir {{time}} sonrası",
         "everyDay": "Her gün",
         "everySevenDays": "Her 7 günde bir",
         "subtitle": "Yeni sohbetler olduğunda belleği düzenler.",
@@ -35058,6 +35056,7 @@
     },
     "homeAgentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
+      "titleWithModel": "{{name}}, {{agent}} · {{model}} modeline geçirilsin mi?",
       "action": "{{agent}} ajanına geç",
       "body": "Ana sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
     },

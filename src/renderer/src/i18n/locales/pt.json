@@ -3489,8 +3489,6 @@
         "undoTip": "Restaura o MEMORY.md como era antes desta arrumação. As cópias nos arquivos de tópico e no arquivo morto permanecem.",
         "undoAction": "Desfazer",
         "showAll": "Mostrar tudo ({{count}})",
-        "everyDayAfterLine": "Todos os dias após {{time}}",
-        "everySevenDaysAfterLine": "A cada 7 dias após {{time}}",
         "everyDay": "Todos os dias",
         "everySevenDays": "A cada 7 dias",
         "subtitle": "Organiza a memória quando há novos chats.",
@@ -35826,6 +35824,7 @@
     },
     "homeAgentSwitch": {
       "title": "Trocar {{name}} para {{agent}}?",
+      "titleWithModel": "Trocar {{name}} para {{agent}} · {{model}}?",
       "action": "Trocar para {{agent}}",
       "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
     },

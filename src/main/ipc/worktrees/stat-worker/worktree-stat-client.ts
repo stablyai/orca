@@ -169,8 +169,6 @@ export function installWorktreeStatWorker(factory?: WorkerThreadFactory): void {
   client = factory ? new WorktreeStatClient(factory) : undefined
 }
 
-export const resetWorktreeStatFallback = (): void => client?.resetFallback()
-
 export async function readWorktreeStats(
   query: WorktreeStatQuery,
   signal?: AbortSignal,
