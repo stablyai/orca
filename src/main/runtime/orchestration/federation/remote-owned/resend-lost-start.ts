@@ -1,31 +1,35 @@
-import { RemoteRuntimeClientError } from '../../../../../shared/remote-runtime/remote-runtime-client-error'
-import { OrchestrationError } from '../../orchestration-error'
+import { UnsentRequestError } from '../unsent-request-error'
 import { serverAnswered } from './remote-owed-actions'
 import { failedBeforeSending } from './remote-owned-answers'
+import { isRemoteServerUnreachable } from './remote-server-unreachable'
 
 const RESEND_DELAY_MS = 1_000
 
-/** Sends a start again, under its one request ID, while the connection keeps dropping: the server
- *  joins or replays a start it already took, so a lost reply never becomes a second worker. */
+// Refused before the server looks at the start, so they say nothing about the send it may have taken.
+const REFUSED_UNREAD = new Set([
+  'orchestration_migration_required',
+  'runtime_manually_disconnected',
+  'unauthorized'
+])
+
+/** Sends a start again, under its one request ID, while the server can't be reached: it joins or
+ *  replays a start it already took, so a lost reply never becomes a second worker. */
 export async function resendLostStart(
   budgetMs: number,
   send: (timeoutMs: number) => Promise<unknown>
 ): Promise<unknown> {
-  const deadline = Date.now() + budgetMs
-  let lost: RemoteRuntimeClientError | undefined
+  const deadline = performance.now() + budgetMs
+  let lost: unknown
   for (;;) {
     try {
-      return await send(Math.max(1, deadline - Date.now()))
+      return await send(Math.max(1, Math.floor(deadline - performance.now())))
     } catch (error) {
-      const unsent = failedBeforeSending(error)
-      if (!unsent && error instanceof RemoteRuntimeClientError) {
-        lost = error
-      } else if (!lost || (!unsent && serverAnswered(error) && !refusedByContract(error))) {
+      const unreachable = isRemoteServerUnreachable(error)
+      if (lost ? answersTheStart(error) : !unreachable || failedBeforeSending(error)) {
         throw error
       }
-      const mayRecover = unsent || (error === lost && lost.code === 'remote_runtime_unavailable')
-      if (!mayRecover || Date.now() + RESEND_DELAY_MS >= deadline) {
-        // A resend that never left says nothing about the send before it.
+      lost ??= error
+      if (!unreachable || performance.now() + RESEND_DELAY_MS >= deadline) {
         throw lost
       }
       await new Promise((resolve) => setTimeout(resolve, RESEND_DELAY_MS))
@@ -33,7 +37,10 @@ export async function resendLostStart(
   }
 }
 
-/** Refused before the start is looked at, so it says nothing about the send whose reply was lost. */
-function refusedByContract(error: unknown): boolean {
-  return error instanceof OrchestrationError && error.code === 'orchestration_migration_required'
+function answersTheStart(error: unknown): boolean {
+  return (
+    serverAnswered(error) &&
+    !(error instanceof UnsentRequestError) &&
+    !(error instanceof Error && 'code' in error && REFUSED_UNREAD.has(String(error.code)))
+  )
 }

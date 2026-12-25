@@ -16,25 +16,6 @@ import type { WorkerStartAgentReceipt } from './worker-start-agent-view'
 
 const RECEIPT_READ_TIMEOUT_MS = 5_000
 
-/** The request ID of a sent start whose connection to the local Orca closed without an answer. */
-export function lostReplyRequestId(error: unknown): string | undefined {
-  if (
-    !(error instanceof RuntimeClientError) ||
-    error instanceof RuntimeRpcFailureError ||
-    error.code !== 'runtime_unavailable' ||
-    isRequestUnsent(error)
-  ) {
-    return undefined
-  }
-  const data = error.data
-  return data &&
-    typeof data === 'object' &&
-    'orchestrationRequestId' in data &&
-    typeof data.orchestrationRequestId === 'string'
-    ? data.orchestrationRequestId
-    : undefined
-}
-
 export async function reconcileWorkerStartTimeout(
   client: Pick<RuntimeClient, 'call' | 'environmentSelector' | 'isRemote'>,
   flags: ReadonlyMap<string, string | boolean>,

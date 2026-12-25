@@ -13,17 +13,23 @@ import {
   type WorkerReleaseFixture
 } from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
 import { OrchestrationError } from '../../orchestration-error'
+import { UnsentRequestError } from '../unsent-request-error'
 import { sendResult } from '../federation-send-interrupt-capability'
 import { startRemoteOwnedWorker } from './remote-owned-start'
 
 const EVENT_WAIT = { timeout: 20_000, interval: 50 }
 
+const unreachable = () =>
+  new RemoteRuntimeClientError('remote_runtime_unavailable', 'Could not connect.', {
+    pairingStage: 'connect'
+  })
+
 let home: WorkerReleaseFixture
 let server: WorkerReleaseFixture
-let replies: ('lost' | 'answered' | 'unreachable' | 'refused')[]
+let replies: ('lost' | 'answered' | Error)[]
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
   home = createWorkerReleaseFixture()
   server = createWorkerReleaseFixture()
   vi.spyOn(home.runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
@@ -40,16 +46,9 @@ beforeEach(() => {
       if (method === 'status.get') {
         return { capabilities: [ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY] }
       }
-      const reply = replies.shift() ?? 'unreachable'
-      if (reply === 'unreachable') {
-        throw new RemoteRuntimeClientError('remote_runtime_unavailable', 'Could not connect.', {
-          pairingStage: 'connect'
-        })
-      }
-      if (reply === 'refused') {
-        throw new OrchestrationError('orchestration_migration_required', 'Older contract.', {
-          effectsApplied: false
-        })
+      const reply = replies.shift() ?? unreachable()
+      if (reply instanceof Error) {
+        throw reply
       }
       const answer = dispatcher.dispatch(
         {
@@ -108,7 +107,7 @@ it('joins the start still running on the server when its connection drops', asyn
     await workerTerminal.promise
     return terminal
   })
-  replies = ['lost', 'unreachable', 'answered']
+  replies = ['lost', unreachable(), 'answered']
   const started = start()
   await repliesUsed()
   workerTerminal.resolve()
@@ -117,20 +116,46 @@ it('joins the start still running on the server when its connection drops', asyn
   expect(server.runtime.createTerminal).toHaveBeenCalledTimes(1)
 })
 
-it.each([
-  ['never comes back', 'unreachable'],
-  ['refuses the resend by contract', 'refused']
-] as const)('keeps the Task held when the server %s after a sent start', async (_case, next) => {
-  replies = ['lost', next]
-  const failed = expect(start()).rejects.toMatchObject({
-    code: 'remote_runtime_unavailable',
-    message: 'Connection closed.'
-  })
+const heldPlacements = () =>
+  home.db.db.prepare('SELECT state, never_sent_at FROM remote_placements').all()
+
+it('keeps the Task held when the server never comes back after a sent start', async () => {
+  replies = ['lost', unreachable()]
+  const failed = expect(start()).rejects.toMatchObject({ message: 'Connection closed.' })
   await repliesUsed()
   await vi.advanceTimersByTimeAsync(100_000)
   await failed
 
-  expect(home.db.db.prepare('SELECT state, never_sent_at FROM remote_placements').all()).toEqual([
-    { state: 'reserved', never_sent_at: null }
-  ])
+  expect(heldPlacements()).toEqual([{ state: 'reserved', never_sent_at: null }])
 })
+
+it.each([
+  [
+    'access was revoked',
+    new RemoteRuntimeClientError('unauthorized', 'Access revoked.', {
+      pairingStage: 'access-grant'
+    })
+  ],
+  [
+    'a person disconnected the server',
+    new UnsentRequestError('runtime_manually_disconnected', 'Disconnected.')
+  ],
+  [
+    'the server refuses the contract',
+    new OrchestrationError('orchestration_migration_required', 'Older contract.', {
+      effectsApplied: false
+    })
+  ]
+])(
+  'stops resending with the first error and keeps the Task held when %s',
+  async (_case, refusal) => {
+    replies = ['lost', refusal, 'answered']
+    const failed = expect(start()).rejects.toMatchObject({ message: 'Connection closed.' })
+    await vi.waitFor(() => expect(replies).toEqual(['answered']), EVENT_WAIT)
+    await vi.advanceTimersByTimeAsync(2_000)
+    await failed
+
+    expect(replies).toEqual(['answered'])
+    expect(heldPlacements()).toEqual([{ state: 'reserved', never_sent_at: null }])
+  }
+)
