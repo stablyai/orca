@@ -23,6 +23,7 @@ import { isBackgroundRefreshSuspended, onSystemResume } from '../power/system-po
 import type { MobilePairingOffer } from '../runtime/rpc/server/runtime-rpc-pairing-types'
 import type { AccountPhone } from '../runtime/rpc/server/pairing/device-entry'
 import type { SignedInPhones } from './signed-in-phones'
+import type { TeammatePhones } from './teammate-phones'
 import { phoneOpenRefusal } from './phone-open-refusal'
 import { makePhoneCode, type MadeCode } from './phone-code'
 import type { PhonePass, PhonePassVerifier } from './phone-pass-verifier'
@@ -55,6 +56,7 @@ export type PhoneAccountAccessDeps = {
   /** Cuts off every phone opened by sign-in, until each shows its pass again. */
   endPhones: () => void
   phones: SignedInPhones
+  teammates: TeammatePhones
   /** The account this computer is linked to, its session loaded or not; null once signed out. */
   linkedAccount: () => string | null
   random?: () => number
@@ -80,6 +82,10 @@ export class PhoneAccountAccess {
 
   get phones(): SignedInPhones {
     return this.deps.phones
+  }
+
+  get teammates(): TeammatePhones {
+    return this.deps.teammates
   }
 
   start(): void {
@@ -187,14 +193,13 @@ export class PhoneAccountAccess {
   private async register(): Promise<number> {
     const { invites, signedInAccount } = this.deps.cloud
     const { serving } = this
-    const { phones } = this.deps
-    await phones.load()
+    await this.phones.load()
     const computer = this.deps.computer()
     // Signing out, quitting or not ready yet: ask nothing.
     if (!computer || !signedInAccount()) {
       return REGISTER_INTERVAL_MS
     }
-    void phones.signOutRemoved()
+    void this.phones.signOutRemoved()
     const body: ComputerRegisterRequest = {
       v: 1,
       ...computer,
@@ -210,7 +215,8 @@ export class PhoneAccountAccess {
     this.failures = 0
     const { openRequests, removedSessionIds, serverNow, wake } = result.value
     void invites.offerComputers(wake?.wakeUrl ?? null)
-    phones.heard(removedSessionIds)
+    this.phones.heard(removedSessionIds)
+    this.teammates.heard(result.value.removedShareSessionIds)
     let resendMs = 0
     for (const request of openRequests) {
       if (request.expiresAt > serverNow && this.serving === serving) {

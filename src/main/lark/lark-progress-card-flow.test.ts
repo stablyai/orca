@@ -71,6 +71,7 @@ function setupFlow(store = new LarkStateStore(':memory:')) {
     }
   }
   let nowMs = 1_700_000_000_000
+  let answers: string[] = []
   const bridge = new LarkBridge({
     seam: () => seam,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these tests never read the host
@@ -99,6 +100,19 @@ function setupFlow(store = new LarkStateStore(':memory:')) {
     owed,
     raw,
     dmExternalId,
+    dispatch: async (routed: LarkRoutedMessage) => {
+      answers = [routed.event.messageId]
+      await bridge.dispatchInbound(routed)
+      const externalId = routed.isGroup
+        ? larkConversationExternalId(APP, 'omt_thread_1')
+        : dmExternalId
+      emit({
+        kind: 'turn-started',
+        conversation: { source: 'lark', externalId },
+        at: TURN,
+        answers
+      })
+    },
     advanceNow: (ms: number) => {
       nowMs += ms
     },
@@ -110,11 +124,19 @@ function setupFlow(store = new LarkStateStore(':memory:')) {
       emit({
         kind: 'activity',
         conversation: { source: 'lark', externalId },
+        answers,
+        turnId: TURN,
         ...(text !== undefined ? { text } : {}),
         ...(steps !== undefined ? { steps } : {})
       }),
     endTurn: (externalId = dmExternalId) =>
-      emit({ kind: 'turn-ended', conversation: { source: 'lark', externalId }, stateOnly: true }),
+      emit({
+        kind: 'turn-ended',
+        conversation: { source: 'lark', externalId },
+        stateOnly: true,
+        turnId: TURN,
+        answers
+      }),
     close: () => {
       bridge.stopWatching()
       store.close()
@@ -122,11 +144,13 @@ function setupFlow(store = new LarkStateStore(':memory:')) {
   }
 }
 
+const TURN = 1_001
+
 describe('Lark quiet progress card flows', () => {
   it('skips no-op activity patches when the rendered status line and plan did not change', async () => {
     vi.useFakeTimers()
     try {
-      const { bridge, emitActivity, advanceNow, raw, close } = setupFlow()
+      const { dispatch, emitActivity, advanceNow, raw, close } = setupFlow()
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch reads only the fields set here
       const dmRouted = {
         app: { appId: APP },
@@ -147,11 +171,10 @@ describe('Lark quiet progress card flows', () => {
         isGroup: false,
         teammateContext: []
       } as unknown as LarkRoutedMessage
-      await bridge.dispatchInbound(dmRouted)
+      await dispatch(dmRouted)
 
-      // Repeating initial "Working…" (or empty text) skips patching.
+      // No text yet: the card already says so.
       advanceNow(3_500)
-      emitActivity('Working…')
       emitActivity(undefined)
       await vi.advanceTimersByTimeAsync(0)
       expect(raw.patchCardMessage).not.toHaveBeenCalled()
@@ -184,7 +207,8 @@ describe('Lark quiet progress card flows', () => {
   })
 
   it('mints a group thread with Working… + Stop and settles to 1-line Done without retaining tool history', async () => {
-    const { bridge, owed, emitActivity, advanceNow, endTurn, raw, store, close } = setupFlow()
+    const { dispatch, bridge, owed, emitActivity, advanceNow, endTurn, raw, store, close } =
+      setupFlow()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch reads only the fields set here
     const groupRouted = {
       app: { appId: APP },
@@ -208,7 +232,7 @@ describe('Lark quiet progress card flows', () => {
     } as unknown as LarkRoutedMessage
 
     await store.setGroupReplyMode({ appId: APP, chatId: 'oc_group_docs' }, 'thread')
-    await bridge.dispatchInbound(groupRouted)
+    await dispatch(groupRouted)
 
     expect(raw.replyMessage).toHaveBeenCalledTimes(1)
     expect(raw.replyMessage.mock.calls[0]?.[0]).toEqual(
@@ -216,7 +240,9 @@ describe('Lark quiet progress card flows', () => {
         messageId: 'om_group_root',
         replyInThread: true,
         content: expect.objectContaining({
-          config: expect.objectContaining({ summary: { content: 'Working…' } })
+          config: expect.objectContaining({
+            summary: expect.objectContaining({ content: 'Working…' })
+          })
         })
       })
     )
@@ -259,14 +285,14 @@ describe('Lark quiet progress card flows', () => {
         wide_screen_mode: true,
         update_multi: true,
         width_mode: 'compact',
-        summary: { content: 'Done · 42s' }
+        summary: expect.objectContaining({ content: 'Done · 42s' })
       },
       body: {
         elements: [
           {
             tag: 'div',
             icon: { tag: 'standard_icon', token: 'yes_outlined', color: 'green' },
-            text: { tag: 'plain_text', content: 'Done · 42s', lines: 1 }
+            text: expect.objectContaining({ tag: 'plain_text', content: 'Done · 42s', lines: 1 })
           }
         ]
       }
@@ -339,14 +365,14 @@ describe('Lark quiet progress card flows', () => {
           wide_screen_mode: true,
           update_multi: true,
           width_mode: 'compact',
-          summary: { content: 'Done · 14s' }
+          summary: expect.objectContaining({ content: 'Done · 14s' })
         },
         body: {
           elements: [
             {
               tag: 'div',
               icon: { tag: 'standard_icon', token: 'yes_outlined', color: 'green' },
-              text: { tag: 'plain_text', content: 'Done · 14s', lines: 1 }
+              text: expect.objectContaining({ tag: 'plain_text', content: 'Done · 14s', lines: 1 })
             }
           ]
         }
@@ -362,7 +388,7 @@ describe('Lark quiet progress card flows', () => {
   })
 
   it('re-sends a failed activity patch on the next identical event', async () => {
-    const { bridge, emitActivity, advanceNow, raw, close } = setupFlow()
+    const { dispatch, emitActivity, advanceNow, raw, close } = setupFlow()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch reads only the fields set here
     const dmRouted = {
       app: { appId: APP },
@@ -383,7 +409,7 @@ describe('Lark quiet progress card flows', () => {
       isGroup: false,
       teammateContext: []
     } as unknown as LarkRoutedMessage
-    await bridge.dispatchInbound(dmRouted)
+    await dispatch(dmRouted)
 
     advanceNow(3_500)
     emitActivity('Editing README.md', [
@@ -489,10 +515,12 @@ describe('Lark quiet progress card flows', () => {
       patchCard: (c, id, msgId, card) => patchLiveStatusCard(c, store, id, msgId, card)
     })
     expect(raw.patchCardMessage).toHaveBeenCalledTimes(2)
-    expect(raw.patchCardMessage.mock.calls[1]).toEqual([
+    expect(raw.patchCardMessage.mock.calls[1]?.slice(0, 2)).toEqual([
       'om_card_2',
       expect.objectContaining({
-        config: expect.objectContaining({ summary: { content: 'Working…' } })
+        config: expect.objectContaining({
+          summary: expect.objectContaining({ content: 'Working…' })
+        })
       })
     ])
 
@@ -534,7 +562,7 @@ describe('Lark quiet progress card flows', () => {
     store.close()
   })
 
-  it('includes the bot name footer when posting a Stopped card with no status card to patch', async () => {
+  it('posts a Stopped card when there is no status card to patch', async () => {
     const { bridge, owed, raw, dmExternalId, close } = setupFlow()
     owed.push({
       account: larkReplyAccount(APP),
@@ -560,16 +588,15 @@ describe('Lark quiet progress card flows', () => {
         wide_screen_mode: true,
         update_multi: true,
         width_mode: 'compact',
-        summary: { content: 'Stopped' }
+        summary: expect.objectContaining({ content: 'Stopped' })
       },
       body: {
         elements: [
           {
             tag: 'div',
             icon: { tag: 'standard_icon', token: 'stop_outlined', color: 'grey' },
-            text: { tag: 'plain_text', content: 'Stopped', lines: 1 }
-          },
-          { tag: 'markdown', content: '<font color="grey">Atlas</font>' }
+            text: expect.objectContaining({ tag: 'plain_text', content: 'Stopped', lines: 1 })
+          }
         ]
       }
     })
@@ -582,7 +609,7 @@ describe('Lark quiet progress card flows', () => {
   it('restores A when activity goes A -> B (in flight) -> A instead of dropping the final A', async () => {
     vi.useFakeTimers()
     try {
-      const { bridge, emitActivity, advanceNow, raw, close } = setupFlow()
+      const { dispatch, emitActivity, advanceNow, raw, close } = setupFlow()
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch reads only the fields set here
       const dmRouted = {
         app: { appId: APP },
@@ -603,7 +630,7 @@ describe('Lark quiet progress card flows', () => {
         isGroup: false,
         teammateContext: []
       } as unknown as LarkRoutedMessage
-      await bridge.dispatchInbound(dmRouted)
+      await dispatch(dmRouted)
 
       // Patch 1: card reaches A ("Editing README.md").
       advanceNow(3_500)
@@ -720,10 +747,12 @@ describe('Lark quiet progress card flows', () => {
       patchCard: (c, id, msgId, card) => patchLiveStatusCard(c, store, id, msgId, card)
     })
     expect(raw.patchCardMessage).toHaveBeenCalledTimes(2)
-    expect(raw.patchCardMessage.mock.calls[1]).toEqual([
+    expect(raw.patchCardMessage.mock.calls[1]?.slice(0, 2)).toEqual([
       'om_card_2',
       expect.objectContaining({
-        config: expect.objectContaining({ summary: { content: 'Working…' } })
+        config: expect.objectContaining({
+          summary: expect.objectContaining({ content: 'Working…' })
+        })
       })
     ])
     store.close()

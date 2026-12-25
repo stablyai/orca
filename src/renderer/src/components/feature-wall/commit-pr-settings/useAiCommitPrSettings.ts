@@ -213,10 +213,12 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
         : undefined
     if (effort !== undefined) {
       selectedThinkingByModel[modelId] = effort
-    } else if (!selectedThinkingByModel[modelId]) {
+    } else if (effortChanged || !selectedThinkingByModel[modelId]) {
       const model = models.find((model) => model.id === modelId)
       if (model?.defaultThinkingLevel) {
         selectedThinkingByModel[modelId] = model.defaultThinkingLevel
+      } else {
+        delete selectedThinkingByModel[modelId]
       }
     }
     updateSettings({

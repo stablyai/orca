@@ -105,7 +105,7 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
           confirmLabel: translate('chats.delete.action', 'Delete'),
           confirmVariant: 'destructive',
           dontAskAgain: {
-            onConfirmed: () => persistConfirmationSkipPreference({ skipDeleteChatConfirm: true })
+            onConfirmed: () => persistConfirmationSkipPreference('skipDeleteChatConfirm')
           }
         })
         if (!confirmed) {

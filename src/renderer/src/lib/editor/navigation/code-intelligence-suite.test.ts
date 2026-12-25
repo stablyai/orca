@@ -69,6 +69,18 @@ describe('tsconfig-paths-resolver & path security', () => {
     expect(normalizePosixUnderRoot('src/a\0b.ts')).toBeNull()
     expect(buildRelativeImportCandidates('a.py', './etc/passwd', 'python')).toEqual([])
 
+    const overlapping = parseTsconfigPathsJson(`{
+      "compilerOptions": {
+        "paths": {
+          "@/*": ["./src/*"],
+          "@/generated/*": ["./generated/*"]
+        }
+      }
+    }`)
+    const specificOnly = buildTsconfigAliasCandidates('@/generated/missing', overlapping.config)
+    expect(specificOnly[0]).toBe('generated/missing.ts')
+    expect(specificOnly.every((candidate) => candidate.startsWith('generated/'))).toBe(true)
+
     const badBase = parseTsconfigPathsJson(
       `{ "compilerOptions": { "baseUrl": "../../outside", "paths": { "@/*": ["./src/*"] } } }`
     )
@@ -96,6 +108,74 @@ describe('tsconfig-paths-resolver & path security', () => {
       })
     ).config
     expect(buildTsconfigAliasCandidates('@m/x', manyTargets).length).toBeLessThanOrEqual(64)
+  })
+
+  it('keeps the broader alias of one referenced project beside the specific alias of another', async () => {
+    const pathsConfig = (paths: Record<string, string[]>) =>
+      JSON.stringify({ compilerOptions: { paths } })
+    const files: Record<string, string> = {
+      '/repo/tsconfig.json': `{ "references": [{ "path": "./packages/web" }, { "path": "./packages/tools" }, { "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }] }`,
+      '/repo/packages/web/tsconfig.json': pathsConfig({ '@/*': ['src/*'] }),
+      '/repo/packages/tools/tsconfig.json': pathsConfig({ '@/generated/*': ['generated/*'] }),
+      '/repo/tsconfig.app.json': pathsConfig({ '#/*': ['app/*'] }),
+      '/repo/tsconfig.node.json': pathsConfig({ '#/config/*': ['config/*'] })
+    }
+    const config = await loadWorktreeTsconfigPaths('/repo', async (p) =>
+      files[p] ? { content: files[p] } : null
+    )
+    expect(buildTsconfigAliasCandidates('@/generated/item', config)).toContain(
+      'packages/web/src/generated/item.ts'
+    )
+    expect(buildTsconfigAliasCandidates('#/config/item', config)).toContain('app/config/item.ts')
+
+    const bothAliases = { '@/*': ['src/*'], '@/generated/*': ['generated/*'] }
+    const references = [{ path: './tsconfig.app.json' }, { path: './tsconfig.node.json' }]
+    const generatedItemCandidates = async (projects: Record<string, unknown>) => {
+      clearTsconfigPathsCache()
+      const loaded = await loadWorktreeTsconfigPaths('/repo', async (p) =>
+        projects[p] ? { content: JSON.stringify(projects[p]) } : null
+      )
+      return buildTsconfigAliasCandidates('@/generated/item', loaded)
+    }
+    const repeatedAcrossReferences = await generatedItemCandidates({
+      '/repo/tsconfig.json': { references },
+      '/repo/tsconfig.app.json': { compilerOptions: { paths: bothAliases } },
+      '/repo/tsconfig.node.json': { compilerOptions: { paths: { '@/*': ['./src/*'] } } }
+    })
+    expect(repeatedAcrossReferences[0]).toBe('generated/item.ts')
+    expect(repeatedAcrossReferences).toContain('src/generated/item.ts')
+
+    const repeatedFromRoot = await generatedItemCandidates({
+      '/repo/tsconfig.json': { references, compilerOptions: { paths: bothAliases } },
+      '/repo/tsconfig.app.json': { compilerOptions: { paths: { '@/*': ['src/*'] } } }
+    })
+    expect(repeatedFromRoot).toContain('src/generated/item.ts')
+
+    const inheritedByReference = await generatedItemCandidates({
+      '/repo/tsconfig.json': { references },
+      '/repo/tsconfig.app.json': { extends: './tsconfig.base.json' },
+      '/repo/tsconfig.base.json': { compilerOptions: { paths: { '@/*': ['./src/*'] } } },
+      '/repo/tsconfig.node.json': { compilerOptions: { paths: bothAliases } }
+    })
+    expect(inheritedByReference).toContain('src/generated/item.ts')
+
+    const differentTargets = await generatedItemCandidates({
+      '/repo/tsconfig.json': { references },
+      '/repo/tsconfig.app.json': { compilerOptions: { paths: bothAliases } },
+      '/repo/tsconfig.node.json': {
+        compilerOptions: { paths: { '@/generated/*': ['./generated/*', './src/generated/*'] } }
+      }
+    })
+    expect(differentTargets).toContain('src/generated/item.ts')
+
+    const overriddenParent = await generatedItemCandidates({
+      '/repo/tsconfig.json': {
+        extends: './tsconfig.base.json',
+        compilerOptions: { paths: bothAliases }
+      },
+      '/repo/tsconfig.base.json': { compilerOptions: { paths: { '@/*': ['src/*'] } } }
+    })
+    expect(overriddenParent.every((candidate) => candidate.startsWith('generated/'))).toBe(true)
   })
 
   it('expands TypeScript 5.5 ${configDir} in paths and baseUrl against the extending config', async () => {
@@ -398,8 +478,17 @@ describe('POSIX literal backslash in navigation paths', () => {
 describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
   const SAMPLES: Record<TreeSitterGrammarId, { code: string; expectedNames: string[] }> = {
     typescript: {
-      code: `export interface Config { id: string }\nexport const runTask = () => { const localTmp = 1; return localTmp }\nexport const MAX_ITEMS = 10\n`,
-      expectedNames: ['Config', 'runTask', 'MAX_ITEMS']
+      code: `export interface Config { id: string; load(): void }\nexport type Options = { retries: number; reload(): void }\nexport function configure(options: { retry: boolean }) {}\nexport const runTask = () => { const localTmp = 1; return localTmp }\nexport const MAX_ITEMS = 10\n`,
+      expectedNames: [
+        'Config',
+        'id',
+        'load',
+        'Options',
+        'retries',
+        'reload',
+        'runTask',
+        'MAX_ITEMS'
+      ]
     },
     tsx: {
       code: `export function Card() { return <div /> }\nexport const Badge = () => <span />\n`,
@@ -465,6 +554,26 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
     expect(tsSymbols.find((s) => s.name === 'runTask')?.kind).toBe('function')
     expect(tsSymbols.find((s) => s.name === 'MAX_ITEMS')?.kind).toBe('constant')
     expect(tsSymbols.find((s) => s.name === 'localTmp')).toBeUndefined()
+    expect(tsSymbols.find((s) => s.name === 'id')?.kind).toBe('property')
+    expect(tsSymbols.find((s) => s.name === 'load')?.kind).toBe('method')
+    expect(tsSymbols.find((s) => s.name === 'retries')?.kind).toBe('property')
+    expect(tsSymbols.find((s) => s.name === 'reload')?.kind).toBe('method')
+    expect(await findDefinitionsInText('typescript', SAMPLES.typescript.code, 'load')).toEqual([])
+    // Object types in parameter annotations are not named declarations.
+    expect(tsSymbols.find((s) => s.name === 'retry')).toBeUndefined()
+
+    // Interface members fill capacity left by top-level declarations, never displace them.
+    const crowdedTs = await findAllDefinitionsInText(
+      'typescript',
+      [
+        'export interface Big { m0(): void; m1(): void; m2(): void }',
+        ...Array.from({ length: 500 }, (_, i) => `export function f${i}() {}`),
+        ''
+      ].join('\n')
+    )
+    expect(crowdedTs).toHaveLength(500)
+    expect(crowdedTs.some((s) => s.name === 'f498')).toBe(true)
+    expect(crowdedTs.some((s) => s.name === 'm0')).toBe(false)
 
     const pySymbols = await findAllDefinitionsInText('python', SAMPLES.python.code)
     expect(pySymbols.find((s) => s.name === 'run')?.kind).toBe('method')
@@ -507,8 +616,55 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
     expect(cpp.map((s) => `${s.name}:${s.kind}`)).toEqual([
       'Value:struct',
       'i:property',
-      'f:property'
+      'f:property',
+      'p:variable'
     ])
+  })
+
+  it('lists Rust trait associated types in the document outline', async () => {
+    const src = [
+      'trait Store {',
+      '    type Item;',
+      '    type Output: Clone;',
+      '    fn get(&self) -> Self::Item;',
+      '}',
+      ''
+    ].join('\n')
+    await expect(
+      findAllDefinitionsInText('rust', src).then((symbols) =>
+        symbols.map((s) => `${s.name}:${s.kind}`)
+      )
+    ).resolves.toEqual(['Store:interface', 'Item:type', 'Output:type', 'get:method'])
+    // A bare `Item` never names the trait member, so it must not win over an imported type.
+    expect(await findDefinitionsInText('rust', src, 'Item')).toEqual([])
+  })
+
+  it('lists Rust struct fields as outline-only properties', async () => {
+    const src = [
+      'pub struct Config {',
+      '    pub name: String,',
+      '    count: usize,',
+      '    items: Vec<String>,',
+      '}',
+      '',
+      'impl Config {',
+      '    fn save(&self) {}',
+      '}',
+      '',
+      'enum E { V { hidden: u8 } }',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('rust', src)
+    expect(symbols.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Config:struct',
+      'name:property',
+      'count:property',
+      'items:property',
+      'save:method',
+      'E:enum',
+      'V:constant'
+    ])
+    expect(symbols.filter((s) => s.kind === 'property').every((s) => s.outlineOnly)).toBe(true)
   })
 })
 

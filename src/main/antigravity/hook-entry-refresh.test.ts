@@ -34,6 +34,14 @@ import { AntigravityHookService } from './hook-service'
 const configPath = (): string => join(home.dir, '.gemini', 'config', 'hooks.json')
 const oldCommand = '/old/.orca/agent-hooks/antigravity-hook.sh'
 
+/** Older installs also hooked PostInvocation, through this Windows wrapper. */
+function writeRetiredWindowsWrapper(): void {
+  writeFileSync(
+    join(home.dir, '.orca', 'agent-hooks', 'antigravity-post-invocation.cmd'),
+    '@echo off\r\n'
+  )
+}
+
 function seed(raw: string): void {
   mkdirSync(dirname(configPath()), { recursive: true })
   writeFileSync(configPath(), raw)
@@ -169,7 +177,7 @@ describe('Antigravity startup hook refresh', () => {
           )
         )
         const guard =
-          "if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { exit 0 }; if (Test-Path -LiteralPath 'C:/old/.orca/agent-hooks/antigravity-hook.ps1' -PathType Leaf) { & 'C:/old/.orca/agent-hooks/antigravity-hook.ps1'; exit $LASTEXITCODE }; exit 0"
+          "if (Test-Path -LiteralPath 'C:/old/.orca/agent-hooks/antigravity-hook.ps1' -PathType Leaf) { & 'C:/old/.orca/agent-hooks/antigravity-hook.ps1'; exit $LASTEXITCODE }; exit 0"
         const command = `powershell -NoProfile -EncodedCommand ${Buffer.from(guard, 'utf16le').toString('base64')}`
         seed(
           `{ "orca-status": { "PreToolUse": [{ "matcher": "*", "hooks": [{"type":"command", "command": ${JSON.stringify(command)}}] }] } }\n`
@@ -203,7 +211,9 @@ describe('Antigravity startup hook refresh', () => {
       // Exercise legacy 10 s upgrade, custom valid int32 values (25, 45, INT32_MAX),
       // malformed values (INT32_MAX + 1, 30.5, "45", 0, -1), missing timeout, and user timeout.
       bundle.PreInvocation[0].timeout = 25
-      bundle.PostInvocation[0].timeout = 10
+      // An older install's PostInvocation entry is still repaired until a reinstall removes it.
+      writeRetiredWindowsWrapper()
+      bundle.PostInvocation = [{ ...bundle.PreInvocation[0], timeout: 10 }]
       bundle.Stop[0].timeout = MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS
       bundle.PreToolUse[0].hooks.unshift({ type: 'command', command: 'echo user', timeout: 120 })
       bundle.PreToolUse[0].hooks[1].timeout = MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS + 1
@@ -244,7 +254,7 @@ describe('Antigravity startup hook refresh', () => {
       expect((await service.install()).state).toBe('installed')
       const afterReinstall = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
       expect(afterReinstall.PreInvocation[0].timeout).toBe(25)
-      expect(afterReinstall.PostInvocation[0].timeout).toBe(30)
+      expect(afterReinstall).not.toHaveProperty('PostInvocation')
       expect(afterReinstall.Stop[0].timeout).toBe(MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS)
       expect(afterReinstall.PreToolUse).toEqual([
         { matcher: '*', hooks: [{ type: 'command', command: 'echo user', timeout: 120 }] },
@@ -285,7 +295,8 @@ describe('Antigravity startup hook refresh', () => {
       expect(installed['orca-status'].PreToolUse[0].hooks[0].timeout).toBe(10)
 
       installed['orca-status'].PreInvocation[0].timeout = 5
-      installed['orca-status'].PostInvocation[0].timeout = MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS + 1
+      installed['orca-status'].PostToolUse[0].hooks[0].timeout =
+        MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS + 1
       installed['orca-status'].Stop[0].timeout = MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS
       installed['orca-status'].PreToolUse[0].hooks[0].timeout = 35
       writeFileSync(configPath(), `${JSON.stringify(installed, null, 2)}\n`)
@@ -293,7 +304,7 @@ describe('Antigravity startup hook refresh', () => {
       expect((await service.install()).state).toBe('installed')
       const afterReinstall = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
       expect(afterReinstall.PreInvocation[0].timeout).toBe(5)
-      expect(afterReinstall.PostInvocation[0].timeout).toBe(10)
+      expect(afterReinstall.PostToolUse[0].hooks[0].timeout).toBe(10)
       expect(afterReinstall.Stop[0].timeout).toBe(MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS)
       expect(afterReinstall.PreToolUse[0].hooks[0].timeout).toBe(35)
     } finally {
@@ -490,7 +501,6 @@ describe('Antigravity startup hook refresh', () => {
       expect((await service.install()).state).toBe('installed')
       const current = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
       const preCmd = JSON.stringify(current.PreInvocation[0].command)
-      const postCmd = JSON.stringify(current.PostInvocation[0].command)
       const stopCmd = JSON.stringify(current.Stop[0].command)
       const legacyPs = wrapWindowsHookCommand(
         'C:\\old\\.orca\\agent-hooks\\antigravity-pre-tool-use.cmd'
@@ -501,8 +511,7 @@ describe('Antigravity startup hook refresh', () => {
       seed(
         `{ "orca-status": {\n` +
           `  "PreInvocation": [{"type":"command","Command":${preCmd},"timeout":45.0}],\n` +
-          `  "PostInvocation": [{"type":"command","command":${postCmd},"timeout":4.5e1}],\n` +
-          `  "Stop": [{"type":"command","command":${stopCmd},"Timeout":15,"TIMEOUT":55}],\n` +
+          `  "Stop": [{"type":"command","command":${stopCmd},"Timeout":15,"TIMEOUT":5.5e1}],\n` +
           `  "PreToolUse": [{"matcher":"*","hooks":[{"type":"command","Command":${JSON.stringify(psExe)},"timeout":"45","args":${JSON.stringify(psArgs)},"timeout":30}]}],\n` +
           `  "PostToolUse": [{"matcher":"*","hooks":[{"type":"command","command":${postToolCmd},"Timeout":75,"timeout":40}]}]\n` +
           `} }\n`
@@ -511,14 +520,13 @@ describe('Antigravity startup hook refresh', () => {
       await service.refreshManagedScripts()
       const refreshedRaw = readFileSync(configPath(), 'utf8')
       expect(refreshedRaw).not.toContain('45.0')
-      expect(refreshedRaw).not.toContain('4.5e1')
+      expect(refreshedRaw).not.toContain('5.5e1')
       expect(refreshedRaw).not.toContain('"Timeout"')
       expect(refreshedRaw).not.toContain('"TIMEOUT"')
       expect(refreshedRaw).not.toContain('"Command"')
       expect(refreshedRaw).not.toContain('"timeout":"45"')
       const refreshed = JSON.parse(refreshedRaw)['orca-status']
       expect(refreshed.PreInvocation[0].timeout).toBe(45)
-      expect(refreshed.PostInvocation[0].timeout).toBe(45)
       expect(refreshed.Stop[0].timeout).toBe(55)
       expect(refreshed.PreToolUse[0].hooks[0].timeout).toBe(30)
       expect(refreshed.PreToolUse[0].hooks[0]).not.toHaveProperty('args')
@@ -812,6 +820,80 @@ describe('Antigravity startup hook refresh', () => {
       } else {
         process.env.SystemRoot = previousRoot
       }
+    }
+  })
+
+  it('repairs orphaned args-split PowerShell and cmd.exe Windows entries when scripts are missing, while leaving guarded, foreign, and custom-arg entries untouched', async () => {
+    const platform = process.platform
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    try {
+      const service = new AntigravityHookService()
+      const legacyReadToEnd = wrapWindowsHookCommand(
+        'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\antigravity-pre-tool-use.cmd'
+      )
+      const [psExe, ...psArgs] = legacyReadToEnd.split(' ')
+      const safeGuardScript =
+        "if (Test-Path -LiteralPath 'C:/Users/Jane Doe/.orca/agent-hooks/antigravity-pre-tool-use.cmd' -PathType Leaf) { & 'C:/Users/Jane Doe/.orca/agent-hooks/antigravity-pre-tool-use.cmd'; exit $LASTEXITCODE }; exit 0"
+      const safePsArgs = [
+        '-NoProfile',
+        '-EncodedCommand',
+        Buffer.from(safeGuardScript, 'utf16le').toString('base64')
+      ]
+      const customPsArgs = [...psArgs, '--custom']
+      const orphanedCmdArgs = ['/c', 'C:\\Users\\alice\\.orca\\agent-hooks\\antigravity-stop.cmd']
+      const foreignCmdArgs = ['/c', 'C:\\team\\agent-hooks\\antigravity-stop.cmd']
+
+      seed(
+        `${JSON.stringify({
+          'orca-status': {
+            PreToolUse: [
+              {
+                matcher: '*',
+                hooks: [
+                  { type: 'command', command: psExe, args: psArgs, timeout: 10 },
+                  { type: 'command', command: 'powershell.exe', args: safePsArgs, timeout: 15 },
+                  { type: 'command', command: psExe, args: customPsArgs, timeout: 15 }
+                ]
+              }
+            ],
+            Stop: [
+              { type: 'command', command: 'cmd.exe', args: orphanedCmdArgs, timeout: 10 },
+              { type: 'command', command: 'cmd.exe', args: foreignCmdArgs, timeout: 15 }
+            ]
+          }
+        })}\n`
+      )
+
+      await service.refreshManagedScripts()
+
+      const after = JSON.parse(readFileSync(configPath(), 'utf8'))['orca-status']
+      expect(after.PreToolUse[0].hooks[0]).not.toHaveProperty('args')
+      expect(after.PreToolUse[0].hooks[0].command).toMatch(/if exist |-EncodedCommand /i)
+      expect(after.PreToolUse[0].hooks[0].command).not.toBe(legacyReadToEnd)
+      expect(after.PreToolUse[0].hooks[0].timeout).toBe(30)
+      expect(after.PreToolUse[0].hooks[1]).toEqual({
+        type: 'command',
+        command: 'powershell.exe',
+        args: safePsArgs,
+        timeout: 15
+      })
+      expect(after.PreToolUse[0].hooks[2]).toEqual({
+        type: 'command',
+        command: psExe,
+        args: customPsArgs,
+        timeout: 15
+      })
+      expect(after.Stop[0]).not.toHaveProperty('args')
+      expect(after.Stop[0].command).toMatch(/if exist |-EncodedCommand /i)
+      expect(after.Stop[0].timeout).toBe(30)
+      expect(after.Stop[1]).toEqual({
+        type: 'command',
+        command: 'cmd.exe',
+        args: foreignCmdArgs,
+        timeout: 15
+      })
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: platform })
     }
   })
 })

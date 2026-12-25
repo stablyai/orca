@@ -9,10 +9,10 @@ import { workerMailFixture } from '../../../../../../src/shared/agent-session/or
 import type { AgentSenderPublication } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-associations'
 import { folderWorkspaceKey } from '../../../../../../src/shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../../../../../src/shared/bots/bot.test-fixture'
-import { phoneBotSchema, type PhoneBot } from '../../../../bots/host-bots-operations'
-import * as hostBotStore from '../../../../bots/host-bot-store'
-import { TRANSCRIPT_GLYPH_SLOT } from '../messages/mobile-native-chat-message-styles'
+import { phoneBotSchema, type PhoneBot } from '../../../../bots/core/host-bots-operations'
+import * as hostBotStore from '../../../../bots/core/host-bot-store'
 import { MobileNativeChatAgentMessageCard } from './MobileNativeChatAgentMessageCard'
+import { MAIL_TILE_AVATAR } from './MobileAgentMailRow'
 import { createMobileAgentSenderStore } from './mobile-agent-sender-store'
 import {
   createMobileAgentMessageSource,
@@ -41,7 +41,7 @@ vi.mock('../../../../components/code-presentation/MobileSourceCopyButton', () =>
 vi.mock('../../../../platform/accessibility/use-reduced-motion', () => ({
   useReduceMotion: () => true
 }))
-vi.mock('../../../../bots/MobileBotAvatar', () => ({
+vi.mock('../../../../bots/avatars/MobileBotAvatar', () => ({
   MobileBotAvatar: (props: Record<string, unknown>) => {
     botAvatarRenders++
     return createElement('View', { testID: 'mock-bot-avatar', ...props })
@@ -169,10 +169,10 @@ describe('MobileAgentMessageBotAvatar', () => {
     expect(agentIcons(single)).toHaveLength(0)
     expect(avatarProps(single)).toMatchObject({
       avatar: uxAvatar,
-      size: TRANSCRIPT_GLYPH_SLOT
+      size: MAIL_TILE_AVATAR
     })
     expect(agentIcons(folded)).toHaveLength(0)
-    expect(avatarProps(folded)).toMatchObject({ avatar: uxAvatar, size: 16 })
+    expect(avatarProps(folded)).toMatchObject({ avatar: uxAvatar, size: MAIL_TILE_AVATAR })
 
     const sideTree = renderCard(source, sessionSender(SESSION_SIDE, 'Design Helper', { bot: true }))
     expect(avatarProps(sideTree).avatar).toEqual(uxAvatar)

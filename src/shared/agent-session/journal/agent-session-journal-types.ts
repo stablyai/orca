@@ -16,7 +16,11 @@ import type { UnreadAgentSessionFailureFact } from '../failures/agent-session-fa
 import type { AgentSessionFailureRowWords } from '../failures/agent-session-failure-words'
 import type { AgentSessionQuestionAnswer } from '../requests/prompts/agent-session-question-answer'
 import type { NativeChatToolMetadata } from '../../native-chat/tools/native-chat-tool-identity'
-import type { NativeChatBlock, NativeChatRole } from '../../native-chat/native-chat-types'
+import type {
+  NativeChatBlock,
+  NativeChatEditPatch,
+  NativeChatRole
+} from '../../native-chat/native-chat-types'
 import type { AgentMessageSource } from './agent-session-message-source'
 import type { AgentSessionExecutionOptions } from '../options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionTargetSelection } from '../requests/structured-agent-session-send-mutation'
@@ -112,6 +116,12 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
   input: unknown
   /** Provider-supplied identity within this item stream; optional for mixed-version peers. */
   callId?: string
+  /** A helper's call ID can recur. Null marks a live completion with no known turn. */
+  codexHelperTurnId?: string | null
+  /** A completed history entry carried a running preview because its final output was absent. */
+  codexHelperPreview?: true
+  /** A snapshot can precede the helper's full history. */
+  codexHelperSnapshot?: true
   state: AgentJournalToolCallState
   /** Only beside `state: 'failed'`, which builds that predate it read as they always did. Read
    *  both through `agentJournalToolCallLifecycle`. */
@@ -119,6 +129,8 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
   output?: AgentJournalBoundedPayload
   /** The MCP App this call rendered, captured once it completed. */
   mcpApp?: AgentJournalMcpApp
+  /** The hunks an edit tool's result resolved against the real file. */
+  editPatch?: NativeChatEditPatch
 }
 
 export type AgentJournalDiffItem = {

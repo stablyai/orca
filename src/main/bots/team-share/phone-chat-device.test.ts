@@ -14,7 +14,7 @@ import { ShareAcceptDelivery } from '../../../shared/connector-share-contract'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { denyRpcMethodForCaller } from '../../runtime/rpc/callers/rpc-caller-scope'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
 import type { AuthenticatedMobileSocket } from '../../runtime/rpc/mobile/mobile-socket-wiring'
 import { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { mintBotShareOffer } from '../../runtime/rpc/server/pairing/bot-share-offer'
@@ -23,9 +23,11 @@ import {
   botSharePrincipalOf
 } from '../../runtime/rpc/server/pairing/device-principal'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
-import { acceptBotShare } from '../bot-team-share-deliveries'
+import { acceptBotShare } from '../sharing/bot-team-share-deliveries'
 import { O, OTHER, rig, settleTeammateRig, SHARED, TEAMMATE } from './teammate-tabs.test-support'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 withTeamSharingOn()
 afterEach(settleTeammateRig)
@@ -75,6 +77,7 @@ const ALLOWED = [
   'bots.session.start',
   'pairing.getEndpoints',
   'pairing.provisionRelay',
+  'pairing.renewPhonePass',
   'status.get'
 ]
 
@@ -97,7 +100,8 @@ async function accept(
   await acceptBotShare(
     {
       bots: { list: () => [{ id: TEAMMATE.botId, ...SHARED }] },
-      mintOffer: (ask) =>
+      // The pass is checked in phone-stays-connected.test.ts; here it always counts.
+      mintOffer: ({ signedInPhone, ...ask }) =>
         mintBotShareOffer(
           {
             store,
@@ -125,7 +129,18 @@ async function accept(
             bindRelay: (deviceId, binding) => store.setRelayBinding(deviceId, binding),
             revokeRelay: vi.fn()
           },
-          ask
+          {
+            ...ask,
+            ...(signedInPhone
+              ? {
+                  accountPhone: {
+                    accountId: ask.accountId,
+                    sessionId: 'rtf_phone',
+                    phoneKey: signedInPhone.phoneKey
+                  }
+                }
+              : {})
+          }
         ),
       revokeDevices: async () => true,
       putOffer: async () => ({ ok: true })
@@ -185,6 +200,7 @@ it('keeps the phone to the listed calls, whatever it claims, also after a reconn
 
   // The host started again, from what it saved.
   const { server, store, connect } = startHost(runtime, userDataPath)
+  server['teammateDevices'].phones.extend({ sessionId: 'rtf_phone', until: Infinity })
   for (const call of [connect(phone.deviceId), connect(phone.deviceId)]) {
     const reached: string[] = []
     for (const { name } of ALL_RPC_METHODS) {
@@ -249,7 +265,7 @@ it('saves the phone in a form older builds refuse, and a computer as before', as
   const saved = JSON.parse(readFileSync(join(dir, 'bot-share-devices.json'), 'utf-8')).devices
   // Builds from before read only `runtime` and `mobile`: another scope is a row they refuse and keep.
   // As an extra field they would sign the phone in with a computer's rights.
-  expect(saved[0]).toMatchObject({ deviceId: phone.deviceId, scope: 'phone-chat' })
+  expect(saved[0]).toMatchObject({ deviceId: phone.deviceId, scope: 'signed-in-phone' })
   expect(Object.keys(saved[1]).toSorted()).toEqual([
     'accountId',
     'botId',

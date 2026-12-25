@@ -16,11 +16,7 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import {
-  normalizeRuntimePathForLocalPlatform,
-  isWindowsAbsolutePathLike,
-  foldDarwinPrivateTmp
-} from '../../../../../../shared/file-access/cross-platform-path'
+import { taskPathKey } from './use-task-folder-status'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
 import { isWorktreeRetiredByRemoval } from '../../../../../../shared/worktree/removal/removal-visibility'
@@ -42,14 +38,9 @@ import {
 } from '@/lib/source-control/review/review-owner'
 import { Button } from '@/components/ui/button'
 import { attachedWorktreeOwnerKey } from '../../folder-workspaces/folder-workspace-attached-worktrees'
-import { selectRightSidebarPanelsShown } from '../../visibility/right-sidebar-visibility'
+import { selectRightSidebarPanelsShown } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { useWorktreeGitStatusObservation } from '../sync/use-worktree-git-status-observation'
 import { SourceControlScopeProvider, type SourceControlScope } from './worktree-scope'
-
-function taskPathKey(path: string, platform: NodeJS.Platform | undefined): string {
-  const host = platform ?? (isWindowsAbsolutePathLike(path) ? 'win32' : 'linux')
-  return foldDarwinPrivateTmp(normalizeRuntimePathForLocalPlatform(path, host), host)
-}
 
 // Keeps each task's picked repo across sidebar remounts.
 const selectedRepoByTask = new BoundedMap<string, string>({ maxEntries: 128 })
@@ -119,6 +110,8 @@ export function TaskFolderRepoSourceControl({
         <TaskFolderMemberReview
           key={selected.checkoutPath}
           task={activeWorktree}
+          isAnchor={selected === anchor}
+          platform={platform}
           hostId={
             environmentId
               ? toRuntimeExecutionHostId(environmentId)

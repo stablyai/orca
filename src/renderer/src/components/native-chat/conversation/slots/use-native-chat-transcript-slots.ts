@@ -148,6 +148,7 @@ export function useNativeChatTranscriptSlots(
     openedPullRequests,
     expandedTurnKeys,
     isWorking,
+    queueSendsNext,
     lifecycleWorking,
     subagentHeads,
     forkOffer,
@@ -228,6 +229,7 @@ export function useNativeChatTranscriptSlots(
       openedPullRequests,
       expandedTurnKeys,
       isWorking,
+      queueSendsNext,
       lifecycleWorking,
       subagentHeads,
       liveReasoningId,
@@ -258,6 +260,7 @@ export function useNativeChatTranscriptSlots(
       imageSources,
       forkOffer,
       isWorking,
+      queueSendsNext,
       lifecycleWorking,
       liveReasoningId,
       liveTurnKey,
@@ -272,7 +275,7 @@ export function useNativeChatTranscriptSlots(
     ]
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)
-  const { slots, forkPoint, quietTurnKeys } = useMemo(
+  const { slots, forkPoint, quietTurnKeys, foldedTurnOf } = useMemo(
     () => streamedTranscript(buildInput, saved, messages),
     [streamedTranscript, buildInput, saved, messages]
   )
@@ -283,7 +286,7 @@ export function useNativeChatTranscriptSlots(
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
-  return { slots, forkPoint, liveLine, botChat, unfoldedForFind }
+  return { slots, foldedTurnOf, forkPoint, liveLine, botChat, unfoldedForFind }
 }
 
 function liveTurnRowsForReasoning(
