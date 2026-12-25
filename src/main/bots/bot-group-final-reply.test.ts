@@ -15,7 +15,7 @@ import { groupTurnSnapshot as snapshot } from './bot-journal-submission.test-fix
 
 const journal = vi.hoisted(() => vi.fn())
 const operationSent = vi.hoisted(() => vi.fn(async () => true))
-vi.mock('./bot-structured-host', async (load) => ({
+vi.mock('./hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
     journalReads: () => ({ operationWindow: journal, operationSent })

@@ -2,7 +2,7 @@ import { expect, it, onTestFinished } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
-import { holdPaneResumeInPlace } from '../../session-restore/spawn-deferral/pane-spawn-deferral-registry'
+import { holdPaneResumeInPlace } from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 import { selectEvictionExemptTerminalTabIds } from './terminal-eviction-exempt-tabs'
 
 const worktreeId = 'repo::/work/wt-1'

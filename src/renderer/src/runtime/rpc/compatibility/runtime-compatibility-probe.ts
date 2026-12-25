@@ -36,7 +36,7 @@ export async function ensureRuntimeEnvironmentCompatible(
     personAsked?: boolean
     directSendQueuedAt?: number
     /** An automatic caller (a poll, a catalog load): its probe is tagged so too, and never wakes
-     *  a WSL host its machine stopped idle (E9). A person's call probes untagged. */
+     *  a WSL host its machine stopped idle. A person's call probes untagged. */
     background?: boolean
   } = {}
 ): Promise<RuntimeStatus | null> {

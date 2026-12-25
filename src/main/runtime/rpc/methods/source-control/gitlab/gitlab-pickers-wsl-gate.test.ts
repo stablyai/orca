@@ -1,4 +1,4 @@
-// A paired client's label or reviewer picker read must not boot the stopped WSL distro its glab runs in (E9),
+// A paired client's label or reviewer picker read must not boot the stopped WSL distro its glab runs in,
 // as desktop's gitlab:listLabels and gitlab:listAssignableUsers refuse it; the picker tap carries the wake.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../../../../wsl/discovery/wsl-background-distro-gate'

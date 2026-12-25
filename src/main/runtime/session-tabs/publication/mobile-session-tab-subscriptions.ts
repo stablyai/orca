@@ -1,3 +1,4 @@
+import { tabListOfPty, toWireTabList } from '../person/person-workspace-target'
 import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
 import type {
   ClientHostedPageObservation,
@@ -6,10 +7,98 @@ import type {
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
+import { MobileMarkdownTabs } from '../../files/paths/runtime-markdown-tab-operations'
+import { RuntimeHeadlessTabProperties } from '../layout/headless-tab-properties'
+import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../../terminal/launch/terminal-workspace-scope'
+import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from './session-tabs-change-publication'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
-import { tabListOfPty } from '../person/person-workspace-target'
 import { CHAT_PANE_ADDRESS_PREFIX } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorkspaceFileTargets {
+
+export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeHeadlessTabProperties {
+  protected abstract floatingWorkspaceToResolvedWorktree(
+    ...args: Parameters<
+      OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['floatingWorkspaceToResolvedWorktree']
+    >
+  ): ReturnType<
+    OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['floatingWorkspaceToResolvedWorktree']
+  >
+
+  protected abstract resolveFloatingWorkspacePath(
+    ...args: Parameters<
+      OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['resolveFloatingWorkspacePath']
+    >
+  ): ReturnType<
+    OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['resolveFloatingWorkspacePath']
+  >
+
+  protected abstract resolveMobileMarkdownWorktreeId(
+    ...args: Parameters<
+      OrcaRuntimeWithScheduleMobileSessionTabsChanged['resolveMobileMarkdownWorktreeId']
+    >
+  ): ReturnType<OrcaRuntimeWithScheduleMobileSessionTabsChanged['resolveMobileMarkdownWorktreeId']>
+
+  protected readonly runtimeFileTargets = new RuntimeWorkspaceFileTargets({
+    getStore: () => this.store,
+    requireStore: () => this.requireStore(),
+    resolveFolderScope: (selector, options) =>
+      this.workspaceSelection.folderLaunchScope(selector, options),
+    folderToWorktree: (folder) => this.folderWorkspaceToResolvedWorktree(folder),
+    resolveFloatingPath: () => this.resolveFloatingWorkspacePath(),
+    floatingToWorktree: (path) => this.floatingWorkspaceToResolvedWorktree(path),
+    resolveGitWorktree: (selector, scopedReads) =>
+      this.resolveGitWorktreeSelector(selector, undefined, scopedReads),
+    peekListedWorktrees: (worktreeId) => {
+      const snapshot = this.worktreeCatalog.isFresh() ? this.resolvedWorktrees.peek() : null
+      return snapshot
+        ? (this.resolvedWorktrees.matchById(snapshot.worktrees, worktreeId) ?? undefined)
+        : undefined
+    }
+  })
+
+  readonly mobileMarkdownTabs = new MobileMarkdownTabs({
+    resolveWorktreeId: (selector, tabId) => this.resolveMobileMarkdownWorktreeId(selector, tabId),
+    getSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
+    disk: {
+      requireStore: () => this.requireStore(),
+      getWorkspaceSessionForWorktree: (worktreeId) =>
+        this.getWorkspaceSessionForWorktree(worktreeId),
+      resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
+      callEnvironment: (environmentId, method, params, expectedPairingRevision) =>
+        this.callOrchestrationWorkerServer(
+          environmentId,
+          method,
+          params,
+          undefined,
+          undefined,
+          expectedPairingRevision === undefined
+            ? undefined
+            : { expectedEnvironmentPairingRevision: expectedPairingRevision }
+        ),
+      environmentPairingRevision: async (environmentId) =>
+        (await this.resolveOrchestrationWorkerServer(environmentId)).pairingRevision
+    }
+  })
+
+  protected resolveRuntimeGitTarget(
+    worktreeSelector: string
+  ): ReturnType<RuntimeWorkspaceFileTargets['resolveGitTarget']> {
+    return this.runtimeFileTargets.resolveGitTarget(worktreeSelector)
+  }
+
+  resolveRuntimeFileTarget(
+    worktreeSelector: string
+  ): ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']> {
+    return this.runtimeFileTargets.resolveFileTarget(worktreeSelector)
+  }
+
+  resolveRuntimeWorkspacePath(workspaceId: string): Promise<string> {
+    return this.runtimeFileTargets.resolveWorkspacePath(workspaceId)
+  }
+
+  createRuntimeWorkspacePathResolver(): (workspaceId: string) => Promise<string | null> {
+    return this.runtimeFileTargets.createWorkspacePathResolver()
+  }
+
   onMobileSessionTabsChanged(
     listener: MobileSessionTabSubscription['listener'],
     clientNavigationId?: string,
@@ -85,7 +174,7 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
   ): void {
     // A device read its own workspace as the Home; its pages are observed where the host keeps them.
     const kept = frames.map((frame) => {
-      const list = this.sessionTabListOf(clientNavigationId, frame.worktree)
+      const list = this.sessionTabListOwners.listNameOf(clientNavigationId, frame.worktree)
       return list === 'host'
         ? frame
         : { ...frame, worktree: tabListOfPty({ worktreeId: frame.worktree, holder: list }) }
@@ -117,7 +206,8 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
         (worktree === undefined ||
           (subscription.acceptsWorktree?.(worktree) !== false &&
             (subscription.list ??
-              this.sessionTabListOf(subscription.clientNavigationId, worktree)) === list))
+              this.sessionTabListOwners.listNameOf(subscription.clientNavigationId, worktree)) ===
+              list))
       ) {
         selected.push(subscription)
       }
@@ -185,5 +275,37 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
       snapshotVersion,
       scope
     )
+  }
+
+  /** The RPC server owns the pairing key clients authenticate this host by. */
+  setAgentSenderPeerKey(read: () => string | null): void {
+    this.agentProjections.setPeerKey(read)
+  }
+
+  /** Republish only worktrees whose sender scope differs from the one their last frame carried. */
+  async refreshAgentSenderAssociations(): Promise<void> {
+    const listeners = this.selectMobileSessionTabsListeners()
+    if (listeners.length === 0) {
+      return
+    }
+    await this.agentProjections.senders.withPreparedPublication(() => {
+      const changed = this.agentProjections.senders.changedScopes(
+        this.mobileSessionTabsByWorktree.keys()
+      )
+      for (const worktreeId of changed) {
+        // A teammate's own workspace is listened to as their Home, by their devices.
+        const wire = toWireTabList({ worktree: worktreeId })
+        const heard = this.selectMobileSessionTabsListeners(
+          wire.frame.worktree,
+          undefined,
+          listeners,
+          wire.list
+        )
+        if (heard.length > 0) {
+          // Sender scope is carried by the host's snapshot frames alone.
+          this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
+        }
+      }
+    })
   }
 }

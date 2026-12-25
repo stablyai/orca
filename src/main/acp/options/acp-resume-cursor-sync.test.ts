@@ -150,6 +150,32 @@ describe('Antigravity grouped selector cold resume', () => {
     )
   })
 
+  it('keeps the conversation when agy groups the saved bare gateway model under a new selector', async () => {
+    const family = 'copilot/gemini-4-neon'
+    const other: [string, string] = ['gemini-helium', 'Gemini Helium']
+    const neon: [string, string] = [groupedAlias, 'Gemini 4 Neon · Copilot']
+    const backend = ANTIGRAVITY_LAUNCH_SPEC.conversationBackend
+    const moved = (configOptions: ReturnType<typeof makeConfig>) =>
+      backend?.movedAfterResume?.(cursorFor(family), { models: defaultModels, configOptions })
+
+    const active = makeConfig(groupedAlias, 'high')
+    expect(moved(active)).toBe(false)
+    const kept = await resumeWith(active, { saved: family })
+    expect(kept.writes).toEqual([])
+    expect(kept.result.resumeCursor).toBe(cursorFor(`${family}:high`))
+
+    const elsewhere = makeConfig('gemini-helium', 'low', [neon, other])
+    expect(moved(elsewhere)).toBe(false)
+    const switched = await resumeWith(elsewhere, {
+      saved: family,
+      onWrite: (value) => makeConfig(value, 'low', [neon, other])
+    })
+    expect(switched.writes).toEqual([`model=${groupedAlias}`])
+    expect(switched.result.resumeCursor).toBe(cursorFor(`${family}:low`))
+
+    expect(moved(makeConfig(groupedAlias, 'high', [neon, ['twin', neon[1]]]))).toBe(true)
+  })
+
   it('accepts an already-active colon-variant family without writes', async () => {
     const colon = await resumeWith(
       [

@@ -41,7 +41,13 @@ it('trusts a matching OpenCode model only after it belongs to the session', () =
   options.adoptConfigOptions(configFor(FLASH, 'high'))
   expect(satisfied()).toBe(true)
 
+  // After a restart, OpenCode reports another chat's last pick for a chat that never set a model.
   options.adoptSession(session, 'loaded')
+  options.adoptConfigOptions(session.configOptions)
+  expect(options.matchesNativeRestoredOption('model', FLASH)).toBe(false)
+  expect(satisfied()).toBe(false)
+
+  options.adoptOwnWrite('model', FLASH)
   expect(satisfied()).toBe(true)
 })
 

@@ -1,4 +1,4 @@
-// Each user open of a GitHub item, even of the one already shown, is a new act its dialog wakes for once (E9).
+// Each user open of a GitHub item, even of the one already shown, is a new act its dialog wakes for once.
 import { expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/workspace/ownership/window-ownership-client', () => ({ isMainWindow: () => true }))

@@ -7,8 +7,22 @@ import {
   DeferredReattachLiveDataQueue
 } from './deferred-reattach-live-data-queue'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
-export function bindReattachLiveDataDeferral(session: ConnectPanePtySession): void {
+export type ReattachLiveDataDeferral = {
+  deferredReattachLiveData: DeferredReattachLiveDataQueue | null
+  beginReattachLiveDataDeferral: (ownerGeneration?: number) => void
+  beginReattachLiveDataDeferralIfUnowned: (ownerGeneration?: number) => void
+  reattachLiveDataDeferralDepth: number
+  deferredReattachLiveDataOwners: Map<number, { failed: boolean }>
+  finishReattachLiveDataDeferral: (deliver: boolean, acceptedGeneration?: number) => void
+}
+
+type ReattachLiveDataDeferralSession = PaneSessionBase &
+  ReattachLiveDataDeferral &
+  Pick<ConnectPanePtySession, 'transportStreamGeneration' | 'dataCallback'>
+
+export function bindReattachLiveDataDeferral(session: ReattachLiveDataDeferralSession): void {
   session.finishReattachLiveDataDeferral = (
     deliver: boolean,
     acceptedGeneration = session.transportStreamGeneration
@@ -75,7 +89,9 @@ export function bindReattachLiveDataDeferral(session: ConnectPanePtySession): vo
   }
 }
 
-export function bindBeginReattachLiveDataDeferral(session: ConnectPanePtySession): void {
+export function bindBeginReattachLiveDataDeferral(
+  session: ReattachLiveDataDeferral & Pick<ConnectPanePtySession, 'transportStreamGeneration'>
+): void {
   session.beginReattachLiveDataDeferral = (
     ownerGeneration = session.transportStreamGeneration
   ): void => {

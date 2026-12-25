@@ -43,17 +43,14 @@ export function TerminalRenderingSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            { key: 'auto.components.settings.terminal.search.db82cb13b0', fallback: 'gpu' },
-            {
-              key: 'auto.components.settings.terminal.search.4b4e80d850',
-              fallback: 'acceleration'
-            },
-            { key: 'auto.components.settings.terminal.search.6cddc858ba', fallback: 'webgl' },
-            { key: 'auto.components.settings.terminal.search.fffa9ab980', fallback: 'renderer' },
-            { key: 'auto.components.settings.terminal.search.bc7ae1f7c0', fallback: 'rendering' },
-            { key: 'auto.components.settings.terminal.search.7d924d870d', fallback: 'graphics' },
-            { key: 'auto.components.settings.terminal.search.1abcf4d7de', fallback: 'linux' }
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.db82cb13b0', 'gpu'],
+            ['auto.components.settings.terminal.search.4b4e80d850', 'acceleration'],
+            ['auto.components.settings.terminal.search.6cddc858ba', 'webgl'],
+            ['auto.components.settings.terminal.search.fffa9ab980', 'renderer'],
+            ['auto.components.settings.terminal.search.bc7ae1f7c0', 'rendering'],
+            ['auto.components.settings.terminal.search.7d924d870d', 'graphics'],
+            ['auto.components.settings.terminal.search.1abcf4d7de', 'linux']
           ],
           t
         )}

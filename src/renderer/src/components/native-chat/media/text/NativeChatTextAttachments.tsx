@@ -73,7 +73,8 @@ function StructuredAttachmentScope({
   const context = imageOwner?.runtimeContext ?? null
   const effectiveTarget = context?.target ?? visualOwner?.target ?? null
   const visible = imageOwner?.isVisible ?? true
-  const owner = JSON.stringify(context)
+  // Two chats in one workspace share a context; only the draft tells them apart.
+  const owner = JSON.stringify([context, draftScopeKey ?? null])
   const fileOpen = useNativeChatFileOpen()
   const [selection, setSelection] = useState<{
     owner: string

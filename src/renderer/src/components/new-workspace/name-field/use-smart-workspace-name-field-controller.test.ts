@@ -24,12 +24,15 @@ vi.mock('../source-search/use-work-item-source-search', () => ({
 }))
 
 import { useSmartWorkspaceNameFieldController } from './use-smart-workspace-name-field-controller'
+import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import { useAppStore } from '@/store'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
 const pickedBranch: SmartWorkspaceNameSelection = { kind: 'branch', label: 'main' }
+
+const pendingEmojiShortcodes = new PendingWorkspaceEmojiShortcodes()
 
 function renderController(jiraHostEnvironmentId?: string) {
   const onClearSelectedSource = vi.fn()
@@ -43,6 +46,7 @@ function renderController(jiraHostEnvironmentId?: string) {
       onRepoChange: vi.fn(),
       value: '',
       onValueChange: vi.fn(),
+      pendingEmojiShortcodes,
       onGitHubItemSelect: vi.fn(),
       onBranchSelect: vi.fn(),
       onLinearIssueSelect: vi.fn(),
