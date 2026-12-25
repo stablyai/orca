@@ -30874,7 +30874,7 @@
       "serveSimUnavailable": "serve-sim を利用できません。",
       "serveSimNoEndpoints": "serve-sim からストリームのエンドポイントが返されませんでした。",
       "serveSimEndpointUnreachable": "serve-sim は起動しましたが、ストリームのエンドポイントにアクセスできません。",
-      "deviceHubInputBlocked": "Xcode の Device Hub がこのシミュレータの入力を占有しているため、タップや文字入力が届きません。Device Hub を終了してから、シミュレータを再接続してください。",
+      "deviceHubInputBlocked": "Xcode の Device Hub または別の自動化ツールがこのシミュレータの入力を占有しているため、タップや文字入力が届かない可能性があります。そのツールを終了してシミュレータを再接続するか、エミュレータペインの「入力を修復」を使ってください。",
       "androidSdkMissing": "Android SDK が見つかりません。Android Studio をインストールし、ANDROID_HOME を設定してください。",
       "adbUnavailable": "adb を利用できません。",
       "noAndroidDevices": "Android デバイスも AVD も見つかりません。Android Studio で作成してください。",
@@ -31003,6 +31003,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "フレームなし"
+    },
+    "repair": {
+      "title": "{{device}} の入力を修復しますか？",
+      "description": "シミュレータのシステム UI を再起動し、実行中のアプリを終了します。保存されていないアプリの状態は失われる可能性があります。シミュレータの電源は入ったままです。",
+      "action": "入力を修復",
+      "shared": "ほかのワークスペースもこのシミュレータを使用しており、それらの接続は切断されます。",
+      "restarted": "シミュレータの入力サービスを再起動しました。タップして入力が動作するか確認してください。",
+      "failed": "シミュレータの入力を修復できませんでした。",
+      "working": "入力を修復して再接続しています…",
+      "open": "入力を修復…"
     }
   },
   "ephemeralVm": {
