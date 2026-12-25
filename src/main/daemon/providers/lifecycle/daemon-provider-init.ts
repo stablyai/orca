@@ -11,10 +11,7 @@ import {
   recheckPinnedDaemonVersions
 } from '../../executable-host/windows/daemon-host-pinned-versions'
 import { pruneOldDaemonHosts } from '../../executable-host/windows/daemon-host-prune'
-import {
-  cleanupFailedDaemonAdoption,
-  releaseDaemonAdoptionLease
-} from '../../launch/daemon-endpoint-adoption'
+import { releaseDaemonAdoptionLease } from '../../launch/daemon-endpoint-adoption'
 import {
   adoptRetainedRelay,
   connectRetainedRelays,
@@ -31,15 +28,12 @@ import {
   resolveStaleDaemonRecycleVersion
 } from '../../launch/daemon-launch-paths'
 import { createOutOfProcessLauncher } from '../../launch/daemon-out-of-process-launcher'
-import type { DaemonLaunchPolicy } from '../../launch/daemon-spawner-types'
+import { legacyDaemonMayStillRun } from '../../launch/daemon-legacy-process-liveness'
+import type { DaemonLaunchPolicy, DaemonProcessHandle } from '../../launch/daemon-spawner-types'
 import type { DaemonClient } from '../../transport/client/daemon-client'
-import { disposeProviderSubscriptionsOnly, type DaemonProvider } from './daemon-provider-routing'
+import { discoverRoutedSessions, type DaemonProvider } from './daemon-provider-routing'
 import { installDaemonProvider } from './daemon-provider-state'
-import {
-  getFullDaemonShutdownSeq,
-  registerActiveStartupSpawner,
-  rememberAbandonedDaemonSpawner
-} from './daemon-provider-lazy-init'
+import { getFullDaemonShutdownSeq, registerActiveStartupSpawner } from './daemon-provider-lazy-init'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { reportAdoptedDaemonRuntimes } from '../../observability/daemon-runtime-health'
 import { trackDaemonAdopted } from '../../observability/daemon-adoption-telemetry-event'
@@ -49,14 +43,15 @@ import {
   createCurrentDaemonAdapter,
   noteDaemonIncarnationLeasedAtInit
 } from './daemon-current-adapter'
-import {
-  adoptOlderDaemonsAfter,
-  mayAdoptOlderDaemonsAfter
-} from './daemon-older-generation-adoption'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import { isDaemonRestartInFlight, isElevatedDaemonRestartInFlight } from './daemon-restart-state'
-import { requireFreshDaemonLaunch } from './daemon-provider-deferred-restart'
+import {
+  mayAdoptOlderDaemonsAfter,
+  releaseUninstalledDaemons,
+  startErrorBehind
+} from './daemon-failed-init'
+import { requireDaemonLaunchNonce } from './daemon-restart-teardown'
 import { DaemonSpawner, getDaemonPidPath } from '../../launch/daemon-spawner'
 import { clearSeveredDaemon, installSeveredDaemonController } from './daemon-host-image-state'
 import {
@@ -122,46 +117,61 @@ export async function initDaemonPtyProvider(
   let newAdapter: DaemonPtyAdapter | null = null
   let legacyAdapters: DaemonPtyAdapter[] = []
   let routedAdapter: DaemonProvider | undefined
-  let currentReady = false
   let committed = false
   let startFailure: { error: unknown } | null = null
   try {
-    const info = await newSpawner.ensureRunning(signal, options.manualRestart ? null : undefined)
-    // Reclaim superseded hosts after every adoption or spawn, retaining current and live-pinned versions.
-    void pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir), () =>
-      recheckPinnedDaemonVersions(runtimeDir)
-    )
-    const handle = newSpawner.getHandle()
-    const quarantine = handle?.quarantine
-    logDaemonMilestone('daemon-current-ready')
-    if (isInstallCanceled()) {
-      return
-    }
+    const { endpoint } = newSpawner
+    const historyDir = getHistoryDir()
+    let handle: DaemonProcessHandle | null = null
+    try {
+      await newSpawner.ensureRunning(signal, options.manualRestart ? null : undefined)
+      // Reclaim superseded hosts after every adoption or spawn, retaining current and live-pinned versions.
+      void pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir), () =>
+        recheckPinnedDaemonVersions(runtimeDir)
+      )
+      handle = newSpawner.getHandle()
+      logDaemonMilestone('daemon-current-ready')
+      if (isInstallCanceled()) {
+        return
+      }
 
-    newAdapter = createCurrentDaemonAdapter(newSpawner, info, runtimeDir, getHistoryDir())
-    noteDaemonIncarnationLeasedAtInit(newSpawner, handle?.observedIdentity)
-    // Overlap temporary and permanent leases so adoption never leaves a gap.
-    await newAdapter.establishLifecycleLease()
-    currentReady = true
+      newAdapter = createCurrentDaemonAdapter(newSpawner, endpoint, runtimeDir, historyDir)
+      noteDaemonIncarnationLeasedAtInit(newSpawner, handle?.observedIdentity)
+      // Overlap temporary and permanent leases so adoption never leaves a gap.
+      await newAdapter.establishLifecycleLease()
+    } catch (error) {
+      if (
+        !options.onOnlyOlderDaemonsAdopted ||
+        isInstallCanceled() ||
+        !mayAdoptOlderDaemonsAfter(error, launchSignal)
+      ) {
+        throw error
+      }
+      startFailure = { error }
+      handle = null
+    }
+    newAdapter ??= createCurrentDaemonAdapter(newSpawner, endpoint, runtimeDir, historyDir)
     releaseDaemonAdoptionLease(newSpawner.getHandle())
     if (isInstallCanceled()) {
       return
     }
-    // A daemon kept at launch (busy, or not handed over) is replaced once it drains.
-    newAdapter.watchStaleBundleDaemon()
+    if (!startFailure) {
+      // A daemon kept at launch (busy, or not handed over) is replaced once it drains.
+      newAdapter.watchStaleBundleDaemon()
+    }
 
     // Adopt older daemons (handing over v69+ Rust-backed sessions into current); newer protocols only hold their tabs.
-    const { socketPath, tokenPath } = info
-    const current = {
-      socketPath,
-      tokenPath,
-      protocolVersion: PROTOCOL_VERSION,
-      onInheritedSessions: () => {
-        if (handle) {
-          handle.inheritedSessions = true
+    const current = startFailure
+      ? undefined
+      : {
+          ...endpoint,
+          protocolVersion: PROTOCOL_VERSION,
+          onInheritedSessions: () => {
+            if (handle) {
+              handle.inheritedSessions = true
+            }
+          }
         }
-      }
-    }
     const [legacy, holds] = await Promise.allSettled([
       createLegacyDaemonAdapters(runtimeDir, undefined, current, retained),
       discoverNewerProtocolHolds(runtimeDir)
@@ -173,23 +183,31 @@ export async function initDaemonPtyProvider(
     if (holds.status === 'rejected') {
       throw holds.reason
     }
+    if (startFailure && legacyAdapters.length === 0) {
+      throw startFailure.error
+    }
     const onLegacyRetainedForChats = (adapter: DaemonPtyAdapter) =>
       adoptRetainedRelay(runtimeDir, retained, adapter)
     // An elevated restart must adopt the incumbent for teardown without routing new shells to it.
     const replacingIncumbent =
       options.manualRestart && handle?.adopted && isElevatedDaemonRestartInFlight()
+    // A severed daemon can pass health checks; require a new incarnation before routing fresh terminals.
+    const requiresNewIncarnation =
+      startFailure !== null || handle?.quarantine === 'host-image-severed'
     routedAdapter =
-      handle?.mode === 'degraded-new-pty-fallback' || replacingIncumbent
+      startFailure || handle?.mode === 'degraded-new-pty-fallback' || replacingIncumbent
         ? new DegradedDaemonPtyProvider({
             current: newAdapter,
             legacy: legacyAdapters,
             onLegacyRetainedForChats,
             fallback: getLocalPtyProvider(),
-            // A severed daemon can pass health checks; require a new incarnation before routing fresh terminals.
+            mayUnavailableCurrentRun: startFailure
+              ? () => legacyDaemonMayStillRun(runtimeDir, PROTOCOL_VERSION)
+              : undefined,
             probeCurrentDaemonSpawn: async () =>
-              (quarantine !== 'host-image-severed' ||
+              (!requiresNewIncarnation ||
                 hasSeveredDaemonBeenReplaced(getDaemonPidPath(runtimeDir))) &&
-              (await checkDaemonHealth(info.socketPath, info.tokenPath)) === 'healthy'
+              (await checkDaemonHealth(endpoint.socketPath, endpoint.tokenPath)) === 'healthy'
           })
         : legacyAdapters.length > 0 || isHoldingForNewerProtocolDaemon()
           ? new DaemonPtyRouter({
@@ -198,26 +216,13 @@ export async function initDaemonPtyProvider(
               onLegacyRetainedForChats
             })
           : newAdapter
-    if (routedAdapter instanceof DegradedDaemonPtyProvider) {
-      // Discover existing daemon sessions so fresh terminals can use the local fallback.
-      await routedAdapter.discoverDaemonSessions()
-    } else if (routedAdapter instanceof DaemonPtyRouter) {
-      await routedAdapter.discoverLegacySessions()
-    }
+    await discoverRoutedSessions(routedAdapter)
     await connectRetainedRelays(runtimeDir, retained)
     if (isInstallCanceled()) {
       return
     }
     if (options.manualRestart && !(routedAdapter instanceof DegradedDaemonPtyProvider)) {
-      // A healthy incumbent can keep serving its sessions, but cannot satisfy a fresh restart.
-      const nonce =
-        handle?.adopted || handle?.inheritedSessions
-          ? newAdapter.getDaemonIdentity()?.launchNonce
-          : requireFreshDaemonLaunch(handle)
-      if (!nonce) {
-        throw new Error('Could not verify the terminal daemon identity')
-      }
-      await newAdapter.assertRestartHealth(nonce)
+      await newAdapter.assertRestartHealth(requireDaemonLaunchNonce(handle, newAdapter))
       if (isInstallCanceled()) {
         return
       }
@@ -226,7 +231,7 @@ export async function initDaemonPtyProvider(
     committed = true
     options.onCommitted?.()
     installSeveredDaemonController(createSeveredDaemonController())
-    if (quarantine !== 'host-image-severed') {
+    if (!requiresNewIncarnation) {
       clearSeveredDaemon()
     }
     // The first window can register listeners before init finishes; bind them to the installed provider.
@@ -237,39 +242,27 @@ export async function initDaemonPtyProvider(
     void reportAdoptedDaemonRuntimes(
       [newAdapter, ...legacyAdapters].map((adapter) => adapter.getDaemonIdentity())
     )
-    if (process.platform === 'darwin' && newSpawner.getHandle()?.adopted) {
-      void reportDaemonAdoption(runtimeDir, info.socketPath, info.tokenPath, newAdapter)
+    if (startFailure) {
+      options.onOnlyOlderDaemonsAdopted?.(startFailure.error)
+    } else if (process.platform === 'darwin' && newSpawner.getHandle()?.adopted) {
+      void reportDaemonAdoption(runtimeDir, endpoint.socketPath, endpoint.tokenPath, newAdapter)
     }
   } catch (error) {
-    if (currentReady || !mayAdoptOlderDaemonsAfter(error, launchSignal, options)) {
-      throw error
-    }
-    startFailure = { error }
+    throw startFailure ? startErrorBehind(error, startFailure.error) : error
   } finally {
     unregisterActiveSpawner()
     if (!committed) {
-      retained.forEach((client) => client.disconnect())
-      if (routedAdapter) {
-        disposeProviderSubscriptionsOnly(routedAdapter)
-      }
-      try {
-        if (newAdapter) {
-          await cleanupFailedDaemonAdoption(newSpawner, newAdapter, legacyAdapters)
-        } else {
-          releaseDaemonAdoptionLease(newSpawner.getHandle())
-        }
-      } finally {
-        if (shouldKillOnCancel()) {
-          await newSpawner.shutdown({ ownedOnly: true }).catch(() => {})
-        } else {
-          rememberAbandonedDaemonSpawner(newSpawner)
-        }
-      }
+      await releaseUninstalledDaemons(
+        {
+          spawner: newSpawner,
+          current: newAdapter,
+          legacy: legacyAdapters,
+          routed: routedAdapter,
+          retained
+        },
+        shouldKillOnCancel
+      )
     }
-  }
-  if (startFailure) {
-    await adoptOlderDaemonsAfter(startFailure.error, newSpawner, runtimeDir, isInstallCanceled)
-    options.onOnlyOlderDaemonsAdopted?.(startFailure.error)
   }
 }
 

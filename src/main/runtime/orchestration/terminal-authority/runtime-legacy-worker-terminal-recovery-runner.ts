@@ -113,16 +113,24 @@ export async function runLegacyWorkerTerminalRecovery(
       provider.entries.forEach(({ candidate }) => deferredDispatchIds.add(candidate.dispatchId))
       continue
     }
+    const provenExitedDispatchIds = new Set<string>()
+    // Probed together so that one daemon listing answers every absent worker.
+    await Promise.all(
+      provider.entries.map(async ({ candidate, workspace }) => {
+        const livePtyIds = workspace ? inventory.livePtyIds : inventory.allLivePtyIds
+        if (
+          !livePtyIds.has(candidate.ptyId) &&
+          (await isAbsentLegacyWorkerTerminalProvenExited(ports, candidate))
+        ) {
+          provenExitedDispatchIds.add(candidate.dispatchId)
+        }
+      })
+    )
     for (const { candidate, workspace } of provider.entries) {
       if (!workspace) {
         const identity = inventory.terminalIdentityByPtyId.get(candidate.ptyId)
         if (
-          (!inventory.allLivePtyIds.has(candidate.ptyId) &&
-            (await isAbsentLegacyWorkerTerminalProvenExited(
-              ports,
-              candidate,
-              provider.connectionId
-            ))) ||
+          provenExitedDispatchIds.has(candidate.dispatchId) ||
           (identity &&
             (identity.handle !== candidate.terminalHandle ||
               identity.incarnationId !== candidate.incarnationId))
@@ -141,6 +149,7 @@ export async function runLegacyWorkerTerminalRecovery(
         workspace,
         resolvedWorktrees,
         inventory,
+        provenExitedDispatchIds,
         deferredDispatchIds,
         pendingResolutions
       })

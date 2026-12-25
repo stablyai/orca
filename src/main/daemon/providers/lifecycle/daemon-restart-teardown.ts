@@ -109,6 +109,21 @@ export function requireFreshDaemonLaunch(handle: DaemonProcessHandle | null): st
   return handle.launchNonce
 }
 
+/** A healthy incumbent can keep serving its sessions, but cannot satisfy a fresh restart. */
+export function requireDaemonLaunchNonce(
+  handle: DaemonProcessHandle | null,
+  current: DaemonPtyAdapter
+): string {
+  const nonce =
+    handle?.adopted || handle?.inheritedSessions
+      ? current.getDaemonIdentity()?.launchNonce
+      : requireFreshDaemonLaunch(handle)
+  if (!nonce) {
+    throw new Error('Could not verify the terminal daemon identity')
+  }
+  return nonce
+}
+
 /** Reaches the daemon a restart must confirm, launching one that never started. */
 export async function connectRestartTarget(
   spawner: DaemonSpawner,

@@ -10,13 +10,9 @@ import type {
 
 export async function isAbsentLegacyWorkerTerminalProvenExited(
   ports: LegacyWorkerRecoveryPorts,
-  candidate: LegacyWorkerRecoveryCandidate,
-  connectionId: string | null
+  candidate: LegacyWorkerRecoveryCandidate
 ): Promise<boolean> {
-  // A restarted relay's session map cannot speak for the previous relay's processes.
-  if (connectionId === null) {
-    return true
-  }
+  // A listing can miss a daemon that failed to start, or the previous relay's processes.
   try {
     return (await ports.isTerminalProvenAbsent?.(candidate)) === true
   } catch {
@@ -32,14 +28,13 @@ export async function reconcileLegacyWorkerCandidate(args: {
   workspace: LegacyWorkerRecoveryWorkspace
   resolvedWorktrees: LegacyWorkerRecoveryWorkspace['resolved'][]
   inventory: PtyControllerInventory
+  provenExitedDispatchIds: ReadonlySet<string>
   deferredDispatchIds: Set<string>
   pendingResolutions: LegacyWorkerRecoveryResolution[]
 }): Promise<void> {
   const { controller, ports, options, candidate, workspace, resolvedWorktrees } = args
   if (!args.inventory.livePtyIds.has(candidate.ptyId)) {
-    if (
-      await isAbsentLegacyWorkerTerminalProvenExited(ports, candidate, workspace.scope.connectionId)
-    ) {
+    if (args.provenExitedDispatchIds.has(candidate.dispatchId)) {
       args.pendingResolutions.push({ candidate, resolution: 'exited' })
     } else {
       args.deferredDispatchIds.add(candidate.dispatchId)
@@ -69,11 +64,7 @@ export async function reconcileLegacyWorkerCandidate(args: {
         return 'unverifiable'
       }
       if (!preAdoptionInventory.livePtyIds.has(candidate.ptyId)) {
-        return (await isAbsentLegacyWorkerTerminalProvenExited(
-          ports,
-          candidate,
-          workspace.scope.connectionId
-        ))
+        return (await isAbsentLegacyWorkerTerminalProvenExited(ports, candidate))
           ? 'exited'
           : 'unverifiable'
       }
@@ -161,9 +152,7 @@ export async function reconcileLegacyWorkerCandidate(args: {
   }
   if (!finalInventory.livePtyIds.has(candidate.ptyId)) {
     controller.deleteReceipt(candidate.paneKey)
-    if (
-      await isAbsentLegacyWorkerTerminalProvenExited(ports, candidate, workspace.scope.connectionId)
-    ) {
+    if (await isAbsentLegacyWorkerTerminalProvenExited(ports, candidate)) {
       ports.onPtyExit(candidate)
       args.pendingResolutions.push({ candidate, resolution: 'exited' })
     } else {

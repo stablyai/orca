@@ -35,6 +35,15 @@ export function getAllDaemonAdapters(provider: DaemonProvider): readonly DaemonP
     : [provider]
 }
 
+export async function discoverRoutedSessions(provider: DaemonProvider): Promise<void> {
+  if (provider instanceof DegradedDaemonPtyProvider) {
+    // Discover existing daemon sessions so fresh terminals can use the local fallback.
+    await provider.discoverDaemonSessions()
+  } else if (provider instanceof DaemonPtyRouter) {
+    await provider.discoverLegacySessions()
+  }
+}
+
 /** False while the current daemon never started: no inventory then says what it may run. */
 export const inventoriesCurrentDaemon = (provider: DaemonProvider): boolean =>
   !(provider instanceof DegradedDaemonPtyProvider && provider.isCurrentUnavailable)
