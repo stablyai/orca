@@ -58,6 +58,7 @@ export type InstalledAgentSkillState = {
   settled: boolean
   // A negative this scan cannot vouch for: render it as unknown, not as undone.
   installedUnverifiable: boolean
+  scanFailed: boolean
   error: string | null
   skills: readonly DiscoveredSkill[]
   sources: readonly SkillDiscoverySource[]
