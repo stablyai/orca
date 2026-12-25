@@ -172,11 +172,12 @@ export function useWorktreeSidebarHeaderDrag(args: {
   )
   const commitProjectGroupOrder = useCallback(
     (project: Repo, projectGroupId: string | null, order?: number) => {
+      onScrollIntent()
       preview({ kind: 'repo', project, projectGroupId, order }, () =>
         appStoreActions.moveProjectToGroup(project, projectGroupId, order)
       )
     },
-    [preview]
+    [onScrollIntent, preview]
   )
   const commitProjectGroupHeaderOrder = useCallback(
     (orderedIds: readonly string[], draggedId: string) => {
