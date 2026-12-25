@@ -6,7 +6,6 @@ import {
   OrcadMigrationStayedTabsParams
 } from '../../../../../shared/rpc-contract/host-management/orcad-migration-params'
 import { parseOrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
-import { ORCAD_MIGRATION_SOURCE_NOT_THIS_HOST } from '../../../../../shared/orcad-migration/orcad-migration-source-kind'
 import { OrcadMigrationSnapshotChunkRequestSchema } from '../../../../../shared/orcad-migration/orcad-migration-scrollback'
 import { OrcadMigrationBlobChunkRequestSchema } from '../../../../../shared/orcad-migration/orcad-migration-blob-transfer'
 import {
@@ -14,10 +13,7 @@ import {
   parseOrcadMigrationDormantWorkspaceSession
 } from '../../../../../shared/orcad-migration/orcad-migration-dormant-session-validation'
 import { assertOrcadMigrationManifestDigest } from '../../../../orcad/migration/orcad-migration-manifest-digest'
-import {
-  assertOrcadMigrationSourceServedHere,
-  servesWslMovedPaneHistory
-} from '../../../../orcad/migration/orcad-migration-wsl-destination'
+import { assertOrcadMigrationSourceServedHere } from '../../../../orcad/migration/orcad-migration-wsl-destination'
 import { defineMethod, type RpcContext } from '../../core'
 
 export const ORCAD_MIGRATION_METHODS = [
@@ -100,9 +96,6 @@ export const ORCAD_MIGRATION_METHODS = [
     params: OrcadMigrationStayedTabsParams,
     handler: async ({ migrationId, worktreeId, session: sent }, context) => {
       requireMigrationRuntimeClient(context)
-      if (!servesWslMovedPaneHistory()) {
-        throw new Error(ORCAD_MIGRATION_SOURCE_NOT_THIS_HOST)
-      }
       const session = parseOrcadMigrationDormantWorkspaceSession(sent)
       assertOrcadMigrationDormantWorkspaceSessionReferences({
         session,

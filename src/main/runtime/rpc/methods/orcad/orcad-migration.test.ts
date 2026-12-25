@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { ORCAD_MIGRATION_MANIFEST_VERSION } from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
 import type { OrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
-import { ORCA_E2E_WSL_MOVE_DESTINATION_ENV } from '../../../../orcad/migration/orcad-migration-wsl-destination'
 import { computeOrcadMigrationManifestSha256 } from '../../../../orcad/migration/orcad-migration-manifest-digest'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../../core'
@@ -118,7 +117,7 @@ describe('orcad migration RPC', () => {
     expect(stageCatalog).toHaveBeenCalledTimes(1)
   })
 
-  it('takes later tabs only on a WSL host, and only for the workspace they are sent for', async () => {
+  it('takes later tabs only for the workspace they are sent for', async () => {
     const importStayedTabs = vi.fn(async () => ({ state: 'imported' }))
     const method = migrationMethod('orcad.migration.importStayedTabs')
     const send = (owner: string) =>
@@ -136,15 +135,9 @@ describe('orcad migration RPC', () => {
           runtime: { orcadMigration: { importStayedTabs } } as unknown as OrcaRuntimeService
         })
       )
-    await expect(send('app::/mnt/d/one')).rejects.toThrow('orcad_migration_source_not_this_host')
-    vi.stubEnv(ORCA_E2E_WSL_MOVE_DESTINATION_ENV, '1')
-    try {
-      await expect(send('app::/home/dev/app')).rejects.toThrow('session_scope_invalid')
-      expect(importStayedTabs).not.toHaveBeenCalled()
-      await send('app::/mnt/d/one')
-      expect(importStayedTabs).toHaveBeenCalledTimes(1)
-    } finally {
-      vi.unstubAllEnvs()
-    }
+    await expect(send('app::/home/dev/app')).rejects.toThrow('session_scope_invalid')
+    expect(importStayedTabs).not.toHaveBeenCalled()
+    await send('app::/mnt/d/one')
+    expect(importStayedTabs).toHaveBeenCalledTimes(1)
   })
 })

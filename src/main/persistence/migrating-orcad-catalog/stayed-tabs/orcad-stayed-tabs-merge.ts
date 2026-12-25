@@ -1,7 +1,5 @@
 /** Adds the tabs of a workspace that stayed on the desktop at a move to the host's saved session. */
-import { randomUUID } from 'node:crypto'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   editorTabShowsFile,
   sameEditorFile
@@ -10,15 +8,15 @@ import { SESSION_FOCUS_FIELDS } from '../../../../shared/workspace-session/works
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { extractSessionOwnersForTransfer } from '../../../orca-profiles/project-transfer/profile-session-owner-transfer'
 import { removeWorkspaceSessionOwner } from '../../restoring-sessions/session-owner-removal'
+import { applyCommandToSession } from '../../terminal-topology/pane-admission/terminal-pane-admission'
 import { prepareOrcadMigrationWorkspaceSession } from '../destination/orcad-destination-workspace-session'
 
 /** The host's own tabs, focus and visit times always win; `sent` holds this workspace alone. */
 export function withStayedTabs(
-  state: PersistedState,
+  host: WorkspaceSessionState,
   sent: WorkspaceSessionState,
   worktreeId: string
 ): WorkspaceSessionState {
-  const host = state.workspaceSession
   const incoming = extractSessionOwnersForTransfer(sent, {
     mapOwnerKey: (ownerKey) => (ownerKey === worktreeId ? ownerKey : null),
     mapWorktreeId: (id) => id
@@ -28,10 +26,7 @@ export function withStayedTabs(
   }
   // An emptied workspace still has groups and selections, which would only name tabs that are gone.
   const cleared = removeWorkspaceSessionOwner(host, worktreeId) ?? host
-  const { merged } = prepareOrcadMigrationWorkspaceSession(incoming, {
-    ...state,
-    workspaceSession: cleared
-  })
+  const { merged } = prepareOrcadMigrationWorkspaceSession(incoming, cleared)
   return {
     ...(merged ?? host),
     ...Object.fromEntries(SESSION_FOCUS_FIELDS.map((field) => [field, host[field] ?? null])),
@@ -49,51 +44,33 @@ function hasTabs(session: WorkspaceSessionState, worktreeId: string): boolean {
   ].some((byWorktree) => (byWorktree?.[worktreeId]?.length ?? 0) > 0)
 }
 
+/** Through the layout's own command, so its rules place each tab: at the end, moving no focus. */
 function withMissingFiles(
   host: WorkspaceSessionState,
   incoming: WorkspaceSessionState,
   worktreeId: string
 ): WorkspaceSessionState {
   const held = host.openFilesByWorktree?.[worktreeId] ?? []
-  const missing = (incoming.openFilesByWorktree?.[worktreeId] ?? []).filter(
-    (file) => !held.some((other) => sameEditorFile(other, file))
-  )
-  if (missing.length === 0) {
-    return host
-  }
-  const files = { ...host.openFilesByWorktree, [worktreeId]: [...held, ...missing] }
-  const groups = host.tabGroups?.[worktreeId] ?? []
-  const group =
-    groups.find(({ id }) => id === host.activeGroupIdByWorktree?.[worktreeId]) ?? groups[0]
-  if (!group) {
-    return { ...host, openFilesByWorktree: files }
-  }
-  const hostTabs = host.unifiedTabs?.[worktreeId] ?? []
-  const added = missing.flatMap((file) => {
+  let session = host
+  for (const file of incoming.openFilesByWorktree?.[worktreeId] ?? []) {
+    if (held.some((other) => sameEditorFile(other, file))) {
+      continue
+    }
     const tab = incoming.unifiedTabs?.[worktreeId]?.find(
       ({ contentType, entityId }) =>
         contentType === 'editor' && editorTabShowsFile(entityId, file, worktreeId)
     )
-    return tab ? [tab] : []
-  })
-  const lastPlace = Math.max(-1, ...hostTabs.map(({ sortOrder }) => sortOrder))
-  const placed = added.map(({ isPreview: _isPreview, ...tab }, index) => ({
-    ...tab,
-    id: randomUUID(),
-    groupId: group.id,
-    sortOrder: lastPlace + 1 + index
-  }))
-  return {
-    ...host,
-    openFilesByWorktree: files,
-    unifiedTabs: { ...host.unifiedTabs, [worktreeId]: [...hostTabs, ...placed] },
-    tabGroups: {
-      ...host.tabGroups,
-      [worktreeId]: groups.map((entry) =>
-        entry === group ? { ...entry, tabOrder: [...entry.tabOrder, ...placed.map(tabId)] } : entry
-      )
+    const { value, session: next } = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, {
+      type: 'openEditorTab',
+      workspace: worktreeId,
+      contentType: 'editor',
+      file,
+      createdAt: tab?.createdAt
+    })
+    if (!value.ok) {
+      throw new Error(`orcad_migration_stayed_tab_refused:${value.code}`)
     }
+    session = next ?? session
   }
+  return session
 }
-
-const tabId = (tab: Pick<Tab, 'id'>): string => tab.id

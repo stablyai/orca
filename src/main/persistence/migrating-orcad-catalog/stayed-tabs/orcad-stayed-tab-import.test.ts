@@ -140,7 +140,7 @@ it('adds only missing files to a workspace with tabs of its own, after them', ()
   const session = host.getWorkspaceSession()
   expect(session.unifiedTabs?.[ID]).toMatchObject([
     { id: file('b.txt').filePath, label: 'mine' },
-    { entityId: file('a.txt').filePath, groupId: 'own', sortOrder: 5 }
+    { contentType: 'editor', groupId: 'own' }
   ])
   const added = tabIds()[1]
   expect(session.tabGroups?.[ID]).toMatchObject([
