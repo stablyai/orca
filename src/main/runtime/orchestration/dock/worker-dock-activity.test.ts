@@ -22,13 +22,16 @@ vi.mock('../workers/lifecycle/session-worker-liveness', async (importOriginal) =
 
 const source = '11111111-1111-4111-8111-111111111111'
 const party = `orca_session_id:${source}`
+const NOW = 1794657600000
 let db: OrchestrationDb
 beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
   db = new OrchestrationDb(':memory:')
 })
 afterEach(() => {
   db.close()
   sessions.clear()
+  vi.useRealTimers()
 })
 
 function readyStructuredWorker(handle: string, sessionId: string, runId: string): string {
@@ -75,8 +78,8 @@ describe('worker dock activity verdict', () => {
       prompt: '',
       agentType: 'claude',
       connectionId: null,
-      receivedAt: Date.now(),
-      stateStartedAt: Date.now()
+      receivedAt: NOW,
+      stateStartedAt: NOW
     }
     sessions.set('structworker_blocked', {
       status: 'live',
