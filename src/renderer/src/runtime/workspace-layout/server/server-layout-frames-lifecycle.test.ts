@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
@@ -605,25 +606,33 @@ describe('paired server layout frames lifecycle', () => {
       color: null
     }
     const withFile = { ...serverLayout([terminalTab, fileTab]), editorFiles: [file] }
-    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: withFile }, 1))
+    const arriving = {
+      ...withFile,
+      editorDrafts: {
+        [ownedEditorFileId(file.filePath, '', ENV)]: { dirtyDraftContent: 'arrived' }
+      }
+    }
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: arriving }, 1))
     await settle()
     const [opened] = store.getState().openFiles
-    expect(opened?.filePath).toBe(file.filePath)
-    store.getState().markFileDirty(opened!.id, true)
-    store.getState().setEditorDraft(opened!.id, 'typed')
-    await vi.waitFor(() => expect(patches.at(-1)?.draftsSet).toBeDefined())
+    expect(store.getState().editorDrafts[opened!.id]).toBe('arrived')
+    // Main has no text for the file any more: what arrived stays.
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: withFile }, 2))
+    await settle()
+    expect(store.getState().editorDrafts[opened!.id]).toBe('arrived')
+    await vi.waitFor(() => expect(patches.some((patch) => patch.draftsSet)).toBe(true))
     patches.length = 0
 
     store.getState().setEditorDraft(opened!.id, 'typed on')
     const renamed = serverLayout([{ ...terminalTab, customTitle: 'Renamed' }, fileTab])
     mocks.streams!.send(
       stream,
-      senderSnapshot(sender, { [WT]: { ...renamed, editorFiles: [file] } }, 2)
+      senderSnapshot(sender, { [WT]: { ...renamed, editorFiles: [file] } }, 3)
     )
     await settle()
     expect(patches.filter((patch) => patch.draftsSet)).toEqual([])
 
-    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([terminalTab]) }, 3))
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([terminalTab]) }, 4))
     await settle()
     expect(store.getState().openFiles).toEqual([])
     const removal = patches.find((patch) => patch.draftsRemove)
