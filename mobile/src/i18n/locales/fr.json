@@ -5471,6 +5471,7 @@
       "statusUnavailable": "Statut de revue indisponible"
     },
     "dropdownCounts": {
+      "divergedTwinsPull": "{{upstream}} contient une autre version de votre commit. Faites un Pull pour fusionner les deux, ou un Force Push pour garder la vôtre.",
       "fastForwardCount_many": "Faire un fast-forward de {{count}} commits",
       "fastForwardCount_one": "Faire un fast-forward de {{count}} commit",
       "fastForwardCount_other": "Faire un fast-forward de {{count}} commits",
@@ -5849,6 +5850,8 @@
       "branchRequired": "Effectuez un checkout d'une branche avant de créer une pull request."
     },
     "useMobileGitRequests": {
+      "syncStopped": "Synchronisation interrompue. {{nextStep}}",
+      "committedSyncStopped": "Commit créé, mais la synchronisation a été interrompue. {{nextStep}}",
       "actionFailed": "Échec de l'action de contrôle de code source",
       "branchUnavailable": "État de la branche indisponible",
       "commitFailed": "Échec du commit"

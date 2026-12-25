@@ -2,6 +2,7 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
+import type { MobileGitSyncOptions } from '../git/use-mobile-git-requests'
 import { UnconfirmedCommitError } from './unconfirmed-commit'
 import type {
   MobileCommitFailureRecovery,
@@ -23,7 +24,7 @@ type Params = {
   sendGitRequest: SendGitRequest
   sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
   cancelGenerateCommitMessage: () => void
-  runGitSyncSteps: () => Promise<void>
+  runGitSyncSteps: (options?: MobileGitSyncOptions) => Promise<void>
   runGitWorkflow: RunGitWorkflow
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   mountedRef: MutableRefObject<boolean>
@@ -173,7 +174,10 @@ export function useMobileSourceControlCommitRunners(params: Params) {
   )
 
   const runCommitSyncSequence = useCallback(async () => {
-    return await runCommitFollowUps('commit-sync', runGitSyncSteps)
+    return await runCommitFollowUps(
+      'commit-sync',
+      async () => await runGitSyncSteps({ afterCommit: true })
+    )
   }, [runCommitFollowUps, runGitSyncSteps])
 
   return { commit, runCommitSequence, runCommitSyncSequence }

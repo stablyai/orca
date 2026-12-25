@@ -5732,6 +5732,7 @@
       "statusUnavailable": "Статус PR/MR недоступен"
     },
     "dropdownCounts": {
+      "divergedTwinsPull": "В {{upstream}} есть другая версия вашего коммита. Получите и слейте обе или отправьте принудительно, чтобы оставить свою.",
       "fastForwardCount_few": "Продвинуть ветку на {{count}} коммита",
       "fastForwardCount_many": "Продвинуть ветку на {{count}} коммитов",
       "fastForwardCount_one": "Продвинуть ветку на {{count}} коммит",
@@ -6106,6 +6107,8 @@
       "generateFailed": "Не удалось сгенерировать сообщение коммита"
     },
     "useMobileGitRequests": {
+      "syncStopped": "Синхронизация остановлена. {{nextStep}}",
+      "committedSyncStopped": "Коммит создан, но синхронизация остановлена. {{nextStep}}",
       "actionFailed": "Не удалось выполнить операцию управления версиями",
       "branchUnavailable": "Состояние ветки недоступно",
       "commitFailed": "Не удалось создать коммит"

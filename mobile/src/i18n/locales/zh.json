@@ -5411,6 +5411,7 @@
       "statusUnavailable": "评审状态不可用"
     },
     "dropdownCounts": {
+      "divergedTwinsPull": "{{upstream}} 上有你这次提交的另一个版本。拉取以合并两者，或强制推送以保留你的版本。",
       "fastForwardCount_one": "快进 {{count}} 个提交",
       "fastForwardCount_other": "快进 {{count}} 个提交",
       "pullCount_one": "拉取 {{count}} 个提交",
@@ -5774,6 +5775,8 @@
       "branchRequired": "创建 PR 前，请先检出分支"
     },
     "useMobileGitRequests": {
+      "syncStopped": "同步已停止。{{nextStep}}",
+      "committedSyncStopped": "已提交，但同步已停止。{{nextStep}}",
       "actionFailed": "源代码控制操作失败",
       "branchUnavailable": "无法获取分支状态",
       "commitFailed": "提交失败"

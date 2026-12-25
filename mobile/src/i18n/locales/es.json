@@ -5474,6 +5474,7 @@
       "statusUnavailable": "Estado de revisión no disponible"
     },
     "dropdownCounts": {
+      "divergedTwinsPull": "{{upstream}} tiene otra versión de tu commit. Haz Pull para combinar ambas o Force Push para conservar la tuya.",
       "fastForwardCount_many": "Hacer fast-forward de {{count}} commits",
       "fastForwardCount_one": "Hacer fast-forward de {{count}} commit",
       "fastForwardCount_other": "Hacer fast-forward de {{count}} commits",
@@ -5852,6 +5853,8 @@
       "branchRequired": "Haz checkout de una rama antes de crear una pull request."
     },
     "useMobileGitRequests": {
+      "syncStopped": "Sincronización detenida. {{nextStep}}",
+      "committedSyncStopped": "Commit creado, pero la sincronización se detuvo. {{nextStep}}",
       "actionFailed": "No se pudo realizar la acción de control de código fuente",
       "branchUnavailable": "Estado de la rama no disponible",
       "commitFailed": "No se pudo hacer commit"

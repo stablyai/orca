@@ -64,6 +64,14 @@ export function localizedForcePushWithLease(
       )
 }
 
+export function localizedDivergedTwinsPull(upstreamName: string | undefined): string {
+  return translate(
+    'sourceControl.dropdownCounts.divergedTwinsPull',
+    '{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.',
+    { upstream: localizedUpstreamName(upstreamName, translate) }
+  )
+}
+
 export function localizedManualForcePush(
   ahead: number,
   behind: number,

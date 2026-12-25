@@ -5612,6 +5612,7 @@
       "openCommits": "Open commits"
     },
     "dropdownCounts": {
+      "divergedTwinsPull": "{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.",
       "pushCount_one": "Push {{count}} commit",
       "pushCount_other": "Push {{count}} commits",
       "pullCount_one": "Pull {{count}} commit",
@@ -5831,6 +5832,8 @@
       "branchRequired": "Check out a branch before creating a pull request."
     },
     "useMobileGitRequests": {
+      "syncStopped": "Sync stopped. {{nextStep}}",
+      "committedSyncStopped": "Committed, but Sync stopped. {{nextStep}}",
       "actionFailed": "Source control action failed",
       "commitFailed": "Commit failed",
       "branchUnavailable": "Branch status unavailable"

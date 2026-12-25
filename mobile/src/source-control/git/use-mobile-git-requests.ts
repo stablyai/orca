@@ -3,6 +3,11 @@ import {
   GIT_WRITE_RPC_METHODS,
   GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS
 } from '../../../../src/shared/git/commands/git-write-rpc-timeout'
+import {
+  type GitUpstreamDivergedProbeMode,
+  hasUpstreamPatchIdCollision,
+  shouldForcePushWithLeaseForUpstream
+} from '../../../../src/shared/git/remotes/git-upstream-status'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
@@ -12,6 +17,10 @@ import { hostCopyCodedText } from '../../session/native-chat/host-copy-text'
 import { sendMobileGitCommit } from './send-mobile-git-commit'
 import { gitStatusHostPayloadSchema, gitUpstreamStatusSchema } from './git-status-reply-schema'
 import { isMobileGitUnavailable } from '../changes/mobile-git-status'
+import {
+  localizedDivergedTwinsPull,
+  localizedForcePushWithLease
+} from '../workflows/mobile-source-control-count-copy'
 import type { MobileGitUpstreamStatus } from './git-status-reply-schema'
 import type {
   GitCommitResult,
@@ -83,12 +92,14 @@ export function useMobileGitRequests({ client, connState, worktreeId }: Params) 
   )
 
   const runGitSyncSteps = useCallback(
-    async () => await runMobileGitSyncSteps(sendGitRequest),
+    async (options?: MobileGitSyncOptions) => await runMobileGitSyncSteps(sendGitRequest, options),
     [sendGitRequest]
   )
 
   return { sendGitRequest, sendCommitRequest, runGitSyncSteps }
 }
+
+export type MobileGitSyncOptions = { afterCommit?: boolean }
 
 type SendGitRequest = (method: string, params?: Record<string, unknown>) => Promise<unknown>
 
@@ -100,11 +111,12 @@ function branchStatusUnavailable(): Error {
 
 // Checked, not cast: an unreadable `ahead` would otherwise skip the push without a word.
 async function readUpstreamStatusForSync(
-  sendGitRequest: SendGitRequest
+  sendGitRequest: SendGitRequest,
+  divergedProbeMode: GitUpstreamDivergedProbeMode
 ): Promise<MobileGitUpstreamStatus> {
   let reply: unknown
   try {
-    reply = await sendGitRequest('git.upstreamStatus', { divergedProbeMode: 'fast' })
+    reply = await sendGitRequest('git.upstreamStatus', { divergedProbeMode })
   } catch (err) {
     const code = err instanceof Error ? (err as GitRequestError).code : undefined
     const message = errorMessage(err)
@@ -124,10 +136,40 @@ async function readUpstreamStatusForSync(
   return upstream.data
 }
 
-export async function runMobileGitSyncSteps(sendGitRequest: SendGitRequest): Promise<void> {
+// Desktop's Sync stops on the same two states.
+function syncStoppedNextStep(upstream: MobileGitUpstreamStatus): string | null {
+  if (shouldForcePushWithLeaseForUpstream(upstream)) {
+    return localizedForcePushWithLease(undefined, upstream.upstreamName)
+  }
+  return hasUpstreamPatchIdCollision(upstream) && upstream.pullFastForwardOnly !== true
+    ? localizedDivergedTwinsPull(upstream.upstreamName)
+    : null
+}
+
+export async function runMobileGitSyncSteps(
+  sendGitRequest: SendGitRequest,
+  options?: MobileGitSyncOptions
+): Promise<void> {
   await sendGitRequest('git.fetch')
+  // After a rebase the remote holds old copies of these commits; a pull would merge them back.
+  const nextStep = syncStoppedNextStep(await readUpstreamStatusForSync(sendGitRequest, 'exact'))
+  if (nextStep !== null) {
+    throw new Error(
+      options?.afterCommit
+        ? translate(
+            'sourceControl.useMobileGitRequests.committedSyncStopped',
+            'Committed, but Sync stopped. {{nextStep}}',
+            { nextStep }
+          )
+        : translate(
+            'sourceControl.useMobileGitRequests.syncStopped',
+            'Sync stopped. {{nextStep}}',
+            { nextStep }
+          )
+    )
+  }
   await sendGitRequest('git.pull')
-  const nextUpstream = await readUpstreamStatusForSync(sendGitRequest)
+  const nextUpstream = await readUpstreamStatusForSync(sendGitRequest, 'fast')
   if (nextUpstream.ahead > 0) {
     await sendGitRequest('git.push')
   }

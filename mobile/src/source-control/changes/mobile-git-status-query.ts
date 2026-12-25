@@ -11,7 +11,7 @@ import {
   gitStatusHostPayloadSchema,
   type MobileGitStatusHostPayload
 } from '../git/git-status-reply-schema'
-import { gitStatusHostPayloadRead } from '../git/mobile-git-read-operations'
+import { gitStatusHostPayloadRead, gitUpstreamStatusRead } from '../git/mobile-git-read-operations'
 import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
 import {
   isMobileGitTransientRefreshError,
@@ -33,6 +33,40 @@ export type GitStatusRead =
   | { kind: 'ready'; status: MobileGitStatusHostPayload }
   | { kind: 'unavailable' }
 
+// git.status has only counts; the host may still hold a comparison that found old copies.
+async function withHeldUpstreamComparison(
+  client: RpcClient,
+  worktreeId: string,
+  status: MobileGitStatusHostPayload
+): Promise<MobileGitStatusHostPayload> {
+  const upstream = status.upstreamStatus
+  if (
+    !upstream ||
+    upstream.ahead <= 0 ||
+    upstream.behind <= 0 ||
+    upstream.behindCommitsArePatchEquivalent !== undefined
+  ) {
+    return status
+  }
+  try {
+    const held = gitUpstreamStatusRead.interpret(
+      await gitUpstreamStatusRead.request(client, {
+        worktree: `id:${worktreeId}`,
+        divergedProbeMode: 'fast'
+      })
+    )
+    // A commit or fetch between the two reads makes them describe different states.
+    return held.accepted &&
+      held.value.upstreamName === upstream.upstreamName &&
+      held.value.ahead === upstream.ahead &&
+      held.value.behind === upstream.behind
+      ? { ...status, upstreamStatus: held.value }
+      : status
+  } catch {
+    return status
+  }
+}
+
 async function readGitStatus(
   client: RpcClient,
   worktreeId: string,
@@ -53,7 +87,12 @@ async function readGitStatus(
     // Inspect refusal code before acceptance policy loses capability/retry routing information.
     const refusal = readMobileGitRefusal(reply)
     if (!refusal) {
-      return { kind: 'ready', status: gitStatusHostPayloadRead.interpret(reply) }
+      const status = gitStatusHostPayloadRead.interpret(reply)
+      return {
+        kind: 'ready',
+        // Lists show no next step, so they skip the extra read.
+        status: lineStats ? await withHeldUpstreamComparison(client, worktreeId, status) : status
+      }
     }
     if (isMobileGitUnavailableReply(reply)) {
       return { kind: 'unavailable' }

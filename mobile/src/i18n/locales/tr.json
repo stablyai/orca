@@ -5346,6 +5346,7 @@
       "statusUnavailable": "İnceleme durumu kullanılamıyor"
     },
     "dropdownCounts": {
+      "divergedTwinsPull": "{{upstream}} commit’inizin başka bir sürümünü içeriyor. İkisini birleştirmek için Pull, kendi sürümünüzü korumak için Force Push yapın.",
       "fastForwardCount_one": "{{count}} commit fast-forward et",
       "fastForwardCount_other": "{{count}} commit fast-forward et",
       "pullCount_one": "{{count}} commit pull et",
@@ -5690,6 +5691,8 @@
       "generateFailed": "Commit mesajı oluşturulamadı"
     },
     "useMobileGitRequests": {
+      "syncStopped": "Senkronizasyon durduruldu. {{nextStep}}",
+      "committedSyncStopped": "Commit oluşturuldu, ancak senkronizasyon durduruldu. {{nextStep}}",
       "actionFailed": "Kaynak kontrolü işlemi gerçekleştirilemedi",
       "branchUnavailable": "Branch durumu alınamadı",
       "commitFailed": "Commit'lenemedi"

@@ -103,7 +103,7 @@ export type SourceControlPrimaryActionDecisionInputs = {
   isHostedReviewCreationLoading?: boolean
   // Orca rebased this branch: hide Pull/Sync faces; never promotes a force path.
   suppressPullAfterRebase?: boolean
-  // Desktop only: whitespace-twin divergence where Sync stops; Force Push only after Orca's own rebase.
+  // Whitespace-twin divergence where Sync stops; Force Push only after Orca's own rebase.
   divergedTwinsNextStep?: DivergedTwinsNextStep
 }
 
