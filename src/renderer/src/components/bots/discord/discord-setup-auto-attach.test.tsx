@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -245,6 +245,20 @@ function OpenDiscordButton({ bot }: { bot: Bot }) {
   )
 }
 
+function newServerRows(): HTMLElement[] {
+  const list = screen.getByText('New since your invite').parentElement!
+  return [...list.children].slice(1) as HTMLElement[]
+}
+
+function newServerNames(): string[] {
+  return newServerRows().map((row) => within(row).getByRole('button').previousSibling!.textContent!)
+}
+
+function addNewServer(name: string): void {
+  const row = newServerRows().find((entry) => within(entry).queryByText(name))!
+  fireEvent.click(within(row).getByRole('button', { name: 'Add' }))
+}
+
 async function flush(rounds = 6) {
   for (let i = 0; i < rounds; i += 1) {
     await act(async () => {
@@ -405,7 +419,7 @@ describe('Discord setup auto-attach paths', () => {
     expect(screen.getByText('Cedar is in Discord')).toBeTruthy()
   })
 
-  it('auto-attaches on reopen for the bot that started the install, without attaching pre-existing guilds or another bot', async () => {
+  it('offers a server connected while setup was closed instead of attaching it, only to the bot whose invite is pending', async () => {
     const cedar = makeBot('bot-cedar', 'Cedar')
     const birch = makeBot('bot-birch', 'Birch')
     publishBots([cedar, birch], undefined, LOCAL_EXECUTION_HOST_ID)
@@ -426,19 +440,36 @@ describe('Discord setup auto-attach paths', () => {
     await flush()
     expect(readDiscordAwait(LOCAL_EXECUTION_HOST_ID)).toBeNull()
 
-    // While dialog is closed, Discord approves a new guild on the account.
+    // While closed, River Guild connects: Cedar's own invite, or another agent's on another computer.
     runtime.setGuilds([legacy, makeGuild(GUILD_RIVER, 'River Guild', 400)])
 
     // Opening setup for a different bot (Birch) must NOT steal Cedar's newly installed guild.
     fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Birch' }))
     await flush()
     expect(runtime.updated).toEqual([])
+    expect(screen.queryByText('New since your invite')).toBeNull()
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!)
     await flush()
 
-    // Reopening setup for Cedar attaches River Guild automatically and ignores Legacy Guild.
+    // Cedar is offered River Guild by name, again after a new invite and another reopen.
     fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+    expect(newServerNames()).toEqual(['River Guild'])
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_100)
+    })
+    await flush()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!)
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+    expect(newServerNames()).toEqual(['River Guild'])
+    expect(runtime.updated).toEqual([])
+    expect(screen.queryByText('Cedar is in Discord')).toBeNull()
+
+    addNewServer('River Guild')
     await flush()
 
     expect(runtime.updated).toEqual([
@@ -450,6 +481,72 @@ describe('Discord setup auto-attach paths', () => {
     expect(runtime.getJoinCalls()).toBe(0)
     expect(screen.getByText('Cedar is in Discord')).toBeTruthy()
     expect(readPendingDiscordInstall(LOCAL_EXECUTION_HOST_ID, cedar.id)).toBeNull()
+  })
+
+  it('attaches a server approved while the open setup was stepped aside for the Orca browser', async () => {
+    const cedar = makeBot('bot-cedar', 'Cedar')
+    publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
+    useAppStore.setState({
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: cedar.folderWorkspaceId,
+          folderPath: `/work/${cedar.folder}`,
+          executionHostId: LOCAL_EXECUTION_HOST_ID
+        })
+      ]
+    })
+    const runtime = setupRuntime([], [cedar])
+    render(<SettingsHost bots={[cedar]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+    const openInTrigger = screen.getByRole('button', { name: 'Open in…' })
+    fireEvent.pointerDown(openInTrigger)
+    fireEvent.click(openInTrigger)
+    await flush()
+    fireEvent.click(screen.getByRole('menuitem', { name: /Orca browser on this computer/ }))
+    await flush(12)
+
+    // Expanding remounts the steps, whose fresh read is the first to see the server.
+    runtime.setGuilds([makeGuild(GUILD_RIVER, 'River Guild', 400)])
+    fireEvent.click(screen.getByRole('button', { name: 'Expand' }))
+    await flush()
+
+    expect(runtime.updated).toEqual([
+      {
+        botId: 'bot-cedar',
+        discordServers: [{ guildId: GUILD_RIVER, guildName: 'River Guild' }]
+      }
+    ])
+  })
+
+  it("does not attach another Orca account's servers when the account changes while setup is open", async () => {
+    const cedar = makeBot('bot-cedar', 'Cedar')
+    publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
+    const runtime = setupRuntime([], [cedar])
+    const signInAs = (userId: string) =>
+      useAppStore.setState({
+        orcaProfileAuthStatus: {
+          activeProfileId: 'profile-1',
+          configured: true,
+          state: 'connected',
+          persistence: 'encrypted',
+          cloud: { cloudProfileId: 'cloud-1', userId, email: 'user@example.com', linkedAt: 1 }
+        }
+      })
+    signInAs('user-a')
+    render(<SettingsHost bots={[cedar]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+    await flush()
+
+    runtime.setGuilds([makeGuild(GUILD_LEGACY, 'Legacy Guild', 100)])
+    const readsAsFirstAccount = runtime.getStateCalls()
+    await act(async () => signInAs('user-b'))
+    await flush()
+
+    expect(runtime.getStateCalls()).toBeGreaterThan(readsAsFirstAccount)
+    expect(runtime.updated).toEqual([])
   })
 
   it('expires pending reopen state past the invite grace window so old installs never auto-attach', async () => {
@@ -505,7 +602,7 @@ describe('Discord setup auto-attach paths', () => {
     expect(screen.queryByText('Cedar is in Discord')).toBeNull()
   })
 
-  it('falls back to normal Step 2 when auto-attach fails on reopen', async () => {
+  it('keeps the Add button working after saving an offered server fails', async () => {
     const cedar = makeBot('bot-cedar', 'Cedar')
     publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
     const runtime = setupRuntime([], [cedar])
@@ -528,7 +625,10 @@ describe('Discord setup auto-attach paths', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
     await flush()
 
-    // Step 2 remains usable: existing-server list and invite controls are populated instead of a dead dialog.
+    addNewServer('River Guild')
+    await flush()
+
+    // Step 2 remains usable: the server and invite controls are populated instead of a dead dialog.
     expect(screen.queryByText('Cedar is in Discord')).toBeNull()
     expect(screen.getByText('River Guild')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Copy invite link' })).toBeTruthy()
@@ -687,7 +787,7 @@ describe('Discord setup auto-attach paths', () => {
     expect(screen.queryByText('Cedar is in Discord')).toBeNull()
   })
 
-  it('attaches on reopen when the invite was copied before the fresh state read landed', async () => {
+  it('offers only the newer server on reopen when the invite was copied before the fresh state read landed', async () => {
     const cedar = makeBot('bot-cedar', 'Cedar')
     publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
     const legacy = makeGuild(GUILD_LEGACY, 'Legacy Guild', 100)
@@ -713,12 +813,8 @@ describe('Discord setup auto-attach paths', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
     await flush()
 
-    expect(runtime.updated).toEqual([
-      {
-        botId: 'bot-cedar',
-        discordServers: [{ guildId: GUILD_RIVER, guildName: 'River Guild' }]
-      }
-    ])
+    expect(runtime.updated).toEqual([])
+    expect(newServerNames()).toEqual(['River Guild'])
   })
 
   it('does not attach a cached server that Discord no longer has when setup reopens', async () => {
@@ -760,7 +856,7 @@ describe('Discord setup auto-attach paths', () => {
     ])
   })
 
-  it('keeps a pending install when the invite is copied again before the reopen read lands', async () => {
+  it('offers the new server when the invite is copied again before the reopen read lands', async () => {
     const cedar = makeBot('bot-cedar', 'Cedar')
     publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
     const runtime = setupRuntime([], [cedar])
@@ -785,10 +881,22 @@ describe('Discord setup auto-attach paths', () => {
     gate.resolve()
     await flush()
 
+    expect(runtime.updated).toEqual([])
+    expect(newServerNames()).toEqual(['River Guild'])
+
+    // A server that connects while setup stays open still attaches by itself.
+    runtime.setGuilds([
+      makeGuild(GUILD_RIVER, 'River Guild', 400),
+      makeGuild(GUILD_HARBOR, 'Harbor Ops', 300)
+    ])
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_100)
+    })
+    await flush()
     expect(runtime.updated).toEqual([
       {
         botId: 'bot-cedar',
-        discordServers: [{ guildId: GUILD_RIVER, guildName: 'River Guild' }]
+        discordServers: [{ guildId: GUILD_HARBOR, guildName: 'Harbor Ops' }]
       }
     ])
   })

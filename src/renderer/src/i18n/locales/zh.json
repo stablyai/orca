@@ -34935,6 +34935,7 @@
         "step2Title": "添加到 Discord",
         "step2Desc": "将 Orca 应用安装到服务器，或向服务器管理员分享一次性邀请链接。",
         "existingServers": "已安装 Orca 的服务器",
+        "newServers": "邀请后新增的服务器",
         "addToServer": "添加",
         "step2InviteHint": "此邀请仅用于安装 Orca 应用，不会关联任何人的 Discord 账户。你可以自己批准，也可以将这条一次性邀请链接发给服务器管理员。",
         "preparingLink": "正在准备邀请链接…",

@@ -35334,6 +35334,7 @@
         "step2Title": "Adicionar ao Discord",
         "step2Desc": "Instale o aplicativo do Orca em um servidor ou compartilhe um convite de uso único com um administrador do servidor.",
         "existingServers": "Já instalado em",
+        "newServers": "Novos desde o seu convite",
         "addToServer": "Adicionar",
         "step2InviteHint": "O convite só instala o aplicativo do Orca e não vincula nenhuma conta do Discord. Aprove a instalação ou envie este convite de uso único a um administrador do servidor.",
         "preparingLink": "Preparando o link de convite…",

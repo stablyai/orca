@@ -34856,6 +34856,7 @@
         "step2Title": "Discord に追加",
         "step2Desc": "サーバーに Orca アプリをインストールするか、サーバー管理者に 1 回限りの招待リンクを共有してください。",
         "existingServers": "インストール済みのサーバー",
+        "newServers": "招待後に追加されたサーバー",
         "addToServer": "追加",
         "step2InviteHint": "この招待リンクは Orca アプリのインストール専用です。Discord アカウントは連携されません。自分で承認するか、サーバー管理者に 1 回限りの招待リンクを送ってください。",
         "preparingLink": "招待リンクを準備中…",
