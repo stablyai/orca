@@ -1733,7 +1733,8 @@
       "muted": "ミュート中",
       "mute": "ミュート",
       "unmute": "ミュート解除",
-      "stopSpeaking": "読み上げを停止"
+      "stopSpeaking": "読み上げを停止",
+      "unspoken": "返信を読み上げられませんでした。聞き取り中…"
     }
   },
   "common": {

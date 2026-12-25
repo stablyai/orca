@@ -5437,7 +5437,8 @@
       "muted": "Muted",
       "mute": "Mute",
       "unmute": "Unmute",
-      "stopSpeaking": "Stop speaking"
+      "stopSpeaking": "Stop speaking",
+      "unspoken": "Couldn't speak the reply. Listening…"
     }
   },
   "sourceControl": {

@@ -1737,7 +1737,8 @@
       "muted": "Sessizde",
       "mute": "Mikrofonu kapat",
       "unmute": "Mikrofonu aç",
-      "stopSpeaking": "Konuşmayı durdur"
+      "stopSpeaking": "Konuşmayı durdur",
+      "unspoken": "Yanıt seslendirilemedi. Dinleniyor…"
     }
   },
   "common": {

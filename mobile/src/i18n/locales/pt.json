@@ -1788,7 +1788,8 @@
       "muted": "Sem som",
       "mute": "Desativar microfone",
       "unmute": "Ativar microfone",
-      "stopSpeaking": "Parar de falar"
+      "stopSpeaking": "Parar de falar",
+      "unspoken": "Não foi possível falar a resposta. Ouvindo…"
     }
   },
   "common": {

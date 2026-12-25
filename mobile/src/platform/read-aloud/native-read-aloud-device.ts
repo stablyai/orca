@@ -39,22 +39,65 @@ export async function speakOnDevice(text: string): Promise<void> {
     return
   }
   const pieces = readAloudPieces(text, Speech.maxSpeechInputLength)
-  await new Promise<void>((resolve) => {
-    if (pieces.length === 0) {
-      resolve()
-      return
+  if (pieces.length > 0) {
+    await speakPieces(pieces, mine)
+  }
+}
+
+// A voice that hasn't started by now isn't going to.
+const START_TIMEOUT_MS = 8000
+// Once started, how often to check that the voice is still going; only a silent engine ends it.
+const ALIVE_CHECK_MS = 1000
+
+/** Rejects when the voice fails or never starts, so the caller can say nothing was spoken. */
+function speakPieces(pieces: string[], mine: number): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    let done = false
+    let quiet = 0
+    let alive: ReturnType<typeof setInterval> | undefined
+    const settle = (failure?: Error): void => {
+      if (done) {
+        return
+      }
+      done = true
+      clearTimeout(starting)
+      clearInterval(alive)
+      if (!failure) {
+        resolve()
+        return
+      }
+      // A failed piece leaves later ones queued; stop them so the reply matches what plays.
+      if (mine === generation) {
+        stopOnDevice()
+      }
+      reject(failure)
     }
-    // Stopping ends the whole queue, so the first stop or error settles it.
-    const settle = () => resolve()
+    // A newer speak or stop owns the engine by then, so this one just ends.
+    const starting = setTimeout(
+      () => settle(mine === generation ? new Error('speech_never_started') : undefined),
+      START_TIMEOUT_MS
+    )
+    const started = (): void => {
+      clearTimeout(starting)
+      // The engine can finish without reporting it; two quiet checks tell that from a gap.
+      alive ??= setInterval(() => {
+        void Speech.isSpeakingAsync().then((speaking) => {
+          quiet = speaking ? 0 : quiet + 1
+          if (quiet >= 2) {
+            settle()
+          }
+        })
+      }, ALIVE_CHECK_MS)
+    }
     pieces.forEach((piece, index) => {
       Speech.speak(piece, {
-        onDone: index === pieces.length - 1 ? settle : undefined,
-        onStopped: settle,
-        // A failed piece leaves later ones queued; stop them so the reply matches what plays.
-        onError: () => {
-          stopOnDevice()
-          settle()
-        }
+        // The app's session is left record-only by the mic, which iOS plays nothing through.
+        useApplicationAudioSession: false,
+        onStart: started,
+        onDone: index === pieces.length - 1 ? () => settle() : undefined,
+        // Stopping ends the whole queue.
+        onStopped: () => settle(),
+        onError: (error) => settle(error)
       })
     })
   })

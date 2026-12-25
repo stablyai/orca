@@ -15,7 +15,9 @@ export function MobileVoiceCallBar({ call }: { call: MobileVoiceCall }): React.J
       ? t('chat.voiceCall.speaking', 'Speaking…')
       : call.phase === 'thinking'
         ? t('chat.voiceCall.thinking', 'Thinking…')
-        : t('chat.voiceCall.listening', 'Listening…')
+        : call.unspoken
+          ? t('chat.voiceCall.unspoken', "Couldn't speak the reply. Listening…")
+          : t('chat.voiceCall.listening', 'Listening…')
   const action = (label: string, run: () => void): React.JSX.Element => (
     <Pressable
       style={({ pressed }) => [styles.action, pressed && pressedStyle]}

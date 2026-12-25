@@ -42,26 +42,27 @@ export function stopReadAloud(): void {
   }
 }
 
-/** Speaks `text` as reply `id`; answers whether it finished, was stopped, or another reply took over. */
+/** Speaks `text` as reply `id`; answers whether it finished, failed, was stopped, or was taken over. */
 export async function playReadAloud(
   engine: ReadAloudEngine,
   id: string,
   text: string
-): Promise<'ended' | 'stopped' | 'replaced'> {
+): Promise<'ended' | 'failed' | 'stopped' | 'replaced'> {
   if (current) {
     current.replaced = true
   }
   stopReadAloud()
   const turn: Turn = { id, engine }
   setTurn(turn)
+  let failed = false
   try {
     await engine.speak(text)
   } catch {
-    // A voice that fails ends the turn like one that finished.
+    failed = true
   }
   if (current === turn) {
     setTurn(null)
-    return 'ended'
+    return failed ? 'failed' : 'ended'
   }
   // Marked on the turn: what replaced it may already have finished.
   return turn.replaced || current ? 'replaced' : 'stopped'

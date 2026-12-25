@@ -6,7 +6,12 @@ import {
 import { voiceCallReply } from './mobile-voice-call-reply'
 
 export type MobileVoiceCallPhase = 'off' | 'listening' | 'thinking' | 'speaking'
-export type MobileVoiceCallState = { phase: MobileVoiceCallPhase; muted: boolean }
+export type MobileVoiceCallState = {
+  phase: MobileVoiceCallPhase
+  muted: boolean
+  /** The last reply couldn't be spoken; shown until the next turn is sent. */
+  unspoken?: boolean
+}
 
 // The pause after speech that ends the user's turn.
 export const END_OF_TURN_MS = 1500
@@ -20,7 +25,7 @@ const REPLY_SETTLE_MS = 600
 // Lets the voice's tail leave the speaker before the mic opens again.
 const ECHO_GUARD_MS = 400
 
-export type MobileVoiceCallEnd = 'ended' | 'stopped' | 'replaced'
+export type MobileVoiceCallEnd = 'ended' | 'failed' | 'stopped' | 'replaced'
 
 export type MobileVoiceCallDeps = {
   /** Calls `ready` once no other dictation holds the mic, finishing one if needed; returns a cancel. */
@@ -146,7 +151,7 @@ export function createMobileVoiceCallSession(deps: MobileVoiceCallDeps): MobileV
   async function send(text: string): Promise<boolean> {
     const mine = ++generation
     const sent = { text, after: lastUserMessageId(messages) }
-    set({ phase: 'thinking' })
+    set({ phase: 'thinking', unspoken: false })
     const accepted = await deps.send(text).catch(() => false)
     if (mine !== generation) {
       return accepted
@@ -189,6 +194,9 @@ export function createMobileVoiceCallSession(deps: MobileVoiceCallDeps): MobileV
       set({ phase: 'listening', muted: true })
       return
     }
+    if (how === 'failed') {
+      set({ unspoken: true })
+    }
     timer = setTimeout(listen, ECHO_GUARD_MS)
   }
 
@@ -201,7 +209,7 @@ export function createMobileVoiceCallSession(deps: MobileVoiceCallDeps): MobileV
     clearTimers()
     closeMic()
     turn = null
-    set({ phase: 'off', muted: false })
+    set({ phase: 'off', muted: false, unspoken: false })
     if (speaking) {
       deps.stopSpeaking()
     }

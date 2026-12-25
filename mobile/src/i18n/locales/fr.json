@@ -1788,7 +1788,8 @@
       "muted": "Micro coupé",
       "mute": "Couper le micro",
       "unmute": "Réactiver le micro",
-      "stopSpeaking": "Arrêter de parler"
+      "stopSpeaking": "Arrêter de parler",
+      "unspoken": "Impossible de lire la réponse à voix haute. Écoute…"
     }
   },
   "common": {

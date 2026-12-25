@@ -1750,7 +1750,8 @@
       "muted": "已靜音",
       "mute": "靜音",
       "unmute": "取消靜音",
-      "stopSpeaking": "停止朗讀"
+      "stopSpeaking": "停止朗讀",
+      "unspoken": "無法朗讀回覆。正在聆聽…"
     }
   },
   "common": {

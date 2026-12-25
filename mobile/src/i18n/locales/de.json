@@ -1737,7 +1737,8 @@
       "muted": "Stumm",
       "mute": "Stummschalten",
       "unmute": "Stummschaltung aufheben",
-      "stopSpeaking": "Vorlesen stoppen"
+      "stopSpeaking": "Vorlesen stoppen",
+      "unspoken": "Antwort konnte nicht vorgelesen werden. Hört zu…"
     }
   },
   "common": {

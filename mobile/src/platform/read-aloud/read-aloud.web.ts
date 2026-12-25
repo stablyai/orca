@@ -12,7 +12,7 @@ export function useReadAloudEngine(): ReadAloudEngine {
     () => ({
       available: verbs.canReadAloud,
       // The verb refuses longer text; past the cap (about an hour of speech) only the start is read.
-      speak: (text) => verbs.readAloud(text.slice(0, BRIDGE_READ_ALOUD_MAX_CHARS)).catch(() => {}),
+      speak: (text) => verbs.readAloud(text.slice(0, BRIDGE_READ_ALOUD_MAX_CHARS)),
       stop: () => void verbs.stopReadAloud().catch(() => {})
     }),
     [verbs]

@@ -1733,7 +1733,8 @@
       "muted": "已静音",
       "mute": "静音",
       "unmute": "取消静音",
-      "stopSpeaking": "停止朗读"
+      "stopSpeaking": "停止朗读",
+      "unspoken": "无法朗读回复。正在聆听…"
     }
   },
   "common": {

@@ -9,6 +9,10 @@ export function getAvailableVoicesAsync(): Promise<unknown[]> {
   return Promise.resolve([])
 }
 
+export function isSpeakingAsync(): Promise<boolean> {
+  return Promise.resolve(false)
+}
+
 export function stop(): Promise<void> {
   return Promise.resolve()
 }

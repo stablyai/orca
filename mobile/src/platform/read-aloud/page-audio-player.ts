@@ -1,6 +1,9 @@
 /** play()'s error message when a call, Siri or unplugged headphones paused the clip. */
 export const AUDIO_INTERRUPTED = 'audio_interrupted'
 
+// A clip that hasn't started playing by now isn't going to.
+const START_TIMEOUT_MS = 8000
+
 /** One audio element for the page: unlocked inside a tap, then reused for every clip. */
 export type PageAudioPlayer = {
   /** Call synchronously inside the tap: plays a short silence so later clips may start without one. */
@@ -62,7 +65,9 @@ export function createPageAudioPlayer(doc: Document = document): PageAudioPlayer
       settlePending()
       const el = setSource(bytes, mimeType)
       return new Promise<void>((resolve, reject) => {
+        const stuck = setTimeout(() => failed(), START_TIMEOUT_MS)
         const settle = (outcome: () => void): void => {
+          clearTimeout(stuck)
           el.removeEventListener('ended', done)
           el.removeEventListener('error', failed)
           el.removeEventListener('pause', paused)
@@ -86,12 +91,15 @@ export function createPageAudioPlayer(doc: Document = document): PageAudioPlayer
         el.addEventListener('ended', done)
         el.addEventListener('error', failed)
         el.addEventListener('pause', paused)
-        el.play().catch((error: unknown) => {
-          // Only the clip still waiting may report a refusal; a stopped or replaced one already resolved.
-          if (finish === done) {
-            settle(() => reject(error))
+        el.play().then(
+          () => clearTimeout(stuck),
+          (error: unknown) => {
+            // Only the clip still waiting may report a refusal; a stopped or replaced one already resolved.
+            if (finish === done) {
+              settle(() => reject(error))
+            }
           }
-        })
+        )
       })
     },
     stop() {

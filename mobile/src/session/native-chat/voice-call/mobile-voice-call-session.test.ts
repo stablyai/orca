@@ -3,7 +3,8 @@ import type { NativeChatMessage } from '../../../../../src/shared/native-chat/na
 import {
   createMobileVoiceCallSession,
   END_OF_TURN_MS,
-  type MobileVoiceCallEnd
+  type MobileVoiceCallEnd,
+  type MobileVoiceCallState
 } from './mobile-voice-call-session'
 
 const row = (id: string, role: 'user' | 'assistant', text: string): NativeChatMessage => ({
@@ -22,6 +23,7 @@ function startCall({ micBusy = false } = {}) {
   let mics = 0
   let heardAt = 0
   let finishSpeaking: (how: MobileVoiceCallEnd) => void = () => {}
+  let state: MobileVoiceCallState = { phase: 'off', muted: false }
   const session = createMobileVoiceCallSession({
     whenMicFree: (ready) => {
       if (micBusy) {
@@ -52,7 +54,9 @@ function startCall({ micBusy = false } = {}) {
       })
     },
     stopSpeaking: () => {},
-    onChange: () => {}
+    onChange: (next) => {
+      state = next
+    }
   })
   return {
     session,
@@ -66,8 +70,9 @@ function startCall({ micBusy = false } = {}) {
       await vi.advanceTimersByTimeAsync(END_OF_TURN_MS + 500)
     },
     deliverAgain: () => sink?.deliver('what broke'),
-    finishSpeaking: async () => {
-      finishSpeaking('ended')
+    state: () => state,
+    finishSpeaking: async (how: MobileVoiceCallEnd = 'ended') => {
+      finishSpeaking(how)
       await vi.advanceTimersByTimeAsync(1000)
     }
   }
@@ -78,6 +83,21 @@ describe('mobile voice call session', () => {
   afterEach(() => vi.useRealTimers())
 
   const earlier = [row('u0', 'user', 'hello'), row('a0', 'assistant', 'Old answer')]
+
+  it('goes back to listening, and says so, when the reply cannot be spoken', async () => {
+    const call = startCall()
+    call.session.update(earlier, false)
+    call.session.start()
+    await call.say()
+    call.session.update(
+      [...earlier, row('u1', 'user', 'what broke'), row('a1', 'assistant', 'The build.')],
+      false
+    )
+    await vi.advanceTimersByTimeAsync(1000)
+    await call.finishSpeaking('failed')
+    expect(call.state()).toMatchObject({ phase: 'listening', muted: false, unspoken: true })
+    expect(call.mics()).toBe(2)
+  })
 
   it('sends a turn once, reads only the reply to it, then listens again', async () => {
     const call = startCall()
