@@ -3,12 +3,9 @@ import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { PtyTransport } from '../../pty-transport-types'
 import { useWslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
-import {
-  useManagedPairingRefusedEnvironmentId,
-  useManagedServerReplaced
-} from './use-managed-pairing-refused'
+import { useManagedPairingRefusal } from './use-managed-pairing-refused'
 import { CalmRemoteRuntimeReconnectBanner } from './TerminalRemoteRuntimeReconnectBanner'
-import { useRetryingOutageEnvironmentId } from '../../recovery/server-outage/remote-server-outage'
+import { useRetryingServerOutage } from '../../recovery/server-outage/remote-server-outage'
 import { useWorkspaceRuntimeEnvironmentId } from '../../../../../lib/workspace/ownership/workspace-runtime-environment'
 import {
   usePublishRemoteServerNoticeShowing,
@@ -92,8 +89,10 @@ export function TerminalPaneRecoveryPortals({
   const { managedPanes, paneTransportsRef, ptyRecoveryStatesByPaneId, showSshReconnectOverlay } =
     controller
   const wslHostUnavailable = useWslHostUnavailableReason(controller.worktreeId)
-  const pairingRefusedEnvironmentId = useManagedPairingRefusedEnvironmentId(controller.worktreeId)
-  const serverReplaced = useManagedServerReplaced(pairingRefusedEnvironmentId)
+  const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(controller.worktreeId)
+  const refusal = useManagedPairingRefusal(ownerEnvironmentId)
+  const pairingRefusedEnvironmentId = refusal ? ownerEnvironmentId : null
+  const serverReplaced = refusal === 'server-replaced'
   // Why Settings, not Connect: SSH access alone can't pair with the host's new server key.
   const openReplacedServerSettings = useCallback(() => {
     if (!pairingRefusedEnvironmentId) {
@@ -106,7 +105,6 @@ export function TerminalPaneRecoveryPortals({
     })
     appStoreActions.openSettingsPage()
   }, [pairingRefusedEnvironmentId])
-  const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(controller.worktreeId)
   // One subscription for both the card and the retry: one listener per mounted surface.
   const ownerWslHost = useAppStoreKey('wslHostStatuses', (wslHostStatuses) =>
     ownerEnvironmentId ? wslHostStatuses[ownerEnvironmentId] : undefined
@@ -142,7 +140,6 @@ export function TerminalPaneRecoveryPortals({
     paneTransportsRef,
     clearHostRefusalErrors
   )
-  const retryingOutageEnvironmentId = useRetryingOutageEnvironmentId(controller.worktreeId)
   const isolated = controller.isolatedPaneKey !== null
   // Why: a pane waiting for SSH sign-in says so itself; "reconnecting" over it would be false.
   const awaitingSignInHere = managedPanes.some(
@@ -159,7 +156,7 @@ export function TerminalPaneRecoveryPortals({
     stoppedWslDistro === null &&
     distroToSetAside === undefined &&
     pairingRefusedEnvironmentId === null
-  const serverDown = retryingOutageEnvironmentId !== null
+  const serverDown = useRetryingServerOutage(ownerEnvironmentId)
   const notice = useRemoteServerNoticeClaim(ownerEnvironmentId, serverDown, canSpeak)
   const [noticeEnvironmentId, setNoticeEnvironmentId] = useState<string | null>(null)
   if (notice.speaks && ownerEnvironmentId !== noticeEnvironmentId) {

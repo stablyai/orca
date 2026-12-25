@@ -6806,7 +6806,6 @@
             "earlierReading": "较早的读数：{{time}}",
             "modelWeeklyLimit": "{{model}} 每周上限：{{usage}}",
             "resetsIn": "{{duration}}后重置",
-            "resetsNow": "现在重置",
             "refreshProvider": "刷新 {{provider}} 用量",
             "refreshing": "正在刷新…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -6974,8 +6973,6 @@
             "accounts": "账户"
           },
           "InlineUsageBars": {
-            "now": "现在",
-            "resetsNow": "现在重置",
             "resetsIn": "{{duration}}后重置"
           },
           "UsageDisplayToggle": {
@@ -30972,6 +30969,16 @@
       "keywordCopy": "复制",
       "keywordAndroid": "Android"
     },
+    "boot": {
+      "androidGpu": "Android 图形",
+      "androidGpuDescription": "Orca 启动的 Android 虚拟设备所用的渲染器。“AVD 设置”始终遵循各设备自身的图形模式。“自动”也是如此，但在 macOS 上，如果设备的模式为自动或未设置，则使用主机 GPU。",
+      "gpuAuto": "自动",
+      "gpuHost": "主机 GPU",
+      "gpuAvd": "AVD 设置",
+      "androidGpuSearch": "选择是否使用主机 GPU 渲染 Android 虚拟设备。",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "渲染器"
+    },
     "iosClipboard": {
       "label": "从 iOS Simulator 复制到此计算机",
       "description": "将之后打开的模拟器中复制的文本同步到此计算机",
@@ -36397,5 +36404,13 @@
     "noticeSettingsLink": "设置 › 智能体",
     "turnOff": "关闭",
     "gotIt": "知道了"
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "克隆在存放仓库的目标机器上以非交互模式（BatchMode=yes）运行，使用目标机器上的 SSH 密钥和代理，而非本机的密钥和代理。",
+      "sshPassphrase": "受口令保护的密钥无法在目标机器上提示输入口令。请在目标机器上将密钥加载到代理中（ssh-add），然后重试。",
+      "untrustedHostKey": "目标机器尚未信任此主机密钥。请从目标机器的 shell 连接一次，将密钥记录到该机器的 known_hosts 中。",
+      "httpsSignIn": "此克隆无法提示你登录，因此 Git 需要在执行克隆的机器上保存此主机的凭据（对于 GitHub，请先用 gh auth login 登录，再运行 gh auth setup-git）。若已保存多个账户，请在 URL 中指定要使用的账户：https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }
