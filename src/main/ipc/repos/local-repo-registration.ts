@@ -14,6 +14,7 @@ import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autode
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { describeWslUncAccessDenied } from '../../wsl/filesystem/wsl-unc-access-denied'
 import { createLocalProjectRecord } from '../../workspaces/catalog/local-project-record'
+import { relistHiddenProject } from '../../workspaces/catalog/relist-hidden-project'
 import { reopenProjectAsFolder } from '../../workspaces/catalog/reopen-project-as-folder'
 import { withoutWin32Namespace } from '../../runtime/repositories/win32-namespaced-project-path'
 
@@ -22,7 +23,7 @@ export async function addLocalRepoFromPath(
   requestedPath: string,
   kind: 'git' | 'folder' = 'git',
   displayName?: string,
-  options?: { preserveExistingKind?: boolean }
+  options?: { preserveExistingKind?: boolean; hidden?: boolean }
 ): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> {
   const path = withoutWin32Namespace(requestedPath)
   const repoKind = kind === 'folder' ? 'folder' : 'git'
@@ -42,10 +43,14 @@ export async function addLocalRepoFromPath(
   const resolvedPath = gitInfo?.rootPath ?? path
   const pathKey = normalizeRuntimePathForComparison(path)
   const reopen = repoKind === 'folder' && !options?.preserveExistingKind
-  const reuse = async (repo: Repo) => ({
-    repo: reopen ? await reopenProjectAsFolder(store, repo) : repo,
-    alreadyExisted: true
-  })
+  const reuse = async (existingRepo: Repo) => {
+    const relisted = options?.hidden ? null : relistHiddenProject(store, existingRepo)
+    const repo = relisted ?? existingRepo
+    return {
+      repo: reopen ? await reopenProjectAsFolder(store, repo) : repo,
+      alreadyExisted: true
+    }
+  }
   const existing = store
     .getRepos()
     .find(
@@ -66,7 +71,7 @@ export async function addLocalRepoFromPath(
           normalizeRuntimePathForComparison(repo.path) === resolvedPathKey
       )
     if (existingAfterRootResolve) {
-      return { repo: existingAfterRootResolve, alreadyExisted: true }
+      return reuse(existingAfterRootResolve)
     }
   }
   const existingAtRealPath = await findProjectAtSameRealPath(
@@ -82,7 +87,7 @@ export async function addLocalRepoFromPath(
     .getRepos()
     .find((repo) => isRepoOnCatalogHost(repo) && isMainCheckout(repo))
   if (trackedMainRepo) {
-    return { repo: trackedMainRepo, alreadyExisted: true }
+    return reuse(trackedMainRepo)
   }
 
   const detected = await detectRepoLocalMetadata({
@@ -101,12 +106,15 @@ export async function addLocalRepoFromPath(
   if (raceWinner) {
     return reuse(raceWinner)
   }
-  const repo = createLocalProjectRecord({
-    path: resolvedPath,
-    displayName: displayName?.trim() || getRepoName(resolvedPath),
-    kind: repoKind,
-    detected
-  })
+  const repo: Repo = {
+    ...createLocalProjectRecord({
+      path: resolvedPath,
+      displayName: displayName?.trim() || getRepoName(resolvedPath),
+      kind: repoKind,
+      detected
+    }),
+    ...(options?.hidden ? { hiddenAt: Date.now() } : {})
+  }
 
   store.addRepo(repo)
   await prepareLocalWorktreeRootForRepo(store, repo)

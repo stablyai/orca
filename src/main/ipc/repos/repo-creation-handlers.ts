@@ -59,9 +59,11 @@ export function registerRepoCreationHandlers(
     'repos:add',
     async (
       _event,
-      args: { path: string; kind?: 'git' | 'folder'; displayName?: string }
+      args: { path: string; kind?: 'git' | 'folder'; displayName?: string; hidden?: boolean }
     ): Promise<{ repo: Repo } | { error: string }> => {
-      const result = await addLocalRepoFromPath(store, args.path, args.kind, args.displayName)
+      const result = await addLocalRepoFromPath(store, args.path, args.kind, args.displayName, {
+        hidden: args.hidden
+      })
       if ('error' in result) {
         return result
       }
