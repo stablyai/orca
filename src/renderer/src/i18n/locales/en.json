@@ -34008,7 +34008,8 @@
         "intercom": "Search conversations, contacts and articles",
         "discord": "Channels, threads, and direct messages",
         "telegram": "Groups, topics, and direct messages",
-        "lark": "Groups, threads, and direct messages"
+        "lark": "Groups, threads, and direct messages",
+        "quire": "Manage projects, tasks and docs"
       },
       "mcp": {
         "adding": "Adding {{app}}…",

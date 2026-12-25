@@ -395,6 +395,7 @@
         "netlify": "Deploy sites and check their builds",
         "notion": "Search, read and edit pages",
         "posthog": "Query product analytics and feature flags",
+        "quire": "Manage projects, tasks and docs",
         "sentry": "Look into errors and the events behind them",
         "stripe": "Look up payments, customers and subscriptions",
         "supabase": "Query databases and manage projects",

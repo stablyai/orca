@@ -32795,7 +32795,8 @@
         "intercom": "Pesquise conversas, contatos e artigos",
         "discord": "Canais, tópicos e mensagens diretas",
         "telegram": "Grupos, tópicos e mensagens diretas",
-        "lark": "Grupos, threads e mensagens diretas"
+        "lark": "Grupos, threads e mensagens diretas",
+        "quire": "Gerencie projetos, tarefas e documentos"
       },
       "composioLine": {
         "outlook": "E-mail, agenda e contatos",

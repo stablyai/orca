@@ -33010,7 +33010,8 @@
         "intercom": "Rechercher conversations, contacts et articles",
         "discord": "Salons, fils de discussion et messages privés",
         "telegram": "Groupes, sujets et messages privés",
-        "lark": "Groupes, fils de discussion et messages privés"
+        "lark": "Groupes, fils de discussion et messages privés",
+        "quire": "Gérer les projets, tâches et docs"
       },
       "composioLine": {
         "outlook": "E-mails, calendrier et contacts",
