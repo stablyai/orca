@@ -10,6 +10,7 @@ import {
 } from './activation/foreground-activation-policy'
 import { installPrivilegedWindowNavigationPolicy } from './security/privileged-window-navigation'
 import { attachWindowActivityRelay } from './main-window/main-window-activity'
+import { attachWindowAccessibilitySupport } from './main-window/main-window-accessibility-support'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
 import { installWebviewHtmlFullscreenEscape } from './presentation/webview-html-fullscreen-escape'
 import { installBrowserClientPagesWhenHubLoads } from '../browser/hub/browser-hub-loader'
@@ -186,6 +187,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     window.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
     window.webContents.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
     attachWindowActivityRelay(window, initiallyShown)
+    window.once('closed', attachWindowAccessibilitySupport(window.webContents))
   }
 
   registerAppWindow(window, {

@@ -247,6 +247,14 @@ export const uiClipboardAndWindowControlsApi = {
       callback(isMaximized)
     return subscribeToIpc('window:maximize-changed', listener)
   },
+  // Why: xterm's accessibility DOM is gated on screenReaderMode, so panes need to know whether an
+  // assistive client is attached. Seeded by the getter because panes mount after the app event fired.
+  isAccessibilitySupportEnabled: (): Promise<boolean> =>
+    ipcRenderer.invoke('window:isAccessibilitySupportEnabled'),
+  onAccessibilitySupportChanged: (callback: (enabled: boolean) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, enabled: boolean) => callback(enabled)
+    return subscribeToIpc('window:accessibility-support-changed', listener)
+  },
   isWindowActive: (): Promise<boolean> => ipcRenderer.invoke('window:isActive'),
   onWindowActiveChanged: (callback: (active: boolean) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, active: boolean) => callback(active)

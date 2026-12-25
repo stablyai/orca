@@ -32,7 +32,7 @@ vi.mock('electron', async () => {
     setTitle = vi.fn()
     setTitleBarOverlay = vi.fn()
   }
-  const fakeIpcMain = new EventEmitter()
+  const fakeIpcMain = Object.assign(new EventEmitter(), { handle: vi.fn(), removeHandler: vi.fn() })
   const fakeNativeTheme = Object.assign(new EventEmitter(), { shouldUseDarkColors: false })
   return {
     app: { isPackaged: true, on: vi.fn(), off: vi.fn(), removeListener: vi.fn() },

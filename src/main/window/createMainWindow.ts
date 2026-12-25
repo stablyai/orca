@@ -29,6 +29,7 @@ import { installMainWindowFocusLifecycle } from './main-window/main-window-focus
 import { installMainWindowShortcutRouting } from './main-window/main-window-shortcut-routing'
 import { installMainWindowSwipeNavigation } from './main-window/main-window-swipe-navigation'
 import { installMainWindowStateLifecycle } from './main-window/main-window-state-lifecycle'
+import { attachWindowAccessibilitySupport } from './main-window/main-window-accessibility-support'
 import { installMainWindowActivityRelay } from './main-window/main-window-activity'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
@@ -231,6 +232,7 @@ export function createMainWindow(
   installMainWindowWebviewSecurity(mainWindow)
   installWebviewHtmlFullscreenEscape(mainWindow)
   installNativeUnloadCoordinator(mainWindow, opts?.onBeforeReload)
+  const detachAccessibilitySupport = attachWindowAccessibilitySupport(mainWindow.webContents)
   const activity = installMainWindowActivityRelay(mainWindow, initiallyShown)
   if (pumpHiddenFrames) {
     stopHiddenWindowFramePumpOnShow(mainWindow)
@@ -265,6 +267,7 @@ export function createMainWindow(
     closeWorkspaceSpaceWindow()
     state.clearInitialRevealFallbackTimer()
     closeLifecycle.dispose()
+    detachAccessibilitySupport()
     activity.dispose()
     focus.dispose()
     powerMonitor.removeListener('resume', onSystemResume)
