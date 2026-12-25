@@ -314,16 +314,15 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       }
     })
     const subscribe = store.subscribeEnrichedStatus?.bind(store)
-    const detachTitles =
-      subscribe &&
-      subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this.agentTabTitles)
-    const detachTurnStarts = subscribe?.((row) => this.settleHookTurnStart(row))
+    const detachHookStatus = subscribe && [
+      subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this.agentTabTitles),
+      subscribe((row) => this.settleHookTurnStart(row))
+    ]
     return () => {
       detachCrew()
       detachRows()
       this.crewChanges.notify(new Set(['status', 'names']))
-      detachTitles?.()
-      detachTurnStarts?.()
+      detachHookStatus?.forEach((detach) => detach())
       detachTransitions()
       store.setHookRowWorkspace?.(null)
     }
