@@ -16121,11 +16121,11 @@
             "a1f2c8d901": "查看"
           },
           "SourceControl": {
+            "1406954883": "清除所有笔记...",
             "memberPushSkipped": "已在本地提交。另一项操作正在进行，请在操作完成后推送",
             "memberReviewChanged": "仓库已发生变化。请刷新并检查更改后重试",
             "incompleteTaskIndex": "源代码控制无法显示所有更改。请缩小更改范围并刷新，然后再提交",
             "createPrIntentReviewStaged": "请检查已暂存的更改，然后重试“创建 PR”",
-            "1406954883": "清除所有笔记...",
             "conflictsSection": "冲突",
             "cc05b2d088": "在文件资源管理器中打开",
             "03194cfff4": "本地会话状态源自你在此处打开的冲突",
@@ -22061,6 +22061,7 @@
         "argumentsUnsupportedOption": "已保存的参数包含不支持的选项（{{option}}）",
         "hostFault": "Orca 遇到问题，因此此操作未完成",
         "hostFaultTryAgain": "Orca 遇到问题，因此此操作未完成，请重试",
+        "hostDiskFull": "运行此聊天的电脑磁盘已满，{{agent}} 已停止",
         "hostStopped": "{{agent}} 始终未完成启动，因此 Orca 已将其停止",
         "providerRateLimited": "{{agent}} 已被限流，正在重试",
         "providerRetrying": "{{agent}} 遇到临时问题，正在重试",
@@ -22809,6 +22810,7 @@
         "forkedFromUnknown": "分支来源：另一个聊天",
         "modelFallback": "Claude 已切换模型：{{from}} → {{to}}",
         "antigravityOutdated": "你的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在你发送下一条消息后才会显示。请运行“agy update”，然后开始新的对话。",
+        "dshSandboxKept": "此聊天保存时开启了 DeepSeek Harness 沙盒，因此命令和文件更改会从沙盒中开始。在“完全访问”模式下，Orca 会自动批准在沙盒外运行的请求。如需不使用沙盒工作，请开始新聊天",
         "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
         "orcaStopReboot": "{{machine}} 在此回复进行期间重新启动了。",
         "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
@@ -23004,6 +23006,22 @@
         "last-check": "上次目标检查",
         "set": "目标",
         "checks_one": "{{count}} 项检查"
+      },
+      "piGoal": {
+        "label": "目标",
+        "statusLabel": "状态",
+        "objectiveLabel": "目标",
+        "usageLabel": "用量",
+        "tokenUsage": "{{used}} / {{budget}} 个 Token",
+        "status": {
+          "active": "进行中",
+          "continuation": "继续中",
+          "paused": "已暂停",
+          "resumed": "已恢复",
+          "cleared": "已清除",
+          "budgetLimited": "已达预算上限",
+          "complete": "已达成"
+        }
       },
       "fileLinks": {
         "notFound": "未找到文件：{{value0}}",
@@ -23486,6 +23504,8 @@
         "tooltip": "从此回复创建分支。新聊天将包含本轮结束前的完整回复",
         "unconfirmed": "{{agent}} 无法确认是否已创建分支",
         "unconfirmedDetail": "它可能已经打开。请先检查会话历史，再创建分支",
+        "sourceRuns": "工作者仍向原聊天汇报",
+        "sourceRunsDetail": "{{runs}} 的工作者提问和汇报仍留在那里。如需改从分支进行协调，请让它运行 {{command}}。之后该分支会释放它协调的其他运行",
         "failed": "{{agent}} 无法从此聊天创建分支",
         "hostUnsupported": "此主机运行的是旧版 Orca。请更新主机上的 Orca 后重试",
         "failedDetail": "聊天未发生更改。请重试",
@@ -23562,7 +23582,9 @@
       "cardKindHidden": {
         "description": "你可以随时在此处更改",
         "settingsLink": "设置 > 聊天界面 > 回合活动",
-        "failed": "无法保存。你可以在“设置 > 聊天界面 > 回合活动”中将其关闭"
+        "failed": "无法保存。你可以在“设置 > 聊天界面 > 回合活动”中将其关闭",
+        "behaviorSettingsLink": "设置 > 聊天界面 > 行为",
+        "behaviorFailed": "无法保存。你可以在“设置 > 聊天界面 > 行为”中将其关闭"
       },
       "openedPullRequests": {
         "one": "已创建 {{name}}",
@@ -23696,7 +23718,9 @@
         "comments": "{{count}} 条评论",
         "unavailable": "预览不可用",
         "retry": "重试",
-        "retryKeyHint": "预览不可用，按 {{key}} 重试"
+        "retryKeyHint": "预览不可用，按 {{key}} 重试",
+        "bareReferencesStopped": "Orca 不再将 #123 这类数字转换为链接",
+        "stopLinkingBareReferences": "不再为 #123 这类数字显示此预览"
       },
       "webPeek": {
         "unavailable": "此页面没有预览"
@@ -24636,7 +24660,13 @@
       },
       "paste": {
         "clipboardUnpastable": "无法粘贴复制的文件。请把它拖进终端试试"
-      }
+      },
+      "draftRestored": "未发送的草稿已恢复到聊天中",
+      "draftChanged": "窗格或草稿已发生变化。请重新打开菜单后再试",
+      "restoreDraft": "恢复上一次的聊天草稿",
+      "draftCopied": "已复制草稿文本及其中引用的文件",
+      "draftCopyFailed": "无法复制草稿",
+      "copyPreviousDraft": "复制上一次的聊天草稿"
     },
     "onboarding": {
       "flow": {
@@ -24935,7 +24965,12 @@
         "backgroundCompactionCopy": "在 Codex、Claude、Pi 和 OpenCode 2.3.1+ 中，智能体工作时会预先生成上下文摘要。即使聊天在压缩前结束，生成摘要也会计入用量。",
         "backgroundCompactionSearchCompact": "压缩",
         "backgroundCompactionSearchBackground": "后台",
-        "backgroundCompactionSearchContext": "上下文"
+        "backgroundCompactionSearchContext": "上下文",
+        "bareGitHubReferencesTitle": "在聊天中将 #123 链接到 GitHub",
+        "bareGitHubReferencesCopy": "打开项目的议题和拉取请求。owner/repo#123 和完整 URL 始终会保留链接",
+        "bareGitHubReferencesSearchNumber": "议题编号",
+        "bareGitHubReferencesSearchAutolink": "自动链接",
+        "bareGitHubReferencesSearchPreview": "预览"
       },
       "voice": {
         "dictationLanguage": {
@@ -28544,7 +28579,11 @@
       "turnOffAndStop": "关闭共享并停止服务器"
     },
     "paneMove": {
-      "failed": "无法将窗格移动到新选项卡"
+      "failed": "无法将窗格移动到新选项卡",
+      "pending": "正在移动窗格… 输入已暂停",
+      "toTabFailed": "无法将窗格移到此标签页",
+      "unconfirmed": "Orca 无法确认窗格移动是否完成。请先检查标签页再重试",
+      "draftsUnavailable": "只有等 Orca 加载完已保存的聊天草稿后，此窗格才能移动"
     },
     "paneTopBanner": {
       "openNewTerminal": "打开新终端",
@@ -28563,6 +28602,10 @@
       "copyUploadedPathsFailed": "无法复制已上传文件的路径",
       "skippedControlPaths": "此 Windows 终端已跳过包含控制字符的路径。",
       "uploadedWithoutPaste": "上传完成，但无法将路径粘贴到终端"
+    },
+    "manualRecoveryBanner": {
+      "title": "此终端已停止响应",
+      "body": "Orca 在过去几分钟内已经多次重新连接它"
     },
     "newerDaemonBanner": {
       "failedTitle": "无法重新打开此终端",
