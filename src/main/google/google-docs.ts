@@ -8,7 +8,7 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import { pageOfText } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { appendRequests } from './google-docs-markdown'
-import { prepareDocTextReplacement } from './google-docs-replacement-preview'
+import { createDocReplacementPreview } from './google-docs-replacement-preview'
 import { commentsInBudget, openComments } from './google-docs-comments'
 import {
   documentTexts,
@@ -207,11 +207,9 @@ export async function replaceInDoc(
   args: { ref: string; pairs: ReplacePair[]; suggest?: boolean; all?: boolean; matchCase?: boolean }
 ): Promise<DocsWriteView> {
   const doc = await getDocument(api, args.ref)
-  let texts = documentTexts(doc).map((text) => text.text)
-  // Bound the local preview, while allowing an already larger document to shrink.
-  const previewBudget = Math.max(
-    2_000_000,
-    texts.reduce((total, text) => total + text.length, 0)
+  const preview = await createDocReplacementPreview(
+    documentTexts(doc).map(({ text }) => text),
+    args.matchCase === true
   )
   const problems: string[] = []
   for (const [index, pair] of args.pairs.entries()) {
@@ -222,28 +220,24 @@ export async function replaceInDoc(
       problems.push(spansBreak)
       continue
     }
-    const replacement = prepareDocTextReplacement(
-      texts,
-      pair.old,
-      pair.new,
-      args.matchCase === true
-    )
-    const { count } = replacement
+    const notInDoc = `${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`
+    const { count, found } = await preview.find(pair.old)
+    const timesInDoc = `${label} is in the doc ${count} times. Quote more of the text around it`
     if (count === 0) {
       // `docs read` shows a line break in a table cell as `<br>`.
       const withBreaks = pair.old.replaceAll('<br>', VERTICAL_TAB)
-      problems.push(
-        findInDocument(texts, withBreaks, args.matchCase === true).length > 0
-          ? spansBreak
-          : `${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`
-      )
+      const breaks = withBreaks !== pair.old && (await preview.find(withBreaks)).count > 0
+      problems.push(breaks ? spansBreak : notInDoc)
     } else if (count > 1 && !args.all) {
-      problems.push(
-        `${label} is in the doc ${count} times. Quote more of the text around it, or pass --all.`
-      )
+      problems.push(`${timesInDoc}, or pass --all.`)
     } else if (!args.suggest && index < args.pairs.length - 1) {
       // Suggest mode: how Google matches later pairs against pending suggestions is unverified.
-      texts = replacement.preview(previewBudget)
+      const result = await preview.replace(found, pair.new)
+      if (result !== 'replaced') {
+        // Later pairs can't be checked without this one.
+        problems.push(result === 'splits-letter' ? notInDoc : `${timesInDoc}.`)
+        break
+      }
     }
   }
   if (problems.length > 0) {

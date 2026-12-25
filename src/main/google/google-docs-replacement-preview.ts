@@ -1,84 +1,129 @@
-import { GoogleToolError } from './google-api-client'
+import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
 
-function lowercaseBoundaries(original: string, folded: string): Int32Array {
-  const boundaries = new Int32Array(folded.length + 1).fill(-1)
-  let sourceOffset = 0
-  let foldedOffset = 0
-  for (const character of original) {
-    boundaries[foldedOffset] = sourceOffset
-    sourceOffset += character.length
-    // Default contextual lowercasing changes sigma's shape, but not its length.
-    foldedOffset += character.toLowerCase().length
+const MAX_CODE_UNITS = 2_000_000
+const YIELD_AFTER_MS = 8
+const CLOCK_CHECK_UNITS = 16_384
+const STEP_UNITS = 64
+const JOIN_AFTER_PARTS = 8_192
+// The only letter whose lowercase form is longer (two code units).
+const DOTTED_I = '\u0130'
+
+type PreviewText = { original: string; folded: string }
+type FoundText = { foldedNeedle: string; text: PreviewText; starts: number[] }
+
+/** Offsets must be asked for in ascending order; undefined means inside a lowercase expansion. */
+function sourceOffsets({ original, folded }: PreviewText): (at: number) => number | undefined {
+  let expanded = 0
+  let next = folded.length === original.length ? -1 : original.indexOf(DOTTED_I)
+  return (at) => {
+    while (next !== -1 && next + expanded + 1 < at) {
+      expanded++
+      next = original.indexOf(DOTTED_I, next + 1)
+    }
+    return next !== -1 && next + expanded + 1 === at ? undefined : at - expanded
   }
-  boundaries[foldedOffset] = sourceOffset
-  return boundaries
 }
 
-/** Keep original casing between requests: changing a prefix can change a later sigma match. */
-export function prepareDocTextReplacement(
-  texts: readonly string[],
-  old: string,
-  replacement: string,
+/** The doc's text as each replacement would leave it. Only changed paragraphs are folded again. */
+export async function createDocReplacementPreview(
+  originals: readonly string[],
   matchCase: boolean
-): { count: number; preview: (maxCodeUnits: number) => string[] } {
-  const wanted = matchCase ? old : old.toLowerCase()
-  let count = 0
-  const segments = texts.map((original) => {
-    const folded = matchCase ? original : original.toLowerCase()
-    const starts: number[] = []
-    if (wanted.length > 0) {
-      for (
-        let at = folded.indexOf(wanted);
-        at !== -1;
-        at = folded.indexOf(wanted, at + wanted.length)
-      ) {
-        starts.push(at)
-      }
+) {
+  // The caller just read the whole doc, so a large one yields at the first clock check.
+  let sliceStart = 0
+  let units = 0
+  const yieldDue = (work: number) => {
+    units += work
+    if (units < CLOCK_CHECK_UNITS) {
+      return false
     }
-    count += starts.length
-    return { original, folded, starts }
-  })
+    units = 0
+    return performance.now() - sliceStart >= YIELD_AFTER_MS
+  }
+  const pause = async () => {
+    await yieldToEventLoop()
+    sliceStart = performance.now()
+  }
+  const fold = (value: string) => (matchCase ? value : value.toLowerCase())
+
+  const texts: PreviewText[] = []
+  let size = 0
+  for (const original of originals) {
+    if (yieldDue(original.length + STEP_UNITS)) {
+      await pause()
+    }
+    texts.push({ original, folded: fold(original) })
+    size += original.length
+  }
+  // An already larger document may still shrink.
+  const maxCodeUnits = Math.max(MAX_CODE_UNITS, size)
 
   return {
-    count,
-    preview(maxCodeUnits) {
-      let size = texts.reduce((total, text) => total + text.length, 0)
-      const plans = segments.map(({ original, folded, starts }) => {
-        const boundaries =
-          starts.length > 0 && folded.length !== original.length
-            ? lowercaseBoundaries(original, folded)
-            : undefined
-        const ranges = starts.map((at): [number, number] => {
-          const start = boundaries ? boundaries[at] : at
-          const end = boundaries ? boundaries[at + wanted.length] : at + wanted.length
-          if (start === undefined || end === undefined || start < 0 || end < 0) {
-            throw new GoogleToolError(
-              'Nothing changed. A case-insensitive match splits a lowercase character expansion, so later replacements cannot be checked safely. Use --match-case or split the batch.'
-            )
+    async find(needle: string): Promise<{ count: number; found: FoundText[] }> {
+      const foldedNeedle = fold(needle)
+      const found: FoundText[] = []
+      let count = 0
+      for (const text of foldedNeedle ? texts : []) {
+        if (yieldDue(text.folded.length + STEP_UNITS)) {
+          await pause()
+        }
+        const starts: number[] = []
+        let at = text.folded.indexOf(foldedNeedle)
+        while (at !== -1) {
+          starts.push(at)
+          if (yieldDue(STEP_UNITS)) {
+            await pause()
+          }
+          at = text.folded.indexOf(foldedNeedle, at + foldedNeedle.length)
+        }
+        if (starts.length > 0) {
+          found.push({ foldedNeedle, text, starts })
+          count += starts.length
+        }
+      }
+      return { count, found }
+    },
+
+    /** After any other answer than 'replaced', the preview is unusable. */
+    async replace(
+      found: readonly FoundText[],
+      replacement: string
+    ): Promise<'replaced' | 'splits-letter' | 'too-large'> {
+      for (const { foldedNeedle, text, starts } of found) {
+        const { original } = text
+        const sourceOffset = sourceOffsets(text)
+        const chunks: string[] = []
+        let parts: string[] = []
+        let from = 0
+        for (const at of starts) {
+          const start = sourceOffset(at)
+          const end = sourceOffset(at + foldedNeedle.length)
+          if (start === undefined || end === undefined) {
+            return 'splits-letter'
           }
           size += replacement.length - (end - start)
-          return [start, end]
-        })
-        return { original, ranges }
-      })
-      if (size > maxCodeUnits) {
-        throw new GoogleToolError(
-          'Nothing changed. This replacement batch exceeds the local preview budget. Use a smaller batch.'
-        )
-      }
-      return plans.map(({ original, ranges }) => {
-        if (ranges.length === 0) {
-          return original
-        }
-        const parts: string[] = []
-        let from = 0
-        for (const [start, end] of ranges) {
+          if (size > maxCodeUnits) {
+            return 'too-large'
+          }
           parts.push(original.slice(from, start), replacement)
           from = end
+          if (parts.length >= JOIN_AFTER_PARTS) {
+            chunks.push(parts.join(''))
+            parts = []
+          }
+          if (yieldDue(STEP_UNITS)) {
+            await pause()
+          }
         }
-        parts.push(original.slice(from))
-        return parts.join('')
-      })
+        chunks.push(...parts, original.slice(from))
+        // Keep original casing: changing a prefix can change a later sigma match.
+        text.original = chunks.join('')
+        if (yieldDue(text.original.length)) {
+          await pause()
+        }
+        text.folded = fold(text.original)
+      }
+      return 'replaced'
     }
   }
 }
