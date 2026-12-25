@@ -139,3 +139,42 @@ export function createWorkerBriefWriteGuard(
     ? createLaunchedAgentWriteGuard(runtime, agent, { unprovableHost: 'write-unless-shell' })
     : null
 }
+
+type GuardedBriefWrite = {
+  beforeWrite: (ptyId: string) => Promise<void>
+  onHeldPromptRetry: (retry: Promise<void>) => void
+}
+
+/** Checks each write of a worker brief, a held-prompt retry's later Enter included: a stop hands
+ *  the terminal back, so `mayTakeBrief` turning false keeps the rest of the brief out. */
+export async function sendGuardedWorkerBrief<TReceipt>(
+  guard: LaunchedAgentWriteGuard | null,
+  mayTakeBrief: () => boolean,
+  send: (write: GuardedBriefWrite) => Promise<TReceipt>
+): Promise<TReceipt> {
+  const assertTakesBrief = (): void => {
+    if (!mayTakeBrief()) {
+      throw new Error('request_aborted')
+    }
+  }
+  let heldPromptRetry: Promise<void> | undefined
+  try {
+    return await send({
+      beforeWrite: async (ptyId) => {
+        assertTakesBrief()
+        await guard?.beforeWrite(ptyId)
+        // The foreground read awaits, and a stop can land meanwhile.
+        assertTakesBrief()
+      },
+      onHeldPromptRetry: (retry) => {
+        heldPromptRetry = retry
+      }
+    })
+  } finally {
+    if (heldPromptRetry) {
+      void heldPromptRetry.finally(() => guard?.dispose())
+    } else {
+      guard?.dispose()
+    }
+  }
+}

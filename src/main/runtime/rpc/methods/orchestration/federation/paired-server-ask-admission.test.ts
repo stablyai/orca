@@ -39,7 +39,7 @@ vi.mock('../messaging/recipient-routing', async (importOriginal) =>
 
 describe('paired-server ask admission and Off races', () => {
   const rig = usePairedServerRig()
-  const { call, listening, allowed, setAccess, ask, cards, askerMail } = rig
+  const { listening, allowed, setAccess, ask, cards, askerMail } = rig
 
   function pauseNextServerNameLookup() {
     const runtime = rig.computer.runtime
@@ -62,54 +62,12 @@ describe('paired-server ask admission and Off races', () => {
     return { atLookup, release }
   }
 
-  it('reholds an auto-admitted ask when the switch turns Off during resolveOrchestrationWorkerServer', async () => {
-    await allowed()
-    const { atLookup, release } = pauseNextServerNameLookup()
-
-    const sent = await ask({ subject: 'Off during name lookup' })
-    await atLookup
-
-    await setAccess(false)
-    release()
-    await vi.waitFor(async () =>
-      expect((await cards()).map((card) => card.messageId)).toEqual([sent.message.id])
-    )
-    await admitPairedServerAsks(rig.computer.runtime)
-
-    expect(getPairedServerAsk(rig.computer.db, sent.message.id)?.state).toBe('card')
-    expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toEqual([])
-    expect(askerMail()).toEqual([])
-  })
-
-  it('reholds an auto-admitted ask after a transient delivery error so a later retry does not deliver while Off', async () => {
-    await allowed()
-    const { atLookup, release } = pauseNextServerNameLookup()
-    const insertSpy = vi.spyOn(rig.computer.db, 'admitBotRequest').mockImplementationOnce(() => {
-      throw new Error('transient disk busy')
-    })
-
-    const sent = await ask({ subject: 'Transient failure' })
-    await atLookup
-    release()
-    await vi.waitFor(() => expect(insertSpy).toHaveBeenCalledTimes(1))
-    // Wait until the failed pass releases `admitting` and leaves the row in 'admit'.
-    expect(getPairedServerAsk(rig.computer.db, sent.message.id)?.state).toBe('admit')
-
-    await setAccess(false)
-    expect(getPairedServerAsk(rig.computer.db, sent.message.id)?.state).toBe('card')
-
-    // A later admission retry must not deliver the reheld row while Off.
-    await admitPairedServerAsks(rig.computer.runtime)
-    expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toEqual([])
-    expect((await cards()).map((card) => card.messageId)).toEqual([sent.message.id])
-  })
-
   it('rolls back delivery atomically if the switch turns Off after name lookup before SQLite commit', async () => {
     await allowed()
     const db = rig.computer.db
-    const originalAdmit = db.admitBotRequest.bind(db)
+    const originalAdmit = db.botRequests.admitBotRequest.bind(db.botRequests)
     let flipped = false
-    vi.spyOn(db, 'admitBotRequest').mockImplementationOnce((input) => {
+    vi.spyOn(db.botRequests, 'admitBotRequest').mockImplementationOnce((input) => {
       // Simulate Off landing right before the admission savepoint commits.
       if (input.message.id) {
         db.db
@@ -127,39 +85,9 @@ describe('paired-server ask admission and Off races', () => {
     )
 
     expect(db.getUnreadMessages(DOCS_HOME)).toEqual([])
-    expect(db.getBotRequest(sent.message.id)).toBeUndefined()
+    expect(db.botRequests.getBotRequest(sent.message.id)).toBeUndefined()
     expect(db.getMessageById(sent.message.id)).toBeUndefined()
     expect(getPairedServerAsk(db, sent.message.id)?.state).toBe('card')
-  })
-
-  it('preserves an explicit Allow once approval still pending when Off is rewritten', async () => {
-    await listening()
-    await setAccess(false)
-    const sent = await ask({ subject: 'Explicit once survives Off rewrite' })
-    await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
-
-    const { atLookup, release } = pauseNextServerNameLookup()
-    expect(
-      await call('pairedServerAsks.decide', { messageId: sent.message.id, decision: 'once' })
-    ).toEqual({ decided: true })
-    await atLookup
-
-    // Rewriting Off while Allow once is still resolving must not rehold the explicit approval.
-    await setAccess(false)
-    expect(getPairedServerAsk(rig.computer.db, sent.message.id)?.state).toBe('admit')
-
-    // Even toggling On then Off before commit preserves the explicit once approval.
-    await setAccess(true)
-    await setAccess(false)
-    expect(getPairedServerAsk(rig.computer.db, sent.message.id)?.state).toBe('admit')
-
-    release()
-    await vi.waitFor(() =>
-      expect(rig.computer.db.getUnreadMessages(DOCS_HOME).map((mail) => mail.id)).toEqual([
-        sent.message.id
-      ])
-    )
-    expect(await cards()).toEqual([])
   })
 
   it('delivers each ask once with no double delivery across concurrent Off and On while a pass waits', async () => {

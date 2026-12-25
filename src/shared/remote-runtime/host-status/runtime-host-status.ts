@@ -1,6 +1,7 @@
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../control/remote-runtime-shared-control-types'
 import type { RuntimeRpcFailure, RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
+import { errorMessage } from '../../errors/error-message'
 
 export const RUNTIME_HOST_STATUS_CHANNEL = 'runtimeEnvironments:statusChanged'
 
@@ -83,7 +84,7 @@ export function lastVerifiedRuntimeStatus<Status = RuntimeStatus>(
 }
 
 /** Only explicit retirement or auth/protocol refusal withdraws prior host facts; transport loss cannot prove them gone
- * (docs/reference/ssh-execution-boundary.md). */
+ * (docs/agents-md-refs/ssh-execution-boundary.md). */
 export function isRuntimeHostContactRevoked(
   entry:
     | { snapshot?: Pick<RuntimeHostStatusSnapshot, 'verification' | 'retired'> | null }
@@ -115,7 +116,25 @@ export function isRuntimeHostPairingRefused(
   )
 }
 
+/** The dial failed or nothing answered: no evidence the server is there. */
+export const UNREACHED_RUNTIME_HOST_CODES: ReadonlySet<string> = new Set([
+  'remote_runtime_unavailable',
+  'runtime_timeout',
+  'runtime_unavailable'
+])
+
 export type RuntimeHostStatusResponse = RuntimeRpcResponse<RuntimeStatus>
+
+export function runtimeHostStatusTimeout(
+  transport: RuntimeHostStatusSnapshot['transport']
+): RuntimeRpcFailure {
+  return runtimeHostStatusFailure(
+    'runtime_unavailable',
+    transport === 'ready'
+      ? 'Status request timed out.'
+      : 'Timed out waiting for the remote Orca runtime.'
+  )
+}
 
 export function runtimeHostStatusFailure(code: string, message: string): RuntimeRpcFailure {
   return { id: 'status.get', ok: false, error: { code, message } }
@@ -126,7 +145,7 @@ export function runtimeHostStatusError(error: unknown): RuntimeRpcFailure {
     error instanceof Error && 'code' in error && typeof error.code === 'string'
       ? error.code
       : 'runtime_unavailable'
-  return runtimeHostStatusFailure(code, error instanceof Error ? error.message : String(error))
+  return runtimeHostStatusFailure(code, errorMessage(error))
 }
 
 // A Relay credential the cell refused, with none left to dial, ends as a refusal does: no retry.

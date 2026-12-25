@@ -14,7 +14,7 @@ import {
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
-import { isHome } from '../../../../../../shared/bots/bot-homes'
+import { isHome } from '../../../../../../shared/bots/workspaces/bot-homes'
 import {
   getWorktreeHostIdentity,
   isWorktreeHostIdentity

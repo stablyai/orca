@@ -1,7 +1,8 @@
 // What a bot chat's agent was given, as far as Orca knows: per session, in memory.
 import { join } from 'node:path'
+import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { botContextNoteBody, type BotContextChange } from '../../shared/bots/bot-context-note'
+import { botContextNoteBody, type BotContextChange } from '../../shared/bots/turns/bot-context-note'
 import { type BotListReceipt, freshBotLists, unknownBotLists } from './bot-turn-lists'
 import type { BotMemoryTopics } from './bot-turn-memory-update'
 import {
@@ -10,9 +11,11 @@ import {
   botMemoryTopicsUpdateText,
   botMemoryUpdateText,
   botSoulUpdateText,
+  changedBotMemoryTopics,
   botTurnFingerprint as fingerprint
 } from './bot-turn-memory-update'
-import type { BotTurnSkills } from './bot-turn-linked-skills'
+import { type BotTurnSkills, skillsAfterCompaction } from './bot-turn-linked-skills'
+import type { BotTurnCarried } from './bot-turn-carried'
 import type { BotTurnMemorySnapshot } from './bot-turn-memory-receipt'
 import type { BotHomeFilesystem } from './bot-home'
 import { readBotHomeFiles, type BotHomeFiles } from './bot-preamble'
@@ -41,6 +44,8 @@ export type BotTurnGiven = BotTurnSkills & {
   /** memory/ when the running turn started (its key); null: unchecked. */
   topicsAtStart: string | null
   lists: BotListReceipt
+  /** What recent sends gave, until one is known to have never run. */
+  carried: readonly BotTurnCarried[]
   /** Persisted idle-item memo (`JSON.stringify([[number, lastEventId], ...])`); null: none yet. */
   idleItems: string | null
   /** Persisted person-turn count for the unanswered-question reminder; null: none yet. */
@@ -55,14 +60,31 @@ export type BotTurnGiven = BotTurnSkills & {
   receiptAtStart: BotTurnMemorySnapshot | null
   /** The journal read through at the last turn end; null before the first. */
   scannedThrough: number | null
+  /** Where the chat's last turn end before Orca started read through; null: not saved. */
+  resumedAfter: AgentJournalCursor | null
   /** Monotonic counter bumped on launch, handover/plan, and turnEnded entry so stale ends never mark idle. */
   turnEpoch: number
   /** Highest completedAt observed across settled turns; null until a turn with a finite completedAt settles. */
   lastTurnCompletedAt: number | null
   /** True while a turn may be in flight (from launch/handover/plan/turnEnded entry until endBotTurnMemory settles). */
   turnActive: boolean
+  /** The latest turn whose facts no turn end has marked yet; null: none. */
+  untaggedEpoch: number | null
   /** Orca's Tools and Rules: the host's now, and what the agent holds. */
   orcaRules: BotTurnRules
+}
+
+export function runningBotTurn(turnEpoch: number) {
+  return { turnEpoch, turnActive: true, untaggedEpoch: turnEpoch }
+}
+
+export const readThroughKey = ({ epoch, sequence }: AgentJournalCursor): string =>
+  `${epoch}:${sequence}`
+
+function parsedReadThrough(key: string | undefined): AgentJournalCursor | null {
+  const [, epoch, digits] = /^(.+):(\d+)$/.exec(key ?? '') ?? []
+  const sequence = Number(digits)
+  return epoch && Number.isSafeInteger(sequence) ? { epoch, sequence } : null
 }
 
 /** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
@@ -82,8 +104,11 @@ export function launchedBotTurnGiven(launch: {
   resumed: boolean
   /** Persisted keys from the session record for resumes across host restart. */
   recordedKeys?: AgentSessionBotContextKeys
+  /** What it held before a compaction cleared them. */
+  heldKeys?: AgentSessionBotContextKeys
 }): BotTurnGiven {
   const { files, delivered, prior, resumed, recordedKeys } = launch
+  const lastKeys = resumed ? (recordedKeys ?? launch.heldKeys) : undefined
   const launchedHomeKeys = { soul: fingerprint(files.soul), memory: fingerprint(files.memory) }
   // A rewind wipes the record's rules receipt; ignore in-memory `prior` from before the rewind.
   const rewound =
@@ -104,15 +129,15 @@ export function launchedBotTurnGiven(launch: {
         ? kept.memoryText
         : null,
     lastHad: {
-      soul: prior?.soul ?? prior?.lastHad.soul ?? (resumed ? (recordedKeys?.soul ?? null) : null),
-      memory:
-        prior?.memory ?? prior?.lastHad.memory ?? (resumed ? (recordedKeys?.memory ?? null) : null)
+      soul: prior?.soul ?? prior?.lastHad.soul ?? lastKeys?.soul ?? null,
+      memory: prior?.memory ?? prior?.lastHad.memory ?? lastKeys?.memory ?? null
     },
     launchedHomeKeys,
     topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
     // A failed receipt write can leave a stale digest on disk. Trust only this host's live copy.
     lists: resumed ? (kept?.lists ?? unknownBotLists()) : freshBotLists(),
+    carried: kept?.carried ?? [],
     idleItems: resumedKey('idleItems'),
     personTurns: resumedKey('personTurns'),
     firstRunRulesGiven: kept?.firstRunRulesGiven ?? false,
@@ -120,18 +145,23 @@ export function launchedBotTurnGiven(launch: {
     memoryAtStart: null,
     receiptAtStart: null,
     scannedThrough: kept?.scannedThrough ?? null,
+    resumedAfter: kept
+      ? kept.resumedAfter
+      : parsedReadThrough(resumed ? recordedKeys?.readThrough : undefined),
     turnEpoch: (prior?.turnEpoch ?? 0) + 1,
     lastTurnCompletedAt: resumed ? (prior?.lastTurnCompletedAt ?? null) : null,
     turnActive: true,
+    untaggedEpoch: prior?.untaggedEpoch ?? null,
     skillsNow: null,
     skills: fingerprint(null),
+    launchedSkills: fingerprint(null),
     skillProjects: launch.skillProjects,
     orcaRules: botLaunchedTurnRules(launch.orcaRules)
   }
 }
 
-/** Forget what the agent holds of home files and recent chats (compaction or rewind), keeping
- *  `lastHad` so the UI row names only files that actually changed. */
+/** Forget what the agent holds of home files, recent chats and skill updates (compaction or
+ *  rewind), keeping `lastHad` so the UI row names only files that actually changed. */
 export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> {
   return {
     soul: null,
@@ -139,9 +169,12 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     memoryText: null,
     // An in-flight send can populate even a previously empty list after compaction.
     lists: unknownBotLists(),
+    // Orca's rules are held apart from the files.
+    carried: entry.carried.flatMap(({ id, orcaRules }) => (orcaRules ? [{ id, orcaRules }] : [])),
     idleItems: null,
     personTurns: null,
     firstRunRulesGiven: false,
+    skills: skillsAfterCompaction(entry),
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory
@@ -220,6 +253,13 @@ export function botTurnHomeUpdate(
     updates: [soulNow, memoryNow, topicsNow],
     note: changed.length > 0 ? botContextNoteBody({ botId: entry.botId, changed }) : null,
     contextKeys,
+    carried: {
+      soul: soulNow !== null,
+      memory: memoryNow !== null,
+      ...(topicsNow && entry.topics
+        ? { topics: changedBotMemoryTopics(entry.topics, topicsRead) }
+        : {})
+    },
     given: () => ({
       ...(files.soul === undefined ? {} : { soul }),
       ...(files.memory === undefined

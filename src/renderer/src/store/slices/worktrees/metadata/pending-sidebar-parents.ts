@@ -8,9 +8,9 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { buildRowsByHostIdentity } from './cross-store-lineage-records'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 type PendingParent = {
   childInstanceId: Worktree['instanceId']
@@ -56,8 +56,8 @@ export function overlayPendingSidebarParents(
 }
 
 export function createWithPendingSidebarParent(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['withPendingSidebarParent'] {
   return async (children, parent, save) => {
     const next = new Map(get().pendingSidebarParents)
