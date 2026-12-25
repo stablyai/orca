@@ -13,6 +13,7 @@ const persistedEditorFileSchema = lazyZodSchema(() =>
     externalSshTargetId: z.string().trim().min(1).optional(),
     dirtyDraftContent: z.string().optional(),
     lastKnownDiskSignature: z.string().optional(),
+    fromProjectMove: z.literal(true).optional(),
     readOnly: z.boolean().optional(),
     liveTail: z.boolean().optional(),
     isUntitled: z.boolean().optional(),

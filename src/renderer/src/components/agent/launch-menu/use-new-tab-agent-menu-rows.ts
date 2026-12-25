@@ -10,7 +10,10 @@ import {
   useAppStateViewActive,
   useAppStateValue
 } from '@/store/retained-views/app-state-view'
-import type { AgentMenuRowsTarget, NewTabAgentMenuModel } from './new-tab-agent-menu-model'
+import type {
+  AgentMenuRowsTarget,
+  NewTabAgentMenuModel
+} from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { newTabMenuChatAgents } from './new-tab-menu-chat-agents'
 
 import { useMemo } from 'react'

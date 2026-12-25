@@ -15,7 +15,7 @@ import {
   getGitHubLocalGitOptionArgs,
   getGitHubRepoConnectionId,
   readGitHubRepoUnlessWslStopped
-} from './github-repo-routing'
+} from '../../github/repositories/github-repo-routing'
 
 export function registerGitHubPRReadHandlers(
   store: Store,

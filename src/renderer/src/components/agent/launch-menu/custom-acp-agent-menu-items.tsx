@@ -12,9 +12,9 @@ import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-o
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { customAcpDefaultAgentForWorktree } from '@/lib/agent-session/launch/shortcuts/custom-acp-default-agent'
 import { useTranslate } from '@/i18n/use-translate'
-import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { launchCustomAcpAgentChat } from '@/lib/agent-session/launch/new-tab/launch-custom-acp-agent-chat'
-import type { CustomAcpAgentMenuRow } from './new-tab-agent-menu-model'
+import type { CustomAcpAgentMenuRow } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 
 export type CustomAcpAgentLaunchTarget = {
   worktreeId: string

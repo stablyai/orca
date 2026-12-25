@@ -14,6 +14,8 @@ export type AcpUpdateNormalization = {
   normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
   /** Replaces an option's own label when it misstates what the agent remembers. */
   permissionOptionLabel?(option: PermissionOption): string | undefined
+  /** Text in a permission request's content says why the agent asks, so its card shows it. */
+  permissionContentIsReason?: true
 }
 
 /** A known session update's notification, its message chunk named by the row the dialect keys it to. */

@@ -13,7 +13,7 @@ import {
   readHostStructuredAgents,
   type HostStructuredAgentsStatuses
 } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
-import type { CustomAcpAgentMenuRow } from './new-tab-agent-menu-model'
+import type { CustomAcpAgentMenuRow } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 
 export function newTabMenuChatAgents(input: {
   /** The workspace runs on this machine. */
