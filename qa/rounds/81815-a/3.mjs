@@ -1,2 +1,2 @@
 import { run } from '../../typing.mjs'
-await run(['many', 'move12'], ['many', 'move6'], ['many', 'sleep6'])
+await run(['many', 'sleep6'], ['many', 'move12'], ['many', 'sleep6'])
