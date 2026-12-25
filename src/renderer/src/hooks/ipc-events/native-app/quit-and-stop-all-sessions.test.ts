@@ -20,37 +20,37 @@ const WSL_SERVER = 'wsl-repo::/home/me/wsl-app'
 const TWIN = 'twin-repo::/work/twin'
 // Two servers reach the same SSH host.
 const PROXIED_SSH = 'proxied-repo::/srv/proxied'
+const SERVER_SSH = 'server-ssh-repo::/srv/app'
 
 afterEach(() => vi.unstubAllGlobals())
 
-const twinHosts = ['local', 'runtime:env-server']
-// Which workspace, and whose copy of it, is selected must not change what closes.
-const selections = [
-  { active: 'a server workspace', activeWorktreeId: SERVER, host: null, twinHosts, twinKills: [] },
-  {
-    active: "a server's twin",
-    activeWorktreeId: TWIN,
-    host: 'runtime:env-server',
-    twinHosts,
-    twinKills: []
-  },
-  {
-    active: "an unreachable server's twin",
-    activeWorktreeId: TWIN,
-    host: 'runtime:env-server',
-    twinHosts: ['local'],
-    twinKills: []
-  },
-  {
-    active: "this computer's twin",
-    activeWorktreeId: TWIN,
-    host: 'local',
-    twinHosts,
-    twinKills: ['pty-twin', 'ssh:devbox@@pty-2']
-  }
-] as const
+const OWN_TWIN_PTYS = ['pty-twin', 'pty-twin-unstamped', 'ssh:devbox@@pty-2']
+const BOTH = ['local', 'runtime:env-server']
 
-it.each(selections)("stops only this computer's terminals from $active", async (selected) => {
+type TwinCase = {
+  rows: string[]
+  selected: 'env-server' | 'local' | null
+  unproven: 'stays' | 'closes'
+  kills: boolean
+}
+
+// `unproven`: what happens to a tab nothing attributes. `kills`: whether the twin's own PTYs get a
+// direct kill, which needs the workspace to resolve to this computer; the daemon sweep takes the rest.
+it.each`
+  rows                      | selected        | unproven    | kills
+  ${BOTH}                   | ${null}         | ${'stays'}  | ${false}
+  ${BOTH}                   | ${'env-server'} | ${'stays'}  | ${false}
+  ${BOTH}                   | ${'local'}      | ${'stays'}  | ${true}
+  ${['local']}              | ${null}         | ${'closes'} | ${true}
+  ${['local']}              | ${'env-server'} | ${'stays'}  | ${false}
+  ${['local']}              | ${'local'}      | ${'closes'} | ${true}
+  ${['runtime:env-server']} | ${null}         | ${'stays'}  | ${false}
+  ${['runtime:env-server']} | ${'env-server'} | ${'stays'}  | ${false}
+  ${['runtime:env-server']} | ${'local'}      | ${'stays'}  | ${true}
+  ${[]}                     | ${null}         | ${'closes'} | ${false}
+  ${[]}                     | ${'env-server'} | ${'stays'}  | ${false}
+  ${[]}                     | ${'local'}      | ${'closes'} | ${true}
+`("stops this computer's terminals: twin rows $rows, selected $selected", async (row: TwinCase) => {
   // Tab id -> its workspace and the PTYs of its panes.
   const tabs: Record<string, { workspace: string; ptyIds: string[]; host?: string }> = {
     local: { workspace: LOCAL, ptyIds: ['pty-local'] },
@@ -64,14 +64,21 @@ it.each(selections)("stops only this computer's terminals from $active", async (
     'server-folder': { workspace: SERVER_FOLDER, ptyIds: [] },
     'wsl-server': { workspace: WSL_SERVER, ptyIds: ['remote:env-wsl@@term-1'] },
     'wsl-server-unloaded': { workspace: WSL_SERVER, ptyIds: [] },
-    'split-with-server-pane': { workspace: LOCAL, ptyIds: ['pty-split', 'remote:env-server@@t2'] },
+    'split-with-server-pane': {
+      workspace: LOCAL,
+      ptyIds: ['pty-split', 'remote:env-server@@t2']
+    },
     'pending-on-server': { workspace: LOCAL, ptyIds: [], host: 'runtime:env-server' },
     'twin-local': { workspace: TWIN, ptyIds: ['pty-twin'], host: 'local' },
     'twin-local-unloaded': { workspace: TWIN, ptyIds: [], host: 'local' },
+    'twin-local-unstamped': { workspace: TWIN, ptyIds: ['pty-twin-unstamped'] },
     'twin-ssh': { workspace: TWIN, ptyIds: ['ssh:devbox@@pty-2'] },
     'twin-server': { workspace: TWIN, ptyIds: ['remote:env-server@@t3'] },
     'twin-pending-on-server': { workspace: TWIN, ptyIds: [], host: 'runtime:env-server' },
     'twin-unproven': { workspace: TWIN, ptyIds: [] },
+    // Only its saved layout has a PTY id, which may be the server's own.
+    'twin-layout-hint': { workspace: TWIN, ptyIds: [] },
+    'server-ssh': { workspace: SERVER_SSH, ptyIds: ['ssh:devbox@@pty-4'] },
     'proxied-ssh': { workspace: PROXIED_SSH, ptyIds: ['ssh:devbox@@pty-3'] }
   }
   const byWorkspace = <T>(row: (id: string, tab: (typeof tabs)[string]) => T) => {
@@ -87,8 +94,9 @@ it.each(selections)("stops only this computer's terminals from $active", async (
     workspaceSessionReady: true,
     terminalStartupRestorationReady: true,
     hydrationSucceeded: true,
-    activeWorktreeId: selected.activeWorktreeId,
-    activeWorkspaceExecutionHostId: selected.host,
+    activeWorktreeId: row.selected ? TWIN : SERVER,
+    activeWorkspaceExecutionHostId:
+      row.selected === 'env-server' ? 'runtime:env-server' : row.selected,
     repos: [
       { id: 'local-repo', executionHostId: 'local' },
       { id: 'ssh-repo', connectionId: 'devbox' },
@@ -100,7 +108,10 @@ it.each(selections)("stops only this computer's terminals from $active", async (
       'ssh-repo': [worktree(SSH, 'ssh:devbox')],
       'server-repo': [worktree(SERVER, 'runtime:env-server')],
       'wsl-repo': [worktree(WSL_SERVER, 'runtime:env-wsl')],
-      'twin-repo': selected.twinHosts.map((hostId) => worktree(TWIN, hostId)),
+      'twin-repo': row.rows.map((hostId) => worktree(TWIN, hostId)),
+      'server-ssh-repo': [
+        { ...worktree(SERVER_SSH, 'ssh:devbox'), runtimeOwnerEnvironmentId: 'env-server' }
+      ],
       'proxied-repo': ['env-server', 'env-wsl'].map((runtimeOwnerEnvironmentId) => ({
         ...worktree(PROXIED_SSH, 'ssh:devbox'),
         runtimeOwnerEnvironmentId
@@ -130,7 +141,8 @@ it.each(selections)("stops only this computer's terminals from $active", async (
       contentType: 'terminal',
       executionHostId: tab.host
     })),
-    ptyIdsByTabId: Object.fromEntries(Object.entries(tabs).map(([id, tab]) => [id, tab.ptyIds]))
+    ptyIdsByTabId: Object.fromEntries(Object.entries(tabs).map(([id, tab]) => [id, tab.ptyIds])),
+    terminalLayoutsByTabId: { 'twin-layout-hint': { ptyIdsByLeafId: { leaf: 'pty-hint' } } }
   } as unknown as Partial<AppState>)
 
   const serverCall = vi.fn().mockResolvedValue({ ok: true, result: {} })
@@ -163,17 +175,23 @@ it.each(selections)("stops only this computer's terminals from $active", async (
     'proxied-ssh',
     'server',
     'server-folder',
+    'server-ssh',
     'server-unloaded',
     'split-with-server-pane',
+    ...(row.unproven === 'stays' ? ['twin-layout-hint'] : []),
     'twin-pending-on-server',
     'twin-server',
-    'twin-unproven',
+    ...(row.unproven === 'stays' ? ['twin-unproven'] : []),
     'wsl-server',
     'wsl-server-unloaded'
   ])
   const killed = ['pty-folder', 'pty-legacy-ssh', 'pty-local', 'ssh:devbox@@pty-1']
   expect(killPty.mock.calls.flat().toSorted()).toEqual(
-    [...killed, ...selected.twinKills].toSorted()
+    [
+      ...killed,
+      ...(row.kills ? OWN_TWIN_PTYS : []),
+      ...(row.kills && row.unproven === 'closes' ? ['pty-hint'] : [])
+    ].toSorted()
   )
   expect(quit).toHaveBeenCalledTimes(1)
 })

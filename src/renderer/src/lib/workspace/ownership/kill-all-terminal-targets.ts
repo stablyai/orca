@@ -3,46 +3,53 @@ import type { AppState } from '@/store/types'
 import { ownWorkspaceEntries } from './own-workspace-entries'
 import { resolveTerminalPtyOwner } from './terminal-worktree-route'
 import { resolveWorktreeOperationRouteResultForHost } from './worktree-operation-route'
+import type { TerminalTabRetirementState } from '@/store/terminals/retirement/terminal-tab-retirement'
 import {
-  collectPtyIdsForTab,
-  type TerminalTabRetirementState
-} from '@/store/terminals/retirement/terminal-tab-retirement'
+  terminalPtyHostEvidence,
+  type HostEvidence
+} from '@/store/repos/repo-removal-host-twin-attribution'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { getPtyExecutionHost } from '../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 
 export type KillAllTerminalSurfaceState = TerminalTabRetirementState &
   Pick<AppState, 'activeWorktreeId'>
 
 type TabEvidence = { rowPtyId?: string | null; unifiedHost?: string | null }
 
-/** Two hosts claim the workspace, so the tab's own PTYs and host stamp must all name this computer or its SSH hosts. */
-function isOwnedInContestedWorkspace(
+/** The tab's own PTYs and host stamp decide; the workspace's owner speaks only for a tab they don't settle. */
+function isOwnTerminal(
   state: KillAllTerminalSurfaceState,
   worktreeId: string,
-  ptyIds: readonly string[],
-  stampedHost: string | null | undefined
+  evidence: readonly HostEvidence[],
+  isOwnWorkspace: boolean
 ): boolean {
-  // Servers' PTYs carry `remote:` ids, so an id naming no host is ours.
-  const hosts = ptyIds.map((ptyId) => getPtyExecutionHost(ptyId) ?? LOCAL_EXECUTION_HOST_ID)
-  const stamp = parseExecutionHostId(stampedHost)
-  if (stamp) {
-    hosts.push(stamp.id)
+  let isProven = false
+  let isUnclear = false
+  for (const host of evidence) {
+    if (host === null) {
+      continue
+    }
+    // Off this computer, with no owner named.
+    if (host === 'foreign') {
+      return false
+    }
+    // An `ssh:` host may be reached through a paired server.
+    const route = resolveWorktreeOperationRouteResultForHost(
+      state,
+      worktreeId,
+      host === 'non-runtime' ? LOCAL_EXECUTION_HOST_ID : host
+    )
+    if (route.kind !== 'resolved') {
+      isUnclear = true
+    } else if (route.route.runtimeEnvironmentId !== null) {
+      return false
+    } else {
+      isProven = true
+    }
   }
-  return (
-    hosts.length > 0 &&
-    hosts.every((host) => {
-      if (host === 'foreign') {
-        return false
-      }
-      // An `ssh:` host may be reached through a paired server.
-      const route = resolveWorktreeOperationRouteResultForHost(state, worktreeId, host)
-      return route.kind === 'resolved' && route.route.runtimeEnvironmentId === null
-    })
-  )
+  return (isProven && !isUnclear) || isOwnWorkspace
 }
 
 // A paired server's tab is that server's to close (#38135), and an unproven owner stays open.
@@ -72,22 +79,17 @@ function ownedTerminalIdsByWorktree(state: KillAllTerminalSurfaceState): Map<str
   const unselected = { ...state, activeWorkspaceExecutionHostId: null }
   const owned = new Map<string, Set<string>>()
   for (const [worktreeId, byTerminal] of evidenceByWorktree) {
-    const listedOwner = resolveTerminalPtyOwner(unselected, worktreeId).kind
-    // A selection the rows contradict names a host whose row isn't loaded, such as an unreachable server's.
-    const isContested =
-      listedOwner === 'ambiguous' || listedOwner !== resolveTerminalPtyOwner(state, worktreeId).kind
-    if (!isContested && listedOwner === 'runtime') {
-      continue
-    }
-    // A server's split pane or a pending tab's host stamp keeps the whole tab open, even in our workspace.
+    // A selection the rows contradict names a host whose row isn't loaded, so both must say it's ours.
+    const isOwnWorkspace = [unselected, state].every(
+      (view) => resolveTerminalPtyOwner(view, worktreeId).kind === 'non-runtime'
+    )
     const ids = new Set<string>()
     for (const [terminalId, { rowPtyId, unifiedHost }] of byTerminal) {
-      const ptyIds = collectPtyIdsForTab(state, terminalId, rowPtyId)
-      const isOwned = isContested
-        ? isOwnedInContestedWorkspace(state, worktreeId, ptyIds, unifiedHost)
-        : parseExecutionHostId(unifiedHost)?.kind !== 'runtime' &&
-          !ptyIds.some(isRemoteRuntimePtyId)
-      if (isOwned) {
+      const evidence = [
+        ...terminalPtyHostEvidence(state, terminalId, rowPtyId),
+        parseExecutionHostId(unifiedHost)?.id ?? null
+      ]
+      if (isOwnTerminal(state, worktreeId, evidence, isOwnWorkspace)) {
         ids.add(terminalId)
       }
     }
