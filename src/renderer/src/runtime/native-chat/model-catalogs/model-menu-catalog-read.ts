@@ -1,6 +1,7 @@
 import type { AgentSessionModelCatalogResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '../requests/structured-agent-session-call'
+import { hostModelCatalogAgentGeneration } from './host-model-catalog-snapshots'
 import { modelMenuRequestContext, subscribeModelMenuInvalidation } from './model-menu-invalidation'
 
 export type ModelMenuReadScope = {
@@ -34,6 +35,7 @@ export async function readModelMenuCatalog(
     scope.selectedModel,
     scope.relist === true,
     modelMenuRequestContext(scope.target),
+    hostModelCatalogAgentGeneration(scope.target, scope.agent),
     waited
   ])
   let request = pending.get(key)

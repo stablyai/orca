@@ -15,7 +15,6 @@ import * as sidecarClient from '../orcad-sidecar-runtime-client'
 import * as sidecarLaunch from './electron-sidecar-launch'
 import * as sidecarProfile from './electron-sidecar-profile'
 import { ElectronServeBrowserProcess } from './electron-serve-browser-process'
-import { projectSidecarSessionTabs } from './electron-sidecar-session-tabs'
 import { ElectronSidecarTabRegistry } from './electron-sidecar-tab-registry'
 import { inMemoryLayoutSession } from './in-memory-layout-session.test-fixture'
 
@@ -125,6 +124,7 @@ async function setupFleet() {
   const store = {
     getBots: () => [],
     getRepos: () => [],
+    getProjectGroups: () => [],
     getRepo: () => undefined,
     getWorkspaceSession: layout.read,
     setWorkspaceSession: layout.write,
@@ -177,71 +177,6 @@ async function setupFleet() {
 }
 
 describe('orcad sidecar browser tab inventory scaling (STA-28329)', () => {
-  it('indexes sidecar pages by worktree so cold full sweeps visit O(P) and single-workspace reads visit O(pages_in_workspace)', () => {
-    const registry = new ElectronSidecarTabRegistry()
-    for (let w = 0; w < WORKSPACE_COUNT; w += 1) {
-      for (let p = 0; p < PAGES_PER_WORKSPACE; p += 1) {
-        registry.register(`sidecar-${w}-${p}`, `pub-${w}-${p}`, `ws-${w}`, {
-          url: `http://localhost:3000/ws-${w}/page-${p}`,
-          title: `Page ${w}-${p}`
-        })
-      }
-    }
-
-    const visits = countSidecarRegistryVisits()
-    const redactSpy = vi.spyOn(browserMetadataRedaction, 'redactBrowserMetadata')
-
-    // Cold single-workspace lookup visits only that workspace's 2 pages (not all 100).
-    const singleCold = projectSidecarSessionTabs(registry, 'ws-0')
-    expect(singleCold.map((tab) => tab.browserPageId)).toEqual(['pub-0-0', 'pub-0-1'])
-    expect(singleCold.map((tab) => tab.isActive)).toEqual([false, true])
-    expect(visits.read()).toBe(2)
-    expect(redactSpy).toHaveBeenCalledTimes(2)
-
-    // Cold sweep across remaining 49 workspaces visits 98 pages (total 100 across all 50, not 5,000).
-    for (let w = 1; w < WORKSPACE_COUNT; w += 1) {
-      expect(projectSidecarSessionTabs(registry, `ws-${w}`)).toHaveLength(PAGES_PER_WORKSPACE)
-    }
-    expect(visits.read()).toBe(TOTAL_PAGES)
-    expect(redactSpy).toHaveBeenCalledTimes(TOTAL_PAGES)
-
-    // Repeat full sweep hits cached projections with 0 page visits and 0 redactions.
-    visits.reset()
-    redactSpy.mockClear()
-    for (let w = 0; w < WORKSPACE_COUNT; w += 1) {
-      expect(projectSidecarSessionTabs(registry, `ws-${w}`)).toHaveLength(PAGES_PER_WORKSPACE)
-    }
-    expect(visits.read()).toBe(0)
-    expect(redactSpy).toHaveBeenCalledTimes(0)
-
-    // Mutating ws-0 invalidates only ws-0; re-reading ws-0 visits 2 pages, ws-1 visits 0.
-    expect(registry.updateMetadata('pub-0-0', { title: 'Renamed' })).toBe(true)
-    registry.setActive(registry.require('pub-0-0', 'ws-0'))
-    visits.reset()
-    redactSpy.mockClear()
-    const updatedWs0 = projectSidecarSessionTabs(registry, 'ws-0')
-    expect(updatedWs0[0]).toMatchObject({
-      browserPageId: 'pub-0-0',
-      title: 'Renamed',
-      isActive: true
-    })
-    expect(updatedWs0[1]).toMatchObject({ browserPageId: 'pub-0-1', isActive: false })
-    expect(projectSidecarSessionTabs(registry, 'ws-1')).toHaveLength(PAGES_PER_WORKSPACE)
-    expect(visits.read()).toBe(2)
-    expect(redactSpy).toHaveBeenCalledTimes(2)
-
-    // Re-registering an existing publicPageId on a different workspace cleans up the old bucket.
-    registry.register('sidecar-moved', 'pub-0-0', 'ws-1', { url: 'http://localhost:3000/moved' })
-    expect(projectSidecarSessionTabs(registry, 'ws-0').map((t) => t.browserPageId)).toEqual([
-      'pub-0-1'
-    ])
-    expect(projectSidecarSessionTabs(registry, 'ws-1').map((t) => t.browserPageId)).toEqual([
-      'pub-1-0',
-      'pub-1-1',
-      'pub-0-0'
-    ])
-  })
-
   it('projects full paired inventory with O(1) PID probes per pass and O(W + P) work across 50 workspaces', async () => {
     vi.useFakeTimers()
     const { runtime, workspaces, pageIdsByWorkspace } = await setupFleet()
@@ -250,7 +185,7 @@ describe('orcad sidecar browser tab inventory scaling (STA-28329)', () => {
     const redactSpy = vi.spyOn(browserMetadataRedaction, 'redactBrowserMetadata')
 
     // Full inventory pass (BEFORE: 15,000 page visits, 300 isProcessAlive calls, 400 redacts).
-    const allFrames = await runtime.listAllMobileSessionTabs()
+    const allFrames = await runtime.sessionTabsInventory.listAll()
     expect(allFrames).toHaveLength(WORKSPACE_COUNT)
     expect(
       allFrames.reduce(

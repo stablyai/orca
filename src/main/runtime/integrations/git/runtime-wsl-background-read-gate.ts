@@ -10,7 +10,7 @@ import { localGitOptionsForTarget, type RuntimeGitTarget } from './runtime-git-c
 
 /**
  * Paired phone, web and CLI clients poll Git followers no user is looking at; a stopped distro
- * refuses them (E9), as the desktop IPC twin does. The refusal reaches every client version as a
+ * refuses them, as the desktop IPC twin does. The refusal reaches every client version as a
  * plain `runtime_error` carrying its message.
  */
 export async function assertRuntimeReadWslDistroRunning(
@@ -24,7 +24,7 @@ export async function assertRuntimeReadWslDistroRunning(
 }
 
 /**
- * Runs a client's Git read of `target` unless its WSL distro is stopped (E9). `wake` marks a user
+ * Runs a client's Git read of `target` unless its WSL distro is stopped. `wake` marks a user
  * act (opening the view, Retry) that may start it.
  */
 export function readRuntimeGitUnlessWslStopped<T>(
