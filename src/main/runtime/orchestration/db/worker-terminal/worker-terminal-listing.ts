@@ -124,10 +124,11 @@ export function listWorkerTerminalResources(
   const where: string[] = []
   const values: (string | number)[] = []
   if (params.live) {
+    // Unconfirmed starts and stops can block a Task without settling its attempt.
     where.push(`d.rowid IN (
       SELECT active.rowid FROM tasks task
       CROSS JOIN dispatch_contexts active
-      WHERE task.status = 'dispatched' ${params.runId ? 'AND task.run_id = ?' : ''}
+      WHERE task.status IN ('dispatched', 'blocked') ${params.runId ? 'AND task.run_id = ?' : ''}
         AND active.task_id = task.id AND active.run_id = task.run_id
         AND active.status IN ('pending', 'dispatched')
     )`)

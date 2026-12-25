@@ -223,7 +223,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     ],
     booleanFlags: ['live'],
     notes: [
-      'With --live, list pending or dispatched attempts of dispatched Tasks. Reuse --live and the same Run and terminal-state flags with any returned cursor.',
+      'With --live, list pending or dispatched attempts of dispatched or blocked Tasks (not proof of process liveness). Reuse --live and the same Run and terminal-state flags with any returned cursor.',
       'Live filtering excludes cached workers owned by paired servers; use --on <server> for that server’s authoritative list. --include-remote adds execution-host observations for matching rows.',
       'Terminal state is process accounting and is reported separately from Task status; a completed Task can still own a live terminal.',
       'A reclaimable worker with resource.autoReleaseAt is released automatically at that time unless it is reused with worker-start --terminal or kept open (worker-keep-open, worker-start --keep-open, or the user).',

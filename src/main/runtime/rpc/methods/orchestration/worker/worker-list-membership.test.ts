@@ -70,3 +70,35 @@ it('pins live attempt membership independently of terminal custody and newly set
     code: 'invalid_argument'
   })
 })
+
+it('keeps a blocked Task visible while its worker start is unconfirmed, until settlement', async () => {
+  const { db, ctx, activeRunId } = harness.setup()
+  const task = db.createTask({ spec: 'unknown start', runId: activeRunId! })
+  const { dispatch } = db.createStartingWorkerDispatch({
+    taskId: task.id,
+    startOptions: {},
+    creator: { kind: 'system' },
+    maxDepth: 4
+  })
+  db.markWorkerStartUnknown(dispatch.id, 'dispatch_input', 'timed out')
+  expect(db.getTask(task.id)?.status).toBe('blocked')
+  expect(db.getDispatchContextById(dispatch.id)?.status).toBe('pending')
+  const other = db.createTask({ spec: 'blocked without a worker', runId: activeRunId! })
+  db.updateTaskStatus(other.id, 'blocked')
+  const list = () =>
+    harness.call('orchestration.workerList', { run: activeRunId, live: true, limit: 100 }, ctx)
+  expect(await list()).toMatchObject({
+    live: true,
+    workers: [{ dispatchId: dispatch.id, dispatchStatus: 'pending', workerState: 'start_unknown' }],
+    page: { total: 1, hasMore: false }
+  })
+  expect(
+    db.settleWorkerReport({
+      taskId: task.id,
+      dispatchId: dispatch.id,
+      outcome: 'succeeded',
+      result: 'done'
+    })
+  ).toMatchObject({ action: 'settled' })
+  expect(await list()).toMatchObject({ live: true, workers: [], page: { total: 0 } })
+})
