@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import type { AgentJournalRenderItem } from '../../journal/agent-session-journal-types'
 import {
   assistantReplyProse,
-  nativeChatTurnReplyPreviews
+  nativeChatTurnReplyPreviews,
+  projectAgentSessionConversationOutline
 } from './agent-session-conversation-outline'
 
 describe('assistantReplyProse', () => {
@@ -62,5 +64,43 @@ describe('nativeChatTurnReplyPreviews', () => {
     )
 
     expect(previews.get('turn-1')).toBe('P99 dropped by 40%.')
+  })
+})
+
+describe('projectAgentSessionConversationOutline', () => {
+  it("lists what a person wrote, during a run too, and no automation's run", () => {
+    const run = (trigger: 'scheduled' | 'manual') => ({
+      origin: 'automation-run' as const,
+      automationRun: {
+        runId: trigger,
+        automation: {
+          id: 'a1',
+          name: 'Morning check',
+          enabled: true,
+          nextRunAt: 0,
+          updatedAt: 0,
+          dtstart: 0,
+          rrule: 'FREQ=DAILY',
+          workspaceId: null
+        },
+        trigger,
+        instructionsLength: 4
+      }
+    })
+    const items = [
+      { id: 'typed' },
+      { id: 'scheduled', ...run('scheduled') },
+      { id: 'joined-the-run' },
+      { id: 'run-now', ...run('manual') }
+    ].map(({ id, ...fields }, index): AgentJournalRenderItem => ({
+      itemId: id,
+      revision: 1,
+      sequence: index + 1,
+      observedAt: index + 1,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: id }], ...fields }
+    }))
+
+    const listed = projectAgentSessionConversationOutline(items, [])
+    expect(listed.map((entry) => entry.preview)).toEqual(['typed', 'joined-the-run'])
   })
 })

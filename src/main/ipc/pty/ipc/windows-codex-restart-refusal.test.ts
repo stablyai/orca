@@ -6,7 +6,7 @@ import { runPtyIpcSpawn } from './spawn-run'
 import { makeRuntimePtySpawnTestDeps } from '../runtime/spawn-preflight-test-deps-fixture'
 import type { PtySpawnIpcDeps } from './spawn-types'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import { getLocalPtyProvider } from '../provider/registry'
+import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { DaemonPtyInventoryObservation } from '../../../daemon/providers/adapter/daemon-pty-inventory-observation'
 import { createCodexSessionResumeLaunchPreparation } from '../../../codex/history/resume/codex-session-resume-launch-preparation'
 import {

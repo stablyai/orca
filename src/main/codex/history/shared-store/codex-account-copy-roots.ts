@@ -4,7 +4,12 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { MERGE_PENDING_SUFFIX } from '../../../filesystem/merged-directory-link'
 import { COPIES_TRASH_DIR } from './codex-account-history-cleanup-manifest'
 import { rolloutTwinPath } from '../rollouts/codex-rollout-compressed-twin'
-import { lstatOrNull, removeEmptyFolders } from './codex-account-copy-checks'
+import {
+  hasNoLinkBelowHome,
+  isInsideHome,
+  lstatOrNull,
+  removeEmptyFolders
+} from './codex-account-copy-checks'
 
 // Sync file calls on purpose: this runs on the copies cleanup's own worker thread.
 
@@ -143,8 +148,13 @@ export function removeEmptiedCopyFolders(accountHome: string, folders: string[])
   for (const folder of folders) {
     const parts = folder.split('/').filter((part) => part !== '' && part !== '..')
     for (let depth = parts.length; depth > 0; depth -= 1) {
+      const path = join(accountHome, ...parts.slice(0, depth))
       try {
-        rmdirSync(join(accountHome, ...parts.slice(0, depth)))
+        // A folder swapped for a link since the move would send the removal outside the home.
+        if (!hasNoLinkBelowHome(accountHome, path) || !isInsideHome(accountHome, path)) {
+          break
+        }
+        rmdirSync(path)
       } catch {
         // Not empty, or held: it and its parents stay.
         break

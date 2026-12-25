@@ -238,7 +238,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
     'wslHosts:add',
     async (
       _event,
-      request: { distro: string; startIfStopped?: boolean }
+      request: { distro: string; startIfStopped?: boolean; setAsideLeftovers?: boolean }
     ): Promise<WslHostAddResult> => {
       // Serve-only, or a block learned this run, keeps saved hosts working but admits none.
       if (!wslHostsAcceptNewWork()) {
@@ -273,6 +273,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
         pastLiveTerminals?: unknown
         withdrawPendingRemoval?: unknown
         acceptReplacedDistro?: unknown
+        setAsideLeftovers?: unknown
       }
     ) => wsl.connect(request.environmentId, wslHostConnectOptions(request))
   )
