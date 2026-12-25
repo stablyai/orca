@@ -2,7 +2,6 @@ import { PLUGIN_HOOK_SPECS } from '../../../shared/plugins/events/plugin-hook-pa
 import { shortPluginBranchName } from '../../../shared/plugins/events/plugin-events'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { notifyPluginHook, pluginHookWanted, runPluginHook } from './plugin-hook-dispatch'
 
 type WorkspaceCreateRequest = { name: string; branchNameOverride?: string; baseBranch?: string }
@@ -58,7 +57,8 @@ export function notifyWorkspaceCreatedPluginHook(event: {
 
 /**
  * Folder workspaces in a project group (`folderWorkspace.create`, agent launches into a new
- * folder, the window's create): one before/create/after boundary around the store write.
+ * folder, the window's create): applies `workspace.create.before` around the store write;
+ * the caller emits `emitWorktreeLifecycle`, which fires `workspace.create.after`.
  */
 export async function createFolderWorkspaceWithPluginHooks<
   Input extends { projectGroupId: string; name?: string },
@@ -77,12 +77,5 @@ export async function createFolderWorkspaceWithPluginHooks<
       request = { ...input, name: decided.name }
     }
   }
-  const workspace = create(request)
-  notifyWorkspaceCreatedPluginHook({
-    worktreeId: folderWorkspaceKey(workspace.id),
-    path: workspace.folderPath,
-    branch: '',
-    folder: true
-  })
-  return workspace
+  return create(request)
 }
