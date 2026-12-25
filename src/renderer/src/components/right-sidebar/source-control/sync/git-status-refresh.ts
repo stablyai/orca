@@ -26,7 +26,7 @@ import {
   finishAutomaticUpstreamRefresh,
   shouldApplyAutomaticUpstreamStatus,
   type AutomaticRefreshOrder
-} from './git-status-refresh-ordering'
+} from '@/store/slices/editor/git/git-status-refresh-ordering'
 
 export type GitStatusRefreshDeps = {
   setGitStatus: (
