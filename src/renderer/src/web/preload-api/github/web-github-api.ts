@@ -142,8 +142,9 @@ export function createGitHubApi(): WebGitHubApi {
       )
     },
     markPRDraft: async (args) => {
-      const status = await getRemoteRuntimeStatus().catch(() => null)
-      if (!status?.capabilities?.includes(MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY)) {
+      // Why: a failed status read surfaces as itself, not as "update the server".
+      const status = await getRemoteRuntimeStatus()
+      if (!status.capabilities?.includes(MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY)) {
         return { ok: false, error: GITHUB_MARK_PR_DRAFT_UPDATE_REQUIRED_MESSAGE }
       }
       return route<WebGitHubResult<'markPRDraft'>>(GITHUB_WEB_RPC_METHODS.markPRDraft, args)

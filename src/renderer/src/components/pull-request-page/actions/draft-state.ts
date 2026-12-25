@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -71,6 +72,18 @@ export async function changePullRequestDraftState(args: {
       return
     }
     args.applyStatePatch(args.nextState)
+    if (args.mergeTarget.kind === 'environment') {
+      notifyWorkItemDetailsMutation(
+        {
+          repoPath: args.repoPath ?? '',
+          repoId: args.item.repoId,
+          sourceContext: args.sourceContext,
+          type: 'pr',
+          number: args.item.number
+        },
+        { local: false }
+      )
+    }
     toast.success(
       toDraft
         ? translate(

@@ -210,7 +210,7 @@ export function PullRequestPageHeader({
             {canConvertToDraft || canClose ? <DropdownMenuSeparator /> : null}
             {canConvertToDraft ? (
               <DropdownMenuItem
-                disabled={stateActions.draftStatePending}
+                disabled={!stateActions.canChangeDraftState}
                 onSelect={stateActions.convertToDraft}
               >
                 <GitPullRequestDraft className="size-4" />
@@ -220,7 +220,7 @@ export function PullRequestPageHeader({
             {canClose ? (
               <DropdownMenuItem
                 variant="destructive"
-                disabled={stateActions.statePending}
+                disabled={stateActions.statePending || stateActions.draftStatePending}
                 onSelect={() => stateActions.changeState('closed')}
               >
                 <GitPullRequestClosed className="size-4" />

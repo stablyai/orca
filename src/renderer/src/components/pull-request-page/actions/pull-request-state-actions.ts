@@ -25,6 +25,8 @@ export type PullRequestStateActions = {
   statePending: boolean
   mergePending: boolean
   draftStatePending: boolean
+  /** Draft and ready changes wait for any other state write, whose late reply would overwrite theirs. */
+  canChangeDraftState: boolean
   reviewPending: boolean
   verdictReady: boolean
   mergeMethods: ReturnType<typeof resolveGitHubPRMergeMethods>
@@ -103,8 +105,10 @@ export function usePullRequestStateActions({
     ]
   )
 
+  const canChangeDraftState =
+    canMergeWithRepoContext && !draftStatePending && !statePending && !mergePending
   const changeDraftState = (nextState: 'open' | 'draft'): void => {
-    if (!canMergeWithRepoContext || draftStatePending) {
+    if (!canChangeDraftState) {
       return
     }
     void changePullRequestDraftState({
@@ -127,13 +131,14 @@ export function usePullRequestStateActions({
     statePending,
     mergePending,
     draftStatePending,
+    canChangeDraftState,
     reviewPending,
     verdictReady,
     mergeMethods,
     changeState: (nextState) =>
       void changePullRequestState({
         canMutateState,
-        statePending,
+        statePending: statePending || draftStatePending,
         nextState,
         localState,
         item,
