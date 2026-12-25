@@ -41,6 +41,7 @@ import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../../shared/agent-hook-listen
 import { applyManagedDataAccountEnvironment } from '../../../managed-data-accounts/launch-environment'
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
+import { forwardWslPolytokenProfile } from '../../../pty/shell-startup/wsl-orca-env'
 
 /** Mutate host-local PTY environment only for local execution; SSH cannot use these loopback endpoints or filesystem paths. */
 export function buildPtyHostEnv(
@@ -285,6 +286,9 @@ export function buildPtyHostEnv(
   delete baseEnv.ORCA_WSL_CLI_DIR
   // WSL wrapper state and development CLI routing require the owning instance's userData root.
   if (opts.isWsl) {
+    if (opts.launchAgent === 'polytoken') {
+      forwardWslPolytokenProfile(baseEnv, opts.explicitEnv)
+    }
     wslInteropHealthMonitor.noteActivity(opts.wslDistro ?? null)
     baseEnv.ORCA_USER_DATA_PATH = opts.userDataPath
     // Advertise the managed WSL CLI name for agent guidance.
@@ -299,11 +303,7 @@ export function buildPtyHostEnv(
     }
     delete baseEnv.ORCA_CLI_COMMAND
   }
-  const cliLauncher = prependOrcaCliDirToChildPath(baseEnv, {
-    isPackaged: opts.isPackaged,
-    userDataPath: opts.userDataPath,
-    resourcesPath: opts.resourcesPath
-  })
+  const cliLauncher = prependOrcaCliDirToChildPath(baseEnv, opts)
   recordWindowsPtyCliPathPrefix(baseEnv, opts.isWsl ? null : cliLauncher)
   appendAgentFallbackDirsToChildPath(baseEnv, process.platform, {
     includeCodexAppFallback: !opts.isWsl

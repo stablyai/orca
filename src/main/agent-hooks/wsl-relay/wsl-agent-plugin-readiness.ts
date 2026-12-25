@@ -51,30 +51,27 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
     return false
   }
   const manager = args.manager ?? wslHookRelayManager
-  if (polytoken) {
-    await manager.ensureForDistro(distro, args.codexHomePath, {
-      command: args.launchCommand,
-      env: args.launchEnv
-    })
-    return Boolean(manager.getGuestEndpointFilePath(distro))
-  }
+  const launch = polytoken
+    ? { command: args.launchCommand, env: args.launchEnv }
+    : kind === 'pi' || kind === 'omp'
+      ? kind
+      : undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
-      manager
-        .ensureForDistro(
-          distro,
-          args.codexHomePath,
-          kind === 'pi' || kind === 'omp' ? kind : undefined
+      manager.ensureForDistro(distro, args.codexHomePath, launch).then(() => {
+        if (!manager.getGuestEndpointFilePath(distro)) {
+          return false
+        }
+        if (polytoken) {
+          return true
+        }
+        return Boolean(
+          claude
+            ? manager.getClaudeAgentView?.(distro)
+            : (kind === 'pi' || kind === 'omp') && manager.getGuestAgentPath(distro, kind)
         )
-        .then(() =>
-          Boolean(
-            manager.getGuestEndpointFilePath(distro) &&
-            (claude
-              ? manager.getClaudeAgentView?.(distro)
-              : (kind === 'pi' || kind === 'omp') && manager.getGuestAgentPath(distro, kind))
-          )
-        ),
+      }),
       new Promise<boolean>((resolve) => {
         timer = setTimeout(() => resolve(false), args.timeoutMs ?? 10_000)
       })

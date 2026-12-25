@@ -57,6 +57,22 @@ function applyWslenvPassthrough(
   env.WSLENV = entries.join(WSLENV_ENTRY_SEPARATOR)
 }
 
+export function forwardWslPolytokenProfile(
+  env: Record<string, string>,
+  explicitEnv?: Readonly<Record<string, string>>
+): void {
+  const entries = parseWslenvEntries(env.WSLENV ?? process.env.WSLENV)
+  for (const key of ['POLYTOKEN_CONFIG_PATH', 'XDG_CONFIG_HOME']) {
+    const value = explicitEnv?.[key]
+    if (value === '' || value?.startsWith('/')) {
+      env[key] = value
+      // Saved paths already name guest directories; /p would translate them a second time.
+      upsertWslenvEntry(entries, `${key}/u`)
+      env.WSLENV = entries.join(WSLENV_ENTRY_SEPARATOR)
+    }
+  }
+}
+
 function worktreeSetupWslenvEntries(env: Record<string, string | undefined>): string[] {
   return [
     // Hooks need raw host paths translated (/p) and already-Linux paths unchanged (/u) (#9206).
