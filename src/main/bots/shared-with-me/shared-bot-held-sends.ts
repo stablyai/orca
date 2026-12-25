@@ -10,14 +10,14 @@ import {
   SHARED_HOSTS_HOLD_WHILE_AWAY,
   type SharedBotHeldState,
   type SharedBotHeldView
-} from '../../../shared/bots/shared-bot-hosts'
+} from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcResponse } from '../../../shared/remote-runtime/rpc/rpc-response-shape'
 import { SendParams } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import {
   sharedBotHeldChat,
   sharedBotHeldRefusal
-} from '../../../shared/bots/shared-bot-held-routing'
+} from '../../../shared/bots/shared-with-me/shared-bot-held-routing'
 import { sharedBotFailure, sharedBotOffline } from './shared-bot-host-answers'
 import { handOffSharedBotMessage, type HandOffResult } from './shared-bot-hand-off'
 import {
@@ -56,7 +56,7 @@ export function namesSharedBotNewChat(params: unknown): boolean {
   return isSharedBotNewChatId(sessionIdOf(params))
 }
 
-export { sharedBotHeldChat } from '../../../shared/bots/shared-bot-held-routing'
+export { sharedBotHeldChat } from '../../../shared/bots/shared-with-me/shared-bot-held-routing'
 
 export class SharedBotHeldSends {
   private states = new Map<string, SharedBotHeldState>()

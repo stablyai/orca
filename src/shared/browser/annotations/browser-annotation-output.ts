@@ -5,6 +5,7 @@ import {
   type BrowserPageAnnotation
 } from '../element-grab/browser-grab-types'
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
+import { isWhitespaceCode } from '../../text/whitespace-code'
 
 function formatPageHeading(payload: BrowserGrabPayload): string {
   // Document previews report a file path; `C:\` would otherwise parse as a URL scheme.
@@ -41,7 +42,7 @@ function inlineText(
   let pendingSpace = false
   for (let index = 0; index < content.length && normalized.length < maxLength;) {
     const code = content.charCodeAt(index)
-    if (isInlineWhitespaceCode(code)) {
+    if (isWhitespaceCode(code)) {
       if (code === 13 && content.charCodeAt(index + 1) === 10) {
         index += 1
       }
@@ -67,22 +68,6 @@ function inlineText(
     index += char.length
   }
   return normalized
-}
-
-function isInlineWhitespaceCode(code: number): boolean {
-  return (
-    code === 0x20 ||
-    (code >= 0x09 && code <= 0x0d) ||
-    code === 0xa0 ||
-    code === 0x1680 ||
-    (code >= 0x2000 && code <= 0x200a) ||
-    code === 0x2028 ||
-    code === 0x2029 ||
-    code === 0x202f ||
-    code === 0x205f ||
-    code === 0x3000 ||
-    code === 0xfeff
-  )
 }
 
 function formatStyles(styles: BrowserGrabComputedStyles): string[] {

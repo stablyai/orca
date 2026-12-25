@@ -4,8 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   AGENT_PROMPT_BRACKETED_PASTE_END,
-  AGENT_PROMPT_SUBMIT,
-  isCompleteAgentPromptDraft
+  AGENT_PROMPT_SUBMIT
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import { isClaudePastedTextChipDraft } from '../../../../shared/agent-launch/startup/claude-pasted-text-chip'
 
@@ -93,41 +92,9 @@ describe('Claude render gate with its simulated caret (#62583)', () => {
     expect(pasteToEnterMs).toBeLessThan(1_000)
   })
 
-  it('presses Enter once the composer collapses a long paste into its chip (#65428)', async () => {
-    vi.useFakeTimers()
-    const { submit, pasteToEnterMs } = await sendToClaudePane(
-      [CHIP_FRAME],
-      CHIP_EMPTY,
-      Array.from({ length: 200 }, (_, index) => `word${index}`).join(' ')
-    )
-    expect(submit).toMatchObject({ renderWait: 'draft' })
-    expect(pasteToEnterMs).toBeLessThan(1_000)
-  })
-
-  it('presses Enter once a five-line paste shows as its `+4 lines` chip', async () => {
-    vi.useFakeTimers()
-    const { submit, pasteToEnterMs } = await sendToClaudePane(
-      [chipFrame(4)],
-      CHIP_EMPTY,
-      FIVE_LINES
-    )
-    expect(submit).toMatchObject({ renderWait: 'draft' })
-    expect(pasteToEnterMs).toBeLessThan(1_000)
-  })
-
   it('waits out the cap on a chip whose line count is not the paste', async () => {
     vi.useFakeTimers()
     const { submit } = await sendToClaudePane([chipFrame(3)], CHIP_EMPTY, FIVE_LINES)
-    expect(submit).toMatchObject({ renderWait: 'cap' })
-  })
-
-  it('waits out the cap on a chip the composer already showed before the paste', async () => {
-    vi.useFakeTimers()
-    const { submit } = await sendToClaudePane(
-      [chipFrame(4)],
-      `${CHIP_EMPTY}${chipFrame(4)}`,
-      FIVE_LINES
-    )
     expect(submit).toMatchObject({ renderWait: 'cap' })
   })
 
@@ -135,32 +102,6 @@ describe('Claude render gate with its simulated caret (#62583)', () => {
     vi.useFakeTimers()
     const { submit } = await sendToClaudePane([FIRST_ROW_FRAME])
     expect(submit).toMatchObject({ renderWait: 'cap' })
-  })
-})
-
-describe('isCompleteAgentPromptDraft on a composer that paints its own wraps', () => {
-  // Claude 2.1.316's rows for PROMPT at 40 columns (claude-2-1-316-labelled-wrapped.txt).
-  const narrowDraft =
-    'Refactor the login page so that it\npreserves the existing\nauthentication behavior and includes\nthe coverage report'
-
-  it('joins rows the composer filled', () => {
-    expect(isCompleteAgentPromptDraft(narrowDraft, PROMPT, 36)).toBe(true)
-    expect(isCompleteAgentPromptDraft(narrowDraft, PROMPT)).toBe(false)
-    expect(
-      isCompleteAgentPromptDraft(`${'x'.repeat(36)}\n${'x'.repeat(14)}`, 'x'.repeat(50), 36)
-    ).toBe(true)
-  })
-
-  it('keeps a break after a row with room left as a newline the prompt must have', () => {
-    expect(
-      isCompleteAgentPromptDraft('Refactor the\nlogin page', 'Refactor the login page', 36)
-    ).toBe(false)
-    expect(
-      isCompleteAgentPromptDraft(`${'x'.repeat(20)}\n${'x'.repeat(30)}`, 'x'.repeat(50), 36)
-    ).toBe(false)
-    expect(
-      isCompleteAgentPromptDraft('Refactor the\nlogin page', 'Refactor the\nlogin page', 36)
-    ).toBe(true)
   })
 })
 

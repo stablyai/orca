@@ -2,6 +2,7 @@ import type { PluginHookName } from '../contributions/plugin-hook-contribution'
 import { PLUGIN_HOOK_SPECS } from '../events/plugin-hook-payloads'
 import { isPluginJsonObject } from '../manifest/plugin-json-object'
 import { pluginWorkerHookDecisionSchema } from './plugin-worker-hooks'
+import { errorMessage } from '../../errors/error-message'
 
 /** What the chain decided: Orca goes on with `payload`, or a plugin refused the action. */
 export type PluginHookChainOutcome =
@@ -23,10 +24,6 @@ export type PluginHookChainInput = {
   /** Plugins listing the hook with `onError: "deny"`: their failure refuses the action. */
   failsClosed?: (pluginKey: string) => boolean
   deadlineMs?: number
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 function withinDeadline<T>(work: Promise<T>, deadlineMs: number, what = 'timed out'): Promise<T> {
@@ -99,7 +96,7 @@ export async function runPluginHookChain(
       }
       raw = await withinDeadline(input.invoke(pluginKey, current, deadlineMs), deadlineMs)
     } catch (error) {
-      const denied = fail(errorText(error), error instanceof PluginHookParticipantGoneError)
+      const denied = fail(errorMessage(error), error instanceof PluginHookParticipantGoneError)
       if (denied) {
         return denied
       }

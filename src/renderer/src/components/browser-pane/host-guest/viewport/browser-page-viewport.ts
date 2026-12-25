@@ -1,6 +1,6 @@
 import { setBrowserGuestVisible } from '../browser-guest-activity'
 import { OFFSCREEN_ANIMATION_ATTRIBUTE } from '@/lib/window-activity/offscreen-animation-pause'
-import { notifyBrowserAgentPageRevealed } from '../../agent-cursor/browser-agent-activity-state'
+import { notifyBrowserAgentPageRevealed } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import {
   getBrowserPageChromeInsetHeight,
   rememberBrowserPageChromeInsetHeight

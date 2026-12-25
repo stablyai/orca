@@ -5,6 +5,7 @@ import type { DetectedWorktree, GitWorktreeInfo } from '../../../../shared/workt
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
 import { hasStrongOrcaMetadata } from '../../../../shared/worktree/visibility/ownership'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { Store } from '../../../persistence/loading-store/store'
 import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { WORKTREE_METADATA_DOMAINS } from '../../../persistence/profile-save-domains'
@@ -21,7 +22,7 @@ import {
   META_FLAG_STRONG_ORCA,
   toDetectedListingRepoSnapshot
 } from '../../../workspaces/catalog/worker/worktree-catalog-worker-protocol'
-import { mergeWorktree } from '../metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { resolveWorktreeMetaWithDiscoveryBackfill } from './worktree-discovery-metadata'
 import { countRepoOwners } from './worktree-host-ownership'
 
@@ -207,7 +208,7 @@ export async function buildDetectedGitWorktreesAsync(
     }
     console.warn(
       '[worktree-catalog] detected git listing host unavailable; falling back in-process:',
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
     return options.fallback()
   } finally {
