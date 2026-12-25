@@ -16,15 +16,15 @@ export function releaseRetriedWorkerTerminal(
     return
   }
   try {
-    const owned = db.getWorkerTerminalResourceByOwner(retryOf)
+    const owned = db.workerTerminals.getWorkerTerminalResourceByOwner(retryOf)
     if (
-      db.getWorkerDispatch(retryOf)?.state !== 'failed' ||
+      db.workerDispatches.getWorkerDispatch(retryOf)?.state !== 'failed' ||
       owned?.ownership_state !== 'owned' ||
       owned.release_state !== 'not_requested'
     ) {
       return
     }
-    const requested = db.requestWorkerTerminalRelease(retryOf)
+    const requested = db.terminalReleases.requestWorkerTerminalRelease(retryOf)
     if (requested.disposition !== 'requested') {
       return
     }

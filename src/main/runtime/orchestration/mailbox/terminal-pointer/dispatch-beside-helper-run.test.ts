@@ -33,12 +33,12 @@ describe('a worker terminal that also coordinates a helper Run', () => {
     assigneePane: string,
     processIncarnation?: string
   ) {
-    const parent = db.createRun({
+    const parent = db.runs.createRun({
       objective: 'parent',
       coordinatorHandle: 'term_parent',
       coordinatorPaneKey: PARENT_PANE
     })
-    const task = db.createTask({ spec: 'worker task', runId: parent.id })
+    const task = db.tasks.createTask({ spec: 'worker task', runId: parent.id })
     return createRootDispatch(
       db,
       task.id,
@@ -73,7 +73,7 @@ describe('a worker terminal that also coordinates a helper Run', () => {
     dispatchId: string,
     runId: string
   ) {
-    return db.insertMessage({
+    return db.messages.insertMessage({
       from: 'term_parent',
       to: `dispatch:${dispatchId}`,
       subject: 'parent reply',

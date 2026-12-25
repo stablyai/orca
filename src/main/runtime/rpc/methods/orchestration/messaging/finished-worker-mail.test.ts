@@ -24,7 +24,7 @@ describe('worker_done from a worker given a newer Dispatch', () => {
         },
         ctx
       )
-    const first = db.createTask({ spec: 'first' })
+    const first = db.tasks.createTask({ spec: 'first' })
     const firstDispatch = createRootDispatch(db, first.id, WORKER)
     return { db, send, first, firstDispatch }
   }
@@ -32,7 +32,7 @@ describe('worker_done from a worker given a newer Dispatch', () => {
   it('refuses the finished Dispatch IDs and names the open Dispatch', async () => {
     const { db, send, first, firstDispatch } = setupFinishedThenOpen()
     await send(first.id, firstDispatch.id, 'failed')
-    const next = db.createTask({ spec: 'next' })
+    const next = db.tasks.createTask({ spec: 'next' })
     const open = createRootDispatch(db, next.id, WORKER)
     const messagesBefore = db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()
 
@@ -41,7 +41,7 @@ describe('worker_done from a worker given a newer Dispatch', () => {
       message: expect.stringMatching(`--task-id ${next.id} --dispatch-id ${open.id}.*--type status`)
     })
     expect(db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual(messagesBefore)
-    expect(db.getDispatchContextById(open.id)?.status).toBe('dispatched')
+    expect(db.dispatches.getDispatchContextById(open.id)?.status).toBe('dispatched')
 
     await expect(send(next.id, open.id, 'succeeded')).resolves.toMatchObject({
       lifecycle: { action: 'completed' }
@@ -61,8 +61,8 @@ describe('worker_done from a worker given a newer Dispatch', () => {
     vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
       handle === WORKER ? workerPaneKey : harness.coordinatorPaneKey
     )
-    const parent = db.createTask({ spec: 'parent' })
-    const child = db.createTask({ spec: 'child', deps: [parent.id] })
+    const parent = db.tasks.createTask({ spec: 'parent' })
+    const child = db.tasks.createTask({ spec: 'child', deps: [parent.id] })
     const federation = {
       environmentId: 'environment-1',
       environmentName: 'server',
@@ -70,7 +70,7 @@ describe('worker_done from a worker given a newer Dispatch', () => {
       protocolVersion: 1
     }
     const start = (handle: string, paneKey: string, retryOf?: string, onServer = false) => {
-      const { dispatch } = db.createStartingWorkerDispatch({
+      const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
         creator: { kind: 'system' },
         maxDepth: Number.MAX_SAFE_INTEGER,
         taskId: parent.id,
@@ -81,7 +81,7 @@ describe('worker_done from a worker given a newer Dispatch', () => {
       if (onServer) {
         return dispatch.id
       }
-      db.prepareStartingWorkerAuthority({
+      db.workerAuthority.prepareStartingWorkerAuthority({
         dispatchId: dispatch.id,
         handle,
         paneKey,
@@ -98,10 +98,10 @@ describe('worker_done from a worker given a newer Dispatch', () => {
         ? start('term_older', 'tab_w0:44444444-4444-4444-8444-444444444444')
         : undefined
     if (older) {
-      db.failWorkerStart(older, 'dispatch_input', AGENT_PROMPT_STALLED_ERROR)
+      db.workerDispatches.failWorkerStart(older, 'dispatch_input', AGENT_PROMPT_STALLED_ERROR)
     }
     const first = start(WORKER, workerPaneKey, older)
-    db.failWorkerStart(first, 'dispatch_input', AGENT_PROMPT_STALLED_ERROR)
+    db.workerDispatches.failWorkerStart(first, 'dispatch_input', AGENT_PROMPT_STALLED_ERROR)
     const released = retry === 'reported failure on a server, then was released'
     const second = start(
       'term_retry',
@@ -110,8 +110,8 @@ describe('worker_done from a worker given a newer Dispatch', () => {
       released
     )
     if (!corrects) {
-      db.markWorkerDispatchReady(second)
-      db.settleWorkerReport({
+      db.workerDispatches.markWorkerDispatchReady(second)
+      db.workerReports.settleWorkerReport({
         taskId: parent.id,
         dispatchId: second,
         outcome: 'failed',
@@ -121,7 +121,7 @@ describe('worker_done from a worker given a newer Dispatch', () => {
         applyConfirmedFederatedReleaseHomeProjection(db, second)
       }
       expect(
-        db.settleWorkerReport({
+        db.workerReports.settleWorkerReport({
           taskId: parent.id,
           dispatchId: first,
           outcome: 'succeeded',
@@ -130,17 +130,17 @@ describe('worker_done from a worker given a newer Dispatch', () => {
       ).toMatchObject({ action: 'rejected' })
     } else {
       const stalled = retry !== 'never started'
-      db.failWorkerStart(
+      db.workerDispatches.failWorkerStart(
         second,
         stalled ? 'dispatch_input' : 'agent_readiness',
         stalled ? AGENT_PROMPT_STALLED_ERROR : 'timed out'
       )
       if (retry === 'stalled before a third exited while starting') {
         const third = start('term_third', 'tab_w3:33333333-3333-4333-8333-333333333333', second)
-        db.failDispatch(third, 'exited', { workerProcessExited: true })
+        db.dispatchCompletion.failDispatch(third, 'exited', { workerProcessExited: true })
       }
       if (older) {
-        db.settleWorkerReport({
+        db.workerReports.settleWorkerReport({
           taskId: parent.id,
           dispatchId: older,
           outcome: 'failed',
@@ -148,7 +148,7 @@ describe('worker_done from a worker given a newer Dispatch', () => {
         })
       }
     }
-    expect(db.getTask(parent.id)?.status).toBe('failed')
+    expect(db.tasks.getTask(parent.id)?.status).toBe('failed')
 
     await harness.call(
       'orchestration.send',
@@ -164,9 +164,9 @@ describe('worker_done from a worker given a newer Dispatch', () => {
     expect(
       db.db.prepare("SELECT type FROM messages WHERE subject = 'late done'").get()
     ).toMatchObject({ type: corrects ? 'worker_done' : 'status' })
-    expect(db.getTask(parent.id)).toMatchObject(
+    expect(db.tasks.getTask(parent.id)).toMatchObject(
       corrects ? { status: 'completed' } : { status: 'failed', result: 'retry result' }
     )
-    expect(db.getTask(child.id)?.status).toBe(corrects ? 'ready' : 'pending')
+    expect(db.tasks.getTask(child.id)?.status).toBe(corrects ? 'ready' : 'pending')
   })
 })

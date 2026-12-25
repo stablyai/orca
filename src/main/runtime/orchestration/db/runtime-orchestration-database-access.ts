@@ -237,7 +237,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     try {
       // Only mailboxes a chat can hold: a terminal's mail and routing did not change with the chat host.
       const handles = new Set([
-        ...db.getUndeliveredUnreadMailboxHandles(),
+        ...db.inbox.getUndeliveredUnreadMailboxHandles(),
         ...db.structuredMailSends.getStructuredMailSendMailboxes()
       ])
       this.restoredMailRedrive.start(

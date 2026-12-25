@@ -124,7 +124,11 @@ export function createRendererShutdownCheckpointService(
         const seenHosts = new Set<ExecutionHostId>()
         const flushPending = (): void => {
           for (const item of pending) {
-            store.stageWorkspaceSessionBeforeUnload(item.session, item.hostId, item.written)
+            store.parts.sessionSnapshots.stageWorkspaceSessionBeforeUnload(
+              item.session,
+              item.hostId,
+              item.written
+            )
             recordSessionWriteTrace({
               op: 'shutdown-stage',
               hostId: item.hostId,

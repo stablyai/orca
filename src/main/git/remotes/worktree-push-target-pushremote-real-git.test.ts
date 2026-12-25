@@ -117,7 +117,7 @@ it('keeps tracking refs when a new workspace claims the path before branch clean
   ])
   await reconcileOrphanedPrRemotesWithExec(repoPath, 'repo', store, execGit, async () => {
     const moved = join(repoPath, 'moved')
-    store.migrateWorktreeIdentity(successor, composeWorktreeId('repo', moved))
+    store.parts.metadata.migrateWorktreeIdentity(successor, composeWorktreeId('repo', moved))
     return [moved]
   })
 

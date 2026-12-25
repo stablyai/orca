@@ -1,5 +1,3 @@
-import { forgetBrowserAgentPage } from '@/lib/browser/agent-activity/browser-agent-activity-state'
-import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import {
   isEntityOpenPending,
   pendingEditorEntityIds,
@@ -7,6 +5,7 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 // Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
 
+import { omitStoredFields } from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
 import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -31,6 +30,8 @@ import {
   type RecordDraft
 } from '../../record-transitions/keyed-record-transitions'
 import { verifyOpenFilesLazyScan } from '@/runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
+import type { RuntimeEnvironmentCatalogState } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
+import { browserPagesPatch } from './frame-browser-pages-patch'
 import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
 import {
   buildLayoutFrameEditorDraftPatch,
@@ -40,8 +41,7 @@ import { buildLayoutFrameTerminalPatch, keyedDraft, mergeById } from './frame-te
 import {
   advanceFrameOutsideIndexesIfWarm,
   shownEditorEntities,
-  shownEditorEntityOutside,
-  shownOutside
+  shownEditorEntityOutside
 } from './frame-records-shown-outside'
 
 export { terminalLayoutsPatch } from './frame-terminal-rows'
@@ -66,6 +66,7 @@ export type LayoutFrameStoreState = Pick<
   | 'browserPagesByWorkspace'
   | 'remoteBrowserPageHandlesByPageId'
 > &
+  RuntimeEnvironmentCatalogState &
   FrameEditorDraftStoreState
 
 /**
@@ -121,6 +122,10 @@ export function buildLayoutFrameStorePatch(
       (existing, next) => {
         if (!existing) {
           return next
+        }
+        if (existing !== next && existing.isPairedDesktopPage) {
+          // The server draws a tab a paired desktop listed first.
+          return omitStoredFields(next, ['isPairedDesktopPage'])
         }
         // Page state is this window's; main holds only the tab's own fields.
         return BROWSER_TAB_LAYOUT_FIELDS.every((field) => sameJson(existing[field], next[field]))
@@ -238,53 +243,7 @@ export function buildLayoutFrameStorePatch(
   }
   Object.assign(patch, editorPatch)
 
-  // Pages and handles are this window's: a frame brings those of a tab it has not seen and drops
-  // those of a tab main closed.
-  const builtBrowserTabIds = new Set(
-    keys.flatMap((key) => (built.browserTabsByWorktree[key] ?? []).map((tab) => tab.id))
-  )
-  const browserTabElsewhere = shownOutside(state.browserTabsByWorktree, keys)
-  const closedBrowserTabIds = keys.flatMap((key) =>
-    (state.browserTabsByWorktree[key] ?? [])
-      .filter((tab) => !builtBrowserTabIds.has(tab.id) && !browserTabElsewhere(tab.id))
-      .map((tab) => tab.id)
-  )
-  const closedBrowserTabIdSet = closedBrowserTabIds.length > 0 ? new Set(closedBrowserTabIds) : null
-  const closedPageIds = new Set(
-    closedBrowserTabIds.flatMap((id) =>
-      (state.browserPagesByWorkspace[id] ?? []).map((page) => page.id)
-    )
-  )
-  closedPageIds.forEach(forgetBrowserAgentPage)
-  const addedPages = Object.entries(built.browserPagesByWorkspace).filter(
-    ([id]) => !(id in state.browserPagesByWorkspace) || closedBrowserTabIdSet?.has(id) === true
-  )
-  const addedHandles = Object.entries(built.remoteBrowserPageHandlesByPageId).filter(
-    ([id]) => !(id in state.remoteBrowserPageHandlesByPageId) || closedPageIds.has(id)
-  )
-  if (closedBrowserTabIds.length > 0 || addedPages.length > 0) {
-    const pages = { ...state.browserPagesByWorkspace }
-    for (const id of closedBrowserTabIds) {
-      delete pages[id]
-    }
-    for (const [id, list] of addedPages) {
-      pages[id] = list
-    }
-    patch.browserPagesByWorkspace = pages
-  }
-  if (closedPageIds.size > 0 || addedHandles.length > 0) {
-    const handles: AppState['remoteBrowserPageHandlesByPageId'] = Object.fromEntries([
-      ...Object.entries(state.remoteBrowserPageHandlesByPageId).filter(
-        ([id]) => !closedPageIds.has(id)
-      ),
-      ...addedHandles
-    ])
-    patch.remoteBrowserPageHandlesByPageId = annotateBrowserPageHandles(
-      handles,
-      [...closedPageIds, ...addedHandles.map(([id]) => id)],
-      state.remoteBrowserPageHandlesByPageId
-    )
-  }
+  Object.assign(patch, browserPagesPatch(state, built, keys))
   return patch
 }
 
