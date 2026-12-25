@@ -18,7 +18,12 @@ import type { AgentSessionStoreTransactions } from './agent-session-store-transa
 
 /** The operation ledger: which client requests were admitted, claimed and settled. */
 export class AgentSessionRecordOperations {
-  constructor(private readonly transactions: AgentSessionStoreTransactions) {}
+  constructor(
+    private readonly transactions: Pick<
+      AgentSessionStoreTransactions,
+      'command' | 'commitReceipt' | 'mutationReceipt' | 'readCommandReceipt' | 'state'
+    >
+  ) {}
 
   listOperationRows = (): AgentSessionOperationRow[] => [
     ...this.transactions.state.operations.values()
