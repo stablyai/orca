@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { claudeRefusesMcpConfig } from '../../../mcp-servers/terminal/terminal-mcp-delivery'
 import { applyClaudeAgentViewEnv } from './claude-agent-view'
-import type { BuildPtyHostEnvOptions } from './types'
+import type { BuildPtyHostEnvOptions } from '../../../pty/host-env/types'
 
 describe('claude terminal sideload gates', () => {
   const temps: string[] = []
