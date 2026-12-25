@@ -169,6 +169,14 @@ export async function real(tag, w, move = true) {
     await phase('reload, CLI', P[2][i], P[0][i], again, 'cli'); await phase('reload, sidebar', P[1][i], P[0][i], again, 'sidebar'); await phase('reload, sidebar to the C: worktree', P[0][i], P[2][i], again, 'sidebar')
   } finally { delete off.ORCA_BACKGROUND_LAUNCH; N?.p.kill(); N?.other.kill(); N = null; await kill().catch(() => {}); q.wantFocus(true) }
 }
-const EXTRA = { real, switching, slow, early, shared, failed, back }
+// which tab each workspace shows, before the move, after it and after two restarts; nothing is clicked after the move
+const shownTab = async (t, P, i) => { for (const p of P) { await openIt(p[i]); log(`${t}: ${p[0]} ` + JSON.stringify(await js(`const s=g(),id=s.activeWorktreeId,T=s.unifiedTabsByWorktree[id]||[],G=Object.entries(s).filter(([k,v])=>v&&typeof v==='object'&&Array.isArray(v[id])&&v[id].some(x=>x&&'activeTabId' in x)).map(([k,v])=>v[id].map(x=>T.find(t=>t.id===x.activeTabId)?.label??x.activeTabId));return {tabs:T.map(t=>t.contentType+':'+t.label),selected:G,type:s.activeTabTypeByWorktree?.[id],editorOnScreen:!!${VIEW},terminalOnScreen:[...document.querySelectorAll('.xterm')].some(e=>e.offsetParent)}`))) } }
+async function selected(tag, w) {
+  const P = await begin(tag, w); await openIt(P[0][1]); log('select the terminal of cw: ' + await q.click(`const s=g(),t=(s.unifiedTabsByWorktree[s.activeWorktreeId]||[]).find(t=>t.contentType==='terminal');const e=[...document.querySelectorAll('[data-tab-id]')].find(e=>e.offsetParent&&!/a\\.txt/.test(e.innerText));if(!t||!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`)); await q.sleep(2000)
+  await shownTab('before the move', P, 1); await q.sleep(4000); await step('move', () => q.moveAll('qarun'), 900); await q.leaveSettings(); await q.sleep(6000); await shownTab('after the move', P, 2); await q.sleep(4000); await kill()
+  for (const t of ['after a restart', 'after a second restart']) { await step(t, () => q.startApp(tag, off)); await q.sleep(12000); await shownTab(t, P, 2); await step('quit', async () => (await q.quitApp()).slice(0, 60)) } await step('start', () => q.startApp(tag, off))
+  log('SELECTION FILE ' + q.stateFiles(tag).filter((f) => /remote-server-tab-selection/.test(f)).map((f) => readFileSync(f, 'utf8').slice(0, 900)).join('\n')); await kill()
+}
+const EXTRA = { selected, real, switching, slow, early, shared, failed, back }
 const wrap = async (n, f) => { try { await f() } catch (e) { log(`CASE ${n} THREW ${e.stack}`); try { await q.killApp() } catch {} } }
 export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => EXTRA[n] ? EXTRA[n]('ed' + id, 'e' + id, ...a) : n === 'known' ? known('ed' + id, 'e' + id, ...a) : n === 'fresh' ? fresh('ed' + id, 'e' + id) : n === 'again' ? again2('ed' + id, 'e' + id, ...a) : n === 'late' ? late('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }
