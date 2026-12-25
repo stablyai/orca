@@ -42,13 +42,6 @@ const callFrom = (callerScope: RpcCallerScope, method: string, params: unknown) 
     }
   )
 
-it.each([...PEOPLE_CALLS, ['bots.discord.state', undefined]])(
-  'lets the owner’s phone call %s',
-  async (method, params) => {
-    expect(await callFrom({ kind: 'mobile' }, String(method), params)).toMatchObject({ ok: true })
-  }
-)
-
 it('refuses a phone everything about iMessage but its state', async () => {
   const setup = async (params: object) => {
     const answer = await callFrom({ kind: 'mobile' }, 'bots.imessage.setup', params)

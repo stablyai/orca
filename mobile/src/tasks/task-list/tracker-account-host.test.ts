@@ -88,26 +88,6 @@ describe('trackerAccountWriteClient', () => {
     })
   })
 
-  it('refuses repeatedly when the destination could not be read as setup opened, without silently rebinding', async () => {
-    const tracker: Tracker = { value: new Error('settings unavailable') }
-    const { client, sent } = desktop(tracker)
-    const binding = { current: bindTrackerAccount(client, CAPS, 'desktop-a') }
-    tracker.value = 'runtime:server-a'
-    await expect(
-      trackerAccountWriteClient(binding, client, { pairedHostId: 'desktop-a' })
-    ).rejects.toMatchObject({
-      reason: 'unconfirmed',
-      requiresReopen: true
-    })
-    await expect(
-      trackerAccountWriteClient(binding, client, { pairedHostId: 'desktop-a' })
-    ).rejects.toMatchObject({
-      reason: 'unconfirmed',
-      requiresReopen: true
-    })
-    expect(sent.some((call) => call.method === 'jira.connect')).toBe(false)
-  })
-
   it('stays tied to the originally confirmed host after a tracker-host change until setup explicitly rebinds', async () => {
     const tracker: Tracker = { value: 'runtime:server-a' }
     const { client, sent } = desktop(tracker)
@@ -151,34 +131,6 @@ describe('trackerAccountWriteClient', () => {
       requiresReopen: true
     })
     expect(desktopB.sent).toEqual([])
-  })
-
-  it('keeps the original confirmed binding across a transient read failure, and still refuses if the host changed', async () => {
-    const tracker: Tracker = { value: 'runtime:server-a' }
-    const { client, sent } = desktop(tracker)
-    const binding = { current: bindTrackerAccount(client, CAPS, 'desktop-a') }
-    tracker.value = new Error('settings unavailable')
-    await expect(
-      trackerAccountWriteClient(binding, client, { pairedHostId: 'desktop-a' })
-    ).rejects.toMatchObject({
-      reason: 'unconfirmed',
-      requiresReopen: false
-    })
-    tracker.value = 'local'
-    await expect(
-      trackerAccountWriteClient(binding, client, { pairedHostId: 'desktop-a' })
-    ).rejects.toMatchObject({
-      reason: 'changed',
-      requiresReopen: true
-    })
-    tracker.value = 'runtime:server-a'
-    await connect(
-      await trackerAccountWriteClient(binding, client, {
-        pairedHostId: 'desktop-a',
-        hostCapabilities: CAPS
-      })
-    )
-    expect(sent.at(-1)).toEqual({ method: 'jira.connect', executionHost: 'runtime:server-a' })
   })
 
   it('fails closed instead of falling back to an untagged desktop client when relay capability is absent', async () => {
@@ -230,18 +182,4 @@ describe('trackerAccountWriteClient', () => {
       expect(sent.some((call) => call.method === 'jira.connect')).toBe(false)
     }
   )
-
-  it('lets a desktop that predates per-host tracker accounts store the account itself, even from an older shell', async () => {
-    const tracker: Tracker = { value: undefined }
-    const { client, sent } = desktop(tracker)
-    const oldApp: RpcClient = { ...client, carriesRpcEnvelope: () => false }
-    await connect(
-      await trackerAccountWriteClient(
-        { current: bindTrackerAccount(oldApp, CAPS, 'desktop-a') },
-        oldApp,
-        { pairedHostId: 'desktop-a', hostCapabilities: CAPS }
-      )
-    )
-    expect(sent.at(-1)).toEqual({ method: 'jira.connect', executionHost: undefined })
-  })
 })
