@@ -59,7 +59,8 @@ export async function loadMarkdownPreviewImage(
   }
   const path = link.pathText
   // GitHub reads a path such as /assets/logo.png from the repository root, not the disk root.
-  const fromRoot = /^\/(?![\\/])/.test(path)
+  // A file: or sandbox: URL also routes to such a path, but names the disk root.
+  const fromRoot = href.startsWith('/') && /^\/(?![\\/])/.test(path)
   const target = fromRoot ? `.${path}` : path
   if (isOutsideWorkspace(target) || isOutsideWorkspace(documentPath)) {
     throw new Error('Image must be inside this workspace')

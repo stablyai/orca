@@ -30,14 +30,17 @@ describe('loadMarkdownPreviewImage', () => {
     expect(host.reads[0]).toMatchObject({ relativePath })
   })
 
-  it.each(['/../logo.svg', '//server/share/logo.svg', 'file:///assets/logo.svg'])(
-    'refuses %s',
-    async (href) => {
-      const host = svgHost()
-      await expect(
-        loadMarkdownPreviewImage(host.client, 'wt', 'docs/guide.md', href)
-      ).rejects.toThrow()
-      expect(host.reads).toEqual([])
-    }
-  )
+  it.each([
+    '/../logo.svg',
+    '//server/share/logo.svg',
+    'file:///assets/logo.svg',
+    'file:assets/logo.svg',
+    'sandbox:/assets/logo.svg'
+  ])('refuses %s', async (href) => {
+    const host = svgHost()
+    await expect(
+      loadMarkdownPreviewImage(host.client, 'wt', 'docs/guide.md', href)
+    ).rejects.toThrow()
+    expect(host.reads).toEqual([])
+  })
 })
