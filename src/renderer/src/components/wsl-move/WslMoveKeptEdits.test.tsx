@@ -2,9 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
-import { AcknowledgedWorkspaceSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
-import { subscribeWorkspaceSessionHostWrites } from '@/lib/workspace/persistence/workspace-session-host-write-subscriber'
+import { useAppSessionPersistence } from '@/app-shell/storage/use-app-session-persistence'
 import { useAppStore } from '@/store'
 import WslMoveKeptEdits from './WslMoveKeptEdits'
 
@@ -20,14 +18,23 @@ vi.mock('@/components/editor/model-lifetime/retention/closed-unsaved-files-toast
   }
 }))
 
-const answer = vi.fn(async () => {})
 let sent = ''
 let onDisk = ''
-let stop = (): void => {}
+let onDiskAtAnswer = ''
+const answer = vi.fn(async () => {
+  onDiskAtAnswer = onDisk
+})
+
+/** The card in an app that saves its session as the real one does. */
+function AppWithCard(): React.JSX.Element {
+  useAppSessionPersistence()
+  return <WslMoveKeptEdits />
+}
 
 beforeEach(() => {
   sent = ''
   onDisk = ''
+  onDiskAtAnswer = ''
   const session = {
     get: async () => {
       throw new Error('unused')
@@ -41,6 +48,7 @@ beforeEach(() => {
   }
   vi.stubGlobal('api', {
     session,
+    ui: { onWindowCloseRequested: () => () => {} },
     wslMove: {
       listKeptEdits: async () => [
         {
@@ -75,17 +83,10 @@ beforeEach(() => {
       editorDrafts: { recovered: content }
     })
   )
-  stop = subscribeWorkspaceSessionHostWrites({
-    store: useAppStore,
-    api: session,
-    acknowledged: new AcknowledgedWorkspaceSessionEntries(),
-    onReady: (controls) => registerSessionWriteFlush(controls.flushNowOrThrow)
-  })
 })
 
 afterEach(() => {
   cleanup()
-  stop()
   vi.clearAllMocks()
   vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -99,7 +100,7 @@ it('answers no opened text while the start could not load the session, and does 
     runtimeEnvironmentCatalogHydrated: true,
     updateSettingsOrThrow: answer
   })
-  render(<WslMoveKeptEdits />)
+  render(<AppWithCard />)
   fireEvent.click(await screen.findByRole('button', { name: 'Open' }))
   await waitFor(() => expect(error).toHaveBeenCalledOnce())
   expect(answer).not.toHaveBeenCalled()
@@ -107,6 +108,6 @@ it('answers no opened text while the start could not load the session, and does 
   useAppStore.setState({ hydrationSucceeded: true })
   fireEvent.click(await screen.findByRole('button', { name: 'Open' }))
   await waitFor(() => expect(answer).toHaveBeenCalledWith({ wslMoveKeptEditsAnswered: ['kept'] }))
-  expect(onDisk).toContain(TEXT)
+  expect(onDiskAtAnswer).toContain(TEXT)
   expect(opened).toHaveBeenCalledOnce()
 })
