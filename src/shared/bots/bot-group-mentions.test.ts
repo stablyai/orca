@@ -185,3 +185,38 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
     }
   })
 })
+
+describe('HTML code and comments', () => {
+  it.each([
+    '<code>@Alice here</code>',
+    '<CODE class="ts">@everyone</CODE>',
+    '<pre>\n@Alice\n</pre>',
+    '<pre><code>@Alice</code></pre>',
+    '<!-- @Alice -->',
+    '<!--\n@everyone\n-->',
+    '<!-- @Alice'
+  ])('ignores mentions inside %j', async (text) => {
+    expect(botGroupAudience(text, group, bots)).toEqual(['bot-bob'])
+    expect(botGroupDraftAudience(text, group, bots)).toEqual({ ids: ['bot-bob'], addressed: false })
+    expect(botGroupReplyMentions(await blankMarkdown(text), group, bots, 'bot-bob')).toEqual([])
+  })
+
+  it.each([
+    '<code>@Bob</code> @Alice please check',
+    '<!-- @Bob --> @Alice please check',
+    '`<code>` @Alice',
+    '`<!--` @Alice',
+    '<b>@Alice hi</b>',
+    '<preface>@Alice hi</preface>',
+    'Use <code> for code, @Alice'
+  ])('keeps the real mention in %j', async (text) => {
+    expect(botGroupAudience(text, group, bots)).toEqual(['bot-alice'])
+    expect(botGroupDraftAudience(text, group, bots)).toEqual({
+      ids: ['bot-alice'],
+      addressed: true
+    })
+    expect(botGroupReplyMentions(await blankMarkdown(text), group, bots, 'bot-bob')).toEqual([
+      { id: 'bot-alice', start: text.lastIndexOf('@Alice') }
+    ])
+  })
+})

@@ -6,6 +6,7 @@ import { replaceImageReferences } from '../native-chat/attachments/native-chat-i
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botGroupCompactCommand } from './groups/bot-group-compact-command'
+import { blankHtmlCodeAndComments } from './groups/bot-group-mention-html'
 import { mentionStarts } from './groups/bot-group-mention-starts'
 import { addressBotReply } from './groups/bot-group-reply-address'
 import { BotFailureError } from './bot-failure-copy'
@@ -189,12 +190,10 @@ export function roomMentions(
   nameEnd?: RegExp,
   unaddressed = UNADDRESSED_TEXT
 ): BotGroupMention[] {
-  return botGroupMentions(
-    text.replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank),
-    roomNamed(group, bots),
-    roomMemberIds(group),
-    nameEnd
+  const prose = blankHtmlCodeAndComments(
+    text.replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank)
   )
+  return botGroupMentions(prose, roomNamed(group, bots), roomMemberIds(group), nameEnd)
 }
 
 /** The other members a member's reply hands off to, each with where it is first named: every
