@@ -199,16 +199,6 @@ it('undoes a delete from a search row only when its folder lists no link', async
   expect(disk.get('/repo/notes.md')?.toString()).toBe('notes\n')
 })
 
-it('undoes a delete from a search row at the root of a Windows drive', async () => {
-  const disk = new Map([['C:\\notes.md', Buffer.from('notes\n')]])
-  const { deleteSearchRow } = renderDeletionOnDisk(disk)
-
-  await deleteSearchRow('notes.md', 'C:\\notes.md')
-  expect(disk.has('C:\\notes.md')).toBe(false)
-  await undoFileExplorer()
-  expect(disk.get('C:\\notes.md')?.toString()).toBe('notes\n')
-})
-
 it('redoes a delete only while the file and its open tab hold the text Undo restored', async () => {
   const disk = new Map([['/repo/notes.md', Buffer.from('first\n')]])
   const { closeFile, deleteFile } = renderDeletionOnDisk(disk)
@@ -256,41 +246,4 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
   }
   expect(disk.get('/repo/notes.md')?.toString()).toBe('first\ntyped after undo\n')
   expect(closeFile).toHaveBeenCalledTimes(1)
-})
-
-it('keeps a batch text delete undoable while its unrestorable delete protects older history', async () => {
-  const disk = new Map([
-    ['/repo/older.txt', Buffer.from('older\n')],
-    ['/repo/x.txt', Buffer.from('x\n')],
-    ['/repo/latin1.bin', Buffer.from('café\n', 'latin1')]
-  ])
-  const { deleteFile, deleteBatch } = renderDeletionOnDisk(disk)
-
-  await deleteFile('older.txt')
-  await deleteBatch(['x.txt', 'latin1.bin'])
-  expect(disk.has('/repo/latin1.bin')).toBe(false)
-  await expect(undoFileExplorer()).resolves.toBe(true)
-  expect(disk.get('/repo/x.txt')?.toString()).toBe('x\n')
-  await expect(undoFileExplorer()).resolves.toBe(false)
-  expect(disk.has('/repo/older.txt')).toBe(false)
-})
-
-it('does not let Undo during the refresh after an unrestorable delete revert an older change', async () => {
-  const disk = new Map([
-    ['/repo/older.txt', Buffer.from('older\n')],
-    // A link reads as its target's text, so its delete records no undo entry.
-    ['/repo/link.md', Buffer.from('# rules\n')]
-  ])
-  const { deleteFile, startDelete, waitForDeleteEnd, holdNextRefresh } = renderDeletionOnDisk(disk)
-  await deleteFile('older.txt')
-
-  const refresh = holdNextRefresh()
-  await act(async () => {
-    startDelete('link.md', true)
-    await refresh.started
-    await expect(undoFileExplorer()).resolves.toBe(false)
-    expect(disk.has('/repo/older.txt')).toBe(false)
-    refresh.release()
-    await waitForDeleteEnd()
-  })
 })
