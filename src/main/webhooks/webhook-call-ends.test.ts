@@ -8,7 +8,6 @@ import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.te
 import { WebhookCallEnds } from './webhook-call-ends'
 import { WebhookHostLedger, type LedgerCallState } from './webhook-host-ledger'
 import { StoredLedger } from './webhook-host-ledger-schemas'
-import { WebhookRecoverySweep } from './webhook-recovery-sweep'
 
 const callId = (name: string) => `call_${name.padEnd(20, '0')}`
 
@@ -16,10 +15,7 @@ let folder: string
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'orca-webhook-ends-'))
 })
-afterEach(() => {
-  vi.useRealTimers()
-  rmSync(folder, { recursive: true, force: true })
-})
+afterEach(() => rmSync(folder, { recursive: true, force: true }))
 
 /** The calls the file still says the cloud must hear of. */
 function owedOnDisk(): string[] {
@@ -126,36 +122,16 @@ it('says it again after a restart until the cloud has taken it', async () => {
   expect(later.sent).toEqual([])
 })
 
-it('saves what the cloud confirmed with the next save or the minute sweep, not by itself', async () => {
-  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: 1 })
+it('saves what the cloud confirmed with the next save, not one of its own', async () => {
   const { ledger, end, hello } = launch()
-  const confirmed = (name: string) =>
-    vi.waitFor(() => expect(ledger.call(callId(name))?.over).toBeUndefined())
   hello()
   end('first', 'refused')
-  await confirmed('first')
+  await vi.waitFor(() => expect(ledger.call(callId('first'))?.over).toBeUndefined())
   await new Promise(setImmediate)
   expect(owedOnDisk()).toEqual([callId('first')])
 
-  end('second', 'refused')
-  expect(owedOnDisk()).toEqual([callId('second')])
-  await confirmed('second')
-
-  const sweep = new WebhookRecoverySweep({
-    ledger,
-    settleRuns: () => {},
-    reconcileHooks: () => {},
-    botFolders: () => []
-  })
-  await sweep.start()
+  end('second')
   expect(owedOnDisk()).toEqual([])
-  end('third', 'refused')
-  await confirmed('third')
-  await new Promise(setImmediate)
-  expect(owedOnDisk()).toEqual([callId('third')])
-  vi.advanceTimersByTime(60_000)
-  expect(owedOnDisk()).toEqual([])
-  sweep.stop()
 })
 
 it("leaves an account's file alone when another signs in before its confirmed end is saved", async () => {
@@ -167,5 +143,6 @@ it("leaves an account's file alone when another signs in before its confirmed en
   account = 'grace'
   ledger.prune(2, () => false)
   account = 'ada'
-  expect(ledger.calls().map((call) => call.callId)).toEqual([callId('nobody')])
+  // Read from its file again, so that end is said once more.
+  expect(ledger.calls()).toMatchObject([{ callId: callId('nobody'), over: 'refused' }])
 })

@@ -30,7 +30,7 @@ export class WebhookHostLedger {
   /** A call just ended without a run. */
   onOver: ((call: LedgerCall) => void) | null = null
   private stored: StoredLedger | null = null
-  // Memory holds what disk lacks (a failed write, a confirmed end): the next save or sweep writes it.
+  // The last write failed: memory holds what disk lacks, so the next save writes even if unchanged.
   private unsaved = false
   private readonly newerAgentHooks: NewerAgentHooks<LedgerHook>
 
@@ -57,8 +57,6 @@ export class WebhookHostLedger {
       const ledger = loaded?.account === account ? loaded : emptyLedger(account)
       ledger.hooks = this.newerAgentHooks.load(account, ledger.hooks)
       this.stored = ledger
-      // What the last account's memory held is not this one's to write over its file.
-      this.unsaved = false
     }
     return this.stored
   }
@@ -107,7 +105,6 @@ export class WebhookHostLedger {
     change(next)
     this.newerAgentHooks.save(this.path, next, true)
     this.stored = next
-    this.unsaved = false
     return true
   }
 
@@ -233,13 +230,9 @@ export class WebhookHostLedger {
     return call
   }
 
-  /** The cloud knows the call is over. Not worth a write of its own: a restart before one only says it again. */
+  /** The cloud knows the call is over. The next write saves it; a restart before one only says it again. */
   told(callId: string): void {
-    const call = this.call(callId)
-    if (call?.over) {
-      delete call.over
-      this.unsaved = true
-    }
+    delete this.call(callId)?.over
   }
 
   /**
@@ -268,7 +261,7 @@ export class WebhookHostLedger {
     })
   }
 
-  /** Drops settled calls past retention, with their files, and saves what no write has yet. */
+  /** Drops settled calls past retention, with their files, and retries failed deletes. */
   prune(now: number, isSettled: (call: LedgerCall) => boolean): void {
     const ledger = this.ledger()
     if (!ledger) {
@@ -278,9 +271,6 @@ export class WebhookHostLedger {
       ledger,
       (call) => now - call.occurredAt > WEBHOOK_LEDGER_RETENTION_MS && isSettled(call)
     )
-    if (this.unsaved) {
-      this.write()
-    }
   }
 
   intents(): readonly LedgerIntent[] {
