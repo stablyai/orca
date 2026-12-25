@@ -1,5 +1,4 @@
-/** Pure listing policy shared by main/SSH relay to keep pruning, exclusions and limits aligned; callers own I/O and path translation
- * (docs/design/share-quick-open-file-listing.md). */
+/** Pure listing policy shared by main/SSH relay to keep pruning, exclusions and limits aligned; callers own I/O and path translation. */
 import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot

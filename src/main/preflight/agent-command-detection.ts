@@ -6,7 +6,7 @@ import {
   getPreflightWslTarget,
   type PreflightRuntimeContext
 } from '../ipc/preflight/preflight-runtime-target'
-import { findCommandsOnLocalPath } from '../ipc/command-path/command-path-resolver'
+import { findCommandsOnLocalPath } from '../command-path/command-path-resolver'
 import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
 import { withWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { readGuestWindowsDriveMounts } from '../wsl/filesystem/wsl-guest-windows-drive-path'

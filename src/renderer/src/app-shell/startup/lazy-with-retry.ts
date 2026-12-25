@@ -25,6 +25,7 @@ import {
   waitForInFlightRecovery,
   type LazyChunkRecoveryAttemptOutcome
 } from './lazy-chunk-recovery-reload'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** React.lazy caches rejected imports permanently; retry transient failures, then request a guarded restart-prepared reload so stale/corrupt chunks can recover before the boundary. */
 
@@ -111,7 +112,7 @@ export async function loadChunkWithRetry<T>(
     }
   }
 
-  const failureMessage = lastError instanceof Error ? lastError.message : String(lastError)
+  const failureMessage = errorMessage(lastError)
   const reloadGuardState = readChunkReloadGuardState()
 
   if (canRecover?.() === false) {

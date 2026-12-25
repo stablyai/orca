@@ -5,6 +5,7 @@ import { sendStructuredAgentSessionMessage } from '@/components/native-chat/sess
 import { noteStructuredAgentSessionFence } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt'
 import { publishStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   unstageStructuredLaunchPrompt,
   handBackStagedLaunchPrompt,
@@ -77,7 +78,7 @@ function sendStagedPrompt(
         const inComposer = handBackStagedLaunchPrompt(prompt)
         if (!prompt.callerKeepsText) {
           publishStructuredAgentSessionSends(prompt.sessionId, {
-            notice: error instanceof Error ? error.message : String(error)
+            notice: errorMessage(error)
           })
         }
         return { delivered: false, inComposer, failureNotified: true }
