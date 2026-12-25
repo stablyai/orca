@@ -89,10 +89,18 @@ export function PRActionsPanel({
   const applyStatePatch = useCallback(
     (state: GitHubWorkItem['state']) => {
       onStateChange(state)
-      patchWorkItem(item.id, { state }, item.repoId, { sourceContext })
+      patchWorkItem(item.id, { state }, item.repoId, { sourceContext, ownerRepo: prRepo })
       patchProjectRowIfNeeded(state)
     },
-    [item.id, item.repoId, onStateChange, patchProjectRowIfNeeded, patchWorkItem, sourceContext]
+    [
+      item.id,
+      item.repoId,
+      onStateChange,
+      patchProjectRowIfNeeded,
+      patchWorkItem,
+      prRepo,
+      sourceContext
+    ]
   )
 
   const handleStateChange = async (): Promise<void> => {
@@ -128,7 +136,8 @@ export function PRActionsPanel({
       repoId: item.repoId,
       itemId: item.id,
       state: nextState,
-      sourceContext
+      sourceContext,
+      ownerRepo: prRepo
     })
     applyStatePatch(nextState)
     try {
@@ -219,7 +228,8 @@ export function PRActionsPanel({
         repoId: item.repoId,
         itemId: item.id,
         state: 'merged',
-        sourceContext
+        sourceContext,
+        ownerRepo: prRepo
       })
       applyStatePatch('merged')
       if (mergeTarget.kind === 'environment') {
