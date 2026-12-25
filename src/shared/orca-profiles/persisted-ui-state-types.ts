@@ -1,6 +1,6 @@
 import type { GitHistoryRefs } from '../git/history/git-history-types'
 import type { BotChatFold } from '../bots/bot-chat-tree'
-import type { BotItemActivityMark } from '../bots/bot-item-activity-marks'
+import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
 import type { JiraQuickFilterState } from '../jira/jira-quick-filters'
 import type { BrowserDevToolsDockLayout } from '../browser/devtools/browser-devtools-dock'
 import type { JiraSavedFilterState } from '../jira/jira-saved-filters'
@@ -38,8 +38,8 @@ import type {
 import type { WorkspaceStatusDefinition } from '../worktree/types'
 import type { PersistedAutomationHostFilter } from '../automations/ownership/automation-host-filter'
 import type { PendingRuntimeRepoRemoval } from '../remote-runtime/host-catalog/pending-runtime-repo-removal'
-import type { BotFolderMirror } from '../bots/bot-folder-mirror'
-import type { BotSidebarView } from '../bots/bot-sidebar-view'
+import type { BotFolderMirror } from '../bots/folders/bot-folder-mirror'
+import type { BotSidebarView } from '../bots/sidebar/bot-sidebar-view'
 
 export type PersistedUIState = {
   gitGraphFiltersByWorktree?: Record<string, GitHistoryRefs>
@@ -124,6 +124,8 @@ export type PersistedUIState = {
   botsVisibleHostIds?: VisibleWorkspaceHostIds
   /** A bot chat's manual fold in Activity and the sidebar, by `botChatFoldKey`. Absent means none. */
   botChatFolds?: Record<string, BotChatFold>
+  /** Groups whose Items tab shows Everywhere, by `botHostKey`. Absent means every group shows its own work. */
+  botGroupItemsEverywhere?: string[]
   /** Activity's per-item read/clear/unread marks on bots' Needs you items, keyed host\0bot\0uid; this device's own. */
   botItemActivityMarks?: Record<string, BotItemActivityMark>
   /**
@@ -158,7 +160,10 @@ export type PersistedUIState = {
   workspaceBoardColumnWidth?: number
   /** Dragged cap on the sidebar Bots section in px; absent or null keeps the default 40% cap. */
   sidebarBotsHeight?: number | null
+  sidebarThreadsHeight?: number | null
   sidebarProjectsFirst?: boolean
+  /** How many sidebar sections sit above Threads; absent keeps it last. */
+  sidebarThreadsPosition?: number
   syncTaskStatusFromWorkspaceBoard?: boolean
   /** Migrate reversed defaults once; never infer later user order from IDs/labels. */
   _workspaceStatusesDefaultOrderMigrated?: boolean
@@ -189,6 +194,8 @@ export type PersistedUIState = {
   _museStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on DeepSeek status item. */
   _deepseekStatusBarDefaultAdded?: boolean
+  /** One-shot migration flag for adding the default-on Mistral Vibe status item. */
+  _mistralVibeStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Git blame status item. */
   _gitBlameStatusBarDefaultAdded?: boolean
   statusBarItems: StatusBarItem[]
@@ -344,6 +351,10 @@ export type PersistedUIState = {
   customPets?: CustomPet[]
   /** Pet overlay size in CSS pixels (square); clamped to [PET_SIZE_MIN, PET_SIZE_MAX] on read. */
   petSize?: number
+  /** Shows the pet in its own always-on-top window instead of inside Orca. */
+  petOutsideWindow?: boolean
+  /** Where that window's pet stands (bottom center, screen DIPs). Desktop-only. */
+  petWindowAnchor?: { x: number; y: number } | null
   /** Legacy keys from before the sidekick -> pet rename; read only during migration, new writes use pet* above. */
   sidekickVisible?: boolean
   sidekickId?: string

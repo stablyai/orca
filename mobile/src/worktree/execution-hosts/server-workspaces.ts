@@ -140,7 +140,13 @@ export class ServerRowSnapshots {
       this.retrying.set(readViewBase(client), new Set(hosts.map((host) => host.hostId)))
     }
     const byHost = this.hostsOf(client)
-    return Promise.all(hosts.map((host) => this.readHost(client, byHost, host.hostId)))
+    return Promise.all(
+      hosts.map(async (host) => {
+        const rows = await this.readHost(client, byHost, host.hostId)
+        // Unlike a failed read, a server too large for one reply has no rows to keep showing.
+        return rows ?? (this.isTooLarge(client, host.hostId) ? [] : null)
+      })
+    )
   }
 
   /** Drops snapshots for servers no longer listed by this client. */

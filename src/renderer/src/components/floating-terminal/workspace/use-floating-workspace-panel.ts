@@ -11,9 +11,9 @@ import { translate } from '@/i18n/i18n'
 import {
   TOGGLE_FLOATING_TERMINAL_EVENT,
   requestFloatingTerminalOpenMaximized
-} from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
+} from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { createFloatingWorkspaceTourInteractionSnapshot } from '@/components/floating-terminal/workspace/floating-workspace-tour-interaction-snapshot'
-import { persistFloatingTerminalPanelOpen } from '../state/floating-terminal-panel-view-state'
+import { persistFloatingTerminalPanelOpen } from '@/store/workspaces/floating/floating-terminal-panel-view-state'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -116,7 +116,7 @@ export function useFloatingWorkspacePanel() {
             )
           )
         }
-        // W11: summon floating terminal into this window (attach, not restart) before opening the panel.
+        // Summon floating terminal into this window (attach, not restart) before opening the panel.
         void claimFloatingTerminalForThisWindow()
           .then((claimed) => {
             if (claimRequestSeqRef.current !== seq) {
@@ -157,7 +157,7 @@ export function useFloatingWorkspacePanel() {
         restoreReturnFocus()
       }
       setOpen(resolvedOpen)
-      // Persist open only in main (secondary W11 summons are ephemeral), while any window may persist close.
+      // Persist open only in main (summons into a secondary window are ephemeral), while any window may persist close.
       if (enabledInSettings && (!resolvedOpen || isMainWindow())) {
         persistFloatingTerminalPanelOpen(resolvedOpen)
       }
@@ -165,7 +165,7 @@ export function useFloatingWorkspacePanel() {
     [enabledInSettings, effectiveOpen, setOpen, rememberReturnFocus, restoreReturnFocus]
   )
 
-  // W11: close locally (without persisting closed) when another window claims the floating terminal.
+  // Close locally (without persisting closed) when another window claims the floating terminal.
   useEffect(() => {
     if (!isOwnedByThisWindow && open) {
       setOpen(false)

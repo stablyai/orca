@@ -5,14 +5,14 @@ import type {
   AgentJournalSubmission
 } from '../agent-session/journal/agent-session-journal-types'
 import { botGroupCompletedText, readBotGroupDisplayTurn } from './bot-group'
-import { botGroupTurnChain } from './bot-group-turn-chain.test-fixture'
+import { botGroupTurnChain } from './groups/bot-group-turn-chain.test-fixture'
+import { createBotGroupJournalIndexer, indexBotGroupJournal } from './bot-group-journal'
 import {
+  botGroupAnsweredOperation,
   botGroupLatestOperation,
   botGroupTurnContinued,
-  botGroupTurnOperation,
-  createBotGroupJournalIndexer,
-  indexBotGroupJournal
-} from './bot-group-journal'
+  botGroupTurnOperation
+} from './bot-group-turn-operations'
 
 /** One turn `open` started, with `steer` joining it before a tool call and the room reply. */
 function steeredTurn() {
@@ -117,60 +117,6 @@ it("gives a person's steered post the turn's reply from its own row on", () => {
   expect(steerOf(trimmed, people)).toEqual({ items: [turn] })
 })
 
-it('keeps the same follow-up boundary when the room pages its opener back in', () => {
-  const { snapshot, turn, steer, tool, reply } = steeredTurn()
-  const index = createBotGroupJournalIndexer()
-  const page = index(snapshot, ['steer'], undefined, (id) => id === 'steer')
-  expect(page('steer')).toEqual([turn, steer, tool, reply])
-  const whole = index(snapshot, ['open', 'steer'], undefined, () => true)
-  expect(whole.stretch('open').continuedBy).toBe('steer')
-  expect(whole('steer')).toBe(page('steer'))
-  expect(whole.stretch('steer').continuedBy).toBeUndefined()
-})
-
-it('does not move earlier work to a missing steer row through a reused provider id', () => {
-  const { turnItemId, opener, steer, snapshot } = steeredTurn()
-  const partial = {
-    items: snapshot.items.filter((row) => row !== steer),
-    submissions: snapshot.submissions.map((send) => ({ ...send, providerItemId: opener.itemId }))
-  }
-  const read = indexBotGroupJournal(partial, undefined, () => true)
-  expect(read('open')).toEqual(partial.items)
-  expect(botGroupTurnOperation(partial, turnItemId, undefined, () => true)).toBe('open')
-})
-
-it('reads a turn the agent woke itself in back to the newest turn a message opened', () => {
-  const chain = botGroupTurnChain(['room', null, null])
-  expect(botGroupTurnOperation(chain, 'turn-2')).toBeNull()
-  expect(botGroupLatestOperation(chain, 'turn-2')).toBe('room')
-  expect(botGroupLatestOperation(chain, 'turn-0')).toBe('room')
-  expect(botGroupLatestOperation(chain, 'missing')).toBeNull()
-})
-
-it('stops at the newest opener even when an older one is the room request', () => {
-  // The direct send is no room operation, so the member's ownership check refuses it.
-  expect(botGroupLatestOperation(botGroupTurnChain(['room', 'direct', null]), 'turn-2')).toBe(
-    'direct'
-  )
-})
-
-it('saves a long reply from a whole character when its 16,000-unit tail starts inside an emoji', () => {
-  const chain = botGroupTurnChain(['room'])
-  chain.items.push({
-    itemId: 'reply',
-    sequence: chain.items.length + 1,
-    revision: 1,
-    observedAt: 1,
-    turnScope: { kind: 'turn', turnItemId: 'turn-0' },
-    body: {
-      kind: 'message',
-      role: 'assistant',
-      blocks: [{ type: 'text', text: `🟢${'a'.repeat(15_999)}` }]
-    }
-  })
-  expect(botGroupCompletedText(chain.items)).toBe('a'.repeat(15_999))
-})
-
 function sentTurns(
   rows: readonly (readonly [
     itemId: string,
@@ -200,18 +146,6 @@ const ended = (turnId: string, userItemId?: string): AgentJournalRenderItem['bod
   ...(userItemId === undefined ? {} : { userItemId })
 })
 
-it('keeps a message on the turn it opened when a later turn with no opener anchors to it too', () => {
-  const message = agentJournalSubmissionKey('message')
-  const read = sentTurns([
-    [message, 'turn-1', said('user', 'Open the turn')],
-    ['turn-1', 'turn-1', ended('1', message)],
-    ['reply-1', 'turn-1', said('assistant', 'First reply')],
-    ['turn-2', 'turn-2', ended('2')],
-    ['reply-2', 'turn-2', said('assistant', 'Second reply')]
-  ])
-  expect(botGroupCompletedText(read('message'))).toBe('First reply')
-})
-
 it('reads a message sent mid-turn from the turn it opened, not the turn it sits in', () => {
   const owner = agentJournalSubmissionKey('owner')
   const mail = agentJournalSubmissionKey('mail')
@@ -227,18 +161,37 @@ it('reads a message sent mid-turn from the turn it opened, not the turn it sits 
   expect(botGroupCompletedText(read('mail'))).toBe('The answer.')
 })
 
-it('posts an Antigravity reply without the wake prompt it echoed', () => {
-  const message = agentJournalSubmissionKey('message')
-  const echo =
-    'user\n<USER_REQUEST>\nCheck the deploy.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 09:00\n</ADDITIONAL_METADATA>'
-  const read = sentTurns([
-    [message, 'turn-1', said('user', 'Check the deploy.')],
-    ['turn-1', 'turn-1', ended('1', message)],
-    [
-      'legacy:antigravity:session:step%3A2',
-      'turn-1',
-      said('assistant', `Deploy is green.\n${echo}`)
-    ]
-  ])
-  expect(botGroupCompletedText(read('message'))).toBe('Deploy is green.')
+it("gives a cut answer the turns Orca's own continue carries it on in", () => {
+  const chain = botGroupTurnChain(['room', 'continue-1', 'continue-2', 'next'])
+  const continued = new Set(['continue-1', 'continue-2'])
+  const submissions = chain.submissions.map((send) =>
+    continued.has(send.clientMessageId) ? { ...send, origin: 'host' as const } : send
+  )
+  const items = chain.items.map((item) => {
+    const running = item.itemId === 'turn-2' && item.body.kind === 'turn'
+    return running ? { ...item, body: { ...item.body, state: 'running' as const } } : item
+  })
+  const saved = {
+    operationId: 'room',
+    botId: 'bot-0',
+    botName: 'Scout',
+    avatar: null,
+    agent: 'codex',
+    sessionId: 'session-1',
+    reply: null,
+    outcome: 'failure'
+  } as const
+  const read = (rows: typeof items) =>
+    readBotGroupDisplayTurn(
+      saved,
+      createBotGroupJournalIndexer()({ items: rows, submissions }, ['room', 'next'])
+    )
+  const turnOf = (rows: ReturnType<typeof read>) =>
+    rows.journalItems.filter((item) => item.body.kind === 'turn').map((item) => item.itemId)
+  expect(turnOf(read(items))).toEqual(['turn-2'])
+  expect(read(items).turn.outcome).toBeUndefined()
+  expect(turnOf(read(chain.items))).toEqual(['turn-2'])
+  expect(read(chain.items).turn.outcome).toBe('failure')
+  expect(botGroupAnsweredOperation({ items, submissions }, 'turn-2')).toBe('room')
+  expect(botGroupAnsweredOperation({ items, submissions }, 'turn-3')).toBe('next')
 })

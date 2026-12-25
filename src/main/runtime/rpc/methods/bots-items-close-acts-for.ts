@@ -1,5 +1,5 @@
 // Whom a bot's closing item was for, kept on the close so the journal says whose work it was.
-import type { BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../../../shared/bots/access/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { RpcContext } from '../core'
@@ -29,7 +29,7 @@ export async function closingChatActsFor(
     }
     const db = context.runtime.getOrchestrationDb()
     const root = writer.actor.chatId
-    const recorded = db.getBotConversationActsFor(root)?.actsFor
+    const recorded = db.botConversationActsFor.getBotConversationActsFor(root)?.actsFor
     const host = getStructuredAgentSessionHost()
     // Started in the same tick as the check, so it takes the open handle and can't reopen one.
     const reads = !recorded && host?.hasSession(root) ? host.journalReads(root) : null

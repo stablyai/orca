@@ -19,7 +19,7 @@ import {
   computeWorkspaceRoot,
   getWorktreePathSettings,
   workspaceRootMirrorsIntoWsl
-} from '../paths/worktree-logic'
+} from '../../../workspaces/paths/worktree-logic'
 import { shouldEmitBoundedWarning } from '../bounded-warning-dedupe'
 import { resolveWorktreeCommonGitDirectory } from './worktree-common-git-directory'
 import type {
@@ -115,7 +115,10 @@ async function maybeAddBaseTarget(
   if (commonDir?.kind === 'unavailable') {
     await addTarget(targets, 'git-root-recovery', repo.path, config)
   } else if (commonDir && !isWslBackedPath(commonDir.path)) {
-    await addTarget(targets, 'git-common', commonDir.path, config)
+    await addTarget(targets, 'git-common', commonDir.path, {
+      ...config,
+      primaryCheckoutPath: commonDir.primaryCheckoutPath
+    })
   }
 }
 

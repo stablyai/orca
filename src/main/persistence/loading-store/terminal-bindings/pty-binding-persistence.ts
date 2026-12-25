@@ -243,9 +243,12 @@ export class PtyBindingPersistenceOperations {
   }
 
   /** Commit detached-tab moves before the renderer mounts the destination. */
-  moveTerminalLeafToNewTab(request: TerminalLeafMoveRequest): Promise<TerminalLeafMoveResult> {
+  moveTerminalLeafToNewTab(
+    request: TerminalLeafMoveRequest,
+    admit?: () => boolean
+  ): Promise<TerminalLeafMoveResult> {
     return this[ptyBindingPersistenceOperationsContext].runtime.runDurableMutation(
-      moveLeaf(request, this.topology()),
+      moveLeaf(request, this.topology(), admit),
       { batchable: true }
     )
   }

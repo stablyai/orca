@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 
 /** Keyboard focus and scroll-into-view stop below an item's sticky header rather than under it; returns
  *  the header's ref. Measured when the header changes size or `content`, never on scroll. The scroller's
@@ -12,15 +13,14 @@ export function useScrollPaddingBelow(
   useLayoutEffect(() => {
     const root = scrollRef.current
     const node = header.current
-    if (!root || !node || typeof ResizeObserver === 'undefined') {
+    if (!root || !node) {
       return
     }
     const previous = root.style.scrollPaddingTop
-    const observer = new ResizeObserver(() => measureScrollPaddingBelow(root, node))
-    observer.observe(node)
+    const stopObserving = observeElementResize(node, () => measureScrollPaddingBelow(root, node))
     measureScrollPaddingBelow(root, node)
     return () => {
-      observer.disconnect()
+      stopObserving()
       root.style.scrollPaddingTop = previous
     }
   }, [scrollRef])

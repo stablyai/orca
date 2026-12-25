@@ -139,7 +139,7 @@ export class ReserveLedgerWriter {
   }
 
   async readRows(
-    hosts: ReadonlyArray<{ userId: string; relayHostId: string }>
+    hosts: readonly { userId: string; relayHostId: string }[]
   ): Promise<Map<string, { cellId: string; epoch: number }>> {
     const rows = new Map<string, { cellId: string; epoch: number }>()
     for (let start = 0; start < hosts.length; start += RESERVE_LEDGER_BATCH) {

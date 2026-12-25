@@ -1,5 +1,6 @@
 import type { TerminalForegroundObservation } from './terminal-foreground-observation'
 import type { RemoteForegroundEvidence } from '../foreground/foreground-process-evidence'
+import { errorMessage } from '../../../errors/error-message'
 
 /** Keep unverifiable distinct from no-children; legacy booleans collapsed failed inspection and Windows relay defaults into false, bypassing close guards. */
 export type PtyChildProcessVerdict = 'children' | 'no-children' | 'unverifiable'
@@ -29,6 +30,7 @@ export type ClientOnlyUnverifiableInspection = {
   ptyIncarnationId?: never
   foregroundExitWatched?: never
   idleShellProven?: never
+  foregroundCommandLines?: never
 }
 
 /** Compatibility-shaped host/local inspection returned by the inspect RPC. */
@@ -46,6 +48,8 @@ export type HostProcessInspection = {
   foregroundExitWatched?: true
   /** The host proved the shell alone in front with nothing running; absent means it could not (older hosts too). */
   idleShellProven?: true
+  /** Observed argv strings of live foreground process(es) when the host read them; absent on older hosts or when unreadable. */
+  foregroundCommandLines?: readonly string[]
   verdict?: never
   reason?: never
 }
@@ -75,7 +79,7 @@ export function isClientOnlyUnverifiableInspection(
 export function classifyTerminalProcessInspectionFailure(
   error: unknown
 ): ClientOnlyUnverifiableReason | null {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   const code =
     error && typeof error === 'object' && 'code' in error
       ? String((error as { code?: unknown }).code)

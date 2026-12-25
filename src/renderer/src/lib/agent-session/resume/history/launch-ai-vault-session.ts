@@ -1,6 +1,5 @@
 import { useAppStore } from '@/store/index'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
-import '@/diagnostics/telemetry/telemetry'
 import { tuiAgentToAgentKind } from '../../../../../../shared/agent-status/identity/agent-kind'
 import {
   getKnownExecutionHostIdForWorktree,
@@ -29,6 +28,7 @@ export type LaunchAiVaultSessionInNewTabResult =
   | { tabId: null; runtimeLaunch: Promise<WebRuntimeTerminalCreateOutcome> }
 
 type ResumeArgs = {
+  deferWorkspaceSelection?: boolean
   agent: AiVaultAgent
   worktreeId: string
   command: string
@@ -91,6 +91,7 @@ export function launchAiVaultSessionInNewTab(args: ResumeArgs): LaunchAiVaultSes
         ...(args.launchConfig ? { launchConfig: args.launchConfig } : {}),
         ...(args.providerSession ? { providerSession: args.providerSession } : {}),
         ...(args.launchConfig ? { agentArgs: args.launchConfig.agentArgs } : {}),
+        ...(args.deferWorkspaceSelection ? { selectWorktree: false } : {}),
         activate: true
       },
       // Every resume here is a person's (a vault launch, a drop, a fork): it may wake its host.

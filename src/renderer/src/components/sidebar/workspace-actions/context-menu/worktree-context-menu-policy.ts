@@ -21,7 +21,7 @@ import {
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { Translate } from '@/i18n/use-translate'
 import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
-import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/bot-homes'
+import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/workspaces/bot-homes'
 
 export const WORKTREE_CONTEXT_MENU_SCOPE_ATTR = 'data-worktree-context-menu-scope'
 export const WORKTREE_NATIVE_CONTEXT_MENU_ATTR = 'data-worktree-native-context-menu'
@@ -90,7 +90,7 @@ export function isOwnedWorktreeContextMenuPortal(
   if (scope?.getAttribute(WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR) !== scopeId) {
     return false
   }
-  const row = closestContextMenuElement(target, '.agent-disclosure-row')
+  const row = closestContextMenuElement(target, '[data-workspace-agent-row]')
   return row !== null && scope.contains(row)
 }
 

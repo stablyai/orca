@@ -86,6 +86,14 @@ export type RetainedForChatsEvent = {
   payload: Record<string, never>
 }
 
+/** Another client took over or blurred this session; older mains ignore this. */
+export type FocusInvalidatedEvent = {
+  type: 'event'
+  event: 'focusInvalidated'
+  sessionId: string
+  payload: Record<string, never>
+}
+
 export type DaemonEvent =
   | DataEvent
   | ExitEvent
@@ -95,3 +103,4 @@ export type DaemonEvent =
   | TransientFactEvent
   | InputClosedEvent
   | RetainedForChatsEvent
+  | FocusInvalidatedEvent
