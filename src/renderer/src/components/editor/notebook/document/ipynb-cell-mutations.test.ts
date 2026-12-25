@@ -96,6 +96,14 @@ it('edits and runs the visible cell without changing skipped notebook records', 
   ])
 })
 
+it('gives a cell that repeats an earlier id one of its own', () => {
+  const copies = ['a()', 'b()'].map((code) => ({ cell_type: 'code', source: [code], id: 'copy' }))
+  const [first, second] = parseIpynb(withIpynbCellIds(bashNotebook(copies))).cells
+  expect([first.id, first.source, second.source]).toEqual(['copy', 'a()', 'b()'])
+  expect(second.id).not.toBe('copy')
+  expect(second.id).not.toBeNull()
+})
+
 it('preserves every byte outside the edited cell source, including exact numbers', () => {
   const content = String.raw`{"cells": [
       {"cell_type":"code","source":["old"],"metadata":{"scale":2.0},
