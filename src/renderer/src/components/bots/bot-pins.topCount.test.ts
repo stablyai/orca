@@ -9,13 +9,14 @@ const pins = (keys: string[]) => ({ keys, folded: false })
 describe('visibleTopCount — pinned boundary on the filtered rows (CR4-3)', () => {
   it('unfiltered: equals the pinned top count (every pinned row sits first)', () => {
     const arranged = arrangePins([row('a'), row('b'), row('c')], [row('a'), row('b'), row('c')], pins(['b']))!
-    expect(arranged.topCount).toBe(1)
+    expect(arranged.rows.map((r) => r.id)).toEqual(['b', 'a', 'c'])
     expect(visibleTopCount(arranged.visible, arranged.topIds)).toBe(1)
   })
 
   it('filtered: a pinned idle bot is dropped, so the boundary shrinks to the pinned rows still shown', () => {
     const arranged = arrangePins([row('a'), row('b'), row('c')], [row('a'), row('b'), row('c')], pins(['b', 'c']))!
-    expect(arranged.topCount, 'unfiltered pinned boundary').toBe(2)
+    // Unfiltered pinned boundary: b and c lead the list.
+    expect(visibleTopCount(arranged.visible, arranged.topIds), 'unfiltered pinned boundary').toBe(2)
     // G filter keeps only the working bot 'b' (pinned 'c' is idle and dropped): visible = [b].
     const filtered = arranged.visible.filter((r) => r.id !== 'c')
     expect(visibleTopCount(filtered, arranged.topIds)).toBe(1)

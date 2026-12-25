@@ -237,4 +237,26 @@ describe('BotFolderRow on an S-DOT-7 badge-only row (members=[], all=every membe
     renderRow({ filtered: true }, makeRow([]))
     expect(screen.getByText('No bots match these filters.')).toBeTruthy()
   })
+
+  it('S-DOT-7 + G (S-EXIT-2): a badge-only row under G renders the pressed dot at 0 alongside the needs-you badge', () => {
+    needsYou.count = 1
+    attention.running = { sessions: 0, runningBots: 0, doneUnread: 0 }
+    const a = entry('a')
+    const b = entry('b')
+    const c = entry('c')
+    const badgeOnly = makeRow([], { all: [a, b, c] }) as unknown as FolderRow<Entry>
+    renderRow({ filtered: true, globalPressed: true }, badgeOnly)
+    // G keeps the row for its needs-you badge (S-DOT-7); the pressed dot renders 0 (S-EXIT-2) and
+    // stays the exit for G, while the needs-you badge is still an action, never pressed (S-DOT-7 ③).
+    expect(screen.getByText('3 bots'), 'size still reads `all`').toBeTruthy()
+    const dot = badge('running-bots')!
+    expect(dot).not.toBeNull()
+    expect(dot.textContent).toBe('0')
+    expect(dot.getAttribute('aria-pressed')).toBe('true')
+    expect(dot.className).toContain('ring-2 ring-ring/60')
+    expect(badge('needs')!.getAttribute('aria-pressed')).toBeNull()
+    expect(badge('running-sessions'), 'spinner not pressed (F off) → hidden at 0').toBeNull()
+    expect(badge('done-unread')).toBeNull()
+    expect(screen.queryByText('No bots match these filters.')).toBeNull()
+  })
 })

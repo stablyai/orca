@@ -32644,8 +32644,6 @@
       },
       "filter": {
         "clearAll": "清除筛选",
-        "clearGlobal": "清除筛选 · 全局筛选",
-        "clearFolder": "清除筛选 · 文件夹筛选",
         "label": "筛选事项",
         "needsYou": "只看需要你",
         "remove": "移除筛选条件 {{name}}",
@@ -35478,8 +35476,6 @@
       "sessions_other": "{{count}} 个运行中会话",
       "doneUnread_one": "1 个已完成未读",
       "doneUnread_other": "{{count}} 个已完成未读",
-      "filterScopeRunningAll": "只看「运行中」（全部文件夹）",
-      "filterScopeFolder": "只看「运行中」· {{name}}",
       "exitFilter": "退出筛选",
       "collapseAll": "全部收起",
       "expandAll": "全部展开",

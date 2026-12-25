@@ -32767,8 +32767,6 @@
       },
       "filter": {
         "clearAll": "清除篩選",
-        "clearGlobal": "清除篩選 · 全域篩選",
-        "clearFolder": "清除篩選 · 資料夾篩選",
         "label": "篩選項目",
         "needsYou": "只看需要你",
         "remove": "移除篩選 {{name}}",
@@ -35428,8 +35426,6 @@
       "sessions_other": "{{count}} 個執行中會話",
       "doneUnread_one": "1 個已完成未讀",
       "doneUnread_other": "{{count}} 個已完成未讀",
-      "filterScopeRunningAll": "只看「執行中」（全部資料夾）",
-      "filterScopeFolder": "只看「執行中」· {{name}}",
       "exitFilter": "退出篩選",
       "collapseAll": "全部收起",
       "expandAll": "全部展開",

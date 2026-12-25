@@ -219,6 +219,71 @@ describe('S-EXIT-4 / S-RING-3: an F(a) folder with zero hits stays as an empty-m
     expect(h.barProps(), 'no bar: two pressed 0 spinners are on screen').toBeNull()
   })
 
+  it('S-RING-5 (hook level): F(a)+F(b) both pressed; leaving F(b) keeps F(a) pressed and a still narrowed', async () => {
+    const h = mountFilter()
+    await h.run(() => h.propsFor('f-a').onToggleFolder())
+    await h.run(() => h.propsFor('f-b').onToggleFolder())
+    expect(h.propsFor('f-a'), 'F(a)+F(b): both pressed').toMatchObject({
+      folderPressed: true,
+      globalPressed: false
+    })
+    expect(h.propsFor('f-b'), 'F(a)+F(b): b pressed').toMatchObject({
+      folderPressed: true,
+      globalPressed: false
+    })
+    expect(h.shown(), 'F(a)+F(b) narrows each F folder to its working bot').toEqual({
+      'f-a': ['a1'],
+      'f-b': ['b1'],
+      'f-c': ['c1'],
+      'f-z': ['z1']
+    })
+    // Leave F(b): F(a) stays pressed, a stays narrowed, b returns to its full members.
+    await h.run(() => h.propsFor('f-b').onToggleFolder())
+    expect(h.propsFor('f-b'), 'after leaving F(b): b unpressed').toMatchObject({
+      folderPressed: false,
+      globalPressed: false
+    })
+    expect(h.propsFor('f-a'), 'after leaving F(b): a still pressed').toMatchObject({
+      folderPressed: true,
+      globalPressed: false
+    })
+    expect(h.shown(), 'after leaving F(b): a still narrowed, b back to all members').toEqual({
+      'f-a': ['a1'],
+      'f-b': ['b1', 'b2'],
+      'f-c': ['c1'],
+      'f-z': ['z1']
+    })
+  })
+
+  it('S-ZERO-3 (hook level): G+F(z) → exit F(z) keeps G pressed, a/b still narrowed by G, z no longer pressed', async () => {
+    const h = mountFilter()
+    await h.run(() => h.propsFor('f-z').onToggleGlobal())
+    await h.run(() => h.propsFor('f-z').onToggleFolder())
+    expect(h.propsFor('f-z'), 'G+F(z): z pressed on top of G').toMatchObject({
+      folderPressed: true,
+      globalPressed: true
+    })
+    expect(h.shown(), 'G+F(z): z kept empty, a/b narrowed by G').toEqual({
+      'f-a': ['a1'],
+      'f-b': ['b1'],
+      'f-z': []
+    })
+    // Leave F(z): G stays on; z is no longer pressed, a/b keep their G narrowing, c stays dropped.
+    await h.run(() => h.propsFor('f-z').onToggleFolder())
+    expect(h.propsFor('f-z'), 'after leaving F(z): z G-pressed only').toMatchObject({
+      folderPressed: false,
+      globalPressed: true
+    })
+    expect(h.propsFor('f-a'), 'after leaving F(z): a still G-pressed').toMatchObject({
+      folderPressed: false,
+      globalPressed: true
+    })
+    expect(h.shown(), 'after leaving F(z): G only → a/b narrowed, c/z dropped').toEqual({
+      'f-a': ['a1'],
+      'f-b': ['b1']
+    })
+  })
+
   it('G + F(z): z follows F (kept empty), a/b narrowed by G, c dropped by G', async () => {
     const h = mountFilter()
     await h.run(() => h.propsFor('f-z').onToggleGlobal())
@@ -283,7 +348,7 @@ describe('S-EXIT-1 / S-EXIT-3 / S-EXIT-5: zero-hit states stay on the filter unt
     expect(fresh.result.current!.filter.visibleRows.length, 'N shows every folder again').toBe(4)
   })
 
-  it('S-EXIT-1 fallback: G where only loose working bots remain (no folder row carries a pressed badge) still offers Exit filter', async () => {
+  it('S-EXIT-5 loose-only exception (12-26 clarification): G with only loose working bots shows Exit filter without the no-match note', async () => {
     // No folders at all: only one loose working bot. G keeps it, and there is no folder badge on screen.
     localStorage.setItem(KEY, JSON.stringify({ folders: [], loose: [] }))
     const looseEntry = BOTS['a1']!
@@ -307,7 +372,10 @@ describe('S-EXIT-1 / S-EXIT-3 / S-EXIT-5: zero-hit states stay on the filter unt
       React.ComponentProps<typeof FolderFilterBar>
     > | null
     expect(bar, 'no pressed badge on screen → Exit filter fallback').not.toBeNull()
-    expect(bar!.props.empty, 'a row is visible, so no "no match" note').toBe(false)
+    expect(
+      bar!.props.empty,
+      'S-EXIT-5 loose-only exception: a row is visible, so no "no match" note (Exit button only)'
+    ).toBe(false)
     await act(async () => {
       bar!.props.onClearAll()
     })

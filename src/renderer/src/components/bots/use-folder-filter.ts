@@ -197,7 +197,9 @@ export function useFolderFilter(
   }, [drop])
 
   /** Folds every folder and every bot's chats. While filtering, 全部收起 rewrites S0_N and every
-   *  active source's snapshot to COL at once (R17) and later one-source exits replay nothing (R18). */
+   *  active source's snapshot to COL at once (R17) and later one-source exits replay nothing (R18).
+   *  In N it also drops any failed S0_N restore still pending: the collapse supersedes it, so the
+   *  retry effect cannot write the stale snapshot back and re-open the folders just collapsed. */
   const collapseAll = useCallback((): void => {
     const state = current.current
     if (isFiltering(state)) {
@@ -208,6 +210,8 @@ export function useFolderFilter(
         snapF.set(id, col)
       }
       commit({ ...state, snapN: col, snapG: state.global ? col : null, snapF, col: true, pending: null })
+    } else if (state.pending) {
+      commit({ ...state, pending: null })
     }
     collapseAllFoldWrites(rows)
   }, [commit, snapshotNow, rows])
@@ -303,6 +307,10 @@ export function useFolderFilter(
   // (S-EXIT-1 / S-EXIT-3). The empty-state row (S-EXIT-5) is the fallback whenever no visible
   // folder row carries a pressed filter badge — the whole list matched nothing, or (G with only
   // loose working bots left) no badge is on screen at all (S-EXIT-1 invariant).
+  // `empty` means the whole list has no visible row (loose rows included). The S-EXIT-5 loose-only
+  // exception (12-26 clarification + S-EXIT-7): when only loose rows remain the list is not empty,
+  // so the row shows just the 退出筛选 button and never the "no match" note (it would contradict
+  // the rows on screen).
   const exitBadgeOnScreen = visibleRows.some(
     (row) => row.kind === 'folder' && (filter.global || filter.folders.has(row.folder.id))
   )

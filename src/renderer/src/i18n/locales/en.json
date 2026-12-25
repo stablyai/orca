@@ -34565,8 +34565,6 @@
       },
       "filter": {
         "clearAll": "Clear filters",
-        "clearGlobal": "Clear filters · global filter",
-        "clearFolder": "Clear filters · folder filter",
         "label": "Filter items",
         "needsYou": "Needs you only",
         "remove": "Remove filter {{name}}",
@@ -35578,8 +35576,6 @@
       "sessions_other": "{{count}} running sessions",
       "doneUnread_one": "1 unread finished",
       "doneUnread_other": "{{count}} unread finished",
-      "filterScopeRunningAll": "Only \"Running\" (all folders)",
-      "filterScopeFolder": "Only \"Running\" · {{name}}",
       "exitFilter": "Exit filter",
       "collapseAll": "Collapse all folders",
       "expandAll": "Expand all folders",

@@ -174,4 +174,51 @@ describe('CR4-4: collapseAll drops a failed restore pending so it cannot re-open
     })
     await expectFolds(h, { 'f-a': true, 'f-b': true, 'f-c': true }, 'stale restore must not re-open A')
   })
+
+  it('WB-2: N with a failed S0_N restore pending → 全部收起 → the pending restore is dropped, folders stay folded', async () => {
+    const h = mountFilter()
+    // G opens every hit folder (a, b, c); S0_N stays {a open, b/c folded}.
+    await h.run(() => h.propsFor('f-a').onToggleGlobal())
+    await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false }, 'after G')
+
+    // Leave G with the save failing: back to N, the S0_N restore (a open, b/c folded) is pending.
+    failNextLock = true
+    await h.run(() => h.propsFor('f-a').onToggleGlobal())
+    expect(h.propsFor('f-a').globalPressed, 'back to N').toBe(false)
+    await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false }, 'failed restore left folds as they were')
+
+    // 全部收起 in N supersedes the pending restore: every folder folds, and the retry effect must
+    // not write S0_N back (which would re-open a).
+    await h.run(() => h.current().filter.collapseAllFolders())
+    await expectFolds(h, { 'f-a': true, 'f-b': true, 'f-c': true }, 'after 全部收起 in N')
+    // A later layout change re-checks the retry effect: with pending cleared nothing runs.
+    await act(async () => {
+      await saveFolders((layout) => ({
+        ...layout,
+        folders: layout.folders.map((f) => ({ ...f, folded: true }))
+      }))
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    await expectFolds(h, { 'f-a': true, 'f-b': true, 'f-c': true }, 'stale S0_N restore must not re-open A')
+  })
+
+  it('counter-case: N with a failed S0_N restore pending and no 全部收起 still retries the restore on the next layout change', async () => {
+    const h = mountFilter()
+    await h.run(() => h.propsFor('f-a').onToggleGlobal())
+    await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false }, 'after G')
+    failNextLock = true
+    await h.run(() => h.propsFor('f-a').onToggleGlobal())
+    await expectFolds(h, { 'f-a': false, 'f-b': false, 'f-c': false }, 'failed restore left folds as they were')
+
+    // Another writer changes the layout (e.g. a manual fold elsewhere) → retry restores S0_N.
+    await act(async () => {
+      await saveFolders((layout) => ({
+        ...layout,
+        folders: layout.folders.map((f) => ({ ...f, folded: f.id === 'f-c' }))
+      }))
+    })
+    await expectFolds(h, { 'f-a': false, 'f-b': true, 'f-c': true }, 'retry restored S0_N (a open, b/c folded)')
+  })
 })

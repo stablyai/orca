@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import type { AppStateView } from '@/store/retained-views/app-state-view'
+import type { AppState } from '@/store/types'
 import type { AgentStatusEntry, AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
@@ -54,7 +55,7 @@ function viewWithSessions(sessions: Record<string, AgentStatusState[]>): AppStat
     })
   }
   const store = createTestStore()
-  store.setState({ tabsByWorktree: tabsByWorktree as never, agentStatusByPaneKey: acceptedAgentStatuses(rows) })
+  store.setState({ tabsByWorktree: tabsByWorktree as AppState['tabsByWorktree'], agentStatusByPaneKey: acceptedAgentStatuses(rows) })
   return store as unknown as AppStateView
 }
 
@@ -82,7 +83,7 @@ const folder = (
     icon: 'Layers',
     folded: opts.folded ?? false,
     keys: members.map((m) => m.id)
-  } as never,
+  },
   members
 })
 
@@ -119,7 +120,7 @@ describe('S-DOT-7 ② / ⑤: a folder with both a working bot and a needs-you me
     const z = bot('z', 'h-z')
     const rows: FolderListRow[] = [folder('f-mix', [w, y, z])]
     const { probe } = probeWith(['y', 'z'])
-    const out = createRowsReader(view, rows as never, G(), undefined, probe)()
+    const out = createRowsReader(view, rows, G(), undefined, probe)()
     // Working rule wins (S-DOT-2): only w is shown; the row is not collapsed to a badge-only row.
     expect(shape(out)).toEqual(['folder:f-mix=[w]/w,y,z'])
     expect(out[0]?.kind === 'folder' && out[0].members.map((m) => m.id)).toEqual(['w'])
@@ -135,7 +136,7 @@ describe('S-DOT-7 ② / ⑤: a folder with both a working bot and a needs-you me
     const y = bot('y', 'h-y')
     const foldedMixed = folder('f-mix', [w, y], { folded: true })
     const { probe } = probeWith(['y'])
-    const out = createRowsReader(view, [foldedMixed] as never, G(), undefined, probe)()
+    const out = createRowsReader(view, [foldedMixed], G(), undefined, probe)()
     expect(shape(out)).toEqual(['folder:f-mix=[w]/w,y'])
     expect(out[0]?.kind === 'folder' && out[0].folder.folded).toBe(true)
     expect(Object.is(out[0], foldedMixed)).toBe(false)
@@ -168,7 +169,7 @@ describe('S-DOT-7 ① / ② / ④ + S-RING-3: G+F(a) coexist keeps non-F needs-y
 
   it('F(a) wins for a: a stays as an empty-member F row (S-RING-3 12-26 rewrite / S-EXIT-4) even though it needs you; n is kept by S-DOT-7; b narrows to working', () => {
     const { probe } = probeWith(['a', 'n', 'b'])
-    const out = createRowsReader(view, rows as never, G(['f-a']), undefined, probe)()
+    const out = createRowsReader(view, rows, G(['f-a']), undefined, probe)()
     // S-DOT-7 ⑧: a follows F only → kept as an empty-member row with `all` kept; n (G rule) kept
     // as badge-only; b (G rule) narrowed to bw.
     expect(shape(out)).toEqual(['folder:f-a=[]/a', 'folder:f-n=[]/n', 'folder:f-b=[bw]/bw,b', 'folder:f-c=[w]/w,c'])
@@ -186,13 +187,13 @@ describe('S-DOT-7 ① / ② / ④ + S-RING-3: G+F(a) coexist keeps non-F needs-y
       folder('f-a', [a])
     ]
     const { probe } = probeWith(['n', 'a'])
-    const out = createRowsReader(view, rows2 as never, G(['f-a']), undefined, probe)()
+    const out = createRowsReader(view, rows2, G(['f-a']), undefined, probe)()
     expect(shape(out)).toEqual(['folder:f-c=[w]/w,c', 'folder:f-n=[]/n', 'folder:f-b=[bw]/bw,b', 'folder:f-a=[]/a'])
   })
 
   it('F(a) alone (no G): S-DOT-7 does not apply — a stays as an empty-member F row (S-EXIT-4), the others show as usual', () => {
     const { probe } = probeWith(['a', 'n', 'b'])
-    const out = createRowsReader(view, rows as never, F(['f-a']), undefined, probe)()
+    const out = createRowsReader(view, rows, F(['f-a']), undefined, probe)()
     // a is an empty-member F row whatever the probe says; n is NOT kept by needs-you (G is off);
     // the unrelated folders are the source row objects, untouched.
     expect(shape(out)).toEqual(['folder:f-a=[]/a', 'folder:f-n=[n]', 'folder:f-b=[bw,b]', 'folder:f-c=[w,c]'])
@@ -201,13 +202,13 @@ describe('S-DOT-7 ① / ② / ④ + S-RING-3: G+F(a) coexist keeps non-F needs-y
     expect(Object.is(out[2], rows[2])).toBe(true)
     expect(Object.is(out[3], rows[3])).toBe(true)
     // F(n) is F for an idle folder: the F row stays empty (S-RING-3 / S-EXIT-4), not dropped.
-    const onlyN = createRowsReader(view, rows as never, F(['f-n']), undefined, probe)()
+    const onlyN = createRowsReader(view, rows, F(['f-n']), undefined, probe)()
     expect(shape(onlyN)).toEqual(['folder:f-a=[a]', 'folder:f-n=[]/n', 'folder:f-b=[bw,b]', 'folder:f-c=[w,c]'])
   })
 
   it('F(b) with a working bot narrows b to bw even though another member needs you; needs-you does not widen F', () => {
     const { probe } = probeWith(['b', 'bw', 'c', 'w'])
-    const out = createRowsReader(view, rows as never, F(['f-b']), undefined, probe)()
+    const out = createRowsReader(view, rows, F(['f-b']), undefined, probe)()
     expect(shape(out)).toEqual(['folder:f-a=[a]', 'folder:f-n=[n]', 'folder:f-b=[bw]/bw,b', 'folder:f-c=[w,c]'])
   })
 })
@@ -219,7 +220,7 @@ describe('S-DOT-7 ⑦: needs-you 1 → 0 → 1 round trip on one reader (frames 
     const w = bot('w', 'h-w')
     const rows: FolderListRow[] = [folder('f-x', [x], { folded: true }), folder('f-w', [w])]
     const { probe, set } = probeWith(['x'])
-    const read = createRowsReader(view, rows as never, G(), undefined, probe)
+    const read = createRowsReader(view, rows, G(), undefined, probe)
 
     const first = read()
     // f-w's only member is working, so nothing narrows: the source row comes back as is.
@@ -250,11 +251,11 @@ describe('S-DOT-7 ⑦: needs-you 1 → 0 → 1 round trip on one reader (frames 
     const w = bot('w', 'h-w')
     const rows: FolderListRow[] = [folder('f-a', [a], { folded: true })]
     const { probe } = probeWith(['a'])
-    const read = createRowsReader(view, rows as never, G(), undefined, probe)
+    const read = createRowsReader(view, rows, G(), undefined, probe)
     expect(shape(read())).toEqual(['folder:f-a=[]/a'])
     // The same row object now has a working bot (a fresh row object from the list store).
     const rows2: FolderListRow[] = [folder('f-a', [a, w], { folded: true })]
-    const read2 = createRowsReader(view, rows2 as never, G(), undefined, probe)
+    const read2 = createRowsReader(view, rows2, G(), undefined, probe)
     expect(shape(read2())).toEqual(['folder:f-a=[w]/a,w'])
   })
 })
@@ -266,7 +267,7 @@ describe('S-DOT-7 ⑥: groups and loose rows never take the keep rule', () => {
     const rows: FolderListRow[] = [folder('f-g', [g])]
     // The real builder: everything would count as needs-you (count 1), yet a group is never a bot entry.
     const probe = needsYouProbe(new Set<string>(), () => 1)
-    expect(createRowsReader(view, rows as never, G(), undefined, probe)()).toEqual([])
+    expect(createRowsReader(view, rows, G(), undefined, probe)()).toEqual([])
   })
 
   it('a loose needs-you bot stays hidden under G (only loose working bots stay)', () => {
@@ -274,7 +275,7 @@ describe('S-DOT-7 ⑥: groups and loose rows never take the keep rule', () => {
     const l = bot('l', 'h-l')
     const k = bot('k', 'h-k')
     const { probe } = probeWith(['l'])
-    expect(shape(createRowsReader(view, [l, k] as never, G(), undefined, probe)())).toEqual(['k'])
+    expect(shape(createRowsReader(view, [l, k], G(), undefined, probe)())).toEqual(['k'])
   })
 
   it('a group member inside a folder does not keep the folder when no bot member needs you', () => {
@@ -284,10 +285,10 @@ describe('S-DOT-7 ⑥: groups and loose rows never take the keep rule', () => {
     const rows: FolderListRow[] = [folder('f-gb', [g, b])]
     // Probe names g1 only — g1 is not a bot, so nothing counts.
     const { probe } = probeWith(['g1'])
-    expect(createRowsReader(view, rows as never, G(), undefined, probe)()).toEqual([])
+    expect(createRowsReader(view, rows, G(), undefined, probe)()).toEqual([])
     // With the bot b named, the folder is kept.
     const withBot = probeWith(['b'])
-    expect(shape(createRowsReader(view, rows as never, G(), undefined, withBot.probe)())).toEqual(['folder:f-gb=[]/g1,b'])
+    expect(shape(createRowsReader(view, rows, G(), undefined, withBot.probe)())).toEqual(['folder:f-gb=[]/g1,b'])
   })
 })
 
@@ -305,7 +306,7 @@ describe('needsYouProbe: same-source shape as the folder badge (paused bots and 
     expect([...build([a, p, g])]).toEqual(['a'])
     const none = needsYouProbe(new Set<string>(), () => 0)
     expect(none([a]).size).toBe(0)
-    expect(createRowsReader(view, [folder('f-a', [a])] as never, G(), undefined, none)()).toEqual([])
+    expect(createRowsReader(view, [folder('f-a', [a])], G(), undefined, none)()).toEqual([])
   })
 })
 
@@ -325,7 +326,7 @@ describe('S-DOT-7 ④ / ⑧ invariants and the unfiltered path', () => {
     const b = bot('b', 'h-b')
     const rows: FolderListRow[] = [folder('f-a', [a]), folder('f-b', [b], { folded: true })]
     const { probe } = probeWith(['a'])
-    const out = createRowsReader(view, rows as never, G(), undefined, probe)()
+    const out = createRowsReader(view, rows, G(), undefined, probe)()
     expect(shape(out)).toEqual(['folder:f-a=[]/a'])
     for (const row of out) {
       expect(workingBotIds(view, rowMembers(row)).size).toBe(0)

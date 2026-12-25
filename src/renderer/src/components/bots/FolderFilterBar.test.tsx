@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { i18n } from '@/i18n/i18n'
+import zhCatalog from '@/i18n/locales/zh.json'
 import {
   CollapseAllFoldersButton,
   ExpandAllFoldersButton,
@@ -37,6 +39,14 @@ describe('FolderFilterBar (12-26 S-EXIT-5/6/7/8: empty-state row only, Exit filt
     expect(button.hasAttribute('aria-pressed')).toBe(false)
   })
 
+  it('S-EXIT-8: Exit filter is keyboard-focusable with the Button base focus-visible ring (3px ring/50)', () => {
+    renderBar({ empty: true })
+    const button = exitFilter()!
+    expect(button.className).toContain('focus-visible:ring-[3px]')
+    expect(button.className).toContain('focus-visible:ring-ring/50')
+    expect(button.hasAttribute('disabled')).toBe(false)
+  })
+
   it('S-EXIT-6: no 只看… line, no clear-global / clear-folder / Clear filters button ever renders', () => {
     renderBar({ empty: true })
     const text = document.body.textContent ?? ''
@@ -52,6 +62,24 @@ describe('FolderFilterBar (12-26 S-EXIT-5/6/7/8: empty-state row only, Exit filt
     renderBar({ empty: false })
     expect(emptyNote()).toBeNull()
     expect(exitFilter()!.textContent).toBe('Exit filter')
+  })
+})
+
+describe('S-EXIT-8: zh locale Exit filter label', () => {
+  beforeAll(async () => {
+    i18n.addResourceBundle('zh', 'translation', zhCatalog as never, true, true)
+    await i18n.changeLanguage('zh')
+  })
+  afterAll(async () => {
+    i18n.removeResourceBundle('zh', 'translation')
+    await i18n.changeLanguage('en')
+  })
+
+  it('in zh the aria-label and visible text are 退出筛选 (from the app catalog)', () => {
+    renderBar({ empty: true })
+    const button = exitFilter()!
+    expect(button.getAttribute('aria-label')).toBe('退出筛选')
+    expect(button.textContent).toBe('退出筛选')
   })
 })
 

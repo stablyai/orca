@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import type { AppStateView } from '@/store/retained-views/app-state-view'
+import type { AppState } from '@/store/types'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -62,7 +63,7 @@ function viewWithSessions(sessions: Record<string, AgentStatusState[]>): AppStat
   }
   const store = createTestStore()
   store.setState({
-    tabsByWorktree: tabsByWorktree as never,
+    tabsByWorktree: tabsByWorktree as AppState['tabsByWorktree'],
     agentStatusByPaneKey: acceptedAgentStatuses(rows)
   })
   return store as unknown as AppStateView
@@ -92,7 +93,7 @@ const folder = (
     icon: 'Layers',
     folded: opts.folded ?? false,
     keys: members.map((m) => m.id)
-  } as never,
+  },
   members
 })
 
@@ -170,7 +171,7 @@ describe('workingBotIds — restoredUnconfirmed rows (CR4-1 same rule as useFold
     }
     const store = createTestStore()
     store.setState({
-      tabsByWorktree: tabsByWorktree as never,
+      tabsByWorktree: tabsByWorktree as AppState['tabsByWorktree'],
       agentStatusByPaneKey: acceptedAgentStatuses(rows)
     })
     return store as unknown as AppStateView
@@ -259,9 +260,9 @@ describe('createRowsReader', () => {
       lw,
       li
     ]
-    const read = createRowsReader(view, rows as never, filter(true))
+    const read = createRowsReader(view, rows, filter(true))
     const out = read()
-    expect(names(out as never)).toEqual(['[folder:f-a:a1]', '[folder:f-c:c1]', 'lw'])
+    expect(names(out)).toEqual(['[folder:f-a:a1]', '[folder:f-c:c1]', 'lw'])
     const narrowed = out[0]
     expect(narrowed?.kind === 'folder' && narrowed.members.map((m) => m.id)).toEqual(['a1'])
     expect(allOf(narrowed).map((m) => m.id)).toEqual(['a1', 'a2'])
@@ -292,11 +293,11 @@ describe('createRowsReader', () => {
       folder('f-e', [e1]),
       l
     ]
-    const read = createRowsReader(view, rows as never, filter(false, ['f-a']))
+    const read = createRowsReader(view, rows, filter(false, ['f-a']))
     const out = read()
     // S-RING-3: every F(a) row narrows to its working bots, folded included; f-b and f-e stay;
     // ungrouped entry stays.
-    expect(names(out as never)).toEqual(['[folder:f-a:a1]', '[folder:f-a:a1]', '[folder:f-b:b1,b2]', '[folder:f-e:e1]', 'l'])
+    expect(names(out)).toEqual(['[folder:f-a:a1]', '[folder:f-a:a1]', '[folder:f-b:b1,b2]', '[folder:f-e:e1]', 'l'])
     // the folded row is a narrowed copy, not the source row, and keeps its full members in `all`
     expect(Object.is(out[1], foldedA)).toBe(false)
     expect(Object.is(out[2], rows[2])).toBe(true)
@@ -309,9 +310,9 @@ describe('createRowsReader', () => {
     const a1 = bot('a1', 'h-a1')
     const b1 = bot('b1', 'h-b1')
     const rows = [folder('f-a', [a1]), folder('f-b', [b1])]
-    const read = createRowsReader(view, rows as never, filter(false, ['f-a']))
+    const read = createRowsReader(view, rows, filter(false, ['f-a']))
     const out = read()
-    expect(names(out as never)).toEqual(['[folder:f-a:]', '[folder:f-b:b1]'])
+    expect(names(out)).toEqual(['[folder:f-a:]', '[folder:f-b:b1]'])
     expect(Object.is(out[0], rows[0]), 'kept row is a narrowed copy, not the source row').toBe(false)
     expect(allOf(out[0]).map((m) => m.id), '`all` keeps every member (size does not shrink)').toEqual(['a1'])
     expect(Object.is(out[1], rows[1])).toBe(true)
@@ -340,10 +341,10 @@ describe('createRowsReader', () => {
       folder('f-b', [b1, b2]),
       folder('f-c', [c1])
     ]
-    const read = createRowsReader(view, rows as never, filter(true, ['f-a']))
+    const read = createRowsReader(view, rows, filter(true, ['f-a']))
     // f-a under F: narrowed to a1 (would be same under G here). f-a-fold is not F: follows G, narrowed to af1
     // even though it is folded. f-b under G: narrowed to b1. f-c under G: no hit, dropped.
-    expect(names(read() as never)).toEqual([
+    expect(names(read())).toEqual([
       '[folder:f-a:a1]',
       '[folder:f-a-fold:af1]',
       '[folder:f-b:b1]'
@@ -356,11 +357,11 @@ describe('createRowsReader', () => {
     const a2 = bot('a2', 'h-a2')
     const b1 = bot('b1', 'h-b1')
     const rows = [folder('f-a', [a1, a2], { folded: true }), folder('f-b', [b1], { folded: true })]
-    const read = createRowsReader(view, rows as never, filter(true, ['f-a']))
+    const read = createRowsReader(view, rows, filter(true, ['f-a']))
     // f-a is F and folded: narrowed to a2 with `all` kept. f-b is G and folded with a hit: narrowed to b1.
     // a folded G folder with no hit is dropped (S-DOT-2) — see the dedicated case below.
     const out = read()
-    expect(names(out as never)).toEqual(['[folder:f-a:a2]', '[folder:f-b:b1]'])
+    expect(names(out)).toEqual(['[folder:f-a:a2]', '[folder:f-b:b1]'])
     expect(Object.is(out[0], rows[0])).toBe(false)
     expect(allOf(out[0]).map((m) => m.id)).toEqual(['a1', 'a2'])
     // f-b's only member is working, so nothing narrows: the source row itself comes back.
@@ -374,8 +375,8 @@ describe('createRowsReader', () => {
     const f1 = bot('f1', 'h-f1')
     const f2 = bot('f2', 'h-f2')
     const rows = [folder('f-fold', [f1, f2], { folded: true })]
-    const out = createRowsReader(view, rows as never, filter(true))()
-    expect(names(out as never)).toEqual(['[folder:f-fold:f1]'])
+    const out = createRowsReader(view, rows, filter(true))()
+    expect(names(out)).toEqual(['[folder:f-fold:f1]'])
     expect(Object.is(out[0], rows[0])).toBe(false)
     expect(allOf(out[0]).map((m) => m.id)).toEqual(['f1', 'f2'])
   })
@@ -387,8 +388,8 @@ describe('createRowsReader', () => {
     const g1 = bot('g1', 'h-g1')
     const g2 = bot('g2', 'h-g2')
     const rows: FolderRow<Entry>[] = [folder('f-hit', [f1], { folded: true }), folder('f-miss', [g1, g2], { folded: true })]
-    const out = createRowsReader(view, rows as never, filter(true))()
-    expect(names(out as never)).toEqual(['[folder:f-hit:f1]'])
+    const out = createRowsReader(view, rows, filter(true))()
+    expect(names(out)).toEqual(['[folder:f-hit:f1]'])
     expect(Object.is(out[0], rows[0])).toBe(true)
   })
 
@@ -399,8 +400,8 @@ describe('createRowsReader', () => {
     const a1 = bot('a1', 'h-a1')
     const b1 = bot('b1', 'h-b1')
     const rows: FolderRow<Entry>[] = [folder('f-a', [a1], { folded: true }), folder('f-b', [b1], { folded: true })]
-    const out = createRowsReader(view, rows as never, filter(false, ['f-a']))()
-    expect(names(out as never)).toEqual(['[folder:f-a:]', '[folder:f-b:b1]'])
+    const out = createRowsReader(view, rows, filter(false, ['f-a']))()
+    expect(names(out)).toEqual(['[folder:f-a:]', '[folder:f-b:b1]'])
     expect(Object.is(out[0], rows[0])).toBe(false)
     expect(allOf(out[0]).map((m) => m.id)).toEqual(['a1'])
     expect(Object.is(out[1], rows[1])).toBe(true)
@@ -424,18 +425,19 @@ describe('createRowsReader', () => {
       const paneKey = `tab-${home}:${leaf(1)}`
       return [paneKey, { paneKey, worktreeId: folderWorkspaceKey(home), state, prompt: '', stateStartedAt: 1, updatedAt: 1, stateHistory: [] }]
     }
+    const tabsByWorktree: Record<string, unknown[]> = { [wkA]: [tab('h-a')], [wkB]: [tab('h-b')] }
     const store = createTestStore()
     store.setState({
-      tabsByWorktree: { [wkA]: [tab('h-a')], [wkB]: [tab('h-b')] } as never,
+      tabsByWorktree: tabsByWorktree as AppState['tabsByWorktree'],
       agentStatusByPaneKey: acceptedAgentStatuses([row('h-a', 'working'), row('h-b', 'done')])
     })
     const rows = [folder('f-x', [a, b])]
-    const read = createRowsReader(store as unknown as AppStateView, rows as never, filter(true))
-    expect(names(read() as never)).toEqual(['[folder:f-x:A]'])
+    const read = createRowsReader(store as unknown as AppStateView, rows, filter(true))
+    expect(names(read())).toEqual(['[folder:f-x:A]'])
     // B becomes working and A stops; the rows array, the source row object and the reader stay the same.
     store.setState({
       agentStatusByPaneKey: acceptedAgentStatuses([row('h-a', 'done'), row('h-b', 'working')])
     })
-    expect(names(read() as never)).toEqual(['[folder:f-x:B]'])
+    expect(names(read())).toEqual(['[folder:f-x:B]'])
   })
 })
