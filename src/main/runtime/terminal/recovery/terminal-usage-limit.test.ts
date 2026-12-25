@@ -375,7 +375,7 @@ describe('TerminalUsageLimit', () => {
     h.trigger.observe(movedToDone())
     const outcome = await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
     expect(outcome?.outcome).toBe('unmoved')
-    expect(outcome).toHaveProperty('reasonText')
+    expect(outcome).toHaveProperty('reasonText', 'No other account is available to switch to.')
 
     const team = makeClaudeHarness({ cannotFollow: true })
     team.trigger.observe(movedToDone())

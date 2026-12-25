@@ -1,6 +1,6 @@
 const SENTENCES = {
   'external-login': "This login can't switch accounts.",
-  'no-other-account': 'No other account is saved.',
+  'no-other-account': 'No other account is available to switch to.',
   'all-cooling-down': 'Another account is out of usage.',
   'all-paused': 'Another account is paused.',
   'not-signed-in': 'Another account needs signing in again.',
