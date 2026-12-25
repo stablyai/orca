@@ -13,11 +13,21 @@ import { shouldRefreshNativeClaudeAgentTeamsEnv } from '../pane/launch-authority
 import { selectWindowJcodeRuntimeDir, stampPtySpawnPaneEnv } from '../host-env/spawn-pane-env'
 import type { PtyIpcSpawnState } from './spawn-state'
 import { assemblePtyIpcSpawnCodexEnv } from './spawn-env-codex'
+import { applyClaudeAccountPinEnv } from '../../../../shared/agent-accounts/claude/claude-account-pin'
 
 export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<void> {
   const args = ctx.args
   // Daemon providers bypass LocalPtyProvider environment assembly; inject the same host-local state here.
-  const baseEnvWithAuth = ctx.claudeAuth ? { ...args.env, ...ctx.claudeAuth.envPatch } : args.env
+  // After the selection's patch: a pinned terminal keeps its own Claude folder over it.
+  const pinned = applyClaudeAccountPinEnv(
+    ctx.claudeAuth ? { ...args.env, ...ctx.claudeAuth.envPatch } : args.env,
+    ctx.pinsHostClaude,
+    process.env
+  )
+  if (pinned.envToDelete.length > 0) {
+    args.envToDelete = [...(args.envToDelete ?? []), ...pinned.envToDelete]
+  }
+  const baseEnvWithAuth = pinned.env
   const spawnPaneKey = baseEnvWithAuth?.ORCA_PANE_KEY
   const parsedSpawnPaneKey = parseValidPaneKey(spawnPaneKey)
   const verifiedPaneKey =

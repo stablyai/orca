@@ -23,10 +23,12 @@ export type { AgentPaneRestartRefusal, AgentPaneRestartResult }
 export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntimeWithPaneRestartPreflight {
   abstract capturePaneRestartWorker(pane: AutomaticSwitchTerminalPane): PaneRestartWorker
   /** Restarts a pane's agent conversation in a new terminal in the same tab and leaf; the spawn
-   *  applies whatever account is selected now, and `claudeResumeFolder` moves only the Claude
+   *  applies whatever account is selected now unless the terminal's recorded Claude account pin
+   *  keeps its own (`useSelectedAccount` drops it), and `claudeResumeFolder` moves only the Claude
    *  resume itself elsewhere. The replacement must prove the requested conversation for a manual move.
-   *  `stillCurrent` confirms, last before the stop, that the pane still runs `session` and should
-   *  move. A null `providerSession` starts the agent afresh. */
+   *  `stillCurrent` confirms before the stop that the pane still runs `session` and should move;
+   *  `session.lastCheck` follows the live-pane scan after it. A null `providerSession` starts the
+   *  agent afresh. */
   async restartAgentPaneInPlace(
     ptyId: string,
     session: PaneRestartSession,
@@ -116,7 +118,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         return refuse(manual ? 'foreground_unverified' : 'busy')
       }
       // A conversation started outside Orca holds no claim; it may have appeared during that await.
-      if (await liveElsewhere()) {
+      if ((await liveElsewhere()) || (await session.lastCheck?.().catch(() => false)) === false) {
         return refuse(manual ? 'shared_session' : 'busy')
       }
       const checkBeforeStop = (): AgentPaneRestartRefusal | null => {
