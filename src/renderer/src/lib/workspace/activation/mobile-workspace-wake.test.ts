@@ -236,8 +236,7 @@ it.each(['desktop', 'phone', 'joined', 'refresh'] as const)(
   }
 )
 
-it('recovers a newly stranded tab on desktop without adding it to a blocked phone wake', async () => {
-  const { started, firstInventory } = setupWake()
+function placeSleepingTab(sessionId: string) {
   const state = useAppStore.getState()
   const tab = state.createTab(worktreeId, undefined, undefined, {
     activate: false,
@@ -254,10 +253,32 @@ it('recovers a newly stranded tab on desktop without adding it to a blocked phon
         tabId: tab.id,
         origin: 'worktree-sleep',
         capturedAt: 200,
-        providerSession: { key: 'session_id', id: 'placed' }
+        providerSession: { key: 'session_id', id: sessionId }
       }
     }
   })
+}
+
+it('mounts the requested conversation once when a newer record wins during inventory', async () => {
+  const { started, firstInventory } = setupWake()
+  placeSleepingTab('mobile-test')
+  const pending = wakeSleepingAgentsForWorktreeInBackground(worktreeId)
+  await started.promise
+  // The newer record becomes eligible only after its preserved tab disappears.
+  useAppStore.setState({ tabsByWorktree: { [worktreeId]: [] } })
+  firstInventory.resolve([])
+  await expect(pending).resolves.toBe('resumed')
+  const { tabsByWorktree, pendingStartupByTabId } = useAppStore.getState()
+  const tabs = tabsByWorktree[worktreeId] ?? []
+  expect(tabs).toHaveLength(1)
+  const id = tabs[0]!.id
+  expect(pendingStartupByTabId[id]?.resumeProviderSession?.id).toBe('mobile-test')
+  expect(takePendingBackgroundTerminalWorktreeMount(worktreeId)?.tabIds).toEqual([id])
+})
+
+it('recovers a newly stranded tab on desktop without adding it to a blocked phone wake', async () => {
+  const { started, firstInventory } = setupWake()
+  placeSleepingTab('placed')
   const pending = wakeSleepingAgentsForWorktreeInBackground(worktreeId)
   await started.promise
   await switchAway()
