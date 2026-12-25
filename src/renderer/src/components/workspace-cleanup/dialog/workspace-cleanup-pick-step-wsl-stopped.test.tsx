@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// A stopped WSL distro's kept rows stay listed in the pick step, locked, instead of vanishing (E9).
+// A stopped WSL distro's kept rows stay listed in the pick step, locked, instead of vanishing.
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it } from 'vitest'
