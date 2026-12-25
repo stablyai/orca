@@ -50,7 +50,7 @@ export const isLarkStopWord = (text: string): boolean =>
   STOP_WORDS.has(
     text
       .trim()
-      .replace(/[.!。！]+$/, '')
+      .replace(/[.!\u3002\uFF01]+$/, '')
       .toLowerCase()
   )
 
