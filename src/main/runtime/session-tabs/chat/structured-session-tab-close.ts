@@ -120,6 +120,8 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     this.savedBrowserTabClose
   )
 
+  protected abstract cancelScheduledMobileSessionTabsChanged(worktreeId: string): void
+
   private readonly browserRowRetirement = new BrowserRowRetirement({
     closeSaved: (...page) => this.serveBrowserTabs.closed(...page),
     republishClientRows: (worktreeId) => {
@@ -128,8 +130,14 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     },
     getRows: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
     publish: (worktreeId, rows) => {
-      this.browserMetadataChanges.cancel(worktreeId)
-      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, rows))
+      let stored = this.storeMobileSessionSnapshot(worktreeId, rows)
+      if (this.pendingBrowserMetadata.has(worktreeId)) {
+        this.headlessBrowserTabs.reconcile(worktreeId, stored)
+        stored = this.mobileSessionTabsByWorktree.get(worktreeId) ?? stored
+        this.cancelBrowserMetadataChanges(worktreeId)
+        this.cancelScheduledMobileSessionTabsChanged(worktreeId)
+      }
+      this.emitMobileSessionTabsSnapshot(stored)
     }
   })
 

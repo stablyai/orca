@@ -27,9 +27,38 @@ class DashboardRuntime extends OrcaRuntimeService {
     this.notices.push(list)
   }
 
+  rows() {
+    return this.mobileSessionTabsByWorktree.get('dashboards')?.tabs
+  }
+
   queueStatus() {
     this.scheduleMobileSessionTabsChanged('dashboards')
   }
+}
+
+function dashboards() {
+  const runtime = new DashboardRuntime()
+  const pages = getRuntimeBrowserPageRegistry(runtime)
+  const placement = {
+    kind: 'client' as const,
+    browserHostClientId: 'desktop',
+    browserHostGeneration: 1,
+    pageHostGeneration: 1
+  }
+  for (const id of ['a', 'b', 'other']) {
+    pages.publishClientPage({
+      browserPageId: id,
+      workspaceId: id === 'other' ? id : 'dashboards',
+      browserProfileId: 'default',
+      executionHostKey: 'paired',
+      pairedDeviceId: 'desktop',
+      placement,
+      url: 'about:blank',
+      loading: false,
+      active: false
+    })
+  }
+  return { runtime, pages, placement }
 }
 
 it.each(['status', 'metadata'])(
@@ -37,27 +66,7 @@ it.each(['status', 'metadata'])(
   (first) => {
     vi.useFakeTimers()
     try {
-      const runtime = new DashboardRuntime()
-      const pages = getRuntimeBrowserPageRegistry(runtime)
-      const placement = {
-        kind: 'client' as const,
-        browserHostClientId: 'desktop',
-        browserHostGeneration: 1,
-        pageHostGeneration: 1
-      }
-      for (const id of ['a', 'b', 'other']) {
-        pages.publishClientPage({
-          browserPageId: id,
-          workspaceId: id === 'other' ? id : 'dashboards',
-          browserProfileId: 'default',
-          executionHostKey: 'paired',
-          pairedDeviceId: 'desktop',
-          placement,
-          url: 'about:blank',
-          loading: false,
-          active: false
-        })
-      }
+      const { runtime, pages, placement } = dashboards()
       const lists = vi.spyOn(pages, 'everyPage')
       if (first === 'status') {
         runtime.queueStatus()
@@ -97,3 +106,43 @@ it.each(['status', 'metadata'])(
     }
   }
 )
+
+it('retiring a sibling keeps pending navigation state in the surviving row', () => {
+  const { runtime, pages, placement } = dashboards()
+  const page = pages.getPage('a')!
+  runtime.notifyBrowserPageList(page)
+  pages.updatePageMetadata('a', placement, {
+    revision: 1,
+    title: 'Jobs',
+    url: 'https://example.test/jobs',
+    loading: false,
+    canGoBack: true,
+    canGoForward: false
+  })
+  runtime.notifyBrowserPageList(page, 'metadata')
+  pages.retirePage('b', placement)
+  expect(runtime.retireRuntimeOwnedBrowserSessionTab('dashboards', 'b')).toBe(true)
+  expect(runtime.rows()).toMatchObject([{ browserPageId: 'a', canGoBack: true }])
+})
+
+it('stages late revisions immediately after the shutdown drain', () => {
+  const { runtime, pages } = dashboards()
+  runtime.flushBrowserMetadataChanges()
+  runtime.notifyBrowserPageList(pages.getPage('a')!, 'metadata')
+  expect(runtime.writes).toEqual(['dashboards'])
+})
+
+it('recovers a transient row publication failure without another guest update', () => {
+  vi.useFakeTimers()
+  try {
+    const { runtime, pages } = dashboards()
+    vi.spyOn(runtime, 'notifyMobileSessionTabsChanged').mockImplementationOnce(() => {
+      throw new Error('transient failure')
+    })
+    runtime.notifyBrowserPageList(pages.getPage('a')!, 'metadata')
+    vi.advanceTimersByTime(1000)
+    expect(runtime.writes).toEqual(['dashboards'])
+  } finally {
+    vi.useRealTimers()
+  }
+})

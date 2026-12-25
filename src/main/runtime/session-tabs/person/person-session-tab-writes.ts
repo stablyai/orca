@@ -230,12 +230,24 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     return homeTabListOf(person, worktreeId, this.store?.getBots?.() ?? [])
   }
 
+  private browserMetadataClosing = false
+  protected readonly pendingBrowserMetadata = new Map<string, number>()
   protected readonly browserMetadataChanges = createKeyedTrailingEdgeCoalescer(
     (list) => {
+      const failures = this.pendingBrowserMetadata.get(list)
+      if (failures === undefined) {
+        return
+      }
+      this.pendingBrowserMetadata.delete(list)
       try {
         this.notifyMobileSessionTabsChanged(list, 'metadata')
       } catch (error) {
-        // Deferred work no longer has the RPC handler's error boundary.
+        // The guest already received its acknowledgement. Retry the latest rows on the same timer.
+        if (!this.browserMetadataClosing && failures < 4) {
+          this.pendingBrowserMetadata.set(list, failures + 1)
+          this.browserMetadataChanges.schedule(list)
+          return
+        }
         console.warn('[browser-host-lease] metadata publication failed:', error)
       }
     },
@@ -243,17 +255,25 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
   )
 
   flushBrowserMetadataChanges(): void {
+    // An RPC can still arrive while shutdown waits for the transport to stop.
+    this.browserMetadataClosing = true
     this.browserMetadataChanges.flushAll()
+  }
+
+  protected cancelBrowserMetadataChanges(list: string): void {
+    this.pendingBrowserMetadata.delete(list)
+    this.browserMetadataChanges.cancel(list)
   }
 
   /** The one way a browser page's change is announced, from every page write and client-page path:
    *  only the list that holds the page (its workspace) hears, and saves it. */
   notifyBrowserPageList(page: ClientPageList, change?: 'metadata'): void {
-    if (change === 'metadata') {
+    if (change === 'metadata' && !this.browserMetadataClosing) {
+      this.pendingBrowserMetadata.set(page.workspaceId, 0)
       this.browserMetadataChanges.schedule(page.workspaceId)
       return
     }
-    this.notifyMobileSessionTabsChanged(page.workspaceId)
+    this.notifyMobileSessionTabsChanged(page.workspaceId, change)
   }
 
   /** The chat tab write (reveal, create, Fork, publish) for the person it names: true when that is a
