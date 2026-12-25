@@ -163,57 +163,72 @@ export const SLACK_MENTION_HREF = 'orca-mention:'
 // The asker's own text never forms the marker: a zero-width joiner breaks it, in the drawn form only.
 const TYPED_MARKER = /orca-mention:/gi
 
-const OWN_LINE_FENCE = /^[ \t]*```[ \t]*$/gm
-const BLOCK_ON_OWN_LINES = '^[ \\t]*```[\\w+#.-]*\\n(?:[^]*?\\n)??[ \\t]*```[ \\t]*$'
-// Bounded, or backtick runs of many lengths would each search the whole rest for a match.
-const LONGER_FENCE_BLOCK = '(?<!`)(`{4,12})(?!`)[^]*?(?<!`)\\1(?!`)'
-const LIST_OR_HEADING_MARKER = '((?:[-*]+|\\+|#{1,6}|\\d{1,9}[.)])(?=\\s|$))'
-const INDENTED_LINE_BELOW = '[ \\t]*(\\n(?: {4}| {0,3}\\t)[ \\t]*)'
-const WORDS_AFTER = `([ \\t]*)(?=\\S)${LIST_OR_HEADING_MARKER}?`
-const LINE_START_BLOCK = `^( {0,3})\`\`\`(?!\`)([^]*?)\`\`\`(?:${INDENTED_LINE_BELOW}|${WORDS_AFTER})?`
-const GLUED_OR_SKIPPED = `${LONGER_FENCE_BLOCK}|${LINE_START_BLOCK}|\`\`\`[^]*?\`\`\``
-const BLOCK = new RegExp(`${BLOCK_ON_OWN_LINES}|${GLUED_OR_SKIPPED}`, 'gm')
-const BLOCK_PAST_OWN_LINE_FENCES = new RegExp(GLUED_OR_SKIPPED, 'gm')
+const LANGUAGE_LINE = /^[\w+#.-]*[ \t]*\n/
+const LAST_LINE_BLANK = /\n[ \t]*$/
+const ONLY_LIST_MARKERS = /^(?:[ \t]*(?:[-*+]|\d{1,9}[.)])(?=[ \t]))*[ \t]*$/
+const LIST_OR_HEADING_MARKER = /^(?:[-*]+|\+|#{1,6}|\d{1,9}[.)])(?=\s|$)/
+const INDENTED_LINE_BELOW = /^[ \t]*\n(?: {4}| {0,3}\t)[ \t]*/
 
-function blockOnOwnLines(
-  raw: string,
-  _longerFence: string | undefined,
-  indent: string,
-  code: string | undefined,
-  lineBelow: string | undefined,
-  gapBeforeWords: string | undefined,
-  marker: string | undefined
-): string {
-  if (!code?.includes('\n')) {
-    return raw
-  }
+function blockOnOwnLines(indent: string, code: string, languageLine: string): string {
   const lines = code
-    .replace(/^\n/, '')
-    .replace(/\n[ \t]*$/, '')
+    .slice(languageLine.length)
+    .replace(LAST_LINE_BLANK, '')
     .split('\n')
     .map((line) => (!line || line.startsWith(indent) ? line : indent + line))
-  const block = `${indent}\`\`\`\n${lines.join('\n')}\n${indent}\`\`\``
-  if (lineBelow !== undefined) {
-    return block + (indent ? lineBelow : '\n')
-  }
-  if (gapBeforeWords === undefined) {
-    return block
-  }
-  // The words start no list or heading on their new line.
-  const words = marker ? `${marker.slice(0, -1)}&#${marker.charCodeAt(marker.length - 1)};` : ''
-  return `${block}\n${indent}${words}`
+  return `${indent}\`\`\`${languageLine || '\n'}${lines.join('\n')}\n${indent}\`\`\``
 }
 
-/** Slack glues a block's fences to its first and last lines, where markdown reads the first line as
- *  a language and misses the closing fence. Gives those of a block that starts a line their own. */
+function escapeMarkerEnd(marker: string): string {
+  return `${marker.slice(0, -1)}&#${marker.charCodeAt(marker.length - 1)};`
+}
+
+function textBelowBlock(indent: string, text: string, last: boolean): string {
+  if (!indent && INDENTED_LINE_BELOW.test(text)) {
+    return text.replace(INDENTED_LINE_BELOW, '\n')
+  }
+  const words = text.replace(/^[ \t]+/, '')
+  if (words.startsWith('\n') || (!words && last)) {
+    return words
+  }
+  // The words start no list or heading on their new line.
+  return `\n${indent}${words.replace(LIST_OR_HEADING_MARKER, escapeMarkerEnd)}`
+}
+
+/** Slack pairs fences in order wherever they stand, and glues them to a block's first and last lines;
+ *  markdown wants each on its own line. Gives a block that starts a line its own fences. A message
+ *  holding any block the two would still pair differently stays as it is: fixing only some of its
+ *  fences would move the text between the others into code. */
 function fencesOnOwnLines(markdown: string): string {
-  const lastFence = [...markdown.matchAll(OWN_LINE_FENCE)].at(-1)
-  // Past it, each opening fence would search the whole rest in vain.
-  const end = lastFence ? lastFence.index + lastFence[0].length : 0
-  return (
-    markdown.slice(0, end).replace(BLOCK, blockOnOwnLines) +
-    markdown.slice(end).replace(BLOCK_PAST_OWN_LINE_FENCES, blockOnOwnLines)
-  )
+  const parts = markdown.split('```')
+  if (parts.length < 3 || parts.length % 2 === 0 || markdown.includes('````')) {
+    return markdown
+  }
+  const drawn: string[] = []
+  let text = parts[0]!
+  for (let i = 1; i < parts.length; i += 2) {
+    const code = parts[i]!
+    const below = parts[i + 1]!
+    const last = i + 2 === parts.length
+    const multiLine = code.includes('\n')
+    const closesAtLineStart = LAST_LINE_BLANK.test(code)
+    const lineStart = text.lastIndexOf('\n') + 1
+    const before = text.slice(lineStart)
+    const startsLine = (i === 1 || lineStart > 0) && ONLY_LIST_MARKERS.test(before)
+    if (!multiLine || (!startsLine && !closesAtLineStart)) {
+      drawn.push(text, '```', code, '```')
+      text = below
+      continue
+    }
+    if (!startsLine || !/^ {0,3}$/.test(before)) {
+      return markdown
+    }
+    const closesOnOwnLine =
+      closesAtLineStart && (/^[ \t]*\n/.test(below) || (last && !below.trim()))
+    const languageLine = (closesOnOwnLine ? LANGUAGE_LINE : /^\n/).exec(code)?.[0] ?? ''
+    drawn.push(text.slice(0, lineStart), blockOnOwnLines(before, code, languageLine))
+    text = textBelowBlock(before, below, last)
+  }
+  return drawn.join('') + text
 }
 
 // A drawn mention or link, or an escape: Slack's own, or a label's punctuation.

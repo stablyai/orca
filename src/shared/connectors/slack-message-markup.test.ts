@@ -85,21 +85,26 @@ describe('slackMarkupShownText', () => {
   })
 
   it('draws code as Slack does, and text that gets out of its code never as HTML', () => {
-    const shown = slackMarkupShownText(
-      '`a &amp;&amp; <@U1|Ann>`\n```git tag v2\ngit push```\n```md\nUse ``` &amp;\nend\n```\n[x](`b) &lt;img&gt;`\n~~~\necho `date \\` &amp;#96;\n~~~\n- Run\n  ```npm i\nnpm t```\n  then <@U1|Ann>\n\n```a b\nc``` - fails\n\nrun `npm i\nnpm t` then ask <@U1|Ann> about `npm\nx` and `` a`b ``'
-    )
-    const tree = unified().use(remarkParse).parse(shown!.markdown)
-    showSlackCodeEscapes(tree)
-    const leaves: string[][] = []
-    visit(tree, (node) => {
-      if ('value' in node) {
-        leaves.push([node.type, node.value])
-      }
-    })
-    expect(leaves).toEqual([
+    const leavesOf = (message: string): string[][] => {
+      const tree = unified()
+        .use(remarkParse)
+        .parse(slackMarkupShownText(message)?.markdown ?? message)
+      showSlackCodeEscapes(tree)
+      const leaves: string[][] = []
+      visit(tree, (node) => {
+        if ('value' in node) {
+          leaves.push([node.type, node.value])
+        }
+      })
+      return leaves
+    }
+    expect(
+      leavesOf(
+        '`a &amp;&amp; <@U1|Ann>`\n```git tag v2\ngit push```\n[x](`b) &lt;img&gt;`\n~~~\necho `date \\` &amp;#96;\n~~~\n- Run\n  ```npm i\nnpm t```\n  then <@U1|Ann>\n\n```a b\nc``` - fails\n\nrun `npm i\nnpm t` then ask <@U1|Ann> about `npm\nx` and `` a`b ``'
+      )
+    ).toEqual([
       ['inlineCode', 'a && @Ann'],
       ['code', 'git tag v2\ngit push'],
-      ['code', 'Use ``` &\nend'],
       ['text', 'x'],
       ['text', ' <img>`'],
       ['code', 'echo `date \\` &#96;'],
@@ -117,6 +122,30 @@ describe('slackMarkupShownText', () => {
       ['inlineCode', 'npm\nx'],
       ['text', ' and '],
       ['inlineCode', 'a`b']
+    ])
+    expect(leavesOf('```md\nUse ``` &amp;\nend\n```\nok <@U1|Ann>')).toEqual([
+      ['code', 'Use ``` &\nend'],
+      ['text', 'ok '],
+      ['text', '@Ann']
+    ])
+    expect(
+      leavesOf('```git tag v2\ngit push```\nthen\n```\nnpm i\nnpm t```\nthen ask <@U1|Ann>')
+    ).toEqual([
+      ['code', 'git tag v2\ngit push'],
+      ['text', 'then'],
+      ['code', 'npm i\nnpm t'],
+      ['text', 'then ask '],
+      ['text', '@Ann']
+    ])
+    expect(
+      leavesOf(
+        'Run this: ```npm i\nnpm t\n```\nThen:\n```git tag v2\ngit push\n```\nthen ask <@U1|Ann>'
+      )
+    ).toEqual([
+      ['text', 'Run this: ```npm i\nnpm t'],
+      ['code', 'Then:\n```git tag v2\ngit push'],
+      ['text', 'then ask '],
+      ['text', '@Ann']
     ])
     const longIndent = `x\n${' '.repeat(400)}\`\`\`a${'\nb'.repeat(200)}\`\`\``
     expect(slackMarkupShownText(longIndent)).toBeNull()
