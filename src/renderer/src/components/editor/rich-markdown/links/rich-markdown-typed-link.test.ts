@@ -156,6 +156,21 @@ describe('rich markdown typed links', () => {
     }
   })
 
+  it('links a typed email address that contains a tilde', () => {
+    expect(typed('see foo~bar@example.com now')).toBe(
+      'see [foo~bar@example.com](mailto:foo~bar@example.com) now'
+    )
+  })
+
+  it('pastes strikethrough around an email', () => {
+    for (const text of ['~~a@b.com~~', '~~a@b.com now~~']) {
+      const markdown = withEditor((editor) => {
+        editor.view.pasteText(text)
+      }, readMarkdown)
+      expect(markdown).toBe(text)
+    }
+  })
+
   it('makes an image from a typed alt text and a pasted url', () => {
     const markdown = withEditor((editor) => {
       type(editor, '![alt](')
@@ -175,6 +190,19 @@ describe('rich markdown typed links', () => {
       '![a `b` c](src'
     )
     expect(markdown).toBe('!\\[a `b` c\\](src)')
+  })
+
+  it('makes an image after code-marked whitespace', () => {
+    expect(typed('`a `![b](src) z')).toBe('``a ``![b](src) z')
+    const markdown = withEditor(
+      (editor) => {
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+        type(editor, ')')
+      },
+      readMarkdown,
+      '`a `![b](src'
+    )
+    expect(markdown).toBe('``a ``![b](src)')
   })
 
   it('makes an image when only its own alt text or address has a link', () => {

@@ -26,6 +26,8 @@ const GFM_AUTOLINK_START = /^(?:[a-z][a-z0-9+-]*:|www\.)/i
 const EMAIL_ADDRESS = /^[^\s@/]+@[^\s@/]+$/
 // Linkify counts leading tildes in an email, so `~~` typed before one still opens strikethrough.
 const TYPED_EMAIL_ADDRESS = /^(?!~~)[^\s@/]+@[^\s@/]+$/
+// Linkify reads leading `~~` as part of an email, so strikethrough around one must keep its delimiters.
+const STRIKETHROUGH_SPAN = /^~~(?!\s)[^~]+(?<!\s)~~/
 
 // Linkify links any name ending in a TLD (README.md, lib.rs); GFM needs a scheme, www. or an email.
 function isGfmAutolinkText(text: string, typed = false): boolean {
@@ -54,6 +56,9 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
     splitAtProseUrlTerminators(text).forEach((piece, index) => {
       if (index % 2 === 0) {
         for (const match of find(piece, event) ?? []) {
+          if (match.text.startsWith('~~') && STRIKETHROUGH_SPAN.test(piece.slice(match.index))) {
+            continue
+          }
           matches.push({ ...match, index: match.index + offset })
         }
       }

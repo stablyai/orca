@@ -17,9 +17,10 @@ function losesProtectedContent({
   const marksBeside = [range.from - 1, range.to].flatMap(
     (pos) => state.doc.nodeAt(pos)?.marks ?? []
   )
+  const contentFrom = range.from + match[0].search(/\S/)
   const altEnd = range.from + match[0].lastIndexOf('](')
   let loses = false
-  state.doc.nodesBetween(range.from, range.to, (node, pos) => {
+  state.doc.nodesBetween(contentFrom, range.to, (node, pos) => {
     // An address pasted and then edited keeps its old link up to the cursor.
     const ownMarks = pos + node.nodeSize > altEnd ? [...marksBeside, ...typingMarks] : marksBeside
     loses ||=
