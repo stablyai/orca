@@ -173,18 +173,9 @@ export class CdpDebuggerChannel {
     if (active && method === 'Emulation.setUserAgentOverride' && (!active.metrics || own)) {
       active.identity ??= readSettingsEpoch()
     }
-    const dragEnd = takeClientDragEnd(this.webContents, method, params, sessionId)
-    return dragEnd
-      ? sent.finally(() => {
-          // Not awaited: Chromium never answers for a frame that crashed.
-          void sendGuestCdpCommand(
-            this.webContents,
-            method,
-            dragEnd.params,
-            dragEnd.sessionId
-          ).catch(() => {})
-        })
-      : sent
+    const endDragInSource = takeClientDragEnd(this.webContents, method, params, sessionId)
+    // Not awaited: a slow source frame must not hold the client's reply.
+    return endDragInSource ? sent.finally(() => void endDragInSource()) : sent
   }
 
   forwardCommand(

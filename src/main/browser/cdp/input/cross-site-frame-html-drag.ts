@@ -4,7 +4,8 @@ import {
   readRecord,
   type GuestSessionCdpSender
 } from './guest-frame-input-sessions'
-import { assertFrameSessionLive } from './cross-site-frame-session-end'
+import { withAgentInputInjection } from './agent-input-injection'
+import { assertFrameSessionLive, endWithFrameSession } from './cross-site-frame-session-end'
 import { unlessDialogOpens } from './page-dialog-wait'
 
 // Chromium keeps a CDP drag out of the OS only when its press came through the page's own session, so
@@ -23,7 +24,7 @@ const dragByGuest = new WeakMap<WebContents, FrameDrag>()
 const orcaInterceptions = new WeakMap<WebContents, number>()
 const clientInterceptions = new WeakSet<WebContents>()
 /** Where the latest held move went while a client intercepts drags: the frame its drag starts in. */
-const clientDragSources = new WeakMap<WebContents, FrameDragTarget>()
+const clientDragSources = new WeakMap<WebContents, FrameDragTarget & { sessionId: string }>()
 
 onForgetGuestFrameSessions((webContents) => {
   clientInterceptions.delete(webContents)
@@ -62,14 +63,14 @@ export function forgetFrameDrag(webContents: WebContents): void {
 
 /**
  * A client ends its drag on the page, which leaves the drag open in the cross-site frame it started
- * in, and that frame takes no more mouse input. Returns the event that ends it there too.
+ * in, and that frame takes no more mouse input. Returns the step that ends it there too.
  */
 export function takeClientDragEnd(
   webContents: WebContents,
   method: string,
   params: Record<string, unknown>,
   sessionId: string | undefined
-): { params: Record<string, unknown>; sessionId: string | undefined } | null {
+): (() => Promise<void>) | null {
   const source = clientDragSources.get(webContents)
   if (
     !source ||
@@ -80,10 +81,17 @@ export function takeClientDragEnd(
     return null
   }
   clientDragSources.delete(webContents)
-  return {
-    params: { ...params, type: 'dragCancel', x: source.x, y: source.y },
-    sessionId: source.sessionId
-  }
+  const send = endWithFrameSession(webContents, (command, input, inputSessionId) =>
+    webContents.debugger.sendCommand(command, input, inputSessionId)
+  )
+  const cancel = { ...params, type: 'dragCancel', x: source.x, y: source.y }
+  return () =>
+    withAgentInputInjection(webContents, () => send(method, cancel, source.sessionId), {
+      keyboard: false
+    }).then(
+      () => undefined,
+      () => undefined
+    )
 }
 
 /** Runs a held move with drags intercepted, and returns the data of the one it started. */
