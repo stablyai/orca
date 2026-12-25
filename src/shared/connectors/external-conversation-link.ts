@@ -8,6 +8,7 @@ export const CONNECTOR_SOURCES = [
   'discord',
   'telegram',
   'lark',
+  'dingtalk',
   'imessage'
 ] as const
 export type ConnectorSource = (typeof CONNECTOR_SOURCES)[number]
@@ -20,6 +21,7 @@ export const CONNECTOR_SOURCE_NAMES: Record<ConnectorSource, string> = {
   discord: 'Discord',
   telegram: 'Telegram',
   lark: 'Feishu / Lark',
+  dingtalk: 'DingTalk',
   imessage: 'iMessage'
 }
 
@@ -32,7 +34,8 @@ export function conversationPlaceText(link: { source: ConnectorSource; place?: s
   return link.source === 'slack' ||
     link.source === 'discord' ||
     link.source === 'telegram' ||
-    link.source === 'lark'
+    link.source === 'lark' ||
+    link.source === 'dingtalk'
     ? `the ${source} thread in ${link.place}`
     : `${link.place} on ${source}`
 }

@@ -1,4 +1,8 @@
-import { type BotConnector, botsLinkSummary } from '@/components/bots/connectors/bot-connectors'
+import {
+  type BotConnector,
+  botsLinkSummary,
+  isLocalBotConnector
+} from '@/components/bots/connectors/bot-connectors'
 import { botDiscordErrorMessage } from '@/components/bots/discord/bot-discord-copy'
 import { slackWorkspaces } from '@/components/bots/slack/SlackWorkspacesSettings'
 import { translate } from '@/i18n/i18n'
@@ -11,7 +15,7 @@ export function connectorSummary(
   bots: readonly Bot[],
   googleConnected: boolean
 ): string {
-  if (id === 'telegram' || id === 'lark') {
+  if (isLocalBotConnector(id)) {
     return botsLinkSummary(bots, id)
   }
   const connected =

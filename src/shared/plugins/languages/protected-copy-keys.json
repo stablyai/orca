@@ -873,6 +873,7 @@
     "bots.access.confirmRoleScope",
     "bots.access.confirmWarning",
     "bots.access.place",
+    "bots.access.reachDingTalk",
     "bots.access.reachDiscord",
     "bots.access.reachLark",
     "bots.access.reachSlack",
