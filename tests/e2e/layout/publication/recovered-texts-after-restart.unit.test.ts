@@ -34,11 +34,9 @@ import { subscribeWorkspaceSessionHostWrites } from '@/lib/workspace/persistence
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store/index'
 
-const { created, layout } = vi.hoisted(() => ({
-  created: [] as string[],
-  /** Main's own tab of the new file; without it main keeps none of its text. */
-  layout: { addTab: (_filePath: string): void => {} }
-}))
+const created = vi.hoisted((): string[] => [])
+/** Main's own tab of the new file; without it main keeps none of its text. */
+const layout = vi.hoisted(() => ({ addTab: (_filePath: string): void => {} }))
 vi.mock('@/lib/editor/file-operations/create-untitled-markdown', () => ({
   createUntitledMarkdownFile: async (path: string, worktreeId: string) => {
     created.push(worktreeId)
