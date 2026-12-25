@@ -57,7 +57,7 @@ it.each([30, 300])(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only settings and binding persistence are needed for adoption.
     const store = {
       getSettings: () => settings,
-      persistPtyBinding: async () => true
+      parts: { ptyBindings: { persistPtyBinding: async () => true } }
     } as unknown as Store
     const adopt = (id: string) =>
       completePaneAdoption({
