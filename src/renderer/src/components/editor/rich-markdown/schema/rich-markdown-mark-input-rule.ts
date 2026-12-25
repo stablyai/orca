@@ -1,7 +1,7 @@
-import { isHistoryTransaction, redoDepth, undoDepth } from '@tiptap/pm/history'
 import { InputRule, Extension } from '@tiptap/core'
-import type { MarkType } from '@tiptap/pm/model'
+import type { MarkType, Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
+import { AddMarkStep, ReplaceStep } from '@tiptap/pm/transform'
 
 type InputRuleProps = Parameters<InputRule['handler']>[0]
 
@@ -31,7 +31,7 @@ function delimitersAreProtected({ state, range, match }: InputRuleProps): boolea
   const labelFrom = range.from + match[0].indexOf(label)
   const opening = { from: range.from + match[0].search(/\S/), to: labelFrom }
   const closing = { from: labelFrom + label.length, to: range.to }
-  const openingIsTyped = openerKey.getState(state)?.positions.includes(opening.from) === true
+  const openingIsTyped = openerKey.getState(state)?.includes(opening.from) === true
   return (
     rangeHasExistingMark(
       state,
@@ -42,75 +42,99 @@ function delimitersAreProtected({ state, range, match }: InputRuleProps): boolea
   )
 }
 
-// Once text joins an active link its marks cannot distinguish typed openers from literal label text.
-type Openers = { positions: number[]; undo: number[][]; redo: number[][] }
-const openerKey = new PluginKey<Openers>('richMarkdownTypedLinkOpeners')
+const delimiter = /[*_~]/g
 
-const typedLinkOpeners = new Plugin<Openers>({
-  key: openerKey,
-  props: {
-    handleTextInput(view, from, _to, text, insert) {
-      if (!/[*_~]/.test(text)) {
-        return false
-      }
-      const tr = insert()
-      const openers: number[] = []
-      for (const match of text.matchAll(/[*_~]/g)) {
-        const pos = from + match.index
-        if (view.state.schema.marks.link?.isInSet(tr.doc.nodeAt(pos)?.marks ?? [])) {
-          openers.push(pos)
-        }
-      }
-      if (!openers.length) {
-        return false
-      }
-      view.dispatch(tr.setMeta(openerKey, openers))
-      return true
+function delimiterPositions(
+  doc: ProseMirrorNode,
+  from: number,
+  to: number,
+  accept: (node: ProseMirrorNode) => boolean = () => true
+): number[] {
+  const positions: number[] = []
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isText || !accept(node)) {
+      return
     }
-  },
+    for (const match of node.text!.matchAll(delimiter)) {
+      const at = pos + match.index!
+      if (at >= from && at < to) {
+        positions.push(at)
+      }
+    }
+  })
+  return positions
+}
+
+// Delimiters that came from editing or plain text rather than an original link label.
+const openerKey = new PluginKey<number[]>('richMarkdownTypedLinkOpeners')
+export const typedLinkConversionKey = new PluginKey('richMarkdownTypedLinkConversion')
+
+function initialOpeners(state: EditorState): number[] {
+  const link = state.schema.marks.link
+  return delimiterPositions(
+    state.doc,
+    0,
+    state.doc.content.size,
+    (node) => !link?.isInSet(node.marks)
+  )
+}
+
+const typedLinkOpeners = new Plugin<number[]>({
+  key: openerKey,
   state: {
-    init: () => ({ positions: [], undo: [], redo: [] }),
+    init: (_, state) => initialOpeners(state),
     apply(tr, current, oldState, newState) {
       if (!tr.docChanged) {
         return current
       }
-      const { positions, undo, redo } = current
-      const depth = undoDepth(newState)
-      const previousDepth = undoDepth(oldState)
-      if (isHistoryTransaction(tr)) {
-        if (depth < previousDepth) {
-          return {
-            positions: undo.at(-1) ?? [],
-            undo: undo.slice(0, -1),
-            redo: [...redo, positions]
+      if (
+        tr.steps.length === 1 &&
+        tr.steps[0] instanceof ReplaceStep &&
+        tr.steps[0].from === 0 &&
+        tr.steps[0].to === oldState.doc.content.size
+      ) {
+        return initialOpeners(newState)
+      }
+      const mapped = current.flatMap((pos) => {
+        const result = tr.mapping.mapResult(pos)
+        return result.deleted ? [] : [result.pos]
+      })
+      tr.steps.forEach((step, index) => {
+        if (!(step instanceof ReplaceStep)) {
+          return
+        }
+        const map = tr.mapping.maps[index]
+        const from = map.map(step.from, -1)
+        const to = map.map(step.to, 1)
+        if (from >= to) {
+          return
+        }
+        const after = tr.docs[index + 1] ?? tr.doc
+        const later = tr.mapping.slice(index + 1)
+        for (const pos of delimiterPositions(after, from, to)) {
+          const result = later.mapResult(pos)
+          if (!result.deleted) {
+            mapped.push(result.pos)
           }
         }
-        return { positions: redo.at(-1) ?? [], undo: [...undo, positions], redo: redo.slice(0, -1) }
+      })
+      if (!tr.getMeta(typedLinkConversionKey)) {
+        return mapped
       }
-      const mapPositions = (saved: number[]): number[] =>
-        saved.flatMap((pos) => {
-          const result = tr.mapping.mapResult(pos)
-          return result.deleted ? [] : [result.pos]
-        })
-      const mapped = mapPositions(positions)
-      const typed: unknown = tr.getMeta(openerKey)
-      if (Array.isArray(typed) && typed.every((pos) => typeof pos === 'number')) {
-        mapped.push(...typed)
-      }
-      if (tr.getMeta('addToHistory') === false) {
-        return { positions: mapped, undo: undo.map(mapPositions), redo: redo.map(mapPositions) }
-      }
-      return {
-        positions: mapped,
-        // A new event can lower the depth when history drops its oldest events.
-        undo: depth === previousDepth ? undo : [...undo, positions].slice(-depth),
-        redo: redoDepth(newState) ? redo : []
-      }
+      const linkRanges: { from: number; to: number }[] = []
+      tr.steps.forEach((step, index) => {
+        if (step instanceof AddMarkStep && step.mark.type.name === 'link') {
+          const later = tr.mapping.slice(index + 1)
+          linkRanges.push({ from: later.map(step.from, 1), to: later.map(step.to, -1) })
+        }
+      })
+      return mapped.filter(
+        (pos) => !linkRanges.some((range) => pos >= range.from && pos < range.to)
+      )
     }
   }
 })
 
-// Read history depth after the history plugin has applied the transaction.
 export const TypedLinkOpeners = Extension.create({
   name: 'typedLinkOpeners',
   priority: 50,

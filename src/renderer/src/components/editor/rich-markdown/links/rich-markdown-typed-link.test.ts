@@ -187,6 +187,52 @@ describe('rich markdown typed links', () => {
     expect(markdown).toBe('[guide **a**](u)')
   })
 
+  it('formats delimiters pasted into an active link', () => {
+    const markdown = withEditor(
+      (editor) => {
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+        editor.view.pasteText(' **a')
+        type(editor, '**')
+      },
+      readMarkdown,
+      '[guide](u)'
+    )
+    expect(markdown).toBe('[guide **a**](u)')
+  })
+
+  it('formats delimiters typed before a link is applied over the text', () => {
+    const markdown = withEditor(
+      (editor) => {
+        editor.commands.setTextSelection(1)
+        type(editor, '**a')
+        editor.commands.selectAll()
+        editor.view.pasteText('https://e.com/u')
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+        type(editor, '**')
+      },
+      readMarkdown,
+      'guide'
+    )
+    expect(markdown).toBe('[**aguide**](https://e.com/u)')
+  })
+
+  it('maps an opener left of an undone edit from its original position', () => {
+    const markdown = withEditor(
+      (editor) => {
+        editor.commands.setTextSelection(4)
+        type(editor, '**')
+        editor.view.dispatch(closeHistory(editor.state.tr).insertText('XXXXX', 2, 2))
+        editor.view.dispatch(editor.state.tr.delete(7, 8).setMeta('addToHistory', false))
+        editor.commands.undo()
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+        type(editor, '**')
+      },
+      readMarkdown,
+      '[aa bb cc](u)'
+    )
+    expect(markdown).toBe('[a **bb cc**](u)')
+  })
+
   it('moves an undoable opener with edits outside history', () => {
     const markdown = withEditor(
       (editor) => {

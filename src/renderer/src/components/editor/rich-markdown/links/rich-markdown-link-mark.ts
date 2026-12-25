@@ -16,7 +16,8 @@ import { emphasisShortcutPatterns } from '../schema/rich-markdown-emphasis-short
 import { typedLinkStaysText } from './rich-markdown-typed-link'
 import {
   correctMarkInputRule,
-  delimiterBeforeLinkRule
+  delimiterBeforeLinkRule,
+  typedLinkConversionKey
 } from '../schema/rich-markdown-mark-input-rule'
 
 function isFileUri(href: unknown): href is string {
@@ -176,7 +177,16 @@ export const RichMarkdownLink = Link.extend({
     )
     const typedLinkRules = markdownRules().map((rule) => {
       const { handler } = rule
-      rule.handler = (props) => (typedLinkStaysText(props, this.type) ? null : handler(props))
+      rule.handler = (props) => {
+        if (typedLinkStaysText(props, this.type)) {
+          return null
+        }
+        const result = handler(props)
+        if (result !== null && props.state.tr.steps.length) {
+          props.state.tr.setMeta(typedLinkConversionKey, true)
+        }
+        return result
+      }
       return correctMarkInputRule(rule, this.type, { checkDelimiters: false })
     })
     return [delimiterBeforeLinkRule(this.type), ...typedLinkRules]
