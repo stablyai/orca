@@ -6,10 +6,13 @@ export type TerminalHistorySendOptions = {
   readonly confirmedUnbracketedHandle?: string | null
 }
 
-export type TerminalHistorySendController = Pick<
-  MobileSessionGroups,
-  'tabState' | 'streams' | 'liveInput' | 'feedback' | 'attachments'
->
+export type TerminalHistorySendController = {
+  tabState: Pick<MobileSessionGroups['tabState'], 'activeHandle'>
+  streams: Pick<MobileSessionGroups['streams'], 'ptyModesRef'>
+  liveInput: Pick<MobileSessionGroups['liveInput'], 'canSend'>
+  feedback: Pick<MobileSessionGroups['feedback'], 'showToast'>
+  attachments: Pick<MobileSessionGroups['attachments'], 'handlePaste'>
+}
 
 /** CR or LF turns into Enter on an unbracketed PTY, even when handlePaste sends enter: false. */
 export function hasTerminalHistoryLineBreaks(text: string): boolean {
@@ -27,7 +30,7 @@ export function formatTerminalHistoryPreviewText(text: string): string {
 
 /** Only an explicit DECSET 2004 true from the active PTY counts as bracketed; false and unknown do not. */
 export function isActiveTerminalBracketedPaste(
-  controller: Pick<MobileSessionGroups, 'tabState' | 'streams'>
+  controller: Pick<TerminalHistorySendController, 'tabState' | 'streams'>
 ): boolean {
   const handle = controller.tabState.activeHandle
   return (
