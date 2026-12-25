@@ -42,11 +42,16 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
       return new Set()
     }
     const store = this.getStore()
-    if (!store?.getWorkspaceSession || !store.setWorkspaceSession || !store.runDurableMutation) {
+    const snapshots = store?.parts?.sessionSnapshots
+    if (
+      !store?.getWorkspaceSession ||
+      !snapshots?.setWorkspaceSession ||
+      !store.runDurableMutation
+    ) {
       return new Set()
     }
     const getWorkspaceSession = store.getWorkspaceSession.bind(store)
-    const setWorkspaceSession = store.setWorkspaceSession.bind(store)
+    const setWorkspaceSession = snapshots.setWorkspaceSession.bind(snapshots)
     const originals = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
     const staged = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
     const dispatchIds = new Set<string>()

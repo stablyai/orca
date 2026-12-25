@@ -172,7 +172,7 @@ export function initializeMainProcessRuntime(
     getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
     readStoredSession: (hostId) => store.getWorkspaceSession(hostId),
     onHandBackToStore: (hostId, session) => {
-      store.handBackDowngradedRuntimeSession(hostId, session)
+      store.parts.sessions.handBackDowngradedRuntimeSession(hostId, session)
     },
     readMovedDrafts: (migrationId) => readKeptWslMoveUnsavedEdits(store, userDataPath, migrationId),
     isMoveReloadPending: isWslMoveWindowWriteHeld,
