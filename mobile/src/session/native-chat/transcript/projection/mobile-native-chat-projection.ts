@@ -27,47 +27,58 @@ type ImageUnit = { sources: readonly NativeChatMessage[]; rows: NativeChatMessag
 export type MobileNativeChatProjection = {
   input: readonly NativeChatMessage[]
   agent: AgentType
-  sources: ReadonlyMap<string, MobileNativeChatProjectionSource>
+  sources: readonly MobileNativeChatProjectionSource[]
   images: readonly ImageUnit[]
-  kinds: ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>
+  kindOf: (message: NativeChatMessage, mode: 'stream' | 'rebuild') => NativeChatToolFoldKind
   units: readonly Unit[]
   rows: NativeChatMessage[]
 }
 
-/** One disposable generation; unchanged history contributes references, never semantic replay. */
+/** Each full projection owns a weak cache for later edits to its tail. */
 export function projectMobileNativeChatMessages(
   input: readonly NativeChatMessage[],
   agent: AgentType,
   previous?: MobileNativeChatProjection
 ): MobileNativeChatProjection {
-  if (previous && (previous.agent !== agent || previous.sources.size !== previous.input.length)) {
+  if (previous && (previous.agent !== agent || previous.sources.length !== previous.input.length)) {
     previous = undefined
   }
   const tail = previous && projectMobileNativeChatTail(input, agent, previous)
   if (tail) {
     return tail
   }
-  const ids = new Set(input.map((row) => row.id))
-  if (ids.size !== input.length) {
+  const positions = new Map<string, number>()
+  input.forEach((row, index) => positions.set(row.id, index))
+  if (positions.size !== input.length) {
     return {
       input,
       agent,
-      sources: new Map(),
+      sources: [],
       images: [],
-      kinds: new Map(),
+      kindOf: nativeChatToolFoldKind,
       units: [],
       rows: foldMobileNativeChatMessages(input, agent)
     }
   }
+  const prior: (MobileNativeChatProjectionSource | undefined)[] = []
   if (previous) {
-    const survivors = [...previous.sources.keys()].filter((id) => ids.has(id))
-    let cursor = 0
-    if (input.some((row) => previous!.sources.has(row.id) && survivors[cursor++] !== row.id)) {
-      previous = undefined
+    // Surviving rows must still be in order for their old fold units to be reusable.
+    let last = -1
+    for (const source of previous.sources) {
+      const index = positions.get(source.raw.id)
+      if (index === undefined) {
+        continue
+      }
+      if (index < last) {
+        previous = undefined
+        break
+      }
+      prior[index] = source
+      last = index
     }
   }
-  const sources = prepareMobileNativeChatSources(input, agent, previous)
-  const harness = [...sources.values()].flatMap((source) => source.harness ?? [])
+  const sources = prepareMobileNativeChatSources(input, agent, positions, previous && prior)
+  const harness = sources.flatMap((source) => source.harness ?? [])
   const oldImages = new Map(previous?.images.map((unit) => [unit.sources[0]!, unit]))
   const images = nativeChatImageTranscriptUnits(harness).map((members) => {
     const held = oldImages.get(members[0]!)
@@ -78,9 +89,10 @@ export function projectMobileNativeChatMessages(
       : { sources: members, rows: normalizeImageTranscriptUnit(members) }
   })
   const grouped = foldSubagentItems(images.flatMap((unit) => unit.rows))
-  const kinds = new Map(
-    grouped.map((source) => [source, previous?.kinds.get(source) ?? nativeChatToolFoldKind(source)])
-  )
+  const kinds = new WeakMap<NativeChatMessage, NativeChatToolFoldKind>()
+  for (const source of grouped) {
+    kinds.set(source, previous?.kindOf(source, 'rebuild') ?? nativeChatToolFoldKind(source))
+  }
   const units = buildNativeChatFoldUnits(
     grouped,
     kinds,
@@ -96,8 +108,25 @@ export function projectMobileNativeChatMessages(
     agent,
     sources,
     images,
-    kinds,
+    kindOf: cachedToolKind(kinds),
     units,
     rows: previous && unchanged ? previous.rows : units.flatMap((unit) => unit.rows)
+  }
+}
+
+function cachedToolKind(
+  kinds: WeakMap<NativeChatMessage, NativeChatToolFoldKind>
+): MobileNativeChatProjection['kindOf'] {
+  return (message, mode) => {
+    const known = kinds.get(message)
+    if (known !== undefined) {
+      return known
+    }
+    const kind = nativeChatToolFoldKind(message)
+    // A rebuild already stores its misses in the new cache.
+    if (mode === 'stream') {
+      kinds.set(message, kind)
+    }
+    return kind
   }
 }

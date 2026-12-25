@@ -97,10 +97,6 @@ export function normalizeKeybindingListWithOptions(
   return normalized
 }
 
-export function normalizeKeybindingList(input: string): KeybindingValidationResult | string[] {
-  return normalizeKeybindingListWithOptions(input)
-}
-
 export function normalizeKeybindingArrayWithOptions(
   input: readonly string[],
   options: NormalizeKeybindingOptions = {}

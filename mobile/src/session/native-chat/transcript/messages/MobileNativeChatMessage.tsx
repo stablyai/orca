@@ -48,6 +48,7 @@ import { useMobileNativeChatFullMessage } from '../message-content/MobileNativeC
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatAnswerProse } from '../message-content/MobileNativeChatAnswerProse'
 import { Prose, userProseText } from '../message-content/MobileNativeChatProse'
+import { mobileNativeChatViewedImages } from './mobile-native-chat-viewed-images'
 import * as Marks from './MobileNativeChatUserMessageMarks'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { slackMirrorPostMarked } from '../../slack-mirror/MobileSlackMirrorPost'
@@ -69,6 +70,8 @@ function MobileNativeChatMessageImpl({
   turnStatusGap = 0,
   turnSummary,
   beforeActions,
+  turnEffects,
+  effectPlace,
   turnExpanded,
   turnKey,
   rewindable,
@@ -185,6 +188,9 @@ function MobileNativeChatMessageImpl({
       {turnStatusAbove ? null : statusRow}
     </>
   )
+  if (effectPlace === 'row' && !receipt) {
+    return withStatus(null)
+  }
   const botRow = mobileNativeChatBotCardRow(message, rowId, fontScale, foldedIntoRequest, styles)
   if (botRow) {
     return botRow
@@ -202,7 +208,9 @@ function MobileNativeChatMessageImpl({
   if (automationRow) {
     return automationRow
   }
-  const botItemRow = receipt ? null : mobileNativeChatBotItemRow(message, rowId, fontScale)
+  const botItemRow = receipt
+    ? null
+    : mobileNativeChatBotItemRow(message, rowId, fontScale, effectPlace === 'items')
   // Keep answered receipts visible even when their tool run folds away; turn marks draw only their bar.
   const barOnly = mobileNativeChatRowIsBarOnly({ message, joinsWorkRun, foldedAway, receipt })
   if (barOnly || botItemRow) {
@@ -371,20 +379,10 @@ function MobileNativeChatMessageImpl({
                   previousTodoWrite={previousTodoWrite}
                   previousUpdatePlan={previousUpdatePlan}
                   fontScale={fontScale}
-                  viewedImages={
-                    viewedImages.length > 0
-                      ? // Keyed by path: a read finishing late inserts above images already loaded.
-                        viewedImages.map((image) => (
-                          <Prose
-                            key={image.path}
-                            block={image}
-                            text=""
-                            fontScale={fontScale}
-                            onLongPress={onLongPress}
-                          />
-                        ))
-                      : undefined
-                  }
+                  viewedImages={mobileNativeChatViewedImages(viewedImages, {
+                    fontScale,
+                    onLongPress
+                  })}
                 />
               ) : null}
             </View>
@@ -399,6 +397,8 @@ function MobileNativeChatMessageImpl({
             message={message}
             rewindable={rewindable}
             screenReaderOnly={withoutMeta}
+            effects={turnEffects}
+            fontScale={fontScale}
           />
         ) : null}
       </View>

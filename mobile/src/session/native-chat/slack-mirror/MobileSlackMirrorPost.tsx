@@ -8,6 +8,7 @@ import {
   ActionSheetModal,
   type ActionSheetAction
 } from '../../../components/sheets/ActionSheetModal'
+import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { triggerError } from '../../../platform/haptics/haptics'
@@ -18,7 +19,6 @@ import { slackMirrorPostLine } from '../../../../../src/shared/connectors/slack-
 import type { SlackMirrorCopy } from '../../../../../src/shared/connectors/slack-mirror-state'
 import { mobileNativeChatDisplayCopyText } from '../transcript/messages/mobile-native-chat-display-copy'
 import { useMobileSlackMirrorContext } from './use-mobile-slack-mirror'
-import { useMobileSlackMirrorCopy } from './mobile-slack-mirror-copy'
 
 const BANG = 22
 // The bang and its gap, so the caption ends under the bubble's edge.
@@ -28,65 +28,42 @@ const FAILED_TITLE: SlackMirrorCopy = {
   text: 'Not posted to Slack'
 }
 const FAILED_EMPTY_KEY = 'components.native-chat.slackMirror.failedEmpty'
-/** The message's post line, the sheet's sentence for a failure, and whether it is the quiet empty one. */
-function useMobileSlackMirrorPostView(messageId: string) {
-  const t = useMobileTranslation()
-  const mirror = useMobileSlackMirrorContext()
-  const line = slackMirrorPostLine(mirror?.link.mirrorPosts?.[messageId])
-  if (!mirror || !line) {
-    return null
-  }
-  const reason =
-    line.copy.key === FAILED_EMPTY_KEY
-      ? t('components.native-chat.slackMirror.reasonEmpty', 'There was nothing to post.')
-      : line.copy.key === 'components.native-chat.slackMirror.failedTooLong'
-        ? t(
-            'components.native-chat.slackMirror.reasonTooLong',
-            'The message is too long for Slack.'
-          )
-        : line.copy.key === 'components.native-chat.slackMirror.failedFile'
-          ? t('components.native-chat.slackMirror.reasonFile', 'A file is too large for Slack.')
-          : undefined
-  return {
-    line,
-    quiet: line.copy.key === FAILED_EMPTY_KEY,
-    failure: line.kind === 'failed' ? { reason } : null
-  }
-}
 
-type Failure = { reason: string | undefined }
+type PostLine = NonNullable<ReturnType<typeof slackMirrorPostLine>>
+type FailureSheet = { reason: string | undefined; open: boolean }
 
-/** The failure sheet with what it said when opened, so it can slide away after the failure has gone. */
-function useFailureSheet(failure: Failure | null) {
-  const [sheet, setSheet] = useState<(Failure & { open: boolean }) | null>(null)
-  // Closed once the failure goes, so a later one doesn't open by itself.
-  if (sheet?.open && !failure) {
-    setSheet({ ...sheet, open: false })
+function failureReason(key: SlackMirrorCopy['key'], t: Translate): string | undefined {
+  if (key === FAILED_EMPTY_KEY) {
+    return t('components.native-chat.slackMirror.reasonEmpty', 'There was nothing to post.')
   }
-  return {
-    sheet,
-    show: () => setSheet(failure && { ...failure, open: true }),
-    hide: () => setSheet((now) => now && { ...now, open: false }),
-    remove: () => setSheet(null)
+  if (key === 'components.native-chat.slackMirror.failedTooLong') {
+    return t(
+      'components.native-chat.slackMirror.reasonTooLong',
+      'The message is too long for Slack.'
+    )
   }
+  if (key === 'components.native-chat.slackMirror.failedFile') {
+    return t('components.native-chat.slackMirror.reasonFile', 'A file is too large for Slack.')
+  }
+  return undefined
 }
 
 /** Not posted to Slack: the reason, then Try again (where offered), Copy text and Dismiss. */
 function MobileSlackMirrorFailedSheet({
   message,
-  state: { sheet, hide, remove }
+  sheet,
+  onClose,
+  onAfterClose
 }: {
   message: NativeChatMessage
-  state: ReturnType<typeof useFailureSheet>
-}): React.JSX.Element | null {
+  sheet: FailureSheet
+  onClose: () => void
+  onAfterClose: () => void
+}): React.JSX.Element {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const say = useMobileSlackMirrorCopy()
   const clipboard = useClipboardWriter()
   const mirror = useMobileSlackMirrorContext()
-  if (!sheet) {
-    return null
-  }
   const text = mobileNativeChatDisplayCopyText(message)
   const copyText = () => {
     void clipboard.writeText(text).catch((error: unknown) => {
@@ -133,14 +110,44 @@ function MobileSlackMirrorFailedSheet({
   return (
     <ActionSheetModal
       visible={sheet.open}
-      title={say(FAILED_TITLE)}
+      title={t(FAILED_TITLE.key, FAILED_TITLE.text)}
       message={sheet.reason}
       headerIcon={<CircleAlert size={17} strokeWidth={2} color={colors.statusRed} />}
       actions={actions}
       cancelLabel={t('common.cancel', 'Cancel')}
-      onClose={hide}
-      onAfterClose={remove}
+      onClose={onClose}
+      onAfterClose={onAfterClose}
     />
+  )
+}
+
+function MobileSlackMirrorPostBang({
+  line,
+  onOpen,
+  children
+}: {
+  line: PostLine
+  onOpen: (reason: string | undefined) => void
+  children: ReactNode
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const reason = failureReason(line.copy.key, t)
+  return (
+    <View style={styles.failedRow}>
+      {children}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[t(FAILED_TITLE.key, FAILED_TITLE.text), reason]
+          .filter(Boolean)
+          .join('. ')}
+        hitSlop={11}
+        onPress={() => onOpen(reason)}
+        style={({ pressed }) => [styles.bang, pressed && pressedStyle]}
+      >
+        <Text style={styles.bangText}>!</Text>
+      </Pressable>
+    </View>
   )
 }
 
@@ -152,30 +159,37 @@ export function MobileSlackMirrorPostMark({
   message: NativeChatMessage
   children: ReactNode
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const say = useMobileSlackMirrorCopy()
-  const view = useMobileSlackMirrorPostView(message.id)
-  const failure = view && !view.quiet ? view.failure : null
-  const state = useFailureSheet(failure)
+  const mirror = useMobileSlackMirrorContext()
+  const line = mirror ? slackMirrorPostLine(mirror.link.mirrorPosts?.[message.id]) : null
+  const failureLine = line?.kind === 'failed' && line.copy.key !== FAILED_EMPTY_KEY ? line : null
+  const [sheet, setSheet] = useState<FailureSheet | null>(null)
+  // Closed once the failure goes, so a later one doesn't open by itself.
+  if (sheet?.open && !failureLine) {
+    setSheet({ ...sheet, open: false })
+  }
+  if (!failureLine && !sheet) {
+    return <>{children}</>
+  }
   return (
     <>
-      {failure ? (
-        <View style={styles.failedRow}>
+      {failureLine ? (
+        <MobileSlackMirrorPostBang
+          line={failureLine}
+          onOpen={(reason) => setSheet({ reason, open: true })}
+        >
           {children}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={[say(FAILED_TITLE), failure.reason].filter(Boolean).join('. ')}
-            hitSlop={11}
-            onPress={state.show}
-            style={({ pressed }) => [styles.bang, pressed && pressedStyle]}
-          >
-            <Text style={styles.bangText}>!</Text>
-          </Pressable>
-        </View>
+        </MobileSlackMirrorPostBang>
       ) : (
         children
       )}
-      <MobileSlackMirrorFailedSheet message={message} state={state} />
+      {sheet ? (
+        <MobileSlackMirrorFailedSheet
+          message={message}
+          sheet={sheet}
+          onClose={() => setSheet((now) => now && { ...now, open: false })}
+          onAfterClose={() => setSheet(null)}
+        />
+      ) : null}
     </>
   )
 }
@@ -185,35 +199,69 @@ export const slackMirrorPostMarked = (message: NativeChatMessage) =>
     return <MobileSlackMirrorPostMark message={message}>{bubble}</MobileSlackMirrorPostMark>
   }
 
+function MobileSlackMirrorPostLineBody({
+  line,
+  onOpenQuiet
+}: {
+  line: PostLine
+  onOpenQuiet: (reason: string | undefined) => void
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const say = (copy: SlackMirrorCopy) => t(copy.key, copy.text, copy.values)
+  if (line.copy.key === FAILED_EMPTY_KEY) {
+    // No ! for an empty message: Retry and Dismiss open from the line itself.
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => onOpenQuiet(failureReason(line.copy.key, t))}
+        hitSlop={8}
+        style={({ pressed }) => pressed && pressedStyle}
+      >
+        <Text style={styles.caption}>{say(line.copy)}</Text>
+      </Pressable>
+    )
+  }
+  return (
+    <Text style={[styles.caption, line.kind === 'failed' && styles.failed]}>
+      {say(line.kind === 'failed' ? FAILED_TITLE : line.copy)}
+    </Text>
+  )
+}
+
 /** Under the owner's bubble: Posting to Slack…, Not posted to Slack, or the quiet nothing-to-post line. */
 export function MobileSlackMirrorPostLine({
   message
 }: {
   message: NativeChatMessage
-}): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const say = useMobileSlackMirrorCopy()
-  const view = useMobileSlackMirrorPostView(message.id)
-  const quietFailure = view?.quiet ? view.failure : null
-  const state = useFailureSheet(quietFailure)
+}): React.JSX.Element | null {
+  const mirror = useMobileSlackMirrorContext()
+  const line = mirror ? slackMirrorPostLine(mirror.link.mirrorPosts?.[message.id]) : null
+  const quietFailure = line?.copy.key === FAILED_EMPTY_KEY ? line : null
+  const [sheet, setSheet] = useState<FailureSheet | null>(null)
+  // Closed once the failure goes, so a later one doesn't open by itself.
+  if (sheet?.open && !quietFailure) {
+    setSheet({ ...sheet, open: false })
+  }
+  if (!line && !sheet) {
+    return null
+  }
   return (
     <>
-      {quietFailure && view ? (
-        // No ! for an empty message: Retry and Dismiss open from the line itself.
-        <Pressable
-          accessibilityRole="button"
-          onPress={state.show}
-          hitSlop={8}
-          style={({ pressed }) => pressed && pressedStyle}
-        >
-          <Text style={styles.caption}>{say(view.line.copy)}</Text>
-        </Pressable>
-      ) : view ? (
-        <Text style={[styles.caption, view.failure && styles.failed]}>
-          {say(view.failure ? FAILED_TITLE : view.line.copy)}
-        </Text>
+      {line ? (
+        <MobileSlackMirrorPostLineBody
+          line={line}
+          onOpenQuiet={(reason) => setSheet({ reason, open: true })}
+        />
       ) : null}
-      <MobileSlackMirrorFailedSheet message={message} state={state} />
+      {sheet ? (
+        <MobileSlackMirrorFailedSheet
+          message={message}
+          sheet={sheet}
+          onClose={() => setSheet((now) => now && { ...now, open: false })}
+          onAfterClose={() => setSheet(null)}
+        />
+      ) : null}
     </>
   )
 }

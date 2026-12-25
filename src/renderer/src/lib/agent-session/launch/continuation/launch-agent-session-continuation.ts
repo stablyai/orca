@@ -27,9 +27,11 @@ import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-def
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { workspaceNavigationToastAction } from '@/lib/workspace/activation/workspace-navigation-toast-action'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { botOfHomeWorkspace } from '../../../../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../../../../../shared/bots/workspaces/bot-homes'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
+import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
+import { isInheritedAgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 
 type LaunchAgentSessionContinuationArgs = {
   agent: TuiAgent
@@ -63,7 +65,10 @@ async function ensureAgentAvailable(
 ): Promise<boolean> {
   const state = useAppStore.getState()
   const label = getAgentLabel(agent)
-  if (!isTuiAgentEnabled(agent, state.settings?.disabledTuiAgents)) {
+  // The dialog's rule: a paired server's own disabled list, this computer's until it states one.
+  const host = readAgentLaunchPreferencesForWorktree(state, worktreeId)
+  const prefs = isInheritedAgentLaunchPreferences(host) ? state.settings : host
+  if (!isTuiAgentEnabled(agent, prefs?.disabledTuiAgents)) {
     toast.error(
       translate(
         'components.agentSessionContinuation.agentDisabled',

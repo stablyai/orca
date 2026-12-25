@@ -1,3 +1,8 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { readLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { peekRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { GITHUB_IDLE_PREVIEW_CAPABILITY as IDLE_PREVIEW } from '../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import { GITHUB_PREFETCH_NOT_STARTED } from '@/lib/work-items/github/github-prefetch-not-started'
 import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
 import { useAppStore } from '@/store/index'
 import type { GitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
@@ -5,7 +10,10 @@ import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { githubRepoIdentityKey } from '../../../../../../shared/github/repositories/repository-identity-key'
 import { buildTaskSourceContextFromRepo } from '../../../../../../shared/work-items/task-source-context'
-import type { HostAuthorityKey } from '../../../../../../shared/execution-host/host-authority'
+import {
+  parseHostAuthorityKey,
+  type HostAuthorityKey
+} from '../../../../../../shared/execution-host/host-authority'
 import { createHoverPreviewCache } from './native-chat-hover-preview-cache'
 import {
   createGitHubPreviewRouteStore,
@@ -20,6 +28,7 @@ import {
 } from './native-chat-github-route-repo'
 
 const previews = createHoverPreviewCache<GitHubWorkItem>({ freshMs: 60_000, maxEntries: 200 })
+type PreviewRequest = GitHubIssueOrPRLink & { prefetch?: AbortSignal }
 const RESTARTED = Symbol('restarted')
 
 export const subscribeGitHubLinkPreview = previews.subscribe
@@ -32,7 +41,7 @@ export function githubLinkPreviewKey(repo: Repo, link: GitHubIssueOrPRLink): str
 
 async function lookup(
   repo: Repo,
-  link: GitHubIssueOrPRLink,
+  link: PreviewRequest,
   type: 'issue' | 'pr',
   accepts?: () => boolean
 ): Promise<GitHubWorkItem | null> {
@@ -50,18 +59,19 @@ async function lookup(
     number: link.number,
     type,
     preview: true,
+    speculative: link.prefetch,
     accepts
   })
 }
 
 async function fetchPreview(
   repo: Repo,
-  link: GitHubIssueOrPRLink,
+  link: PreviewRequest,
   accepts?: () => boolean
 ): Promise<GitHubWorkItem | null> {
   const item = await lookup(repo, link, link.type, accepts)
-  // Hosts without the preview lookup answer null for a PR asked for as an issue (bare #N links).
-  return item || link.type !== 'issue' ? item : lookup(repo, link, 'pr', accepts)
+  // Hosts without the preview lookup, which get no prefetch, answer null for a PR asked for as an issue.
+  return item || link.type !== 'issue' || link.prefetch ? item : lookup(repo, link, 'pr', accepts)
 }
 
 /** Lets a reopened card paint its last answer without a loading frame. */
@@ -74,7 +84,7 @@ export function readCachedGitHubLinkPreview(
 
 export function loadGitHubLinkPreview(
   repo: Repo,
-  link: GitHubIssueOrPRLink
+  link: PreviewRequest
 ): Promise<GitHubWorkItem | null> {
   const authority = githubPreviewRepoAuthorityKey(repo)
   if (!authority) {
@@ -114,7 +124,7 @@ export function routedGitHubLinkPreviewKey(
 
 export async function loadRoutedGitHubLinkPreview(
   routeAuthority: HostAuthorityKey,
-  link: GitHubIssueOrPRLink,
+  link: PreviewRequest,
   route?: GitHubPreviewRouteStore
 ): Promise<GitHubWorkItem | null> {
   const snapshot = route?.repos === useAppStore.getState().repos ? route : undefined
@@ -143,12 +153,24 @@ export async function loadRoutedGitHubLinkPreview(
 
 async function loadPreviewFromCatalog(
   routeAuthority: HostAuthorityKey,
-  link: GitHubIssueOrPRLink,
+  link: PreviewRequest,
   select: (repos: readonly Repo[]) => Promise<Repo | null>,
   read: (repos: readonly Repo[]) => Repo | null,
   capturedIdentities?: ReadonlySet<string>
 ): Promise<GitHubWorkItem | null> {
   const repos = useAppStore.getState().repos
+  if (link.prefetch) {
+    const endpoint = parseHostAuthorityKey(routeAuthority)?.endpoint
+    const supported =
+      endpoint?.kind === 'environment'
+        ? peekRuntimeEnvironmentCapability(endpoint.environmentId, IDLE_PREVIEW)
+        : endpoint &&
+          !isWebClientLocation() &&
+          readLocalRuntimeCapabilities().includes(IDLE_PREVIEW)
+    if (!supported || link.prefetch.aborted) {
+      return null
+    }
+  }
   const captured =
     capturedIdentities ??
     new Set(githubPreviewRouteCandidates(repos, routeAuthority).map(githubPreviewRepoIdentity))
@@ -183,7 +205,7 @@ async function loadPreviewFromCatalog(
   })
   try {
     const repo = await select(repos)
-    if (!repo) {
+    if (!repo || link.prefetch?.aborted) {
       return null
     }
     const identity = githubPreviewRepoIdentity(repo)
@@ -199,14 +221,19 @@ async function loadPreviewFromCatalog(
       )
     }
     if (accepts()) {
-      const item = await Promise.race([
+      const load = () =>
         previews.load(
           githubLinkPreviewKey(repo, link),
           () => fetchPreview(repo, link, accepts),
           accepts
-        ),
-        restarted
-      ])
+        )
+      const request = load().catch((error: unknown) => {
+        if (error !== GITHUB_PREFETCH_NOT_STARTED) {
+          throw error
+        }
+        return !link.prefetch && accepts() ? load() : null
+      })
+      const item = await Promise.race([request, restarted])
       if (item !== RESTARTED && accepts()) {
         return item
       }

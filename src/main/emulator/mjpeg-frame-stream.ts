@@ -10,6 +10,8 @@ const MIN_FRAME_INTERVAL_MS = Math.floor(1_000 / MAX_FPS)
 export type MjpegFrameStreamCallbacks = {
   onError: (message: string) => void
   onFrame: (frame: Buffer<ArrayBufferLike>) => void
+  /** The response ended cleanly; a reconnect follows, so this is no error. */
+  onEnd?: () => void
 }
 
 function normalizeStreamUrl(streamUrl: string, streamKey?: string): URL {
@@ -95,7 +97,10 @@ export class MjpegFrameStream {
       }
 
       res.on('data', (chunk: Buffer) => this.handleChunk(chunk))
-      res.on('end', () => this.scheduleReconnect())
+      res.on('end', () => {
+        this.callbacks.onEnd?.()
+        this.scheduleReconnect()
+      })
       res.on('error', (error) => {
         this.callbacks.onError(error.message)
         this.scheduleReconnect()
