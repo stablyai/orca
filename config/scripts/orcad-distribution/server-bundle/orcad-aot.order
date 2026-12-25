@@ -244,9 +244,9 @@ M 94 src/shared/orchestration/orchestration-compatibility-evidence.ts
 F 94 0 b0 - 1:1
 M 95 src/shared/agent-hook-listener/providers/claude/claude-hook-plugin.ts
 F 95 0 b0 - 1:1
-M 96 src/main/ipc/pty/host-env/spawn-env-keys.ts
+M 96 src/main/pty/host-env/spawn-env-keys.ts
 F 96 0 b0 - 1:1
-M 97 src/main/ipc/pty/host-env/inherited-orca-identity-env.ts
+M 97 src/main/pty/host-env/inherited-orca-identity-env.ts
 F 97 0 b0 - 1:1
 M 98 src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts
 F 98 0 b0 - 1:1
@@ -1976,7 +1976,7 @@ M 883 src/main/pty/rust-pty-host/pty-backend.ts
 F 883 0 b0 - 1:1
 M 884 src/main/daemon/pty-subprocess/spawn-preflight.ts
 F 884 0 b0 - 1:1
-M 885 src/main/ipc/filesystem/watcher-process/parcel-watcher-process-failure.ts
+M 885 src/main/filesystem/watcher-process/parcel-watcher-process-failure.ts
 F 885 0 b0 - 1:1
 M 886 src/shared/file-watch/runtime-file-watch-limits.ts
 F 886 0 b0 - 1:1
@@ -2171,7 +2171,7 @@ M 967 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-chi
 F 967 0 b0 - 1:1
 M 968 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-capacity-wait.ts
 F 968 0 b0 - 1:1
-M 969 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-crash-fuse.ts
+M 969 src/main/filesystem/watcher-process/parcel-watcher-crash-fuse.ts
 F 969 0 b0 - 1:1
 M 970 src/main/ipc/filesystem/watcher-process/event-delivery/parcel-watcher-delivery-health.ts
 F 970 0 b0 - 1:1
@@ -2181,7 +2181,7 @@ M 972 src/main/ipc/filesystem/watchers/filesystem-watcher-event-batch.ts
 F 972 0 b0 - 1:1
 M 973 src/main/ipc/filesystem/watcher-process/event-delivery/parcel-watcher-event-delivery.ts
 F 973 0 b0 - 1:1
-M 974 src/main/ipc/filesystem/watcher-process/root-paths/watcher-event-root-path-rewrite.ts
+M 974 src/main/filesystem/watcher-process/watcher-event-root-path-rewrite.ts
 F 974 0 b0 - 1:1
 M 975 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-owned-children.ts
 F 975 0 b0 - 1:1
@@ -3969,7 +3969,7 @@ M 1830 src/shared/agent-hook-listener/providers/jcode/jcode-events.ts
 F 1830 0 b0 - 1:1
 M 1831 src/shared/agent-hook-listener/providers/claude/lifecycle/claude-clear-session.ts
 F 1831 0 b0 - 1:1
-M 1832 src/main/ipc/agent-hooks/agent-status-ipc-boundary.ts
+M 1832 src/main/agent-hooks/observations/agent-status-ipc-boundary.ts
 F 1832 0 b0 - 1:1
 M 1833 src/main/agent-hooks/server/windows-hook-agent-process.ts
 F 1833 0 b0 - 1:1
@@ -4422,7 +4422,7 @@ M 2034 src/main/workspaces/space-analysis/workspace-space-analysis-snapshot.ts
 F 2034 0 b0 - 1:1
 M 2035 src/main/workspaces/catalog/local-worktree-path-presence.ts
 F 2035 0 b0 - 1:1
-M 2036 src/main/ipc/worktrees/creation/packed-refs-parser.ts
+M 2036 src/main/git/refs/resolution/packed-refs-parser.ts
 F 2036 0 b0 - 1:1
 M 2037 src/main/runtime/workspaces/catalog/repo-worktree-admin-fingerprint.ts
 F 2037 0 b0 - 1:1
@@ -7082,7 +7082,7 @@ M 3305 src/main/daemon/pty-subprocess/spawn-environment.ts
 F 3305 0 b0 - 1:1
 M 3306 src/shared/agent-launch/startup/setup-agent-sequencing.ts
 F 3306 0 b0 - 1:1
-M 3307 src/main/ipc/pty/host-env/remote-viewer-clipboard-env.ts
+M 3307 src/main/pty/host-env/remote-viewer-clipboard-env.ts
 F 3307 0 b0 - 1:1
 M 3308 src/main/pty/shell-startup/wsl-orca-env.ts
 F 3308 0 b0 - 1:1
