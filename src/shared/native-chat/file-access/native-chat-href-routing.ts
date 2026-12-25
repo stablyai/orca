@@ -27,9 +27,9 @@ export const NATIVE_CHAT_FILE_HREF_PREFIX = '#orca-native-chat-file='
 const NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX = '#orca-native-chat-file-path='
 const MAX_NATIVE_CHAT_FILE_HREF_DECODES = 4
 const MARKDOWN_PATH_PATTERN = /\.mdx?$/i
-/** A whole line location, such as `#L2-L5`; `#l2-cache` and `#l2-3-cache` are heading slugs. */
+/** A line location that no slug text follows: `#L2-L5`, `#L2-L5,L9`; `#l2-cache` and `#l2-3-cache` are headings. */
 const LINE_LOCATION_FRAGMENT_PATTERN =
-  /^(?:L|line-?)\d+(?:C\d+)?(?:[-:,](?:L|line-?)?\d+(?:C\d+)?)?$/i
+  /^(?:L|line-?)\d+(?:C\d+)?(?:[-:,](?:L|line-?)?\d+(?:C\d+)?)?(?![\p{L}\p{M}\p{N}_-])/iu
 
 /** Location text keeps reply parsing; known tool paths retain every filename character. */
 export function createNativeChatFileHref(

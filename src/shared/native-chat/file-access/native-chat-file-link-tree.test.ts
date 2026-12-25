@@ -67,11 +67,16 @@ it.each([
   ['L10,L20', ':10'],
   ['L10C5', ':10:5'],
   ['L10C5-L20C3', ':10:5'],
+  ['L10-L20,L30-L40', ':10'],
+  ['L10–L20', ':10'],
+  ['L10:5-20:3', ':10'],
+  ['L10.', ':10'],
+  ['L10C5.', ':10:5'],
   ['l2-3-cache', null],
   ['l10-20-notes', null],
   ['l10%2D20-notes', null],
   ['l10c5-notes', null]
-])('reads plan.md#%s as a line only when all of it is one', (hash, location) => {
+])('reads plan.md#%s as a line unless slug text follows the location', (hash, location) => {
   const link = { type: 'link', url: `plan.md#${hash}`, children: [{ type: 'text', value: 'a' }] }
   linkNativeChatFilePaths({ type: 'paragraph', children: [link] }, () => true)
   expect(routeNativeChatHref(link.url)).toEqual({
