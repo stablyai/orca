@@ -23084,6 +23084,7 @@
         "estimated": "根据上一次响应的估算值",
         "deferredNote": "按需加载，不计入已用总量",
         "percentLabel": "上下文已用 {{percent}}%",
+        "compactLabel": "压缩上下文。{{readout}}",
         "categories": {
           "systemPrompt": "系统提示词",
           "systemTools": "系统工具",

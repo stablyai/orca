@@ -85,6 +85,7 @@ export function NativeChatComposerField({
   sessionOptionsSurface,
   sessionOptionsSnapshot,
   contextUsage,
+  onCompact,
   sessionOptionsPickerRequest,
   harnessSwitch,
   goalMode,
@@ -409,6 +410,7 @@ export function NativeChatComposerField({
                 sessionOptionsSurface={sessionOptionsSurface}
                 sessionOptionsSnapshot={sessionOptionsSnapshot}
                 contextUsage={contextUsage}
+                onCompact={onCompact}
                 sessionOptionsPickerRequest={sessionOptionsPickerRequest}
                 harnessSwitch={harnessSwitch}
                 focusComposer={focusComposer}

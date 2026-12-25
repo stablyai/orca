@@ -24216,6 +24216,7 @@
       "contextUsage": {
         "label": "Bağlam: {{used}} / {{window}} token kullanıldı (%{{percent}})",
         "percentLabel": "Bağlamın %{{percent}} kadarı kullanıldı",
+        "compactLabel": "Bağlamı sıkıştır. {{readout}}",
         "title": "Bağlam",
         "estimated": "Son yanıta göre tahmin edilmiştir.",
         "deferredNote": "İhtiyaç olduğunda yüklenir. Kullanılan toplama dahil değildir.",

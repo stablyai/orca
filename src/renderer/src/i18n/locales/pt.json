@@ -25488,6 +25488,7 @@
       "contextUsage": {
         "label": "Contexto: {{used}} de {{window}} tokens, {{percent}}% usado",
         "percentLabel": "Contexto: {{percent}}% usado",
+        "compactLabel": "Compactar contexto. {{readout}}",
         "title": "Contexto",
         "estimated": "Estimado a partir da última resposta.",
         "deferredNote": "Carregado sob demanda. Não conta no total usado.",
