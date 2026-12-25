@@ -35463,6 +35463,7 @@
     },
     "homeAgentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
+      "titleWithModel": "{{name}} を {{agent}} · {{model}} に切り替えますか？",
       "action": "{{agent}} に切り替える",
       "body": "ホームチャット、新規チャット、オートメーションは {{agent}} を使用します。他のチャットと Slack スレッドは変わりません。"
     },
