@@ -1,5 +1,5 @@
 import { titledSessionTabs } from './titled-session-tabs'
-import { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../../session-tabs/publication/session-tabs-change-publication'
+import { RuntimeSessionTabsPublication } from '../../session-tabs/publication/session-tabs-change-publication'
 import {
   collectReturnedSessionTabIds,
   sanitizeMobileSessionTabGroups
@@ -36,14 +36,14 @@ import {
 } from './host-mobile-terminal-theme'
 import { createLazyRuntimeBrowserEngineSessionTabsReader } from '../../browser/installation/runtime-browser-commands-factory'
 
-export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends OrcaRuntimeWithScheduleMobileSessionTabsChanged {
+export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends RuntimeSessionTabsPublication {
   private readonly hostMobileTerminalTheme = hostMobileTerminalTheme(this.store, () =>
     notifyHostMobileTerminalThemeSnapshots(
       this.mobileSessionTabListeners.size > 0,
       this.mobileSessionTabsByWorktree.values(),
-      () => this.createMobileSessionTabsDelivery(),
+      () => this.sessionTabsPublication.createDelivery(),
       (s) => this.toMobileSessionTabsResult(s),
-      () => ++this.mobileSessionTabsChangeSequence
+      () => this.sessionTabsPublication.nextSequence()
     )
   )
 

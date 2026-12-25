@@ -30,6 +30,8 @@ import {
 import { LazyRuntimeFileWatches } from '../files/watch/lazy-runtime-file-watches'
 import type { RuntimeFileCommandHost } from '../files/file-command-host'
 import { WindowsAntigravityPromptFileTracker } from '../terminal/input/windows-antigravity-prompt-file-tracker'
+import { MobileMarkdownTabs } from '../files/paths/runtime-markdown-tab-operations'
+import { RuntimeWorkspaceFileTargets } from '../workspaces/workspace-file-session-targets'
 
 export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreservedBranchCleanup {
   protected abstract hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
@@ -37,11 +39,8 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
     options?: { force?: boolean }
   ): Set<string>
   abstract notifyMobileSessionTabsChanged(worktreeId: string): void
-  abstract resolveRuntimeFileTarget(worktreeSelector: string): Promise<{
-    worktree: ResolvedWorktree
-    executionHostId: ExecutionHostId
-  }>
   protected abstract floatingWorkspaceToResolvedWorktree(path: string): ResolvedWorktree
+  protected abstract resolveFloatingWorkspacePath(): Promise<string>
   protected abstract resolveKnownWorkspaceFileTarget(
     absolutePath: string,
     executionHostId: ExecutionHostId
@@ -58,14 +57,6 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
   ): ReturnType<RuntimeManagedWorktreeQueries['buildVisibilityMatchers']>
   abstract resolveTerminalCwd(handle: string): Promise<string | null>
   abstract resolveTerminalFileUriHostname(handle: string): string | null
-  protected abstract resolveRuntimeGitTarget(worktreeSelector: string): Promise<{
-    worktree: ResolvedWorktree
-    repo?: Repo
-    executionHostId: ExecutionHostId
-    localGitOptions?: {
-      wslDistro?: string
-    }
-  }>
   protected abstract resolveHostedReviewTarget(args: {
     repoSelector: string
     worktreeSelector?: string
@@ -84,6 +75,70 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
       }
     | undefined
   protected abstract getLocalGitExecutionOptionArgs(repo: Repo): [] | [LocalProjectGhExecOptions]
+
+  protected readonly runtimeFileTargets = new RuntimeWorkspaceFileTargets({
+    getStore: () => this.store,
+    requireStore: () => this.requireStore(),
+    resolveFolderScope: (selector, options) =>
+      this.workspaceSelection.folderLaunchScope(selector, options),
+    folderToWorktree: (folder) => this.folderWorkspaceToResolvedWorktree(folder),
+    resolveFloatingPath: () => this.resolveFloatingWorkspacePath(),
+    floatingToWorktree: (path) => this.floatingWorkspaceToResolvedWorktree(path),
+    resolveGitWorktree: (selector, scopedReads) =>
+      this.resolveGitWorktreeSelector(selector, undefined, scopedReads),
+    peekListedWorktrees: (worktreeId) => {
+      const snapshot = this.worktreeCatalog.isFresh() ? this.resolvedWorktrees.peek() : null
+      return snapshot
+        ? (this.resolvedWorktrees.matchById(snapshot.worktrees, worktreeId) ?? undefined)
+        : undefined
+    }
+  })
+
+  readonly mobileMarkdownTabs = new MobileMarkdownTabs({
+    resolveWorktreeId: async (selector) =>
+      this.getExplicitSessionWorktreeIdSelector(selector) ??
+      (await this.resolveWorkspaceSelector(selector)).id,
+    getSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
+    disk: {
+      requireStore: () => this.requireStore(),
+      getWorkspaceSessionForWorktree: (worktreeId) =>
+        this.getWorkspaceSessionForWorktree(worktreeId),
+      resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
+      callEnvironment: (environmentId, method, params, expectedPairingRevision) =>
+        this.callOrchestrationWorkerServer(
+          environmentId,
+          method,
+          params,
+          undefined,
+          undefined,
+          expectedPairingRevision === undefined
+            ? undefined
+            : { expectedEnvironmentPairingRevision: expectedPairingRevision }
+        ),
+      environmentPairingRevision: async (environmentId) =>
+        (await this.resolveOrchestrationWorkerServer(environmentId)).pairingRevision
+    }
+  })
+
+  protected resolveRuntimeGitTarget(
+    worktreeSelector: string
+  ): ReturnType<RuntimeWorkspaceFileTargets['resolveGitTarget']> {
+    return this.runtimeFileTargets.resolveGitTarget(worktreeSelector)
+  }
+
+  resolveRuntimeFileTarget(
+    worktreeSelector: string
+  ): ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']> {
+    return this.runtimeFileTargets.resolveFileTarget(worktreeSelector)
+  }
+
+  resolveRuntimeWorkspacePath(workspaceId: string): Promise<string> {
+    return this.runtimeFileTargets.resolveWorkspacePath(workspaceId)
+  }
+
+  createRuntimeWorkspacePathResolver(): (workspaceId: string) => Promise<string | null> {
+    return this.runtimeFileTargets.createWorkspacePathResolver()
+  }
 
   /** See RuntimeFileCommandHost; a runtime with bots records their MEMORY.md saves. */
   beforeEditorSave(_path: string): Promise<((saved: string) => void) | null> {

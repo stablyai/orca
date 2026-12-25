@@ -1,4 +1,3 @@
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPublication } from '../../session-tabs/publication/session-tabs-change-publication'
 import { OrcaRuntimeWithRunCreateMobileSessionTerminal } from './mobile-terminal-renderer-create'
 import type {
   RuntimeMobileSessionCreateTerminalResult,
@@ -29,10 +28,6 @@ import { copyLaunchConfig } from '../../../../shared/agent-session/lifecycle/res
 const OWNED_MOBILE_DISPATCH_RECIPE_TTL_MS = 15 * 60_000
 
 export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal extends OrcaRuntimeWithRunCreateMobileSessionTerminal {
-  protected abstract createMobileSessionTabsDelivery(
-    ...args: Parameters<SessionTabsPublication['createMobileSessionTabsDelivery']>
-  ): ReturnType<SessionTabsPublication['createMobileSessionTabsDelivery']>
-
   protected abstract getPtyManualTitle(
     ...args: Parameters<PtyTerminalSummaryMethods['getPtyManualTitle']>
   ): ReturnType<PtyTerminalSummaryMethods['getPtyManualTitle']>
@@ -305,7 +300,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       this.savedHeadlessTabs.setActiveTerminal(worktreeId, tab, stored)
     }
     const result = this.toMobileSessionTabsResult(stored)
-    this.createMobileSessionTabsDelivery()(result, ++this.mobileSessionTabsChangeSequence)
+    this.sessionTabsPublication.createDelivery()(result, this.sessionTabsPublication.nextSequence())
     const created = result.tabs.find((candidate) => candidate.id === tab.id)
     if (!created || created.type !== 'terminal') {
       throw new Error('terminal_handle_stale')

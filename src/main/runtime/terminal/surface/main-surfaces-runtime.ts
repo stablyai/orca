@@ -234,7 +234,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
         // A store that keeps the rows it holds has nothing new for clients.
         const changed = this.storeMobileSessionSnapshot(worktreeId, next, projectedOrder) !== before
         if (changed) {
-          this.scheduleMobileSessionTabsChanged(worktreeId)
+          this.sessionTabsPublication.schedule(worktreeId)
         }
         return changed
       },

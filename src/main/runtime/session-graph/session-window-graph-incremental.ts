@@ -94,11 +94,14 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
       this.sessionTitles.republishChanges(args.previousTitleAuthority, args.changedMobileWorktrees)
     }
     if (args.absorbedMobileAliases.size > 0) {
-      this.emitAbsorbedMobileSessionAliases(args.absorbedMobileAliases, args.changedMobileWorktrees)
+      this.sessionTabsPublication.publishAbsorbedAliases(
+        args.absorbedMobileAliases,
+        args.changedMobileWorktrees
+      )
     }
     for (const worktreeId of args.changedMobileWorktrees) {
       if (this.mobileSessionTabsByWorktree.has(worktreeId)) {
-        this.scheduleMobileSessionTabsChanged(worktreeId)
+        this.sessionTabsPublication.schedule(worktreeId)
       }
     }
     windowGraphLeaves.settleInstalledWindowGraphLeaves({

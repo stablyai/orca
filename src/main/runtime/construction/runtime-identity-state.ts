@@ -24,9 +24,6 @@ import { ClientSessionTabSelectionStore } from '../client/navigation/client-sess
 import { WorktreeCreateIdempotencyLedger } from '../workspaces/creation/worktree-create-idempotency'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 
-import type { KeyedTrailingEdgeCoalescer } from '../client/events/keyed-trailing-edge-coalescer'
-import { createMobileSessionTabsNotifyCoalescer } from '../session-lifecycle/publication/mobile-session-tabs-notify-coalescer'
-
 import { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { createMobileSessionTabsAgentStatusHeartbeat } from '../session-lifecycle/publication/mobile-session-tabs-agent-status-heartbeat'
 import type { RuntimePtyController } from '../terminal/lifecycle/runtime-pty-controller-contract'
@@ -144,11 +141,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected structuredAgentSessionStartupOpen?: savedChatOpen.AgentSessionRecordStoreStartupOpen
 
-  protected mobileSessionTabsChangeSequence = 0
-
-  // Placeholder replies owe a real snapshot after graph publication.
-  protected worktreesAwaitingSessionTabsPublication = new Set<string>()
-
   protected readonly clientHostedPageReconciliation = new ClientHostedPageReconciliationWindow(
     Date.now()
   )
@@ -189,10 +181,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     SessionState.PendingMobileTerminalCreate
   >()
 
-  protected mobileSessionTabListeners = new Set<MobileSessionTabSubscription>()
-
-  protected pendingMobileSessionTabsChangeSequenceByWorktree = new Map<string, number>()
-
   // Per-repo watermarks replace closed-pane fences while retaining stale-write protection.
   protected terminalTopologyRevisionByRepoId = new Map<string, number>()
 
@@ -207,11 +195,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     this.terminalRunFacts.recordSpawnCommit(commit, expectedSourceBinding)
     this.intentionalPtyStops.noteSpawnCommit(commit.id)
   }
-
-  protected readonly mobileSessionTabsNotifyCoalescer: KeyedTrailingEdgeCoalescer =
-    createMobileSessionTabsNotifyCoalescer((worktreeId) =>
-      this.flushScheduledMobileSessionTabsChanged(worktreeId)
-    )
 
   protected readonly mobileSessionTabsAgentStatusHeartbeat =
     createMobileSessionTabsAgentStatusHeartbeat(

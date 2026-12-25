@@ -237,7 +237,7 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
     const next = snapshot && withoutStoppedTerminal(snapshot, tabId, leafId, ptyId)
     if (next) {
       this.storeMobileSessionSnapshot(worktreeId, next)
-      this.scheduleMobileSessionTabsChanged(worktreeId)
+      this.sessionTabsPublication.schedule(worktreeId)
     }
     return { ok: false, reason: 'create_failed' }
   }

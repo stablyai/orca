@@ -231,9 +231,9 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     if (this.mobileSessionTabListeners.size === 0) {
       return
     }
-    this.createMobileSessionTabsDelivery()(
+    this.sessionTabsPublication.createDelivery()(
       this.toMobileSessionTabsResult(snapshot),
-      ++this.mobileSessionTabsChangeSequence
+      this.sessionTabsPublication.nextSequence()
     )
   }
 

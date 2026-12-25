@@ -4,7 +4,6 @@ import type { OrcaRuntimeWithGetPtyRecordForPaneKey as GetPtyRecordForPaneKeyMet
 import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as MarkPtyLivenessUnverifiableMethods } from '../terminal/layout/terminal-input-floor'
 import type { OrcaRuntimeWithRecordPtyWorktree as RecordPtyWorktreeMethods } from '../terminal/identity/pty-worktree-record'
 import type { OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness as RefreshFloatingWorkspacePtyLivenessMethods } from '../terminal/lifecycle/floating-session-liveness'
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileSessionTabsChangedMethods } from '../session-tabs/publication/session-tabs-change-publication'
 import type { OrcaRuntimeWithSyncMobileSessionTabs as SyncMobileSessionTabsMethods } from '../session-tabs/restoration/mobile-session-reconciliation'
 import { SessionTabsInventoryPublication } from '../session-tabs/inventory/session-tabs-inventory-publication'
 import { OrcaRuntimeWithNotifySshStateChanged } from '../workspaces/workspace-host-notifications'
@@ -31,8 +30,6 @@ export abstract class OrcaRuntimeWithWindowGraphLifecycle extends OrcaRuntimeWit
   protected abstract rememberDetachedPreAllocatedLeaves(): void
   protected abstract windowGraphReady(wasReady: boolean): void
   protected abstract windowReloadCancelled(wasReady: boolean, restored: boolean): void
-  protected abstract hasTerminalStatusListeners(): boolean
-  protected abstract releaseAgentSenderHistoryIfUnobserved(): void
   protected abstract republishMobileSessionTabsSnapshot(worktreeId: string): void
 
   readonly graphLifecycle = new WindowGraphLifecycle({
@@ -60,8 +57,8 @@ export abstract class OrcaRuntimeWithWindowGraphLifecycle extends OrcaRuntimeWit
         republishChanges: (...changes) => this.sessionTitles.republishChanges(...changes)
       },
       republish: (worktreeId) => this.republishMobileSessionTabsSnapshot(worktreeId),
-      scheduleChanged: (worktreeId) => this.scheduleMobileSessionTabsChanged(worktreeId),
-      releaseSenderHistoryIfUnobserved: () => this.releaseAgentSenderHistoryIfUnobserved()
+      scheduleChanged: (worktreeId) => this.sessionTabsPublication.schedule(worktreeId),
+      releaseSenderHistoryIfUnobserved: () => this.agentSenderFrames.releaseHistoryIfUnobserved()
     },
     statusReplicas: () => windowStatusReplicaPool(this),
     startedSurfaces: () => startedMainTerminalSurfaces(this),
@@ -80,8 +77,8 @@ export abstract class OrcaRuntimeWithWindowGraphLifecycle extends OrcaRuntimeWit
     authority: this.graphAuthority,
     snapshots: this.mobileSessionTabsByWorktree,
     statusReplicas: () => windowStatusReplicaPool(this),
-    hasTerminalStatusListeners: () => this.hasTerminalStatusListeners(),
-    scheduleTabsChanged: (worktreeId) => this.scheduleMobileSessionTabsChanged(worktreeId)
+    hasTerminalStatusListeners: () => this.mobileSessionTabListeners.hearTerminalStatus(),
+    scheduleTabsChanged: (worktreeId) => this.sessionTabsPublication.schedule(worktreeId)
   })
 
   protected readonly rendererStatusMembership = new RendererStatusMembership({
@@ -99,7 +96,7 @@ export abstract class OrcaRuntimeWithWindowGraphLifecycle extends OrcaRuntimeWit
     projections: this.agentProjections,
     getStatus: () => this.getStatus(),
     launchDraftResolutions: () => this.getNativeChatLaunchDraftResolutionClientEventSnapshot(),
-    senderReply: (base) => this.agentSenderGraphReply(base)
+    senderReply: (base) => this.agentSenderFrames.graphReply(base)
   })
 
   private readHasPairedRemoteClients: (() => boolean | Promise<boolean>) | null = null
@@ -129,10 +126,6 @@ export abstract class OrcaRuntimeWithWindowGraphLifecycle extends OrcaRuntimeWit
   isAuthoritativeWindowLive(windowId: number | null): boolean {
     return this.graphAuthority.isWindowLive(windowId)
   }
-
-  protected abstract agentSenderGraphReply(
-    ...args: Parameters<ScheduleMobileSessionTabsChangedMethods['agentSenderGraphReply']>
-  ): ReturnType<ScheduleMobileSessionTabsChangedMethods['agentSenderGraphReply']>
 
   protected abstract mainDecidesLiveness(worktreeId: string): boolean
 
@@ -282,16 +275,7 @@ export abstract class OrcaRuntimeWithWindowGraphLifecycle extends OrcaRuntimeWit
 
   protected abstract followExportedPaneKeys(): void
 
-  protected abstract scheduleMobileSessionTabsChanged(
-    ...args: Parameters<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>
-  ): ReturnType<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>
-
   protected abstract syncMobileSessionTabs(
     ...args: Parameters<SyncMobileSessionTabsMethods['syncMobileSessionTabs']>
   ): ReturnType<SyncMobileSessionTabsMethods['syncMobileSessionTabs']>
-
-  protected abstract emitAbsorbedMobileSessionAliases(
-    absorbedAliases: ReadonlyMap<string, readonly string[]>,
-    changedWorktrees: Set<string>
-  ): void
 }

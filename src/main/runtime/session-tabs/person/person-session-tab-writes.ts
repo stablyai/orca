@@ -15,7 +15,7 @@ import type { BotShareDevices } from '../../../bots/team-share/bot-share-access'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { HeldPageStarts, heldPageOf } from './teammate-workspace-surfaces'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as Projection } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as Publication } from '../publication/session-tabs-change-publication'
+import type { RuntimeSessionTabsPublication as Publication } from '../publication/session-tabs-change-publication'
 import { createKeyedTrailingEdgeCoalescer } from '../../client/events/keyed-trailing-edge-coalescer'
 import { chatTabPersonOf, sharedHomeAgent } from '../../../bots/team-share/chat-tab-person'
 import type { ClientPageList } from '../../browser/client-pages/runtime-browser-client-page'
@@ -36,6 +36,8 @@ import type { ChatTabChange } from '../chat/agent-session-tab-layout'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { PersonChatTabs } from './person-chat-tabs'
 import { randomUUID } from 'node:crypto'
+import { MobileSessionTabListeners } from '../publication/mobile-session-tab-listeners'
+import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
 import type { RuntimeEdgeCommandSurface } from '../../construction/runtime-edge-command-controller'
 import { holderOfTabList, personTabListOf } from './person-workspace-target'
 import type { OrcaRuntimeWithMobileSessionTabActivation as ActivationMethods } from '../../session-lifecycle/projection/mobile-session-tab-activation'
@@ -48,18 +50,9 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
   /** Set by the RPC server once it starts (`OrcaRuntimeWithBots`). */
   declare botShareDevices: BotShareDevices | null
 
-  protected abstract createMobileSessionTabsDelivery(
-    ...args: Parameters<Publication['createMobileSessionTabsDelivery']>
-  ): ReturnType<Publication['createMobileSessionTabsDelivery']>
-  protected abstract withMobileSessionTabSenders(
-    result: RuntimeMobileSessionTabsResult
-  ): RuntimeMobileSessionTabsResult
   protected abstract getMobileSessionTabsForWorktree(
     ...args: Parameters<Publication['getMobileSessionTabsForWorktree']>
   ): ReturnType<Publication['getMobileSessionTabsForWorktree']>
-  protected abstract emitMobileSessionTabsSnapshotToClient(
-    ...args: Parameters<Publication['emitMobileSessionTabsSnapshotToClient']>
-  ): ReturnType<Publication['emitMobileSessionTabsSnapshotToClient']>
   protected abstract projectMobileSessionTabsForClient(
     snapshot: RuntimeMobileSessionTabsResult,
     clientNavigationId?: string
@@ -67,9 +60,6 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
   protected abstract getMobileSessionProjectionHost(): ReturnType<
     Projection['getMobileSessionProjectionHost']
   >
-  protected abstract emptyMobileSessionTabsResult(
-    ...args: Parameters<Publication['emptyMobileSessionTabsResult']>
-  ): RuntimeMobileSessionTabsResult
   protected abstract toMobileSessionTabsResult(
     snapshot: RuntimeMobileSessionTabsSnapshot
   ): RuntimeMobileSessionTabsResult
@@ -121,9 +111,9 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     },
     getRows: (list) => this.mobileSessionTabsByWorktree.get(list),
     storeRows: (list, rows) => this.storeMobileSessionSnapshot(list, rows),
-    emptyResult: (...empty) => this.emptyMobileSessionTabsResult(...empty),
+    emptyResult: (...empty) => this.agentSenderFrames.emptyFrame(...empty),
     toResult: (rows) => this.toMobileSessionTabsResult(rows),
-    withSenders: (frame) => this.withMobileSessionTabSenders(frame),
+    withSenders: (frame) => this.agentSenderFrames.withSenders(frame),
     projectForClient: (...frame) => this.projectMobileSessionTabsForClient(...frame)
   })
 
@@ -140,6 +130,16 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     getBots: () => this.store?.getBots?.() ?? [],
     getShareDevices: () => this.botShareDevices,
     getSelections: () => this.clientSessionTabSelections
+  })
+
+  protected readonly mobileSessionTabListeners = new MobileSessionTabListeners({
+    reconciliation: this.clientHostedPageReconciliation,
+    graph: this.graphAuthority,
+    statusReplicas: () => windowStatusReplicaPool(this),
+    flushPendingChanges: () => this.sessionTabsPublication.flushAllScheduled(),
+    listNameOf: (...client) => this.sessionTabListOwners.listNameOf(...client),
+    listenerRemoved: () => this.agentSenderFrames.releaseHistoryIfUnobserved(),
+    lastListenerRemoved: () => this.mobileSessionTabsAgentStatusHeartbeat.cancelPending()
   })
 
   readonly clientTabLists = new ClientTabListReads(

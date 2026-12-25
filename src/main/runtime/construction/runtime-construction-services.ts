@@ -56,6 +56,8 @@ import type { TerminalInputHolds } from '../terminal/wait/terminal-input-holds'
 import type { TuiIdleHookTurns } from '../terminal/wait/tui-idle-hook-turns'
 import type { LeafPtyAbsence } from '../terminal/input/leaf-pty-absence'
 import type { AgentPromptRequestCorrelation } from '../terminal/input/agent-prompt-request-correlation'
+import type { AgentSenderFrames } from '../session-tabs/publication/agent-sender-frames'
+import type { SessionTabsPublication } from '../session-tabs/publication/session-tabs-publication'
 
 export abstract class RuntimeConstructionServices {
   protected abstract readonly getAgentStatusSnapshotForPaneFn:
@@ -123,7 +125,6 @@ export abstract class RuntimeConstructionServices {
     ...args: Calls.ResolveTerminalWorkspaceLaunchScopeArgs
   ): Calls.ResolveTerminalWorkspaceLaunchScopeResult
 
-  protected abstract flushScheduledMobileSessionTabsChanged(worktreeId: string): void
   abstract touchSessionTabList(
     list: TabListRef,
     options?: { immediate?: boolean; statusPaneKeys?: readonly string[]; terminalOnly?: boolean }
@@ -183,7 +184,9 @@ export abstract class RuntimeConstructionServices {
   protected abstract readonly agentPromptLifecycles: AgentPromptLifecycles
   protected abstract makeDecorativeTitleGateKey(rawTitle: string, normalizedTitle: string): string
   protected abstract readonly nativeChatLaunchDraftOwner: NativeChatLaunchDraftOwner
-  protected abstract scheduleMobileSessionTabsChanged(worktreeId: string): void
+  protected abstract readonly sessionTabsPublication: SessionTabsPublication
+  protected abstract readonly agentSenderFrames: AgentSenderFrames
+  abstract refreshAgentSenderAssociations(): Promise<void>
   protected abstract emitClientEvent: RuntimeClientEventBus['emit']
   protected abstract getOrchestrationDbIfAvailable(): OrchestrationDb | null
   abstract showTerminal(handle: string): Promise<RuntimeTerminalShow>

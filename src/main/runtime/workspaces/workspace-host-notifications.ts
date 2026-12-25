@@ -14,7 +14,6 @@ import { HeadlessBrowserTabReconciliation } from '../session-lifecycle/projectio
 import { SshRelayRecovery } from './ssh-relay-recovery'
 import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree } from '../session-tabs/restoration/mobile-session-membership'
 import type { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs } from '../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../session-tabs/publication/session-tabs-change-publication'
 import type { SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { getPublicSshState } from '../hosts/platform-probe/public-ssh-state'
 import type { AgentBrowserBridge } from '../../browser/agent-browser/agent-browser-bridge'
@@ -39,14 +38,6 @@ export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeWorksp
     OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs['refreshMobileSessionPtyRecords']
   >
 
-  protected abstract notifyMobileSessionTabsChangedNow(
-    ...args: Parameters<
-      OrcaRuntimeWithScheduleMobileSessionTabsChanged['notifyMobileSessionTabsChangedNow']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithScheduleMobileSessionTabsChanged['notifyMobileSessionTabsChangedNow']
-  >
-
   protected abstract readonly mobileBrowserTabs: MobileBrowserTabOwnership
 
   private readonly sshRelayRecovery = new SshRelayRecovery({
@@ -61,8 +52,7 @@ export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeWorksp
         onlyRuntimeOwnedTerminals: true
       }),
     refreshPtyRecords: () => this.refreshMobileSessionPtyRecords(),
-    publishTabs: (worktreeId) =>
-      this.notifyMobileSessionTabsChangedNow(worktreeId, ++this.mobileSessionTabsChangeSequence),
+    publishTabs: (worktreeId) => this.sessionTabsPublication.publishNow(worktreeId),
     refreshRestoredOrchestrationAuthority: (targetId) =>
       this.refreshRestoredOrchestrationAuthority(targetId),
     reconcileLegacyWorkerTerminals: (connectionId) =>

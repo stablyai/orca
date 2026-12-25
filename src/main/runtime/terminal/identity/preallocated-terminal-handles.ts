@@ -6,9 +6,9 @@ import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle
 import { sleptCursorCount } from '../recovery/slept-agent-terminal-read'
 import { SleptLeafHandles } from '../../session-graph/slept-leaf-handles'
 import type { SleptMailRecord } from '../../orchestration/mailbox/routing/mail-wake-obligation'
-import { RuntimeMobileSessionTabSubscriptions } from '../../session-tabs/publication/mobile-session-tab-subscriptions'
+import { RuntimeHeadlessTabProperties } from '../../session-tabs/layout/headless-tab-properties'
 
-export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSessionTabSubscriptions {
+export abstract class RuntimePreallocatedTerminalHandles extends RuntimeHeadlessTabProperties {
   protected abstract getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
 
   protected abstract deliverPendingMessagesForPty(ptyId: string): void

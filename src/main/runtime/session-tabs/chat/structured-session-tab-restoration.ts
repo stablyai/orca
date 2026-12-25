@@ -43,12 +43,6 @@ export type AgentLaunchScope = Parameters<
 >[0]
 
 export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce extends OrcaRuntimeWithGetStructuredAgentSessionCreateSupport {
-  protected abstract notifyMobileSessionTabSnapshots(): void
-  protected abstract emitChangedMobileSessionTabWorktrees(
-    worktreeIds: Iterable<string>,
-    delivery?: 'reconciliation',
-    desktopChatOnly?: boolean
-  ): void
   abstract resolveLocalStructuredSessionSnapshotWorktreeId(worktreeId: string): string
   abstract resolveLocalStructuredSessionSnapshotDestination(worktreeId: string): string | null
 
@@ -102,9 +96,9 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
       !host && this.hasPersistedStructuredAgentSessionStore()
     // This restore published quietly; subscribers still hold the frames that said "cannot tell".
     if (wasUnverifiable && !this.structuredAgentSessionInventoryUnverifiable) {
-      this.notifyMobileSessionTabSnapshots()
+      this.sessionTabsPublication.publishAll()
     } else {
-      this.emitChangedMobileSessionTabWorktrees(changedWorktrees)
+      this.sessionTabsPublication.publishWorktrees(changedWorktrees)
     }
   }
 
@@ -120,9 +114,9 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
             return (
               windowOwns(id) &&
               this.hasAuthoritativeWindow() &&
-              this.selectMobileSessionTabsListeners(id).some(
-                (s) => s.scope === 'agent-sessions' && s.clientKind !== 'mobile'
-              ) &&
+              this.mobileSessionTabListeners
+                .select(id)
+                .some((s) => s.scope === 'agent-sessions' && s.clientKind !== 'mobile') &&
               tabIds.some((t) => !keys?.has(t))
             )
           }
@@ -135,8 +129,8 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
       collectVisibleLocalStructuredSessions(sessionIds),
       true
     )
-    this.emitChangedMobileSessionTabWorktrees(changedWorktrees)
-    this.emitChangedMobileSessionTabWorktrees(repairedWorktrees, 'reconciliation', true)
+    this.sessionTabsPublication.publishWorktrees(changedWorktrees)
+    this.sessionTabsPublication.publishWorktrees(repairedWorktrees, 'reconciliation', true)
   }
 
   /** The one chat tab write. `person` is whom it is for, always named by the writer: a teammate's

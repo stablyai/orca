@@ -26,6 +26,10 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
     clock: this.sidebarClock
   })
 
+  protected readonly stopFollowingPublications = this.sessionTabsPublication.onPublished(
+    (worktreeIds) => this.refreshWorkspaces(worktreeIds)
+  )
+
   getWorkspaceActivityFacts(): WorkspaceActivityFactsSnapshot {
     return this.workspaceActivityFacts.snapshot()
   }
@@ -98,49 +102,9 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
     this.refreshWorkspaces(this.ptyWorktreeIds(ptyId))
   }
 
-  protected override notifyMobileSessionTabsChangedNow(
-    worktreeId: string,
-    changeSequence: number
-  ): void {
-    super.notifyMobileSessionTabsChangedNow(worktreeId, changeSequence)
-    this.workspaceActivityFacts.refreshWorkspace(worktreeId)
-  }
-
-  protected override notifyMobileSessionTabSnapshots(): void {
-    super.notifyMobileSessionTabSnapshots()
-    for (const worktreeId of this.mobileSessionTabsByWorktree.keys()) {
-      this.workspaceActivityFacts.refreshWorkspace(worktreeId)
-    }
-  }
-
   protected override notifyMobileSessionTabsRemoved(worktreeId: string): void {
     super.notifyMobileSessionTabsRemoved(worktreeId)
     this.workspaceActivityFacts.refreshWorkspace(worktreeId)
-  }
-
-  protected override emitAbsorbedMobileSessionAliases(
-    absorbedAliases: ReadonlyMap<string, readonly string[]>,
-    changedWorktrees: Set<string>
-  ): void {
-    super.emitAbsorbedMobileSessionAliases(absorbedAliases, changedWorktrees)
-    for (const worktreeId of absorbedAliases.keys()) {
-      this.workspaceActivityFacts.refreshWorkspace(worktreeId)
-    }
-  }
-
-  protected override emitChangedMobileSessionTabWorktrees(
-    worktreeIds: Iterable<string>,
-    delivery?: 'reconciliation',
-    desktopChatOnly?: boolean
-  ): void {
-    super.emitChangedMobileSessionTabWorktrees(worktreeIds, delivery, desktopChatOnly)
-    // Version-only desktop chat repairs do not change runtime tab membership or sidebar facts.
-    if (delivery === 'reconciliation' && desktopChatOnly) {
-      return
-    }
-    for (const worktreeId of worktreeIds) {
-      this.workspaceActivityFacts.refreshWorkspace(worktreeId)
-    }
   }
 
   override onPtyExit(...args: Parameters<Runtime['onPtyExit']>): ReturnType<Runtime['onPtyExit']> {
