@@ -39,10 +39,11 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 
 1. **Direct message:** Send `Summarize today's deploy` to your newly created app (for example `Scout`). Verify the `👀` reaction, live-updating status card with **Stop**, and final answer card.
 2. **Group `@mention` & threads:** Add the app to a test group and send `@Scout check staging logs`. Confirm a thread opens, then send an unmentioned follow-up inside that thread. The follow-up shows only the reaction until its first step or question, then the status card; a follow-up the assistant stays silent on leaves nothing if it took no step, and a short `Done` line if it did.
-3. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds, invited **Who can ask** members can answer or approve prompts, and uninvited people are refused.
-4. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour, no thread). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
-5. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
-6. **Sleep / reconnect:** Sleep your computer for a few minutes and wake it; verify WebSocket reconnects automatically with no duplicate replies.
+3. **Optional group regex triggers (off by default):** In the connector settings under **Group regex triggers**, the bot owner can configure a per-group safe regex (for example `^(alert|incident|oncall)\b`) to wake the bot from human messages in a normal group's main chat without `@mention`. This requires `im:message.group_msg` ("Read all messages in group chats") and `im.message.receive_v1` subscribed via persistent connection; existing **Who can ask**, Stop, and approval limits remain unchanged, and `@mentions` always still work.
+4. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds, invited **Who can ask** members can answer or approve prompts, and uninvited people are refused.
+5. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour, no thread). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
+6. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
+7. **Sleep / reconnect:** Sleep your computer for a few minutes and wake it; verify WebSocket reconnects automatically with no duplicate replies.
 
 ### Exporting Redacted Diagnostics
 
@@ -74,6 +75,13 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 4. 如需手动配置，可点击 **Set up manually**：在开发者后台创建自建应用、导入权限 JSON，将 `App ID` 与 `App Secret` 粘贴到 Orca 并点击 **Connect**；随后按弹窗中的 **Finish in Feishu** 步骤，以「长连接」方式订阅 `im.message.receive_v1` 与 `card.action.trigger`，发布版本，并在私聊中发送弹窗显示的 `pair <code>` 消息完成绑定。
 
 > Lark（国际版）目前仅支持上述手动配置，不提供扫码创建。
+
+### 普通群主聊天正则触发（默认关闭）
+
+如需在普通群主聊天中无需 `@` 即按正文内容唤醒，可由 Bot 所有者在飞书连接设置的**群正则触发**中按群单独添加、启停、编辑或清除安全正则表达式（支持中文、锚点 `^`/`$` 与交替 `|`，例如 `^(告警|故障|oncall\b)`）：
+
+- 需确认应用已开通**获取群组中所有消息**权限（`im:message.group_msg`），且已在**事件与回调**中通过长连接订阅 `im.message.receive_v1` 并发布版本；缺失时设置页会给出明确提示。
+- 仅匹配获授权普通群内真人的主聊天正文（不影响私聊、话题群、已有话题或未匹配消息），严格遵守原有「谁可以提问」、停止与审批权限，并保留 `@` 正常触发。
 
 ### 反馈问题与导出脱敏诊断信息
 

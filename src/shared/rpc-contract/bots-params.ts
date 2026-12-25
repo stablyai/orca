@@ -21,6 +21,7 @@ import {
 import { withUnrecordedBotHomeAgents } from '../bots/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
+import { syncBotLarkGroupRegexTriggers } from '../lark/lark-group-regex-rules'
 
 export * from './bots-lifecycle-params'
 
@@ -243,6 +244,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    setLarkGroupRegexTrigger,
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
@@ -332,6 +334,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
         appIds.has(member.workspaceId)
     )
   }
+  syncBotLarkGroupRegexTriggers(next, Boolean(rest.larkApps), setLarkGroupRegexTrigger)
   if (permissionMode === null) {
     delete next.permissionMode
   } else if (permissionMode !== undefined) {

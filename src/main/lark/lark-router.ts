@@ -1,6 +1,7 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { localSenderRole } from '../local-connectors/sender-role'
+import { resolveLarkGroupRegexTrigger } from './lark-chat-mode'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
 import { listLarkMessageAttachments } from './lark-attachments'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
@@ -10,13 +11,12 @@ import { asLarkNumber, asLarkString } from './lark-http-transport'
 import {
   extractLarkMessageText,
   findLarkGroupThread,
-  isLarkAddressedToOther,
   larkConversationExternalId,
   parseLarkConversationExternalId
 } from './lark-message-text'
 import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
-import { larkConnectionNow, larkRoleNow } from './lark-role-now'
+import { larkRoleNow } from './lark-role-now'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
 import { runSerializedByKey } from './lark-topic-turn'
 import type {
@@ -67,12 +67,12 @@ export class LarkRouter {
     const prefix = `${appId}:`
     this.pairingCodes.clear(appId)
     this.admission.clearAccount(appId)
+    this.promptCards.clear(prefix)
     for (const key of this.topicQueues.keys()) {
       if (key.startsWith(prefix)) {
         this.topicQueues.delete(key)
       }
     }
-    this.promptCards.clear(prefix)
   }
 
   async handleMessage(event: LarkInboundMessageEvent): Promise<void> {
@@ -151,34 +151,24 @@ export class LarkRouter {
     onQueued?: () => void
   ): Promise<void> {
     // Read once its turn comes: people, a pause or the connection may have changed while it waited.
-    const now = larkConnectionNow(this.deps, receivedBy)
-    if (!now) {
-      return
-    }
-    const { app, bot } = now
-    const mentionedBot = mentionsApp(app, event)
     const thread = isGroup ? findLarkGroupThread(this.deps.stateStore, event) : null
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
-    const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
-    const decision = await this.admission.evaluateThread(bot, app.ownerOpenId, {
-      accountId: app.appId,
-      botSenderId: app.botOpenId,
-      place: {
-        kind: isGroup ? 'group' : 'dm',
-        chatId: event.chatId,
-        threadId: thread?.threadId,
-        externalId: muteThreadId ? larkConversationExternalId(app.appId, muteThreadId) : undefined
-      },
+    const resolved = await resolveLarkGroupRegexTrigger({
+      deps: this.deps,
+      receivedBy,
+      event,
       author,
       text,
-      hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
-      mentioned: mentionedBot,
-      addressedToOther: isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId),
-      bufferTeammate: Boolean(thread),
-      conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId,
-      writtenFor: event.writtenFor?.openId
+      hasAttachment: attachments.some((a) => a.kind !== 'unsupported'),
+      isGroup,
+      thread
     })
+    if (!resolved) {
+      return
+    }
+    const { app, bot, mentionedBot, regexTriggered, inbound } = resolved
+    const decision = await this.admission.evaluateThread(bot, app.ownerOpenId, inbound)
     if (decision.kind === 'notice') {
       if ((await this.deps.sendNotice(app, event, decision.text)) === false) {
         decision.releaseNotice()
@@ -218,6 +208,7 @@ export class LarkRouter {
         role: decision.role,
         isGroup,
         ...(isGroup && (thread || mentionedBot) ? { mentionedBot } : {}),
+        ...(isGroup && regexTriggered ? { regexTriggered: true } : {}),
         ...(thread
           ? { existingThreadId: thread.threadId, existingRootMessageId: thread.rootMessageId }
           : {}),

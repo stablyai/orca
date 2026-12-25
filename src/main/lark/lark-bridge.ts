@@ -178,8 +178,10 @@ export class LarkBridge {
       })
     const externalId = larkConversationExternalId(appId, containerId)
     this.ackReactions.setConversation(appId, messageId, externalId)
-    // Taking a card back leaves a line in a group, so people talking to each other get none.
-    const mentioned = !routed.isGroup || routed.mentionedBot === true
+    // Taking a card back leaves a line in a group, so unmentioned thread follow-ups get none;
+    // regex-triggered top-level messages already opened a thread card above, so they track it too.
+    const opensStatusCard =
+      !routed.isGroup || routed.mentionedBot === true || routed.regexTriggered === true
     // Decided in the queue: a step before it may be posting the card it joins.
     const openTurn = () =>
       this.turns.run(
@@ -196,7 +198,7 @@ export class LarkBridge {
             replyToMessageId
           )
       )
-    const card = mentioned ? await openTurn() : undefined
+    const card = opensStatusCard ? await openTurn() : undefined
     const turn = card?.deliveryIds.includes(messageId) ? card : undefined
     const refused = async () => turn && this.turns.refused(turn, messageId)
     const { delivery, markAccepted } = await deliverLarkTopicTurn({

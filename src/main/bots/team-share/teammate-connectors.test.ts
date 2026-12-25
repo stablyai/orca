@@ -241,5 +241,165 @@ it('refuses a teammate’s bots.update changes to Who can ask removals, mirrors,
       /Only (?:the|your) owner/
     )
   }
+  await expect(
+    call(TEAMMATE, 'bots.update', {
+      botId: AGENT.id,
+      updates: {
+        setLarkGroupRegexTrigger: {
+          appId: 'cli_a1b2c3d4e5f60001',
+          chatId: 'oc_grp_1',
+          rule: { enabled: true, pattern: '^告警' }
+        }
+      }
+    })
+  ).rejects.toThrow(/Only (?:the|your) owner/)
   expect(updateSpy).not.toHaveBeenCalled()
+})
+
+it('refuses agent CLI callers from mutating Feishu/Lark group regex triggers and hides rules from teammates', async () => {
+  const withLark: Bot = {
+    ...AGENT,
+    larkApps: [{ appId: 'cli_a1b2c3d4e5f60001', region: 'feishu' }],
+    larkGroupRegexTriggers: [
+      {
+        appId: 'cli_a1b2c3d4e5f60001',
+        chatId: 'oc_grp_secret',
+        chatName: 'Secret Oncall',
+        enabled: true,
+        pattern: '^告警'
+      }
+    ]
+  }
+  vi.spyOn(runtime.bots, 'list').mockReturnValue([withLark])
+  const listed = JSON.stringify(await call(TEAMMATE, 'bots.list', {}))
+  expect(listed).not.toContain('oc_grp_secret')
+  expect(listed).not.toContain('larkGroupRegexTriggers')
+
+  const agentResp = await dispatcher.dispatch(
+    {
+      id: 'r-agent',
+      authToken: '',
+      method: 'bots.update',
+      params: {
+        botId: withLark.id,
+        updates: {
+          setLarkGroupRegexTrigger: {
+            appId: 'cli_a1b2c3d4e5f60001',
+            chatId: 'oc_grp_secret',
+            rule: null
+          }
+        }
+      }
+    },
+    {
+      caller: { kind: 'local-cli' }
+    }
+  )
+  expect(agentResp.ok).toBe(false)
+  if (!agentResp.ok) {
+    expect(agentResp.error.message).toMatch(/Only the owner/)
+  }
+
+  // Owner concurrent atomic edits to two distinct groups keep both rules, and unsafe/unlinked edits fail.
+  let savedBot = withLark
+  vi.spyOn(runtime.bots, 'update').mockImplementation(async (_id, edit) => {
+    const patch = typeof edit === 'function' ? edit(savedBot) : edit
+    if (patch) {
+      const { applyBotUpdates } = await import('../../../shared/rpc-contract/bots-params')
+      savedBot = applyBotUpdates(savedBot, patch)
+    }
+    return savedBot
+  })
+  const ownerCtx = { caller: { kind: 'desktop' as const } }
+  const [res1, res2, badUnsafe, badApp] = await Promise.all([
+    dispatcher.dispatch(
+      {
+        id: 'o1',
+        authToken: '',
+        method: 'bots.update',
+        params: {
+          botId: withLark.id,
+          updates: {
+            setLarkGroupRegexTrigger: {
+              appId: 'cli_a1b2c3d4e5f60001',
+              chatId: 'oc_grp_a',
+              chatName: 'Group A',
+              rule: { enabled: true, pattern: '^告警' }
+            }
+          }
+        }
+      },
+      ownerCtx
+    ),
+    dispatcher.dispatch(
+      {
+        id: 'o2',
+        authToken: '',
+        method: 'bots.update',
+        params: {
+          botId: withLark.id,
+          updates: {
+            setLarkGroupRegexTrigger: {
+              appId: 'cli_a1b2c3d4e5f60001',
+              chatId: 'oc_grp_b',
+              chatName: 'Group B',
+              rule: { enabled: true, pattern: 'oncall|故障' }
+            }
+          }
+        }
+      },
+      ownerCtx
+    ),
+    dispatcher.dispatch(
+      {
+        id: 'o3',
+        authToken: '',
+        method: 'bots.update',
+        params: {
+          botId: withLark.id,
+          updates: {
+            setLarkGroupRegexTrigger: {
+              appId: 'cli_a1b2c3d4e5f60001',
+              chatId: 'oc_grp_c',
+              rule: { enabled: true, pattern: '(a+)+$' }
+            }
+          }
+        }
+      },
+      ownerCtx
+    ),
+    dispatcher.dispatch(
+      {
+        id: 'o4',
+        authToken: '',
+        method: 'bots.update',
+        params: {
+          botId: withLark.id,
+          updates: {
+            setLarkGroupRegexTrigger: {
+              appId: 'cli_unlinked_000001',
+              chatId: 'oc_grp_c',
+              rule: { enabled: true, pattern: '^告警' }
+            }
+          }
+        }
+      },
+      ownerCtx
+    )
+  ])
+  expect(res1.ok).toBe(true)
+  expect(res2.ok).toBe(true)
+  expect(badUnsafe.ok).toBe(false)
+  if (!badUnsafe.ok) {
+    expect(badUnsafe.error.message).toContain('lark_group_regex_unsafe_pattern')
+  }
+  expect(badApp.ok).toBe(false)
+  if (!badApp.ok) {
+    expect(badApp.error.message).toContain('lark_group_regex_app_not_linked')
+  }
+  expect(savedBot.larkGroupRegexTriggers?.map((r) => r.chatId)).toEqual([
+    'oc_grp_secret',
+    'oc_grp_a',
+    'oc_grp_b'
+  ])
 })

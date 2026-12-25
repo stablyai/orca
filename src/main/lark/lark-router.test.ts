@@ -545,4 +545,256 @@ describe('LarkRouter', () => {
       { promptId: 'prompt_1', optionId: 'allow', actorOpenId: 'ou_owner_ada' }
     ])
   })
+
+  it('triggers normal-group human main-chat regex rules without mislabeling as @, enforcing permissions, isolation, dedup/simultaneous @, and edit/clear', async () => {
+    const stateStore = new LarkStateStore(':memory:')
+    stores.push(stateStore)
+    const apps = [
+      makeApp({ appId: APP_A, botOpenId: 'ou_bot_scout' }),
+      makeApp({ appId: APP_B, botOpenId: 'ou_bot_b' })
+    ]
+    let bot = makeTestBot({
+      id: 'bot-scout',
+      name: 'Scout',
+      paused: false,
+      larkApps: [
+        { appId: APP_A, region: 'feishu' },
+        { appId: APP_B, region: 'feishu' }
+      ],
+      members: [
+        { id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: APP_A },
+        {
+          id: 'oc_grp_listed',
+          name: 'Release Oncall',
+          source: 'lark',
+          workspaceId: APP_A,
+          kind: 'group'
+        }
+      ]
+    })
+    const routed: LarkRoutedMessage[] = []
+    const notices: { appId: string; sender: string; text: string }[] = []
+    const stops: { appId: string; externalId: string }[] = []
+    const topicGroups = new Set<string>(['oc_grp_topic'])
+    const router = new LarkRouter({
+      stateStore,
+      getApp: (id) => apps.find((a) => a.appId === id) ?? null,
+      getBot: (id) => (id === bot.id ? bot : null),
+      isNormalGroup: async (_appId, chatId) => !topicGroups.has(chatId),
+      onAuthorizedMessage: async (msg) => void routed.push(msg),
+      sendNotice: async (app, ev, text) =>
+        void notices.push({ appId: app.appId, sender: ev.senderOpenId, text }),
+      onStopRequested: async (appId, externalId) => {
+        stops.push({ appId, externalId })
+        return true
+      },
+      now: () => 1_700_000_000_000
+    })
+
+    // 1) Default disabled: unmentioned matching text is ignored while @mention works.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_default_off',
+      chatId: 'oc_grp_listed',
+      chatType: 'group',
+      msgType: 'text',
+      content: JSON.stringify({ text: '告警：线上 500' }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(routed).toHaveLength(0)
+
+    // Enable regex rules for listed group, unlisted group (owner/Sam only), and a topic group.
+    bot = {
+      ...bot,
+      larkGroupRegexTriggers: [
+        {
+          appId: APP_A,
+          chatId: 'oc_grp_listed',
+          enabled: true,
+          pattern: '^(告警|故障|oncall\\b)'
+        },
+        {
+          appId: APP_A,
+          chatId: 'oc_grp_unlisted',
+          enabled: true,
+          pattern: '^(告警|故障|oncall\\b)'
+        },
+        {
+          appId: APP_A,
+          chatId: 'oc_grp_topic',
+          enabled: true,
+          pattern: '^(告警|故障|oncall\\b)'
+        }
+      ]
+    }
+
+    // 2) Authorized human messages (owner, invited Sam, group-only Nora) match text & post without mentionedBot=true.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_regex_owner',
+      chatId: 'oc_grp_unlisted',
+      chatType: 'group',
+      msgType: 'text',
+      content: JSON.stringify({ text: '告警：API 延迟飙升' }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions: []
+    })
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_regex_nora_post',
+      chatId: 'oc_grp_listed',
+      chatType: 'group',
+      msgType: 'post',
+      content: JSON.stringify({
+        title: 'ONCALL',
+        content: [[{ tag: 'text', text: 'check staging build' }]]
+      }),
+      senderOpenId: 'ou_group_only_nora',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(routed).toHaveLength(2)
+    expect(routed[0]).toMatchObject({
+      role: 'owner',
+      isGroup: true,
+      regexTriggered: true,
+      text: '告警：API 延迟飙升'
+    })
+    expect(routed[0]?.mentionedBot).toBeUndefined()
+    expect(routed[1]).toMatchObject({
+      role: 'member',
+      isGroup: true,
+      regexTriggered: true
+    })
+    expect(routed[1]?.mentionedBot).toBeUndefined()
+    expect(routed[1]?.event.senderOpenId).toBe('ou_group_only_nora')
+
+    // 3) Group-only member Nora still cannot Stop cards or answer approval prompts.
+    const noraStop = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_group_only_nora',
+      openMessageId: 'om_status',
+      openChatId: 'oc_grp_listed',
+      actionValue: {
+        action: 'stop',
+        externalId: larkConversationExternalId(APP_A, 'omt_om_regex_nora_post')
+      }
+    })
+    expect(noraStop).toEqual({
+      toast: { type: 'warning', content: 'Only authorized members can stop Scout.' }
+    })
+    const noraAnswer = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_group_only_nora',
+      openMessageId: 'om_rx_prompt',
+      openChatId: 'oc_grp_listed',
+      actionValue: { action: 'answer', optionId: 'allow' }
+    })
+    expect(noraAnswer).toEqual({
+      toast: { type: 'warning', content: 'Only authorized members can answer Scout.' }
+    })
+    expect(stops).toHaveLength(0)
+
+    const textMsg = (
+      messageId: string,
+      text: string,
+      over: Partial<Parameters<typeof router.handleMessage>[0]> = {}
+    ) => ({
+      appId: APP_A,
+      messageId,
+      chatId: 'oc_grp_listed',
+      chatType: 'group' as const,
+      msgType: 'text',
+      content: JSON.stringify({ text }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user' as const,
+      mentions: [],
+      ...over
+    })
+
+    // 4) Unauthorized stranger matching regex in unlisted group is silently ignored (NO refusal notice).
+    await router.handleMessage(
+      textMsg('om_stranger_regex', '告警：谁能看下', {
+        chatId: 'oc_grp_unlisted',
+        senderOpenId: 'ou_stranger_bob'
+      })
+    )
+    expect(routed).toHaveLength(2)
+    expect(notices).toHaveLength(0)
+
+    // 5) Bot sender, self-bot, other group, other app, topic group, untracked thread, and unmatched text are ignored.
+    const ignoredEvents = [
+      textMsg('om_bot_loop', '告警：bot', { senderOpenId: 'ou_other_bot', senderType: 'app' }),
+      textMsg('om_self_bot', '告警：self', { senderOpenId: 'ou_bot_scout' }),
+      textMsg('om_other_group', '告警：other group', { chatId: 'oc_grp_other' }),
+      textMsg('om_other_app', '告警：other app', { appId: APP_B }),
+      textMsg('om_topic_group', '告警：topic group', { chatId: 'oc_grp_topic' }),
+      textMsg('om_in_thread', '告警：thread', { threadId: 'omt_untracked', rootId: 'om_root_0' }),
+      textMsg('om_unmatched', '今天一切正常，没有告警')
+    ]
+    for (const ev of ignoredEvents) {
+      await router.handleMessage(ev)
+    }
+    expect(routed).toHaveLength(2)
+    expect(notices).toHaveLength(0)
+
+    // 6) Paused bot silently ignores unmentioned regex match without posting a paused notice.
+    bot = { ...bot, paused: true }
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_paused_regex',
+      chatId: 'oc_grp_listed',
+      chatType: 'group',
+      msgType: 'text',
+      content: JSON.stringify({ text: '告警：paused' }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(routed).toHaveLength(2)
+    expect(notices).toHaveLength(0)
+    bot = { ...bot, paused: false }
+
+    // 7) Simultaneous @mention + regex match wakes ONCE as a real @mention (not regexTriggered).
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_both_at_and_regex',
+      chatId: 'oc_grp_listed',
+      chatType: 'group',
+      msgType: 'text',
+      content: JSON.stringify({ text: '@_user_1 告警：同时命中' }),
+      senderOpenId: 'ou_group_only_nora',
+      senderType: 'user',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
+    })
+    expect(routed).toHaveLength(3)
+    expect(routed[2]).toMatchObject({
+      role: 'member',
+      isGroup: true,
+      mentionedBot: true,
+      text: '告警：同时命中'
+    })
+    expect(routed[2]?.regexTriggered).toBeUndefined()
+
+    // 8) roleNow revokes a queued regex-triggered turn if the rule is disabled/edited/cleared.
+    expect(router.roleNow(routed[1]!)).toBe('member')
+    bot = { ...bot, larkGroupRegexTriggers: undefined }
+    expect(router.roleNow(routed[1]!)).toBeNull()
+
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_after_clear',
+      chatId: 'oc_grp_listed',
+      chatType: 'group',
+      msgType: 'text',
+      content: JSON.stringify({ text: '告警：cleared' }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(routed).toHaveLength(3)
+  })
 })

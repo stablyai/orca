@@ -85,6 +85,8 @@ export function handleFakeListMessages(params: {
 export type FakeLarkChat = {
   chatId: string
   name?: string
+  chatMode?: 'group' | 'topic' | 'p2p'
+  groupMessageType?: 'chat' | 'thread'
   members: { openId: string; name: string }[]
   bots?: { openId: string; name: string; appId: string }[]
 }
@@ -246,6 +248,21 @@ export function handleFakeHistoryHttp(params: {
       name: c.name ?? c.chatId
     }))
     params.sendJson(params.res, 200, { code: 0, data: { items, has_more: false } })
+    return true
+  }
+  const chatMetaMatch = /^\/open-apis\/im\/v1\/chats\/([^/]+)$/.exec(params.path)
+  if (chatMetaMatch && params.method === 'GET') {
+    const chatId = decodeURIComponent(chatMetaMatch[1]!)
+    const chat = (params.app.chats ?? []).find((c) => c.chatId === chatId)
+    params.sendJson(params.res, 200, {
+      code: 0,
+      data: {
+        chat_id: chatId,
+        name: chat?.name ?? chatId,
+        chat_mode: chat?.chatMode ?? 'group',
+        group_message_type: chat?.groupMessageType ?? 'chat'
+      }
+    })
     return true
   }
   if (params.path === '/open-apis/application/v6/scopes' && params.method === 'GET') {

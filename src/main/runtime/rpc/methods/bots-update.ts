@@ -24,6 +24,7 @@ import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/workspaces/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/settings/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
+import { applyLarkGroupRegexTriggerUpdate } from '../../../../shared/lark/lark-group-regex-rules'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
@@ -32,6 +33,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const isTeammate = Boolean(botShareScopeOf(context))
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+  }
+  if (u.setLarkGroupRegexTrigger !== undefined) {
+    const refusal = 'Only the owner can change Feishu / Lark group regex triggers.'
     ownerOnly(context, refusal)
     if (isTeammate) {
       throw new InvalidArgumentError(refusal)
@@ -108,6 +116,19 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const nextUpdates: BotHostUpdates = {
       ...persistedUpdates,
       ...setupFields
+    }
+    if (nextUpdates.setLarkGroupRegexTrigger) {
+      const checked = applyLarkGroupRegexTriggerUpdate(
+        {
+          larkApps: nextUpdates.larkApps ?? current.larkApps,
+          larkGroupRegexTriggers: current.larkGroupRegexTriggers
+        },
+        nextUpdates.setLarkGroupRegexTrigger,
+        { requireLinkedApp: true }
+      )
+      if (!checked.ok) {
+        throw new InvalidArgumentError(checked.error)
+      }
     }
     const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
     projectChanged =

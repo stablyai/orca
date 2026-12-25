@@ -1,5 +1,6 @@
 // Checks Feishu/Lark send-as-bot permission (GET /open-apis/application/v6/scopes) and classifies
 // permanent outbound send refusals so the reply drainer stops retrying instead of looping forever.
+import type { LarkGroupMsgStatus } from '../../shared/connector-bot-lark-contract'
 import type { LarkAppCredential } from './lark-credential-store'
 import {
   asLarkNumber,
@@ -14,6 +15,8 @@ import {
 
 // Per Feishu send-message docs, any one of these three tenant scopes allows sending as an app.
 const SEND_AS_BOT_SCOPES = new Set(['im:message:send_as_bot', 'im:message', 'im:message:send'])
+// Tenant scopes that grant reading all group messages (required for non-@ group triggers & history).
+const GROUP_MSG_SCOPES = new Set(['im:message.group_msg', 'im:message'])
 // Feishu's receive-message docs: any one of these brings what other apps write in a group.
 const HEAR_APPS_SCOPES = new Set([
   'im:message.group_at_msg.include_bot:readonly',
@@ -77,33 +80,67 @@ type ScopeClient = { authedGet: (path: string) => Promise<LarkRawRecord> }
 export const checkLarkSendAsBotPermission = (client: ScopeClient): Promise<boolean | undefined> =>
   holdsLarkScope(client, SEND_AS_BOT_SCOPES)
 
+/** Reads both send-as-bot and group-message scope status from one GET /application/v6/scopes call. */
+export async function checkLarkAppScopes(client: ScopeClient): Promise<{
+  canSendReplies?: boolean
+  groupMsgStatus: LarkGroupMsgStatus
+}> {
+  const scopes = await readLarkScopes(client)
+  if (!scopes) {
+    return { groupMsgStatus: 'unknown' }
+  }
+  const canSendReplies = scopes.some(
+    (entry) => SEND_AS_BOT_SCOPES.has(entry.name) && entry.grantStatus === 1
+  )
+  const groupMatches = scopes.filter((entry) => GROUP_MSG_SCOPES.has(entry.name))
+  const groupMsgStatus: LarkGroupMsgStatus = groupMatches.some((entry) => entry.grantStatus === 1)
+    ? 'active'
+    : groupMatches.length > 0
+      ? 'pending_admin'
+      : 'missing'
+  return { canSendReplies, groupMsgStatus }
+}
+
 /** Whether the app may hear other apps in groups; undefined when Feishu/Lark didn't say. */
 export const checkLarkHearsApps = (client: ScopeClient): Promise<boolean | undefined> =>
   holdsLarkScope(client, HEAR_APPS_SCOPES).catch(() => undefined)
 
 /** Side-effect-free check via GET /open-apis/application/v6/scopes (requires no extra scopes). */
-async function holdsLarkScope(
-  client: ScopeClient,
-  wanted: ReadonlySet<string>
-): Promise<boolean | undefined> {
+async function readLarkScopes(
+  client: ScopeClient
+): Promise<{ name: string; grantStatus: number | null }[] | null> {
   try {
     const scopes = asLarkRecord(
       (await client.authedGet('/open-apis/application/v6/scopes')).data
     )?.scopes
     if (!Array.isArray(scopes)) {
-      return undefined
+      return null
     }
-    return scopes.some((entry) => {
+    const parsed: { name: string; grantStatus: number | null }[] = []
+    for (const entry of scopes) {
       const rec = asLarkRecord(entry)
       const name = asLarkString(rec?.scope_name)
-      return name !== undefined && wanted.has(name) && asLarkNumber(rec?.grant_status) === 1
-    })
+      if (name !== undefined) {
+        parsed.push({ name, grantStatus: asLarkNumber(rec?.grant_status) ?? null })
+      }
+    }
+    return parsed
   } catch (error) {
     if (isLarkAuthError(error)) {
       throw error
     }
-    return undefined
+    return null
   }
+}
+
+async function holdsLarkScope(
+  client: ScopeClient,
+  wanted: ReadonlySet<string>
+): Promise<boolean | undefined> {
+  const scopes = await readLarkScopes(client)
+  return scopes
+    ? scopes.some((entry) => wanted.has(entry.name) && entry.grantStatus === 1)
+    : undefined
 }
 
 export function recordLarkSendOutcome(

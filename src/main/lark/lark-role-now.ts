@@ -4,6 +4,7 @@ import {
   localSenderRole,
   type SenderRole
 } from '../local-connectors/sender-role'
+import { matchesBotLarkGroupRegex } from '../../shared/lark/lark-group-regex-rules'
 import type { LarkAppCredential } from './lark-credential-store'
 import type { LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
 
@@ -26,6 +27,13 @@ export function larkRoleNow(deps: Connections, routed: LarkRoutedMessage): Sende
   const { senderOpenId, senderType, chatId } = routed.event
   // As at admission: another bot asks only by its own Who can ask entry.
   const person = senderType === 'user'
+  if (
+    routed.regexTriggered &&
+    !routed.mentionedBot &&
+    (!person || !matchesBotLarkGroupRegex(bot, app.appId, chatId, routed.text))
+  ) {
+    return null
+  }
   const role = localSenderRole(
     bot,
     'lark',
@@ -36,7 +44,7 @@ export function larkRoleNow(deps: Connections, routed: LarkRoutedMessage): Sende
   const groupMayAsk =
     person &&
     routed.isGroup &&
-    routed.mentionedBot &&
+    (routed.mentionedBot || routed.regexTriggered) &&
     localGroupAllowed(bot, 'lark', app.appId, chatId)
   return role ?? (groupMayAsk ? 'member' : null)
 }

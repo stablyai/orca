@@ -21,6 +21,10 @@ import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { BOT_AGENTS } from './bot-agents'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../connector-bot-lark-contract'
+import {
+  LARK_GROUP_REGEX_MAX_RULES,
+  LarkGroupRegexTriggerRuleSchema
+} from '../lark/lark-group-regex-rules'
 
 export { BOT_AGENTS, BOT_HELD_BACK_AGENTS } from './bot-agents'
 
@@ -217,6 +221,13 @@ export const BotSchema = lazyZodSchema(() =>
     larkApps: z
       .array(BotLarkLinkSchema)
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
+      .optional()
+      .catch(undefined),
+    /** Owner-configured per-(appId, chatId) main-chat regex triggers for Feishu/Lark normal groups;
+     *  absent by default so new and existing bots stay @mention-only. Older hosts drop it. */
+    larkGroupRegexTriggers: z
+      .array(LarkGroupRegexTriggerRuleSchema)
+      .max(LARK_GROUP_REGEX_MAX_RULES)
       .optional()
       .catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.

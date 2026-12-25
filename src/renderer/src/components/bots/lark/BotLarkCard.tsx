@@ -24,6 +24,7 @@ import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
+import { LarkGroupRegexTriggersSection } from './LarkGroupRegexTriggersSection'
 import { LarkHearAppsNote } from './LarkHearAppsNote'
 import { useLarkWhoCanAsk } from './use-lark-who-can-ask'
 import {
@@ -373,6 +374,14 @@ export function BotLarkCard(p: {
             bot={bot}
             app={app}
             className="mt-2 text-xs leading-5 text-muted-foreground"
+          />
+          <LarkGroupRegexTriggersSection
+            bot={bot}
+            app={app}
+            service={service}
+            live={face.live}
+            checkingApproval={checkingApproval}
+            onCheckApproval={() => void checkApproval()}
           />
         </>
       }

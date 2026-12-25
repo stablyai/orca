@@ -30,6 +30,8 @@ export type InboundMessage = {
   readonly text: string | null
   readonly hasContent?: boolean
   readonly mentioned?: boolean
+  /** Woken by a configured per-group main-chat regex rule (human group top-level only; never a real @mention). */
+  readonly regexTriggered?: boolean
   readonly addressedToOther?: boolean
   readonly bufferTeammate?: boolean
   readonly botSenderId?: string | null
@@ -148,15 +150,17 @@ export class LocalConnectorAdmission {
     msg: InboundMessage,
     now = (this.options.now ?? Date.now)()
   ): AdmissionDecision {
-    const { accountId, place, author, text, botSenderId } = msg
-    const hasContent = msg.hasContent ?? true
+    const { accountId, place, author, botSenderId } = msg
     const mentioned = msg.mentioned ?? false
     const isGroup = place.kind === 'group'
     const inBoundThread = isGroup && Boolean(place.threadId)
+    const regexTriggered = Boolean(
+      msg.regexTriggered && isGroup && !inBoundThread && !author.fromBot
+    )
     if (
       !author.id ||
       (botSenderId && author.id === botSenderId) ||
-      (isGroup && !inBoundThread && !mentioned)
+      (isGroup && !inBoundThread && !mentioned && !regexTriggered)
     ) {
       return IGNORED
     }
@@ -171,42 +175,61 @@ export class LocalConnectorAdmission {
     if (author.fromBot) {
       return reopening(this.evaluateBot(bot, ownerId, msg, now))
     }
-    const personalRole = localSenderRole(bot, this.source, accountId, ownerId, author.id)
     const rawRole =
-      personalRole ??
-      (isGroup && mentioned && localGroupAllowed(bot, this.source, accountId, place.chatId)
+      localSenderRole(bot, this.source, accountId, ownerId, author.id) ??
+      (isGroup &&
+      (mentioned || regexTriggered) &&
+      localGroupAllowed(bot, this.source, accountId, place.chatId)
         ? 'member'
         : null)
     const role = this.options.ownerOnly && rawRole !== 'owner' ? null : rawRole
     if (!role) {
-      if (bot.paused) {
-        return IGNORED
-      }
-      if (inBoundThread && !mentioned) {
-        if (msg.bufferTeammate && text) {
-          const ctxKey = `${accountId}:${place.threadId}`
-          const list = this.teammateLines.get(ctxKey) ?? []
-          list.push({ userId: author.id, ...(author.name ? { name: author.name } : {}), text })
-          if (list.length > MAX_TEAMMATE_CONTEXT_LINES) {
-            list.shift()
-          }
-          this.teammateLines.set(ctxKey, list)
-        }
-        return IGNORED
-      }
-      return this.options.ownerOnly ? IGNORED : this.takeNotice(bot, msg, 'not_allowed', null, now)
+      return this.evaluateUnauthorized(bot, msg, isGroup, inBoundThread, mentioned, now)
     }
     if (inBoundThread && !mentioned && msg.addressedToOther) {
       return IGNORED
     }
     if (bot.paused) {
-      return this.takeNotice(bot, msg, 'bot_paused', role, now)
+      return regexTriggered && !mentioned
+        ? IGNORED
+        : this.takeNotice(bot, msg, 'bot_paused', role, now)
     }
-    if (!hasContent) {
+    if (msg.hasContent === false) {
       return { kind: 'no_content', role }
     }
     this.botAsks.personAsked(msg)
     return reopening(this.admit(accountId, place.threadId, role))
+  }
+
+  private evaluateUnauthorized(
+    bot: ChatBot,
+    msg: InboundMessage,
+    isGroup: boolean,
+    inBoundThread: boolean,
+    mentioned: boolean,
+    now: number
+  ): AdmissionDecision {
+    if (bot.paused) {
+      return IGNORED
+    }
+    if (inBoundThread && !mentioned) {
+      if (msg.bufferTeammate && msg.text) {
+        const ctxKey = `${msg.accountId}:${msg.place.threadId}`
+        const list = this.teammateLines.get(ctxKey) ?? []
+        const { id: userId, name } = msg.author
+        list.push({ userId, ...(name ? { name } : {}), text: msg.text })
+        if (list.length > MAX_TEAMMATE_CONTEXT_LINES) {
+          list.shift()
+        }
+        this.teammateLines.set(ctxKey, list)
+      }
+      return IGNORED
+    }
+    // Never post a refusal reply to an unmentioned group message (e.g. regex match by an uninvited user).
+    if ((isGroup && !mentioned) || this.options.ownerOnly) {
+      return IGNORED
+    }
+    return this.takeNotice(bot, msg, 'not_allowed', null, now)
   }
 
   // Another bot asks as itself, as on Slack: only in a group, by naming this bot, and only when it is

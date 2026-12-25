@@ -37,6 +37,7 @@ import {
 } from '../bots/requests/bot-offer-answers'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
+import { LarkGroupRegexTriggerUpdateSchema } from '../lark/lark-group-regex-rules'
 
 /** Why a bots.* call refused. */
 export const BOT_ERROR_CODES = [
@@ -233,7 +234,9 @@ export const BotUpdate = lazyZodSchema(() =>
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
-        slackMirror: z.boolean().optional()
+        slackMirror: z.boolean().optional(),
+        /** Atomic per-(appId, chatId) Feishu/Lark normal-group main-chat regex trigger edit. */
+        setLarkGroupRegexTrigger: LarkGroupRegexTriggerUpdateSchema.optional()
       })
       // Strict so a phone's unknown key fails the phone gate instead of being dropped.
       .strict()

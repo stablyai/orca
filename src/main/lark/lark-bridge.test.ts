@@ -49,6 +49,7 @@ type RecordedStart = {
   botId: string
   prompt: string
   role?: string
+  note?: string
   replyAccount?: string
   noAccessCount: number
 }
@@ -84,9 +85,18 @@ function makeFakeSeam() {
         target: { botId: string }
         prompt: string
         reply?: { account: string }
-        asker?: { role: string; context: { kind: string }[] }
-      }
+        asker?: { role: string; note?: string; context: { kind: string }[] }
+      },
+      prepare?: () => Promise<
+        | { role: string; note?: string; context: { kind: string }[] }
+        | { outcome: 'refused'; reason: string }
+      >
     ) => {
+      const ready = prepare ? await prepare() : undefined
+      if (ready && 'outcome' in ready) {
+        return { conversation: key, initial: ready }
+      }
+      const asker = ready ?? input.asker
       const initial = nextStartOutcome ?? ({ outcome: 'accepted' } as const)
       nextStartOutcome = null
       if (initial.outcome === 'accepted') {
@@ -96,9 +106,10 @@ function makeFakeSeam() {
         externalId: key.externalId,
         botId: input.target.botId,
         prompt: input.prompt,
-        role: input.asker?.role,
+        role: asker?.role,
+        note: asker?.note,
         replyAccount: input.reply?.account,
-        noAccessCount: input.asker?.context.filter((c) => c.kind === 'no_access').length ?? 0
+        noAccessCount: asker?.context.filter((c) => c.kind === 'no_access').length ?? 0
       })
       return { conversation: key, initial }
     },
@@ -217,31 +228,36 @@ describe('LarkHostService + LarkBridge', () => {
     options: Partial<
       Pick<
         FakeLarkAppConfig,
-        'replyInThreadUnsupported' | 'recalledMessageIds' | 'messagesById' | 'getMessageError'
+        | 'replyInThreadUnsupported'
+        | 'recalledMessageIds'
+        | 'messagesById'
+        | 'getMessageError'
+        | 'chats'
       >
-    > = {}
+    > & { bots?: Bot[]; persistState?: boolean } = {}
   ) {
     const dir = mkdtempSync(join(tmpdir(), 'lark-bridge-test-'))
     dirs.push(dir)
-
+    const { bots: customBots, persistState, ...appOpts } = options
     const server = new FakeLarkServer()
     server.registerApp({
       appId: APP_SCOUT,
       appSecret: 'sec_scout_1',
       botOpenId: 'ou_bot_scout',
       botName: 'Scout',
-      ...options
+      ...appOpts
     })
     server.registerApp({
       appId: APP_PIP,
       appSecret: 'sec_pip_2',
       botOpenId: 'ou_bot_pip',
-      botName: 'Pip'
+      botName: 'Pip',
+      ...(appOpts.chats ? { chats: appOpts.chats } : {})
     })
     await server.start()
     servers.push(server)
 
-    const bots: Bot[] = [
+    const bots: Bot[] = customBots ?? [
       makeTestBot({
         id: 'bot-scout',
         name: 'Scout',
@@ -256,7 +272,10 @@ describe('LarkHostService + LarkBridge', () => {
     ]
 
     const credStore = new LarkCredentialStore(join(dir, 'apps.enc'))
-    const stateStore = new LarkStateStore(':memory:')
+    const stateFile = join(dir, 'lark-state.json')
+    const stateStore = persistState
+      ? new LarkStateStore(stateFile, { persistDebounceMs: 5 })
+      : new LarkStateStore(':memory:')
     const fake = makeFakeSeam()
     const replyOutbox = makeFakeReplyJournal()
     let nowMs = 1_700_000_000_000
@@ -300,7 +319,7 @@ describe('LarkHostService + LarkBridge', () => {
     await server.waitForClient(APP_SCOUT)
     await server.waitForClient(APP_PIP)
 
-    return { dir, server, service, credStore, stateStore, fake, replyOutbox, bots }
+    return { dir, stateFile, server, service, credStore, stateStore, fake, replyOutbox, bots }
   }
 
   it('routes 1:1 per appId order-independently, enforces per-app member scope, and ignores unmentioned top-level group chatter', async () => {
@@ -567,5 +586,277 @@ describe('LarkHostService + LarkBridge', () => {
     await Promise.all([p1, p2])
     expect(server.ops.filter((op) => op.content?.includes('Overlap answer one.'))).toHaveLength(1)
     expect(server.ops.filter((op) => op.content?.includes('Overlap answer two.'))).toHaveLength(1)
+  })
+
+  it('handles normal-group regex triggers end-to-end (inbound to reply, topic exclusion, @ dedup, restart persistence, concurrency, and scope probe)', async () => {
+    const { dir, stateFile, server, service, credStore, stateStore, fake, replyOutbox, bots } =
+      await createHarness({
+        persistState: true,
+        chats: [
+          {
+            chatId: 'oc_norm_a',
+            name: 'Release Oncall',
+            chatMode: 'group',
+            groupMessageType: 'chat',
+            members: []
+          },
+          {
+            chatId: 'oc_norm_b',
+            name: 'Deploy Ops',
+            chatMode: 'group',
+            groupMessageType: 'chat',
+            members: []
+          },
+          { chatId: 'oc_topic_1', name: 'Topic Board', chatMode: 'topic', members: [] },
+          {
+            chatId: 'oc_topic_2',
+            name: 'Converted Topic',
+            chatMode: 'group',
+            groupMessageType: 'thread',
+            members: []
+          }
+        ],
+        bots: [
+          makeTestBot({
+            id: 'bot-scout',
+            name: 'Scout',
+            larkApps: [{ appId: APP_SCOUT, region: 'feishu' }],
+            members: [
+              { id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: APP_SCOUT },
+              {
+                id: 'oc_norm_a',
+                name: 'Release Oncall',
+                source: 'lark',
+                workspaceId: APP_SCOUT,
+                kind: 'group'
+              }
+            ],
+            larkGroupRegexTriggers: [
+              {
+                appId: APP_SCOUT,
+                chatId: 'oc_norm_a',
+                enabled: true,
+                pattern: '^(告警|故障|oncall\\b)'
+              },
+              { appId: APP_SCOUT, chatId: 'oc_norm_b', enabled: true, pattern: '^deploy\\s+prod$' },
+              { appId: APP_SCOUT, chatId: 'oc_topic_1', enabled: true, pattern: '^告警' },
+              { appId: APP_SCOUT, chatId: 'oc_topic_2', enabled: true, pattern: '^告警' }
+            ]
+          }),
+          makeTestBot({
+            id: 'bot-pip',
+            name: 'Pip',
+            larkApps: [{ appId: APP_PIP, region: 'feishu' }],
+            members: [
+              {
+                id: 'oc_norm_a',
+                name: 'Release Oncall',
+                source: 'lark',
+                workspaceId: APP_PIP,
+                kind: 'group'
+              }
+            ]
+          })
+        ]
+      })
+
+    const groupMsg = (
+      chatId: string,
+      messageId: string,
+      text: string,
+      sender = 'ou_owner_ada',
+      mentions: unknown[] = []
+    ) => ({
+      sender: { sender_id: { open_id: sender }, sender_type: 'user' },
+      message: {
+        message_id: messageId,
+        chat_id: chatId,
+        chat_type: 'group',
+        message_type: 'text',
+        content: JSON.stringify({ text }),
+        ...(mentions.length > 0 ? { mentions } : {})
+      }
+    })
+
+    // 1) Concurrent matching messages across two groups + cross-bot APP_PIP (no rule) + both topic-group shapes.
+    await Promise.all([
+      server.pushEvent(
+        APP_SCOUT,
+        'im.message.receive_v1',
+        groupMsg('oc_norm_a', 'om_rx_a1', '告警：支付超时', 'ou_group_only_nora')
+      ),
+      server.pushEvent(
+        APP_SCOUT,
+        'im.message.receive_v1',
+        groupMsg('oc_norm_b', 'om_rx_b1', 'deploy prod', 'ou_member_sam')
+      ),
+      server.pushEvent(
+        APP_PIP,
+        'im.message.receive_v1',
+        groupMsg('oc_norm_a', 'om_rx_pip', '告警：支付超时', 'ou_owner_ada')
+      ),
+      server.pushEvent(
+        APP_SCOUT,
+        'im.message.receive_v1',
+        groupMsg('oc_topic_1', 'om_rx_topic1', '告警：话题群1')
+      ),
+      server.pushEvent(
+        APP_SCOUT,
+        'im.message.receive_v1',
+        groupMsg('oc_topic_2', 'om_rx_topic2', '告警：话题群2')
+      )
+    ])
+
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(2))
+    const byPrompt = new Map(fake.starts.map((s) => [s.prompt, s]))
+    expect(byPrompt.get('告警：支付超时')).toMatchObject({
+      botId: 'bot-scout',
+      role: 'member',
+      externalId: larkConversationExternalId(APP_SCOUT, 'omt_om_rx_a1')
+    })
+    expect(byPrompt.get('告警：支付超时')?.note).toContain('not an @mention')
+    expect(byPrompt.get('告警：支付超时')?.note).not.toContain('They @mentioned you')
+    expect(byPrompt.get('deploy prod')).toMatchObject({
+      botId: 'bot-scout',
+      role: 'member',
+      externalId: larkConversationExternalId(APP_SCOUT, 'omt_om_rx_b1')
+    })
+
+    // End-to-end reply folds the regex-triggered status card and posts the answer in-thread.
+    const extA = larkConversationExternalId(APP_SCOUT, 'omt_om_rx_a1')
+    replyOutbox.rows.push({
+      account: larkReplyAccount(APP_SCOUT),
+      deliveryId: 'om_rx_a1',
+      conversation: { source: 'lark', externalId: extA },
+      sessionId: 'sess_rx_a1',
+      epoch: 'ep_1',
+      messageId: 'm_rx_1',
+      queued: false,
+      fill: {
+        outcome: 'answered',
+        answerDeliveryId: 'om_rx_a1',
+        prose: 'Root cause identified in payment gateway.',
+        tookMs: 500,
+        filledAt: 1_700_000_001_000
+      }
+    })
+    await service.bridge.drainReplies(APP_SCOUT)
+    await vi.waitFor(() => {
+      expect(server.ops.some((op) => op.kind === 'patch')).toBe(true)
+      expect(
+        server.ops.some(
+          (op) =>
+            op.kind === 'reply' &&
+            op.targetId === 'om_rx_a1' &&
+            op.replyInThread === true &&
+            op.content?.includes('Root cause identified in payment gateway.')
+        )
+      ).toBe(true)
+    })
+
+    // 2) Simultaneous @mention + regex match + WS duplicate redelivery -> single @mention turn.
+    const bothPayload = groupMsg(
+      'oc_norm_a',
+      'om_both_1',
+      '@_user_1 告警：同时命中',
+      'ou_owner_ada',
+      [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
+    )
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', bothPayload)
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', bothPayload)
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(3))
+    expect(fake.starts[2]?.note).toContain('They @mentioned you')
+
+    // 3) Persist state across host restart: duplicate message_id stays deduplicated; fresh match still wakes; clearing stops it.
+    await stateStore.flush({ throwOnError: true })
+    service.stop()
+
+    const restartedState = new LarkStateStore(stateFile, { persistDebounceMs: 5 })
+    const restarted = new LarkHostService({
+      userDataPath: dir,
+      getBots: () => bots,
+      seam: () => fake.seam,
+      host: () => ({}),
+      replyJournal: () => replyOutbox.journal,
+      credentialStore: credStore,
+      stateStore: restartedState,
+      isEnabled: () => true,
+      domainOverride: server.baseUrl,
+      connectRetryBaseMs: 20,
+      outboxRetryBaseMs: 20
+    })
+    services.push(restarted)
+    await restarted.start()
+    await server.waitForClient(APP_SCOUT)
+
+    // Redelivering om_rx_a1 after restart must not re-wake; new matching message wakes.
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      groupMsg('oc_norm_a', 'om_rx_a1', '告警：支付超时', 'ou_group_only_nora')
+    )
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      groupMsg('oc_norm_a', 'om_rx_a2', 'oncall please inspect', 'ou_owner_ada')
+    )
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(4))
+    expect(fake.starts[3]?.prompt).toBe('oncall please inspect')
+
+    // Clearing the rule immediately revokes unmentioned regex wakeups; sentinel DM proves dispatch settled.
+    bots[0] = {
+      ...bots[0]!,
+      larkGroupRegexTriggers: (bots[0]!.larkGroupRegexTriggers ?? []).filter(
+        (r) => r.chatId !== 'oc_norm_a'
+      )
+    }
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      groupMsg('oc_norm_a', 'om_rx_cleared', 'oncall after clear', 'ou_owner_ada')
+    )
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      dmMessage('om_rx_sentinel', 'oc_dm_sentinel_rx', 'sentinel-after-clear')
+    )
+    await vi.waitFor(() =>
+      expect(fake.starts.some((s) => s.prompt === 'sentinel-after-clear')).toBe(true)
+    )
+    expect(fake.starts.some((s) => s.prompt === 'oncall after clear')).toBe(false)
+
+    // 4) probeAccess reports missing vs pending_admin vs active for im:message.group_msg.
+    const probeClient = new LarkRestClient({
+      appId: 'cli_a1b2c3d4e5f60099',
+      appSecret: 'sec_probe',
+      region: 'feishu',
+      baseUrl: server.baseUrl
+    })
+    for (const [scopes, expected] of [
+      [[{ scope_name: 'im:message:send_as_bot', grant_status: 1 }], 'missing'],
+      [
+        [
+          { scope_name: 'im:message:send_as_bot', grant_status: 1 },
+          { scope_name: 'im:message.group_msg', grant_status: 2 }
+        ],
+        'pending_admin'
+      ],
+      [
+        [
+          { scope_name: 'im:message:send_as_bot', grant_status: 1 },
+          { scope_name: 'im:message.group_msg', grant_status: 1 }
+        ],
+        'active'
+      ]
+    ] as const) {
+      server.registerApp({
+        appId: 'cli_a1b2c3d4e5f60099',
+        appSecret: 'sec_probe',
+        botOpenId: 'ou_probe',
+        botName: 'Probe',
+        scopes: [...scopes]
+      })
+      expect((await probeClient.probeAccess()).groupMsgStatus).toBe(expected)
+    }
   })
 })

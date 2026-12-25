@@ -4,7 +4,11 @@ import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmat
 import { base } from '../connectors/bot-connectors-host-fixture'
 import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
 import type { ConnectorLarkAppStatus } from '../../../../../shared/connector-bot-lark-contract'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { BotLarkCard } from './BotLarkCard'
+
+const EN_STORE = { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' as const } }
+const ZH_STORE = { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'zh' as const } }
 
 const APP_RECORD: BotLarkApp = {
   appId: 'cli_a1b2c3d4e5f60001',
@@ -22,7 +26,34 @@ const INVENTED_BOT: Bot = {
   larkApps: [APP_RECORD],
   members: [
     { id: 'ou_daniel', name: 'Daniel Cho', source: 'lark', workspaceId: APP_RECORD.appId },
-    { id: 'ou_priya', name: 'Priya Nair', source: 'lark', workspaceId: APP_RECORD.appId }
+    { id: 'ou_priya', name: 'Priya Nair', source: 'lark', workspaceId: APP_RECORD.appId },
+    {
+      id: 'oc_grp_oncall',
+      name: 'Release Oncall',
+      source: 'lark',
+      workspaceId: APP_RECORD.appId,
+      kind: 'group'
+    }
+  ]
+}
+
+const INVENTED_BOT_WITH_REGEX: Bot = {
+  ...INVENTED_BOT,
+  larkGroupRegexTriggers: [
+    {
+      appId: APP_RECORD.appId,
+      chatId: 'oc_grp_oncall',
+      chatName: 'Release Oncall',
+      enabled: true,
+      pattern: '^(告警|故障|oncall\\b)'
+    },
+    {
+      appId: APP_RECORD.appId,
+      chatId: 'oc_grp_triage',
+      chatName: 'QA Triage',
+      enabled: false,
+      pattern: 'P0|P1|严重故障'
+    }
   ]
 }
 
@@ -43,6 +74,11 @@ function stubLarkHost(live: ConnectorLarkAppStatus): void {
               people: [
                 { openId: 'ou_daniel', name: 'Daniel Cho' },
                 { openId: 'ou_priya', name: 'Priya Nair' }
+              ],
+              groups: [
+                { chatId: 'oc_grp_oncall', name: 'Release Oncall' },
+                { chatId: 'oc_grp_triage', name: 'QA Triage' },
+                { chatId: 'oc_grp_deploy', name: 'Deployments' }
               ]
             }
           }
@@ -141,6 +177,109 @@ export const reconnecting = defineFixture({
   render: () => (
     <Frame>
       <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})
+
+export const regexTriggersDefaultOff = defineFixture({
+  width: 480,
+  store: EN_STORE,
+  setup: () =>
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      wsState: 'connected',
+      lastInboundMessageAt: 1_700_000_000_000
+    }),
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})
+
+export const regexTriggers = defineFixture({
+  width: 480,
+  store: EN_STORE,
+  setup: () =>
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT_WITH_REGEX.id,
+      groupMsgStatus: 'active',
+      wsState: 'connected',
+      lastInboundMessageAt: 1_700_000_000_000
+    }),
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={INVENTED_BOT_WITH_REGEX} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})
+
+export const regexTriggersZh = defineFixture({
+  width: 480,
+  store: ZH_STORE,
+  setup: () =>
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT_WITH_REGEX.id,
+      groupMsgStatus: 'active',
+      wsState: 'connected',
+      lastInboundMessageAt: 1_700_000_000_000
+    }),
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={INVENTED_BOT_WITH_REGEX} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})
+
+export const regexTriggersMissingPermission = defineFixture({
+  width: 480,
+  store: EN_STORE,
+  setup: () =>
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT_WITH_REGEX.id,
+      groupMsgStatus: 'missing',
+      wsState: 'connected'
+    }),
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={INVENTED_BOT_WITH_REGEX} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})
+
+export const regexTriggersEditorError = defineFixture({
+  width: 480,
+  store: EN_STORE,
+  setup: () =>
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT_WITH_REGEX.id,
+      groupMsgStatus: 'active',
+      wsState: 'connected',
+      lastInboundMessageAt: 1_700_000_000_000
+    }),
+  interact: async (frame) => {
+    const editBtn = frame.querySelector<HTMLButtonElement>(
+      '.group\\/regex button:not([role="switch"])'
+    )
+    editBtn?.click()
+    await new Promise((r) => setTimeout(r, 50))
+    const input = frame.querySelector<HTMLInputElement>('input')
+    if (input) {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+      setter?.call(input, '(a+)+$')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    await new Promise((r) => setTimeout(r, 50))
+  },
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={INVENTED_BOT_WITH_REGEX} app={APP_RECORD} defaultOpen />
     </Frame>
   )
 })

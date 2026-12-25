@@ -13,7 +13,7 @@ import {
   LarkApiError,
   type LarkRawRecord
 } from './lark-http-transport'
-import { checkLarkSendAsBotPermission } from './lark-send-permission'
+import { checkLarkAppScopes } from './lark-send-permission'
 
 const API_CODE_ERRORS: Record<number, string> = {
   21001: LARK_CONNECT_ERRORS.platformPolicy,
@@ -115,8 +115,11 @@ export async function probeLarkAccess(client: {
     return { status: 'pending_enable', ...id, groupMsgStatus: 'pending_admin', appEnabled: false }
   }
   let canSendReplies: boolean | undefined
+  let scopeGroupMsgStatus: LarkAccessProbeResult['groupMsgStatus'] = 'unknown'
   try {
-    canSendReplies = await checkLarkSendAsBotPermission(client)
+    const scopeCheck = await checkLarkAppScopes(client)
+    canSendReplies = scopeCheck.canSendReplies
+    scopeGroupMsgStatus = scopeCheck.groupMsgStatus
   } catch (error) {
     const failed = classifyProbeError(error, id)
     if (failed) {
@@ -127,8 +130,13 @@ export async function probeLarkAccess(client: {
   try {
     const chat = (await client.listChats({ pageSize: 1 })).items[0]
     if (!chat) {
-      // No chat to read from: group messages are untested, not working.
-      result = { status: 'connected', ...id, groupMsgStatus: 'unknown', appEnabled: true }
+      // No chat to list messages from yet: fall back to the app's scope grant status.
+      result = {
+        status: scopeGroupMsgStatus === 'pending_admin' ? 'pending_admin' : 'connected',
+        ...id,
+        groupMsgStatus: scopeGroupMsgStatus,
+        appEnabled: true
+      }
     } else {
       await client.listMessages({ containerId: chat.chatId, pageSize: 1 })
       result = { status: 'connected', ...id, groupMsgStatus: 'active', appEnabled: true }
@@ -137,11 +145,17 @@ export async function probeLarkAccess(client: {
     const classified = classifyProbeError(error, id)
     result =
       classified?.status === 'pending_admin'
-        ? { ...classified, appEnabled: true }
+        ? {
+            ...classified,
+            ...(scopeGroupMsgStatus === 'missing'
+              ? { status: 'connected' as const, groupMsgStatus: 'missing' as const }
+              : {}),
+            appEnabled: true
+          }
         : (classified ?? {
-            status: 'connected',
+            status: scopeGroupMsgStatus === 'pending_admin' ? 'pending_admin' : 'connected',
             ...id,
-            groupMsgStatus: 'unknown',
+            groupMsgStatus: scopeGroupMsgStatus,
             appEnabled: true
           })
   }
