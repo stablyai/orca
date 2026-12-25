@@ -30,5 +30,5 @@ async function look(distro: string, isHostConnected: () => Promise<boolean>): Pr
     return
   }
   lookedAtDistroIds.add(distroId)
-  await saveLegacyWslAuthLook(distroId, await lookForLegacyWslAuth(distro))
+  await saveLegacyWslAuthLook(distro, distroId, () => lookForLegacyWslAuth(distro))
 }
