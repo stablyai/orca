@@ -6,7 +6,7 @@ import { readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-sna
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
-import { subscribeBotNeedsYou } from './bot-needs-you-published'
+import { subscribeBotNeedsYou } from './needs-you/bot-needs-you-published'
 import { rowMembers, type FolderListRow } from './folder-filter-state'
 
 /** What wakes the list reader while a folder filter is on: status rows of this window's homes (the

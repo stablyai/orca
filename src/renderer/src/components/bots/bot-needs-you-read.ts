@@ -1,7 +1,7 @@
 import { botRefKey } from '@/lib/bot-hosts'
 import { readBotItemsNeedingOwner, readBotPairedServerAsk } from '@/lib/bot-catalog-snapshot'
-import { botAttentionCount, readPublishedBotNeedsYou } from './bot-needs-you-published'
-import { askPaneCount, type BotAskPermissions } from './bot-folder-attention'
+import { botAttentionCount, readPublishedBotNeedsYou } from './needs-you/bot-needs-you-published'
+import { askPaneCount, type BotAskPermissions } from './folders/bot-folder-attention'
 import type { Bot } from '../../../../shared/bot-types'
 
 /** How many Needs you a bot shows, from the same sources the folder question badge counts: what

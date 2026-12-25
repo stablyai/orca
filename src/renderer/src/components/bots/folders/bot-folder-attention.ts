@@ -14,21 +14,14 @@ import {
 import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { Bot } from '../../../../../shared/bot-types'
+import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import {
-  isWorkspaceOwnedByThisWindow,
-  useWindowOwnershipSnapshot
-} from '@/lib/workspace/ownership/window-ownership-client'
-import {
-  botHomeFeedAgentStatusEntries,
   movedRoomFeed,
   readBotRoomStatus,
   subscribeRoomFeed
 } from '../home-chat/bot-feed-home-status'
-import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { subscribeBotNeedsYou } from '../needs-you/bot-needs-you-published'
-import { botNeedsYouCount } from '../../bot-needs-you-read'
+import { botNeedsYouCount } from '../bot-needs-you-read'
 import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
 import type { BotSidebarSelectionEntry as Entry } from '../sidebar/ordering/use-bot-sidebar-selection'
 
@@ -184,4 +177,4 @@ export function useFolderAttention(
   useLayoutEffect(() => attention.syncPermissions(asks), [attention, asks])
   return { count, waiting: attention.waiting }
 }
-export { useFolderRunning, type FolderRunning } from './bot-folder-running'
+export { useFolderRunning, type FolderRunning } from '../bot-folder-running'

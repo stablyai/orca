@@ -11,11 +11,11 @@ import {
   isWorkspaceOwnedByThisWindow,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { botHomeFeedAgentStatusEntries } from './bot-feed-home-status'
+import { botHomeFeedAgentStatusEntries } from './home-chat/bot-feed-home-status'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
+import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
 
 /** What a folder's bots are doing inside their homes, for the folder row's dot, spinner and bell
  *  badges. All three read the pane keys the agent-status projection lists for each home (the same

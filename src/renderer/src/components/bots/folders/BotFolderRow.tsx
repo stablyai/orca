@@ -31,9 +31,9 @@ import {
   type BotAskPermissions,
   type FolderReview
 } from './bot-folder-attention'
-import { FolderBadges, FolderSize } from './FolderBadges'
+import { FolderBadges, FolderSize } from '../FolderBadges'
 import { saveFolders, toggleBotFolder } from './bot-folder-storage'
-import { rowMembers } from './folder-filter-state'
+import { rowMembers } from '../folder-filter-state'
 import { reorderFolder, type FolderRow } from './bot-sidebar-folders'
 import { cn } from '@/lib/class-names'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'

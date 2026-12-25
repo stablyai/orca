@@ -238,9 +238,9 @@ export function SidebarBotsSectionContent({
             newMenuOpen={newMenuOpen}
             onNewMenuOpenChange={setNewMenuOpen}
             canCreateGroup={bots.length >= 2}
-            onNewBot={creation.openNew}
-            onImport={creation.openImport}
+            onNewBot={creation.openNew} onImport={creation.openImport}
             onNewGroup={() => setEditingGroup('new')}
+            foldAllFolders={{ expand: list.expandAllFolders, collapse: list.collapseAllFolders }}
           />
         ) : null}
         {!collapsed && offlineStripDown ? (

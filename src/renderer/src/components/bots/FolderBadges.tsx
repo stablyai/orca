@@ -4,8 +4,8 @@ import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { FilledBellIcon } from '@/components/sidebar/workspace-card/identity/worktree-card-glyphs'
 import { cn } from '@/lib/class-names'
-import type { FolderReview } from './bot-folder-attention'
-import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
+import type { FolderReview } from './folders/bot-folder-attention'
+import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
 
 export function FolderSize({ members }: { members: readonly Entry[] }) {
   const count = members.length

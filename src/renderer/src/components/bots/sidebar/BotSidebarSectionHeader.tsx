@@ -7,7 +7,7 @@ import type { BotSidebarEntry } from '../../../../../shared/bots/sidebar/bot-sid
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { BotCollapsedPreview } from './rows/BotCollapsedPreview'
 import { BotsCollapseAllButton } from './BotsCollapseAllButton'
-import { CollapseAllFoldersButton, ExpandAllFoldersButton } from './FolderFilterBar'
+import { CollapseAllFoldersButton, ExpandAllFoldersButton } from '../FolderFilterBar'
 import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { FolderMenuContext } from '../folders/BotFolderMenu'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'

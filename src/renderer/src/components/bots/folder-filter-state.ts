@@ -8,11 +8,11 @@ import {
   isWorkspaceOwnedByThisWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
-import { botHomeFeedAgentStatusEntries } from './bot-feed-home-status-projection'
+import { botHomeFeedAgentStatusEntries } from './home-chat/bot-feed-home-status-projection'
 import type { Bot } from '../../../../shared/bot-types'
-import type { FolderRow } from './bot-sidebar-folders'
-import type { BotAskPermissions } from './bot-folder-attention'
-import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
+import type { FolderRow } from './folders/bot-sidebar-folders'
+import type { BotAskPermissions } from './folders/bot-folder-attention'
+import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
 
 /** One fold snapshot: every folder's `folded` at a moment (S-FOLD-8: folder level only). */
 export type FoldSnap = ReadonlyMap<string, boolean>

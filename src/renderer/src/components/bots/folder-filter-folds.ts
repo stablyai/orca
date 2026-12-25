@@ -4,8 +4,8 @@
 import { useAppStore } from '@/store'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { recordCollapsedGroupChanges } from '@/store/slices/ui/collapsed-group-toggle'
-import { botFolderFoldKey } from '../../../../shared/bots/bot-folder-mirror'
-import { readBotFolders, saveFolders } from './bot-folder-storage'
+import { botFolderFoldKey } from '../../../../shared/bots/folders/bot-folder-mirror'
+import { readBotFolders, saveFolders } from './folders/bot-folder-storage'
 import {
   sessionFoldKeys,
   targetFolds,

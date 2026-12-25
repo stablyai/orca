@@ -9,7 +9,7 @@ import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { structuredAgentSessionPaneLeaf } from '../../../../../shared/agent-session/view/chat-pane-address'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { ConfirmationDialogProvider } from '../../../dismiss/confirmation/confirmation-dialog'
+import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSection } from '../sidebar/SidebarBotsSection'
 import { BOT_FOLDER_KEY, notifyBotFolders } from './bot-folder-preference'
 import { botSidebarEntryKey } from '../hosts/bot-sidebar-entry-keys'
