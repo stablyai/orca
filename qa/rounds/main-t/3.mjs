@@ -1,2 +1,2 @@
-import { run } from '../../typing.mjs'
-await run('windows')
+import { run } from '../../host-id.mjs'
+await run(['first', 2], ['first', 4])

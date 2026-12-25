@@ -79,7 +79,19 @@ const pressIn = async (re, wait) => {
   await q.sleep(wait); return String(b)
 }
 async function added(ms = 120000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if ((await status().catch(() => [])).some((x) => x[1] === 'ready')) return true; await q.sleep(2000) } return false }
+// notes in the distro, four times a second, every server process and whether it has an id
+const watchServers = () => { const c = spawn('wsl.exe', ['-d', 'qarun', '-u', 'root', '--exec', 'bash', '-s'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); let o = ''; c.stdout.on('data', (d) => { o += d }); c.stdin.end(`while :; do for p in $(pgrep -f '[o]rcad'); do [ "$(cat /proc/$p/comm 2>/dev/null)" = MainThread ] || continue; tr '\\0' '\\n' < /proc/$p/environ 2>/dev/null | grep -q '^ORCA_WSL_DISTRO_GUID=.' && i=id || i=NO-ID; echo "$(date -u +%T) $p $i"; done; sleep 0.25; done\n`); return () => { c.kill(); const seen = new Map(); for (const l of o.trim().split('\n').filter(Boolean)) { const [t, pid, i] = l.trim().split(' '), k = pid + ' ' + i; seen.set(k, [seen.get(k)?.[0] ?? t, t]) } return [...seen].map(([k, [a, b]]) => `${k} ${a}..${b}`).join(' | ') || 'none' } }
+// the first <n> registry reads of the server's own launch fail; every other read works
+const failLaunchReads = (n) => q.mainJs(`const cp=require('child_process');const R=globalThis.__qaReg={failed:0,passed:0,on:false,stacks:[]};Error.stackTraceLimit=60;const real=cp.spawn;cp.spawn=function(file,args,opts){if(/reg\\.exe$/i.test(String(file))&&/Lxss/.test(String(args))){const s=new Error().stack;if(/deployAndLaunch|orcadLaunchEnv/.test(s))R.on=true;const fail=R.on&&R.failed<${n};R.stacks.push((fail?'FAILED ':'worked ')+((s.match(/deployAndLaunch|orcadLaunchEnv|holdDuring/)||['other'])[0]));if(fail){R.failed++;return real.call(cp,process.env.SystemRoot+'\\\\System32\\\\where.exe',['/Q','no-such-file-qa'],opts)}R.passed++}return real.apply(cp,arguments)};require('module').syncBuiltinESMExports();return 'ready, ${n} reads of the launch will fail'`)
 const cases = {
+  // first install of the server, the first <n> reads of the distro's id fail
+  async first(tag, w, n) {
+    T = tag; regBroken(false); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 'unused' + w, '', '')); log('no server yet: ' + root(`pkill -f '[o]rcad'; sleep 3; rm -rf /home/u/.orca-remote /home/u/.orca-wsl; ls -A /home/u | tr '\n' ' '; pgrep -fc '[o]rcad'`))
+    await start('start app'); await step('settings', q.basics); await add(unc(w)); if (n) log(await failLaunchReads(n)); const seen = watchServers(); await step('add host', () => q.addHost('qarun'), 300); await ready(); const s = seen(); log('SERVERS DURING ADD HOST ' + s); if (n) log('id reads ' + await idReads())
+    const a = server('after Add host'), without = /NO-ID/.test(s); if (n && !without) log('SETUP: no server ever started without the id, so this proves nothing about the restart'); await row(tag + '-added'); await q.leaveSettings()
+    log(`RESULT first install, ${n} reads failed: a server without the id was seen ${without}, id set at the end ${/SET, same/.test(a.text)}`); log(`RESULT first install, ${n} reads failed: moved ${await move('first install', w, 'cw')}`)
+    await quit(); await start('next start'); await ready(); const b = server('next connect'); log(`RESULT next connect: same pid ${a.pids === b.pids}, id set ${/SET, same/.test(b.text)}`); await kill()
+  },
   async reglist(tag, w, how) {
     T = tag; regBroken(false); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 'unused' + w, '', '')); await start('start app'); await step('settings', q.basics); await step('WSL hosts on', () => js(`await g().updateSettings({experimentalWslHosts:true});await zz(2500);return 1`)); await add(unc(w)); await add(unc(w, 'ok'))
     // 1. the picker already lists the distro, then Windows stops answering, then Add
