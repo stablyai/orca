@@ -69,7 +69,7 @@ export function useTerminalBulkCloseActions(
           continue
         }
         if (unifiedTab?.contentType === 'agent-session') {
-          state.closeUnifiedTab(unifiedTab.id)
+          state.closeUnifiedTab(unifiedTab.id, { recordClose: 'user' })
           continue
         }
         if ((state.tabsByWorktree[activeWorktreeId] ?? []).some((tab) => tab.id === id)) {

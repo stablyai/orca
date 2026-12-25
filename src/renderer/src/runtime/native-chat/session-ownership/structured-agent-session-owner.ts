@@ -93,7 +93,8 @@ export function structuredAgentSessionCatalogOwnerInputs(
     selectFolderWorkspaces(state),
     state.projectGroups,
     state.runtimeEnvironments,
-    state.runtimeEnvironmentCatalogHydrated
+    state.runtimeEnvironmentCatalogHydrated,
+    state.wslMovedProjects
   ]
 }
 
@@ -112,6 +113,7 @@ export function snapshotStructuredAgentSessionOwnerInputs(
     settings: state.settings,
     restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey,
     removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds,
+    wslMovedProjects: state.wslMovedProjects,
     activeWorktreeId: state.activeWorktreeId,
     activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId
   }
@@ -134,16 +136,20 @@ export function sameStructuredAgentSessionOwnerInputs(
     left.restoredRuntimeHostIdByWorkspaceSessionKey ===
       right.restoredRuntimeHostIdByWorkspaceSessionKey &&
     left.removedRuntimeEnvironmentIds === right.removedRuntimeEnvironmentIds &&
+    left.wslMovedProjects === right.wslMovedProjects &&
     left.activeWorktreeId === right.activeWorktreeId &&
     left.activeWorkspaceExecutionHostId === right.activeWorkspaceExecutionHostId
   )
 }
 
 /** Inputs to the legacy workspace-owner resolver, compared before scanning chat tabs. */
-export function structuredAgentSessionOwnerInputs(state: WorktreeRuntimeOwnerState): unknown[] {
+export function structuredAgentSessionOwnerInputs(
+  state: WorktreeRuntimeOwnerState,
+  worktreeOwners: unknown = selectWorktreesByRepo(state)
+): unknown[] {
   return [
     state.repos,
-    selectWorktreesByRepo(state),
+    worktreeOwners,
     selectDetectedWorktreesByRepo(state),
     selectFolderWorkspaces(state),
     state.projectGroups,
@@ -152,6 +158,7 @@ export function structuredAgentSessionOwnerInputs(state: WorktreeRuntimeOwnerSta
     state.settings,
     state.restoredRuntimeHostIdByWorkspaceSessionKey,
     state.removedRuntimeEnvironmentIds,
+    state.wslMovedProjects,
     state.activeWorktreeId,
     state.activeWorkspaceExecutionHostId
   ]

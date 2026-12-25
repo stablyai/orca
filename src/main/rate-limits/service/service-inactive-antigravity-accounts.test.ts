@@ -172,7 +172,7 @@ afterEach(() => {
 describe.skipIf(process.platform === 'win32' || process.platform === 'darwin')(
   'RateLimitService.fetchInactiveAntigravityAccountsOnOpen',
   () => {
-    it('obeys R7/R8: skips active and tracked accounts, runs sequentially, enforces 5 min floor, force bypasses floor', async () => {
+    it('skips active and tracked accounts, runs sequentially, enforces 5 min floor, force bypasses floor', async () => {
       const active = makeAccount('active')
       const harness = createHarness(
         [active, makeAccount('bob'), makeAccount('carol'), makeAccount('tracked')],
@@ -235,7 +235,7 @@ describe.skipIf(process.platform === 'win32' || process.platform === 'darwin')(
       )
     })
 
-    it('obeys R5 and skips non-host WSL targets unchanged', async () => {
+    it('skips non-host WSL targets unchanged', async () => {
       const active = makeAccount('active')
       const harness = createHarness([active, makeAccount('bob')], active.credentials)
       harness.rateLimits.setProviderUsagePolicyResolver((p) =>
@@ -251,7 +251,7 @@ describe.skipIf(process.platform === 'win32' || process.platform === 'darwin')(
       expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
     })
 
-    it('obeys R7: waits for active Antigravity lane to go idle before starting inactive reads', async () => {
+    it('waits for active Antigravity lane to go idle before starting inactive reads', async () => {
       const active = makeAccount('active')
       const harness = createHarness([active, makeAccount('bob')], active.credentials)
       let releaseActive!: (value: ProviderRateLimits) => void
@@ -282,7 +282,7 @@ describe.skipIf(process.platform === 'win32' || process.platform === 'darwin')(
       expect(events).toEqual(['active-start', 'active-end', 'inactive-start'])
     })
 
-    it('obeys R4: holds an account after interactive sign-in stderr until explicit refresh', async () => {
+    it('holds an account after interactive sign-in stderr until explicit refresh', async () => {
       const active = makeAccount('active')
       const harness = createHarness([active, makeAccount('bob')], active.credentials)
       const hold = { kind: 'sign-in-hold' as const, refreshedCredentials: null }
@@ -301,7 +301,7 @@ describe.skipIf(process.platform === 'win32' || process.platform === 'darwin')(
       expect(await readStatuses(harness.rateLimits)).toEqual([])
     })
 
-    it('obeys R10: CAS-writes refreshed token only while inactive with matching refresh token, and drops if switched active mid-read', async () => {
+    it('CAS-writes refreshed token only while inactive with matching refresh token, and drops if switched active mid-read', async () => {
       const active = makeAccount('active')
       const bob = makeAccount('bob', fakeCred('bob', 'ref-bob', 'access-old'))
       const bobRefreshed = fakeCred('bob', 'ref-bob', 'access-new')

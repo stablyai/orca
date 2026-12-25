@@ -247,13 +247,13 @@ export async function handleStructuredAgentSessionCreateSupport(
       params.resumeFrom.closingPaneKeys
     )
     await Promise.all([
-      ctx.runtime.assertStructuredAdoptionFolder(
+      ctx.runtime.structuredResumeCheck.assertFolder(
         params.worktree,
         params.agent,
         params.resumeFrom.providerSessionId
       ),
       params.agent === 'antigravity' && params.resumeFrom.closingPaneKeys?.length
-        ? ctx.runtime.assertAntigravityAdoptionTranscript(
+        ? ctx.runtime.structuredResumeCheck.assertAntigravityTranscript(
             params.worktree,
             params.resumeFrom.providerSessionId,
             ctx.signal

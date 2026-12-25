@@ -18,6 +18,7 @@ import type { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
 import type { AgentPickerRailVariant } from './AgentPickerAgentRail'
 import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { AgentLaunchPickerTrigger, agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
+import { useAgentLaunchPickerTypedQuery } from './use-agent-launch-picker-typed-query'
 import type { AgentLaunchDefaultsFields } from './AgentLaunchDefaultsFields'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
@@ -167,7 +168,8 @@ export const AgentLaunchPicker = memo(
     )
     const leading = choices?.filter((choice) => choice.leading).length ?? 0
     // Why: typing on the closed trigger opens the menu with that key already in the search field.
-    const [initialQuery, setInitialQuery] = useState('')
+    const { initialQuery, setInitialQuery, loadingRows, onLoadingKeyDown } =
+      useAgentLaunchPickerTypedQuery()
     const [placement, setPlacement] = useState<AgentLaunchPickerPlacement>()
     const setOpen = useCallback(
       (next: boolean) => {
@@ -182,7 +184,7 @@ export const AgentLaunchPicker = memo(
         setMenu(!next ? 'closed' : getPendingEntries ? 'pending' : 'open')
         onOpenChange?.(next)
       },
-      [inline, onOpenChange, leading, getPendingEntries]
+      [inline, onOpenChange, leading, getPendingEntries, setInitialQuery]
     )
     const [selected, setSelected] = useState<AgentPickerEntry['agent']>()
     const observedEntries = useAgentLaunchPickerInventory(
@@ -228,6 +230,7 @@ export const AgentLaunchPicker = memo(
       },
       [onPick]
     )
+    const listsOnlyWhileOpen = !LaunchDefaultsFields && !suppliedEntries
     const entry = entries.find((entry) => entry.agent === agent)
     const draft = entry
       ? ((value?.agent === entry.agent ? value : undefined) ??
@@ -250,8 +253,14 @@ export const AgentLaunchPicker = memo(
         return ''
       }
       const [, parsed]: [unknown, AgentPickerDraft] = JSON.parse(summaryKey)
-      return agentLaunchSetupSummary(entry, parsed, pickedModel, defaultModelLabel).join(' · ')
-    }, [entry, summaryKey, pickedModel, defaultModelLabel])
+      return agentLaunchSetupSummary(
+        entry,
+        parsed,
+        pickedModel,
+        defaultModelLabel,
+        listsOnlyWhileOpen
+      ).join(' · ')
+    }, [entry, summaryKey, pickedModel, defaultModelLabel, listsOnlyWhileOpen])
     const setupShown = entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
     const formSurface = shownSurface ?? draft?.surface ?? entry?.defaultSurface
     const surface = cli ? 'terminal' : setupShown ? formSurface : undefined
@@ -274,7 +283,10 @@ export const AgentLaunchPicker = memo(
         : `${selectLabel}, ${shownLabel}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : ''}`
     const close = useCallback(() => setOpen(false), [setOpen])
     useEffect(() => AgentLaunchPickerPopupBody.preload(), [])
-    const zeroReady = menu !== 'pending' && isAgentMenuZeroReady(model) && !initialQuery.trim()
+    // Why: with no entries the setup dropdown has nothing to search and renders blank.
+    const searchable = setupDisabled || entries.length > 0
+    const zeroReady =
+      menu !== 'pending' && isAgentMenuZeroReady(model) && !(searchable && initialQuery.trim())
     const settled = model.state === 'settled'
     const tabbed = settled && !setupDisabled && !zeroReady
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
@@ -333,6 +345,7 @@ export const AgentLaunchPicker = memo(
                 : undefined
             }
             variant={tabbed ? 'picker' : 'default'}
+            onKeyDown={zeroReady ? undefined : onLoadingKeyDown}
             onOpenAutoFocus={(event) => {
               popupFocusReady.current = true
               if (searchInput.current) {
@@ -357,7 +370,11 @@ export const AgentLaunchPicker = memo(
               >
                 <AgentLaunchPickerPopupBody.WithFallback
                   recoveryEnabled={false}
-                  fallback={<AgentMenuLoadingRows count={3} variant="launch" />}
+                  fallback={
+                    <div ref={loadingRows}>
+                      <AgentMenuLoadingRows count={3} variant="launch" />
+                    </div>
+                  }
                   view={zeroReady ? 'offers' : tabbed ? 'dropdown' : 'menu'}
                   model={model}
                   entries={entries}

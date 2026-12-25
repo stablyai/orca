@@ -8,6 +8,7 @@ import Animated, {
   useSharedValue
 } from 'react-native-reanimated'
 import { sortBotsBySidebarOrder, type BotHomeOwner } from '../../../src/shared/bots/bot-homes'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import {
@@ -24,12 +25,12 @@ import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { botUpdate } from './bot-sheet-operations'
+import { botUpdate } from './core/bot-sheet-operations'
 import { groupReorder } from './bot-group-operations'
 import type { ListedHostBots } from './host-bot-listing'
 import { mobileBotAvatarSource, mobileBotGroupFaces } from './host-bot-row-facts'
-import { MobileBotAvatar } from './MobileBotAvatar'
-import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { MobileBotAvatar } from './avatars/MobileBotAvatar'
+import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 
 const ROW_HEIGHT = 60
 const FACE = LIST_FACE_SLOT
@@ -63,7 +64,7 @@ export function botsReorderEntries(listing: ListedHostBots): Entry[] {
 /** `entries` in the order of `keys`; a row not in it (made since) leads, as a new row does. */
 function orderByKeys(entries: readonly Entry[], keys: readonly string[]): Entry[] {
   const rank = new Map(keys.map((key, index) => [key, index]))
-  return entries.toSorted((a, b) => (rank.get(a.key) ?? -1) - (rank.get(b.key) ?? -1))
+  return [...entries].sort((a, b) => (rank.get(a.key) ?? -1) - (rank.get(b.key) ?? -1))
 }
 
 /** The places these rows may take. The desktop numbers one list across every computer, so this
@@ -74,7 +75,7 @@ function orderSlots(entries: readonly Entry[]): number[] {
     typeof entry.sidebarOrder === 'number' ? [entry.sidebarOrder] : []
   )
   return held.length === entries.length && new Set(held).size === held.length
-    ? held.toSorted((a, b) => a - b)
+    ? held.sort((a, b) => a - b)
     : entries.map((_, index) => index)
 }
 
@@ -173,7 +174,7 @@ function Content({
       // The host's order stands; the list shows it again.
       setDropped(null)
       triggerError()
-      Alert.alert(error instanceof Error ? error.message : String(error))
+      Alert.alert(errorMessage(error))
     })
   }
   return (

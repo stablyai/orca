@@ -22,6 +22,7 @@ import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messagin
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { readAgentMenuTerminalPending } from './agent-menu-launch-facts'
+import { botChatDefaults } from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
 
 export type QuickLaunchAgentMenuItemsProps = {
   worktreeId: string
@@ -106,7 +107,10 @@ export function useTabAgentMenuLaunch({
             }
           : {}),
         agent,
-        ...draftInputs,
+        // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices; a
+        // copy starts on its own.
+        ...(draftInputs ??
+          (copy ? {} : { chatSessionOptions: botChatDefaults(worktreeId, agent) })),
         // After the panel's inputs: its model and effort options must not drop the copy.
         ...(copy
           ? {

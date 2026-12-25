@@ -104,6 +104,8 @@ export const BotChats = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
     callerSessionId: OptionalString,
+    /** The CLI lists conversations. Mention pickers also need reachable workers. */
+    excludeWorkers: OptionalBoolean,
     /** Closed chats too. */
     all: OptionalBoolean
   })
@@ -128,6 +130,16 @@ export const BotChatOpen = lazyZodSchema(() =>
     chatId: requiredString('Missing chat id'),
     /** Make it the active tab; otherwise the tab is shown without taking focus. */
     focus: OptionalBoolean
+  })
+)
+
+/** Some of a bot's chats, by the ids `orca bot chats` prints, closed with their history kept. */
+export const BotChatsClose = lazyZodSchema(() =>
+  z.object({
+    /** The bot by id or name, resolved by the host from its roster alone. */
+    bot: OptionalString,
+    callerSessionId: OptionalString,
+    chatIds: z.array(z.string().min(1)).min(1).max(100)
   })
 )
 
@@ -171,11 +183,13 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
   Pick<
     Bot,
     | 'acceptedOffers'
+    | 'codeWorkTip'
     | 'handedPairedWorkspaces'
     | 'itemsSeen'
     | 'itemsCleared'
     | 'itemActivityMarks'
     | 'shares'
+    | 'slackPending'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait

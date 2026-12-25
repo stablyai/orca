@@ -35,7 +35,11 @@ type ReaderDispatch = (
 
 /** Point reads with main-thread side effects or writer backfill loops stay uncoalesced. */
 export function isCoalescablePointRead(operation: JournalSqlPointRead['operation']): boolean {
-  return operation.kind !== 'conversation-outline' && operation.kind !== 'continuation-context'
+  return (
+    operation.kind !== 'codex-replies' &&
+    operation.kind !== 'conversation-outline' &&
+    operation.kind !== 'continuation-context'
+  )
 }
 
 /**

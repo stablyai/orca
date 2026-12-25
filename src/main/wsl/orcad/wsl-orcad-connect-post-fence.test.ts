@@ -1,4 +1,4 @@
-// E9: a no-boot (background) connect's stop fence used to end with its deploy, so the listener's
+// A no-boot (background) connect's stop fence used to end with its deploy, so the listener's
 // dials (pairing check, recovery's census) and a pairing repair could boot a distro stopped later.
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
@@ -773,7 +773,7 @@ async function killDuringArm(
   return { ...run, published }
 }
 
-// Review (F22): the deploy's default-user read ran its own wsl.exe outside every background gate.
+// Review: the deploy's default-user read ran its own wsl.exe outside every background gate.
 describe("a no-boot connect's default-user read", () => {
   it('starts no wsl.exe once the running list omits the distro', async () => {
     _resetWslBackgroundStopFencesForTests()

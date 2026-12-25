@@ -17,6 +17,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
 import { useNewTabAgentMenuRows } from '../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import {
   useAgentCopiesForMenu,
@@ -133,6 +134,7 @@ export function LandingDefaultAgentItem({
                 groupId={groupId}
                 onFocusTerminal={focusTerminalTabSurface}
               />
+              <DropdownMenuLateItemsFocus />
             </Suspense>
           </DropdownMenuContent>
         ) : null}
