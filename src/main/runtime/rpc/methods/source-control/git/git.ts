@@ -6,6 +6,7 @@ import { GIT_LOCAL_BASE_BRANCH_SYNC_METHODS } from './git-local-base-branch-sync
 import { GIT_COMMIT_MESSAGE_GENERATION_METHODS } from './git-commit-message-generation-methods'
 import { GIT_BRANCH_METHODS } from './git-branch-methods'
 import { GIT_DIFF_METHODS } from './git-diff-methods'
+import { GIT_REMOTE_METHODS } from './git-remote-methods'
 import { GIT_REMOTE_URL_METHODS } from './git-remote-url-methods'
 import {
   GitAbortOperation,
@@ -47,7 +48,8 @@ export const GIT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GitRefs,
-    handler: async (params, { runtime }) => runtime.getRuntimeGitRefs(params.worktree, params.query)
+    handler: async (params, { runtime }) =>
+      runtime.getRuntimeGitRefs(params.worktree, params.query, params.repoPath)
   }),
   defineMethod({
     name: 'git.history',
@@ -62,11 +64,13 @@ export const GIT_METHODS = [
           baseRef: params.baseRef,
           branchOnly: params.branchOnly,
           branchListOnly: params.branchListOnly,
+          includeStatistics: params.includeStatistics,
           refs: params.refs,
           historyToken: params.historyToken,
           skip: params.skip
         },
-        params.wakeWslDistro === true
+        params.wakeWslDistro === true,
+        params.repoPath
       )
   }),
   defineMethod({
@@ -162,7 +166,8 @@ export const GIT_METHODS = [
       runtime.getRuntimeGitCommitCompare(
         params.worktree,
         params.commitId,
-        params.wakeWslDistro === true
+        params.wakeWslDistro === true,
+        params.repoPath
       )
   }),
   defineGitUserActMethod({
@@ -292,5 +297,6 @@ export const GIT_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.bulkDiscardRuntimeGitPaths(params.worktree, params.filePaths, params.stagedPaths)
   }),
+  ...GIT_REMOTE_METHODS,
   ...GIT_REMOTE_URL_METHODS
 ]
