@@ -87,6 +87,7 @@ export function WorktreeCardDetailsHover({
   if (
     !content.branchName &&
     !content.workspaceTitle &&
+    !workspace?.path &&
     attachments.length === 0 &&
     !hasWorktreeCardDetails(content) &&
     !content.autoNameFailure &&
@@ -126,6 +127,7 @@ export function WorktreeCardDetailsHover({
         <React.Suspense fallback={null}>
           <LazyWorktreeCardHoverContent
             {...content}
+            open={effectiveOpen}
             onWorkspaceTitleEditingChange={handleWorkspaceTitleEditingChange}
             detailsHoverControl={detailsHoverControl}
             showAttachmentCollection={showAttachmentCollection}

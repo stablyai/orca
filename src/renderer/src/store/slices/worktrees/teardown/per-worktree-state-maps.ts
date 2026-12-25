@@ -14,6 +14,7 @@ export const DIRECT_PER_WORKTREE_RECORD_KEYS = [
   'pendingReconnectTabByWorktree',
   'rightSidebarExplorerViewByWorktree',
   'gitStatusByWorktree',
+  'gitStatusOwnerByWorktree',
   'remoteStatusesByWorktree',
   'gitStatusHeadByWorktree',
   'gitRebaseIndexObservationByWorktree',

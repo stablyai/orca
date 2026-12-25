@@ -1,5 +1,6 @@
 import type { RemoteOpKind } from '@/components/right-sidebar/source-control/review/source-control-primary-action-types'
 import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary
@@ -29,12 +30,17 @@ export type EditorGitSlice = {
   setEditorCursorLine: (fileId: string, line: number) => void
 
   gitStatusByWorktree: Record<string, GitStatusEntry[]>
+  gitStatusOwnerByWorktree: Record<string, ExecutionHostId | undefined>
   gitStatusHeadByWorktree: Record<string, string>
   gitRebaseIndexObservationByWorktree: Record<string, string | undefined>
   /** The paused operation's run identity from the last status read; Abort is bound to it. */
   gitOperationRunIdentityByWorktree: Record<string, string | null | undefined>
   // Why: set when status hit the entry limit; SCM shows "too many changes" and pauses polling. `{ limit }` when huge, else absent.
-  gitStatusHugeByWorktree: Record<string, { limit: number }>
+  gitStatusHugeByWorktree: Record<string, { limit: number; revalidateAfterRename?: true }>
+  consumeGitStatusRenameRevalidation: (
+    worktreeId: string,
+    ownerHostId: ExecutionHostId | null
+  ) => void
   // Git's error from the latest failed status read; entries keep the last successful read.
   gitStatusReadErrorByWorktree: Record<string, string>
   // Why: absent means "not known exact" (stale fork point, old server, capped listing); never fall back to a previous total.
@@ -43,7 +49,11 @@ export type EditorGitSlice = {
   gitConflictOperationByWorktree: Record<string, GitConflictOperation>
   trackedConflictPathsByWorktree: Record<string, Record<string, GitConflictKind>>
   trackConflictPath: (worktreeId: string, path: string, conflictKind: GitConflictKind) => void
-  setGitStatus: (worktreeId: string, status: GitStatusResult) => void
+  setGitStatus: (
+    worktreeId: string,
+    status: GitStatusResult,
+    ownerHostId?: ExecutionHostId | null
+  ) => void
   // Why: clears stale Rebasing/Merging badges on non-active worktrees without a full git status poll.
   setConflictOperation: (worktreeId: string, operation: GitConflictOperation) => void
   remoteStatusesByWorktree: Record<string, GitUpstreamStatus>

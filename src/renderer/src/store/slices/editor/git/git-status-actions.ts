@@ -6,7 +6,10 @@ import type { EditorSlice } from '../types/editor-slice'
 import {
   areGitStatusEntriesEqual,
   areTrackedConflictMapsEqual,
-  reconcileOpenFilesForStatus
+  reconcileOpenFilesForStatus,
+  reconcileGitStatusHuge,
+  consumeGitStatusRenameRevalidation,
+  withGitStatusOwner
 } from './git-status-reconciliation'
 import {
   branchCompareMatchesStatusHead,
@@ -15,7 +18,6 @@ import {
 } from './branch-compare-state'
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { nextOperationMarkerMaps } from './git-status-operation-markers'
-import { DEFAULT_GIT_STATUS_LIMIT } from '../../../../../../shared/git/status/git-status-limit'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createGitStatusActions(
@@ -24,10 +26,12 @@ export function createGitStatusActions(
 ): Pick<
   EditorSlice,
   | 'gitStatusByWorktree'
+  | 'gitStatusOwnerByWorktree'
   | 'gitStatusHeadByWorktree'
   | 'gitRebaseIndexObservationByWorktree'
   | 'gitOperationRunIdentityByWorktree'
   | 'gitStatusHugeByWorktree'
+  | 'consumeGitStatusRenameRevalidation'
   | 'gitStatusReadErrorByWorktree'
   | 'gitBranchLineTotalByWorktree'
   | 'gitIgnoredPathsByWorktree'
@@ -39,10 +43,13 @@ export function createGitStatusActions(
 > {
   return {
     gitStatusByWorktree: {},
+    gitStatusOwnerByWorktree: {},
     gitStatusHeadByWorktree: {},
     gitRebaseIndexObservationByWorktree: {},
     gitOperationRunIdentityByWorktree: {},
     gitStatusHugeByWorktree: {},
+    consumeGitStatusRenameRevalidation: (worktreeId, ownerHostId) =>
+      set((s) => consumeGitStatusRenameRevalidation(s, worktreeId, ownerHostId)),
     gitStatusReadErrorByWorktree: {},
     gitBranchLineTotalByWorktree: {},
     gitIgnoredPathsByWorktree: {},
@@ -62,7 +69,7 @@ export function createGitStatusActions(
         }
       }),
     // Why: session-local conflict tracking (Resolved-locally) lives only in the renderer; main returns raw git status, so the renderer owns conflictStatusSource.
-    setGitStatus: (worktreeId, status) => {
+    setGitStatus: (worktreeId, status, ownerHostId) => {
       const { readError } = status
       if (readError !== undefined) {
         // A failed read proves nothing about the tree, so keep the last known state and flag it.
@@ -147,6 +154,8 @@ export function createGitStatusActions(
           statusIsComplete
         )
         const statusUnchanged = hadStatusEntry && areGitStatusEntriesEqual(prevEntries, nextEntries)
+        const owners = s.gitStatusOwnerByWorktree
+        const nextOwners = withGitStatusOwner(owners, worktreeId, ownerHostId)
         const trackedUnchanged = areTrackedConflictMapsEqual(
           s.trackedConflictPathsByWorktree[worktreeId] ?? {},
           currentTracked
@@ -161,12 +170,12 @@ export function createGitStatusActions(
           prevIgnored.length === nextIgnored.length &&
           prevIgnored.every((p, i) => p === nextIgnored[i])
 
-        const prevHuge = s.gitStatusHugeByWorktree[worktreeId]
-        // Staged and conflicted rows past the cap are listed too; the banner names the cap itself.
-        const nextHuge = status.didHitLimit
-          ? { limit: Math.min(nextEntries.length, DEFAULT_GIT_STATUS_LIMIT) }
-          : undefined
-        const hugeUnchanged = (prevHuge?.limit ?? null) === (nextHuge?.limit ?? null)
+        const nextHugeMap = reconcileGitStatusHuge(
+          s.gitStatusHugeByWorktree,
+          worktreeId,
+          nextEntries.length,
+          status.didHitLimit === true
+        )
 
         const prevBranchLineTotal = s.gitBranchLineTotalByWorktree[worktreeId] ?? null
         // Omission preserves deferred totals; explicit unavailability clears only its own fork point.
@@ -210,11 +219,12 @@ export function createGitStatusActions(
 
         if (
           statusUnchanged &&
+          nextOwners === owners &&
           trackedUnchanged &&
           openFilesUnchanged &&
           operationUnchanged &&
           ignoredUnchanged &&
-          hugeUnchanged &&
+          nextHugeMap === s.gitStatusHugeByWorktree &&
           branchLineTotalUnchanged &&
           readErrorUnchanged &&
           statusHeadUnchanged &&
@@ -229,12 +239,6 @@ export function createGitStatusActions(
           : nextBranchLineTotal
             ? { ...s.gitBranchLineTotalByWorktree, [worktreeId]: nextBranchLineTotal }
             : omitKey(s.gitBranchLineTotalByWorktree, worktreeId)
-
-        const nextHugeMap = hugeUnchanged
-          ? s.gitStatusHugeByWorktree
-          : nextHuge
-            ? { ...s.gitStatusHugeByWorktree, [worktreeId]: nextHuge }
-            : omitKey(s.gitStatusHugeByWorktree, worktreeId)
 
         const nextStatusHeadMap = statusHeadUnchanged
           ? s.gitStatusHeadByWorktree
@@ -265,6 +269,7 @@ export function createGitStatusActions(
           gitStatusByWorktree: statusUnchanged
             ? s.gitStatusByWorktree
             : { ...s.gitStatusByWorktree, [worktreeId]: nextEntries },
+          gitStatusOwnerByWorktree: nextOwners,
           gitIgnoredPathsByWorktree: ignoredUnchanged
             ? s.gitIgnoredPathsByWorktree
             : setBoundedWorktreeRecordEntry(

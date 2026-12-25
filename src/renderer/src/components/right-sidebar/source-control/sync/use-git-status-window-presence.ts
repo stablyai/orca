@@ -6,7 +6,8 @@ import type { GitStatusRefreshScheduler } from './git-status-refresh-scheduler'
 export function useGitStatusWindowPresence(
   schedulerRef: { readonly current: GitStatusRefreshScheduler | null },
   canFetch: boolean,
-  pollScope: string | null
+  pollScope: string | null,
+  renameRefreshScope: string | null
 ): void {
   useEffect(() => {
     const reconcile = (catchUp: boolean): void => {
@@ -27,7 +28,7 @@ export function useGitStatusWindowPresence(
         scheduler.refreshNow()
       }
     }
-    reconcile(false)
+    reconcile(renameRefreshScope !== null)
     if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') {
       return
     }
@@ -50,5 +51,5 @@ export function useGitStatusWindowPresence(
       window.removeEventListener('focus', handleWindowFocus)
       stopResume?.()
     }
-  }, [schedulerRef, canFetch, pollScope])
+  }, [schedulerRef, canFetch, pollScope, renameRefreshScope])
 }

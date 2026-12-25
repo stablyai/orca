@@ -1,3 +1,5 @@
+import { useAppStore } from '@/store/index'
+import { worktreeGitRows } from '@/lib/workspace/ownership/worktree-git-rows'
 import { getRuntimeGitStatusNotingWslRefusal } from './wsl-status-refusals'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
 import { getBranchLineTotalMergeBase } from './branch-line-total-request-gate'
@@ -27,7 +29,11 @@ import {
 } from '@/store/slices/editor/git/git-status-refresh-ordering'
 
 export type GitStatusRefreshDeps = {
-  setGitStatus: (worktreeId: string, status: GitStatusResult) => void
+  setGitStatus: (
+    worktreeId: string,
+    status: GitStatusResult,
+    ownerHostId: ExecutionHostId | null
+  ) => void
   updateWorktreeGitIdentity: (
     worktreeId: string,
     identity: { head?: string; branch?: string | null },
@@ -123,6 +129,16 @@ export async function refreshGitStatusForWorktree({
     wakeWslDistro?: boolean
   }
 }): Promise<void> {
+  const instanceId = worktreeGitRows(useAppStore.getState(), worktreeId, ownerHostId).row
+    ?.instanceId
+  const shouldApply = () =>
+    (request?.shouldApply?.() ?? true) &&
+    (instanceId === undefined ||
+      worktreeGitRows(useAppStore.getState(), worktreeId, ownerHostId).row?.instanceId ===
+        instanceId)
+  if (!shouldApply()) {
+    return
+  }
   const refreshOrder = beginAutomaticUpstreamRefresh(worktreeId)
   // Every status path needs the merge base or polls omitting it will blank the total chip.
   const branchLineTotalMergeBase = getBranchLineTotalMergeBase(worktreeId)
@@ -138,11 +154,14 @@ export async function refreshGitStatusForWorktree({
       }
     )
 
-    if (!claimAutomaticUpstreamRefreshApply(worktreeId, refreshOrder, request?.shouldApply)) {
+    if (!claimAutomaticUpstreamRefreshApply(worktreeId, refreshOrder, shouldApply)) {
       return
     }
 
-    deps.setGitStatus(worktreeId, status)
+    deps.setGitStatus(worktreeId, status, ownerHostId)
+    if (!shouldApply()) {
+      return
+    }
     // Read shell-driven branch changes from git status --branch without another worktree-list poll.
     deps.updateWorktreeGitIdentity(
       worktreeId,
@@ -153,12 +172,15 @@ export async function refreshGitStatusForWorktree({
       },
       ownerHostId
     )
+    if (!shouldApply()) {
+      return
+    }
     request?.onStatusAccepted?.(status)
     if (
       status.upstreamStatus &&
       !needsUpstreamStatusFollowUp(status.upstreamStatus, pushTarget, 'fast')
     ) {
-      if (claimAutomaticUpstreamStatusApply(worktreeId, refreshOrder, request?.shouldApply)) {
+      if (claimAutomaticUpstreamStatusApply(worktreeId, refreshOrder, shouldApply)) {
         deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
       }
       return
@@ -185,7 +207,7 @@ export async function refreshGitStatusForWorktree({
         pushTarget,
         deps,
         order: refreshOrder,
-        shouldApply: request?.shouldApply,
+        shouldApply,
         background: request?.admissionTier === 'background'
       })
       if (upstreamStatus) {
@@ -212,7 +234,7 @@ export async function refreshGitStatusForWorktree({
       pushTarget,
       deps,
       order: refreshOrder,
-      shouldApply: request?.shouldApply,
+      shouldApply,
       background: request?.admissionTier === 'background'
     })
   } finally {
@@ -262,7 +284,7 @@ export async function refreshGitStatusForWorktreeStrict({
     }
   )
 
-  deps.setGitStatus(worktreeId, status)
+  deps.setGitStatus(worktreeId, status, ownerHostId)
   // Read shell-driven branch changes from git status --branch without another worktree-list poll.
   deps.updateWorktreeGitIdentity(
     worktreeId,

@@ -9,6 +9,7 @@ import {
   WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR,
   WorktreeContextMenuPortalScope
 } from '../../workspace-actions/context-menu/worktree-context-menu-policy'
+import { WorktreeCardFolderDetails } from '../details/WorktreeCardFolderDetails'
 import type { WorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import { hasComment } from '../metadata/WorktreeCardMetaBadges'
@@ -43,9 +44,10 @@ export type HoverCardBodyProps = Omit<
 > &
   Pick<HoverReferenceSource, 'showAttachmentCollection' | 'linkedItemsFilter'> & {
     detailsHoverControl: WorktreeCardDetailsHoverControl
+    open: boolean
   }
 
-/** The name, where it lives, then one line per thing. Mounted only while the card is open. */
+/** The name, where it lives, then one line per thing. May remain mounted during the close animation. */
 export function HoverCardBody({
   onOpenLink,
   ...props
@@ -100,6 +102,9 @@ export function HoverCardBody({
       className="flex min-w-0 flex-col empty:hidden"
       {...{ [WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR]: menuScope ?? undefined }}
     >
+      {workspace?.path ? (
+        <WorktreeCardFolderDetails workspace={workspace} repo={repo} open={props.open} />
+      ) : null}
       {props.autoNameFailure ? (
         <React.Suspense fallback={null}>
           <div className="py-1">

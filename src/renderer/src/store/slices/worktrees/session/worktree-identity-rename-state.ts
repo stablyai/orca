@@ -30,6 +30,8 @@ const WORKTREE_ID_KEYED_MAP_KEYS = [
   'rightSidebarTabByWorktree',
   'rightSidebarExplorerViewByWorktree',
   'gitStatusByWorktree',
+  'gitStatusOwnerByWorktree',
+  'gitStatusHugeByWorktree',
   'gitStatusHeadByWorktree',
   'gitRebaseIndexObservationByWorktree',
   'gitOperationRunIdentityByWorktree',
@@ -83,6 +85,13 @@ export function buildWorktreeRenameState(
   const withNewBrowserWorktreeId = <T extends BrowserPage | BrowserWorkspace>(value: T): T =>
     remapBrowserWorktreeRef(value, oldWorktreeId, newWorktreeId, oldWorktreePath, newWorktreePath)
   const renameValueByKey: Partial<Record<(typeof WORKTREE_ID_KEYED_MAP_KEYS)[number], unknown>> = {
+    // The cap stays visible until a fresh result; permit one eligible read at the new path.
+    gitStatusHugeByWorktree: (
+      huge: AppState['gitStatusHugeByWorktree'][string]
+    ): AppState['gitStatusHugeByWorktree'][string] => ({
+      ...huge,
+      revalidateAfterRename: true
+    }),
     recentlyClosedBrowserTabsByWorktree: (
       snapshots: { workspace: BrowserWorkspace; pages: BrowserPage[] }[]
     ) =>
