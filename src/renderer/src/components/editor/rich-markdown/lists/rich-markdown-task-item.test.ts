@@ -28,9 +28,7 @@ it('makes a task of the bullet a checkbox is typed in, keeping its children and 
     type('[x] ')
     expect(editor.getMarkdown().trimEnd()).toBe('- Plan\n\n- [x] Ship\n  - Tag\n- [ ] Announce')
     editor.commands.undoInputRule()
-    expect(editor.getMarkdown().trimEnd()).toBe(
-      '- Plan\n- \\[x\\] Ship\n  - Tag\n\n- [ ] Announce'
-    )
+    expect(editor.getMarkdown().trimEnd()).toBe('- Plan\n- \\[x\\] Ship\n  - Tag\n\n- [ ] Announce')
   } finally {
     editor.destroy()
   }
