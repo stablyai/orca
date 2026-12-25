@@ -5,13 +5,13 @@ import { Text, View } from 'react-native'
 import {
   botItemCommentMailOf,
   botItemCommentWaitText
-} from '../../../../src/shared/bots/bot-item-comment-wait'
-import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+} from '../../../../src/shared/bots/items/bot-item-comment-wait'
+import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
 import {
   SENDING_CUE_DELAY_MS,
   createBotItemCommentWaitHoldHook,
   createBotItemSendingCueHook
-} from '../../../../src/shared/bots/bot-item-pending-comment-row'
+} from '../../../../src/shared/bots/items/bot-item-pending-comment-row'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useAppActive, useSharedNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -22,7 +22,7 @@ import { MobileNativeChatBreathing } from '../../session/native-chat/transcript/
 import { useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { MobileBotAvatar } from '../MobileBotAvatar'
+import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import { BOT_ITEM_COMMENT_FACE, botItemCommentCardStyles } from './MobileBotItemCommentCard'
 
 const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })

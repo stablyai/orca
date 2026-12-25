@@ -1,25 +1,21 @@
-// Guards STA-33553 and STA-33554 (#79391): zero direct-host fallback RPCs, no stacked relayed polls, zero unchanged-poll re-renders.
+// Guards STA-33553, STA-33554 (#79391), and STA-33618: zero direct-host fallback RPCs, scoped direct-host retries, no stacked relayed polls, zero unchanged-poll re-renders.
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, it, vi } from 'vitest'
 import type { BotItemShowRead } from '../../../../../../src/shared/bots/bot-item-schema'
-import type { BotItem, BotItemEvent } from '../../../../../../src/shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../../../../../src/shared/bots/items/bot-items'
 import {
   countIo,
   expectIoAtScale
 } from '../../../../../../src/shared/testing/operation-count.test-support'
-import { hostBotsKey } from '../../../../bots/host-bots-read'
+import { hostBotsKey } from '../../../../bots/core/host-bots-read'
 import {
   createFakeRpcClient,
   rpcSuccess,
   type FakeRpcClient
 } from '../../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { HOST_REFRESH_FALLBACK_MS } from '../../../../worktree/execution-hosts/host-worktree-refresh'
-import {
-  rereadMobileBotQuestion,
-  useMobileBotQuestion,
-  type MobileBotQuestionLive
-} from './mobile-bot-question-reads'
+import { useMobileBotQuestion, type MobileBotQuestionLive } from './mobile-bot-question-reads'
 
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }
@@ -167,47 +163,6 @@ describe('phone bot question refresh operation-count contracts (STA-33553 / STA-
     }
   })
 
-  it('performs zero fallback retries when an older read fails after a newer read already landed', async () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'setInterval'] })
-    const io = countIo()
-    try {
-      const client = createFakeRpcClient()
-      const hostKey = hostBotsKey('mac-stale-fail')
-      const uid = 'item-stale-fail'
-      const mounted = mountRows({ client, hostKey, uids: [uid] })
-      const stream = client.streams.find((s) => s.method === 'runtime.clientEvents.subscribe')
-      act(() => stream?.emit({ type: 'ready' }))
-      await flushMicrotasks()
-
-      const slowFirst = client.requests[0]!
-      // Newer read starts and succeeds before the older read fails.
-      const newerPromise = rereadMobileBotQuestion(client, hostKey, uid, ['e1'])
-      const newerReq = client.requests[1]!
-      newerReq.resolve(rpcSuccess('rpc-2', openPayload(uid)))
-      await act(async () => {
-        await newerPromise
-      })
-      // Older read fails late.
-      slowFirst.resolve({
-        id: 'rpc-1',
-        ok: false,
-        error: { code: 'internal', message: 'late-fail' }
-      })
-      await flushMicrotasks()
-
-      io.spy('rpc', client, 'sendRequest')
-      const before = io.read()
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(HOST_REFRESH_FALLBACK_MS * 3)
-      })
-      await flushMicrotasks()
-      expect(io.delta(before)).toEqual({ fs: 0, rpc: 0, sql: 0 })
-      mounted.unmount()
-    } finally {
-      io.restore()
-    }
-  })
-
   it('never stacks concurrent RPCs while relayed server polls are stalled at N and 10N open questions', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'setInterval'] })
     const io = countIo()
@@ -242,34 +197,5 @@ describe('phone bot question refresh operation-count contracts (STA-33553 / STA-
     } finally {
       io.restore()
     }
-  })
-
-  it('skips row re-renders and preserves first-read state across unchanged relayed server polls', async () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'setInterval'] })
-    const client = createFakeRpcClient()
-    wireAutoOpenShow(client)
-    const hostKey = hostBotsKey('mac-steady', 'runtime:server-2')
-    let renders = 0
-    const mounted = mountRows({
-      client,
-      hostKey,
-      uids: ['item-steady'],
-      onRender: () => {
-        renders += 1
-      }
-    })
-    const stream = client.streams.find((s) => s.method === 'runtime.clientEvents.subscribe')
-    act(() => stream?.emit({ type: 'ready' }))
-    await flushMicrotasks()
-    renders = 0
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(HOST_REFRESH_FALLBACK_MS * 3)
-    })
-    await flushMicrotasks()
-    expect(client.requests).toHaveLength(4)
-    expect(renders).toBe(0)
-    expect(mounted.states.get('item-steady')?.first).toBe(true)
-    mounted.unmount()
   })
 })

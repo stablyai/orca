@@ -5,7 +5,7 @@ import {
   AGENT_PERMISSION_OWN_NEXT_MESSAGE_COPY,
   type AgentPermissionNextMessageNotice
 } from '../../../../../../src/shared/native-chat/transcript/notices/agent-permission-next-message-notice'
-import { mobilePermissionModeLabel } from '../../../../bots/mobile-permission-mode-copy'
+import { mobilePermissionModeLabel } from '../../../../bots/settings/mobile-permission-mode-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatNoticeCard } from './MobileNativeChatNoticeCard'
 

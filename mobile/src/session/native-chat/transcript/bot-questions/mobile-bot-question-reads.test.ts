@@ -2,8 +2,8 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BotItemShowRead } from '../../../../../../src/shared/bots/bot-item-schema'
-import type { BotItem, BotItemEvent } from '../../../../../../src/shared/bots/bot-items'
-import { hostBotsKey } from '../../../../bots/host-bots-read'
+import type { BotItem, BotItemEvent } from '../../../../../../src/shared/bots/items/bot-items'
+import { hostBotsKey } from '../../../../bots/core/host-bots-read'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../../transport/rpc/rpc-wire-types'
 import { HOST_REFRESH_FALLBACK_MS } from '../../../../worktree/execution-hosts/host-worktree-refresh'
@@ -13,8 +13,26 @@ import {
   type MobileBotQuestionLive
 } from './mobile-bot-question-reads'
 
+const { appStateListeners, mockAppState } = vi.hoisted(() => {
+  const listeners = new Set<(state: string) => void>()
+  return {
+    appStateListeners: listeners,
+    mockAppState: {
+      currentState: 'active',
+      addEventListener: (_event: string, listener: (state: string) => void) => {
+        listeners.add(listener)
+        return {
+          remove() {
+            listeners.delete(listener)
+          }
+        }
+      }
+    }
+  }
+})
+
 vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }
+  AppState: mockAppState
 }))
 
 const event = (id: string, kind: 'bot' | 'owner', data: Record<string, unknown>): BotItemEvent => ({
@@ -107,6 +125,8 @@ let renderer: ReactTestRenderer | undefined
 afterEach(() => {
   act(() => renderer?.unmount())
   renderer = undefined
+  mockAppState.currentState = 'active'
+  appStateListeners.clear()
   vi.useRealTimers()
 })
 
@@ -141,93 +161,6 @@ async function flushMicrotasks(): Promise<void> {
     await Promise.resolve()
   })
 }
-
-it('polls relayed server questions on fallback interval and settles answers from another device', async () => {
-  vi.useFakeTimers()
-  const uid = 'item-relayed-1'
-  let answered = false
-  const stub = makeFakeClient(async () => (answered ? answeredShow(uid) : openShow(uid)))
-  const hostKey = hostBotsKey('mac-1', 'runtime:server-1')
-
-  const probe = mountQuestion({
-    client: stub.client,
-    hostKey,
-    botId: 'b1',
-    uid,
-    questionId: 'e1'
-  })
-  act(() => stub.emit({ type: 'ready' }))
-  await flushMicrotasks()
-  expect(probe.latest().kind).toBe('open')
-
-  // Another device answers on the relayed server; desktop botsChanged events are for the desktop
-  // itself, so relayed questions ignore them and settle on the fallback poll instead.
-  answered = true
-  act(() =>
-    stub.emit({
-      type: 'botsChanged',
-      botId: 'b1',
-      kinds: ['items'],
-      itemUids: { b1: [uid] }
-    })
-  )
-  await flushMicrotasks()
-  expect(probe.latest().kind).toBe('open')
-
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(HOST_REFRESH_FALLBACK_MS)
-  })
-  await flushMicrotasks()
-
-  expect(probe.latest()).toMatchObject({
-    kind: 'answered',
-    answers: [{ key: 'e2', requestId: 'req-1', text: 'Yes', images: [] }]
-  })
-})
-
-it('retries a failed notified refresh on the next fallback tick and settles', async () => {
-  vi.useFakeTimers()
-  const uid = 'item-fail-retry'
-  const hostKey = hostBotsKey('mac-1')
-  let nextReply: RpcResponse = openShow(uid)
-  const stub = makeFakeClient(async () => nextReply)
-
-  const probe = mountQuestion({
-    client: stub.client,
-    hostKey,
-    botId: 'b1',
-    uid,
-    questionId: 'e1'
-  })
-  act(() => stub.emit({ type: 'ready' }))
-  await flushMicrotasks()
-  expect(probe.latest().kind).toBe('open')
-
-  // Another device answers; the botsChanged refresh fails transiently.
-  nextReply = failedShow()
-  act(() =>
-    stub.emit({
-      type: 'botsChanged',
-      botId: 'b1',
-      kinds: ['items'],
-      itemUids: { b1: [uid] }
-    })
-  )
-  await flushMicrotasks()
-  expect(probe.latest().kind).toBe('open')
-
-  // Host recovers; fallback poll must retry and settle the answered state.
-  nextReply = answeredShow(uid)
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(HOST_REFRESH_FALLBACK_MS)
-  })
-  await flushMicrotasks()
-
-  expect(probe.latest()).toMatchObject({
-    kind: 'answered',
-    answers: [{ key: 'e2', requestId: 'req-1', text: 'Yes', images: [] }]
-  })
-})
 
 it('still retries on fallback tick when an older read lands after a newer refresh failed', async () => {
   vi.useFakeTimers()

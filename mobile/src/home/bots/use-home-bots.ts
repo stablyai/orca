@@ -30,7 +30,7 @@ import {
 } from './home-bots-query'
 import { homeBotOwnWorkQuery, type HomeBotOwnWork } from './home-bot-own-work-query'
 import { mergeHomeRelayedBotGroups, selectHomeRelayedGroupTargets } from './home-relayed-bot-groups'
-import type { KeptComputerBots } from '../../bots/kept-computer-bots'
+import type { KeptComputerBots } from '../../bots/hosts/kept-computer-bots'
 import {
   foldKeptHomeComputer,
   hydrateKeptHomeComputers,

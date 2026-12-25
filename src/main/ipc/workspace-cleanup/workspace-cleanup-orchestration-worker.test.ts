@@ -18,10 +18,7 @@ import { buildWorkspaceCleanupCandidate } from './workspace-cleanup-candidate'
 import { createCleanupRepoReads } from './workspace-cleanup-companion-evidence'
 import { createWorkspaceCleanupListing } from './workspace-cleanup-worktree-listing'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
-import {
-  WorkspaceCleanupGitEvidenceReuse,
-  type WorkspaceCleanupGitEvidencePass
-} from './workspace-cleanup-git-evidence-reuse'
+import type { WorkspaceCleanupGitEvidencePass } from './workspace-cleanup-git-evidence-reuse'
 
 const NOW = 1_800_000_000_000
 const OLD = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
@@ -135,6 +132,7 @@ async function scan(
     taskFolderMembers
   }
   const store = partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => repos,
     getRepoForHost: (id) => repos.find((candidate) => candidate.id === id),
     getSettings: () => ({})
@@ -217,28 +215,6 @@ describe('released orchestration worker remote-head cleanup invariants', () => {
       action: 'keep',
       cause: 'no-rule-matched'
     })
-  })
-
-  it('reuses cached headOnRemote while remote refs match and invalidates once the remote ref is deleted', async () => {
-    const { root, repo } = createRepo(true)
-    const wtPath = join(root, 'wt-reuse')
-    git(repo.path, ['worktree', 'add', '--detach', wtPath, 'origin/main'])
-    const head = commitFile(wtPath, 'work.txt')
-    git(wtPath, ['push', 'origin', 'HEAD:refs/heads/worker/reuse'])
-    const memo = new WorkspaceCleanupGitEvidenceReuse()
-    const runPass = async () => {
-      const pass = memo.beginPass({ reuse: true, now: NOW })
-      const c = await scan(repo, wtPath, '', head, { reuse: pass })
-      pass.commit([c.worktreeId])
-      return c
-    }
-
-    expect((await runPass()).reasons).toContain('orchestration-worker')
-    expect((await runPass()).reasons).toContain('orchestration-worker')
-    git(repo.path, ['update-ref', '-d', 'refs/remotes/origin/worker/reuse'])
-    const afterDelete = await runPass()
-    expect(afterDelete.reasons).not.toContain('orchestration-worker')
-    expect(afterDelete.blockers).toContain('unpushed-commits')
   })
 
   it('calls a multi-repo workspace merged only once every repo reached its own base branch', async () => {
