@@ -114,6 +114,15 @@ describe("a WSL host row while the user's own move waits for its host", () => {
     expect(screen.getByTestId('wsl-move-orchestrator-status').textContent).toContain('no server')
   })
 
+  it('does not blame Connect on launch for a try that failed on a connected host', () => {
+    renderRow(
+      waiting({ kind: 'backoff', nextAttemptAt: 1, reason: 'wsl_move_pause_failed', retries: 1 })
+    )
+    const line = screen.getByTestId('wsl-move-orchestrator-status').textContent
+    expect(line).toContain("didn't work")
+    expect(line).not.toContain('Connect on launch')
+  })
+
   it('names Connect on launch, not work that was busy before, until the host connects', () => {
     const busy = waiting({
       kind: 'deferred',

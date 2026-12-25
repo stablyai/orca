@@ -198,16 +198,24 @@ function hostNotConnectedLine(
       ...(detail ? { detail } : {})
     }
   }
-  return host.connectOnLaunch
-    ? null
-    : {
-        kind: 'host-not-connected',
-        text: t(
-          'wslMove.orchestrator.waitingConnectOnLaunchOff',
-          'Your move to the {{distro}} host is waiting because Connect on launch is off. Choose Check again to continue.',
-          { distro }
-        )
-      }
+  if (host.connectOnLaunch) {
+    return null
+  }
+  return {
+    kind: 'host-not-connected',
+    text:
+      state.kind === 'backoff'
+        ? t(
+            'wslMove.orchestrator.waitingTryFailed',
+            "The last try to move to the {{distro}} host didn't work. Choose Check again to try again.",
+            { distro }
+          )
+        : t(
+            'wslMove.orchestrator.waitingConnectOnLaunchOff',
+            'Your move to the {{distro}} host is waiting because Connect on launch is off. Choose Check again to continue.',
+            { distro }
+          )
+  }
 }
 
 /** A long path keeps its end, which names the project. */
