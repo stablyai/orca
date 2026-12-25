@@ -60,21 +60,19 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         limit -= page.messages.length
       } while (page.more)
       // Why: mail to a Run or Dispatch mailbox reads as an empty personal inbox; name where it is.
-      const otherMailboxes: string[] = []
+      let otherMailboxes: string[] = []
       if (party && messages.length === 0 && !params.pendingQuestions) {
         const paneKey =
           (party.terminalHandle ? runtime.getTerminalPaneKey(party.terminalHandle) : null) ??
           party.paneKey
-        for (const roleMailbox of roleMailboxesOf(db, { ...party, paneKey })) {
-          const newest = await orchestrationReader().read(
+        const mailboxes = roleMailboxesOf(db, { ...party, paneKey })
+        if (mailboxes.length > 0) {
+          otherMailboxes = await orchestrationReader().read(
             db,
-            'inboxReply',
-            { mailbox: roleMailbox, runId: params.run, limit: 1 },
+            'mailboxesHoldingMail',
+            { mailboxes, runId: params.run },
             signal
           )
-          if (newest.messages.length > 0) {
-            otherMailboxes.push(roleMailbox)
-          }
         }
       }
       return {
