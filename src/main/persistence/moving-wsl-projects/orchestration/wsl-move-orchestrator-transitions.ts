@@ -171,7 +171,7 @@ function outcomeRecord(
       )
     }
     case 'transient':
-      return failedAttempt(record, outcome.reason, now, appVersion, context.paused === true)
+      return failedAttempt(record, outcome, now, appVersion, context.paused === true)
     case 'parked':
       return outcome.reason === 'not-now'
         ? withWslMoveOrchestratorState(

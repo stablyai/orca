@@ -1,3 +1,4 @@
+import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
 import type { MobileBrowserTabOwnership } from '../session-tabs/restoration/mobile-browser-tab-ownership'
 import { getRuntimeBrowserPageRegistry } from '../browser/client-pages/runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
@@ -5,10 +6,9 @@ import { buildRuntimeClientBrowserTabs } from '../session-lifecycle/projection/b
 import { HeadlessBrowserTabRows } from '../session-lifecycle/projection/headless-browser-tab-rows'
 import { HeadlessBrowserTabReconciliation } from '../session-lifecycle/projection/reconcile-headless-mobile-session-browser-tabs'
 import { SshRelayRecovery } from './ssh-relay-recovery'
-import type { OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession } from '../session-tabs/restoration/mobile-session-hydration'
+import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree } from '../session-tabs/restoration/mobile-session-membership'
 import type { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs } from '../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../session-tabs/publication/session-tabs-change-publication'
-import type { RuntimeWorkspaceRepoScanRefresh } from './catalog/workspace-repo-scan-refresh'
 import type { SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { getPublicSshState } from '../hosts/platform-probe/public-ssh-state'
 import type { AgentBrowserBridge } from '../../browser/agent-browser/agent-browser-bridge'
@@ -19,10 +19,10 @@ import { RuntimeWorkspaceCatalogEvents } from './catalog/runtime-workspace-catal
 export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeWorkspaceCatalogEvents {
   protected abstract hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
     ...args: Parameters<
-      OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession['hydrateHeadlessMobileSessionTabsFromWorkspaceSession']
+      OrcaRuntimeWithTouchMobileSessionTabsForWorktree['hydrateHeadlessMobileSessionTabsFromWorkspaceSession']
     >
   ): ReturnType<
-    OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession['hydrateHeadlessMobileSessionTabsFromWorkspaceSession']
+    OrcaRuntimeWithTouchMobileSessionTabsForWorktree['hydrateHeadlessMobileSessionTabsFromWorkspaceSession']
   >
 
   protected abstract refreshMobileSessionPtyRecords(
@@ -40,10 +40,6 @@ export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeWorksp
   ): ReturnType<
     OrcaRuntimeWithScheduleMobileSessionTabsChanged['notifyMobileSessionTabsChangedNow']
   >
-
-  protected abstract invalidateSshWorktreeScanCacheInternal(
-    ...args: Parameters<RuntimeWorkspaceRepoScanRefresh['invalidateSshWorktreeScanCacheInternal']>
-  ): ReturnType<RuntimeWorkspaceRepoScanRefresh['invalidateSshWorktreeScanCacheInternal']>
 
   protected abstract readonly mobileBrowserTabs: MobileBrowserTabOwnership
 
@@ -166,6 +162,10 @@ export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeWorksp
   }
 
   invalidateSshWorktreeScanCache(targetId: string): void {
-    this.invalidateSshWorktreeScanCacheInternal(targetId)
+    // SSH repos answer from stored rows and own no Git observation here; only projections go stale.
+    const repos = this.store?.getRepos() ?? []
+    if (repos.some((repo) => getRepoSshConnectionId(repo) === targetId)) {
+      this.resolvedWorktrees.invalidateResolved()
+    }
   }
 }
