@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   clipAtWord,
   codePointWidthAt,
+  collapsedPrefix,
   sliceAtCodeUnitLimit,
   sliceAtGraphemeCodeUnitLimit,
   sliceFromCodeUnitStart,
@@ -51,6 +52,24 @@ describe('surrogate-safe slices', () => {
   it('falls back to a surrogate-safe cut when the first grapheme cluster exceeds the limit', () => {
     expect(sliceAtGraphemeCodeUnitLimit(`e${'\u0301'.repeat(10)}b`, 4)).toBe('e\u0301\u0301\u0301')
     expect(sliceAtGraphemeCodeUnitLimit('👨‍👩‍👧‍👦b', 3)).toBe('👨\u200d')
+  })
+})
+
+describe('collapsedPrefix', () => {
+  it('never strands half a surrogate pair when the long-input path stops at the limit', () => {
+    // Longer than SHORT_CLIP_INPUT so the incremental path runs, with an astral char across the cut.
+    const plain = `${'a'.repeat(10)}\u{1F600}${'b'.repeat(200)}`
+    const spaced = `${'c'.repeat(8)}   \u{1F600}${'d'.repeat(200)}`
+    for (const value of [plain, spaced]) {
+      for (let limit = 1; limit <= 14; limit += 1) {
+        const collapsed = collapsedPrefix(value, limit)
+        expect(LONE_SURROGATE.test(collapsed)).toBe(false)
+        expect(collapsed.length).toBeLessThanOrEqual(limit + 2)
+        // Callers read `length > limit` as "there is more text", so a stop must keep saying so.
+        expect(collapsed.length).toBeGreaterThan(limit)
+      }
+    }
+    expect(collapsedPrefix(plain, 10)).toBe(`${'a'.repeat(10)}\u{1F600}`)
   })
 })
 
