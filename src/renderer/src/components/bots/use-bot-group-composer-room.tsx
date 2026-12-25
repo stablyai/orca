@@ -3,10 +3,13 @@ import { Users } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
+import { useObservedRuntimeCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
+import type { BotGroupComposerRoom } from '../../../../shared/bots/bot-group-post-text'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   botGroupDraftAudience,
@@ -24,18 +27,35 @@ import { readNativeChatDraftCache } from '../native-chat/drafts/native-chat-draf
 import { BotAvatar } from './avatars/BotAvatar'
 import { BotGroupReplyPicker } from './groups/BotGroupReplyPicker'
 
+/** Marks a room as using legacy punctuation rules until its host reports punctuation support. */
+export function useBotGroupComposerGroup(
+  group: BotGroup | undefined
+): BotGroupComposerRoom | undefined {
+  const support = useObservedRuntimeCapabilityState(
+    group ? botTarget(group) : null,
+    BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY
+  )
+  const legacy = support !== 'supported'
+  return useMemo(
+    () => (group && legacy ? { ...group, legacyPunctuation: true } : group),
+    [group, legacy]
+  )
+}
+
 /** The group composer's room: `@` lists members, and who would answer the current draft. */
 export function useBotGroupComposerRoom(
   draftScope: string,
-  group: BotGroup | undefined,
+  rawGroup: BotGroup | undefined,
   bots: readonly Bot[],
   onGroupChange: (group: BotGroup) => void
 ): {
   room: NativeChatComposerRoom | undefined
+  composerGroup: BotGroupComposerRoom | undefined
   mentionNames: string[]
   recipientId: string | null
   localBots: readonly Bot[]
 } {
+  const group = useBotGroupComposerGroup(rawGroup)
   const t = useTranslate()
   const subscribeDraft = useCallback(
     (listener: () => void) => subscribeToNativeChatComposerDraft(draftScope, listener),
@@ -115,7 +135,7 @@ export function useBotGroupComposerRoom(
       },
     [changeGroup, group, localBots, memberBots, sentDraft, t]
   )
-  return { room, mentionNames, recipientId, localBots }
+  return { room, composerGroup: group, mentionNames, recipientId, localBots }
 }
 
 const NO_NOTICES: readonly NativeChatComposerNotice[] = []

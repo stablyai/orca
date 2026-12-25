@@ -1,5 +1,9 @@
 import { useEffect, useEffectEvent } from 'react'
-import type { BotGroup, BotGroupMessage } from '../../../src/shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../src/shared/bots/bot-group'
+import {
+  botGroupPostText,
+  type BotGroupComposerRoom
+} from '../../../src/shared/bots/bot-group-post-text'
 import type { BotGroupTranscriptAction } from '../../../src/shared/bots/groups/bot-group-transcript'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
 import { unconfirmedSendRestoredMessage } from '../session/native-chat/composer/delivery/use-mobile-native-chat-unconfirmed-sends'
@@ -33,7 +37,7 @@ export function useMobileBotGroupSend({
   setError
 }: {
   client: RpcClient
-  group: BotGroup | undefined
+  group: BotGroupComposerRoom | undefined
   threadId: string | undefined
   /** Null until the paired desktop reports it. */
   followUps: boolean | null
@@ -84,7 +88,7 @@ export function useMobileBotGroupSend({
         revision: group.revision,
         threadId,
         messageId,
-        text,
+        text: botGroupPostText(text, group),
         queueFollowUps: followUps,
         images: post.images.map(({ path }) => path)
       })

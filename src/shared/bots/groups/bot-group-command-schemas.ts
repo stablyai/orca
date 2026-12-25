@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../agent-session/agent-session-attachments'
+import { botGroupPostWords } from '../bot-group-post-text'
 import { BotNameSchema } from '../bot-record-schemas'
 import {
   BotGroupRemoteBotsSchema as RemoteBots,
@@ -60,18 +61,21 @@ export const BotGroupReorder = lazyZodSchema(() =>
   GroupId.extend({ sidebarOrder: z.number().int().nonnegative() })
 )
 
+const PostText = lazyZodSchema(() => z.string().trim().max(100_000))
+
 export const BotGroupSend = lazyZodSchema(() =>
   Revision.extend({
     threadId: Room.shape.threadId,
     messageId: z.string().uuid(),
     followUps: z.enum(['steer', 'queue']).optional(),
-    text: z.string().trim().max(100_000),
+    // A host downgraded during upload must reject the new address rules instead of ignoring a flag.
+    text: z.union([PostText, z.object({ withMentionPunctuation: PostText })]),
     images: z
       .array(z.string().min(1).max(4096))
       .max(AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT, 'Group messages take up to 20 images.')
       .optional()
   }).refine(
-    (value) => value.text.length > 0 || (value.images?.length ?? 0) > 0,
+    ({ text, images }) => botGroupPostWords(text).length > 0 || (images?.length ?? 0) > 0,
     'Message text or image is required.'
   )
 )

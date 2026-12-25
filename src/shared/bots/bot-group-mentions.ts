@@ -6,11 +6,12 @@ import { replaceImageReferences } from '../native-chat/attachments/native-chat-i
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botGroupCompactCommand } from './groups/bot-group-compact-command'
-import { mentionStarts } from './groups/bot-group-mention-starts'
+import { gluedEnd, mentionStarts } from './groups/bot-group-mention-starts'
 import { addressBotReply } from './groups/bot-group-reply-address'
 import { BotFailureError } from './bot-failure-copy'
 
 type Room = Pick<BotGroup, 'members' | 'replyMode'> & {
+  legacyPunctuation?: boolean
   remoteMembers?: readonly Pick<BotGroupRemoteMember, 'environmentId' | 'botId' | 'name'>[]
 }
 type Named = Pick<Bot, 'id' | 'name'>
@@ -28,9 +29,6 @@ const EVERYONE = '@everyone'
 const MENTION_END = /^(?:$|[\s,:;!?)]|\.(?:\s|$))/u
 // Full-width `，、：！？`, escaped: the orcad bundle must stay ASCII.
 const LEADING_GAP = /^[\s,:!?\uFF0C\u3001\uFF1A\uFF01\uFF1F]*$/u
-// CJK runs the next word, or full-width punctuation (`，、。：；！？）`), straight onto a name.
-const GLUED_END =
-  /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\uFF0C\u3001\u3002\uFF1A\uFF1B\uFF01\uFF1F\uFF09]/u
 // A reply's `@Name` ends wherever no word character follows, or at glued CJK as in messages.
 const REPLY_MENTION_END = /^(?![\p{L}\p{N}_])/u
 const QUOTED_ROOM_HISTORY = /<quoted_room_history>[\s\S]*?(?:<\/quoted_room_history>|(?![\s\S]))/gu
@@ -88,7 +86,8 @@ export function botGroupMentions(
   text: string,
   members: readonly Named[],
   everyone: readonly string[],
-  nameEnd = MENTION_END
+  nameEnd = MENTION_END,
+  punctuation = false
 ): BotGroupMention[] {
   const mentions: BotGroupMention[] = []
   let leadingEnd: number | null = 0
@@ -117,7 +116,7 @@ export function botGroupMentions(
       if (nameEnd.test(after) && length >= strongLength) {
         strong = putCandidate(strong, bot.id, length > strongLength)
         strongLength = length
-      } else if (length >= longestSpelled && GLUED_END.test(after)) {
+      } else if (length >= longestSpelled && gluedEnd(after, text, start, punctuation)) {
         glued = putCandidate(glued, bot.id, length > gluedLength)
         gluedLength = length
       }
@@ -127,7 +126,8 @@ export function botGroupMentions(
     const broadcast =
       /^@everyone/iu.test(rest) &&
       (nameEnd.test(rest.slice(EVERYONE.length)) ||
-        (EVERYONE.length - 1 >= longestSpelled && GLUED_END.test(rest.slice(EVERYONE.length))))
+        (EVERYONE.length - 1 >= longestSpelled &&
+          gluedEnd(rest.slice(EVERYONE.length), text, start, punctuation)))
     // A member name spelled here (`Everyone Helper`) wins; one named exactly `Everyone` is ambiguous.
     const clash = broadcast && longest === EVERYONE.length - 1
     const mention: BotGroupMention =
@@ -161,7 +161,7 @@ export function remoteMemberKey(member: Pick<BotGroupRemoteMember, 'environmentI
   return `remote:${member.environmentId}:${member.botId}`
 }
 
-type RoomRoster = Pick<Room, 'members' | 'remoteMembers'>
+type RoomRoster = Pick<Room, 'members' | 'remoteMembers' | 'legacyPunctuation'>
 
 /** The room's members as mentions name them: local bots by id, remote ones by their key. */
 function roomNamed(group: RoomRoster, bots: readonly Named[]): Named[] {
@@ -193,7 +193,8 @@ export function roomMentions(
     text.replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank),
     roomNamed(group, bots),
     roomMemberIds(group),
-    nameEnd
+    nameEnd,
+    !group.legacyPunctuation && !nameEnd
   )
 }
 

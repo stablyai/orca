@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import type { ReactTestRenderer } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import type { BotGroup, BotGroupMessage } from '../../../src/shared/bots/bot-group'
+import { botGroupPostWords } from '../../../src/shared/bots/bot-group-post-text'
 import { BotGroupSend } from '../../../src/shared/bots/groups/bot-group-command-schemas'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { PendingNativeChatImage } from '../session/native-chat/composer/attachments/mobile-native-chat-image-attachment'
@@ -45,7 +46,7 @@ async function openRoom(posts: Map<string, BotGroupMessage>) {
         groupId: group.id,
         sequence: posts.size + 1,
         author: { kind: 'owner' },
-        text,
+        text: botGroupPostWords(text),
         createdAt: 1,
         turns: []
       }
