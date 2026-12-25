@@ -41,7 +41,7 @@ export default function TerminalUrlCard({
 
 function Prefetch({ href }: { href: string }): null {
   const peek = useContext(NativeChatLinkPeekContext)
-  useEffect(() => prefetchLinkPeek(peek, href), [peek, href])
+  useEffect(() => prefetchLinkPeek(peek, href, { routing: 'known' }), [peek, href])
   return null
 }
 

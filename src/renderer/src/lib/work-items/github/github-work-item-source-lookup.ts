@@ -49,6 +49,7 @@ type GitHubWorkItemByOwnerRepoLookupArgs = GitHubWorkItemLookupArgs & {
   type: 'issue' | 'pr'
   /** One light call for hover cards; older hosts ignore it. */
   preview?: boolean
+  speculative?: boolean
   accepts?: () => boolean
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
 }
@@ -166,7 +167,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
             ...(args.host ? { host: args.host } : {}),
             number: args.number,
             type: args.type,
-            ...(args.preview ? { preview: true } : {})
+            ...(args.preview ? { preview: true, speculative: args.speculative } : {})
           },
           {
             timeoutMs: 30_000,
@@ -193,7 +194,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           ...(args.host ? { host: args.host } : {}),
           number: args.number,
           type: args.type,
-          ...(args.preview ? { preview: true } : {}),
+          ...(args.preview ? { preview: true, speculative: args.speculative } : {}),
           ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
   if (args.accepts?.() === false) {

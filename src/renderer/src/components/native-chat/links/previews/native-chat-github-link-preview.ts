@@ -21,6 +21,10 @@ import {
 
 const previews = createHoverPreviewCache<GitHubWorkItem>({ freshMs: 60_000, maxEntries: 200 })
 const RESTARTED = Symbol('restarted')
+/** Lookups started before a card opened, which a busy host answers with null. */
+const speculating = new Set<string>()
+
+type PreviewLoadOptions = { speculative?: boolean }
 
 export const subscribeGitHubLinkPreview = previews.subscribe
 export const readGitHubLinkPreviewByKey = previews.read
@@ -34,6 +38,7 @@ async function lookup(
   repo: Repo,
   link: GitHubIssueOrPRLink,
   type: 'issue' | 'pr',
+  speculative: boolean,
   accepts?: () => boolean
 ): Promise<GitHubWorkItem | null> {
   return lookupGitHubWorkItemByOwnerRepoForSource({
@@ -50,6 +55,7 @@ async function lookup(
     number: link.number,
     type,
     preview: true,
+    ...(speculative ? { speculative } : {}),
     accepts
   })
 }
@@ -57,11 +63,12 @@ async function lookup(
 async function fetchPreview(
   repo: Repo,
   link: GitHubIssueOrPRLink,
+  speculative: boolean,
   accepts?: () => boolean
 ): Promise<GitHubWorkItem | null> {
-  const item = await lookup(repo, link, link.type, accepts)
+  const item = await lookup(repo, link, link.type, speculative, accepts)
   // Hosts without the preview lookup answer null for a PR asked for as an issue (bare #N links).
-  return item || link.type !== 'issue' ? item : lookup(repo, link, 'pr', accepts)
+  return item || link.type !== 'issue' ? item : lookup(repo, link, 'pr', speculative, accepts)
 }
 
 /** Lets a reopened card paint its last answer without a loading frame. */
@@ -74,7 +81,8 @@ export function readCachedGitHubLinkPreview(
 
 export function loadGitHubLinkPreview(
   repo: Repo,
-  link: GitHubIssueOrPRLink
+  link: GitHubIssueOrPRLink,
+  options?: PreviewLoadOptions
 ): Promise<GitHubWorkItem | null> {
   const authority = githubPreviewRepoAuthorityKey(repo)
   if (!authority) {
@@ -83,7 +91,7 @@ export function loadGitHubLinkPreview(
   const identity = githubPreviewRepoIdentity(repo)
   const read = (repos: readonly Repo[]) =>
     repos.find((row) => githubPreviewRepoIdentity(row) === identity) ?? null
-  return loadPreviewFromCatalog(authority, link, async (repos) => read(repos), read)
+  return loadPreviewFromCatalog(authority, link, async (repos) => read(repos), read, options)
 }
 
 /** Asks again even while the last answer is fresh: the pull request may have just changed. */
@@ -115,7 +123,8 @@ export function routedGitHubLinkPreviewKey(
 export async function loadRoutedGitHubLinkPreview(
   routeAuthority: HostAuthorityKey,
   link: GitHubIssueOrPRLink,
-  route?: GitHubPreviewRouteStore
+  route?: GitHubPreviewRouteStore,
+  options?: PreviewLoadOptions
 ): Promise<GitHubWorkItem | null> {
   const snapshot = route?.repos === useAppStore.getState().repos ? route : undefined
   // Keep routing current until a pending request settles, including after its card unmounts.
@@ -134,6 +143,7 @@ export async function loadRoutedGitHubLinkPreview(
         snapshot?.repos === repos
           ? snapshot.read()
           : readGitHubPreviewRouteRepo(repos, routeAuthority, link),
+      options,
       snapshot?.identities
     )
   } finally {
@@ -146,6 +156,7 @@ async function loadPreviewFromCatalog(
   link: GitHubIssueOrPRLink,
   select: (repos: readonly Repo[]) => Promise<Repo | null>,
   read: (repos: readonly Repo[]) => Repo | null,
+  { speculative = false }: PreviewLoadOptions = {},
   capturedIdentities?: ReadonlySet<string>
 ): Promise<GitHubWorkItem | null> {
   const repos = useAppStore.getState().repos
@@ -199,14 +210,25 @@ async function loadPreviewFromCatalog(
       )
     }
     if (accepts()) {
-      const item = await Promise.race([
+      const key = githubLinkPreviewKey(repo, link)
+      const load = () =>
         previews.load(
-          githubLinkPreviewKey(repo, link),
-          () => fetchPreview(repo, link, accepts),
+          key,
+          () => {
+            if (!speculative) {
+              return fetchPreview(repo, link, false, accepts)
+            }
+            speculating.add(key)
+            return fetchPreview(repo, link, true, accepts).finally(() => speculating.delete(key))
+          },
           accepts
-        ),
-        restarted
-      ])
+        )
+      const joined = !speculative && speculating.has(key)
+      let item = await Promise.race([load(), restarted])
+      if (item === null && joined && accepts()) {
+        // The host may have been too busy for a card nobody had opened yet.
+        item = await Promise.race([load(), restarted])
+      }
       if (item !== RESTARTED && accepts()) {
         return item
       }
@@ -219,5 +241,7 @@ async function loadPreviewFromCatalog(
     stop()
   }
   // The card keeps its key across a binding that changed and came back, so nothing else asks again.
-  return restored() ? loadPreviewFromCatalog(routeAuthority, link, select, read) : null
+  return restored()
+    ? loadPreviewFromCatalog(routeAuthority, link, select, read, { speculative })
+    : null
 }

@@ -16,38 +16,45 @@ vi.mock('../repositories/github-work-item-link-repository', () => ({
 }))
 vi.mock('../client/fetch/work-item-preview', () => ({ fetchWorkItemPreview: vi.fn() }))
 
-it('keeps previews behind earlier operations and frees the slot after a failed lookup', async () => {
+const look = (options: { preview: true; speculative?: boolean }) =>
+  getWorkItemByOwnerRepo('/app', { owner: 'acme', repo: 'app' }, 1, 'pr', null, {}, options)
+
+it('starts an opened card after queued actions but before queued refreshes', async () => {
   await Promise.all(Array.from({ length: 4 }, () => acquire()))
   const started: string[] = []
-  const operation = async (name: string) => {
-    await acquire()
+  const operation = async (name: string, kind?: 'refresh') => {
+    await acquire(undefined, kind)
     started.push(name)
     release()
   }
   vi.mocked(fetchWorkItemPreview).mockImplementationOnce(async () => {
-    started.push('preview')
+    started.push('card')
     throw new Error('offline')
   })
-  const edit = operation('edit')
+  const queued = [operation('refresh 1', 'refresh'), operation('edit')]
   const controller = new AbortController()
   const cancelled = acquire(controller.signal)
-  const ready = operation('ready')
-  const preview = getWorkItemByOwnerRepo(
-    '/app',
-    { owner: 'acme', repo: 'app' },
-    1,
-    'pr',
-    null,
-    {},
-    { preview: true }
-  )
+  queued.push(operation('ready'), operation('refresh 2', 'refresh'))
+  const card = look({ preview: true })
   controller.abort()
   await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' })
-  const later = operation('later')
+  queued.push(operation('later'))
   release()
-  await Promise.all([edit, ready, preview, later])
+  await Promise.all([...queued, card])
   for (let held = 0; held < 3; held += 1) {
     release()
   }
-  expect(started).toEqual(['edit', 'ready', 'preview', 'later'])
+  expect(started).toEqual(['refresh 1', 'edit', 'ready', 'card', 'refresh 2', 'later'])
+})
+
+it('drops a lookup for an unopened card rather than take the last slot or queue', async () => {
+  vi.mocked(fetchWorkItemPreview).mockClear()
+  await Promise.all(Array.from({ length: 3 }, () => acquire()))
+  await expect(look({ preview: true, speculative: true })).resolves.toBeNull()
+  expect(fetchWorkItemPreview).not.toHaveBeenCalled()
+  release()
+  await look({ preview: true, speculative: true })
+  expect(fetchWorkItemPreview).toHaveBeenCalledOnce()
+  release()
+  release()
 })
