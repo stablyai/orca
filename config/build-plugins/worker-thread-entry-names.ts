@@ -29,6 +29,7 @@ export const WORKER_THREAD_ENTRY_NAMES = [
   'google-pdf-text-worker-entry',
   'cdp-screenshot-stitch-worker-entry',
   'browser-cookie-source-sites-worker-entry',
+  'runtime-image-preview-worker-entry',
   ...(['backup', 'writer'] as const).map((kind) => `profile-state-${kind}-worker-entry` as const),
   'plugin-source-transpile-worker-entry',
   'worktree-catalog-worker-entry'
