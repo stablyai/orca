@@ -24,6 +24,7 @@ async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> 
   const outcome = await attemptStructuredAgentSessionSend({
     entry,
     target: runtime.target,
+    signal: runtime.abort.signal,
     reconcile: runtime.activity.settle,
     beforeIssue: () => {
       runtime.activity.issue()

@@ -251,6 +251,7 @@ describe('teammate view host status, chat materialization, and device-scoped cha
       },
       target,
       beforeIssue: () => {},
+      signal: new AbortController().signal,
       abandoned: () => false,
       reconcile: () => {}
     })
