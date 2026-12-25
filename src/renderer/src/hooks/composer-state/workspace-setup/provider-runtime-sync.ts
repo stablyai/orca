@@ -1,3 +1,4 @@
+import type { HookCheckResult } from '../../../../../shared/rpc-contract/repo-rpc-results'
 import type { ComposerModel } from '../composer-model'
 
 export type ComposerProviderRuntimeSyncInput = Pick<
@@ -29,7 +30,7 @@ import { useAppStore } from '@/store/index'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { type HookCheckResult, checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
+import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   getRepoSetupAgentStartupPolicy,
