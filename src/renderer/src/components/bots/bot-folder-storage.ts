@@ -238,9 +238,11 @@ function unfoldAvatarFolder(
     toggleBotFolder(original)
     return true
   }
+  let failureReported = false
   void saveFolders((layout) => {
     const folder = findEntryFolder(layout.folders, entryId, original.id)
     if (!folder || !current()) {
+      failureReported = true
       expectedFolder.onFailure()
       return layout
     }
@@ -252,7 +254,11 @@ function unfoldAvatarFolder(
       folders: layout.folders.map((f) => (f === folder ? { ...f, folded: false } : f))
     }
   }).then((saved) => {
-    if (!saved && readBotFolderEntryFolded(entryId, expectedFolder.id) !== false) {
+    if (
+      !saved &&
+      !failureReported &&
+      readBotFolderEntryFolded(entryId, expectedFolder.id) !== false
+    ) {
       expectedFolder.onFailure()
     }
   })
