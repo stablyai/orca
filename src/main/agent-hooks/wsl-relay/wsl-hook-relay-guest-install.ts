@@ -1,9 +1,9 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   WSL_HOOK_FS_METHODS,
   WSL_POLYTOKEN_ADMISSION_METHOD,
   wslHookRelayEndpointFilePath
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import { isPlainRecord } from '#shared/validation/plain-record'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 import type { ManagedHookDetectionSettings } from '../installation/managed-hook-detection-commands'
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
