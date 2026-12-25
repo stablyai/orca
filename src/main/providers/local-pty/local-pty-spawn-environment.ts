@@ -17,7 +17,7 @@ import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import type { PtySpawnOptions } from '../pty/provider-contract'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
-import { removeWin32OpenSshPosixFdStateEnv } from '../../../shared/shell/launch/win32-openssh-posix-fd-state-env'
+import { removeWin32OpenSshPosixFdStateEnv } from '#shared/shell/launch/win32-openssh-posix-fd-state-env'
 
 /** Pane ownership must be fresh even when Orca itself was launched inside an agent. */
 export function buildLocalPtySpawnEnvironment(args: {

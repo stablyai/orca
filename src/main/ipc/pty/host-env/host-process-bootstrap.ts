@@ -10,7 +10,7 @@ import {
   withLiveHostProcessToken
 } from './host-process-token'
 import { stripInheritedOrcaIdentityEnv } from './inherited-orca-identity-env'
-import { removeWin32OpenSshPosixFdStateEnv } from '../../../../shared/shell/launch/win32-openssh-posix-fd-state-env'
+import { removeWin32OpenSshPosixFdStateEnv } from '#shared/shell/launch/win32-openssh-posix-fd-state-env'
 
 export type { HostProcessBootstrap, HostProcessEntryKind }
 
