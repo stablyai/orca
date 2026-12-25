@@ -143,6 +143,25 @@ it('keeps the text over a Connect that fails between two disconnects', () => {
   expect(storedTexts()).toEqual(['typed'])
 })
 
+it('keeps a new text in a workspace removed here and made anew while disconnected', () => {
+  const layout = { worktreeId: WS, groups: [], tabs: [], editorFiles: [], browserTabs: [] }
+  layouts.partitions.applyDesktopOverlayPatch(
+    ENV,
+    'main',
+    { workspacesRemoved: [WS] },
+    { layoutOf: () => layout }
+  )
+  connection(1).dispose()
+  layouts.partitions.onPureClientActivated(ENV)
+  settle()
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('new') })
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', {
+    draftsRemove: Object.keys(draft('new')),
+    workspacesGone: [WS]
+  })
+  expect(storedTexts()).toEqual(['new'])
+})
+
 describe('on a server that went back to an older Orca, whose tabs could not be handed back', () => {
   const saveToSession = (...drafts: ReturnType<typeof draft>[]): void => {
     saved = {
@@ -276,7 +295,7 @@ it('forgets a kept text that a window saved and then discarded before it settled
   connection(1).dispose()
   for (const files of [[typed], []]) {
     saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: files } }
-    layouts.partitions.overlay.noteSavedSession(ENV)
+    layouts.partitions.overlay.noteSavedSession(ENV, 'main')
   }
   layouts.partitions.onPureClientActivated(ENV)
   settle()
@@ -317,17 +336,72 @@ it.each(['session:set', 'session:patch'])(
   }
 )
 
-it('keeps only the newer text when a second window typed on', () => {
+it.each([
+  ['main', 'w2'],
+  ['w2', 'main']
+])('keeps only the newer text when %s had it first and %s typed on', (first, second) => {
   windows = ['main', 'w2']
   for (const [windowKey, text] of [
-    ['main', 'a'],
-    ['w2', 'a'],
-    ['w2', 'ab']
+    [first, 'a'],
+    [second, 'a'],
+    [second, 'ab']
   ] as const) {
     layouts.partitions.applyDesktopOverlayPatch(ENV, windowKey, { draftsSet: draft(text) })
   }
   connection(1).dispose()
   expect(storedTexts()).toEqual(['ab'])
+})
+
+describe('a text only a second window shows', () => {
+  const closeSecondWindow = (): void => {
+    windows = ['main']
+    layouts.onWindowClosed('w2')
+  }
+  const save = (windowKey: string, ...drafts: ReturnType<typeof draft>[]): void => {
+    const files = drafts.flatMap((texts) => Object.values(texts))
+    saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: files } }
+    layouts.partitions.overlay.noteSavedSession(ENV, windowKey)
+  }
+
+  beforeEach(() => {
+    windows = ['main', 'w2']
+    layouts.partitions.setHandoverSettled(ENV, true, null, saved, 'w2')
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'w2', { draftsSet: draft('typed') })
+    connection(1).dispose()
+  })
+
+  it.each([
+    ['closes before the main window saves', [closeSecondWindow, () => save('main')]],
+    ['closes after the main window saved', [() => save('main'), closeSecondWindow]],
+    [
+      'saves it before the main window saves',
+      [() => save('w2', draft('typed')), closeSecondWindow, () => save('main')]
+    ],
+    [
+      'saves it after the main window saved',
+      [() => save('main'), () => save('w2', draft('typed')), closeSecondWindow]
+    ]
+  ])('is offered once when that window %s', async (_, steps) => {
+    steps.forEach((step) => step())
+    await restart()
+    expect(storedTexts()).toEqual(['typed'])
+
+    layouts.partitions.onPureClientActivated(ENV)
+    settle()
+    expect(storedTexts()).toEqual(['typed'])
+    await restart()
+    expect(storedTexts()).toEqual(['typed'])
+  })
+
+  it('does not come back once the main window took it over and discarded it', async () => {
+    closeSecondWindow()
+    save('main')
+    await restart()
+    save('main', draft('typed'))
+    save('main')
+    await restart()
+    expect(storedTexts()).toEqual([])
+  })
 })
 
 const waitingDraft = (text: string, filePath?: string) =>

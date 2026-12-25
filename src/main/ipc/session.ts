@@ -66,10 +66,10 @@ export function registerSessionHandlers(
   const isFenced = (hostId?: string | null): boolean =>
     isSessionPartitionFenced(store, runtime, hostId)
 
-  const noteSaved = (hostId: string | null | undefined): void => {
+  const noteSaved = (hostId: string | null | undefined, windowKey: string): void => {
     const environmentId = runtimeEnvIdOf(hostId)
     if (environmentId) {
-      runtime.remoteServerLayouts?.partitions.overlay.noteSavedSession(environmentId)
+      runtime.remoteServerLayouts?.partitions.overlay.noteSavedSession(environmentId, windowKey)
     }
   }
 
@@ -150,7 +150,7 @@ export function registerSessionHandlers(
       runWithDraftWriteWindow(senderWindowKey, () => {
         store.parts.sessionSnapshots.setWorkspaceSession(next, hostId)
       })
-      noteSaved(hostId)
+      noteSaved(hostId, senderWindowKey)
       recordSessionWriteTrace({
         op: 'set',
         hostId,
@@ -194,7 +194,7 @@ export function registerSessionHandlers(
     runWithDraftWriteWindow(senderWindowKey, () => {
       store.parts.sessionSnapshots.patchWorkspaceSession(save, hostId, written)
     })
-    noteSaved(hostId)
+    noteSaved(hostId, senderWindowKey)
     if (partitionAdvance) {
       advanceSavedPartitionForViewWrite({
         hostId: normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID,

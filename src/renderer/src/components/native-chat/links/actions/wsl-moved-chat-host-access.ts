@@ -32,7 +32,7 @@ export function reportUnresolvedChatFileLink(
   pathText: string,
   { wslMove, runtimeEnvironmentId }: NativeChatFileLinkContext
 ): void {
-  if (wslMove?.hostRoot !== null) {
+  if (!wslMove || wslMove.isProjectListed) {
     showFileLinkUnresolvedToast(pathText)
     return
   }
