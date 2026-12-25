@@ -177,6 +177,7 @@
         "alreadyAdded": "{{distro}} 已是主機。",
         "distroStopped": "讀取清單後，{{distro}} 已停止。選擇「啟動並新增」以啟動它。",
         "distroUnverifiable": "WSL 沒有回應 {{distro}} 是否正在執行。請重新整理清單，或從對話框新增，系統會視需要啟動它。",
+        "distroListUnavailable": "Windows 沒有向 Orca 提供已安裝的 WSL 發行版清單。請稍後再試。",
         "wsl1": "{{distro}} 使用 WSL 1，Orca 已不再支援。請在 Windows 終端機中使用以下命令將其轉換為 WSL 2：{{command}}",
         "notRegistered": "{{distro}} 不是已安裝的 WSL 發行版。請在 Windows 終端機中執行 {{command}} 查看已安裝的發行版，或重新安裝它後再試一次。",
         "sshManaged": "{{distro}} 已在為「{{server}}」執行 Orca 伺服器，此電腦透過 SSH 存取該伺服器。請先移除該伺服器；目前尚不支援將其移轉為 WSL 主機。"
@@ -5004,9 +5005,9 @@
         "unreadableSkillSource": "技能資料夾沒有回應，因此此狀態可能不完整。"
       },
       "useMacosTccPromptNotice": {
-        "titleOne": "macOS 剛剛顯示了檔案存取提示",
+        "fileAccessTitle": "macOS 要求存取檔案",
         "titleMany": "macOS 已顯示 {{count}} 個檔案存取提示",
-        "subtitle": "開啟「完全取用磁碟」後就不會再出現這些提示。",
+        "subtitle": "開啟「完全取用磁碟」可減少這些提示。",
         "enable": "開啟「完全取用磁碟」",
         "close": "關閉",
         "dismiss": "不再顯示"
@@ -11649,7 +11650,7 @@
           "nestedWorkerDepthTitle": "工作者巢狀層數上限",
           "nestedWorkerDepthDescription": "設定工作者可執行的層數。設為 1 時，只有協調者能啟動工作者。",
           "7bc082f4de": "複製安裝命令",
-          "workerAutoReleaseTitle": "自動關閉已完成的工作代理程式",
+          "workerAutoReleaseTitle": "自動關閉已完成的工作者",
           "workerAutoReleaseDescription": "工作者完成 2 分鐘後，關閉它的終端機或聊天，除非你選擇「保持開啟」。若有更多工作，則重新計時。",
           "workerAutoReleaseKeywordClose": "關閉",
           "workerAutoReleaseKeywordRelease": "釋放",
@@ -16142,6 +16143,7 @@
           "forceUpdate": "強制更新",
           "chip": "WSL",
           "notStartedAsWslHost": "此伺服器是由 SSH 主機啟動，因此無法將專案移到這裡。請以 WSL 主機身分重新啟動它來修正此問題。",
+          "distroIdUnproven": "此伺服器啟動時缺少 Windows 為此發行版指派的 ID，因此無法將專案移到這裡。請重新啟動它來修正此問題。",
           "restartAsWslHost": {
             "button": "以 WSL 主機身分重新啟動",
             "title": "要以 WSL 主機身分重新啟動嗎？",
@@ -20934,7 +20936,7 @@
                       "intro": {
                         "title": "帶上你的 Chrome 擴充功能",
                         "everydayTitle": "你常用的瀏覽器工具，盡在 Orca",
-                        "body": "從 Chrome Web Store 安裝擴充功能，並將其釘選在網址列旁。",
+                        "body": "從 Chrome Web Store 安裝擴充功能，並將其固定在網址列旁。",
                         "action": "開啟 Chrome Web Store",
                         "secondaryAction": "知道了"
                       }
@@ -23468,7 +23470,7 @@
         "pendingWork": "請等候待處理的工作和訊息處理完畢，再使用此命令。",
         "pickDropsApprovals": "該代理程式無法在執行前詢問，而此聊天會請求核准，因此聊天會維持使用原本的代理程式。",
         "pickUnavailable": "執行此聊天的電腦無法使用所選的代理程式，因此會維持使用目前的代理程式。請在該電腦安裝該代理程式或選擇其他代理程式。",
-        "workerTaskOpen": "此對話仍有未完成的工作任務。",
+        "workerTaskOpen": "此對話仍有未完成的工作者任務。",
         "waitForWorkerTask": "請在該任務結束後再試一次。"
       },
       "taskList": {
@@ -23668,11 +23670,11 @@
           "ultracode": "Ultracode",
           "fast": "快速",
           "minimal": "最小",
-          "low": "低",
-          "medium": "中",
-          "high": "高",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High",
           "xhigh": "極高",
-          "max": "最大",
+          "max": "Max",
           "ultra": "極致",
           "persistent": "持續",
           "standard": "標準"
@@ -23710,7 +23712,7 @@
         "commandAttachmentsUnsupported": "使用聊天工作階段命令前，請先移除附件。",
         "optionValueShort": {
           "minimal": "最小",
-          "medium": "中",
+          "medium": "Med",
           "xhigh": "極高"
         },
         "imageUnavailable": "無法預覽",
@@ -24037,7 +24039,11 @@
         "attach": "附加檔案",
         "tooManyAttachments": "每個回答最多可附加 {{count}} 個檔案。",
         "noAttachments": "此問題僅接受選項回答，無法一併附加檔案。",
-        "attachFolded": "請先展開此問題，才能為其回答附加檔案。"
+        "attachFolded": "請先展開此問題，才能為其回答附加檔案。",
+        "backToDraft": "返回草稿",
+        "less": "收起",
+        "full": "全文",
+        "question": "問題"
       },
       "ask": {
         "awaiting": "等待使用者輸入：",
@@ -25705,7 +25711,7 @@
           "right": "要關閉右側的分頁嗎？",
           "left": "要關閉左側的分頁嗎？",
           "editors": "要關閉所有編輯器分頁嗎？",
-          "description": "所選分頁將會關閉。已釘選的分頁會保持開啟。",
+          "description": "所選分頁將會關閉。已固定的分頁會保持開啟。",
           "confirm": "關閉分頁"
         },
         "chatRename": {
@@ -26684,6 +26690,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "此開關僅適用於這台電腦。Orca 透過 WSL 或 SSH 設定的伺服器本身不會傳送匿名使用資料。執行 Orca 應用程式的其他電腦有自己的開關。",
+        "diagnosticsThisComputer": "此檔案涵蓋這台電腦上的 Orca，不包括 {{host}} 上的 Orca。",
         "loadFailed": "無法載入此主機的設定。",
         "updateHostToChange": "請更新 {{host}} 上的 Orca，才能在該處變更此設定。",
         "updateFailed": "無法更新 {{host}} 上的設定。",
@@ -27658,10 +27666,10 @@
       "configDefault": "設定中的預設值"
     },
     "thinking": {
-      "high": "高",
-      "low": "低",
-      "max": "最大",
-      "medium": "中",
+      "high": "High",
+      "low": "Low",
+      "max": "Max",
+      "medium": "Medium",
       "minimal": "最小",
       "off": "關閉",
       "xhigh": "極高"
@@ -30410,6 +30418,7 @@
       "automationsPendingMany": "主機上有 {{n}} 個自動化暫時處於關閉狀態。Orca 會持續要求主機將其重新開啟。",
       "reset": "移動已停止，所有內容都已還原。這些專案會像之前一樣在這台電腦上運作；已暫停的終端機會在你開啟時重新啟動。",
       "resetReason": "停止原因：{{detail}}",
+      "resetHostNotProven": "{{distro}} 中的 Orca 伺服器無法確認自己在此發行版中執行。請結束並重新開啟 Orca，然後在設定中連線 {{distro}} 主機。如果該主機顯示「以 WSL 主機身分重新啟動」，請選擇它，然後再試一次。",
       "waiting": "此次移動可能已到達 {{distro}} 主機，但主機沒有回應。在主機回應之前，這些專案在這裡會保持唯讀。請在設定中連線該主機，然後再次開啟此對話方塊並開始移動：Orca 會先完成或復原這次移動。",
       "reloading": "正在重新載入…",
       "reload": "立即重新載入",
@@ -30443,6 +30452,7 @@
       "hostUpdateRequired": "{{distro}} 主機執行的是舊版 Orca。請在設定中更新，然後再試一次。",
       "hostLaunchUnproven": "{{distro}} 中的 Orca 伺服器與你目前使用的 Orca 版本相同，但無法接收這些專案，因此更新也無法解決問題。它可能不是以 WSL 主機身分啟動，而是由 SSH 主機等其他方式啟動。請在設定中移除 {{distro}} 主機，再重新新增。",
       "hostNotWslLaunched": "{{distro}} 中的 Orca 伺服器並非以 WSL 主機身分啟動（通常是由此發行版的 SSH 主機啟動），因此無法接收這些專案。更新也沒有幫助。請在設定中對 {{distro}} 主機選擇「以 WSL 主機身分重新啟動」，然後再試一次。",
+      "hostDistroIdUnproven": "{{distro}} 中的 Orca 伺服器啟動時缺少 Windows 為此發行版指派的 ID，因此無法接收這些專案。請在設定中對 {{distro}} 主機選擇「以 WSL 主機身分重新啟動」，然後再試一次。",
       "terminalsBlocked": "這些專案中的部分終端機、代理程式或自動化正在忙碌。未移動任何內容。",
       "exportIncomplete": "這些專案中的部分已儲存狀態目前還無法移動，因此未移動任何內容：",
       "exportIncompletePreview": "這些專案中的部分已儲存狀態目前還無法移動：",
@@ -30460,11 +30470,13 @@
       "unknownTerminalService": "未移動任何內容，因為 Orca 無法判斷其終端機服務的另一個版本是否仍在執行。請於一分鐘後再試一次。如果持續發生，請重新啟動電腦。",
       "scopeChanged": "準備移動期間有專案發生變更，因此未移動任何內容。請檢查專案後再試一次。",
       "cancelled": "移動已取消。未移動任何內容。",
+      "cancelledAfterPause": "移動已取消。未移動任何內容。已暫停的終端機會在你開啟時重新啟動。",
       "finishedEarlierMove": "Orca 先完成了先前一次移至 {{distro}} 的操作。請重新載入視窗，然後重新開始此次移動。",
       "mappedDriveUnverifiable": "Orca 無法檢查部分專案所在的磁碟機代號。請確認該磁碟機已連線，然後再試一次。",
       "nothingMovable": "這些專案目前都還無法移至 {{distro}} 主機。每個專案都會說明原因。",
       "unsavedTextNotKept": "未移動任何內容，因為移動無法保留這些檔案中未儲存的變更。請儲存或關閉它們後再試一次：",
-      "windowNotSaved": "未移動任何內容，因為有 Orca 視窗未能及時儲存其未儲存的文字。請再試一次。"
+      "windowNotSaved": "未移動任何內容，因為有 Orca 視窗未能及時儲存其未儲存的文字。請再試一次。",
+      "windowNotPaused": "未移動任何內容，因為 Orca 無法暫停其視窗「{{window}}」。請再試一次。如果問題持續發生，請先關閉該視窗。"
     },
     "step": {
       "preparing": "準備中",
@@ -30575,7 +30587,8 @@
       "autoMovedNoticeSkipped_other": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
       "autoMovedNoticeSkippedNamed_one": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案：{{names}}。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
       "autoMovedNoticeSkippedNamed_other": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案：{{names}}。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} 及其他 {{others}} 個"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} 及其他 {{others}} 個",
+      "distroReplacedWindowNotSaved": "未移動任何內容。請檢查每個視窗中未儲存的變更，並在再次嘗試「移到主機」前保留每個版本的副本。"
     },
     "bridgePrompt": {
       "label": "將專案移至 {{distro}} 主機",
@@ -34879,6 +34892,7 @@
         "step2Title": "加入 Discord",
         "step2Desc": "將 Orca 應用程式安裝到伺服器，或與伺服器管理員分享一次性邀請連結。",
         "existingServers": "已安裝 Orca 的伺服器",
+        "newServers": "邀請後新增的伺服器",
         "addToServer": "新增",
         "step2InviteHint": "此邀請僅用於安裝 Orca 應用程式，不會連結任何人的 Discord 帳戶。你可以自行核准，或將這個一次性邀請連結傳給伺服器管理員。",
         "preparingLink": "正在準備邀請連結…",
@@ -35354,7 +35368,6 @@
       "add": "加入 bots 或群組聊天",
       "delete": "刪除資料夾",
       "keep": "要刪除「{{name}}」嗎？bots 和群組聊天會移回最上層，所有對話都會保留。",
-      "destination": "移至",
       "moveInto": "將所選項目移至「{{name}}」。",
       "moveCount": "將所選項目移至新資料夾（{{count}}）。",
       "explain": "將相關的 bots 和群組聊天歸在一起，顯示在側邊欄中。",
@@ -35374,7 +35387,6 @@
       "imageError": "無法載入此圖片。請改用其他檔案。",
       "formats": "PNG、JPEG 或 WebP，上限 10 MB",
       "local": "這台電腦",
-      "find": "搜尋 bots 和群組聊天",
       "noMore": "沒有其他可用的 bots 或群組聊天。",
       "move": "移至資料夾",
       "up": "上移",
@@ -35393,7 +35405,8 @@
       "last": "此資料夾中的最後一個待決定項目",
       "unavailable": "目前沒有待決定的項目。",
       "activity": "檢視活動",
-      "loadFailed": "無法載入待決定的項目。"
+      "loadFailed": "無法載入待決定的項目。",
+      "hiddenByHost": "「主機」篩選條件會隱藏 {{name}}。"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "僅限此聊天",
@@ -35885,6 +35898,7 @@
     "toolsLabel": "應用程式工具",
     "workspaces": "工作區",
     "more": "更多",
+    "resources": "資源",
     "customize": "自訂",
     "pageRegion": "頁面",
     "account": "帳戶",
@@ -36002,7 +36016,7 @@
     "accessRequest": "{{name}} 要求存取權限",
     "accessContext": "存取要求 · {{source}}",
     "caughtUp": "都已處理完畢",
-    "caughtUpDetail": "等待你的代理程式、有待辦任務的 bots 以及已完成的工作會顯示在這裡。執行中的代理程式會留在工作區卡片上。",
+    "caughtUpDetail": "代理程式通知會顯示在這裡。",
     "itemNeedsYou": "需要你",
     "itemNoLongerNeedsYou": "不再需要你",
     "accessContextExpires": "存取要求 · {{source}} · 將於 {{left}} 後過期",

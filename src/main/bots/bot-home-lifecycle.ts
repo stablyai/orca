@@ -11,7 +11,7 @@ import {
   botHomeAgent,
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../shared/bots/workspaces/bot-homes'
 import { isAgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotHomeSave } from './bot-controller-store'
 import type { MoveRunChat } from '../automations/run-history/run-writer'

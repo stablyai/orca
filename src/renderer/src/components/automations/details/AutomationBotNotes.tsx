@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { AttentionDot } from '@/components/bots/AttentionDot'
-import { eventWithPlace } from '@/components/bots/bot-automation-when'
+import { AttentionDot } from '@/components/bots/needs-you/AttentionDot'
+import { eventWithPlace } from '@/components/bots/automations/bot-automation-when'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationOwnerRef } from '#shared/automations/ownership/automation-owner-ref'
