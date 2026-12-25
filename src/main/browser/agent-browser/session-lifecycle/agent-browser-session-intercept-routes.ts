@@ -14,7 +14,7 @@ export type RouteCommand = {
 }
 
 /** The request routes one helper session has installed, as far as its replies confirm. */
-export class AgentBrowserSessionRoutes {
+export class AgentBrowserSessionInterceptRoutes {
   // Replaced, never cleared, when the helper restarts: late replies write to the old set.
   private active = new Set<string>()
   private raw: InstalledRoutes | undefined

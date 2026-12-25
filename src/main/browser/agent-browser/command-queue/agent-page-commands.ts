@@ -15,7 +15,7 @@ import { runWithActionEffects } from '../observation/agent-browser-action-effect
 import { AGENT_BROWSER_CLEANUP_TIMEOUT_MS } from '../session-lifecycle/agent-browser-cleanup-options'
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 import type { AgentBrowserSessions } from '../session-lifecycle/agent-browser-sessions'
-import type { AgentPageRoutes } from '../session-lifecycle/agent-page-routes'
+import type { AgentPageInterceptRoutes } from '../session-lifecycle/agent-page-intercept-routes'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import type { AgentPageTargets } from '../session-routing/agent-page-targets'
 import type { RegisteredBrowserPages } from '../session-routing/registered-browser-pages'
@@ -35,7 +35,7 @@ import type { AgentPageQueues } from './agent-page-queues'
 type AgentPageCommandsHost = {
   browserManager: Pick<BrowserManager, 'control' | 'getGuestWebContentsId' | 'paintHolds'>
   effects: Pick<AgentPageActionEffects, 'hostFor'>
-  pageRoutes: Pick<AgentPageRoutes, 'deliverPageCommand'>
+  interceptRoutes: Pick<AgentPageInterceptRoutes, 'deliverPageCommand'>
   pages: Pick<RegisteredBrowserPages, 'getWebContents' | 'livePageUrls'>
   queues: Pick<AgentPageQueues, 'add' | 'process'>
   refPages: Pick<SnapshotRefPages, 'assertElementTargets'>
@@ -147,7 +147,7 @@ export class AgentPageCommands {
                       })
                     : execute(session, target)
                 const deliver = (): Promise<T> =>
-                  this.host.pageRoutes.deliverPageCommand(session, target, options, perform)
+                  this.host.interceptRoutes.deliverPageCommand(session, target, options, perform)
                 const guarded = (): Promise<T> =>
                   expectedUrl === undefined
                     ? deliver()

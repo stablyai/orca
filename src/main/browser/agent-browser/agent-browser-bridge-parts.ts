@@ -9,7 +9,7 @@ import { AgentBrowserHelperCommands } from './helper-process/agent-browser-helpe
 import { AgentBrowserHelperProcess } from './helper-process/agent-browser-helper-process'
 import { AgentBrowserSessions } from './session-lifecycle/agent-browser-sessions'
 import { AgentPageLifecycle } from './session-lifecycle/agent-page-lifecycle'
-import { AgentPageRoutes } from './session-lifecycle/agent-page-routes'
+import { AgentPageInterceptRoutes } from './session-lifecycle/agent-page-intercept-routes'
 import { AgentBrowserTabs } from './session-routing/agent-browser-tabs'
 import { AgentPageRouting } from './session-routing/agent-page-routing'
 import { AgentPageTargets } from './session-routing/agent-page-targets'
@@ -34,7 +34,7 @@ export function createAgentBrowserBridgeParts(
   const refPages = new SnapshotRefPages(browserManager)
   const queues = new AgentPageQueues()
 
-  const process = new AgentBrowserHelperProcess({
+  const helperProcess = new AgentBrowserHelperProcess({
     session: (sessionName) => sessions.get(sessionName),
     retireSession: (sessionName) => sessions.destroy(sessionName),
     commandError: (...args) => helperCommands.commandError(...args)
@@ -42,12 +42,12 @@ export function createAgentBrowserBridgeParts(
   const sessions: AgentBrowserSessions = new AgentBrowserSessions({
     browserManager,
     pages,
-    process,
+    helperProcess,
     queues,
     watchPopupClose,
-    forgetAllPageRoutes: () => pageRoutes.forgetAll()
+    forgetAllInterceptRoutes: () => interceptRoutes.forgetAll()
   })
-  const pageRoutes: AgentPageRoutes = new AgentPageRoutes({
+  const interceptRoutes: AgentPageInterceptRoutes = new AgentPageInterceptRoutes({
     sessions,
     queues,
     exec: (...args) => helperCommands.exec(...args),
@@ -57,9 +57,9 @@ export function createAgentBrowserBridgeParts(
     sessions,
     queues,
     pages,
-    pageRoutes,
+    interceptRoutes,
     refPages,
-    process
+    helperProcess
   })
   const lifecycle: AgentPageLifecycle = new AgentPageLifecycle({
     browserManager,
@@ -67,7 +67,7 @@ export function createAgentBrowserBridgeParts(
     routing,
     targets,
     sessions,
-    pageRoutes,
+    interceptRoutes,
     tabsChanged
   })
 
@@ -81,7 +81,7 @@ export function createAgentBrowserBridgeParts(
   const commands = new AgentPageCommands({
     browserManager,
     effects,
-    pageRoutes,
+    interceptRoutes,
     pages,
     queues,
     refPages,
@@ -100,8 +100,8 @@ export function createAgentBrowserBridgeParts(
   const executor: AgentBrowserCommandExecutor = {
     browserManager,
     sessions,
-    enableRoutes: (...args) => pageRoutes.enable(...args),
-    disableRoutes: (...args) => pageRoutes.disable(...args),
+    enableRoutes: (...args) => interceptRoutes.enable(...args),
+    disableRoutes: (...args) => interceptRoutes.disable(...args),
     enqueueTargetedCommand: (...args) => commands.enqueueTargetedCommand(...args),
     enqueuePageAction: (...args) => commands.enqueuePageAction(...args),
     enqueueInertAction: (...args) => commands.enqueueInertAction(...args),

@@ -22,7 +22,7 @@ import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-brow
 import type { AgentBrowserSession } from './agent-browser-session'
 import type { AgentBrowserSessions } from './agent-browser-sessions'
 
-type AgentPageRoutesHost = {
+type AgentPageInterceptRoutesHost = {
   sessions: Pick<AgentBrowserSessions, 'ensure' | 'get' | 'requireLive'>
   queues: Pick<AgentPageQueues, 'runningCommand'>
   exec: AgentBrowserHelperCommands['exec']
@@ -30,12 +30,12 @@ type AgentPageRoutesHost = {
 }
 
 /** The request routes an agent enabled on each page, kept so a new guest or helper gets them back. */
-export class AgentPageRoutes {
+export class AgentPageInterceptRoutes {
   // Enabled routes belong to the page and outlive any one guest or helper.
   private readonly unconfirmedDisables = new Set<string>()
   private readonly enabledPatterns = new Map<string, Set<string>>()
 
-  constructor(private readonly host: AgentPageRoutesHost) {}
+  constructor(private readonly host: AgentPageInterceptRoutesHost) {}
 
   hasRoutes(sessionName: string): boolean {
     return this.enabledPatterns.has(sessionName)

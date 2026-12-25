@@ -18,7 +18,7 @@ import {
 import { AGENT_BROWSER_CLEANUP_TIMEOUT_MS } from '../session-lifecycle/agent-browser-cleanup-options'
 import type { AgentBrowserSession } from '../session-lifecycle/agent-browser-session'
 import type { AgentBrowserSessions } from '../session-lifecycle/agent-browser-sessions'
-import type { AgentPageRoutes } from '../session-lifecycle/agent-page-routes'
+import type { AgentPageInterceptRoutes } from '../session-lifecycle/agent-page-intercept-routes'
 import type { RegisteredBrowserPages } from '../session-routing/registered-browser-pages'
 import type { SnapshotRefPages } from '../session-routing/snapshot-ref-pages'
 import {
@@ -36,9 +36,12 @@ type AgentBrowserHelperCommandsHost = {
   sessions: Pick<AgentBrowserSessions, 'destroy' | 'get' | 'requireLive'>
   queues: Pick<AgentPageQueues, 'runningCommand'>
   pages: Pick<RegisteredBrowserPages, 'getWebContents' | 'resolveTabIdSafe'>
-  pageRoutes: Pick<AgentPageRoutes, 'noteLostDisable' | 'recordExec' | 'restoreMissing'>
+  interceptRoutes: Pick<
+    AgentPageInterceptRoutes,
+    'noteLostDisable' | 'recordExec' | 'restoreMissing'
+  >
   refPages: Pick<SnapshotRefPages, 'recordRefPage'>
-  process: Pick<AgentBrowserHelperProcess, 'run'>
+  helperProcess: Pick<AgentBrowserHelperProcess, 'run'>
 }
 
 /** Runs one helper command against a page's session and records what its reply says changed. */
@@ -72,7 +75,7 @@ export class AgentBrowserHelperCommands {
 
     const entry = this.host.queues.runningCommand(sessionName)
     if (!execOptions?.interceptStep && !execOptions?.connectOnly) {
-      await this.host.pageRoutes.restoreMissing(
+      await this.host.interceptRoutes.restoreMissing(
         sessionName,
         session,
         commandArgs,
@@ -113,7 +116,7 @@ export class AgentBrowserHelperCommands {
       if (rawRoutes && (execOptions?.signal?.aborted || unconfirmedAgentBrowserReply(error))) {
         const disable = !execOptions?.cliArgv && commandArgs[1] === 'unroute'
         if (disable) {
-          this.host.pageRoutes.noteLostDisable(sessionName)
+          this.host.interceptRoutes.noteLostDisable(sessionName)
         }
         await session.routes.noteLostReply(commandArgs, { ...routeCommand, raw: rawRoutes })
       }
@@ -141,7 +144,7 @@ export class AgentBrowserHelperCommands {
       await rawRoutes.record(commandArgs, translated.result, pending, firstStep)
       session.routes.distrustAfterRestart(routeCommand)
       if (execOptions?.cliArgv) {
-        await this.host.pageRoutes.recordExec(
+        await this.host.interceptRoutes.recordExec(
           sessionName,
           session,
           commandArgs,
@@ -206,7 +209,7 @@ export class AgentBrowserHelperCommands {
     }
     // A caller's own stdin (eval --stdin) cannot share the pipe with batch input.
     if (!execOptions.cliArgv && execOptions.stdinText === undefined) {
-      return this.host.process.run(sessionName, [...args, ...AGENT_BROWSER_BATCH_ARGS], {
+      return this.host.helperProcess.run(sessionName, [...args, ...AGENT_BROWSER_BATCH_ARGS], {
         ...execOptions,
         stdinText: agentBrowserBatchInput(commandArgs)
       })
@@ -216,7 +219,7 @@ export class AgentBrowserHelperCommands {
       args.push(commandArg)
     }
     args.push('--json')
-    return this.host.process.run(sessionName, args, execOptions)
+    return this.host.helperProcess.run(sessionName, args, execOptions)
   }
 
   private isSessionTargetClosed(sessionName: string, webContentsId?: number): boolean {

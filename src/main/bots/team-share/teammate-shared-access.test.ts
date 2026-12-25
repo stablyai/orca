@@ -402,8 +402,9 @@ describe('teammate peer view', () => {
       )
     }))
     const [ended] = closeSockets.mock.calls.at(-1)!
-    expect(ended({ device: view.device })).toBe(true)
-    expect(ended({ device: { ...view.device, teammateView: undefined } })).toBe(false)
+    expect(ended(view.socket)).toBe(true)
+    const plainDevice = { ...view.device, teammateView: undefined }
+    expect(ended({ ...view.socket, device: plainDevice })).toBe(false)
     expect(await list(view)).toMatchObject(refused)
   })
 

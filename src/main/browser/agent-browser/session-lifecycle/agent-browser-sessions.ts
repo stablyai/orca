@@ -20,13 +20,13 @@ const AGENT_BROWSER_CLEANUP_CONCURRENCY = 4
 type AgentBrowserSessionsHost = {
   browserManager: Pick<BrowserManager, 'control' | 'paintHolds'>
   pages: Pick<RegisteredBrowserPages, 'getWebContents'>
-  process: Pick<
+  helperProcess: Pick<
     AgentBrowserHelperProcess,
     'cancel' | 'closeStaleSession' | 'run' | 'sweepOrphans' | 'waitForSessionExit'
   >
   queues: Pick<AgentPageQueues, 'rejectForClosedSession'>
   watchPopupClose: (webContentsId: number) => void
-  forgetAllPageRoutes: () => void
+  forgetAllInterceptRoutes: () => void
 }
 
 /** Starts, replaces and closes the helper session of each page, and stops admitting work at shutdown. */
@@ -98,7 +98,7 @@ export class AgentBrowserSessions {
       }
 
       // Reset daemon sessions that may retain a CDP port from an earlier Orca process.
-      await this.host.process.closeStaleSession(sessionName)
+      await this.host.helperProcess.closeStaleSession(sessionName)
 
       const { control, paintHolds } = this.host.browserManager
       const proxy = new CdpWsProxy(
@@ -165,19 +165,19 @@ export class AgentBrowserSessions {
 
     const running = session.activeProcess
     if (running) {
-      this.host.process.cancel(running)
+      this.host.helperProcess.cancel(running)
       session.noteProcessEnded(running)
     }
 
     const destroy = (async (): Promise<void> => {
       try {
         // Close the named daemon within the quit barrier's budget.
-        await this.host.process.run(
+        await this.host.helperProcess.run(
           sessionName,
           ['--session', sessionName, 'close'],
           options.closeTimeoutMs === undefined ? undefined : { timeoutMs: options.closeTimeoutMs }
         )
-        await this.host.process.waitForSessionExit(sessionName)
+        await this.host.helperProcess.waitForSessionExit(sessionName)
       } catch {}
 
       await session.proxy.stop()
@@ -203,11 +203,11 @@ export class AgentBrowserSessions {
       AGENT_BROWSER_CLEANUP_CONCURRENCY,
       (sessionName) => this.destroy(sessionName, options)
     )
-    this.host.forgetAllPageRoutes()
+    this.host.forgetAllInterceptRoutes()
   }
 
   sweepOrphans(): Promise<string[]> {
-    return this.host.process.sweepOrphans(
+    return this.host.helperProcess.sweepOrphans(
       (sessionName) => this.sessions.has(sessionName) || this.pendingCreation.has(sessionName)
     )
   }

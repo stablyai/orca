@@ -125,7 +125,7 @@ export class LocalRpcRequests {
       return
     }
     const { request, callerScope } = parsed
-    // Only browser.screencast streams over local Unix sockets; keep unary methods on handleMessage.
+    // Only browser.screencast streams over local Unix sockets; every other method gets one reply.
     if (request.method !== 'browser.screencast') {
       reply(JSON.stringify(await this.answer(rawMessage, context)))
       return

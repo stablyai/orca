@@ -2,11 +2,11 @@ import type { ChildProcess } from 'node:child_process'
 import type { WebContents } from 'electron'
 import type { CdpWsProxy } from '../../cdp/transport/cdp-ws-proxy'
 import type { AgentBrowserOfflineState } from '../protocol/agent-browser-offline'
-import { AgentBrowserSessionRoutes } from './agent-browser-session-routes'
+import { AgentBrowserSessionInterceptRoutes } from './agent-browser-session-intercept-routes'
 
 /** One page's helper session: what the running helper was told and has not yet lost. */
 export class AgentBrowserSession {
-  readonly routes = new AgentBrowserSessionRoutes()
+  readonly routes = new AgentBrowserSessionInterceptRoutes()
   private timeouts = 0
   private capturing = false
   private process: ChildProcess | null = null

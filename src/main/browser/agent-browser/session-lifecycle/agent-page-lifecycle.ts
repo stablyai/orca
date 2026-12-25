@@ -4,7 +4,7 @@ import type { AgentPageTargets } from '../session-routing/agent-page-targets'
 import type { RegisteredBrowserPages } from '../session-routing/registered-browser-pages'
 import { ORCA_TAB_SESSION_PREFIX } from './agent-browser-session-name'
 import type { AgentBrowserSessions } from './agent-browser-sessions'
-import type { AgentPageRoutes } from './agent-page-routes'
+import type { AgentPageInterceptRoutes } from './agent-page-intercept-routes'
 
 type AgentPageLifecycleHost = {
   browserManager: Pick<BrowserManager, 'control' | 'getGuestWebContentsId' | 'getWorktreeIdForTab'>
@@ -12,7 +12,7 @@ type AgentPageLifecycleHost = {
   routing: Pick<AgentPageRouting, 'retarget' | 'route' | 'routedPage'>
   targets: Pick<AgentPageTargets, 'selectFallbackRoutedPage'>
   sessions: Pick<AgentBrowserSessions, 'destroy' | 'get'>
-  pageRoutes: Pick<AgentPageRoutes, 'forgetPage' | 'hasRoutes'>
+  interceptRoutes: Pick<AgentPageInterceptRoutes, 'forgetPage' | 'hasRoutes'>
   tabsChanged: (worktreeId?: string) => void
 }
 
@@ -43,10 +43,10 @@ export class AgentPageLifecycle {
 
   /** Offscreen backends unregister guests before cleanup, so close by page ID. */
   async onPageClosed(browserPageId: string): Promise<void> {
-    // Routes outlive a freed guest but not a closed page.
+    // Intercept routes outlive a freed guest but not a closed page.
     this.host.routing.retarget(browserPageId, null)
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${browserPageId}`
-    this.host.pageRoutes.forgetPage(sessionName)
+    this.host.interceptRoutes.forgetPage(sessionName)
     await this.host.sessions.destroy(sessionName)
   }
 
@@ -54,7 +54,7 @@ export class AgentPageLifecycle {
   holdsPageNetworkState(browserPageId: string): boolean {
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${browserPageId}`
     const session = this.host.sessions.get(sessionName)
-    return session?.activeCapture === true || this.host.pageRoutes.hasRoutes(sessionName)
+    return session?.activeCapture === true || this.host.interceptRoutes.hasRoutes(sessionName)
   }
 
   async onProcessSwap(
