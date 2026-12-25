@@ -55,7 +55,8 @@ import { isResourceWindowVisible } from '../../window/visibility/resource-view-a
 import {
   applyBackgroundActivationPolicy,
   applyServeDesktopWindowActivationPolicy,
-  isWindowlessLaunch
+  isWindowlessLaunch,
+  restoreInteractiveDesktopActivationPolicy
 } from '../../window/activation/foreground-activation-policy'
 import { watchMainWindowLaunch } from './main-window-launch-watch'
 import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
@@ -73,6 +74,9 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   const revealInBackground =
     options.revealInBackground ??
     (!state.hasOpenedMainWindow && argvRequestsBackgroundOpen(process.argv))
+  if (state.hasOpenedMainWindow && !revealInBackground) {
+    restoreInteractiveDesktopActivationPolicy(console.warn)
+  }
   const backendOwned = isDesktopCoreOwnerBackend() && !state.isServeMode
   const keybindings = backendOwned
     ? null

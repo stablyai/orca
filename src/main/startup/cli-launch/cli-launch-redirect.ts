@@ -27,7 +27,7 @@ export type CliLaunchRedirectOptions = {
 }
 
 const CLI_EARLY_EXIT_FLAGS = new Set(['--help', '-h', 'help', '--version', '-v'])
-const DESKTOP_FLAGS = new Set(['--no-sandbox', '--disable-gpu'])
+const DESKTOP_FLAGS = new Set(['--no-sandbox', '--disable-gpu', '--start-hidden', '--minimized'])
 const DESKTOP_VALUE_FLAGS = new Set(['--disable-features'])
 const CLI_LAUNCH_VALUE_FLAG_NAMES = [...VALUE_TAKING_FLAGS].map((flag) => flag.slice(2))
 

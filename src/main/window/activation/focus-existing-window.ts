@@ -3,6 +3,7 @@ import { cancelPendingTrayClose } from '../main-window/pending-tray-close'
 import {
   isBackgroundLaunch,
   isWindowlessLaunch,
+  restoreInteractiveDesktopActivationPolicy,
   showWindowWithoutStealingFocus
 } from './foreground-activation-policy'
 
@@ -41,6 +42,7 @@ function safelyFocusApp(app: Pick<App, 'focus'>): void {
 }
 
 export function safelyRevealWindow(window: BrowserWindow): void {
+  restoreInteractiveDesktopActivationPolicy()
   if (window.isDestroyed() || isWindowlessLaunch()) {
     return
   }
@@ -172,6 +174,9 @@ export function focusExistingMainWindow(
   const platform = opts.platform ?? process.platform
   const setTimer = opts.setTimeout ?? setTimeout
   const background = opts.background === true
+  if (!background) {
+    restoreInteractiveDesktopActivationPolicy(opts.warn)
+  }
   let window = opts.getWindow()
   let openedWindow = false
 

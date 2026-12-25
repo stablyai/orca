@@ -3,7 +3,8 @@ import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
 import {
   isBackgroundLaunch,
-  isOrcadSidecarLaunch
+  isOrcadSidecarLaunch,
+  promoteInitialHiddenLaunchToInteractive
 } from './window/activation/foreground-activation-policy'
 import {
   createDesktopHandoff,
@@ -60,6 +61,7 @@ import { installWindowsIsolatedSpawner } from './startup/windows-startup/windows
 import { dropE2eSpawnLogOutsideE2e } from './startup/testing/e2e-spawn-log-env'
 import {
   argvRequestsBackgroundOpen,
+  argvRequestsStartHidden,
   BACKGROUND_OPEN_ARG
 } from '../shared/app-lifecycle/launch/background-open-argv'
 import { errorMessage } from '../shared/errors/error-message'
@@ -123,14 +125,20 @@ function requestDesktopActivation(argv: readonly string[] = []): void {
   if (!shouldActivateDesktopForSecondInstance(argv)) {
     return
   }
+  // A repeated --start-hidden/--minimized launch must leave the background instance hidden.
+  if (argvRequestsStartHidden(argv)) {
+    return
+  }
   // The sidecar’s throwaway profile must never become the user’s window.
   if (isOrcadSidecarLaunch()) {
     requestDesktopHandoff()
     return
   }
-  state.desktopActivationGate?.requestActivation({
-    background: argvRequestsBackgroundOpen(argv)
-  })
+  const background = argvRequestsBackgroundOpen(argv)
+  if (!background) {
+    promoteInitialHiddenLaunchToInteractive()
+  }
+  state.desktopActivationGate?.requestActivation({ background })
 }
 
 /** Buffer documents until listener readiness; webContents.send silently drops unhandled messages. */
