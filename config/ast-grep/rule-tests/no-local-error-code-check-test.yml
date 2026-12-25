@@ -1,0 +1,18 @@
+id: no-local-error-code-check
+valid:
+  - "function isLocked(error: unknown): boolean { return error instanceof Error && 'code' in error && error.code === 'EBUSY' }"
+  - |
+    function isMissingBinary(error: unknown): boolean {
+      return error instanceof Error && 'code' in error && error.code === 'ENOENT' && 'syscall' in error && error.syscall === 'spawn'
+    }
+  - 'const readOrNull = (path: string) => readFile(path).catch((error: unknown) => (isFileMissing(error) ? null : Promise.reject(error)))'
+  - "function isGone(error: unknown): boolean { return isDefinitiveAbsence(error) || hasErrorCode(error, 'ESTALE') }"
+invalid:
+  - "function isMissing(error: unknown): boolean { return error instanceof Error && 'code' in error && error.code === 'ENOENT' }"
+  - "const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'"
+  - |
+    function isMissingEntry(error: unknown): boolean {
+      const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+      return code === 'ENOENT' || code === 'ENOTDIR'
+    }
+  - "export function hasCode(error: unknown, code: string): boolean { return error instanceof Error && 'code' in error && error.code === code }"

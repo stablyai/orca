@@ -1,7 +1,7 @@
-import { getActiveRuntimeTarget } from '@/runtime/runtime-rpc-client'
-import type { ComputerUsePermissionStatusResult } from '../../../../shared/computer-use-permissions-types'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { Repo } from '../../../../shared/repo-types'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ComputerUsePermissionStatusResult } from '../../../../shared/computer/computer-use-permissions-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 
 export type SetupScriptProbeState = {
   signature: string | null
@@ -31,41 +31,22 @@ export const INITIAL_SETUP_SCRIPT_PROBE_STATE: SetupScriptProbeState = {
 
 export function getSetupScriptProbeSignature(
   settings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null | undefined,
-  orderedGitRepos: readonly Pick<Repo, 'id' | 'hookSettings'>[]
+  orderedGitRepos: readonly Pick<Repo, 'id' | 'hookSettings' | 'connectionId' | 'executionHostId'>[]
 ): string | null {
   if (!settings) {
     return null
   }
-  const target = getActiveRuntimeTarget(settings)
-  return JSON.stringify({
-    runtime: target.kind === 'environment' ? target.environmentId : 'local',
-    repos: orderedGitRepos.map((repo) => ({
+  // Canonicalize repo order so switching activeRepoId does not invalidate the shared probe cache.
+  const descriptors = orderedGitRepos
+    .map((repo) => ({
       id: repo.id,
+      host: getRepoExecutionHostId(repo),
       commandSourcePolicy: repo.hookSettings?.commandSourcePolicy ?? null,
       setup: repo.hookSettings?.scripts?.setup ?? null
     }))
-  })
-}
-
-export function markSetupScriptProbePending(
-  current: SetupScriptProbeState,
-  signature: string | null
-): SetupScriptProbeState {
-  if (current.signature === signature) {
-    return current
-  }
-  return { signature, ready: false, hasSetupScript: false }
-}
-
-export function settleSetupScriptProbe(
-  current: SetupScriptProbeState,
-  signature: string,
-  hasSetupScript: boolean
-): SetupScriptProbeState {
-  if (current.signature !== signature) {
-    return current
-  }
-  return { signature, ready: true, hasSetupScript }
+    .sort((a, b) => (a.host !== b.host ? a.host.localeCompare(b.host) : a.id.localeCompare(b.id)))
+  // Hook probes belong to each repo’s host, so host changes invalidate readiness.
+  return JSON.stringify({ repos: descriptors })
 }
 
 export function getCurrentSetupScriptProbeState(

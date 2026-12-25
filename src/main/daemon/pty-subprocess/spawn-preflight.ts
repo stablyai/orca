@@ -1,23 +1,25 @@
 import type * as pty from 'node-pty'
 import { statSync } from 'node:fs'
 import { release } from 'node:os'
-import { getCmdExePath } from '../../../shared/windows-batch-spawn'
+import { getCmdExePath } from '../../../shared/shell/launch/windows-batch-spawn'
 import {
   ensureNodePtySpawnHelperExecutable,
-  getNodePtySpawnHelperCandidates,
+  getNodePtySpawnHelperCandidates
+} from '../../providers/local-pty/local-pty-executable-spawn'
+import {
   validateWorkingDirectoryAsync,
   WorkingDirectoryValidationAbortedError
-} from '../../providers/local-pty-utils'
-import { resolveSafePtyDefaultCwd } from '../../providers/pty-default-cwd'
-import { TerminalAttachCanceledError } from '../daemon-errors'
-import { DaemonProtocolError } from '../types'
-import { canUseBunPty, spawnBunPty } from './bun-pty-process'
+} from '../../providers/working-directory/validation'
+import { resolveSafePtyDefaultCwd } from '../../providers/working-directory/default-cwd'
+import { TerminalAttachCanceledError, DaemonProtocolError } from '../protocol/daemon-errors'
 
-const PTY_SPAWN_HEALTH_TIMEOUT_MS = 4_000
+import { checkDaemonAsyncIo } from '../health/daemon-async-io-probe'
+import { spawnUnifiedPty } from '../../pty/rust-pty-host/pty-backend'
+import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
+import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import { errorMessage } from '../../../shared/errors/error-message'
 
-async function loadNodePty(): Promise<typeof pty> {
-  return import('node-pty')
-}
+export const PTY_SPAWN_HEALTH_TIMEOUT_MS = 4_000
 
 function daemonEnvironmentDiagSuffix(): string {
   const orca = process.env.ORCA_APP_VERSION?.trim() || '0.0.0-dev'
@@ -60,9 +62,7 @@ function repairDaemonCwd(): string | null {
       try {
         process.chdir(candidate)
         return candidate
-      } catch {
-        // Try the next stable cwd candidate.
-      }
+      } catch {}
     }
   }
   return null
@@ -85,7 +85,7 @@ function preflightDaemonCwd(): void {
 }
 
 function preflightMacNodePtySpawnEnvironment(): void {
-  if (process.platform !== 'darwin' || canUseBunPty()) {
+  if (process.platform !== 'darwin') {
     return
   }
   let candidates: string[]
@@ -99,20 +99,20 @@ function preflightMacNodePtySpawnEnvironment(): void {
       if (statSync(candidate).isFile()) {
         return
       }
-    } catch {
-      // Try the next node-pty native location.
-    }
+    } catch {}
   }
   throw formatMissingDaemonPathError('helper', candidates[0] ?? '<unresolved>')
 }
 
-function preflightUnixPtySpawnEnvironment(): void {
+function preflightUnixPtySpawnEnvironment(usingRustPtyHost: boolean): void {
   if (process.platform === 'win32') {
     return
   }
-  // Why: detached daemons can outlive their launch cwd; repair before every spawn.
+  // Detached daemons can outlive their launch cwd; repair before spawning.
   preflightDaemonCwd()
-  preflightMacNodePtySpawnEnvironment()
+  if (!usingRustPtyHost) {
+    preflightMacNodePtySpawnEnvironment()
+  }
 }
 
 function isNativeWindowsPath(path: string): boolean {
@@ -125,10 +125,11 @@ export async function preflightPtySpawn(args: {
   sessionId: string
   signal?: AbortSignal
 }): Promise<void> {
-  if (!canUseBunPty()) {
+  const usingRustPtyHost = isBunStandaloneRuntime() || (await resolveRustPtyHostBinary()) !== null
+  if (!usingRustPtyHost) {
     ensureNodePtySpawnHelperExecutable()
   }
-  preflightUnixPtySpawnEnvironment()
+  preflightUnixPtySpawnEnvironment(usingRustPtyHost)
   try {
     if (process.platform === 'win32') {
       if (args.cwdWasExplicit && isNativeWindowsPath(args.validationCwd)) {
@@ -151,8 +152,15 @@ export async function preflightPtySpawn(args: {
   }
 }
 
+export class PtySpawnHealthTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(`PTY spawn health check timed out after ${timeoutMs}ms`)
+    this.name = 'PtySpawnHealthTimeoutError'
+  }
+}
+
 export function formatPtySpawnError(err: unknown, shellPath: string, spawnCwd: string): Error {
-  const message = err instanceof Error ? err.message : String(err)
+  const message = errorMessage(err)
   const formatted = new DaemonProtocolError(
     `Daemon failed to spawn shell "${shellPath}" with cwd "${spawnCwd}": ${message}${daemonEnvironmentDiagSuffix()}`
   )
@@ -162,8 +170,14 @@ export function formatPtySpawnError(err: unknown, shellPath: string, spawnCwd: s
   return formatted
 }
 
-export async function runPtySpawnHealthProbe(): Promise<void> {
-  const requiresShellIdentity = process.platform === 'win32' && canUseBunPty()
+export async function runPtySpawnHealthProbe(
+  timeoutMs = PTY_SPAWN_HEALTH_TIMEOUT_MS
+): Promise<void> {
+  if ((await checkDaemonAsyncIo()).state === 'stalled') {
+    throw new DaemonProtocolError(
+      'Terminal daemon asynchronous I/O is stalled; restart the terminal daemon.'
+    )
+  }
   const cwd = isExistingDirectory(process.env.ORCA_USER_DATA_PATH)
     ? process.env.ORCA_USER_DATA_PATH
     : resolveSafePtyDefaultCwd()
@@ -171,6 +185,7 @@ export async function runPtySpawnHealthProbe(): Promise<void> {
     process.platform === 'win32'
       ? { file: getCmdExePath(), args: ['/d', '/c', 'exit', '0'] }
       : { file: '/bin/sh', args: ['-c', 'exit 0'] }
+  const startedAtMs = Date.now()
   let proc: pty.IPty
   try {
     const env: Record<string, string> = { TERM: 'xterm-256color' }
@@ -179,19 +194,26 @@ export async function runPtySpawnHealthProbe(): Promise<void> {
         env[key] = value
       }
     }
-    proc = canUseBunPty()
-      ? spawnBunPty({ ...command, cols: 2, rows: 1, cwd, env })
-      : (await loadNodePty()).spawn(command.file, command.args, {
-          name: 'xterm-256color',
-          cols: 2,
-          rows: 1,
-          cwd,
-          env
-        })
+    proc = await spawnUnifiedPty(command.file, command.args, {
+      name: 'xterm-256color',
+      cols: 2,
+      rows: 1,
+      cwd,
+      env,
+      signal: AbortSignal.timeout(timeoutMs),
+      spawnTimeoutMs: timeoutMs
+    })
   } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.name === 'TimeoutError' || err.name === 'AbortError' || /timed out/i.test(err.message))
+    ) {
+      throw new PtySpawnHealthTimeoutError(timeoutMs)
+    }
     throw formatPtySpawnError(err, command.file, cwd)
   }
 
+  const remainingTimeoutMs = Math.max(1, timeoutMs - (Date.now() - startedAtMs))
   return new Promise<void>((resolve, reject) => {
     let settled = false
     let exitDisposable: { dispose(): void } | undefined
@@ -202,12 +224,18 @@ export async function runPtySpawnHealthProbe(): Promise<void> {
       settled = true
       clearTimeout(timer)
       exitDisposable?.dispose()
+      // On timeout, force-kill and destroy wedged handles (including RustPtyHandle); on normal Windows exit, close ConPTY.
       if (opts?.kill) {
         try {
+          proc.kill('SIGKILL')
+        } catch {}
+        try {
+          ;(proc as unknown as { destroy?: () => void }).destroy?.()
+        } catch {}
+      } else if (process.platform === 'win32') {
+        try {
           proc.kill()
-        } catch {
-          // Best-effort cleanup for a short-lived health probe.
-        }
+        } catch {}
       }
       if (error) {
         reject(error)
@@ -216,24 +244,11 @@ export async function runPtySpawnHealthProbe(): Promise<void> {
       }
     }
     const timer = setTimeout(() => {
-      finish(new Error(`PTY spawn health check timed out after ${PTY_SPAWN_HEALTH_TIMEOUT_MS}ms`), {
-        kill: true
-      })
-    }, PTY_SPAWN_HEALTH_TIMEOUT_MS)
+      finish(new PtySpawnHealthTimeoutError(timeoutMs), { kill: true })
+    }, remainingTimeoutMs)
     exitDisposable = proc.onExit(({ exitCode }) => {
       if (exitCode === 0) {
-        const shellPid = 'shellProcessId' in proc ? proc.shellProcessId : undefined
-        if (
-          requiresShellIdentity &&
-          (typeof shellPid !== 'number' ||
-            !Number.isSafeInteger(shellPid) ||
-            shellPid <= 0 ||
-            shellPid === proc.pid)
-        ) {
-          finish(new Error('PTY spawn health check could not identify the Windows shell'))
-        } else {
-          finish()
-        }
+        finish()
       } else {
         finish(new Error(`PTY spawn health check exited with code ${exitCode}`))
       }
@@ -241,13 +256,14 @@ export async function runPtySpawnHealthProbe(): Promise<void> {
   })
 }
 
-export function preflightPtySpawnHealth(): boolean {
-  if (process.platform === 'win32' && !canUseBunPty()) {
+export async function preflightPtySpawnHealth(): Promise<boolean> {
+  if (process.platform === 'win32') {
     return false
   }
-  if (!canUseBunPty()) {
+  const usingRustPtyHost = isBunStandaloneRuntime() || (await resolveRustPtyHostBinary()) !== null
+  if (!usingRustPtyHost) {
     ensureNodePtySpawnHelperExecutable()
   }
-  preflightUnixPtySpawnEnvironment()
+  preflightUnixPtySpawnEnvironment(usingRustPtyHost)
   return true
 }

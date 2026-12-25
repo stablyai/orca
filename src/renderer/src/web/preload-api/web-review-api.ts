@@ -1,38 +1,45 @@
 import type { PreloadApi } from '../../../../preload/api-types'
 import { createFallbackProxy } from './web-fallback-api'
-import { callRuntimeResult } from './web-runtime-calls'
+import { noopUnsubscribe } from './web-storage'
+import { callRuntimeResult } from '../runtime/client/web-runtime-calls'
+import { mapRepoPathArg } from '@/runtime/source-control/forge/runtime-repo-selector-params'
+import { repoHooksCheckWakeParams } from '../../../../shared/workspace-setup/hooks/repo-hooks-check-wake'
+import { toRuntimeRepoIdSelector } from '../../../../shared/repository/repo-selector'
 
 export function createRuntimeNamespaceApi(prefix: string): never {
   return createFallbackProxy([prefix], (path, args) => {
-    const method = `${prefix}.${path.at(-1) ?? ''}`
+    const name = path.at(-1) ?? ''
+    // IPC event listeners are desktop-only; remote updates arrive over runtime clientEvents.
+    if (/^on[A-Z]/.test(name)) {
+      return noopUnsubscribe
+    }
+    const method = `${prefix}.${name}`
     return callRuntimeResult(method, mapRuntimeNamespaceArg(prefix, args[0]))
-  }) as never
+  })
 }
 
 export function createHooksApi(): NonNullable<Partial<PreloadApi>['hooks']> {
   return {
-    check: async ({ repoId }) => callRuntimeResult('repo.hooksCheck', { repo: repoId }),
+    check: async ({ repoId, background, createSource }) =>
+      callRuntimeResult('repo.hooksCheck', {
+        repo: toRuntimeRepoIdSelector(repoId),
+        ...repoHooksCheckWakeParams(background),
+        ...(createSource ? { createSource } : {})
+      }),
     inspectSetupScriptImports: async ({ repoId }) =>
-      callRuntimeResult('repo.setupScriptImports', { repo: repoId }),
-    createIssueCommandRunner: async () => ({ launched: false }) as never,
-    readIssueCommand: async ({ repoId }) =>
-      callRuntimeResult('repo.issueCommandRead', { repo: repoId }),
-    writeIssueCommand: async ({ repoId, content }) => {
-      await callRuntimeResult('repo.issueCommandWrite', { repo: repoId, content })
+      callRuntimeResult('repo.setupScriptImports', { repo: toRuntimeRepoIdSelector(repoId) }),
+    readIssueCommand: async ({ repoId, wakeWslDistro }) =>
+      callRuntimeResult('repo.issueCommandRead', {
+        repo: toRuntimeRepoIdSelector(repoId),
+        ...(wakeWslDistro ? { wakeWslDistro } : {})
+      }),
+    writeIssueCommand: async ({ repoId, content, wakeWslDistro }) => {
+      await callRuntimeResult('repo.issueCommandWrite', {
+        repo: toRuntimeRepoIdSelector(repoId),
+        content,
+        ...(wakeWslDistro ? { wakeWslDistro } : {})
+      })
     }
-  }
-}
-
-export function mapRepoPathArg(args: unknown): unknown {
-  if (!args || typeof args !== 'object' || !('repoPath' in args)) {
-    return args
-  }
-  const record = args as Record<string, unknown>
-  const repoId = typeof record.repoId === 'string' && record.repoId.trim() ? record.repoId : null
-  return {
-    ...record,
-    // Why: duplicate checked-out repos make path/name selectors ambiguous; prefer the explicit repo id the renderer passes.
-    repo: repoId ? `id:${repoId}` : record.repoPath
   }
 }
 

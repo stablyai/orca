@@ -2,8 +2,9 @@ import type {
   ClaudeUsageRange,
   ClaudeUsageScope,
   ClaudeUsageSessionRow
-} from '../../shared/claude-usage-types'
+} from '../../shared/agent-usage/analytics/claude-usage-types'
 import type { ClaudeUsagePersistedState } from './types'
+import { withoutFastLabel } from './claude-model-pricing'
 import { getSessionProjectLabel } from './usage-aggregation'
 import { getFilteredSessions } from './claude-usage-scope-filters'
 
@@ -51,7 +52,7 @@ export function buildRecentSessions(
         durationMinutes,
         projectLabel: getSessionProjectLabel(scopedLocations),
         branch: session.lastGitBranch,
-        model: session.model,
+        model: session.model && withoutFastLabel(session.model),
         turns: totals.turns,
         inputTokens: totals.inputTokens,
         outputTokens: totals.outputTokens,
