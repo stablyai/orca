@@ -214,6 +214,18 @@ it('keeps the stored text beside one typed over a clean copy, also once that one
   ])
 })
 
+it('keeps the stored text beside one typed over a clean copy when that one leaves', () => {
+  showFileIn('g-2')
+  type(MAIN_WINDOW_KEY, 'stored')
+  leave(MAIN_WINDOW_KEY)
+  typeOverClean(MAIN_WINDOW_KEY, 'typed')
+  leave(MAIN_WINDOW_KEY)
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'typed',
+    strandedDrafts: [{ dirtyDraftContent: 'stored' }]
+  })
+})
+
 it('makes no second copy of a text the new window took over before the old one let go', () => {
   showFileIn('g-2')
   typeOverClean(MAIN_WINDOW_KEY, 'moved')
