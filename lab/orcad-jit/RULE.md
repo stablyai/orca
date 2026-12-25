@@ -52,3 +52,9 @@ Main now has a typed xterm and a single loop for plain output, so the no-JIT ser
 - Cause: one prompt-keyword regex that runs on every chunk. AOT on arm64 needs 710 us per 64 KB of digits, Node 7 us, AOT on x64 3 us. In a profile it is 13% of the server's time.
 - Change: Bun searches for the same words without a regex. Node's code is untouched.
 - Run 2 on arm64: arms `nodeA`, `nodeB`, `aot`, same margins and statistics. It alone decides for arm64.
+
+## After the second arm64 run, before its doubling
+
+- 670 rounds: `aot` is faster than Node on every gated row, but 10 MB plain output is **not resolved**. `nodeB` was 14.6 ms (1.6%) faster than the identical `nodeA`, interval -20.0 to -9.0. Under condition 1 this is not a pass.
+- The gap differs per machine (+10 to -52 ms), so it looks like chance differences between server processes.
+- Doubling, allowed once: six more machines (jobs 7-12), the same binaries, the same 75 minutes. All 12 jobs are pooled in one `gate.py` call with nothing changed or left out. That pooled result decides. If any row is still not resolved, arm64 is "not proven" and does not ship from this data.
