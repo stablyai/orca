@@ -38,7 +38,8 @@ export function buildSnapshotFrameMeta(options: SnapshotFrameOptions): Record<st
     // Older hosts omit this; absence means unknown, not zero rows.
     ...(typeof options.scrollbackRows === 'number'
       ? { scrollbackRows: options.scrollbackRows }
-      : {})
+      : {}),
+    ...(options.droppedScrollbackAnsi === true ? { droppedScrollbackAnsi: true } : {})
   }
 }
 

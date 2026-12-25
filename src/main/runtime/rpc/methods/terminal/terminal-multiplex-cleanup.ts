@@ -22,6 +22,7 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     stream.ackOutputWaited = false
     stream.ackRecoverySnapshotInFlight = false
     stream.ackRecoveryHistoryOwed = false
+    stream.ackRecoveryHistoryDeferred = false
     stream.unsubscribeData()
     answerUndeliveredYieldedQueries(runtime, stream)
     stream.unsubscribeResize()

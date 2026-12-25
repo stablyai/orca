@@ -49,6 +49,9 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       if (!serialized) {
         throw new Error('Remote terminal recovery snapshot unavailable.')
       }
+      const droppedNormalBuffer = serialized.droppedScrollbackAnsi === true
+      // Link capacity alone does not prove history transferred; zero-row alt fallback drops normal-buffer bytes.
+      const historySent = carriesHistory && !droppedNormalBuffer
       // Overflow still queues, so batched covered output reaches the cutoff below instead of settling queries the viewer drops.
       stream.outputBatcher.flush()
       const displayMode = runtime.getMobileDisplayMode(stream.ptyId)
@@ -70,6 +73,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           lastTitle: serialized.lastTitle,
           truncatedByByteBudget: serialized.truncatedByByteBudget,
           scrollbackRows: serialized.scrollbackRows,
+          droppedScrollbackAnsi: serialized.droppedScrollbackAnsi,
           data: serialized.data
         }
       )
@@ -83,7 +87,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       if (!isMultiplexStreamAttached(state, stream)) {
         throw new Error('Remote terminal recovery snapshot stream detached.')
       }
-      if (typeof serialized.seq === 'number') {
+      if (typeof serialized.seq === 'number' && !droppedNormalBuffer) {
         const snapshotSeq = serialized.seq
         const isCovered = (chunk: TerminalOutputFrameChunk): boolean =>
           typeof chunk.seq === 'number' && chunk.seq <= snapshotSeq
@@ -97,8 +101,11 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         releaseAckPendingHoldbackIfDrained(state, stream)
       }
       stream.ackPendingOutputOverflowed = false
-      stream.ackRecoveryHistoryOwed = !carriesHistory
-      replaySnapshotCoveredStatelessQueries(state, stream, [], serialized.seq)
+      stream.ackRecoveryHistoryOwed = !historySent
+      stream.ackRecoveryHistoryDeferred = droppedNormalBuffer
+      if (!droppedNormalBuffer) {
+        replaySnapshotCoveredStatelessQueries(state, stream, [], serialized.seq)
+      }
     } catch (error) {
       if (!isMultiplexStreamAttached(state, stream)) {
         return
@@ -145,8 +152,11 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       )
     }
     releaseAckPendingHoldbackIfDrained(state, stream)
+    const historyRetryDeferred =
+      stream.ackRecoveryHistoryDeferred && runtime.isTerminalAlternateScreen(stream.ptyId)
     if (
       stream.ackRecoveryHistoryOwed &&
+      !historyRetryDeferred &&
       stream.ackPendingOutput.length === 0 &&
       // Flagging overflow while the gate holds the image would queue live output (echo) behind it.
       stream.ackRecoveryAwaitedBytes === 0 &&

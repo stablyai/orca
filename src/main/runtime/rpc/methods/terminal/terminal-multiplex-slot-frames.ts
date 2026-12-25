@@ -210,7 +210,7 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
           return
         }
       }
-      sentSnapshotOutputSeq = serialized?.seq
+      sentSnapshotOutputSeq = serialized?.droppedScrollbackAnsi ? undefined : serialized?.seq
       sentSnapshotEscapeTail = serialized?.pendingEscapeTailAnsi
       // Flush live chunks already covered by the tagged snapshot before SnapshotStart so the renderer parses them in sequence order.
       if (
@@ -251,6 +251,7 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
         truncated: false,
         truncatedByByteBudget: serialized?.truncatedByByteBudget,
         scrollbackRows: serialized?.scrollbackRows,
+        droppedScrollbackAnsi: serialized?.droppedScrollbackAnsi,
         // No serializer answer does not prove emptiness; never publish an invented empty buffer.
         unavailable: serialized ? undefined : 'no-serializable-buffer',
         data: serialized?.data ?? ''

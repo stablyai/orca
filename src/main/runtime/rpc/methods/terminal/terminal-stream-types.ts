@@ -22,6 +22,8 @@ export type SnapshotFrameOptions = {
   truncatedByByteBudget?: boolean
   /** History rows this image carries above its screen; 0 tells the client to keep its own. */
   scrollbackRows?: number
+  /** True when the zero-row alt-screen fallback dropped a non-empty normal-buffer prefix. */
+  droppedScrollbackAnsi?: boolean
   // Distinguish temporary unavailability from an empty buffer; omit on success.
   unavailable?: TerminalSnapshotUnavailableReason
   source?: 'headless' | 'renderer'
@@ -46,6 +48,8 @@ export type SerializedSnapshot = {
   oscLinks?: TerminalOscLinkRange[]
   scrollbackRows: number
   truncatedByByteBudget: boolean
+  /** True when the zero-row alt-screen fallback dropped a non-empty normal-buffer prefix. */
+  droppedScrollbackAnsi?: boolean
   pendingEscapeTailAnsi?: string
   kittyKeyboardFlags?: number
   alternateScreen?: boolean
@@ -105,6 +109,8 @@ export type TerminalMultiplexStream = {
   yieldedQueryScan: TerminalReplyQueryScanState
   /** A recovery went out screen-only while the link was saturated; history follows once it drains. */
   ackRecoveryHistoryOwed: boolean
+  /** History retry stays paused while the pane remains on alt screen after dropping an oversized normal buffer. */
+  ackRecoveryHistoryDeferred: boolean
   pendingOutput: TerminalOutputChunk[]
   pendingOutputBytes: number
   pendingOutputOverflowed: boolean

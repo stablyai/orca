@@ -69,6 +69,8 @@ export type RemoteRuntimeSnapshotInfo = {
   unavailable?: TerminalSnapshotUnavailableReason
   /** History rows above the screen; absent from hosts that predate the field. */
   scrollbackRows?: number
+  /** True when the zero-row alt-screen fallback dropped a non-empty normal-buffer prefix. */
+  droppedScrollbackAnsi?: boolean
   // Replay reset precedes the unserializable mid-escape tail so live output completes it instead of printing it literally (#7329).
   pendingEscapeTailAnsi?: string
 }

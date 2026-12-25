@@ -31,6 +31,7 @@ export function decodeSnapshotInfo(
     terminalOwner?: unknown
     lastTitle?: unknown
     scrollbackRows?: unknown
+    droppedScrollbackAnsi?: unknown
   }>(payload)
   if (!raw) {
     return null
@@ -57,6 +58,7 @@ export function decodeSnapshotInfo(
       raw.scrollbackRows >= 0
         ? raw.scrollbackRows
         : undefined,
+    ...(raw.droppedScrollbackAnsi === true ? { droppedScrollbackAnsi: true } : {}),
     pendingEscapeTailAnsi:
       typeof raw.pendingEscapeTailAnsi === 'string' ? raw.pendingEscapeTailAnsi : undefined
   }

@@ -13,14 +13,8 @@ export function isTerminalSnapshotForcedUnavailable(): boolean {
   return process.env.ORCA_E2E_FORCE_REMOTE_TERMINAL_SNAPSHOT_UNAVAILABLE === '1'
 }
 
-function dropAltScrollback(
-  s: { alternateScreen?: boolean },
-  rows: number,
-  over: boolean,
-  sb: string
-) {
-  return over && rows === 0 && s.alternateScreen === true && sb !== ''
-}
+const dropAlt = (s: { alternateScreen?: boolean }, rows: number, over: boolean, sb: string) =>
+  over && rows === 0 && s.alternateScreen === true && sb !== ''
 
 export async function serializeBudgetedRequestedSnapshot(
   runtime: OrcaRuntimeService,
@@ -45,12 +39,13 @@ export async function serializeBudgetedRequestedSnapshot(
     const data = scrollbackAnsi + serialized.data
     const overByteBudget = terminalStreamByteLengthExceeds(data, REQUESTED_SNAPSHOT_BYTE_BUDGET)
     if (!overByteBudget || rows === 0) {
-      const drop = dropAltScrollback(serialized, rows, overByteBudget, scrollbackAnsi)
+      const drop = dropAlt(serialized, rows, overByteBudget, scrollbackAnsi)
       return {
         ...serialized,
         data: drop ? serialized.data : data,
         scrollbackRows: rows,
-        truncatedByByteBudget: rows < requestedRows || overByteBudget
+        truncatedByByteBudget: rows < requestedRows || overByteBudget,
+        ...(drop ? { droppedScrollbackAnsi: true } : {})
       }
     }
   }
@@ -120,6 +115,7 @@ export type MobileSnapshotByteBudget = {
     | 'terminalOwner'
     | 'lastTitle'
     | 'truncatedByByteBudget'
+    | 'droppedScrollbackAnsi'
   >
 }
 
@@ -149,6 +145,7 @@ function budgetedPublication(
     seq: budget.frame.seq ?? serialized.seq ?? Number.MAX_SAFE_INTEGER,
     truncated: WIDEST_BOOLEAN,
     truncatedByByteBudget: WIDEST_BOOLEAN,
+    droppedScrollbackAnsi: WIDEST_BOOLEAN,
     scrollbackRows: mobileScrollbackLimits.MOBILE_SUBSCRIBE_SCROLLBACK_ROWS,
     cols: serialized.cols,
     rows: serialized.rows,
@@ -221,7 +218,7 @@ export async function serializeBudgetedMobileSnapshot(
     const data = scrollbackAnsi + serialized.data
     const overByteBudget = overMobileSnapshotBudget(data, serialized, snapshotByteBudget)
     if (!overByteBudget || rows === 0) {
-      const drop = dropAltScrollback(serialized, rows, overByteBudget, scrollbackAnsi)
+      const drop = dropAlt(serialized, rows, overByteBudget, scrollbackAnsi)
       const nextData = drop ? serialized.data : data
       const nextOver = drop
         ? overMobileSnapshotBudget(nextData, serialized, snapshotByteBudget)
