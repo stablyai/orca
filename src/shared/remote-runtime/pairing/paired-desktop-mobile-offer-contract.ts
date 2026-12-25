@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { MobileRelayMintFailure } from '../relay/mobile-relay-mint-failure'
+import type { MobileDeviceIdentity } from './mobile-device-identity-contract'
 import type { MobilePairingConnectionMode } from './mobile-pairing-connection-mode'
 
 // Why: a paired desktop or browser asks a remote or headless host for a phone pairing offer on that
@@ -57,6 +58,8 @@ export type PairedDesktopMobileDevice = {
   name: string
   pairedAt: number
   lastSeenAt: number | null
+  /** The phone's own claimed model and build, when the host has one; display only. */
+  identity?: MobileDeviceIdentity
 }
 
 export type PairedDesktopListMobileResult = {
