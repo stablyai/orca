@@ -3,15 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../../../../../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../../../../agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../../../../agent-session-journal/database/journal-domain-schema'
 import { ensureAgentSessionAttachmentClaimTables } from '../../../../agent-session-attachments/agent-session-attachment-claims'
-import { writeJournalDomainCurrentItem } from '../../../../agent-session-journal/journal-domain-current-item'
+import { writeJournalDomainCurrentItem } from '../../../../agent-session-journal/items/journal-domain-current-item'
 import {
   readJournalDomainHistoryFrame,
   type JournalDomainHistoryRequest,
   type JournalDomainHistoryWork
-} from '../../../../agent-session-journal/journal-domain-history-page'
-import type { SqlAgentSessionJournal } from '../../../../agent-session-journal/journal-sql-store'
+} from '../../../../agent-session-journal/history/journal-domain-history-page'
+import type { SqlAgentSessionJournal } from '../../../../agent-session-journal/store/journal-sql-store'
 import { INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../../history/agent-session-history-page-bounds'
 import {
   AGENT_SESSION_INITIAL_HISTORY_LIMIT,

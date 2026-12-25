@@ -6,10 +6,10 @@ import {
   suggestedBotName,
   suggestedBotPurpose
 } from '../../../../src/shared/bots/hand-over-workspace'
-import { MobileNewBotSheet } from '../../bots/MobileNewBotSheet'
+import { MobileNewBotSheet } from '../../bots/create/MobileNewBotSheet'
 import type { ListedHostBots } from '../../bots/host-bot-listing'
-import { botHomeWorktreeId } from '../../bots/host-bots-read'
-import { newBotComputers } from '../../bots/new-bot-computers'
+import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
+import { newBotComputers } from '../../bots/create/new-bot-computers'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostScreenController } from '../use-host-screen-controller'

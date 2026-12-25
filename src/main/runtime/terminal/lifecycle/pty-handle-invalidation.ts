@@ -1,13 +1,28 @@
-import { OrcaRuntimeWithResolveKnownWorkspaceFileTarget } from '../../workspaces/known-workspace-file-target'
+import { RuntimePreallocatedTerminalHandles } from '../identity/preallocated-terminal-handles'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
-import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
-import {
-  getConnectionExecutionHostId,
-  parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { DaemonLaunchNotes } from './daemon-launch-note'
+import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 
-export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends OrcaRuntimeWithResolveKnownWorkspaceFileTarget {
+export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends RuntimePreallocatedTerminalHandles {
+  protected readonly daemonLaunchNotes = new DaemonLaunchNotes({
+    getPtyController: () => this.ptyController,
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId),
+    watchLaunchComposer: (ptyId, agent) => this.watchLaunchComposer(ptyId, agent),
+    readLaunchedAgentForeground: (ptyId, agent) => this.readLaunchedAgentForeground(ptyId, agent),
+    retireLaunchlessAgent: (paneKey) =>
+      this.retireAgentHookCompatibilityAuthorityFn?.(paneKey, { launchRetired: true })
+  })
+
+  abstract readLaunchedAgentForeground(
+    ptyId: string,
+    agent: TuiAgent
+  ): Promise<LaunchedAgentForeground>
+
+  protected abstract watchLaunchComposer(ptyId: string, agent: TuiAgent | null): void
+
   protected abstract getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
 
   protected retirePredecessorPtyExitEvidence(pty: RuntimePtyWorktreeRecord): void {
@@ -130,19 +145,9 @@ export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends OrcaRunt
 
   protected invalidatePtyControllerInventoryForLifecycle(
     ptyId: string,
-    connectionId?: string | null
+    connectionId = this.ptysById.get(ptyId)?.connectionId
   ): void {
-    const generation = ++this.ptyControllerInventorySequence
-    const hostId = getPtyExecutionHost(ptyId)
-    if (hostId === 'foreign' || (hostId && parseExecutionHostId(hostId)?.kind === 'runtime')) {
-      this.ptyControllerAggregateInventoryGeneration = generation
-      return
-    }
-    const connection =
-      connectionId === undefined ? this.ptysById.get(ptyId)?.connectionId : connectionId
-    const providerKey = hostId ?? getConnectionExecutionHostId(connection)
-    // A pending census predates this admission or exit, including legacy IDs without an incarnation.
-    this.ptyControllerInventoryGenerationByProvider.set(providerKey, generation)
+    this.ptyControllerListings.invalidateForPty(ptyId, connectionId)
   }
 
   isPtyRegistrationPending(ptyId: string): boolean {

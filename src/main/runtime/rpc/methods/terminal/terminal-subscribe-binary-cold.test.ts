@@ -19,7 +19,7 @@ function createMobileSubscription(pty: (handle: string) => string) {
   const grid = { cols: 50, rows: 18 }
   let mounted = false
   vi.spyOn(runtime, 'resolveLeafForHandle').mockImplementation((handle) => ({ ptyId: pty(handle) }))
-  vi.spyOn(runtime, 'requestRendererTerminalTabMount').mockImplementation((handle) => {
+  vi.spyOn(runtime.rendererTerminalSerializer, 'requestTabMount').mockImplementation((handle) => {
     mounted = handle === 'remount'
     return mounted
   })

@@ -70,9 +70,8 @@ export function NativeChatQuestionAnswerField({
         className={cn(
           // Sized like an option row; under the options, mt-0.5 plus their pb-1 matches their 6px gap.
           // The ring is inset: the card body's fade mask clips anything drawn outside it.
-          'mt-2 flex shrink-0 gap-2.5 rounded-[10px] bg-foreground/5 py-2.5 -outline-offset-[1.5px] [.native-chat-question-card-options+&]:mt-0.5 outline-foreground/45 has-[textarea:focus-visible]:outline-[1.5px] has-[textarea:focus-visible]:outline-solid',
-          compact ? 'mx-1.5 px-2' : 'mx-3.5 px-3',
-          multiline ? 'items-start' : 'items-center'
+          'mt-2 flex shrink-0 items-start gap-2.5 rounded-[10px] bg-foreground/5 py-2.5 -outline-offset-[1.5px] [.native-chat-question-card-options+&]:mt-0.5 outline-foreground/45 has-[textarea:focus-visible]:outline-[1.5px] has-[textarea:focus-visible]:outline-solid',
+          compact ? 'mx-1.5 px-2' : 'mx-3.5 px-3'
         )}
       >
         {compact ? null : (
@@ -104,7 +103,7 @@ export function NativeChatQuestionAnswerField({
             onClick={onPointerChoose}
             onPaste={attach?.paste}
             placeholder={placeholder}
-            className="scrollbar-sleek max-h-[12lh] min-h-16 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent [field-sizing:content] text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-default disabled:opacity-50"
+            className="min-h-16 min-w-0 flex-1 resize-none overflow-y-hidden bg-transparent [field-sizing:content] text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-default disabled:opacity-50"
           />
         ) : (
           <ImeTextarea
@@ -131,7 +130,7 @@ export function NativeChatQuestionAnswerField({
             }}
             placeholder={placeholder}
             className={cn(
-              'scrollbar-sleek max-h-[6lh] min-h-[1lh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground disabled:cursor-default disabled:opacity-50',
+              'min-h-[1lh] min-w-0 flex-1 resize-none overflow-y-hidden bg-transparent text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground disabled:cursor-default disabled:opacity-50',
               chosen || !value ? 'text-foreground' : 'text-muted-foreground'
             )}
           />

@@ -10,7 +10,7 @@ import { pushRecentlyClosedTabKind } from '../../slices/tabs/recently-closed-tab
 // Use store-free registry to avoid reentering slice creation through terminal-parked-tab-watchers.
 import { retireParkedTerminalTab } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { buildTerminalTabRetirementPlan } from './terminal-tab-retirement'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
+import type { TerminalSlice } from '../terminal-state'
 import { startTerminalTabProviderRetirement } from './terminal-tab-close-providers'
 import { stopLegacyRelayBridgedShellsForTab } from './legacy-relay-bridged-tab-close'
 import { commitTerminalSurfaceClose } from './terminal-surface-close-intent'
@@ -26,10 +26,11 @@ import { settleAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agen
 import { settleAttentionRemovedBy } from '../../slices/workspace-attention/attention-removal-follow-up'
 import { runAsAutomaticDeselection } from '../../workspaces/selection/active-worktree-deselection-intent'
 import { recordDraft, tabBucketDraft } from '../../record-transitions/keyed-record-transitions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTerminalTabCloseActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'closeTab'> {
   return {
     closeTab: (tabId, opts) => {

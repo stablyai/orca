@@ -20,7 +20,7 @@ it('keeps an unread-mark reader idle after Activity closes and still reads on it
   })
   let reads = 0
   const read = createBotHostRead<number>(
-    'test.botItems',
+    'bots.items.list',
     () => 0,
     'test read failed',
     ['items'],

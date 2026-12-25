@@ -2,7 +2,7 @@ import { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { MainWindowFocusLifecycle } from './main-window-focus-lifecycle'
 import { installMainWindowShortcutRouting } from './main-window-shortcut-routing'
-import { setPluginChordCommands } from '../../plugins/commands/plugin-chord-claims'
+import { setPluginChordSource } from '../../plugins/commands/plugin-chord-claims'
 
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
@@ -23,7 +23,7 @@ beforeEach(() => {
 
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
-  setPluginChordCommands(() => [])
+  setPluginChordSource(null)
 })
 
 function pressCtrl(
@@ -68,16 +68,19 @@ it('still opens the palette on Ctrl+K outside a Markdown editor', () => {
 })
 
 it('leaves a key Orca passes to the floating terminal there, even when a plugin binds it', () => {
-  setPluginChordCommands(() => [
-    {
-      pluginKey: 'local.sample',
-      id: 'go',
-      title: 'Go',
-      context: 'global',
-      handler: { type: 'worker' },
-      keybindings: [{ key: 'Mod+B', when: 'global' }]
-    }
-  ])
+  setPluginChordSource({
+    isRunnable: () => true,
+    commands: () => [
+      {
+        pluginKey: 'local.sample',
+        id: 'go',
+        title: 'Go',
+        context: 'global',
+        handler: { type: 'worker' },
+        keybindings: [{ key: 'Mod+B', when: 'global' }]
+      }
+    ]
+  })
   const { preventDefault, send } = pressCtrl('b', 'KeyB', {
     isFloatingTerminalInputFocused: () => true
   })

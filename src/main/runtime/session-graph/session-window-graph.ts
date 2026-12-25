@@ -19,7 +19,7 @@ import * as windowGraphLeaves from './window-graph-stale-leaves'
 type Graph = RuntimeSyncWindowGraph
 
 export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncrementalWindowGraph {
-  /** Layout-owner builds: main's panes in place of the window's (session-tabs-inventory.ts). */
+  /** Main's panes in place of the window's (session-tabs-inventory.ts). */
   protected abstract withMainSurfaces(
     windowId: number,
     graph: Graph,
@@ -100,7 +100,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
         const { tabs: previousTabs, leaves: previousLeaves } = this
         const graphWasReady = this.graphStatus === 'ready'
         this.terminalIdentity.replaceTabs(graph.tabs)
-        const lifecycleLeaves = this.reconcileMobileSessionRetirementFences(graph.leaves)
+        const lifecycleLeaves = this.sessionSurfaceMembership.fenceLeaves(graph.leaves)
         const isAuthoritativeGraphPublisher = windowId === this.authoritativeWindowId
         mobileSessionResyncWorktrees = new Set<string>()
         const absorbedMobileAliases = new Map<string, string[]>()

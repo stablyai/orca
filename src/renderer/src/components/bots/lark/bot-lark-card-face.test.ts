@@ -312,7 +312,7 @@ describe('larkCardFace', () => {
     })
   })
 
-  it('offers local connectors in Add apps only when ready or reporting a local startup failure (B2)', () => {
+  it('offers local connectors in Add apps only when ready or reporting a local startup failure', () => {
     expect(localConnectorAvailable({ status: 'ready' })).toBe(true)
     expect(localConnectorAvailable({ status: 'failed', error: 'credentials_unreadable' })).toBe(
       true

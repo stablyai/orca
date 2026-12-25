@@ -14,7 +14,7 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import { onGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
-// Bound cached details for instant reopen; refresh stale entries on open. See docs/gh-work-item-drawer-cache.md.
+// Bound cached details for instant reopen; refresh stale entries on open.
 export const WORK_ITEM_DETAILS_CACHE_MAX = 50
 export const WORK_ITEM_DETAILS_FRESH_MS = 30_000
 export const WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE = 'Unable to load details for this GitHub item.'

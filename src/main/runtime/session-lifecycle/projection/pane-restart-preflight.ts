@@ -1,14 +1,11 @@
 import { paneStartKey } from '../../terminal/recovery/restored-pane-start'
-import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 import { observeWithheldRestartContinue } from '../../orchestration/workers/turn-stops/unconfirmed-worker-start'
-import { sleepingRecordsEquivalentIgnoringCaptureTime } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
-import {
-  applyWorktreeSleepResumeRecords,
-  type WorktreeSleepResumeRecorder,
-  type WorktreeSleepResumeCapture
+import type {
+  WorktreeSleepResumeRecorder,
+  WorktreeSleepResumeCapture
 } from '../../terminal/stop/worktree-sleep-resume-records'
-import { indexedPaneBinding, storedPaneBindingIn } from './stored-pane-binding'
+import { indexedPaneBinding } from './stored-pane-binding'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { localAgentHostPlatform } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
@@ -16,11 +13,73 @@ import { resolveRecordedFreshAntigravityRestartCommand } from './antigravity-fre
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import { OrcaRuntimeWithResumeAgentSessionInWorkspace } from './resume-agent-session-in-workspace'
+import { WorkspaceAgentSessionResume } from './resume-agent-session-in-workspace'
+import { OrcaRuntimeWithAgentSessionResumeOwnership } from './agent-session-resume-ownership'
+import { PaneMoveResumeRecords } from './pane-move-resume-record'
+import { withoutStoppedTerminal } from './stopped-pane-terminal'
+import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal as OwnedMobileTerminalCreate } from '../../terminal/launch/mobile-terminal-owned-create'
 import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
 import type { AgentPaneRestartResult, PaneRestartSession } from './restart-agent-pane-types'
 
-export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWithResumeAgentSessionInWorkspace {
+export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWithAgentSessionResumeOwnership {
+  protected abstract createRuntimeOwnedMobileSessionTerminal(
+    ...args: Parameters<OwnedMobileTerminalCreate['createRuntimeOwnedMobileSessionTerminal']>
+  ): ReturnType<OwnedMobileTerminalCreate['createRuntimeOwnedMobileSessionTerminal']>
+
+  private readonly workspaceAgentSessionResume = new WorkspaceAgentSessionResume({
+    claims: this.agentSessionResumeClaims,
+    resolveLaunchScope: (selector) =>
+      this.resolveTerminalWorkspaceLaunchScope(selector, undefined, { wslUserAct: true }),
+    isLiveInAnotherPane: (session, paneKey) =>
+      this.isProviderSessionLiveInAnotherPane(session, paneKey),
+    getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
+    isPaneOwnedRecord: (record) => this.isPaneOwnedResumeRecord(record),
+    resolveResumeCommand: (workspace, record) =>
+      this.resolveMobileSessionResumeCommand(workspace, record),
+    claimSleepRecord: (worktreeId, record) => this.claimSleepRecord(worktreeId, record),
+    createTerminal: (worktreeId, launch) => {
+      // Seed saved tabs before create publishes onto the workspace snapshot.
+      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
+      return this.createRuntimeOwnedMobileSessionTerminal(worktreeId, false, undefined, launch)
+    }
+  })
+
+  protected readonly paneMoveResumeRecords = new PaneMoveResumeRecords({
+    getSessionHostId: (worktreeId) => this.getWorkspaceSessionHostIdForWorktree(worktreeId),
+    inResumeRecordOrder: (write) => this.inResumeRecordOrder(write),
+    commitSessionEdit: (hostId, edit) => this.commitWorkspaceSessionEdit(hostId, edit)
+  })
+
+  resumeAgentSessionInWorkspace(
+    ...args: Parameters<WorkspaceAgentSessionResume['resume']>
+  ): ReturnType<WorkspaceAgentSessionResume['resume']> {
+    return this.workspaceAgentSessionResume.resume(...args)
+  }
+
+  protected restartRefusalBeforeStop(
+    pty: RuntimePtyWorktreeRecord
+  ): 'viewer_cannot_follow' | 'saved_layout_differs' | null {
+    if (!this.terminalViewSubscribers.everyRemoteViewFollowsHostRespawn(pty.ptyId)) {
+      return 'viewer_cannot_follow'
+    }
+    const recorded = this.paneOfPty(pty)
+    const leafId = parsePaneKey(recorded.paneKey ?? '')?.leafId
+    const saved = this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+    const taken =
+      saved !== undefined &&
+      recorded.tabId !== null &&
+      leafId !== undefined &&
+      replacedPaneBindingState(saved, {
+        worktreeId: pty.worktreeId,
+        tabId: recorded.tabId,
+        leafId,
+        ptyId: pty.ptyId
+      }) === 'taken'
+    return taken ? 'saved_layout_differs' : null
+  }
+
   protected abstract captureAgentRestartHistorySeed(
     ptyId: string
   ): Promise<{ busy: true } | { busy: false; historySeed?: PtyHistorySeed }>
@@ -176,88 +235,16 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
     if (resumeRecord) {
       await this.sleepResumeRecords.persist(worktreeId, resumeRecord, [ptyId])
     }
-    this.forgetStoppedPaneTerminal(worktreeId, tabId, leafId, ptyId)
+    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+    const next = snapshot && withoutStoppedTerminal(snapshot, tabId, leafId, ptyId)
+    if (next) {
+      this.storeMobileSessionSnapshot(worktreeId, next)
+      this.scheduleMobileSessionTabsChanged(worktreeId)
+    }
     return { ok: false, reason: 'create_failed' }
   }
 
   abstract inResumeRecordOrder<T>(write: () => Promise<T>): Promise<T>
-
-  protected async saveMoveResume(
-    capture: WorktreeSleepResumeCapture,
-    pty: RuntimePtyWorktreeRecord,
-    paneKey: string
-  ) {
-    const host = this.getWorkspaceSessionHostIdForWorktree(pty.worktreeId)
-    const entry = capture.get(pty.ptyId)
-    const record = entry?.records.find((row) => isEquivalentPaneKey(row.paneKey, paneKey))
-    if (!record) {
-      return null
-    }
-    let previous: typeof record | undefined
-    let written = record
-    const edit = (action: 'save' | 'live' | 'restore') =>
-      this.inResumeRecordOrder(() =>
-        this.commitWorkspaceSessionEdit(host, (layout) => {
-          const records = { ...layout.sleepingAgentSessionsByPaneKey }
-          const aliases = Object.keys(records).filter((key) => isEquivalentPaneKey(key, paneKey))
-          if (aliases.length > 1) {
-            return new Error('resume_conflict')
-          }
-          const key = aliases[0] ?? paneKey
-          const saved = records[key]
-          if (action !== 'save') {
-            if (
-              saved?.capturedAt !== written.capturedAt ||
-              !sleepingRecordsEquivalentIgnoringCaptureTime(saved, {
-                ...written,
-                paneKey: saved.paneKey,
-                tabId: saved.tabId
-              })
-            ) {
-              return null
-            }
-            if (action === 'live') {
-              records[key] = { ...saved, origin: 'live' }
-            } else {
-              delete records[key]
-              if (previous) {
-                records[key] = { ...previous, paneKey: key, tabId: parsePaneKey(key)?.tabId }
-              }
-            }
-          } else {
-            const pane = parsePaneKey(paneKey)!
-            if (
-              storedPaneBindingIn(layout, { ...pane, worktreeId: pty.worktreeId }) !== pty.ptyId
-            ) {
-              return new Error('resume_save_failed')
-            }
-            previous = saved
-            if (saved && key !== paneKey) {
-              delete records[key]
-              records[paneKey] = { ...saved, paneKey, tabId: pane.tabId }
-            }
-            const one = new Map([[pty.ptyId, { ...entry, records: [record], retiredPaneKeys: [] }]])
-            const next = applyWorktreeSleepResumeRecords(
-              { ...layout, sleepingAgentSessionsByPaneKey: records },
-              one,
-              [pty.ptyId]
-            )
-            const updated = next?.sleepingAgentSessionsByPaneKey?.[paneKey]
-            if (!updated) {
-              return new Error('resume_save_failed')
-            }
-            written = updated
-            return next
-          }
-          return { ...layout, sleepingAgentSessionsByPaneKey: records }
-        })
-      )
-    await edit('save')
-    return (verified: boolean) =>
-      edit(verified ? 'live' : 'restore').catch((error) =>
-        console.warn('[runtime] could not retire move recovery', error)
-      )
-  }
 
   protected async resolvePaneRestart(
     pty: RuntimePtyWorktreeRecord,

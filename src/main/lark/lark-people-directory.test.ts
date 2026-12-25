@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
+import { larkPeopleFound } from '../../shared/bots/bot-people-found'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import type { RpcContext } from '../runtime/rpc/core'
 import { BOT_LARK_METHODS } from '../runtime/rpc/methods/bots-lark'
 import { larkChatActions } from './lark-actions'
 import { LarkApiError } from './lark-http-transport'
-import { invalidateLarkDirectory, listLarkCandidatePeople } from './lark-people-directory'
+import {
+  invalidateLarkDirectory,
+  listLarkCandidatePeople,
+  listLarkDirectory
+} from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 
 const APP_ID = 'cli_a1b2c3d4e5f60099'
@@ -131,6 +136,93 @@ describe('listLarkCandidatePeople', () => {
     }
   })
 
+  it('keeps the groups and people already read when a later chat page fails, and retries', async () => {
+    let secondPageFails = true
+    let memberCalls = 0
+    const { host, store } = makeHost({
+      listChats: async ({ pageToken } = {}) => {
+        if (!pageToken) {
+          return { items: [{ chatId: 'oc_1', name: 'Ops' }], hasMore: true, pageToken: 'p2' }
+        }
+        if (secondPageFails) {
+          throw new Error('temporary 503')
+        }
+        return { items: [{ chatId: 'oc_2', name: 'Launch' }], hasMore: false }
+      },
+      listChatMembers: async (chatId) => {
+        memberCalls += 1
+        return { items: [{ openId: `ou_${chatId}`, name: `In ${chatId}` }], hasMore: false }
+      }
+    })
+    try {
+      expect(await listLarkDirectory(host, APP_ID, OWN_APPS, '', 1_000)).toEqual({
+        people: [{ openId: 'ou_oc_1', name: 'In oc_1' }],
+        groups: [{ chatId: 'oc_1', name: 'Ops' }],
+        groupsComplete: false,
+        groupsCutShort: true,
+        complete: false
+      })
+      expect(memberCalls).toBe(1)
+
+      secondPageFails = false
+      expect(await listLarkDirectory(host, APP_ID, OWN_APPS, '', 1_001)).toEqual({
+        people: [
+          { openId: 'ou_oc_1', name: 'In oc_1' },
+          { openId: 'ou_oc_2', name: 'In oc_2' }
+        ],
+        groups: [
+          { chatId: 'oc_1', name: 'Ops' },
+          { chatId: 'oc_2', name: 'Launch' }
+        ],
+        groupsComplete: true,
+        groupsCutShort: false,
+        complete: true
+      })
+    } finally {
+      store.close()
+    }
+  })
+
+  // `orca lark post "@Ada"` messages the only Ada in this result, so a missed second one is a wrong recipient.
+  it.each(['member list', 'chat page'])(
+    'lists a namesake who joined after a %s failed, once all the groups load',
+    async (failing) => {
+      let down = true
+      const inOps = [{ openId: 'ou_ada', name: 'Ada' }]
+      const { host, store } = makeHost({
+        listChats: async ({ pageToken } = {}) => {
+          if (!pageToken) {
+            return { items: [{ chatId: 'oc_ops', name: 'Ops' }], hasMore: true, pageToken: 'p2' }
+          }
+          if (down && failing === 'chat page') {
+            throw new Error('temporary 503')
+          }
+          return { items: [{ chatId: 'oc_launch', name: 'Launch' }], hasMore: false }
+        },
+        listChatMembers: async (chatId) => {
+          if (down && chatId === 'oc_launch') {
+            throw new Error('temporary 503')
+          }
+          return { items: chatId === 'oc_ops' ? [...inOps] : [], hasMore: false }
+        }
+      })
+      try {
+        const partial = await listLarkDirectory(host, APP_ID, OWN_APPS, 'ada', 1_000)
+        expect(partial.people).toEqual([{ openId: 'ou_ada', name: 'Ada' }])
+
+        inOps.push({ openId: 'ou_ada_second', name: 'Ada' })
+        down = false
+        const retried = await listLarkDirectory(host, APP_ID, OWN_APPS, 'ada', 1_250)
+        expect(retried.people).toEqual([
+          { openId: 'ou_ada', name: 'Ada' },
+          { openId: 'ou_ada_second', name: 'Ada' }
+        ])
+      } finally {
+        store.close()
+      }
+    }
+  )
+
   it('offers other bots in a chat, marked as such, and never the bot’s own apps', async () => {
     const { host, store } = makeHost({
       listChats: async () => ({ items: [{ chatId: 'oc_ok', name: 'Ops' }], hasMore: false }),
@@ -217,6 +309,36 @@ describe('listLarkCandidatePeople', () => {
       })
       expect(listAppStates).not.toHaveBeenCalled()
       expect(messagePass).not.toHaveBeenCalled()
+    } finally {
+      store.close()
+    }
+  })
+
+  it('tells groups with the same name apart by Chat ID, even when the query finds only one', async () => {
+    const first = 'oc_aaaaaaaaaaaaaaaaaaaaaaaaaa111111'
+    const second = 'oc_aaaaaaaaaaaaaaaaaaaaaaaaaa222222'
+    const { host, store } = makeHost({
+      listChats: async () => ({
+        items: [
+          { chatId: first, name: 'Launch' },
+          { chatId: second, name: 'Launch ' },
+          { chatId: 'oc_ops', name: 'Ops' }
+        ],
+        hasMore: false
+      }),
+      listChatMembers: async () => ({ items: [], hasMore: false })
+    })
+    const namesFor = async (query: string) =>
+      larkPeopleFound(
+        await listLarkCandidatePeople(host, APP_ID, OWN_APPS, query, 1_000)
+      ).members.map(({ id, name }) => [id, name])
+    try {
+      expect(await namesFor('')).toEqual([
+        [first, 'Launch (oc_…111111)'],
+        [second, 'Launch (oc_…222222)'],
+        ['oc_ops', 'Ops']
+      ])
+      expect(await namesFor(second)).toEqual([[second, 'Launch (oc_…222222)']])
     } finally {
       store.close()
     }

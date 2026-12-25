@@ -35,7 +35,8 @@ export function mainPaneVerdict(
   return pane.hasStatus && verdict === 'live' ? 'unverifiable' : verdict
 }
 
-function provenAbsent(
+/** Whether this machine's inventory proves the terminal is not running. */
+export function provenAbsent(
   ptyId: string | null,
   host: Pick<Parameters<typeof mainPaneVerdict>[1], 'inventoryLivePtyIds' | 'controllerHasPty'>
 ): boolean {

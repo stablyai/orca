@@ -151,7 +151,8 @@ function stableFrom(attributes: string): number {
   return modified === null ? Number.POSITIVE_INFINITY : modified + 1000
 }
 
-async function readMacOSKeychainLock(
+/** The default keychain unless given a path. */
+export async function readMacOSKeychainLock(
   keychainPath?: string,
   signal?: AbortSignal
 ): Promise<'unlocked' | 'locked' | 'timeout'> {

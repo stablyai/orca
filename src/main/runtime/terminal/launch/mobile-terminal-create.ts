@@ -1,5 +1,13 @@
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPublication } from '../../session-tabs/publication/session-tabs-change-publication'
 import { OrcaRuntimeWithFailedStartPanes } from './failed-start-pane'
+import { MobileChatForkCreation } from './mobile-terminal-chat-fork-create'
+import {
+  RuntimeMobileTerminalCommands,
+  type MobileTerminalCommand,
+  type MobileTerminalCommandOptions,
+  type MobileTerminalResumeCommand
+} from './mobile-terminal-startup'
+import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalCreateOptions } from './terminal-create-options'
@@ -93,6 +101,36 @@ export type OwnedMobileTerminalCreateOptions = {
 }
 
 export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRuntimeWithFailedStartPanes {
+  private readonly mobileTerminalCommands = new RuntimeMobileTerminalCommands({
+    getStore: () => this.store,
+    resolveAgentLaunchRuntime: (workspace, agent) =>
+      this.resolveAgentLaunchRuntime(workspace, agent)
+  })
+
+  protected readonly mobileChatForks = new MobileChatForkCreation({
+    getStore: () => this.store,
+    ensureStructuredAgentSessionHost: () => this.ensureStructuredAgentSessionHost(),
+    prepareSessionResume: (args) => this.aiVault.prepare(args),
+    assertStableReadyGraph: (graphEpoch) => this.assertStableReadyGraph(graphEpoch),
+    readMobileTabs: (list) => this.mobileSessionTabsByWorktree.get(list),
+    resolveAgentLaunchRuntime: (workspace, agent) =>
+      this.resolveAgentLaunchRuntime(workspace, agent),
+    getAvailableAuthoritativeWindowId: () => this.getAvailableAuthoritativeWindowId(),
+    getWorkspaceSession: (list) => this.getWorkspaceSessionForWorktree(list),
+    createOwnedTerminal: (...args) => this.createRuntimeOwnedMobileSessionTerminal(...args),
+    getLivePty: (handle) => this.getLivePtyForHandle(handle)?.pty,
+    getNotifier: () => this.notifier
+  })
+
+  protected abstract captureReadyGraphEpoch(): number
+  protected abstract assertStableReadyGraph(expectedGraphEpoch: number): void
+  protected abstract createRuntimeOwnedMobileSessionTerminal(
+    worktreeId: string,
+    activate: boolean,
+    afterTabId?: string,
+    opts?: OwnedMobileTerminalCreateOptions
+  ): Promise<RuntimeMobileSessionCreateTerminalResult>
+
   protected abstract runCreateMobileSessionTerminal(
     worktreeSelector: string,
     opts?: MobileTerminalCreateOptions
@@ -107,6 +145,20 @@ export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRun
   protected abstract getMobileSessionTabsForWorktree(
     ...args: Parameters<SessionTabsPublication['getMobileSessionTabsForWorktree']>
   ): ReturnType<SessionTabsPublication['getMobileSessionTabsForWorktree']>
+
+  protected resolveMobileSessionResumeCommand(
+    workspace: TerminalWorkspaceLaunchScope,
+    record: Parameters<RuntimeMobileTerminalCommands['resolveResume']>[1]
+  ): MobileTerminalResumeCommand | null {
+    return this.mobileTerminalCommands.resolveResume(workspace, record)
+  }
+
+  protected resolveMobileSessionTerminalCommand(
+    workspace: TerminalWorkspaceLaunchScope,
+    opts: MobileTerminalCommandOptions
+  ): Promise<MobileTerminalCommand> {
+    return this.mobileTerminalCommands.resolveLaunch(workspace, opts)
+  }
 
   async createMobileSessionTerminal(
     worktreeSelector: string,

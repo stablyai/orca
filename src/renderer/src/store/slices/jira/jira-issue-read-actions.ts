@@ -2,7 +2,7 @@ import { jiraGetIssue } from '@/runtime/jira/runtime-jira-client'
 import { jiraLookupIssueSummary } from '@/runtime/jira/runtime-jira-summary-client'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
-import type { JiraSlice, JiraSliceGet, JiraSliceSet } from './jira-slice-contract'
+import type { JiraSlice } from './jira-slice-contract'
 import {
   canWriteJiraReadResult,
   createJiraAbortError,
@@ -19,13 +19,14 @@ import {
   type InflightJiraReadRequest,
   type SharedJiraSummaryRequest
 } from './jira-read-coordination'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 type JiraIssueReadActions = Pick<JiraSlice, 'lookupJiraIssueSummary' | 'fetchJiraIssue'>
 
 export function createJiraIssueReadActions(
-  set: JiraSliceSet,
-  get: JiraSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): JiraIssueReadActions {
   return {
     lookupJiraIssueSummary: async (sourceContext, key, siteId, options) => {

@@ -2,7 +2,6 @@ import type { Root } from 'hast'
 import { isPierreHighlightsReady } from '@/lib/syntax-highlighting/pierre-highlights-loader'
 import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
-import '../search/markdown-preview-search'
 import {
   findTextMatchRanges,
   isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge

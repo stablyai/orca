@@ -11,7 +11,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../core'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { callerBotChat } from '../bots-chats'
-import { botHomeOfChat } from '../../../../bots/bot-conversation-acts-for'
+import { botHomeOfChat } from '../../../../bots/access/bot-conversation-acts-for'
 
 const GROUP_ROOM_SEAT_AUTOMATION_REFUSAL =
   "Only the human owner or that seat's own bot can schedule or edit an automation that runs in a group room seat. Do it in the Orca app as the human owner, or from that bot's own chats."

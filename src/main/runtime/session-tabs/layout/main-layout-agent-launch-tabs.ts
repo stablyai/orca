@@ -25,6 +25,9 @@ import type {
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
+import type { FocusEditorTabOptions } from '../../client/events/runtime-notifier-contract'
+import { structuredAgentSessionHostTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import { LocalChatTabs } from '../chat/local-chat-tabs'
 import { windowOwns } from '../person/person-workspace-target'
 
 /** Where the tab landed against where the launch asked for it, as the window reports it. */
@@ -49,6 +52,54 @@ export abstract class OrcaRuntimeWithMainLayoutAgentLaunchTabs extends OrcaRunti
     pane: AgentLaunchPaneAddress,
     verdict: AgentLaunchPaneVerdict
   ): void
+
+  protected readonly localChatTabs = new LocalChatTabs({
+    snapshots: this.mobileSessionTabsByWorktree,
+    tryGetHostId: (worktreeId) => this.workspaceSessions.tryGetHostId(worktreeId),
+    publish: (worktreeId, snapshot) =>
+      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, snapshot))
+  })
+
+  retireStructuredAgentSessionTabFromSnapshot(
+    sessionId: string,
+    expectedTabId?: string,
+    expectedWorktreeId?: string
+  ): boolean {
+    return this.localChatTabs.retire(sessionId, expectedTabId, expectedWorktreeId)
+  }
+
+  currentLocalStructuredSessionPresentation(
+    sessionId: string
+  ): { worktreeId: string; tabId: string } | null {
+    return this.localChatTabs.presentation(sessionId)
+  }
+
+  hasPublishedStructuredAgentSessionTab(
+    workspaceId: string,
+    sessionId: string,
+    expectedTabId?: string | null
+  ): boolean {
+    return this.localChatTabs.isPublished(workspaceId, sessionId, expectedTabId)
+  }
+
+  isActiveStructuredAgentSessionTab(workspaceId: string, sessionId: string): boolean {
+    return this.localChatTabs.isActive(workspaceId, sessionId)
+  }
+
+  canSaveMainLayout(): boolean {
+    return typeof this.store?.applyLayoutCommand === 'function'
+  }
+
+  /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it.
+   *  `inPlace` selects it in its own workspace while the window stays where it is. */
+  focusLaunchedChatInHostWindow(
+    worktreeId: string,
+    sessionId: string,
+    options: FocusEditorTabOptions = { userInitiated: true }
+  ): void {
+    const tabId = structuredAgentSessionHostTabId(sessionId)
+    this.windowNotifierFor(worktreeId)?.focusEditorTab?.(tabId, worktreeId, options)
+  }
 
   /** Whether a running process holds this pane now: such a pane is attached to, never launched into. */
   hasLiveTerminalForPaneKey(paneKey: string, context?: TerminalIdentityReadContext): boolean {

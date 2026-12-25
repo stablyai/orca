@@ -112,14 +112,11 @@ export function confirmNativeChatQuestionOnCardEnter(
 /** The bordered body under the band. */
 export function nativeChatQuestionSurfaceClassName(
   joined: boolean,
-  typedOnly: boolean,
   look?: NativeChatQuestionCardLook
 ): string {
   return cn(
-    'native-chat-question-card-surface scrollbar-sleek relative z-[1] flex min-h-0 flex-col rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
+    'native-chat-question-card-surface relative z-[1] flex min-h-0 flex-col overflow-hidden rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
     joined ? 'rounded-t-none' : 'shadow-sm',
-    // Not a scroller without options: a short dock gives up transcript room before it hides the answer.
-    typedOnly ? 'overflow-hidden' : 'overflow-y-auto',
     look?.surfaceClassName
   )
 }

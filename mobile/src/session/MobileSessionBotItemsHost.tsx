@@ -6,13 +6,13 @@ import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-nati
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { loadMobileNativeChatDrafts } from './native-chat/composer/drafts/mobile-native-chat-draft-persistence'
-import { MobileBotPanel } from '../bots/MobileBotPanel'
+import { MobileBotPanel } from '../bots/panel/MobileBotPanel'
 import {
   botItemsPageKey,
   leaveBotItemsPage,
   usePublishBotItemsPage,
   type BotItemsPageHost
-} from '../bots/bot-items-page-host'
+} from '../bots/items/bot-items-page-host'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { MobileNativeChatDictationPreviewContext } from './native-chat/composer/dictation/mobile-native-chat-dictation-preview-context'
@@ -23,14 +23,14 @@ import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { hostStackHostRoute } from '../navigation/host-stack-navigation'
 import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
-import { hostBotsKey } from '../bots/host-bots-read'
+import { hostBotsKey } from '../bots/core/host-bots-read'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useOpenMobileSession } from './use-open-mobile-session'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import type { BotChatTreeActions } from '../bots/MobileBotChatTree'
+import type { BotChatTreeActions } from '../bots/chat-tree/MobileBotChatTree'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import type { MobileGroupRoomTarget } from './native-chat/agent-session/mobile-group-member-room'
 import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
@@ -109,8 +109,7 @@ export function MobileSessionBotItemsHost({
     hostId,
     worktreeId,
     executionHost,
-    shareViewer: routeBot?.bot.shareViewer,
-    homeChatId,
+    routeBot,
     homeTab,
     sessionTabs,
     activeSessionTabId,
@@ -192,17 +191,7 @@ export function MobileSessionBotItemsHost({
       openChat: (chat) => {
         const cur = actionsRef.current
         leaveBotItemsPage(cur.pageKey)
-        openBotChatTab(
-          { chatId: chat.chatId ?? null, home: chat.origin === 'home' },
-          {
-            homeChatId: cur.homeChatId,
-            sessionTabs: cur.sessionTabs,
-            activeSessionTabId: cur.activeSessionTabId,
-            switchSessionTab: cur.switchSessionTab,
-            openNativeSession: cur.openNativeSession,
-            worktreeId: cur.worktreeId
-          }
-        )
+        openBotChatTab({ chatId: chat.chatId ?? null, home: chat.origin === 'home' }, cur)
       },
       // Another workspace opens over the page, so Back returns to it.
       openWorker: (worker) => {
@@ -282,14 +271,7 @@ export function MobileSessionBotItemsHost({
     (item: Parameters<typeof itemChatTarget>[0], chatId?: string) => {
       const cur = actionsRef.current
       leaveBotItemsPage(cur.pageKey)
-      openBotChatTab(itemChatTarget(item, chatId), {
-        homeChatId: cur.homeChatId,
-        sessionTabs: cur.sessionTabs,
-        activeSessionTabId: cur.activeSessionTabId,
-        switchSessionTab: cur.switchSessionTab,
-        openNativeSession: cur.openNativeSession,
-        worktreeId: cur.worktreeId
-      })
+      openBotChatTab(itemChatTarget(item, chatId), cur)
     },
     []
   )
@@ -311,7 +293,7 @@ export function MobileSessionBotItemsHost({
         hostId: cur.hostId,
         executionHost: cur.executionHost,
         worktreeId: cur.worktreeId,
-        shareViewer: cur.shareViewer,
+        shareViewer: cur.routeBot?.bot.shareViewer,
         t: cur.t,
         toast,
         current,

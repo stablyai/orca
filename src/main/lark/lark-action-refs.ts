@@ -59,6 +59,8 @@ export const formatLarkUserRef = (appId: string, openId: string): string =>
   `lark:${enc(appId)}:user:${enc(openId)}`
 export const formatLarkChatRef = (appId: string, chatId: string): string =>
   `lark:${enc(appId)}:${enc(chatId)}`
+export const formatLarkThreadRef = (appId: string, chatId: string, threadId: string): string =>
+  `${formatLarkChatRef(appId, chatId)}:${enc(threadId)}`
 export const formatLarkMessageRef = (
   appId: string,
   chatId: string,

@@ -1,5 +1,5 @@
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPublication } from '../../session-tabs/publication/session-tabs-change-publication'
-import { OrcaRuntimeWithResolveMobileSessionTerminalCommand } from './mobile-terminal-startup'
+import { OrcaRuntimeWithRunCreateMobileSessionTerminal } from './mobile-terminal-renderer-create'
 import type {
   RuntimeMobileSessionCreateTerminalResult,
   RuntimeMobileSessionTabsSnapshot
@@ -28,7 +28,7 @@ import { copyLaunchConfig } from '../../../../shared/agent-session/lifecycle/res
 
 const OWNED_MOBILE_DISPATCH_RECIPE_TTL_MS = 15 * 60_000
 
-export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal extends OrcaRuntimeWithResolveMobileSessionTerminalCommand {
+export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal extends OrcaRuntimeWithRunCreateMobileSessionTerminal {
   protected abstract createMobileSessionTabsDelivery(
     ...args: Parameters<SessionTabsPublication['createMobileSessionTabsDelivery']>
   ): ReturnType<SessionTabsPublication['createMobileSessionTabsDelivery']>
@@ -278,7 +278,10 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       tabs,
       parentTabId,
       tab.isPinned === true,
-      opts.afterDesktopTabId
+      opts.afterDesktopTabId,
+      existingSurface || afterTabId
+        ? undefined
+        : this.getWorkspaceSessionForWorktree(worktreeId)?.tabGroups?.[worktreeId]
     )
     const next: RuntimeMobileSessionTabsSnapshot = {
       worktree: worktreeId,

@@ -1,4 +1,4 @@
-// Standalone Electron-free protocol; mirror src/main/ssh/remote-exec/remote-frame-protocol.ts.
+// Standalone Electron-free protocol; mirror src/main/ssh/protocol/remote-frame-protocol.ts.
 
 import {
   HEADER_LENGTH,

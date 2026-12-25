@@ -18,6 +18,7 @@ import {
   type TrackedHookStatus
 } from './hook-status-resume-records'
 import type { ResumeRecordStatus } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import { AgentGeneratedTabTitles } from '../layout/agent-generated-tab-titles'
 import { applyWindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type {
   AgentStatusClearIpcPayload,
@@ -32,6 +33,15 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
 export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRuntimeWithStopTerminalsForWorktree {
+  protected readonly agentTabTitles = new AgentGeneratedTabTitles({
+    getStore: () => this.store,
+    getTerminalWorktreeIdForPaneKey: (paneKey) => this.getTerminalWorktreeIdForPaneKey(paneKey),
+    getWorkspaceSessionHostIdsForTab: (worktreeId, tabId) =>
+      this.getWorkspaceSessionHostIdsForTab(worktreeId, tabId),
+    orchestrationForPaneKey: (paneKey) => this.agentOrchestrationProjection.getForPaneKey(paneKey),
+    apply: (command) => this.applyLayoutCommand(command)
+  })
+
   /** Capture after earlier status writes so their saved copy participates in exact cleanup. */
   readSavedResumeSource(
     worktreeId: string,
@@ -241,7 +251,7 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
     }
   }
 
-  /** A layout-owner build's quit capture of the agents of the panes one partition holds. */
+  /** The quit capture of the agents of the panes one partition holds. */
   quitResumeRecordsFor(session: WorkspaceSessionState): SleepingAgentSessionRecord[] {
     const providerRows = this.getAgentProviderSessionSnapshotFn?.() ?? []
     const savedRecords = Object.values(session.sleepingAgentSessionsByPaneKey ?? {})

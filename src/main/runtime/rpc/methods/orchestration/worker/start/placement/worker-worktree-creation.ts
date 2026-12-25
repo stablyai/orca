@@ -242,7 +242,8 @@ export async function createWorkerWorktree(args: {
     id: created.worktree.id,
     name: created.worktree.displayName,
     createdAt: created.worktree.createdAt ?? Date.now(),
-    hostScope: repoWorktreeHostScope(repo)
+    hostScope: repoWorktreeHostScope(repo),
+    baseRef: created.worktree.baseRef
   })
   db.recordWorkerStage({
     dispatchId,
@@ -299,9 +300,7 @@ export async function createWorkerWorktree(args: {
       leafId: terminal.leafId
     })
   }
-  const setupTerminal = effects.find(
-    (effect) => effect.kind === 'terminal' && effect.role === 'setup'
-  )
+  const setupTerminal = effects.find(({ kind, role }) => kind === 'terminal' && role === 'setup')
   effects.push({
     kind: 'setup',
     action: effectiveDecision,

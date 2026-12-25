@@ -114,7 +114,7 @@ class MailboxRuntime extends OrcaRuntimeService {
     paneKey: string,
     opts: SleptPaneResume
   ): Promise<boolean> {
-    return this.resumeSleptPaneTerminal(worktreeId, paneKey, opts)
+    return this.sleptPaneResumer.resume(worktreeId, paneKey, opts)
   }
 
   protected override async startRestoredPaneTerminal(
@@ -146,6 +146,8 @@ export async function createRuntime(
     agentHookDeps?: Partial<NonNullable<ConstructorParameters<typeof OrcaRuntimeService>[2]>>
     launchAgent?: TuiAgent | null
     foregroundProcess?: string | (() => Promise<string | null>)
+    /** The owner's fresh process-table name, which Command Code's mail needs. */
+    confirmForegroundProcess?: () => Promise<string | null>
     size?: { cols: number; rows: number }
     /** A restart of that runtime's host: its saved session, no running terminal, no window. */
     restartOf?: MailboxRuntime
@@ -176,6 +178,9 @@ export async function createRuntime(
       typeof foregroundProcess === 'function'
         ? foregroundProcess
         : async () => foregroundProcess ?? null,
+    ...(options.confirmForegroundProcess
+      ? { confirmForegroundProcess: options.confirmForegroundProcess }
+      : {}),
     ...(size ? { getSize: () => size } : {}),
     requestRepaint
   })

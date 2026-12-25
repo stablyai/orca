@@ -62,9 +62,9 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
       (args.windowId === HEADLESS_RUNTIME_WINDOW_ID || args.graph.mobileSessionTabs !== undefined)
     ) {
       if (args.mobileSessionResyncWorktrees.size === 0) {
-        this.markSessionTabsInventoryPublished()
+        this.sessionTabsInventoryPublication.markPublished()
       } else {
-        this.sessionTabsInventoryPublicationEpoch = null
+        this.sessionTabsInventoryPublication.withdraw()
       }
     }
     const statusEpoch = this.recordWindowGenerationAndStatusEpoch(

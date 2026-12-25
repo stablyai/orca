@@ -87,7 +87,7 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
       reads: this.questionPartyReads(),
       notices,
       sessionParty: (sessionId) => mailTakerKey(sessionMailTaker(sessionId)),
-      terminalOfPty: (ptyId) => this.getOrchestrationMailboxTerminal(ptyId)?.handle ?? null,
+      terminalOfPty: (ptyId) => this.mailboxTerminals.forPty(ptyId)?.handle ?? null,
       terminalOfPane: (paneKey) => this.getTerminalHandleForPaneKey(paneKey),
       subscribePtys: (listener) => this.terminalIdentity.handleTouches.listenPty(listener),
       subscribePanes: (listener) => this.agentTransitions.subscribe(listener)
@@ -103,7 +103,7 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
       chatReceiving: (mailbox) => structured.receiving(mailbox),
       chatHandingOver: (mailbox) => structured.handingOver(mailbox),
       terminal: (handle) => {
-        const terminal = this.getOrchestrationMailboxTerminalForHandle(handle)
+        const terminal = this.mailboxTerminals.forHandle(handle)
         return terminal
           ? {
               ptyId: terminal.ptyId,

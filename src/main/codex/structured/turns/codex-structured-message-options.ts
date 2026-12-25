@@ -60,7 +60,8 @@ export function readCodexMessageSteeringInputs(
       defaults,
       active: { ...session.appliedTurnOptions },
       activeInput: { ...session.appliedTurnInputOptions }
-    }
+    },
+    ...(session.writingAnswer ? { writingAnswer: true as const } : {})
   }
 }
 

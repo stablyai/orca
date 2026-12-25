@@ -5,7 +5,17 @@ import type {
 import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-refs/base-ref-drift-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { MobileDiffReviewMutation } from '../../../shared/file-review/diff-comment-types'
-import type { GitPushTarget, WorkspaceBotOwner } from '../../../shared/worktree/types'
+import type {
+  GitHubPrStartPoint,
+  GitPushTarget,
+  WorkspaceBotOwner
+} from '../../../shared/worktree/types'
+import type { CreateWorktreeResult } from '../../../shared/worktree/create-types'
+import { OrcaRuntimeWithCreateManagedWorktree } from './creation/workspace-creation'
+import type { RuntimeGitHubWorktreeBaseArgs } from '../integrations/github/runtime-github-worktree-base'
+import type { RuntimeGitLabWorktreeBaseArgs } from '../integrations/gitlab/runtime-gitlab-worktree-base'
+import { RuntimeProvisionedWorkspaceAdoption } from './creation/runtime-provisioned-workspace-adoption'
+import type { RuntimeProvisionedRootRequest } from './creation/runtime-provisioned-root-adoption'
 import {
   persistRuntimeManagedWorktreeSortOrder,
   updateRuntimeManagedWorktreeMetadata
@@ -34,7 +44,47 @@ function writesWorkspaceRecords(domains: readonly string[] | undefined): boolean
   return domains === undefined || WORKSPACE_RECORD_DOMAINS.some((d) => domains.includes(d))
 }
 
-export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase {
+export abstract class RuntimeWorkspaceMetadata extends OrcaRuntimeWithCreateManagedWorktree {
+  private readonly reviewBase = new RuntimeWorktreeReviewBase({
+    getStore: () => this.store,
+    resolveRepoSelector: (selector) => this.resolveRepoSelector(selector)
+  })
+
+  private readonly provisionedAdoption = new RuntimeProvisionedWorkspaceAdoption({
+    getStore: () => this.store,
+    resolveRepoSelector: (selector) => this.resolveRepoSelector(selector),
+    resolveLineage: (input, childRepo) => this.resolveLineageForWorktreeCreate(input, childRepo),
+    recordLineage: (worktree, resolution) =>
+      this.recordCreatedWorktreeLineage(worktree, resolution),
+    invalidateScan: (repoId) => {
+      this.invalidateResolvedWorktreeCache()
+      this.invalidateWorktreeScanCacheForRepo(repoId)
+    },
+    notifyWorktreesChanged: (repoId) => this.notifyWorktreesChanged(repoId),
+    showManagedWorktree: (selector) => this.showManagedWorktree(selector)
+  })
+
+  resolveManagedPrBase(
+    args: RuntimeGitHubWorktreeBaseArgs
+  ): Promise<GitHubPrStartPoint | { error: string }> {
+    return this.reviewBase.resolveForPullRequest(args)
+  }
+
+  resolveManagedMrBase(
+    args: RuntimeGitLabWorktreeBaseArgs
+  ): Promise<
+    { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget } | { error: string }
+  > {
+    return this.reviewBase.resolveForMergeRequest(args)
+  }
+
+  adoptManagedProvisionedRoot(
+    repoSelector: string,
+    request: RuntimeProvisionedRootRequest
+  ): Promise<CreateWorktreeResult> {
+    return this.provisionedAdoption.adopt(repoSelector, request)
+  }
+
   countUnreadWorkspaces(): number {
     return countUnreadWorkspaces(this.store)
   }
@@ -75,7 +125,7 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     await this.worktreeBaseReconciliation.reconcile(args)
   }
 
-  /** Null means unknown HEAD drift and permits dispatch; only confirmed staleness refuses (§3.1). */
+  /** Null means unknown HEAD drift and permits dispatch; only confirmed staleness refuses. */
   async probeWorktreeDrift(worktreeSelector: string): Promise<{
     base: string
     behind: number
@@ -87,9 +137,9 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
       store: this.store ? this.requireStore() : null,
       resolveWorktree: (selector) => this.resolveGitWorktreeSelector(selector),
       resolveRemoteTrackingBase: (repoPath, base, options) =>
-        this.resolveRemoteTrackingBase(repoPath, base, options),
+        this.remoteFetches.resolveRemoteTrackingBase(repoPath, base, options),
       fetchRemote: (repoPath, remote, options) =>
-        this.fetchRemoteWithCache(repoPath, remote, options)
+        this.remoteFetches.fetchRemoteWithCache(repoPath, remote, options)
     })
   }
 

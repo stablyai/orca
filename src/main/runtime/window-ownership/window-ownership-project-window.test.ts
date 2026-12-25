@@ -1,4 +1,4 @@
-// Invariant tests for project-window ownership (U3: Decision 5, N6, bounded row wait, stable window numbers, closing-window guard).
+// Invariant tests for project-window ownership (re-created worktrees, bounded row wait, stable window numbers, closing-window guard).
 import { describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import {
@@ -138,8 +138,8 @@ const flushMicrotasks = async (): Promise<void> => {
   }
 }
 
-describe('WindowOwnershipService project-window invariants (U3)', () => {
-  it('Owner Decision 5: re-created worktree with a new instanceId drops stale workspace claim and joins its project window', async () => {
+describe('WindowOwnershipService project-window invariants', () => {
+  it('re-created worktree with a new instanceId drops stale workspace claim and joins its project window', async () => {
     const initialWs1 = row(WS_1)
     const h = makeHarness([initialWs1, row(WS_2)])
     const projectRes = await h.service.claim(
@@ -164,7 +164,7 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     expect(h.service.ownerOf(ID_1)).toBe(projectWin)
   })
 
-  it('N6: newly created worktree and cross-project child join the project window synchronously via reconcileCreatedWorktree', async () => {
+  it('newly created worktree and cross-project child join the project window synchronously via reconcileCreatedWorktree', async () => {
     const h = makeHarness([row(WS_1)])
     const projectRes = await h.service.claim(
       { kind: 'project', hostId: HOST, repoId: REPO_A },
@@ -224,7 +224,7 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     expect(timedOutRes.ok).toBe(true)
   })
 
-  it('O1 snapshot carries stable non-shifting windowNumber and parentWindowKey for nested workspace windows', async () => {
+  it('the ownership snapshot carries stable non-shifting windowNumber and parentWindowKey for nested workspace windows', async () => {
     const h = makeHarness([row(WS_1), row(WS_2), row(WS_B, REPO_B)])
     const projRes = await h.service.claim(
       { kind: 'project', hostId: HOST, repoId: REPO_A },
@@ -414,7 +414,7 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     await runtime.windowOwnership.release(projWin)
   })
 
-  it('R1: post-scan restore membership refresh serializes behind queued releases and in-flight claim transfers without overwriting applied owners mid-transfer', async () => {
+  it('post-scan restore membership refresh serializes behind queued releases and in-flight claim transfers without overwriting applied owners mid-transfer', async () => {
     // Part A: queued release mid-quiesce must finish before post-scan refresh runs.
     let resolveRowsA!: () => void
     const rowsScanA = new Promise<void>((resolve) => {

@@ -21,7 +21,7 @@ it.each(['opencode', 'opencode2', 'pi', 'omp'] as const)(
   'acknowledges and discards disabled %s events without a retry',
   async (agent) => {
     const server = new AgentHookServer()
-    server['_setOpenCodeBinderDepsForTests']({
+    server['openCodeSessionBinding'].setDepsForTests({
       dbPath: () => ':memory:',
       listSessions: async () => [],
       listPanes: () => [],

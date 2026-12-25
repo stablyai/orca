@@ -1,21 +1,19 @@
-import { clientOnboardingUI } from './client-onboarding-ui'
-import type { RuntimeBrowserClientPage } from '../browser/client-pages/runtime-browser-client-page'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import { toWireWorkspaceId } from '../session-tabs/person/person-workspace-target'
-import { OrcaRuntimeWithStateFields } from '../construction/runtime-construction'
-import {
-  persistClientHostedBrowserPages,
-  rehydrateClientHostedBrowserPages
-} from '../browser/client-pages/client-hosted-browser-page-persistence'
+import { activityMarkRegistryForStore } from './activity-marks/activity-mark-registry'
+import { publishEveryonesActivityMarkChanges } from './activity-marks/teammate-activity-marks'
+import { ClientHostedBrowserPageSaves } from '../browser/client-pages/client-hosted-browser-page-saves'
 import { getRuntimeBrowserPageRegistry } from '../browser/client-pages/runtime-browser-page-registry'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import { RuntimeClientUi } from './runtime-client-ui'
+import type {
+  ActivityMarkPatch,
+  ActivityMarks
+} from '../../../shared/agent-status/activity-marks/activity-mark-patch'
+import type { PersistedTrustedOrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
+import { OrcaRuntimeWithStateFields } from '../construction/runtime-construction'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 
 import {
   type ExecutionHostId,
-  getSettingsFocusedExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
-  getRepoExecutionHostId
+  getSettingsFocusedExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import { killAllProcessesForWorktree } from '../workspaces/removal/lazy-worktree-teardown'
@@ -32,7 +30,6 @@ import {
   type AgentListChangeListener,
   type AgentListFallbackMarks
 } from './agent-list-verdict-mirror'
-import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { RuntimeClientSettingsUpdate } from './settings/runtime-client-settings-shape'
 import type { AgentLaunchSettingsMutation } from '../../../shared/agent-launch/choices/agent-launch-settings'
@@ -41,7 +38,6 @@ import type { TerminalQuickCommandMutation } from '../../../shared/terminal/quic
 import type { NativeChatSessionOptionSettingsMutation } from '../../../shared/native-chat/input/native-chat-session-options'
 import type { WorktreeTerminalStopOptions } from '../terminal/stop/worktree-terminal-stop-options'
 import type { PtyLivenessVerdict } from '../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import type { Automation } from '../../../shared/automations/automation-definition'
 import type { RemovalPtyStopOptions } from '../workspaces/catalog/runtime-worktree-selection'
 import { bindCallerStop, type RemovalPtyStop } from '../workspaces/removal/reply-before-caller-stop'
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
@@ -99,82 +95,16 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     return this.messageWaiters.map
   }
 
-  /** Rehydrate before attach; fleet restarts can kill client guests too, leaving only persisted page records.
-   * Startup owns ordering and I/O so runtime construction stays free of persistence reads. */
+  protected readonly clientBrowserPageSaves = new ClientHostedBrowserPageSaves({
+    getStore: () => this.store,
+    getRegistry: () => getRuntimeBrowserPageRegistry(this),
+    getWorkspaceSession: (list) => this.getWorkspaceSessionForWorktree(list),
+    setWorkspaceSession: (list, session) => this.setWorkspaceSessionForWorktree(list, session)
+  })
+
+  /** Startup calls this before attach, so runtime construction stays free of persistence reads. */
   rehydrateClientHostedBrowserPages(): void {
-    if (!this.store?.getWorkspaceSession) {
-      return
-    }
-    try {
-      const registry = getRuntimeBrowserPageRegistry(this)
-      const liveRepoIds = new Set((this.store.getRepos?.() ?? []).map((repo) => repo.id))
-      rehydrateClientHostedBrowserPages(registry, {
-        listWorkspaceSessions: () => this.listWorkspaceSessionPartitions(),
-        // Match hydration's repo discriminant: stale sessions for removed repos must not resurrect tabs.
-        isKnownWorktree: (worktreeId) => {
-          const ownerRepoId = splitWorktreeIdForFilesystem(worktreeId)?.repoId
-          return !ownerRepoId || liveRepoIds.has(ownerRepoId)
-        }
-      })
-      for (const page of registry.everyPage()) {
-        this.persistedClientHostedBrowserWorktreeIds.add(page.workspaceId)
-      }
-    } catch (error) {
-      console.warn('[browser-host-lease] client page rehydration failed:', error)
-    }
-  }
-
-  /** Skip session reads for workspaces without client pages on this hot terminal/editor-change seam.
-   *  A Home saves its teammates' own workspaces' pages too, each in their partition. */
-  protected persistClientHostedBrowserPagesForWorktree(worktreeId: string): void {
-    const registry = getRuntimeBrowserPageRegistry(this)
-    const lists = new Set([worktreeId])
-    for (const id of [
-      ...this.persistedClientHostedBrowserWorktreeIds,
-      ...registry.everyPage().map((page) => page.workspaceId)
-    ]) {
-      if (toWireWorkspaceId(id) === worktreeId) {
-        lists.add(id)
-      }
-    }
-    for (const list of lists) {
-      this.persistClientHostedBrowserPagesOfList(list, registry.pagesOf(list))
-    }
-  }
-
-  private persistClientHostedBrowserPagesOfList(
-    list: string,
-    pages: readonly RuntimeBrowserClientPage[]
-  ): void {
-    const hasPages = pages.length > 0
-    if (!hasPages && !this.persistedClientHostedBrowserWorktreeIds.has(list)) {
-      return
-    }
-    if (hasPages) {
-      this.persistedClientHostedBrowserWorktreeIds.add(list)
-    } else {
-      this.persistedClientHostedBrowserWorktreeIds.delete(list)
-    }
-    persistClientHostedBrowserPages(
-      {
-        getWorkspaceSession: (id) => this.getWorkspaceSessionForWorktree(id),
-        setWorkspaceSession: (id, session) => this.setWorkspaceSessionForWorktree(id, session)
-      },
-      pages,
-      list
-    )
-  }
-
-  protected listWorkspaceSessionPartitions(): WorkspaceSessionState[] {
-    const hostIds = new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID])
-    for (const repo of this.store?.getRepos?.() ?? []) {
-      hostIds.add(getRepoExecutionHostId(repo))
-    }
-    // The teammates' partition saves their own workspaces' pages.
-    return [...hostIds, TEAMMATE_HOMES_SESSION_PARTITION].flatMap((hostId) => {
-      const session = this.store?.getWorkspaceSession?.(hostId)
-      return session ? [session] : []
-    })
+    this.clientBrowserPageSaves.rehydrate()
   }
 
   getLocalProvider(): IPtyProvider | null {
@@ -245,29 +175,62 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     return collectMemorySnapshot(this.store)
   }
 
+  readonly clientUi = new RuntimeClientUi({
+    getStore: () => this.store,
+    getWindowId: () => this.authoritativeWindowId
+  })
+
   getUIState(): PersistedUIState {
-    if (!this.store?.getUI) {
-      throw new Error('runtime_unavailable')
-    }
-    return clientOnboardingUI(this.store.getUI(), this.authoritativeWindowId)
+    return this.clientUi.read()
+  }
+
+  updateUIState(updates: Partial<PersistedUIState>): PersistedUIState {
+    return this.clientUi.update(updates)
+  }
+
+  recordFeatureInteraction(id: FeatureInteractionId): PersistedUIState {
+    return this.clientUi.recordFeatureInteraction(id)
+  }
+
+  getCommittedTrustedOrcaHooks(): PersistedTrustedOrcaHooks {
+    return this.clientUi.readCommittedHookTrust()
   }
 
   getWorkspaceSessionForHost(hostId: ExecutionHostId): WorkspaceSessionState | null {
     return this.store?.getWorkspaceSession?.(hostId) ?? null
   }
 
-  updateUIState(updates: Partial<PersistedUIState>): PersistedUIState {
-    if (!this.store?.getUI || !this.store.updateUI) {
-      throw new Error('runtime_unavailable')
-    }
-    this.store.updateUI(updates)
-    return this.getUIState()
-  }
-
   /** The live desktop window's Agents-list verdicts; null with no window, so worktree.ps falls back to host marks. */
   protected readonly agentList = new AgentListVerdictMirror((p) => this.emitAgentListChanged(p))
 
-  protected abstract emitAgentListChanged(paneKeys: ReadonlySet<string> | null): void
+  protected emitAgentListChanged(paneKeys: ReadonlySet<string> | null): void {
+    const botIds = this.agentListChangedBotIds(paneKeys)
+    this.emitClientEvent(
+      botIds ? { type: 'agentListChanged', botIds } : { type: 'agentListChanged' }
+    )
+  }
+
+  /** Bots whose chats' unread marks these panes may move; undefined when any bot's may have moved. */
+  protected agentListChangedBotIds(_paneKeys: ReadonlySet<string> | null): string[] | undefined {
+    return undefined
+  }
+
+  protected wireActivityMarkChanges(): void {
+    publishEveryonesActivityMarkChanges(this.store, (event, paneKeys) => {
+      this.emitClientEvent(event)
+      if (!event.accountId) {
+        this.agentList.noteMarksChanged(paneKeys ?? null)
+      }
+    })
+  }
+
+  /** The host's activity marks while no window owns verdicts (not even withheld during reload); null otherwise. */
+  readWindowlessMarks(): ActivityMarks | null {
+    if (this.agentList.hasPublication()) {
+      return null
+    }
+    return activityMarkRegistryForStore(this.store)?.marks() ?? null
+  }
 
   readAgentListPublication(): AgentListPublication | null {
     return this.agentList.read()
@@ -312,13 +275,6 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     this.setAgentListPublication(await this.notifier.applyAgentPaneActivity(change))
   }
 
-  recordFeatureInteraction(id: FeatureInteractionId): PersistedUIState {
-    if (!this.store?.recordFeatureInteraction) {
-      throw new Error('runtime_unavailable')
-    }
-    return clientOnboardingUI(this.store.recordFeatureInteraction(id), this.authoritativeWindowId)
-  }
-
   getClientSettings() {
     return this.clientSettings.get()
   }
@@ -356,9 +312,5 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
 
   updateClientNativeChatSessionOptions(mutation: NativeChatSessionOptionSettingsMutation): void {
     this.clientSettings.updateNativeChatSessionOptions(mutation)
-  }
-
-  listAutomations(): Automation[] {
-    return this.automation.list()
   }
 }
