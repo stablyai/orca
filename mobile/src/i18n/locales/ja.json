@@ -9,7 +9,7 @@
       "hostNotFound": "ホストが見つかりません",
       "invalidSnapshot": "ホストからのアカウントスナップショットが無効です",
       "loadingAccounts": "アカウントを読み込み中…",
-      "manageAccountsHint": "デスクトップの「設定」→「アカウント」から、アカウントの追加や再認証を行ってください。",
+      "manageAccountsHint": "デスクトップの「設定」→「AI プロバイダーアカウント」から、アカウントの追加や再認証を行ってください。",
       "mcpWindow": "MCP",
       "otherAgents": "その他の Agent",
       "refreshAccounts": "アカウントを更新",
@@ -164,7 +164,7 @@
       "stepProgress": "{{total}} ステップ中 {{step}} ステップ目"
     },
     "notifications": {
-      "description": "アプリを閉じていても Agent の通知を受け取れます。Orca のプッシュ通知サービスと Apple または Google を通じて配信されます。"
+      "description": "アプリを閉じていても Agent の通知を受け取れます。Orca のプッシュサービスと Apple または Google を通じて配信されます。"
     },
     "pair": {
       "backToHome": "ホームに戻る",
@@ -242,7 +242,7 @@
       "predictiveEchoAuto": "自動",
       "predictiveEchoAutoDetail": "高レイテンシの接続で入力を自動で予測表示します。",
       "predictiveEchoAlways": "常時",
-      "predictiveEchoAlwaysDetail": "プロンプトがエコーを確認すると入力を予測表示します。",
+      "predictiveEchoAlwaysDetail": "プロンプトでエコーが確認できたら入力を予測表示します。",
       "predictiveEchoStyleUnderline": "下線",
       "predictiveEchoStyleDim": "薄く表示",
       "predictiveEchoStyleNone": "なし",
@@ -2522,7 +2522,7 @@
       "connectFailed": "接続できません",
       "connected": "接続済み",
       "connecting": "接続中…",
-      "connectingViaRelay": "リレー経由で接続中…",
+      "connectingViaRelay": "Relay 経由で接続中…",
       "desktopUnreachable": "デスクトップに接続できません",
       "disconnected": "切断済み",
       "hostFallback": "ホスト",
@@ -2530,12 +2530,12 @@
       "hostOfflineDetail": "コンピュータがスリープしていないこと、Orca が起動していること、サインイン済みであることを確認してください。",
       "labelWithHint": "{{label}}（{{hint}}）",
       "pairingInvalid": "ペアリングが無効です。デスクトップと再度ペアリングしてください。",
-      "relayAccessRefreshDetail": "{{host}} と同じネットワークで一度接続して Relay アクセスを更新してください。それでも拒否される場合は再度ペアリングしてください",
+      "relayAccessRefreshDetail": "{{host}} と同じネットワークで一度接続して Relay アクセスを更新するか、再度ペアリングしてください。",
       "rePairDetail": "デスクトップと再度ペアリングしてください。",
       "reconnecting": "再接続中…",
-      "relayAccessRefused": "{{host}} へのリレーアクセスが拒否されました",
-      "relayConnectFailed": "リレー経由で接続できません",
-      "relayUnreachable": "リレーに接続できません",
+      "relayAccessRefused": "{{host}} への Relay アクセスが拒否されました",
+      "relayConnectFailed": "Relay 経由で接続できません",
+      "relayUnreachable": "Relay に接続できません",
       "signInDetail": "再接続するには、デスクトップで Orca にサインインしてください。",
       "signInRequired": "{{host}} でサインインが必要です",
       "tailscaleHint": "Tailscale を確認"
@@ -3602,7 +3602,7 @@
       "minutesAgo_other": "{{count}} 分前",
       "monthsAgo_one": "{{count}} か月前",
       "monthsAgo_other": "{{count}} か月前",
-      "reply": "返事",
+      "reply": "返信",
       "resolve": "解決",
       "unresolve": "未解決に戻す",
       "yearsAgo_one": "{{count}} 年前",
@@ -3680,7 +3680,7 @@
       "mergeableChecksPassedHint": "GitHub によると、この PR はマージ可能で、チェックも成功しています",
       "mergeableChecksPassedLabel": "マージ可能",
       "mergeableChecksPendingHint": "GitHub によると、この PR はマージ可能ですが、チェックはまだ実行中です",
-      "mergeableChecksPendingLabel": "保留中のチェック",
+      "mergeableChecksPendingLabel": "チェック保留中",
       "mergeableHint": "GitHub によると、この PR はマージ可能です",
       "mergeableLabel": "マージ可能",
       "mergedHint": "この PR はすでにマージされています",
@@ -4086,7 +4086,7 @@
       "commitDiffUnavailable": "コミットの差分は利用できません。",
       "needsNewerOrca": "レビューを使用するには Orca の更新が必要です。",
       "diffLoadFailed": "差分を読み込めません。",
-      "reviewNotesLoadFailed": "レビューノートを読み込めません。"
+      "reviewNotesLoadFailed": "レビューメモを読み込めません。"
     },
     "diffReviewQueue": {
       "committedOnBranch": "ブランチでコミット済み",
@@ -4116,14 +4116,14 @@
       "agentCommandFailed": "設定 → Agent にある {{agent}} の「コマンド」で {{agent}} を起動できませんでした: {{detail}}。コマンドを変更するかリセットしてください。",
       "antigravityAccountTypeUnsupported": "Antigravity は選択したアカウントの種類に対応していません。Antigravity を更新するか、設定でアカウントの種類を変更してください。",
       "antigravityCloudProjectMissing": "Google Agent Platform には Google Cloud プロジェクトが必要です。`gcloud config set project <id>` を実行するか、設定でプロジェクトを入力してください。",
-      "antigravityApiKeyUnreadable": "Antigravity 用に保存した Gemini API キーをこのコンピュータで読み取れません。設定 → アカウント → Antigravity でもう一度保存してください。",
-      "antigravityApiKeyMissing": "Antigravity 用の Gemini API キーが保存されておらず、GEMINI_API_KEY も設定されていません。設定 → アカウント → Antigravity でキーを追加してください。",
+      "antigravityApiKeyUnreadable": "Antigravity 用に保存した Gemini API キーをこのコンピュータで読み取れません。設定 → AI プロバイダーアカウント → Antigravity でもう一度保存してください。",
+      "antigravityApiKeyMissing": "Antigravity 用の Gemini API キーが保存されておらず、GEMINI_API_KEY も設定されていません。設定 → AI プロバイダーアカウント → Antigravity でキーを追加してください。",
       "agentCommandNotSignedIn": "このチャットを実行しているコンピューターで `{{loginCommand}}` を使って {{agent}} にサインインしてください。",
       "agentNotSignedIn": "{{agent}} にサインインしてください。",
       "agentStarting": "Agent はまだ起動中です。",
       "agentStillWorking": "Agent はまだ作業中です。",
       "answerUnconfirmed": "回答は記録されましたが、Agent が受け取ったことを確認できませんでした。",
-      "antigravityNotSignedIn": "Antigravity にサインインしていません。設定 → アカウント → Antigravityでサインインしてから、メッセージをもう一度送信してください。",
+      "antigravityNotSignedIn": "Antigravity にサインインしていません。設定 → AI プロバイダーアカウント → Antigravity でサインインしてから、メッセージをもう一度送信してください。",
       "antigravitySystemNotSignedIn": "Antigravity にサインインしていません。このチャットを実行しているコンピュータで `agy` を実行してサインインしてから、もう一度メッセージを送信してください。",
       "argumentsMissingValue": "保存された引数の {{option}} に値が必要です。",
       "argumentsMultipleValues": "保存された引数の {{option}} に複数の値が指定されています。",
@@ -4297,7 +4297,7 @@
       "items": "アイテム"
     },
     "headerMoreActionsSheet": {
-      "agentHistory": "Agent の履歴",
+      "agentHistory": "Agent セッション履歴",
       "agentHistoryHint": "Agent セッションを閲覧・再開",
       "checks": "チェック"
     },
@@ -4486,7 +4486,7 @@
       "shellGitBash": "Git Bash",
       "shellWsl": "WSL",
       "terminalName": "ターミナル名",
-      "allowAutoClose": "自動終了を許可",
+      "allowAutoClose": "自動で閉じるのを許可",
       "agents": "Agent",
       "renameTerminalFailed": "ターミナルの名前を変更できませんでした。{{reason}}",
       "renameChat": "チャット名を変更",
@@ -4564,7 +4564,7 @@
       "noteAdded": "メモを追加しました。",
       "notesCopied": "メモをコピーしました。",
       "saveNoteFailed": "メモの保存に失敗しました。",
-      "saveNotesFailed": "レビューノートの保存に失敗しました。"
+      "saveNotesFailed": "レビューメモの保存に失敗しました。"
     },
     "useDiffReviewCommentActions": {
       "saveFailed": "レビューの保存に失敗しました。",
@@ -4589,9 +4589,9 @@
       "copyFailed": "レビューノートをコピーできませんでした。",
       "inputLocked": "ターミナルへの入力がロックされています。",
       "loadSessionsFailed": "Agent セッションを読み込めませんでした。",
-      "notesCopied": "レビューノートをコピーしました。",
-      "notesSent": "レビューノートを送信しました。",
-      "notesSentWithWarning": "レビューノートを送信しました。 {{warning}}",
+      "notesCopied": "レビューメモをコピーしました。",
+      "notesSent": "レビューメモを送信しました。",
+      "notesSentWithWarning": "レビューメモを送信しました。 {{warning}}",
       "promptNotSent": "Agent は起動しましたが、メモは送信されませんでした。「メモをコピー」でコピーして貼り付けてください。",
       "sendFailed": "メモの送信に失敗しました。",
       "startingAgent": "Agent を起動中…"
@@ -5121,12 +5121,12 @@
       "troubleshooting": "トラブルシューティング",
       "localTitle": "テスト通知",
       "localBody": "この端末からのローカル通知テストです。",
-      "localScheduled": "{{reason}} ローカルテストを予約しました。通知を確認してください。このテストは表示のみを確認し、Agentのアラート配信は確認しません。",
+      "localScheduled": "{{reason}} ローカルテストを予約しました。通知を確認してください。このテストは表示のみを確認し、Agent の通知の配信は確認しません。",
       "disabled": "Orca の通知がオフになっています。通知を有効にして、もう一度お試しください。",
       "osDisabled": "システム設定で通知がオフになっています。通知を許可して、もう一度お試しください。",
       "noToken": "この端末ではプッシュトークンを利用できません。",
       "registrationPending": "このデスクトップではプッシュ登録がまだ完了していません。しばらくしてからもう一度お試しください。",
-      "liveFallbackScheduled": "{{reason}} ローカルテストを予約しました。通知を確認してください。Orca が実行中で接続されている間は、リアルタイムのアラートを受信できます。",
+      "liveFallbackScheduled": "{{reason}} ローカルテストを予約しました。通知を確認してください。Orca が実行中で接続されている間は、リアルタイムの通知を受信できます。",
       "needsNewerOrca": "プッシュ通知には新しいバージョンが必要です。"
     },
     "notificationSettingsScreen": {
@@ -5298,7 +5298,7 @@
       "commitAndForcePush": "ステージ済みの変更をコミットし、lease 付きで強制プッシュ",
       "commitAndPush": "ステージ済みの変更をコミットしてプッシュ",
       "commitAndTryPush": "ステージ済みの変更をコミットし、プッシュを試行",
-      "commitForcePush": "コミットとフォースプッシュ",
+      "commitForcePush": "コミットと強制プッシュ",
       "commitPush": "コミットとプッシュ",
       "commitStagedChanges": "ステージ済みの変更をコミット",
       "commitSync": "コミットと同期",
@@ -5431,7 +5431,7 @@
       "close": "ソース管理を閉じる",
       "openNumberedPrWeb": "PR #{{number}} をウェブで開く",
       "openPrWeb": "PR をウェブで開く",
-      "refresh": "ソース管理を更新",
+      "refresh": "更新",
       "title": "ソース管理",
       "moreActions": "ソース管理のその他の操作"
     },
@@ -5546,8 +5546,8 @@
     },
     "primaryAction": {
       "commit": "Commit",
-      "forcePush": "フォースプッシュ",
-      "forcePushFromDesktop": "デスクトップからこの PR のブランチを強制プッシュ",
+      "forcePush": "強制プッシュ",
+      "forcePushFromDesktop": "デスクトップからこの PR のブランチを強制プッシュしてください",
       "publishBranch": "ブランチを公開",
       "commitFiles_one": "{{count}} 件のファイルをコミット",
       "commitFiles_other": "{{count}} 件のファイルをコミット",
@@ -5574,7 +5574,7 @@
       "fastForward": "Fast-forward",
       "fetch": "フェッチ",
       "fetchTitle": "マージせずにリモートから取得",
-      "forcePush": "フォースプッシュ",
+      "forcePush": "強制プッシュ",
       "linkedReviewBranchExists": "リンクされたレビューブランチは既に存在します",
       "linkedReviewTargetUnavailable": "リンクされたレビューブランチのターゲットを利用できません",
       "nothingNewToFastForward": "fast-forward する新しいものはありません — リモートにはローカルコミットの古いコピーしかありません",
@@ -5847,7 +5847,7 @@
     "filterPickers": {
       "allTeams": "全チーム",
       "changeStatus": "ステータスを変更",
-      "statesFailed": "状態を読み込めませんでした。開き直して再試行してください。",
+      "statesFailed": "ステータスを読み込めませんでした。開き直して再試行してください。",
       "linearIssue": "Linear Issue",
       "loadingStates": "ステータスを読み込み中…",
       "noStates": "利用可能なステータスがありません。",
@@ -6008,7 +6008,7 @@
       "retryLoadingIssues": "{{source}} からの Issue の読み込みを再試行",
       "retrying": "再試行中…",
       "sourceFallback": "{{repo}} では優先する Issue ソースの upstream が利用できません。origin を使用します。",
-      "subIssueDataUnavailable": "トークンではサブ Issue データを利用できません。",
+      "subIssueDataUnavailable": "お使いのトークンではサブ Issue データを利用できません。",
       "updateItemTitle": "項目を更新"
     },
     "linearList": {
@@ -6257,7 +6257,7 @@
     "providerPickers": {
       "allRepositories": "すべてのリポジトリ",
       "upstreamSource": "upstream · {{slug}}",
-      "originSource": "オリジン · {{slug}}"
+      "originSource": "origin · {{slug}}"
     },
     "providerViewProjection": {
       "allSites": "すべてのサイト",
@@ -6305,7 +6305,7 @@
       "keySecurityHint": "キーはホスト OS のキーチェーンで暗号化され、ローカルに保存されます。",
       "linearSettingsLink": "Linearの設定を開く",
       "linearTeam": "Linear チーム",
-      "origin": "オリジン",
+      "origin": "origin",
       "personalApiKey": "個人用APIキー",
       "repository": "リポジトリ",
       "team": "チーム",
@@ -7007,7 +7007,7 @@
               "039c072f94": "遅れ",
               "bf5e4c6c92": "ブロック中",
               "87fa36ac83": "チェックに失敗しました",
-              "4e2507176b": "保留中のチェック",
+              "4e2507176b": "チェック保留中",
               "def355ff38": "マージ可能",
               "f958920f3a": "確認中"
             }
@@ -7027,7 +7027,7 @@
                   "893a999c8c": "変更要求",
                   "01ab632a21": "未解決のスレッド",
                   "bf628700f6": "チェックに合格する必要があります",
-                  "65c847ad1e": "保留中のチェック",
+                  "65c847ad1e": "チェック保留中",
                   "382c70faeb": "遅れ",
                   "195917574e": "確認中",
                   "4ecc0d90ee": "ブロック中",
@@ -8198,7 +8198,7 @@
         "open": "オープン",
         "checksPassing": "チェック成功",
         "checksFailing": "チェック失敗",
-        "checksPending": "保留中のチェック",
+        "checksPending": "チェック保留中",
         "pr": "PR #{{number}}",
         "issue": "Issue #{{number}}",
         "serverPr": "サーバーでの作業の PR はまだ表示されません",
