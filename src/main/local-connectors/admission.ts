@@ -7,6 +7,8 @@ import { LocalBotAsks } from './bot-asks'
 import { localGroupAllowed, localSenderRole, type SenderRole } from './sender-role'
 
 export type LocalConnectorSource = 'lark' | 'telegram' | 'imessage'
+/** The sources admitted here; DingTalk has no chat actions or file sending yet. */
+export type LocalAdmissionSource = LocalConnectorSource | 'dingtalk'
 export type AdmissionNoticeKind = 'not_allowed' | 'bot_paused'
 export type ChatBot = Pick<Bot, 'name' | 'paused' | 'members'>
 export type ChatPlace = {
@@ -48,8 +50,8 @@ export type LocalThreadMute = {
   readonly isMuted: (externalId: string) => boolean
   readonly unmute: (externalId: string) => Promise<void>
 }
-const installedThreadMutes = new Map<LocalConnectorSource, LocalThreadMute>()
-export const installLocalThreadMute = (s: LocalConnectorSource, m: LocalThreadMute | null): void =>
+const installedThreadMutes = new Map<LocalAdmissionSource, LocalThreadMute>()
+export const installLocalThreadMute = (s: LocalAdmissionSource, m: LocalThreadMute | null): void =>
   void (m ? installedThreadMutes.set(s, m) : installedThreadMutes.delete(s))
 
 export type AdmissionDecision =
@@ -100,7 +102,7 @@ export class LocalConnectorAdmission {
   private readonly teammateLines = new Map<string, LocalConnectorContextLine[]>()
 
   constructor(
-    readonly source: LocalConnectorSource,
+    readonly source: LocalAdmissionSource,
     private readonly options: { ownerOnly?: boolean; now?: () => number } = {}
   ) {}
 

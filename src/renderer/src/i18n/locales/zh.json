@@ -1664,6 +1664,7 @@
       },
       "noDiscordBots": "Discord 上还没有 bots",
       "noTelegramBots": "Telegram 上还没有 bots",
+      "noDingTalkBots": "钉钉上还没有机器人",
       "noLarkBots": "飞书 / Lark 上还没有 bots",
       "queueFollowUps": "bot 工作时将后续消息排队",
       "queueFollowUpsDescription": "等待 bot 完成任务。关闭后，它会在下一步读取后续消息。Slack 不受影响。",
@@ -34124,6 +34125,7 @@
       "executionComputer": "运行此智能体的电脑",
       "yourComputer": "你的电脑",
       "actsAsYou": "他们会以你的身份在 {{computer}} 上操作",
+      "reachDingTalk": "以 {{name}} 的身份在钉钉发消息",
       "reachDiscord": "以 {{name}} 的身份在 Discord 中发送消息",
       "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
       "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息"
@@ -35104,6 +35106,10 @@
         "notYet": "重新连接 Telegram 以添加用户。"
       },
       "setupTitle": "设置 Telegram"
+    },
+    "dingtalk": {
+      "catalog": "在钉钉群聊和私聊中与 Bot 对话。",
+      "name": "钉钉"
     },
     "lark": {
       "setup": {

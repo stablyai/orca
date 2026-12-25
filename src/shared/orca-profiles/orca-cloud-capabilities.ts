@@ -27,6 +27,8 @@ export const ORCA_CLOUD_PHONE_SIGN_IN_FLAG = 'mobile.signInWithPass'
 /** Feishu/Lark connector off switch: on when absent, off for an account Orca Cloud sends false to. */
 export const ORCA_CLOUD_LARK_CONNECTOR_FLAG = 'bots.larkConnector'
 
+export const ORCA_CLOUD_DINGTALK_CONNECTOR_FLAG = 'bots.dingtalkConnector'
+
 /** Telegram connector off switch: on when absent, off for an account Orca Cloud sends false to. */
 export const ORCA_CLOUD_TELEGRAM_CONNECTOR_FLAG = 'bots.telegramConnector'
 

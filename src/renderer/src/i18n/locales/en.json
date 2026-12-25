@@ -2530,6 +2530,7 @@
       },
       "noDiscordBots": "No bots on Discord yet",
       "noTelegramBots": "No bots on Telegram yet",
+      "noDingTalkBots": "No bots on DingTalk yet",
       "noLarkBots": "No bots on Feishu / Lark yet",
       "askAgentSwitch": "Ask before switching a bot’s agent",
       "askAgentSwitchDescription": "Switching agents in Home Chat also changes the bot’s default agent.",
@@ -32311,6 +32312,7 @@
       "peopleOrOwnerApprove": "If it asks, only you and invited people can approve.",
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachSlack": "Post in Slack as {{name}}",
+      "reachDingTalk": "Post in DingTalk as {{name}}",
       "reachDiscord": "Post in Discord as {{name}}",
       "reachTelegram": "Post in Telegram as {{name}}",
       "reachLark": "Post in Feishu / Lark as {{name}}",
@@ -35193,6 +35195,10 @@
         "notYet": "Reconnect Telegram to add people."
       },
       "setupTitle": "Set up Telegram"
+    },
+    "dingtalk": {
+      "catalog": "Chat with the bot from DingTalk groups and direct messages.",
+      "name": "DingTalk"
     },
     "lark": {
       "setup": {
