@@ -1,0 +1,120 @@
+import { isProvenProcessExit } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { supportsMode2031UnsubscribeFact } from '../../protocol/daemon-protocol-version'
+import type { DaemonEvent } from '../../protocol/daemon-stream-events'
+import type { DaemonClient } from '../../transport/client/daemon-client'
+import type { DaemonPtyEventSubscriptions } from './daemon-pty-event-subscriptions'
+import type { DaemonPtyFocusTracker } from './daemon-pty-focus-tracker'
+import type { DaemonPtyPendingSpawns } from './daemon-pty-pending-spawns'
+import type { DaemonPtySessionExits } from './daemon-pty-session-exits'
+import type { DaemonPtySessionInput } from './daemon-pty-session-input'
+import type { DaemonPtySessions } from './daemon-pty-sessions'
+
+type EventRoutingParts = {
+  client: Pick<DaemonClient, 'protocolVersion'>
+  sessions: Pick<DaemonPtySessions, 'inputClosed' | 'inventory' | 'wslBootIdentity' | 'wslDistros'>
+  events: Pick<DaemonPtyEventSubscriptions, 'eachDataListener' | 'emitBackgroundStreamEvent'>
+  focusTracker: Pick<DaemonPtyFocusTracker, 'invalidate'>
+  pendingSpawns: Pick<DaemonPtyPendingSpawns, 'noteExit'>
+  exits: Pick<DaemonPtySessionExits, 'finishExit' | 'finishWslBridgeExit'>
+  input: Pick<DaemonPtySessionInput, 'reportClosedInput'>
+  markSessionDirty: (sessionId: string) => void
+}
+
+/** Hands each event on the daemon's stream to whoever owns it. */
+export class DaemonPtyEventRouting {
+  constructor(private readonly parts: EventRoutingParts) {}
+
+  handle(raw: unknown): void {
+    const event = raw as DaemonEvent
+    if (event.type !== 'event') {
+      return
+    }
+
+    if (event.event === 'data') {
+      this.parts.markSessionDirty(event.sessionId)
+      this.parts.events.eachDataListener((listener) =>
+        listener({
+          id: event.sessionId,
+          data: event.payload.data,
+          ...((event.payload.rawLength ?? event.payload.sequenceChars) === undefined
+            ? {}
+            : { sequenceChars: event.payload.rawLength ?? event.payload.sequenceChars }),
+          ...(event.payload.transformed ? { transformed: true } : {}),
+          ...(event.payload.seq === undefined ? {} : { seq: event.payload.seq })
+        })
+      )
+    } else if (event.event === 'sessionBackgroundMarker') {
+      this.parts.events.emitBackgroundStreamEvent({
+        id: event.sessionId,
+        kind: 'backgroundMarker',
+        background: event.payload.background,
+        ...(event.payload.scanSeedAnsi !== undefined
+          ? { scanSeedAnsi: event.payload.scanSeedAnsi }
+          : {}),
+        ...(event.payload.mode2031PendingSubscribe
+          ? { mode2031PendingSubscribe: true as const }
+          : {})
+      })
+    } else if (event.event === 'dataGap') {
+      this.parts.events.emitBackgroundStreamEvent({
+        id: event.sessionId,
+        kind: 'dataGap',
+        droppedChars: event.payload.droppedChars,
+        ...(event.payload.sequenceChars === undefined
+          ? {}
+          : { sequenceChars: event.payload.sequenceChars })
+      })
+    } else if (event.event === 'transientFact') {
+      // Why (#9993): a preserved pre-v29 daemon can retain a stale relay tracker. Its
+      // unretractable subscribe is harmful; an unsubscribe is always safe to forward.
+      if (
+        event.payload.kind === '2031-subscribe' &&
+        !supportsMode2031UnsubscribeFact(this.parts.client.protocolVersion)
+      ) {
+        return
+      }
+      this.parts.events.emitBackgroundStreamEvent({
+        id: event.sessionId,
+        kind: 'transientFact',
+        fact: event.payload
+      })
+    } else if (event.event === 'inputClosed') {
+      // Kept per incarnation: the report can land before its own spawn reply.
+      this.parts.sessions.inputClosed.record(event.sessionId, event.payload.incarnationId)
+      this.parts.input.reportClosedInput(event.sessionId)
+    } else if (event.event === 'focusInvalidated') {
+      this.parts.focusTracker.invalidate(event.sessionId)
+    } else if (event.event === 'exit') {
+      const currentIncarnationId = this.parts.sessions.inventory.currentIncarnation(event.sessionId)
+      this.parts.pendingSpawns.noteExit(event.sessionId, event.payload)
+      const wslDistro = this.parts.sessions.wslDistros.get(event.sessionId)
+      // Retain raced exits for pending spawns; only this adapter's published incarnation may clear state or notify.
+      if (
+        currentIncarnationId !== undefined &&
+        event.payload.incarnationId !== currentIncarnationId
+      ) {
+        // A stale exit may still be a reboot's; the respawn that beat it re-reads its boot id.
+        if (wslDistro) {
+          this.parts.sessions.wslBootIdentity.noteStaleExit(
+            event.sessionId,
+            wslDistro,
+            event.payload
+          )
+        }
+        return
+      }
+      // Every bridge exit marks a possible stop; one its guest shell reported needs only the settle.
+      if (wslDistro) {
+        this.parts.sessions.wslBootIdentity.noteExit(wslDistro, event.payload)
+      }
+      // A terminate never exits 0 (awin: -1 per bridge pane; `exit`/`exit 0` gave 0): a clean exit is
+      // the user's own, so it closes at once, without the settle wait or classification.
+      if (wslDistro && event.payload.code !== 0 && isProvenProcessExit(event.payload.code)) {
+        const exitAt = performance.now()
+        void this.parts.exits.finishWslBridgeExit(event.sessionId, event.payload, wslDistro, exitAt)
+        return
+      }
+      this.parts.exits.finishExit(event.sessionId, event.payload)
+    }
+  }
+}

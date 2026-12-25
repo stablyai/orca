@@ -12,25 +12,25 @@ import {
   type BotActivityStatus,
   type BotRecordedWorker,
   type BotWorkerObservation
-} from '../../shared/bots/bot-activity-model'
+} from '../../shared/bots/work/bot-activity-model'
 import { worktreesUnderHomes } from './bot-handed-workspaces'
 import { readLocalWorkspaceOriginChats } from './bot-workspace-origin-chats'
 import { readPairedHandedAgents } from './bot-paired-handed-agents'
-import type { BotHandedAgentObservation } from '../../shared/bots/bot-activity-handed-agents'
+import type { BotHandedAgentObservation } from '../../shared/bots/work/bot-activity-handed-agents'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { latestLiveAgentStatusRowsByPaneKey } from '../../shared/agent-status/live-agent-status-rows'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { BotUpNext } from '../../shared/bots/bot-look-around'
+import type { BotUpNext } from '../../shared/bots/look-around/bot-look-around'
 import { lookAroundUpNext } from './bot-look-around-up-next'
 import { lookAroundDueAt, lookAroundNextAt } from './bot-look-around-schedule'
-import { createSharedBotBuilds } from './shared-bot-builds'
-import type { BotActivityRead } from '../../shared/bots/bot-activity-schema'
+import { createSharedBotBuilds } from './shared-with-me/shared-bot-builds'
+import type { BotActivityRead } from '../../shared/bots/work/bot-activity-schema'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { recordedAutomationChatNames } from './bot-chat-automation-origin'
-import type { BotChatInputs } from './bot-chat-tree-base'
+import { recordedAutomationChatNames } from './automations/bot-chat-automation-origin'
+import type { BotChatInputs } from './chat-tree/bot-chat-tree-base'
 
 /** The chats and panes whose Dispatches are the bot's workers. */
 export type BotWorkerCreators = { orcaSessionIds: string[]; paneKeys: string[] }

@@ -8,26 +8,12 @@ import {
 import { normalizeAgentStatusPayload } from '../contracts/agent-status-types'
 import { assertJsonTextStructureWithinLimits } from '../../json-stream/json-text-structure-limit'
 import { measureUtf8ByteLength } from '../../text/utf8-byte-limits'
+import { isPlainRecord } from '../../validation/plain-record'
+import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
 
 const MAX_STATUS_BYTES = 256 * 1024
 const MAX_ID_LENGTH = 4_096
 const STATUS_STRUCTURE_LIMITS = { structuralTokens: 16_384, nestingDepth: 24 } as const
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function hasOnlyKeys(
-  record: Record<string, unknown>,
-  required: readonly string[],
-  optional: readonly string[] = []
-): boolean {
-  const keys = Object.keys(record)
-  return (
-    required.every((key) => Object.hasOwn(record, key)) &&
-    keys.every((key) => required.includes(key) || optional.includes(key))
-  )
-}
 
 function isTimestamp(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
@@ -53,7 +39,7 @@ function copyJsonRecord(value: unknown): Record<string, unknown> | null {
     serialized = JSON.stringify(value)
     // Why: a pane's subagent roster has no count limit; each row's fields are bounded on their own.
     bounded =
-      isRecord(value) && Object.hasOwn(value, 'subagents')
+      isPlainRecord(value) && Object.hasOwn(value, 'subagents')
         ? JSON.stringify({ ...value, subagents: undefined })
         : serialized
   } catch {
@@ -65,7 +51,7 @@ function copyJsonRecord(value: unknown): Record<string, unknown> | null {
   try {
     assertJsonTextStructureWithinLimits(bounded, STATUS_STRUCTURE_LIMITS)
     const parsed: unknown = JSON.parse(serialized)
-    return isRecord(parsed) ? parsed : null
+    return isPlainRecord(parsed) ? parsed : null
   } catch {
     return null
   }
@@ -73,7 +59,7 @@ function copyJsonRecord(value: unknown): Record<string, unknown> | null {
 
 function parseObservation(value: unknown): Record<string, unknown> | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasOnlyKeys(
       value,
       ['origin', 'authorityId', 'incarnation', 'revision', 'observedAt'],
@@ -111,7 +97,11 @@ function parseObservation(value: unknown): Record<string, unknown> | null {
 
 /** A wire orchestration context, or null when its shape is not one. */
 export function parseOrchestration(value: unknown): Record<string, unknown> | null {
-  if (!isRecord(value) || !isBoundedString(value.taskId) || !isBoundedString(value.dispatchId)) {
+  if (
+    !isPlainRecord(value) ||
+    !isBoundedString(value.taskId) ||
+    !isBoundedString(value.dispatchId)
+  ) {
     return null
   }
   const optionalStrings = [
@@ -135,7 +125,7 @@ export function parseOrchestration(value: unknown): Record<string, unknown> | nu
   ) {
     return null
   }
-  if (value.attention !== undefined && !isRecord(value.attention)) {
+  if (value.attention !== undefined && !isPlainRecord(value.attention)) {
     return null
   }
   return { ...value }

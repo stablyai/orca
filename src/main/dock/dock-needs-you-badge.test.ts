@@ -187,6 +187,18 @@ function badgeRig(options?: { enabled?: boolean }) {
       ]
       coordinator.reportCount(2, count)
     },
+    closeAllWindows() {
+      const previous = live
+      live = []
+      for (const entry of previous) {
+        coordinator.dropWindow(entry.webContentsId)
+      }
+      coordinator.refresh()
+    },
+    reopenMain(count: number) {
+      live = [{ windowKey: MAIN_WINDOW_KEY, webContentsId: 1 }]
+      coordinator.reportCount(1, count)
+    },
     async fireSnooze(): Promise<void> {
       if (!scheduled) {
         throw new Error('no snooze wake was scheduled')
@@ -201,14 +213,6 @@ function badgeRig(options?: { enabled?: boolean }) {
     label: () => formatUnreadDockBadgeLabel(applied.at(-1) ?? 0)
   }
 }
-
-it('formats an empty badge as blank and caps the label at 99+', () => {
-  expect(formatUnreadDockBadgeLabel(0)).toBe('')
-  expect(formatUnreadDockBadgeLabel(1)).toBe('1')
-  expect(formatUnreadDockBadgeLabel(99)).toBe('99')
-  expect(formatUnreadDockBadgeLabel(100)).toBe('99+')
-  expect(formatUnreadDockBadgeLabel(140)).toBe('99+')
-})
 
 it('counts a Needs you item, ignores snoozed items, and clears when it is answered, done, or cancelled', async () => {
   const rig = badgeRig()
@@ -245,7 +249,7 @@ it('counts a Needs you item, ignores snoozed items, and clears when it is answer
   rig.stop()
 })
 
-it('adds the unread floor once and caps the combined total at 99+', async () => {
+it('adds the unread floor once, keeps Needs you after closing all windows, caps at 100 (99+), and clears when disabled', async () => {
   const rig = badgeRig()
   ask(rig.store, 'Which release?', rig.at())
   rig.badge.start()
@@ -255,85 +259,85 @@ it('adds the unread floor once and caps the combined total at 99+', async () => 
   rig.setFloor(2)
   expect(rig.applied).toEqual([1, 3])
   rig.setFloor(2)
-  expect(rig.applied).toEqual([1, 3])
   rig.addSecondary(9)
-  expect(rig.applied).toEqual([1, 3])
   rig.emitNeedsYou()
   expect(rig.applied).toEqual([1, 3])
+
+  rig.closeAllWindows()
+  expect(rig.applied.at(-1)).toBe(1)
+
+  rig.reopenMain(2)
+  expect(rig.applied.at(-1)).toBe(3)
 
   for (let i = 0; i < 99; i += 1) {
     ask(rig.store, `Question ${i}`, rig.at())
   }
   rig.emitNeedsYou()
   expect(rig.applied.at(-1)).toBe(100)
+  expect(formatUnreadDockBadgeLabel(0)).toBe('')
+  expect(formatUnreadDockBadgeLabel(99)).toBe('99')
+  expect(formatUnreadDockBadgeLabel(100)).toBe('99+')
   expect(rig.label()).toBe('99+')
+
+  const beforeFloorBump = rig.applied.length
   rig.setFloor(8)
+  expect(rig.applied).toHaveLength(beforeFloorBump)
   expect(rig.applied.at(-1)).toBe(100)
+
+  rig.setEnabled(false)
+  expect(rig.applied.at(-1)).toBe(0)
+  expect(rig.label()).toBe('')
   rig.stop()
 })
 
-it('stays clear while the Dock badge setting is off and counts an item when its snooze ends', async () => {
-  const rig = badgeRig({ enabled: false })
-  const snoozed = ask(rig.store, 'Which release?', rig.at())
-  rig.store.ownerSnooze({ items: [snoozed], until: rig.snoozeUntil() }, OWNER, rig.at())
-  rig.badge.start()
-  await rig.flush()
-  rig.emitNeedsYou()
-  expect(rig.applied).toEqual([])
+it('reloads snoozed items when enabled or when a multi-turn snooze expires', async () => {
+  const disabledRig = badgeRig({ enabled: false })
+  const snoozed = ask(disabledRig.store, 'Which release?', disabledRig.at())
+  disabledRig.store.ownerSnooze(
+    { items: [snoozed], until: disabledRig.snoozeUntil() },
+    OWNER,
+    disabledRig.at()
+  )
+  disabledRig.badge.start()
+  await disabledRig.flush()
+  disabledRig.emitNeedsYou()
+  expect(disabledRig.applied).toEqual([])
 
-  rig.setEnabled(true)
-  await rig.flush()
-  expect(rig.applied).toEqual([])
+  disabledRig.setEnabled(true)
+  await disabledRig.flush()
+  expect(disabledRig.applied).toEqual([])
 
-  await rig.fireSnooze()
-  expect(rig.applied).toEqual([1])
-  expect(rig.label()).toBe('1')
-  rig.stop()
-})
+  await disabledRig.fireSnooze()
+  expect(disabledRig.applied).toEqual([1])
+  expect(disabledRig.label()).toBe('1')
+  disabledRig.stop()
 
-it('waits out a snooze longer than one timer, then counts the item when it ends', async () => {
-  const rig = badgeRig()
-  const snoozed = ask(rig.store, 'Which release?', rig.at())
-  rig.store.ownerSnooze({ items: [snoozed], until: rig.at() + 40 * DAY_MS }, OWNER, rig.at())
-  rig.badge.start()
-  await rig.flush()
-  expect(rig.applied).toEqual([])
-  expect(rig.scheduledDelay()).toBe(2 ** 31 - 1)
+  const longRig = badgeRig()
+  const longSnoozed = ask(longRig.store, 'Which release?', longRig.at())
+  longRig.store.ownerSnooze(
+    { items: [longSnoozed], until: longRig.at() + 40 * DAY_MS },
+    OWNER,
+    longRig.at()
+  )
+  longRig.badge.start()
+  await longRig.flush()
+  expect(longRig.applied).toEqual([])
+  expect(longRig.scheduledDelay()).toBe(2 ** 31 - 1)
 
-  await rig.fireSnooze()
-  expect(rig.applied).toEqual([])
-  const remaining = rig.scheduledDelay()
+  await longRig.fireSnooze()
+  expect(longRig.applied).toEqual([])
+  const remaining = longRig.scheduledDelay()
   expect(remaining).toBeTypeOf('number')
   expect(remaining ?? 0).toBeGreaterThan(0)
   expect(remaining ?? 0).toBeLessThan(2 ** 31 - 1)
 
-  await rig.fireSnooze()
-  expect(rig.applied).toEqual([1])
-  expect(rig.label()).toBe('1')
-  rig.stop()
+  await longRig.fireSnooze()
+  expect(longRig.applied).toEqual([1])
+  expect(longRig.label()).toBe('1')
+  longRig.stop()
 })
 
-it('ignores a Needs you snapshot older than the count already applied', async () => {
-  const rig = badgeRig()
-  ask(rig.store, 'Which release?', rig.at())
-  rig.badge.start()
-  await rig.flush()
-  expect(rig.applied).toEqual([1])
-
-  const current = rig.store.needsYou([BOT.botId], rig.at())
-  rig.emit({
-    kinds: ['items'],
-    needsYou: { ...current, at: rig.at() - DAY_MS, counts: {} }
-  })
-  expect(rig.applied).toEqual([1])
-  expect(rig.label()).toBe('1')
-
-  rig.emitNeedsYou()
-  expect(rig.applied).toEqual([1])
-  rig.stop()
-})
-
-it('keeps a snooze reload when an older notice arrives while it is reading', async () => {
+it('ignores a stale Needs you notice without cancelling an in-flight snooze reload', async () => {
   const rig = badgeRig()
   const snoozed = ask(rig.store, 'Which release?', rig.at())
   rig.store.ownerSnooze({ items: [snoozed], until: rig.snoozeUntil() }, OWNER, rig.at())
@@ -347,12 +351,19 @@ it('keeps a snooze reload when an older notice arrives while it is reading', asy
   const current = rig.store.needsYou([BOT.botId], rig.at())
   rig.emit({
     kinds: ['items'],
-    needsYou: { ...current, at: publishedAt - 1, counts: {} }
+    needsYou: { ...current, at: rig.at() + 60_000, counts: {} }
   })
   rig.releaseHeldRead()
   await rig.flush()
   expect(rig.applied).toEqual([1])
   expect(rig.label()).toBe('1')
+
+  rig.emit({
+    kinds: ['items'],
+    needsYou: { ...rig.store.needsYou([BOT.botId], rig.at()), at: publishedAt - 1, counts: {} }
+  })
+  await rig.flush()
+  expect(rig.applied).toEqual([1])
   rig.stop()
 })
 
@@ -377,27 +388,6 @@ it('counts a read after the clock steps backward and ignores a notice from the o
   })
   expect(rig.applied).toEqual([1, 2])
   expect(rig.label()).toBe('2')
-  rig.stop()
-})
-
-it('rereads when a fresh notice follows a backward clock step', async () => {
-  const rig = badgeRig()
-  const open = ask(rig.store, 'Which release?', rig.at())
-  rig.badge.start()
-  await rig.flush()
-  expect(rig.applied).toEqual([1])
-  const oldAt = rig.at()
-
-  rig.store.ownerStatus({ uids: [open.uid], to: 'done' }, OWNER, rig.at())
-  rig.setNow(oldAt - 60 * 60 * 1000)
-  const current = rig.store.needsYou([BOT.botId], rig.at())
-  rig.emit({
-    kinds: ['items'],
-    needsYou: { ...current, at: rig.at(), counts: { bot: 9 } }
-  })
-  await rig.flush()
-  expect(rig.applied).toEqual([1, 0])
-  expect(rig.label()).toBe('')
   rig.stop()
 })
 
@@ -446,40 +436,38 @@ it('rereads a delayed notice after a backward clock step and recovers after a no
   rig.stop()
 })
 
-it('accepts a notice after the count reads are exhausted', async () => {
-  const rig = badgeRig()
-  ask(rig.store, 'Which release?', rig.at())
-  rig.failNextReads(4)
-  rig.badge.start()
-  await rig.flush()
-  expect(rig.applied).toEqual([])
+it('recovers from failed reads, accepts a notice after retries exhaust, and clears when the last bot is deleted', async () => {
+  const retryRig = badgeRig()
+  ask(retryRig.store, 'Which release?', retryRig.at())
+  retryRig.failNextReads(1)
+  retryRig.badge.start()
+  await retryRig.flush()
+  expect(retryRig.applied).toEqual([])
+  expect(retryRig.scheduledDelay()).toBe(2_000)
 
-  await rig.fireSnooze()
-  await rig.fireSnooze()
-  await rig.fireSnooze()
-  expect(rig.scheduledDelay()).toBeNull()
+  await retryRig.fireSnooze()
+  expect(retryRig.applied).toEqual([1])
 
-  rig.emitNeedsYou()
-  expect(rig.applied).toEqual([1])
-  expect(rig.label()).toBe('1')
-  rig.stop()
-})
+  retryRig.dropCatalog()
+  await retryRig.flush()
+  expect(retryRig.applied).toEqual([1, 0])
+  expect(retryRig.label()).toBe('')
+  retryRig.stop()
 
-it('clears the badge when the last bot is deleted and retries a failed read', async () => {
-  const rig = badgeRig()
-  ask(rig.store, 'Which release?', rig.at())
-  rig.failNextReads(1)
-  rig.badge.start()
-  await rig.flush()
-  expect(rig.applied).toEqual([])
-  expect(rig.scheduledDelay()).toBe(2_000)
+  const exhaustedRig = badgeRig()
+  ask(exhaustedRig.store, 'Which release?', exhaustedRig.at())
+  exhaustedRig.failNextReads(4)
+  exhaustedRig.badge.start()
+  await exhaustedRig.flush()
+  expect(exhaustedRig.applied).toEqual([])
 
-  await rig.fireSnooze()
-  expect(rig.applied).toEqual([1])
+  await exhaustedRig.fireSnooze()
+  await exhaustedRig.fireSnooze()
+  await exhaustedRig.fireSnooze()
+  expect(exhaustedRig.scheduledDelay()).toBeNull()
 
-  rig.dropCatalog()
-  await rig.flush()
-  expect(rig.applied).toEqual([1, 0])
-  expect(rig.label()).toBe('')
-  rig.stop()
+  exhaustedRig.emitNeedsYou()
+  expect(exhaustedRig.applied).toEqual([1])
+  expect(exhaustedRig.label()).toBe('1')
+  exhaustedRig.stop()
 })

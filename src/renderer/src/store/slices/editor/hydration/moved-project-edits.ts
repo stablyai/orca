@@ -1,0 +1,43 @@
+import type { AppState } from '@/store/types'
+import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
+import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import type { OpenFile } from '../types/open-file'
+
+type Drafts = AppState['editorDrafts'] | undefined
+
+const shownFileIds = new Set<string>()
+
+/** An editor here loaded the file with its unsaved text: from now on it is a draft like any other. */
+export function noteUnsavedTextShown(fileId: string): void {
+  shownFileIds.add(fileId)
+}
+
+/** Unsaved text a project move brought along. A starting host's list can omit its tab for a moment; drawn again, the tab must find its text. */
+export function holdsMovedEdit(file: OpenFile, drafts: Drafts): boolean {
+  return (
+    file.fromProjectMove === true &&
+    file.isDirty &&
+    drafts?.[file.id] !== undefined &&
+    !isEditDroppedOnClose(file.id)
+  )
+}
+
+/** Only an unseen move can need recovery when its tab is missing. */
+export function unseenMovedText(file: OpenFile, drafts: Drafts): string | undefined {
+  return file.runtimeEnvironmentId && holdsMovedEdit(file, drafts) && !shownFileIds.has(file.id)
+    ? drafts?.[file.id]
+    : undefined
+}
+
+export function movedDraft(file: OpenFile, content: string): PersistedOpenFile {
+  return {
+    filePath: file.filePath,
+    relativePath: file.relativePath,
+    worktreeId: file.worktreeId,
+    language: file.language,
+    runtimeEnvironmentId: file.runtimeEnvironmentId,
+    fromProjectMove: true,
+    dirtyDraftContent: content,
+    ...(file.lastKnownDiskSignature ? { lastKnownDiskSignature: file.lastKnownDiskSignature } : {})
+  }
+}

@@ -1,5 +1,5 @@
 // A Google setup as one card that moves on: connect, what to use, the bot's work, your sign-in. Each
-// step asks one thing; other ways to do it are behind a tap on its words.
+// step asks one thing; other ways to do it are behind More options.
 import { useState } from 'react'
 import type { GoogleServiceChoice } from '../../../../../../src/shared/google/google-scopes'
 import type { GoogleSetupCardRef } from '../../../../../../src/shared/google/google-setup-card'
@@ -14,7 +14,7 @@ import {
   GOOGLE_SETUP_MODES,
   type GoogleSetupCard
 } from '../../../../../../src/shared/google/google-setup-run'
-import { MobileConnectorLogo } from '../../../../bots/MobileConnectorSourceIcon'
+import { MobileConnectorLogo } from '../../../../bots/connectors/MobileConnectorSourceIcon'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
@@ -27,6 +27,7 @@ import {
 import { useMobileNativeChatDetailsSheet } from '../kit/MobileNativeChatDetailsSheet'
 import { MobileNativeChatSettledLine } from '../kit/MobileNativeChatSettledLine'
 import { MobileBotCardProgress, type MobileBotCardStep } from './MobileBotCardParts'
+import { MobileComposioCardLink } from './MobileComposioCardParts'
 import {
   isGoogleSetupStepDone,
   mobileGoogleSetupFace,
@@ -111,26 +112,21 @@ export function MobileGoogleSetupRunCard({
     }
   })
   /** What the owner can take over while the bot works, stuck or not. */
-  const handoffs: MobileSetupSheetChoice[] = [
-    ...(view.letMe && !blocker?.actions.some((action) => action.id === 'let-me')
-      ? [
-          {
-            label: t('chat.botCards.google.letMe', 'Let me do this one'),
-            disabled: busy,
-            onPress: send('step', ['let-me', view.letMe])
-          }
-        ]
-      : []),
-    ...(view.switchAccount
-      ? [
-          {
-            label: t('chat.botCards.google.otherAccount', 'Switch account'),
-            disabled: busy,
-            onPress: send('account', ['other'])
-          }
-        ]
-      : [])
-  ]
+  const handoffs: MobileSetupSheetChoice[] = []
+  if (view.letMe && !blocker?.actions.some((action) => action.id === 'let-me')) {
+    handoffs.push({
+      label: t('chat.botCards.google.letMe', 'Let me do this one'),
+      disabled: busy,
+      onPress: send('step', ['let-me', view.letMe])
+    })
+  }
+  if (view.switchAccount) {
+    handoffs.push({
+      label: t('chat.botCards.google.otherAccount', 'Switch account'),
+      disabled: busy,
+      onPress: send('account', ['other'])
+    })
+  }
   /** What gets a stuck setup going, from the `from`th button. Signing in is the setup's own last step. */
   const repairs = (from: number): MobileSetupSheetChoice[] =>
     stuck?.actions.slice(from).filter((action) => action.onPress !== signIn) ?? []
@@ -142,33 +138,30 @@ export function MobileGoogleSetupRunCard({
       onPress: send('path', [mode])
     }))
   /** What can still change, before the bot starts in Google Cloud. */
-  const changes: MobileSetupSheetChoice[] = googleSetupChoiceChangeable(run)
-    ? [
-        ...(googleSetupAnsweredServices(run) === null
-          ? []
-          : [
-              {
-                label: t('chat.botCards.google.changeServices', 'Change what {{bot}} can use', {
-                  bot: botName
-                }),
-                onPress: () => {
-                  // From the latest answer, which another device may have changed.
-                  setPicked(googleSetupAnsweredServices(run) ?? FIRST_PICKS)
-                  setChanging('services')
-                }
-              }
-            ]),
-        ...(run.answers.account && (run.accounts?.length ?? 0) > 1
-          ? [
-              {
-                label: t('chat.botCards.google.changeAccount', 'Use another Google account'),
-                onPress: () => setChanging('account')
-              }
-            ]
-          : []),
-        ...(run.answers.path ? ways(GOOGLE_SETUP_MODES.filter((mode) => mode !== run.mode)) : [])
-      ]
-    : []
+  const changes: MobileSetupSheetChoice[] = []
+  if (googleSetupChoiceChangeable(run)) {
+    if (googleSetupAnsweredServices(run) !== null) {
+      changes.push({
+        label: t('chat.botCards.google.changeServices', 'Change what {{bot}} can use', {
+          bot: botName
+        }),
+        onPress: () => {
+          // From the latest answer, which another device may have changed.
+          setPicked(googleSetupAnsweredServices(run) ?? FIRST_PICKS)
+          setChanging('services')
+        }
+      })
+    }
+    if (run.answers.account && (run.accounts?.length ?? 0) > 1) {
+      changes.push({
+        label: t('chat.botCards.google.changeAccount', 'Use another Google account'),
+        onPress: () => setChanging('account')
+      })
+    }
+    if (run.answers.path) {
+      changes.push(...ways(GOOGLE_SETUP_MODES.filter((mode) => mode !== run.mode)))
+    }
+  }
 
   const faceCard = (): FaceCard | null => {
     switch (face.kind) {
@@ -353,7 +346,7 @@ export function MobileGoogleSetupRunCard({
   }
 
   const shown = faceCard()
-  const { sheet: own, ...asked } = shown ?? { title: settingUp }
+  const { sheet: own, children: body, ...asked } = shown ?? { title: settingUp }
   const reopened = changing !== null && face.kind === changing
   // Every step can be left, not just the first.
   const more = view.stop
@@ -374,6 +367,9 @@ export function MobileGoogleSetupRunCard({
         ]
       }
     : own
+  const hasSheet = Boolean(
+    shown && more && (more.choices.length > 0 || (more.steps?.length ?? 0) > 0)
+  )
   const working = face.kind === 'progress' || face.kind === 'stuck'
   return (
     <>
@@ -389,7 +385,7 @@ export function MobileGoogleSetupRunCard({
           // A choice opened again goes back to the setup as it was.
           ...(reopened ? { folds: false, onClose: () => setChanging(null) } : {})
         }}
-        onOpen={more ? sheet.show : undefined}
+        onOpen={hasSheet ? sheet.show : undefined}
         settled={
           shown ? null : face.kind === 'connected' ? (
             <MobileGoogleSetupConnected scope={scope} />
@@ -402,8 +398,17 @@ export function MobileGoogleSetupRunCard({
           )
         }
         fontScale={fontScale}
-      />
-      {more ? <MobileSetupSheet sheet={sheet} {...more} /> : null}
+      >
+        {body}
+        {hasSheet ? (
+          <MobileComposioCardLink
+            label={t('chat.card.moreOptions', 'More options')}
+            onPress={sheet.show}
+            fontScale={fontScale}
+          />
+        ) : null}
+      </MobileNativeChatCard>
+      {hasSheet && more ? <MobileSetupSheet sheet={sheet} {...more} /> : null}
     </>
   )
 }

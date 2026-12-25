@@ -91,7 +91,6 @@ for (const file of files) {
     if (
       target.startsWith('/docs/og') ||
       target.startsWith('/docs/raw') ||
-      target.startsWith('/docs/api') ||
       target === '/docs/sitemap.xml' ||
       target === '/docs/llms.txt' ||
       /\.(png|jpg|jpeg|webp|svg|ico|mp4)$/i.test(target)
