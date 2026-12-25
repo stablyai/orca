@@ -18,6 +18,17 @@ import {
 } from '../pane-authority/agent-status-pane-key-tab-binding'
 import { launchConfigsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
 
+/** Launcher wrappers and CLI aliases that share one launch recipe without conflating display/routing identity. */
+function canonicalLaunchConfigAgent(agent: AgentType | undefined): AgentType | undefined {
+  if (agent === 'claude-agent-teams') {
+    return 'claude'
+  }
+  if (agent === 'opencode2') {
+    return 'opencode'
+  }
+  return agent
+}
+
 export function normalizeLaunchConfigRegistrationMetadata(
   paneKey: string,
   metadata: AgentLaunchConfigRegistrationMetadata | undefined
@@ -68,7 +79,10 @@ export function registryEntryMatchesStatus(args: {
     return false
   }
   const identity = entry.identity
-  if (identity.agentType !== undefined && identity.agentType !== args.agentType) {
+  if (
+    identity.agentType !== undefined &&
+    canonicalLaunchConfigAgent(identity.agentType) !== canonicalLaunchConfigAgent(args.agentType)
+  ) {
     return false
   }
   if (identity.tabId !== undefined && identity.tabId !== args.tabId) {
@@ -152,7 +166,11 @@ export function invocationLaunchConfig(args: {
   if (args.statement !== undefined || args.launchAttested === false) {
     return args.statement ?? undefined
   }
-  if (args.registry || !record?.launchConfig || record.agent !== agentType) {
+  if (
+    args.registry ||
+    !record?.launchConfig ||
+    canonicalLaunchConfigAgent(record.agent) !== canonicalLaunchConfigAgent(agentType)
+  ) {
     return args.registry
   }
   return args.launchAttested ||
@@ -171,7 +189,10 @@ export function ownerLaunchAttested(
   if (statement !== undefined) {
     return statement !== null
   }
-  return existing && existing.agentType === agentType ? existing.launchAttested : undefined
+  return existing &&
+    canonicalLaunchConfigAgent(existing.agentType) === canonicalLaunchConfigAgent(agentType)
+    ? existing.launchAttested
+    : undefined
 }
 
 /** The owner's word turned to none: a later none (an inherited fact) must not erase a newer launch. */
