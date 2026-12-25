@@ -13,6 +13,7 @@ import { readGitBlobAtOidPath } from '../diffs/git-blob-read'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { GitBlameResultCache } from './git-blame-result-cache'
 import { readBlameIgnoreRevisionsIdentity } from './git-blame-ignore-revisions'
+import { readTrackedLetterCase } from '../tracked-letter-case'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
@@ -64,14 +65,16 @@ export async function getBlame(
     return cached
   }
   return blameReadDedupe.run(key, async () => {
-    const result = await readBlame(
-      fileDir,
-      fileName,
-      repoPath,
-      head.oid,
-      options,
-      ignoreIdentity === ''
-    )
+    const read = (cwd: string, name: string, path: string): Promise<GitBlameResult> =>
+      readBlame(cwd, name, path, head.oid, options, ignoreIdentity === '')
+    let result = await read(fileDir, fileName, repoPath)
+    if (result.kind === 'untracked' && repoRoot) {
+      const trackedPath = await readTrackedLetterCase(repoRoot, repoPath, ignoreOptions)
+      if (trackedPath !== null) {
+        // From the root: this folder's own spelling would prefix the name with the other case.
+        result = await read(repoRoot, trackedPath, trackedPath)
+      }
+    }
     const reusable = (await readIgnoreIdentity()) === ignoreIdentity
     if (result.kind === 'ready') {
       // The renderer also compares ready tokens, so a result whose inputs changed must never match.
