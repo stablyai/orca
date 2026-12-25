@@ -10,11 +10,11 @@ import { formatAskAnswer } from '../../../../shared/native-chat/input/questions/
 import type { StructuredPromptItem } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { asyncQuestionCardKeys } from '../native-chat/prompts/NativeChatStructuredAsyncQuestion'
 import { useStructuredPromptResponseHold } from '../native-chat/prompts/use-structured-prompt-response-hold'
-import type { BotGroupSession } from './BotGroupSessionReader'
-import { useBotGroupHeldAnswers } from './use-bot-group-held-answers'
+import type { BotGroupSession } from './groups/BotGroupSessionReader'
+import { useBotGroupHeldAnswers } from './groups/use-bot-group-held-answers'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
 import type { Bot } from '../../../../shared/bot-types'
-import { botGroupAnswerDraft } from '../../../../shared/bots/bot-group-answer-draft'
+import { botGroupAnswerDraft } from '../../../../shared/bots/groups/bot-group-answer-draft'
 import { botFailure, botFailureText } from '../../../../shared/bots/bot-failure-copy'
 import {
   useBotLinkItemTarget,
