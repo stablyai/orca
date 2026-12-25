@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { describe, expect, it, vi } from 'vitest'
 import { BotWorktreeLineageController } from '../runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller'
+import { RuntimeRemoteFetchController } from '../runtime/repositories/runtime-remote-fetch-controller'
 import { OrcaRuntimeWithCreateManagedWorktree } from '../runtime/workspaces/creation/workspace-creation'
 import { OrcaRuntimeWithListManagedWorktrees } from '../runtime/workspaces/managed-workspace-operations'
 import { WORKTREE_SHOW_METHOD } from '../runtime/rpc/methods/workspaces/worktree-show-method'
@@ -804,10 +805,7 @@ describe('durable workspace botOwner', () => {
           emitWorktreeLifecycle: () => {},
           getLocalGitExecutionOptionArgs: () => [undefined],
           getHostedReviewExecutionOptions: () => undefined,
-          resolveRemoteTrackingBase: async () => null,
-          hasRemoteTrackingRef: async () => false,
-          getOrStartRemoteTrackingBaseRefresh: async () => ({ status: 'skipped' as const }),
-          fetchRemoteWithCache: async () => {},
+          remoteFetches: new RuntimeRemoteFetchController(),
           localWorktreeTerminalPorts: () => ({
             canSpawn: false,
             spawn: async () => {

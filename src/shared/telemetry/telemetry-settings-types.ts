@@ -70,4 +70,9 @@ export type TelemetrySettings = {
     firstAgentInteractionDay?: number
     meaningfulActivityDay?: number
   }
+  /** Per-profile cursors for hook telemetry (at most two writes per profile; dashboard takes first per install). */
+  agentHookMilestones?: {
+    firstTerminalStartSeen?: true
+    firstHookHeard?: true
+  }
 }
