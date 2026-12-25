@@ -27,3 +27,26 @@ it('still lists the project when the saved chats cannot be read', async () => {
   const unreadable = vi.fn().mockRejectedValue(new Error('locked'))
   await expect(withLocalWslMovedChatIds([MOVED], unreadable)).resolves.toEqual([MOVED])
 })
+
+it('keeps ordered duplicates only on the first matching repo without changing saved rows', async () => {
+  const first = Object.freeze({ ...MOVED, localChatIds: Object.freeze(['old']) })
+  const folder = { ...MOVED, kind: 'folder' as const }
+  const rows = [
+    'worktree:repo-1::C:/repo',
+    'folder:repo-1',
+    'repo-1::/home/dev',
+    'other::C:/repo',
+    'bad'
+  ].map((workspaceId) => ({
+    sessionId: workspaceId,
+    location: { executionHostId: 'local' as const, workspaceId }
+  }))
+  const kept = chat('repeat', 'local')
+  const saved = Object.freeze([kept, ...rows, kept])
+  const result = await withLocalWslMovedChatIds([folder, first, MOVED], async () => saved)
+  expect(result).toEqual([
+    folder,
+    { ...first, localChatIds: ['repeat', 'worktree:repo-1::C:/repo', 'repeat'] },
+    MOVED
+  ])
+})
