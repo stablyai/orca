@@ -45,6 +45,8 @@ type AutomationEditorSettingsSidebarProps = {
   repoMap: Map<string, Repo>
   worktrees: Worktree[]
   settings: GlobalSettings | null
+  workspaceInvalid: boolean
+  attempted: boolean
   draft: AutomationDraft
   visibleAgents: AgentCatalogEntry[]
   pickerTriggerClassName: string
@@ -56,7 +58,8 @@ type AutomationEditorSettingsSidebarProps = {
   /** Bots this computer can run an automation as. */
   bots: readonly Bot[]
   isEditing: boolean
-  onClose: () => void
+  onClose: (afterDiscard: () => void) => void
+  onManageProjects?: (repoId: string | null) => void
 }
 
 export function AutomationEditorSettingsSidebar({
@@ -72,6 +75,8 @@ export function AutomationEditorSettingsSidebar({
   repoMap,
   worktrees,
   settings,
+  workspaceInvalid,
+  attempted,
   draft,
   visibleAgents,
   pickerTriggerClassName,
@@ -82,7 +87,8 @@ export function AutomationEditorSettingsSidebar({
   onSetupDecisionTouched,
   bots,
   isEditing,
-  onClose
+  onClose,
+  onManageProjects
 }: AutomationEditorSettingsSidebarProps): React.JSX.Element {
   const t = useTranslate()
   const botTarget = draft.bot
@@ -149,12 +155,14 @@ export function AutomationEditorSettingsSidebar({
         bots={offeredBots}
         selectedBot={targetBot}
         onBotChange={selectBot}
+        onManageProjects={onManageProjects}
       />
     </Field>
   )
   const schedulePicker = (label: string, onSetUpEvents?: () => void) => (
     <Field className="mb-4" labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS} label={label}>
       <AutomationSchedulePicker
+        attempted={attempted}
         draft={draft}
         validateAdvancedSchedule={isValidAutomationSchedule}
         onDraftChange={onDraftChange}
@@ -168,8 +176,7 @@ export function AutomationEditorSettingsSidebar({
     const chatBot = saved ? (bots.find((entry) => entry.id === saved.botId) ?? null) : targetBot
     const askInChat = chatBot
       ? (sentence: string): void => {
-          onClose()
-          void openBotHomeTab(chatBot, { draft: sentence })
+          onClose(() => void openBotHomeTab(chatBot, { draft: sentence }))
         }
       : null
     return (
@@ -206,6 +213,7 @@ export function AutomationEditorSettingsSidebar({
           />
         ) : null}
         <AutomationBotTargetFields
+          attempted={attempted}
           target={botTarget}
           bot={targetBot}
           agentField={
@@ -262,6 +270,7 @@ export function AutomationEditorSettingsSidebar({
         {targetPicker}
         <div className="mb-4">
           <AutomationWorkspaceField
+            invalid={workspaceInvalid}
             draft={draft}
             worktrees={worktrees}
             repoMap={repoMap}

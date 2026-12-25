@@ -165,6 +165,41 @@ static int set_cloexec(int fd, int enabled) {
 #define SYS_close_range __NR_close_range
 #endif
 
+// Closes every fd from first_fd upward immediately, because the subreaper and watcher never exec.
+static void close_inherited_fds_from(unsigned first_fd) {
+#if defined(SYS_close_range)
+    if (syscall(SYS_close_range, first_fd, ~0U, 0U) == 0) {
+        return;
+    }
+    if (errno != ENOSYS && errno != EINVAL && errno != EPERM) {
+        return;
+    }
+#endif
+    DIR *dir = opendir("/proc/self/fd");
+    if (dir != NULL) {
+        int dir_fd = dirfd(dir);
+        struct dirent *entry;
+        while ((entry = readdir(dir)) != NULL) {
+            unsigned fd;
+            if (parse_ms(entry->d_name, INT_MAX, &fd) == 0 && fd >= first_fd && (int)fd != dir_fd) {
+                // Linux always releases the descriptor on close(2), even when returning EINTR/EIO.
+                (void)close((int)fd);
+            }
+        }
+        closedir(dir);
+        return;
+    }
+    long max_fd = sysconf(_SC_OPEN_MAX);
+    if (max_fd <= 0) {
+        max_fd = 1024;
+    } else if (max_fd > 65536) {
+        max_fd = 65536;
+    }
+    for (long fd = (long)first_fd; fd < max_fd; fd++) {
+        (void)close((int)fd);
+    }
+}
+
 // Marks every fd above 2 close-on-exec; walks /proc where close_range is missing or filtered.
 static int cloexec_inherited_fds(void) {
 #if defined(SYS_close_range)
@@ -485,12 +520,20 @@ static struct proc_row *read_table(size_t *count) {
     return NULL;
 }
 
-// 1 tagged, 0 read in full without the tag, -1 unreadable right now.
+// launchd names the job a process runs in, and LaunchServices runs every app as a job of its own,
+// so an app a tool opened (open -a) inherits the tag yet names an app job. The watcher's own job is
+// excluded so a tool that inherited Orca's app job name is still reaped.
+#define XPC_SERVICE_ENTRY "XPC_SERVICE_NAME="
+#define XPC_APP_SERVICE_ENTRY XPC_SERVICE_ENTRY "application."
+
+// 1 tagged, 0 read in full without the tag or as another app's job, -1 unreadable right now.
 // Reads the environment the process was exec'd with; unreadable means not provably ours.
 static int carries_tree_tag(pid_t pid, const char *tag) {
     static char *args;
     static size_t args_max;
+    static const char *own_service;
     if (args == NULL) {
+        own_service = getenv("XPC_SERVICE_NAME");
         int max_mib[] = {CTL_KERN, KERN_ARGMAX};
         int max = 0;
         size_t max_size = sizeof max;
@@ -515,17 +558,24 @@ static int carries_tree_tag(pid_t pid, const char *tag) {
         p++;
     }
     size_t tag_length = strlen(tag);
+    int tagged = 0;
     for (int i = 0; p != NULL && p < end && (i < argc || *p != '\0'); i++) {
         const char *z = memchr(p, '\0', (size_t)(end - p));
         if (z == NULL) {
             return -1;
         }
-        if (i >= argc && (size_t)(z - p) == tag_length && memcmp(p, tag, tag_length) == 0) {
-            return 1;
+        size_t length = (size_t)(z - p);
+        if (i >= argc && length == tag_length && memcmp(p, tag, tag_length) == 0) {
+            tagged = 1;
+        } else if (i >= argc && length >= sizeof XPC_APP_SERVICE_ENTRY - 1 &&
+                   memcmp(p, XPC_APP_SERVICE_ENTRY, sizeof XPC_APP_SERVICE_ENTRY - 1) == 0 &&
+                   (own_service == NULL ||
+                    strcmp(p + sizeof XPC_SERVICE_ENTRY - 1, own_service) != 0)) {
+            return 0;
         }
         p = z + 1;
     }
-    return 0;
+    return tagged;
 }
 #elif defined(__linux__)
 static int read_row(pid_t pid, struct proc_row *row) {
@@ -2121,6 +2171,10 @@ int main(int argc, char *argv[]) {
             return EXIT_BOOTSTRAP;
         }
     }
+#if defined(__linux__)
+    // Drop Electron/Chromium descriptors above INPUT_FD before forking the watcher or execing the CLI.
+    close_inherited_fds_from(INPUT_FD + 1);
+#endif
 
     struct watcher watcher = {
         .stdin_end_grace_ms = stdin_end_grace_ms,

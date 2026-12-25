@@ -15,7 +15,7 @@ import {
   decodeSessionMessage,
   type DecodedSessionMessage
 } from '../../transcripts/session-decoded-message'
-import { arrayValue, asRecord } from '../../parsing/session-record-fields'
+import { asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 import { extractContentText } from '../../parsing/session-scanner-text-normalization'
@@ -42,51 +42,15 @@ export async function parseDevinSessionFile(
   )
 }
 
-export function parseDevinSessionContent(
-  file: FileWithMtime,
-  content: string,
-  platform: NodeJS.Platform = process.platform,
-  options: ParserSessionOptions = {}
-): AiVaultSession | null {
-  return parseDevinSessionRecord(file, content, platform, options)
-}
-
-function parseDevinSessionRecord(
-  file: FileWithMtime,
-  content: string,
-  platform: NodeJS.Platform,
-  options: ParserSessionOptions,
-  messages?: TranscriptMessageSink
-): AiVaultSession | null {
-  const record = asRecord(JSON.parse(content) as unknown)
-  if (!record) {
-    return null
-  }
-  const sessionId =
-    extractString(record.session_id) ??
-    extractString(record.sessionId) ??
-    sessionIdFromFileName(file.path)
-  const accumulator = createAccumulator({ agent: 'devin', file, sessionId, messages })
-  const agentRecord = asRecord(record.agent)
-  accumulator.model =
-    extractString(agentRecord?.model_name) ??
-    extractString(agentRecord?.model) ??
-    extractString(record.generation_model)
-  accumulator.cwd = extractString(record.working_directory)
-  for (const step of arrayValue(record.steps)) {
-    consumeDevinSessionStep(accumulator, step)
-  }
-  return finalizeSession(accumulator, platform, options)
-}
-
 function decodeDevinStepMessage(
   step: Record<string, unknown>,
   role: 'user' | 'assistant',
-  includeTools: boolean
+  includeTools: boolean,
+  timestamp: string | null
 ): DecodedSessionMessage | null {
   const wrapped = asRecord(step.message)
   for (const content of [wrapped ? wrapped.content : step.message, step.text, step.content]) {
-    const message = decodeSessionMessage(role, content, null, { includeTools })
+    const message = decodeSessionMessage(role, content, timestamp, { includeTools })
     if (message.blocks.some((block) => ('text' in block ? block.text.trim().length > 0 : true))) {
       return message
     }
@@ -134,7 +98,7 @@ export function consumeDevinSessionStep(accumulator: SessionAccumulator, step: u
     return
   }
   const metadata = asRecord(stepRecord.metadata)
-  updateTimeline(
+  const timestamp = updateTimeline(
     accumulator,
     extractString(stepRecord.timestamp) ?? extractString(metadata?.created_at)
   )
@@ -166,7 +130,8 @@ export function consumeDevinSessionStep(accumulator: SessionAccumulator, step: u
   const message = decodeDevinStepMessage(
     stepRecord,
     isUser ? 'user' : 'assistant',
-    accumulator.messages.active
+    accumulator.messages.active,
+    timestamp
   )
   if (!message) {
     return

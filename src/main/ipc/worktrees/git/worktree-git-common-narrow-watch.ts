@@ -1,16 +1,16 @@
-import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { subscribeViaWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
-import { isWatcherProcessFailure } from '../../filesystem/watcher-process/parcel-watcher-process-failure'
+import { isWatcherProcessFailure } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type { WorktreeBaseWatchTarget } from '../creation/worktree-base-directory-event-filter'
 import type {
   WorktreeBasePollEvent,
   WorktreeBaseSubscription,
   WorktreePollerWindowVisibility
 } from '../creation/worktree-base-directory-poller'
+import { readWorktreeStats } from '../stat-worker/worktree-stat-client'
 import { createSingleFlight } from './single-flight-promise'
 import { createGitCommonWatchReconciliation } from './worktree-git-common-watch-reconciliation'
-import { onWorktreeActivity } from './worktree-activity-signal'
+import { onRepoActivity } from '../../../workspaces/catalog/worktree-activity-signal'
 import { startGitCommonPolling } from './worktree-git-common-polling'
 import { createNativeUpgradePoll } from './worktree-git-common-native-upgrade-poll'
 
@@ -27,10 +27,11 @@ export async function startGitCommonNarrowWatch(
   // Overflow proves lost events and must bypass the transient watcher-error cooldown.
   onOverflow?: () => void,
   getRepos: () => ReadonlyMap<string, unknown> = () => target.repos
-): Promise<WorktreeBaseSubscription> {
+): Promise<WorktreeBaseSubscription & { syncRepos: () => void }> {
   const worktreesDir = join(target.path, 'worktrees')
   const watcherOptions = platform === 'win32' ? { backend: 'windows' as const } : {}
   let disposed = false
+  const stop = new AbortController()
   let subscription: WorktreeBaseSubscription | null = null
   let existenceTimer: ReturnType<typeof setInterval> | null = null
   const pollingFallback = createSingleFlight()
@@ -54,8 +55,8 @@ export async function startGitCommonNarrowWatch(
       armExistencePoll()
     },
     onEvents,
-    subscribeRepoActivity: onWorktreeActivity,
-    ownsRepo: (repoId) => getRepos().has(repoId)
+    subscribeRepoActivity: onRepoActivity,
+    getRepoIds: () => getRepos().keys()
   })
 
   const stopExistencePoll = (): void => {
@@ -67,10 +68,20 @@ export async function startGitCommonNarrowWatch(
 
   const shouldUsePollingFallback = (error: unknown): boolean =>
     isWatcherProcessFailure(error) &&
-    (error.code === 'supervisor_crash_fuse' || error.code === 'process_unavailable')
+    ['supervisor_crash_fuse', 'process_unavailable', 'subscribe_timeout'].includes(error.code)
 
-  const ensurePollingFallback = (): Promise<void> =>
-    pollingFallback.run(() => {
+  const reportWatchIssue = (error: Error): void =>
+    onWatchError ? onWatchError(error) : onEvents([{ type: 'update', path: worktreesDir }])
+
+  const disableNativeUpgradeIfTimeout = (error: unknown): void => {
+    if (isWatcherProcessFailure(error) && error.code === 'subscribe_timeout') {
+      upgradePoll.disable()
+    }
+  }
+
+  const ensurePollingFallback = (error?: unknown): Promise<void> => {
+    disableNativeUpgradeIfTimeout(error)
+    return pollingFallback.run(() => {
       stopExistencePoll()
       usingPollingFallback = true
       return reconciliation
@@ -96,6 +107,7 @@ export async function startGitCommonNarrowWatch(
           upgradePoll.arm()
         })
     })
+  }
 
   const upgradeFromPollingFallback = async (): Promise<void> => {
     if (
@@ -180,22 +192,19 @@ export async function startGitCommonNarrowWatch(
     reconciliation.notifyWindowBecameVisible()
   })
 
-  const trySubscribe = async (): Promise<boolean> => {
-    try {
-      const s = await stat(worktreesDir)
-      if (!s.isDirectory()) {
-        return false
-      }
-    } catch {
+  const trySubscribe = async (bootstrap = false): Promise<boolean> => {
+    const result = await readWorktreeStats(
+      { type: 'directory', path: worktreesDir },
+      stop.signal,
+      bootstrap
+    ).catch(() => null)
+    if (disposed || result?.type !== 'directory' || !result.exists) {
       return false
     }
     const generation = ++nativeSubscriptionGeneration
-    let errored = false
     let active = true
-    // Root deletion kills native streams; notify, retire, and let existence polling rearm after recreation.
     const teardown = (): void => {
       active = false
-      errored = true
       if (generation === nativeSubscriptionGeneration) {
         nativeSubscriptionGeneration++
       }
@@ -217,14 +226,10 @@ export async function startGitCommonNarrowWatch(
             return
           }
           if (error) {
-            if (onWatchError) {
-              onWatchError(error)
-            } else {
-              onEvents([{ type: 'update', path: worktreesDir }])
-            }
+            reportWatchIssue(error)
             if (shouldUsePollingFallback(error)) {
               teardown()
-              void ensurePollingFallback().catch(() => {
+              void ensurePollingFallback(error).catch(() => {
                 if (!disposed) {
                   armExistencePoll()
                 }
@@ -249,11 +254,7 @@ export async function startGitCommonNarrowWatch(
           // Child crashes lose events during resubscribe; force structural resync.
           onInterruption: () => {
             if (!disposed && active && generation === nativeSubscriptionGeneration) {
-              if (onWatchError) {
-                onWatchError(new Error('Git common watcher interrupted'))
-              } else {
-                onEvents([{ type: 'update', path: worktreesDir }])
-              }
+              reportWatchIssue(new Error('Git common watcher interrupted'))
             }
           },
           // Dropped/overflowed batches identify no paths; always widen beyond the watcher-error cooldown.
@@ -263,10 +264,8 @@ export async function startGitCommonNarrowWatch(
             }
             if (onOverflow) {
               onOverflow()
-            } else if (onWatchError) {
-              onWatchError(new Error('Git common watcher overflowed'))
             } else {
-              onEvents([{ type: 'update', path: worktreesDir }])
+              reportWatchIssue(new Error('Git common watcher overflowed'))
             }
           }
         }
@@ -275,10 +274,10 @@ export async function startGitCommonNarrowWatch(
         void sub.unsubscribe().catch(() => {})
         return false
       }
-      if (disposed || errored) {
+      if (disposed || !active) {
         void sub.unsubscribe().catch(() => {})
         await pollingFallback.pending()?.catch(() => {})
-        return !errored || subscription !== null
+        return active || subscription !== null
       }
       subscription = { unsubscribe: () => sub.unsubscribe() }
       return true
@@ -287,25 +286,29 @@ export async function startGitCommonNarrowWatch(
         return false
       }
       if (shouldUsePollingFallback(error)) {
+        disableNativeUpgradeIfTimeout(error)
         if (usingPollingFallback) {
           return false
         }
-        await ensurePollingFallback()
+        await ensurePollingFallback(error)
         return subscription !== null
       }
       return false
     }
   }
 
-  if (!(await trySubscribe())) {
+  if (!(await trySubscribe(true))) {
     // Repos may have no linked worktree directory yet; upgrade to native events when it appears.
     armExistencePoll()
   }
   await reconciliation.ensureStarted()
 
   return {
+    syncRepos: () => reconciliation.syncRepoIds(),
+    isNativeLive: () => !disposed && !usingPollingFallback && subscription !== null,
     unsubscribe: async () => {
       disposed = true
+      stop.abort()
       stopExistencePoll()
       upgradePoll.stop()
       unsubscribeVisibility()

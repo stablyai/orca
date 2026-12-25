@@ -17,6 +17,10 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
   }
 
   protected scheduleAutomaticUpdateCheck(delayMs: number): void {
+    if (!this.areBackgroundUpdateChecksEnabled()) {
+      this.clearAutomaticUpdateTimers()
+      return
+    }
     let effectiveDelayMs = delayMs
     // The retry constant identifies all retry-cadence callers, keeping backoff centralized.
     if (delayMs === AUTO_UPDATE_RETRY_INTERVAL_MS) {
@@ -48,8 +52,11 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
 
   /** Returns false when the check was deferred instead of launched, so timer-driven callers can re-arm. */
   protected runBackgroundUpdateCheck(
-    nudgeId: string | null = this.getPersistedPendingUpdateNudgeId()
+    nudgeId: string | null = this.nudgeCampaign.getPendingId()
   ): boolean {
+    if (!this.areBackgroundUpdateChecksEnabled()) {
+      return false
+    }
     if (
       this.pendingQuitAndInstallTimer ||
       this.quitAndInstallInProgress ||
@@ -81,12 +88,11 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
     }
     this.teamPolicyCheckPending = false
     // Set the campaign before events; persist its ID so the card remains dismissible after relaunch.
-    this.activeUpdateNudgeId = nudgeId
+    this.nudgeCampaign.setActive(nudgeId)
     // Track launch before delayed checking events so rapid focus/resume cannot start duplicates.
     this.backgroundCheckLaunchPending = true
     this.backgroundCheckPromotedToUserInitiated = false
     const attemptId = this.beginUpdateCheckAttempt()
-    const autoUpdater = this.getAutoUpdater()
     const launch = (): Promise<unknown> | undefined => {
       if (
         this.pendingQuitAndInstallTimer ||
@@ -95,11 +101,19 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
       ) {
         return undefined
       }
-      if (!this.isActiveUpdateCheckAttempt(attemptId)) {
+      if (!this.checkAttempts.isActive(attemptId)) {
         return undefined
       }
-      this.markUpdateCheckLaunched(attemptId)
-      return autoUpdater.checkForUpdates()
+      if (
+        this.isTeamUpdatesDisabled() ||
+        (!this.areBackgroundUpdateChecksEnabled() && !this.backgroundCheckPromotedToUserInitiated)
+      ) {
+        this.cancelInFlightBackgroundUpdateCheck({
+          includeUserInitiated: this.isTeamUpdatesDisabled()
+        })
+        return undefined
+      }
+      return this.launchUpdateCheck(attemptId)
     }
     const run = this.pinDefaultReleaseFeed().then((preflightResult) =>
       preflightResult === 'not-available' ? this.settleHeldUpdateCheck(attemptId) : launch()
@@ -107,7 +121,7 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
     void Promise.resolve(run)
       .then(() => this.handleSettledUpdateCheckPromise(attemptId))
       .catch((err) => {
-        if (!this.isActiveUpdateCheckAttempt(attemptId)) {
+        if (!this.checkAttempts.isActive(attemptId)) {
           return
         }
         const wasUserInitiated = this.getSettledCheckUserInitiated()
@@ -128,11 +142,11 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
 
   /** Settles a check the release feed resolved without launching electron-updater (update delay). */
   protected settleHeldUpdateCheck(attemptId: number): void {
-    if (!this.isActiveUpdateCheckAttempt(attemptId)) {
+    if (!this.checkAttempts.isActive(attemptId)) {
       return
     }
     const userInitiated = this.getSettledCheckUserInitiated()
-    this.finishActiveUpdateCheckAttempt()
+    this.checkAttempts.finish()
     this.clearBackgroundCheckLaunchPending()
     this.backgroundCheckPromotedToUserInitiated = false
     this.userInitiatedCheck = false

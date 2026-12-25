@@ -1,4 +1,5 @@
 import { getPiAgentStatusPostQueueSourceLines } from './agent-status-post-queue-source'
+import { getPiAgentStatusToolInputCacheSourceLines } from './agent-status-tool-handlers-source'
 // Pi has no settings hook surface; install a self-contained extension that posts through the pane's Orca endpoint.
 import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
 import { getPiAgentStatusHandlerSourceLines } from './agent-status-handler-source'
@@ -8,25 +9,38 @@ import { getPiSubagentSnapshotSourceLines } from './agent-status-subagent-roster
 
 export const ORCA_PI_AGENT_STATUS_EXTENSION_FILE = 'orca-agent-status.ts'
 
+const piSessionMetadata = [
+  'let sessionMetadata: Record<string, unknown> = {}',
+  'let runtimeOmpSessionMetadata: Record<string, unknown> = {}',
+  '',
+  'function updateSessionMetadata(ctx: unknown): void {',
+  '  const sessionManager = (ctx as { sessionManager?: { getSessionId?: () => unknown; getSessionFile?: () => unknown } } | null)?.sessionManager',
+  '  const sessionId = sessionManager?.getSessionId?.()',
+  '  const sessionFile = sessionManager?.getSessionFile?.()',
+  "  sessionMetadata = typeof sessionId === 'string' && sessionId ? {",
+  '    session_id: sessionId,',
+  "    ...(typeof sessionFile === 'string' && sessionFile ? { session_file: sessionFile } : {}),",
+  '  } : {}',
+  '}',
+  ''
+]
+
+export function getPiChatRosterExtensionSource(): string {
+  return [
+    'function isOmpRuntime(): boolean { return false }',
+    ...getPiSubagentSnapshotSourceLines(),
+    ...piSessionMetadata,
+    ...getPiAgentStatusHandlerSourceLines('pi', false)
+  ].join('\n')
+}
+
 /** Self-contained source runs inside Pi-family agents without Orca module imports. */
 export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): string {
   // OMP resumes by id; its persistent file path lets native chat skip discovery.
   const sessionMetadataSourceLines =
     kind !== 'omp'
       ? [
-          'let sessionMetadata: Record<string, unknown> = {}',
-          'let runtimeOmpSessionMetadata: Record<string, unknown> = {}',
-          '',
-          'function updateSessionMetadata(ctx: unknown): void {',
-          '  const sessionManager = (ctx as { sessionManager?: { getSessionId?: () => unknown; getSessionFile?: () => unknown } } | null)?.sessionManager',
-          '  const sessionId = sessionManager?.getSessionId?.()',
-          '  const sessionFile = sessionManager?.getSessionFile?.()',
-          "  sessionMetadata = typeof sessionId === 'string' && sessionId ? {",
-          '    session_id: sessionId,',
-          "    ...(typeof sessionFile === 'string' && sessionFile ? { session_file: sessionFile } : {}),",
-          '  } : {}',
-          '}',
-          '',
+          ...piSessionMetadata,
           'function updateRuntimeOmpSessionMetadata(ctx: unknown): void {',
           '  if (!isOmpRuntime()) return',
           '  const sessionManager = (ctx as { sessionManager?: { getSessionId?: () => unknown; getSessionFile?: () => unknown } } | null)?.sessionManager',
@@ -116,11 +130,12 @@ export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): strin
     'let warnedBadEndpoint = false',
     '// Pi awaits handlers; deliver asynchronously with bounded pending state to avoid blocking turns.',
     'const HOOK_POST_TIMEOUT_MS = 1000',
+    ...getPiAgentStatusToolInputCacheSourceLines(),
     ...getPiAgentStatusPostQueueSourceLines(kind),
     ...(kind === 'pi' ? ['let piUiPromptDepth = 0', 'let piTurnInFlight = false'] : []),
     ...modelMetadataSourceLines,
     '',
-    ...getPiSubagentSnapshotSourceLines(),
+    ...getPiSubagentSnapshotSourceLines(kind),
     ...sessionMetadataSourceLines,
     '',
     '// Stat/mtime caching avoids reparsing endpoint files during streaming events.',
@@ -175,29 +190,54 @@ export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): strin
     '',
     ...getPiAgentStatusRuntimeDetectionSourceLines(kind),
     '',
-    'function post(hookEventName: string, extra: Record<string, unknown> = {}, final = false): void {',
+    'function enqueueStatusPost(hookEventName: string, extra: Record<string, unknown> = {}, final = false): void {',
     '  const ompRuntime = isOmpRuntime()',
     // Pin identity at event time because payload construction waits until delivery.
     '  const metadata = getPostSessionMetadata(ompRuntime)',
     '  if (final) {',
-    '    postQueue.finalPosts.push({ revision: postQueue.postRevision, attempts: 0, delivered: false, hookEventName, extra, metadata, ompRuntime, final })',
+    '    pushFinalPost({ revision: postQueue.postRevision, attempts: 0, delivered: false, hookEventName, extra, metadata, ompRuntime, final })',
+    '    drainPosts()',
+    '    return',
+    '  }',
+    '  // New turns supersede same-session completions preserved across reload.',
+    "  if (hookEventName === 'before_agent_start' || hookEventName === 'agent_start') retireTurnCompletionPosts(metadata)",
+    '  // Model changes must not erase an unacknowledged completion in the latest-only slot.',
+    "  const previousCompletion = postQueue.latestPost?.hookEventName === 'agent_end' && !postQueue.latestPost.delivered && postQueue.latestPost.metadata.session_id === metadata.session_id",
+    kind === 'pi'
+      ? '  const resolvedExtra = { ...extra, ...(!ompRuntime && piUiPromptDepth > 0 ? { ui_prompt_active: true } : {}) }'
+      : '  const resolvedExtra = extra',
+    "  // An unacknowledged startup post is the pane's only row source; a model pick must not replace it.",
+    "  const previousStart = postQueue.latestPost?.hookEventName === 'session_start' && !postQueue.latestPost.delivered && postQueue.latestPost.metadata.session_id === metadata.session_id",
+    "  const resolvedEventName = ompRuntime && hookEventName === 'model_select' && (previousCompletion || previousStart) ? postQueue.latestPost.hookEventName : hookEventName",
+    '  if (postQueue.pluginToolHooksWanted) {',
+    '    if ((postQueue.orderedPosts?.length ?? 0) === 0) cancelPostRetry()',
+    '    if (postQueue.pendingPost) {',
+    '      enqueueOrderedPost({ ...postQueue.pendingPost, fromOrdered: true })',
+    '      postQueue.pendingPost = null',
+    '    }',
+    '    const entry: HookPost = {',
+    '      revision: ++postQueue.postRevision,',
+    '      attempts: 0,',
+    '      delivered: false,',
+    '      hookEventName: resolvedEventName,',
+    '      extra: resolvedExtra,',
+    '      metadata,',
+    '      ompRuntime,',
+    '      fromOrdered: true,',
+    '    }',
+    '    enqueueOrderedPost(entry)',
+    '    postQueue.latestPost = entry',
     '    drainPosts()',
     '    return',
     '  }',
     '  cancelPostRetry()',
-    // New turns supersede same-session completions preserved across reload.
-    "  if (hookEventName === 'before_agent_start' || hookEventName === 'agent_start') retireTurnCompletionPosts(metadata)",
-    '// Model changes must not erase an unacknowledged completion in the latest-only slot.',
-    "  const previousCompletion = postQueue.latestPost?.hookEventName === 'agent_end' && !postQueue.latestPost.delivered && postQueue.latestPost.metadata.session_id === metadata.session_id",
     '  postQueue.pendingPost = {',
     '    revision: ++postQueue.postRevision,',
     '    attempts: 0,',
     '    delivered: false,',
-    "    hookEventName: ompRuntime && hookEventName === 'model_select' && previousCompletion ? 'agent_end' : hookEventName,",
-    // Every coalesced snapshot must retain current modal state.
-    kind === 'pi'
-      ? '    extra: { ...extra, ...(!ompRuntime && piUiPromptDepth > 0 ? { ui_prompt_active: true } : {}) },'
-      : '    extra,',
+    '    hookEventName: resolvedEventName,',
+    '    // Every coalesced snapshot must retain current modal state.',
+    '    extra: resolvedExtra,',
     '    metadata,',
     '    ompRuntime,',
     '  }',
@@ -212,9 +252,10 @@ export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): strin
     '  ompRuntime: boolean,',
     '  final: boolean',
     '): Promise<void> {',
-    '  const coords = resolveHookCoords()',
     '  const paneKey = process.env.ORCA_PANE_KEY',
-    '  if (!coords.port || !coords.token || !paneKey) return',
+    '  if (!paneKey) return',
+    '  const coords = resolveHookCoords()',
+    '  if (!coords.port || !coords.token) return',
     '  const url = `http://127.0.0.1:${coords.port}${resolveHookPath(ompRuntime)}`',
     '  const bodyWith = (subagents: Record<string, unknown>): string => JSON.stringify({',
     '    paneKey,',
@@ -250,10 +291,14 @@ export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): strin
     '      timeoutPromise,',
     '    ])',
     "    if (!response.ok) throw new Error('Orca hook HTTP ' + response.status)",
+    "    const wantedHeader = response.headers?.get?.('x-orca-tool-hooks')",
+    "    if (wantedHeader === '1') postQueue.pluginToolHooksWanted = true",
+    "    else if (wantedHeader === '0') disablePluginToolHooks()",
     '  } catch (error) {',
-    '    // After WSL loopback failure, retry through host curl.exe.',
+    '    // After WSL loopback failure, retry through host curl.exe; WSL fallback does not support plugin tool hooks.',
     '    if (!isWslRuntime()) throw error',
     '    await postViaWindowsCurl(body, ompRuntime)',
+    '    disablePluginToolHooks()',
     '  } finally {',
     '    if (timeout) clearTimeout(timeout)',
     '  }',

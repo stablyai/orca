@@ -1,12 +1,13 @@
 // What the relay asks for each call: the real address and headers for one bot credential, from saved
 // headers, a source Orca fills (a hub's key), or Orca's own sign-in, which it refreshes here.
 import { createHash } from 'node:crypto'
-import { botToolCredentialsReader, type BotToolCredential } from '../bot-tool-credentials'
-import { botToolUrlOf } from '../bot-tools-path'
+import { botToolCredentialsReader, type BotToolCredential } from '../tools/bot-tool-credentials'
+import { botToolUrlOf } from '../tools/bot-tools-path'
 import type { BotToolOAuthKey } from './bot-tool-oauth'
 import {
   botToolAccessToken,
   botToolSignInState,
+  endRefusedBotToolSignIn,
   refreshBotToolAccessToken
 } from './bot-tool-oauth-tokens'
 
@@ -20,6 +21,8 @@ export type BotToolCredentialRequest = {
    * refresh, shared by every call refused with the same token. Never set for a 403.
    */
   rejected?: string
+  /** A token the app refused right after a refresh: ends the sign-in, never refreshes. */
+  refusedFresh?: string
   /** The agent hung up or the call was cut: stop waiting (a shared refresh keeps running). */
   signal: AbortSignal
 }
@@ -41,7 +44,11 @@ export type BotToolCredentialAnswer =
   | { kind: 'sign-in-needed' }
   /** Its key isn't set up here, or the app's token server didn't answer: try again later. */
   | { kind: 'unavailable' }
-  /** The bot has no such credential. */
+  /** Its tools file names it and an entry is stored, but it doesn't open on this computer. */
+  | { kind: 'unreadable' }
+  /** Its tools file names it, but nothing is stored under its id on this computer. */
+  | { kind: 'lost' }
+  /** The tools file has no such credential. */
   | { kind: 'missing' }
 
 export type BotToolCredentialSource = (
@@ -68,6 +75,10 @@ export function botToolCredentialSource(
     if (signIn && signIn.url !== toolUrl) {
       return { kind: 'missing' }
     }
+    if (signIn && request.refusedFresh !== undefined) {
+      await endRefusedBotToolSignIn(key, request.refusedFresh)
+      return { kind: 'sign-in-needed' }
+    }
     if (signIn) {
       let grant: Awaited<ReturnType<typeof botToolAccessToken>>
       try {
@@ -93,6 +104,13 @@ export function botToolCredentialSource(
       }
     }
     const credential = stored.credential(request.credentialId)
+    if (!credential && toolUrl !== null && stored.unreadable(request.credentialId)) {
+      // A reset keychain or a copied home folder: its row asks to sign in or enter the key again.
+      return { kind: 'unreadable' }
+    }
+    if (!credential && toolUrl !== null && !stored.has(request.credentialId)) {
+      return { kind: 'lost' }
+    }
     if (!credential || credential.url !== toolUrl) {
       return { kind: 'missing' }
     }

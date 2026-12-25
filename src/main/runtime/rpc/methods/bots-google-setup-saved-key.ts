@@ -1,33 +1,44 @@
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // `bots.googleSetup.importHostKey`: the owner's Import file for an agent on this host, from another
 // computer. The key its Orca browser saved here is imported here, or listed for the owner to pick;
 // older clients never call it.
 import { GoogleSetupImportHostKey } from '../../../../shared/rpc-contract/google-setup-params'
 import { importGoogleSetupKeySavedHere } from '../../../google/google-setup-saved-key'
-import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { answerGoogleSetupCard, whose, withBlocker } from './bots-google-setup'
+import { requireGoogleSetupRun } from './bots-google-setup-write-checks'
 
 export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
   defineMethod({
     name: 'bots.googleSetup.importHostKey',
     permission: 'workspace',
+    share: SHARE_BY_BOT,
     params: GoogleSetupImportHostKey,
-    handler: async ({ botId, file }, context) => {
+    handler: async ({ botId, file, runId }, context) => {
       if (isAgentRpcCaller(context.caller)) {
         throw new InvalidArgumentError('Only your owner imports the key, in Orca.')
       }
       whose({ botId }, context)
+      const expected = await requireGoogleSetupRun(context, botId, runId)
       const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
       const imported = bot
         ? await importGoogleSetupKeySavedHere(
             bot,
+            expected,
             () =>
-              answerGoogleSetupCard(context.runtime, botId, 'owner', 'step', ['done', 'client']),
+              answerGoogleSetupCard(
+                context.runtime,
+                botId,
+                'owner',
+                'step',
+                ['done', 'client'],
+                expected
+              ),
             file
           )
         : { found: false as const, candidates: [] }
-      return { ...imported, ...(await withBlocker(context, botId, googleSetupRuns().get(botId))) }
+      return { ...imported, ...(await withBlocker(context, botId)) }
     }
   })
 ]

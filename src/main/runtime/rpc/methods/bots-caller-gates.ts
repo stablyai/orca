@@ -1,7 +1,9 @@
 // Which bot changes an agent's CLI may not make; the owner's Orca and phone make them all.
 import { InvalidArgumentError, type RpcContext } from '../core'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
-import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
+import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
+
+const SHARING_OFF = 'Sharing with teammates is not on for this Orca account.'
 
 /** Buttons in the owner's Orca; an agent's CLI never presses them. */
 export function ownerOnly(context: RpcContext, refusal: string): void {
@@ -10,10 +12,9 @@ export function ownerOnly(context: RpcContext, refusal: string): void {
   }
 }
 
-export function botItemOwnerActor(context: RpcContext): BotItemOwnerActor {
-  ownerOnly(context, 'Only your owner changes items this way, in Orca.')
-  context.runtime.bots.assertEnabled()
-  return context.pairedDeviceId
-    ? { kind: 'owner', device: context.pairedDeviceId }
-    : { kind: 'owner' }
+/** Refuses team-sharing RPCs while the account's team-sharing switch is off. */
+export function requireTeamSharing(): void {
+  if (!teamSharingOn()) {
+    throw new InvalidArgumentError(SHARING_OFF)
+  }
 }

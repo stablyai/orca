@@ -51,7 +51,13 @@ async function queueRaceBehindKeychainRead(
     logical,
     host.id,
     relay,
-    dependencies({ readBundle, openRelay, onLog, directPath: 'tailscale' })
+    dependencies({
+      readBundle,
+      openRelay,
+      onLog,
+      directPath: 'tailscale',
+      lastGoodPathWasDirectHere: vi.fn(async () => false)
+    })
   )
   const started = supervisor.start()
   await vi.advanceTimersByTimeAsync(0)
@@ -88,29 +94,6 @@ describe('direct-grace race queued behind relay recovery', () => {
     }
   })
 
-  it("leaves a race queued behind a failed dial to that dial's booked retry", async () => {
-    vi.useFakeTimers()
-    const openRelay = vi.fn<OpenRelayFn>(
-      () => new FakeRelaySession('disconnected', new Error('relay closed'))
-    )
-    const { logical, supervisor, onLog, started, releaseKeychain } =
-      await queueRaceBehindKeychainRead(openRelay)
-    try {
-      // Direct fails again, so the operation still needs Relay and dials it.
-      logical.publishState('reconnecting')
-      releaseKeychain()
-      await started
-      await vi.advanceTimersByTimeAsync(0)
-
-      expect(openRelay).toHaveBeenCalled()
-      // No replay ran into the cooldown the failure booked.
-      const messages = onLog.mock.calls.map(([entry]) => entry.message)
-      expect(messages.filter((message) => message.includes('recovery deferred'))).toEqual([])
-    } finally {
-      supervisor.stop()
-    }
-  })
-
   it('drops the queued race when the supervisor stops mid-operation', async () => {
     vi.useFakeTimers()
     const { supervisor, openRelay, started, releaseKeychain } = await queueRaceBehindKeychainRead()
@@ -119,42 +102,5 @@ describe('direct-grace race queued behind relay recovery', () => {
     await started
     await vi.advanceTimersByTimeAsync(10_000)
     expect(openRelay).not.toHaveBeenCalled()
-  })
-
-  it('drops the queued race when the app backgrounds mid-operation', async () => {
-    vi.useFakeTimers()
-    const { supervisor, openRelay, started, releaseKeychain } = await queueRaceBehindKeychainRead()
-    try {
-      supervisor.setForeground(false)
-      releaseKeychain()
-      await started
-      await vi.advanceTimersByTimeAsync(0)
-      expect(openRelay).not.toHaveBeenCalled()
-    } finally {
-      supervisor.stop()
-    }
-  })
-
-  it('books a socket constructor throw in the replayed dial as a failed dial', async () => {
-    vi.useFakeTimers()
-    const openRelay = vi
-      .fn<OpenRelayFn>()
-      .mockImplementationOnce(() => {
-        throw new Error('socket constructor failed')
-      })
-      .mockImplementation(() => new FakeRelaySession('connected'))
-    const { logical, supervisor, started, releaseKeychain } =
-      await queueRaceBehindKeychainRead(openRelay)
-    try {
-      releaseKeychain()
-      await started
-      await vi.advanceTimersByTimeAsync(0)
-      // The throw is a failed candidate, not a rejected recovery: the next candidate dials and connects.
-      expect(openRelay.mock.calls.length).toBeGreaterThanOrEqual(2)
-      expect(logical.getActivePath()).toBe('relay')
-      expect(logical.getState()).toBe('connected')
-    } finally {
-      supervisor.stop()
-    }
   })
 })

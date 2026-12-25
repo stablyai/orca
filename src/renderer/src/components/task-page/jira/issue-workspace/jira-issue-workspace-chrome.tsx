@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ArrowRight, LoaderCircle, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -29,13 +30,15 @@ export function JiraIssueWorkspaceHeader({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  // Label the site by host: siteName is the connected account's name and read as the last editor.
+  const siteHost = URL.parse(displayed.url)?.host
   return (
     <div className="flex-none border-b border-border/50 bg-muted/30 px-4 py-3">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
             <span className="font-mono">{displayed.key}</span>
-            {displayed.siteName ? <span>{displayed.siteName}</span> : null}
+            {siteHost ? <span>{siteHost}</span> : null}
             <span>{displayed.project.key}</span>
             <span>{formatUiRelativeTimeFromDate(displayed.updatedAt, undefined, intlLocale)}</span>
             {issueLoading ? <LoaderCircle className="size-3 animate-spin" /> : null}
@@ -106,6 +109,7 @@ export function JiraIssueMetadataBar({
   ) => Promise<JiraMutationResult>
 }): React.JSX.Element {
   const t = useTranslate()
+  const [priorityOpen, setPriorityOpen] = useState(false)
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/60 px-4 py-2.5">
       <JiraIssueTransitionControl
@@ -121,7 +125,7 @@ export function JiraIssueMetadataBar({
         }
       />
 
-      <Popover>
+      <Popover open={priorityOpen} onOpenChange={setPriorityOpen}>
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -138,9 +142,10 @@ export function JiraIssueMetadataBar({
         <PopoverContent className="popover-scroll-content scrollbar-sleek w-48 p-1" align="start">
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              setPriorityOpen(false)
               void mutateIssue('priority', { priorityId: null }, { priority: undefined })
-            }
+            }}
             className="flex w-full items-center rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent"
           >
             {t('auto.components.JiraIssueWorkspace.51bed73f88', 'No priority')}
@@ -149,9 +154,10 @@ export function JiraIssueMetadataBar({
             <button
               key={priority.id}
               type="button"
-              onClick={() =>
+              onClick={() => {
+                setPriorityOpen(false)
                 void mutateIssue('priority', { priorityId: priority.id }, { priority })
-              }
+              }}
               className="flex w-full items-center rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent"
             >
               {priority.name}

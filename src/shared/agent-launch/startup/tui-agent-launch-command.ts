@@ -1,8 +1,14 @@
-import { analyzeAgentChoiceArgs } from '../choices/agent-choice-args'
+import { uniqueSourceArgValue } from '../choices/agent-choice-args'
+import { getAgentResumeLaunchModelArgs } from './agent-resume-argv'
 import {
   removeOverriddenAgentSessionArgs,
-  resolveAgentSessionOptionLaunch
+  resolveAgentSessionOptionLaunch,
+  type AgentLaunchOptionInputs
 } from '../../agent-session/options/launch/agent-session-option-launch'
+import {
+  isAntigravityDashLeveledModel,
+  removeAntigravityEffortArgs
+} from '../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { resolveAgentChoiceLayers, yieldAgentChoicesToArgs } from '../choices/agent-choice-layers'
 import { resolveTuiAgentLaunchRawArgs } from '../choices/tui-agent-launch-defaults'
 import {
@@ -13,7 +19,7 @@ import {
 import type { AgentLaunchProfileSettings } from '../choices/tui-agent-launch-defaults'
 import { readLaunchPermissionChoice } from '../permissions/tui-agent-permission-choice'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
-import { agentArgTerminatorIndex } from '../../agent-session/options/launch/agent-session-option-agent-args'
+import { insertBeforeAgentArgTerminator } from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { getTuiAgentLaunchCommand, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import {
   quoteStartupArg,
@@ -25,6 +31,7 @@ import {
   STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS,
   STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV
 } from './agent-startup-update-prompt'
+import { applyAntigravityAgentViewSuppression } from './antigravity-agent-view-args'
 
 // Why not win32: Codex there reads console input records and needs its burst for pastes (windowsInputRecordPasteNewline).
 // Elsewhere Orca's terminals bracket every paste, so the burst can only misread relayed typing (#34496).
@@ -74,20 +81,22 @@ export type ResolvedAgentLaunchCommand =
     }
   | { ok: false; error: string }
 
-export function resolveAgentLaunchCommand(args: {
-  agent: TuiAgent
-  cmdOverrides: Partial<Record<TuiAgent, string>>
-  platform: NodeJS.Platform
-  shell: AgentStartupShell
-  agentArgs?: string | null
-  sessionOptions?: Record<string, SessionOptionValue>
-  sessionOptionsOverrideAgentArgs?: boolean
-  isRemote?: boolean
-  /** Launch-only, like session options: a resumed session must not inherit it. */
-  suppressStartupUpdatePrompt?: boolean
-  /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
-  agentHostPlatform?: NodeJS.Platform | null
-}): ResolvedAgentLaunchCommand {
+export function resolveAgentLaunchCommand(
+  args: AgentLaunchOptionInputs & {
+    agent: TuiAgent
+    cmdOverrides: Partial<Record<TuiAgent, string>>
+    platform: NodeJS.Platform
+    shell: AgentStartupShell
+    agentArgs?: string | null
+    isRemote?: boolean
+    /** Launch-only, like session options: a resumed session must not inherit it. */
+    suppressStartupUpdatePrompt?: boolean
+    /** Launch-only: disable agy's Agent View on Start so post-start prompts land in the composer. */
+    suppressAntigravityAgentView?: boolean
+    /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
+    agentHostPlatform?: NodeJS.Platform | null
+  }
+): ResolvedAgentLaunchCommand {
   const override = args.cmdOverrides[args.agent]
   const command =
     override ||
@@ -112,20 +121,23 @@ export function resolveAgentLaunchCommand(args: {
   if (!trailingTokens.ok) {
     return { ok: false, error: `CLI arguments are invalid: ${trailingTokens.error}` }
   }
-  const sourceModels =
+  const modelContext =
     args.sessionOptions && !args.sessionOptions.model && args.agentArgs
-      ? analyzeAgentChoiceArgs(args.agent, args.agentArgs).occurrences.filter(
-          (entry) => entry.key === 'model' && entry.source
-        )
-      : []
-  const modelContext = sourceModels.length === 1 ? sourceModels[0].value : undefined
+      ? uniqueSourceArgValue(args.agent, args.agentArgs, 'model')
+      : undefined
+  const effortContext =
+    args.agentArgs && isAntigravityDashLeveledModel(args.agent, args.sessionOptions?.model)
+      ? uniqueSourceArgValue(args.agent, args.agentArgs, 'effort')
+      : undefined
   const resolvedOptions = resolveAgentSessionOptionLaunch(
     args.agent,
     args.sessionOptions,
     args.sessionOptionsOverrideAgentArgs ? [] : trailingTokens.tokens,
     !args.sessionOptionsOverrideAgentArgs,
     trailingTokens.tokens,
-    modelContext
+    modelContext,
+    effortContext,
+    args.listedEfforts
   )
   if (override && args.sessionOptionsOverrideAgentArgs) {
     const overrideTokens = tokenizeStartupCommand(override, args.shell)
@@ -138,7 +150,9 @@ export function resolveAgentLaunchCommand(args: {
       overrideTokens.tokens,
       false,
       overrideTokens.tokens,
-      modelContext
+      modelContext,
+      effortContext,
+      args.listedEfforts
     )
     if (
       Object.entries(resolvedOptions.appliedValues).some(
@@ -160,21 +174,28 @@ export function resolveAgentLaunchCommand(args: {
     tokens.map((token) => quoteStartupArg(token, args.shell)).join(' ')
   const withArgs = (suffix: string, head = command): string => (suffix ? `${head} ${suffix}` : head)
   const initialTokens = args.sessionOptionsOverrideAgentArgs
-    ? insertBeforeTerminator(args.agent, keptTokens, resolvedOptions.args)
+    ? insertBeforeAgentArgTerminator(args.agent, keptTokens, resolvedOptions.args)
     : [...resolvedOptions.args, ...keptTokens]
   // Aider's last boolean flag wins, even over configured --check-update.
-  const launchTokens =
+  const baseLaunchTokens =
     args.agent === 'aider'
-      ? insertBeforeTerminator(args.agent, initialTokens, suppressionArgs)
+      ? insertBeforeAgentArgTerminator(args.agent, initialTokens, suppressionArgs)
       : initialTokens
-  // Restart retains explicit policy and surviving raw pins. agy --conversation also needs the
-  // launch's --model or custom models fail with "model is empty" (#43154); --effort stays out
-  // because combining it with --model makes agy run a different model (#39556).
-  const resumeOptionArgs =
-    args.agent === 'antigravity'
-      ? [...antigravityModelArgs(resolvedOptions.args), ...(resolvedOptions.permissionArgs ?? [])]
-      : (resolvedOptions.permissionArgs ?? [])
-  const resumeArgs = render(insertBeforeTerminator(args.agent, keptTokens, resumeOptionArgs))
+  const launchTokens = applyAntigravityAgentViewSuppression(
+    args.agent,
+    baseLaunchTokens,
+    override,
+    args.shell,
+    args.suppressAntigravityAgentView
+  )
+  // Claude resumes keep the launch model; agy also keeps its composed --effort so restart preserves effort.
+  const resumeOptionArgs = [
+    ...getAgentResumeLaunchModelArgs(args.agent, resolvedOptions.args),
+    ...(resolvedOptions.permissionArgs ?? [])
+  ]
+  const resumeArgs = render(
+    insertBeforeAgentArgTerminator(args.agent, keptTokens, resumeOptionArgs)
+  )
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
@@ -192,29 +213,6 @@ export function resolveAgentLaunchCommand(args: {
       ? { startupEnv: STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] }
       : {})
   }
-}
-
-/** The resolved `--model <id>` (or `--model=<id>`) tokens, without any other launch option. */
-function antigravityModelArgs(tokens: readonly string[]): string[] {
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index]
-    if (token.startsWith('--model=')) {
-      return [token]
-    }
-    if (token === '--model' && index + 1 < tokens.length) {
-      return [token, tokens[index + 1]]
-    }
-  }
-  return []
-}
-
-function insertBeforeTerminator(
-  agent: TuiAgent,
-  tokens: readonly string[],
-  inserted: readonly string[]
-): string[] {
-  const terminator = agentArgTerminatorIndex(agent, tokens)
-  return [...tokens.slice(0, terminator), ...inserted, ...tokens.slice(terminator)]
 }
 
 /** Resolve authored defaults against the original raw text before compiling either into argv. */
@@ -298,6 +296,16 @@ export function terminalSessionOptionInputs(args: {
     ...choices.options,
     ...(choices.model ? { model: choices.model } : {}),
     ...(choices.permissionMode ? { permissionMode: choices.permissionMode } : {})
+  }
+  // A requested `-<level>` id keeps its level over default args it does not yield to (#66043).
+  if (
+    raw &&
+    args.agentArgs === undefined &&
+    !args.yieldToAgentArgs &&
+    isAntigravityDashLeveledModel(args.agent, args.sessionOptions?.model) &&
+    !extras?.kinds.has('effort')
+  ) {
+    raw = removeAntigravityEffortArgs(raw, args.shell)
   }
   return {
     agentArgs: raw,

@@ -1,5 +1,5 @@
 export async function selectBranchReview<T>(input: {
-  readRecent: () => Promise<T[]>
+  readRecent: () => Promise<readonly T[]>
   readActive: () => Promise<T | null>
   isActive: (review: T) => boolean
   pageSize: number

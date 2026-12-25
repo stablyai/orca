@@ -1,24 +1,37 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useCallback, useMemo } from 'react'
 import { useGitHubTaskItems } from '@/lib/work-items/github/useGitHubTaskItems'
-import type { TaskPageJiraCreationMetadataModel } from '../../jira/creation/use-task-page-jira-creation-metadata'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { taskPageGitHubItemKey } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-keys'
 import { deriveAdvertisedTotalPages } from '../../../../../../shared/work-items/work-item-empty-page'
+import {
+  GITHUB_SEARCH_RESULT_WINDOW,
+  hasRepoWithFullPage
+} from '../../../../../../shared/work-items/work-item-pagination'
 import { GITHUB_PR_TASK_GRID_CLASS, GITHUB_TASK_GRID_CLASS } from '../../task-page-source-context'
 import { useTaskPageGitHubListPending } from './use-task-page-github-list-pending'
 import { useTaskPagePRCheckHydration } from '../pull-requests/use-task-page-pr-check-hydration'
-export function useTaskPageGitHubListProjection(model: TaskPageJiraCreationMetadataModel) {
-  const {
-    tasksFiltering,
-    githubPageSize,
-    pages,
-    currentPage,
-    countedTotalPages,
-    provenPageLimit,
-    perRepoSourceState,
-    activeGithubTaskKind,
-    githubWorkItemMutation
-  } = model
+export function useTaskPageGitHubListProjection(
+  groups: Pick<
+    TaskPageGroups,
+    | 'repoCatalog'
+    | 'repoScope'
+    | 'sourceState'
+    | 'resumeState'
+    | 'githubModeState'
+    | 'githubSearch'
+    | 'githubPages'
+    | 'githubLoad'
+    | 'githubCache'
+    | 'githubSources'
+    | 'githubMutations'
+  >
+) {
+  const { githubPerRepoPageLimit, pages, currentPage, countedTotalPages, provenPageLimit } =
+    groups.githubPages
+  const { tasksFiltering } = groups.githubLoad
+  const { perRepoSourceState } = groups.githubSources
+  const { activeGithubTaskKind, githubWorkItemMutation } = groups.githubMutations
   // Why: defense-in-depth — keep stale cache rows from leaking across the issue/PR split tabs.
   const applyTypeFilter = useCallback(
     (items: GitHubWorkItem[]) => {
@@ -49,7 +62,7 @@ export function useTaskPageGitHubListProjection(model: TaskPageJiraCreationMetad
     () => typeFilteredCurrentPageItems.length - filteredWorkItems.length,
     [filteredWorkItems.length, typeFilteredCurrentPageItems.length]
   )
-  const githubListPending = useTaskPageGitHubListPending(model)
+  const githubListPending = useTaskPageGitHubListPending(groups)
   const showGitHubTaskSkeletons =
     tasksFiltering || (githubListPending && filteredWorkItems.length === 0)
   const loadedGitHubAuthorLogins = useMemo(() => {
@@ -90,7 +103,7 @@ export function useTaskPageGitHubListProjection(model: TaskPageJiraCreationMetad
     ? GITHUB_PR_TASK_GRID_CLASS
     : GITHUB_TASK_GRID_CLASS
   const ensurePRChecksLoaded = useTaskPagePRCheckHydration(
-    model,
+    groups,
     filteredWorkItems,
     showPRManagementColumns
   )
@@ -100,10 +113,14 @@ export function useTaskPageGitHubListProjection(model: TaskPageJiraCreationMetad
       lastLoadedPageIndex = index
     }
   }
-  // Why: when counts fail, a full loaded page is enough evidence to expose one more page without faking empty results.
-  const lastLoadedPageFull =
-    (pages[lastLoadedPageIndex]?.length ?? 0) >= Math.max(1, githubPageSize)
-  const fallbackTotalPages = lastLoadedPageFull
+  // Why: when counts fail, one repo that filled its allocation is enough evidence to expose one more reachable page.
+  const mayHaveUncountedPage =
+    (lastLoadedPageIndex + 1) * githubPerRepoPageLimit < GITHUB_SEARCH_RESULT_WINDOW &&
+    hasRepoWithFullPage(
+      (pages[lastLoadedPageIndex] ?? []).map((item) => item.repoId),
+      githubPerRepoPageLimit
+    )
+  const fallbackTotalPages = mayHaveUncountedPage
     ? Math.max(pages.length, lastLoadedPageIndex + 2)
     : Math.max(1, pages.length)
   const totalPages = deriveAdvertisedTotalPages({
@@ -113,11 +130,7 @@ export function useTaskPageGitHubListProjection(model: TaskPageJiraCreationMetad
     provenPageLimit
   })
 
-  // Why: load only the clicked page so a high-page jump doesn't exhaust GitHub's Search API rate bucket.
-  return Object.assign(model, {
-    applyTypeFilter,
-    currentPageItems,
-    typeFilteredCurrentPageItems,
+  return {
     filteredWorkItems,
     softHiddenVisibleCount,
     githubListPending,
@@ -127,10 +140,6 @@ export function useTaskPageGitHubListProjection(model: TaskPageJiraCreationMetad
     showPRManagementColumns,
     githubTaskGridClass,
     ensurePRChecksLoaded,
-    lastLoadedPageIndex,
-    lastLoadedPageFull,
-    fallbackTotalPages,
     totalPages
-  })
+  }
 }
-export type TaskPageGitHubListProjectionModel = ReturnType<typeof useTaskPageGitHubListProjection>

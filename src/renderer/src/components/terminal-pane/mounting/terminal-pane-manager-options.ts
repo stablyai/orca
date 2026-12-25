@@ -6,6 +6,7 @@ import {
   withBotThreadPaneHover
 } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { useAppStore } from '@/store/index'
+import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { resolveTerminalLigaturesEnabled } from '../../../../../shared/terminal/appearance/terminal-ligatures'
 import { resolveTerminalFontWeights } from '../../../../../shared/terminal/appearance/terminal-fonts'
 import { normalizeTerminalLineHeight } from '../../../../../shared/terminal/appearance/terminal-line-height-settings'
@@ -15,6 +16,7 @@ import {
   normalizeTerminalFastScrollSensitivity,
   normalizeTerminalScrollSensitivity,
   resolveTerminalCursorInactiveStyle,
+  resolveTerminalBoldBrightColors,
   resolveTerminalScrollOnUserInput
 } from '@/lib/pane-manager/pane-terminal-options'
 import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
@@ -33,10 +35,12 @@ import {
   reportActiveRendererPtyForPane,
   syncPaneOutputCadences
 } from '../pty-transport/renderer-active-pty'
-import { resolveTerminalLayoutActiveLeafId } from '../layout/ownership/terminal-layout-active-leaf'
+import {
+  hasPendingPaneStart,
+  resolveTerminalLayoutActiveLeafId
+} from '@/lib/terminal/layout/terminal-layout-active-leaf'
 import type { TerminalPaneManagerOptionsContext } from './terminal-pane-mount-context'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { layoutOwnerPaneGestures } from '../layout/ownership/terminal-pane-layout-owner-gestures'
 
 export function createTerminalPaneManagerOptions(
@@ -52,8 +56,7 @@ export function createTerminalPaneManagerOptions(
     panePtyBindingsRef,
     isVisibleRef,
     requestOpenLinksInAppPreference,
-    resolveExternalPaneDropTarget,
-    onExternalPaneDrop
+    beginExternalPaneDrag
   } = deps
   return {
     onPaneCreated: createTerminalPaneCreatedHandler(context),
@@ -62,9 +65,14 @@ export function createTerminalPaneManagerOptions(
     onPaneActivation: (leafId, interaction, changed) =>
       noteBotThreadPaneActivation(tabId, leafId, interaction, changed),
     onActivePaneChange: (pane, interaction) => {
-      const layout = useAppStore.getState().terminalLayoutsByTabId[tabId]
+      const state = useAppStore.getState()
+      const layout = state.terminalLayoutsByTabId[tabId]
       const ptyIdsByLeafId = layout?.ptyIdsByLeafId ?? {}
-      if (Object.keys(ptyIdsByLeafId).length > 0 && !ptyIdsByLeafId[pane.leafId]) {
+      if (
+        Object.keys(ptyIdsByLeafId).length > 0 &&
+        !ptyIdsByLeafId[pane.leafId] &&
+        !hasPendingPaneStart(state.terminalPaneStartsByPaneKey, tabId, pane.leafId)
+      ) {
         const fallbackLeafId = resolveTerminalLayoutActiveLeafId({
           root: layout?.root,
           activeLeafId: pane.leafId,
@@ -89,18 +97,24 @@ export function createTerminalPaneManagerOptions(
         | (IDisposable & { sampleForegroundAgentOnFocus?: () => void })
         | undefined
       focusedBinding?.sampleForegroundAgentOnFocus?.()
-      const paneTitle = useAppStore.getState().runtimePaneTitlesByTabId[tabId]?.[pane.id]
+      const paneTitle = readLiveRuntimePaneTitle(
+        useAppStore.getState().runtimePaneTitlesByTabId,
+        tabId,
+        pane.id
+      )
       if (paneTitle) {
         context.deps.updateTabTitle(tabId, paneTitle)
       }
     },
+    restructureWhileUnzoomed: context.deps.restructureWhileUnzoomed,
+    onHostPaneReorder: context.syncPaneLayoutRevision,
     onLayoutChanged: () => {
       scheduleRuntimeGraphSync()
       context.deps.syncExpandedLayout()
       context.syncCanExpandState()
       context.syncPaneCount()
       context.syncPaneLayoutRevision()
-      context.queueResizeAll(false)
+      context.queueResizeAll()
       if (context.shouldPersistLayout()) {
         context.deps.persistLayoutSnapshot()
       }
@@ -114,16 +128,13 @@ export function createTerminalPaneManagerOptions(
       context.releaseWebviewDragPassthrough.current?.()
       context.releaseWebviewDragPassthrough.current = null
     },
-    resolveExternalPaneDropTarget,
-    onExternalPaneDrop,
-    ...(ORCA_LAYOUT_OWNER_IS_MAIN
-      ? layoutOwnerPaneGestures({
-          worktreeId,
-          tabId,
-          managerRef,
-          shouldPersistLayout: context.shouldPersistLayout
-        })
-      : {}),
+    beginExternalPaneDrag,
+    ...layoutOwnerPaneGestures({
+      worktreeId,
+      tabId,
+      managerRef,
+      shouldPersistLayout: context.shouldPersistLayout
+    }),
     terminalLigaturesEnabled: () =>
       resolveTerminalLigaturesEnabled(
         settingsRef.current?.terminalLigatures,
@@ -178,6 +189,9 @@ export function createTerminalPaneManagerOptions(
         ),
         scrollOnUserInput: resolveTerminalScrollOnUserInput(
           currentSettings?.terminalScrollOnUserInput
+        ),
+        drawBoldTextInBrightColors: resolveTerminalBoldBrightColors(
+          currentSettings?.terminalBoldBrightColors
         ),
         macOptionIsMeta: context.deps.effectiveMacOptionAsAltRef.current === 'true',
         lineHeight: normalizeTerminalLineHeight(currentSettings?.terminalLineHeight),

@@ -9,15 +9,16 @@ import {
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 
-/** The source pane's note on this host, else the unrecorded rule; never current settings or client Arguments. */
+/** The source pane's note on this host, else the unrecorded rule; never current or client Arguments. */
 export function resolveSavedRestoreLaunchRecipe(args: {
   agent: TuiAgent
   providerSession: AgentProviderSessionMetadata
   /** The source pane's record and latest status on this host. */
   record: SleepingAgentSessionRecord | undefined
   liveRow: AgentStatusIpcPayload | undefined
+  settings: Parameters<typeof resolveResumeLaunchRecipe>[3]
 }): SleepingAgentLaunchConfig {
-  const { agent } = args
+  const { agent, settings } = args
   const sameSession = (session: AgentProviderSessionMetadata | null | undefined) =>
     session && agentProviderSessionsEqual(agent, session, args.providerSession) ? session : null
   const recorded =
@@ -25,11 +26,16 @@ export function resolveSavedRestoreLaunchRecipe(args: {
       ? args.record
       : undefined
   if (recorded?.launchConfig) {
-    return resolveResumeLaunchRecipe(recorded.launchConfig, agent, recorded.providerSession)
+    return resolveResumeLaunchRecipe(
+      recorded.launchConfig,
+      agent,
+      recorded.providerSession,
+      settings
+    )
   }
   const live =
     args.liveRow?.agentType === agent
       ? sameSession(normalizeAgentProviderSession(args.liveRow.providerSession))
       : null
-  return resolveResumeLaunchRecipe(undefined, agent, live ?? recorded?.providerSession)
+  return resolveResumeLaunchRecipe(undefined, agent, live ?? recorded?.providerSession, settings)
 }

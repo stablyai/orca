@@ -71,7 +71,7 @@ function remountBridgedTabsOnce(targetId: string, next: ManagedServerStatus): vo
   }
   bridgedTargetsRemounted.add(targetId)
   // Load panes lazily because module import itself subscribes to the bridge.
-  void import('../../../components/terminal-pane/pty-transport/legacy-relay/legacy-relay-bridge-panes').then(
+  void import('@/store/terminals/pty/legacy-relay-bridge-panes').then(
     ({ legacyRelayBridgedTabIds }) => {
       const store = useAppStore.getState()
       for (const tabId of legacyRelayBridgedTabIds(targetId)) {
@@ -307,10 +307,7 @@ function rehomeActiveWorkspace(
     return 'pending'
   }
   if (copy.kind === 'found') {
-    // Why a transition: it makes the active repo follow the row, which a linked project renames.
-    state.setActiveWorktree(copy.worktreeId, runtimeHostId, {
-      stateTransition: () => ({ patch: {}, activate: true })
-    })
+    state.setActiveWorktree(copy.worktreeId, runtimeHostId)
     return 'settled'
   }
   state.setActiveWorktree(null, undefined, {

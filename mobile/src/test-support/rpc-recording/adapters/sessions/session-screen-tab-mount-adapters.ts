@@ -1,4 +1,5 @@
 import type * as UseMobileSessionContentCreateActionsModule from '../../../../session/use-mobile-session-content-create-actions'
+import { toastContent, type ToastContent } from '../../../../components/feedback/toast-content'
 import type * as UseMobileSessionCloseActionsModule from '../../../../session/tabs/use-mobile-session-close-actions'
 import { hookMount, performHookAction } from '../../react-mounting/hook-mount'
 import type { MobileSessionTab } from '../../../../session/tabs/mobile-session-tabs'
@@ -19,7 +20,7 @@ export function sessionScreenTabMountAdapters(
       const useCreate = modules.load<typeof UseMobileSessionContentCreateActionsModule>(
         'mobile/src/session/use-mobile-session-content-create-actions.ts'
       ).useMobileSessionContentCreateActions
-      let creatingBrowser = false
+      let creatingBrowser: { pageId: string; isLink: boolean } | null = null
       let creatingMarkdown = false
       let createError = ''
       let screencastSupported = true
@@ -29,33 +30,50 @@ export function sessionScreenTabMountAdapters(
       const hook = hookMount(() => {
         actions = useCreate(
           mountFixture<Parameters<typeof useCreate>[0]>({
-            worktreeId: WORKSPACE,
-            client,
-            creatingBrowser,
-            setCreatingBrowser: (value) => {
-              creatingBrowser = typeof value === 'function' ? value(creatingBrowser) : value
+            route: {
+              worktreeId: WORKSPACE
             },
-            creatingMarkdown,
-            setCreatingMarkdown: (value) => {
-              creatingMarkdown = typeof value === 'function' ? value(creatingMarkdown) : value
+            connection: {
+              client
             },
-            setCreateError: (value) => {
-              createError = typeof value === 'function' ? value(createError) : value
+            tabState: {
+              tabSwitchSeqRef: { current: 0 }
             },
-            pendingBrowserFocusPageIdRef,
-            handleCreateBrowserRef: { current: () => Promise.resolve(false) },
-            browserScreencastSupportedRef: { current: screencastSupported },
-            scheduleDelayedAction: (callback: () => void, delayMs: number) => {
-              timers.push(setTimeout(callback, delayMs))
+            creation: {
+              setCreatingBrowser: (value) => {
+                creatingBrowser = typeof value === 'function' ? value(creatingBrowser) : value
+              },
+              creatingMarkdown,
+              setCreatingMarkdown: (value) => {
+                creatingMarkdown = typeof value === 'function' ? value(creatingMarkdown) : value
+              },
+              setCreateError: (value) => {
+                createError = typeof value === 'function' ? value(createError) : value
+              }
             },
-            showToast: (message: string) => effect('toast', { message }),
-            fetchSessionTabs: () => {
-              effect('fetch-session-tabs', {})
-              return Promise.resolve()
+            selection: {
+              pendingBrowserFocusPageIdRef,
+              handleCreateBrowserRef: { current: () => Promise.resolve(false) }
             },
-            fetchPendingBrowserSessionTabs: () => {
-              effect('fetch-pending-browser-tabs', {})
-              return Promise.resolve()
+            hostFeatures: {
+              browserScreencastSupportedRef: { current: screencastSupported }
+            },
+            feedback: {
+              scheduleDelayedAction: (callback: () => void, delayMs: number) => {
+                timers.push(setTimeout(callback, delayMs))
+              },
+              showToast: (toast: string | ToastContent) =>
+                effect('toast', { message: toastContent(toast).message })
+            },
+            tabReconciliation: {
+              fetchSessionTabs: () => {
+                effect('fetch-session-tabs', {})
+                return Promise.resolve()
+              },
+              fetchPendingBrowserSessionTabs: () => {
+                effect('fetch-pending-browser-tabs', {})
+                return Promise.resolve()
+              }
             }
           })
         )
@@ -74,7 +92,7 @@ export function sessionScreenTabMountAdapters(
           )
         },
         state: () => ({
-          creatingBrowser,
+          creatingBrowser: creatingBrowser !== null,
           creatingMarkdown,
           createError,
           pendingBrowserFocusPageId: pendingBrowserFocusPageIdRef.current
@@ -108,39 +126,63 @@ export function sessionScreenTabMountAdapters(
       const hook = hookMount(() => {
         actions = useClose(
           mountFixture<Parameters<typeof useClose>[0]>({
-            worktreeId: WORKSPACE,
-            client,
-            terminals,
-            terminalsRef,
-            setTerminals: (update) => {
-              terminals = typeof update === 'function' ? update(terminals) : update
+            route: {
+              worktreeId: WORKSPACE
             },
-            sessionTabsRef,
-            setSessionTabs: (update) => {
-              sessionTabs = typeof update === 'function' ? update(sessionTabs) : update
+            connection: {
+              client
             },
-            forgetLastSessionTab: () => {},
-            closedTabTombstonesRef: { current: new Map() },
-            closingTerminalTabsRef: { current: new Set() },
-            terminalRowHandlesRef: { current: new Map() },
-            setActiveHandle: (value) => {
-              activeHandle = typeof value === 'function' ? value(activeHandle) : value
+            tabState: {
+              sessionTabsRef,
+              setSessionTabs: (update) => {
+                sessionTabs = typeof update === 'function' ? update(sessionTabs) : update
+              },
+              closedTabTombstonesRef: { current: new Map() },
+              setActiveHandle: (value) => {
+                activeHandle = typeof value === 'function' ? value(activeHandle) : value
+              },
+              setActiveSessionTabId: () => {},
+              activeSessionTabIdRef: { current: 'tab-1' },
+              selectedSessionTabIdRef: { current: 'tab-1' }
             },
-            setActiveSessionTabId: () => {},
-            activeSessionTabIdRef: { current: 'tab-1' },
-            selectedSessionTabIdRef: { current: 'tab-1' },
-            terminalRefs: { current: new Map() },
-            initializedHandlesRef: { current: new Set([HANDLE]) },
-            activeHandleRef,
-            activeSessionTabTypeRef: { current: 'terminal' },
-            pendingSelectionRef: { current: null },
-            pendingBrowserFocusPageIdRef: { current: null },
-            unsubscribeTerminal: (handle: string) => effect('unsubscribe-terminal', { handle }),
-            showToast: (message: string) => effect('toast', { message }),
-            subscribeToTerminal: (handle: string) => {
-              effect('subscribe-terminal', { handle })
-              return true
-            }
+            terminalState: {
+              terminalsRef,
+              setTerminals: (update) => {
+                terminals = typeof update === 'function' ? update(terminals) : update
+              },
+              closingTerminalTabsRef: { current: new Set() },
+              terminalRowHandlesRef: { current: new Map() }
+            },
+            documents: {},
+            sheets: {},
+            streams: {
+              terminalRefs: { current: new Map() }
+            },
+            selection: {
+              activeHandleRef,
+              activeSessionTabTypeRef: { current: 'terminal' },
+              pendingSelectionRef: { current: null },
+              pendingBrowserFocusPageIdRef: { current: null }
+            },
+            feedback: {
+              showToast: (toast: string | ToastContent) =>
+                effect('toast', { message: toastContent(toast).message })
+            },
+            subscriptions: {
+              unsubscribeTerminal: (handle: string) => effect('unsubscribe-terminal', { handle })
+            },
+            terminalSubscriber: {
+              subscribeToTerminal: (handle: string) => {
+                effect('subscribe-terminal', { handle })
+                return true
+              }
+            },
+            terminalList: {},
+            tabApplication: {},
+            tabReconciliation: {
+              forgetLastSessionTab: () => {}
+            },
+            tabSwitching: {}
           })
         )
       })

@@ -1,5 +1,9 @@
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { checkAgentLaunchModelPreferences } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
+import {
+  checkAgentLaunchModelPreferences,
+  isStructuredOnlyWorkerLaunchPreferences,
+  structuredOnlyModelLaunchRefusal
+} from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -15,7 +19,7 @@ export type OrchestrationWorkerLaunchSelection = {
 
 export type OrchestrationWorkerLaunchReceipt = {
   requested: OrchestrationWorkerLaunchSelection
-  effective: OrchestrationWorkerLaunchSelection | null
+  effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
 }
 
 export function createWorkerLaunchReceipt(args: {
@@ -80,18 +84,74 @@ export function createPendingWorkerLaunchReceipt(args: {
   }
 }
 
-export function resolveWorkerLaunchPreferences(args: {
-  agent: TuiAgent
-  openCodeModelLaunchSupported?: boolean
-  createsWorktree?: boolean
-  model?: string
-  effort?: string
-}): {
+export function formatDroppedInheritedLaunchWarning(
+  dropped: { model?: string; effort?: string },
+  reason: string
+): string {
+  const parts = [
+    dropped.model ? `model ${dropped.model}` : undefined,
+    dropped.effort ? `effort ${dropped.effort}` : undefined
+  ].filter((part): part is string => Boolean(part))
+  const detail = reason.replace(/\s+/g, ' ').trim()
+  return `not carrying over ${parts.join(' / ')} from the earlier worker: ${detail}`
+}
+
+export function joinWorkerStartWarnings(
+  ...warnings: readonly (string | undefined)[]
+): string | undefined {
+  const present = warnings.filter((warning): warning is string => Boolean(warning))
+  return present.length ? present.join(' ') : undefined
+}
+
+export function settleWorkerLaunchPreferencesForMode(
+  agent: TuiAgent | undefined,
+  mode: 'structured' | 'terminal',
+  inheritedLaunchPreferences: boolean | undefined,
+  launch: {
+    preferences: AgentLaunchPreferences | undefined
+    receipt: OrchestrationWorkerLaunchReceipt
+  },
+  warning: string | undefined
+) {
+  if (
+    !agent ||
+    mode === 'structured' ||
+    !isStructuredOnlyWorkerLaunchPreferences(agent) ||
+    (!launch.preferences?.model && !launch.preferences?.effort)
+  ) {
+    return { launch, warning }
+  }
+  const message = structuredOnlyModelLaunchRefusal(agent)
+  if (!inheritedLaunchPreferences) {
+    throw new OrchestrationError('capability_unsupported', message)
+  }
+  return {
+    launch: { preferences: undefined, receipt: createWorkerLaunchReceipt({ agent }) },
+    warning: joinWorkerStartWarnings(
+      warning,
+      formatDroppedInheritedLaunchWarning(launch.preferences, message)
+    )
+  }
+}
+
+export function resolveWorkerLaunchPreferences(
+  args: Parameters<typeof checkAgentLaunchModelPreferences>[0] & {
+    inheritedLaunchPreferences?: boolean
+  }
+): {
   preferences: AgentLaunchPreferences | undefined
   receipt: OrchestrationWorkerLaunchReceipt
+  warning?: string
 } {
   const checked = checkAgentLaunchModelPreferences(args)
   if ('refusal' in checked) {
+    if (args.inheritedLaunchPreferences && (args.model || args.effort)) {
+      return {
+        preferences: undefined,
+        receipt: createWorkerLaunchReceipt({ agent: args.agent }),
+        warning: formatDroppedInheritedLaunchWarning(args, checked.refusal.message)
+      }
+    }
     throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
   }
   const { preferences } = checked
@@ -128,6 +188,64 @@ export function assertWorkerLaunchPreferencesRuntimeSupported(args: {
       'capability_unsupported',
       `Connected server ${args.serverName} does not support worker model or effort overrides.`
     )
+  }
+}
+
+export function resolveFederatedWorkerLaunchPreferences(args: {
+  params: {
+    agent?: string
+    model?: string
+    effort?: string
+    inheritedLaunchPreferences?: boolean
+  }
+  createsWorktree: boolean
+  capabilities?: readonly string[]
+  serverName: string
+}): {
+  model: string | undefined
+  effort: string | undefined
+  requestedLaunch: OrchestrationWorkerLaunchReceipt
+  warning?: string
+} {
+  const { params, createsWorktree, capabilities, serverName } = args
+  let { model, effort } = params
+  let warning: string | undefined
+  const tuiAgent = isTuiAgent(params.agent) ? params.agent : null
+  if ((model || effort) && tuiAgent && (tuiAgent !== 'opencode' || createsWorktree)) {
+    const checked = checkAgentLaunchModelPreferences({
+      agent: tuiAgent,
+      createsWorktree,
+      model,
+      effort
+    })
+    if ('refusal' in checked) {
+      if (!params.inheritedLaunchPreferences) {
+        throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
+      }
+      warning = formatDroppedInheritedLaunchWarning({ model, effort }, checked.refusal.message)
+      model = undefined
+      effort = undefined
+    }
+  }
+  if (
+    (model || effort) &&
+    !capabilities?.includes(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
+  ) {
+    if (!params.inheritedLaunchPreferences) {
+      assertWorkerLaunchPreferencesRuntimeSupported({ model, effort, capabilities, serverName })
+    }
+    warning = formatDroppedInheritedLaunchWarning(
+      { model, effort },
+      `Connected server ${serverName} does not support worker model or effort overrides.`
+    )
+    model = undefined
+    effort = undefined
+  }
+  return {
+    model,
+    effort,
+    requestedLaunch: createPendingWorkerLaunchReceipt({ agent: tuiAgent, model, effort }),
+    ...(warning ? { warning } : {})
   }
 }
 

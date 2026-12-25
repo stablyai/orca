@@ -1,9 +1,10 @@
 import type { DashboardBucket } from '../../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
-import type { WorktreeAgentActivitySummary } from '@/components/sidebar/workspace-card/activity/worktree-agent-activity-summary'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import type { WorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
 import type { WorktreeAttention } from '../../../../../../shared/sidebar-list/sorting/smart-attention'
 import { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
 import type { TabAgentPane } from '@/lib/agent-session/tab-identity/tab-agent-status-index'
+import type { EvictionCandidateSpec } from '../live-status/agent-status-capacity-eviction'
 
 export const EMPTY_KEYS: readonly string[] = Object.freeze([])
 
@@ -54,7 +55,7 @@ export const EMPTY_COUNTS: DashboardCounts = Object.freeze({
 
 export type CountedRow = { owner: string; bucket: DashboardBucket }
 
-export type Candidate = { rank: number; updatedAt: number; dead: boolean }
+export type Candidate = EvictionCandidateSpec & { rank: number }
 
 export type Bucket = {
   keys: Set<string>

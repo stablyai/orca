@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
-import { githubHostExecOptions } from '../../repositories/github-repository-host'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
-import { noteRepositoryRateLimitSpend } from '../../api/rate-limit'
 import type { GhExecOptions } from '../github-exec-scope'
+import { readGitHubGraphQLResponse, readWithWorkflowRunFallback } from './pr-check-graphql-read'
+import { withoutSupersededCheckRuns } from './pr-check-superseded-runs'
 
 type ConnectionKind = 'contexts' | 'suites'
 
@@ -24,7 +24,11 @@ export function isPendingApprovalSuiteWithoutRuns(conclusion: unknown, hasRuns: 
   )
 }
 
-export function prCheckRollupFields(kind?: ConnectionKind, detailed = false): string {
+export function prCheckRollupFields(
+  kind?: ConnectionKind,
+  detailed = false,
+  withWorkflowRun = true
+): string {
   return `commits(last: 1) { nodes { commit {
     oid
     ${
@@ -33,7 +37,7 @@ export function prCheckRollupFields(kind?: ConnectionKind, detailed = false): st
       nodes { __typename ... on CheckRun {
         name databaseId status conclusion
         ${detailed ? 'detailsUrl url startedAt completedAt' : ''}
-        checkSuite { databaseId ${detailed ? 'workflowRun { databaseId }' : ''} }
+        checkSuite { databaseId ${withWorkflowRun ? 'workflowRun { databaseId event workflow { databaseId } }' : ''} }
       }
         ... on StatusContext { context state targetUrl createdAt } }
       pageInfo { hasNextPage endCursor }
@@ -51,72 +55,88 @@ export function prCheckRollupFields(kind?: ConnectionKind, detailed = false): st
   } } }`
 }
 
-const checkConclusion = z.enum([
-  'ACTION_REQUIRED',
-  'CANCELLED',
-  'FAILURE',
-  'NEUTRAL',
-  'SKIPPED',
-  'STALE',
-  'STARTUP_FAILURE',
-  'SUCCESS',
-  'TIMED_OUT'
-])
-const contextSchema = z.discriminatedUnion('__typename', [
-  z.object({
-    __typename: z.literal('CheckRun'),
-    name: z.string().optional(),
-    databaseId: z.number().nullish(),
-    status: z.enum(['COMPLETED', 'IN_PROGRESS', 'QUEUED', 'REQUESTED', 'WAITING', 'PENDING']),
-    conclusion: checkConclusion.nullable(),
-    detailsUrl: z.string().nullish(),
-    url: z.string().nullish(),
-    startedAt: z.string().nullish(),
-    completedAt: z.string().nullish(),
-    checkSuite: z.object({
-      databaseId: z.number(),
-      workflowRun: z.object({ databaseId: z.number().nullish() }).nullish()
-    })
-  }),
-  z.object({
-    __typename: z.literal('StatusContext'),
-    context: z.string().optional(),
-    state: z.enum(['ERROR', 'EXPECTED', 'FAILURE', 'PENDING', 'SUCCESS']),
-    targetUrl: z.string().nullish(),
-    createdAt: z.string().nullish()
-  })
-])
-const pageInfoSchema = z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() })
-const suiteSchema = z.object({
-  databaseId: z.number(),
-  conclusion: checkConclusion.nullable(),
-  url: z.string().nullish(),
-  app: z.object({ name: z.string().nullish(), slug: z.string().nullish() }).nullish()
-})
-
-export const prCheckRollupCommitsSchema = z.object({
-  nodes: z
-    .array(
-      z.object({
-        commit: z.object({
-          oid: z.string().min(1),
-          statusCheckRollup: z
-            .object({
-              contexts: z.object({ nodes: z.array(contextSchema), pageInfo: pageInfoSchema })
-            })
-            .nullable()
-            .optional(),
-          checkSuites: z
-            .object({
-              nodes: z.array(suiteSchema),
-              pageInfo: pageInfoSchema
-            })
-            .optional()
-        })
+const checkConclusion = lazyZodSchema(() =>
+  z.enum([
+    'ACTION_REQUIRED',
+    'CANCELLED',
+    'FAILURE',
+    'NEUTRAL',
+    'SKIPPED',
+    'STALE',
+    'STARTUP_FAILURE',
+    'SUCCESS',
+    'TIMED_OUT'
+  ])
+)
+const contextSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('__typename', [
+    z.object({
+      __typename: z.literal('CheckRun'),
+      name: z.string().optional(),
+      databaseId: z.number().nullish(),
+      status: z.enum(['COMPLETED', 'IN_PROGRESS', 'QUEUED', 'REQUESTED', 'WAITING', 'PENDING']),
+      conclusion: checkConclusion.nullable(),
+      detailsUrl: z.string().nullish(),
+      url: z.string().nullish(),
+      startedAt: z.string().nullish(),
+      completedAt: z.string().nullish(),
+      checkSuite: z.object({
+        databaseId: z.number(),
+        workflowRun: z
+          .object({
+            databaseId: z.number().nullish(),
+            event: z.string().nullish(),
+            workflow: z.object({ databaseId: z.number().nullish() }).nullish()
+          })
+          .nullish()
       })
-    )
-    .max(1)
-})
+    }),
+    z.object({
+      __typename: z.literal('StatusContext'),
+      context: z.string().optional(),
+      state: z.enum(['ERROR', 'EXPECTED', 'FAILURE', 'PENDING', 'SUCCESS']),
+      targetUrl: z.string().nullish(),
+      createdAt: z.string().nullish()
+    })
+  ])
+)
+const pageInfoSchema = lazyZodSchema(() =>
+  z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() })
+)
+const suiteSchema = lazyZodSchema(() =>
+  z.object({
+    databaseId: z.number(),
+    conclusion: checkConclusion.nullable(),
+    url: z.string().nullish(),
+    app: z.object({ name: z.string().nullish(), slug: z.string().nullish() }).nullish()
+  })
+)
+
+export const prCheckRollupCommitsSchema = lazyZodSchema(() =>
+  z.object({
+    nodes: z
+      .array(
+        z.object({
+          commit: z.object({
+            oid: z.string().min(1),
+            statusCheckRollup: z
+              .object({
+                contexts: z.object({ nodes: z.array(contextSchema), pageInfo: pageInfoSchema })
+              })
+              .nullable()
+              .optional(),
+            checkSuites: z
+              .object({
+                nodes: z.array(suiteSchema),
+                pageInfo: pageInfoSchema
+              })
+              .optional()
+          })
+        })
+      )
+      .max(1)
+  })
+)
 
 type CheckCommits = z.infer<typeof prCheckRollupCommitsSchema>
 type CheckCommit = CheckCommits['nodes'][number]['commit']
@@ -128,18 +148,20 @@ export type PRCheckPages = {
   suites: PRCheckSuite[]
 }
 type CheckPage = { number: number; headRefOid: string; commits: CheckCommits }
-const pageSchema = z.object({
-  data: z.object({
-    repository: z.object({
-      pullRequest: z.object({
-        number: z.number(),
-        headRefOid: z.string(),
-        commits: prCheckRollupCommitsSchema
+const pageSchema = lazyZodSchema(() =>
+  z.object({
+    data: z.object({
+      repository: z.object({
+        pullRequest: z.object({
+          number: z.number(),
+          headRefOid: z.string(),
+          commits: prCheckRollupCommitsSchema
+        })
       })
-    })
-  }),
-  errors: z.array(z.unknown()).optional()
-})
+    }),
+    errors: z.array(z.unknown()).optional()
+  })
+)
 
 async function collectPRCheckPages(
   first: CheckPage,
@@ -190,7 +212,7 @@ async function collectPRCheckPages(
   }
   const contexts = await collect('contexts', (commit) => commit.statusCheckRollup?.contexts)
   const suites = await collect('suites', (commit) => commit.checkSuites)
-  return { headSha: initial.oid, contexts, suites }
+  return { headSha: initial.oid, ...withoutSupersededCheckRuns(contexts, suites) }
 }
 
 export function prCheckRollupRows({ contexts, suites }: PRCheckPages): unknown[] {
@@ -228,33 +250,31 @@ export function createPRCheckRollupPageReader(
       ...(kind !== 'suites' ? ['$checksCursor: String'] : []),
       ...(kind !== 'contexts' ? ['$suitesCursor: String'] : [])
     ].join(', ')
-    const query = `query($owner: String!, $repo: String!, $number: Int!,
+    const variableArgs = [
+      '-F',
+      `number=${number}`,
+      ...(cursor ? ['-f', `${kind === 'suites' ? 'suitesCursor' : 'checksCursor'}=${cursor}`] : [])
+    ]
+    const { payload, failure } = await readWithWorkflowRunFallback(
+      repository,
+      options,
+      (withWorkflowRun) =>
+        readGitHubGraphQLResponse(
+          repository,
+          options,
+          `query($owner: String!, $repo: String!, $number: Int!,
       ${cursors}) {
       repository(owner: $owner, name: $repo) { pullRequest(number: $number) {
-        number headRefOid ${prCheckRollupFields(kind, detailed)}
+        number headRefOid ${prCheckRollupFields(kind, detailed, withWorkflowRun)}
       } }
-    }`
-    const args = [
-      'api',
-      'graphql',
-      '-f',
-      `query=${query}`,
-      '-f',
-      `owner=${repository.owner}`,
-      '-f',
-      `repo=${repository.repo}`,
-      '-F',
-      `number=${number}`
-    ]
-    if (cursor) {
-      args.push('-f', `${kind === 'suites' ? 'suitesCursor' : 'checksCursor'}=${cursor}`)
+    }`,
+          variableArgs
+        )
+    )
+    if (failure) {
+      throw failure.error
     }
-    noteRepositoryRateLimitSpend(repository, 'graphql', 1, options)
-    const { stdout } = await ghExecFileAsync(args, {
-      ...options,
-      ...githubHostExecOptions(repository)
-    })
-    const page = pageSchema.parse(JSON.parse(stdout))
+    const page = pageSchema.parse(payload)
     if (page.errors?.length) {
       throw new Error('Incomplete PR checks response')
     }
