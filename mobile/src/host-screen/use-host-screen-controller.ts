@@ -176,7 +176,8 @@ export function useHostScreenController({
     connState,
     state,
     hostPlatform,
-    t
+    t,
+    catalog
   )
   const hostBots = useHostBots({
     client,

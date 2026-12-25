@@ -84,7 +84,8 @@ export function connectionEvidenceHostId(connectionId: string | null): Execution
 /** `hostId` is the activity's own host evidence; omit it when the evidence names no host. */
 export type RuntimeWorktreePsSummaryLookup = (
   worktreeId: string,
-  hostId?: ExecutionHostId
+  hostId?: ExecutionHostId,
+  match?: 'exact'
 ) => RuntimeWorktreePsSummary | null
 
 /** A raw id attaches to its only row, as before; among same-id rows only the provable host copy. */
@@ -123,9 +124,12 @@ export function createRuntimeWorktreePsSummaryLookup(
     }
     return resolvedPathIndex
   }
-  return (worktreeId, hostId) => {
+  return (worktreeId, hostId, match) => {
     const exact = pickHostCopy(byId.get(worktreeId), hostId)
-    if (exact !== undefined) {
+    if (match === 'exact' && hostId && exact?.summary.hostId !== hostId) {
+      return null
+    }
+    if (exact !== undefined || match === 'exact') {
       return exact?.summary ?? null
     }
     const missKey = `${hostId ?? ''}\0${worktreeId}`

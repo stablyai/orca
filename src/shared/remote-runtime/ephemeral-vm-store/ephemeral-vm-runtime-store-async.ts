@@ -14,7 +14,7 @@ const readUtf8 = (p: string, max: number) =>
 
 async function readRuntimesAsync(
   userDataPath: string
-): Promise<{ runtimes: EphemeralVmRuntimeRecord[]; cacheable: boolean }> {
+): Promise<{ runtimes: EphemeralVmRuntimeRecord[]; cacheable: boolean; primaryMissing: boolean }> {
   const mainPath = mainStore.getEphemeralVmRuntimeStorePath(userDataPath)
   let cacheable = true
   const readSidecar = <T>(path: string, max: number, parse: (s: string) => T[]) =>
@@ -32,10 +32,12 @@ async function readRuntimesAsync(
     walStore.MAX_WRITE_AHEAD_STORE_FILE_BYTES,
     walStore.parseWriteAheadRuntimesJson
   )
+  let primaryMissing = false
   let main = await readUtf8(mainPath, mainStore.MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES)
     .then((text) => EphemeralVmRuntimeStoreSchema.parse(JSON.parse(text)).runtimes)
     .catch((e: unknown): EphemeralVmRuntimeRecord[] => {
       if (isFileMissing(e)) {
+        primaryMissing = true
         return []
       }
       throw mainStore.unreadableRuntimeStoreError(mainPath)
@@ -53,6 +55,7 @@ async function readRuntimesAsync(
   const mainIds = new Set(main.map((entry) => entry.id))
   return {
     cacheable,
+    primaryMissing,
     runtimes: [...main, ...writeAhead.filter((entry) => !mainIds.has(entry.id))].sort(
       (a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)
     )
@@ -72,25 +75,31 @@ export async function listEphemeralVmRuntimesAsync(
 
 type CacheEntry = {
   version: number
-  runtimes?: readonly EphemeralVmRuntimeRecord[]
+  snapshot?: Awaited<ReturnType<typeof readRuntimesAsync>>
   pending?: ReturnType<typeof readRuntimesAsync>
 }
 const cachedByPath = new Map<string, CacheEntry>()
 
-/** Async VM runtime store read cached per store write version and deduplicated across concurrent callers. */
 export async function listEphemeralVmRuntimesCachedAsync(
   userDataPath: string
 ): Promise<readonly EphemeralVmRuntimeRecord[]> {
+  return (await readCachedEphemeralVmRuntimeStore(userDataPath)).runtimes
+}
+
+/** Async VM runtime store read cached per store write version and deduplicated across concurrent callers. */
+export async function readCachedEphemeralVmRuntimeStore(
+  userDataPath: string
+): Promise<{ runtimes: readonly EphemeralVmRuntimeRecord[]; primaryMissing: boolean }> {
   for (;;) {
     const version = ephemeralVmRuntimesVersion()
     const existing = cachedByPath.get(userDataPath)
-    if (existing?.version === version && existing.runtimes) {
-      return existing.runtimes
+    if (existing?.version === version && existing.snapshot) {
+      return existing.snapshot
     }
     if (existing?.version === version && existing.pending) {
-      const { runtimes } = await existing.pending
+      const snapshot = await existing.pending
       if (ephemeralVmRuntimesVersion() === version) {
-        return runtimes
+        return snapshot
       }
       continue
     }
@@ -101,18 +110,18 @@ export async function listEphemeralVmRuntimesCachedAsync(
     const entry: CacheEntry = { version, pending }
     cachedByPath.set(userDataPath, entry)
     try {
-      const { runtimes, cacheable } = await pending
+      const snapshot = await pending
       if (ephemeralVmRuntimesVersion() === version) {
-        if (cacheable) {
-          entry.runtimes = runtimes
+        if (snapshot.cacheable) {
+          entry.snapshot = snapshot
         }
-        return runtimes
+        return snapshot
       }
     } finally {
       if (entry.pending === pending) {
         entry.pending = undefined
       }
-      if (!entry.runtimes && cachedByPath.get(userDataPath) === entry) {
+      if (!entry.snapshot && cachedByPath.get(userDataPath) === entry) {
         cachedByPath.delete(userDataPath)
       }
     }

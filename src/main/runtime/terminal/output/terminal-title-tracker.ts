@@ -27,7 +27,8 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
   protected abstract classifyPtyTitleStatus(ptyId: string, rawTitle: string): AgentStatus | null
   protected abstract applyPtyProgramActivity(ptyId: string, activity: AgentStatus | null): void
 
-  protected abstract onTitleAgentStatusChanged(): void
+  /** A title or native chat tab can change a worktree.ps row without a hook event. */
+  protected abstract onWorktreeRowsChanged(): void
   protected abstract hookReportsTurns(ptyId: string): boolean
   protected abstract nextTitleObservationSequence(): number
   abstract readLaunchedAgentForeground(
@@ -94,7 +95,7 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
       observedAt: this.nextTitleObservationSequence(),
       observedAtEpochMs: Date.now()
     }
-    this.onTitleAgentStatusChanged()
+    this.onWorktreeRowsChanged()
     this.mobileSessionTabsAgentStatusHeartbeat.observeSemanticTitle(ptyId)
     this.touchMobileSessionSnapshotsForPty(ptyId)
   }

@@ -12,6 +12,7 @@ import {
   type HomeWorktreeCounts
 } from '../worktree/catalog/home-host-worktree-fetch'
 import { homeWorktreeRead } from './home-worktree-read'
+import { withoutEmptyChatRows } from '../worktree/row-presentation/worktree-host-row-identity'
 import { pickHomeWslHosts, withWslHostAgents, type HomeWslHostRows } from './home-wsl-host-agents'
 import { homeWslHostRowsQuery, homeWslHostsQuery } from './home-wsl-host-queries'
 
@@ -114,9 +115,13 @@ export function useHomeWslAgents(
     (results: QueryObserverResult<HomeWslHostRows>[]) =>
       picks.map((pick, at) => {
         const result = results[at]
-        return result?.data && isLive(pick.desktopHostId, result.dataUpdatedAt)
-          ? result.data
-          : undefined
+        if (!result?.data || !isLive(pick.desktopHostId, result.dataUpdatedAt)) {
+          return undefined
+        }
+        return (result.isError || !pick.host.sleepAwareEmptyChats) &&
+          typeof result.data !== 'string'
+          ? withoutEmptyChatRows(result.data)
+          : result.data
       }),
     [picks, isLive]
   )

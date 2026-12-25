@@ -1,3 +1,4 @@
+import { watchEmptyChatRows } from './structured-agent-session-empty-chat-rows'
 import { structuredQuestionStatusObserver } from './structured-agent-session-question-status-observer'
 import { pruneSharedCodexProofs } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
 // Loaded on first host install: the host, router and every provider adapter stay out of startup.
@@ -180,9 +181,10 @@ export async function installOnJournal(
     endPooledRunPart: (sessionId, workload) =>
       store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
   })
+  const installed = host
+  const stopTabs = watchEmptyChatRows(installed, deps)
   const stopCodexProofPruning = store.onRecordsChanged(pruneSharedCodexProofs)
   if (deps.attentionDelivery) {
-    const installed = host
     const delivery = deps.attentionDelivery
     installed.subscribeTurnCompletions({
       id: 'host-attention-delivery',
@@ -209,9 +211,7 @@ export async function installOnJournal(
     (sessionId, keys) =>
       void store.updateRecord(sessionId, { kind: 'bot-context-keys', keys }).catch(() => {})
   )
-  let turnAttention:
-    | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
-    | undefined
+  let turnAttention: ReturnType<NonNullable<typeof deps.createTurnAttention>> | undefined
   let stopAccountRecovery: (() => void) | undefined
   let stopTurnAttention: (() => void) | undefined
   let stopChatFileSweep: (() => void) | undefined
@@ -219,6 +219,7 @@ export async function installOnJournal(
   let detachCatalog: (() => void) | undefined
   const stopOwnedWork = (): Promise<void> => {
     stopAccountRecovery?.()
+    stopTabs?.()
     stopCodexProofPruning()
     turnAttention?.stop()
     stopTurnAttention?.()
@@ -240,7 +241,6 @@ export async function installOnJournal(
     )
     turnAttention = deps.createTurnAttention?.()
     if (turnAttention) {
-      const installed = host
       const onTurnAttention = turnAttention.onTurnAttention
       stopTurnAttention = installed.subscribeTurnCompletions({
         id: 'host-turn-attention',

@@ -3,6 +3,7 @@ import type { ExecutionHostId } from '../../../../src/shared/execution-host/exec
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
+import { withoutEmptyChatRows } from '../row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import type { WorktreeCatalogSnapshot } from './worktree-catalog-snapshot-client'
 
@@ -150,7 +151,7 @@ export function homeWorktreeInfo(
     ...(live && data.unreadWorktreeIds ? { unreadWorktreeIds: data.unreadWorktreeIds } : {}),
     ...(live && data.catalog
       ? {
-          rows: data.catalog.worktrees,
+          rows: failed ? withoutEmptyChatRows(data.catalog.worktrees) : data.catalog.worktrees,
           botHomeWorktreeIds: data.botHomeWorktreeIds
         }
       : {}),

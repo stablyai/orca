@@ -10,6 +10,7 @@ import {
   readStructuredAttentionWorkspaceLabels
 } from '../lifecycle/structured-agent-session-mobile-attention'
 import { createStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { botOwnerOf, indexWorkspaceBots } from '../../../bots/workspaces/bot-workspace-place'
 import { maybeAutoRenameWorkspaceOnFirstStructuredTurn } from '../../../agent-hooks/first-work/first-work-structured-session-rename'
 import { firstWorkRenameDeps } from '../../../agent-hooks/first-work/first-work-rename-runtime'
 import { createStructuredChatNamingHandler } from '../../../native-chat/structured-chat-naming'
@@ -94,6 +95,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   workerAutoReleaseActivity: Pick<WorkerAutoReleaseActivity, 'observeChat' | 'observeChatRest'>
   firstWorkRenameRuntime: FirstWorkRenameRuntime
   structuredAgentStatusSinkFn: StructuredAgentSessionStatusSink | null
+  onSessionTabsChanged?: () => void
   onStructuredSessionTabHidden: NonNullable<StructuredHostDeps['onSessionTabHidden']>
   structuredChatMessageOwed: NonNullable<StructuredHostDeps['queuedAgentMessageOwed']>
   assertStructuredChatAcquireAdmissible: NonNullable<StructuredHostDeps['assertNoTerminalWriter']>
@@ -220,6 +222,13 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         withOrchestrationDb: context.withOrchestrationDb
       }),
       conversationNaming: nameChat,
+      onSessionTabsChanged: context.onSessionTabsChanged,
+      botWorkspaceCheck: () => {
+        const store = context.requireStore()
+        const botIndex = indexWorkspaceBots(store)
+        return (location) =>
+          botOwnerOf(store, location, { botIndex, localAncestorsOnly: true }) !== null
+      },
       onSessionTabHidden: (sessionId) => context.onStructuredSessionTabHidden(sessionId),
       queuedAgentMessageOwed: (sessionId, from) =>
         context.structuredChatMessageOwed(sessionId, from),

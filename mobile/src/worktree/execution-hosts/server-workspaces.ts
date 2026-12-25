@@ -12,6 +12,7 @@ import {
   WorktreeCatalogSnapshotClient,
   type WorktreeCatalogRequest
 } from '../catalog/worktree-catalog-snapshot-client'
+import { withoutEmptyChats } from '../row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import { areWorktreeListsEqual } from '../catalog/worktree-list-snapshot'
 
@@ -252,9 +253,12 @@ export function applyServerWorkspaces(
     }
     return previousByHost.get(hostId) ?? []
   }
-  const worktrees = fetched.hosts.flatMap(
-    (host, index) => fetched.rows[index] ?? previousRows(host.hostId)
-  )
+  const worktrees = fetched.hosts.flatMap((host, index) => {
+    const rows = fetched.rows[index]
+    return rows && host.relay === 'ready' && host.sleepAwareEmptyChats
+      ? rows
+      : (rows ?? previousRows(host.hostId)).map(withoutEmptyChats)
+  })
   // Keep hosts identity when only rows change; screens key their per-server clients on it.
   const hosts =
     JSON.stringify(fetched.hosts) === JSON.stringify(previous.hosts)

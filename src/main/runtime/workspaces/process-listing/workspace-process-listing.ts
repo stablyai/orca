@@ -47,19 +47,17 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
     sourceDefaultsSupported = true,
     includeAgentWait = false,
     worktreeId?: string,
-    {
-      viewer = 'owner',
-      agentInventory = false,
-      hostReadMarks = false
-    }: {
+    options: {
       /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
       viewer?: TabPerson
       /** Agents run in worktrees the sidebar hides and in the floating workspace, so an agent list keeps both. */
       agentInventory?: boolean
       /** Rows carry the host's own read state with no window: the owner's devices only (`ownsHostReadMarks`). */
       hostReadMarks?: boolean
+      includeEmptyChats?: boolean
     } = {}
   ): Promise<RuntimeWorktreePsResult> {
+    const { viewer = 'owner', agentInventory = false, hostReadMarks, includeEmptyChats } = options
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
     }
@@ -80,7 +78,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
     const ptysById = this.ptysVisibleTo(viewer)
     const getSummary = worktreePsView(viewer, summaries, platformByRepoId)
     const session = this.store?.getWorkspaceSession?.()
-    const readStructuredSummary = getStructuredAgentSessionHost()?.readStatusSummary
+    const chatHost = getStructuredAgentSessionHost()
+    const readStructuredSummary = chatHost?.readStatusSummary
     const countedPtyIds = new Set<string>()
     const terminalTitleEvidenceByRow = ps.applyRuntimeWorktreePsTerminalActivity({
       freshPtyLiveness,
@@ -130,6 +129,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
       summaries,
       terminalTitleEvidenceByRow,
       rowSources,
+      chatHost: includeEmptyChats ? chatHost : null,
       orchestrationByPaneKey: this.agentOrchestrationByPaneKey(),
       getSummary,
       conversationName: this.orchestrationSenderNames.agentRowNamer(),
@@ -301,6 +301,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
         workerAutoReleaseActivity: this.workerAutoReleaseActivity,
         firstWorkRenameRuntime: this,
         structuredAgentStatusSinkFn: this.structuredAgentStatusSinkFn,
+        onSessionTabsChanged: () => this.onWorktreeRowsChanged(),
         onStructuredSessionTabHidden: (sessionId) => structuredSessionMail.onTabHidden(sessionId),
         structuredChatMessageOwed: (sessionId, from) => structuredSessionMail.owed(sessionId, from),
         assertStructuredChatAcquireAdmissible: (record) =>

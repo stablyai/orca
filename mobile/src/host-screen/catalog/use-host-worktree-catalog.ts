@@ -30,7 +30,7 @@ import { hostScopeKey } from '../../query/host-query-key'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { refetchHostQueryAfterInFlight } from '../../query/host-event-router'
 import { useHostCatalogPollIntervals } from './host-list-poll-interval'
-import { useHostCatalogDiscovery } from './use-host-catalog-discovery'
+import { useAppliedChatRows, useHostCatalogDiscovery } from './use-host-catalog-discovery'
 import {
   isHostListQuery,
   HOST_LIST_TARGET,
@@ -136,6 +136,9 @@ export function useHostWorktreeCatalog(args: {
   const discovery = useHostCatalogDiscovery(args, subscribed, relays, refreshing, catalog, servers)
   const { relayHostsSnapshot } = discovery
 
+  const localChats = useAppliedChatRows(host, catalog, state.worktrees, showNewWorktree)
+  const serverChats = useAppliedChatRows(host, servers, state.serverWorkspaces.worktrees)
+
   // Set by a read the new-workspace sheet asked for; other reads wait for the sheet to close.
   const applyDuringModalRef = useRef(false)
   // The first page drawn while the full catalog was out, until a confirmed catalog replaces it.
@@ -150,6 +153,7 @@ export function useHostWorktreeCatalog(args: {
       return
     }
     applyDuringModalRef.current = false
+    localChats.confirm()
     // A copy: screens may sort the list in place, and the cache's rows are the next delta's base.
     const confirmed = [...confirmedSnapshot.worktrees]
     // Confirmed rows may keep the first page's array; a later failed read must not clear them.
@@ -227,6 +231,7 @@ export function useHostWorktreeCatalog(args: {
     if (servers.data && !relaysRuledOut) {
       // The read just refreshed the feed, which knows which servers this phone pairs with directly.
       const listed = client ? relayHostsFeed(client).getSnapshot() : null
+      serverChats.confirm()
       setServerWorkspaces(listedServerWorkspaces(servers.data, listed))
       const confirmed = servers.data.worktrees
       setSleptIds((prev) => retainLiveSleptWorktreeIdentities(prev, confirmed, true))
@@ -328,6 +333,8 @@ export function useHostWorktreeCatalog(args: {
     revalidating: catalog.isRefetching && !catalog.isFetchedAfterMount,
     // When the shown rows were read, possibly at an earlier launch.
     readAt: catalog.data ? catalog.dataUpdatedAt : null,
+    localChatRows: localChats.rows,
+    serverChatRows: serverChats.rows,
     ...discovery
   }
 }

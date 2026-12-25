@@ -5,16 +5,38 @@ import type {
 import type { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
 import { fetchServerWorktreeRows } from '../../mobile-desktop-relay/server-worktree-fetch'
 import { fetchPairedServerCatalog } from '../../../../shared/sidebar-list/catalog/paired-server-catalog'
-import type { ServerEntry } from './paired-server-rows-state'
+import { publishRefresh, type ServerEntry } from './paired-server-rows-state'
+import type { ServerRowsListener } from '../../mobile-desktop-relay/mobile-relay-host-rows-reads'
 
-export async function fetchPairedServerEntry(params: {
+type FetchOptions = {
   hosts: MobileDesktopRelayHosts
   reads: ServerReadsInParts
   entry: ServerEntry
+  rowListeners: ReadonlySet<ServerRowsListener>
   isCurrent: (entry: ServerEntry) => boolean
   bumpRevision: () => void
   unconfirm: (entry: ServerEntry) => void
-}): Promise<boolean> {
+}
+
+export async function refreshPairedServerEntry(options: FetchOptions) {
+  const { entry, isCurrent, rowListeners } = options
+  do {
+    entry.refreshAgain = false
+    const previous = entry.rows
+    const stored = await fetchPairedServerEntry(options)
+    if (previous && isCurrent(entry) && (stored || entry.inContact)) {
+      for (const listener of rowListeners) {
+        listener(entry.environmentId, entry.fence, previous, stored ? entry.rows : null)
+      }
+    }
+    // A failed fetch with another queued leaves its joiners waiting on that one.
+    if (stored || !entry.refreshAgain) {
+      publishRefresh(entry, stored)
+    }
+  } while (entry.refreshAgain && isCurrent(entry))
+}
+
+async function fetchPairedServerEntry(params: FetchOptions): Promise<boolean> {
   const { hosts, reads, entry, isCurrent, bumpRevision, unconfirm } = params
   const { contactGeneration } = entry
   const call = async (method: string, args?: unknown, options?: MobileDesktopRelayCallOptions) =>
