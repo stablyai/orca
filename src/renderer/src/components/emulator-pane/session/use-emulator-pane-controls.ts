@@ -5,6 +5,7 @@ import type {
   EmulatorDeviceVisualOrientation,
   EmulatorStreamOrientation
 } from '../frame/emulator-device-frame-layout'
+import type { ServeSimConfig } from '../streaming/serve-sim-config'
 import type { EmulatorGesturePoint } from '../input/emulator-screen-gesture'
 import {
   isLandscapeOrientation,
@@ -54,11 +55,12 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
     async (
       platform: EmulatorPlatform,
       /** What the device last reported. */
-      reported: EmulatorStreamOrientation | null,
+      reported: ServeSimConfig | null,
       direction?: EmulatorRotateDirection
     ) => {
+      const view = reported?.hingeDegrees !== undefined ? reported.duoViewOrientation : undefined
       const orientation = nextEmulatorOrientation(
-        reported ?? orientationRef.current,
+        view ?? reported?.orientation ?? orientationRef.current,
         platform,
         direction
       )
@@ -70,9 +72,12 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
       if (visualOrientationEpochRef.current !== epoch) {
         return null
       }
+      orientationRef.current = orientation
+      if (view) {
+        return null
+      }
       const nextVisualOrientation = isLandscapeOrientation(orientation) ? 'landscape' : 'portrait'
       setVisualOrientation(nextVisualOrientation)
-      orientationRef.current = orientation
       onRotateSettled?.()
       return nextVisualOrientation
     },
