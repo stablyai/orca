@@ -24447,6 +24447,12 @@
         "moreRows": "+{{value0}} more",
         "tooLongToSave": "Too long to save. Shorten it.",
         "tooLongToSaveQuoted": "Too long to save. Shorten it or remove the quote.",
+        "reviewCommands": "Review tasks",
+        "switchBlocked": "Waiting for background commands",
+        "switchBlockedHint": "The message will send when these commands finish. Stopping them can shut down development servers or interrupt work.",
+        "cancelSend": "Cancel send",
+        "keepWaiting": "Keep waiting",
+        "stopAndSend": "Stop tasks & send",
         "switchesTo": "Switches to {{agent}}"
       },
       "thought": "Thought",

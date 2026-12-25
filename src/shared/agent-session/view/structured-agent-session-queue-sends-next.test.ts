@@ -27,6 +27,9 @@ it('keeps a held switch labelled and offers no new Send on picks the host refuse
   const cards = (chatAgent: string) =>
     projectQueuedMessageCards(switching, [], { chatAgent, nextWhileMonitoring: 'next' })
   expect(cards('codex').map((card) => card.waitsForBackgroundTasks)).toEqual([true, undefined])
-  expect(cards('codex').map((card) => card.waitsForAgent)).toEqual([undefined, true])
+  expect(cards('codex').map((card) => card.waitsForAgent)).toEqual([true, true])
+  const released = projectQueuedMessageCards(switching, [], { chatAgent: 'codex' })
+  expect(released[0]?.waitsForAgent).toBeUndefined()
+  expect(released[0]?.waitsForBackgroundTasks).toBeUndefined()
   expect(cards('gemini').map((card) => card.waitsForAgent)).toEqual([true, true])
 })

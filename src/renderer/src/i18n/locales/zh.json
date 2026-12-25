@@ -23146,6 +23146,12 @@
         "tooLongToSaveQuoted": "内容太长，无法保存。请缩短内容或移除引用。",
         "sendAll": "全部发送",
         "queuedCount_one": "{{count}} 条排队中",
+        "reviewCommands": "查看任务",
+        "switchBlocked": "正在等待后台命令结束",
+        "switchBlockedHint": "这些命令结束后，系统会自动发送消息。停止命令可能会关闭开发服务器或中断正在进行的工作。",
+        "cancelSend": "取消发送",
+        "keepWaiting": "继续等待",
+        "stopAndSend": "停止任务并发送",
         "switchesTo": "将切换到 {{agent}}"
       },
       "thought": "已思考",

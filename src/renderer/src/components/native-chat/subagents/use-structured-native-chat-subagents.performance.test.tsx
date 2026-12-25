@@ -39,6 +39,10 @@ function Chat(_props: { update: number }) {
       stopBackgroundTask: async () => null,
       prompts: [],
       epoch: null,
+      fence: 1,
+      readCurrent: true,
+      isWorking: false,
+      sendOut: false,
       contextClear: NO_CLEARS
     }
   })

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { structuredReadOwnerKey } from '../session/structured/read/structured-agent-session-read-owner-registry'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionCancelResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
@@ -31,6 +32,10 @@ export function useStructuredNativeChatSubagents({
     stopBackgroundTask: (taskId?: string) => Promise<AgentSessionCancelResult | null>
     prompts: readonly StructuredPromptItem[]
     epoch: string | null
+    fence: number | null
+    readCurrent: boolean
+    isWorking: boolean
+    sendOut: boolean
     contextClear: { clears: number }
   }
 }) {
@@ -84,6 +89,21 @@ export function useStructuredNativeChatSubagents({
     />
   ) : null
   return {
+    switchRecovery:
+      isVisible &&
+      background.isMonitoring &&
+      controller.fence !== null &&
+      controller.readCurrent &&
+      !controller.isWorking &&
+      !controller.sendOut &&
+      !prompt
+        ? {
+            owner: structuredReadOwnerKey(sessionId, target),
+            fence: controller.fence,
+            tasks: background,
+            stop
+          }
+        : undefined,
     layer: {
       paneKey,
       // A rewind or a /clear replaces the conversation, which closes the sheet like a new session. Unknown while a

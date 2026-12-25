@@ -1,5 +1,6 @@
 // Derive hold labels on the client; the wire carries queue state, not presentation wording.
 
+import { structuredAgentSessionSendSwitchesAgent as switchesAgent } from '../requests/structured-agent-session-send-delivery'
 import { acpSteerCommandText } from '../requests/acp-command-text'
 import { personTypistOf, type PersonTypist } from '../journal/agent-journal-typed-by'
 import { agentMessageDisplayText } from './messages/agent-message-display-text'
@@ -63,7 +64,7 @@ export type QueuedMessageCard = Pick<
   command?: true
   /** The host refuses an edit (a command, an automation's run), so no Edit is offered. */
   notEditable?: true
-  /** No send until the agent is idle: a command, or a pick that cannot interrupt the turn. */
+  /** The host cannot take Send while a turn or background work holds the pick. */
   waitsForAgent?: true
   pausedReason?: string
   from?: AgentMessageSource
@@ -152,10 +153,7 @@ export function projectQueuedMessageCards(
   let agent = session.chatAgent
   const cards = ordered.map((message) => {
     const resumeEligible = message.state === 'waiting' && !message.paused
-    const targetsOtherAgent =
-      message.targetAgent !== undefined &&
-      session.chatAgent !== undefined &&
-      message.targetAgent !== session.chatAgent
+    const targetsOtherAgent = switchesAgent(message.targetAgent, session.chatAgent)
     let switchesTo: string | undefined
     if (message.targetAgent) {
       // Returned/paused cards will not auto-drain ahead of waiting cards, so compare them against chatAgent without advancing the cursor.
@@ -175,7 +173,8 @@ export function projectQueuedMessageCards(
           : queuedMessageShowsQueuePause(message, session.queuePaused)
             ? 'queue-paused'
             : 'turn'
-    const taskWait = targetsOtherAgent && session.nextWhileMonitoring === message.messageId
+    const taskWait =
+      hold === 'turn' && targetsOtherAgent && session.nextWhileMonitoring === message.messageId
     const from = readAgentMessageSource(message.body.from)
     const rawOwner = message.itemOwner ?? message.body.itemOwner
     const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
@@ -202,14 +201,15 @@ export function projectQueuedMessageCards(
       ...(resumeEligible ? { resumeEligible: true as const } : {}),
       ...(queuedMessageEditableText(message.body) === null ? { notEditable: true as const } : {}),
       ...(message.body.command !== undefined ? { command: true as const } : {}),
-      ...((message.body.command !== undefined && session.agentWorking) ||
+      ...(taskWait ||
+      (message.body.command !== undefined && session.agentWorking) ||
       (targetsOtherAgent &&
         (session.agentWorking || session.nextWhileMonitoring != null) &&
         (message.messageId !== leading || !TURN_INTERRUPT_AGENTS.has(session.chatAgent ?? '')))
         ? { waitsForAgent: true as const }
         : {}),
       ...(switchesTo !== undefined ? { switchesTo } : {}),
-      ...(hold === 'turn' && taskWait ? { waitsForBackgroundTasks: true as const } : {}),
+      ...(taskWait ? { waitsForBackgroundTasks: true as const } : {}),
       ...(targetsOtherAgent ? { targetsOtherAgent: true as const } : {}),
       ...(message.pausedReason !== undefined ? { pausedReason: message.pausedReason } : {}),
       ...(message.returnedReason !== undefined ? { returnedReason: message.returnedReason } : {}),

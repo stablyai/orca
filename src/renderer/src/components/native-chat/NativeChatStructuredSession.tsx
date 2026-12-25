@@ -373,6 +373,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 {...{ controller, pane: activeProps, transport, focusComposer }}
                 queue={{
                   controller: submits.queuedMessages,
+                  switchRecovery: subagents.switchRecovery,
                   chatWorktreeId: ownerWorktreeId ?? null,
                   agentName: agentLabel,
                   statedFailures: startFailures,

@@ -1,3 +1,4 @@
+import type { QueuedSwitchRecovery } from './NativeChatQueuedSwitchCommands'
 import { NativeChatQueuedMessageRows } from './NativeChatQueuedMessageRows'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -23,6 +24,7 @@ import { NATIVE_CHAT_QUEUE_FULL_ROWS, useNativeChatQueueRoom } from './use-nativ
 /** Keep host-held drafts outside the transcript until consumed; keep the live region mounted for the first card. */
 export function NativeChatQueuedMessageList({
   controller,
+  switchRecovery,
   chatWorktreeId,
   agentName,
   statedFailures,
@@ -32,6 +34,7 @@ export function NativeChatQueuedMessageList({
   editAttachTo
 }: {
   controller: StructuredAgentSessionQueuedMessagesController
+  switchRecovery?: QueuedSwitchRecovery
   /** Where a card's sender is opened from; null shows it unlinked. */
   chatWorktreeId: string | null
   agentName?: string
@@ -266,6 +269,15 @@ export function NativeChatQueuedMessageList({
                     <NativeChatQueuedMessageCard
                       key={card.messageId}
                       card={card}
+                      switchRecovery={
+                        card.waitsForBackgroundTasks &&
+                        !controller.editor &&
+                        !controller.queuePending &&
+                        controller.queueCapable &&
+                        !pause
+                          ? switchRecovery
+                          : undefined
+                      }
                       drag={drag}
                       chatWorktreeId={chatWorktreeId}
                       agentName={agentName}

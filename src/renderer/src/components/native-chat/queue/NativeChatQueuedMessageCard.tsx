@@ -21,6 +21,10 @@ import {
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { useOtherPersonTypist } from '@/components/native-chat/NativeChatTypedByTag'
 import { QueuedMessageSender } from '@/components/native-chat/queue/NativeChatQueuedMessageSender'
+import {
+  NativeChatQueuedSwitchCommands,
+  type QueuedSwitchRecovery
+} from './NativeChatQueuedSwitchCommands'
 import { QueuedMessageSwitchBadge } from '@/components/native-chat/queue/NativeChatQueuedMessageSwitchBadge'
 import { queuedMessageCardSendNow } from '@/components/native-chat/queue/NativeChatQueuedMessageSendNow'
 import { QueuedMessageSendButton } from '@/components/native-chat/queue/NativeChatQueuedMessageSendButton'
@@ -88,6 +92,7 @@ export function queuedMessageCardCaption(
 
 export function NativeChatQueuedMessageCard({
   card,
+  switchRecovery,
   chatWorktreeId,
   agentName,
   statedFailures,
@@ -106,6 +111,7 @@ export function NativeChatQueuedMessageCard({
   drag
 }: {
   card: QueuedMessageCard
+  switchRecovery?: QueuedSwitchRecovery
   /** The chat's worktree, whose host its sender is found on; null shows the sender unlinked. */
   chatWorktreeId: string | null
   agentName?: string
@@ -306,7 +312,9 @@ export function NativeChatQueuedMessageCard({
           ) : null}
           {/* Every row keeps its own Steer at rest, since each sends that one message. A command
               never steers: its Send shows only while the agent is idle. */}
-          {queuedMessageCardOffersSend(card, agentWorking) ? (
+          {switchRecovery && !busy && !steerHeld ? (
+            <NativeChatQueuedSwitchCommands recovery={switchRecovery} onDelete={onDelete} />
+          ) : queuedMessageCardOffersSend(card, agentWorking) ? (
             <QueuedMessageSendButton
               sendNow={sendNow}
               failure={retries ? caption : null}
