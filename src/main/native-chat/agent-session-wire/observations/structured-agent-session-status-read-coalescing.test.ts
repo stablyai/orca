@@ -3,12 +3,12 @@ import type {
   JournalObserverRead,
   JournalObserverResult,
   JournalWorkAuthority
-} from '../../agent-session-journal/journal-observer-read'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+} from '../../agent-session-journal/status/journal-observer-read'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type {
   JournalSqlWorkRead,
   JournalSqlWorkResult
-} from '../../agent-session-journal/journal-work-read'
+} from '../../agent-session-journal/current-work/journal-work-read'
 import { StructuredAgentSessionJournalProjections } from './structured-agent-session-status-journal-projection'
 import { StructuredAgentSessionStatusFeed } from './structured-agent-session-status-feed'
 import type { StatusFeedSession } from './structured-agent-session-status-feed-deps'
