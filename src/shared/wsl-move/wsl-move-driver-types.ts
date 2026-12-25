@@ -238,6 +238,9 @@ export const WSL_MOVE_MAPPED_DRIVE_UNVERIFIABLE_DETAIL = 'mapped-drive-unverifia
  */
 export const WSL_MOVE_HOST_NOT_WSL_LAUNCHED_DETAIL = 'host-not-started-as-wsl-host'
 
+/** As above, but a WSL host started that server without this distro's registry id. */
+export const WSL_MOVE_HOST_DISTRO_ID_UNPROVEN_DETAIL = 'host-distro-id-unproven'
+
 /**
  * The `detail` of a `wsl_move_host_update_required` whose server waits on no update and offers no
  * restart: why it lacks the capability is unproven, and updating cannot help.
