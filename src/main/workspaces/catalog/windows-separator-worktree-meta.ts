@@ -21,7 +21,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { sessionWorktreeIdsForRepo } from './session-worktree-ids-for-repo'
+import { createSessionWorktreeLookup } from './session-worktree-ids-for-repo'
 import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 
 type AdoptStore = HostQualifiedWorktreeMetaStore & {
@@ -163,6 +163,7 @@ export function rekeyStoredWindowsSeparatorWorktreeIds(
   store: AdoptStore & { getRepos: () => Repo[] }
 ): Map<string, string> {
   const moved = new Map<string, string>()
+  const sessionIdsForRepo = createSessionWorktreeLookup(store)
   for (const repo of store.getRepos()) {
     // Only ids a local Git listing mints; folder projects and remote hosts key their own way.
     if (
@@ -173,7 +174,7 @@ export function rekeyStoredWindowsSeparatorWorktreeIds(
       continue
     }
     const keptPathId = repo.folderUpgradeGitRootPath ? composeWorktreeId(repo.id, repo.path) : null
-    const sessionIds = sessionWorktreeIdsForRepo(store, repo.id)
+    const sessionIds = sessionIdsForRepo(repo.id, moved.size)
     const stored = new Set([...Object.keys(readAllWorktreeMetaForRepo(store, repo)), ...sessionIds])
     const listed = [...stored].flatMap((id) => {
       const saved = splitWorktreeId(id)?.worktreePath ?? ''
