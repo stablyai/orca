@@ -35431,6 +35431,7 @@
     },
     "homeAgentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
+      "titleWithModel": "将 {{name}} 切换到 {{agent}} · {{model}}？",
       "action": "切换到 {{agent}}",
       "body": "主聊天、新聊天和自动化将使用 {{agent}}。其他聊天和 Slack 话题不会改变。"
     },
