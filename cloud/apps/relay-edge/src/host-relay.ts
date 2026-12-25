@@ -292,7 +292,9 @@ export class HostRelay extends HostRelayDirector {
     const session = await this.readSession()
     if (session?.orphanedAt != null && !this.activeControl() && now - session.orphanedAt >= this.config.orphanGraceMs) {
       await this.closeSplices(() => true, RELAY_CLOSE_CODE.PEER_DROPPED, 'host control lost')
-      await this.saveSession({ ...session, orphanedAt: null })
+      // Re-read: a control seated during the calls, or an erasure, has its own session (or none) now.
+      const current = await this.readSession()
+      if (current?.generation === session.generation && !this.activeControl()) { await this.saveSession({ ...current, orphanedAt: null }) }
     }
     if (this.config.backend === 'object') {
       const sweepAt = await this.readSweepAt()

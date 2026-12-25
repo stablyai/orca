@@ -7,7 +7,7 @@ import type { OrchestrationSessionCaller } from '../../../../orchestration/addre
 import { getMessagesByIds } from '../../../../orchestration/db/messages/messages-by-id'
 import { replyFollowUp } from './reply-follow-up'
 import { botItemOfReport } from '../../../../../bots/bot-item-report-fact'
-import type { BotItemReportFact } from '../../../../../../shared/bots/bot-item-report-hint'
+import type { BotItemReportFact } from '../../../../../../shared/bots/items/bot-item-report-hint'
 import type { ReportFollowUpAction } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 
 // Hide read/sequence, pointer_* and sender_pane_key: they are runtime delivery plumbing, not caller mailbox truth.
@@ -99,6 +99,17 @@ export function acknowledgedOnlyReceipt(
   return {
     ...deliveryReceipt({ mailbox, batch: undefined, acknowledged: deliveryId, format: false }),
     next: 'A plain check already acknowledges the mail it shows, so --ack is not needed. Run check without --ack to read new mail.'
+  }
+}
+
+/** A check that names a Dispatch its caller completed: it reads nothing, which is no reason to stop. */
+export function finishedDispatchReceipt(
+  mailbox: { runId: string; dispatchId: string },
+  format: boolean
+) {
+  return {
+    ...deliveryReceipt({ mailbox, batch: undefined, acknowledged: undefined, format }),
+    next: `Dispatch ${mailbox.dispatchId} is finished, so check no longer reads its mail. To see mail left there, run your Orca CLI's \`orchestration inbox --terminal dispatch:${mailbox.dispatchId}\`. Run check without --dispatch for your other mail.`
   }
 }
 

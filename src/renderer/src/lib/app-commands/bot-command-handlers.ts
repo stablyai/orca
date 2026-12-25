@@ -4,7 +4,7 @@ import {
   startShownBotSideChat,
   stepShownBotChat,
   type ShownBot
-} from '@/components/bots/bot-chat-shortcuts'
+} from '@/components/bots/chats/bot-chat-shortcuts'
 import { readLivePaletteScope } from '@/components/worktree-jump/state/live-palette-scope'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { hasVisibleOverlay, isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'

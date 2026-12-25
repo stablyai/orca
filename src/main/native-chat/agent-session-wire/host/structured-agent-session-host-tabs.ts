@@ -87,7 +87,7 @@ export function syncStructuredSessionLocationFromStore(
 
 export function createStructuredAgentSessionTabSurface(
   host: Parameters<typeof setStructuredAgentSessionTabVisibility>[0] & {
-    deps: Pick<StructuredAgentSessionHostDeps, 'recoveryCapsule' | 'now'> & {
+    deps: Pick<StructuredAgentSessionHostDeps, 'recoveryCapsule' | 'now' | 'onSessionAtRest'> & {
       store: Pick<
         AgentSessionRecordStore,
         | 'getVisibleSessionTabIndex'
@@ -232,10 +232,8 @@ export function createStructuredAgentSessionTabSurface(
         background: options?.background,
         ...(visible ? { now: host.deps.now?.() ?? Date.now() } : {})
       })
-      if (!visible) {
-        if (!options?.deferHiddenNotice) {
-          notifyTabHidden(host, sessionId, actualId ?? undefined)
-        }
+      if (!visible && !options?.deferHiddenNotice) {
+        notifyTabHidden(host, sessionId, actualId ?? undefined)
       }
       publishVisibility(sessionId, visible, options?.background)
     },
@@ -246,6 +244,8 @@ export function createStructuredAgentSessionTabSurface(
         removeClosedChatStatus(host.deps.store, delivery, sessionId)
       }
       delivery.closeSession(sessionId, options)
+      // Told here too: work still counted as running when the chat closes reports no end.
+      host.deps.onSessionAtRest?.(sessionId)
     }) satisfies StructuredAgentSessionClientDelivery['closeSession']
   }
 }

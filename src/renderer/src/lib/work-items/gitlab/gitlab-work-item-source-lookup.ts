@@ -16,6 +16,7 @@ type GitLabWorkItemByPathLookupArgs = GitLabSourceLookupArgs & {
 }
 
 type GitLabWorkItemListLookupArgs = GitLabSourceLookupArgs & {
+  wakeWslDistro?: boolean
   state?: 'opened' | 'merged' | 'closed' | 'all'
   page?: number
   perPage?: number

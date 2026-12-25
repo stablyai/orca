@@ -19,8 +19,10 @@ import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/u
 import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
+import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
+import { CopilotCachedUsageNote } from './CopilotCachedUsageNote'
 import {
   REMOTE_CLI_PROVIDER_META,
   remoteCliHeaderCopy,
@@ -92,6 +94,10 @@ export function RemoteCliUsageAccountsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const { limits, now } = useUsageAfterReset(usage)
+  // "Last known usage" must sit beside a number that was really read.
+  const keepLastRead = provider !== 'grok' && usage?.status === 'error'
+  const drawnUsage = keepLastRead ? usage : limits
   const [refreshing, setRefreshing] = useState(false)
   const mountedRef = useRef(true)
   const envRef = useRef(environmentId)
@@ -122,10 +128,11 @@ export function RemoteCliUsageAccountsSection({
   const meta = REMOTE_CLI_PROVIDER_META[provider]
   const keywords = remoteCliSearchKeywords(provider)
   const header = remoteCliHeaderCopy(provider, hostLabel, t)
-  const grokWindow = provider === 'grok' ? (usage?.weekly ?? usage?.monthly ?? null) : null
-  const cursorPools = provider === 'cursor' ? (usage?.buckets ?? []) : []
-  const cursorMonthly = provider === 'cursor' ? (usage?.monthly ?? null) : null
-  const copilotBuckets = provider === 'copilot' ? (usage?.buckets ?? []) : []
+  const grokWindow =
+    provider === 'grok' ? (drawnUsage?.weekly ?? drawnUsage?.monthly ?? null) : null
+  const cursorPools = provider === 'cursor' ? (drawnUsage?.buckets ?? []) : []
+  const cursorMonthly = provider === 'cursor' ? (drawnUsage?.monthly ?? null) : null
+  const copilotBuckets = provider === 'copilot' ? (drawnUsage?.buckets ?? []) : []
   const copilotAic =
     copilotBuckets.find((bucket) => bucket.name === COPILOT_AIC_BUCKET_NAME) ?? null
   const copilotSecondary = copilotBuckets.filter(
@@ -156,9 +163,10 @@ export function RemoteCliUsageAccountsSection({
       ? formatRateLimitUserFacingError(usage.error, t) || null
       : null
   const signedOut = remoteCliSignedOutCopy(provider, hostLabel, t)
+  const copilotResetsAt = copilotAic?.resetsAt ?? copilotBuckets[0]?.resetsAt ?? null
   const copilotResetDate =
-    provider === 'copilot'
-      ? formatResetDate(copilotAic?.resetsAt ?? copilotBuckets[0]?.resetsAt ?? null, intlLocale)
+    copilotResetsAt !== null && (keepLastRead || copilotResetsAt > now)
+      ? formatResetDate(copilotResetsAt, intlLocale)
       : null
 
   return (
@@ -373,9 +381,7 @@ export function RemoteCliUsageAccountsSection({
                 })}
               </p>
             ) : null}
-            {statusError && usage?.status === 'error' ? (
-              <p className="text-xs text-destructive">{statusError}</p>
-            ) : null}
+            {usage ? <CopilotCachedUsageNote usage={usage} /> : null}
           </div>
         </SearchableSetting>
       ) : null}

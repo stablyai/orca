@@ -3,7 +3,7 @@
 // method. With no Linear login or key on the host, every call answers as the runtime does.
 import { RuntimeClientError } from '../runtime/connection/types'
 import { linearNotConnectedError } from '../../main/linear/issues/context/linear-not-connected-error'
-import { WAKING_PLACE_REFUSAL } from '../../main/bots/bot-owner-writes'
+import { WAKING_PLACE_REFUSAL } from '../../main/bots/access/bot-owner-writes'
 import type { EvalHostState } from './bot-automation-eval-host'
 import {
   linearIssue,

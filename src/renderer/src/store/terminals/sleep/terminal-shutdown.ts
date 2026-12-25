@@ -1,17 +1,17 @@
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { shutdownBufferCaptures } from '@/components/terminal-pane/snapshots/shutdown-buffer-captures'
+import { shutdownBufferCaptures } from '@/store/terminals/sleep/shutdown-buffer-captures'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import '../../slices/agent-status/agent-status'
 import { collectSleepingAgentSessionRecordsForWorktree } from '../../slices/agent-status/sleep-recovery/agent-status-recovery-collection'
 import type { AgentStatusWorktreeShutdownReason } from '../../slices/agent-status/contracts/agent-status-contract'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
+import type { TerminalSlice } from '../terminal-state'
 import { equalStringSets, sortedUniquePtyIds } from '../pty/terminal-pty-identities'
 import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { resolveTerminalTeardownOwner } from './terminal-teardown-owner'
 import { createTerminalShutdownGuardController } from './terminal-shutdown-guards'
 import { commitTerminalShutdownState } from './terminal-shutdown-state'
 import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 type ExactTerminalStopResult = {
   stoppedPtyIds?: string[]
@@ -21,8 +21,8 @@ type ExactTerminalStopResult = {
 }
 
 export function createTerminalShutdownActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'shutdownWorktreeTerminals'> {
   return {
     shutdownWorktreeTerminals: async (worktreeId, opts) => {
@@ -66,10 +66,12 @@ export function createTerminalShutdownActions(
             })
           : {}
       const guards = createTerminalShutdownGuardController({
+        worktreeId,
         exitGuardPtyIds,
         get,
         keepIdentifiers,
         rendererShutdownPtyIds,
+        preserveWorkspace: opts?.preserveWorkspace,
         runtimeOwnsRemotePtys: runtimeEnvironmentId !== null,
         set,
         tabs
@@ -116,9 +118,14 @@ export function createTerminalShutdownActions(
             }
             // Renderer teardown waits for the owner RPC so failures leave bindings retryable.
             const rendererStop = await guards.stopRendererPtys()
-            if (rendererStop.failure) {
-              guards.settlePartialRendererStop(rendererStop.stoppedPtyIds)
-              throw rendererStop.failure.reason
+            const preserve = opts?.preserveWorkspace?.()
+            if (rendererStop.failure || preserve) {
+              guards.settlePartialRendererStop(rendererStop.stoppedPtyIds, Boolean(preserve))
+              // A retired pairing cannot retry. Finish releasing its VM without failing the successor.
+              if (rendererStop.failure && preserve !== 'replaced') {
+                throw rendererStop.failure.reason
+              }
+              return
             }
           }
         } catch (error) {
