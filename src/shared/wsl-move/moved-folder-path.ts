@@ -1,9 +1,8 @@
-/** A folder inside a distro that moved to a Windows drive: what each saved spelling of it becomes. */
+/** Folders inside a distro that moved to a Windows drive: what each saved spelling of them becomes. */
 import { normalizeRuntimePathForComparison } from '../file-access/cross-platform-path'
-import { wslUncPathToLinux } from '../file-access/wsl-paths'
+import { parseWslUncPath } from '../file-access/wsl-paths'
 
 export type MovedFolder = {
-  distro: string
   /** The old folder as the distro names it. */
   from: string
   /** The new folder, `C:\…`, and as the distro names it (`/mnt/c/…`). */
@@ -11,52 +10,76 @@ export type MovedFolder = {
   toInDistro: string
 }
 
+export type MovedFolders = {
+  distro: string
+  moved: readonly MovedFolder[]
+  /** Worktrees left where they are, as the distro names them: one inside a moved folder keeps its paths. */
+  stayed: readonly string[]
+}
+
 /**
- * Null for a path outside the folder, and for a Linux path: an SSH project may have the same one.
+ * Null for a path outside the folders, and for a Linux path: an SSH project may have the same one.
  * Linux names are case-sensitive, and so is the match.
  */
-export function movedFolderPath(value: string, folder: MovedFolder): string | null {
+export function movedFolderPath(value: string, folders: MovedFolders): string | null {
   // Some stores key by the comparison form, which folds both UNC spellings into this.
   const comparison = /^\/\/wsl\/([^/]+)(\/[\s\S]*)$/.exec(value)
   if (comparison) {
-    const tail =
-      comparison[1] === folder.distro.toLowerCase() ? tailInside(comparison[2], folder.from) : null
-    return tail === null ? null : normalizeRuntimePathForComparison(windowsPath(folder.to, tail))
+    const at = placeIn(folders, comparison[1], comparison[2])
+    return at && normalizeRuntimePathForComparison(windowsPath(at.folder.to, at.tail))
   }
-  const linux = wslUncPathToLinux(value, folder.distro)
-  const tail = linux === null ? null : tailInside(linux, folder.from)
-  return tail === null ? null : windowsPath(folder.to, tail)
+  const share = parseWslUncPath(value)
+  const at = share && placeIn(folders, share.distro, share.linuxPath)
+  return at && windowsPath(at.folder.to, at.tail)
+}
+
+/** The path in a worktree's id: only a worktree that moved gets another, never one inside it. */
+export function movedWorktreePath(value: string, folders: MovedFolders): string | null {
+  const share = parseWslUncPath(value)
+  const at = share && placeIn(folders, share.distro, share.linuxPath)
+  return at && /^\/*$/.test(at.tail) ? at.folder.to : null
 }
 
 /** The same for a `file:` URL of the distro's share, keeping the encoding inside the folder. */
-export function movedFolderUrl(value: string, folder: MovedFolder): string | null {
+export function movedFolderUrl(value: string, folders: MovedFolders): string | null {
   const match = /^file:\/\/wsl(?:\.localhost|\$)\/([^/?#]+)(\/[^?#]*)([?#].*)?$/i.exec(value)
   if (!match) {
     return null
   }
   const [, distro, encoded, extra = ''] = match
-  if (
-    decoded(distro).toLowerCase() !== folder.distro.toLowerCase() ||
-    tailInside(decoded(encoded), folder.from) === null
-  ) {
+  const at = placeIn(folders, decoded(distro), decoded(encoded))
+  if (!at) {
     return null
   }
-  const inside = encoded.split('/').slice(folder.from.split('/').length)
-  const target = encodeURI(folder.to.replace(/\\/g, '/')).replace(/[?#]/g, encodeURIComponent)
+  const inside = encoded.split('/').slice(at.folder.from.split('/').length)
+  const target = encodeURI(at.folder.to.replace(/\\/g, '/')).replace(/[?#]/g, encodeURIComponent)
   return `file:///${[target, ...inside].join('/')}${extra}`
 }
 
 /** A Linux path known to be this distro's, such as a terminal's folder. */
-export function movedFolderInDistro(value: string, folder: MovedFolder): string | null {
-  const tail = tailInside(value, folder.from)
-  return tail === null ? null : `${folder.toInDistro}${tail}`
+export function movedFolderInDistro(value: string, folders: MovedFolders): string | null {
+  const at = placeIn(folders, folders.distro, value)
+  return at && `${at.folder.toInDistro}${at.tail}`
 }
 
-function tailInside(linuxPath: string, folder: string): string | null {
-  if (linuxPath === folder) {
-    return ''
+/** The moved folder that holds the path, unless a worktree inside it that stayed does. */
+function placeIn(
+  folders: MovedFolders,
+  distro: string,
+  linuxPath: string
+): { folder: MovedFolder; tail: string } | null {
+  if (distro.toLowerCase() !== folders.distro.toLowerCase()) {
+    return null
   }
-  return linuxPath.startsWith(`${folder}/`) ? linuxPath.slice(folder.length) : null
+  const holds = (folder: string): boolean =>
+    linuxPath === folder || linuxPath.startsWith(`${folder}/`)
+  const [folder] = folders.moved
+    .filter(({ from }) => holds(from))
+    .toSorted((a, b) => b.from.length - a.from.length)
+  if (!folder || folders.stayed.some((path) => holds(path) && path.length > folder.from.length)) {
+    return null
+  }
+  return { folder, tail: linuxPath.slice(folder.from.length) }
 }
 
 const windowsPath = (folder: string, tail: string): string =>

@@ -12,7 +12,7 @@ import {
   convertedQuickOpenHistoryScope,
   wslDriveUncRendererKeys
 } from '../../../shared/wsl-move/wsl-drive-unc-renderer-store-keys'
-import { movedFolderPath } from '../../../shared/wsl-move/moved-folder-path'
+import { movedFolderPath, movedFolderUrl } from '../../../shared/wsl-move/moved-folder-path'
 import { rekeyMovedWorktrees } from './moved-worktree-rekey'
 
 describe('rekeyMovedWorktrees', () => {
@@ -26,12 +26,8 @@ describe('rekeyMovedWorktrees', () => {
   const siblingId = `repo-a::${share('/home/dev/app feature-2')}`
   const otherCaseId = `repo-a::${share('/home/dev/App feature')}`
   const OTHER_URL = `file://wsl.localhost/${WSL_MOVER_DISTRO}/home/dev/app%20feature-2/x.html`
-  const folder = {
-    distro: WSL_MOVER_DISTRO,
-    from: OLD,
-    to: NEW,
-    toInDistro: '/mnt/c/orca/app/feature 2'
-  }
+  const folder = { from: OLD, to: NEW, toInDistro: '/mnt/c/orca/app/feature 2' }
+  const folders = { distro: WSL_MOVER_DISTRO, moved: [folder], stayed: [] }
   const file = `${share(OLD)}\\src\\a.ts`
   const editorId = (owner: string, path: string): string =>
     `editor:${encodeURIComponent(owner)}:local:${encodeURIComponent(path)}`
@@ -79,7 +75,7 @@ describe('rekeyMovedWorktrees', () => {
   it('moves every spelling of the folder, and only of that folder', () => {
     const { state, worktreeIds } = rekeyMovedWorktrees(profile(), {
       repoIds: ['repo-a'],
-      folders: [folder]
+      folders
     })
     expect([...worktreeIds]).toEqual([[oldId, newId]])
     const { workspaceSession: session } = state
@@ -117,15 +113,115 @@ describe('rekeyMovedWorktrees', () => {
     const before = profile()
     const { state, worktreeIds } = rekeyMovedWorktrees(before, {
       repoIds: ['repo-b'],
-      folders: [folder]
+      folders
     })
     expect(worktreeIds.size).toBe(0)
     expect(state.worktreeMeta).toEqual(before.worktreeMeta)
     expect(Object.keys(state.workspaceSession.tabsByWorktree)).toEqual([oldId, siblingId])
   })
 
+  describe('with a worktree inside the folder', () => {
+    const INNER = `${OLD}/.claude/worktrees/n`
+    const innerId = `repo-a::${share(INNER)}`
+    const innerFile = `${share(INNER)}\\b.ts`
+    const innerUrl = `file://wsl.localhost/${WSL_MOVER_DISTRO}/home/dev/app%20feature/.claude/worktrees/n/x.html`
+    const nested = (): PersistedState => {
+      const state = getDefaultPersistedState('/home/me')
+      return {
+        ...state,
+        repos: [repo('repo-a', 'C:\\src\\app')],
+        worktreeMeta: { [oldId]: worktreeMeta('outer'), [innerId]: worktreeMeta('inner') },
+        workspaceSession: {
+          ...state.workspaceSession,
+          tabsByWorktree: {
+            [oldId]: [terminalTab('tab-1', oldId, `${INNER}/src`, null)],
+            [innerId]: [terminalTab('tab-2', innerId, `${INNER}/src`, `${innerId}@@4f1c`)]
+          },
+          openFilesByWorktree: {
+            [innerId]: [
+              {
+                filePath: innerFile,
+                relativePath: 'b.ts',
+                worktreeId: innerId,
+                language: 'typescript',
+                dirtyDraftContent: 'unsaved'
+              }
+            ]
+          },
+          activeFileIdByWorktree: { [innerId]: editorId(innerId, innerFile) },
+          browserUrlHistory: [
+            { url: innerUrl, normalizedUrl: '', title: '', lastVisitedAt: 0, visitCount: 1 }
+          ]
+        }
+      }
+    }
+
+    const inner = { from: INNER, to: 'C:\\orca\\app\\n', toInDistro: '/mnt/c/orca/app/n' }
+
+    it('moves only the inner one while the outer one stays', () => {
+      const { worktreeIds } = rekeyMovedWorktrees(nested(), {
+        repoIds: ['repo-a'],
+        folders: { ...folders, moved: [inner], stayed: [OLD] }
+      })
+      expect([...worktreeIds]).toEqual([[innerId, `repo-a::${inner.to}`]])
+      expect(movedFolderPath(innerFile, { ...folders, moved: [inner], stayed: [OLD] })).toBe(
+        `${inner.to}\\b.ts`
+      )
+    })
+
+    it('leaves the one that stayed as it was', () => {
+      const before = nested()
+      const { state, worktreeIds } = rekeyMovedWorktrees(before, {
+        repoIds: ['repo-a'],
+        folders: { ...folders, stayed: [INNER] }
+      })
+      expect([...worktreeIds]).toEqual([[oldId, newId]])
+      const { workspaceSession: session } = state
+      expect(session.tabsByWorktree[newId]).toMatchObject([{ startupCwd: `${INNER}/src` }])
+      expect({
+        ...session,
+        tabsByWorktree: { [innerId]: session.tabsByWorktree[innerId] }
+      }).toEqual({
+        ...before.workspaceSession,
+        tabsByWorktree: { [innerId]: before.workspaceSession.tabsByWorktree[innerId] }
+      })
+    })
+
+    it('never gives it the id of a folder that has not moved, even when it is not listed', () => {
+      const { worktreeIds } = rekeyMovedWorktrees(nested(), { repoIds: ['repo-a'], folders })
+      expect([...worktreeIds]).toEqual([[oldId, newId]])
+    })
+
+    it.each(['first', 'last'])('sends each to its own folder, the outer one %s', (order) => {
+      const moved = order === 'first' ? [folder, inner] : [inner, folder]
+      const { state } = rekeyMovedWorktrees(nested(), {
+        repoIds: ['repo-a'],
+        folders: { ...folders, moved }
+      })
+      const id = `repo-a::${inner.to}`
+      const { workspaceSession: session } = state
+      expect(session.tabsByWorktree[id]).toMatchObject([
+        { ptyId: `${id}@@4f1c`, startupCwd: `${inner.toInDistro}/src` }
+      ])
+      expect(session.openFilesByWorktree?.[id]).toMatchObject([
+        { filePath: `${inner.to}\\b.ts`, dirtyDraftContent: 'unsaved' }
+      ])
+      expect(session.browserUrlHistory?.[0].url).toBe('file:///C:/orca/app/n/x.html')
+    })
+  })
+
+  it('leaves the same Linux path in another distro', () => {
+    expect(movedFolderPath(`//wsl/debian${OLD}/x`, folders)).toBeNull()
+    expect(
+      movedFolderPath(`\\\\wsl.localhost\\Debian${OLD.replaceAll('/', '\\')}`, folders)
+    ).toBeNull()
+    expect(
+      movedFolderUrl('file://wsl.localhost/Debian/home/dev/app%20feature/x', folders)
+    ).toBeNull()
+  })
+
   it('is the same when it runs again after a crash', () => {
-    const scope = { repoIds: ['repo-a'], folders: [folder] }
+    const scope = { repoIds: ['repo-a'], folders }
     const once = rekeyMovedWorktrees(profile(), scope).state
     expect(rekeyMovedWorktrees(once, scope).state).toEqual(once)
   })
@@ -135,7 +231,7 @@ describe('rekeyMovedWorktrees', () => {
       distro: WSL_MOVER_DISTRO,
       worktreeIds: [[oldId, newId]],
       rootPaths: [],
-      movedFolders: [folder]
+      movedFolders: folders
     })
     const route = { executionHostId: 'local' }
     expect(
@@ -148,7 +244,7 @@ describe('rekeyMovedWorktrees', () => {
       JSON.stringify([newId, 'local', null, `${NEW}\\src\\a.ts`])
     )
     expect(keys.path(share('/home/dev/app feature-2/x'))).toBeNull()
-    expect(movedFolderPath(`//wsl/ubuntu${OLD}/Src`, folder)).toBe('c:/orca/app/feature 2/src')
+    expect(movedFolderPath(`//wsl/ubuntu${OLD}/Src`, folders)).toBe('c:/orca/app/feature 2/src')
     expect(keys.path(`${OLD}/x`)).toBeNull()
   })
 })
