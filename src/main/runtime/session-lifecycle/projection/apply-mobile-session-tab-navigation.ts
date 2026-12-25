@@ -249,8 +249,10 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     activeTab: RuntimeMobileSessionTerminalTab,
     ticket: number
   ): void {
-    const { hostPicks } = this.mobileSessionTabsByWorktree
-    if (!hostPicks.isLatest(worktreeId, ticket)) {
+    const snapshots = this.mobileSessionTabsByWorktree
+    // `snapshot` predates the waits; only the stored one tells what the host shows now.
+    const shown = snapshots.get(worktreeId)?.activeTabId ?? null
+    if (!snapshots.hostPicks.stands(worktreeId, ticket, shown, activeTab.id)) {
       return
     }
     const tabs = snapshot.tabs.map((candidate) => ({
@@ -271,8 +273,6 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
           snapshot.activeGroupId,
         publicationEpoch: `headless:${Date.now().toString(36)}`,
         snapshotVersion: snapshot.snapshotVersion + 1,
-        activeTabId: activeTab.id,
-        activeTabType: 'terminal',
         tabGroups,
         tabs
       },
@@ -280,7 +280,7 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     )
     const nextSnapshot = withLivePickHistory(snapshot, selected)
     this.persistHeadlessActiveSessionTab(worktreeId, activeTab, nextSnapshot, 'pick')
-    hostPicks.credit(ticket, () =>
+    snapshots.hostPicks.credit(ticket, () =>
       this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
     )
   }

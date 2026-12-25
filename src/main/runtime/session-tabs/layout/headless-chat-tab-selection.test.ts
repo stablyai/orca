@@ -139,6 +139,24 @@ it('drops a pending pick when the shown tab moved away and back meanwhile', asyn
   expect((await host.selection()).saved).toBe(host.chat(host.a).saved)
 })
 
+it('drops a pending terminal pick when the host showed another tab meanwhile', async () => {
+  const host = await headlessHost()
+  await host.pick(`agent-session:${host.a}`)
+  const pending = host.holdNext(host.terminalRow)
+  await pending.reached
+  const made = z.object({ tab: z.object({ parentTabId: z.string(), leafId: z.string() }) }).parse(
+    await host.r.call('owner-desk', 'session.tabs.createTerminal', {
+      worktree: host.worktree,
+      activate: true,
+      navigation: 'host'
+    })
+  )
+  await pending.finish()
+  const { listed, saved } = await host.selection()
+  expect(listed).toBe(`${made.tab.parentTabId}::${made.tab.leafId}`)
+  expect(saved).toBe(made.tab.parentTabId)
+})
+
 it("saves the owner's pick in a teammate's Home beside an open desktop window", async () => {
   const r = await rig({ firstOpen: true })
   publishHeadlessRuntimeGraph(r.runtime)
