@@ -46,7 +46,7 @@ import {
   requireChoicesCapability,
   signedOutError
 } from './connector-act-error'
-import { orcaCloudNeedsSignIn } from '../../../../shared/bots/host-orca-sign-in'
+import { orcaCloudNeedsSignIn } from '../../../../shared/bots/hosts/host-orca-sign-in'
 
 export { actFailure, ConnectorActError } from './connector-act-error'
 

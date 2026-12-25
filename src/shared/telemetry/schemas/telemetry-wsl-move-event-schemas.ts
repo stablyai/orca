@@ -35,8 +35,18 @@ export const WSL_MOVE_PHASE_VALUES = [
   'destination_committed'
 ] as const
 
-/** Why a move left a project here, or had none to take, when the reason is one worth counting. */
-export const WSL_MOVE_LEFT_OUT_REASON_VALUES = ['outside_workspace_tabs'] as const
+/** Why a move left projects here, or had none to take, when the reason is one worth counting. */
+export const WSL_MOVE_LEFT_OUT_REASON_VALUES = [
+  'outside_workspace_tabs',
+  'saved_state_blocked',
+  'shared_automation_blocked',
+  'saved_state_clash'
+] as const
+
+/** Each reason once, however many projects have it: one row says all of them. */
+const leftOutReasonsSchema = lazyZodSchema(() =>
+  z.array(z.enum(WSL_MOVE_LEFT_OUT_REASON_VALUES)).min(1).max(4)
+)
 
 /** Why a move was put back to zero, or is waiting for its host. */
 export const WSL_MOVE_RESET_REASON_VALUES = [
@@ -120,7 +130,7 @@ export const wslMoveSchema = lazyZodSchema(() =>
       // Only with a `pause_failed` refusal.
       pause_reason: z.enum(WSL_MOVE_PAUSE_REASON_VALUES).optional(),
       unproven_chats_bucket: z.enum(WSL_MOVE_UNPROVEN_CHATS_BUCKETS).optional(),
-      left_out_reason: z.enum(WSL_MOVE_LEFT_OUT_REASON_VALUES).optional()
+      left_out_reasons: leftOutReasonsSchema.optional()
     })
     .strict()
 )
@@ -188,7 +198,7 @@ export const wslMoveOrchestratorSchema = lazyZodSchema(() =>
       refusal: z.enum(WSL_MOVE_REFUSAL_VALUES),
       reset_reason: z.enum(WSL_MOVE_RESET_REASON_VALUES),
       pause_reason: z.enum(WSL_MOVE_PAUSE_REASON_VALUES).optional(),
-      left_out_reason: z.enum(WSL_MOVE_LEFT_OUT_REASON_VALUES).optional(),
+      left_out_reasons: leftOutReasonsSchema.optional(),
       park_reason: z.enum(WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES),
       attempt_bucket: z.enum(WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS),
       presence: z.enum(WSL_MOVE_ORCHESTRATOR_PRESENCE_VALUES).optional()

@@ -82,6 +82,7 @@ export async function cleanByAtomicMove(input: {
   getLiveAttrsGitArgs?: () => readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   backup: RawWorkspaceBackup
+  assertFolderHolds?: () => Promise<void>
 }): Promise<boolean> {
   const { targets, attrPaths } = await discoverCleanTargetsPreservingLfs({
     ...input,
@@ -94,6 +95,8 @@ export async function cleanByAtomicMove(input: {
   }
   let movedAny = false
   for (const candidate of targets) {
+    // Per file: the search took a while, and a sibling worktree can hold the same names.
+    await input.assertFolderHolds?.()
     const outcome = await input.backup.moveOutPath(input.target.cwd, candidate, input.wslDistro)
     if (outcome === 'invalid') {
       throw new Error(`Could not move untracked path during restore: ${candidate}`)
@@ -164,6 +167,7 @@ export async function runRestoreCleanPasses(input: {
   getLiveAttrsGitArgs?: () => readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   backup: RawWorkspaceBackup | undefined
+  assertFolderHolds?: () => Promise<void>
   recreateWorkspace: () => Promise<unknown>
 }): Promise<void> {
   await input.recreateWorkspace()

@@ -299,7 +299,10 @@ async function putBack(
   if (reset.outcome === 'unverifiable') {
     return { outcome: 'waiting-for-host', ...failed, detail: `${detail}; ${reset.reason}` }
   }
-  if (detail === 'wsl_move_cancelled' || detail === 'wsl_move_scope_changed') {
+  if (detail === 'wsl_move_cancelled') {
+    return refusal(detail, { afterPause: true })
+  }
+  if (detail === 'wsl_move_scope_changed') {
     return refusal(detail)
   }
   if (cause instanceof WslMoveStop && cause.refusal) {

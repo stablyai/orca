@@ -42,8 +42,8 @@ import {
   isSecondarySidebarWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { readRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
-import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
-import { computeBotWindowUnmountedRows } from '@/components/bots/bot-window-shortcut-targets'
+import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
+import { computeBotWindowUnmountedRows } from '@/components/bots/hosts/bot-window-shortcut-targets'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import {
   getWindowSidebarFilters,
