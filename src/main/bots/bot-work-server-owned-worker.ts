@@ -74,7 +74,7 @@ export function projectServerOwnedWorker(
           progressUpdatedAt: progress.updatedAt ? epochMs(progress.updatedAt) : null
         }
       : {}),
-        stopped: state === 'stopped',
+    stopped: state === 'stopped',
     // Its Dispatch failed there before any worker ran.
     startFailed: record.worker_state === null && record.status === 'failed',
     host: record.environment_id,
