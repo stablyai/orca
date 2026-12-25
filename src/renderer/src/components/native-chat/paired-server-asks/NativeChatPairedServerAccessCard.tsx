@@ -66,7 +66,7 @@ export function NativeChatPairedServerAccessCard({
                   role="group"
                   aria-label={titleFor(server)}
                   data-native-chat-approval-card="true"
-                  className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-2 rounded-[12px] border border-(--chat-composer-border) bg-card py-2.5 pr-2.5 pl-3 shadow-sm dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))]"
+                  className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-2 rounded-[12px] border border-border bg-card py-2.5 pr-2.5 pl-3 shadow-sm dark:border-foreground/10 dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))]"
                 >
                   {/* Mixed here, not --status-warning-text: that one resolves against a theme's foreground. */}
                   <ShieldQuestion
