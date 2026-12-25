@@ -88,7 +88,9 @@ export class AutomationPersistence {
   ) {}
 
   listAutomations(): Automation[] {
-    return listAutomationsOperation(this.runtime.state)
+    return this.runtime.automationList.list(this.runtime.state.automations, () =>
+      listAutomationsOperation(this.runtime.state)
+    )
   }
 
   listAutomationsForScope(params?: AutomationListParams | null): AutomationListResult {
