@@ -1,18 +1,20 @@
+import { withoutBlockedFullAccessWords } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { claudeChatConnectionOpener } from '../../relay/claude-kept-agent-connection'
+import { allowedClaudeLaunchOptions } from '../launch/claude-structured-permission-options'
 import { claudeLaunchPermissions } from '../permissions/claude-structured-inbound-control'
 import * as replay from '../turns/claude-replay-turn-resolution'
 import { claudeFrameSendFacts } from '../turns/claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
+import { reportClaudeHeldSends } from '../dispatch/claude-held-send-reports'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import * as proof from '../startup/claude-structured-init-proof'
-import { claudeConfigDirEnvPatch } from '../launch/claude-config-dir-pin'
+import { withClaudeConfigDirEnv } from '../launch/claude-config-dir-pin'
 import { claudeProcessIdentity } from './claude-structured-owner-identity'
 import { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
 import { adoptClaudeStructuredSpawnOptions } from '../launch/claude-structured-spawn-options'
-import { observeClaudeFrameModels } from '../turns/claude-structured-execution-observations'
-import { observeClaudeFastModeFacts } from '../launch/claude-structured-session-options'
+import * as observations from '../turns/claude-structured-execution-observations'
 import { reportClaudeOptions } from '../startup/claude-structured-session-publication'
 import * as publication from '../startup/claude-structured-session-publication'
 import type * as sessionState from '../claude-structured-session-state'
@@ -21,31 +23,27 @@ import * as startupExit from '../startup/claude-structured-session-startup-exit'
 import { readClaudeTranscriptEntryUuid } from '../../transcripts/claude-transcript-entry-uuid'
 import { claudeTurnResumePointWriter } from '../turns/claude-structured-resume-point'
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
-import { resolveClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
+import {
+  resolveClaudeAcquisitionLaunch,
+  verifyClaudeTargetAuth
+} from '../launch/claude-structured-acquisition-launch'
 import * as journal from '../journal/claude-structured-session-journal-control'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
 import * as ui from './claude-structured-plugin-ui-recovery'
 import { observeClaudeRootInit } from '../permissions/claude-permission-mode-ladder'
+import { claudeBypassRefused } from '../permissions/claude-full-access-refusal'
 import {
   acceptsClaudeAcquisitionMessage,
   withoutKeptClaudeUsage,
   withClaudeAcquisitionUsage
-} from './claude-structured-acquisition-message'
+} from './claude-structured-acquisition-frames'
 
-export async function acquireClaudeSession({
-  input,
-  deps,
-  sessions,
-  acquisitions,
-  exits,
-  naming,
-  callbacks
-}: Omit<
-  Parameters<typeof resolveClaudeAcquisitionLaunch>[0],
-  'previous' | 'attempt'
->): Promise<AgentSessionAcquisition> {
+export async function acquireClaudeSession(
+  args: Omit<Parameters<typeof resolveClaudeAcquisitionLaunch>[0], 'previous' | 'attempt'>
+): Promise<AgentSessionAcquisition> {
+  const { input, deps, sessions, acquisitions, exits, naming, callbacks } = args
   const sessionId = input.identity.sessionId
   const prompts = new ClaudePromptRegistry()
   const { previous, attempt } = acquisitions.start(sessionId, prompts)
@@ -99,7 +97,7 @@ export async function acquireClaudeSession({
       observeClaudeRootInit(liveSession, firstRootInit)
     }
     const permissionChanged = proof.observeClaudeReportedPermissionMode(observedOptions, message)
-    const modelReport = observeClaudeFrameModels(liveSession, message, init?.model)
+    const modelReport = observations.observeClaudeFrameModels(liveSession, message, init?.model)
     if (init) {
       initProof.resolve(init)
       if (liveSession) {
@@ -113,7 +111,7 @@ export async function acquireClaudeSession({
     const leafAtFrame = observedLeafUuid
     if (liveSession) {
       liveSession.leafUuid = observedLeafUuid
-      observeClaudeFastModeFacts(liveSession, message)
+      observations.observeClaudeSessionFrameFacts(liveSession, message)
       if (message.type === 'result' && sessions.get(sessionId) === liveSession) {
         reportClaudeOptions(liveSession, sessions, input, deps.requestTimeoutMs, attempt, callbacks)
       }
@@ -171,18 +169,11 @@ export async function acquireClaudeSession({
     deliver(event, () => callbacks.emit(liveSession, input.events, event))
 
   try {
-    const launch = await resolveClaudeAcquisitionLaunch({
-      input,
-      deps,
-      sessions,
-      acquisitions,
-      exits,
-      callbacks,
-      previous,
-      attempt
-    })
+    const launch = await resolveClaudeAcquisitionLaunch({ ...args, previous, attempt })
     launched = withClaudeAcquisitionUsage(input, deps.bindAccountRateLimits, launch)
-    const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch)
+    const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch, () =>
+      liveSession ? claudeBypassRefused(liveSession) : false
+    )
     naming?.launch(launch)
     attempt.launch = launch
     observedLeafUuid = launch.resumeLeafUuid
@@ -191,13 +182,18 @@ export async function acquireClaudeSession({
       openChat(
         {
           pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
-          prefixArgs: launch.prefixArgs,
-          options: launch.options,
+          // Again after the waits: a team rule can arrive while the launch resolves.
+          prefixArgs:
+            launch.prefixArgs &&
+            withoutBlockedFullAccessWords(
+              'claude',
+              [...launch.prefixArgs],
+              launch.configuredProgram
+            ),
+          options: allowedClaudeLaunchOptions(launch.options),
           cwd: launch.cwd,
-          env: {
-            ...launch.env,
-            ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env })
-          },
+          env: withClaudeConfigDirEnv(launch.env, launch.claudeConfigDir),
+          ...(launch.beforeSpawn ? { beforeSpawn: launch.beforeSpawn } : {}),
           ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
         },
         {
@@ -240,6 +236,9 @@ export async function acquireClaudeSession({
     ).catch((error: unknown) => {
       throw childEnded ?? error
     })
+    if (input.targetAccount) {
+      await verifyClaudeTargetAuth(connection, initProof, deps.requestTimeoutMs)
+    }
     acquisitions.assertCurrent(sessionId, attempt)
     if (connection.closed) {
       throw (
@@ -269,6 +268,7 @@ export async function acquireClaudeSession({
     })
     session.reportedOptions = observedOptions
     liveSession = session
+    reportClaudeHeldSends(session, () => deps.onHeldSendsChanged?.({ sessionId }))
     session.firstRootInit = firstRootInit
     session.orderedPermissionMode = permissions.orderedMode
     session.liveFullAccess = permissions.liveFullAccess

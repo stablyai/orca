@@ -12,6 +12,7 @@ import {
   probeInstallLockExistsCommand
 } from '../install/remote-install-lock-commands'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   ORCAD_FENCE_OWNER_FILENAME,
   posixOrcadFenceOwnedTest,
@@ -31,6 +32,10 @@ import {
   readOrcadActivationTransaction,
   writeOrcadActivationTransaction
 } from './orcad-activation-transaction-store'
+import {
+  clearOrcadActivationFailure,
+  noteOrcadActivationFailure
+} from './orcad-activation-failure-note'
 
 const ORCAD_ACTIVATION_MAX_READINESS_TIMEOUT_MS = 5 * 60_000
 
@@ -109,15 +114,22 @@ export async function withOrcadActivationLock<T>(
       })
     )
     await (retain ? orphanRetainedFence(options, fence) : releaseActivationFence(options, fence))
+    // This run settled; an older failure no longer explains a busy fence.
+    clearOrcadActivationFailure(options)
     return result
   } catch (error) {
+    // A fence this leaves behind reads as busy until it ages; recovery names this cause then.
+    noteOrcadActivationFailure(options, error)
     // Unconfirmed host work may still mutate state, so do not age its fence.
     if (!isUnconfirmedSshCommandTermination(error)) {
       await (
-        retainOnError ? orphanRetainedFence(options, fence) : releaseActivationFence(options, fence)
+        retainOnError
+          ? orphanRetainedFence(options, fence)
+          : // Released: a fence still busy later is another run's, which this failure doesn't explain.
+            releaseActivationFence(options, fence).then(() => clearOrcadActivationFailure(options))
       ).catch((releaseError: unknown) => {
         console.warn(
-          `[orcad] Failed to release activation lock after an error: ${releaseError instanceof Error ? releaseError.message : String(releaseError)}`
+          `[orcad] Failed to release activation lock after an error: ${errorMessage(releaseError)}`
         )
       })
     }

@@ -1,0 +1,51 @@
+/* Hairline gradient border; a highlight sweeps across it once on hover. */
+.link {
+  position: relative;
+  isolation: isolate;
+}
+
+.link::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(
+    110deg,
+    rgb(255 255 255 / 0.22) 0%,
+    rgb(255 255 255 / 0.1) 30%,
+    rgb(255 255 255 / 0.1) 38%,
+    rgb(255 255 255 / 0.7) 50%,
+    rgb(255 255 255 / 0.1) 62%,
+    rgb(255 255 255 / 0.1) 70%,
+    rgb(255 255 255 / 0.22) 100%
+  );
+  background-size: 300% 100%;
+  background-position: 100% 0;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  transition: background-position 1200ms cubic-bezier(0.45, 0, 0.25, 1);
+  pointer-events: none;
+}
+
+.link:hover::before,
+.link:focus-visible::before {
+  background-position: 0 0;
+}
+
+.link[aria-current='page']::before {
+  background: rgb(255 255 255 / 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link::before {
+    transition: none;
+  }
+
+  .link:hover::before,
+  .link:focus-visible::before {
+    background: rgb(255 255 255 / 0.35);
+  }
+}

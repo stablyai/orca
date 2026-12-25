@@ -33,6 +33,7 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
   const sent: Record<string, unknown>[] = []
   const writes: { identity: AgentJournalItemIdentity; body: AgentJournalItemBody }[] = []
   const itemsById = new Map<string, AgentJournalItemBody>()
+  const heldChanges: string[][] = []
   const lateSettlements: ({ sessionId: string } & ClaudeLateDispatchOutcome)[] = []
 
   const sink: StructuredAgentSessionEventSink = {
@@ -47,6 +48,9 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
   let tick = 10_000
   const adapter = new ClaudeStructuredSessionAdapter({
     now: () => tick,
+    onHeldSendsChanged: ({ sessionId }) => {
+      heldChanges.push([...(adapter.heldSends(sessionId) ?? [])])
+    },
     onDispatchSettledLate: (settlement) => {
       lateSettlements.push(settlement)
     },
@@ -131,7 +135,7 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
     })
   }
 
-  const openFirstTurn = async (): Promise<string> => {
+  const openFirstTurn = async (claudeCodeVersion: string | null = '2.1.339'): Promise<string> => {
     await adapter.dispatch({
       sessionId: 'chat-1',
       clientMessageId: 'client-1',
@@ -162,6 +166,7 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
       subtype: 'init',
       model: 'claude-haiku-4-5-20251001',
       permissionMode: 'default',
+      ...(claudeCodeVersion ? { claude_code_version: claudeCodeVersion } : {}),
       uuid: 'init-1'
     })
     emit(10_787, { type: 'system', subtype: 'status', status: 'requesting', uuid: 'status-1' })
@@ -225,7 +230,8 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
     turnWrites,
     finalTurns,
     failureKinds,
-    lateSettlements
+    lateSettlements,
+    heldChanges
   }
 }
 
@@ -406,93 +412,5 @@ describe('Claude steer handoff when a steer aborts before assistant output', () 
         bot: true
       })
     ).toEqual({ outcome: 'cancelled' })
-  })
-
-  it('still cancels a held steered turn if a Stop makes the session go idle before the steer runs', async () => {
-    const h = openHarness()
-    await h.startSession()
-    const promptUuid = await h.openFirstTurn()
-
-    await h.adapter.dispatch({
-      sessionId: 'chat-1',
-      clientMessageId: 'client-2',
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'steer' }] },
-      fence: 1
-    })
-    const steerUuid = sentUuid(h.sent[1])
-
-    h.emit(11_983, {
-      type: 'result',
-      subtype: 'error_during_execution',
-      is_error: true,
-      terminal_reason: 'aborted_streaming',
-      duration_ms: 1233,
-      num_turns: 1,
-      uuid: 'res-1',
-      user_message_uuid: promptUuid
-    })
-    h.emit(11_990, {
-      type: 'command_lifecycle',
-      command_uuid: steerUuid,
-      state: 'cancelled',
-      uuid: 'lc-cancel-steer'
-    })
-    h.emit(12_000, {
-      type: 'system',
-      subtype: 'session_state_changed',
-      state: 'idle',
-      uuid: 'st-idle-after-stop'
-    })
-
-    const turns = h.finalTurns()
-    expect(turns).toHaveLength(1)
-    expect(turns[0]).toMatchObject({ state: 'interrupted', outcome: 'cancellation' })
-    expect(turns[0]!.steered).toBeUndefined()
-    expect(
-      connectorReplyTurnOutcome({
-        outcome: turns[0]!.outcome!,
-        steered: turns[0]!.steered,
-        prose: '',
-        bot: true
-      })
-    ).toEqual({ outcome: 'cancelled' })
-  })
-
-  it('still reports notSignedIn when a 401 auth-retry interrupt lands while a steer waiter is queued', async () => {
-    const h = openHarness({ holdInterrupt: true })
-    await h.startSession()
-    const promptUuid = await h.openFirstTurn()
-
-    await h.adapter.dispatch({
-      sessionId: 'chat-1',
-      clientMessageId: 'client-2',
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'steer' }] },
-      fence: 1
-    })
-
-    // Attempt 3 of a 401 retry triggers Orca's auth-retry interrupt while the steer waiter is still live.
-    h.emit(12_050, {
-      type: 'system',
-      subtype: 'api_retry',
-      attempt: 3,
-      max_retries: 10,
-      error_status: 401,
-      error: 'authentication_failed',
-      uuid: 'retry-401'
-    })
-    h.emit(12_060, {
-      type: 'result',
-      subtype: 'error_during_execution',
-      is_error: true,
-      terminal_reason: 'aborted_streaming',
-      duration_ms: 1250,
-      num_turns: 1,
-      uuid: 'res-auth',
-      user_message_uuid: promptUuid
-    })
-
-    expect(h.failureKinds()).toEqual(['notSignedIn'])
-    expect(h.finalTurns()).toHaveLength(1)
-    expect(h.finalTurns()[0]).toMatchObject({ state: 'completed', outcome: 'failure' })
   })
 })

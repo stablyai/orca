@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useTerminalQuickCommandHosts } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 import { useVisibleTerminalQuickCommandHosts } from '@/lib/terminal/quick-commands/use-visible-terminal-quick-command-hosts'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -66,8 +67,8 @@ function NativeChatQuickCommandsMenuItems({
   const { worktreeId, groupId } = pane
   const candidate =
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? null : getRepoIdFromWorktreeId(worktreeId)
-  const repo = useAppStore((state) =>
-    candidate ? (getIndexedReposById(state.repos, candidate)[0] ?? null) : null
+  const repo = useAppStoreKey('repos', (repos) =>
+    candidate ? (getIndexedReposById(repos, candidate)[0] ?? null) : null
   )
   const repoId = repo?.id ?? null
   const { hosts, executionHostId, refreshRemoteHost, remoteHostLoadFailed, remoteHostPending } =

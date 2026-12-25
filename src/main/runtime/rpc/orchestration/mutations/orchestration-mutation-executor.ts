@@ -15,6 +15,7 @@ import {
 } from '../../../orchestration/db/mutation-receipts/replay-only-request'
 import type { RpcRequest } from '../../core'
 import { isTerminalSendRefusedBeforeWake } from '../../methods/terminal/terminal-send-pre-wake-refusal'
+import { markEffectFreeRefusal } from '../../responses/effect-free-refusal'
 import {
   attachMutationReceipt,
   CHECKPOINT_RESUMED_METHODS,
@@ -27,6 +28,7 @@ import {
   readPromptBasePayloadHash,
   readPendingCheckpoint,
   readPromptBindingPayloadHash,
+  readTerminalPromptBindingHash,
   replayStableCallerParams,
   shouldObserveCompletedMutation,
   stripMutationReplayNudge
@@ -98,19 +100,24 @@ export class OrchestrationMutationExecutor {
     const key = `${callerFingerprint}:${requestId}`
     const isPromptMutation = isTerminalPromptMutation(request.method, params)
     const existingPromptReceipt = isPromptMutation
-      ? db.getMutationReceipt(callerFingerprint, requestId)
+      ? db.mutationReceipts.getMutationReceipt(callerFingerprint, requestId)
       : undefined
-    // Input the handler always refuses keeps no receipt, so nothing binds to (or wakes) a slept agent; a replay gets the same refusal.
-    if (
-      isPromptMutation &&
-      !existingPromptReceipt &&
-      (await isTerminalSendRefusedBeforeWake(params))
-    ) {
-      return await invoke()
-    }
+    let newPromptBindingHash: string | null = null
     if (isPromptMutation && !existingPromptReceipt) {
-      // A slept agent resumes in place first, so the prompt binds to its woken process.
-      await this.runtime.wakeSleptAgentHandle((params as { terminal: string }).terminal, {})
+      try {
+        // Input the handler always refuses keeps no receipt, so nothing binds to (or wakes) a slept agent; a replay gets the same refusal.
+        if (await isTerminalSendRefusedBeforeWake(params)) {
+          return await invoke()
+        }
+        // A slept agent resumes in place first, so the prompt binds to its woken process.
+        await this.runtime.wakeSleptAgentHandle((params as { terminal: string }).terminal, {})
+        newPromptBindingHash = hashCanonical(
+          this.runtime.getTerminalPromptRequestBinding((params as { terminal: string }).terminal)
+        )
+      } catch (error) {
+        // Nothing before the receipt begins can reach the terminal.
+        throw markEffectFreeRefusal(error)
+      }
     }
     if (
       existingPromptReceipt &&
@@ -119,7 +126,8 @@ export class OrchestrationMutationExecutor {
     ) {
       throw new OrchestrationError(
         'request_mismatch',
-        `Mutation request ${requestId} was already used with different input.`
+        `Mutation request ${requestId} was already used with different input.`,
+        { effectsApplied: false }
       )
     }
     const recordedPromptBindingHash = existingPromptReceipt
@@ -129,13 +137,11 @@ export class OrchestrationMutationExecutor {
     const promptBindingChanged =
       recordedPromptBindingHash !== null &&
       recordedPromptBindingHash !==
-        this.readTerminalPromptBindingHash((params as { terminal: string }).terminal)
+        readTerminalPromptBindingHash(this.runtime, (params as { terminal: string }).terminal)
     const payloadHash = existingPromptReceipt
       ? existingPromptReceipt.payload_hash
-      : isPromptMutation
-        ? `${basePayloadHash}:${hashCanonical(
-            this.runtime.getTerminalPromptRequestBinding((params as { terminal: string }).terminal)
-          )}`
+      : newPromptBindingHash !== null
+        ? `${basePayloadHash}:${newPromptBindingHash}`
         : basePayloadHash
     const identity = { callerFingerprint, requestId, method, payloadHash }
     const replayReceipt = (result: unknown) =>
@@ -148,7 +154,7 @@ export class OrchestrationMutationExecutor {
         method !== 'orchestration.send' ||
         !readMutationReplayNudge(result)
       ) {
-        db.completeMutationReceipt({ ...identity, receipt, expectedReceipt })
+        db.mutationReceipts.completeMutationReceipt({ ...identity, receipt, expectedReceipt })
       }
       return { publicReceipt: stripMutationReplayNudge(receipted), storedReceipt: receipt }
     }
@@ -169,7 +175,7 @@ export class OrchestrationMutationExecutor {
       ? { disposition: existingPromptReceipt.state, row: existingPromptReceipt }
       : atomicWorkerAcceptance
         ? beginAtomicWorkerReceipt(db, identity, requireExisting)
-        : db.beginMutationReceipt(identity, { requireExisting })
+        : db.mutationReceipts.beginMutationReceipt(identity, { requireExisting })
     const pending = begun.disposition === 'pending'
     // A checkpointed send re-enters under the chat's own operation ID, which the chat dedupes.
     const pendingCheckpoint =
@@ -256,20 +262,16 @@ export class OrchestrationMutationExecutor {
     }
     // A resumed checkpoint may already have been applied before the restart.
     let effectPossible = pendingCheckpoint !== undefined
+    const saveCheckpoint = (receipt: string): void => {
+      db.mutationReceipts.checkpointPendingMutationReceipt({ ...identity, receipt })
+    }
     const active = Promise.resolve().then(() =>
       invoke({
         identity,
         recordReceipt,
-        checkpointReceipt: (checkpoint) => {
-          db.checkpointPendingMutationReceipt({ ...identity, receipt: JSON.stringify(checkpoint) })
-        },
+        checkpointReceipt: (checkpoint) => saveCheckpoint(JSON.stringify(checkpoint)),
         ...(pendingCheckpoint !== undefined ? { pendingCheckpoint } : {}),
-        markWorkerDoneEffectFree: () => {
-          db.checkpointPendingMutationReceipt({
-            ...identity,
-            receipt: EFFECT_FREE_WORKER_DONE_CHECKPOINT
-          })
-        },
+        markWorkerDoneEffectFree: () => saveCheckpoint(EFFECT_FREE_WORKER_DONE_CHECKPOINT),
         markEffectPossible: () => {
           effectPossible = true
         }
@@ -288,7 +290,9 @@ export class OrchestrationMutationExecutor {
         (!(isPromptMutation || CHECKPOINT_RESUMED_METHODS.has(method)) || !effectPossible) &&
         !(error instanceof OrchestrationError && error.code === 'operation_unknown')
       ) {
-        db.discardPendingMutationReceipt(callerFingerprint, requestId)
+        db.mutationReceipts.discardPendingMutationReceipt(callerFingerprint, requestId)
+        // A prompt that kept no receipt was refused before any byte could reach its terminal.
+        throw isPromptMutation ? markEffectFreeRefusal(error) : error
       }
       throw error
     } finally {
@@ -298,17 +302,9 @@ export class OrchestrationMutationExecutor {
     }
   }
 
-  // Gone or unreadable prompt terminals count as changed bindings.
-  private readTerminalPromptBindingHash(handle: string): string | null {
-    try {
-      return hashCanonical(this.runtime.getTerminalPromptRequestBinding(handle))
-    } catch {
-      return null
-    }
-  }
-
   getLocalAuthenticatedCallerFingerprint(): string {
-    return this.runtime.getOrchestrationDb().getOrCreateLocalMutationCallerFingerprint()
+    const { mutationReceipts } = this.runtime.getOrchestrationDbForReceipts()
+    return mutationReceipts.getOrCreateLocalMutationCallerFingerprint()
   }
 }
 

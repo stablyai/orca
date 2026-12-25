@@ -6,7 +6,8 @@ import {
   CLI_BOOLEAN_FLAGS,
   CLI_GLOBAL_FLAGS,
   CLI_GLOBAL_VALUE_FLAGS,
-  findCliCommandIndex
+  findCliCommandIndex,
+  isCliSwitchValueOn
 } from '../../shared/cli/cli-argument-boundary'
 
 export type ParsedArgs = {
@@ -19,10 +20,10 @@ const GLOBAL_FLAGS = CLI_GLOBAL_FLAGS
 const GLOBAL_VALUE_FLAGS = new Set(CLI_GLOBAL_VALUE_FLAGS)
 /** Global flags a local-only command offers; it still accepts the remote selectors, only to refuse them. */
 export const LOCAL_COMMAND_FLAGS = GLOBAL_FLAGS.filter((flag) => !GLOBAL_VALUE_FLAGS.has(flag))
+const GLOBAL_SWITCHES = new Set(LOCAL_COMMAND_FLAGS)
 const BOOLEAN_FLAGS = CLI_BOOLEAN_FLAGS
 
 export const REPEATED_FLAG_SEPARATOR = '\u0000'
-const REPEATABLE_STRING_FLAGS = new Set(['label', 'skill'])
 
 function setFlagValue(
   flags: Map<string, string | boolean>,
@@ -89,7 +90,10 @@ export function parseArgs(
     // --flag=value permits values starting with -- without treating them as another flag.
     const equalsIndex = assignment.indexOf('=')
     if (equalsIndex !== -1) {
-      flagEntries.push([assignment.slice(0, equalsIndex), assignment.slice(equalsIndex + 1)])
+      const name = assignment.slice(0, equalsIndex)
+      const value = assignment.slice(equalsIndex + 1)
+      // Why: handlers test global switches with flags.has, so `--json=false` must clear the flag.
+      flagEntries.push([name, GLOBAL_SWITCHES.has(name) ? isCliSwitchValueOn(value) : value])
       continue
     }
 
@@ -114,16 +118,19 @@ export function parseArgs(
     i += 1
   }
 
-  const declared = specForPathPrefix(specs, commandPath)?.repeatableFlags
-  const repeatable = declared
-    ? new Set([...REPEATABLE_STRING_FLAGS, ...declared])
-    : REPEATABLE_STRING_FLAGS
+  const commandSpec = specForPathPrefix(specs, commandPath)
+  const repeatable = new Set(commandSpec?.repeatableFlags)
   const flags = new Map<string, string | boolean>()
   for (const [name, value] of flagEntries) {
     if (typeof value === 'string') {
       setFlagValue(flags, name, value, repeatable)
+    } else if (value) {
+      // Why: a later bare switch must not hide `--secure=false` from the does-not-take-a-value check.
+      if (!(typeof flags.get(name) === 'string' && isBooleanFlag(name, commandSpec))) {
+        flags.set(name, true)
+      }
     } else {
-      flags.set(name, value)
+      flags.delete(name)
     }
   }
   return { commandPath, flags }
@@ -180,7 +187,7 @@ export function normalizeCommandPositionals(specs: CommandSpec[], parsed: Parsed
   for (const spec of specs) {
     const positionalArgs = spec.positionalArgs ?? []
     // Alias-only paths still need canonicalization without positional arguments.
-    if (positionalArgs.length === 0 && !spec.aliases) {
+    if (positionalArgs.length === 0 && !spec.aliases && !spec.retiredPaths) {
       continue
     }
     for (const base of specPaths(spec)) {
@@ -254,7 +261,7 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
   }
 
   const pageAllowed = supportsBrowserPageFlag(spec)
-  const repeatable = new Set([...REPEATABLE_STRING_FLAGS, ...(spec.repeatableFlags ?? [])])
+  const repeatable = new Set(spec.repeatableFlags)
   for (const [flag, value] of parsed.flags) {
     const isGlobalFlag = GLOBAL_FLAGS.includes(flag)
     if (GLOBAL_VALUE_FLAGS.has(flag) && (typeof value !== 'string' || value.length === 0)) {
@@ -264,11 +271,11 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
       throw new RuntimeClientError(
         'invalid_argument',
         `Unknown flag --${flag} for command: ${spec.path.join(' ')}`,
-        unknownFlagData(flag, effectiveAllowedFlags(spec))
+        unknownFlagData(flag, effectiveAllowedFlags(spec), spec.path.join(' '))
       )
     }
     // Why: handlers read `--enter=true` as absent and `--all=false` as present.
-    if (typeof value === 'string' && !isGlobalFlag && isBooleanFlag(flag, spec)) {
+    if (typeof value === 'string' && isBooleanFlag(flag, spec)) {
       throw new RuntimeClientError('invalid_argument', `--${flag} does not take a value.`)
     }
     if (repeatable.has(flag) && !BOOLEAN_FLAGS.has(flag) && typeof value !== 'string') {

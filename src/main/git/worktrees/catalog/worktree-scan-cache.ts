@@ -17,7 +17,7 @@ import { withRepositoryGitCause } from '../../repository-git-cause'
 const inFlightRawWorktreeGraphs = new Map<string, Promise<GitWorktreeInfo[]>>()
 const worktreeScanGenerations = new Map<string, number>()
 
-function hasInFlightWorktreeScanForRepo(canonicalRepoPath: string): boolean {
+export function hasInFlightWorktreeScanForRepo(canonicalRepoPath: string): boolean {
   const keyPrefix = `${canonicalRepoPath}\0`
   for (const key of inFlightRawWorktreeGraphs.keys()) {
     if (key.startsWith(keyPrefix)) {
@@ -176,13 +176,13 @@ export async function listWorktreesSharedStrict(
   return annotateSparseCheckoutStatus(repoPath, filterVisibleWorktrees(worktrees, options), options)
 }
 
-/** Isolate scans that reject failures but return [] for confirmed missing/non-repos. */
+/** Isolate graph-only scans that reject failures but return [] for confirmed missing/non-repos. */
 export async function listWorktreesSharedStrictAllowingTrueEmpty(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
   try {
-    return await listWorktreesSharedStrict(repoPath, options)
+    return await listVisibleWorktreeGraphSharedStrict(repoPath, options)
   } catch (err) {
     if (options.signal?.aborted) {
       throw err

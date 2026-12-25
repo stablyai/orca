@@ -8,8 +8,8 @@ import { isCustomAgentId, type CustomAgentId } from '../generation/commit-messag
 import { isTuiAgent } from '../../../agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import type { AgentPermissionChoice } from '../../../agent-launch/permissions/tui-agent-permission-choice'
+import { isPlainRecord } from '../../../validation/plain-record'
 import {
-  isRecord,
   normalizeSourceControlActionLaunchPreferences,
   readActionModelSelection
 } from './source-control-action-model-selection'
@@ -109,25 +109,6 @@ export const AI_ACTION_IDS = [
   ...SOURCE_CONTROL_LAUNCH_ACTION_IDS
 ] as const satisfies readonly AiActionId[]
 
-export const SOURCE_CONTROL_TEXT_ACTION_LABELS: Record<SourceControlTextActionId, string> = {
-  commitMessage: 'Commit message',
-  pullRequest: 'Pull request details',
-  branchName: 'Branch name'
-}
-
-export const SOURCE_CONTROL_LAUNCH_ACTION_LABELS: Record<SourceControlLaunchActionId, string> = {
-  fixCommitFailure: 'Commit failure fixes',
-  fixPushFailure: 'Push failure fixes',
-  fixChecks: 'Broken checks fixes',
-  resolveConflicts: 'Conflict resolution',
-  resolveComments: 'Review comment resolution'
-}
-
-export const SOURCE_CONTROL_ACTION_LABELS: Record<SourceControlActionId, string> = {
-  ...SOURCE_CONTROL_TEXT_ACTION_LABELS,
-  ...SOURCE_CONTROL_LAUNCH_ACTION_LABELS
-}
-
 export const DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES: Record<AiActionId, string> = {
   commitMessage: '{basePrompt}',
   pullRequest: '{basePrompt}',
@@ -155,7 +136,7 @@ export function normalizeSourceControlActionRecipe(
   value: unknown,
   launchAction = false
 ): SourceControlActionRecipe | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
 
@@ -205,7 +186,7 @@ export function canonicalActionLaunchPreferences(
 export function normalizeSourceControlAiActionDefaults(
   value: unknown
 ): SourceControlAiActionDefaults | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
 

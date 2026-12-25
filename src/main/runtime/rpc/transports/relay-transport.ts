@@ -1,3 +1,4 @@
+import type { Agent } from 'node:http'
 import { Agent as HttpsAgent } from 'node:https'
 import type WebSocket from 'ws'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
@@ -21,6 +22,20 @@ const MAX_RELAY_MESSAGE_BYTES = 1024 * 1024
 // Terminate normally closes next tick; cap slow teardown at 5s so dead sockets cannot block stop or quit.
 export const RELAY_SOCKET_CLOSE_TIMEOUT_MS = 5_000
 const RELAY_SOCKET_CLOSE_WAIT_CONCURRENCY = 32
+
+/** A relay data socket; without an agent it honors the proxy environment. */
+export function createRelayDataSocket(
+  url: string,
+  headers?: Record<string, string>,
+  agent?: Agent
+): WebSocket {
+  return createEnvProxiedWebSocket(url, {
+    perMessageDeflate: false,
+    maxPayload: MAX_RELAY_MESSAGE_BYTES,
+    ...(headers ? { headers } : {}),
+    ...(agent ? { agent } : {})
+  })
+}
 
 export type RelayConnectionOpen = {
   connId: string
@@ -82,15 +97,14 @@ export class CloudRelayTransport implements RpcTransport, MobileSocketTransport 
     this.createSocket =
       options.createSocket ??
       ((url, headers) =>
-        createEnvProxiedWebSocket(url, {
-          perMessageDeflate: false,
-          maxPayload: MAX_RELAY_MESSAGE_BYTES,
-          ...(headers ? { headers } : {}),
+        createRelayDataSocket(
+          url,
+          headers,
           // Reuse TLS session tickets across data dials without keeping any idle TCP sockets open.
-          ...(url.startsWith('wss:') && resolveEnvProxyUrlForWebSocket(url) === null
-            ? { agent: this.tlsAgent }
-            : {})
-        }))
+          url.startsWith('wss:') && resolveEnvProxyUrlForWebSocket(url) === null
+            ? this.tlsAgent
+            : undefined
+        ))
   }
 
   onMessage(handler: Parameters<MobileSocketTransport['onMessage']>[0]): void {

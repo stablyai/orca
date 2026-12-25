@@ -1,15 +1,12 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs'
-import {
-  registerHooks,
-  setSourceMapsSupport,
-  type LoadHookSync,
-  type ResolveHookSync
-} from 'node:module'
+import * as nodeModule from 'node:module'
+import type { LoadHookSync, ResolveHookSync } from 'node:module'
 import { relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isPluginWorkerSourcePath } from '../../../../shared/plugins/frames/plugin-frame-source-modules'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { pluginModuleCandidatePaths } from '../../source-loading/plugin-module-candidate-paths'
-import { transformPluginSource } from '../../source-loading/plugin-source-sucrase-transform'
+import type { transformPluginSource as TransformPluginSource } from '../../source-loading/plugin-source-sucrase-transform'
 import { isOrcaSpecifier, pluginWorkerOrcaImportMessage } from './plugin-worker-orca-import'
 
 // Plain-Node entry code: runs in the plugin host process, so no Electron imports.
@@ -43,7 +40,10 @@ function isFile(url: URL): boolean {
  * `util.ts`). Only files under `pluginRoot` are affected; everything Node resolves on its own
  * (builtins, packages, exact paths) resolves exactly as it does for a JavaScript worker.
  */
-export function createPluginWorkerSourceHooks(pluginRoot: string): PluginWorkerSourceHooks {
+export function createPluginWorkerSourceHooks(
+  pluginRoot: string,
+  transformPluginSource: typeof TransformPluginSource
+): PluginWorkerSourceHooks {
   // Why both: Node's resolver reports real paths, and a root may sit behind a symlink (macOS /var).
   const roots = [...new Set([resolve(pluginRoot), realpathOrSelf(resolve(pluginRoot))])]
   const rootOf = (path: string): string | undefined =>
@@ -72,7 +72,7 @@ export function createPluginWorkerSourceHooks(pluginRoot: string): PluginWorkerS
       }
       const target = new URL(specifier, parentURL)
       // Encoded pathnames are `/`-separated on every platform, and extensions are plain ASCII.
-      for (const candidate of pluginModuleCandidatePaths(target.pathname.replace(/\/$/, ''))) {
+      for (const candidate of pluginModuleCandidatePaths(target.pathname)) {
         const url = new URL(target.href)
         url.pathname = candidate
         if (fileUrlInsideRoot(url.href) !== null && isFile(url)) {
@@ -102,7 +102,7 @@ export function createPluginWorkerSourceHooks(pluginRoot: string): PluginWorkerS
         shortCircuit: true
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       throw new Error(`cannot transpile ${relativePath}: ${message}`, { cause: error })
     }
   }
@@ -118,8 +118,57 @@ function realpathOrSelf(path: string): string {
   }
 }
 
+type BunPluginApi = {
+  plugin(definition: {
+    name: string
+    setup(build: {
+      onResolve(options: { filter: RegExp }, callback: (args: { path: string }) => unknown): void
+      onLoad(options: { filter: RegExp }, callback: (args: { path: string }) => unknown): void
+    }): void
+  }): void
+}
+
+function getBunPluginApi(): BunPluginApi | null {
+  const globalBun = 'Bun' in globalThis ? globalThis.Bun : undefined
+  if (typeof globalBun === 'object' && globalBun !== null && 'plugin' in globalBun) {
+    const pluginFn = globalBun.plugin
+    if (typeof pluginFn === 'function') {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Verified globalThis.Bun.plugin is a function at runtime.
+      return globalBun as unknown as BunPluginApi
+    }
+  }
+  return null
+}
+
 /** Installs the hooks for this host process's one plugin; stack traces map back to `.ts` lines. */
-export function registerPluginWorkerSourceHooks(pluginRoot: string): void {
-  setSourceMapsSupport(true)
-  registerHooks(createPluginWorkerSourceHooks(pluginRoot))
+export async function registerPluginWorkerSourceHooks(pluginRoot: string): Promise<void> {
+  if (typeof nodeModule.setSourceMapsSupport === 'function') {
+    nodeModule.setSourceMapsSupport(true)
+  }
+  if (typeof nodeModule.registerHooks === 'function') {
+    // Bun transpiles TypeScript itself, so only Node hosts load sucrase.
+    const { transformPluginSource } =
+      await import('../../source-loading/plugin-source-sucrase-transform')
+    nodeModule.registerHooks(createPluginWorkerSourceHooks(pluginRoot, transformPluginSource))
+    return
+  }
+  const bunApi = getBunPluginApi()
+  if (!bunApi) {
+    return
+  }
+  bunApi.plugin({
+    name: 'orca-plugin-worker-source-hooks',
+    setup(build) {
+      build.onResolve({ filter: /^orca(\/|$)/ }, (args) => {
+        throw new Error(pluginWorkerOrcaImportMessage(args.path))
+      })
+      build.onLoad({ filter: /\.tsx$/ }, (args) => {
+        const error: NodeJS.ErrnoException = new Error(
+          `Unknown file extension ".tsx" for ${args.path}`
+        )
+        error.code = 'ERR_UNKNOWN_FILE_EXTENSION'
+        throw error
+      })
+    }
+  })
 }

@@ -1,27 +1,43 @@
 // A tab for one of a bot's chats in its home, shown without taking focus.
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { botSessionAgent } from './bot-preamble'
 
-/** Publishes `sessionId`'s tab in the bot's home, without focus unless `activate`; publishing records it visible, so it
- *  lists under the bot and comes back after a restart. */
-export function showBotSessionTab(
-  runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab'>,
+/** Publishes `sessionId`'s tab in the bot's home, without focus unless `activate`; publishing records it
+ *  visible, so it lists under the bot and comes back after a restart. A chat that is no one's tab (a
+ *  removed teammate's) is not shown. */
+export async function showBotSessionTab(
+  runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'>,
   bot: Pick<Bot, 'folderWorkspaceId' | 'agent'>,
   sessionId: string,
   { activate = false }: { activate?: boolean } = {}
 ): Promise<void> {
+  // The agent shows its own chat: the tab is for whom the chat was created.
+  const chatPerson = runtime.chatTabPersonOf(sessionId)
+  if (chatPerson === 'no-one') {
+    return
+  }
   return runtime.publishStructuredAgentSessionTab({
+    person: chatPerson,
     workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
     sessionId,
-    agent: bot.agent,
+    agent: botSessionAgent(
+      bot.agent,
+      readAgentSessionRecordStore()?.getRecord(sessionId)?.provider
+    ),
     activate
   })
 }
 
 export type BotSessionTabHost = {
-  deps: { store: { isSessionTabVisible?: (sessionId: string) => boolean } }
+  deps: {
+    store: {
+      getConversation: (sessionId: string) => { provider: string } | null | undefined
+      isSessionTabVisible?: (sessionId: string) => boolean
+    }
+  }
   getSessionTabId?: (sessionId: string) => string | null
 }
 
@@ -30,7 +46,9 @@ export function syncBotSessionTabSnapshot(
   runtime: Partial<
     Pick<
       OrcaRuntimeService,
-      'hasPublishedStructuredAgentSessionTab' | 'projectStructuredAgentSessionTab'
+      | 'canSaveMainLayout'
+      | 'hasPublishedStructuredAgentSessionTab'
+      | 'projectStructuredAgentSessionTab'
     >
   >,
   host: BotSessionTabHost,
@@ -45,14 +63,15 @@ export function syncBotSessionTabSnapshot(
   if (runtime.hasPublishedStructuredAgentSessionTab(workspaceId, sessionId, tabId)) {
     return true
   }
-  // Main-owned layouts rebuild from persisted layout rows, so missing rows must take the full save path.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN || typeof runtime.projectStructuredAgentSessionTab !== 'function') {
+  // Main-owned layouts rebuild from persisted layout rows when backed by a layout store.
+  const savesMainLayout = runtime.canSaveMainLayout?.() === true
+  if (savesMainLayout || typeof runtime.projectStructuredAgentSessionTab !== 'function') {
     return false
   }
   runtime.projectStructuredAgentSessionTab({
     workspaceId,
     sessionId,
-    agent: bot.agent,
+    agent: botSessionAgent(bot.agent, host.deps.store.getConversation(sessionId)?.provider),
     activate: false,
     // Pre-hydration restores persisted groups and placeBotHomeInSnapshot pins Home first, avoiding a full-partition clone.
     savedOrder: undefined,

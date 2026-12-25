@@ -4,10 +4,7 @@ import { NO_HIDDEN_PROJECTS, type HiddenProjects } from '../../project/catalog/h
 import type { Worktree } from '../../worktree/types'
 import type { OccurrenceSectionPath } from '../lineage/worktree-occurrence-plan'
 import { getVisibleLineagePlacement } from '../lineage/worktree-lineage-placement'
-import {
-  compareFolderWorkspacesForDisplay,
-  type RenderableFolderWorkspace
-} from './folder-workspace-lanes'
+import type { RenderableFolderWorkspace } from './folder-workspace-lanes'
 
 const FOLDER_LANE_SECTION_PREFIX = 'folder-lane:'
 const EMPTY_WORKTREES: Worktree[] = []
@@ -57,20 +54,26 @@ export function getFolderBoundGroupingRoots<Row>(args: {
   return roots
 }
 
-/** A hidden project's row is placed only below a shown folder workspace, through shown rows (#43083). */
+/** A hidden project's row is placed only below a shown folder workspace or folder project's row,
+ * through shown rows (#43083, #64345). */
 export function keepHiddenRowsBelowFolders<Row>(args: {
   rows: readonly Row[]
   folderRows: readonly Row[]
   childrenByParentIdentity: ReadonlyMap<string, readonly Row[]>
   identityOf: (row: Row) => string
   isHidden: (row: Row) => boolean
+  isFolderProjectAnchor?: (row: Row) => boolean
 }): Row[] {
   if (!args.rows.some(args.isHidden)) {
     return [...args.rows]
   }
+  const anchors = args.isFolderProjectAnchor ? args.rows.filter(args.isFolderProjectAnchor) : []
+  if (args.folderRows.length === 0 && anchors.length === 0) {
+    return args.rows.filter((row) => !args.isHidden(row))
+  }
   const below = getVisibleLineagePlacement(
     args.rows,
-    args.folderRows,
+    anchors.length > 0 ? [...args.folderRows, ...anchors] : args.folderRows,
     args.childrenByParentIdentity,
     args.identityOf
   )
@@ -83,39 +86,52 @@ export function getSidebarFolderOccurrences(
   renderable: readonly RenderableFolderWorkspace[],
   hiddenProjects: HiddenProjects = NO_HIDDEN_PROJECTS
 ) {
+  const placeRows = (
+    worktrees: readonly Worktree[],
+    folderRows: readonly Worktree[],
+    childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
+  ): readonly Worktree[] => {
+    const rows = folderRows.length > 0 ? [...worktrees, ...folderRows] : worktrees
+    return hiddenProjects.any
+      ? keepHiddenRowsBelowFolders({
+          rows,
+          folderRows,
+          childrenByParentIdentity,
+          identityOf: getWorktreeHostIdentity,
+          isHidden: hiddenProjects.isRowHidden,
+          isFolderProjectAnchor: hiddenProjects.isFolderProjectAnchor
+        })
+      : rows
+  }
   if (renderable.length === 0) {
     return {
+      renderable,
       rows: EMPTY_WORKTREES,
       pairByIdentity: EMPTY_FOLDER_PAIR_MAP,
       isFolder: returnFalse,
-      withPlacedRows: (worktrees: readonly Worktree[]): readonly Worktree[] =>
-        hiddenProjects.any
-          ? worktrees.filter((row) => !hiddenProjects.isRowHidden(row))
-          : worktrees,
-      projectRows: (rows: readonly Worktree[], projectGrouping: boolean): Worktree[] =>
-        projectGrouping && hiddenProjects.any
-          ? rows.filter((row) => !hiddenProjects.isRowHidden(row))
-          : [...rows],
+      withPlacedRows: (
+        worktrees: readonly Worktree[],
+        childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
+      ): readonly Worktree[] => placeRows(worktrees, EMPTY_WORKTREES, childrenByParentIdentity),
+      projectRows: (rows: readonly Worktree[]): Worktree[] => [...rows],
       rowsOf: returnEmptyWorktrees,
       boundRowsByGroupId: returnNull
     }
   }
-  const sorted = [...renderable].sort((left, right) =>
-    compareFolderWorkspacesForDisplay(left.folderWorkspace, right.folderWorkspace)
-  )
   const rowOf = (pair: RenderableFolderWorkspace): Worktree =>
     getFolderWorkspaceWorktree(pair.folderWorkspace)
   const pairByIdentity = new Map<string, RenderableFolderWorkspace>()
   const groupIdByIdentity = new Map<string, string>()
-  for (const pair of sorted) {
+  for (const pair of renderable) {
     const identity = getWorktreeHostIdentity(rowOf(pair))
     pairByIdentity.set(identity, pair)
     groupIdByIdentity.set(identity, pair.projectGroup.id)
   }
   const isFolder = (row: Worktree): boolean => pairByIdentity.has(getWorktreeHostIdentity(row))
-  const folderRows = sorted.map(rowOf)
+  const folderRows = renderable.map(rowOf)
   return {
     /** Every folder row, in display order. */
+    renderable,
     rows: folderRows,
     pairByIdentity,
     isFolder,
@@ -123,18 +139,11 @@ export function getSidebarFolderOccurrences(
     withPlacedRows: (
       worktrees: readonly Worktree[],
       childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
-    ): readonly Worktree[] =>
-      keepHiddenRowsBelowFolders({
-        rows: [...worktrees, ...folderRows],
-        folderRows,
-        childrenByParentIdentity,
-        identityOf: getWorktreeHostIdentity,
-        isHidden: hiddenProjects.isRowHidden
-      }),
-    /** The rows that count in their own projects. Under project grouping a hidden project's rows
-     * never do: they show only in their folder's lane (#43083). */
-    projectRows: (rows: readonly Worktree[], projectGrouping: boolean): Worktree[] =>
-      rows.filter((row) => !isFolder(row) && !(projectGrouping && hiddenProjects.isRowHidden(row))),
+    ): readonly Worktree[] => placeRows(worktrees, folderRows, childrenByParentIdentity),
+    projectRows: (rows: readonly Worktree[], folderBound?: ReadonlySet<Worktree>): Worktree[] =>
+      rows.filter(
+        (row) => !isFolder(row) && !(folderBound?.has(row) && hiddenProjects.isRowHidden(row))
+      ),
     /** A lane's folder rows, already in display order. */
     rowsOf: (pairs: readonly RenderableFolderWorkspace[] | undefined): Worktree[] =>
       pairs && pairs.length > 0 ? pairs.map(rowOf) : EMPTY_WORKTREES,
@@ -150,7 +159,7 @@ export function getSidebarFolderOccurrences(
       groupingRootByIdentity: ReadonlyMap<string, Worktree>
     } | null {
       const sectionItemsByGroupId = new Map<string, Worktree[]>()
-      for (const pair of sorted) {
+      for (const pair of renderable) {
         const items = sectionItemsByGroupId.get(pair.projectGroup.id)
         if (items) {
           items.push(rowOf(pair))
@@ -197,6 +206,24 @@ export function getSidebarFolderOccurrences(
       return { bound, sectionItemsByGroupId, groupingRootByIdentity }
     }
   }
+}
+
+/** A pinned ancestor moves all its descendants too. Use the planner's placement for lane counts. */
+export function getNaturalFolderOccurrences(
+  folders: ReturnType<typeof getSidebarFolderOccurrences>,
+  pinned: readonly Worktree[],
+  hiddenProjects?: HiddenProjects
+): ReturnType<typeof getSidebarFolderOccurrences> {
+  if (folders.rows.length === 0 || !pinned.some(folders.isFolder)) {
+    return folders
+  }
+  const pinnedRows = new Set(pinned)
+  return getSidebarFolderOccurrences(
+    folders.renderable.filter(
+      ({ folderWorkspace }) => !pinnedRows.has(getFolderWorkspaceWorktree(folderWorkspace))
+    ),
+    hiddenProjects
+  )
 }
 
 /** Project grouping: one natural section per project group's folders and their nested rows. */

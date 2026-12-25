@@ -51,6 +51,7 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
     signal?.throwIfAborted()
     const win = new BrowserWindow({
       show: false,
+      paintWhenInitiallyHidden: false,
       webPreferences: {
         sandbox: true,
         contextIsolation: true,

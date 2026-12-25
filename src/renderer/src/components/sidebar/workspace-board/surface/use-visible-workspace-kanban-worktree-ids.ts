@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import '../../worktree-list/listing/visible-worktrees'
 import { computeVisibleWorktrees } from '../../worktree-list/listing/compute-visible-worktrees'
+import { selectUnusedBareStores } from '../../worktree-list/listing/unused-bare-stores'
 import { createLiveAgentWorktreeIdsSelector } from '@/lib/workspace/activity/worktree-activity-state'
 import { getSettingsFocusedExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
@@ -20,6 +21,12 @@ import {
 } from '../../worktree-list/listing/visible-worktree-activity-inputs'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  canHidePoppedOut,
+  currentWindowKey
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
 type UseVisibleWorkspaceKanbanWorktreeIdsParams = {
@@ -35,39 +42,57 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
   repoMap
 }: UseVisibleWorkspaceKanbanWorktreeIdsParams): ReadonlySet<string> {
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
-  const repos = useAppStore((s) => s.repos)
-  const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
-  const hideDefaultBranchWorkspace = useAppStore((s) => s.hideDefaultBranchWorkspace)
-  const hideAutomationGeneratedWorkspaces = useAppStore((s) => s.hideAutomationGeneratedWorkspaces)
-  const hideCliCreatedWorkspaces = useAppStore((s) => s.hideCliCreatedWorkspaces)
-  const hideDetachedHeadWorkspaces = useAppStore((s) => s.hideDetachedHeadWorkspaces)
-  const hideWorkspacesFromOtherDevices = useAppStore((s) => s.hideWorkspacesFromOtherDevices)
-  const runtimeEnvironments = useAppStore((s) =>
-    s.hideWorkspacesFromOtherDevices ? s.runtimeEnvironments : EMPTY_RUNTIME_ENVIRONMENTS
+  const repos = useAppStoreKey('repos')
+  const showSleepingWorkspaces = useAppStoreKey('showSleepingWorkspaces')
+  const rawHidePoppedOutWorkspaces = useAppStoreKey('hidePoppedOutWorkspaces')
+  const hidePoppedOutWorkspaces = rawHidePoppedOutWorkspaces && canHidePoppedOut()
+  const relayedWslCopies = useRelayedWslCopies()
+  const ownershipIndex = useWindowOwnershipIndex()
+  const unusedBareStores = useAppStore((s) => selectUnusedBareStores(s, ownershipIndex))
+  const thisWindowKey = currentWindowKey()
+  const needsWindowOwnership = !showSleepingWorkspaces || hidePoppedOutWorkspaces
+  const windowOwnershipForBoard = needsWindowOwnership ? ownershipIndex : undefined
+  const thisWindowKeyForBoard = needsWindowOwnership ? thisWindowKey : undefined
+  const hideDefaultBranchWorkspace = useAppStoreKey('hideDefaultBranchWorkspace')
+  const hideAutomationGeneratedWorkspaces = useAppStoreKey('hideAutomationGeneratedWorkspaces')
+  const hideCliCreatedWorkspaces = useAppStoreKey('hideCliCreatedWorkspaces')
+  const hideDetachedHeadWorkspaces = useAppStoreKey('hideDetachedHeadWorkspaces')
+  const hideWorkspacesFromOtherDevices = useAppStoreKey('hideWorkspacesFromOtherDevices')
+  const runtimeEnvironments = useAppStoreFields(
+    ['hideWorkspacesFromOtherDevices', 'runtimeEnvironments'],
+    (s) => (s.hideWorkspacesFromOtherDevices ? s.runtimeEnvironments : EMPTY_RUNTIME_ENVIRONMENTS)
   )
   const runtimeStatusByEnvironmentId = useAppStoreWithHostStatuses((s, statuses) =>
     s.hideWorkspacesFromOtherDevices ? statuses : EMPTY_RUNTIME_STATUS_BY_ENVIRONMENT_ID
   )
-  const alwaysShowDefaultBranchWorkspace = useAppStore((s) => s.alwaysShowDefaultBranchWorkspace)
-  const workspaceHostScope = useAppStore((s) => s.workspaceHostScope)
-  const visibleWorkspaceHostIds = useAppStore((s) => s.visibleWorkspaceHostIds)
-  const settings = useAppStore((s) => s.settings)
-  const filterRepoIds = useAppStore((s) => s.filterRepoIds)
-  const tabsByWorktree = useAppStore((s) =>
-    !showSleepingWorkspaces ? getVisibleWorktreeTerminalActivityTabs(s.tabsByWorktree) : null
+  const alwaysShowDefaultBranchWorkspace = useAppStoreKey('alwaysShowDefaultBranchWorkspace')
+  const workspaceHostScope = useAppStoreKey('workspaceHostScope')
+  const visibleWorkspaceHostIds = useAppStoreKey('visibleWorkspaceHostIds')
+  const defaultHostId = useAppStoreKey('settings', (settings) =>
+    getSettingsFocusedExecutionHostId(settings)
   )
-  const ptyIdsByTabId = useAppStore((s) => (!showSleepingWorkspaces ? s.ptyIdsByTabId : null))
-  const browserTabsByWorktree = useAppStore((s) =>
-    !showSleepingWorkspaces ? getVisibleWorktreeBrowserActivityTabs(s.browserTabsByWorktree) : null
+  const filterRepoIds = useAppStoreKey('filterRepoIds')
+  const tabsByWorktree = useAppStoreKey('tabsByWorktree', (tabsByWorktree) =>
+    !showSleepingWorkspaces ? getVisibleWorktreeTerminalActivityTabs(tabsByWorktree) : null
   )
-  const worktreeIdsWithStructuredChat = useAppStore((s) =>
-    getStructuredChatWorktreeIds(
-      showSleepingWorkspaces,
-      s.unifiedTabsByWorktree,
-      s.structuredChatSleptAtByPaneKey
-    )
+  const ptyIdsByTabId = useAppStoreKey('ptyIdsByTabId', (ptyIdsByTabId) =>
+    !showSleepingWorkspaces ? ptyIdsByTabId : null
   )
-  const agentStatusEpoch = useAppStore((s) => (!showSleepingWorkspaces ? s.agentStatusEpoch : 0))
+  const browserTabsByWorktree = useAppStoreKey('browserTabsByWorktree', (browserTabsByWorktree) =>
+    !showSleepingWorkspaces ? getVisibleWorktreeBrowserActivityTabs(browserTabsByWorktree) : null
+  )
+  const worktreeIdsWithStructuredChat = useAppStoreFields(
+    ['unifiedTabsByWorktree', 'structuredChatSleptAtByPaneKey'],
+    (s) =>
+      getStructuredChatWorktreeIds(
+        showSleepingWorkspaces,
+        s.unifiedTabsByWorktree,
+        s.structuredChatSleptAtByPaneKey
+      )
+  )
+  const agentStatusEpoch = useAppStoreKey('agentStatusEpoch', (agentStatusEpoch) =>
+    !showSleepingWorkspaces ? agentStatusEpoch : 0
+  )
   // Skip the shared clock for opt-out boards so they cannot evict the live-board sample.
   const agentStatusNow = showSleepingWorkspaces ? 0 : getAgentStatusEpochNow(agentStatusEpoch)
   // Recompute on epoch, not every hook ping; key on the epoch too since ticks can share a millisecond sample.
@@ -80,7 +105,6 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
 
   return useMemo(() => {
     // Board status ordering differs, so pass no rank list and return an unordered visible Set.
-    const defaultHostId = getSettingsFocusedExecutionHostId(settings)
     return new Set(
       computeVisibleWorktrees(worktreesByRepo, EMPTY_SORTED_IDS, {
         filterRepoIds,
@@ -90,6 +114,11 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
         browserTabsByWorktree,
         worktreeIdsWithLiveAgent,
         worktreeIdsWithStructuredChat,
+        windowOwnership: windowOwnershipForBoard,
+        thisWindowKey: thisWindowKeyForBoard,
+        hidePoppedOutWorkspaces,
+        relayedWslCopies,
+        unusedBareStores,
         hideDefaultBranchWorkspace,
         hideAutomationGeneratedWorkspaces,
         hideCliCreatedWorkspaces,
@@ -120,7 +149,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
     alwaysShowDefaultBranchWorkspace,
     workspaceHostScope,
     visibleWorkspaceHostIds,
-    settings,
+    defaultHostId,
     ptyIdsByTabId,
     repoMap,
     repos,
@@ -130,6 +159,11 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
     tabsByWorktree,
     worktreeIdsWithLiveAgent,
     worktreeIdsWithStructuredChat,
+    windowOwnershipForBoard,
+    thisWindowKeyForBoard,
+    hidePoppedOutWorkspaces,
+    relayedWslCopies,
+    unusedBareStores,
     worktreesByRepo
   ])
 }

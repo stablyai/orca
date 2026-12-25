@@ -17,6 +17,9 @@ export type PairedDeviceAccountLookup = (
   connectionClaim?: DeviceOrcaAccount | null
 ) => PairedDeviceTypist | null
 
+/** The sign-in a phone opened this computer with, as its pass proved it. */
+export type AccountPhone = { accountId: string; sessionId: string; phoneKey: string }
+
 export type DeviceEntry = {
   deviceId: string
   name: string
@@ -58,6 +61,8 @@ export type DeviceEntry = {
   bearerRetired?: true
   // Session-only browser key (memory only); the row is dropped on host restart and after idling.
   ephemeral?: true
+  // A relayed web client's runtime child: a browser caller, as an Origin or `ephemeral` makes one.
+  delegatedBrowser?: true
   // A never-seen offer stops authenticating here; absent (older rows, headless offers) never expires.
   offerExpiresAt?: number
   // Last sign-in used the older E2EE framing (set then; a v2 sign-in clears it). Local-only notice data.
@@ -76,12 +81,18 @@ export type DeviceEntry = {
   // A phone's desktop installation (the one relaying it, or whose terminal minted its offer), whose
   // current account claim names its messages; a shared parent row's last claim may be another's.
   originClientInstanceId?: string
+  // Set, it is let in only while its pass counts (account-phone-sessions.ts); a QR phone has none.
+  accountPhone?: AccountPhone
 }
 
 export type PendingOfferOptions = {
   // Desktop UI only; absent keeps headless offers valid until scanned.
   offerTtlMs?: number
   createdByDeviceId?: string
+  // For one phone that asked: never reused, rotated or counted beside the QR on screen.
+  accountPhone?: AccountPhone
+  // Caller-chosen id so Relay invites can mint before any pending row touches orca-devices.json.
+  deviceId?: string
 }
 
 export type TokenDeviceEntry = DeviceEntry & { token: string }
@@ -97,6 +108,11 @@ export type DeviceKeyLookup =
 // Never-scanned QR tokens are not paired devices.
 export function isPairedMobileDevice(device: DeviceEntry): boolean {
   return device.scope === 'mobile' && device.lastSeenAt > 0
+}
+
+// Never-scanned offers and same-computer pairings are not remote clients (#74772).
+export function isPairedRemoteClientDevice(device: DeviceEntry): boolean {
+  return device.lastSeenAt > 0 && device.pairingReach !== 'this-computer'
 }
 
 // Hide a mobile bearer anchor once one or more persistent mobile key forks replace it.

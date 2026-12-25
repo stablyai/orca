@@ -37,6 +37,8 @@ export type CombinedSearchRowModel = {
   count: number
   getRow: (index: number) => CombinedSearchRow | undefined
   getKey: (index: number) => string
+  /** Row index for a key, or -1; arrow keys resolve the highlight through this instead of scanning. */
+  indexOfKey: (key: string) => number
 }
 
 export function formatTextMatchCount(
@@ -187,14 +189,41 @@ function createModel(
   tail: readonly SearchRow[]
 ): CombinedSearchRowModel {
   const headCount = head.length
+  const count = headCount + tail.length
+  const getRow = (index: number): CombinedSearchRow | undefined =>
+    index < headCount ? head[index] : tail[index - headCount]
+  // Built on first lookup, so a keystroke that never resolves a remembered key never pays for it.
+  let indexByKey: Map<string, number> | null = null
   return {
-    count: headCount + tail.length,
-    getRow: (index) => (index < headCount ? head[index] : tail[index - headCount]),
+    count,
+    getRow,
     getKey: (index) => {
-      const row = index < headCount ? head[index] : tail[index - headCount]
+      const row = getRow(index)
       return row ? getCombinedSearchRowKey(row) : `missing:${index}`
+    },
+    indexOfKey: (key) => {
+      if (indexByKey === null) {
+        indexByKey = new Map()
+        indexRowKeys(indexByKey, head, 0)
+        indexRowKeys(indexByKey, tail, headCount)
+      }
+      return indexByKey.get(key) ?? -1
     }
   }
+}
+
+function indexRowKeys(
+  indexByKey: Map<string, number>,
+  rows: readonly CombinedSearchRow[],
+  offset: number
+): void {
+  rows.forEach((row, index) => {
+    const key = getCombinedSearchRowKey(row)
+    // First occurrence wins, matching a top-down scan.
+    if (!indexByKey.has(key)) {
+      indexByKey.set(key, offset + index)
+    }
+  })
 }
 
 export function getCombinedSearchRowKey(row: CombinedSearchRow): string {
@@ -277,10 +306,9 @@ export function resolveActiveCombinedSearchIndex(
     return firstText !== -1 ? firstText : findFirstRowIndex(model, ['name'])
   }
   if (activeKey !== null) {
-    for (let index = 0; index < model.count; index += 1) {
-      if (model.getKey(index) === activeKey) {
-        return index
-      }
+    const index = model.indexOfKey(activeKey)
+    if (index !== -1) {
+      return index
     }
   }
   return findSelectableCombinedSearchIndex(model, 0, 1, namesLoading)

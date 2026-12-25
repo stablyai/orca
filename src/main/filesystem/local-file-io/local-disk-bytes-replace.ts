@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { chmod, realpath, rm, stat } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
 import {
   FILE_WRITE_OK,
@@ -49,7 +49,7 @@ async function missingFileWriteTarget(filePath: string): Promise<string | null> 
  */
 export async function replaceLocalFileBytesIfUnchanged(
   requestedPath: string,
-  writeTemp: (tempPath: string) => Promise<void>,
+  writeTemp: (tempPath: string, createOptions: { mode?: number }) => Promise<void>,
   precondition: FileBytesWritePrecondition
 ): Promise<FileWriteResult> {
   const filePath = windowsFsPath(requestedPath)
@@ -77,9 +77,14 @@ export async function replaceLocalFileBytesIfUnchanged(
       (stats) => stats.mode & 0o7777,
       () => null
     )
-    const temp = join(dirname(target), `.${basename(target)}.orca-save-${randomUUID()}`)
+    // Not derived from the basename: a valid long name plus a suffix can exceed NAME_MAX.
+    const temp = join(dirname(target), `.orca-save-${randomUUID()}`)
     try {
-      await writeTemp(temp)
+      // Keep replacements private until the complete file can take the target's permissions.
+      await writeTemp(
+        temp,
+        mode === null || process.platform === 'win32' ? {} : { mode: mode & 0o600 }
+      )
       if (mode !== null) {
         await chmod(temp, mode)
       }

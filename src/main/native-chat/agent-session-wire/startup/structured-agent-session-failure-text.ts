@@ -17,7 +17,6 @@ import {
   agentSessionRefusalReference,
   type AgentSessionWireRefusal
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import '../providers/structured-agent-session-adapter'
 import {
   AgentSessionAcquisitionRefusal,
   isAgentSessionPreSpawnError
@@ -27,6 +26,7 @@ import {
   providerLaunchFolderMissing
 } from '../../../provider-process/provider-executable-missing'
 import { providerRequestTimeoutOf } from '../../../provider-process/provider-request-timeout'
+import { providerFailedMcpServerOf } from '../../../provider-process/provider-failed-mcp-server'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
 import { argumentProblemOf } from '../../agent-launch/structured-agent-arguments-error'
@@ -37,6 +37,7 @@ const TYPED_START_REFUSALS = [
   'savedConversationMissing',
   'claudeBackgroundSessionOwned',
   'notSignedIn',
+  'antigravityAuthUnreachable',
   'cliMissing',
   'historyTooLarge',
   'managedAccountEnvOverride',
@@ -55,7 +56,8 @@ const TYPED_START_REFUSALS = [
   'botToolsGatewayOutdated',
   'launchPreparationFailed',
   'conversationOpenInTerminal',
-  'conversationOpenElsewhere'
+  'conversationOpenElsewhere',
+  'conversationHeldByOrcaServer'
 ] as const satisfies readonly (AgentSessionFailureKind &
   AgentSessionRefusalReason<'agent_session_operation_invalid'>)[]
 
@@ -176,7 +178,8 @@ export function providerStartupFailureFact(cause?: unknown): SubmissionRejection
       : {}),
     detail: providerDiagnosticOf(cause),
     argumentProblem: argumentProblemOf(cause),
-    requestTimeout
+    requestTimeout,
+    failedMcpServer: providerFailedMcpServerOf(cause)
   })
 }
 
@@ -185,9 +188,26 @@ function startupFailureFromExit(
   failure: SubmissionRejectionFact | undefined
 ): SubmissionRejectionFact {
   if (!failure || failure.kind === 'providerExited') {
-    return agentSessionFailureFact('providerStartFailed', { detail: failure?.detail })
+    return agentSessionFailureFact('providerStartFailed', {
+      detail: failure?.detail,
+      startFinal: failure?.startFinal
+    })
   }
   return failure
+}
+
+/** A direct open's failure: a start whose own exit settled first keeps that exit's wording, and the
+ *  start's final answer so mail stops resending into it; only a request deadline, the more specific
+ *  explanation, outranks it. The verdict alone decides retry. */
+export function openFailureCause(
+  exited: boolean,
+  exit: SubmissionRejectionFact | undefined,
+  verdict: SubmissionRejectionFact
+): StructuredAgentSessionStartFailureCause {
+  if (!exited || verdict.requestTimeout) {
+    return { failure: verdict }
+  }
+  return { exit: verdict.startFinal ? { kind: 'providerExited', ...exit, startFinal: true } : exit }
 }
 
 /** Only observed exits blame the provider; an exited owner verdict proves absence alone. */

@@ -1,5 +1,6 @@
 // Per-partition incremental index of row homes and leaf counts for the window's saved layout copy.
 
+import { ownWorkspaceEntries } from '../ownership/own-workspace-entries'
 import { normalizeTerminalLayoutPtyOwnership } from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
 import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type {
@@ -35,6 +36,29 @@ function leafIdsForLayout(layout: TerminalLayoutSnapshot): string[] {
  * Keeps row-to-workspace lookup and cross-workspace collision checks O(changed keys) per save
  * without scanning all ~1,900 workspaces on every debounced write.
  */
+/** Notify `beforeMutate` with the union of directly changed workspaces and previous row homes. */
+function notifyBeforeMutate(
+  beforeMutate: ((workspaces: ReadonlySet<string>, index: PartitionSaveIndex) => void) | undefined,
+  changed: ReadonlySet<string>,
+  prevHomes: ReadonlyMap<string, readonly string[]> | null,
+  index: PartitionSaveIndex
+): void {
+  if (!beforeMutate) {
+    return
+  }
+  const prevWorkspaces = new Set(changed)
+  if (prevHomes) {
+    for (const homes of prevHomes.values()) {
+      for (const home of homes) {
+        prevWorkspaces.add(home)
+      }
+    }
+  }
+  if (prevWorkspaces.size > 0) {
+    beforeMutate(prevWorkspaces, index)
+  }
+}
+
 export class PartitionSaveIndex {
   readonly rowHomes = new Map<string, Set<string>>()
   readonly duplicateRowWorkspaces = new Set<string>()
@@ -205,7 +229,7 @@ export class PartitionSaveIndex {
       return
     }
     this.clear()
-    for (const [key, rows] of Object.entries(copy.tabsByWorktree ?? {})) {
+    for (const [key, rows] of ownWorkspaceEntries(copy.tabsByWorktree ?? {})) {
       this.addWorkspaceRows(key, rows, copy.terminalLayoutsByTabId)
     }
     this.dirty = false
@@ -219,7 +243,8 @@ export class PartitionSaveIndex {
     previous: WorkspaceSessionPatch | undefined,
     slice: WorkspaceSessionPatch,
     copy: WorkspaceSessionPatch,
-    patch: WorkspaceSessionEntriesPatch
+    patch: WorkspaceSessionEntriesPatch,
+    beforeMutate?: (workspaces: ReadonlySet<string>, index: PartitionSaveIndex) => void
   ): Set<string> | null {
     const wholeLayoutField = Object.keys(patch.fields).some(
       (field) => WORKSPACE_KEYED_FIELDS.has(field) || ROW_KEYED_FIELDS.has(field)
@@ -227,8 +252,9 @@ export class PartitionSaveIndex {
     const tabsEntries = patch.entries.tabsByWorktree
     const layoutEntries = patch.entries.terminalLayoutsByTabId
     const canUpdateIncremental =
-      (slice.tabsByWorktree === undefined || tabsEntries !== undefined) &&
-      (slice.terminalLayoutsByTabId === undefined || layoutEntries !== undefined)
+      previous !== undefined ||
+      ((slice.tabsByWorktree === undefined || tabsEntries !== undefined) &&
+        (slice.terminalLayoutsByTabId === undefined || layoutEntries !== undefined))
 
     if (wholeLayoutField) {
       if (
@@ -263,6 +289,7 @@ export class PartitionSaveIndex {
         this.ensureBuilt(previous ?? {})
         prevHomes = this.collectRowHomes(changedRowIds)
       }
+      notifyBeforeMutate(beforeMutate, changed, prevHomes, this)
       this.markDirty()
       if (changedRowIds.length > 0) {
         this.ensureBuilt(copy)
@@ -277,6 +304,7 @@ export class PartitionSaveIndex {
       this.ensureBuilt(previous ?? {})
     }
     const prevHomes = changedRowIds.length > 0 ? this.collectRowHomes(changedRowIds) : null
+    notifyBeforeMutate(beforeMutate, changed, prevHomes, this)
 
     if (tabsEntries) {
       for (const key of new Set([...Object.keys(tabsEntries.set), ...tabsEntries.remove])) {

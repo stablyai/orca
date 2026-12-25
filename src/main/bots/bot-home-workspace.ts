@@ -1,90 +1,91 @@
-import type { Bot } from '../../shared/bot-types'
-import { proposalSoul } from '../../shared/bots/bot-proposal'
-import { botTemplate } from '../../shared/bots/bot-templates'
-import { templateBotFolderName } from '../../shared/bots/bot-template-view'
-import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
+import { dirname, join, relative, resolve } from 'node:path'
+import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
+import {
+  isPathInsideOrEqual,
+  normalizeRuntimePathForComparison
+} from '../../shared/file-access/cross-platform-path'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { BotControllerDependencies } from './bot-controller'
-import type { BotAllocationCheckpoint } from './bot-controller-store'
-import { botHomeFolder, isBotsProjectGroup, writeBotHome } from './bot-home'
+import { botsRootFolder, localBotHomeFilesystem } from './bot-home'
 
-type HomeStore = Required<Pick<RuntimeStore, 'getProjectGroups' | 'createProjectGroup'>>
-type HomeRecord = { folder: string; folderWorkspaceId: string }
-type HomeDeps = Pick<BotControllerDependencies, 'botsRoot' | 'filesystem' | 'createFolderWorkspace'>
-
-export async function allocateBotHome(
-  deps: HomeDeps,
-  store: HomeStore,
-  draft: Omit<Bot, 'folder' | 'folderWorkspaceId'>,
-  input: BotCreateParams,
-  checkpoint?: BotAllocationCheckpoint
-): Promise<HomeRecord> {
-  const { name, agent, id, templateId } = draft
-  const slug = templateBotFolderName(name, botTemplate(templateId), input.templateNameShown)
-  const folder = checkpoint ? `${slug}-${id}` : slug
-  await checkpoint?.({ ...draft, folder, folderWorkspaceId: id })
-  const soul = input.seed ? proposalSoul(name, input.seed) : undefined
-  const fill = (path: string, folder: string) =>
-    writeBotHome(deps.filesystem, path, { ...draft, folder, folderWorkspaceId: '' }, soul)
-  return makeBotsHome(deps, store, folder, name, agent, fill, Boolean(checkpoint))
-}
-
-/** Reserves `<bots root>/<slug>` (else `<slug>-2`...) and makes its folder workspace in the
- *  hidden Bots group: a bot's home, or a group's. `fill` writes into the folder first; a failure
- *  removes the freshly reserved folder, which holds nothing of the user's yet. */
-export async function makeBotsHome(
-  deps: HomeDeps,
-  store: HomeStore,
-  slug: string,
-  name: string,
-  agent: Bot['agent'],
-  fill: (path: string, folder: string) => Promise<void> = async () => {},
-  fixedFolder = false
-): Promise<HomeRecord> {
-  const botsRoot = deps.botsRoot()
-  const folder = await reserveFolder(deps, botsRoot, slug, fixedFolder)
-  const path = botHomeFolder({ folder }, botsRoot)
-  try {
-    await fill(path, folder)
-    const workspace = await deps.createFolderWorkspace({
-      projectGroupId: botsGroupId(store, botsRoot),
-      name,
-      folderPath: path,
-      createdWithAgent: agent
-    })
-    return { folder, folderWorkspaceId: workspace.id }
-  } catch (error) {
-    await deps.filesystem.removeTree(path)
-    throw error
+/** Resolves `<bots root>/group-<slug>` only when it is a direct child under `botsRoot`. */
+export function resolveBotGroupHomeFolder(botsRoot: string, folder: string): string | null {
+  if (!folder.startsWith('group-') || /[/\\\0]/.test(folder) || folder === '..') {
+    return null
   }
+  const root = resolve(botsRoot)
+  const target = resolve(root, folder)
+  return relative(root, target) === folder &&
+    normalizeRuntimePathForComparison(dirname(target)) === normalizeRuntimePathForComparison(root)
+    ? target
+    : null
 }
 
-function botsGroupId(store: HomeStore, botsRoot: string): string {
-  const existing = store.getProjectGroups().find((group) => isBotsProjectGroup(group, botsRoot))
-  return (
-    existing ??
-    store.createProjectGroup({
-      name: 'Bots',
-      parentPath: botsRoot,
-      createdFrom: 'manual'
-    })
-  ).id
-}
-
-/** A folder already on disk may be a kept or another profile's bot, so it is never reused. */
-async function reserveFolder(
-  deps: Pick<BotControllerDependencies, 'filesystem'>,
-  botsRoot: string,
-  slug: string,
-  fixedFolder: boolean
-): Promise<string> {
-  for (let suffix = 1; ; suffix++) {
-    const folder = suffix === 1 ? slug : `${slug}-${suffix}`
-    if (await deps.filesystem.reserveDirectory(botHomeFolder({ folder }, botsRoot))) {
-      return folder
-    }
-    if (fixedFolder) {
-      throw new Error('The remote offer home already exists.')
-    }
+/** Removes `<bots root>/group-<slug>` on disk after containment, non-bot, and surviving-reference checks. */
+export async function removeBotGroupHomeFolder(
+  deps: Pick<BotControllerDependencies, 'botsRoot' | 'filesystem' | 'getStore'>,
+  folder: string,
+  excludeWorkspaceId?: string
+): Promise<boolean> {
+  const target = resolveBotGroupHomeFolder(deps.botsRoot(), folder)
+  const store = target ? (deps.getStore?.() ?? null) : null
+  if (
+    !target ||
+    !store?.getFolderWorkspaces ||
+    !store.getRepos ||
+    (await deps.filesystem.readText(join(target, 'bot.json'))) !== null
+  ) {
+    return false
   }
+  const isUsed = (p?: string) => (p ? isPathInsideOrEqual(target, p) : false)
+  const referenced =
+    store
+      .getFolderWorkspaces()
+      .some((f) => f.id !== excludeWorkspaceId && !f.connectionId && isUsed(f.folderPath)) ||
+    store.getRepos().some((r) => !r.connectionId && isUsed(r.path))
+  if (referenced) {
+    return false
+  }
+  await deps.filesystem.removeTree(target).catch((error: unknown) => {
+    if (errnoCodeOrUnknown(error) !== 'ENOENT') {
+      throw error
+    }
+  })
+  return true
+}
+
+/** Removes a group's folder workspace and its `<bots root>/group-<slug>` directory without taking the bot queue. */
+export async function removeBotGroupHome(
+  runtime: {
+    deleteFolderWorkspace: (id: string, options?: { allowBotHome?: boolean }) => Promise<unknown>
+    requireStore?: () => RuntimeStore
+    getStore?: () => RuntimeStore | null
+    botHomeDeps?: Pick<BotControllerDependencies, 'botsRoot' | 'filesystem'> & {
+      getStore?: () => RuntimeStore | null
+    }
+  },
+  home: { folderWorkspaceId: string; folder?: string }
+): Promise<void> {
+  await runtime.deleteFolderWorkspace(home.folderWorkspaceId, { allowBotHome: true })
+  if (!home.folder) {
+    return
+  }
+  const d = runtime.botHomeDeps
+  const getStore =
+    d?.getStore ??
+    (() => {
+      try {
+        return runtime.getStore ? runtime.getStore() : (runtime.requireStore?.() ?? null)
+      } catch {
+        return null
+      }
+    })
+  const deps = {
+    botsRoot: d?.botsRoot ?? botsRootFolder,
+    filesystem: d?.filesystem ?? localBotHomeFilesystem,
+    getStore
+  }
+  await removeBotGroupHomeFolder(deps, home.folder, home.folderWorkspaceId).catch((err: unknown) =>
+    console.warn('[bot-groups] could not remove group home folder', err)
+  )
 }

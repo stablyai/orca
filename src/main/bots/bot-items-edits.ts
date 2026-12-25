@@ -1,7 +1,7 @@
 // Making an item and changing its fields or status. A status move can carry a comment (Needs you
 // must: it is the question); any other status clears that question. A closed item reopens here.
 import { randomUUID } from 'node:crypto'
-import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../shared/bots/bot-items'
+import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../shared/bots/items/bot-items'
 import { BotItemError } from './bot-item-error'
 import {
   assertBotItemAddable,
@@ -45,9 +45,10 @@ export class BotItemsEdits extends BotItemsReads {
     const next = this.db.prepare('SELECT COALESCE(MAX(number), 0) + 1 AS next FROM items').get()
     this.db
       .prepare(
-        `INSERT INTO items (uid, number, owner_bot_id, chat_id, source, made_by, title, description,
-           done_means, status, version, last_event_id, last_activity_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`
+        `INSERT INTO items (uid, number, owner_bot_id, chat_id, source, made_by, acts_for_accounts,
+           title, description, done_means, status, version, last_event_id, last_activity_at,
+           created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`
       )
       .run(
         uid,
@@ -56,6 +57,9 @@ export class BotItemsEdits extends BotItemsReads {
         input.chatId,
         JSON.stringify(input.source),
         input.madeBy ? JSON.stringify(input.madeBy) : null,
+        input.actsForAccounts
+          ? JSON.stringify([...new Set(input.actsForAccounts)].toSorted())
+          : null,
         input.title,
         input.description ?? null,
         input.doneMeans ?? null,
@@ -75,6 +79,7 @@ export class BotItemsEdits extends BotItemsReads {
         ...(input.doneMeans !== undefined ? { doneMeans: input.doneMeans } : {}),
         ...(input.links.length > 0 ? { links: input.links.map(linkWords) } : {}),
         ...(input.startedIn ? { startedIn: input.startedIn } : {}),
+        ...(input.slackOrigin ? { slackOrigin: input.slackOrigin } : {}),
         ...(input.actsFor ? { actsFor: input.actsFor } : {})
       },
       false,
@@ -112,7 +117,7 @@ export class BotItemsEdits extends BotItemsReads {
         `Item ${item.number} waits on your owner's answer. It stays Needs you; put the wait in a comment.`
       )
     }
-    const mail = mailsItemChat(item, actor)
+    const baseMail = mailsItemChat(item, actor)
     const fields: Partial<Record<TextField, { from: string | null; to: string | null }>> = {}
     for (const field of ['title', 'description', 'doneMeans'] as const) {
       const value = changes[field]
@@ -132,7 +137,9 @@ export class BotItemsEdits extends BotItemsReads {
             ...images,
             ...(changes.ask && changes.askedInConversation
               ? { askedInConversation: changes.askedInConversation }
-              : {})
+              : {}),
+            ...(changes.ask && changes.chatQuestion ? { chatQuestion: changes.chatQuestion } : {}),
+            ...(changes.suppressSlackOriginCard ? { suppressSlackOriginCard: true as const } : {})
           }
         : undefined
     // Asking again while already Needs you is a new question, and Waiting on something new a new wait;
@@ -147,6 +154,9 @@ export class BotItemsEdits extends BotItemsReads {
     if (!edited && status === undefined && commentData === undefined) {
       return { uid, eventId: null, unchanged: true }
     }
+    const passiveRepeatedWait =
+      item.status === 'waiting' && status === 'waiting' && !edited && commentData === undefined
+    const mail = baseMail && !passiveRepeatedWait
     const closing = status === 'done' || status === 'canceled'
     if (closing) {
       assertCheckedLinksUnchanged(item, this.links(item.uid), changes.checkedLinks)
@@ -189,6 +199,10 @@ export class BotItemsEdits extends BotItemsReads {
         ? null
         : this.appendEvent(uid, 'commented', actor, commentData, mail, now)
     eventId = comment ?? eventId
+    if (reopening && status === 'needs_you' && comment !== null) {
+      // Reopening wrote the status event first; bind the real comment before intent evaluation.
+      this.db.prepare('UPDATE items SET question_event = ? WHERE uid = ?').run(comment, uid)
+    }
     if (status !== undefined && !reopening) {
       eventId = move(comment)
     }

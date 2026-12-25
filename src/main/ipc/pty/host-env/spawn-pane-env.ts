@@ -1,3 +1,4 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { mkdir } from 'node:fs/promises'
 import {
   buildJcodeRuntimeDirEnv,
@@ -60,7 +61,8 @@ export function stampPtySpawnPaneEnv(
     delete env.ORCA_TAB_ID
   }
   if (pane.worktreeId !== undefined) {
-    env.ORCA_WORKTREE_ID = pane.worktreeId
+    // The shell and the CLI in it name the folder they run in: a teammate's own workspace, its Home.
+    env.ORCA_WORKTREE_ID = physicalWorkspaceOf(pane.worktreeId)
   } else {
     delete env.ORCA_WORKTREE_ID
   }

@@ -13,6 +13,7 @@ import type { AiVaultScanOptions } from '../session-scanner-types'
 import { getManagedDataAccountService } from '../../managed-data-accounts/service'
 import { managedOpenCodeAccountDataDirs } from '../../opencode/accounts/opencode-managed-account-data-dirs'
 import { antigravityChatBrainDir } from '../../antigravity/antigravity-chat-home'
+import { antigravitySessionSlotRoots } from '../../antigravity/antigravity-session-slot-lookup'
 import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devin-sources'
@@ -36,6 +37,7 @@ type LocalAiVaultScanRoots = Required<
     | 'opencodeAccountDataDirs'
     | 'devinAccountCliDirs'
     | 'antigravityChatBrainDir'
+    | 'antigravitySessionSlotsDirs'
     | 'orcaJournalDbPath'
     | 'folderWorkspacePathsById'
   >
@@ -43,6 +45,16 @@ type LocalAiVaultScanRoots = Required<
 /** Resolve fresh WSL roots for both listing and indexing; distros can start or stop between scans. */
 export async function localAiVaultScanRoots(): Promise<LocalAiVaultScanRoots> {
   return (await resolveLocalAiVaultScanRoots()).roots
+}
+
+/** Search always indexes Antigravity IDE/Hub roots too, so prepare WSL summary readers for all of them. */
+export async function localSessionSearchScanRoots(): Promise<LocalAiVaultScanRoots> {
+  return (
+    await resolveLocalAiVaultScanRoots({
+      includeAntigravitySummaryReaders: true,
+      includeAntigravityIdeSessions: true
+    })
+  ).roots
 }
 
 /** `wslConfirmed` is false when no confirmed running list was read: WSL rows are then unknown, not gone. */
@@ -83,6 +95,7 @@ export async function resolveLocalAiVaultScanRoots(options?: {
       devinAccountCliDirs,
       // The chat host's state root, as structured-session-account-home resolves it.
       antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()),
+      antigravitySessionSlotsDirs: antigravitySessionSlotRoots(getProfileUserDataPath()),
       orcaJournalDbPath: journalDomainDatabasePath(getProfileUserDataPath()),
       ...(getAiVaultSessionSources().getFolderWorkspacePathsById
         ? { folderWorkspacePathsById: getAiVaultSessionSources().getFolderWorkspacePathsById!() }
@@ -115,7 +128,7 @@ export function configuredAdditionalCodexHomePaths(): readonly string[] {
   return getAiVaultSessionSources().getAdditionalCodexHomePaths?.() ?? []
 }
 
-/** Trust cached absence of any distro; otherwise a confirmed running list (E9). */
+/** Trust cached absence of any distro; otherwise a confirmed running list. */
 async function scanWslHomeDirs(): Promise<{ homes: string[]; confirmed: boolean }> {
   if (
     process.platform !== 'win32' ||

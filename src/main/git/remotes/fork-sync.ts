@@ -11,6 +11,11 @@ import {
 } from '../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { abortSignalWithTimeout } from '../../lib/abort-signal-with-timeout'
+import {
+  gitHubSshConfigHostAlias,
+  userlessScpHost
+} from '../../github/repositories/github-remote-identity-parsing'
+import { resolveSshConfigHostname } from '../../github/repositories/github-ssh-host-alias-resolution'
 
 export type GitSyncForkOptions = GitRuntimeOptions & {
   resolveForkParent?: (
@@ -36,6 +41,15 @@ export async function gitSyncForkDefaultBranch(
         }),
       {
         expectedUpstream,
+        // Same alias expansion that stamped the saved upstream host; ssh -G runs only on a mismatch.
+        resolveSshHost: async (remoteUrl) => {
+          const alias = gitHubSshConfigHostAlias(remoteUrl) ?? userlessScpHost(remoteUrl)
+          if (!alias) {
+            return null
+          }
+          const context = { repoPath: worktreePath, wslDistro: options.wslDistro }
+          return (await resolveSshConfigHostname(alias, context)).hostname
+        },
         ...(resolveForkParent
           ? { resolveForkParent: (originPath) => resolveForkParent(originPath, signal) }
           : {})

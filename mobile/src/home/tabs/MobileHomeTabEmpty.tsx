@@ -9,13 +9,19 @@ export function MobileHomeTabEmpty(props: {
   icon: LucideIcon
   title: string
   message?: string
+  action?: { label: string; onPress: () => void }
   /** Centres in the space it is given, for a tab with nothing else on it but a foot. */
   centred?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={props.centred ? styles.centred : styles.top}>
-      <MobileStateView icon={props.icon} title={props.title} message={props.message} />
+      <MobileStateView
+        icon={props.icon}
+        title={props.title}
+        message={props.message}
+        action={props.action}
+      />
     </View>
   )
 }

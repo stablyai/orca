@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir } from 'node:fs/promises'
+import { access, mkdir, readdir } from 'node:fs/promises'
 import { join, win32 as winPath } from 'node:path'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { renameWithWindowsRetry } from '../../../filesystem/windows-rename-retry'
@@ -10,6 +10,7 @@ import {
   buildDaemonHostManifest,
   daemonHostFitsPathBudget,
   daemonHostProcessPackageDir,
+  daemonHostRustPtyBinPath,
   destPath,
   executeManifest,
   toPosixRelative,
@@ -193,14 +194,24 @@ async function relocatedBuildCandidates(
     )
 }
 
-function candidateFilesPresent(
+async function candidateFilesPresent(
   sources: DaemonHostSources,
   candidate: RelocatedBuildCandidate
-): boolean {
-  return (
-    existsSync(candidate.execPath) &&
-    existsSync(candidate.entryPath) &&
-    !missingProcessTreeFiles(destPath(candidate.dest, processTreeRelDir(sources)))
+): Promise<boolean> {
+  if (
+    !existsSync(candidate.execPath) ||
+    !existsSync(candidate.entryPath) ||
+    missingProcessTreeFiles(destPath(candidate.dest, processTreeRelDir(sources)))
+  ) {
+    return false
+  }
+  const rustPtyBin = destPath(
+    candidate.dest,
+    toPosixRelative(sources.appDir, daemonHostRustPtyBinPath(sources))
+  )
+  return access(rustPtyBin).then(
+    () => true,
+    () => false
   )
 }
 
@@ -211,7 +222,7 @@ async function findRelocatedDaemonHostAsync(
   for (const candidate of await relocatedBuildCandidates(sources, fingerprint)) {
     if (
       (await daemonHostBuildInventoryMatchesAsync(candidate.dest, candidate.marker)) &&
-      candidateFilesPresent(sources, candidate)
+      (await candidateFilesPresent(sources, candidate))
     ) {
       return { execPath: candidate.execPath, entryPath: candidate.entryPath }
     }

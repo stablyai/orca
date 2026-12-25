@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { sanitizeDesktopWorkspaceSpaceAnalysis } from '@/store/slices/workspace-cleanup/workspace-space-scope'
 import { useAppStore } from '@/store/index'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import {
@@ -97,7 +98,10 @@ export function SpaceWindowStatePublisher(): null {
     })
     const offAnalysis = api.onWindowAnalysis?.((analysis) => {
       if (typeof analysis.scannedAt === 'number') {
-        useAppStore.setState({ workspaceSpaceAnalysis: analysis })
+        const sanitized = sanitizeDesktopWorkspaceSpaceAnalysis(analysis, useAppStore.getState())
+        if (sanitized) {
+          useAppStore.setState({ workspaceSpaceAnalysis: sanitized })
+        }
       }
     })
     return () => {

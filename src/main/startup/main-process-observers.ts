@@ -12,6 +12,7 @@ import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import { recordWakeSignal } from '../power/wake-signal-clock'
 import { installBackgroundRunAwakeHold } from '../power/background-run-awake-hold'
 import { holdPowerSaveBlocker } from '../power/power-save-blocker-hold'
+import { holdWindowsAwakeWithFallback } from '../power/windows-power-request'
 import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -21,11 +22,21 @@ import {
   startDesktopPresenceReporter
 } from '../notifications/desktop-presence-reporter'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { initTelemetry, track } from '../telemetry/client'
-import { setCodexTrustGrantTelemetry } from '../codex/trust/grants/codex-trust-grant-telemetry'
+import { initTelemetry, isTelemetryEnabled, track } from '../telemetry/client'
+import { setBunAotRuntimeHealthSink } from '../runtime/bun-aot-runtime-health'
+import { trackRustNativeDaemonLaunch } from '../telemetry/rust-native-daemon-telemetry'
 import {
+  getLastRustPtyHostLaunchStatus,
+  setRustPtyHostLaunchObserver,
+  type RustPtyHostLaunchStatus
+} from '../pty/rust-pty-host/pty-backend'
+import { setCodexTrustGrantTelemetry } from '../codex/trust/grants/codex-trust-grant-telemetry'
+import { setWindowsClaudeHookHelperTelemetry } from '../claude/hooks/windows-hook-helper-state'
+import {
+  dedupeCodexSharedServerProblemTelemetry,
   setCodexServerLaunchTelemetry,
-  type CodexServerMode
+  setCodexServerStartedTelemetry,
+  setCodexSharedServerProblemTelemetry
 } from '../codex/app-server/codex-server-launch-telemetry'
 import { initObservability } from '../observability/index'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
@@ -34,20 +45,18 @@ import type { NativeHangTelemetry } from '../hang-watchdog/previous-native-hang-
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { mainProcessState as state } from './main-process-state'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
+import { initializeSyntheticTitleRuntime } from './main-window/synthetic-title-runtime'
 
 const TELEMETRY_CLIENT_START_FALLBACK_MS = 15_000
 
 function feedWakeSignalClock(): () => void {
   const onResume = (): void => recordWakeSignal('resume')
   const onUnlock = (): void => recordWakeSignal('unlock-screen')
-  const onUserActive = (): void => recordWakeSignal('user-did-become-active')
   powerMonitor.on('resume', onResume)
   powerMonitor.on('unlock-screen', onUnlock)
-  powerMonitor.on('user-did-become-active', onUserActive)
   return () => {
     powerMonitor.off('resume', onResume)
     powerMonitor.off('unlock-screen', onUnlock)
-    powerMonitor.off('user-did-become-active', onUserActive)
   }
 }
 
@@ -57,12 +66,17 @@ export function initializeMainProcessObservers(store: Store): void {
   if (process.platform === 'darwin') {
     state.unsubscribeWakeSignalClock = feedWakeSignalClock()
   }
-  // Bots' Tidy-up and Look around hold off idle sleep while they run; display sleep is fine.
-  installBackgroundRunAwakeHold(() =>
-    isKeepAwakeBlockedByTeam() ? () => {} : holdPowerSaveBlocker('prevent-app-suspension')
-  )
+  // Bots' Tidy-up and Look around hold off idle sleep while they run; display sleep is fine where the OS allows it.
+  installBackgroundRunAwakeHold(() => {
+    if (isKeepAwakeBlockedByTeam()) {
+      return () => {}
+    }
+    return process.platform === 'win32'
+      ? holdWindowsAwakeWithFallback('An Orca bot is working')
+      : holdPowerSaveBlocker('prevent-app-suspension')
+  })
   state.stopDesktopPresenceReporter = startDesktopPresenceReporter({
-    readAway: () => readDesktopAwayState(powerMonitor),
+    readAway: (recentInputSeconds) => readDesktopAwayState(powerMonitor, recentInputSeconds),
     listTargets: listCapableSharedControlSockets,
     subscribePowerEvents: ({ away, back }) => {
       powerMonitor.on('suspend', away)
@@ -88,6 +102,7 @@ export function initializeMainProcessObservers(store: Store): void {
   }
   state.agentAwakeService = new AgentAwakeService()
   state.agentAwakeService.setBlockedByTeam(isKeepAwakeBlockedByTeam())
+  state.agentAwakeService.setKeepScreenOn(store.getSettings().keepScreenOn === true)
   state.agentAwakeService.setMode(
     normalizeComputerAwakeMode(
       store.getSettings().computerAwakeMode,
@@ -97,6 +112,7 @@ export function initializeMainProcessObservers(store: Store): void {
   // Hydrated rows preserve UI only; only this runtime's live hook events may keep the machine awake.
   state.agentAwakeService.setStatuses([])
   const unsubscribeHookStatus = bindAgentAwakeToHookStatus(agentHookServer, state.agentAwakeService)
+  initializeSyntheticTitleRuntime()
   const unsubscribeKeepAwakePolicy = onTeamFeatureBlockChanged(
     ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake,
     (blocked) => state.agentAwakeService?.setBlockedByTeam(blocked)
@@ -129,12 +145,42 @@ export function initializeMainProcessObservers(store: Store): void {
   initTelemetry(store, (start) =>
     runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS)
   )
-  const codexModesTracked = new Set<CodexServerMode>()
-  setCodexServerLaunchTelemetry((mode) => {
-    if (!codexModesTracked.has(mode) && track('codex_server_launched', { mode })) {
-      codexModesTracked.add(mode)
+  setBunAotRuntimeHealthSink({
+    isEnabled: isTelemetryEnabled,
+    track: (payload) => track('bun_aot_runtime_health', payload)
+  })
+  // Inject tracking because plain-Node daemon/CLI imports of pty-backend cannot load Electron telemetry.
+  const reportMainRustPtyHostLaunch = (status: RustPtyHostLaunchStatus): void => {
+    trackRustNativeDaemonLaunch({
+      daemon: 'terminal_host',
+      outcome: status.outcome,
+      reason: status.reason,
+      ...(status.detail ? { detail: status.detail } : {})
+    })
+  }
+  setRustPtyHostLaunchObserver(reportMainRustPtyHostLaunch)
+  const existingRustPtyHostLaunch = getLastRustPtyHostLaunchStatus()
+  if (existingRustPtyHostLaunch) {
+    reportMainRustPtyHostLaunch(existingRustPtyHostLaunch)
+  }
+  const codexModesTracked = new Set<string>()
+  setCodexServerLaunchTelemetry((mode, reason) => {
+    const key = reason ? `${mode}:${reason}` : mode
+    if (
+      !codexModesTracked.has(key) &&
+      track('codex_server_launched', reason ? { mode, reason } : { mode })
+    ) {
+      codexModesTracked.add(key)
     }
   })
+  setCodexServerStartedTelemetry((mode, relayed) =>
+    track('codex_server_started', { mode, relayed })
+  )
+  setCodexSharedServerProblemTelemetry(
+    dedupeCodexSharedServerProblemTelemetry(isTelemetryEnabled, (props) =>
+      track('codex_shared_server_problem', props)
+    )
+  )
   const profileStateStartup = state.profileStateStartup
   if (profileStateStartup) {
     track('profile_state_authority_selected', {
@@ -146,6 +192,9 @@ export function initializeMainProcessObservers(store: Store): void {
     })
   }
   // Inject tracking because plain-Node CLI imports cannot load the telemetry client.
+  setWindowsClaudeHookHelperTelemetry((reason) =>
+    track('windows_claude_hook_helper_checked', { reason })
+  )
   setCodexTrustGrantTelemetry(({ outcome, hostKind, lane, reason, errorClass, verifyClass }) => {
     track('codex_trust_grant', {
       outcome,
@@ -213,10 +262,14 @@ export function startUsageBackend(usageWorktrees: UsageWorktreeHistory): {
   claudeUsage: AutomationUsageClient
   codexUsage: AutomationUsageClient
 } {
-  const backend = new BackendSupervisor(usageWorktrees)
+  // Main owns the core here, serve mode included: never a runtime child, whatever the env switch says.
+  const backend = new BackendSupervisor(usageWorktrees, { role: 'usage' })
   state.backend = backend
   // Paired clients get a renderer's usage privileges, never the automation-only methods.
-  provideHostUsageAnalytics((call) => backend.callControl(BACKEND_PUBLIC_USAGE_METHOD, call))
+  provideHostUsageAnalytics(
+    (call) => backend.callControl(BACKEND_PUBLIC_USAGE_METHOD, call),
+    () => app.getPath('userData')
+  )
   return {
     claudeUsage: backend.automationClient('claudeUsage'),
     codexUsage: backend.automationClient('codexUsage')

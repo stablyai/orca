@@ -3,7 +3,7 @@ import { PAIRED_E2EE_HANDSHAKE_DEADLINE_MS } from '../../../../src/shared/remote
 import type { PairedE2EEFramingPolicy } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-framing-policy'
 import { createDirectSocketFraming, type DirectSocketFraming } from './direct-socket-framing'
 import type { PrepareMobileDeviceKeyAuth } from '../encryption/mobile-device-key-auth-contract'
-import { isRpcResponse } from './rpc-response-shape'
+import { isRpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
 import { AUTH_REJECTED } from './rpc-client-authentication-retry'
 import { isStaleRpcSocketEvent, logRpcSocketClose } from './rpc-socket-close-evidence'
 import {
@@ -79,9 +79,11 @@ export class RpcClientSocketSession {
           return true
         }
       } catch {
-        if (this.options.getCurrentSocket() === this.socket) {
-          this.options.onForcedClose(this)
+        // A close listener can throw after dispatch. Preserve the pending request's unknown delivery.
+        if (this.options.getCurrentSocket() !== this.socket) {
+          return true
         }
+        this.options.onForcedClose(this)
         return false
       }
     }
@@ -110,6 +112,10 @@ export class RpcClientSocketSession {
 
   isDeviceKeyAuthenticated(): boolean {
     return this.authenticatedDeviceKeyId !== null && this.framing?.getAuthKind?.() === 'device-key'
+  }
+
+  getAuthenticatedDeviceKeyId(): string | null {
+    return this.isDeviceKeyAuthenticated() ? this.authenticatedDeviceKeyId : null
   }
 
   close(): void {

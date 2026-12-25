@@ -26,6 +26,8 @@ import type { EndedTurnReplies } from './external-conversation-reply-fill'
 // turn found at boot isn't. The thread never sees the ask.
 
 const RETRY_PROMPT = `Your last turn ended without a written answer. Write the answer now from what you already have, without calling any more tools; if you wrote it earlier in that turn, write it again. If nothing needs saying, answer exactly ${BOT_QUIET_MARKER}.`
+const ACKNOWLEDGEMENT_PROMPT =
+  'Write one short acknowledgement for the person who messaged you in Slack. Say what you already did or what is pending, if known. If you can answer from what you already know, do that. Reply in text only. Do not use tools, repeat any work, start a worker, or end silently.'
 
 /** How the ask's send went: accepted (the retry's turn fills its rows), refused (it never ran), or
  *  unknown (it may have). */
@@ -38,7 +40,13 @@ export type EmptyRetrySend = (
 
 export type EmptyTurnRetry = {
   /** Holds an empty turn's rows for its one retry and sends it; false fills them as they are. */
-  hold: (turn: EndedTurnReplies, own: readonly JournalConnectorReplyRow[]) => Promise<boolean>
+  hold: (
+    turn: EndedTurnReplies,
+    own: readonly JournalConnectorReplyRow[],
+    acknowledgement: boolean,
+    /** A directed request still owed an answer: its empty-turn ask must not offer silence. */
+    directed?: boolean
+  ) => Promise<boolean>
   /** The chat tried a post of its own during the live turn: its earlier words aren't its answer.
    *  `conversation`: only posts into that thread (its external id) count; else any. */
   posted: (
@@ -74,23 +82,24 @@ export function emptyTurnRetry(deps: {
   return {
     posted,
     sending: (row) => sending.has(keyOf(row)),
-    hold: async (turn, own) => {
+    hold: async (turn, own, acknowledgement, directed) => {
       const store = deps.journal()
       if (
         !store ||
         !turn.live ||
         !turn.bot ||
         !turn.askedBy ||
-        turn.toolsRan === true ||
         own.length === 0 ||
         // An older build's row keeps its own quiet rule, which only the live fill applies.
-        own.some((row) => row.quietRule === undefined) ||
-        connectorReplyTurnOutcome(turn).outcome !== 'no_answer' ||
+        (!acknowledgement &&
+          (turn.toolsRan === true ||
+            own.some((row) => row.quietRule === undefined) ||
+            connectorReplyTurnOutcome(turn).outcome !== 'no_answer')) ||
         turn.turnStartedAt === undefined
       ) {
         return false
       }
-      if (posted(turn) || own.some((row) => row.emptyRetried)) {
+      if ((!acknowledgement && posted(turn)) || own.some((row) => row.emptyRetried)) {
         return false
       }
       const keys = own.map(keyOf)
@@ -103,7 +112,8 @@ export function emptyTurnRetry(deps: {
             .filter((row) => row.claimMessageId === undefined)
             .map(({ account, deliveryId }) => ({ account, deliveryId })),
           claims: [...new Set(own.flatMap((row) => row.claimMessageId ?? []))],
-          cut
+          cut,
+          ...(turn.toolsRan ? { toolsRan: true as const } : {})
         })
         .catch(() => false)
       if (!held) {
@@ -113,19 +123,19 @@ export function emptyTurnRetry(deps: {
       const body: AgentJournalMessageItem = {
         kind: 'message',
         role: 'user',
-        blocks: [{ type: 'text', text: RETRY_PROMPT }],
+        blocks: [
+          {
+            type: 'text',
+            text: acknowledgement || directed ? ACKNOWLEDGEMENT_PROMPT : RETRY_PROMPT
+          }
+        ],
         // Orca's own ask in the conversation the turn answered, naming no one.
         ...turn.askedBy,
         connectorClaim: {
           cutTurnId: cut.turnId,
           cutKind: cut.kind,
           // The stored claim keeps only a delivery's own fields.
-          origin: turn.stamps.map(({ account, conversation, deliveryId, carried }) => ({
-            account,
-            conversation,
-            deliveryId,
-            ...(carried ? { carried } : {})
-          }))
+          origin: turn.stamps.map(({ ownerAsked: _ownerAsked, ...delivery }) => delivery)
         }
       }
       // Not awaited: the turn end goes on, and the retry's own turn fills the rows it claims.

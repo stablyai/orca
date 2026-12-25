@@ -4,11 +4,11 @@ import type { Translate } from '@/i18n/use-translate'
 import type { AppState } from '@/store/types'
 import { getUpdateInstallBlockGuidance } from '../../maintenance/update-card/update-install-block-guidance'
 import type { SkillUpdateRun } from '../../skills/freshness/skill-update-run-store'
-import { updatedSkillsLabel } from '../../skills/freshness/skill-plan-op-copy'
+import { updatedSkillsLabel } from '@/lib/skills/presentation/skill-plan-op-copy'
 import type { AgentCliUpdateHostRow } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import type { AttentionUpdateFact } from './attention-summary'
 
-export type AttentionUpdateId = 'app' | 'servers' | 'skills'
+export type AttentionUpdateId = 'app' | 'servers' | 'wsl-runtime' | 'skills'
 
 /** One pending update as a popover row; the pill counts these and opens them with their own actions. */
 export type AttentionUpdateNotice = Readonly<{
@@ -188,6 +188,31 @@ export function serverUpdatesNotice(
     ),
     attention: false,
     count: 1
+  }
+}
+
+/** WSL hosts holding back a runtime update (usually behind live terminals); one row for all. */
+export function wslRuntimeUpdatesNotice(
+  pendingHostIds: readonly string[],
+  t: Translate
+): AttentionUpdateNotice | null {
+  if (pendingHostIds.length === 0) {
+    return null
+  }
+  return {
+    id: 'wsl-runtime',
+    name: t('statusBar.attention.wslHosts', 'WSL hosts'),
+    icon: <Clock3 className={`${ICON} text-muted-foreground`} />,
+    status: t('statusBar.attention.wslUpdatesDeferred', '{{count}} updates deferred', {
+      count: pendingHostIds.length,
+      defaultValue_one: '{{count}} update deferred'
+    }),
+    tooltip: t(
+      'statusBar.attention.wslUpdatesDeferredTooltip',
+      'Open WSL hosts to see why and update'
+    ),
+    attention: false,
+    count: pendingHostIds.length
   }
 }
 

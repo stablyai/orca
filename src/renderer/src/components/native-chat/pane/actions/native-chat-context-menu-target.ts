@@ -37,7 +37,9 @@ export type NativeChatLinkContextResolver = (
 export type NativeChatContextMenuTargetSources = {
   root: HTMLElement | null
   composer: Pick<NativeChatComposerHandle, 'acceptsText'> | null
-  messageList: Partial<Pick<NativeChatMessageListHandle, 'messageCopyText'>> | null
+  messageList: Partial<
+    Pick<NativeChatMessageListHandle, 'messageCopyText' | 'messageReplyBot'>
+  > | null
   linkContext: NativeChatFileLinkContext | null | NativeChatLinkContextResolver
 }
 
@@ -51,8 +53,13 @@ export function readNativeChatContextMenuTarget(
   // The attribute, not the resolved `href` property, which rewrites chat file links into page URLs.
   const link = element?.closest('a[href], [data-native-chat-link-href]')
   const href = link?.getAttribute('data-native-chat-link-href') ?? link?.getAttribute('href')
-  const messageRow = element?.closest('[data-native-chat-message-id]')
-  const messageId = messageRow?.getAttribute('data-native-chat-message-id')
+  // Stop at the fold before reaching its outer row's first-message navigation anchor.
+  const messageRow = element?.closest(
+    '[data-native-chat-message-id], [data-native-chat-bot-fold-member], [data-native-chat-bot-fold]'
+  )
+  const messageId =
+    messageRow?.getAttribute('data-native-chat-message-id') ??
+    messageRow?.getAttribute('data-native-chat-bot-fold-member')
   const author = messageRow?.getAttribute('data-native-chat-message-author')
   const messageText = (messageId && messageList?.messageCopyText?.(messageId)) || null
   return {
@@ -86,7 +93,15 @@ export function readNativeChatContextMenuTarget(
       !element.closest('[data-native-chat-subagent-view]') &&
       // A sending or not-sent row's id goes away once it settles; its own Reply is hidden too.
       !messageRow?.hasAttribute('data-native-chat-reply-unavailable')
-        ? { source: { messageId, author, text: messageText }, from: element }
+        ? {
+            source: {
+              messageId,
+              author,
+              text: messageText,
+              ...(author === 'agent' ? messageList?.messageReplyBot?.(messageId) : null)
+            },
+            from: element
+          }
         : null
   }
 }

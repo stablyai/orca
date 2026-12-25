@@ -4,9 +4,11 @@ export type AntigravitySummaryBatchReader = (
 ) => Promise<Map<string, string> | null>
 
 const PREFETCH_WINDOW = 256
+const MAX_SUMMARY_CACHE_ENTRIES = 1_024
 
 type RootSummaryState = {
   unavailable: boolean
+  sourceSet: ReadonlySet<string> | null
   orderedIds: readonly string[] | null
   indexById: Map<string, number> | null
   inFlightWindow: Promise<void> | null
@@ -19,7 +21,9 @@ type RootSummaryState = {
  */
 export function createAntigravitySummaryWorkspaceLookup(
   readWorkspaces: AntigravitySummaryBatchReader,
-  candidateIdsByHistoryPath?: ReadonlyMap<string, ReadonlySet<string>>
+  candidateIdsByHistoryPath?:
+    | ReadonlyMap<string, ReadonlySet<string>>
+    | ((historyPath?: string) => ReadonlyMap<string, ReadonlySet<string>>)
 ): (
   dbPath: string,
   sessionId: string,
@@ -43,7 +47,15 @@ export function createAntigravitySummaryWorkspaceLookup(
         return
       }
       for (const id of ids) {
+        state.cache.delete(id)
         state.cache.set(id, resolved.get(id) ?? null)
+        while (state.cache.size > MAX_SUMMARY_CACHE_ENTRIES) {
+          const oldest = state.cache.keys().next().value
+          if (oldest === undefined) {
+            break
+          }
+          state.cache.delete(oldest)
+        }
       }
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
@@ -53,11 +65,19 @@ export function createAntigravitySummaryWorkspaceLookup(
     }
   }
 
-  function ensureOrderedIds(state: RootSummaryState, historyPath: string): void {
-    if (state.orderedIds !== null) {
+  function ensureOrderedIds(state: RootSummaryState, historyPath: string, sessionId: string): void {
+    if (state.orderedIds !== null && state.indexById?.has(sessionId)) {
       return
     }
-    const discovered = candidateIdsByHistoryPath?.get(historyPath)
+    const idMap =
+      typeof candidateIdsByHistoryPath === 'function'
+        ? candidateIdsByHistoryPath(historyPath)
+        : candidateIdsByHistoryPath
+    const discovered = idMap?.get(historyPath) ?? null
+    if (state.orderedIds !== null && discovered === state.sourceSet) {
+      return
+    }
+    state.sourceSet = discovered
     if (!discovered || discovered.size === 0) {
       state.orderedIds = []
       state.indexById = new Map()
@@ -86,14 +106,22 @@ export function createAntigravitySummaryWorkspaceLookup(
     if (!list || startIndex === undefined) {
       return windowIds
     }
-    for (let i = startIndex + 1; i < list.length && windowIds.length < PREFETCH_WINDOW; i++) {
-      const id = list[i]!
+    const addIfUnresolved = (id: string): void => {
       if (
         !alreadyResolved.byId.has(id) &&
         !alreadyResolved.workspaceUriPathById.has(id) &&
         !state.cache.has(id)
       ) {
         windowIds.push(id)
+      }
+    }
+    for (let i = startIndex + 1; i < list.length && windowIds.length < PREFETCH_WINDOW; i++) {
+      addIfUnresolved(list[i]!)
+    }
+    // Concurrent parsers can finish out of order; when the whole root fits in one window, include earlier IDs too.
+    if (list.length <= PREFETCH_WINDOW) {
+      for (let i = 0; i < startIndex && windowIds.length < PREFETCH_WINDOW; i++) {
+        addIfUnresolved(list[i]!)
       }
     }
     return windowIds
@@ -104,6 +132,7 @@ export function createAntigravitySummaryWorkspaceLookup(
     if (!state) {
       state = {
         unavailable: false,
+        sourceSet: null,
         orderedIds: null,
         indexById: null,
         inFlightWindow: null,
@@ -124,7 +153,7 @@ export function createAntigravitySummaryWorkspaceLookup(
         return state.cache.get(sessionId) ?? null
       }
     }
-    ensureOrderedIds(state, historyPath)
+    ensureOrderedIds(state, historyPath, sessionId)
     const windowIds = buildWindow(state, sessionId, alreadyResolved)
     const targetState = state
     const windowPromise = fetchBatch(dbPath, targetState, windowIds).finally(() => {

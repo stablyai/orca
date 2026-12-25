@@ -1,4 +1,5 @@
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AgentPaneConversationIdentity } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
 import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
@@ -50,6 +51,12 @@ export function collectAgentPaneConversations<Agent extends AgentType>(
     skipHostNamedTabs?: boolean
   } = {}
 ): AgentPaneConversation<Agent>[] {
+  // A viewed teammate's panes are theirs: this window names and titles none of them.
+  const addressedWorkspace =
+    options.pane?.worktreeId ?? options.tab?.worktreeId ?? options.worktreeId
+  if (addressedWorkspace !== undefined && isPersonWorkspaceKey(addressedWorkspace)) {
+    return []
+  }
   const sources = sharedSources(state)
 
   if (options.pane) {
@@ -152,7 +159,7 @@ export function collectAgentPaneConversations<Agent extends AgentType>(
   const results: AgentPaneConversation<Agent>[] = []
   for (const tabId of candidateTabIds) {
     const worktreeId = getTerminalTabOwnerWorktreeId(state.tabsByWorktree, tabId)
-    if (!worktreeId) {
+    if (!worktreeId || isPersonWorkspaceKey(worktreeId)) {
       continue
     }
     const tab = findLastTabWithId(state.tabsByWorktree, worktreeId, tabId)

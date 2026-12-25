@@ -7,21 +7,30 @@ import type { DetectedWorktreeListResult, Worktree } from '../../../../../../sha
 import {
   type ExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
-  getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  isPersonWorkspaceKey,
+  parsePersonWorkspaceKey
+} from '../../../../../../shared/workspace/identity/person-workspace-key'
+import {
+  teammateViewHostId,
+  teammateViewOwner
+} from '../../../../../../shared/workspace/identity/teammate-view-owner-name'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import {
   floatingWorkspaceToWorktree,
   isFloatingWorkspaceId
 } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { agentHomeOwnerHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { findIndexedDetectedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findFirstIndexedWorktree } from '../../../../lib/workspace/ownership/worktree-runtime-owner-index'
-import {
-  applyWorktreeMetaToRow,
-  withoutErasedRequiredWorktreeFields
-} from '../metadata/worktree-meta-update-application'
+import { worktreeRowUpdater } from '../metadata/worktree-meta-update-application'
+import type { WorktreeMetaBatchUpdate } from '../metadata/worktree-meta-update-options'
 import { hostWorktreeTarget } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
   type WorkspaceRecordState,
@@ -37,44 +46,33 @@ import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-work
 // Why a one-slot cache: the floating workspace is a singleton; retained selectors only need the
 // row's identity to hold while the resolved directory is unchanged.
 let floatingWorkspaceWorktreeCache: { path: string; worktree: Worktree } | null = null
+const personWorkspaceWorktreeCache = new WeakMap<Worktree, Map<string, Worktree>>()
 
-import { worktreeRowMatchesMetaHost } from './worktree-meta-host-match'
+/** Mirrors applyWorktreeUpdateBatch: detected rows feed the same palette. */
+export function applyDetectedWorktreeUpdateBatch(
+  detectedWorktreesByRepo: AppState['detectedWorktreesByRepo'],
+  batch: readonly WorktreeMetaBatchUpdate[]
+): AppState['detectedWorktreesByRepo'] {
+  const updateRows = worktreeRowUpdater(batch)
+  let changed = false
+  const nextByRepo: AppState['detectedWorktreesByRepo'] = {}
+  for (const [repoId, result] of Object.entries(detectedWorktreesByRepo)) {
+    const worktrees = updateRows(result.worktrees)
+    changed ||= worktrees !== null
+    nextByRepo[repoId] = worktrees ? { ...result, worktrees } : result
+  }
+  return changed ? nextByRepo : detectedWorktreesByRepo
+}
 
 export function applyDetectedWorktreeUpdates(
   detectedWorktreesByRepo: AppState['detectedWorktreesByRepo'],
   worktreeId: string,
-  rawUpdates: Partial<WorktreeMeta>,
+  updates: Partial<WorktreeMeta>,
   executionHostId?: ExecutionHostId
 ): AppState['detectedWorktreesByRepo'] {
-  // Why: mirrors applyWorktreeUpdates — detected rows feed the same palette.
-  const updates = withoutErasedRequiredWorktreeFields(rawUpdates)
-  let changed = false
-  const nextByRepo: AppState['detectedWorktreesByRepo'] = {}
-
-  for (const [repoId, result] of Object.entries(detectedWorktreesByRepo)) {
-    let repoChanged = false
-    const nextWorktrees = result.worktrees.map((worktree) => {
-      if (worktree.id !== worktreeId || !worktreeRowMatchesMetaHost(worktree, executionHostId)) {
-        return worktree
-      }
-      const next = applyWorktreeMetaToRow(worktree, updates)
-      if (next !== worktree) {
-        repoChanged = true
-        changed = true
-      }
-      return next
-    })
-    nextByRepo[repoId] = repoChanged ? { ...result, worktrees: nextWorktrees } : result
-  }
-
-  return changed ? nextByRepo : detectedWorktreesByRepo
-}
-
-export function folderWorkspaceMatchesHost(
-  workspace: Pick<FolderWorkspace, 'connectionId' | 'executionHostId'>,
-  executionHostId: ExecutionHostId
-): boolean {
-  return getRepoExecutionHostId(workspace) === executionHostId
+  return applyDetectedWorktreeUpdateBatch(detectedWorktreesByRepo, [
+    { worktreeId, updates, executionHostId }
+  ])
 }
 
 export function findKnownWorktreeById(
@@ -93,6 +91,44 @@ export function findKnownWorktreeById(
       floatingWorkspaceWorktreeCache = { path, worktree: floatingWorkspaceToWorktree(path) }
     }
     return floatingWorkspaceWorktreeCache.worktree
+  }
+  if (isPersonWorkspaceKey(worktreeId)) {
+    // A view's row is its Home's, on the view's host; the Home runs on the shared agent's host on a
+    // teammate's window, on this computer on the owner's.
+    const person = parsePersonWorkspaceKey(worktreeId)
+    const hostId = teammateViewHostId(worktreeId)
+    if (!person || (executionHostId && executionHostId !== hostId)) {
+      return undefined
+    }
+    const home = folderWorkspaceKey(person.folderWorkspaceId)
+    const homeWorktree = findKnownWorktreeById(
+      state,
+      home,
+      agentHomeOwnerHostId(home, {
+        rows: selectFolderWorkspaces(state),
+        botId: person.botId
+      })
+    )
+    if (!homeWorktree) {
+      return undefined
+    }
+    let byWorktreeId = personWorkspaceWorktreeCache.get(homeWorktree)
+    const cached = byWorktreeId?.get(worktreeId)
+    if (cached) {
+      return cached
+    }
+    const worktree: Worktree = {
+      ...homeWorktree,
+      id: worktreeId,
+      hostId,
+      runtimeOwnerEnvironmentId: teammateViewOwner(worktreeId)
+    }
+    if (!byWorktreeId) {
+      byWorktreeId = new Map()
+      personWorkspaceWorktreeCache.set(homeWorktree, byWorktreeId)
+    }
+    byWorktreeId.set(worktreeId, worktree)
+    return worktree
   }
   const workspaceScope = parseWorkspaceKey(worktreeId)
   if (workspaceScope?.type === 'folder') {

@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto'
 import type { BotItemsAddParams } from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
-import { BOT_ITEM_LIMITS } from '../../../../shared/bots/bot-items'
+import { BOT_ITEM_LIMITS } from '../../../../shared/bots/items/bot-items'
 import { botItemRequestMail } from '../../../bots/bot-items-mail-text'
 import {
   assertBotItemAddable,
@@ -13,10 +13,11 @@ import {
   type BotItemLinkInput
 } from '../../../bots/bot-items-input'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
-import type { BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../../../shared/bots/access/bot-acts-for'
 import type { RpcContext } from '../core'
 import type { BotItemWriter } from './bots-items-caller'
 import { readBotTurnStart } from './orchestration/messaging/bot-turn-origin'
+import type { BotItemSlackOrigin } from '../../../bots/bot-item-slack-origin'
 import { keptAskers } from './bots-items-close-acts-for'
 import { botChatAddress } from './orchestration/messaging/bot-chat-address'
 import { sendToBot } from './orchestration/messaging/bot-request-send'
@@ -28,6 +29,7 @@ import {
   writerOf,
   type BotItemWriteResult
 } from './bots-items-write-support'
+import { botItemPeopleOfChat } from '../../../bots/bot-item-access'
 
 export async function addItem(
   params: BotItemsAddParams,
@@ -37,7 +39,7 @@ export async function addItem(
   const writer = writerOf(params, context)
   const store = runtime.botItems.store()
   const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
-  const { startedIn, actsFor } = await turnStart(context, writer)
+  const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
     ? botNamed(params.forBot, writer.bot, runtime.bots.list())
@@ -53,24 +55,33 @@ export async function addItem(
   }
   if (target.id === writer.bot.id && params.chat === undefined) {
     const outcome = await store.add(
-      { ...fields, ownerBotId: writer.bot.id, chatId: writer.actor.chatId, source: writer.source },
+      {
+        ...fields,
+        ...(slackOrigin ? { slackOrigin } : {}),
+        ownerBotId: writer.bot.id,
+        chatId: writer.actor.chatId,
+        source: writer.source,
+        actsForAccounts: writer.actsForAccounts
+      },
       writer.actor
     )
     return writeResult(context, outcome, writer)
   }
   assertBotItemAddable(fields)
   const uid = randomUUID()
+  const to = params.chat
+    ? await botChatAddress(runtime, `bot:${target.name}`, params.chat)
+    : `bot:${target.name}`
   const sent = await sendItemRequest(context, {
     type: 'handoff',
-    to: params.chat
-      ? await botChatAddress(runtime, `bot:${target.name}`, params.chat)
-      : `bot:${target.name}`,
+    to,
     messageId: `msg_item_${uid.replaceAll('-', '')}`,
     ...botItemRequestMail({ uid, ...fields, doneMeans: params.doneMeans ?? null })
   })
   try {
     const chatId = runtime.botItems.chatRootOf(sent.landed)
     const title = runtime.botItems.chatTitleOf(chatId)
+    const actsForAccounts = botItemPeopleOfChat(runtime, chatId)
     const outcome = await store.add(
       {
         ...fields,
@@ -83,7 +94,8 @@ export async function addItem(
           (id) => runtime.botItems.chatRootOf(id),
           title
         ),
-        madeBy: { botId: writer.bot.id, chatId: writer.actor.chatId }
+        madeBy: { botId: writer.bot.id, chatId: writer.actor.chatId },
+        actsForAccounts
       },
       writer.actor
     )
@@ -98,22 +110,31 @@ export async function addItem(
  *  for; neither when the turn can't be read, which never stops the add. */
 async function turnStart(
   context: RpcContext,
-  writer: Pick<BotItemWriter, 'sessionId' | 'actor'>
-): Promise<{ startedIn: string | null; actsFor: BotRequestAsker[] | null }> {
+  writer: Pick<BotItemWriter, 'sessionId' | 'actor' | 'bot'>
+): Promise<{
+  startedIn: string | null
+  actsFor: BotRequestAsker[] | null
+  slackOrigin: BotItemSlackOrigin | null
+}> {
   try {
-    const { place, actsFor } = await readBotTurnStart(
+    const { place, actsFor, slackOrigin } = await readBotTurnStart(
       context.runtime,
       context.runtime.getOrchestrationDb(),
       writer.sessionId,
-      writer.actor.chatId
+      writer.actor.chatId,
+      writer.bot.id
     )
-    return { startedIn: place?.url ?? null, actsFor: actsFor && keptAskers(actsFor) }
+    return {
+      startedIn: place?.url ?? null,
+      actsFor: actsFor && keptAskers(actsFor),
+      slackOrigin
+    }
   } catch (error) {
     // A newest turn only the whole conversation's sends could place: neither, as designed.
     if (!(error instanceof Error && error.name === 'JournalWindowNotIndexed')) {
       console.warn('[bots] could not read where an item started', error)
     }
-    return { startedIn: null, actsFor: null }
+    return { startedIn: null, actsFor: null, slackOrigin: null }
   }
 }
 

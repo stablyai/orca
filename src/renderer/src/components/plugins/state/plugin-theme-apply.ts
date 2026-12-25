@@ -1,4 +1,5 @@
-import { toast } from 'sonner'
+// @protected-copy scope=file
+// Why: its Now using / Switch back keys are reused by the language-pack Try it toast.
 import { translate } from '@/i18n/i18n'
 import { resolveDocumentTheme } from '@/app-shell/appearance/document-theme'
 import { pluginAppThemeSlotUpdate } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
@@ -8,10 +9,10 @@ import {
 } from '../../../../../shared/terminal-themes/terminal-color-overrides'
 import { withTerminalPluginPalettes } from '@/lib/terminal/themes/terminal-plugin-palettes'
 import { BUILTIN_TERMINAL_THEME_NAMES } from '@/lib/terminal/appearance/terminal-theme'
-import { disambiguatedPluginContentLabels } from '../presentation/plugin-name-disambiguation'
-import type { PluginContentLabelItem } from '../presentation/plugin-name-disambiguation'
+import { disambiguatedPluginContentLabels } from '@/lib/plugins/plugin-name-disambiguation'
+import type { PluginContentLabelItem } from '@/lib/plugins/plugin-name-disambiguation'
 import { useAppStore } from '@/store/index'
-import { PLUGIN_ACTION_TOAST_DURATION_MS } from './plugin-action-toast'
+import { showThemeAppliedToast } from './plugin-action-toast'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 import {
   usePluginThemeStore,
@@ -28,6 +29,20 @@ export function isPluginAppThemeSelected(
   return (
     (theme.base === 'dark' ? settings.pluginAppThemeDark : settings.pluginAppThemeLight) ===
     theme.id
+  )
+}
+
+export function pluginTerminalFor(
+  theme: PluginThemeRegistration,
+  terminals: readonly PluginTerminalThemeRegistration[]
+): PluginTerminalThemeRegistration | null {
+  const own = terminals.filter(
+    (terminal) =>
+      terminal.pluginKey === theme.pluginKey &&
+      (terminal.mode === theme.base || terminal.mode === 'unknown')
+  )
+  return (
+    own.find((terminal) => terminal.label === theme.label) ?? (own.length === 1 ? own[0] : null)
   )
 }
 
@@ -189,16 +204,13 @@ export async function applyPluginThemesNow(pluginKey: string): Promise<boolean> 
       : terminalPicks[0]
         ? shownLabel(terminalPicks[0], terminals, BUILTIN_TERMINAL_THEME_NAMES)
         : ''
-  toast.success(
+  showThemeAppliedToast(
     translate('auto.components.settings.pluginThemeApply.nowUsing', 'Now using {{value0}}', {
       value0: label
     }),
     {
-      duration: PLUGIN_ACTION_TOAST_DURATION_MS,
-      action: {
-        label: translate('auto.components.settings.pluginThemeApply.switchBack', 'Switch back'),
-        onClick: () => void useAppStore.getState().updateSettings(previous)
-      }
+      label: translate('auto.components.settings.pluginThemeApply.switchBack', 'Switch back'),
+      onClick: () => void useAppStore.getState().updateSettings(previous)
     }
   )
   return true

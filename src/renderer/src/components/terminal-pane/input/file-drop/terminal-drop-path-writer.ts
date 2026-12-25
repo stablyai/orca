@@ -1,8 +1,8 @@
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { separateImagePasteFromFollowingText } from '../../../../../../shared/terminal/input/image-paste-following-text'
+import { hasControlByte } from '../../../../../../shared/shell/launch/startup-command-submission'
 import { shellEscapePath } from '../../../../../../shared/shell/launch/shell-path-quoting'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
-import '../paste/terminal-bracketed-paste'
 import { wrapTerminalBracketedPasteText } from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import {
   canPasteImageDropPathRaw,
@@ -19,10 +19,40 @@ import { runTerminalPasteOperationWithTimeout } from '../paste/terminal-paste-op
 import { writeTerminalPastePtyInput } from '../paste/terminal-pty-paste-writer'
 import type { TerminalDropWriteFailureReason } from './terminal-drop-write-failure'
 
+function isAsciiControlCode(code: number): boolean {
+  return code < 0x20 || code === 0x7f
+}
+
+// Never emit raw control bytes (e.g. ^C, CR, LF, ESC) unbracketed to a PTY.
+function formatDroppedPathForShell(path: string, targetShell: TerminalTargetShell): string {
+  if (!hasControlByte(path)) {
+    return shellEscapePath(path, targetShell)
+  }
+  let escaped = "$'"
+  for (let i = 0; i < path.length; i += 1) {
+    const ch = path[i]
+    const code = path.charCodeAt(i)
+    if (ch === '\\' || ch === "'") {
+      escaped += `\\${ch}`
+    } else if (code === 0x09) {
+      escaped += '\\t'
+    } else if (code === 0x0a) {
+      escaped += '\\n'
+    } else if (code === 0x0d) {
+      escaped += '\\r'
+    } else if (isAsciiControlCode(code)) {
+      escaped += `\\x${code.toString(16).padStart(2, '0')}`
+    } else {
+      escaped += ch
+    }
+  }
+  return `${escaped}'`
+}
+
 type TerminalDropPathWriteResult = {
-  sentAnyPath: boolean
+  writtenIndices: number[]
+  skippedControlPaths: boolean
   targetCurrent: boolean
-  pathsWritten: number
   failureReason?: TerminalDropWriteFailureReason
 }
 
@@ -41,13 +71,27 @@ export async function writeTerminalDropPathsToCapturedTarget({
   targetShell: TerminalTargetShell
   operationTimeoutMs?: number
 }): Promise<TerminalDropPathWriteResult> {
-  let sentAnyPath = false
-  let pathsWritten = 0
-  for (const [index, path] of paths.entries()) {
+  // Windows shells have no common control escape. Stripping a byte can name a different file.
+  const pending = paths
+    .map((path, index) => ({ path, index }))
+    .filter(({ path }) => targetShell !== 'windows' || !hasControlByte(path))
+  const writtenIndices: number[] = []
+  function result(
+    targetCurrent: boolean,
+    failureReason?: TerminalDropWriteFailureReason
+  ): TerminalDropPathWriteResult {
+    return {
+      writtenIndices,
+      skippedControlPaths: pending.length < paths.length,
+      targetCurrent,
+      failureReason
+    }
+  }
+  for (const [position, { path, index }] of pending.entries()) {
     // Async writes can outlive the targeted pane or PTY; preserve the captured identity.
     const liveTransport = getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)
     if (!liveTransport) {
-      return { sentAnyPath, targetCurrent: false, pathsWritten, failureReason: 'target-stale' }
+      return result(false, 'target-stale')
     }
     // TUIs detect image attachments from bracketed paths (like clipboard screenshots). Paste safe paths raw and shell-sensitive paths escaped; agents undo escapes. Control-byte paths that framing would alter, and non-images, stay typed and shell-escaped.
     // Separate adjacent paths unless both are raw image frames: TUIs self-delimit those, but shells ignore frame boundaries and need a separator for escaped paths.
@@ -55,7 +99,7 @@ export async function writeTerminalDropPathsToCapturedTarget({
       ? formatImageDropPasteText(path, targetShell)
       : null
     const pathIsRawPasteImage = imagePasteText === path
-    const nextPath = paths[index + 1]
+    const nextPath = pending[position + 1]?.path
     const nextPathIsRawPasteImage =
       nextPath !== undefined &&
       isImageDropPath(nextPath) &&
@@ -68,23 +112,18 @@ export async function writeTerminalDropPathsToCapturedTarget({
             wrapTerminalBracketedPasteText(imagePasteText),
             needsSeparatorAfterImage
           )
-        : `${shellEscapePath(path, targetShell)} `
+        : `${formatDroppedPathForShell(path, targetShell)} `
     const writeResult = await runTerminalPasteOperationWithTimeout(
       (signal) => writeTerminalPastePtyInput(liveTransport, payload, 'driving', signal),
       operationTimeoutMs
     )
     if (writeResult.timedOut) {
-      return { sentAnyPath, targetCurrent: false, pathsWritten, failureReason: 'operation-timeout' }
+      return result(false, 'operation-timeout')
     }
     if (!writeResult.value) {
-      return { sentAnyPath, targetCurrent: false, pathsWritten, failureReason: 'write-rejected' }
+      return result(false, 'write-rejected')
     }
-    pathsWritten += 1
-    sentAnyPath = true
+    writtenIndices.push(index)
   }
-  return {
-    sentAnyPath,
-    targetCurrent: Boolean(getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)),
-    pathsWritten
-  }
+  return result(Boolean(getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)))
 }

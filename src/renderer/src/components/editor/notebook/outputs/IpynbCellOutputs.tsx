@@ -1,5 +1,4 @@
 import { cn } from '@/lib/class-names'
-import '@/lib/terminal/appearance/terminal-theme'
 import { getTheme } from '@/lib/terminal/appearance/terminal-themes-data'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
@@ -7,7 +6,12 @@ import {
 } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
 import { IpynbMarkdownCell } from '../cells/IpynbCellEditor'
 import { IpynbHtmlOutput } from './IpynbHtmlOutput'
-import { ipynbImageDataUri, ipynbMimeValueText } from './ipynb-mime-value'
+import {
+  ipynbImageDataUri,
+  ipynbMimeValueText,
+  ipynbOutputItemText,
+  isRenderableMime
+} from './ipynb-mime-value'
 import { parseAnsiSegments } from './ipynb-ansi'
 import type { AnsiColor } from './ipynb-ansi'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
@@ -37,15 +41,6 @@ const ANSI_PALETTE_KEYS = [
 const ANSI_PALETTES = {
   dark: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_DARK)?.[key]),
   light: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_LIGHT)?.[key])
-}
-
-function isRenderableMime(mime: string): boolean {
-  return (
-    mime.startsWith('image/') ||
-    mime.startsWith('text/') ||
-    mime === 'application/json' ||
-    mime.endsWith('+json')
-  )
 }
 
 function AnsiText({ text }: { text: string }): React.JSX.Element {
@@ -95,6 +90,8 @@ function DisplayItem({ item }: { item: IpynbOutputItem }): React.JSX.Element | n
       <img
         src={uri}
         alt={item.mime}
+        loading="lazy"
+        decoding="async"
         className="mx-3 max-h-[520px] max-w-full self-start object-contain"
       />
     ) : null
@@ -102,7 +99,7 @@ function DisplayItem({ item }: { item: IpynbOutputItem }): React.JSX.Element | n
   if (item.mime === 'text/markdown') {
     return <IpynbMarkdownCell source={ipynbMimeValueText(item.value)} />
   }
-  return <TextOutput text={ipynbMimeValueText(item.value)} />
+  return <TextOutput text={ipynbOutputItemText(item.mime, item.value)} />
 }
 
 function Output({ output }: { output: IpynbOutput }): React.JSX.Element | null {

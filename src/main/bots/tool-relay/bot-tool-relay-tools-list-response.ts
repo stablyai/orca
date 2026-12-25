@@ -14,13 +14,14 @@ import {
   findNextSseEventEnd,
   INITIAL_CHUNKED_RESERVE_BYTES,
   MAX_NORMALIZED_BODY_BYTES,
-  mayContainArrayType,
+  mayNeedSchemaNormalization,
   OUTPUT_EXPANSION_FACTOR,
   OVERSIZED_SAMPLE_BYTES,
   readNextChunk,
   withIoDeadline,
   writeChunk,
-  type SseScanState
+  type SseScanState,
+  writeSplitTrailingLf
 } from './bot-tool-relay-normalize-budget'
 import { streamUpstreamResponse, writeUpstreamHeaders } from './bot-tool-relay-upstream'
 
@@ -63,7 +64,7 @@ async function normalizeSseEventAsync(
     return rawEvent
   }
   const matched = takeMatchedResponseIds(parsed, remainingIds)
-  if (matched.size === 0 || !mayContainArrayType(rawEvent)) {
+  if (matched.size === 0 || !mayNeedSchemaNormalization(rawEvent)) {
     return rawEvent
   }
   const normalized = await normalizeMcpToolsListMessageAsync(parsed, matched, signal)
@@ -123,7 +124,7 @@ async function streamNormalizedJsonResponse(
       const raw = chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, size)
       chunks.length = 0
       let payload = raw
-      if (mayContainArrayType(raw)) {
+      if (mayNeedSchemaNormalization(raw)) {
         try {
           const parsed: unknown = JSON.parse(raw.toString('utf8'))
           const normalized = await normalizeMcpToolsListMessageAsync(parsed, ids, signal)
@@ -161,7 +162,7 @@ async function streamNormalizedSseResponse(
   let oversizedHead: Buffer = Buffer.alloc(0)
   let oversizedTail: Buffer = Buffer.alloc(0)
   let isFirstEvent = true
-  const scanState: SseScanState = { afterCr: false, lineEnded: false }
+  const scanState: SseScanState = { afterCr: false, lineEnded: false, pendingTrailingLf: false }
 
   const flushEvent = async (raw: Buffer): Promise<void> => {
     const normalized = await normalizeSseEventAsync(raw, remainingIds, signal, isFirstEvent)
@@ -203,7 +204,7 @@ async function streamNormalizedSseResponse(
         break
       }
       const chunk = Buffer.from(value.buffer, value.byteOffset, value.byteLength)
-      let cursor = 0
+      let cursor = await writeSplitTrailingLf(res, chunk, scanState, signal, budget.held > 0)
       while (cursor < chunk.length) {
         if (remainingIds.size === 0 && eventSize === 0 && !skippingOversized) {
           budget.release()
@@ -273,14 +274,14 @@ export async function streamRelayUpstreamResponse(
   res: ServerResponse,
   upstream: Response,
   body: Buffer | undefined,
-  normalizeArrayItems: boolean,
+  normalizeForAntigravity: boolean,
   signal: AbortSignal
 ): Promise<void> {
   const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase()
   const isJson = contentType.includes('application/json')
   const isSse = contentType.includes('text/event-stream')
   if (
-    !normalizeArrayItems ||
+    !normalizeForAntigravity ||
     req.method !== 'POST' ||
     !upstream.ok ||
     upstream.status === 204 ||

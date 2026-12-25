@@ -1,42 +1,13 @@
 // @vitest-environment happy-dom
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
-import { quietRichMarkdownEditorHost } from '../document/rich-markdown-editor-host.test-support'
+import {
+  openEditorSurface as surface,
+  quietRichMarkdownEditorHost
+} from '../document/rich-markdown-editor-host.test-support'
 import { createRichMarkdownEditorScope } from '../document/document-scope'
-import { listMarkdown } from './html-list-markdown'
 import { markdownToHtml } from './markdown-to-html'
-import { RICH_MARKDOWN_EDITOR_MARKUP } from '../document/document-markup'
 import { currentMarkdown } from '../editing/editor-content'
-import { startEditorSurface } from '../editing/editor-surface'
-
-// Render then serialize real DOM and compare original source: two implementations can agree while both lose numbering.
-// Real closest/children/cloneNode/checked semantics prevent fixtures inventing structures renderer never produces.
-function surface(markdown: string, options: { editable?: boolean } = {}) {
-  document.body.innerHTML = RICH_MARKDOWN_EDITOR_MARKUP
-  const scope = createRichMarkdownEditorScope(quietRichMarkdownEditorHost())
-  scope.editable = options.editable ?? true
-  startEditorSurface(scope)
-  const editor = document.getElementById('editor')!
-  editor.innerHTML = markdownToHtml(scope, markdown)
-  return { scope, editor, html: editor.innerHTML }
-}
-
-// Plant nested list through paragraph.innerHTML, not editor HTML: normal parser closes p before ul and would silently flatten fixture. Assert actual nesting.
-function nestedListSurface(paragraphMarkup: string) {
-  document.body.innerHTML = RICH_MARKDOWN_EDITOR_MARKUP
-  const scope = createRichMarkdownEditorScope(quietRichMarkdownEditorHost())
-  scope.editable = true
-  startEditorSurface(scope)
-  const editor = document.getElementById('editor')!
-  const paragraph = document.createElement('p')
-  paragraph.innerHTML = paragraphMarkup
-  editor.append(paragraph)
-  return { scope, editor }
-}
-
-/** The item markup WebKit wraps the paragraph's text in: a styled span and a trailing break. */
-const webkitItem = (text: string) =>
-  `<li><span style="font-family: var(--font-sans);">${text}</span><br></li>`
 
 describe('the editor document, from markdown and back', () => {
   it('renders and serializes nested bullet, ordered and task lists with indentation intact', () => {
@@ -58,152 +29,7 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(markdown)
   })
 
-  it('keeps a list saved two spaces under a numbered item nested and moves it to the content column', () => {
-    const { scope } = surface(['10. Ten', '  - Detail', '11. Eleven'].join('\n'))
-
-    expect(currentMarkdown(scope)).toBe(['10. Ten', '    - Detail', '11. Eleven'].join('\n'))
-  })
-
-  it('round-trips a code block inside a child of a numbered item', () => {
-    const markdown = ['1. A', '   - B', '     ```', '     x', '     ```', '2. C'].join('\n')
-
-    expect(currentMarkdown(surface(markdown).scope)).toBe(markdown)
-  })
-
-  it('keeps a quoted list saved two spaces under a numbered item as a list', () => {
-    const { scope, editor } = surface(['> 1. A', '>   - B', '> 2. C'].join('\n'))
-
-    expect(editor.querySelector('blockquote > ol > li > ul')?.textContent).toBe('B')
-    expect(currentMarkdown(scope)).toBe(['> 1. A', '>    - B', '> 2. C'].join('\n'))
-  })
-
-  it('serializes a numbered list the engine nested inside a paragraph', () => {
-    // The same capture with the Numbered list command: `<p><ol><li>...</li></ol></p>` on both.
-    const { scope, editor } = nestedListSurface(
-      `<ol>${webkitItem('first')}${webkitItem('second')}</ol>`
-    )
-
-    expect(editor.querySelector('ol')?.parentElement?.tagName).toBe('P')
-    expect(currentMarkdown(scope)).toBe(['1. first', '2. second'].join('\n'))
-  })
-
-  it('reads a paragraph that holds a list and text around it as separate blocks', () => {
-    // Captured two-return list exit leaves trailing div beside ul inside p; serialize surrounding inline text as paragraphs wherever it sits.
-    const { scope, editor } = nestedListSurface(
-      'before the list<ul><li>solo</li></ul><div>after the list</div>'
-    )
-
-    expect(editor.querySelector('ul')?.parentElement?.tagName).toBe('P')
-    expect(currentMarkdown(scope)).toBe(
-      ['before the list', '', '- solo', '', 'after the list'].join('\n')
-    )
-  })
-
-  it('renders markdown entities as characters without double-escaping them', () => {
-    const { html } = surface('R&D &amp; Sales and &lt;tag&gt;')
-
-    expect(html).toContain('R&amp;D &amp; Sales and &lt;tag&gt;')
-    expect(html).not.toContain('&amp;amp;')
-  })
-
-  it('leaves underscores inside a word alone instead of reading them as emphasis', () => {
-    const markdown =
-      'Set MAX_RETRY_COUNT in my_env_file.txt (파일_이름_규칙, नमस्ते_दुनिया_, x__y__z, __a__b, _foo_bar_)'
-    const { scope, html } = surface(markdown)
-
-    expect(currentMarkdown(scope)).toBe(markdown)
-    expect(html).toBe(`<p>${markdown}</p>`)
-    // A rejected underscore run stays text as a whole; its inner `_` must not open emphasis (`word_*(x)*_` on save).
-    for (const [source, rendered] of [
-      ['word__(x)__', 'word__(x)__'],
-      ['__(x)__word', '__(x)__word'],
-      ['word_(x)_', 'word_(x)_'],
-      ['word__*x*__', 'word__<em>x</em>__']
-    ]) {
-      const edge = surface(source)
-      expect(edge.html, source).toBe(`<p>${rendered}</p>`)
-      expect(currentMarkdown(edge.scope), source).toBe(source)
-    }
-    // The control: underscores around a word still mark it.
-    expect(surface('_one_ and __two__ and __init__.py').html).toBe(
-      '<p><em>one</em> and <strong>two</strong> and <strong>init</strong>.py</p>'
-    )
-    // An underscore beside another one, not a word character, still marks (as CommonMark reads `__x_`).
-    expect(surface('__x_ and _y__').html).toBe('<p>_<em>x</em> and <em>y</em>_</p>')
-  })
-
-  it('keeps underscores with a space inside their edge as text', () => {
-    for (const markdown of [
-      'Name: ___ Date: ___',
-      '_ a_ and _b _',
-      'x _ y_',
-      '- [ ] sign here: __ / __'
-    ]) {
-      const { scope, html } = surface(markdown)
-      expect(html, markdown).not.toMatch(/<(em|strong)>/)
-      expect(currentMarkdown(scope), markdown).toBe(markdown)
-    }
-    const { scope, html } = surface('_ a _b_ and __c d__')
-    expect(html).toBe('<p>_ a <em>b</em> and <strong>c d</strong></p>')
-    expect(currentMarkdown(scope)).toBe('_ a *b* and **c d**')
-  })
-
-  it('writes the spaces and breaks at the edge of marked text outside its delimiters', () => {
-    // CommonMark leaves `**hello **world` unclosed, so desktop and GitHub would show the asterisks.
-    const { scope, editor } = surface('')
-    for (const [typed, markdown] of [
-      ['<p><b>hello </b>world and<i> more</i></p>', '**hello** world and *more*'],
-      ['<p>a<b> </b>b<s>c<br></s>d</p>', 'a b~~c~~\nd'],
-      ['<ul><li><p><b>do <br></b>it</p></li></ul>', '- **do** <br />it']
-    ]) {
-      editor.innerHTML = typed
-      expect(currentMarkdown(scope), typed).toBe(markdown)
-    }
-  })
-
-  it('keeps asterisks and tildes with a space inside their edge as text', () => {
-    for (const markdown of ['area = 2 * 3 * 4', '**hello **world', '~~ a ~~']) {
-      const { scope, html } = surface(markdown)
-      expect(html, markdown).toBe(`<p>${markdown}</p>`)
-      expect(currentMarkdown(scope), markdown).toBe(markdown)
-    }
-    // Only the rejected delimiter stays text; a later one that hugs its text still marks.
-    const markdown = 'x * a *b* and **c **d** and 2 * `n` * 4'
-    const { scope, html } = surface(markdown)
-    expect(html).toBe(
-      '<p>x * a <em>b</em> and **c <strong>d</strong> and 2 * <code>n</code> * 4</p>'
-    )
-    expect(currentMarkdown(scope)).toBe(markdown)
-    // Only the character just inside a delimiter counts, so text may start or end with `*` or `~`.
-    for (const [marked, html] of [
-      ['**~ 5 min** left', '<p><strong>~ 5 min</strong> left</p>'],
-      ['~~* x~~ and *x ~*', '<p><s>* x</s> and <em>x ~</em></p>']
-    ]) {
-      const read = surface(marked)
-      expect(read.html, marked).toBe(html)
-      expect(currentMarkdown(read.scope), marked).toBe(marked)
-    }
-  })
-
-  it('reads a fence whose info string has spaces as one code block and saves it unchanged', () => {
-    const markdown = [
-      'Before',
-      '',
-      '```js title="app.js"',
-      'const __name__ = 1',
-      '```',
-      '',
-      'After'
-    ]
-    const { scope, html } = surface(markdown.join('\n'))
-
-    expect(html).toBe(
-      '<p>Before</p>\n<pre data-language="js title=&quot;app.js&quot;"><code>const __name__ = 1</code></pre>\n<p>After</p>'
-    )
-    expect(currentMarkdown(scope)).toBe(markdown.join('\n'))
-  })
-
-  it('keeps a code block in a quote as a code block, losing no line of a lazy list beside it', () => {
+  it('keeps a code block in a quote as a code block while preserving adjacent lazy list and table alignment', () => {
     const { scope, editor } = surface(
       [
         '> Run this first:',
@@ -212,7 +38,11 @@ describe('the editor document, from markdown and back', () => {
         '> ```sh',
         '> pnpm install',
         '> pnpm dev',
-        '> ```'
+        '> ```',
+        '>',
+        '> | Left | Center | Right |',
+        '> | :--- | :---: | ---: |',
+        '> | 1 | 2 | 3 |'
       ].join('\n')
     )
 
@@ -222,77 +52,18 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(
       [
         '> Run this first:',
-        '>',
-        '> - a',
-        '>',
+        '> * a',
         '> lazy',
         '>',
         '> ```sh',
         '> pnpm install',
         '> pnpm dev',
-        '> ```'
+        '> ```',
+        '>',
+        '> | Left | Center | Right |',
+        '> | :--- | :---: | ---: |',
+        '> | 1 | 2 | 3 |'
       ].join('\n')
-    )
-  })
-
-  it('reads a rule with spaces between its marks as a rule, ending a list above it', () => {
-    const { scope, html } = surface(['- one', '* * *', '_ _ _', '- - item'].join('\n'))
-
-    expect(html).toBe('<ul><li><p>one</p></li></ul>\n<hr>\n<hr>\n<ul><li><p>- item</p></li></ul>')
-    expect(currentMarkdown(scope)).toBe(['- one', '---', '---', '- - item'].join('\n\n'))
-  })
-
-  // Nested `- - -` stays the item it was before, so a desktop note holding one saves unchanged.
-  it('keeps a bullet typed as dashes a bullet rather than saving it as a rule', () => {
-    const typed = surface('')
-    typed.editor.innerHTML =
-      '<ul><li><p>Plan</p><ul><li><p>- -</p></li><li><p>b</p></li></ul></li>' +
-      '<li><p>--</p></li><li><p>- -</p></li><li><p>\\--</p></li></ul>'
-    const saved = currentMarkdown(typed.scope)
-
-    expect(saved).toBe(['- Plan', '  - - -', '  - b', '- \\--', '- \\- -', '- \\\\--'].join('\n'))
-    const reopened = surface(saved)
-    expect(reopened.html).toBe(typed.editor.innerHTML)
-    expect(currentMarkdown(reopened.scope)).toBe(saved)
-  })
-
-  it('reads a heading or quote indented by up to three spaces as that block', () => {
-    const { scope, html } = surface(['  ## Title', '', '   > Quoted'].join('\n'))
-
-    expect(html).toBe('<h2>Title</h2>\n<blockquote><p>Quoted</p></blockquote>')
-    expect(currentMarkdown(scope)).toBe(['## Title', '', '> Quoted'].join('\n'))
-  })
-
-  it('keeps an indented fence a code block, so its lines never read as a heading', () => {
-    const { scope, html } = surface(
-      [' ```sh', ' # install', ' npm i', ' ```', '', 'After text', '', '## Next'].join('\n')
-    )
-
-    expect(html).toBe(
-      '<pre data-language="sh"><code># install\nnpm i</code></pre>\n<p>After text</p>\n<h2>Next</h2>'
-    )
-    const saved = currentMarkdown(scope)
-    expect(saved).toBe(['```sh\n# install\nnpm i\n```', 'After text', '## Next'].join('\n\n'))
-    expect(currentMarkdown(surface(saved).scope)).toBe(saved)
-  })
-
-  it('preserves explicit ordered-list numbering through the round trip', () => {
-    const markdown = ['3. Third step', '4. Fourth step'].join('\n')
-    const { scope, html } = surface(markdown)
-
-    expect(html).toContain('<ol start="3">')
-    expect(html).toContain('data-list-number="3"')
-    expect(currentMarkdown(scope)).toBe(markdown)
-  })
-
-  it('serializes ordered lists from the parent start when item metadata is missing', () => {
-    // Pasted list may set ol start only; without item attribute, position determines number.
-    document.body.innerHTML = RICH_MARKDOWN_EDITOR_MARKUP
-    const editor = document.getElementById('editor')!
-    editor.innerHTML = '<ol start="8"><li><p>Pasted step</p></li><li><p>Inserted step</p></li></ol>'
-
-    expect(listMarkdown(editor.firstElementChild!)).toBe(
-      ['8. Pasted step', '9. Inserted step'].join('\n')
     )
   })
 
@@ -315,132 +86,6 @@ describe('the editor document, from markdown and back', () => {
     expect(render('# ok')).toBe('<h1>ok</h1>')
     expect(render('- ok')).toBe('<ul><li><p>ok</p></li></ul>')
   })
-
-  it('keeps a backslash-escaped * or _ as text rather than opening emphasis', () => {
-    const markdown = 'Multiply 5 \\* 3 \\* 2, then \\_hidden\\_ and \\\\*real*'
-    const { scope, html } = surface(markdown)
-
-    expect(html).toBe('<p>Multiply 5 \\* 3 \\* 2, then \\_hidden\\_ and \\\\<em>real</em></p>')
-    expect(currentMarkdown(scope)).toBe(markdown)
-  })
-
-  it('keeps emphasis typed right after a backslash through save and reopen', () => {
-    const typed = surface('')
-    typed.editor.innerHTML =
-      '<p>C:\\<em>foo</em> a\\<strong>b</strong> <em>C:\\Users\\</em> \\\\<em>c</em></p>'
-    const saved = currentMarkdown(typed.scope)
-
-    expect(saved).toBe('C:\\\\*foo* a\\\\**b** *C:\\Users&#92;* \\\\*c*')
-    const reopened = surface(saved)
-    expect(reopened.html).toBe(
-      '<p>C:\\\\<em>foo</em> a\\\\<strong>b</strong> <em>C:\\Users\\</em> \\\\<em>c</em></p>'
-    )
-    expect(currentMarkdown(reopened.scope)).toBe(saved)
-  })
-
-  it('escapes a backslash that a WebKit span ends before emphasis, but not before a typed *', () => {
-    const span = '<span style="font-family: x;">C:\\</span>'
-    const typed = surface('')
-    typed.editor.innerHTML = `<p>${span}<em>foo</em></p><ul><li>${span}<em>bar</em><br></li></ul><p>C:\\<span>*star</span></p>`
-    const saved = currentMarkdown(typed.scope)
-
-    expect(saved).toBe(['C:\\\\*foo*', '', '- C:\\\\*bar*', '', 'C:\\*star'].join('\n'))
-    const reopened = surface(saved)
-    expect(reopened.editor.querySelectorAll('em')).toHaveLength(2)
-    expect(currentMarkdown(reopened.scope)).toBe(saved)
-  })
-
-  it.each([
-    ['<p>C:\\<span>\\</span><em>foo</em></p>', 'C:\\\\*foo*'],
-    ['<p><span>a\\</span><span>\\</span><em>foo</em></p>', 'a\\\\*foo*'],
-    ['<p>C:\\<span><!-- c --><em>foo</em></span></p>', 'C:\\\\*foo*'],
-    ['<p>C:\\<span><span></span><em>foo</em></span></p>', 'C:\\\\*foo*']
-  ])('keeps the italics after %s is saved and reopened', (html, expected) => {
-    const typed = surface('')
-    typed.editor.innerHTML = html
-    const saved = currentMarkdown(typed.scope)
-
-    expect(saved).toBe(expected)
-    const reopened = surface(saved)
-    expect(reopened.editor.querySelectorAll('em')).toHaveLength(1)
-    expect(currentMarkdown(reopened.scope)).toBe(saved)
-  })
-
-  it('renders an image inside a link as a linked image, like a README badge', () => {
-    const markdown =
-      '[![CI](https://example.com/ci.svg)](https://example.com/actions) [![docs](docs/logo.png)](docs/README.md)'
-    const { scope, editor } = surface(markdown)
-
-    const links = editor.querySelectorAll('a')
-    expect(links).toHaveLength(2)
-    expect(links[0]!.getAttribute('href')).toBe('https://example.com/actions')
-    expect(links[0]!.innerHTML).toBe('<img src="https://example.com/ci.svg" alt="CI">')
-    expect(links[1]!.getAttribute('href')).toBe('docs/README.md')
-    expect(links[1]!.querySelector('img')?.getAttribute('alt')).toBe('docs')
-    expect(currentMarkdown(scope)).toBe(markdown)
-  })
-
-  it('renders link text without reading another link in it, so stacked link openers stay shallow', () => {
-    const scope = createRichMarkdownEditorScope(quietRichMarkdownEditorHost())
-    const unclosed = markdownToHtml(scope, '[![a](b)'.repeat(10_000))
-    expect(unclosed.match(/<a /g)).toBeNull()
-    expect(unclosed.match(/<img /g)).toHaveLength(10_000)
-
-    const closed = markdownToHtml(scope, `${'[![a](b)'.repeat(10_000)}](c)`)
-    expect(closed.match(/<a /g)).toHaveLength(1)
-    expect(closed.match(/<img /g)).toHaveLength(10_000)
-  })
-
-  it('reads italic inside bold, and bold inside italic, as both marks', () => {
-    const markdown =
-      '**a *b* c**, *d **e** f*, ***g***, ***bold** and italic* and ***h** and **i***'
-    const { scope, html } = surface(markdown)
-
-    expect(html).toBe(
-      '<p><strong>a <em>b</em> c</strong>, <em>d <strong>e</strong> f</em>, <em><strong>g</strong></em>, <em><strong>bold</strong> and italic</em> and <em><strong>h</strong> and <strong>i</strong></em></p>'
-    )
-    expect(currentMarkdown(scope)).toBe(markdown)
-  })
-
-  it.each([
-    'x *_**a**_* y',
-    '*_**a_***',
-    '*__**b** *c_',
-    'x *\\__**b** *c\\_ y',
-    '*a **b** `**` c*',
-    '***bold***_x*_',
-    '***Usage***: _file*name_',
-    '***Usage***: [link](_)_(file*name)_',
-    '***a***__*b*__',
-    'foo*https://example.com/a**b**c*bar',
-    'See **https://site.test/page**.',
-    '**https://site.test**(`&amp;`).',
-    '(*https://example.com*)',
-    '*https://**',
-    '**name _draft** then `&lt;_`',
-    'Use **[** then `[x](&amp;)`',
-    '- **a *b*<br />**',
-    '- *first<br />second*',
-    '- ***[b((*<br />***',
-    '***a*** *~b~*',
-    '__red___(!)_',
-    '__a\\_b_ c__',
-    '[a [b]](doc "C:\\Docs")',
-    '[https://x](doc)',
-    '![https://x](icon.png)',
-    '![a \\[b](img)',
-    '*https://x*bar',
-    '**a _b** https://x/foo_',
-    '(**a*)',
-    '*.ts (*optional*)',
-    '*a****b*',
-    '**a **b**** c****'
-  ])(
-    'saves %s back unchanged when underscores, links, breaks or code sit around nested marks',
-    (markdown) => {
-      expect(currentMarkdown(surface(markdown).scope)).toBe(markdown)
-    }
-  )
 
   it('keeps long star runs shallow and round-trips typed edits around preserved underscore marks', () => {
     const longStars = `${'*'.repeat(1_200)}a${'*'.repeat(1_200)}`
@@ -480,7 +125,9 @@ describe('the editor document, from markdown and back', () => {
     )
 
     const listBreak = surface('- _first<br />second_')
-    expect(listBreak.editor.querySelector('em')?.innerHTML).toBe('first<br>second')
+    expect(listBreak.editor.querySelector('em')?.innerHTML).toBe(
+      'first<br data-source-break="">second'
+    )
     expect(currentMarkdown(listBreak.scope)).toBe('- *first<br />second*')
 
     // Emphasized bare URL stops before trailing word text; entity/control-obfuscated javascript: stays literal,
@@ -544,10 +191,13 @@ describe('the editor document, from markdown and back', () => {
     )
     expect(surface('[![a](b.png) ![c](d.png)').editor.querySelectorAll('img')).toHaveLength(2)
     expect(surface('- *a<br />`b`*').editor.querySelector('em')?.innerHTML).toBe(
-      'a<br><code>b</code>'
+      'a<br data-source-break=""><code>b</code>'
     )
-    expect(surface('*a\nhttps://x*file').editor.querySelector('a')?.getAttribute('href')).toBe(
-      'https://x*file'
+    expect(surface('*a\nhttps://x*file').editor.querySelector('em a')?.getAttribute('href')).toBe(
+      'https://x'
+    )
+    expect(surface('_a\nhttps://x_file').editor.querySelector('a')?.getAttribute('href')).toBe(
+      'https://x_file'
     )
     expect(surface('[x](\u00a0javascript:)').editor.querySelector('a')).toBeNull()
 
@@ -566,19 +216,6 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(complexReopened.scope)).toBe(complexSaved)
   })
 
-  it('keeps inner marks, links, code spans and escaped closers intact around nested delimiters', () => {
-    expect(surface('***a** b *').html).toBe('<p>*<strong>a</strong> b *</p>')
-    expect(surface('*a **b** `**` c*').html).toBe(
-      '<p><em>a <strong>b</strong> <code>**</code> c</em></p>'
-    )
-    expect(surface('*a **b** c\\*').html).toBe('<p>*a <strong>b</strong> c\\*</p>')
-    expect(surface('**a \\*b\\* c**').html).toBe('<p><strong>a \\*b\\* c</strong></p>')
-    expect(surface('*a \\` **b** c* d`').html).toBe('<p>*a \\<code> **b** c* d</code></p>')
-    expect(surface('**a *b* [![icon](icon.png)Label**bold**](url) c**').html).toBe(
-      '<p><strong>a <em>b</em> <a href="url"><img data-workspace-path="icon.png" alt="icon">Label<strong>bold</strong></a> c</strong></p>'
-    )
-  })
-
   it('round-trips a table cell that holds a pipe, and the backslash that hid it', () => {
     // Escape cell backslashes before pipes so literal pipe remains distinct from row separator.
     const markdown = ['| a \\| b | c\\\\d |', '| --- | --- |', '| 1 \\| 2 | 3 |'].join('\n')
@@ -589,101 +226,58 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(markdown)
   })
 
-  it('saves the backslashes of a table cell as they were written', () => {
+  it('ends a table before a heading with a pipe without dropping valid rows', () => {
     const markdown = [
-      '| Option | Default |',
+      '| Item | State |',
       '| --- | --- |',
-      '| `--exe-path` | `%LOCALAPPDATA%\\Programs\\Orca` |',
-      '| digits | `\\d+` or \\d |',
-      '| escaped | snake\\_case and C:\\\\dir |'
+      '| Sample | Ready |',
+      '```Staged``` | Waiting',
+      '## Release | checklist'
     ].join('\n')
     const { scope, editor } = surface(markdown)
 
-    expect(Array.from(editor.querySelectorAll('td code'), (code) => code.textContent)).toEqual([
-      '--exe-path',
-      '%LOCALAPPDATA%\\Programs\\Orca',
-      '\\d+'
-    ])
-    expect(currentMarkdown(scope)).toBe(markdown)
-  })
-
-  it('still tells a typed backslash before a pipe from the pipe it would hide', () => {
-    const { scope, editor } = surface(['| a |', '| --- |', '| b |'].join('\n'))
-    editor.querySelector('td')!.textContent = 'x\\|y and z\\'
-    const saved = currentMarkdown(scope)
-
-    expect(saved).toBe(['| a |', '| --- |', '| x\\\\\\|y and z\\ |'].join('\n'))
-    expect(surface(saved).editor.querySelector('td')?.textContent).toBe('x\\|y and z\\')
-  })
-
-  it('keeps a body cell past the header row, at top level and in a quote beside a code block', () => {
-    const table = ['| key |', '| --- |', '| keep | DO_NOT_DROP |']
-    const quoted = [...table, '```sh', 'pnpm dev', '```'].map((line) => `> ${line}`)
-    const quotedSaved = [...quoted.slice(0, 3), '>', ...quoted.slice(3)]
-
-    expect(currentMarkdown(surface(table.join('\n')).scope)).toBe(table.join('\n'))
-    expect(currentMarkdown(surface(quotedSaved.join('\n')).scope)).toBe(quotedSaved.join('\n'))
-    expect(currentMarkdown(surface(quoted.join('\n')).scope)).toBe(quotedSaved.join('\n'))
-  })
-
-  it('writes a bare URL back as it was read, not as a link to itself', () => {
-    const markdown = [
-      'See https://example.com/docs for more.',
-      '[docs]: https://example.com/docs',
-      '[setup](https://example.com/setup) and [https://example.com](https://example.com)'
-    ].join('\n\n')
-    const { scope, editor, html } = surface(markdown)
-
-    expect(html).toContain('>https://example.com/docs</a> for more.')
-    expect(currentMarkdown(scope)).toBe(markdown)
-
-    // Fixing a typo inside the URL edits the link's text, not its href; the typed text is what saves.
-    editor.querySelector('a')!.textContent = 'https://example.com/guide'
-    expect(currentMarkdown(scope).split('\n\n')[0]).toBe('See https://example.com/guide for more.')
-
-    // Relabeling it keeps the URL as a link.
-    editor.querySelector('a')!.textContent = 'the docs'
-    expect(currentMarkdown(scope).split('\n\n')[0]).toBe(
-      'See [the docs](https://example.com/docs) for more.'
-    )
-
-    // Marking part of the URL keeps the link, so the marks never become part of its address.
-    editor.querySelector('a')!.innerHTML = 'https://example.com/<b>docs</b>'
-    expect(currentMarkdown(scope).split('\n\n')[0]).toBe(
-      'See [https://example.com/**docs**](https://example.com/docs) for more.'
+    expect(editor.querySelector('table + h2')?.textContent).toBe('Release | checklist')
+    expect(currentMarkdown(scope)).toBe(
+      '| Item | State |\n| --- | --- |\n| Sample | Ready |\n| `Staged` | Waiting |\n\n## Release | checklist'
     )
   })
 
-  it('reads a quoted title after a link or image address as its title, not part of the address', () => {
-    const markdown =
-      '[Docs](https://example.com/docs "Read the docs") and ![Logo](https://example.com/logo.png "Logo")'
-    const { scope, html } = surface(markdown)
-
-    expect(html).toBe(
-      '<p><a href="https://example.com/docs" title="Read the docs">Docs</a> and <img src="https://example.com/logo.png" title="Logo" alt="Logo"></p>'
-    )
-    expect(currentMarkdown(scope)).toBe(markdown)
-  })
-
-  it('drops a pasted title the saved address could not read back', () => {
+  it('encodes unsafe characters in link and image titles so they round-trip on save', () => {
     const pasted = surface('')
     pasted.editor.innerHTML = '<p><a href="https://x.com" title="a (b)">a</a></p>'
-    const saved = currentMarkdown(pasted.scope)
+    const savedParen = currentMarkdown(pasted.scope)
 
-    expect(saved).toBe('[a](https://x.com)')
-    expect(surface(saved).html).toBe('<p><a href="https://x.com">a</a></p>')
+    expect(savedParen).toBe('[a](https://x.com "a (b&#41;")')
+    expect(surface(savedParen).editor.querySelector('a')?.getAttribute('title')).toBe('a (b)')
 
     pasted.editor.innerHTML = '<p><a href="https://x.com" title=\'say "hi"\'>a</a></p>'
-    expect(currentMarkdown(pasted.scope)).toBe('[a](https://x.com)')
-  })
+    const savedQuote = currentMarkdown(pasted.scope)
+    expect(savedQuote).toBe('[a](https://x.com "say &quot;hi&quot;")')
+    expect(surface(savedQuote).editor.querySelector('a')?.getAttribute('title')).toBe('say "hi"')
 
-  it('saves and reloads a pasted plain title', () => {
-    const pasted = surface('')
-    pasted.editor.innerHTML = '<p><a href="https://x.com" title="Read the docs">a</a></p>'
-    const saved = currentMarkdown(pasted.scope)
+    const source =
+      '[Docs](https://x.com "say &quot;hi&quot; &#41; \\path") and ![Pic](https://x.com/a.png "a &#41; &#92; b")'
+    const opened = surface(source)
+    const resaved = currentMarkdown(opened.scope)
+    expect(resaved).toBe(
+      '[Docs](https://x.com "say &quot;hi&quot; &#41; &#92;path") and ![Pic](https://x.com/a.png "a &#41; &#92; b")'
+    )
+    const reopened = surface(resaved)
+    expect(reopened.editor.querySelector('a')?.getAttribute('title')).toBe('say "hi" ) \\path')
+    expect(reopened.editor.querySelector('img')?.getAttribute('title')).toBe('a ) \\ b')
 
-    expect(saved).toBe('[a](https://x.com "Read the docs")')
-    expect(surface(saved).html).toBe(pasted.editor.innerHTML)
+    // A title spelling out a character reference keeps it literal instead of decoding it on the next open.
+    const spelled = '[a](https://x.com "&amp;quot; &amp;#41; Tom & Jerry")'
+    const spelledOpen = surface(spelled)
+    expect(spelledOpen.editor.querySelector('a')?.getAttribute('title')).toBe(
+      '&quot; &#41; Tom & Jerry'
+    )
+    expect(currentMarkdown(spelledOpen.scope)).toBe(spelled)
+
+    // Bare carriage return / newline in DOM title is normalized to space instead of breaking markdown.
+    pasted.editor.innerHTML = '<p><a href="https://x.com">a</a></p>'
+    pasted.editor.querySelector('a')!.setAttribute('title', 'line1\rline2\nline3')
+    expect(currentMarkdown(pasted.scope)).toBe('[a](https://x.com "line1 line2 line3")')
   })
 
   it('keeps a javascript: link or image as the text it was written as', () => {
@@ -695,39 +289,5 @@ describe('the editor document, from markdown and back', () => {
       '<p>Drag [Reader mode](javascript:void(0)) or ![pixel](javascript:alert(1)) beside <a href="https://example.com">docs</a></p>'
     )
     expect(currentMarkdown(scope)).toBe(markdown)
-  })
-
-  it('ends a URL written in angle brackets before the closing bracket', () => {
-    const markdown = 'Docs: <https://example.com/guide?a=1#top>.'
-    const { scope, editor } = surface(markdown)
-
-    const link = editor.querySelector('a')
-    expect(link?.getAttribute('href')).toBe('https://example.com/guide?a=1#top')
-    expect(link?.textContent).toBe('https://example.com/guide?a=1#top')
-    expect(currentMarkdown(scope)).toBe(markdown)
-  })
-
-  it("writes a quote's blank lines as a bare marker and reads them back nested", () => {
-    const quote = ['> First paragraph', '>', '> Second paragraph'].join('\n')
-    const quoted = surface(quote)
-    expect(quoted.html).toBe(
-      '<blockquote><p>First paragraph</p>\n<p>Second paragraph</p></blockquote>'
-    )
-    expect(currentMarkdown(quoted.scope)).toBe(quote)
-
-    const quotedCode = ['> ```js', '> const a = 1', '>', '> const b = 2', '> ```'].join('\n')
-    expect(currentMarkdown(surface(quotedCode).scope)).toBe(quotedCode)
-
-    const nested = ['> > First paragraph', '> >', '> > Second paragraph'].join('\n')
-    const nestedHtml =
-      '<blockquote><blockquote><p>First paragraph</p>\n<p>Second paragraph</p></blockquote></blockquote>'
-    const read = surface(nested)
-    expect(read.html).toBe(nestedHtml)
-    expect(currentMarkdown(read.scope)).toBe(nested)
-
-    // Notes saved before carry a trailing space on the blank line; they still read nested and save clean.
-    const saved = surface(['> > First paragraph', '> > ', '> > Second paragraph'].join('\n'))
-    expect(saved.html).toBe(nestedHtml)
-    expect(currentMarkdown(saved.scope)).toBe(nested)
   })
 })

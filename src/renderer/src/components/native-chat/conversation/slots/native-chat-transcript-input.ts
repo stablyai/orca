@@ -28,6 +28,7 @@ export type NativeChatTranscriptSlotsInput = {
   /** Turns the reader opened. Everything else with a duration stays folded. */
   expandedTurnKeys: ReadonlySet<string>
   isWorking: boolean
+  queueSendsNext?: boolean
   /** Session-level lifecycle, which outlives a transcript that never said "done". */
   lifecycleWorking: boolean
   /** Only where `/btw` listens: find the newest response that offers Fork. */
@@ -48,6 +49,14 @@ export type NativeChatTranscriptSlotsInput = {
    *  updates fold (`nativeChatBotChatFolds`). */
   botChat?: boolean
   unfoldBotUpdates?: boolean
+  /** A subagent's sheet: read-only history whose replies draw no action row. */
+  inSubagentSheet?: boolean
   foldedRequestMail?: ReadonlySet<string>
+  /** Ask messages whose live items no longer wait on that ask, so they fold with updates. */
+  resolvedAskMessageIds?: ReadonlySet<string>
   timedRows?: readonly { key: string; at: number }[]
+}
+
+export function parentQueueSendsNext(subagentId: string | null, queueSendsNext?: boolean): boolean {
+  return subagentId === null && Boolean(queueSendsNext)
 }

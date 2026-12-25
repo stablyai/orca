@@ -1,4 +1,6 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { TerminalCreationWork } from '../terminal-host/terminal-creation-work'
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
 import type { DaemonPtyPhysicalOwner } from './subprocess-handle'
@@ -10,7 +12,7 @@ import {
   wrapShellSpawnForMacosTccAttribution
 } from '../../providers/shell-launch/macos/tcc-login-shell'
 import type { WindowsShellSpawnAttempt } from '../../providers/shell-launch/windows/shell-fallback-chain'
-import { spawnUnifiedPty } from '../../pty/rust-pty-host/pty-backend'
+import { prepareUnifiedPtyHost, spawnUnifiedPty } from '../../pty/rust-pty-host/pty-backend'
 import { takePtySpawnRetirement } from '../../pty/rust-pty-host/rust-pty-spawn-retirement'
 import { assignHostProcessToKillOnCloseJob } from '../../windows/windows-pty-job'
 import { wrapPtySpawnInTerminalScope } from '../process-scopes/terminal-scopes-runtime'
@@ -19,6 +21,7 @@ import { spawnConptyWithInputReader, type ConptyStartupEvents } from './conpty-s
 export type DisposableNativePty = pty.IPty & {
   destroy?: () => void
   signalProcess?: (signal: string) => void
+  fencedWrite?: (expectedFgPgid: number, data: string) => void
   // node-pty emits these when its master stream retires; writes then become silent no-ops.
   on?: (event: 'close' | 'error', listener: (error?: unknown) => void) => void
   // False once node-pty's _close() retired the master; Windows never emits 'close' for that.
@@ -51,6 +54,7 @@ export async function spawnNativeDaemonPty(args: {
   env: Record<string, string>
   cols: number
   rows: number
+  cell?: PtyCellSize
   windowsFallbackAttempts: WindowsShellSpawnAttempt[]
   /** The primary shell's argv is Orca's interactive default, so a respawn cannot repeat a command. */
   primaryArgsRespawnSafe?: boolean
@@ -66,13 +70,16 @@ export async function spawnNativeDaemonPty(args: {
     cwd: string
   ): Promise<{ proc: pty.IPty; physicalOwner: DaemonPtyPhysicalOwner }> => {
     args.signal?.throwIfAborted()
+    args.assertCreateAllowed?.()
     assertWslDistroAllowed(shellPath, shellArgs)
     const tcc = wrapShellSpawnForMacosTccAttribution(shellPath, shellArgs, args.env)
-    const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, args.env)
-    // Establish the host job before spawning so Windows PTYs inherit membership.
+    // Establish the host job before any host launch so Windows hosts inherit kill-on-close membership.
     if (process.platform === 'win32') {
       assignHostProcessToKillOnCloseJob()
     }
+    // Connect/launch the terminal host before wrapping so Linux terminal scopes bind to its slice.
+    const preparedRustHost = await prepareUnifiedPtyHost(args.signal)
+    const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, args.env)
     args.signal?.throwIfAborted()
     args.assertCreateAllowed?.()
     const attempt = Promise.withResolvers<PtyCreationDisposition>()
@@ -83,8 +90,10 @@ export async function spawnNativeDaemonPty(args: {
         name: args.env.TERM ?? 'xterm-256color',
         cols: args.cols,
         rows: args.rows,
+        cell: args.cell,
         cwd,
         env: wrapped.env,
+        preparedRustHost,
         ...(args.signal ? { signal: args.signal } : {})
       })
       // Linux-only, and an older process-host left by a partial update lacks it (#51055).
@@ -163,7 +172,7 @@ export async function spawnNativeDaemonPty(args: {
           attempt.effectiveCwd,
           args.primaryArgsRespawnSafe === true && !attempt.startupCommandDeliveredInShellArgs
         )
-        const message = primaryErr instanceof Error ? primaryErr.message : String(primaryErr)
+        const message = errorMessage(primaryErr)
         console.warn(
           `[daemon/pty] Primary shell "${args.shellPath}" failed (${message}), fell back to "${attempt.shellPath}"`
         )

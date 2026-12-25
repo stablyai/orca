@@ -1,8 +1,8 @@
 // A windowed server's answers to a paired desktop's browser create or close: each waits for main's layout, so the frame main's reply names shows it.
 
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 /** The code main answers when its layout refused the tab, as a paired desktop reads it. */
@@ -13,10 +13,6 @@ const REFUSED_CODE = 'browser_tab_not_found'
  * main's reply names already shows it; a refused open answers an error and starts nothing.
  */
 export function replyOnceInLayout(requestId: string, pendingId: string, browserPageId: string) {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    window.api.ui.replyTabCreate({ requestId, browserPageId })
-    return
-  }
   afterPendingTab(pendingId, (outcome) =>
     window.api.ui.replyTabCreate(
       outcome === null ? { requestId, error: REFUSED_CODE } : { requestId, browserPageId }
@@ -32,9 +28,6 @@ export function browserCreatePageNaming(requestedPageId: string | undefined): {
   browserPageId: string | undefined
   namedByPage?: true
 } {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { browserPageId: requestedPageId }
-  }
   return { browserPageId: requestedPageId ?? createBrowserUuid(), namedByPage: true }
 }
 
@@ -55,16 +48,7 @@ export function closeAndReply(
   workspaceId: string,
   pageId?: string
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    if (pageId) {
-      state.closeBrowserPage(pageId)
-    } else {
-      state.closeBrowserTab(workspaceId)
-    }
-    window.api.ui.replyTabClose({ requestId })
-    return
-  }
-  const tabBarId = Object.values(state.unifiedTabsByWorktree)
+  const tabBarId = ownWorkspaceValues(state.unifiedTabsByWorktree)
     .flat()
     .find((tab) => tab.contentType === 'browser' && tab.entityId === workspaceId)?.id
   if (pageId) {

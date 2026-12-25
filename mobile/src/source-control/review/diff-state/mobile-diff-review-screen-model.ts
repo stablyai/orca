@@ -12,6 +12,7 @@ import { splitPathSegments } from '../../../../../src/shared/file-access/cross-p
 import type { MobileDiffLine } from './mobile-diff-lines'
 import type { MobileDiffReviewQueueItem } from './mobile-diff-review-queue'
 import type { MobileDiffReviewFileDescriptor } from './mobile-diff-review-state'
+import type { MobileFileMedia } from '../../../files/media/mobile-file-media'
 import type { MobileHighlightedDiffLine } from '../../../files/session-documents/mobile-file-syntax'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import type { Translate } from '../../../i18n/mobile-i18n'
@@ -48,9 +49,11 @@ export type ReviewDiffState =
       itemKey: string
       lines: ReviewDiffLine[]
       truncated: boolean
+      unstagedDiffContent?: readonly [original: string, modified: string]
     }
   | { kind: 'binary'; itemKey: string }
   | { kind: 'image'; itemKey: string; dataUri: string }
+  | { kind: 'media'; itemKey: string; media: MobileFileMedia }
   | { kind: 'too-large'; itemKey: string; byteLength?: number }
   | { kind: 'deleted'; itemKey: string }
   | { kind: 'error'; itemKey: string; message: string }
@@ -171,8 +174,4 @@ export function mobileReviewScopeLabel(item: MobileDiffReviewQueueItem, t: Trans
   return item.scope === 'staged'
     ? t('session.diffReviewScreenModel.staged', 'Staged')
     : t('session.diffReviewScreenModel.unstaged', 'Unstaged')
-}
-
-export function mobileReviewCountLabel(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`
 }

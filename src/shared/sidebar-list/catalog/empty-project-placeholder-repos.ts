@@ -1,6 +1,6 @@
 import type { Repo } from '../../repository/repo-types'
 import {
-  isRepoHidden,
+  isRepoHiddenFromProjects,
   withoutHiddenFilterRepoIds,
   type HiddenProjects
 } from '../../project/catalog/hidden-projects'
@@ -31,18 +31,18 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
     if (
       (filterSet && !filterSet.has(repo.id)) ||
       args.pendingVmRepoIds?.has(repo.id) ||
-      isRepoHidden(repo)
+      isRepoHiddenFromProjects(repo)
     ) {
       continue
     }
     const repoWorktrees = args.worktreesByRepo[repo.id] ?? []
-    const hasNoWorktrees = !repoWorktrees.some((worktree) => !worktree.isBare)
-    if (hasNoWorktrees) {
+    if (repoWorktrees.length === 0) {
       placeholderRepoIds.add(repo.id)
       continue
     }
-    // Workspace filters must not change persisted Project Group membership (#8865).
-    if (repo.projectGroupId != null) {
+    // Workspace filters must not change persisted Project Group membership (#8865), and a bare
+    // store has no main checkout to keep its project listed (#16553).
+    if (repo.projectGroupId != null || repoWorktrees.some((worktree) => worktree.isBare)) {
       if (!visibleRepoIds) {
         visibleRepoIds = new Set<string>()
         for (let j = 0; j < args.visibleWorktrees.length; j += 1) {

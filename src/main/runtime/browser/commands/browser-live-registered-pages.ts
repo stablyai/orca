@@ -27,6 +27,16 @@ export function hasLiveRegisteredBrowserPage(
   return liveBrowserGuest(webContentsId) !== null
 }
 
+export function hasListedHostBrowserPage(
+  host: Pick<RuntimeBrowserCommandHost, 'readBrowserTabBar'>,
+  worktreeId: string | undefined,
+  browserPageId: string
+): boolean | undefined {
+  return host
+    .readBrowserTabBar?.(worktreeId)
+    .some((page) => !page.clientHosted && page.browserPageId === browserPageId)
+}
+
 /** No window lists the page and it is not still opening (an opening page is listed nowhere yet). */
 export function browserPageUnlisted(
   host: Pick<RuntimeBrowserCommandHost, 'readBrowserTabBar' | 'serveBrowserTabs'>,
@@ -35,8 +45,7 @@ export function browserPageUnlisted(
 ): boolean {
   return (
     host.serveBrowserTabs?.isStarting(browserPageId) !== true &&
-    host.readBrowserTabBar?.(worktreeId).some((page) => page.browserPageId === browserPageId) ===
-      false
+    hasListedHostBrowserPage(host, worktreeId, browserPageId) === false
   )
 }
 

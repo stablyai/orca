@@ -3,35 +3,34 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import { automaticAccountSwitchAfter } from '../../../../../shared/settings/host-owned-settings'
-import { indexAccountUsageObservations } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  automaticAccountSwitchAfter,
+  dismissAutomaticAccountSwitchCuts
+} from '../../../../../shared/settings/host-owned-settings'
 import { ClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-router'
 import { installClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeStateFile } from '../../../../claude-accounts/sign-in/claude-account-folder'
-import { switchAccountAfterLimit } from '../../../../providers/accounts/automatic-account-switch'
+import {
+  automaticSwitchCutIdentity,
+  MANAGED_ACCOUNT_LANES,
+  switchAccountAfterLimit
+} from '../../../../providers/accounts/automatic-account-switch'
+import type {
+  AutomaticSwitchAdapter,
+  AutomaticSwitchProvider
+} from '../../../../providers/accounts/automatic-switch-adapter'
+import { readSavedUsageLimitCut } from '../../recovery/structured-agent-session-usage-limit-chain'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
 } from './structured-agent-session-host-test-data.test-fixture'
 import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 
-const RESET = NOW + 60_000
+const RESET = NOW + 60 * 60_000
 
-function reading(accountId: string, usedPercent: number): ProviderRateLimits {
-  return {
-    provider: 'claude',
-    status: 'ok',
-    session: { usedPercent, resetsAt: RESET, resetDescription: null, windowMinutes: 300 },
-    weekly: null,
-    updatedAt: NOW,
-    error: null,
-    usageMetadata: { readingAccount: { accountId, runtime: 'host', wslDistro: null } }
-  }
-}
-
-it('requires recorded acceptance and spends a settled limit event only once', async () => {
+it('switches immediately on a chain-0 cut with unknown destination, never re-fires after restart or Stop, and rolls back on lost race', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-auto-switch-'))
   let settings = getDefaultSettings(root)
   const ids = ['current', 'later', 'next']
@@ -56,14 +55,13 @@ it('requires recorded acceptance and spends a settled limit event only once', as
   const home = { variable: 'CLAUDE_CONFIG_DIR', path: router.accountHome('current') }
   const projects = join(home.path, 'projects')
   const transcriptPath = join(projects, 'test.jsonl')
-  const exhausted = reading('current', 100)
-  const observations = indexAccountUsageObservations(exhausted, [
-    { accountId: 'later', rateLimits: reading('later', 30) },
-    { accountId: 'next', rateLimits: reading('next', 20) }
-  ])
   const switches: string[] = []
   let accountQueueIdle = true
-  let transcriptReads = 0
+  let failSelection = false
+  let noopSelection = false
+  let launchEnv: NodeJS.ProcessEnv = {}
+  let switchPlannerCalls = 0
+  let now = NOW + 1
   let rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>> | undefined
   try {
     await mkdir(projects, { recursive: true })
@@ -88,91 +86,162 @@ it('requires recorded acceptance and spends a settled limit event only once', as
       agent: 'claude',
       attach: { accountHome: home },
       acquiredAccountHome: () => home,
-      now: () => NOW + 1,
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        acquire: async (input) => ({
+          ...(await adapter.acquire(input)),
+          launchAccount: {
+            kind: 'fresh' as const,
+            route: 'managed' as const,
+            accountId: 'current',
+            accountHome: home
+          }
+        })
+      }),
+      now: () => now,
       usageLimitAutoContinue: {
-        isAccountSwitchingEnabled: () => settings.experimentalAccountSwitching === true,
+        isAccountSwitchingEnabled: () => true,
         isEnabled: () => false,
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {},
-        automaticSwitchAfter: (provider) => automaticAccountSwitchAfter(settings, provider),
-        switchAccountAfterLimit: ({ provider, ...request }) =>
-          provider === 'antigravity'
-            ? Promise.resolve(undefined)
-            : switchAccountAfterLimit(
-                { ...request, provider },
-                {
-                  settings: () => settings,
-                  saveHistory: (automaticAccountSwitchHistory) => {
-                    settings = { ...settings, automaticAccountSwitchHistory }
-                  },
-                  rateLimits: {
-                    usageReading: () => exhausted,
-                    cachedAccountUsage: () => observations
-                  },
-                  launchEnv: () => ({}),
-                  launchHome: async () => home,
-                  accountUsage: async () => ({
-                    scope: home.path,
-                    account: { key: home.path, read: () => exhausted, refresh: () => false }
-                  }),
-                  transcript: async () => {
-                    transcriptReads += 1
-                    return transcriptPath
-                  },
-                  canPrepare: () => accountQueueIdle,
-                  select: async (id, beforeCommit) => {
-                    beforeCommit(() => true)
-                    switches.push(id)
-                    return { activeAccountId: id }
-                  },
-                  now: () => NOW + 1
-                }
-              )
+        automaticSwitchAdapters: new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
+          [
+            'claude',
+            {
+              provider: 'claude',
+              label: 'Claude',
+              after: () => automaticAccountSwitchAfter(settings, 'claude'),
+              idle: () => true,
+              stateKey: () => '',
+              switch: (request) => {
+                switchPlannerCalls += 1
+                return switchAccountAfterLimit(
+                  { ...request, provider: 'claude' },
+                  {
+                    lane: MANAGED_ACCOUNT_LANES.claude,
+                    settings: () => settings,
+                    saveState: (patch) => {
+                      settings = { ...settings, ...patch }
+                    },
+                    rateLimits: null,
+                    launchEnv: () => launchEnv,
+                    launchHome: async () => home,
+                    transcript: async () => transcriptPath,
+                    canPrepare: () => accountQueueIdle,
+                    select: async (id, beforeCommit) => {
+                      beforeCommit(() => !failSelection)
+                      if (noopSelection) {
+                        return { activeAccountId: 'current' }
+                      }
+                      switches.push(id)
+                      settings = {
+                        ...settings,
+                        activeClaudeManagedAccountId: id,
+                        activeClaudeManagedAccountIdsByRuntime: { host: id, wsl: {} }
+                      }
+                      return { activeAccountId: id }
+                    },
+                    now: () => now
+                  }
+                )
+              }
+            }
+          ]
+        ])
       }
     })
-    const { host, store } = rig
-    await store.setSessionTabVisibility(SESSION, true)
-    const { journal } = await host.conversation(SESSION)
+    const { host: originalHost, store } = rig
+    await eventually(() =>
+      expect(originalHost.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await originalHost.setSessionTabVisibility(SESSION, true)
+    const { journal } = await originalHost.conversation(SESSION)
     await appendUsageLimitedTurn(journal, {
       resetsAt: RESET,
       fence: store.getRecord(SESSION)!.lease.runtimeFence
     })
+    originalHost.usageLimitContinue.dispose()
+    await rig.restartHostProcess()
+    const { host } = rig
+    const cut = await readSavedUsageLimitCut(
+      host.collaboratorsForTests().deps.journalDatabase,
+      SESSION
+    )
+    expect(cut).toMatchObject({ resetsAt: RESET })
 
-    await host.usageLimitContinue.tick()
-    expect(automaticAccountSwitchAfter(settings, 'codex')).toBe(Infinity)
-    settings = { ...settings, experimentalAccountSwitching: true }
+    // Off or legacy through floor after cut: never switches.
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
     settings = {
       ...settings,
-      experimentalAccountSwitching: false,
-      automaticAccountSwitching: { acceptedAt: NOW - 1 }
+      automaticAccountSwitching: true,
+      automaticAccountSwitchHistory: { claude: { through: NOW + 1 } }
     }
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
-    expect(transcriptReads).toBe(0)
-    settings = { ...settings, experimentalAccountSwitching: true }
-    settings = { ...settings, automaticAccountSwitching: { acceptedAt: 0 } }
-    await host.usageLimitContinue.tick()
-    settings = { ...settings, automaticAccountSwitching: { acceptedAt: NOW + 1 } }
+
+    // A person's host pick after the stop dismisses it: the stop never moves the host off that pick.
+    settings = {
+      ...settings,
+      automaticAccountSwitchHistory: undefined,
+      ...dismissAutomaticAccountSwitchCuts(settings, ['claude'], now)
+    }
+    now += 60_000
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
 
+    // Non-subscription ANTHROPIC_API_KEY env is skipped, and unchanged ticks do not re-probe.
+    settings = { ...settings, automaticAccountSwitchFloors: undefined }
+    launchEnv = { ANTHROPIC_API_KEY: 'sk-ant-test' }
+    switchPlannerCalls = 0
+    await host.usageLimitContinue.tick()
+    await host.usageLimitContinue.tick()
+    expect(switches).toEqual([])
+    expect(switchPlannerCalls).toBe(1)
+    launchEnv = {}
+    now += 300_001
+
+    // Busy account mutation or lost race before/after saveState: rolls back persisted cooldown.
     accountQueueIdle = false
-    settings = { ...settings, automaticAccountSwitching: { acceptedAt: NOW - 1 } }
-    expect(automaticAccountSwitchAfter(settings, 'codex')).toBe(NOW - 2)
     await host.usageLimitContinue.tick()
-    expect(transcriptReads).toBe(0)
+    expect(switches).toEqual([])
     accountQueueIdle = true
+    failSelection = true
+    now += 300_001
     await host.usageLimitContinue.tick()
-    // The selected source remains A here: a later sweep cannot spend the same cut again.
+    expect(switches).toEqual([])
+    expect(settings.accountCooldowns?.claude).toEqual({ 'v1:m:current:all': RESET })
+    expect(settings.automaticAccountSwitchHandledCuts?.claude).toBeUndefined()
+
+    // Post-saveState rollback: beforeCommit writes state, select leaves 'current' active -> handled cut rolled back while source cooldown stays.
+    failSelection = false
+    noopSelection = true
+    now += 300_001
+    await host.usageLimitContinue.tick()
+    expect(switches).toEqual([])
+    expect(settings.accountCooldowns?.claude).toEqual({ 'v1:m:current:all': RESET })
+    expect(settings.automaticAccountSwitchHandledCuts?.claude).toBeUndefined()
+
+    // With no destination usage reading at all, moves to 'next' (saved order) and persists cooldown + handled cut.
+    noopSelection = false
+    now += 300_001
     await host.usageLimitContinue.tick()
     expect(switches).toEqual(['next'])
-    expect(transcriptReads).toBe(1)
-    expect(settings.automaticAccountSwitchHistory?.claude).toEqual({
-      through: NOW,
-      advances: [{ accountId: 'current', spentUntil: RESET, exhaustedAt: NOW }]
-    })
+    expect(settings.accountCooldowns?.claude).toEqual({ 'v1:m:current:all': RESET })
+    expect(settings.automaticAccountSwitchHandledCuts?.claude).toEqual([
+      automaticSwitchCutIdentity(SESSION, cut!)
+    ])
+
+    // Manual return to 'current' + host restart: the already-handled cut never re-fires.
+    settings = {
+      ...settings,
+      activeClaudeManagedAccountId: 'current',
+      activeClaudeManagedAccountIdsByRuntime: { host: 'current', wsl: {} }
+    }
+    host.usageLimitContinue.dispose()
+    await rig.restartHostProcess()
+    await rig.host.usageLimitContinue.tick()
+    expect(switches).toEqual(['next'])
   } finally {
     await rig?.dispose()
     installClaudeProfileRouter(undefined)

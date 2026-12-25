@@ -19,19 +19,6 @@ export function applyProviderAccountOrderUpdate(
   current: GlobalSettings,
   updates: Partial<GlobalSettings>
 ): void {
-  if ('experimentalAccountSwitching' in updates) {
-    updates.experimentalAccountSwitching = updates.experimentalAccountSwitching === true
-  }
-  if (
-    current.experimentalAccountSwitching !== true ||
-    updates.experimentalAccountSwitching === false
-  ) {
-    if (updates.providerAccountOrder !== undefined) {
-      throw new Error('Account switching experiment is disabled')
-    }
-    delete updates.providerAccountOrder
-    return
-  }
   if (
     !('providerAccountOrder' in updates) &&
     updates.claudeManagedAccounts === undefined &&

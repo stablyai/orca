@@ -3,6 +3,7 @@ import SyncDatabase from '../sqlite/sync-database'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BOT_ITEMS_MIGRATIONS, migrateBotItems } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
+import { BotItemWaitingCheckBacks } from './bot-item-waiting-check-back'
 
 const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot', chatId: 'home' }
 const OWNER: BotItemOwnerActor = { kind: 'owner' }
@@ -29,14 +30,6 @@ describe('Waiting items', () => {
       },
       BOT
     ).uid
-  }
-
-  function waitText(store: BotItemsStore, uid: string): string | null {
-    const item = store.get(uid)!
-    const event = item.waitEvent === null ? undefined : store.events(uid, item.waitEvent - 1, 1)[0]
-    return item.status === 'waiting' && typeof event?.data.note === 'string'
-      ? event.data.note
-      : null
   }
 
   it('keeps an older file’s items and links through the migration that adds Waiting', () => {
@@ -71,20 +64,6 @@ describe('Waiting items', () => {
     ).toEqual(['automation', 'pr'])
   })
 
-  it('needs what it waits on, keeps it through comments, and ends when its bot starts a worker', () => {
-    const store = open()
-    const uid = addWorking(store)
-    expect(() => store.set(uid, { status: 'waiting' }, BOT)).toThrow(/needs --note/)
-    expect(() => store.set(uid, { status: 'waiting', note: 'a\nb' }, BOT)).toThrow(/one line/)
-    store.set(uid, { status: 'waiting', note: 'CI on #47193' }, BOT)
-    store.comment(uid, 'CI is still running.', BOT)
-    expect(waitText(store, uid)).toBe('CI on #47193')
-    store.set(uid, { status: 'waiting', note: 'Review on #47193' }, BOT)
-    expect(waitText(store, uid)).toBe('Review on #47193')
-    store.linkStartedWorker(uid, 'ctx_fix', BOT)
-    expect(store.get(uid)).toMatchObject({ status: 'working', waitEvent: null })
-  })
-
   it('keeps Needs you through a worker start while a question is open, and only then', () => {
     const store = open()
     const dispatches = (uid: string) =>
@@ -112,36 +91,47 @@ describe('Waiting items', () => {
     expect(store.get(planned)!.status).toBe('working')
   })
 
-  it('never hides the owner’s open question behind Waiting', () => {
+  it('preserves a concurrent noteChanged invalidation during an awaited probe', async () => {
+    const DAY = 24 * 60 * 60 * 1000
+    const t0 = Date.UTC(2026, 11, 1, 0, 0, 0)
     const store = open()
-    const uid = addWorking(store)
-    store.set(uid, { status: 'needs_you', comment: 'Which branch?' }, BOT)
-    expect(() => store.set(uid, { status: 'waiting', note: 'CI' }, BOT)).toThrow(/stays Needs you/)
-    expect(store.get(uid)!.status).toBe('needs_you')
-  })
+    let releaseProbe!: () => void
+    let firstProbe = true
+    let writeCalls = 0
+    const driver = new BotItemWaitingCheckBacks({
+      bots: () => [{ id: BOT.botId, paused: false }],
+      automations: () => [],
+      existingStore: async () => ({
+        itemsLinking: async (kind, refs) => store.itemsLinking(kind, refs),
+        nextWaitingCheckBackAt: async (bots, skip) => {
+          if (firstProbe) {
+            firstProbe = false
+            await new Promise<void>((resolve) => {
+              releaseProbe = resolve
+            })
+            return null
+          }
+          return store.nextWaitingCheckBackAt(bots, skip)
+        },
+        waitingCheckBacks: async (now, bots, skip) => {
+          writeCalls += 1
+          return store.waitingCheckBacks(now, bots, skip)
+        }
+      }),
+      changed: () => undefined,
+      sendOwedMail: async () => undefined
+    })
 
-  it('takes back only its own usage-limit wait', () => {
-    const store = open()
-    const mine = addWorking(store)
-    const bots = addWorking(store)
-    store.usageLimitWait(mine, 'Claude usage resets Nov 26, 9:00 AM')
-    expect(waitText(store, mine)).toBe('Claude usage resets Nov 26, 9:00 AM')
-    store.set(bots, { status: 'waiting', note: 'Deploy of #9' }, BOT)
-    store.usageLimitWait(mine, null)
-    store.usageLimitWait(bots, null)
-    expect(store.get(mine)!.status).toBe('working')
-    expect(waitText(store, bots)).toBe('Deploy of #9')
-  })
-
-  it('tells the owner what to fix in plain words, with no command flags', () => {
-    const store = open()
+    const first = driver.tick(t0 + 4 * DAY)
+    await Promise.resolve()
     const uid = addWorking(store)
-    const owner = { kind: 'owner' as const }
-    expect(() => store.ownerStatus({ uids: [uid], to: 'waiting', note: 'a\nb' }, owner)).toThrow(
-      /^Keep what it waits on to one line, up to 200 characters\.$/
-    )
-    expect(() => store.ownerStatus({ uids: [uid], to: 'waiting' }, owner)).toThrow(
-      /^Say what it waits on\.$/
-    )
+    store.set(uid, { status: 'waiting', note: 'New wait' }, BOT, t0)
+    driver.noteChanged()
+    releaseProbe()
+    await first
+
+    // Because noteChanged() arrived during the awaited probe, the next eligible tick still checks back.
+    await driver.tick(t0 + 4 * DAY + 15 * 60 * 1000)
+    expect(writeCalls).toBe(1)
   })
 })

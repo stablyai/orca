@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
 import { retainValidFilterRepoIds } from './repo-filter-selection'
@@ -14,7 +13,8 @@ import type { RepoSlice } from './repo-state'
 import { arrayElementsUnchanged } from '../../lib/catalog-reconciliation/catalog-identity'
 import {
   latestAllHostRepoCatalogGenerationByStore,
-  startLocalRepoCatalogFetch
+  startLocalRepoCatalogFetch,
+  startRuntimeRepoCatalogFetch
 } from './repo-catalog-fencing'
 import {
   claimHostCatalogFence,
@@ -35,27 +35,32 @@ import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client
 import { mergeFetchedHostProjectCatalog } from '../../../../shared/project/catalog/project-compatibility-host-merge'
 import { scheduleSafeAutoForkSync } from './safe-auto-fork-sync'
 import { noteLiveRepoCatalogApplied } from './saved-host-catalog-rows'
+import { dropReplacedDistroSessionBindings } from './live-catalog-stale-bindings'
 import {
   withWslMovedRepoIds,
   withWslMovedSetupScriptDismissals
 } from './wsl-moved-repo-ui-retention'
 
 export function createAllHostRepoCatalogActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'fetchReposForAllHosts'> {
   return {
     fetchReposForAllHosts: async (options) => {
       const hostRefreshes: Promise<void>[] = []
       const settleLocalCatalog = startLocalRepoCatalogFetch(get)
+      const skipRemoteHosts = options?.remoteHosts === 'skip'
       let generation = 0
       set((s) => {
         generation = s.reposFetchGeneration + 1
         return { reposFetchGeneration: generation }
       })
-      latestAllHostRepoCatalogGenerationByStore.set(get, generation)
+      if (!skipRemoteHosts) {
+        latestAllHostRepoCatalogGenerationByStore.set(get, generation)
+      }
       const isCurrent = (fence: HostCatalogFence): boolean =>
-        latestAllHostRepoCatalogGenerationByStore.get(get) === generation &&
+        (fence.target.kind === 'local' ||
+          latestAllHostRepoCatalogGenerationByStore.get(get) === generation) &&
         isHostCatalogFenceCurrent(get, fence)
       // Load local/all runtime catalogs fail-soft or all-host sidebars lose projects from unfocused hosts.
       const applyCatalog = (catalog: FetchedRepoCatalog, fence: HostCatalogFence): boolean => {
@@ -113,6 +118,7 @@ export function createAllHostRepoCatalogActions(
           }
         })
         noteLiveRepoCatalogApplied(get, catalog.hostId)
+        dropReplacedDistroSessionBindings(set, get, catalog.hostId, catalog.repos)
         // Why: keep the safe-auto fork sync (as fetchRepos does) so cold-start, which now routes here, still updates safe-auto forks.
         scheduleSafeAutoForkSync(hostRepos)
         if (options?.onHostLoaded) {
@@ -181,12 +187,12 @@ export function createAllHostRepoCatalogActions(
       }
       // Why: startup hydration needs the newest local catalog, not unreachable remote hosts.
       settleLocalCatalog(localCatalogOutcome)
-      // Why: a newer local-only refresh must not cancel this load's unrelated remote catalogs.
-      if (latestAllHostRepoCatalogGenerationByStore.get(get) !== generation) {
+      if (skipRemoteHosts) {
         await Promise.all(hostRefreshes)
         return
       }
-      if (options?.remoteHosts === 'skip') {
+      // Why: a newer all-host refresh cancels this load's older remote catalogs; a local-only refresh does not.
+      if (latestAllHostRepoCatalogGenerationByStore.get(get) !== generation) {
         await Promise.all(hostRefreshes)
         return
       }
@@ -196,44 +202,51 @@ export function createAllHostRepoCatalogActions(
         get,
         'repos',
         async (target, fence) => {
-          const [catalogResult, visibilitySnapshot] = await Promise.all([
-            fetchRepoCatalogForTarget(target, get().repos, get().githubSourceCollections).then(
-              (catalog) => ({ ok: true as const, catalog }),
-              (error: unknown) => ({ ok: false as const, error })
-            ),
-            readRuntimeWorktreeVisibilitySnapshot(target.environmentId)
-          ])
-          const visibilityDefaults = visibilitySnapshot.defaults
-          const hostId = getRuntimeTargetHostId(target)
-          if (visibilityDefaults !== undefined && isCurrent(fence)) {
-            set((state) =>
-              isRemovedRuntimeHostId(hostId, state.removedRuntimeEnvironmentIds)
-                ? state
-                : {
-                    worktreeVisibilityDefaultsByHost: {
-                      ...state.worktreeVisibilityDefaultsByHost,
-                      [hostId]: visibilityDefaults
-                    },
-                    // Why: the settings page mirrors only the default host's source-defaults support.
-                    ...(state.settings?.activeRuntimeEnvironmentId === target.environmentId
-                      ? {
-                          worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId:
-                            visibilitySnapshot.sourceDefaultsSupported ? target.environmentId : null
-                        }
-                      : {})
-                  }
-            )
-          }
-          if (catalogResult.ok) {
-            if (!applyCatalog(catalogResult.catalog, fence)) {
-              failed = true
+          const settleCatalog = startRuntimeRepoCatalogFetch(get, target.environmentId)
+          try {
+            const [catalogResult, visibilitySnapshot] = await Promise.all([
+              fetchRepoCatalogForTarget(target, get().repos, get().githubSourceCollections).then(
+                (catalog) => ({ ok: true as const, catalog }),
+                (error: unknown) => ({ ok: false as const, error })
+              ),
+              readRuntimeWorktreeVisibilitySnapshot(target.environmentId)
+            ])
+            const visibilityDefaults = visibilitySnapshot.defaults
+            const hostId = getRuntimeTargetHostId(target)
+            if (visibilityDefaults !== undefined && isCurrent(fence)) {
+              set((state) =>
+                isRemovedRuntimeHostId(hostId, state.removedRuntimeEnvironmentIds)
+                  ? state
+                  : {
+                      worktreeVisibilityDefaultsByHost: {
+                        ...state.worktreeVisibilityDefaultsByHost,
+                        [hostId]: visibilityDefaults
+                      },
+                      // Why: the settings page mirrors only the default host's source-defaults support.
+                      ...(state.settings?.activeRuntimeEnvironmentId === target.environmentId
+                        ? {
+                            worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId:
+                              visibilitySnapshot.sourceDefaultsSupported
+                                ? target.environmentId
+                                : null
+                          }
+                        : {})
+                    }
+              )
             }
-          } else {
-            failed = true
-            console.warn(
-              `Skipped repos for runtime environment ${target.environmentId}:`,
-              catalogResult.error
-            )
+            if (catalogResult.ok) {
+              if (!applyCatalog(catalogResult.catalog, fence)) {
+                failed = true
+              }
+            } else {
+              failed = true
+              console.warn(
+                `Skipped repos for runtime environment ${target.environmentId}:`,
+                catalogResult.error
+              )
+            }
+          } finally {
+            settleCatalog()
           }
         },
         () => latestAllHostRepoCatalogGenerationByStore.get(get) === generation

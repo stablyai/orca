@@ -9,7 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { readHostBots, subscribeToBotChanges, useHostBots } from '@/lib/bot-catalog'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
@@ -20,10 +20,11 @@ import {
   botItemAssignee,
   isOpenBotItemStatus,
   type BotItem
-} from '../../../../../shared/bots/bot-items'
-import { BotAvatar } from '../BotAvatar'
-import { botHostTakes } from '../bot-host-capability'
+} from '../../../../../shared/bots/items/bot-items'
+import { BotAvatar } from '../avatars/BotAvatar'
+import { botHostTakes } from '../hosts/bot-host-capability'
 import { botErrorMessage } from '../bot-presentation'
+import { useBotItemOffline } from './bot-item-offline-context'
 import { rereadBotItemView } from './use-bot-item-view'
 
 type HostIndex = { byId: Map<string, Bot>; names: Map<string, string> }
@@ -75,6 +76,12 @@ export function useFollowReassignedItem(
     return onBotsChanged(onChange, hostId, { botId: ownerBotId, kinds: VIEW_KINDS })
   }, [hostId, id, ownerBotId, uid])
 }
+export function botItemOwnerAssigneeLabel(bot: Pick<Bot, 'shareViewer'>, t: Translate): string {
+  return bot.shareViewer
+    ? (bot.shareViewer.ownerName ?? t('bots.items.filter.owner', 'Owner'))
+    : t('bots.items.assignee.you', 'You')
+}
+
 const OWNER_GLYPH = (
   <span className="flex size-4 shrink-0 items-center justify-center rounded border border-border bg-muted text-muted-foreground">
     <UserRound className="size-2.5" aria-hidden />
@@ -97,7 +104,7 @@ function AssigneeOptions(p: {
     <>
       <DropdownMenuItem disabled={p.pending || isOwner} onSelect={pickOwner}>
         {OWNER_GLYPH}
-        <span className="min-w-0 flex-1 truncate">{t('bots.items.assignee.you', 'You')}</span>
+        <span className="min-w-0 flex-1 truncate">{botItemOwnerAssigneeLabel(p.bot, t)}</span>
         {isOwner && check}
       </DropdownMenuItem>
       <DropdownMenuSeparator />
@@ -119,12 +126,16 @@ function AssigneeOptions(p: {
 export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: boolean }) {
   const { bot, item, disabled = false } = p
   const t = useTranslate()
+  const offline = useBotItemOffline()
   const [pending, setPending] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  if (offline && menuOpen) {
+    setMenuOpen(false)
+  }
   const assignee = botItemAssignee(item)
   const label =
     assignee.kind === 'owner'
-      ? t('bots.items.assignee.you', 'You')
+      ? botItemOwnerAssigneeLabel(bot, t)
       : ((assignee.botId === bot.id ? bot.name : assignee.name) ??
         t('bots.items.activity.anotherAgent', 'Another agent'))
   const editable =
@@ -132,8 +143,15 @@ export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: bool
     isOpenBotItemStatus(item.status) &&
     botHostTakes(bot, BOTS_ITEM_REASSIGN_CAPABILITY)
   const pick = (choice: Choice): void => {
+    if (offline) {
+      return
+    }
     setPending(true)
-    void callBotRpc(bot, 'bots.items.owner.reassign', { item: item.uid, assignee: choice })
+    void callBotRpc(bot, 'bots.items.owner.reassign', {
+      botId: bot.id,
+      item: item.uid,
+      assignee: choice
+    })
       .catch((e: unknown) => toast.error(botErrorMessage(e)))
       .finally(() => setPending(false))
   }
@@ -146,7 +164,7 @@ export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: bool
   )
   const aria = t('bots.items.assignee.pick', 'Assignee: {{name}}', { name: label })
   const menu = menuOpen && (
-    <AssigneeOptions bot={bot} assignee={assignee} pending={pending} onPick={pick} />
+    <AssigneeOptions bot={bot} assignee={assignee} pending={pending || offline} onPick={pick} />
   )
   return (
     <>
@@ -155,12 +173,15 @@ export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: bool
       </dt>
       <dd className="flex h-6 min-w-0 items-center">
         {editable ? (
-          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+          <DropdownMenu
+            open={!offline && menuOpen}
+            onOpenChange={(next) => setMenuOpen(!offline && next)}
+          >
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
                 size="xs"
-                disabled={pending}
+                disabled={pending || offline}
                 aria-label={aria}
                 className="-ml-1.5 max-w-full"
               >

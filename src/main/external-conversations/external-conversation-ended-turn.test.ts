@@ -8,8 +8,10 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { endedTurn, endedTurnAttribution } from './external-conversation-ended-turn'
+import { resolveOriginTurnEnd } from './external-conversation-origin-turn-end'
 import { chatTurnFor } from './external-conversation-turn-state'
 import type { ConversationChat } from './external-conversation-chat'
+import type { LinkedConversation } from './external-conversation-links'
 
 const TURN = 'turn-1'
 const CURSOR = { epoch: 'e1', sequence: 10 }
@@ -89,12 +91,106 @@ describe('an ended turn of the owner’s thread', () => {
     expect(indexed.typedByAnother).toBe(true)
     expect(ownerThread(indexed).turnFor).toBe('someone_else')
   })
+})
 
-  it('stays the owner’s when the provider never took that send into the turn', async () => {
-    const full = await endedTurn(chatOf('scoped'), 'chat', TURN, CURSOR)
-    expect(full.typedByAnother).toBeUndefined()
-    expect(ownerThread(full).turnFor).toBe('owner')
-    const indexed = await endedTurnAttribution(chatOf('scoped'), 'chat', TURN, CURSOR)
-    expect(ownerThread(indexed).turnFor).toBe('owner')
+describe('a background follow-up whose connector origin accepted a steer', () => {
+  const thread = {
+    source: 'slack' as const,
+    externalId: 'T00000000:C00000000:1700000000.000100:U00000000'
+  }
+  const linked: LinkedConversation = {
+    workspace: { worktreeId: 'ws-1', sshHostId: null },
+    link: {
+      ...thread,
+      sessionId: 'session-1',
+      agent: 'claude',
+      paneKey: 'chat:session-1',
+      bot: { kind: 'bot', botId: 'agent-1' },
+      createdAt: 1
+    }
+  }
+
+  function followupChat(options: { originSteered: boolean; distantOrigin: boolean }) {
+    seq = 0
+    const originOpener = row('u-origin', {
+      kind: 'message',
+      role: 'user',
+      origin: 'connector',
+      connectorConversation: thread,
+      connectorDelivery: { account: 'acct-1', conversation: thread, deliveryId: 'del-origin' },
+      blocks: [{ type: 'text', text: 'check this' }]
+    })
+    const originTurn = row('t-origin', {
+      kind: 'turn',
+      turnId: 'origin-turn',
+      state: 'completed',
+      userItemId: 'u-origin'
+    })
+    const steerKey = agentJournalSubmissionKey('c-steer')
+    const steerItem = row(steerKey, message(host), {
+      turnScope: { kind: 'turn', turnItemId: 't-origin' }
+    })
+    const followupTurn = row('t-followup', {
+      kind: 'turn',
+      turnId: 'followup-turn',
+      state: 'completed',
+      originTurnItemId: 't-origin'
+    })
+    const items = options.distantOrigin
+      ? [followupTurn]
+      : [originOpener, originTurn, ...(options.originSteered ? [steerItem] : []), followupTurn]
+    const submissions = options.originSteered
+      ? [send('c-steer', { turnItemId: 't-origin', via: 'steer' })]
+      : []
+    const cursor = { epoch: 'e1', sequence: seq }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: endedTurn calls only these journalReads methods.
+    const chat = {
+      journalReads: async () => ({
+        operationWindow: async () => ({ snapshot: { items, submissions, cursor } }),
+        canonicalItemIds: async () => [],
+        turnAttribution: async () => ({
+          cursor,
+          turnItemId: 't-origin',
+          opener: originOpener,
+          stamps: [],
+          messages: options.originSteered ? [originOpener, steerItem] : [originOpener]
+        })
+      })
+    } as unknown as ConversationChat
+    return { chat, cursor }
+  }
+
+  it('omits answerDeliveryId when the origin turn took a steer (in-window and distant), while keeping it for a clean origin', async () => {
+    for (const distantOrigin of [false, true]) {
+      const steered = followupChat({ originSteered: true, distantOrigin })
+      const steeredTurn = await endedTurn(
+        steered.chat,
+        'session-1',
+        'followup-turn',
+        steered.cursor
+      )
+      expect(steeredTurn.originAttributionSuppressed).toBe(true)
+      const steeredEnd = resolveOriginTurnEnd({
+        turn: steeredTurn,
+        linked,
+        origin: 'local',
+        paneKey: 'chat:session-1',
+        ended: { turnId: null, at: 100 }
+      })
+      expect(steeredEnd.endFields.origin).toBe('delivery')
+      expect(steeredEnd.endFields).not.toHaveProperty('answerDeliveryId')
+
+      const clean = followupChat({ originSteered: false, distantOrigin })
+      const cleanTurn = await endedTurn(clean.chat, 'session-1', 'followup-turn', clean.cursor)
+      expect(cleanTurn.originAttributionSuppressed).toBeUndefined()
+      const cleanEnd = resolveOriginTurnEnd({
+        turn: cleanTurn,
+        linked,
+        origin: 'local',
+        paneKey: 'chat:session-1',
+        ended: { turnId: null, at: 100 }
+      })
+      expect(cleanEnd.endFields.answerDeliveryId).toBe('del-origin')
+    }
   })
 })

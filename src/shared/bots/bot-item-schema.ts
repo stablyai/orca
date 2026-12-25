@@ -19,7 +19,7 @@ import {
   type BotItemPullRequest,
   type BotItemStatus,
   type BotItemWorkerState
-} from './bot-items'
+} from './items/bot-items'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 const WORKER_STATES = hostUnionArms<BotItemWorkerState>({
@@ -86,7 +86,10 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
       title: z.string().nullable(),
       // A newer worker state reads as unknown: never claimed as finished.
       state: openEnum(WORKER_STATES, 'unknown'),
+      // Optional and salvaged so an older or newer host cannot drop dispatch rows.
+      agent: salvagedOptional('agent', z.string()),
       host: z.string().nullable(),
+      hostEnvironmentId: salvagedOptional('hostEnvironmentId', z.string().min(1)),
       startedAt: z.number().nullable(),
       settledAt: z.number().nullable(),
       report: z.looseObject({ subject: z.string(), body: z.string().nullable() }).nullable(),
@@ -113,7 +116,8 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
         z.array(
           z.looseObject({ source: z.string(), event: z.string(), subject: z.string().optional() })
         )
-      )
+      ),
+      wakesAt: salvagedOptional('wakesAt', z.number().finite().positive())
     })
   ])
 )
@@ -121,7 +125,11 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
 const actorSchema: z.ZodType<BotItemActor, unknown> = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.looseObject({ kind: z.literal('bot'), botId: z.string(), chatId: z.string() }),
-    z.looseObject({ kind: z.literal('owner'), device: salvagedOptional('device', z.string()) }),
+    z.looseObject({
+      kind: z.literal('owner'),
+      device: salvagedOptional('device', z.string()),
+      person: salvagedOptional('person', z.looseObject({ accountId: z.string(), name: z.string() }))
+    }),
     z.looseObject({ kind: z.literal('orca'), why: z.string() })
   ])
 )
@@ -150,17 +158,41 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
     ),
     title: z.string(),
     description: z.string().nullable(),
+    descriptionSnippet: salvagedOptional('descriptionSnippet', z.string().nullable()),
     doneMeans: z.string().nullable(),
     status: statusSchema,
     chat: z.looseObject({
       id: z.string(),
       kind: openEnum(CHAT_KINDS, 'chat'),
-      title: z.string().nullable()
+      title: z.string().nullable(),
+      wasHome: salvagedOptional('wasHome', z.boolean())
     }),
     madeBy: z
       .looseObject({ botId: z.string(), name: z.string().nullable(), chatId: z.string() })
       .nullable(),
-    question: z.looseObject({ eventId: z.string(), text: z.string() }).nullable(),
+    people: salvagedOptional(
+      'people',
+      z.array(z.looseObject({ accountId: z.string(), name: z.string() }))
+    ),
+    question: z
+      .looseObject({
+        eventId: z.string(),
+        text: z.string(),
+        images: salvagedOptional(
+          'images',
+          salvagingArray(z.looseObject({ path: z.string(), name: z.string(), bytes: z.number() }))
+        ),
+        partiallyAnswered: salvagedOptional('partiallyAnswered', z.literal(true))
+      })
+      .nullable(),
+    commentMail: salvagedOptional(
+      'commentMail',
+      z.looseObject({
+        eventId: z.string(),
+        sessionId: z.string(),
+        read: z.literal(true).optional()
+      })
+    ),
     closeNote: z.string().nullable(),
     // Hosts before Waiting send none.
     wait: z.looseObject({ text: z.string(), at: z.number() }).nullable().catch(null),

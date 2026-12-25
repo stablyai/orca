@@ -1,44 +1,55 @@
-import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
-import {
-  clampUtf8TextPrefix,
-  getUtf8ByteLength,
-  isUtf8ByteLengthWithinLimit
-} from '../text/utf8-byte-limits'
+import { insertBoundedFilenameSuffix } from '../file-names/bounded-filename-suffix'
 
-// ext4 limits names to 255 UTF-8 bytes; APFS and NTFS limit them to 255 characters.
-const COPY_NAME_LIMIT = 255
+type CopyNameOptions = { isDirectory?: boolean }
 
-/** The nth copy's name: name copy.ext, then name copy 2.ext. Dotfiles retain their whole stem. */
-export function copyNameCandidate(originalName: string, copy: number): string {
+// macOS and Xcode read these folders' type from their extension.
+const TYPED_FOLDER_EXTENSIONS = new Set([
+  'app',
+  'appiconset',
+  'bundle',
+  'colorset',
+  'framework',
+  'imageset',
+  'lproj',
+  'playground',
+  'rtfd',
+  'xcassets',
+  'xcdatamodeld',
+  'xcframework',
+  'xcodeproj',
+  'xcworkspace'
+])
+
+/** The nth copy's name: name copy.ext, then name copy 2.ext. Dotfiles and folders without a typed extension keep their whole name as the stem. */
+export function copyNameCandidate(
+  originalName: string,
+  copy: number,
+  { isDirectory = false }: CopyNameOptions = {}
+): string {
   const dotIndex = originalName.lastIndexOf('.')
-  const stem = dotIndex > 0 ? originalName.slice(0, dotIndex) : originalName
-  const ext = dotIndex > 0 ? originalName.slice(dotIndex) : ''
+  const hasExtension =
+    dotIndex > 0 &&
+    (!isDirectory || TYPED_FOLDER_EXTENSIONS.has(originalName.slice(dotIndex + 1).toLowerCase()))
   const suffix = copy <= 1 ? ' copy' : ` copy ${copy}`
-  // A name already over 255 bytes lives on a filesystem that counts characters, not bytes.
-  const countsBytes = isUtf8ByteLengthWithinLimit(originalName, COPY_NAME_LIMIT)
-  const clampPrefix = countsBytes ? clampUtf8TextPrefix : sliceAtCodeUnitLimit
-  const nameBudget = COPY_NAME_LIMIT - suffix.length
-  const extSize = countsBytes ? getUtf8ByteLength(ext) : ext.length
-  const shortenedStem = clampPrefix(stem, nameBudget - extSize)
-  if (shortenedStem) {
-    return `${shortenedStem}${suffix}${ext}`
-  }
-
-  // An oversized extension can leave no room for even the first character of the stem.
-  return `${clampPrefix(originalName, nameBudget)}${suffix}`
+  return insertBoundedFilenameSuffix(
+    originalName,
+    hasExtension ? dotIndex : originalName.length,
+    suffix
+  )
 }
 
 /** Choose the first free sibling: name.ext, name copy.ext, name copy 2.ext. */
 export async function deconflictCopyName(
   originalName: string,
-  isTaken: (name: string) => Promise<boolean>
+  isTaken: (name: string) => Promise<boolean>,
+  options: CopyNameOptions = {}
 ): Promise<string> {
   if (!(await isTaken(originalName))) {
     return originalName
   }
   let counter = 1
   while (counter < 10000) {
-    const candidate = copyNameCandidate(originalName, counter)
+    const candidate = copyNameCandidate(originalName, counter, options)
     if (!(await isTaken(candidate))) {
       return candidate
     }

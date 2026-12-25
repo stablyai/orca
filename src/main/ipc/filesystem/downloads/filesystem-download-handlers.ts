@@ -39,15 +39,6 @@ export function registerFilesystemDownloadHandlers(
   )
 
   ipc.handle(
-    'fs:downloadFolder',
-    async (_event, args: { dirPath?: string; connectionId?: string }): Promise<never> => {
-      validateRequiredString(args?.dirPath, 'dirPath')
-      const connectionId = validateRequiredString(args?.connectionId, 'connectionId')
-      throw new SshHostNotServedError(connectionId)
-    }
-  )
-
-  ipc.handle(
     'fs:saveDownloadedFile',
     async (
       event,

@@ -13,7 +13,8 @@ import {
   NetworkPortForwardAttachParams,
   loopbackPortForwardDialHost
 } from '../../../../../shared/workspace/ports/port-forward-loopback-host'
-import { defineStreamingMethod } from '../../core'
+import { defineStreamingMethod, type RpcContext } from '../../core'
+import { holdForwardConnection } from './paired-forward-connections'
 
 type ConnectTarget = BrowserNetworkTunnelSessionOptions['connect']
 
@@ -33,18 +34,19 @@ export function connectPairedPortForwardTarget(
 }
 
 // A paired desktop forwards this host's localhost ports to its own loopback, one stream per connection.
+// `connectFor` picks the dial for each call: a workspace teammate's reaches fewer ports.
 export function createNetworkPortForwardMethods(
-  memoryBudgets: BrowserNetworkTunnelOutboundMemoryBudgetRegistry = outboundMemoryBudgets,
-  connectTarget: ConnectTarget = connectPairedPortForwardTarget
+  connectFor: (context: RpcContext) => ConnectTarget = () => connectPairedPortForwardTarget,
+  memoryBudgets: BrowserNetworkTunnelOutboundMemoryBudgetRegistry = outboundMemoryBudgets
 ) {
   return [
     defineStreamingMethod({
       name: 'network.portForward',
       permission: 'host-admin',
+      share: 'not-shared',
       params: NetworkPortForwardAttachParams,
-      handler: async (
-        _params,
-        {
+      handler: async (_params, context, emit) => {
+        const {
           connectionId,
           pairedDeviceId,
           clientKind,
@@ -53,9 +55,7 @@ export function createNetworkPortForwardMethods(
           registerBinaryMessageHandler,
           runtime,
           signal
-        },
-        emit
-      ) => {
+        } = context
         // Phones and local CLI callers never forward; only a paired desktop on its authenticated socket.
         if (
           clientKind !== 'runtime' ||
@@ -101,11 +101,16 @@ export function createNetworkPortForwardMethods(
             }
           }
         }
+        const connect = connectFor(context)
         const windowV2 = clientCapabilities.includes(BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY)
         try {
           session = new BrowserNetworkTunnelSession({
             tunnelGeneration,
-            connect: connectTarget,
+            connect: (target) => {
+              const socket = connect(target)
+              holdForwardConnection(pairedDeviceId, target.port, socket)
+              return socket
+            },
             sendBinary: (bytes) => sendBinary(bytes) !== false,
             flowControl: windowV2
               ? BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL

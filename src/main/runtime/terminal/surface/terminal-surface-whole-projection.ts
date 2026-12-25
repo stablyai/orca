@@ -2,9 +2,9 @@
 
 import {
   LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
+  parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   RuntimeSyncedLeaf,
   RuntimeSyncedTab
@@ -14,11 +14,10 @@ import type { WorkspaceLayout } from '../../../../shared/workspace-layout/worksp
 import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
 import {
   collectWorkspacePaneFacts,
-  pairedRuntimeHostOfBinding,
-  spilledTerminalTab,
   toRuntimeSyncedLeaves,
   type MainPaneFacts
 } from './terminal-surface-workspaces'
+import { pairedRuntimeHostOfBinding, spilledTerminalTab } from './terminal-surface-routing'
 
 export type WholePartitionSurfaces = {
   tabs: RuntimeSyncedTab[]
@@ -28,9 +27,9 @@ export type WholePartitionSurfaces = {
 }
 
 export function projectWholePartitionSurfaces(
-  hostIds: readonly ExecutionHostId[],
+  hostIds: readonly WorkspaceSessionPartitionId[],
   loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
-  routes: ReadonlyMap<string, ExecutionHostId | null>,
+  routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>,
   generatedTitlesEnabled: boolean
 ): WholePartitionSurfaces {
   const partitions: LoadedWorkspaceLayoutRead[] = []
@@ -116,7 +115,7 @@ export class SurfaceRevisionLog {
       return
     }
     this.entries.push({ revision: this.revision, worktreeIds })
-    if (this.entries.length > 32) {
+    if (this.entries.length > 64) {
       this.entries.shift()
       this.fullRevision = this.entries[0]!.revision - 1
     }

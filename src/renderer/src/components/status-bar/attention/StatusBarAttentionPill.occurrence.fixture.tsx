@@ -193,7 +193,10 @@ function RealOccurrences(): React.JSX.Element | null {
   }, [live, local, build])
   return (
     <div className="flex h-[30rem] flex-col justify-end bg-background">
-      <div className="relative flex h-6 min-h-[24px] items-center gap-4 overflow-clip border-t border-border bg-[var(--bg-titlebar,var(--card))] px-3 text-xs whitespace-nowrap">
+      <div
+        data-orca-status-bar=""
+        className="relative flex h-6 min-h-[24px] items-center gap-4 overflow-clip bg-background px-3.5 text-xs whitespace-nowrap"
+      >
         <div className="flex min-w-0 flex-1 items-center gap-3 text-muted-foreground">
           <span>Used</span>
           <span className="tabular-nums text-foreground">34%</span>

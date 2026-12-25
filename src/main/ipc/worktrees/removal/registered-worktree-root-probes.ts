@@ -8,6 +8,13 @@ import type { RegisteredWorktreeRootStore as RootStore } from './registered-work
 import { getWorktreeMirrorDistroForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { listRepoWorktreeGraph } from '../../../workspaces/catalog/repo-worktrees'
 import {
+  isWslMovedGitProject,
+  listWslMovedProjectWorktreePaths,
+  WslMovedProjectCatalogError
+} from '../../../workspaces/catalog/wsl-moved-project-worktrees'
+import { isTrueEmptyWorktreeListing } from '../../../git/worktrees/catalog/worktree-listing'
+import { WorktreeCatalogUnavailableError } from '../../../../shared/worktree/catalog/worktree-catalog-availability'
+import {
   blockedWslDistroForPath,
   wslDistroForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -16,14 +23,17 @@ const CREATED_WORKTREE_ROOT_PROBE_TIMEOUT_MS = 1_000
 const AUTHORIZED_ROOTS_REBUILD_CONCURRENCY = 8
 
 /**
- * `wslDistro` names the Git that listed the roots; undefined is host Git. `deferred`: the repo's
- * distro is stopped, so it was not listed; its owner stays dirty for a later rebuild.
+ * `wslDistro` names the Git that listed the roots; undefined is host Git. `deferred`: the repo was
+ * not listed for a reason that can pass (its distro is stopped, or the Git scan failed), so `roots`
+ * proves nothing; its owner keeps its last roots and stays dirty for a later rebuild.
+ * `saved`: a moved project's roots, from saved records instead of Git.
  */
 type ListedRoots = {
   roots: Set<string>
   listingFailed: boolean
   wslDistro: string | undefined
   deferred?: true
+  saved?: true
 }
 
 /** List through project-runtime Git so WSL/host path spellings match catalog/removal; repair-pending runtimes retain host listing. */
@@ -44,7 +54,17 @@ export async function listWorktreeRootsWithConcurrency(
           const wslDistro = getWorktreeMirrorDistroForRuntime(runtimes.get(repo.id))
           const repoPath = repo.path
           const roots = new Set([resolve(repoPath)])
-          // Any authorization miss rebuilds; listing a stopped distro's repo would boot it (E9).
+          const savedRoots = (): ListedRoots => {
+            for (const path of listWslMovedProjectWorktreePaths(store, repo)) {
+              roots.add(resolve(path))
+            }
+            return { roots, listingFailed: true, wslDistro, saved: true }
+          }
+          if (isWslMovedGitProject(repo)) {
+            results[index] = savedRoots()
+            continue
+          }
+          // Any authorization miss rebuilds; listing a stopped distro's repo would boot it.
           if (
             wslDistroForPath(repoPath, wslDistro) &&
             (await blockedWslDistroForPath(repoPath, wslDistro))
@@ -53,21 +73,36 @@ export async function listWorktreeRootsWithConcurrency(
             continue
           }
           let listingFailed = false
+          let deferred = false
           try {
+            // Strict: a lenient listing reads a failed scan as "no worktrees" and would revoke live ones.
             for (const worktree of await listRepoWorktreeGraph(
               repo,
-              wslDistro ? { wslDistro } : {}
+              wslDistro ? { wslDistro } : {},
+              { strict: true }
             )) {
               roots.add(resolve(worktree.path))
             }
           } catch (error) {
-            console.warn(
-              `[filesystem-auth] skipping repo ${repo.path} during cache rebuild:`,
-              error
-            )
-            listingFailed = true
+            // The move committed after the check above.
+            if (error instanceof WslMovedProjectCatalogError) {
+              results[index] = savedRoots()
+              continue
+            }
+            // A missing path or confirmed non-repo is a complete listing with no worktrees.
+            listingFailed = !(await isTrueEmptyWorktreeListing(repoPath, error))
+            // An unreachable host can never be listed from this process; retrying would not help.
+            deferred = listingFailed && !(error instanceof WorktreeCatalogUnavailableError)
+            if (listingFailed) {
+              console.warn(
+                `[filesystem-auth] skipping repo ${repo.path} during cache rebuild:`,
+                error
+              )
+            }
           }
-          results[index] = { roots, listingFailed, wslDistro }
+          results[index] = deferred
+            ? { roots, listingFailed, wslDistro, deferred: true }
+            : { roots, listingFailed, wslDistro }
         }
       }
     )

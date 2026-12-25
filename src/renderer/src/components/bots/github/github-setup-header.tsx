@@ -1,7 +1,7 @@
 import React from 'react'
 import { Minus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { DialogClose } from '@/components/ui/dialog'
+import { minimizeGitHubInstall } from '@/lib/bot-github-install-record'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -35,8 +35,7 @@ export function GitHubSignedInLine({
   )
 }
 
-/** The corner button: while setup waits on GitHub in the browser it minimizes to the pill, like Escape;
- *  otherwise it ends setup, like Cancel. */
+/** The corner button can minimize setup to the pill or end it, depending on the step. */
 export function GitHubSetupCorner({
   minimize,
   onEnd
@@ -62,16 +61,15 @@ export function GitHubSetupCorner({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <DialogClose asChild>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="-my-1 -mr-1.5 shrink-0"
-            aria-label={label}
-          >
-            <Minus className="size-3.5" />
-          </Button>
-        </DialogClose>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="-my-1 -mr-1.5 shrink-0"
+          aria-label={label}
+          onClick={minimizeGitHubInstall}
+        >
+          <Minus className="size-3.5" />
+        </Button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         {label}

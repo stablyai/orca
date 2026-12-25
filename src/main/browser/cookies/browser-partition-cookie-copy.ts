@@ -16,9 +16,14 @@ import {
 } from './browser-cookie-clear-store'
 import { withCookieMutationLock } from './mutation/cookie-mutation-lock'
 import type { CookieClearIdentity } from './storage/cookie-store-contracts'
-import { isNonTransplantableCookieDomain } from './policy/cookie-import-exclusions'
+import {
+  isGoogleSourceBoundCookie,
+  isNonTransplantableCookieDomain
+} from './policy/cookie-import-exclusions'
 import { normalizeCookieDomain } from './policy/cookie-domain-normalization'
 import { readJsonCookiePartition } from './sources/browser-cookie-source-partition'
+import { isBrowserRoutePartition } from '../routing/partitions/browser-route-identity'
+import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 
 export type BrowserPartitionCookieCopyPlan = {
   writes: CookieClearIdentity[]
@@ -51,7 +56,10 @@ export function planBrowserPartitionCookieCopy(
       counts.rejected += 1
       continue
     }
-    if (!options.sameJar && isNonTransplantableCookieDomain(host)) {
+    if (
+      !options.sameJar &&
+      (isGoogleSourceBoundCookie(cookie.name, host) || isNonTransplantableCookieDomain(host))
+    ) {
       counts.skippedSourceBound += 1
       continue
     }
@@ -81,6 +89,18 @@ export function planBrowserPartitionCookieCopy(
   return { writes, counts }
 }
 
+async function ensurePartitionCookiesRestored(partition: string): Promise<void> {
+  if (isBrowserRoutePartition(partition)) {
+    const { restoreBrowserRoutePartitionSessionCookies } =
+      await import('./session-restore/browser-session-cookie-route-restore')
+    await restoreBrowserRoutePartitionSessionCookies(partition)
+    return
+  }
+  await browserSessionRegistry.ensureSessionInitialized?.(partition, {
+    waitForCookieRestore: true
+  })
+}
+
 /**
  * Merges `sourcePartition`'s cookies into `destinationPartition`. Re-running it after a crash
  * writes nothing twice: every cookie the first run wrote is already present.
@@ -92,15 +112,33 @@ export async function copyBrowserPartitionCookies(
   if (sourcePartition === destinationPartition) {
     throw new Error('browser_partition_cookie_copy_same_partition')
   }
+  await Promise.all([
+    ensurePartitionCookiesRestored(sourcePartition),
+    ensurePartitionCookiesRestored(destinationPartition)
+  ])
+  const { assertSessionCookieRestoreCompleteOrThrow, saveSessionCookiesDurablyOrThrow } =
+    await import('./session-restore/browser-session-cookie-save-now')
+  await Promise.all([
+    assertSessionCookieRestoreCompleteOrThrow(sourcePartition, { requireAllRestored: true }),
+    assertSessionCookieRestoreCompleteOrThrow(destinationPartition)
+  ])
   const source = openCookieClearStore(session.fromPartition(sourcePartition))
+  let sourceCookies: CdpCookie[]
+  let counts: WslMoveBrowserCookieCopyCounts
   try {
-    return await mergeCdpCookiesIntoSession(
-      await source.readAllCdpCookies(),
+    sourceCookies = await source.readAllCdpCookies()
+    counts = await mergeCdpCookiesIntoSession(
+      sourceCookies,
       session.fromPartition(destinationPartition)
     )
   } finally {
     source.dispose()
   }
+  const sourceHasSessionCookies = sourceCookies.some((cookie) => cookie.session === true)
+  if (counts.copiedSessionOnly > 0 || (counts.skippedPresent > 0 && sourceHasSessionCookies)) {
+    await saveSessionCookiesDurablyOrThrow(destinationPartition)
+  }
+  return counts
 }
 
 /** Writes the cookies `destinationSession` does not already hold, keeping each one's partition key. */

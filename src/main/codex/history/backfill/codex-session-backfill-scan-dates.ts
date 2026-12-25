@@ -1,5 +1,5 @@
-import type { CodexSessionBackfillBaseline } from './codex-session-backfill-marker'
 import type {
+  CodexSessionBackfillBaseline,
   CodexSessionBackfillDate,
   CodexSessionBackfillOptions
 } from './codex-session-backfill-types'
@@ -100,7 +100,10 @@ export function resolveCodexSessionBackfillScanPlan(
   return {
     boundedScan: true,
     scanFrom:
-      options.fullScanRequired || !baseline.hasBaseline || !baseline.scanFrom
+      options.fullScanRequired ||
+      !baseline.hasBaseline ||
+      !baseline.scanFrom ||
+      baseline.compressedRolloutWalkOwed
         ? undefined
         : scanFrom,
     scanCursor: baseline.scanCursor

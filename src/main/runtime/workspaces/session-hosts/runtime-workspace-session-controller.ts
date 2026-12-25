@@ -1,5 +1,4 @@
 import {
-  getConnectionExecutionHostId,
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -7,25 +6,29 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
 import { workspaceSessionPartitionHostId } from '../../../../shared/workspace-session/workspace-session-partition-owner'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { PartitionRuntimeOwnedPtyCandidateCache } from '../../session-lifecycle/projection/runtime-owned-pty-candidate-cache'
 import { resolveTwinRepoSessionHostId, type CachedWorktreeHost } from './twin-repo-session-host'
+import {
+  isExecutionHostPartition,
+  personWorkspacePartition,
+  TEAMMATE_HOMES_SESSION_PARTITION,
+  type WorkspaceSessionPartitionId
+} from '../../../../shared/workspace-session/teammate-homes-session-partition'
 
 /** Match window save routing without repo lookup; mixed-host folders may route here but still refuse terminal starts. */
 function layoutOwnerFolderHostId(workspace: FolderWorkspace, store: RuntimeStore): ExecutionHostId {
-  return getFolderWorkspaceHostId(workspace, store.getProjectGroups?.() ?? [])
+  return getFolderWorkspaceHostId(workspace, store.getProjectGroups())
 }
 
 type RuntimeWorkspaceSessionDependencies = {
   getStore: () => RuntimeStore | null
-  resolveFolderConnectionId: (workspace: FolderWorkspace) => string | null
   hasRuntimeOwnedPtyCandidate: (
     session: WorkspaceSessionState,
     worktreeId: string,
@@ -40,27 +43,26 @@ type RuntimeWorkspaceSessionDependencies = {
 }
 
 export class RuntimeWorkspaceSessionController {
+  private readonly candidateCache = new PartitionRuntimeOwnedPtyCandidateCache()
+
   constructor(private readonly deps: RuntimeWorkspaceSessionDependencies) {}
 
-  private getPreferredHostId(worktreeId: string, store: RuntimeStore): ExecutionHostId | null {
+  private getPreferredHostId(
+    worktreeId: string,
+    store: RuntimeStore
+  ): WorkspaceSessionPartitionId | null {
+    const person = personWorkspacePartition(worktreeId)
+    if (person) {
+      return person
+    }
     const scope = parseWorkspaceKey(worktreeId)
     if (scope?.type === 'folder') {
       const workspace = store.getFolderWorkspace?.(scope.folderWorkspaceId)
       if (!workspace) {
         return null
       }
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        return layoutOwnerFolderHostId(workspace, store)
-      }
-      // Explicit folder host wins; connectionId is the fallback for records predating host ids.
-      if (workspace.executionHostId != null) {
-        const parsedHostId = parseExecutionHostId(workspace.executionHostId)?.id
-        if (!parsedHostId) {
-          return null
-        }
-        return parsedHostId
-      }
-      return getConnectionExecutionHostId(this.deps.resolveFolderConnectionId(workspace))
+
+      return layoutOwnerFolderHostId(workspace, store)
     }
     const resolvedWorktreeId = scope?.type === 'worktree' ? scope.worktreeId : worktreeId
     const repoId = getRepoIdFromWorktreeId(resolvedWorktreeId)
@@ -81,7 +83,7 @@ export class RuntimeWorkspaceSessionController {
     worktreeId: string,
     repos?: readonly Repo[]
   ): ExecutionHostId | null {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || !splitWorktreeId(worktreeId)) {
+    if (!splitWorktreeId(worktreeId)) {
       return null
     }
     if (store.getRepoRegistrations) {
@@ -131,16 +133,16 @@ export class RuntimeWorkspaceSessionController {
     return persistedOwners.length === 1 ? persistedOwners[0]! : preferredHostId
   }
 
-  tryGetHostId(worktreeId: string): ExecutionHostId | null {
+  tryGetHostId(worktreeId: string): WorkspaceSessionPartitionId | null {
     const store = this.deps.getStore()
     if (!store) {
       return null
     }
     const preferredHostId = this.getPreferredHostId(worktreeId, store)
-    if (!preferredHostId) {
-      return null
+    if (!preferredHostId || preferredHostId === TEAMMATE_HOMES_SESSION_PARTITION) {
+      return preferredHostId
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && parseExecutionHostId(preferredHostId)?.kind !== 'runtime') {
+    if (parseExecutionHostId(preferredHostId)?.kind !== 'runtime') {
       return preferredHostId
     }
     const persistedHostIds = store?.getWorkspaceSessionHostIds?.()
@@ -152,7 +154,7 @@ export class RuntimeWorkspaceSessionController {
     )
   }
 
-  getHostId(worktreeId: string): ExecutionHostId {
+  getHostId(worktreeId: string): WorkspaceSessionPartitionId {
     const hostId = this.tryGetHostId(worktreeId)
     if (!hostId) {
       throw new Error('folder_workspace_not_found')
@@ -161,7 +163,7 @@ export class RuntimeWorkspaceSessionController {
   }
 
   /** Find partitions owning this exact tab, routed first; fall back to the route only when none owns it. Worktree ids repeat across hosts. */
-  getHostIdsForTab(worktreeId: string, tabId: string): ExecutionHostId[] {
+  getHostIdsForTab(worktreeId: string, tabId: string): WorkspaceSessionPartitionId[] {
     const routedHostId = this.tryGetHostId(worktreeId)
     if (!routedHostId) {
       return []
@@ -233,27 +235,19 @@ export class RuntimeWorkspaceSessionController {
     }
     const folderHostIdByWorkspaceId = new Map(
       (store?.getFolderWorkspaces?.() ?? []).map((workspace) => {
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          return [workspace.id, layoutOwnerFolderHostId(workspace, store)] as const
-        }
-        const explicitHostId =
-          workspace.executionHostId != null
-            ? (parseExecutionHostId(workspace.executionHostId)?.id ?? null)
-            : null
-        const connectionId = explicitHostId ? null : this.deps.resolveFolderConnectionId(workspace)
-        return [workspace.id, explicitHostId ?? getConnectionExecutionHostId(connectionId)] as const
+        return [workspace.id, layoutOwnerFolderHostId(workspace, store)] as const
       })
     )
-    const hostIds = new Set<ExecutionHostId>(['local'])
+    const hostIds = new Set<WorkspaceSessionPartitionId>(['local'])
     for (const repo of repos) {
       hostIds.add(getRepoExecutionHostId(repo))
     }
-    for (const hostId of store?.getWorkspaceSessionHostIds?.() ?? []) {
+    for (const hostId of store?.getAllWorkspaceSessionPartitionIds?.() ?? []) {
       hostIds.add(hostId)
     }
 
     const targets = new Map<string, WorkspaceSessionState>()
-    const sessionsByHostId = new Map<ExecutionHostId, WorkspaceSessionState>()
+    const sessionsByHostId = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
     for (const hostId of hostIds) {
       const session = store?.getWorkspaceSession?.(hostId)
       if (!session) {
@@ -261,23 +255,19 @@ export class RuntimeWorkspaceSessionController {
       }
       sessionsByHostId.set(hostId, session)
     }
-    const sessionHostIds = [...sessionsByHostId.keys()]
+    const executionSessionHostIds = [...sessionsByHostId.keys()].filter(isExecutionHostPartition)
     const expiredLeaseTabIdsByWorktree = !includeAllPersistedWorktrees
       ? this.deps.collectRecentExpiredSshLeaseTabIdsByWorktree?.()
       : undefined
     for (const [hostId, session] of sessionsByHostId) {
-      for (const [worktreeId, tabs] of Object.entries(session.tabsByWorktree ?? {})) {
-        if (
-          !includeAllPersistedWorktrees &&
-          !this.deps.hasRuntimeOwnedPtyCandidate(
-            session,
-            worktreeId,
-            tabs,
-            expiredLeaseTabIdsByWorktree
-          )
-        ) {
-          continue
-        }
+      const worktreeIds = this.candidateCache.getWorktreeIdsForPartition(
+        hostId,
+        session,
+        includeAllPersistedWorktrees,
+        this.deps.hasRuntimeOwnedPtyCandidate,
+        expiredLeaseTabIdsByWorktree
+      )
+      for (const worktreeId of worktreeIds) {
         const scope = parseWorkspaceKey(worktreeId)
         const rawWorktreeId = scope?.type === 'worktree' ? scope.worktreeId : worktreeId
         const repoId = getRepoIdFromWorktreeId(rawWorktreeId)
@@ -289,18 +279,33 @@ export class RuntimeWorkspaceSessionController {
                 : null) ??
               repoHostIdByRepoId.get(repoId) ??
               LOCAL_EXECUTION_HOST_ID)
-        const ownerHostId = this.resolveHostId(
-          worktreeId,
-          catalogOwnerHostId ?? LOCAL_EXECUTION_HOST_ID,
-          sessionHostIds,
-          (candidateHostId) =>
-            sessionsByHostId.get(candidateHostId) ?? store.getWorkspaceSession!(candidateHostId)
-        )
+        const ownerHostId =
+          personWorkspacePartition(worktreeId) ??
+          this.resolveHostId(
+            worktreeId,
+            catalogOwnerHostId ?? LOCAL_EXECUTION_HOST_ID,
+            executionSessionHostIds,
+            (candidateHostId) =>
+              sessionsByHostId.get(candidateHostId) ?? store.getWorkspaceSession!(candidateHostId)
+          )
         if (ownerHostId === hostId) {
           targets.set(worktreeId, session)
         }
       }
     }
     return targets
+  }
+
+  async flushOrThrow(): Promise<void> {
+    const store = this.deps.getStore()
+    if (store?.flushPendingOrThrowAsync) {
+      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+      return
+    }
+    if (store?.flushOrThrow) {
+      store.flushOrThrow()
+      return
+    }
+    throw new Error('workspace_session_persistence_unavailable')
   }
 }

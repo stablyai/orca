@@ -8,6 +8,8 @@ export type RegisteredOwner = {
   listed: Set<string> | null
   /** The WSL distro whose Git produced `listed`; undefined is host Git. */
   listedWslDistro: string | undefined
+  /** `listed` came from a moved project's saved records, not Git. */
+  listedFromSaved: boolean
   recovered: Set<string>
   aliases: Set<string>
   revision: number
@@ -19,11 +21,39 @@ export function createRegisteredOwner(repoId: string, revision: number): Registe
     repoId,
     listed: null,
     listedWslDistro: undefined,
+    listedFromSaved: false,
     recovered: new Set(),
     aliases: new Set(),
     revision,
     dirty: true
   }
+}
+
+/**
+ * Record a rebuild's listing; returns whether it recorded new roots. A deferred listing (stopped distro,
+ * failed Git scan) keeps the last roots but marks the owner dirty, even when a full rebuild relisted
+ * a clean owner, so the next authorization miss lists it again instead of revoking its worktrees.
+ */
+export function applyOwnerListing(
+  owner: RegisteredOwner,
+  listing: {
+    roots: Set<string>
+    wslDistro: string | undefined
+    recovered: Set<string>
+    deferred?: true
+    saved?: true
+  }
+): boolean {
+  if (listing.deferred) {
+    owner.dirty = true
+    return false
+  }
+  owner.listed = listing.roots
+  owner.listedWslDistro = listing.wslDistro
+  owner.listedFromSaved = listing.saved === true
+  owner.dirty = false
+  owner.recovered = listing.recovered
+  return true
 }
 
 export function getWorktreeRootOwnerKey(repo: Repo): string {
@@ -54,4 +84,37 @@ export function resolveWorktreeRootOwner(
   }
   const key = getWorktreeRootOwnerKey(repo)
   return !repo.connectionId && owners.has(key) ? key : undefined
+}
+
+export function pruneCoveredRecoveredRoots(
+  recovered: Set<string>,
+  listed: ReadonlySet<string> | null
+): void {
+  if (!listed) {
+    return
+  }
+  for (const root of recovered) {
+    if (listed.has(root)) {
+      recovered.delete(root)
+    }
+  }
+}
+
+export function recordRecoveredWorktreeRoot(
+  recovered: Set<string>,
+  listed: ReadonlySet<string> | null,
+  root: string,
+  maxEntries: number
+): void {
+  if (!recovered.has(root) && recovered.size >= maxEntries) {
+    pruneCoveredRecoveredRoots(recovered, listed)
+    for (const oldest of recovered) {
+      if (recovered.size < maxEntries) {
+        break
+      }
+      recovered.delete(oldest)
+    }
+  }
+  recovered.delete(root)
+  recovered.add(root)
 }

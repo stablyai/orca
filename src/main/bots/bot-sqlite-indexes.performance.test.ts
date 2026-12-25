@@ -6,9 +6,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
 import type { BotItemBotActor } from './bot-items-input'
-import { BOT_ITEMS_MIGRATIONS, migrateBotItems } from './bot-items-schema'
+import { readBotActiveWork } from './bot-active-work-read'
+import type { BotItemRecord } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
-import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-items-writes'
 import { BotWorkStore } from './bot-work-store'
 
 const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'home' }
@@ -31,6 +31,7 @@ describe('bot SQLite partial/covering index query plans', () => {
   }
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
     for (const item of disposables.splice(0)) {
       item.dispose()
@@ -75,115 +76,164 @@ describe('bot SQLite partial/covering index query plans', () => {
     expect(allBotsPlan.some((line) => /^SCAN bot_work$/.test(line))).toBe(false)
   })
 
-  it('uses covering partial status indexes on items for cross-bot queries', () => {
-    const path = tempDbPath('bot-items.sqlite')
-    const store = BotItemsStore.open(path)
+  // #57100: item changes must leave other owners' counts cached.
+  it.each([20, 200])('recounts only the changed owner among %i bots', (botCount) => {
+    const store = BotItemsStore.open(':memory:')
     disposables.push(store)
-
-    const working = store.add(
-      {
-        ownerBotId: BOT.botId,
-        chatId: BOT.chatId,
-        source: { kind: 'home', title: null },
-        title: 'Working item',
-        status: 'working',
-        links: [{ kind: 'dispatch', ref: 'ctx_1' }]
-      },
-      BOT
-    )
-    const needsYou = store.add(
-      {
-        ownerBotId: BOT.botId,
-        chatId: BOT.chatId,
-        source: { kind: 'home', title: null },
-        title: 'Needs you item',
-        status: 'working',
-        links: []
-      },
-      BOT
-    )
-    store.set(needsYou.uid, { status: 'needs_you', comment: 'Confirm?' }, BOT)
-    const waiting = store.add(
-      {
-        ownerBotId: BOT.botId,
-        chatId: BOT.chatId,
-        source: { kind: 'home', title: null },
-        title: 'Waiting item',
-        status: 'working',
-        links: []
-      },
-      BOT
-    )
-    store.usageLimitWait(waiting.uid, 'Resets soon')
-
-    expect(store.needsYou()).toHaveLength(1)
-    expect(store.workingDispatchItemUids()).toEqual([working.uid])
-    expect(store.usageLimitWaitUids()).toEqual([waiting.uid])
-
-    const db = new SyncDatabase(path)
-    disposables.push({ dispose: () => db.close() })
-
-    const needsYouPlan = explainPlan(
-      db,
-      `SELECT owner_bot_id, last_activity_at, snoozed_until, others_last_event_id FROM items
-         WHERE status = 'needs_you'`
-    )
-    expect(
-      needsYouPlan.some((line) =>
-        line.includes('USING COVERING INDEX idx_items_needs_you_covering')
+    const at = 1_800_000_000_000
+    const actors = Array.from({ length: botCount }, (_, i) => ({ ...BOT, botId: `bot-${i}` }))
+    const rows = actors.map((actor) => {
+      const { uid } = store.add(
+        {
+          ownerBotId: actor.botId,
+          chatId: actor.chatId,
+          source: { kind: 'home', title: null },
+          title: 'Old unanswered question',
+          status: 'working',
+          links: []
+        },
+        actor,
+        at - 8 * 86_400_000
       )
-    ).toBe(true)
-    expect(needsYouPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
+      store.set(
+        uid,
+        { status: 'needs_you', comment: 'What should we do?' },
+        actor,
+        at - 7 * 86_400_000
+      )
+      return uid
+    })
+    const ids = actors.map(({ botId }) => botId)
+    expect(Object.keys(store.needsYou(ids, at).counts)).toHaveLength(botCount)
 
-    const workingPlan = explainPlan(
-      db,
-      `SELECT items.uid FROM items
-       WHERE items.status = 'working'
-         AND EXISTS (
-           SELECT 1 FROM item_links
-           WHERE item_links.item_uid = items.uid AND item_links.kind = 'dispatch'
-         )`
-    )
+    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+    store.set(rows[0], { status: 'working' }, actors[0], at + 1)
+    const { counts } = store.needsYou(ids, at + 1)
+    expect(counts[actors[0].botId]).toBeUndefined()
+    expect(Object.keys(counts)).toHaveLength(botCount - 1)
     expect(
-      workingPlan.some((line) => line.includes('USING COVERING INDEX idx_items_working'))
-    ).toBe(true)
-    expect(workingPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
-
-    const waitingPlan = explainPlan(
-      db,
-      `SELECT items.uid FROM items JOIN item_events ON item_events.id = items.wait_event
-       WHERE items.status = 'waiting' AND json_extract(item_events.actor, '$.kind') = 'orca'
-         AND json_extract(item_events.actor, '$.why') = ?`,
-      BOT_ITEM_USAGE_LIMIT_WAIT
-    )
+      prepare.mock.calls.filter(([sql]) => sql.includes('MAX(others_last_event_id)'))
+    ).toHaveLength(1)
+    prepare.mockClear()
+    store.comment(rows[0], 'Working on it.', actors[0], [], at + 2)
+    expect(store.needsYou(ids, at + 2).counts).toEqual(counts)
     expect(
-      waitingPlan.some((line) => line.includes('USING COVERING INDEX idx_items_waiting'))
-    ).toBe(true)
-    expect(waitingPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
+      prepare.mock.calls.filter(([sql]) => sql.includes('MAX(others_last_event_id)'))
+    ).toHaveLength(0)
   })
 
-  it('adds the covering status indexes to a shipped bot-items file without changing its version', () => {
-    const db = new SyncDatabase(':memory:')
-    for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.entries()) {
-      db.exec(sql)
-      db.exec(`PRAGMA user_version = ${step + 1}`)
-    }
-    db.exec(`INSERT INTO items (uid, number, owner_bot_id, chat_id, source, title, status, version,
-        last_event_id, last_activity_at, created_at, updated_at, others_last_event_id)
-      VALUES ('u_wait', 1, 'bot-1', 'home', '{"kind":"home"}', 'Wait', 'waiting', 1, 1, 100, 50, 100, 1)`)
-
-    expect(migrateBotItems(db)).toBe('current')
-    expect(Number(db.pragma('user_version', { simple: true }))).toBe(BOT_ITEMS_MIGRATIONS.length)
-
-    const store = new BotItemsStore(db, false)
+  it('#59325: skips view hydration and extra recounts for quiet Planned backlog', async () => {
+    const store = BotItemsStore.open(':memory:')
     disposables.push(store)
-    expect(store.get('u_wait')?.status).toBe('waiting')
-    expect(
-      explainPlan(
-        db,
-        `SELECT owner_bot_id, last_activity_at, snoozed_until, others_last_event_id FROM items
-           WHERE status = 'needs_you'`
-      ).some((line) => line.includes('USING COVERING INDEX idx_items_needs_you_covering'))
-    ).toBe(true)
+    const day = 24 * 60 * 60_000
+    const now = 1_800_000_000_000
+    vi.useFakeTimers()
+    vi.setSystemTime(now)
+
+    store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Stale planned',
+        status: 'planned',
+        links: []
+      },
+      BOT,
+      now - 20 * day
+    )
+    for (let i = 0; i < 12; i += 1) {
+      store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: BOT.chatId,
+          source: { kind: 'home', title: null },
+          title: `Fresh planned ${i}`,
+          status: 'planned',
+          links: []
+        },
+        BOT,
+        now - i * 60_000
+      )
+    }
+
+    const viewed: number[] = []
+    const queries: Parameters<BotItemsStore['list']>[0][] = []
+    const makeRuntime = (itemsStale: 5 | 'never') =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
+      ({
+        bots: { list: () => [{ id: BOT.botId, itemsStale }] },
+        botItems: {
+          store: () => ({
+            list: async (query: Parameters<BotItemsStore['list']>[0]) => {
+              queries.push(query)
+              return store.list(query)
+            }
+          }),
+          views: async (records: BotItemRecord[]) => {
+            viewed.push(...records.map((record) => record.number))
+            return records.map((record) => ({
+              ...record,
+              links: [],
+              wait: null,
+              chat: { id: record.chatId, kind: 'home' as const, title: 'Home Chat' }
+            }))
+          }
+        },
+        botWork: { listActive: async () => [] }
+      }) as never
+
+    const scope = { items: { kind: 'everyone' as const }, workers: false }
+    await readBotActiveWork(makeRuntime(5), BOT.botId, scope)
+    expect(viewed).toEqual([1])
+    expect(queries.find((q) => q.statuses[0] === 'planned')).toMatchObject({
+      order: 'asc',
+      skipCounts: true
+    })
+
+    viewed.length = 0
+    queries.length = 0
+    await readBotActiveWork(makeRuntime('never'), BOT.botId, scope)
+    expect(viewed).toEqual([])
+    expect(queries.some((q) => q.statuses[0] === 'planned')).toBe(false)
+  })
+
+  it('#59909: heals and advances item_waiting_asks across repeated dispatch links without repeating full-history scans', () => {
+    const store = BotItemsStore.open(':memory:')
+    disposables.push(store)
+    const { uid } = store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Long history ask',
+        status: 'working',
+        links: []
+      },
+      BOT
+    )
+    store.set(
+      uid,
+      {
+        status: 'needs_you',
+        ask: { questions: [{ prompt: 'Ship?', options: [{ label: 'Yes' }] }] }
+      },
+      BOT
+    )
+    for (let i = 0; i < 100; i += 1) {
+      store.comment(uid, `Update ${i}`, BOT)
+    }
+
+    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+    for (let i = 0; i < 70; i += 1) {
+      store.link(uid, [{ kind: 'dispatch', ref: `ctx_link_${i}` }], BOT)
+    }
+    const fullHistoryScans = prepare.mock.calls.filter(
+      ([sql]) => String(sql).trim() === 'SELECT * FROM item_events WHERE item_uid = ? ORDER BY id'
+    ).length
+    prepare.mockRestore()
+
+    expect(fullHistoryScans).toBe(1)
+    expect(store.get(uid)?.status).toBe('needs_you')
   })
 })

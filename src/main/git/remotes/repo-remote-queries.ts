@@ -1,6 +1,11 @@
 import { snapshotRemoteNames } from '../refs/snapshot/branch-ref-snapshot'
 import { parseGitRevListAheadBehindCounts } from '../../../shared/git/refs/git-rev-list-output'
-import { buildHostedRemoteCommitUrl, buildHostedRemoteFileUrl } from './hosted-remote-url'
+import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
+import {
+  buildHostedRemoteCommitUrl,
+  buildHostedRemoteFileUrl,
+  parseHostedRemote
+} from './hosted-remote-url'
 import { getRemoteFileTarget } from './repo-remote-file-target'
 import {
   DEFAULT_BASE_REF_PROBE_TIMEOUT_MS,
@@ -11,6 +16,7 @@ import {
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../repository-git-cause'
 import { readRemoteUrl } from './remote-url-read-cache'
+import { gitReportedPath } from '../source-control/git-pathspec'
 
 export async function getRemoteUrl(path: string): Promise<string | null> {
   try {
@@ -67,6 +73,7 @@ export async function getRecentDriftSubjects(
             'log',
             '--no-show-signature',
             '--no-color',
+            '--encoding=UTF-8',
             '--format=%s',
             '-n',
             String(limit),
@@ -162,11 +169,23 @@ export async function getRemoteFileUrl(
 ): Promise<string | null> {
   const target = await getRemoteFileTarget(repoPath, options)
   return target
-    ? buildHostedRemoteFileUrl(target.remoteUrl, relativePath, target.ref, line, endLine)
+    ? buildHostedRemoteFileUrl(
+        target.remote,
+        gitReportedPath(relativePath, repoPath, options),
+        target.ref,
+        line,
+        endLine,
+        target.atBranch
+      )
     : null
 }
 
 export async function getRemoteCommitUrl(repoPath: string, sha: string): Promise<string | null> {
   const remoteUrl = await getRemoteUrl(repoPath)
-  return remoteUrl ? buildHostedRemoteCommitUrl(remoteUrl, sha) : null
+  if (!remoteUrl) {
+    return null
+  }
+  const remote =
+    parseHostedRemote(remoteUrl) ?? (await resolveEnterpriseGitHubRemote(repoPath, remoteUrl))
+  return buildHostedRemoteCommitUrl(remote, sha)
 }

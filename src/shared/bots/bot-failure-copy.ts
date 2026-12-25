@@ -55,7 +55,7 @@ export const BOT_FAILURE_COPY = {
   toolNameTakenByAgent:
     'Your {{agent}} already has a tool named {{name}}, which this bot gets too. Pick another name with --name.',
   toolNameTakenByCodexStdio:
-    "Your Codex already has a local tool named {{name}}, so this bot's {{name}} can't run. Rename this bot's tool.",
+    "Codex already has a tool named {{name}}. Rename this bot's {{name}} tool.",
   toolNotUpdated: 'The tool was not updated.',
   toolSignInAddressIncomplete: 'Paste the whole address the sign-in page ended on.',
   toolSignInAddressWrong:
@@ -86,12 +86,15 @@ export const BOT_FAILURE_COPY = {
   // Sent only by hosts from before phones and paired windows could post to such groups.
   groupPostFromHost: 'To post in a group with bots on other computers, use {{host}}.',
   groupPeerTooOld: 'Update Orca on {{host}} to add its bots to a group.',
+  groupRelayedWslHost:
+    "Bots on another computer's WSL host can only be in a group with bots on that same host.",
   groupMentionAmbiguous: 'Correct the ambiguous bot mention before sending.',
   groupMentionUnavailable: 'Correct the unavailable or ambiguous bot mention before sending.',
-  groupReplierNotMember: 'Choose a current room member in Room replies.',
+  groupReplierNotMember: 'Choose a room member under Replies: first.',
   groupMailNeverStarted: 'This mail never started a turn.',
   groupRemoteUnreachable: "Couldn't reach {{host}}. {{detail}}",
   groupRemoteUnreachableRetry: "Couldn't reach {{host}}. {{detail}} Post again to retry.",
+  groupRemoteCompact: "{{name}} runs on {{host}}, so it can't be compacted from here.",
   attachmentUnreadable: "{{name}} can't be read.",
   attachmentTooLarge: '{{name}} is over {{maxMb}} MB.',
   attachmentUploading: '{{name}} is still uploading.',

@@ -9,8 +9,6 @@ export const HIDDEN_TAIL_MAX_CHARS = 64 * 1024
 export const HIDDEN_TAIL_MAX_TOTAL_CHARS = 2 * 1024 * 1024
 
 const C1_CONTROL_RE = /[\u0080-\u009f]/
-// Kitty graphics APC decodes asynchronously after xterm's parse callback releases the replay guard.
-const KITTY_GRAPHICS_APC = '\x1b_G'
 
 /** A dropped chunk whose chars map 1:1 onto main's raw output seq. */
 export type HiddenTailChunk = { data: string; startSeq: number; startsAtGround: boolean }
@@ -111,12 +109,8 @@ export function sealHiddenPtyTail(
     return undefined
   }
   const data = tail.chunks.join('')
-  // The boundary scanner does not follow 8-bit C1 controls, and Kitty APC replies fire asynchronously after parse.
-  if (
-    C1_CONTROL_RE.test(data) ||
-    data.includes(KITTY_GRAPHICS_APC) ||
-    advanceEscapeBoundary('', data) !== ''
-  ) {
+  // The boundary scanner does not follow 8-bit C1 controls.
+  if (C1_CONTROL_RE.test(data) || advanceEscapeBoundary('', data) !== '') {
     return undefined
   }
   return {

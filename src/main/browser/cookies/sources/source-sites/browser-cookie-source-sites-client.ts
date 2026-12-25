@@ -1,0 +1,88 @@
+import type { StagedCookieReplay } from '../../staging/browser-session-cookie-replay'
+import type { Worker } from 'node:worker_threads'
+import type { BrowserCookieSourceSitesResult } from '../../../../../shared/browser/cookies/browser-cookie-source-sites'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
+import { WorkerThreadRequestQueue } from '../../../../worker-threads/worker-thread-request-queue'
+import {
+  currentWorkerEntryLayout,
+  resolveWorkerThreadEntryPath
+} from '../../../../worker-threads/worker-thread-entry-path'
+import type {
+  CookieSourceSitesWorkerRequest,
+  CookieSourceSitesWorkerResponse
+} from './browser-cookie-source-sites-protocol'
+
+const WORKER_FILENAME = 'browser-cookie-source-sites-worker-entry.js'
+const WORKER_TIMEOUT_MS = 60_000
+const IDLE_TEARDOWN_MS = 10_000
+
+function createWorker(): Worker {
+  return spawnWorkerThread(
+    resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), WORKER_FILENAME),
+    { name: 'orca-cookie-source-sites' }
+  )
+}
+
+const queue = new WorkerThreadRequestQueue<
+  CookieSourceSitesWorkerRequest,
+  CookieSourceSitesWorkerResponse
+>({
+  awaitRetirement: true,
+  factory: createWorker,
+  idleTeardownMs: IDLE_TEARDOWN_MS,
+  maxConsecutiveDeaths: 3,
+  createUnavailableError: (message) => new Error(`Cookie worker unavailable: ${message}`),
+  describeTimeout: (timeoutMs) => `Cookie operation timed out after ${timeoutMs / 1000}s`,
+  describeExit: (code) => `Cookie worker exited with code ${code}`,
+  describeCrashLoop: (error) => `Cookie worker crashed repeatedly: ${error}`,
+  onUnavailable: (error) => console.warn('[browser] cookie source sites worker unavailable:', error)
+})
+
+export async function replayStagedCookiesInWorker(replay: StagedCookieReplay): Promise<string[]> {
+  try {
+    const response = await queue.dispatch(
+      (id) => ({ id, kind: 'replay', replay }),
+      WORKER_TIMEOUT_MS
+    )
+    if (response.kind !== 'replay') {
+      throw new Error('Unexpected cookie worker response')
+    }
+    return response.completed
+  } catch (error) {
+    // A terminated worker may still be writing SQLite until it actually exits.
+    await queue.retired()
+    throw error
+  }
+}
+
+const inFlight = new Map<string, Promise<BrowserCookieSourceSitesResult>>()
+
+/** A source profile's sites for the chosen-sites import, read by a worker thread. */
+export function listCookieImportSourceSitesInWorker(request: {
+  browserFamily: string
+  browserProfile?: string
+}): Promise<BrowserCookieSourceSitesResult> {
+  const key = `${request.browserFamily}\0${request.browserProfile ?? ''}`
+  const existing = inFlight.get(key)
+  if (existing) {
+    return existing
+  }
+  const run = queue
+    .dispatch((id) => ({ ...request, id, kind: 'list' }), WORKER_TIMEOUT_MS)
+    .then(
+      (response) =>
+        response.kind === 'list'
+          ? response.result
+          : { ok: false as const, reason: 'Unexpected cookie worker response' },
+      (error: unknown) => ({
+        ok: false as const,
+        reason: errorMessage(error)
+      })
+    )
+    .finally(() => {
+      inFlight.delete(key)
+    })
+  inFlight.set(key, run)
+  return run
+}

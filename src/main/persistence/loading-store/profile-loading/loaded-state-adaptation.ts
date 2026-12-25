@@ -110,4 +110,9 @@ export class LoadedStateAdaptationOperations {
     }
     return changed
   }
+
+  adaptLoadedProjectGroups(): boolean {
+    // Only adapt legacy flat scan metadata on boot; upgrading folder-scan groups to Multi-Repo Projects is explicit opt-in.
+    return this.adaptFlatFolderScanProjectGroups()
+  }
 }

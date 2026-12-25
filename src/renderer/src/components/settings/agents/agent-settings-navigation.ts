@@ -21,3 +21,14 @@ export function agentSettingsInventoryState(root: ParentNode): 'pending' | 'read
     .agentSettingsState
   return settings === 'failed' || settings === 'unsupported' ? 'failed' : 'pending'
 }
+
+export function isAgentSettingsLayoutPending(root: ParentNode): boolean {
+  const inventory = root.querySelector<HTMLElement>('[data-agent-inventory-state]')?.dataset
+    .agentInventoryState
+  if (inventory !== undefined) {
+    return inventory === 'pending'
+  }
+  const settings = root.querySelector<HTMLElement>('[data-agent-settings-state]')?.dataset
+    .agentSettingsState
+  return settings === 'pending'
+}

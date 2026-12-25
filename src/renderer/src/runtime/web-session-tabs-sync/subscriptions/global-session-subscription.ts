@@ -22,6 +22,11 @@ import type {
 } from '../visibility-resume/visibility-resume-types'
 import { isSessionTabsStreamEnd, WEB_SESSION_TABS_VISIBILITY_RESUME_STAGGER_MS } from '../state'
 import { subscribeRuntimeEnvironment } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
+import {
+  registerSessionMirrorAttentionWaker,
+  SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS
+} from './session-mirror-attention-wake'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 type Ref<T> = { current: T }
 
@@ -124,9 +129,10 @@ export function installGlobalSessionTabsSubscriptions({
     const expectedTrackingGeneration = getWebSessionTabsTrackingGeneration(environmentId)
     environmentIdBySpec.push(environmentId)
     subscriptionSpecs.push({
-      subscribe: (isCurrent, { visibilityGeneration, ended }) => {
+      subscribe: (isCurrent, { visibilityGeneration, background, wakeHiddenSinceMs, ended }) => {
         const awaitingVisibilityResumeInventory = { value: visibilityGeneration > 0 }
-        if (!requestedInitialLoad) {
+        // A wake's stream answers with its own inventory; the bootstrap read would count as use.
+        if (!requestedInitialLoad && !background) {
           requestedInitialLoad = true
           loadInitialWebSessionTabs({
             environmentId,
@@ -142,7 +148,9 @@ export function installGlobalSessionTabsSubscriptions({
             method: 'session.tabs.subscribeAll',
             params: {},
             timeoutMs: 15_000,
-            expectedEnvironmentPairingRevision
+            expectedEnvironmentPairingRevision,
+            // A wake's stream is not the user's: never use of an idle host, never a wake of one.
+            ...(background ? { background: true } : {})
           },
           {
             onResponse: (response) => {
@@ -162,6 +170,7 @@ export function installGlobalSessionTabsSubscriptions({
                 expectedEnvironmentPairingRevision,
                 expectedTrackingGeneration,
                 visibilityGeneration,
+                ...(background && wakeHiddenSinceMs !== undefined ? { wakeHiddenSinceMs } : {}),
                 isCurrent,
                 event: response.ok
                   ? response.result
@@ -185,10 +194,7 @@ export function installGlobalSessionTabsSubscriptions({
         )
       },
       onSubscribeError: (error) => {
-        console.warn(
-          '[web-session-tabs-sync] failed to subscribe globally:',
-          error instanceof Error ? error.message : String(error)
-        )
+        console.warn('[web-session-tabs-sync] failed to subscribe globally:', errorMessage(error))
       },
       onUnsubscribeError: (error) => {
         console.warn('[web-session-tabs-sync] failed to unsubscribe globally:', error)
@@ -203,8 +209,19 @@ export function installGlobalSessionTabsSubscriptions({
     onVisibilityResume: ({ visibilityGeneration, restartingSpecIndexes }) =>
       coordinator.beginVisibilityResume(visibilityGeneration, restartingSpecIndexes)
   })
+  // Why: a remote agent's finish reaches this window only through these streams, so a hidden window
+  // that parked them would hold the notification until it is shown again (#70636).
+  const unregisterAttentionWaker = registerSessionMirrorAttentionWaker((environmentId) => {
+    const specIndexes = environmentIdBySpec.flatMap((id, index) =>
+      id === environmentId ? [index] : []
+    )
+    if (specIndexes.length > 0) {
+      dispose.wakeWhileHidden(specIndexes, SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS)
+    }
+  })
   return Object.assign(
     () => {
+      unregisterAttentionWaker()
       refs.snapshotReceipt.current = () => {}
       refs.snapshotApply.current = () => true
       refs.snapshotAccepted.current = () => {}

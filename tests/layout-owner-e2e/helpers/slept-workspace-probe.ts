@@ -112,9 +112,8 @@ export async function sleepWorkspaceViaSidebar(page: Page, worktreeId: string): 
   await expect(row).toBeVisible()
   await row.scrollIntoViewIfNeeded()
   await dismissSetupScriptPrompts(page)
-  const scope = row.locator('[data-worktree-context-menu-scope="worktree"]').first()
-  const target = (await scope.count()) > 0 ? scope : row
-  await target.click({ button: 'right' })
+  // The card center can land on an agent row, which opens its own menu.
+  await row.locator('[data-worktree-title-inline-rename]').click({ button: 'right' })
   const sleepItem = page.getByRole('menuitem', { name: 'Sleep', exact: true }).first()
   await expect(sleepItem).toBeVisible()
   await sleepItem.click()

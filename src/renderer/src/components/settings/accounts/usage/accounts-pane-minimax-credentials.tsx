@@ -1,3 +1,4 @@
+import { useRequiredField } from '@/components/ui/field-error'
 import { HelpCircle, Loader2, Lock, LockOpen } from 'lucide-react'
 import { useNow } from '../../../../lib/window-activity/use-now'
 import { translate } from '@/i18n/i18n'
@@ -9,6 +10,7 @@ import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { getAccountsMiniMaxRowKeywords } from '../accounts-minimax-search'
 import { UnsealedCredentialNotice } from '../../../provider-accounts/UnsealedCredentialNotice'
 import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { MiniMaxCredentialsModel } from './use-minimax-credentials'
@@ -19,11 +21,21 @@ import {
 } from './usage-credential-host'
 
 /** Name the storage host because its poller sends the key. */
-export function miniMaxStorageHelp(host: UsageCredentialHost, t: Translate = translate): string {
-  return host.label === null
+export function miniMaxStorageHelp(
+  host: UsageCredentialHost,
+  hostNamed: boolean,
+  t: Translate = translate
+): string {
+  if (host.label === null) {
+    return t(
+      'auto.components.settings.AccountsPane.selectedEndpointStorage',
+      'Stored locally and sent to the selected MiniMax endpoint for usage refreshes.'
+    )
+  }
+  return !hostNamed
     ? t(
-        'auto.components.settings.AccountsPane.selectedEndpointStorage',
-        'Stored locally and sent to the selected MiniMax endpoint for usage refreshes.'
+        'auto.components.settings.usageCredentialHost.miniMaxStorageNoName',
+        'Stored on the remote server and sent from there to the selected MiniMax endpoint for usage refreshes.'
       )
     : t(
         'auto.components.settings.usageCredentialHost.miniMaxStorage',
@@ -47,10 +59,12 @@ function formatMiniMaxRelativeRefresh(
 
 function MiniMaxCookieHelpPopover({
   consoleUrl,
-  host
+  host,
+  hostNamed
 }: {
   consoleUrl: string
   host: UsageCredentialHost
+  hostNamed: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const steps = [
@@ -67,7 +81,7 @@ function MiniMaxCookieHelpPopover({
     t('auto.components.settings.AccountsPane.bee4e63e1c', 'Reload the page.'),
     t(
       'auto.components.settings.AccountsPane.87f814af6f',
-      'Filter for remains and select the coding_plan/remains request.'
+      'Filter for remains and select the coding_plan/remains or token_plan/remains_percent request.'
     ),
     t(
       'auto.components.settings.AccountsPane.435df0ee51',
@@ -87,7 +101,7 @@ function MiniMaxCookieHelpPopover({
                 'auto.components.settings.AccountsPane.cookieSelectedEndpoint',
                 'Stored locally and sent to the selected MiniMax endpoint for usage refreshes.'
               )
-            : miniMaxStorageHelp(host, t)}
+            : miniMaxStorageHelp(host, hostNamed, t)}
         </p>
       </div>
       <ol className="list-decimal space-y-1 pl-4 text-muted-foreground">
@@ -102,11 +116,13 @@ function MiniMaxCookieHelpPopover({
 export function MiniMaxCredentials({
   credentials,
   host,
+  hostNamed,
   miniMaxRateLimits,
   consoleUrl
 }: {
   credentials: MiniMaxCredentialsModel
   host: UsageCredentialHost
+  hostNamed: boolean
   miniMaxRateLimits: ProviderRateLimits | null
   consoleUrl: string
 }): React.JSX.Element {
@@ -131,9 +147,11 @@ export function MiniMaxCredentials({
     saveMiniMaxApiKey,
     clearMiniMaxApiKey
   } = credentials
+  const miniMaxCookieField = useRequiredField(miniMaxCookieDraft)
+  const miniMaxApiKeyField = useRequiredField(miniMaxApiKeyDraft)
   const now = useNow(60_000)
-  const cookieNotice = usageCredentialUnreadableNotice(host, miniMaxCookieUnreadable, t)
-  const apiKeyNotice = usageCredentialUnreadableNotice(host, miniMaxApiKeyUnreadable, t)
+  const cookieNotice = usageCredentialUnreadableNotice(host, miniMaxCookieUnreadable, t, hostNamed)
+  const apiKeyNotice = usageCredentialUnreadableNotice(host, miniMaxApiKeyUnreadable, t, hostNamed)
   const cookieEditable =
     editable &&
     sessionCookieSupported &&
@@ -150,7 +168,7 @@ export function MiniMaxCredentials({
           'auto.components.settings.AccountsPane.33bba5ad83',
           'Paste your MiniMax session cookie for local rate-limit fetching.'
         )}
-        keywords={['minimax', 'cookie', 'session', 'rate limit', 'status bar']}
+        keywords={getAccountsMiniMaxRowKeywords().cookie}
         className="space-y-2 py-3"
       >
         <div className="flex items-center justify-between gap-2">
@@ -180,7 +198,7 @@ export function MiniMaxCredentials({
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" side="bottom" sideOffset={6} className="w-80 p-0">
-              <MiniMaxCookieHelpPopover consoleUrl={consoleUrl} host={host} />
+              <MiniMaxCookieHelpPopover consoleUrl={consoleUrl} host={host} hostNamed={hostNamed} />
             </PopoverContent>
           </Popover>
         </div>
@@ -197,8 +215,12 @@ export function MiniMaxCredentials({
             id="minimax-cookie"
             type="password"
             disabled={miniMaxCredentialBusy || !cookieEditable}
+            {...miniMaxCookieField.props}
             value={miniMaxCookieDraft}
-            onChange={(e) => setMiniMaxCookieDraft(e.target.value)}
+            onChange={(e) => {
+              credentials.cookieSaved.clear()
+              setMiniMaxCookieDraft(e.target.value)
+            }}
             placeholder={t(
               'auto.components.settings.AccountsPane.b8a4f21c3e',
               'Paste the Cookie header from DevTools'
@@ -208,8 +230,12 @@ export function MiniMaxCredentials({
           />
           <Button
             size="xs"
-            onClick={() => void saveMiniMaxCookie()}
-            disabled={miniMaxCredentialBusy || !cookieEditable || !miniMaxCookieDraft.trim()}
+            onClick={() => {
+              if (miniMaxCookieField.validate()) {
+                void saveMiniMaxCookie()
+              }
+            }}
+            disabled={miniMaxCredentialBusy || !cookieEditable}
             className="h-7 shrink-0 text-xs"
           >
             {miniMaxCredentialBusy ? <Loader2 className="size-3 animate-spin" /> : null}
@@ -229,13 +255,25 @@ export function MiniMaxCredentials({
             </Button>
           ) : null}
         </div>
+        {miniMaxCookieField.hint}
+        {credentials.cookieSaved.statusRegion}
         {editable && !sessionCookieSupported ? (
           <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.usageCredentialHost.cookieNeedsDesktop',
-              '{{host}} has no Orca desktop app to send a session cookie from. Save an API key instead.',
-              { host: host.label ?? '' }
-            )}
+            {host.label === null
+              ? t(
+                  'auto.components.settings.usageCredentialHost.cookieNeedsDesktopLocal',
+                  'Session cookies can only be sent from the Orca desktop app. Save an API key instead.'
+                )
+              : hostNamed
+                ? t(
+                    'auto.components.settings.usageCredentialHost.cookieNeedsDesktop',
+                    '{{host}} has no Orca desktop app to send a session cookie from. Save an API key instead.',
+                    { host: host.label }
+                  )
+                : t(
+                    'auto.components.settings.usageCredentialHost.cookieNeedsDesktopNoName',
+                    'The remote server has no Orca desktop app to send a session cookie from. Save an API key instead.'
+                  )}
           </p>
         ) : null}
         <p className="text-xs text-muted-foreground">
@@ -269,13 +307,18 @@ export function MiniMaxCredentials({
                 'auto.components.settings.AccountsPane.apiKeySelectedEndpoint',
                 'Paste the API key from your MiniMax console → API keys. Stored locally and sent to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie.'
               )
-            : t(
-                'auto.components.settings.usageCredentialHost.miniMaxApiKeyDescription',
-                'Paste the API key from your MiniMax console → API keys. Stored on {{host}} and sent from there to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie.',
-                { host: host.label }
-              )
+            : !hostNamed
+              ? t(
+                  'auto.components.settings.usageCredentialHost.miniMaxApiKeyDescriptionNoName',
+                  'Paste the API key from your MiniMax console → API keys. Stored on the remote server and sent from there to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie.'
+                )
+              : t(
+                  'auto.components.settings.usageCredentialHost.miniMaxApiKeyDescription',
+                  'Paste the API key from your MiniMax console → API keys. Stored on {{host}} and sent from there to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie.',
+                  { host: host.label }
+                )
         }
-        keywords={['minimax', 'api', 'key', 'cn', 'china', 'bearer', 'rate limit']}
+        keywords={getAccountsMiniMaxRowKeywords().apiKey}
         className="space-y-2 py-3"
       >
         <div className="flex items-center justify-between gap-2">
@@ -308,8 +351,12 @@ export function MiniMaxCredentials({
             id="minimax-api-key"
             type="password"
             disabled={apiKeyReplaceLocked}
+            {...miniMaxApiKeyField.props}
             value={miniMaxApiKeyDraft}
-            onChange={(e) => setMiniMaxApiKeyDraft(e.target.value)}
+            onChange={(e) => {
+              credentials.apiKeySaved.clear()
+              setMiniMaxApiKeyDraft(e.target.value)
+            }}
             placeholder={t(
               'auto.components.settings.AccountsPane.4f2c8a7e1b',
               'Paste your MiniMax API key'
@@ -319,8 +366,12 @@ export function MiniMaxCredentials({
           />
           <Button
             size="xs"
-            onClick={() => void saveMiniMaxApiKey()}
-            disabled={apiKeyReplaceLocked || !miniMaxApiKeyDraft.trim()}
+            onClick={() => {
+              if (miniMaxApiKeyField.validate()) {
+                void saveMiniMaxApiKey()
+              }
+            }}
+            disabled={apiKeyReplaceLocked}
             className="h-7 shrink-0 text-xs"
           >
             {miniMaxCredentialBusy ? <Loader2 className="size-3 animate-spin" /> : null}
@@ -340,10 +391,12 @@ export function MiniMaxCredentials({
             </Button>
           ) : null}
         </div>
+        {miniMaxApiKeyField.hint}
+        {credentials.apiKeySaved.statusRegion}
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.AccountsPane.apiKeyInstructions',
-            'Copy the API key from your MiniMax console → API keys. A saved API key takes priority over the cookie; use Forget key to switch back to the cookie.'
+            'Copy the key from MiniMax → API keys. It overrides the cookie until you select Forget key.'
           )}
         </p>
       </SearchableSetting>

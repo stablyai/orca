@@ -1,5 +1,10 @@
 import type * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
+import { isNativeChatProviderTurnStart } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-provider-turn-start'
+import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
+import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type { MobileNativeChatTurnSummary } from '../turn-state/mobile-native-chat-turn-summary'
+import type { MobileNativeChatEffectPlace } from '../projection/mobile-native-chat-turn-effects'
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 
 export type MobileNativeChatMessageProps = {
@@ -15,6 +20,20 @@ export type MobileNativeChatMessageProps = {
   fontScale?: number
   turnStatus?: NativeChatTurnStatus | null
   turnStatusAbove?: boolean
+  /** Between the row's words and its steps. */
+  turnStatusWithin?: boolean
+  /** The live turn's line stands in for a bare "Working…" or "Waiting for <agent>…" live line under it, which is not drawn. */
+  turnStatusLive?: boolean
+  /** What the turn did, said by its settled line. */
+  turnSummary?: MobileNativeChatTurnSummary
+  /** Drawn between the reply and its copy and ⋯: the turn's changes. */
+  beforeActions?: React.ReactNode
+  /** What the turn changed on the side, said beside this reply's Copy. */
+  turnEffects?: readonly Chat.NativeChatMessage[]
+  /** The turn's reply says this row's change, or all but its questions. */
+  effectPlace?: MobileNativeChatEffectPlace
+  /** The list's gap between the turn line and the rest of the row. */
+  turnStatusGap?: number
   turnExpanded?: boolean
   turnKey?: string
   /** The chat may rewind to this row, by desktop's `nativeChatRowOffersRewind`. */
@@ -39,6 +58,22 @@ export type MobileNativeChatMessageProps = {
   awaiting?: boolean
   userMessageOpen?: boolean
   onToggleUserMessage?: (messageId: string) => void
-  /** A group room draws one time line per turn; otherwise the time line always shows, so the row never shifts when copy appears. */
-  withoutMeta?: true
+  /** No copy and ⋯: a group room draws one time line per turn, and a chat only under a settled turn's last words. */
+  withoutMeta?: boolean
+  /** Pre-resolved by the row wrapper so a row subscribes to folded bot mail at most once. */
+  foldedIntoRequest?: boolean
+}
+
+/** A row that draws only its turn line: a member of a work run, folded work, or a turn mark. */
+export function mobileNativeChatRowIsBarOnly(
+  props: Pick<MobileNativeChatMessageProps, 'message' | 'joinsWorkRun' | 'foldedAway' | 'receipt'>
+): boolean {
+  const { message } = props
+  return (
+    props.joinsWorkRun === true ||
+    (props.foldedAway === true && !props.receipt) ||
+    isNativeChatProviderTurnStart(message) ||
+    isAgentSessionReplyBoundary(message) ||
+    isTaskListControlFrameMessage(message)
+  )
 }

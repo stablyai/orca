@@ -73,4 +73,6 @@ export function buildInstallFixture(root: string): void {
   writeFileSync(join(processTreeDir, 'lib', 'promises.js'), 'require("./index")')
   mkdirSync(join(processTreeDir, 'build', 'Release', 'obj'), { recursive: true })
   writeFileSync(join(processTreeDir, 'build', 'Release', 'obj', 'addon.obj'), 'intermediate')
+  mkdirSync(join(root, 'resources', 'bin'), { recursive: true })
+  writeFileSync(join(root, 'resources', 'bin', 'orca-terminal-host.exe'), 'rust-pty-host-exe')
 }

@@ -15,13 +15,14 @@ export function loadWorktreeRemovalRecordsForStore(store: {
   getProfileStorageDirectory: () => string
   getRepos: () => readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
 }): Promise<void> {
-  return loadWorktreeRemovalRecords(store.getProfileStorageDirectory(), (repoId) =>
-    store
-      .getRepos()
-      .some(
-        (repo) => repo.id === repoId && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
-      )
-  )
+  let repos: ReturnType<typeof store.getRepos> | undefined
+  return loadWorktreeRemovalRecords(store.getProfileStorageDirectory(), (repoId) => {
+    // Failed records are checked synchronously after the journal read.
+    repos ??= store.getRepos()
+    return repos.some(
+      (repo) => repo.id === repoId && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+    )
+  })
 }
 
 export function prepareWorktreeRemovalsForStore(

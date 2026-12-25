@@ -110,7 +110,7 @@ function turnSettlement(
     scope: { turnItemId: turn.itemId },
     ...(end ? { ending: { turns: [turn.identity], end } } : {}),
     keep: input.state
-      .liveRequests(turn.itemId)
+      .liveRequests()
       .map((request) => providerTimelineRequest(input.context, request))
   }
 }
@@ -133,6 +133,7 @@ export function decideTurnEnd(
     completedAt: event.at,
     ...(event.outcome !== undefined ? { outcome: event.outcome } : {}),
     ...(event.steered ? { steered: true as const } : {}),
+    ...(event.endInferred ? { endInferred: true as const } : {}),
     ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {})
   }
   return {

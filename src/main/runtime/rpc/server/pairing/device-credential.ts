@@ -16,13 +16,14 @@ export function mintTokenDevice(
   scope: DeviceScope,
   pairingReach: RuntimePairingReach,
   grants: readonly RuntimeDeviceGrant[],
-  { offerTtlMs, createdByDeviceId }: PendingOfferOptions = {}
+  { offerTtlMs, createdByDeviceId, deviceId, accountPhone }: PendingOfferOptions = {}
 ): TokenDeviceEntry {
   const validatedGrants = validGrants(grants, scope)
   const pairedAt = Date.now()
   const credential = mintDeviceCredential()
   return {
     ...credential,
+    ...(deviceId ? { deviceId } : {}),
     tokenHash: hashPairingToken(credential.token),
     name,
     scope,
@@ -33,6 +34,7 @@ export function mintTokenDevice(
     pairingReach,
     ...(validatedGrants ? { grants: validatedGrants } : {}),
     ...(offerTtlMs !== undefined ? { offerExpiresAt: pairedAt + offerTtlMs } : {}),
-    ...(createdByDeviceId ? { createdByDeviceId } : {})
+    ...(createdByDeviceId ? { createdByDeviceId } : {}),
+    ...(accountPhone ? { accountPhone } : {})
   }
 }
