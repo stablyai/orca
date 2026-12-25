@@ -1,5 +1,3 @@
-import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { Worktree, WorkspaceAttachment } from '../../../../../shared/worktree/types'
 import type { WorkspaceAttachmentMutation } from '../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { getLegacyWorkspaceReviewSelectionUpdates } from '../../../../../shared/workspace-attachments/workspace-attachment-legacy'
@@ -36,6 +34,7 @@ import { translate } from '@/i18n/i18n'
 import { webWorktreeAutoNameCalls } from './web-worktree-auto-name-calls'
 import type { WorkspaceSleepOutcome } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import { buildWebWorktreeCreateParams } from './web-worktree-create-payload'
 
 // Past the host's two-minute chat stop, so a slow stop answers rather than timing out.
 const WEB_WORKSPACE_SLEEP_TIMEOUT_MS = 150_000
@@ -62,61 +61,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
       invalidateRuntimeWorktreeCaches()
       const owned = await callRuntimeResultWithOwner<{ worktree: Worktree }>(
         'worktree.create',
-        {
-          repo: args.repoId,
-          name: args.name,
-          // Absent means user-typed, which is what the host must assume — so send it only when true.
-          ...(args.nameWasGenerated ? { nameWasGenerated: true } : {}),
-          ...(args.displayNameKind ? { displayNameKind: args.displayNameKind } : {}),
-          baseBranch: args.baseBranch,
-          ...(args.selectedGitMemberIds ? { selectedGitMemberIds: args.selectedGitMemberIds } : {}),
-          ...(args.memberBaseBranches ? { memberBaseBranches: args.memberBaseBranches } : {}),
-          compareBaseRef: args.compareBaseRef,
-          branchNameOverride: args.branchNameOverride,
-          ...(args.branchIntent ? { branchIntent: args.branchIntent } : {}),
-          linkedIssue: args.linkedIssue,
-          linkedPR: args.linkedPR,
-          ...(args.linkedItems !== undefined ? { linkedItems: args.linkedItems } : {}),
-          linkedLinearIssue: args.linkedLinearIssue,
-          linkedLinearIssueWorkspaceId: args.linkedLinearIssueWorkspaceId,
-          linkedLinearIssueOrganizationUrlKey: args.linkedLinearIssueOrganizationUrlKey,
-          linkedGitLabIssue: args.linkedGitLabIssue,
-          linkedGitLabMR: args.linkedGitLabMR,
-          linkedBitbucketPR: args.linkedBitbucketPR,
-          linkedAzureDevOpsPR: args.linkedAzureDevOpsPR,
-          linkedGiteaPR: args.linkedGiteaPR,
-          displayName: args.displayName,
-          sparseCheckout: args.sparseCheckout,
-          pushTarget: args.pushTarget,
-          setupDecision: args.setupDecision,
-          ...pickApprovedSetupHashes(args),
-          createdWithAgent: args.createdWithAgent,
-          pendingFirstAgentMessageRename: args.pendingFirstAgentMessageRename,
-          ...(args.startup
-            ? {
-                startupCommand: args.startup.command,
-                ...(args.startup.env ? { startupEnv: args.startup.env } : {}),
-                ...(args.startup.launchConfig
-                  ? { startupLaunchConfig: args.startup.launchConfig }
-                  : {}),
-                ...(args.startup.startupCommandDelivery
-                  ? { startupCommandDelivery: args.startup.startupCommandDelivery }
-                  : {}),
-                activate: true
-              }
-            : {}),
-          parentWorkspace: args.parentWorkspace,
-          // Why: every create through this API is an in-app action, never the CLI's parent flag.
-          ...(args.parentWorkspace || args.crossStoreParent
-            ? { parentWorkspaceOrigin: 'manual' }
-            : {}),
-          ...(args.crossStoreParent ? { crossStoreParent: args.crossStoreParent } : {}),
-          ...(args.comment ? { comment: args.comment } : {}),
-          workspaceStatus: args.workspaceStatus,
-          manualOrder: args.manualOrder,
-          // Switch point: the host lists this creation under the window's id only on the dark path.
-          ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? { creationId: args.creationId } : {})
-        },
+        buildWebWorktreeCreateParams(args),
         WEB_WORKTREE_CREATE_TIMEOUT_MS
       )
       return {

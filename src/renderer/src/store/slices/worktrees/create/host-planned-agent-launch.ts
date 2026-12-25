@@ -2,6 +2,7 @@ import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-p
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rpc-result-by-method'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import {
   WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY,
@@ -9,7 +10,6 @@ import {
   WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { ShippedRepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { CreateWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { ClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import {
   buildRuntimeWorktreeCreateParams,
@@ -46,7 +46,7 @@ export async function createWorktreeOnRuntimeHost(
     launch?: HostAgentLaunch,
     creationLaunch?: NonNullable<WorktreeCreateRequest['options']>['creationAgentLaunch']
   ): Promise<CreatedWorktreeResult> => {
-    const created = await callRuntimeRpc<CreateWorktreeResult>(
+    const created = await callRuntimeRpc<RpcResultByMethod['worktree.create']>(
       { kind: 'environment', environmentId },
       'worktree.create',
       {

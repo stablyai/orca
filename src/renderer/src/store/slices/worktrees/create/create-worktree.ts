@@ -29,7 +29,11 @@ import {
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { showCreatedWorktreeBaseRefNotices } from './created-worktree-base-ref-notices'
 import { applyCreatedWorktree } from './created-worktree-state-merge'
-import { localCompanionSetupApprovals, type CreateWorktreeCall, type WorktreeCreateRequest } from './worktree-create-payload'
+import {
+  localCompanionSetupApprovals,
+  type CreateWorktreeCall,
+  type WorktreeCreateRequest
+} from './worktree-create-payload'
 import { pickClientHookSettings } from './client-hook-settings'
 import { repoMatchesHostIdentity } from '../../../repos/repo-host-identity'
 import { holdCreatedSidebarWorkspace } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'

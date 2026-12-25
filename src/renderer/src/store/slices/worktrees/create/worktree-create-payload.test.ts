@@ -4,6 +4,7 @@ import type { RepoHookSettings } from '../../../../../../shared/workspace-setup/
 import { getIntlLocale } from '../../../../i18n/i18n'
 import { buildRuntimeWorktreeCreateParams } from './worktree-create-payload'
 import type { WorktreeCreateRequest } from './worktree-create-payload'
+import { buildWebWorktreeCreateParams } from '../../../../web/preload-api/workspaces/web-worktree-create-payload'
 
 function hookSettings(overrides: Partial<RepoHookSettings> = {}): RepoHookSettings {
   return {
@@ -70,5 +71,17 @@ describe('buildRuntimeWorktreeCreateParams', () => {
     const params = buildRuntimeWorktreeCreateParams(request, { name: 'feature-x' })
 
     expect('clientMutationId' in params).toBe(false)
+  })
+})
+
+describe('buildWebWorktreeCreateParams', () => {
+  it('uses the stable creation id as the runtime replay key', () => {
+    const params = buildWebWorktreeCreateParams({
+      repoId: 'repo-1',
+      name: 'feature-x',
+      creationId: 'create-1'
+    })
+
+    expect(params.clientMutationId).toBe('create-1')
   })
 })
