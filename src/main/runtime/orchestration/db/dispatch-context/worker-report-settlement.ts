@@ -1,4 +1,5 @@
 import { markUnreadFollowUpMail } from './worker-follow-up-lineage'
+import { returnUnreadPlainMail } from '../messages/plain-dispatch-mail'
 import type { WorkerReportOutcome, WorkerReportSettlement } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { settleActiveDispatchesForTask } from './dispatch-completion'
@@ -252,6 +253,7 @@ export function settleWorkerReportInTransaction(
     this.armWorkerTerminalAutoReleaseStatement(params.dispatchId)
   }
   recordAcceptedReportFact(this, params)
+  returnUnreadPlainMail(this, params.dispatchId)
   markUnreadFollowUpMail(this, params.dispatchId)
   this.db.exec('RELEASE settle_worker_report')
   return { action: 'settled', outcome: params.outcome, duplicate: false }

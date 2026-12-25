@@ -3,6 +3,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT, type MailboxRoutingPage } from './mailbox-routing-page'
 import { noteRoutedMessagesToRunMailbox } from './run-mailbox-audience-cache'
 import { activeDispatchOwnsAddressSql } from '../runs/run-coordinator-mail-routing'
+import { recordPlainDispatchMail } from './plain-dispatch-mail'
 
 export function hasUndeliveredDirectMessageForRun(
   this: OrchestrationDb,
@@ -80,6 +81,13 @@ export function routeDirectMessagePage(
            AND delivery_contract = 'current_delivery' AND id IN (${placeholders})`
       )
       .run(mailboxHandle, runId, directHandle, ...page.map((row) => row.id))
+    if (mailboxHandle.startsWith('dispatch:')) {
+      recordPlainDispatchMail(
+        this,
+        page.map((row) => row.id),
+        directHandle
+      )
+    }
     if (freshDelivery) {
       this.db
         .prepare(

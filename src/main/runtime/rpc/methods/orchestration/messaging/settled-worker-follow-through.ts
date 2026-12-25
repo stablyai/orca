@@ -28,23 +28,9 @@ import {
   startWorkerFollowUp,
   type WorkerFollowUpOutcome
 } from './worker-follow-up'
-import { captureReportedWorkerResumeSession } from '../worker/follow-up/worker-resume-session-capture'
 import { reportedWorkerOutcome } from '../worker/start/worker-start-receipt'
 import { afterWorkerStartWait } from '../worker/start/readiness/worker-start-waits'
 import { failedWorkerChatAttachment } from '../../../../orchestration/db/worker-dispatch/restart-cut-worker-start'
-
-/** After a report settles (or replays): save the worker's conversation, then continue mail it never read. */
-export function followThroughWorkerReport(
-  runtime: OrcaRuntimeService,
-  db: OrchestrationDb,
-  dispatchId: string | undefined
-): void {
-  if (!dispatchId) {
-    return
-  }
-  captureReportedWorkerResumeSession(runtime, db, dispatchId)
-  continueUnreadWorkerMail(runtime, db, dispatchId)
-}
 
 /** Mail the worker never read before it reported is not lost: it goes to the worker's newer Dispatch,
  *  or becomes one, as a send after the report would. Its report marked it, so a restart resumes this. */

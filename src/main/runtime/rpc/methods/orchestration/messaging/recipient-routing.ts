@@ -282,6 +282,11 @@ export function resolveBareOrchestrationRecipient(params: {
           : { ok: true, to: handle, runId: params.senderRunId }
       }
 
+      // A worker's own handle is where plain mail to it belongs, so it draws no warning.
+      if (paneKey && db.getLatestDispatchForTerminal(handle)) {
+        return { ok: true, to: handle, runId: params.senderRunId }
+      }
+
       if (paneKey) {
         return {
           ok: true,

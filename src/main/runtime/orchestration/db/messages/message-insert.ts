@@ -22,6 +22,7 @@ import {
   workerMailCutoff
 } from './worker-mail-cutoff'
 import { recordMessageSenderDispatch } from './message-sender-dispatch'
+import { recordPlainDispatchMail } from './plain-dispatch-mail'
 import { recordWorkerDockDelegation } from '../../dock/worker-dock-delegations'
 import { workerDockDelegationWake } from '../../dock/worker-dock-delegation-wake'
 
@@ -52,6 +53,8 @@ export type MessageInsert = {
   orcaAuthored?: OrcaAuthoredMail
   /** The chat the sender addressed (bare session id), before routing rewrote `to` to its mailbox. */
   addressedSession?: string
+  /** The worker's own address the sender used, when `to` is its working Dispatch's mailbox. */
+  workerAddress?: string
   /** False for a group send's fan-out: it never records a handoff to one chat. */
   delegation?: boolean
   /** Store as already read and delivered so it stays on record without waking or queuing for a mailbox. */
@@ -73,6 +76,14 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
     this.db.exec(`SAVEPOINT ${HANDOFF_INSERT_SAVEPOINT}`)
   }
   let delegated: string | null = null
+  // A Dispatch that settled while this send waited keeps nothing: the mail stays at the address.
+  const status = msg.workerAddress
+    ? this.getDispatchContextById(msg.to.slice('dispatch:'.length))?.status
+    : undefined
+  const to =
+    msg.workerAddress && status !== 'pending' && status !== 'dispatched'
+      ? msg.workerAddress
+      : msg.to
   try {
     // Unbound senders get a lazily created unbound Run; the legacy Run denotes pre-Runs data to skew probes.
     const runId = msg.runId ?? UNBOUND_RUN_ID
@@ -106,7 +117,7 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
       runId,
       deliveryContract,
       msg.from,
-      msg.to,
+      to,
       msg.subject,
       msg.body ?? '',
       type,
@@ -119,12 +130,15 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
       handled,
       handled
     )
+    if (msg.workerAddress && to.startsWith('dispatch:')) {
+      recordPlainDispatchMail(this, [id], msg.workerAddress)
+    }
     if (outboundDispatch && !isUsageLimitReminder(id, payload)) {
       // The reader also requires the exact SQLite receipt. An outer rollback leaves no proof.
       recordWorkerMailCutoff(this, outboundDispatch, { id, sequence: lastInsertRowid })
     }
     // A handoff to another chat is remembered with the mail, so the sender's island can show its work.
-    delegated = recordWorkerDockDelegation(this, { ...msg, type }, id)
+    delegated = recordWorkerDockDelegation(this, { ...msg, to, type }, id)
     if (handoff) {
       this.db.exec(`RELEASE ${HANDOFF_INSERT_SAVEPOINT}`)
     }
@@ -136,12 +150,8 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
     }
     throw error
   }
-  if (
-    type !== 'heartbeat' &&
-    msg.from !== BACKGROUND_WAKE_SENDER &&
-    msg.to.startsWith('dispatch:')
-  ) {
-    const dispatchId = msg.to.slice('dispatch:'.length)
+  if (type !== 'heartbeat' && msg.from !== BACKGROUND_WAKE_SENDER && to.startsWith('dispatch:')) {
+    const dispatchId = to.slice('dispatch:'.length)
     if (workerMailCutoff(this, dispatchId)?.remoteQuota) {
       clearWorkerMailCutoff(this.db, dispatchId)
     }

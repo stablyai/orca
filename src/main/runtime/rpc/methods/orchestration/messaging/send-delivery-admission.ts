@@ -14,7 +14,8 @@ import {
 } from '../../../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { assertDispatchMailboxDeliverable, type SendRecipientWarning } from './recipient-routing'
 import { withDeliveryHoldWarning } from './send-delivery-hold'
-import { followThroughWorkerReport, settledDispatchId } from './settled-worker-follow-through'
+import { settledDispatchId } from './settled-worker-follow-through'
+import { followThroughWorkerReport } from './plain-worker-mail'
 
 function readUnreadableHold(
   runtime: Pick<OrcaRuntimeService, 'readTerminalMailHold'>,

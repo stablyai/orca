@@ -142,8 +142,20 @@ export function reportsToConversation(lineage: Lineage): boolean {
 export function agentMessageLineage(args: RelationArgs): Lineage {
   try {
     const { db, sender, runId } = args
-    if (!db || args.recipient.startsWith('dispatch:')) {
+    if (!db) {
       return UNKNOWN
+    }
+    // A Dispatch mailbox is read by its worker; only who started that Dispatch coordinates it.
+    if (args.recipient.startsWith('dispatch:')) {
+      const held = db.getDispatchContextById(args.recipient.slice('dispatch:'.length))
+      const creator = held?.run_id === runId ? held : undefined
+      return creator &&
+        sameParty(sender, {
+          terminalHandle: creator.creator_handle,
+          orcaSessionId: creator.creator_orca_session_id
+        })
+        ? { relation: 'coordinator' }
+        : UNKNOWN
     }
     const run = db.getRun(runId)
     if (!run) {
@@ -204,7 +216,15 @@ export function agentMessageLineage(args: RelationArgs): Lineage {
       return undefined
     }
     const senderDispatch = dispatchFor(sender, args.reportedDispatchId)
-    const recipientDispatch = dispatchFor(recipient, args.recipientDispatchId)
+    // A worker between Tasks still answers to whoever started its last one.
+    const lastDispatch = () => {
+      const handle =
+        recipient.terminalHandle ??
+        (recipient.orcaSessionId ? `orca_session_id:${recipient.orcaSessionId}` : null)
+      const latest = handle ? db.getLatestDispatchForTerminal(handle) : undefined
+      return latest ? dispatchFor(recipient, latest.id) : undefined
+    }
+    const recipientDispatch = dispatchFor(recipient, args.recipientDispatchId) ?? lastDispatch()
     const senderParent = parentOf(senderDispatch)
     const recipientParent = parentOf(recipientDispatch)
     if (!sameParty(sender, recipient)) {

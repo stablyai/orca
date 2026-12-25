@@ -5,7 +5,8 @@ import { quotePosixDoubleQuotedUnlessPlain } from '../../shell/launch/shell-argu
  *  The runtime decides, every renderer prints it. */
 export type ReportFollowUpAction =
   // `active`: the report's task already has a follow-up running, which the send steers.
-  | { kind: 'send'; dispatchId: string; active: boolean }
+  // `address`: the worker's own address, where mail never becomes a Task.
+  | { kind: 'send'; dispatchId: string; active: boolean; address?: string }
   | { kind: 'worker_start_on'; server: string }
   | { kind: 'worker_start' }
   // New mail to the sender: `chat` names the bot chat that sent it, when `to` is `bot:<name>`.
@@ -15,10 +16,14 @@ export type ReportFollowUpAction =
 
 type FollowUpCommandAction = Exclude<ReportFollowUpAction, { kind: 'information' }>
 
+function formatSendCommand(to: string, cli: string): string {
+  return `${cli} orchestration send --to ${to} --subject '...' --body '...'`
+}
+
 export function formatReportFollowUpCommand(action: FollowUpCommandAction, cli = 'orca'): string {
   switch (action.kind) {
     case 'send':
-      return `${cli} orchestration send --to dispatch:${action.dispatchId} --subject '...' --body '...'`
+      return formatSendCommand(`dispatch:${action.dispatchId}`, cli)
     case 'worker_start_on':
       return `${cli} orchestration worker-start --on ${quotePosixDoubleQuotedUnlessPlain(action.server)} --spec '...'`
     case 'worker_start':
@@ -40,10 +45,13 @@ export function formatReportFollowUpLine(action: ReportFollowUpAction, cli = 'or
   }
   const command = formatReportFollowUpCommand(action, cli)
   switch (action.kind) {
-    case 'send':
-      return action.active
-        ? `Its follow-up ${action.dispatchId} is running; to message it: ${command}`
-        : `To give this worker more work: ${command}`
+    case 'send': {
+      const plain = action.address && formatSendCommand(action.address, cli)
+      if (action.active) {
+        return `Its follow-up ${action.dispatchId} is running; to message it: ${plain ?? command}`
+      }
+      return `To give this worker more work: ${command} (starts a new Task)${plain ? `. To only message it, with no Task: ${plain}` : ''}`
+    }
     case 'worker_start_on':
       return `To start more work on ${action.server}: ${command}`
     case 'worker_start':
