@@ -310,7 +310,13 @@ export function NativeChatResolvedView({
             <NativeChatEmptyState kind="empty" agent={agent} />
           ) : (
             <NativeChatForkableTranscripts
-              fork={{ agent, sessionId, transcriptPath, terminalTabId, messages: session.messages }}
+              fork={{
+                agent,
+                sessionId,
+                transcriptPath,
+                terminalTabId,
+                messages: sessionAfterCommandBoundaries.messages
+              }}
               find={surface.find}
               paneKey={paneKey}
               ref={messageListRef}
