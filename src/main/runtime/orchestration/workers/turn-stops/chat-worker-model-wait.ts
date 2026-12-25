@@ -259,10 +259,7 @@ export class ChatWorkerModelWait {
     }
     if (body.kind === 'tool-call' && body.state === 'running') {
       if (body.name === 'wait_agent') {
-        watch.tools.set(itemId, {
-          name: body.name,
-          waitingFor: codexCollabRowAgentIds(body.input)
-        })
+        watch.tools.set(itemId, { name: body.name, waitingFor: codexCollabRowAgentIds(body.input) })
       } else if (watch.tools.get(itemId)?.name !== body.name) {
         watch.tools.set(itemId, { name: body.name })
       }

@@ -102,18 +102,6 @@ export type WorkerRestFact =
   | 'blockedStart'
   | 'backgroundWait'
 
-/** What the report of a worker gone carries. */
-export type WorkerGoneFact =
-  | 'from'
-  | 'lastOutput'
-  | 'cause'
-  | 'warning'
-  | 'leftover'
-  | 'neverStarted'
-  | 'restartsOnMail'
-  | 'midTurn'
-  | 'agentUnresponsive'
-
 export type WorkerRequestError = {
   text: string
   detail?: string
