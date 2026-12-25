@@ -33,12 +33,21 @@ export function rewriteOrcadMigrationPayloadPaths(
   if (rewriter === IDENTITY_ORCAD_MIGRATION_PATH_REWRITER) {
     return copy
   }
-  for (const field of ORCAD_MIGRATION_PATH_FIELDS) {
+  rewriteOrcadMigrationFieldPaths(copy, ORCAD_MIGRATION_PATH_FIELDS, rewriter)
+  return copy
+}
+
+/** Rewrites `fields` of `node` in place. */
+export function rewriteOrcadMigrationFieldPaths(
+  node: object,
+  fields: typeof ORCAD_MIGRATION_PATH_FIELDS,
+  rewriter: OrcadMigrationPathRewriter
+): void {
+  for (const field of fields) {
     const map = (value: string): string =>
       rewriteOrcadMigrationPathValue(value, field.kind, rewriter)
-    visit(copy, parseFieldLocation(field.at), map)
+    visit(node, parseFieldLocation(field.at), map)
   }
-  return copy
 }
 
 type Step =
