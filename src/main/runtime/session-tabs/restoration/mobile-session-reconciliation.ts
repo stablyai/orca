@@ -46,7 +46,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
     getSnapshots: () => this.mobileSessionTabsByWorktree,
     storeSnapshot: (worktreeId, snapshot) => this.storeMobileSessionSnapshot(worktreeId, snapshot),
-    schedule: (worktreeId) => this.scheduleMobileSessionTabsChanged(worktreeId)
+    schedule: (worktreeId) => this.sessionTabsPublication.schedule(worktreeId)
   })
   private readonly nonMainSnapshotKeys = new NonMainSnapshotKeyCache()
 
@@ -121,7 +121,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
         this.acceptedRendererMobileSnapshotByWorktree,
         worktreeId,
         publisherWindowId,
-        (id) => (this.windowPublishers.get(id)?.status ?? 'unavailable') !== 'unavailable'
+        (id) => (this.graphAuthority.publishers.get(id)?.status ?? 'unavailable') !== 'unavailable'
       )
     // Immutable snapshots and the accept gate make reference identity detect actual changes without rebroadcasting unchanged resends.
     const deleteAccepted = (worktreeId: string): void => {
@@ -133,7 +133,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       this.mobileSessionTabsByWorktree.delete(worktreeId)
       this.mobileSessionTabsAgentStatusHeartbeat.removeWorktree(worktreeId)
       deleteAccepted(worktreeId)
-      this.cancelScheduledMobileSessionTabsChanged(worktreeId)
+      this.sessionTabsPublication.cancelScheduled(worktreeId)
       if (notify) {
         this.notifyMobileSessionTabsRemoved(worktreeId)
       }
