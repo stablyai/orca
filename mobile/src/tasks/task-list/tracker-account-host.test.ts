@@ -5,6 +5,7 @@ import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../../src/shared/
 import {
   TrackerAccountDestinationError,
   bindTrackerAccount,
+  readTrackerAccountDestination,
   trackerAccountWriteClient,
   type TrackerAccountBinding
 } from './tracker-account-host'
@@ -31,10 +32,10 @@ function desktop(trackerAccountHost: Tracker) {
     sendRequest: vi.fn(async (method: string, _params?: unknown, options?: unknown) => {
       sent.push({ method, executionHost: envelopeHost(options) })
       if (method === 'settings.get') {
+        const host = trackerAccountHost.value
         if (trackerAccountHost.pauseSettings) {
           await trackerAccountHost.pauseSettings
         }
-        const host = trackerAccountHost.value
         if (host instanceof Error) {
           return failure(host.message)
         }
@@ -71,6 +72,49 @@ async function connect(target: RpcClient): Promise<void> {
 }
 
 describe('trackerAccountWriteClient', () => {
+  it.each(['jira.connect', 'linear.connect', 'linear.selectWorkspace'])(
+    'refuses %s when an unrelated pending settings read predates the switch',
+    async (method) => {
+      const tracker: Tracker = { value: 'local' }
+      const { client, sent } = desktop(tracker)
+      const binding = { current: bindTrackerAccount(client, CAPS) }
+      await binding.current.destination
+      let release!: () => void
+      tracker.pauseSettings = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const earlier = readTrackerAccountDestination(client)
+      tracker.value = 'runtime:server-b'
+      delete tracker.pauseSettings
+      const write = trackerAccountWriteClient(binding, client).then((target) =>
+        target.sendRequest(method)
+      )
+      await Promise.resolve()
+      release()
+      await expect(earlier).resolves.toEqual({ kind: 'host', host: 'local' })
+      await expect(write).rejects.toMatchObject({ reason: 'changed' })
+      expect(sent.filter((call) => call.method !== 'settings.get')).toEqual([])
+    }
+  )
+
+  it.each([
+    null,
+    false,
+    [],
+    'invalid',
+    { trackerAccountHost: 'ssh:server' },
+    { trackerAccountHost: ' local ' }
+  ])('does not treat invalid settings %j as a legacy desktop', async (settings) => {
+    const { client } = desktop({ value: undefined })
+    client.sendRequest = async () => ({
+      id: '1',
+      ok: true,
+      result: { settings },
+      _meta: { runtimeId: 'one' }
+    })
+    await expect(readTrackerAccountDestination(client)).resolves.toEqual({ kind: 'unconfirmed' })
+  })
+
   it('sends the token to the host bound when setup opened, even through a newer client on the same paired host', async () => {
     const tracker: Tracker = { value: 'runtime:server-a' }
     const opened = desktop(tracker)

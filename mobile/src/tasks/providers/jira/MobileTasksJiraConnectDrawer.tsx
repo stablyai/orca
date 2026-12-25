@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { TextInputInstance } from 'react-native'
 import type { ConnectionPresentationModel } from '../../screen-state/use-mobile-tasks-connection-presentation'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { groupFieldStylesSheet } from '../../../components/composer-input/composer-input-styles'
 import { TextField } from '../../../components/composer-input/TextField'
@@ -19,6 +21,7 @@ type JiraConnectDrawerModel = Pick<
   ConnectionPresentationModel,
   | 'client'
   | 'connectJiraAccount'
+  | 'refreshJiraConnection'
   | 'hostId'
   | 'jiraAccountBindingRef'
   | 'jiraConnectSupported'
@@ -37,6 +40,7 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
   const {
     client,
     connectJiraAccount,
+    refreshJiraConnection,
     hostId,
     jiraAccountBindingRef,
     jiraConnectSupported,
@@ -53,22 +57,35 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
   const [draft, setDraft] = useState(EMPTY_DRAFT)
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState('')
-  const visible = taskUiReady && jiraConnectSupported && showJiraConnect
+  const [savedTarget, setSavedTarget] = useState<RpcClient | null>(null)
+  const available = taskUiReady && jiraConnectSupported
+  const visible = available && showJiraConnect
   // Discard typed credentials whenever the sheet hides, reopens, or switches paired-host context.
-  const [drawerContext, setDrawerContext] = useState(() => ({ visible, hostId, client }))
+  const [drawerContext, setDrawerContext] = useState(() => ({ visible, available, hostId, client }))
   if (
     drawerContext.visible !== visible ||
+    drawerContext.available !== available ||
     drawerContext.hostId !== hostId ||
     drawerContext.client !== client
   ) {
-    setDrawerContext({ visible, hostId, client })
+    if (
+      !available ||
+      visible ||
+      drawerContext.hostId !== hostId ||
+      drawerContext.client !== client
+    ) {
+      setSavedTarget(null)
+    }
+    setDrawerContext({ visible, available, hostId, client })
     setDraft(EMPTY_DRAFT)
     setError('')
     setConnecting(false)
   }
   useLayoutEffect(() => {
-    attemptRef.current += 1
-  }, [visible, hostId, client])
+    return () => {
+      attemptRef.current += 1
+    }
+  }, [visible, available, hostId, client])
   const ready = Boolean(draft.siteUrl.trim() && draft.email.trim() && draft.apiToken.trim())
   const close = () => {
     if (!connecting) {
@@ -90,7 +107,7 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
     setConnecting(true)
     setError('')
     try {
-      await connectJiraAccount({
+      const outcome = await connectJiraAccount({
         siteUrl: draft.siteUrl.trim(),
         email: draft.email.trim(),
         apiToken: draft.apiToken.trim()
@@ -101,6 +118,9 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
       jiraAccountBindingRef.current = null
       setDraft(EMPTY_DRAFT)
       setShowJiraConnect(false)
+      if (outcome?.kind === 'saved-refresh-failed') {
+        setSavedTarget(outcome.target)
+      }
     } catch (err) {
       if (attemptRef.current !== attempt) {
         return
@@ -128,6 +148,29 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
         setConnecting(false)
       }
     }
+  }
+  if (savedTarget && !visible) {
+    return (
+      <ConfirmModal
+        visible={taskUiReady}
+        title={t('tasks.jiraConnect.savedTitle', 'Jira account saved')}
+        message={t(
+          'tasks.jiraConnect.refreshFailed',
+          'Couldn’t refresh Jira. Check the connection again without entering your token.'
+        )}
+        confirmLabel={t('components.jiraConnectPrompt.checkAgain', 'Check again')}
+        cancelLabel={t('common.done', 'Done')}
+        onCancel={() => setSavedTarget(null)}
+        onConfirm={() => {
+          const attempt = attemptRef.current
+          void refreshJiraConnection(savedTarget).catch(() => {
+            if (attemptRef.current === attempt) {
+              setScreenError(t('tasks.listSurface.jiraStatusFailed', 'Failed to read Jira status'))
+            }
+          })
+        }}
+      />
+    )
   }
   return (
     <BottomDrawer visible={visible} dismissible={!connecting} onClose={close}>
@@ -192,7 +235,7 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
         <SettingsNote>
           {t(
             'tasks.jiraConnect.storageHint',
-            'Your token is stored on this host, encrypted where its OS supports it.'
+            'Your token is stored on the computer selected for Tasks on your paired host.'
           )}
         </SettingsNote>
       )}

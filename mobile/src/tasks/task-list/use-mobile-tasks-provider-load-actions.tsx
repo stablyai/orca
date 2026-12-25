@@ -1,13 +1,9 @@
-import { translate } from '../../i18n/mobile-i18n'
 import type { RuntimeHydrationModel } from '../screen-state/use-mobile-tasks-runtime-hydration'
 import {
+  saveJiraAccount,
   readJiraConnection,
   reconcileJiraConnection
 } from '../providers/jira/jira-mobile-connection'
-import {
-  JiraConnectRefusedError,
-  jiraAccountConnect
-} from '../providers/jira/mobile-jira-operations'
 import {
   CROSS_REPO_DISPLAY_LIMIT,
   PER_REPO_FETCH_LIMIT,
@@ -95,7 +91,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
 
   // Throws the host's message (bad token, bad site URL) for the setup sheet to show.
   const connectJiraAccount = useCallback(
-    async (args: { siteUrl: string; email: string; apiToken: string }): Promise<void> => {
+    async (args: { siteUrl: string; email: string; apiToken: string }) => {
       if (!client || connState !== 'connected') {
         throw new Error('Not connected to this host')
       }
@@ -106,22 +102,11 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       if (clientRef.current !== client) {
         throw new TrackerAccountDestinationError('changed', true)
       }
-      const reply = await jiraAccountConnect.request(target, { ...args, authType: 'cloud' })
-      // An older tracker server refuses phone setup even when this desktop allows it.
-      if (!reply.ok && reply.error.code === 'forbidden') {
-        throw new JiraConnectRefusedError()
-      }
-      const result = jiraAccountConnect.interpret(reply)
-      if (result.ok === false) {
-        throw new Error(
-          result.error ?? translate('tasks.listErrors.connectJiraFailed', 'Failed to connect Jira')
-        )
-      }
-      if (clientRef.current !== client) {
-        return
-      }
-      // A failed status read keeps the sheet open with its error; Connect again re-saves the same site.
-      await refreshJiraConnection(target)
+      return saveJiraAccount(target, args, async () => {
+        if (clientRef.current === client) {
+          await refreshJiraConnection(target)
+        }
+      })
     },
     [
       client,

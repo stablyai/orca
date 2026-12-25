@@ -328,7 +328,7 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
         <SettingsNote>
           {t(
             'tasks.tasksCreateDrawers.keySecurityHint',
-            'Your key is encrypted via the host OS keychain and stored locally.'
+            'Your key is stored on the computer selected for Tasks on your paired host.'
           )}
         </SettingsNote>
       )}

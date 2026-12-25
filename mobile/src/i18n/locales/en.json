@@ -6140,7 +6140,7 @@
       "linearTeam": "Linear Team",
       "personalApiKey": "Personal API key",
       "linearSettingsLink": "Open Linear settings",
-      "keySecurityHint": "Your key is encrypted via the host OS keychain and stored locally.",
+      "keySecurityHint": "Your key is stored on the computer selected for Tasks on your paired host.",
       "connect": "Connect",
       "createWorkspaceIn": "Create Workspace In",
       "newIssue": "New issue",
@@ -6650,11 +6650,13 @@
       "checkNeutral": "Neutral"
     },
     "jiraConnect": {
+      "savedTitle": "Jira account saved",
+      "refreshFailed": "Couldn’t refresh Jira. Check the connection again without entering your token.",
       "title": "Connect Jira",
       "siteUrl": "your-team.atlassian.net",
       "email": "Atlassian email",
       "apiToken": "API token",
-      "storageHint": "Your token is stored on this host, encrypted where its OS supports it.",
+      "storageHint": "Your token is stored on the computer selected for Tasks on your paired host.",
       "createToken": "Create an API token",
       "failed": "Connection failed",
       "serverNeedsUpdate": "This server needs an Orca update first. Connect Jira in Orca desktop instead.",

@@ -1,6 +1,6 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
+  parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -20,21 +20,31 @@ export type TrackerAccountDestination =
   | { kind: 'unconfirmed' }
 
 export async function readTrackerAccountDestination(
-  client: RpcClient
+  client: RpcClient,
+  phase: 'open' | 'write' = 'open'
 ): Promise<TrackerAccountDestination> {
-  const settings = await settingsRead
-    .request(client)
-    .then((reply) => settingsRead.interpret(reply))
-    .catch(() => null)
-  if (!settings?.accepted) {
+  // A settings read already in flight may predate the user's change of destination.
+  const request =
+    phase === 'write'
+      ? client.sendRequest(settingsRead.operation.method, undefined, { failWhenDisconnected: true })
+      : settingsRead.request(client)
+  const settings = await request.then((reply) => settingsRead.interpret(reply)).catch(() => null)
+  if (
+    !settings?.accepted ||
+    !settings.value ||
+    typeof settings.value !== 'object' ||
+    Array.isArray(settings.value)
+  ) {
     return { kind: 'unconfirmed' }
   }
   const raw = settingsField(settings.value, 'trackerAccountHost')
-  if (raw === undefined) {
+  if (!Object.hasOwn(settings.value, 'trackerAccountHost')) {
     return { kind: 'legacy' }
   }
-  const host = normalizeExecutionHostId(typeof raw === 'string' ? raw : null)
-  return host ? { kind: 'host', host } : { kind: 'unconfirmed' }
+  const host = parseRoutableExecutionHostId(typeof raw === 'string' ? raw : null)
+  return host && host.kind !== 'ssh' && host.id === raw
+    ? { kind: 'host', host: host.id }
+    : { kind: 'unconfirmed' }
 }
 
 /** Taken as setup opens, so a later change of the paired host or desktop default cannot move the account. */
@@ -120,7 +130,7 @@ export async function trackerAccountWriteClient(
   if (bound.kind === 'unconfirmed') {
     throw new TrackerAccountDestinationError('unconfirmed', true)
   }
-  const current = await readTrackerAccountDestination(client)
+  const current = await readTrackerAccountDestination(client, 'write')
   if (binding.current !== currentBinding) {
     throw new TrackerAccountDestinationError('changed', true)
   }
