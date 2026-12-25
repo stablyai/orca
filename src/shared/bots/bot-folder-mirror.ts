@@ -158,7 +158,8 @@ export type ArrangedBotFolder<T> = Omit<Folder, 'keys' | 'childFolderIds'> & {
 export function arrangeByFolders<T>(
   rows: readonly T[],
   mirror: BotFolderMirror | undefined,
-  keyOf: (row: T) => string | null
+  keyOf: (row: T) => string | null,
+  keptFolderIds?: ReadonlySet<string>
 ): { loose: T[]; folders: ArrangedBotFolder<T>[] } {
   const loose: T[] = []
   const { byId, byKey, roots } = indexBotFolders(
@@ -187,7 +188,9 @@ export function arrangeByFolders<T>(
       return child ? collect(child) : []
     })
     const members = buckets.get(folder) ?? []
-    return members.length || children.length ? [{ ...appearance, rows: members, children }] : []
+    return members.length || children.length || keptFolderIds?.has(folder.id)
+      ? [{ ...appearance, rows: members, children }]
+      : []
   }
   return { loose, folders: roots.flatMap(collect) }
 }

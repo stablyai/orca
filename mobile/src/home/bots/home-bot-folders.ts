@@ -16,6 +16,8 @@ import type { HomeComputerEntry } from './home-computer-record'
 /** A desktop's folder, with Home's row keys and host-qualified child folder keys. */
 export type HomeBotFolder = Omit<BotFolderMirror['folders'][number], 'childFolderIds'> & {
   hostLabel: string
+  /** Shaped as a row's key, so a pin of either resolves the same way. */
+  pinKey: string
 }
 
 /** What places bots in folders, for the Bots tab to work out only while it shows. */
@@ -55,7 +57,8 @@ export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource)
         icon,
         color,
         keys: [],
-        hostLabel
+        hostLabel,
+        pinKey: `${routeKey}\nfolder:${id}`
       }
       folders.push(folder)
       for (const key of botFolderMirrorKeys(mirrored)) {

@@ -192,7 +192,7 @@ export function useBotHostRead<T, S = T>(
   const refresh = useCallback(() => {
     if (botId && hostId) {
       // A timer's re-read, not a person's: it goes out background, so it never keeps an idle host
-      // awake (E9). A gesture on that host still counts.
+      // awake. A gesture on that host still counts.
       const environmentId = runtimeTargetEnvironmentId(botTarget({ hostId }))
       if (environmentId) {
         noteRelayedHostCatchUp(environmentId)

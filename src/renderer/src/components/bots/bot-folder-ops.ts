@@ -20,7 +20,7 @@ export function readFolderSlots(roots: readonly BotFolder[], order: readonly str
 
 export function rootOrder(
   layout: FolderLayout,
-  roots: readonly BotFolder[],
+  roots: readonly BotFolder[] = indexBotFolders(layout.folders).roots,
   unplaced: readonly string[] = []
 ): string[] {
   const leading = roots.length - layout.loose.filter(isBotFolderKey).length
@@ -55,7 +55,11 @@ export function withRootOrder(folders: BotFolder[], order: string[]): FolderLayo
 
 export function unfoldFolderPath(layout: FolderLayout, key: string): FolderLayout {
   const { byKey } = indexBotFolders(layout.folders)
-  const folded = new Set(botFolderPath(byKey, key).filter((folder) => folder.folded))
+  return unfoldBotFolders(layout, botFolderPath(byKey, key))
+}
+
+export function unfoldBotFolders(layout: FolderLayout, path: readonly BotFolder[]): FolderLayout {
+  const folded = new Set(path.filter((folder) => folder.folded))
   return folded.size
     ? {
         ...layout,

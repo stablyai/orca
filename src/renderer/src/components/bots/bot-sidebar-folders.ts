@@ -20,6 +20,7 @@ export {
   deleteBotFolder,
   moveToFolder,
   reorderFolder,
+  rootOrder,
   snapshotVisibleOrder,
   unfoldFolderPath
 } from './bot-folder-ops'

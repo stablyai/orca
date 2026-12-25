@@ -7,15 +7,17 @@ import { translate } from '@/i18n/i18n'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { botFolderKey } from '#shared/bots/bot-folder-tree'
 import {
   botFolderPath,
   decodeFolderLayout,
   indexBotFolders,
   serializeFolderLayout,
-  unfoldFolderPath,
   type BotFolder,
   type FolderLayout
 } from './bot-sidebar-folders'
+import { unfoldBotFolders } from './bot-folder-ops'
+import { isBotPin, readBotPins, saveBotPins } from './bot-pins'
 import {
   BOT_FOLDER_KEY as key,
   notifyBotFolders,
@@ -184,8 +186,17 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
   void saveFolders(edit).then((saved) => saved || mirror(read().layout))
 }
 
+function displayedFolderPath(folders: readonly BotFolder[], entryId: string): BotFolder[] {
+  if (isBotPin(entryId)) {
+    return []
+  }
+  const path = botFolderPath(indexBotFolders(folders).byKey, entryId)
+  const pin = path.findIndex(({ id }) => isBotPin(botFolderKey(id)))
+  return pin === -1 ? path : path.slice(0, pin + 1)
+}
+
 export function unfoldBotFolder(entryId: string, current: () => boolean): boolean {
-  const original = botFolderPath(indexBotFolders(read().layout.folders).byKey, entryId)
+  const original = displayedFolderPath(read().layout.folders, entryId)
   if (isSecondaryAppWindow()) {
     const { collapsedGroups } = useAppStore.getState()
     const path = new Set(original.map(({ id }) => botFolderFoldKey(id)))
@@ -196,15 +207,18 @@ export function unfoldBotFolder(entryId: string, current: () => boolean): boolea
     appStoreActions.setCollapsedGroups(open)
     return true
   }
+  const listed = isBotPin(entryId) || original.some(({ id }) => isBotPin(botFolderKey(id)))
+  const opensPins =
+    readBotPins().folded && listed && current() && saveBotPins(() => ({ folded: false }))
   if (!original.some((folder) => folder.folded)) {
-    return false
+    return opensPins
   }
   void saveFolders((layout) => {
-    const path = botFolderPath(indexBotFolders(layout.folders).byKey, entryId)
+    const path = displayedFolderPath(layout.folders, entryId)
     return current() &&
       path.length === original.length &&
       path.every((folder, index) => folder.id === original[index]?.id)
-      ? unfoldFolderPath(layout, entryId)
+      ? unfoldBotFolders(layout, path)
       : layout
   })
   return true
