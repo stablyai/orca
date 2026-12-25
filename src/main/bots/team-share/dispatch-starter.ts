@@ -47,7 +47,7 @@ export function dispatchStarterOf(
     // A worker's terminal (anywhere, kept open after its Run) does its Run's starter's work.
     const run = sources
       .getOrchestrationDb()
-      .getLatestDispatchForTerminal(creator.handle, creator.paneKey)
+      .dispatchLookup.getLatestDispatchForTerminal(creator.handle, creator.paneKey)
     if (run && !creator.orcaSessionId) {
       return runStarter(run)
     }

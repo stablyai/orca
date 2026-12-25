@@ -24,7 +24,8 @@ import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-
 import {
   HEADLESS_RUNTIME_WINDOW_ID,
   type RuntimeRendererSyncWindowGraph,
-  type RuntimeSyncWindowGraph
+  type RuntimeSyncWindowGraph,
+  type RuntimeSyncWindowGraphResult
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { HeadlessMobileTabPreservation } from '../../session-tabs/restoration/mobile-session-preservation'
@@ -46,6 +47,29 @@ const MAIN_REPUBLISH = { includeAgentSenders: false, republishedByMain: true } a
 export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWindowGraph {
   abstract get workspaceLayoutReads(): WorkspaceLayoutReads
   protected abstract readonly headlessTabPreservation: HeadlessMobileTabPreservation
+
+  async syncWindowGraph(
+    windowId: number,
+    graph: RuntimeSyncWindowGraph | RuntimeRendererSyncWindowGraph,
+    options?: { includeAgentSenders?: boolean; permanentHeadless?: boolean }
+  ): Promise<RuntimeSyncWindowGraphResult> {
+    return this.installWindowGraph(windowId, graph, options)()
+  }
+
+  /** Installs the graph, then tells the sidebar what it changed. */
+  protected installWindowGraph(
+    ...args: Parameters<typeof this.installGraph>
+  ): ReturnType<typeof this.installGraph> {
+    const activity = this.sidebarFacts?.workspaceActivity
+    const before = activity?.shownPanes()
+    const reply = this.installGraph(...args)
+    if (activity && before) {
+      const delta = this.lastInstallActivityDelta
+      this.lastInstallActivityDelta = null
+      activity.graphInstalled(before, delta)
+    }
+    return reply
+  }
 
   /** The window's graph with main's own panes merged across all live windows. */
   protected withMainSurfaces(
@@ -176,9 +200,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
 
   private readonly retainedSourceExclusions = new RetainedSourcePartitionExclusionCache()
 
-  protected isPureClientPartitionExcluded(_hostId: string): boolean {
-    return false
-  }
+  protected abstract isPureClientPartitionExcluded(hostId: string): boolean
 
   protected isLayoutPartitionExcluded(hostId: string): boolean {
     return (
@@ -191,10 +213,6 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     invalidate: (hostId: ExecutionHostId) => void
   ): void {
     this.retainedSourceExclusions.refresh(this.store, invalidate)
-  }
-
-  protected isFrozenForQuit(): boolean {
-    return false
   }
 
   private mainSurfaces(): ReturnType<typeof mainTerminalSurfaces> {

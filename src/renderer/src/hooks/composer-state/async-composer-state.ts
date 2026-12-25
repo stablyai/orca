@@ -1,27 +1,5 @@
 import type { IssueCommandReadResult } from '../../../../shared/rpc-contract/repo-rpc-results'
-import type { ComposerModel } from './composer-model'
-
-type ComposerAsyncStateInput = Pick<
-  ComposerModel,
-  | 'agentPrompt'
-  | 'connectionId'
-  | 'draftLinkedWorkItemSeed'
-  | 'enableIssueAutomation'
-  | 'initialGitHubWorkItem'
-  | 'initialLinkedWorkItemSeed'
-  | 'initialName'
-  | 'initialRepoId'
-  | 'name'
-  | 'newWorkspaceDraft'
-  | 'note'
-  | 'persistDraft'
-  | 'selectedRepo'
-  | 'selectedRepoConnectionId'
-  | 'selectedRepoHookContextKey'
-  | 'selectedRepoIsGit'
-  | 'setName'
->
-
+import type { ComposerGroups } from './composer-groups'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import type {
   OrcaHooks,
@@ -42,32 +20,34 @@ import {
   getInitialGitHubPrStartPointSelection
 } from './composer-decisions'
 
-export function useComposerAsyncState(input: ComposerAsyncStateInput) {
+export function useComposerAsyncState(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+  >
+) {
   const {
-    agentPrompt,
-    connectionId,
-    draftLinkedWorkItemSeed,
     enableIssueAutomation,
     initialGitHubWorkItem,
-    initialLinkedWorkItemSeed,
     initialName,
     initialRepoId,
-    name,
     newWorkspaceDraft,
-    note,
-    persistDraft,
-    selectedRepo,
-    selectedRepoConnectionId,
-    selectedRepoHookContextKey,
-    selectedRepoIsGit,
-    setName
-  } = input
+    persistDraft
+  } = groups.composerTargetStore
+  const { selectedRepo, selectedRepoConnectionId, selectedRepoHookContextKey, selectedRepoIsGit } =
+    groups.runtimeTargetSelection
+  const { agentPrompt, draftLinkedWorkItemSeed, initialLinkedWorkItemSeed, name, note, setName } =
+    groups.sourceContextState
+  const { connectionId } = groups.workspaceIdentityState
 
   const [yamlHooks, setYamlHooks] = useState<OrcaHooks | null>(null)
 
   const [checkedHooksContextKey, setCheckedHooksContextKey] = useState<string | null>(null)
 
-  const [loadedIssueCommand, setLoadedIssueCommand] = useState<{
+  const [loadedIssueCommand] = useState<{
     contextKey: string
     result: IssueCommandReadResult
   } | null>(null)
@@ -231,8 +211,6 @@ export function useComposerAsyncState(input: ComposerAsyncStateInput) {
     setYamlHooks,
     checkedHooksContextKey,
     setCheckedHooksContextKey,
-    loadedIssueCommand,
-    setLoadedIssueCommand,
     issueCommandTemplate,
     hasLoadedIssueCommand,
     setupDecision,
@@ -274,7 +252,6 @@ export function useComposerAsyncState(input: ComposerAsyncStateInput) {
     linkDirectLoading,
     setLinkDirectLoading,
     lastAutoNameRef,
-    nameRef,
     branchAutoNameRef,
     lastAutoNoteRef,
     noteRef,
@@ -284,11 +261,9 @@ export function useComposerAsyncState(input: ComposerAsyncStateInput) {
     promptCaretFrameRef,
     nameInputRef,
     agentPromptRef,
-    connectionIdRef,
     selectedRepoConnectionIdRef,
     selectedRepoSlug,
     setSelectedRepoSlug,
-    selectedRepoPath,
-    selectedRepoPathRef
+    selectedRepoPath
   }
 }

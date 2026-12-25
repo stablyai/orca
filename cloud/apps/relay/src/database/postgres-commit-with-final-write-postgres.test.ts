@@ -1,10 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import pg from 'pg'
-import {
-  commitWithFinalWrite,
-  openRelayDatabase,
-  type RelayDatabase
-} from './database.js'
+import { commitWithFinalWrite, type RelayDatabase } from './database.js'
+import { openRelayDatabase } from './open-relay-database.js'
 
 const databaseUrl = process.env.ORCA_RELAY_TEST_POSTGRES_URL
 const describePostgres = databaseUrl ? describe : describe.skip

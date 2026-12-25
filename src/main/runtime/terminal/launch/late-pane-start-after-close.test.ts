@@ -21,7 +21,7 @@ const SPLIT_LEAF = '33333333-3333-4333-8333-333333333333'
 const LATE_PTY_ID = 'pty-split-late'
 
 type RuntimeInternals = {
-  store: { setWorkspaceSession: (next: unknown) => void }
+  store: { parts: { sessionSnapshots: { setWorkspaceSession: (next: unknown) => void } } }
   mobileSessionTabsByWorktree: MobileSessionSnapshotsByWorktree
   toMobileSessionTabsResult: (
     snapshot: RuntimeMobileSessionTabsSnapshot
@@ -68,7 +68,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     })
 
     const current = fixture.session()
-    internals.store.setWorkspaceSession({
+    internals.store.parts.sessionSnapshots.setWorkspaceSession({
       ...current,
       terminalPtyIncarnationsByPaneKey: {
         ...current.terminalPtyIncarnationsByPaneKey,
@@ -101,7 +101,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
       spawn: async () => {
         const current = fixture.session()
         const layout = current.terminalLayoutsByTabId[TAB_ID]!
-        internals.store.setWorkspaceSession({
+        internals.store.parts.sessionSnapshots.setWorkspaceSession({
           ...current,
           terminalLayoutsByTabId: {
             ...current.terminalLayoutsByTabId,
@@ -187,7 +187,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
       spawn: async () => {
         const current = fixture.session()
         const layout = current.terminalLayoutsByTabId[TAB_ID]!
-        internals.store.setWorkspaceSession({
+        internals.store.parts.sessionSnapshots.setWorkspaceSession({
           ...current,
           terminalLayoutsByTabId: {
             ...current.terminalLayoutsByTabId,
