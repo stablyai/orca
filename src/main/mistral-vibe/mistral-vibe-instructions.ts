@@ -11,9 +11,11 @@ async function writeInstructionsFolder(
   text: string,
   ownSkills: readonly string[]
 ): Promise<void> {
-  // Vibe tells the model that each AGENTS.md covers only its own folder.
-  const content = `These instructions apply to the whole session, in every folder.\n\n${text}\n`
-  await writeFile(join(directory, 'AGENTS.md'), content, { mode: 0o600 })
+  if (text) {
+    // Vibe tells the model that each AGENTS.md covers only its own folder.
+    const content = `These instructions apply to the whole session, in every folder.\n\n${text}\n`
+    await writeFile(join(directory, 'AGENTS.md'), content, { mode: 0o600 })
+  }
   if (ownSkills.length === 0) {
     return
   }
@@ -33,11 +35,17 @@ async function writeInstructionsFolder(
 // its launch.
 export const deliverMistralVibeInstructions: AcpInstructionsDelivery = {
   eachStart: true,
+  // A worker in a bot's home can have skills but no instructions.
+  withoutText: true,
   launch: async ({ text, emptyFolder, ownSkills }) => {
+    const skills = (await ownSkills?.()) ?? []
+    if (!text && skills.length === 0) {
+      return {}
+    }
     const directory = await emptyFolder()
     const release = () => removeTreeKeepingLinkTargets(directory)
     try {
-      await writeInstructionsFolder(directory, text, (await ownSkills?.()) ?? [])
+      await writeInstructionsFolder(directory, text, skills)
     } catch (error) {
       await release()
       throw error

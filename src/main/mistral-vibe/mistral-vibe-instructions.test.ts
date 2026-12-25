@@ -11,16 +11,17 @@ it("gives Vibe a bot's own skills by link and never deletes them with its folder
   try {
     await mkdir(skill, { recursive: true })
     await writeFile(join(skill, 'SKILL.md'), 'Cut above a bud.')
-    const launch = () =>
+    const launch = (text: string | null) =>
       acpLaunchInstructions(MISTRAL_VIBE_LAUNCH_SPEC, root, {
         sessionId: 'chat-1',
-        text: 'You are the gardener.',
+        text,
         env: {},
         cwd: root,
         ownSkills: async () => [skill]
       })
-    const first = await launch()
-    const second = await launch()
+    const first = await launch('You are the gardener.')
+    // A worker in the bot's home can have no instructions, but still needs its skills.
+    const second = await launch(null)
     if (!first?.directory || !second?.directory) {
       throw new Error('no instruction folder')
     }
