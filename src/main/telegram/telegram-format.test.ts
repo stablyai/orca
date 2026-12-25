@@ -130,6 +130,14 @@ describe('telegram-format', () => {
     )
   })
 
+  it('sends an image as a link, since Telegram text cannot show one', () => {
+    expect(
+      markdownToTelegramHtml(
+        '![chart](https://a.example/c.png) [![CI](https://a.example/b.svg)](https://a.example/run)'
+      )
+    ).toBe('<a href="https://a.example/c.png">chart</a> <a href="https://a.example/run">CI</a>')
+  })
+
   it('keeps balanced and escaped parentheses in link destinations', () => {
     expect(
       markdownToTelegramHtml('[f](https://en.wikipedia.org/wiki/Function_(mathematics)).')
