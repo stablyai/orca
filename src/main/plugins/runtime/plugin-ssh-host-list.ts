@@ -8,10 +8,10 @@ import {
 import { isRuntimeOwnedSshTarget } from '../../ssh/targets/ssh-target-runtime-ownership'
 import type { PluginListedHost } from '../workers/host-api/plugin-chat-services'
 
-/** The host's name, unless it is or contains an address: Orca fills a blank name with
+/** The host's name, unless it is its username, or is or contains an address: Orca fills a blank name with
  *  `user@host:port`, and an imported ssh_config alias is often the real hostname. */
 export function pluginSshHostName(
-  target: Pick<SshTarget, 'id' | 'label' | 'host' | 'jumpHost'>
+  target: Pick<SshTarget, 'id' | 'label' | 'host' | 'jumpHost' | 'username'>
 ): string {
   const label = target.label.trim()
   const lower = label.toLowerCase()
@@ -25,6 +25,7 @@ export function pluginSshHostName(
   const revealing =
     !label ||
     label.includes('@') ||
+    lower === target.username.trim().toLowerCase() ||
     addresses.some((address) => lower.includes(address)) ||
     label.split(/[\s()[\],]+/).some((word) => isIP(word) !== 0 || /[^.\s]\.[^.\s]/.test(word))
   return revealing ? `SSH host ${target.id.slice(-4)}` : label

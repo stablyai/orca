@@ -6,6 +6,7 @@ const named = (label: string) =>
     id: 'ssh-1700000000000-ab12',
     label,
     host: 'Build01',
+    username: 'deployer',
     jumpHost: 'me@bastion:22,ssh://gate.corp.example'
   })
 
@@ -17,12 +18,13 @@ describe('the SSH host names plugins see', () => {
     'My build01 box',
     'via gate.corp.example',
     'bastion',
+    'Deployer',
     'prod.example.com',
     '10.0.0.5',
     '[fe80::1]:22',
     '2001:db8::1',
     '  '
-  ])('never gives the address in %j', (label) => {
+  ])('never gives the address or user in %j', (label) => {
     expect(named(label)).toBe('SSH host ab12')
   })
 

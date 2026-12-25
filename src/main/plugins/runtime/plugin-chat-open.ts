@@ -20,7 +20,8 @@ function hasWaitingMail(runtime: OrcaRuntimeService, sessionId: string): boolean
     return (
       db !== null &&
       structuredSessionOwnedMailboxes(sessionId, db).some(
-        (mailbox) => db.getUndeliveredUnreadMessages(mailbox).length > 0
+        (mailbox) =>
+          db.getUndeliveredUnreadMessages(mailbox).length > 0 || db.hasStructuredMailSend(mailbox)
       )
     )
   } catch {
