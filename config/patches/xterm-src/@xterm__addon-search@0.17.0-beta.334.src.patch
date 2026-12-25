@@ -12,7 +12,7 @@ index a8ec12017ac7d3a786edbe8fe2c657db1dce7f1a..2edc2981d8bfc82c42270dccf667f2eb
      return undefined;
    }
 diff --git a/src/SearchAddon.ts b/src/SearchAddon.ts
-index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..9d1b781c154bc7e462656154f0e0ddb05856fcdd 100644
+index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..7012748954000b7192705ec4043473b0bc1d18ce 100644
 --- a/src/SearchAddon.ts
 +++ b/src/SearchAddon.ts
 @@ -35,6 +35,8 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
@@ -32,7 +32,7 @@ index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..9d1b781c154bc7e462656154f0e0ddb0
      this._register(toDisposable(() => this.clearDecorations()));
    }
  
-@@ -72,12 +75,36 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
+@@ -72,12 +75,38 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
      if (this._state.cachedSearchTerm && this._state.lastSearchOptions?.decorations) {
        this._highlightTimeout.value = disposableTimeout(() => {
          const term = this._state.cachedSearchTerm;
@@ -59,18 +59,20 @@ index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..9d1b781c154bc7e462656154f0e0ddb0
 +
 +  private _refreshHighlights(term: string, searchOptions: ISearchOptions): void {
 +    const previousMatch = this._resultTracker.selectedDecoration?.match;
++    this._state.clearCachedTerm();
 +    this._highlightAllMatches(term, searchOptions);
-+    const activeMatch = previousMatch ?? this._resultTracker.searchResults[0];
-+    if (activeMatch && searchOptions.decorations && this._resultTracker.findResultIndex(activeMatch) !== -1) {
++    const activeMatch = previousMatch && this._resultTracker.findResultIndex(previousMatch) !== -1 ? previousMatch : this._resultTracker.searchResults[0];
++    if (activeMatch && searchOptions.decorations) {
 +      this._resultTracker.selectedDecoration = this._decorationManager?.createActiveDecoration(activeMatch, searchOptions.decorations);
 +    }
 +    this._fireResults(searchOptions);
++    this._state.cachedSearchTerm = term;
 +  }
 +
    public clearDecorations(retainCachedSearchTerm?: boolean): void {
      this._resultTracker.clearSelectedDecoration();
      this._decorationManager?.clearHighlightDecorations();
-@@ -112,6 +139,8 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
+@@ -112,6 +141,8 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
      }
  
      const found = this._findNextAndSelect(term, searchOptions, internalSearchOptions);
@@ -79,7 +81,7 @@ index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..9d1b781c154bc7e462656154f0e0ddb0
      this._fireResults(searchOptions);
      this._state.cachedSearchTerm = term;
  
-@@ -193,6 +222,8 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
+@@ -193,6 +224,8 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
      }
  
      const found = this._findPreviousAndSelect(term, searchOptions, internalSearchOptions);

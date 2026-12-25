@@ -89,6 +89,7 @@ describe('terminal search refresh after output', () => {
 
     expect(terminal.getSelection()).toBe('plain')
   })
+
   it('keeps the active match when output trims a row above separated matches', async () => {
     terminal.reset()
     terminal.resize(80, 2)
@@ -111,6 +112,23 @@ describe('terminal search refresh after output', () => {
 
     expect(terminal.getSelection()).toBe('')
   })
+
+  it('stops refreshing after a refresh fails on a match beyond the narrowed alternate buffer', async () => {
+    await writeAndFlush(terminal, `\x1b[?1049h\x1b[Hplain\r\n${'A'.repeat(60)}needle\r\n`)
+    search.findNext('needle', { decorations: SEARCH_DECORATIONS })
+    terminal.select(0, 0, 5)
+    terminal.resize(40, 24)
+    await expect(vi.advanceTimersByTimeAsync(1_000)).rejects.toThrow('positive integers')
+    const markerCount = terminal.markers.length
+
+    for (const output of ['one', 'two', 'three']) {
+      await writeAndFlush(terminal, output)
+    }
+
+    expect(terminal.markers.length).toBe(markerCount)
+    expect(terminal.getSelection()).toBe('plain')
+  })
+
   it.each([65, 75])(
     'retains the search selection when a resize reflows %s leading cells',
     async (length) => {
