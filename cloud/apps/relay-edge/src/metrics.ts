@@ -123,9 +123,19 @@ export type MetricEvent =
 // is sum(_sample_interval * double2). No other event has it.
 const HEARTBEAT_FACTOR = 10
 
-export function metric(env: Env, event: MetricEvent, value = 1, label = '', extra: number[] = [], reason = '', place = ''): void {
+export function metric(
+  env: Env,
+  event: MetricEvent,
+  value = 1,
+  label = '',
+  extra: number[] = [],
+  reason = '',
+  place = ''
+): void {
   const heartbeat = event === 'alarm_lag_ms' || event === 'pong_rtt_ms'
-  if (heartbeat && Math.random() >= 1 / HEARTBEAT_FACTOR) { return }
+  if (heartbeat && Math.random() >= 1 / HEARTBEAT_FACTOR) {
+    return
+  }
   try {
     env.METRICS?.writeDataPoint({
       indexes: [event],
@@ -138,9 +148,15 @@ export function metric(env: Env, event: MetricEvent, value = 1, label = '', extr
 }
 
 // From the Worker's request (cf is absent in local dev).
-export function requestPlace(request: Request, ingress?: { name: string; country?: string } | null): string {
-  const cf = (request as Request & { cf?: { colo?: string; continent?: string; country?: string } }).cf
-  if (!cf) { return ingress ? `local/${ingress.name}` : 'local' }
+export function requestPlace(
+  request: Request,
+  ingress?: { name: string; country?: string } | null
+): string {
+  const cf = (request as Request & { cf?: { colo?: string; continent?: string; country?: string } })
+    .cf
+  if (!cf) {
+    return ingress ? `local/${ingress.name}` : 'local'
+  }
   const place = `${cf.continent ?? '?'}/${cf.colo ?? '?'}`
   return ingress ? `${place}/${ingress.country ?? cf.country ?? '?'}/${ingress.name}` : place
 }
