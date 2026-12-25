@@ -153,6 +153,7 @@ describe('desktop re-add of a removed project (#40409)', () => {
       chatHost.current = { deps: { store: chats }, tabs: { rekeyWorkspaceLocations: resolve } }
     })
     beginProjectRemoval({ id: OLD, path: oldDir, kind: 'git' })()
+    await settledRemovedProjects({ id: OLD, path: oldDir, kind: 'git' })
     registerHandlers(store)
 
     await ipcHandlers.get('repos:add')?.(null, { path: newDir, kind: 'git' })
