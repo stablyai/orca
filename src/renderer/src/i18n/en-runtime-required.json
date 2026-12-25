@@ -2104,7 +2104,6 @@
         }
       }
     },
-    "upNext": {},
     "webhooks": {
       "card": {
         "starts": "Webhook · starts “{{automation}}”",
@@ -3892,7 +3891,17 @@
       },
       "members": {
         "refreshAdded_one": "Added {{count}} repository from folder",
-        "refreshAdded_other": "Added {{count}} repositories from folder"
+        "refreshAdded_other": "Added {{count}} repositories from folder",
+        "scanDialog": {
+          "alreadyLinkedSkipped_one": "{{count}} already linked skipped.",
+          "alreadyLinkedSkipped_other": "{{count}} already linked skipped.",
+          "confirmAdd_one": "Add {{count}} repository",
+          "confirmAdd_other": "Add {{count}} repositories",
+          "foundLocal_one": "Found {{count}} new repository in {{path}}.",
+          "foundLocal_other": "Found {{count}} new repositories in {{path}}.",
+          "foundOnHost_one": "Found {{count}} new repository in {{path}} on {{host}}.",
+          "foundOnHost_other": "Found {{count}} new repositories in {{path}} on {{host}}."
+        }
       }
     },
     "repository": {

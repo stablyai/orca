@@ -1,3 +1,4 @@
+import type { GitRemoteIdentity } from '../../shared/git/remotes/git-remote-identity'
 import type { NestedRepoScanOptions } from '../../shared/project/groups/project-group-types'
 import {
   compileGlobSegment,
@@ -14,12 +15,21 @@ export type NestedRepoDirectoryEntry = {
   isSymlink?: boolean
 }
 
+export type NestedRepoCandidateInspection = {
+  isLinkedWorktree?: boolean
+  gitRemoteIdentity?: GitRemoteIdentity
+}
+
 export type NestedRepoScanFilesystem = {
   readDirectory: (dirPath: string) => Promise<NestedRepoDirectoryEntry[]>
   readTextFile?: (filePath: string) => Promise<string>
   joinPath: (parentPath: string, childName: string) => string
   basename: (path: string) => string
   hasGitMarker: (path: string) => Promise<boolean> | boolean
+  inspectGitCandidate?: (
+    path: string,
+    signal?: AbortSignal
+  ) => Promise<NestedRepoCandidateInspection> | NestedRepoCandidateInspection
   isSelectedPathGitRepo: (path: string) => Promise<boolean> | boolean
 }
 

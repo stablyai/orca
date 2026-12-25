@@ -1,3 +1,4 @@
+import type { GitRemoteIdentity } from '../../git/remotes/git-remote-identity'
 import type { RepoHookSettings } from '../../workspace-setup/orca-yaml-hook-types'
 export type ProjectGroupCreatedFrom = 'manual' | 'folder-scan' | 'migration' | 'thread-home'
 
@@ -38,6 +39,8 @@ export type NestedRepoCandidate = {
   path: string
   displayName: string
   depth: number
+  isLinkedWorktree?: boolean
+  gitRemoteIdentity?: GitRemoteIdentity
 }
 
 export type NestedRepoScanResult = {
