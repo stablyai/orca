@@ -48,6 +48,7 @@ describe('a run put back after it reached the host', () => {
       newMigrationId: () => 'move-1',
       now: () => new Date(0),
       progress: () => {},
+      resumePausedWorkspaces: () => {},
       sessionFocus: () => ({
         activeWorktreeId: null,
         activeWorkspaceKey: null,
