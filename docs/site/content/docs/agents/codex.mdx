@@ -26,7 +26,9 @@ base_url = "http://127.0.0.1:8080/v1"
 wire_api = "responses"
 ```
 
-In that account's Codex home, add a named profile such as `local.config.toml` with the model ID and provider ID. Add `model_reasoning_effort` to offer a specific effort choice.
+If you set `model` and `model_provider` at the top level of `config.toml`, Orca shows that model as the default for a new Codex Chat, even if Codex omits it from its model list. Leave the selection alone to use the configured model and provider.
+
+To add another choice, create a named profile such as `local.config.toml` in that account's Codex home with the model ID and provider ID. Add `model_reasoning_effort` to offer a specific effort choice.
 
 ```toml
 model = "inkling-2-mini"
