@@ -1,6 +1,6 @@
 import { OrchestrationStore } from '../orchestration-store'
 import type Database from '../../../../sqlite/sync-database'
-import type { TaskStatus, TaskRow } from '../orchestration-records'
+import type { DispatchStatus, TaskStatus, TaskRow } from '../orchestration-records'
 import { buildOrchestrationTaskDisplayMetadata } from '../../../../../shared/orchestration/orchestration-task-display'
 import { generateId } from '../generated-id'
 import type { TaskRuntimeLineageRow } from '../run-list-page'
@@ -33,6 +33,15 @@ const TASK_RUNTIME_LINEAGE_SQL = `SELECT ${selectColumns(TASK_COLUMNS, 't')},
          LIMIT 1
        )
        WHERE t.id = ?`
+
+type TaskWithDispatchRow = TaskRow & {
+  assignee_handle: string | null
+  dispatch_id: string | null
+  /** The latest attempt's outcome; all three are null unless that attempt failed. */
+  failed_attempt_status: Extract<DispatchStatus, 'failed' | 'circuit_broken'> | null
+  failure_count: number | null
+  last_failure: string | null
+}
 
 export class TaskStore extends OrchestrationStore {
   createTask(task: {
@@ -158,10 +167,7 @@ export class TaskStore extends OrchestrationStore {
     status?: TaskStatus
     ready?: boolean
     runId?: string
-  }): (TaskRow & {
-    assignee_handle: string | null
-    dispatch_id: string | null
-  })[] {
+  }): TaskWithDispatchRow[] {
     const whereClauses: string[] = []
     const params: Database.BindValue[] = []
     if (filter?.runId) {
@@ -179,7 +185,10 @@ export class TaskStore extends OrchestrationStore {
     SELECT
       t.*,
       d.assignee_handle AS assignee_handle,
-      d.id              AS dispatch_id
+      d.id              AS dispatch_id,
+      latest.status        AS failed_attempt_status,
+      latest.failure_count AS failure_count,
+      latest.last_failure  AS last_failure
     FROM tasks t
     LEFT JOIN dispatch_contexts d ON d.rowid = (
       SELECT candidate.rowid
@@ -189,13 +198,18 @@ export class TaskStore extends OrchestrationStore {
       ORDER BY candidate.rowid DESC
       LIMIT 1
     )
+    LEFT JOIN dispatch_contexts latest ON latest.rowid = (
+      SELECT candidate.rowid
+      FROM dispatch_contexts candidate
+      WHERE candidate.task_id = t.id
+      ORDER BY candidate.rowid DESC
+      LIMIT 1
+    ) AND latest.status IN ('failed', 'circuit_broken')
     ${where}
     ORDER BY t.created_at
   `
-    return this.db.prepare(sql).all(...params) as (TaskRow & {
-      assignee_handle: string | null
-      dispatch_id: string | null
-    })[]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects every tasks column plus the five aliased Dispatch columns.
+    return this.db.prepare(sql).all(...params) as TaskWithDispatchRow[]
   }
 
   // Promote children inside the completion transaction so ready work cannot be stranded.

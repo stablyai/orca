@@ -10,6 +10,9 @@ export type TaskListResult = {
     status: string
     assignee_handle?: string | null
     dispatch_id?: string | null
+    failed_attempt_status?: string
+    failure_count?: number | null
+    last_failure?: string | null
     spec_truncated?: boolean
     deps?: string
     parent_id?: string | null
@@ -57,7 +60,11 @@ export const TASK_LIST_VIEW: OrchestrationAgentView<TaskListResult, Record<strin
       deps: task.deps && task.deps !== '[]' ? task.deps : undefined,
       parentId: task.parent_id ?? undefined,
       dispatchId: task.dispatch_id ?? undefined,
-      assignee: task.assignee_handle ?? undefined
+      assignee: task.assignee_handle ?? undefined,
+      lastAttempt: task.failed_attempt_status,
+      failureCount: task.failure_count ?? undefined,
+      lastFailure:
+        task.last_failure == null ? undefined : sliceAtCodeUnitLimit(task.last_failure, 200)
     })),
     runId: r.runId,
     legacyReadOnly: r.legacyReadOnly || undefined

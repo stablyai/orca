@@ -126,11 +126,19 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         runId: run.id
       })
       const tasks = joined.map((row) => {
-        const { assignee_handle, dispatch_id, ...base } = row
-        if (base.status === 'dispatched') {
-          return { ...base, assignee_handle, dispatch_id }
+        const {
+          assignee_handle,
+          dispatch_id,
+          failed_attempt_status,
+          failure_count,
+          last_failure,
+          ...base
+        } = row
+        return {
+          ...base,
+          ...(base.status === 'dispatched' ? { assignee_handle, dispatch_id } : {}),
+          ...(failed_attempt_status ? { failed_attempt_status, failure_count, last_failure } : {})
         }
-        return base
       })
       return {
         runId: run.id,
