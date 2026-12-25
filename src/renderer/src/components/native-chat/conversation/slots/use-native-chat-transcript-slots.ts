@@ -300,9 +300,10 @@ export function useNativeChatTranscriptSlots(
     setLeaving: setLeavingTurnKeys
   })
   // Until the first output the line stands in the live turn's bar, wherever its opener is drawn.
-  const lineInBar =
-    liveLine !== null &&
+  const barLine =
     waitingFor != null &&
     slots.some((slot) => slot.kind === 'message' && slot.status?.workedSeconds === null)
-  return { slots, foldedTurnOf, forkPoint, liveLine, lineInBar, liveStep, botChat, unfoldedForFind }
+      ? liveLine
+      : null
+  return { slots, foldedTurnOf, forkPoint, liveLine, barLine, liveStep, botChat, unfoldedForFind }
 }

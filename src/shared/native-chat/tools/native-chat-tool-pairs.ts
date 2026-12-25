@@ -119,6 +119,11 @@ export function unpairedToolResultIndices(blocks: readonly NativeChatBlock[]): R
 // What folding's pairing of a row left without a result.
 const pendingCalls = new WeakMap<readonly NativeChatBlock[], PendingToolCalls>()
 
+/** `to` is `from` without its unpaired results, so the same calls are open. */
+export function keepPending(from: readonly NativeChatBlock[], to: readonly NativeChatBlock[]) {
+  pendingCalls.set(to, pendingCalls.get(from)!)
+}
+
 /** The calls of a row with neither a state of their own nor a result there. */
 export function openStatelessCalls(blocks: readonly NativeChatBlock[]): NativeChatToolCallBlock[] {
   const open: NativeChatToolCallBlock[] = []

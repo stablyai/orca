@@ -230,7 +230,8 @@ export function createCodexProviderActivityReader(): (
 ) => ProviderFrameActivityUpdate {
   const read = createCodexFrameActivityReader()
   const words = new Map<string, ProviderFrameActivityUpdate>()
-  let shown: string | null = null
+  // Items as they last spoke; one that ended is dropped once it comes last.
+  const order: string[] = []
   return (method, payload, observedAt) => {
     const update = read(method, payload, observedAt)
     const source = record(payload)
@@ -241,22 +242,21 @@ export function createCodexProviderActivityReader(): (
     if (!item) {
       // A retry or a finished compaction leaves no item's words behind.
       words.clear()
+      order.length = 0
+      return update
+    }
+    const shown = order.at(-1)
+    if (update) {
+      words.set(item, update)
+      if (item !== shown) {
+        order.push(item)
+      }
       return update
     }
     words.delete(item)
-    if (update) {
-      words.set(item, update)
-      shown = item
-      return update
-    }
-    if (words.size > 0 && item !== shown) {
-      return undefined
-    }
-    let last: ProviderFrameActivityUpdate = null
-    for ([shown, last] of words) {
-      // Runs to the newest item still open.
-    }
-    return last
+    order.length = order.findLastIndex((id) => words.has(id)) + 1
+    const last = order.at(-1)
+    return last && last === shown ? undefined : (words.get(last ?? '') ?? null)
   }
 }
 

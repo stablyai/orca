@@ -167,7 +167,7 @@ export function NativeChatMessageList({
     slots: allSlots,
     foldedTurnOf,
     liveLine,
-    lineInBar,
+    barLine,
     liveStep,
     forkPoint,
     botChat,
@@ -320,10 +320,9 @@ export function NativeChatMessageList({
     slots: allSlots
   })
 
-  const rowContext = useNativeChatTranscriptRowContext({
+  const sharedRowContext = useNativeChatTranscriptRowContext({
     session,
     turnBot,
-    barLine: lineInBar ? liveLine : null,
     hostWork,
     structuredAttachments,
     expandSignal,
@@ -338,6 +337,7 @@ export function NativeChatMessageList({
     onScrollMessageToTop: scrollMessageToTop,
     onRevealDiff: navigation.revealDiff
   })
+  const rowContext = useMemo(() => ({ ...sharedRowContext, barLine }), [sharedRowContext, barLine])
 
   return (
     <NativeChatBotHomeScope kickoff={botHome} isVisible={isVisible}>
@@ -389,7 +389,7 @@ export function NativeChatMessageList({
                       isFollowingEnd={transcriptScroll.isFollowingEnd}
                       newRowsMarker={newRows.marker}
                     />
-                    {lineInBar ? null : liveLine ? (
+                    {barLine ? null : liveLine ? (
                       <NativeChatTurnActivityLine line={liveLine} context={rowContext} />
                     ) : tail.tailRow === 'awaiting-input' ? (
                       <NativeChatAwaitingInputRow subject={null} pending />
