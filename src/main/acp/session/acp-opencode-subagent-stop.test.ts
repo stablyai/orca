@@ -127,8 +127,8 @@ async function startChatWithSubagent() {
         forget: (subject) => server.dropStructuredStatus(subject),
         publishChildWork: (subject, evidence, provider, authority) => {
           landedSubject = subject
-          const outcome = server.ingestStructuredChildWork(subject, evidence, provider, authority)
-          const views = server.getStructuredChildWorkViews(subject)
+          const outcome = server.structuredChildWork.ingest(subject, evidence, provider, authority)
+          const views = server.structuredChildWork.views(subject)
           if (views.some((v) => v.providerId === CHILD_ID && v.membership === 'live')) {
             childLive.resolve()
           }
@@ -142,11 +142,11 @@ async function startChatWithSubagent() {
           }
           return outcome
         },
-        readChildWork: (subject) => server.getStructuredChildWorkViews(subject),
-        readChildWorkRecords: (subject) => server.getStructuredChildWork(subject),
-        readChildWorkHandles: (subject) => server.getStructuredChildWorkHandles(subject),
+        readChildWork: (subject) => server.structuredChildWork.views(subject),
+        readChildWorkRecords: (subject) => server.structuredChildWork.records(subject),
+        readChildWorkHandles: (subject) => server.structuredChildWork.handles(subject),
         readCommandDetail: (subject, childWorkId) =>
-          server.getStructuredCommandDetail(subject, childWorkId)
+          server.structuredChildWork.commandDetail(subject, childWorkId)
       }
     }
   })
@@ -272,14 +272,14 @@ describe('OpenCode subagent Stop acknowledgement', () => {
 
     await settle()
 
-    expect(server.getStructuredChildWorkViews(subject)).toEqual([
+    expect(server.structuredChildWork.views(subject)).toEqual([
       expect.objectContaining({
         providerId: CHILD_ID,
         membership: 'settled',
         outcome: 'cancelled'
       })
     ])
-    expect(server.getStructuredChildWork(subject)).toEqual([
+    expect(server.structuredChildWork.records(subject)).toEqual([
       expect.objectContaining({
         membership: 'settled',
         outcome: 'cancelled',
@@ -299,7 +299,7 @@ describe('OpenCode subagent Stop acknowledgement', () => {
     await chat.childRefined
     await settle()
 
-    expect(server.getStructuredChildWorkViews(subject)).toEqual([
+    expect(server.structuredChildWork.views(subject)).toEqual([
       expect.objectContaining({
         providerId: CHILD_ID,
         membership: 'settled',
@@ -307,7 +307,7 @@ describe('OpenCode subagent Stop acknowledgement', () => {
         lastMessage: 'Completed audit summary'
       })
     ])
-    const refinedRecords = server.getStructuredChildWork(subject)
+    const refinedRecords = server.structuredChildWork.records(subject)
     expect(refinedRecords).toEqual([
       expect.objectContaining({
         membership: 'settled',
@@ -337,7 +337,7 @@ describe('OpenCode subagent Stop acknowledgement', () => {
     expect(await chat.stopSubagent()).toMatchObject({ ok: true, value: { cancelled: true } })
     await chat.settle()
     expect(chat.relayOpenWork()).toEqual({ task: [], subagent: [[CHILD_ID]] })
-    expect(server.getStructuredChildWorkViews(subject)).toContainEqual(
+    expect(server.structuredChildWork.views(subject)).toContainEqual(
       expect.objectContaining({ providerId: CHILD_ID, membership: 'live' })
     )
 
@@ -348,7 +348,7 @@ describe('OpenCode subagent Stop acknowledgement', () => {
     expect(await chat.stopSubagent()).toMatchObject({ ok: true, value: { cancelled: true } })
     await chat.settle()
     expect(chat.relayOpenWork()).toEqual({ task: [], subagent: [] })
-    expect(server.getStructuredChildWorkViews(subject)).not.toContainEqual(
+    expect(server.structuredChildWork.views(subject)).not.toContainEqual(
       expect.objectContaining({ membership: 'live' })
     )
   })
