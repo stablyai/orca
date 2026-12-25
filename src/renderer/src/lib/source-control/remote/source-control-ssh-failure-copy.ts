@@ -1,8 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import {
-  parseSshGitFailureMessage,
-  type SshGitFailure
-} from '../../../../../shared/git/remotes/git-ssh-failure'
+import { parseSshGitFailureMessage, type SshGitFailure } from '#shared/git/remotes/git-ssh-failure'
 
 export function translateSshGitFailureDetail(message: string): string | null {
   const sshFailure = parseSshGitFailureMessage(message)
