@@ -8,10 +8,15 @@ const CHAR = '(?:[^\\s\\\\/:*?"<>|`[\\]&]|&(?!#?\\w+;))'
 const NAME = `(?:\\*+|\\[+${CHAR}+\\]+|<[^<>\\\\/\\n]+>)?${CHAR}*`
 // A doubled backslash is one the author already escaped; `\|` is a pipe inside a table cell.
 const SEPARATOR = '(?:\\\\(?![\\\\|])|/)'
-const WORD = `(?![_~])${CHAR}+`
+// Punctuation that can follow a closing `_`, `*` or `~~`.
+const CLOSERS = '[.,;:!?)\\]}\'"]*'
+// Never a word of `$math$` or `_emphasis_`: those are Markdown's.
+const WORD = `(?!\\(?[_~])(?:(?!\\$)${CHAR})+`
 // `C:\Users\Ann Lee\.codex`: a space stays inside when the few words after it lead to another separator.
-const SPACE = `(?<![_~*]) (?=${WORD}(?: ${WORD}){0,3}\\\\[A-Za-z0-9.])`
+const SPACE = `(?<![_~*]${CLOSERS}) (?=${WORD}(?: ${WORD}){0,3}\\\\[A-Za-z0-9.])`
 const NAMES = `\\\\(?=[^\\s\\\\|])${NAME}(?:(?:${SEPARATOR}|${SPACE})${NAME})*`
+
+const CLOSING_MARKS = new RegExp(`(?:_+|\\*+|~~+)${CLOSERS}$`)
 
 const SHARE = new RegExp(`^\\\\\\\\[A-Za-z0-9][\\w.$-]*(?=\\\\[A-Za-z0-9])${NAMES}`)
 const ROOTED = [
@@ -37,5 +42,5 @@ export function endsAtWindowsPathRoot(before: string): boolean {
 export function windowsPathLength(before: string, text: string): number {
   const path = (pathAfterRoot(before) ?? SHARE).exec(text)?.[0] ?? ''
   // Marks that close around the path are Markdown's: `_C:\app\.env_`, `~~C:\app\.env~~`, `**C:\app\**`.
-  return path.replace(/(?:_+|\*+|~~+)[.,;:!?)\]}'"]*$/, '').length
+  return path.replace(CLOSING_MARKS, '').length
 }

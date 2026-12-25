@@ -34,4 +34,8 @@ it('keeps the separators of a Windows path that Markdown reads as escapes', () =
   expect(drawn('snake\\_case, $MY\\_VAR, ~\\$5 and .\\*')).toEqual([
     'snake_case, $MY_VAR, ~$5 and .*'
   ])
+  expect(drawn('Saved to C:\\out\\fig.png with $\\alpha$ = 0.05')).toEqual([
+    'Saved to C:\\out\\fig.png with ',
+    ' = 0.05'
+  ])
 })
