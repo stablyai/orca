@@ -93,7 +93,7 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithWork
       this.workspaceViewers.isViewing(worktreeId, paneKey, hostId),
     onStampsWritten: (worktreeId) => {
       this.invalidateResolvedWorktreeCache()
-      this.sortStampNotices.schedule(worktreeId)
+      this.terminalActivity.stampNotices.schedule(worktreeId)
     },
     isHostListPane: (paneKey, worktreeId) =>
       this.agentTransitions.isHostListPane(paneKey, worktreeId),
@@ -214,8 +214,8 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithWork
     }
     // Phone ids cannot disambiguate same-id workspaces on two hosts; guessing would clear another host's unread flag.
     if (!this.isTwinRepoWorkspace(worktreeId) && writeUnreadFlag(this.store, workspace, false)) {
-      this.sortStampNotices.cancel(worktreeId)
-      this.notifySortStampsChanged(worktreeId)
+      this.terminalActivity.stampNotices.cancel(worktreeId)
+      this.terminalActivity.notifyStamped(worktreeId)
     }
     return this.workspaceViewers.openPhoneSession(worktreeId)
   }
@@ -248,7 +248,7 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithWork
       detachTransitions()
       detachActivity()
       this.sidebarTemporal.dispose()
-      this.sortStampNotices.dispose()
+      this.terminalActivity.stampNotices.dispose()
     }
   }
 

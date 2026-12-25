@@ -1,9 +1,7 @@
-import type { RuntimeWorkspaceSelection } from '../../workspaces/runtime-workspace-selection'
 import type { StructuredAgentSessionHostRequest as ChatHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import type { RuntimeServiceCommandSurface } from '../../construction/runtime-service-command-surface'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { OrcaRuntimeWithCloseStructuredAgentSessionTab as ChatPresentation } from '../../session-tabs/chat/structured-session-tab-close'
-import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
 import type { BrowserNetworkExecutionHost } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
@@ -65,15 +63,11 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   declare registerSubscriptionCleanup: RuntimeServiceCommandSurface['registerSubscriptionCleanup']
   declare cleanupSubscription: RuntimeServiceCommandSurface['cleanupSubscription']
 
-  protected abstract resolveBrowserWorkspace(selector: string): Promise<ResolvedWorktree>
   protected abstract resolveBrowserNetworkExecutionHostForWorktree(worktree?: {
     id: string
     repoId?: string
     hostId?: WorkspaceSessionPartitionId
   }): BrowserNetworkExecutionHost | Promise<BrowserNetworkExecutionHost>
-  abstract getAuthoritativeWindowId(missingWindowMessage?: string): number
-  protected abstract getAvailableAuthoritativeWindowId(): number | null
-  protected abstract hasAuthoritativeWindow(): boolean
   protected abstract markHeadlessBrowserSessionTabActive(
     worktreeId: string | undefined,
     browserPageId: string,
@@ -94,7 +88,6 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     browserPageId: string,
     options?: { skipSavedClose?: boolean }
   ): boolean
-  protected abstract readonly workspaceSelection: RuntimeWorkspaceSelection
   protected abstract resolveEmulatorCleanupWorkspaceId(selector: string): Promise<string>
   ownerWindowKeyForWorkspaceKey(_workspaceKey: string): string | null {
     return null
@@ -193,7 +186,8 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
         ),
       // Creating tabs, unlike page commands, needs a workspace this runtime owns.
       resolveBrowserWorkspace: (selector) =>
-        resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveBrowserWorkspace(selector),
+        resolveRemoteCliBrowserScopeSelector(selector) ??
+        this.workspaceSelection.resolveForBrowser(selector),
       getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(this),
       getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(this),
       isSharedBrowserWorkspace: (readWorkspace) => isSharedBotWorkspace(this.store, readWorkspace),
@@ -203,8 +197,8 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
         peekDesktopBrowserBridgeRegistry(this)?.unroutedReason() ?? null,
       resolveBrowserNetworkExecutionHost: (worktree) =>
         this.resolveBrowserNetworkExecutionHostForWorktree(worktree),
-      getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),
-      getAvailableAuthoritativeWindowId: () => this.getAvailableAuthoritativeWindowId(),
+      getAuthoritativeWindowId: () => this.graphAuthority.requireLiveWindowId(),
+      getAvailableAuthoritativeWindowId: () => this.graphAuthority.liveWindowId(),
       ownerWindowKeyForBrowserTarget: (target) => this.ownerWindowKeyForBrowserTarget(target),
       getOffscreenBrowserBackend: () => this.browserHostBindings.offscreenBackend,
       markHeadlessBrowserSessionTabActive: this.markHeadlessBrowserSessionTabActive.bind(this),
@@ -237,7 +231,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
       resolveEmulatorWorkspaceId: (selector) => this.workspaceSelection.resolveEmulatorId(selector),
       resolveEmulatorCleanupWorkspaceId: (selector) =>
         this.resolveEmulatorCleanupWorkspaceId(selector),
-      getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),
+      getAuthoritativeWindowId: () => this.graphAuthority.requireLiveWindowId(),
       ownerWindowKeyForWorkspace: (worktreeId) => this.ownerWindowKeyForWorkspaceKey(worktreeId),
       getNotifier: () => this.notifier,
       getEmulatorTabs: () => this.emulatorTabsHost(),
@@ -286,4 +280,12 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     this.remoteFetches,
     () => this.notifier
   )
+
+  getBrowserRemoteViewerPages(): string[] {
+    return this.edgeCommands.getBrowserRemoteViewerPages()
+  }
+
+  emulatorPortsWatchedBy(device: string): ReadonlySet<number> {
+    return this.edgeCommands.emulatorPortsWatchedBy(device)
+  }
 }
