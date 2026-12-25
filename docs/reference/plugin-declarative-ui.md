@@ -292,9 +292,15 @@ selected tab, loading placeholders, danger or warning text and boxes), and `--js
 (`main`), check mounts it on the same host first, so the panel's `plugin.request` reaches its
 `orca.panels.handle` handlers as in Orca; a worker that fails to activate is reported as an issue
 named after its file. Both commands run the plugin's code on your machine with your full access,
-outside Orca's sandbox, so run them only on code you trust. They use the `node` on PATH when it is
-20.6 or newer (the first with `module.register`), else the Node built into Orca, so authors need no
-Node install.
+outside Orca's sandbox, so run them only on code you trust. The child gets a throwaway home and
+temp folder (`HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `XDG_CONFIG_HOME`,
+`XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`, `TMPDIR`/`TMP`/`TEMP`, and on Windows
+`HOMEDRIVE`/`HOMEPATH`) and no inherited `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `KIRO_HOME`,
+`DSH_HOME` or `ORCA_*` variable (the runner sets only `ORCA_PLUGIN_TEST_ROOT` and, for check,
+`ORCA_PLUGIN_CHECK_PANELS`), so a plugin that resolves its home from the environment writes there
+instead of your real `~/.codex` or `~/.claude` (`os.userInfo().homedir` still names the real
+home). They use the `node` on PATH when it is 20.6 or newer (the first with `module.register`),
+else the Node built into Orca, so authors need no Node install.
 
 ### Check scenarios
 
