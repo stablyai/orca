@@ -71,7 +71,7 @@ export function beginSlowSourcePaste(
         })
       }
       if (paste.cancelled || !paste.isShellCurrent()) {
-        return { text: '', filePaths: [], linkHtml: '', hasImage: false, nothingElseToPaste: true }
+        return { ...content, text: '', filePaths: [], nothingElseToPaste: true }
       }
       const focusIsCurrent = isTerminalPanePasteFocusCurrent({
         requireSameFocusedElement: true,
