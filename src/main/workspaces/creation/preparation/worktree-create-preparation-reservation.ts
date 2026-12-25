@@ -1,7 +1,7 @@
-import type { PreparedCheckoutMissReason } from '../../../../shared/worktree/create-timing-vocabulary'
-import type { AddWorktreeOptions } from '../../../git/worktree-operation-options'
-import { measureRetargetDivergence } from '../../../git/worktree-base-divergence'
-import { resolveLocalWorktreeBaseRef } from '../../../git/worktree-base-ref-probe'
+import type { PreparedCheckoutMissReason } from '../../../../shared/worktree/creation/create-timing-vocabulary'
+import type { AddWorktreeOptions } from '../../../git/worktrees/worktree-operation-options'
+import { measureRetargetDivergence } from '../../../git/worktrees/creation/worktree-base-divergence'
+import { resolveLocalWorktreeBaseRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
 import { preparationPathKey, selectPreparationForCreate } from './worktree-create-preparation-claim'
 import {
   listPreparations,
@@ -82,10 +82,14 @@ export async function reservePreparation(
     }
   }
   const entry = selection.candidate
+  const reservation = takePreparation(entry, selection.canonicalBase)
+  if (!reservation) {
+    return { status: 'miss', reason: 'none_armed' }
+  }
   return {
     status: 'reserved',
     entry,
-    reservation: takePreparation(entry, selection.canonicalBase),
+    reservation,
     retargeted: selection.kind === 'retarget',
     canonicalBase: selection.canonicalBase
   }

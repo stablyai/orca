@@ -1,52 +1,47 @@
-import { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import { OrcaRuntimeWithWorktreeTerminalStops } from '../stop/runtime-worktree-terminal-stops'
+
 import {
   floatingWorkspaceToWorktree,
   isFloatingWorkspaceSelector
-} from '../../../../shared/floating-workspace-worktree'
-import { resolveFloatingTerminalCwd } from '../../../ipc/floating-workspace-directory'
-import type { BrowserNetworkExecutionHost } from '../../../../shared/browser-network-execution-host'
+} from '../../../../shared/workspace/identity/floating-workspace-worktree'
+import { resolveFloatingTerminalCwd } from '../../../workspaces/paths/floating-workspace-directory'
+import type { BrowserNetworkExecutionHost } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import {
+  type ExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   getConnectionExecutionHostId,
   getWorktreeExecutionHostId,
   parseExecutionHostId
-} from '../../../../shared/execution-host'
-import { resolveRuntimeBrowserNetworkExecutionHost } from '../../runtime-browser-network-execution-host'
-import { resolveLocalProjectRuntimeForWorktreeId } from '../../../local-project-runtime-resolution'
+} from '../../../../shared/execution-host/execution-host'
+import { resolveRuntimeBrowserNetworkExecutionHost } from '../../browser/network/runtime-browser-network-execution-host'
+import { resolveLocalProjectRuntimeForWorktreeId } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { getRegisteredSshState } from '../../../ssh/targets/ssh-target-registry'
 import {
   resolveWorktreeHostRouting,
   resolveWorktreeLaunchHost
-} from '../../worktree-launch-host-repo'
-import { folderWorkspaceKey, parseWorkspaceKey } from '../../../../shared/workspace-scope'
-import type { FolderWorkspace } from '../../../../shared/folder-workspace-types'
-import type { ResolvedWorktree } from '../../runtime-worktree-path-identity'
-import type { Worktree } from '../../../../shared/worktree/types'
-import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspace-worktree'
-import type { TerminalWorkspaceLaunchScope } from '../../runtime-legacy-worker-terminal-recovery-types'
-import { resolveTerminalStartupCwd } from '../../../../shared/terminal-startup-cwd'
-import type { ResolvedTerminalWorkspaceLaunchTarget } from '../../orca-runtime-core'
-import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../orca-runtime-core'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
-import { homedir } from 'node:os'
-import { getExplicitWorktreeIdSelector } from '../../runtime-worktree-selection'
+} from '../../workspaces/catalog/worktree-launch-host-repo'
 import {
-  WORKTREE_ID_SEPARATOR,
-  getRepoIdFromWorktreeId,
-  worktreeIdsEqual
-} from '../../../../shared/worktree/id'
-import { getPtyExecutionHost } from '../../../../shared/terminal-execution-host'
-import { WorktreeIdRequiresFullPathError } from '../../runtime-worktree-lineage-resolution'
-import { triggerTerminalSpawnPushTargetMaterialization } from '../../runtime-terminal-spawn-push-target-materialization'
-import { resolveCreatedWorktreeTerminalTarget } from '../../runtime-created-worktree-terminal-target'
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { launchTargetGitSelector } from '../../workspaces/catalog/launch-target-git-selector'
+import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
+import type { Worktree } from '../../../../shared/worktree/types'
+import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
-export type TerminalWorkspaceCreationEvidence = [
-  createdWorktree?: Worktree,
-  resolvedWorktree?: ResolvedWorktree,
-  resolvedFolder?: FolderWorkspace
-]
-
+import type { ResolvedTerminalWorkspaceLaunchTarget } from './terminal-workspace-launch-target'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { homedir } from 'node:os'
+import { getExplicitWorktreeIdSelector } from '../../workspaces/catalog/runtime-worktree-selection'
+import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { WORKTREE_ID_SEPARATOR } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import { WorktreeIdRequiresFullPathError } from '../../workspaces/lineage/worktree-id-requires-full-path-error'
+import { triggerWorktreeLaunchPushTargetMaterialization } from './runtime-terminal-spawn-push-target-materialization'
+import { resolveCreatedWorktreeTerminalTarget } from './runtime-created-worktree-terminal-target'
+import { ephemeralSetupTerminalSelectorId } from '../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 // Why: folder and floating workspaces have no worktree row, so no parent, children or lineage.
 function withoutWorktreeLineage(worktree: Worktree): ResolvedWorktree {
   return {
@@ -64,7 +59,7 @@ function withoutWorktreeLineage(worktree: Worktree): ResolvedWorktree {
   }
 }
 
-export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree extends OrcaRuntimeWithTransitionGraphReloadToTerminalState {
+export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree extends OrcaRuntimeWithWorktreeTerminalStops {
   protected resolveBrowserNetworkExecutionHostForWorktree(worktree?: {
     id: string
     repoId?: string
@@ -94,11 +89,10 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
   }
 
   protected async resolveEmulatorCleanupWorkspaceId(selector: string): Promise<string> {
-    const workspaceSelector = selector.startsWith('id:') ? selector.slice(3) : selector
-    const parsed = parseWorkspaceKey(workspaceSelector)
+    const parsed = parseWorkspaceKey(selector.startsWith('id:') ? selector.slice(3) : selector)
     return parsed?.type === 'folder'
       ? folderWorkspaceKey(parsed.folderWorkspaceId)
-      : this.resolveEmulatorWorkspaceId(selector)
+      : this.workspaceSelection.resolveEmulatorId(selector)
   }
 
   // Floating terminals and chats must use the panel's configured floating directory.
@@ -117,17 +111,10 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
     return withoutWorktreeLineage(folderWorkspaceToWorktree(folderWorkspace))
   }
 
-  resolveWorkspaceTerminalStartupCwd(
-    workspace: Pick<TerminalWorkspaceLaunchScope, 'path'>,
-    requestedCwd?: string | null
-  ): string | undefined {
-    return resolveTerminalStartupCwd(workspace.path, requestedCwd)
-  }
-
   async resolveTerminalWorkspaceLaunchScope(
     selector: string,
     createdWorktree?: Worktree,
-    options: { wslUserAct?: boolean } = {},
+    options: { wslUserAct?: boolean; readOnly?: boolean } = {},
     resolvedWorktree?: ResolvedWorktree,
     resolvedFolder?: FolderWorkspace
   ): Promise<TerminalWorkspaceLaunchScope> {
@@ -145,17 +132,18 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
   protected async resolveTerminalWorkspaceLaunchTarget(
     selector: string,
     createdWorktree?: Worktree,
-    options: { wslUserAct?: boolean } = {},
+    options: { wslUserAct?: boolean; readOnly?: boolean } = {},
     resolvedWorktree?: ResolvedWorktree,
     resolvedFolder?: FolderWorkspace,
     checkPath = true
   ): Promise<ResolvedTerminalWorkspaceLaunchTarget> {
-    if (isFloatingWorkspaceSelector(selector)) {
-      // Why no managed worktree: the floating sentinel has no repo or worktree record behind it.
+    const setupTerminalId = ephemeralSetupTerminalSelectorId(selector)
+    if (setupTerminalId || isFloatingWorkspaceSelector(selector)) {
+      // No repo/worktree row behind either; setup panels open in home, like their own window spawn.
       return {
         scope: {
-          id: FLOATING_TERMINAL_WORKTREE_ID,
-          path: await this.resolveFloatingWorkspacePath(),
+          id: setupTerminalId ?? FLOATING_TERMINAL_WORKTREE_ID,
+          path: setupTerminalId ? homedir() : await this.resolveFloatingWorkspacePath(),
           connectionId: null,
           repo: null,
           folderWorkspace: null
@@ -164,11 +152,12 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
       }
     }
 
-    const folderScope = await this.resolveFolderWorkspaceLaunchScope(
+    const folderScope = await this.workspaceSelection.folderLaunchScope(
       selector,
       options,
       resolvedFolder,
-      checkPath
+      // A read must not touch the disk: a WSL UNC path would start its distro.
+      checkPath && !options.readOnly
     )
     if (folderScope) {
       return {
@@ -177,9 +166,7 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
       }
     }
 
-    const workspaceSelector = selector.startsWith('id:') ? selector.slice(3) : selector
-    const parsed = parseWorkspaceKey(workspaceSelector)
-    const worktreeSelector = parsed?.type === 'worktree' ? `id:${parsed.worktreeId}` : selector
+    const worktreeSelector = launchTargetGitSelector(selector) ?? selector
     const worktree =
       resolvedWorktree ??
       resolveCreatedWorktreeTerminalTarget(this.store, selector, createdWorktree) ??
@@ -191,49 +178,16 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
     }
     // Metadata only (display name, hook settings); the routing decision is `resolution.connectionId`.
     const repo = resolution.repo ?? this.store?.getRepo(worktree.repoId) ?? null
-    triggerTerminalSpawnPushTargetMaterialization(
-      worktree.path,
-      worktree.pushTarget,
-      repo,
-      this.store,
-      worktree.repoId,
-      worktree.id
-    )
+    triggerWorktreeLaunchPushTargetMaterialization(worktree, repo, this.store, options)
     return {
       scope: {
         id: worktree.id,
-        path: worktree.path,
+        path: worktree.taskFolderRoot ?? worktree.path,
         connectionId: resolution.connectionId,
         repo,
         folderWorkspace: null
       },
       managedWorktree: worktree
-    }
-  }
-
-  protected buildTerminalWorkspaceEnv(
-    scope: TerminalWorkspaceLaunchScope,
-    baseEnv: Record<string, string>,
-    agentTeamsEnv?: Record<string, string>
-  ): Record<string, string> {
-    const cleanBaseEnv = { ...baseEnv }
-    for (const key of AGENT_HOOK_RUNTIME_ENV_KEYS) {
-      delete cleanBaseEnv[key]
-    }
-    // Spawn stamps pane ids and jcode dir; match the window's ORCA_WORKSPACE_ID for every workspace kind.
-    const env = {
-      ...cleanBaseEnv,
-      ...agentTeamsEnv,
-      ...this.buildAgentHookPtyEnv?.(),
-      ORCA_WORKSPACE_ID: scope.id
-    }
-    if (!scope.folderWorkspace) {
-      return env
-    }
-    return {
-      ...env,
-      ORCA_PROJECT_GROUP_ID: scope.folderWorkspace.projectGroupId,
-      ORCA_WORKSPACE_ROOT: scope.folderWorkspace.folderPath
     }
   }
 

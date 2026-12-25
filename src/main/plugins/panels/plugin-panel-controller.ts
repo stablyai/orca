@@ -15,20 +15,19 @@ import {
   buildPluginPanelShellHtml,
   type PluginFrameSurface
 } from '../../../shared/plugins/frames/plugin-panel-shell'
-import type { ValidDiscoveredPlugin } from '../plugin-discovery'
-import type { PluginHostCaller } from '../plugin-service-host-call'
+import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import type { PluginHostCaller } from '../runtime/plugin-service-host-call'
 import { getPluginHostMethodSpec } from '../../../shared/plugins/workers/plugin-host-api'
-import type { PluginContentVerifier } from '../plugin-content-integrity'
-import {
-  PLUGIN_PANEL_ENTRY_MAX_BYTES,
-  readContainedPluginArtifactText
-} from '../plugin-artifact-validation'
+import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
+import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-entry-limits'
+import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
 import {
   PluginPanelSessions,
   type PluginPanelSessionBinding,
   type ResolvedPluginPanelSession
-} from './plugin-panel-sessions'
+} from './panel-lifetime/plugin-panel-sessions'
 import type { PluginPanelCaller } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type PluginPanelControllerOptions = {
   resolveApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
@@ -176,6 +175,7 @@ export class PluginPanelController {
       binding.surface,
       {
         ...(origin.desktop ? { webContentsId: origin.callerWebContentsId } : {}),
+        ...(origin.desktop && parsed.data.click ? { click: parsed.data.click } : {}),
         panel: panelCaller(binding)
       }
     )
@@ -312,9 +312,7 @@ export class PluginPanelController {
       }
       return html
     } catch (error) {
-      log(
-        `${surface} entry ${entryPath} rejected: ${error instanceof Error ? error.message : String(error)}`
-      )
+      log(`${surface} entry ${entryPath} rejected: ${errorMessage(error)}`)
       return null
     }
   }

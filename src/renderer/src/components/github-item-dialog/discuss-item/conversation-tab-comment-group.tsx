@@ -5,14 +5,15 @@ import {
   AccordionItem,
   AccordionTrigger
 } from '@/components/ui/accordion'
+import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
 import {
   getPRCommentGroupCount,
   getPRCommentGroupId,
   getPRCommentGroupRoot,
   isResolvedPRCommentGroup,
   type PRCommentGroup
-} from '../../../../../shared/pr-comment-groups'
-import { translate } from '@/i18n/i18n'
+} from '../../../../../shared/source-control/review-comments/pr-comment-groups'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   ConversationTabCommentCard,
   type ConversationTabCommentCardProps
@@ -20,23 +21,27 @@ import {
 
 export function ConversationTabCommentGroup({
   group,
+  resolvedReplyingTo,
   ...commentCardProps
-}: { group: PRCommentGroup } & Omit<
+}: { group: PRCommentGroup; resolvedReplyingTo: number | null } & Omit<
   ConversationTabCommentCardProps,
-  'comment' | 'isReply'
+  'comment' | 'isReply' | 'isReplying'
 >): React.JSX.Element {
+  const t = useTranslate()
   const cards =
     group.kind === 'thread'
       ? [
           <ConversationTabCommentCard
             key={group.root.id}
             comment={group.root}
+            isReplying={resolvedReplyingTo === group.root.id}
             {...commentCardProps}
           />,
           ...group.replies.map((reply) => (
             <ConversationTabCommentCard
               key={reply.id}
               comment={reply}
+              isReplying={resolvedReplyingTo === reply.id}
               isReply
               {...commentCardProps}
             />
@@ -46,15 +51,20 @@ export function ConversationTabCommentGroup({
           <ConversationTabCommentCard
             key={group.comment.id}
             comment={group.comment}
+            isReplying={resolvedReplyingTo === group.comment.id}
             {...commentCardProps}
           />
         ]
 
-  if (!isResolvedPRCommentGroup(group)) {
-    return <div className="flex min-w-0 flex-col gap-3">{cards}</div>
+  const root = getPRCommentGroupRoot(group)
+  if (root.hiddenReason || !isResolvedPRCommentGroup(group)) {
+    return (
+      <HiddenCommentFold hiddenReason={root.hiddenReason} author={root.author}>
+        <div className="flex min-w-0 flex-col gap-3">{cards}</div>
+      </HiddenCommentFold>
+    )
   }
 
-  const root = getPRCommentGroupRoot(group)
   const count = getPRCommentGroupCount(group)
   return (
     <Accordion type="single" collapsible>
@@ -65,14 +75,14 @@ export function ConversationTabCommentGroup({
         <AccordionTrigger className="px-3 py-2 text-[13px] text-muted-foreground hover:bg-accent/30">
           <span className="min-w-0 truncate">
             {group.kind === 'thread'
-              ? translate(
+              ? t(
                   'auto.components.GitHubItemDialog.resolvedThreadBy',
                   'Resolved thread by {{author}}',
                   {
                     author: root.author
                   }
                 )
-              : translate(
+              : t(
                   'auto.components.GitHubItemDialog.resolvedCommentBy',
                   'Resolved comment by {{author}}',
                   {

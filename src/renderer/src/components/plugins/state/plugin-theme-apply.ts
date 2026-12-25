@@ -1,19 +1,33 @@
-import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import type { PluginThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-theme-artifact'
-import type { PluginTerminalThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
+// @protected-copy scope=file
+// Why: its Now using / Switch back keys are reused by the language-pack Try it toast.
 import { translate } from '@/i18n/i18n'
-import { resolveDocumentTheme } from '@/lib/document-theme'
-import { pluginAppThemeSlotUpdate } from '../../../../../shared/plugin-theme-settings'
+import { resolveDocumentTheme } from '@/app-shell/appearance/document-theme'
+import {
+  MATCH_TERMINAL_APP_THEME,
+  pluginAppThemeSlotUpdate
+} from '../../../../../shared/plugins/appearance/plugin-theme-settings'
 import {
   hasTerminalColorOverrides,
   TERMINAL_COLOR_OVERRIDES_SETTING
-} from '../../../../../shared/terminal-color-overrides'
-import { withTerminalPluginPalettes } from '@/lib/terminal-plugin-palettes'
-import { useAppStore } from '@/store'
-import { PLUGIN_ACTION_TOAST_DURATION_MS } from './plugin-action-toast'
-import { usePluginIconThemeStore } from '@/store/plugin-icon-themes'
-import { usePluginThemeStore, usePluginTerminalThemeStore } from '@/store/plugin-themes'
+} from '../../../../../shared/terminal-themes/terminal-color-overrides'
+import {
+  DEFAULT_TERMINAL_THEME_DARK,
+  DEFAULT_TERMINAL_THEME_LIGHT
+} from '../../../../../shared/terminal-themes/terminal-theme-defaults'
+import { withTerminalPluginPalettes } from '@/lib/terminal/themes/terminal-plugin-palettes'
+import { BUILTIN_TERMINAL_THEME_NAMES } from '@/lib/terminal/appearance/terminal-theme'
+import { disambiguatedPluginContentLabels } from '@/lib/plugins/plugin-name-disambiguation'
+import type { PluginContentLabelItem } from '@/lib/plugins/plugin-name-disambiguation'
+import { useAppStore } from '@/store/index'
+import { showThemeAppliedToast } from './plugin-action-toast'
+import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
+import {
+  usePluginThemeStore,
+  usePluginTerminalThemeStore
+} from '@/store/plugins/appearance/plugin-themes'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { PluginThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-theme-artifact'
+import type { PluginTerminalThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
 
 export function isPluginAppThemeSelected(
   settings: Pick<GlobalSettings, 'pluginAppThemeDark' | 'pluginAppThemeLight'>,
@@ -22,6 +36,20 @@ export function isPluginAppThemeSelected(
   return (
     (theme.base === 'dark' ? settings.pluginAppThemeDark : settings.pluginAppThemeLight) ===
     theme.id
+  )
+}
+
+export function pluginTerminalFor(
+  theme: PluginThemeRegistration,
+  terminals: readonly PluginTerminalThemeRegistration[]
+): PluginTerminalThemeRegistration | null {
+  const own = terminals.filter(
+    (terminal) =>
+      terminal.pluginKey === theme.pluginKey &&
+      (terminal.mode === theme.base || terminal.mode === 'unknown')
+  )
+  return (
+    own.find((terminal) => terminal.label === theme.label) ?? (own.length === 1 ? own[0] : null)
   )
 }
 
@@ -80,6 +108,15 @@ export function terminalThemeUpdate(
   )
 }
 
+/** The name the theme's picker shows it by, so the toast names the same one. */
+function shownLabel(
+  theme: { id: string; label: string },
+  pickerThemes: readonly PluginContentLabelItem[],
+  builtInLabels: readonly string[] = []
+): string {
+  return disambiguatedPluginContentLabels(pickerThemes, builtInLabels).get(theme.id) ?? theme.label
+}
+
 /** Puts one just-installed app theme in its mode's slot, as picking it there would. */
 export async function applyPluginAppThemeToSlot(
   pluginKey: string,
@@ -96,6 +133,75 @@ export async function applyPluginAppThemeToSlot(
   }
   await useAppStore.getState().updateSettings(pluginAppThemeSlotUpdate(pick.base, theme.id))
   return true
+}
+
+/** The terminal themes applying a pack selects. */
+function packTerminalPicks(
+  ownTerminals: readonly PluginTerminalThemeRegistration[],
+  dark: boolean
+): PluginTerminalThemeRegistration[] {
+  const terminalFor = (mode: 'light' | 'dark'): PluginTerminalThemeRegistration | undefined =>
+    ownTerminals.find((theme) => theme.mode === mode)
+  const terminalPicks = [terminalFor('light'), terminalFor('dark')].filter(
+    (theme) => theme !== undefined
+  )
+  if (terminalPicks.length === 0 && ownTerminals[0]) {
+    terminalPicks.push(ownTerminals[0])
+  }
+  const shownMode = dark ? 'dark' : 'light'
+  if (terminalPicks.length === 1 && terminalPicks[0].mode !== shownMode) {
+    // Why: a lone terminal theme for the other mode would fill a slot nobody sees right now.
+    terminalPicks[0] = { ...terminalPicks[0], mode: 'unknown' }
+  }
+  return terminalPicks
+}
+
+/** Defaults for the slots still on a terminal theme that came with a pack `next` replaces. */
+function replacedPackTerminalReset(
+  settings: GlobalSettings,
+  next: Partial<GlobalSettings>,
+  apps: readonly PluginThemeRegistration[],
+  terminals: readonly PluginTerminalThemeRegistration[]
+): Partial<GlobalSettings> {
+  const after = { ...settings, ...next }
+  const reset: Partial<GlobalSettings> = {}
+  for (const slot of ['dark', 'light'] as const) {
+    const dark = slot === 'dark'
+    const key = dark ? 'terminalThemeDark' : 'terminalThemeLight'
+    const current = settings[key]
+    const owner = terminals.find((theme) => theme.id === current)?.pluginKey
+    // Why: without a separate light theme the dark slot shows in both modes and the light one in none.
+    const shownIn = settings.terminalUseSeparateLightTheme
+      ? [slot]
+      : dark
+        ? (['dark', 'light'] as const)
+        : []
+    const appSelections = (from: GlobalSettings) =>
+      shownIn.map((mode) => (mode === 'dark' ? from.pluginAppThemeDark : from.pluginAppThemeLight))
+    const ownerApps = (from: GlobalSettings) =>
+      apps.filter((app) => app.pluginKey === owner && appSelections(from).includes(app.id))
+    const replaced = ownerApps(settings)
+    if (
+      replaced.length === 0 ||
+      ownerApps(after).length > 0 ||
+      appSelections(after).includes(MATCH_TERMINAL_APP_THEME) ||
+      hasTerminalColorOverrides(settings, slot)
+    ) {
+      continue
+    }
+    const ownerTerminals = terminals.filter((theme) => theme.pluginKey === owner)
+    // Why: another variant of the pack is the user's own pick and stays.
+    const automatic = [
+      ...packTerminalPicks(ownerTerminals, dark).map(
+        (theme) => terminalThemeSlotUpdate(theme, dark)[key]
+      ),
+      ...replaced.map((app) => pluginTerminalFor(app, terminals)?.id)
+    ]
+    if (automatic.includes(current)) {
+      reset[key] = dark ? DEFAULT_TERMINAL_THEME_DARK : DEFAULT_TERMINAL_THEME_LIGHT
+    }
+  }
+  return Object.keys(reset).length > 0 ? withTerminalPluginPalettes(after, reset, terminals) : {}
 }
 
 /**
@@ -125,19 +231,7 @@ export async function applyPluginThemesNow(pluginKey: string): Promise<boolean> 
   const appSlots = [appFor('light'), appFor('dark')].filter((theme) => theme !== undefined)
   // Why: with one app theme, the app shows that theme's mode once applied.
   const dark = appSlots.length === 1 ? appSlots[0].base === 'dark' : currentlyDark
-  const terminalFor = (mode: 'light' | 'dark'): PluginTerminalThemeRegistration | undefined =>
-    ownTerminals.find((theme) => theme.mode === mode)
-  const terminalPicks = [terminalFor('light'), terminalFor('dark')].filter(
-    (theme) => theme !== undefined
-  )
-  if (terminalPicks.length === 0 && ownTerminals[0]) {
-    terminalPicks.push(ownTerminals[0])
-  }
-  const shownMode = dark ? 'dark' : 'light'
-  if (terminalPicks.length === 1 && terminalPicks[0].mode !== shownMode) {
-    // Why: a lone terminal theme for the other mode would fill a slot nobody sees right now.
-    terminalPicks[0] = { ...terminalPicks[0], mode: 'unknown' }
-  }
+  const terminalPicks = packTerminalPicks(ownTerminals, dark)
   // Why null, not undefined: an absent key would not overwrite what this apply set.
   const previous: Partial<GlobalSettings> = {
     theme: settings.theme,
@@ -159,22 +253,31 @@ export async function applyPluginThemesNow(pluginKey: string): Promise<boolean> 
     next.theme = dark ? 'dark' : 'light'
   }
   next = { ...next, ...(icon ? { pluginIconTheme: icon.id } : {}) }
+  if (ownTerminals.length === 0) {
+    next = { ...next, ...replacedPackTerminalReset(settings, next, apps, terminals) }
+  }
   for (const theme of terminalPicks) {
     next = { ...next, ...terminalThemeUpdate({ ...settings, ...next }, theme, dark, terminals) }
   }
   await updateSettings(next)
   const shown = appSlots.find((theme) => (theme.base === 'dark') === dark)
-  const label = (shown ?? icon ?? terminalPicks[0])?.label ?? ''
-  toast.success(
+  const label = shown
+    ? shownLabel(
+        shown,
+        apps.filter((theme) => theme.base === shown.base)
+      )
+    : icon
+      ? shownLabel(icon, icons)
+      : terminalPicks[0]
+        ? shownLabel(terminalPicks[0], terminals, BUILTIN_TERMINAL_THEME_NAMES)
+        : ''
+  showThemeAppliedToast(
     translate('auto.components.settings.pluginThemeApply.nowUsing', 'Now using {{value0}}', {
       value0: label
     }),
     {
-      duration: PLUGIN_ACTION_TOAST_DURATION_MS,
-      action: {
-        label: translate('auto.components.settings.pluginThemeApply.switchBack', 'Switch back'),
-        onClick: () => void useAppStore.getState().updateSettings(previous)
-      }
+      label: translate('auto.components.settings.pluginThemeApply.switchBack', 'Switch back'),
+      onClick: () => void useAppStore.getState().updateSettings(previous)
     }
   )
   return true

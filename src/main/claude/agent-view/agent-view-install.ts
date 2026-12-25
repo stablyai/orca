@@ -4,39 +4,41 @@ import {
   markerName,
   planClaudeAgentViewInstall,
   planClaudeAgentViewDisable,
-  withoutOwnedBinding
+  planOwnedBindingRemoval
 } from './agent-view-binding-plan'
 import { dirname, join, posix } from 'node:path'
 import { existsSync, rmSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import type { SFTPWrapper } from 'ssh2'
-import { writeHooksJson, type HooksConfig } from '../../agent-hooks/installer-utils'
+import { writeHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-write'
+import type { HooksConfig } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import {
   readHooksJson,
   parseHooksJsonText,
   readHooksJsonWithRaw
-} from '../../agent-hooks/hooks-json-read'
-import { writeHooksJsonAsync } from '../../agent-hooks/hooks-json-write-async'
+} from '../../agent-hooks/installation/configuration/hooks-json-read'
+import { writeHooksJsonAsync } from '../../agent-hooks/installation/configuration/hooks-json-write-async'
 import {
   claudeAgentViewChord,
   parseClaudeAgentViewBindings,
+  removeClaudeAgentViewBindings,
   serializeClaudeAgentViewBindings
 } from './agent-view-keybindings'
 import {
   readHooksJsonRemote,
-  readTextFileRemote,
-  writeHooksJsonRemote,
-  renamePlain
-} from '../../agent-hooks/installer-utils-remote'
-import { CLAUDE_AGENT_VIEW_PLUGIN } from '../../../shared/claude-agent-view'
+  writeHooksJsonRemote
+} from '../../agent-hooks/installation/configuration/hooks-json-remote'
+import { readTextFileRemote } from '../../agent-hooks/installation/remote/hook-text-files-remote'
+import { renamePlain } from '../../agent-hooks/installation/remote/hook-sftp-operations'
+import { CLAUDE_AGENT_VIEW_PLUGIN } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
 // Called only after the user opts in; a surviving marker remembers deletions and edited chords.
 export function installClaudeAgentView(configPath: string): boolean {
   const configDir = dirname(configPath)
   const keybindings = join(configDir, 'keybindings.json')
-  const { raw } = readHooksJsonWithRaw(keybindings)
-  const config = raw === null ? readHooksJson(keybindings) : parseClaudeAgentViewBindings(raw)
+  const { raw, config: rawConfig } = readHooksJsonWithRaw(keybindings)
+  const config = raw === null ? rawConfig : parseClaudeAgentViewBindings(raw)
   if (!config) {
     return false
   }
@@ -69,13 +71,13 @@ export function removeClaudeAgentView(configPath: string): void {
     return
   }
   const keybindings = join(configDir, 'keybindings.json')
-  const { raw } = readHooksJsonWithRaw(keybindings)
-  const config = raw === null ? readHooksJson(keybindings) : parseClaudeAgentViewBindings(raw)
+  const { raw, config: rawConfig } = readHooksJsonWithRaw(keybindings)
+  const config = raw === null ? rawConfig : parseClaudeAgentViewBindings(raw)
   const plan = planClaudeAgentViewDisable(config, marker)
   writeHooksJson(markerPath, plan.marker)
-  if (plan.config && JSON.stringify(config) !== JSON.stringify(plan.config)) {
+  if (raw !== null && plan.config && plan.removals.length > 0) {
     writeHooksJson(keybindings, plan.config, {
-      serialized: serializeClaudeAgentViewBindings(raw, plan.config)
+      serialized: removeClaudeAgentViewBindings(raw, plan.removals)
     })
   }
   if (legacy?.owner === ownership.owner) {
@@ -86,12 +88,12 @@ export function removeClaudeAgentView(configPath: string): void {
 function retirementMarker(
   previous: HooksConfig | null,
   legacy: HooksConfig,
-  config: HooksConfig | null
+  config: HooksConfig | null,
+  removed: boolean
 ): HooksConfig {
-  const removed = config && withoutOwnedBinding(config, legacy)
   return {
     ...(previous?.owner === ownership.owner ? previous : { ...legacy, setup: 'attempted' }),
-    ...(config && JSON.stringify(config) !== JSON.stringify(removed) ? { setup: 'pending' } : {}),
+    ...(removed ? { setup: 'pending' } : {}),
     cleanupPending: !config
   }
 }
@@ -122,14 +124,15 @@ async function retireLegacyClaudeAgentView(configPath: string): Promise<void> {
     return undefined
   })
   const config = raw === undefined ? null : parseClaudeAgentViewBindings(raw)
-  await writeHooksJsonAsync(markerPath, retirementMarker(previous, marker, config))
-  if (config && raw !== undefined) {
-    const next = withoutOwnedBinding(config, marker)
-    if (JSON.stringify(config) !== JSON.stringify(next)) {
-      await writeHooksJsonAsync(keybindings, next, {
-        serialized: serializeClaudeAgentViewBindings(raw, next)
-      })
-    }
+  const planned = config ? planOwnedBindingRemoval(config, marker) : null
+  await writeHooksJsonAsync(
+    markerPath,
+    retirementMarker(previous, marker, config, (planned?.removals.length ?? 0) > 0)
+  )
+  if (planned && raw !== undefined && raw !== null && planned.removals.length > 0) {
+    await writeHooksJsonAsync(keybindings, planned.config, {
+      serialized: removeClaudeAgentViewBindings(raw, planned.removals)
+    })
   }
   if (legacy?.owner === ownership.owner) {
     await rm(root, { recursive: true, force: true })
@@ -159,14 +162,16 @@ export async function removeClaudeAgentViewRemote(
     return undefined
   })
   const config = raw === undefined ? null : parseClaudeAgentViewBindings(raw)
-  await writeHooksJsonRemote(sftp, markerPath, retirementMarker(previous, marker, config))
-  if (config && raw !== undefined) {
-    const next = withoutOwnedBinding(config, marker)
-    if (JSON.stringify(config) !== JSON.stringify(next)) {
-      await writeHooksJsonRemote(sftp, keybindings, next, {
-        serialized: serializeClaudeAgentViewBindings(raw, next)
-      })
-    }
+  const planned = config ? planOwnedBindingRemoval(config, marker) : null
+  await writeHooksJsonRemote(
+    sftp,
+    markerPath,
+    retirementMarker(previous, marker, config, (planned?.removals.length ?? 0) > 0)
+  )
+  if (planned && raw !== undefined && raw !== null && planned.removals.length > 0) {
+    await writeHooksJsonRemote(sftp, keybindings, planned.config, {
+      serialized: removeClaudeAgentViewBindings(raw, planned.removals)
+    })
   }
   if (legacy?.owner === ownership.owner) {
     await renamePlain(sftp, root, posix.join(configDir, `orca-agent-view-retired-${randomUUID()}`))

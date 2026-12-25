@@ -1,10 +1,20 @@
 import type {
-  AgentJournalItemBody,
-  AgentJournalMessageItem
+  AgentJournalMessageItem,
+  AgentJournalToolCallItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
-import { journalPayload } from '../../../native-chat/agent-session-journal/journal-payload-bounds'
+import type {
+  NativeChatBlock,
+  NativeChatEditPatch
+} from '../../../../shared/native-chat/native-chat-types'
+import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { isClaudeInjectedUserMessage } from './claude-internal-message-content'
+import {
+  isClaudeToolUseContent,
+  isClaudeToolResultContent,
+  claudeToolResultText,
+  claudeToolResultFailed
+} from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 
 export type ClaudeMessageEnvelope = {
   sessionId: string
@@ -40,9 +50,7 @@ export function readClaudeMessageEnvelope(
   const sessionId = claudeText(frame.session_id)
   const uuid = claudeText(frame.uuid)
   const role = message?.role
-  const isInjectedUserTurn =
-    frame.type === 'user' &&
-    (frame.isMeta === true || frame.isSynthetic === true || frame.isCompactSummary === true)
+  const isInjectedUserTurn = isClaudeInjectedUserMessage(frame)
   return sessionId && uuid && (role === 'assistant' || role === 'user')
     ? {
         sessionId,
@@ -78,7 +86,7 @@ export function claudeOutputEnvelope(envelope: ClaudeMessageEnvelope): ClaudeMes
   }
   return {
     ...envelope,
-    content: envelope.content.filter((part) => claudeRecord(part)?.type === 'tool_result')
+    content: envelope.content.filter(isClaudeToolResultContent)
   }
 }
 
@@ -111,7 +119,7 @@ export function claudeHasReplayContent(envelope: ClaudeMessageEnvelope): boolean
   }
   return envelope.content.some((value) => {
     const part = claudeRecord(value)
-    return part !== null && part.type !== 'tool_result'
+    return part !== null && !isClaudeToolResultContent(part)
   })
 }
 
@@ -120,7 +128,9 @@ export function claudeToolUses(envelope: ClaudeMessageEnvelope): ClaudeToolUse[]
     const part = claudeRecord(value)
     const id = claudeText(part?.id)
     const name = claudeText(part?.name)
-    return part?.type === 'tool_use' && id && name ? [{ id, name, input: part.input ?? null }] : []
+    return isClaudeToolUseContent(part) && id && name
+      ? [{ id, name, input: part.input ?? null }]
+      : []
   })
 }
 
@@ -144,7 +154,7 @@ function resultText(value: unknown): string {
 
 export function claudeToolResultId(part: Record<string, unknown> | null): string | null {
   const toolUseId = claudeText(part?.tool_use_id)
-  return part?.type === 'tool_result' ? toolUseId : null
+  return isClaudeToolResultContent(part) ? toolUseId : null
 }
 
 export function claudeToolResults(envelope: ClaudeMessageEnvelope): ClaudeToolResult[] {
@@ -155,8 +165,11 @@ export function claudeToolResults(envelope: ClaudeMessageEnvelope): ClaudeToolRe
       ? [
           {
             toolUseId,
-            output: resultText(part.content),
-            failed: part.is_error === true
+            output:
+              part.type === 'tool_result'
+                ? resultText(part.content)
+                : claudeToolResultText(part.content),
+            failed: claudeToolResultFailed(part)
           }
         ]
       : []
@@ -175,14 +188,16 @@ export function claudeThinkingText(envelope: ClaudeMessageEnvelope): string | nu
 export function claudeToolBody(input: {
   tool: ClaudeToolUse
   result?: ClaudeToolResult
-}): AgentJournalItemBody {
+  editPatch?: NativeChatEditPatch | null
+}): AgentJournalToolCallItem {
   return {
     kind: 'tool-call',
     name: input.tool.name,
     input: input.tool.input,
     callId: input.tool.id,
     state: input.result ? (input.result.failed ? 'failed' : 'completed') : 'running',
-    ...(input.result ? { output: journalPayload(input.result.output) } : {})
+    ...(input.result ? { output: journalPayload(input.result.output) } : {}),
+    ...(input.editPatch ? { editPatch: input.editPatch } : {})
   }
 }
 

@@ -1,3 +1,4 @@
+import { readAndroidDeviceSystemMetadata } from './android-device-system-metadata'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { adbDevicesArgs, parseAdbDevices, type AndroidAdbDevice } from './adb-devices'
@@ -16,9 +17,10 @@ export async function listRunningAdbDevices(
  * failed census never reads as every device gone. */
 export async function listConfirmedAdbDevices(
   runner: AndroidCommandRunner,
-  sdk: AndroidSdkPaths
+  sdk: AndroidSdkPaths,
+  timeoutMs?: number
 ): Promise<AndroidAdbDevice[] | null> {
-  const result = await runner(sdk.adb, adbDevicesArgs)
+  const result = await runner(sdk.adb, adbDevicesArgs, { timeoutMs })
   return result.code === 0 ? parseAdbDevices(result.stdout) : null
 }
 
@@ -32,15 +34,18 @@ export async function listConfirmedAdbSerials(
 export async function resolveRunningAvdNames(
   runner: AndroidCommandRunner,
   sdk: AndroidSdkPaths,
-  running: AndroidAdbDevice[]
+  running: AndroidAdbDevice[],
+  timeoutMs?: number
 ): Promise<Map<string, string>> {
   const names = new Map<string, string>()
   await Promise.all(
     running
       .filter((device) => device.isEmulator)
       .map(async (device) => {
-        const out = await runner(sdk.adb, ['-s', device.serial, 'emu', 'avd', 'name'])
-        const name = firstNonStatusLine(out.stdout)
+        const out = await runner(sdk.adb, ['-s', device.serial, 'emu', 'avd', 'name'], {
+          timeoutMs
+        })
+        const name = out.code === 0 ? firstNonStatusLine(out.stdout) : null
         if (name) {
           names.set(device.serial, name)
         }
@@ -64,16 +69,38 @@ export async function findRunningAvdSerial(
   return null
 }
 
+/** The adb serial of a running device, named by its serial or by its AVD. */
+export async function findRunningSerial(
+  runner: AndroidCommandRunner,
+  sdk: AndroidSdkPaths,
+  deviceOrName: string
+): Promise<string | null> {
+  const running = await listRunningAdbDevices(runner, sdk)
+  return running.some((device) => device.serial === deviceOrName)
+    ? deviceOrName
+    : findRunningAvdSerial(runner, sdk, deviceOrName, running)
+}
+
 export async function listAndroidDevices(
   runner: AndroidCommandRunner,
-  sdk: AndroidSdkPaths
+  sdk: AndroidSdkPaths,
+  options: { includeSystemMetadata?: boolean } = {}
 ): Promise<EmulatorDevice[]> {
   const [running, avds] = await Promise.all([
     listRunningAdbDevices(runner, sdk),
     listAvdNames(runner, sdk)
   ])
   const runningAvdBySerial = await resolveRunningAvdNames(runner, sdk, running)
-  return mergeAndroidDevices(running, avds, runningAvdBySerial)
+  const devices = mergeAndroidDevices(running, avds, runningAvdBySerial)
+  if (options.includeSystemMetadata === false) {
+    return devices
+  }
+  return Promise.all(
+    devices.map(async (device) => ({
+      ...device,
+      ...(await readAndroidDeviceSystemMetadata(device, runner, sdk).catch(() => ({})))
+    }))
+  )
 }
 
 export async function listAvdNames(

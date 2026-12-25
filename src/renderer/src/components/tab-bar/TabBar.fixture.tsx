@@ -1,9 +1,13 @@
 import { useState } from 'react'
 import { DndContext } from '@dnd-kit/core'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { TerminalTab } from '../../../../shared/terminal-tab-types'
+import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import TabBar from './TabBar'
 import type { TabBarProps } from './tab-bar-props'
+import {
+  buildBrowserPage,
+  buildWorkspaceFromPage
+} from '../../store/slices/browser/pages/browser-page-records'
 
 const WORKSPACE_ID = 'tab-width-fixture'
 const TITLES = [
@@ -16,16 +20,19 @@ const noop = (): void => {}
 function TabWidthFixture({
   count,
   titles = TITLES,
+  agentTabs = true,
   browserTabs,
   clientHostedBrowserRows,
   editorFiles,
-  tabBarOrder
+  tabBarOrder,
+  hoveredTabInsertion
 }: {
   count: number
   titles?: string[]
+  agentTabs?: boolean
 } & Pick<
   TabBarProps,
-  'browserTabs' | 'clientHostedBrowserRows' | 'editorFiles' | 'tabBarOrder'
+  'browserTabs' | 'clientHostedBrowserRows' | 'editorFiles' | 'tabBarOrder' | 'hoveredTabInsertion'
 >): React.JSX.Element {
   const [activeTabId, setActiveTabId] = useState('tab-0')
   const tabs: TerminalTab[] = Array.from({ length: count }, (_, index) => ({
@@ -37,12 +44,12 @@ function TabWidthFixture({
     color: null,
     sortOrder: index,
     createdAt: 0,
-    launchAgent: 'codex'
+    launchAgent: agentTabs ? 'codex' : undefined
   }))
 
   return (
     <DndContext>
-      <div className="@container/tab-strip h-8 bg-card">
+      <div className="@container/tab-strip h-(--workspace-tab-row-height) border-b border-strip-border bg-tab-bar">
         <TabBar
           tabs={tabs}
           activeTabId={activeTabId}
@@ -53,6 +60,7 @@ function TabWidthFixture({
           clientHostedBrowserRows={clientHostedBrowserRows}
           editorFiles={editorFiles}
           tabBarOrder={tabBarOrder}
+          hoveredTabInsertion={hoveredTabInsertion}
           expandedPaneByTabId={{}}
           showAgentLaunchItems={false}
           onActivate={setActiveTabId}
@@ -162,6 +170,42 @@ export const singleBrowser = defineFixture({
   )
 })
 
+const audioPreview = buildBrowserPage(
+  'audio-preview',
+  WORKSPACE_ID,
+  '',
+  'HTML preview',
+  undefined,
+  'preview-page',
+  { kind: 'workspace-doc', worktreeId: WORKSPACE_ID, filePath: '/docs/audio.html' }
+)
+const audioBrowser = buildBrowserPage(
+  'audio-browser',
+  WORKSPACE_ID,
+  'https://example.com',
+  'Browser page',
+  undefined,
+  'browser-page'
+)
+
+export const documentAudioProtection = defineFixture({
+  width: 760,
+  store: {
+    browserPagesByWorkspace: { 'audio-preview': [audioPreview], 'audio-browser': [audioBrowser] },
+    browserAudiblePageIds: { 'browser-page': true },
+    browserAudioMutedTabIds: {}
+  },
+  render: () => (
+    <TabWidthFixture
+      count={0}
+      browserTabs={[
+        buildWorkspaceFromPage('audio-preview', WORKSPACE_ID, audioPreview, [audioPreview.id]),
+        buildWorkspaceFromPage('audio-browser', WORKSPACE_ID, audioBrowser, [audioBrowser.id])
+      ]}
+    />
+  )
+})
+
 export const singleFile = defineFixture({
   width: 1000,
   render: () => (
@@ -199,6 +243,108 @@ export const singleHostedPage = defineFixture({
           hostAbsent: false
         }
       ]}
+    />
+  )
+})
+
+function NonAgentTabsFixture(): React.JSX.Element {
+  return (
+    <TabWidthFixture
+      count={2}
+      titles={['sh', 'A very long terminal title '.repeat(8)]}
+      agentTabs={false}
+      tabBarOrder={['tab-0', 'browser-0', 'file-0', 'tab-1', 'browser-1', 'file-1']}
+      browserTabs={['Example', 'A very long browser page title '.repeat(8)].map((title, index) => ({
+        id: `browser-${index}`,
+        worktreeId: WORKSPACE_ID,
+        url: 'https://example.com',
+        title,
+        loading: false,
+        faviconUrl: null,
+        canGoBack: false,
+        canGoForward: false,
+        loadError: null,
+        createdAt: 0
+      }))}
+      editorFiles={['notes.md', `${'a-long-file-name-'.repeat(8)}.md`].map((name, index) => ({
+        id: `file-${index}`,
+        worktreeId: WORKSPACE_ID,
+        filePath: `/tmp/${name}`,
+        relativePath: name,
+        language: 'markdown',
+        isDirty: false,
+        mode: 'edit'
+      }))}
+      clientHostedBrowserRows={[
+        {
+          browserPageId: 'hosted-0',
+          worktreeId: WORKSPACE_ID,
+          url: 'https://example.com',
+          title: 'Hosted page',
+          loading: false,
+          browserHostClientId: 'client-0',
+          hostDeviceName: 'Phone',
+          hostAbsent: false
+        }
+      ]}
+    />
+  )
+}
+
+export const nonAgentTabs = defineFixture({
+  width: 1800,
+  render: () => <NonAgentTabsFixture />
+})
+
+export const nonAgentTabsOverflowing = defineFixture({
+  width: 420,
+  render: () => <NonAgentTabsFixture />
+})
+
+export const constrainedFiles = defineFixture({
+  width: 380,
+  render: () => (
+    <TabWidthFixture
+      count={0}
+      editorFiles={['first', 'second'].map((name, index) => ({
+        id: `file-${index}`,
+        worktreeId: WORKSPACE_ID,
+        filePath: `/tmp/${name}-${'long-name-'.repeat(12)}.md`,
+        relativePath: `${name}-${'long-name-'.repeat(12)}.md`,
+        language: 'markdown',
+        isDirty: false,
+        mode: 'edit'
+      }))}
+    />
+  )
+})
+
+function AgentIdentityFixture(): React.JSX.Element {
+  const [agentTabs, setAgentTabs] = useState(false)
+  return (
+    <>
+      <button onClick={() => setAgentTabs(!agentTabs)}>Toggle agent identity</button>
+      <TabWidthFixture count={2} titles={['sh', 'sh']} agentTabs={agentTabs} />
+    </>
+  )
+}
+
+export const agentIdentityChanges = defineFixture({
+  width: 900,
+  render: () => <AgentIdentityFixture />
+})
+
+export const dragInsertion = defineFixture({
+  width: 900,
+  render: () => (
+    <TabWidthFixture
+      count={3}
+      titles={['Fix git fetch maintenance lock', 'orca', 'README.md']}
+      hoveredTabInsertion={{
+        groupId: 'tab-width-group',
+        visibleTabId: 'tab-1',
+        side: 'right'
+      }}
     />
   )
 })

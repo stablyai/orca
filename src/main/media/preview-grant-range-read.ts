@@ -1,11 +1,13 @@
+import { isDocumentPreview } from '../../shared/file-preview/file-preview-kind'
 import { openLocalPreviewGrantFile } from './local-preview-grant-file'
 import {
   previewGrantForSender,
-  remoteSnapshot,
+  remotePreviewReader,
+  remotePreviewVersion,
   revokeGrant,
   type PreviewSender
 } from './preview-grant-registry'
-import { abortWhenRendererGone } from '../ipc/renderer-lifetime-abort'
+import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
 import {
   RemotePreviewPairingChangedError,
   readRemotePreviewRange
@@ -15,8 +17,7 @@ import {
 export const PREVIEW_RANGE_READ_MAX_BYTES = 4 * 1024 * 1024
 
 /**
- * A PDF grant's bytes for the renderer that minted it. pdf.js reads ranges here instead of over
- * fetch, so orca-media needs no fetch or CORS privileges and no other page or frame can read them.
+ * A document grant's bytes for the renderer that minted it, keeping orca-media free of fetch/CORS.
  */
 export async function readPreviewGrantRange(
   sender: PreviewSender,
@@ -35,17 +36,19 @@ export async function readPreviewGrantRange(
   }
   // Per window: its iframes share the id, but only its main frame has the preload API.
   const found = previewGrantForSender(url, sender.id)
-  if (!found || found.grant.preview.kind !== 'pdf') {
+  if (!found || !isDocumentPreview(found.grant.preview)) {
     throw new Error('Preview is no longer available')
   }
   const { token, grant } = found
   if ('remote' in grant.target) {
-    const remote = grant.target.remote
     // A closed window stops its remote chunk reads instead of draining them.
     const lifetime = abortWhenRendererGone(sender)
     try {
-      const { size } = await remoteSnapshot(grant, remote)
-      return await readRemotePreviewRange(remote, offset, length, size, lifetime.signal)
+      const version = await remotePreviewVersion(grant)
+      const read = remotePreviewReader(grant, version)
+      return await read((remote) =>
+        readRemotePreviewRange(remote, offset, length, version.snapshot.size, lifetime.signal)
+      )
     } catch (error) {
       if (error instanceof RemotePreviewPairingChangedError) {
         revokeGrant(token)

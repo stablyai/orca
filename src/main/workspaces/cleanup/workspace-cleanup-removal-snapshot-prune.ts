@@ -1,7 +1,7 @@
 import type {
   WorkspaceCleanupSnapshotPruneBatchArgs,
   WorkspaceCleanupSnapshotPruneRecordArgs
-} from '../../../shared/workspace-cleanup'
+} from '../../../shared/workspace-cleanup/workspace-cleanup'
 import {
   finalizeWorkspaceCleanupScanSnapshotPrunes,
   pruneWorkspaceCleanupScanSnapshots,
@@ -126,13 +126,4 @@ export async function finishWorkspaceCleanupRemovalSnapshotPruneBatch(
     return
   }
   await finalizeBatch(snapshotDirectory, batch)
-}
-
-export function resetWorkspaceCleanupRemovalSnapshotPruneBatchesForTests(): void {
-  for (const batch of batches.values()) {
-    if (batch.expirationTimer) {
-      clearTimeout(batch.expirationTimer)
-    }
-  }
-  batches.clear()
 }

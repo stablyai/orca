@@ -1,0 +1,138 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('./session-scanner-orca-journal-worker', async (importOriginal) =>
+  (await import('./session-scanner-orca-journal-worker.test-fixture')).realOrcaJournalWorker(
+    await importOriginal()
+  )
+)
+import { disposeRealOrcaJournalWorker } from './session-scanner-orca-journal-worker.test-fixture'
+import type { AiVaultSearchResponse } from '../../../../shared/ai-vault/search/ai-vault-search-types'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  searchSessionService,
+  setSessionSearchService
+} from '../../../ai-vault-search/session-search-service-registry'
+import { resetSessionParseCacheForTests } from '../../parse-cache/session-parse-cache-store'
+import {
+  finalizeUnprojectedSearchResponse,
+  OPENS_EVERY_STRUCTURED_CHAT,
+  searchWithStructuredOwners
+} from '../../structured-sessions/structured-session-ownership'
+import { installChats } from '../../structured-sessions/structured-session-ownership.test-support'
+import { resetTranscriptConsumersForTests } from '../../transcripts/session-transcript-consumers'
+
+describe('Orca journal session scanner & search indexing', () => {
+  let root: string
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'orca-journal-scanner-'))
+    resetSessionParseCacheForTests()
+    resetTranscriptConsumersForTests()
+    setStructuredAgentSessionHost(null)
+  })
+
+  afterEach(async () => {
+    resetSessionParseCacheForTests()
+    resetTranscriptConsumersForTests()
+    setStructuredAgentSessionHost(null)
+    await rm(root, { recursive: true, force: true })
+  })
+
+  afterAll(disposeRealOrcaJournalWorker)
+
+  it('suppresses unowned and unprojected Orca journal hits before relay redaction strips filePath', async () => {
+    const dbPath = '/tmp/agent-sessions.sqlite'
+    const journalPath = `${dbPath}#orca-journal:orca-mobile-deleted`
+    const nativePath = '/tmp/.claude/projects/ws/native-1.jsonl'
+    const rawResponse: AiVaultSearchResponse = {
+      kind: 'results',
+      hits: [
+        {
+          agent: 'devin',
+          sessionId: 'orca-mobile-deleted',
+          title: 'Deleted journal chat',
+          cwd: '/tmp/ws',
+          branch: null,
+          updatedAt: '2026-11-30T00:01:00.000Z',
+          messageCount: 2,
+          score: 1,
+          source: { presence: 'present', filePath: journalPath },
+          evidence: { snippet: 'secret deleted snippet', role: 'user', timestamp: null },
+          resumeCommand: ''
+        },
+        {
+          agent: 'claude',
+          sessionId: 'native-1',
+          title: 'Regular native chat',
+          cwd: '/tmp/ws',
+          branch: null,
+          updatedAt: '2026-11-30T00:01:00.000Z',
+          messageCount: 4,
+          score: 0.9,
+          source: { presence: 'present', filePath: nativePath },
+          evidence: { snippet: 'regular native snippet', role: 'user', timestamp: null },
+          resumeCommand: 'claude --resume native-1'
+        }
+      ],
+      page: { cursor: null, hasMore: false },
+      generation: 1,
+      truncated: { candidates: false, snippets: 0, query: false, freshness: false },
+      durationMs: 1
+    }
+
+    setSessionSearchService({
+      search: async () => rawResponse,
+      status: async () => {
+        throw new Error('unused')
+      },
+      reconcile: async () => undefined
+    })
+    try {
+      installChats([])
+      const unredacted = searchSessionService({ query: 'snippet' }, 'relay', undefined, {
+        redact: false
+      })
+      const mobileProjected = await searchWithStructuredOwners(() => unredacted, {
+        query: 'snippet',
+        transport: 'relay',
+        opensChat: OPENS_EVERY_STRUCTURED_CHAT
+      })
+      expect(mobileProjected.kind).toBe('results')
+      if (mobileProjected.kind === 'results') {
+        expect(mobileProjected.hits.map((hit) => hit.sessionId)).toEqual(['native-1'])
+        expect(mobileProjected.hits[0]?.source.filePath).toBeUndefined()
+        expect(mobileProjected.hits[0]?.resumeCommand).toBeUndefined()
+      }
+
+      // When ownership host installation fails or a client skips projection, journal hits stay hidden.
+      const hostFailed = await searchWithStructuredOwners(
+        () => searchSessionService({ query: 'snippet' }, 'relay', undefined, { redact: false }),
+        {
+          query: 'snippet',
+          ensureHost: async () => {
+            throw new Error('host unavailable')
+          },
+          transport: 'relay',
+          opensChat: OPENS_EVERY_STRUCTURED_CHAT
+        }
+      )
+      expect(hostFailed.kind).toBe('results')
+      if (hostFailed.kind === 'results') {
+        expect(hostFailed.hits.map((hit) => hit.sessionId)).toEqual(['native-1'])
+        expect(hostFailed.hits[0]?.source.filePath).toBeUndefined()
+      }
+
+      const unprojected = finalizeUnprojectedSearchResponse(rawResponse, 'relay')
+      expect(unprojected.kind).toBe('results')
+      if (unprojected.kind === 'results') {
+        expect(unprojected.hits.map((hit) => hit.sessionId)).toEqual(['native-1'])
+        expect(unprojected.hits[0]?.source.filePath).toBeUndefined()
+      }
+    } finally {
+      setSessionSearchService(null)
+    }
+  })
+})

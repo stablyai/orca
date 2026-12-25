@@ -1,8 +1,15 @@
+import { gitGraphSupport, openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
 import {
+  openPullRequestTab,
+  pullRequestTabScope
+} from '@/lib/source-control/review/pull-request-tab'
+import {
+  GitGraph,
+  GitPullRequest,
   FileText,
   FolderPlus,
   Globe,
-  PanelRightClose,
+  Columns2,
   Play,
   SquareTerminal,
   Trash2
@@ -16,7 +23,9 @@ import {
 } from './quick-action-context'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { getAppQuickActions } from './app-quick-actions'
 import { getNativeChatSplitQuickActions } from './native-chat-split-quick-actions'
+import { getEditorReloadQuickAction } from './editor-reload-quick-action'
 
 export type CmdJQuickActionRunResult =
   | { status: 'ok' }
@@ -33,6 +42,7 @@ export type CmdJQuickAction = {
   icon: LucideIcon
   verbKeywords: string[]
   /** Query-bound actions must still match the live input when selected. */
+  disabled?: boolean
   sourceQuery?: string
   isAvailable: (ctx: CmdJQuickActionContext) => CmdJQuickActionAvailability
   run: (ctx: CmdJQuickActionContext) => Promise<CmdJQuickActionRunResult>
@@ -79,6 +89,44 @@ export async function runBrowserWorkspaceAction(
 // Keep context-heavy imports in Settings, where explanatory UI and failure states fit.
 export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] => [
   {
+    id: 'open-pull-request',
+    kind: 'action',
+    title: translate('pullRequestTab.openAction', 'Open pull request'),
+    description: '',
+    icon: GitPullRequest,
+    verbKeywords: ['open pull request', 'pull request', 'pr', 'checks'],
+    isAvailable: (ctx) =>
+      ctx.activeWorktreeId && pullRequestTabScope(ctx.activeWorktreeId) !== null
+        ? { available: true }
+        : { available: false, reason: 'no-active-workspace' },
+    run: async (ctx) => {
+      if (!ctx.activeWorktreeId || pullRequestTabScope(ctx.activeWorktreeId) === null) {
+        return { status: 'unavailable', reason: 'no-active-workspace' }
+      }
+      openPullRequestTab(ctx.activeWorktreeId)
+      return { status: 'ok' }
+    }
+  },
+  {
+    id: 'git-graph',
+    kind: 'action',
+    title: translate('gitGraph.title', 'Git Graph'),
+    description: '',
+    icon: GitGraph,
+    verbKeywords: ['git graph', 'commit history', 'branches'],
+    isAvailable: (ctx) =>
+      ctx.activeWorktreeId && gitGraphSupport(ctx.activeWorktreeId) === true
+        ? { available: true }
+        : { available: false, reason: 'loading' },
+    run: async (ctx) => {
+      if (!ctx.activeWorktreeId || gitGraphSupport(ctx.activeWorktreeId) !== true) {
+        return { status: 'unavailable', reason: 'loading' }
+      }
+      await openGitGraph(ctx.activeWorktreeId)
+      return { status: 'ok' }
+    }
+  },
+  {
     id: 'new-browser-tab',
     kind: 'action',
     title: translate('auto.components.cmd.j.quick.actions.892bfa9339', 'New Browser Tab'),
@@ -107,7 +155,7 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
       'auto.components.cmd.j.quick.actions.newBrowserTabSplitRightDescription',
       'Open a browser tab in a new split to the right.'
     ),
-    icon: PanelRightClose,
+    icon: Columns2,
     verbKeywords: [
       translate('auto.components.cmd.j.quick.actions.verbs.browserRight', 'browser right'),
       translate('auto.components.cmd.j.quick.actions.verbs.splitBrowser', 'split browser'),
@@ -155,6 +203,7 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
     run: (ctx) => runWorkspaceAction(ctx, ctx.openNewTerminalTab)
   },
   ...getNativeChatSplitQuickActions(),
+  getEditorReloadQuickAction(),
   {
     id: CREATE_WORKSPACE_QUICK_ACTION_ID,
     kind: 'action',
@@ -221,5 +270,6 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
       ctx.openAddQuickCommand()
       return { status: 'ok' }
     }
-  }
+  },
+  ...getAppQuickActions()
 ])

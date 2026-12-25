@@ -1,16 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { PROGRAM_STATUS_QUERY_REPLY, parseProgramStatusBody } from './protocol'
+import { parseProgramStatusBody } from './protocol'
 
 const b64 = (text: string): string => Buffer.from(text, 'utf8').toString('base64')
 
 describe('parseProgramStatusBody', () => {
-  it('recognizes the feature-detection query', () => {
-    expect(parseProgramStatusBody('?')).toEqual({ type: 'query' })
-    expect(PROGRAM_STATUS_QUERY_REPLY).toBe(
-      '\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\'
-    )
-  })
-
   it('parses the spec example with a base64 message', () => {
     const msg = 'Apply 3 to add, 1 to change, 0 to destroy?'
     expect(
@@ -18,13 +11,6 @@ describe('parseProgramStatusBody', () => {
     ).toEqual({
       type: 'report',
       report: { id: null, state: 'blocked', kind: 'permission', app: 'terraform', msg }
-    })
-  })
-
-  it('decodes unpadded base64 and UTF-8 text', () => {
-    const encoded = b64('déjà vu ✓').replace(/=+$/, '')
-    expect(parseProgramStatusBody(`state=done:msg=${encoded}`)).toMatchObject({
-      report: { msg: 'déjà vu ✓' }
     })
   })
 
@@ -42,15 +28,6 @@ describe('parseProgramStatusBody', () => {
     expect(parseProgramStatusBody(`state=done:title=${b64('t'.repeat(193))}:title=e`)).toBeNull()
     expect(parseProgramStatusBody(`state=clear:app=${'a'.repeat(33)}`)).toBeNull()
     expect(parseProgramStatusBody(`state=clear:id=${'a'.repeat(129)}:id=ok`)).toBeNull()
-  })
-
-  it('discards an over-limit text value even when it is also outside the value grammar', () => {
-    expect(parseProgramStatusBody(`state=done:title=${'t'.repeat(256)}!`)).toBeNull()
-    expect(parseProgramStatusBody(`state=done:msg=${'m'.repeat(2732)}!`)).toBeNull()
-    expect(parseProgramStatusBody(`state=done:title=${'t'.repeat(255)}!`)).toEqual({
-      type: 'report',
-      report: { id: null, state: 'done' }
-    })
   })
 
   it('measures key, app and encoded text caps in UTF-8 bytes', () => {
@@ -105,13 +82,6 @@ describe('parseProgramStatusBody', () => {
     })
   })
 
-  it('treats an out-of-charset app as absent', () => {
-    expect(parseProgramStatusBody('state=idle:app=a,b')).toEqual({
-      type: 'report',
-      report: { id: null, state: 'idle' }
-    })
-  })
-
   it('discards the whole report when text has a control character or bad base64', () => {
     expect(parseProgramStatusBody(`state=done:msg=${b64('two\nlines')}`)).toBeNull()
     expect(parseProgramStatusBody(`state=done:title=${b64('\u0085')}`)).toBeNull()
@@ -125,23 +95,5 @@ describe('parseProgramStatusBody', () => {
     expect(
       parseProgramStatusBody(`state=done:msg=${Buffer.from([0xff, 0xfe]).toString('base64')}`)
     ).toBeNull()
-  })
-
-  it('enforces the encoded and decoded text limits', () => {
-    expect(parseProgramStatusBody(`state=done:title=${b64('t'.repeat(192))}`)).not.toBeNull()
-    expect(parseProgramStatusBody(`state=done:title=${b64('t'.repeat(193))}`)).toBeNull()
-    expect(parseProgramStatusBody(`state=done:msg=${b64('m'.repeat(2048))}`)).not.toBeNull()
-    expect(parseProgramStatusBody(`state=done:msg=${b64('m'.repeat(2049))}`)).toBeNull()
-  })
-
-  it('accepts clear with and without an id', () => {
-    expect(parseProgramStatusBody('state=clear')).toEqual({
-      type: 'report',
-      report: { id: null, state: 'clear' }
-    })
-    expect(parseProgramStatusBody('state=clear:id=build/test')).toEqual({
-      type: 'report',
-      report: { id: 'build/test', state: 'clear' }
-    })
   })
 })

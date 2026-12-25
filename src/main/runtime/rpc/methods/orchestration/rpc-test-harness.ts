@@ -1,21 +1,18 @@
 import { vi } from 'vitest'
-import { ORCHESTRATION_METHODS } from '../orchestration'
+import { ORCHESTRATION_METHODS } from './orchestration'
 import { isStreamingMethod, eraseRpcMethods, type RpcContext, type RpcMethod } from '../../core'
-import { OrchestrationDb } from '../../../orchestration/db'
+import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
+import '../../../orchestration/db/contract-constants'
+import '../../../orchestration/db/messages/mailbox-routing-page'
+import '../../../orchestration/db/dispatch-row-writer'
+import '../../../orchestration/db/attempt-outcome-projection'
 import { OrcaRuntimeService } from '../../../orca-runtime'
-import type { TerminalHandleRecord } from '../../../runtime-terminal-contracts'
-
-class OrchestrationRpcRuntime extends OrcaRuntimeService {
-  seedTerminalHandle(handle: string, record: TerminalHandleRecord): void {
-    this.terminalIdentity.setHandle(handle, record)
-  }
-}
 
 export const COORDINATOR_PANE_KEY = 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 
 export type OrchestrationRpcState = {
   db: OrchestrationDb
-  runtime: OrchestrationRpcRuntime
+  runtime: OrcaRuntimeService
   ctx: RpcContext
   activeRunId: string | undefined
 }
@@ -24,7 +21,7 @@ export type OrchestrationRpcState = {
 export function createOrchestrationRpcHarness() {
   let db: OrchestrationDb
   let dbOpen = false
-  let runtime: OrchestrationRpcRuntime
+  let runtime: OrcaRuntimeService
   let activeRunId: string | undefined
   let databasePath = ':memory:'
 
@@ -38,7 +35,7 @@ export function createOrchestrationRpcHarness() {
     databasePath = path
     db = new OrchestrationDb(path)
     dbOpen = true
-    runtime = new OrchestrationRpcRuntime(store)
+    runtime = new OrcaRuntimeService(store)
     runtime.setOrchestrationDb(db)
     vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
       handle === 'term_coord' ? coordinatorPaneKey : null
@@ -50,16 +47,16 @@ export function createOrchestrationRpcHarness() {
       handle.startsWith('term_') ? `runtime_test:${handle}:1` : null
     )
     if (withBoundRun) {
-      activeRunId = db.createRun({
+      activeRunId = db.runs.createRun({
         objective: 'Test Run',
         coordinatorHandle: 'term_coord',
         coordinatorPaneKey
       }).id
       // Default fixtures to the current contract; test legacy behavior explicitly.
-      const createTask = db.createTask.bind(db)
-      db.createTask = (task) => createTask({ ...task, runId: task.runId ?? activeRunId })
-      const insertMessage = db.insertMessage.bind(db)
-      db.insertMessage = (message) =>
+      const createTask = db.tasks.createTask.bind(db.tasks)
+      db.tasks.createTask = (task) => createTask({ ...task, runId: task.runId ?? activeRunId })
+      const insertMessage = db.messages.insertMessage.bind(db.messages)
+      db.messages.insertMessage = (message) =>
         insertMessage({ ...message, runId: message.runId ?? activeRunId })
     } else {
       activeRunId = undefined
