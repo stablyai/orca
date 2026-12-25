@@ -59,14 +59,31 @@ quoted
 it('keeps typed text literal in Jira, except user mentions', async () => {
   expect(
     await markdownToWikiMarkup(
-      'Use {code} in [note] with --flag, f(x), a_b_c, 2 - 1, !x.png!, C:\\\\Users\\\\\\_x and :) [~jdoe]\nbq. no'
+      '**Note** Use {code} in [note] with --flag, f(x), a_b_c, 2 - 1, !x.png!, C:\\\\Users\\\\\\_x and :) [~jdoe]\nbq. no {{x}} for \\[~jane.a_b@example.com]'
     )
   ).toBe(
-    'Use \\{code} in \\[note\\] with \\-\\-flag, f\\(x), a_b_c, 2 - 1, \\!x.png!, C:\\Users&#92;\\_x and &#58;) [~jdoe]\nbq&#46; no'
+    '*Note* Use \\{code} in \\[note\\] with \\-\\-flag, f\\(x), a_b_c, 2 - 1, \\!x.png!, C:\\Users&#92;\\_x and &#58;) [~jdoe]\nbq&#46; no \\{\\{x}} for [~jane.a_b@example.com]'
   )
 })
 
-it('sends wiki markup typed by the user unchanged', async () => {
-  const wiki = '# Open *Save*\n{code:java}\nint a = 1;\n{code}'
+it.each([
+  '# Open *Save*\n{code:java}\nint a = 1;\n{code}',
+  '# Repro\n# Open {{Foo.java}}',
+  '# Attach [^log 1.txt]',
+  'See !shot 1.png!',
+  'See !shot.png|thumbnail!',
+  '# Go to [the steps|#steps]',
+  '* one\n** nested',
+  'bq. quoted *text*',
+  '{info:title=Note}\n# Step\n{info}',
+  '|a|*b*|\n|c|d|'
+])('sends wiki markup typed by the user unchanged: %s', async (wiki) => {
   expect(await markdownToWikiMarkup(wiki)).toBe(wiki)
+})
+
+it.each([
+  ['## Use `{{x}}`\n`` ` !a.png! ``', 'h2. Use {{\\{\\{x&#125;&#125;}}\n\n{{` \\!a.png!}}'],
+  ['## Why[^1]\n\n| a | b |\n|:-|-:|\n| c | d |', 'h2. Why\\[\\^1\\]\n\n||a||b||\n|c|d|']
+])('still converts Markdown that only resembles wiki markup: %s', async (markdown, wiki) => {
+  expect(await markdownToWikiMarkup(markdown)).toBe(wiki)
 })

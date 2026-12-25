@@ -28,7 +28,8 @@ int a = 1;
 {code}
 ||Mode||Works||
 |sync|(/)|
-|async| |`
+|async| |
+[Share|file://srv/a.docx] [tel:123]`
 const HTML = `<h3><a name="Steps"></a>Steps</h3>
 <ol>
 	<li>Call <tt>getBinary(i)</tt> or read<img class="emoticon" src="/jira/images/icons/emoticons/information.png" height="16" width="16" align="absmiddle" alt="" border="0"/></li>
@@ -59,7 +60,8 @@ const HTML = `<h3><a name="Steps"></a>Steps</h3>
 <td class='confluenceTd'>&nbsp;</td>
 </tr>
 </tbody></table>
-</div>`
+</div>
+<p><a href="file://srv/a.docx" class="external-link" rel="nofollow">Share</a> <a href="tel:123" class="external-link" rel="nofollow">tel:123</a></p>`
 const MARKDOWN = `### Steps
 
 1. Call \`getBinary(i)\` or read(i)
@@ -74,7 +76,9 @@ int a = 1;
 | Mode | Works |
 | - | - |
 | sync | (/) |
-| async | |`
+| async | |
+
+Share (file://srv/a.docx) tel:123`
 
 it('shows a Jira Server description and comment as Jira renders them', async () => {
   jiraRequest.mockImplementation(async (_client: unknown, path: string) =>

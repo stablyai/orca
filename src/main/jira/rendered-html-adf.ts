@@ -124,7 +124,8 @@ function inlineNodes(nodes: HtmlNode[], target: BodyTarget, marks: AdfMark[] = [
       return imageNodes(node, target, marks)
     }
     if (node.tagName === 'a') {
-      const href = absoluteHttpUrl(property(node, 'href'), target.siteUrl)
+      const address = property(node, 'href')
+      const href = absoluteHttpUrl(address, target.siteUrl)
       // Jira strikes through the keys of resolved issues; the author did not.
       const children =
         property(node, 'className').includes('issue-link') &&
@@ -133,7 +134,14 @@ function inlineNodes(nodes: HtmlNode[], target: BodyTarget, marks: AdfMark[] = [
           ? node.children[0].children
           : node.children
       const link = href ? [{ type: 'link', attrs: { href } }] : []
-      return inlineNodes(children, target, [...marks, ...link])
+      const label = inlineNodes(children, target, [...marks, ...link])
+      const shown = rawText(node).trim()
+      // Orca opens no other kind of link, so its address stays readable, as in `Share (file://srv/a)`.
+      return href ||
+        /^(?:#|$)/.test(address) ||
+        [address, address.replace(/^\w+:/, '')].includes(shown)
+        ? label
+        : [...label, { type: 'text', text: shown ? ` (${address})` : address, marks }]
     }
     const mark = TEXT_MARKS.get(node.tagName)
     const content = inlineNodes(node.children, target, mark ? [...marks, { type: mark }] : marks)

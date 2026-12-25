@@ -24,25 +24,49 @@ const WIKI_SYNTAX = new RegExp(
   ].join('|'),
   'gu'
 )
-const USER_MENTION = /(\[~[^[\]|]+\])/
-const WIKI_SOURCE =
-  /^[ \t]*\{(?:code|noformat|quote|panel)[:}]|\{color:|^h[1-6]\. |^\|\||\[[^[\]|\n]+\|(?:https?|mailto):/m
+const USER_MENTION = /\\?(\[~[^\s~[\]|][^[\]|\n]*\])(?!\((?:https?|mailto):)/g
+// Private-use characters keep Markdown from reading a mention, such as one with an email address.
+const MENTION_OFFSET = 0xfff00
+const HIDDEN_MENTION = /[\u{fff21}-\u{fff7e}]/gu
+const CODE_SPAN =
+  /(?<!`)(`{3,})(?!`)[\s\S]*?\1|(?<!`)(``?)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)\2(?!`)/g
+const WIKI_SOURCE = new RegExp(
+  [
+    '^[ \\t]*\\{(?:code|noformat|quote|panel|info|tip|note|warning|expand)[:}]',
+    '\\{color:',
+    '\\{\\{[^{}\\n]+\\}\\}',
+    '^(?:h[1-6]|bq)\\. ',
+    '^\\*{2,} +\\S',
+    '^\\|\\|',
+    '\\[[^[\\]|\\n]+\\|(?:https?:|mailto:|[#^])',
+    '\\[\\^[^[\\]\\n]+\\.\\d*[a-zA-Z]\\w*\\]', // attachments, not footnotes
+    '(?<![\\p{L}\\p{N}!])!(?![\\s[])[^!|\\n]+\\.[a-zA-Z]\\w{1,4}(?:\\|[^!\\n]*)?!(?![\\p{L}\\p{N}])'
+  ].join('|'),
+  'mu'
+)
+const WIKI_TABLE_ROW = /^\|[^|\n]+\|[^\n]*\|[ \t]*$/m
+const MARKDOWN_TABLE_DELIMITER = /^ {0,3}\|?(?:[ \t]*:?-+:?[ \t]*\|)+(?:[ \t]*:?-+:?)?[ \t]*$/m
 const MARKDOWN_SOURCE =
   /^ {0,3}(?:```|~~~)|\[[^[\]\\\n]+\]\((?:https?|mailto):|(?<![\p{L}\p{N}*])\*\*[^\s*](?:[^*\n]*[^\s*])?\*\*(?![\p{L}\p{N}*])/mu
 
-/** Text as Jira shows it verbatim; `[~user]` still notifies that user. */
+function hideMentions(text: string): string {
+  return text.replace(USER_MENTION, (_match, mention: string) =>
+    mention.replace(/[!-~]/g, (char) => String.fromCodePoint(MENTION_OFFSET + char.charCodeAt(0)))
+  )
+}
+
+function showMentions(text: string): string {
+  return text.replace(HIDDEN_MENTION, (char) =>
+    String.fromCodePoint((char.codePointAt(0) ?? 0) - MENTION_OFFSET)
+  )
+}
+
+/** Text as Jira shows it verbatim. */
 function escapeText(text: string): string {
-  return text
-    .split(USER_MENTION)
-    .map((part, index) =>
-      index % 2 === 1
-        ? part
-        : part.replace(WIKI_SYNTAX, (char) =>
-            // Jira has no backslash escape for these, or ignores it, as for `|` in a link label.
-            '|&\\:;.'.includes(char) ? `&#${char.charCodeAt(0)};` : `\\${char}`
-          )
-    )
-    .join('')
+  return text.replace(WIKI_SYNTAX, (char) =>
+    // Jira has no backslash escape for these, or ignores it, as for `|` in a link label.
+    '|&\\:;.'.includes(char) ? `&#${char.charCodeAt(0)};` : `\\${char}`
+  )
 }
 
 function linkHref(node: AdfRecord | undefined): string {
@@ -93,7 +117,7 @@ function inlineMarkup(content: unknown, lineBreak: string): string {
     const next = nodes[index + 1]
     const href = linkHref(node)
     const nextHref = linkHref(next)
-    const url = href.replace(/[\s[\]{}|\\^]/g, encodeURIComponent)
+    const url = showMentions(href).replace(/[\s[\]{}|\\^]/g, encodeURIComponent)
     if (href && node.text === href && href !== link && href !== nextHref) {
       markup += `[${url}]`
       return
@@ -181,16 +205,23 @@ function documentMarkup(node: AdfRecord): string {
     .join('\n\n')
 }
 
+function isWikiSource(text: string): boolean {
+  const prose = text.replace(CODE_SPAN, '')
+  return (
+    WIKI_SOURCE.test(prose) || (WIKI_TABLE_ROW.test(prose) && !MARKDOWN_TABLE_DELIMITER.test(prose))
+  )
+}
+
 /** Whether a stored Server/DC body is Markdown, as Orca used to send it. */
 export function isMarkdownSource(text: string): boolean {
-  return MARKDOWN_SOURCE.test(text) && !WIKI_SOURCE.test(text)
+  return MARKDOWN_SOURCE.test(text) && !isWikiSource(text)
 }
 
 /** Converts Markdown typed in Orca into the wiki markup Server/DC stores; typed wiki markup is kept. */
 export async function markdownToWikiMarkup(text: string): Promise<string> {
-  if (WIKI_SOURCE.test(text) && !MARKDOWN_SOURCE.test(text)) {
+  if (isWikiSource(text) && !MARKDOWN_SOURCE.test(text)) {
     return text
   }
   const { markdownToAdf } = await import('./markdown-adf')
-  return documentMarkup(await markdownToAdf(text))
+  return showMentions(documentMarkup(await markdownToAdf(hideMentions(text))))
 }
