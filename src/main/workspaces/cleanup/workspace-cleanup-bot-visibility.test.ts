@@ -206,6 +206,7 @@ describe('manual bot holds and kept-reason receipt visibility', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies only methods invoked by WorkspaceCleanupRunner.
       const runtime = {
         onClientEvent: () => () => {},
+        getCrewReadModelHost: () => ({ orchestrationDbChanges: db.crewChanges }),
         getWorktreePs: async () => ({ truncated: false, worktrees: includeWt ? [summary] : [] }),
         getExistingOrchestrationDb: () => db,
         listConnectedClientSessions: () => [],

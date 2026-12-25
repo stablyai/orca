@@ -95,11 +95,25 @@ export class WorkspaceCleanupRunGate {
   ): Promise<WorkspaceCleanupRun> {
     while (
       this.pending ||
-      (this.current && this.currentTrigger && reusesEvidence(this.currentTrigger))
+      (this.current &&
+        this.currentTrigger &&
+        (reusesEvidence(this.currentTrigger) || this.currentTrigger === 'work-settled'))
     ) {
       await (this.pending ?? this.current)?.catch(() => undefined)
     }
     return this.current ?? this.track(execute(), trigger)
+  }
+
+  runWorkSettled(execute: () => Promise<WorkspaceCleanupRun>): Promise<WorkspaceCleanupRun | null> {
+    return this.whenIdle(() => (this.signal.aborted ? null : this.track(execute(), 'work-settled')))
+  }
+
+  async whenIdle<T>(start: () => T | Promise<T>): Promise<T> {
+    // A competing waiter can claim the gate at any await. Recheck, then start synchronously.
+    while (this.pending || this.current) {
+      await (this.pending ?? this.current)?.catch(() => undefined)
+    }
+    return start()
   }
 
   track(

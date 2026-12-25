@@ -36,7 +36,7 @@ export function git(cwd: string, args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 }
 
-function createRepoWithSquashedFeature(
+export function createRepoWithSquashedFeature(
   branch: string,
   withCommit: boolean
 ): {
@@ -86,7 +86,7 @@ const OLD_ACTIVITY = NOW - 2 * 60 * 60 * 1000
 
 const sqliteTime = (at: number): string => new Date(at).toISOString().replace('T', ' ').slice(0, 19)
 
-function seedSettledBotWorker(
+export function seedSettledBotWorker(
   db: OrchestrationDb,
   dispatchId: string,
   worktreeId: string,

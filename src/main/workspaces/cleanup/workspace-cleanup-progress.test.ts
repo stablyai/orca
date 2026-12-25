@@ -326,6 +326,7 @@ it('never removes a dirty workspace that a saved answer calls clean', async () =
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         onClientEvent: () => () => {},
+        getCrewReadModelHost: () => ({ orchestrationDbChanges: { subscribe: () => () => {} } }),
         getWorktreePs: async () => ({
           truncated: false,
           worktrees: [

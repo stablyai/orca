@@ -82,7 +82,7 @@ const duration = lazyZodSchema(() => z.enum(DELETED_CHATS_DURATION_BUCKETS))
 export const chatHistoryCleanupRunSchema = lazyZodSchema(() =>
   z
     .object({
-      trigger: z.enum(['startup', 'hourly', 'settings', 'run-now', 'cli', 'retry']),
+      trigger: z.enum(['startup', 'hourly', 'settings', 'run-now', 'cli', 'work-settled', 'retry']),
       outcome: z.enum(CHAT_HISTORY_CLEANUP_OUTCOMES),
       orca_chats_on: z.boolean(),
       transcripts_on: z.boolean(),
