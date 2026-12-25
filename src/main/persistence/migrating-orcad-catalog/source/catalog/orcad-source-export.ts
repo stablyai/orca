@@ -19,7 +19,10 @@ import {
   collectOrcadMigrationSourceDormantState,
   type OrcadMigrationSourceDormantInspection
 } from '../dormancy/orcad-source-dormant-state'
-import { readOrcadMigrationSourceScrollbackChunk } from '../scrollback/orcad-source-scrollback-state'
+import {
+  type OrcadMigrationScrollbackReading,
+  readOrcadMigrationSourceScrollbackChunk
+} from '../scrollback/orcad-source-scrollback-state'
 import {
   createOrcadMigrationDeltaView,
   type OrcadMigrationDeltaView
@@ -65,7 +68,7 @@ export class OrcadSourceExportPersistence {
     source: OrcadMigrationManifestSource,
     catalog: OrcadMigrationCatalogPayload,
     destinationEnvironmentId?: string,
-    daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
+    scrollback?: OrcadMigrationScrollbackReading
   ): OrcadMigrationSourceDormantInspection {
     const runtime = this[orcadSourceExportContext]
     return collectOrcadMigrationSourceDormantState(
@@ -74,7 +77,7 @@ export class OrcadSourceExportPersistence {
       catalog,
       runtime.terminalScrollbackSnapshotStorage,
       destinationEnvironmentId,
-      daemonHistoryLeaf
+      scrollback
     )
   }
 

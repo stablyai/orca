@@ -4,7 +4,7 @@ import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-
 
 const mocks = vi.hoisted(() => ({ toast: vi.fn(), success: vi.fn() }))
 vi.mock('sonner', () => ({ toast: Object.assign(mocks.toast, { success: mocks.success }) }))
-type RepoRow = { id: string; displayName: string }
+type RepoRow = { id: string; displayName: string; executionHostId?: string }
 const catalogs = vi.hoisted(() => ({
   repos: new Array<RepoRow>(),
   fetchReposForAllHosts: vi.fn(async () => {}),
@@ -246,11 +246,9 @@ describe('followWslMoveOrchestratorStatus', () => {
       }
     }
     // Startup seeds the host's saved rows first, then the local list.
-    change([{ id: 'host-row', displayName: 'host-row' }])
-    change([
-      { id: 'host-row', displayName: 'host-row' },
-      { id: 'app', displayName: 'my-app' }
-    ])
+    const hostRow = { id: 'app', displayName: 'host-row', executionHostId: 'runtime:wsl' }
+    change([hostRow])
+    change([hostRow, { id: 'app', displayName: 'my-app' }])
     expect(mocks.toast.mock.calls.at(-1)?.[1].description).toContain('on the WSL host: my-app.')
     stop()
     expect(appListeners.size).toBe(0)

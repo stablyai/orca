@@ -88,20 +88,34 @@ describe('the notice for what Orca moved on its own', () => {
     )
   })
 
+  it('counts projects past the stored list without giving them a reason', async () => {
+    const show = await load()
+    show([
+      record('Ubuntu', {
+        kind: 'moved',
+        migrationId: 'm1',
+        skipped: [{ id: 'a', reason: 'host-path-conflict' }],
+        skippedMore: 2
+      })
+    ])
+    expect(description()).toContain('1 project stayed on this computer because its folder')
+    expect(description()).toContain('2 more projects also stayed on this computer.')
+  })
+
   it('counts past the names it shows, and before the lists load', async () => {
     const show = await load()
     const skipped = ['a', 'b', 'c', 'd'].map((id) => ({
       id,
       reason: 'host-path-conflict' as const
     }))
-    const notice = { kind: 'moved' as const, migrationId: 'm1', skipped, skippedMore: 2 }
+    const notice = { kind: 'moved' as const, migrationId: 'm1', skipped }
     show([record('Ubuntu', notice)], (id) => id.toUpperCase())
     expect(description()).toContain(
-      '6 projects stayed on this computer because their folder is already a project on the WSL host: A, B, C and 3 more.'
+      '4 projects stayed on this computer because their folder is already a project on the WSL host: A, B, C and 1 more.'
     )
     show([record('Ubuntu', notice)])
     expect(description()).toContain(
-      '6 projects stayed on this computer because their folder is already a project on the WSL host. Remove'
+      '4 projects stayed on this computer because their folder is already a project on the WSL host. Remove'
     )
   })
 

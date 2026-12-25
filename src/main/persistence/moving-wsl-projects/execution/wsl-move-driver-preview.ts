@@ -4,7 +4,8 @@ import type {
   WslMoveRequest
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
-import { prepareWslMove, refusal, type WslMoveInterruptedSettle } from './wsl-move-driver-plan'
+import { prepareWslMove, type WslMoveInterruptedSettle } from './wsl-move-driver-plan'
+import { refusal } from './wsl-move-driver-plan-export'
 import {
   claimWslMoveRun,
   releaseWslMoveRun,

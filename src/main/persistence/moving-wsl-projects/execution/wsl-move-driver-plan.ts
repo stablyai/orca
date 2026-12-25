@@ -31,24 +31,13 @@ import {
   settledWslMoveDrivePaths
 } from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMoveDriverDeps, WslMoveHost, WslMoveTerminalScope } from './wsl-move-driver-ports'
-
-import { assertWslMoveManifestFits } from '../manifest-scope/wsl-move-manifest-budget'
-import {
-  type WslMoveManifestExport,
-  type WslMoveManifestExportRequest,
-  WslMoveScopeChangedError
-} from '../manifest-scope/wsl-move-manifest-export'
+import type { WslMoveManifestExport } from '../manifest-scope/wsl-move-manifest-export'
+import { exportPlannedWslMove, refusal } from './wsl-move-driver-plan-export'
 import { wslMoveHostReadiness } from '../quiescence/wsl-move-preflight'
 import { settleWslMoveOwedHostAborts } from '../cutover-recovery/wsl-move-owed-host-aborts'
 import { resetWslMoveToZero } from '../cutover-recovery/wsl-move-reset'
 import type { WslMoveGateBlocker } from '../quiescence/wsl-move-terminal-gate'
 import { assessWslMoveScopeTerminals } from '../quiescence/wsl-move-scope-gate'
-
-export const WSL_MOVE_MANIFEST_TOO_LARGE_PREFIX = 'wsl_move_manifest_too_large:'
-// Thrown by manifest parsing past the absolute cap, before the journal's own budget can explain.
-const MANIFEST_OVER_CAP = 'orcad_migration_manifest_too_large'
-const MANIFEST_OVER_CAP_MESSAGE =
-  'The saved state of these projects is too large to move in one step. Move fewer projects at a time, or close unused tabs and clear old terminal history first.'
 
 export type WslMovePrepared = {
   host: WslMoveHost
@@ -60,31 +49,6 @@ export type WslMovePrepared = {
   blockers: WslMoveGateBlocker[]
   /** A whole-distro start's previewed projects left because their drive now points elsewhere. */
   droppedForDrives?: WslMoveDroppedProject[]
-}
-
-export function refusal(
-  code: WslMoveRefusal['code'],
-  extra: Omit<WslMoveRefusal, 'outcome' | 'code'> = {}
-): WslMoveRefusal {
-  return { outcome: 'refused', code, ...extra }
-}
-
-/** The exporter's "a planned row is gone": the plan is stale, so the user plans again. */
-export function isWslMoveScopeChanged(error: unknown): boolean {
-  return error instanceof WslMoveScopeChangedError
-}
-
-/** The too-large refusal carries its user-facing message after the code. */
-export function manifestTooLargeRefusal(error: unknown): WslMoveRefusal | null {
-  const message = error instanceof Error ? error.message : ''
-  if (message === MANIFEST_OVER_CAP) {
-    return refusal('wsl_move_manifest_too_large', { message: MANIFEST_OVER_CAP_MESSAGE })
-  }
-  return message.startsWith(WSL_MOVE_MANIFEST_TOO_LARGE_PREFIX)
-    ? refusal('wsl_move_manifest_too_large', {
-        message: message.slice(WSL_MOVE_MANIFEST_TOO_LARGE_PREFIX.length)
-      })
-    : null
 }
 
 /**
@@ -184,30 +148,6 @@ async function resetForUnregisteredDistro(
   return reset.outcome === 'reset'
 }
 
-/** Fixed id and clock, so a re-export of unchanged state signs the same digest. */
-export function exportRequestOf(
-  prepared: Pick<WslMovePrepared, 'plan' | 'host'>,
-  migrationId: string,
-  startedAt: Date,
-  daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
-): WslMoveManifestExportRequest {
-  const { plan, host } = prepared
-  return {
-    ...(daemonHistoryLeaf ? { daemonHistoryLeaf } : {}),
-    migrationId,
-    now: () => startedAt,
-    distro: plan.distro,
-    ...(host.distroGuid ? { distroGuid: host.distroGuid } : {}),
-    destinationEnvironmentId: host.environmentId,
-    generation: plan.generation,
-    repoIds: plan.repoIds,
-    folderWorkspaceIds: plan.folderWorkspaceIds,
-    ...(plan.mappedDrives?.length ? { mappedDrives: plan.mappedDrives } : {}),
-    ...(plan.driveFolders?.length ? { driveFolders: plan.driveFolders } : {}),
-    ...(plan.unmovedPaths?.length ? { unmovedPaths: plan.unmovedPaths } : {})
-  }
-}
-
 export async function prepareWslMove(
   deps: WslMoveDriverDeps,
   request: WslMoveRequest,
@@ -288,31 +228,26 @@ export async function prepareWslMove(
       changed || refusal(planned.code, planned.refused?.length ? { refused: planned.refused } : {})
     )
   }
-  let { plan } = planned
   // A delta goes to the host its chain already moved into; another host would split the projects.
-  if (plan.destinationEnvironmentId && plan.destinationEnvironmentId !== host.environmentId) {
+  const { destinationEnvironmentId } = planned.plan
+  if (destinationEnvironmentId && destinationEnvironmentId !== host.environmentId) {
     return refusal('wsl_move_host_unavailable', { detail: 'destination_changed' })
   }
-  let exported: WslMoveManifestExport
-  try {
-    exported = deps.exportManifest(exportRequestOf({ plan, host }, migrationId, startedAt))
-    if (exported.blockers.length > 0) {
-      return refusal('wsl_move_export_incomplete', { reasons: [...exported.blockers] })
-    }
-    assertWslMoveManifestFits(exported.manifest)
-    plan = {
-      ...plan,
-      mappedDrives: journaledWslMoveDrives(drives.mappedDrives, exported.mappedDriveLetters)
-    }
-  } catch (error) {
-    const tooLarge = manifestTooLargeRefusal(error)
-    if (tooLarge) {
-      return tooLarge
-    }
-    if (isWslMoveScopeChanged(error)) {
-      return refusal('wsl_move_scope_changed')
-    }
-    throw error
+  const ready = await exportPlannedWslMove(deps, {
+    plan: planned.plan,
+    driveWorkspaces,
+    host,
+    migrationId,
+    startedAt,
+    request
+  })
+  if ('outcome' in ready) {
+    return ready
+  }
+  const { exported } = ready
+  const plan = {
+    ...ready.plan,
+    mappedDrives: journaledWslMoveDrives(drives.mappedDrives, exported.mappedDriveLetters)
   }
   const changedDrives =
     expectedMappedDrives &&
