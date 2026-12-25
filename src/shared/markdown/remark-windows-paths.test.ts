@@ -38,4 +38,9 @@ it('keeps the separators of a Windows path that Markdown reads as escapes', () =
     'Saved to C:\\out\\fig.png with ',
     ' = 0.05'
   ])
+  expect(drawn('日志在C:\\app\\.x\\log.txt，详见https://example.com/a')).toEqual([
+    '日志在C:\\app\\.x\\log.txt，详见',
+    'https://example.com/a',
+    'https://example.com/a'
+  ])
 })

@@ -41,7 +41,9 @@ export function mobileMarkdownWindowsPaths(markdown: MarkdownIt): void {
     if (inChat && link.ok && at !== -1) {
       const end = pathEnd(typed, at, typed.length)
       if (end > at) {
-        link.str = typed.slice(0, end) + markdown.utils.unescapeAll(typed.slice(end))
+        const { unescapeAll } = markdown.utils
+        link.str =
+          unescapeAll(typed.slice(0, at)) + typed.slice(at, end) + unescapeAll(typed.slice(end))
       }
     }
     return link

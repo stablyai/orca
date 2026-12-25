@@ -2,28 +2,33 @@
 export const MAX_WINDOWS_PATH_LENGTH = 512
 export const MAX_WINDOWS_PATH_ROOT_LENGTH = 64
 
-// Names stop at spaces, at what Windows forbids in them, and at what Markdown reads: brackets, backticks, `&lt;`.
-const CHAR = '(?:[^\\s\\\\/:*?"<>|`[\\]&]|&(?!#?\\w+;))'
+// Names stop at spaces, at what Windows forbids in them, and at what Markdown reads: brackets, backticks, `&lt;`, `~~`, `$math$`.
+const CHAR =
+  '(?:[^\\s\\\\/:*?"<>|`[\\]&~$]|&(?!#?\\w+;)|~(?!~)|\\$(?![^\\s$](?:[^$\\n]*[^\\s$])?\\$))'
+// Chinese and Japanese put no space after a path; `，` `（` `—` `→` can end it just as a space does.
+const BREAK = '(?: |(?![\\x00-\\x7f])[\\p{Po}\\p{Ps}\\p{Pd}\\p{S}])'
 // A name can also start with a glob, a `[slug]` or a `<user>` placeholder.
-const NAME = `(?:\\*+|\\[+${CHAR}+\\]+|<[^<>\\\\/\\n]+>)?${CHAR}*`
-// A doubled backslash is one the author already escaped; `\|` is a pipe inside a table cell.
-const SEPARATOR = '(?:\\\\(?![\\\\|])|/)'
-// Punctuation that can follow a closing `_`, `*` or `~~`.
-const CLOSERS = '[.,;:!?)\\]}\'"]*'
-// Never a word of `$math$` or `_emphasis_`: those are Markdown's.
-const WORD = `(?!\\(?[_~])(?:(?!\\$)${CHAR})+`
-// `C:\Users\Ann Lee\.codex`: a space stays inside when the few words after it lead to another separator.
-const SPACE = `(?<![_~*]${CLOSERS}) (?=${WORD}(?: ${WORD}){0,3}\\\\[A-Za-z0-9.])`
+const NAME = `(?:\\*+|\\[+${CHAR}+\\]+|<[^<>\\\\/\\n]+>)?(?:(?!${BREAK})${CHAR})*`
+// A doubled backslash is one the author already escaped; `\|` is a pipe inside a table cell, `\(x\)` is math.
+const SEPARATOR = '(?:\\\\(?![\\\\|]|\\(.*\\\\\\))|/)'
+// Never a word of `_emphasis_`: that is Markdown's.
+const WORD = `(?!\\(?_)(?:(?!${BREAK})${CHAR})+`
+// `C:\Users\Ann Lee\.codex`: a space stays inside when the few words after it lead to another separator, not to `3\.50`.
+const SPACE = `(?<![_*][.,;:!?)\\]}'"]*)${BREAK}+(?=${WORD}(?:${BREAK}+${WORD}){0,3}\\\\(?:[A-Za-z0-9]|\\.[A-Za-z_]))`
 const NAMES = `\\\\(?=[^\\s\\\\|])${NAME}(?:(?:${SEPARATOR}|${SPACE})${NAME})*`
 
-const CLOSING_MARKS = new RegExp(`(?:_+|\\*+|~~+)${CLOSERS}$`)
+// The last name has no backslash left to keep, so only the marks it starts with are the path's.
+const KEPT = /^.*\\(?:[!-/:-@[-`{-~]+(?=[^\s!-/:-@[-`{-~]))?/u
 
-const SHARE = new RegExp(`^\\\\\\\\[A-Za-z0-9][\\w.$-]*(?=\\\\[A-Za-z0-9])${NAMES}`)
+const SHARE = new RegExp(`^\\\\\\\\[A-Za-z0-9][\\w.$-]*(?=\\\\[A-Za-z0-9])${NAMES}`, 'u')
 const ROOTED = [
-  { root: /(?:^|[^A-Za-z0-9%\\])(?:[A-Za-z]:|%\w+%)$/, path: new RegExp(`^${NAMES}`) },
+  { root: /(?:^|[^A-Za-z0-9%\\])(?:[A-Za-z]:|%\w+%)$/, path: new RegExp(`^${NAMES}`, 'u') },
   // `~\$5`, `.\*` and `$MY\_VAR` are escapes, so from these a path has to go on with a plain name.
-  { root: /(?:^|[^A-Za-z0-9.~\\])(?:~|\.{1,2})$/, path: new RegExp(`^(?=\\\\[\\w.])${NAMES}`) },
-  { root: /\$(?:env:)?[A-Za-z_]\w*$/i, path: new RegExp(`^(?=\\\\[A-Za-z0-9.])${NAMES}`) }
+  {
+    root: /(?:^|[^A-Za-z0-9.~\\])(?:~|\.{1,2})$/,
+    path: new RegExp(`^(?=\\\\[\\w.])${NAMES}`, 'u')
+  },
+  { root: /\$(?:env:)?[A-Za-z_]\w*$/i, path: new RegExp(`^(?=\\\\[A-Za-z0-9.])${NAMES}`, 'u') }
 ]
 
 function pathAfterRoot(before: string): RegExp | undefined {
@@ -41,6 +46,5 @@ export function endsAtWindowsPathRoot(before: string): boolean {
  */
 export function windowsPathLength(before: string, text: string): number {
   const path = (pathAfterRoot(before) ?? SHARE).exec(text)?.[0] ?? ''
-  // Marks that close around the path are Markdown's: `_C:\app\.env_`, `~~C:\app\.env~~`, `**C:\app\**`.
-  return path.replace(CLOSING_MARKS, '').length
+  return KEPT.exec(path)?.[0].length ?? 0
 }

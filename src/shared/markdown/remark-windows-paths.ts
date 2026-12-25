@@ -10,6 +10,8 @@ import {
 const BACKSLASH = 92
 const SPACE = 32
 const LAST_LINE_ENDING = -3
+// `"`, `:`, `?` and a backtick: no path goes on past them, so a line of many paths stays cheap.
+const NEVER_IN_PATH = new Set([34, 58, 63, 96])
 
 /** The word right before the backslash; the parser can have cut it into several tokens. */
 function wordBefore(context: TokenizeContext): string {
@@ -44,6 +46,7 @@ const windowsPath: Construct = {
             code === null ||
             code <= LAST_LINE_ENDING ||
             line.length === MAX_WINDOWS_PATH_LENGTH ||
+            NEVER_IN_PATH.has(code) ||
             (!isRooted && line === '\\' && code !== BACKSLASH) ||
             (line === '\\' && (code < 0 || code === SPACE)) ||
             // No path goes on past a doubled backslash; only a share starts with one.
