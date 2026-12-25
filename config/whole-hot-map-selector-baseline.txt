@@ -424,8 +424,6 @@
 1 src/renderer/src/components/terminal-pane/pty-connection/output/hidden-graphics-delivery.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/predictive-echo/remote-echo-settings-sync.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-wait.ts:wildcard
-3 src/renderer/src/components/terminal-pane/pty-transport/recovery/server-outage/RemoteServerOutageNotice.tsx:wildcard
-2 src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalRemoteRuntimeReconnectBanner.tsx:wildcard
 1 src/renderer/src/components/terminal-pane/quick-commands/TerminalQuickCommandEditorDialog.tsx:wildcard
 1 src/renderer/src/components/terminal/provider-snapshots/use-terminal-provider-snapshot-capability.ts:wildcard
 1 src/renderer/src/components/terminal/tab-lifecycle/use-terminal-window-lifecycle.ts:wildcard
@@ -482,9 +480,7 @@
 1 src/renderer/src/hooks/ipc-events/mobile-driver/runtime-file-position.ts:wildcard
 1 src/renderer/src/hooks/ipc-events/native-app/os-markdown-file-open-bridge.ts:wildcard
 2 src/renderer/src/hooks/ipc-events/workspace-catalog/background-worktree-removal-bridge.ts:wildcard
-1 src/renderer/src/hooks/skills/discovery/use-active-skill-discovery-runtime-target.ts:wildcard
 1 src/renderer/src/hooks/skills/installation/use-bundled-skill-install-action.ts:wildcard
-3 src/renderer/src/hooks/skills/runtime/useActiveProjectSkillRuntime.ts:wildcard
 2 src/renderer/src/hooks/useEditorExternalWatch.ts:wildcard
 1 src/renderer/src/lib/agent-session/chat-deletion/orca-chat-delete.ts:wildcard
 1 src/renderer/src/lib/agent-session/history/session-names/TerminalSessionNameSyncGate.tsx:wildcard

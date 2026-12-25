@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { readTestJournalItems } from '../../../native-chat/agent-session-journal/journal-observation.test-support'
+import { readTestJournalItems } from '../../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
 import { chat, SESSION, THREAD, turn } from './codex-thread-catch-up-contract-test-fixture'
 import { settleKeptCodexHelperTurns } from './codex-kept-turn-ordinals'

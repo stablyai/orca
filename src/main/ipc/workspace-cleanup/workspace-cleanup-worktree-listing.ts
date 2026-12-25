@@ -79,7 +79,7 @@ export async function listCleanupGitWorktrees(
     return { route, gitWorktrees: [] }
   }
   const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  // Scans run unasked (hourly, and on opening review): a stopped distro is refused, not listed empty (E9).
+  // Scans run unasked (hourly, and on opening review): a stopped distro is refused, not listed empty.
   await assertWslUncPathRunning(repo.path, localGitOptions.wslDistro)
   return {
     route,
@@ -112,7 +112,7 @@ async function readSharedLocalCatalog(
   gitOptions: { wslDistro?: string },
   catalogCheck: WorkspaceCleanupCatalogCheck
 ): Promise<GitWorktreeInfo[] | null> {
-  // A WSL listing must not boot a stopped distro (E9); keep the existing listing there.
+  // A WSL listing must not boot a stopped distro; keep the existing listing there.
   if (
     getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
     wslDistroForPath(repo.path, gitOptions.wslDistro)

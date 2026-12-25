@@ -129,7 +129,7 @@ describeOnPosix.each([
 )
 
 describeOnPosix('an unfenced WSL host transport', () => {
-  // Review (F22): the pool awaited a spawn proof even with none registered, so same-tick commands
+  // Review: the pool awaited a spawn proof even with none registered, so same-tick commands
   // each started a loop and all waited out a self-test a cold distro never answers.
   it('starts one loop for same-tick commands, the rest on their own wsl.exe', async () => {
     const spawned: ('loop' | 'direct')[] = []

@@ -1,6 +1,7 @@
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { readAgentSessionContinuationSourceTitle } from '../../../shared/agent-session/conversation-context/agent-session-continuation-source-title'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isWhitespaceCode } from '../../../shared/text/whitespace-code'
 
@@ -80,7 +81,7 @@ function normalizeContentText(
       continue
     }
     appendInterPartSpace(builder)
-    appendNormalizedString(builder, previewSource(text, dropVisualLines))
+    appendNormalizedString(builder, titleSource(previewSource(text, dropVisualLines), limit))
     if (builder.truncated) {
       break
     }
@@ -91,8 +92,14 @@ function normalizeContentText(
 
 function normalizeStringText(value: string, limit: number, dropHiddenBlocks = true): TextBuilder {
   const builder = createTextBuilder(limit)
-  appendNormalizedString(builder, value, dropHiddenBlocks)
+  appendNormalizedString(builder, titleSource(value, limit), dropHiddenBlocks)
   return builder
+}
+
+// Orca's own hand-off prompt says nothing about the work; the title it names does.
+function titleSource(value: string, limit: number): string {
+  const title = limit === SESSION_TITLE_TEXT_LIMIT && readAgentSessionContinuationSourceTitle(value)
+  return title || value
 }
 
 function createTextBuilder(limit: number): TextBuilder {

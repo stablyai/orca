@@ -33,6 +33,12 @@ import {
   type HostChatNamingUpdate
 } from '../../../../shared/settings/host-chat-naming-settings'
 
+/** Which Orca cloud services this host registered; hosts that predate them register none. */
+export type RuntimeSharingServicePresence = {
+  artifacts(): boolean
+  skills(): boolean
+}
+
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
   | 'botsEnabled'
@@ -235,7 +241,6 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
-  | 'nativeChatResumeWorkOnRestart'
   | 'botFollowUps'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
