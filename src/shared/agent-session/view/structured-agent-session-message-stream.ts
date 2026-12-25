@@ -1,5 +1,9 @@
 import { noteRevisedInPlace, positionsRevisedFrom } from './revised-in-place-lists'
-import { onlyStreamedTextChanged } from './structured-agent-session-streamed-text-rows'
+import {
+  noteStreamedTextProjection,
+  onlyStreamedTextChanged,
+  rowsBesideStreamedText
+} from './structured-agent-session-streamed-text-rows'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -145,6 +149,19 @@ function reuseMessages(
       return { ...previous, items }
     }
     noteRevisedInPlace(output, previous.output, revisedAt)
+    // Hidden replies, system titles and stripped cards can change which rows fold at the same count.
+    if (
+      rowsBesideStreamedText(items) === rowsBesideStreamedText(previous.items) &&
+      revisedAt.every((index) => {
+        const row = output[index]!
+        return (
+          (row.role === 'assistant' || row.role === 'reasoning') &&
+          row.blocks.length === previous.output[index]!.blocks.length
+        )
+      })
+    ) {
+      noteStreamedTextProjection(output, previous.output)
+    }
     return { ...previous, items, output }
   }
   if (
