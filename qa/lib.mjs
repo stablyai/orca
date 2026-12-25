@@ -16,7 +16,7 @@ export const wsl = (...a) => sh('wsl.exe', a)
 export const ps = (c, ms) => sh('pwsh', ['-NoProfile', '-Command', c], ms)
 export const cmd = (c, ms) => sh('cmd.exe', ['/d', '/c', c], ms)
 export const running = () => wsl('--list', '--running', '--quiet').split(/\r?\n/).map((s) => s.trim()).filter((s) => /^qa\w+$/.test(s)).sort().join(',')
-const wp = (p) => `/mnt/${p[0].toLowerCase()}${p.slice(2).replaceAll('\\', '/')}`
+export const wp = (p) => `/mnt/${p[0].toLowerCase()}${p.slice(2).replaceAll('\\', '/')}`
 export const guest = (d, script, ...a) => wsl('-d', d, '-u', 'u', '--', 'bash', wp(join(here, script)), ...a)
 export async function step(name, fn, max = 1800) {
   const r0 = running(), seen = new Set(), t = Date.now()
