@@ -21,7 +21,6 @@ import type {
   LayoutClosedTab,
   LayoutContentTab,
   LayoutEditorFile,
-  LayoutGroup,
   LayoutLeaf,
   LayoutSleepingRecord,
   LayoutTerminalCreation,
@@ -61,7 +60,7 @@ type PartSources = {
       >
     | Prefixed<'tab.terminal', keyof LayoutTerminalCreation>
     | Prefixed<'tab.panes', keyof LayoutTerminalPanes>
-    | Prefixed<'group', keyof LayoutGroup>
+    | Prefixed<'group', keyof WorkspaceLayout['groups'][number]>
     | Prefixed<'file', keyof LayoutEditorFile>
     | Prefixed<'browserTab', keyof LayoutBrowserTab>
     // `$key`: the map key the entry is stored under.
@@ -215,6 +214,7 @@ const BROWSER = {
   pageIds: own('browserTab', 'pageIds'),
   createdAt: own('browserTab', 'createdAt'),
   clientHost: own('browserTab', 'clientHost'),
+  isPairedDesktopPage: own('browserLive', 'isPairedDesktopPage'),
   activePageId: own('browserLive', 'activePageId'),
   url: own('browserLive', 'url'),
   title: own('browserLive', 'title'),
