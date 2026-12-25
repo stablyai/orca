@@ -282,7 +282,7 @@ export class PhoneTerminalDepartures {
       })
     }
 
-    // Older resizeForClient callers have no subscriber record; their override names the owner and lastRendererSizes holds pre-fit dimensions.
+    // Older resizeForClient callers have no subscriber record; their override names the owner and records.rendererSizes holds pre-fit dimensions.
     for (const [ptyId, override] of records.fitOverrides) {
       if (override.clientId !== clientId && !cancelledRestorePtyIds.has(ptyId)) {
         continue

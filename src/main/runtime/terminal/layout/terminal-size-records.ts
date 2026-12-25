@@ -11,9 +11,9 @@ export type TerminalFitOverride = {
   clientId: string
 }
 
-/** What sizes each terminal now: its applied layout, a phone's fit, and the window's own pane. */
+/** What sizes each terminal now. `onPtyExit` clears each map itself, in its own order; `resizeForClient` also writes here. */
 export class TerminalSizeRecords {
-  // `TerminalLayouts` alone writes these on a change of size; every other trigger enqueues one.
+  // `TerminalLayouts` alone sets these; every other trigger enqueues one.
   readonly layouts = new Map<string, PtyLayoutState>()
 
   // Keyed by stable PTY, not reissued handle; restart must drop them.
