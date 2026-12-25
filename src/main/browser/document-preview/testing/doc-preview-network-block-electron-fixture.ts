@@ -9,7 +9,7 @@ import { registerLazyDocPreviewGrantHandlers } from '../../../ipc/register-lazy-
 import { applyBackgroundActivationPolicy } from '../../../window/activation/foreground-activation-policy'
 import { writeElectronFixtureResult } from '../../electron-fixtures/electron-fixture-result'
 import { initializeBrowserProcessUserAgent } from '../../identity/browser-process-user-agent'
-import { setDocPreviewFailureSink } from '../doc-preview-failure-notice'
+import { trackDocPreviewGrantOwner } from '../doc-preview-grant-owners'
 import { mintDocPreviewGrant } from '../doc-preview-grant-registry'
 import { installDocPreviewGuestPolicy } from '../doc-preview-guest-policy'
 import { getDocPreviewSession, installDocPreviewProtocolHandler } from '../doc-preview-protocol'
@@ -85,14 +85,13 @@ async function run(): Promise<void> {
 
   let latest: DocPreviewFailure | null = null
   let settle = (): void => {}
-  setDocPreviewFailureSink({
-    send: (_channel, payload) => {
-      latest = payload
-      if (JSON.stringify(payload).includes('sentinel.example.test')) {
-        settle()
-      }
+  const shell = new BrowserWindow({ show: false })
+  shell.webContents.send = (_channel: string, payload: DocPreviewFailure) => {
+    latest = payload
+    if (JSON.stringify(payload).includes('sentinel.example.test')) {
+      settle()
     }
-  })
+  }
   const grant = mintDocPreviewGrant({
     owner: {
       kind: 'runtime',
@@ -105,6 +104,7 @@ async function run(): Promise<void> {
     entryRelativePath: 'index.html',
     browserPageId: 'page-1'
   })
+  trackDocPreviewGrantOwner(grant.id, shell.webContents.id)
   const window = new BrowserWindow({
     show: false,
     webPreferences: {
@@ -147,6 +147,7 @@ async function run(): Promise<void> {
     rewritten
   })
   window.destroy()
+  shell.destroy()
   app.exit(0)
 }
 
