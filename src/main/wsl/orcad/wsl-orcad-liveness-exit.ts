@@ -1,6 +1,7 @@
 /** What liveness does once orcad exited or its distro restarted, the distro still running. */
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import { revives } from './wsl-orcad-liveness-evidence'
+import { wslConnectFailureStatus } from './wsl-orcad-connection-errors'
 import {
   disarmSupervised,
   type Supervised,
@@ -24,7 +25,7 @@ export async function settleSupervisedExit(
   }
   const refusal = entry.launchRefusal
   if (refusal) {
-    publish({ state: 'failed', reason: refusal.message, terminals: 'unverifiable' })
+    publish(wslConnectFailureStatus(refusal))
     return deps.manager.retireListener(entry.distro)
   }
   const generation = entry.generation

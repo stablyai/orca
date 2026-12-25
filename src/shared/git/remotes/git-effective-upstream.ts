@@ -1,11 +1,12 @@
 import { getPublishTargetRemoteRef } from './git-publish-target-status'
-import type { DivergedUpstreamProbe } from './git-upstream-status'
+import { readPullFastForwardOnly, type DivergedUpstreamProbe } from './git-upstream-status'
 import { isNoUpstreamError } from './git-remote-error'
 import type { GitUpstreamStatus } from '../status/git-status-types'
 import {
   getConfiguredBranchRemoteUpstream,
   hasConfiguredBranchPushTarget
 } from './git-configured-branch-target'
+import { tracksOwnBranchOutsideOrigin } from './git-branch-tracked-remote'
 import { resolveConfiguredGitPushTarget } from './git-push-target-resolution'
 import { splitRemoteBranchName } from './git-remote-branch-name'
 import { parseGitRevListAheadBehindCounts } from '../refs/git-rev-list-output'
@@ -167,7 +168,11 @@ async function resolveEffectiveGitUpstreamForBranch(
     }
   }
 
-  if (currentBranchName && (await remoteTrackingRefExists(runGit, 'origin', currentBranchName))) {
+  if (
+    currentBranchName &&
+    (await remoteTrackingRefExists(runGit, 'origin', currentBranchName)) &&
+    !(await tracksOwnBranchOutsideOrigin(runGit, currentBranchName))
+  ) {
     return {
       upstreamName: `origin/${currentBranchName}`,
       remoteName: 'origin',
@@ -239,7 +244,8 @@ async function pushDestinationIsUpstream(
   if (neededNetwork || target?.kind !== 'target') {
     return false
   }
-  const remoteBranch = target.refspec === 'HEAD' ? branch : target.refspec.replace(/^HEAD:/, '')
+  const remoteBranch =
+    target.refspec === 'HEAD' ? branch : target.refspec.replace(/^HEAD:refs\/heads\//, '')
   const destination = `${target.remote}/${remoteBranch}`
   // Git abbreviates as remotes/<remote>/<branch> when a local branch shares that name.
   return upstreamName === destination || upstreamName === `remotes/${destination}`
@@ -272,10 +278,14 @@ export async function getGitUpstreamStatusForUpstreamName(
       ? await probeDivergedUpstream(ref)
       : undefined
   // Config reads come from the caller's config snapshot, and only twins need to know where Force Push lands.
-  const pushesToUpstream =
-    diverged?.hasPatchIdCollision === true && currentBranchName
-      ? await pushDestinationIsUpstream(runGit, currentBranchName, upstreamName)
-      : false
+  const [pushesToUpstream, pullFastForwardOnly] = diverged?.hasPatchIdCollision
+    ? await Promise.all([
+        currentBranchName
+          ? pushDestinationIsUpstream(runGit, currentBranchName, upstreamName)
+          : false,
+        readPullFastForwardOnly(runGit)
+      ])
+    : [false, false]
 
   return {
     hasUpstream: true,
@@ -289,6 +299,7 @@ export async function getGitUpstreamStatusForUpstreamName(
             : {}),
           ...(diverged.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
           ...(pushesToUpstream ? { pushesToUpstream: true } : {}),
+          ...(pullFastForwardOnly ? { pullFastForwardOnly: true } : {}),
           ...(diverged.headOid ? { headOid: diverged.headOid } : {}),
           ...(diverged.upstreamOid ? { upstreamOid: diverged.upstreamOid } : {})
         }

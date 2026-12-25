@@ -5,7 +5,6 @@ import {
   stripHiddenPromptCharacters
 } from '../../../../../shared/text/prompt-hidden-characters'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   DropdownMenu,
@@ -55,7 +54,7 @@ export function AddToChatSubmenu(props: AddToChatSource): React.JSX.Element {
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
         <Quote />
-        {t('components.native-chat.addSelectionToChat', 'Add to chat')}
+        {t('components.native-chat.addSelectionToChat', 'Add to Chat')}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="min-w-[220px]">
         <AddToChatTargets {...props} />
@@ -94,15 +93,14 @@ export function AddToChatPointMenu({ menu }: { menu: OpenPointMenu }): React.JSX
         onEscapeKeyDown={() => {
           menu.cancelled = true
         }}
-        onCloseAutoFocus={(event) =>
-          restoreFocusOnClose(event, () => {
-            // The hidden anchor can't take focus back. A pick hands focus to the chosen agent and an
-            // outside click to what was clicked; only Escape returns it to where the selection was.
-            if (menu.cancelled && menu.returnFocus?.isConnected) {
-              menu.returnFocus.focus()
-            }
-          })
-        }
+        onCloseAutoFocus={(event) => {
+          // The hidden anchor can't take focus back. A pick hands focus to the chosen agent and an
+          // outside click to what was clicked; only Escape returns it to where the selection was.
+          event.preventDefault()
+          if (menu.cancelled && menu.returnFocus?.isConnected) {
+            menu.returnFocus.focus()
+          }
+        }}
       >
         <AddToChatTargets {...menu} />
       </DropdownMenuContent>

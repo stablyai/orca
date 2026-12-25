@@ -16,7 +16,21 @@ export type IgnoredPathResult = {
   worktreePath: string
 }
 
-const lastIgnoredPathResults = createFileExplorerWorktreeSnapshots<IgnoredPathResult>()
+const lastIgnoredPathResults = createFileExplorerWorktreeSnapshots<IgnoredPathResult>(
+  (result) => result.paths.length
+)
+
+export function relativePathListsEqual(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) {
+      return false
+    }
+  }
+  return true
+}
 
 function getEffectiveFileExplorerIgnoredPaths({
   activeWorktreeId,
@@ -39,75 +53,73 @@ function getEffectiveFileExplorerIgnoredPaths({
       ? ignoredPathResult
       : lastIgnoredPathResults.peek(fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath))
   // Retain same-worktree answers while expanded-folder queries refresh to prevent ignored-row flashes.
-  return result?.paths ?? EMPTY_IGNORED_PATHS
+  return result?.paths.length ? result.paths : EMPTY_IGNORED_PATHS
 }
 
-type Query = {
+type IgnoredPathRequest = {
   context: Parameters<typeof getRuntimeGitIgnoredPaths>[0]
   paths: readonly string[]
   show: (paths: string[]) => void
 }
 
-type Batch = { owner: string; paths: Set<string>; callers: Set<Query> }
-type Queue = { running?: Batch; pending: Set<Query> }
-const queries = new Map<string, Queue>()
-
-function ownerKey({ target, connectionId }: Query['context']): string {
-  return JSON.stringify([target.kind === 'environment' ? target.environmentId : null, connectionId])
+type IgnoredPathQueue = {
+  pending: Set<IgnoredPathRequest>
+  running?: {
+    controller: AbortController
+    paths: ReadonlySet<string>
+    requests: Set<IgnoredPathRequest>
+  }
 }
 
-async function drain(key: string, queue: Queue): Promise<void> {
-  for (const first of queue.pending) {
-    const owner = ownerKey(first.context)
-    const paths = new Set<string>()
-    const callers = new Set<Query>()
-    for (const next of queue.pending) {
-      if (ownerKey(next.context) === owner) {
-        queue.pending.delete(next)
-        callers.add(next)
-        for (const path of next.paths) {
-          paths.add(path)
-        }
-      }
-    }
-    queue.running = { owner, paths, callers }
-    const ignored = new Set<string>()
-    const requested = [...paths]
-    // A merged tree and search request can exceed the git.checkIgnored RPC limit.
-    const limit = 2000
-    for (let start = 0; start < requested.length; start += limit) {
-      const chunk = requested.slice(start, start + limit)
-      const result = await getRuntimeGitIgnoredPaths(first.context, chunk).catch(() => [])
-      for (const path of result) {
-        ignored.add(path)
-      }
-    }
-    for (const caller of callers) {
-      caller.show(caller.paths.filter((path) => ignored.has(path)))
+const ignoredPathQueues = new Map<string, IgnoredPathQueue>()
+
+async function drainIgnoredPathQueue(key: string, queue: IgnoredPathQueue): Promise<void> {
+  // One owner per key, so any request's context can run them all.
+  for (const { context } of queue.pending) {
+    const requests = new Set(queue.pending)
+    queue.pending.clear()
+    const paths = new Set([...requests].flatMap((request) => request.paths))
+    const controller = new AbortController()
+    queue.running = { controller, paths, requests }
+    const ignored = new Set(
+      await getRuntimeGitIgnoredPaths(context, [...paths], controller.signal).catch(() => [])
+    )
+    for (const request of requests) {
+      request.show(request.paths.filter((path) => ignored.has(path)))
     }
   }
-  queries.delete(key)
+  ignoredPathQueues.delete(key)
 }
 
-function requestIgnoredPaths(key: string, query: Query): () => void {
-  const queue: Queue = queries.get(key) ?? { pending: new Set() }
-  const batch = queue.running
+/** Runs one query per workspace at a time; requests it does not cover share the next one. */
+function requestIgnoredPaths(key: string, request: IgnoredPathRequest): () => void {
+  const queue = ignoredPathQueues.get(key) ?? { pending: new Set() }
+  const { running } = queue
   if (
-    batch &&
-    batch.owner === ownerKey(query.context) &&
-    query.paths.every((path) => batch.paths.has(path))
+    running &&
+    !running.controller.signal.aborted &&
+    request.paths.every((path) => running.paths.has(path))
   ) {
-    batch.callers.add(query)
+    running.requests.add(request)
   } else {
-    queue.pending.add(query)
-    if (!batch) {
-      queries.set(key, queue)
-      void drain(key, queue)
+    queue.pending.add(request)
+    if (!running) {
+      ignoredPathQueues.set(key, queue)
+      void drainIgnoredPathQueue(key, queue)
     }
   }
   return () => {
-    queue.pending.delete(query)
-    queue.running?.callers.delete(query)
+    queue.pending.delete(request)
+    const current = queue.running
+    if (!current?.requests.delete(request)) {
+      return
+    }
+    // React cleans up the old request just before the next one can join this query.
+    queueMicrotask(() => {
+      if (current.requests.size === 0) {
+        current.controller.abort()
+      }
+    })
   }
 }
 
@@ -132,12 +144,13 @@ export function useFileExplorerIgnoredPaths({
     }
 
     let cancel: (() => void) | undefined
-    const show = (paths: string[]): void => {
-      const result = { activeWorktreeId, paths, worktreePath }
-      lastIgnoredPathResults.keep(
-        fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath),
-        result
-      )
+    const show = (key: string, paths: string[]): void => {
+      const previous = lastIgnoredPathResults.peek(key)
+      const result =
+        previous && relativePathListsEqual(previous.paths, paths)
+          ? previous
+          : { activeWorktreeId, paths, worktreePath }
+      lastIgnoredPathResults.keep(key, result)
       setIgnoredPathResult(result)
     }
     const refresh = (): void => {
@@ -146,20 +159,21 @@ export function useFileExplorerIgnoredPaths({
       if (!target) {
         return
       }
-      cancel = requestIgnoredPaths(
-        fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath),
-        {
-          context: { target, worktreeId: activeWorktreeId, worktreePath, connectionId },
-          paths: relativePaths,
-          show
-        }
-      )
+      // The workspace can change hosts before React cleans up the old request.
+      const key = fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath)
+      cancel = requestIgnoredPaths(key, {
+        context: { target, worktreeId: activeWorktreeId, worktreePath, connectionId },
+        paths: relativePaths,
+        show: (paths) => show(key, paths)
+      })
     }
-    // Debounce filter changes before launching uncancellable Git query chains; visible name filtering stays immediate.
+
+    // Keep name filtering immediate. Once Git starts a batch it runs to completion.
     if (!shouldDebounceIgnoredQuery) {
       refresh()
       return cancel
     }
+
     const timer = window.setTimeout(refresh, FILE_EXPLORER_IGNORED_QUERY_DEBOUNCE_MS)
     return () => {
       window.clearTimeout(timer)

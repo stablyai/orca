@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { agentSessionSendBodyFingerprint } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionQueuedMessage,
@@ -17,12 +18,29 @@ import { agentSessionWriteFailureText } from '../messages/notices/agent-session-
 import {
   findStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
-} from '../session/structured/delivery/structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import {
   pendingStructuredAgentSessionSendSettlement,
   stopStructuredAgentSessionPendingSend
 } from '../session/structured/delivery/structured-agent-session-message-sender'
 import type { StructuredAgentSessionMutate } from '../session/structured/writes/use-structured-agent-session-mutate'
+
+/** A send whose reply was lost stays unknown until the host records its id, as a row or a card. */
+export function unconfirmedSendAwaitsHost(
+  pending: readonly StructuredAgentSessionPendingSend[],
+  queuedMessages: readonly AgentSessionQueuedMessage[] | null,
+  submissions: readonly AgentJournalSubmission[]
+): boolean {
+  const unconfirmed = pending.filter((entry) => entry.phase === 'unconfirmed')
+  if (unconfirmed.length === 0) {
+    return false
+  }
+  const recorded = new Set([
+    ...submissions.map((submission) => submission.clientMessageId),
+    ...(queuedMessages ?? []).map((message) => message.messageId)
+  ])
+  return unconfirmed.some((entry) => !recorded.has(entry.clientMessageId))
+}
 
 export function sendingQueuedMessageCards(
   entries: readonly StructuredAgentSessionPendingSend[],
@@ -64,17 +82,18 @@ export function pendingSendsOutsideQueuedCards<
 export function pendingQueueSendsOnTheirWay(
   pending: readonly StructuredAgentSessionPendingSend[],
   heldIds: readonly string[],
-  isWorking: boolean,
   submissions: readonly AgentJournalSubmission[]
 ): StructuredAgentSessionPendingSend[] {
-  if (!isWorking) {
+  if (pending.length === 0) {
     return []
   }
-  const recorded = new Set([
-    ...heldIds,
-    ...handedOffQueuedMessageIds(submissions),
-    ...submissions.map((submission) => submission.clientMessageId)
-  ])
+  const recorded = handedOffQueuedMessageIds(submissions)
+  for (const id of heldIds) {
+    recorded.add(id)
+  }
+  for (const submission of submissions) {
+    recorded.add(submission.clientMessageId)
+  }
   return pending.filter(
     (entry) =>
       entry.phase === 'sending' &&
@@ -164,16 +183,27 @@ export function alreadySentQueuedMessageNotice(): void {
 export async function sendQueuedMessageCard(args: {
   sessionId: string
   messageId: string
+  sending: readonly StructuredAgentSessionPendingSend[]
+  sendFingerprintCapable: boolean
   cards: readonly QueuedMessageCard[]
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   isCurrent: () => boolean
   mutate: StructuredAgentSessionMutate | null
 }): Promise<void> {
+  const { messageId } = args
+  // Bind Send to the visible draft before waiting for a pending send to settle.
+  const body =
+    args.queuedMessages?.find((card) => card.messageId === messageId)?.body ??
+    args.sending.find((entry) => entry.clientMessageId === messageId)?.body
+  const reviewed =
+    args.sendFingerprintCapable && body
+      ? { expectedBodyFingerprint: agentSessionSendBodyFingerprint(args.sessionId, body) }
+      : {}
   if ((await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'send' })) === 'queued') {
     await args.mutate?.<AgentSessionSendResult>(
       'agentSession.queuedMessageSend',
       'agentSession.queuedMessageSend',
-      { messageId: args.messageId }
+      { messageId, ...reviewed }
     )
   }
 }

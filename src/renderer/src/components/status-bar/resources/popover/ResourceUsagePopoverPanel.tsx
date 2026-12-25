@@ -1,5 +1,5 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Activity, Sparkles, Terminal } from 'lucide-react'
+import { Activity, BrushCleaning, Terminal } from 'lucide-react'
 import React from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ResourcePtyPanel, type ResourcePtyEndAllConfirmation } from '../pty/ResourcePtyPanel'
@@ -27,6 +27,7 @@ export function ResourceUsagePopoverPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const ptysLabel = t('resourceManager.ptys', 'PTYs')
   const {
     setOpen,
     sortOption,
@@ -75,22 +76,34 @@ export function ResourceUsagePopoverPanel({
       {/* Why: one child, so the header row sits flush on the content; the tabs are the header, with no separate title bar. */}
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex h-10 shrink-0 items-stretch justify-between gap-2 border-b border-border px-3">
-          <TabsList variant="line" size="header">
+          <TabsList
+            variant="line"
+            size="header"
+            aria-label={t('auto.components.status.bar.StatusBar.d1e1a7a6bf', 'Resource Manager')}
+          >
             <TabsTrigger value="resources">
               <Activity aria-hidden="true" className="size-3" />
               {t('resourceManager.resources', 'Resources')}
             </TabsTrigger>
-            <TabsTrigger value="ptys">
-              <Terminal aria-hidden="true" className="size-3" />
-              {t('resourceManager.ptys', 'PTYs')}
-              {!serverEnvironmentId && controller.localPtyInventory.observedAt !== null && (
-                <span className="font-normal text-muted-foreground tabular-nums">
-                  {controller.localPtyInventory.sessionInventory.count}
-                </span>
-              )}
+            <TabsTrigger value="ptys" className="group/pty-tab after:hidden">
+              {/* Reserve 3-digit width without eager reads; a 4th digit borrows existing gap-4 space. */}
+              <span aria-hidden="true" className="invisible inline-flex items-center gap-1.5">
+                <Terminal className="size-3" />
+                {ptysLabel}
+                <span className="font-normal tabular-nums">000</span>
+              </span>
+              <span className="absolute inset-y-0 start-0 inline-flex w-max items-center gap-1.5 after:pointer-events-none after:absolute after:inset-x-0 after:bottom-[-1px] after:h-0.5 after:bg-foreground after:opacity-0 after:transition-opacity group-data-[state=active]/pty-tab:after:opacity-100">
+                <Terminal aria-hidden="true" className="size-3" />
+                {ptysLabel}
+                {!serverEnvironmentId && controller.localPtyInventory.observedAt !== null && (
+                  <span className="font-normal text-muted-foreground tabular-nums">
+                    {controller.localPtyInventory.sessionInventory.count}
+                  </span>
+                )}
+              </span>
             </TabsTrigger>
             <TabsTrigger value="cleanup">
-              <Sparkles aria-hidden="true" className="size-3" />
+              <BrushCleaning aria-hidden="true" className="size-3" />
               {t('resourceManager.cleanup.tab', 'Cleanup')}
               {orphanCount > 0 ? (
                 <span className="rounded-full bg-status-warning-background px-1.5 py-0.5 text-[10px] leading-none font-semibold text-status-warning-text tabular-nums">

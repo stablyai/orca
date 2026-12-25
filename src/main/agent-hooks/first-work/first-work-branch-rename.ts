@@ -13,7 +13,7 @@ import { getCommitMessageModelDiscoveryHostKey } from '../../../shared/source-co
 import {
   computeBranchName,
   getConfiguredBranchPrefix
-} from '../../ipc/worktrees/creation/worktree-branch-name'
+} from '../../workspaces/creation/worktree-branch-name'
 import { resolveLocalGitUsername } from '../../git/repositories/git-username'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -226,7 +226,7 @@ async function runAutoRename(
   const renamed = await withCheckoutLock(
     worktreePath,
     async (): Promise<FirstWorkRenameVerdict | string> => {
-      const username = (await resolveLocalGitUsername(repo.path)) || null
+      const username = (await resolveLocalGitUsername(repo)) || null
       // Models may echo the configured prefix; strip it before capping words and adding the prefix ourselves.
       const slug = sanitizeBranchSlug(
         generated.rawOutput,

@@ -1,4 +1,4 @@
-import { getTerminalNoticeLifetime } from '../../provider-notices/terminal-notice-lifetime'
+import { getTerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { forgetLocalPtyEffectiveShell } from '../ipc/local-pty-effective-shell'
 import { prepareTerminalNoticeExit } from './pty-notice-exit'
 import {

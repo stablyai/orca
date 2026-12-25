@@ -16,14 +16,14 @@ export function nativeChatTaskListFromCall(
 }
 
 type DockEntry = { list: NativeChatTaskList; running: boolean }
-const snapshots = new WeakMap<NativeChatMessage, DockEntry[]>()
+const snapshots = new WeakMap<NativeChatMessage, DockEntry[] | null>()
 
-function messageSnapshots(message: NativeChatMessage): DockEntry[] {
+function messageSnapshots(message: NativeChatMessage): DockEntry[] | null {
   const cached = snapshots.get(message)
-  if (cached) {
+  if (cached !== undefined) {
     return cached
   }
-  const entries: DockEntry[] = []
+  let entries: DockEntry[] | null = null
   if (message.role === 'assistant') {
     for (const { call, result } of pairToolBlocks(message.blocks)) {
       if (!call || call.state === 'failed' || result?.isError) {
@@ -31,6 +31,7 @@ function messageSnapshots(message: NativeChatMessage): DockEntry[] {
       }
       const list = nativeChatTaskListFromCall(call)
       if (list) {
+        entries ??= []
         entries.push({ list, running: call.state === 'running' })
       }
     }
@@ -86,6 +87,9 @@ function newestSnapshot(
       continue
     }
     const entries = messageSnapshots(message)
+    if (!entries) {
+      continue
+    }
     for (let i = entries.length - 1; i >= 0; i--) {
       const { list, running } = entries[i]!
       if (list.planId && removed.has(list.planId)) {
@@ -112,10 +116,10 @@ export function nativeChatDockedTaskList(
   return snapshot && !(snapshot.afterLaterTurn && finished(snapshot.list)) ? snapshot.list : null
 }
 
-/** Only a finished newest list depends on which turns later rows belong to. */
-export function nativeChatDockedTaskListNeedsTurns(
+/** A finished plan depends on whether a later row opened a new turn or steered the current one. */
+export function nativeChatDockedTaskListBeforeTurns(
   messages: readonly NativeChatMessage[]
-): boolean {
+): NativeChatTaskList | null | 'needs-turns' {
   const snapshot = newestSnapshot(messages, undefined)
-  return snapshot !== null && finished(snapshot.list)
+  return snapshot && finished(snapshot.list) ? 'needs-turns' : (snapshot?.list ?? null)
 }
