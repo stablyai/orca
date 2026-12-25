@@ -279,7 +279,7 @@ export abstract class OrcaRuntimeWithBots extends RuntimeWorkspaceCommands {
     orchestrationDb: () => this.getExistingOrchestrationDb()
   })
 
-  protected override structuredMailReportItem = botItemOfReport(this.botItems)
+  protected structuredMailReportItem = botItemOfReport(this.botItems)
 
   /** Called while fields initialize, so an override must not read its own class's fields. Its worker
    *  entry is build output; test runtimes run the same handler in process instead. */
@@ -287,7 +287,7 @@ export abstract class OrcaRuntimeWithBots extends RuntimeWorkspaceCommands {
     return new BotsDbWorkerClient()
   }
 
-  protected override structuredMailItemOwner = botItemOwnerOfMail(() => this.bots.list())
+  protected structuredMailItemOwner = botItemOwnerOfMail(() => this.bots.list())
 
   protected readonly botItemDispatchHolds = {
     writeRevision: () => this.botItems.itemWrites.value,

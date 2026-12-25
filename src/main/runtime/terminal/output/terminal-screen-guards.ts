@@ -148,9 +148,7 @@ export abstract class OrcaRuntimeWithTerminalScreenGuards extends OrcaRuntimeWit
     this.ptyHookRows
   )
 
-  protected hasOpenApproval(_paneKey?: string): boolean {
-    return false
-  }
+  protected abstract hasOpenApproval(paneKey?: string): boolean
 
   async clearTerminalBuffer(handle: string): Promise<{ handle: string; cleared: boolean }> {
     const leaf = this.resolveLeafForHandle(handle)

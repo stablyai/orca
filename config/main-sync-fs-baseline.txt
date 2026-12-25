@@ -80,9 +80,11 @@
 3 src/main/cli/appimage/appimage-extracted-root.ts
 1 src/main/cli/appimage/appimage-generation-lease.ts
 16 src/main/cli/appimage/appimage-stable-launcher.ts
+1 src/main/cli/appimage/cli-appimage.ts
 1 src/main/cli/installation/cli-command-inspection.ts
-3 src/main/cli/installation/cli-install-location.ts
+1 src/main/cli/installation/cli-install-environment.ts
 1 src/main/cli/launchers/cli-dev-launcher.ts
+1 src/main/cli/launchers/cli-launcher-path.ts
 2 src/main/cli/launchers/linux-bare-orca-dispatcher.ts
 6 src/main/cli/launchers/linux-terminal-orca-cli-shim.ts
 2 src/main/cli/wsl/wsl-managed-cli.ts
@@ -101,8 +103,8 @@
 21 src/main/codex-accounts/runtime-home/credentials/system-default-auth-mirror.ts
 18 src/main/codex-accounts/runtime-home/legacy-host/legacy-codex-home-migration.ts
 2 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-auth-migration.ts
-1 src/main/codex-accounts/runtime-home/routing/runtime-home-service-managed-home.ts
-1 src/main/codex-accounts/runtime-home/runtime-home-service-sync.ts
+1 src/main/codex-accounts/runtime-home/routing/host-account-selection.ts
+1 src/main/codex-accounts/runtime-home/routing/host-selection-sync.ts
 14 src/main/codex-accounts/runtime-home/shared-codex-home-layout.ts
 1 src/main/codex/configuration/codex-path-observation.ts
 22 src/main/codex/configuration/homes/codex-home-paths.ts # once per Codex launch prep: list a present skills dir to replace the skills/.system codex login made (+1, #64387)
@@ -129,8 +131,6 @@
 1 src/main/codex/trust/identity/codex-trust-identity.ts
 1 src/main/codex/trust/toml/config-toml-project-trust.ts
 1 src/main/command-path/command-path-directory-worker-client.ts
-4 src/main/composio/composio-cleanup.ts
-5 src/main/composio/composio-events-ingress.ts
 2 src/main/computer/macos-native/macos-native-provider-paths.ts
 1 src/main/connector-cloud/connector-turn-outbox-file.ts
 1 src/main/copilot/hook-service.ts

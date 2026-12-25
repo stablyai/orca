@@ -76,7 +76,7 @@ async function settle(
   if (
     db.structuredMailSends.holdsStructuredMailSendOperation(turn.sessionId, turn.operationId) ||
     mailIds.some((id) => {
-      const message = db.getMessageById(id)
+      const message = db.inbox.getMessageById(id)
       return message?.read === 0 && message.delivered_at === null
     }) ||
     (mailIds.length > 0 &&

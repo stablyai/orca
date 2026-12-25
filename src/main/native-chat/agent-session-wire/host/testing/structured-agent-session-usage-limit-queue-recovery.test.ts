@@ -243,9 +243,13 @@ it('never hands over a held brief whose Dispatch was stopped or abandoned', asyn
   runtime.setOrchestrationDb(db)
   current.host.deps.queuedAgentMessageOwed = (id, from) =>
     runtime.structuredSessionMail.owed(id, from)
-  const run = db.createRun({ objective: 'x', coordinatorHandle: null, coordinatorPaneKey: null })
+  const run = db.runs.createRun({
+    objective: 'x',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null
+  })
   const heldBrief = async () => {
-    const { dispatch } = db.createStartingWorkerDispatch({
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       taskSpec: 'follow up',
       taskRunId: run.id,
       creator: { kind: 'terminal', handle: 'term_coordinator' },
@@ -253,15 +257,15 @@ it('never hands over a held brief whose Dispatch was stopped or abandoned', asyn
       startOptions: {},
       runtimeEpoch: 'epoch'
     })
-    db.markWorkerStartUnknown(dispatch.id, 'turn_start_unobserved', 'queued')
+    db.workerDispatches.markWorkerStartUnknown(dispatch.id, 'turn_start_unobserved', 'queued')
     return { dispatchId: dispatch.id, card: await queuedBrief(current, dispatch.id) }
   }
   try {
     const abandoned = await heldBrief()
     const stopped = await heldBrief()
     const live = await heldBrief()
-    db.abandonWorkerDispatch(abandoned.dispatchId, 'epoch')
-    db.beginWorkerStop(stopped.dispatchId, 'epoch')
+    db.workerAbandonment.abandonWorkerDispatch(abandoned.dispatchId, 'epoch')
+    db.workerStops.beginWorkerStop(stopped.dispatchId, 'epoch')
     await pass(65_000, reading(0, NOW + 65_000))
     await pass(80_000, reading(0, NOW + 80_000))
     await eventually(async () =>
