@@ -35416,6 +35416,14 @@
       "usePrevious": "Use previous",
       "keepNew": "Keep new default"
     },
+    "pins": {
+      "saveFailed": "Could not save pins on this device.",
+      "added": "{{name}} pinned",
+      "removed": "{{name}} unpinned",
+      "position": "{{name}}, {{at}} of {{count}}",
+      "also": "Also pinned:",
+      "last": "Last pending decision"
+    },
     "folders": {
       "none": "No folder",
       "invalid": "Invalid bot folder",
