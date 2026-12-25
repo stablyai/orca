@@ -23,8 +23,48 @@ const oneOf =
   (value) =>
     typeof value === 'string' && new Set<string>(values).has(value)
 
+type PortableSetting = {
+  /** Its name in settings.json. */
+  name: string
+  check: ValueCheck
+  words?: FileWords
+}
+/** Where the file says a value differently from the rest of Orca. */
+type FileWords = { toFile: (value: unknown) => unknown; fromFile: (value: unknown) => unknown }
+
+const invert = (value: unknown): unknown => (typeof value === 'boolean' ? !value : value)
+/** For a `skip…` setting: in the file, true always means the behavior is on. */
+const INVERTED: FileWords = { toFile: invert, fromFile: invert }
+
+/** Pairs of Orca's value and the file's word for it. Other values are the same in both. */
+function words(...pairs: readonly (readonly [string | null, string])[]): FileWords {
+  return {
+    toFile: (value) => pairs.find(([own]) => own === value)?.[1] ?? value,
+    fromFile: (value) => {
+      const pair = pairs.find(([, word]) => word === value)
+      if (pair) {
+        return pair[0]
+      }
+      // Orca's own word is not one the file accepts; an object fails every check.
+      return pairs.some(([own]) => own === value) ? { unusable: value } : value
+    }
+  }
+}
+
+const setting = (name: string, check: ValueCheck, fileWords?: FileWords): PortableSetting => ({
+  name,
+  check,
+  words: fileWords
+})
+
 /**
  * The settings that live in settings.json. Everything else stays in the profile database.
+ *
+ * People type and share the file's names, so never change one that has shipped. For a new one:
+ * - start with the area's name in keybindings.json, or else its Settings page;
+ * - use the words Settings uses, and "workspace" where a plain folder also counts;
+ * - make true mean the behavior is on, and end with the unit when a number is unclear without it;
+ * - add it to docs/site/content/docs/settings.mdx.
  *
  * A key missing from the file means Orca's default, so do not list a setting that:
  * - names a path, command, environment variable, account, permission or secret (dotfiles are public,
@@ -32,146 +72,211 @@ const oneOf =
  * - starts differently for new and existing profiles (NEW_PROFILE_COHORT_SEEDS);
  * - Orca itself changes (such as a last-used choice), or that changes a setting not listed here.
  */
-const PORTABLE_SETTING_CHECKS = {
+const PORTABLE_SETTINGS = {
   // Appearance
-  theme: oneOf('theme')('system', 'dark', 'light'),
-  uiLanguage: (value) => typeof value === 'string' && normalizeUiLanguage(value) === value,
-  appFontFamily: text,
-  reduceVisualEffects: bool,
-  showTitlebarAppName: bool,
-  showTasksButton: bool,
-  showAutomationsButton: bool,
-  showArtifactsButton: bool,
-  showSkillsButton: bool,
-  showPinnedWorktreesInGroups: bool,
-  compactWorktreeCards: bool,
+  theme: setting('appearance.theme', oneOf('theme')('system', 'dark', 'light')),
+  uiLanguage: setting(
+    'appearance.language',
+    (value) => typeof value === 'string' && normalizeUiLanguage(value) === value
+  ),
+  appFontFamily: setting('appearance.fontFamily', text),
+  reduceVisualEffects: setting('appearance.reduceVisualEffects', bool),
+  showTitlebarAppName: setting('appearance.showAppNameInTitleBar', bool),
+  showTasksButton: setting('sidebar.showTasks', bool),
+  showAutomationsButton: setting('sidebar.showAutomations', bool),
+  showArtifactsButton: setting('sidebar.showArtifacts', bool),
+  showSkillsButton: setting('sidebar.showSkills', bool),
+  showPinnedWorktreesInGroups: setting('sidebar.keepPinnedInLists', bool),
+  compactWorktreeCards: setting('sidebar.compactCards', bool),
 
   // Terminal
-  terminalFontSize: range(4, 100),
-  terminalFontFamily: text,
-  terminalFontWeight: range(1, 1000),
-  terminalFontWeightBold: range(1, 1000),
-  terminalLineHeight: range(0.5, 5),
-  terminalLigatures: oneOf('terminalLigatures')('auto', 'on', 'off'),
-  terminalInlineImages: bool,
-  terminalDroppedImagesPreview: bool,
-  terminalCursorStyle: oneOf('terminalCursorStyle')('bar', 'block', 'underline'),
-  terminalCursorBlink: bool,
-  terminalCursorOpacity: range(0, 1),
-  terminalThemeDark: text,
-  terminalThemeLight: text,
-  terminalUseSeparateLightTheme: bool,
-  terminalDividerColorDark: text,
-  terminalDividerColorLight: text,
-  terminalDividerThicknessPx: range(0, 100),
-  terminalInactivePaneOpacity: range(0, 1),
-  terminalActivePaneOpacity: range(0, 1),
-  terminalPaneOpacityTransitionMs: range(0, 10_000),
-  terminalBackgroundOpacity: range(0, 1),
-  terminalMinimumContrastRatio: range(1, 21),
-  terminalPaddingX: range(0, 512),
-  terminalPaddingY: range(0, 512),
-  terminalScrollSensitivity: range(0.01, 100),
-  terminalFastScrollSensitivity: range(0.01, 100),
-  terminalTuiScrollSensitivity: range(0.01, 100),
-  terminalScrollbackRows: range(0, 1_000_000),
-  terminalScrollOnUserInput: bool,
-  terminalMouseHideWhileTyping: bool,
-  terminalFocusFollowsMouse: bool,
-  terminalClipboardOnSelect: bool,
-  terminalCopyTrimsGutter: bool,
-  terminalWordSeparator: text,
-  terminalShortcutPolicy: oneOf('terminalShortcutPolicy')('orca-first', 'terminal-first'),
-  terminalScopeHistoryByWorktree: bool,
-  terminalLinkClickBehavior: oneOf('terminalLinkClickBehavior')('actions', 'open', 'none'),
-  terminalUrlMiddleClickBehavior: oneOf('terminalUrlMiddleClickBehavior')(
-    'open',
-    'actions',
-    'none'
+  terminalFontSize: setting('terminal.fontSize', range(4, 100)),
+  terminalFontFamily: setting('terminal.fontFamily', text),
+  terminalFontWeight: setting('terminal.fontWeight', range(1, 1000)),
+  terminalFontWeightBold: setting('terminal.boldFontWeight', range(1, 1000)),
+  terminalLineHeight: setting('terminal.lineHeight', range(0.5, 5)),
+  terminalLigatures: setting('terminal.ligatures', oneOf('terminalLigatures')('auto', 'on', 'off')),
+  terminalInlineImages: setting('terminal.inlineImages', bool),
+  terminalDroppedImagesPreview: setting('terminal.headerImagePreviews', bool),
+  terminalCursorStyle: setting(
+    'terminal.cursorStyle',
+    oneOf('terminalCursorStyle')('bar', 'block', 'underline')
+  ),
+  terminalCursorBlink: setting('terminal.cursorBlink', bool),
+  terminalCursorOpacity: setting('terminal.cursorOpacity', range(0, 1)),
+  terminalThemeDark: setting('terminal.darkTheme', text),
+  terminalThemeLight: setting('terminal.lightTheme', text),
+  terminalUseSeparateLightTheme: setting('terminal.separateLightTheme', bool),
+  terminalDividerColorDark: setting('terminal.darkDividerColor', text),
+  terminalDividerColorLight: setting('terminal.lightDividerColor', text),
+  terminalDividerThicknessPx: setting('terminal.dividerThickness', range(0, 100)),
+  terminalInactivePaneOpacity: setting('terminal.inactivePaneOpacity', range(0, 1)),
+  terminalActivePaneOpacity: setting('terminal.activePaneOpacity', range(0, 1)),
+  terminalPaneOpacityTransitionMs: setting('terminal.paneFadeMs', range(0, 10_000)),
+  terminalBackgroundOpacity: setting('terminal.backgroundOpacity', range(0, 1)),
+  terminalMinimumContrastRatio: setting('terminal.minimumContrastRatio', range(1, 21)),
+  terminalPaddingX: setting('terminal.paddingX', range(0, 512)),
+  terminalPaddingY: setting('terminal.paddingY', range(0, 512)),
+  terminalScrollSensitivity: setting('terminal.scrollSpeed', range(0.01, 100)),
+  terminalFastScrollSensitivity: setting('terminal.fastScrollSpeed', range(0.01, 100)),
+  terminalTuiScrollSensitivity: setting('terminal.tuiScrollSpeed', range(0.01, 100)),
+  terminalScrollbackRows: setting('terminal.scrollbackRows', range(0, 1_000_000)),
+  terminalScrollOnUserInput: setting('terminal.scrollToBottomOnInput', bool),
+  terminalMouseHideWhileTyping: setting('terminal.hideMouseWhileTyping', bool),
+  terminalFocusFollowsMouse: setting('terminal.focusFollowsMouse', bool),
+  terminalClipboardOnSelect: setting('terminal.copyOnSelect', bool),
+  terminalCopyTrimsGutter: setting('terminal.trimIndentationOnCopy', bool),
+  terminalWordSeparator: setting('terminal.wordSeparators', text),
+  terminalShortcutPolicy: setting(
+    'terminal.shortcutPriority',
+    oneOf('terminalShortcutPolicy')('orca-first', 'terminal-first'),
+    words(['orca-first', 'orca'], ['terminal-first', 'terminal'])
+  ),
+  terminalScopeHistoryByWorktree: setting('terminal.shellHistoryPerWorkspace', bool),
+  terminalLinkClickBehavior: setting(
+    'links.clickAction',
+    oneOf('terminalLinkClickBehavior')('actions', 'open', 'none'),
+    words(['actions', 'menu'])
+  ),
+  terminalUrlMiddleClickBehavior: setting(
+    'terminal.linkMiddleClickAction',
+    oneOf('terminalUrlMiddleClickBehavior')('open', 'actions', 'none'),
+    words(['actions', 'menu'])
   ),
 
   // Editor, diffs and Markdown
-  editorFontFamily: text,
-  editorFontSize: range(4, 100),
-  editorFontWeight: range(1, 1000),
-  editorLineHeight: range(0, 200),
-  editorLigatures: oneOf('editorLigatures')('auto', 'on', 'off'),
-  codeFontSmoothing: oneOf('codeFontSmoothing')('grayscale', 'native'),
-  editorAutoSave: bool,
-  editorAutoSaveDelayMs: range(0, 3_600_000),
-  editorFormatOnSave: bool,
-  editorInsertFinalNewline: bool,
-  editorEndOfLine: oneOf('editorEndOfLine')('auto', 'lf', 'crlf'),
-  editorMinimapEnabled: bool,
-  editorInlineBlame: bool,
-  editorHighlightAmbiguousCharacters: bool,
-  editorWordWrap: bool,
-  editorPreviewTabsEnabled: bool,
-  richMarkdownSpellcheckEnabled: bool,
-  markdownDefaultViewMode: oneOf('markdownDefaultViewMode')('source', 'rich'),
-  markdownReviewToolsEnabled: bool,
-  diffDefaultView: oneOf('diffDefaultView')('inline', 'side-by-side'),
-  diffWordWrap: bool,
-  diffShowWhitespace: bool,
-  diffCollapseUnchangedRegions: bool,
-  combinedDiffFileTreeVisibleByDefault: bool,
+  editorFontFamily: setting('editor.fontFamily', text),
+  editorFontSize: setting('editor.fontSize', range(4, 100)),
+  editorFontWeight: setting('editor.fontWeight', range(1, 1000)),
+  editorLineHeight: setting('editor.lineHeight', range(0, 200)),
+  editorLigatures: setting('editor.ligatures', oneOf('editorLigatures')('auto', 'on', 'off')),
+  codeFontSmoothing: setting(
+    'appearance.codeFontSmoothing',
+    oneOf('codeFontSmoothing')('grayscale', 'native')
+  ),
+  editorAutoSave: setting('editor.autoSave', bool),
+  editorAutoSaveDelayMs: setting('editor.autoSaveDelayMs', range(0, 3_600_000)),
+  editorFormatOnSave: setting('editor.formatOnSave', bool),
+  editorInsertFinalNewline: setting('editor.insertFinalNewline', bool),
+  editorEndOfLine: setting('editor.endOfLine', oneOf('editorEndOfLine')('auto', 'lf', 'crlf')),
+  editorMinimapEnabled: setting('editor.minimap', bool),
+  editorInlineBlame: setting('editor.inlineBlame', bool),
+  editorHighlightAmbiguousCharacters: setting('editor.highlightAmbiguousCharacters', bool),
+  editorWordWrap: setting('editor.wordWrap', bool),
+  editorPreviewTabsEnabled: setting('editor.previewTabs', bool),
+  richMarkdownSpellcheckEnabled: setting('markdown.spellcheck', bool),
+  markdownDefaultViewMode: setting(
+    'markdown.defaultView',
+    oneOf('markdownDefaultViewMode')('source', 'rich')
+  ),
+  markdownReviewToolsEnabled: setting('markdown.reviewNotes', bool),
+  diffDefaultView: setting('diff.defaultView', oneOf('diffDefaultView')('inline', 'side-by-side')),
+  diffWordWrap: setting('diff.wordWrap', bool),
+  diffShowWhitespace: setting('diff.showWhitespace', bool),
+  diffCollapseUnchangedRegions: setting('diff.collapseUnchangedLines', bool),
+  combinedDiffFileTreeVisibleByDefault: setting('diff.showFileTree', bool),
 
   // Files, source control and tasks
-  showGitIgnoredFiles: bool,
-  followSymlinkedDirectories: bool,
-  sourceControlViewMode: oneOf('sourceControlViewMode')('list', 'tree'),
-  sourceControlGroupOrder: oneOf('sourceControlGroupOrder')(
-    'changes-first',
-    'staged-first',
-    'untracked-first'
+  showGitIgnoredFiles: setting('files.showGitIgnored', bool),
+  followSymlinkedDirectories: setting('files.followSymlinks', bool),
+  sourceControlViewMode: setting('git.changesView', oneOf('sourceControlViewMode')('list', 'tree')),
+  sourceControlGroupOrder: setting(
+    'git.changesGroupOrder',
+    oneOf('sourceControlGroupOrder')('changes-first', 'staged-first', 'untracked-first')
   ),
-  sourceControlCompareAgainstUpstream: bool,
-  branchPrefix: oneOf('branchPrefix')('git-username', 'custom', 'none'),
-  branchPrefixCustom: text,
-  jiraIssueKeyCasing: oneOf('jiraIssueKeyCasing')('lowercase', 'preserve'),
-  autoRenameBranchFromWork: bool,
-  refreshLocalBaseRefOnWorktreeCreate: bool,
-  prAutoRefresh: oneOf('prAutoRefresh')('default', 'off', 'reduced', 'minimal'),
+  sourceControlCompareAgainstUpstream: setting('git.compareWithUpstream', bool),
+  branchPrefix: setting(
+    'git.branchPrefix',
+    oneOf('branchPrefix')('git-username', 'custom', 'none')
+  ),
+  branchPrefixCustom: setting('git.customBranchPrefix', text),
+  jiraIssueKeyCasing: setting(
+    'git.jiraKeyCase',
+    oneOf('jiraIssueKeyCasing')('lowercase', 'preserve')
+  ),
+  autoRenameBranchFromWork: setting('git.autoRenameBranches', bool),
+  refreshLocalBaseRefOnWorktreeCreate: setting('git.updateLocalBaseBranch', bool),
+  prAutoRefresh: setting(
+    'git.prUpdates',
+    oneOf('prAutoRefresh')('default', 'off', 'reduced', 'minimal'),
+    words(
+      ['default', 'automatic'],
+      ['reduced', 'less-often'],
+      ['minimal', 'rarely'],
+      ['off', 'manual']
+    )
+  ),
 
   // Tabs, links and confirmations
-  ctrlTabOrderMode: oneOf('ctrlTabOrderMode')('mru', 'sequential'),
-  confirmClosePinnedTab: bool,
-  tabAutoGenerateTitle: bool,
-  openLinksInApp: bool,
-  openLinksInAppInBackground: bool,
-  openLinksInAppModifierInverts: bool,
-  skipDeleteWorktreeConfirm: bool,
-  skipCloseTerminalWithRunningProcessConfirm: bool,
-  skipDeleteAutomationConfirm: bool,
-  skipDeleteArtifactConfirm: bool,
-  skipDeleteChatConfirm: bool,
+  ctrlTabOrderMode: setting(
+    'tab.switchOrder',
+    oneOf('ctrlTabOrderMode')('mru', 'sequential'),
+    words(['mru', 'recent'], ['sequential', 'position'])
+  ),
+  confirmClosePinnedTab: setting('confirm.closePinnedTab', bool),
+  tabAutoGenerateTitle: setting('tab.autoName', bool),
+  openLinksInApp: setting('links.openInOrca', bool),
+  openLinksInAppInBackground: setting('links.openInBackground', bool),
+  openLinksInAppModifierInverts: setting('links.invertWithShift', bool),
+  skipDeleteWorktreeConfirm: setting('confirm.deleteWorkspace', bool, INVERTED),
+  skipCloseTerminalWithRunningProcessConfirm: setting('confirm.closeRunningWork', bool, INVERTED),
+  skipDeleteAutomationConfirm: setting('confirm.deleteAutomation', bool, INVERTED),
+  skipDeleteArtifactConfirm: setting('confirm.deleteArtifact', bool, INVERTED),
+  skipDeleteChatConfirm: setting('confirm.deleteChat', bool, INVERTED),
 
   // Agents and chat
-  defaultTuiAgent: (value) =>
-    value === null || value === 'blank' || (typeof value === 'string' && isTuiAgent(value)),
-  agentDefaultSurface: oneOf('agentDefaultSurface')('chat', 'terminal'),
-  nativeChatAutoName: bool,
-  nativeChatScrollToLatestOnSend: bool,
-  nativeChatTurnDiffSummary: bool,
-  nativeChatCiResultLines: bool,
-  nativeChatInlineVisuals: bool,
-  nativeChatLinkPreviews: bool,
-  nativeChatLinkBareGitHubReferences: bool,
-  nativeChatOpenedPullRequests: bool,
-  nativeChatComposerSpellcheck: bool,
-  nativeChatPromptSuggestions: bool,
-  nativeChatPromptSuggestionsFallback: bool
-} as const satisfies { readonly [K in keyof GlobalSettings]?: ValueCheck }
+  defaultTuiAgent: setting(
+    'agents.defaultAgent',
+    (value) =>
+      value === null || value === 'blank' || (typeof value === 'string' && isTuiAgent(value)),
+    words([null, 'auto'], ['blank', 'none'])
+  ),
+  agentDefaultSurface: setting('agents.openAs', oneOf('agentDefaultSurface')('chat', 'terminal')),
+  nativeChatAutoName: setting('chat.autoName', bool),
+  nativeChatScrollToLatestOnSend: setting('chat.scrollToLatestOnSend', bool),
+  nativeChatTurnDiffSummary: setting('chat.showChangedFiles', bool),
+  nativeChatCiResultLines: setting('chat.showCiResults', bool),
+  nativeChatInlineVisuals: setting('chat.inlineVisuals', bool),
+  nativeChatLinkPreviews: setting('links.previews', bool),
+  nativeChatLinkBareGitHubReferences: setting('chat.linkIssueNumbers', bool),
+  nativeChatOpenedPullRequests: setting('chat.showOpenedPullRequests', bool),
+  nativeChatComposerSpellcheck: setting('chat.spellcheck', bool),
+  nativeChatPromptSuggestions: setting('chat.promptSuggestions', bool),
+  nativeChatPromptSuggestionsFallback: setting('chat.promptSuggestionsForOtherAgents', bool)
+} as const satisfies { readonly [K in keyof GlobalSettings]?: PortableSetting }
 
-export type PortableSettingKey = keyof typeof PORTABLE_SETTING_CHECKS
+export type PortableSettingKey = keyof typeof PORTABLE_SETTINGS
 
 export function isPortableSettingKey(key: string): key is PortableSettingKey {
-  return Object.hasOwn(PORTABLE_SETTING_CHECKS, key)
+  return Object.hasOwn(PORTABLE_SETTINGS, key)
 }
 
 export const PORTABLE_SETTING_KEYS: readonly PortableSettingKey[] =
-  Object.keys(PORTABLE_SETTING_CHECKS).filter(isPortableSettingKey)
+  Object.keys(PORTABLE_SETTINGS).filter(isPortableSettingKey)
 
 export function isValidPortableSetting(key: PortableSettingKey, value: unknown): boolean {
-  return PORTABLE_SETTING_CHECKS[key](value)
+  return PORTABLE_SETTINGS[key].check(value)
+}
+
+const KEYS_BY_NAME: ReadonlyMap<string, PortableSettingKey> = new Map(
+  PORTABLE_SETTING_KEYS.map((key) => [PORTABLE_SETTINGS[key].name, key])
+)
+
+export function portableSettingName(key: PortableSettingKey): string {
+  return PORTABLE_SETTINGS[key].name
+}
+
+export function portableSettingNamed(name: string): PortableSettingKey | undefined {
+  return KEYS_BY_NAME.get(name)
+}
+
+export function toSettingsFileValue(key: PortableSettingKey, value: unknown): unknown {
+  const { words: fileWords }: PortableSetting = PORTABLE_SETTINGS[key]
+  return fileWords ? fileWords.toFile(value) : value
+}
+
+/** The result still needs `isValidPortableSetting`. */
+export function fromSettingsFileValue(key: PortableSettingKey, value: unknown): unknown {
+  const { words: fileWords }: PortableSetting = PORTABLE_SETTINGS[key]
+  return fileWords ? fileWords.fromFile(value) : value
 }

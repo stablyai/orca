@@ -72,6 +72,10 @@ export const JIT_DAEMON_MEMORY_ENV = {
 
 /** The JIT runtime holds only `daemon-entry`, so the provider relay never uses it. */
 export function resolveTerminalDaemonJitRuntimePath(forkEntryPath: string): string | null {
+  // Packaged Macs run it only as a checked copy under launchd; this fork is their last resort.
+  if (process.platform === 'darwin' && getAppEnvironment().isPackaged()) {
+    return null
+  }
   return resolveOrcaInternalChildName(forkEntryPath) === 'daemon-entry'
     ? resolveDaemonJitRuntimePath()
     : null

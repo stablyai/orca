@@ -1,3 +1,6 @@
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { NativeChatComposerDraftOwner } from './native-chat-composer-draft-storage'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   BOT_GROUP_DRAFT_SCOPE_PREFIX,
@@ -5,6 +8,7 @@ import {
   STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX,
   EDIT_DRAFT_SCOPE_PREFIX,
   SETUP_DRAFT_SCOPE_PREFIX,
+  PENDING_CREATION_PREFIX,
   isReservedDraftTabId
 } from '#shared/native-chat/input/drafts/draft-namespace'
 
@@ -33,6 +37,55 @@ export function nativeChatDraftScopeSupportsStagedRemoteUploads(scopeKey: string
     scopeKey.startsWith(BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX) ||
     scopeKey.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX)
   )
+}
+
+export function pendingCreationId(scope: string): string | undefined {
+  return scope.startsWith(PENDING_CREATION_PREFIX)
+    ? scope.slice(PENDING_CREATION_PREFIX.length) || undefined
+    : undefined
+}
+
+export function launchTransferId(source: string, to: string): string {
+  return `launch-move-${pendingCreationId(source)}:${to}`
+}
+
+export type LaunchMoveTarget = {
+  readonly destinationScope: string
+  readonly owner: NativeChatComposerDraftOwner
+  readonly transferId: string
+}
+
+export function parseDraftOwner(value: unknown): NativeChatComposerDraftOwner | undefined {
+  if (!isPlainRecord(value)) {
+    return undefined
+  }
+  const { workspaceId, executionHostId } = value
+  const host = typeof executionHostId === 'string' ? parseExecutionHostId(executionHostId) : null
+  const panePtyId = value.panePtyId
+  return typeof workspaceId === 'string' && host
+    ? {
+        workspaceId,
+        executionHostId: host.id,
+        ...(typeof panePtyId === 'string' && panePtyId ? { panePtyId } : {})
+      }
+    : undefined
+}
+
+export function parseLaunchMoveTarget(value: unknown): LaunchMoveTarget | undefined {
+  if (!isPlainRecord(value)) {
+    return
+  }
+  const { destinationScope } = value
+  const owner = parseDraftOwner(value.owner)
+  if (
+    typeof destinationScope !== 'string' ||
+    !structuredAgentSessionIdOfDraftScope(destinationScope) ||
+    !owner ||
+    typeof value.transferId !== 'string'
+  ) {
+    return
+  }
+  return { destinationScope, owner, transferId: value.transferId }
 }
 
 /** A pane key is `<tabId>:<leaf>`; the leaf is a UUID, while a tab id may hold ':' itself. */

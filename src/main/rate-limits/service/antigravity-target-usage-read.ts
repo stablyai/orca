@@ -16,6 +16,7 @@ import {
   beforeUsage,
   fetchAntigravityReadingForTarget,
   finishAccountRead,
+  readAntigravitySnapshotDecision,
   stampAttributedAntigravityReading
 } from './antigravity-reading-fetch'
 
@@ -123,11 +124,10 @@ export async function executeAntigravityTargetUsageRead(
     }
   }
 
-  const beforeSnapshot = ctx.recorder
-    ? await raceDeadline(
-        ctx.recorder.readSnapshot(ctx.target, combinedSignal),
-        combinedSignal
-      ).catch(() => null)
+  const decision = ctx.recorder
+    ? await readAntigravitySnapshotDecision(ctx.target, ctx.targetKey, () =>
+        raceDeadline(ctx.recorder!.readSnapshot(ctx.target, combinedSignal), combinedSignal)
+      )
     : null
   if (isAborted()) {
     return EMPTY_READ
@@ -135,12 +135,15 @@ export async function executeAntigravityTargetUsageRead(
   if (timeoutSignal.aborted) {
     return timeoutErrorRead()
   }
+  if (decision?.unconfirmed) {
+    return { reading: decision.unconfirmed, accounts: decision.snapshot?.accounts ?? [] }
+  }
   const isStillValid = () => !isAborted() && !timeoutSignal.aborted
   const read =
-    ctx.recorder && beforeSnapshot
+    ctx.recorder && decision?.snapshot
       ? {
-          ...beforeSnapshot,
-          readDirect: ctx.target.runtime === 'wsl' ? beforeSnapshot.readDirect : undefined,
+          ...decision.snapshot,
+          readDirect: ctx.target.runtime === 'wsl' ? decision.snapshot.readDirect : undefined,
           recorder: ctx.recorder,
           isStillValid
         }
@@ -167,7 +170,7 @@ export async function executeAntigravityTargetUsageRead(
     return EMPTY_READ
   }
   if (!read) {
-    return { reading: rawReading, accounts: beforeSnapshot?.accounts ?? [] }
+    return { reading: rawReading, accounts: decision?.snapshot?.accounts ?? [] }
   }
   let finish: Awaited<ReturnType<AntigravityAccountUsageRecorder['finish']>>
   try {
@@ -191,7 +194,7 @@ export async function executeAntigravityTargetUsageRead(
   }
   // Never pair an unverified reading with pre-fetch accounts; a concurrent switch may have changed logins.
   if (!finish && !read.login) {
-    return { reading: rawReading, accounts: beforeSnapshot?.accounts ?? [] }
+    return { reading: rawReading, accounts: decision?.snapshot?.accounts ?? [] }
   }
   if (!finish || finish.switched) {
     return { reading: null, accounts: finish?.accounts ?? [], switched: true }

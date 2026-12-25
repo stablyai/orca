@@ -122,8 +122,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
         age={age}
         agent={botChat}
         handlers={props.handlers}
-        // Several asks: the bot's Items list, where all of them are; one: straight to it.
-        onPress={() => openBotLine(line)}
+        onPress={() => (line.first.kind === 'item' ? openAsk(line.first) : openBotLine(line))}
       />
     )
   }

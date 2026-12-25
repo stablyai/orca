@@ -33,7 +33,7 @@ import {
   readCheckoutMarkerState,
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
+import { isAlreadyRemovedWorktreePath } from '../../../workspaces/removal/worktree-removal-filesystem'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 
 /** A present `.git` marker proves the folder is there and pins which checkout the removal accepted. */

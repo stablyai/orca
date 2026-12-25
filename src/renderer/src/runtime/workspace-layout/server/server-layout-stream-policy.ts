@@ -197,7 +197,7 @@ export function createServerStreamReconciler(
       for (const [environmentId, entry] of open) {
         const refusedId = refusedRuntimeByEnv.get(environmentId)
         const currentRuntimeId = runtimeIdOf(statuses, environmentId)
-        // Reopen a refused stream once a new server runtimeId clears main's refusal memory (R2-2).
+        // Reopen a refused stream once a new server runtimeId clears main's refusal memory.
         const refusalCleared =
           refusedId !== undefined && currentRuntimeId !== '' && currentRuntimeId !== refusedId
         if (refusalCleared || wanted.get(environmentId)?.identity !== entry.identity) {

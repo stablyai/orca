@@ -3,6 +3,7 @@ import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/exec
 import {
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveCutoverScope,
+  wslMoveRewriteDrives,
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type {
@@ -24,10 +25,20 @@ import {
 } from './wsl-move-desktop-rewrite-stores'
 import { createUncToLinuxPathRewriter } from '../manifest-scope/wsl-move-path-rewriter'
 import { wslMoveScopeRootPaths } from '../manifest-scope/wsl-move-scope-roots'
-import { reloadWslMoveWindowWithWritesHeld } from '../quiescence/wsl-move-window-write-hold'
+import {
+  lockWslMoveWindows,
+  reloadWslMoveWindowWithWritesHeld
+} from '../quiescence/wsl-move-window-write-hold'
 
 // One hung store would stall every serialized pass.
 export const WSL_MOVE_REWRITE_STORE_TIMEOUT_MS = 30_000
+
+let keepSavedText: (cutover: WslMoveCutover) => void = () => {}
+
+/** Called with the windows' last save in the store and still held, so its text reaches the host too. */
+export function setWslMoveSavedTextKeeper(keep: (cutover: WslMoveCutover) => void): void {
+  keepSavedText = keep
+}
 
 export type WslMoveDesktopRewritePassOptions = {
   userDataPath: string
@@ -45,8 +56,11 @@ export function wslMoveDesktopRewriteContext(
     cutover,
     rewritePath: createUncToLinuxPathRewriter(
       cutover.manifest.source.distro,
-      cutover.mappedDrives,
-      { linuxRoots: wslMoveScopeRootPaths(cutover.manifest) }
+      wslMoveRewriteDrives(cutover),
+      {
+        linuxRoots: wslMoveScopeRootPaths(cutover.manifest),
+        unmovedPaths: cutover.unmovedWorktreePaths
+      }
     ),
     destinationHostId: toRuntimeExecutionHostId(cutover.destinationEnvironmentId),
     recordSeededHostWorkspaceIds: (workspaceIds) =>
@@ -134,7 +148,20 @@ async function rewriteMainStores(
   if (!initial) {
     return
   }
-  for (const store of pendingWslMoveDesktopRewriteStores(initial.rewrittenStores)) {
+  const pending = pendingWslMoveDesktopRewriteStores(initial.rewrittenStores)
+  // Forward only: a window that does not answer has no newer text than it last saved.
+  if (pending.some((store) => store.side === 'main' && store.windowState)) {
+    if (!(await lockWslMoveWindows()).saved) {
+      console.warn('[wsl-move] A window did not save before the desktop rewrite')
+    }
+    try {
+      keepSavedText(initial)
+    } catch (error) {
+      // The windows read the store once more after the rewrite, so this is no reason to stop it.
+      console.warn('[wsl-move] Could not keep the last unsaved text:', errorMessage(error))
+    }
+  }
+  for (const store of pending) {
     if (store.side !== 'main') {
       continue
     }
@@ -231,6 +258,7 @@ export function listPendingWslMoveRendererRewrites(
           : []
       const { source } = cutover.manifest
       const scope = wslMoveCutoverScope(cutover)
+      const rewriteDrives = wslMoveRewriteDrives(cutover)
       return [
         {
           migrationId: cutover.migrationId,
@@ -241,7 +269,10 @@ export function listPendingWslMoveRendererRewrites(
           scopeRepoIds: scope.repoIds,
           scopeFolderWorkspaceIds: scope.folderWorkspaceIds,
           scopeRootPaths: wslMoveScopeRootPaths(cutover.manifest),
-          ...(cutover.mappedDrives?.length ? { mappedDrives: cutover.mappedDrives } : {})
+          ...(rewriteDrives.length ? { mappedDrives: rewriteDrives } : {}),
+          ...(cutover.unmovedWorktreePaths?.length
+            ? { unmovedWorktreePaths: cutover.unmovedWorktreePaths }
+            : {})
         }
       ]
     })

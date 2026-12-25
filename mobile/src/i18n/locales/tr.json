@@ -1187,7 +1187,8 @@
         "task": "Görevi gönderen:",
         "update": "Güncellemeyi gönderen:",
         "message": "Mesajı gönderen:",
-        "notSentYet": "henüz gönderilmedi"
+        "notSentYet": "henüz gönderilmedi",
+        "workerWaiting": "Bekliyor"
       },
       "kind": {
         "started": "Başlatıldı",
@@ -1673,7 +1674,27 @@
       "taskCount_one": "{{count}} görev",
       "taskCount_other": "{{count}} görev",
       "workerCount_one": "{{count}} alt ajan",
-      "workerCount_other": "{{count}} alt ajan"
+      "workerCount_other": "{{count}} alt ajan",
+      "workflow": "İş akışı",
+      "doneCount": "{{count}} tamamlandı",
+      "endedTitle": "Bitti",
+      "workflowsSection": "İş akışları",
+      "workflowFailed": "Başarısız",
+      "workflowRunning": "Çalışıyor",
+      "workflowQueued": "Sırada",
+      "workflowStopped": "Durduruldu",
+      "workflowUnknown": "Durum bilinmiyor",
+      "workflowNotRun": "Çalıştırılmadı",
+      "workflowDone": "Tamamlandı",
+      "workflowAgents": "Ajanlar",
+      "workflowMore": "+{{count}} tane daha",
+      "workflowRunFailed": "Çalıştırma başarısız oldu",
+      "workflowProgress": "Görevlendirilen {{total}} ajandan {{done}} tanesi tamamlandı",
+      "workflowCount_one": "{{count}} iş akışı",
+      "workflowCount_other": "{{count}} iş akışı",
+      "workflowPhaseNumber": "Aşama {{number}}",
+      "workflowNotListed": "{{count}} tane daha listelenmedi",
+      "workflowPhasePosition": "Aşama {{position}}/{{phases}}"
     },
     "liveLine": {
       "waitingOnCommands_one": "{{count}} komutun tamamlanması bekleniyor",
@@ -5316,7 +5337,8 @@
     },
     "commitRunners": {
       "actionFailed": "Kaynak kontrolü işlemi gerçekleştirilemedi",
-      "commitFailed": "Commit'lenemedi"
+      "commitFailed": "Commit'lenemedi",
+      "unconfirmed": "Doğrulanamadı. Tekrar commit yapmadan önce commit'leri kontrol edin."
     },
     "conflictAbort": {
       "abortMerge": "Merge'i iptal et",
@@ -5480,6 +5502,7 @@
       "discardButton": "At",
       "discardConfirmMessage": "“{{path}}” dosyasındaki değişiklikler atılsın mı? Bu işlem geri alınamaz.",
       "discardTitle": "Değişikliği At",
+      "loadBranchesFailed": "Branch’ler yüklenemedi",
       "openPrMessage": "Tarayıcınızda açılsın mı?",
       "openPrWithWarning": "Tarayıcınızda açılsın mı?\n\n{{warning}}",
       "prCreatedTitle": "Pull Request Oluşturuldu",
@@ -6399,6 +6422,7 @@
     "listErrors": {
       "connectJiraFailed": "Jira’ya bağlanılamadı",
       "connectLinearFailed": "Linear’a bağlanılamadı",
+      "createIssueUnconfirmed": "Doğrulanamadı. Tekrar oluşturmadan önce sorunları kontrol edin.",
       "createLinearIssueFailed": "Linear sorunu oluşturulamadı",
       "createProviderIssueFailed": "{{provider}} sorunu oluşturulamadı",
       "createTaskFailed": "Görev oluşturulamadı",

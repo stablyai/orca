@@ -1,14 +1,11 @@
-import { access, readdir, rmdir } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../shared/app-lifecycle/identity/app-version'
-import { DAEMON_JIT_RUNTIME_NAME } from '../../shared/runtime/desktop-bun-aot-runtime'
+import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { unrefTimer } from '../../shared/timers/unref-timer'
 import { normalizeTagToVersion } from '../../shared/updater/release-channel'
-import { readProcessCommandLine } from '../daemon/endpoint/identity/daemon-process-inspection'
+import {
+  isMacDaemonJitUsable,
+  onMacDaemonJitUsable
+} from '../daemon/executable-host/macos/macos-daemon-jit-usability'
 import { releaseAssetPolicyChannelForAppVersion } from '../remote-policies/release-asset-policy-live-update'
 import {
   hasBunAotDisabledAfterFailureMarker,
@@ -16,25 +13,26 @@ import {
   writeBunAotDisabledAfterFailureMarker
 } from './bun-aot-runtime-boot'
 import { resolveBunAotTarget, sanitizeBunAotTelemetryErrorCode } from './bun-aot-runtime-download'
-import { findLiveDaemonPinnedBunAotVersions } from './bun-aot-runtime-prune'
 import {
   daemonJitHelper,
   daemonJitSelection,
   onStagedBunAotPolicyFetched,
   setInstalledDaemonJitPath
 } from './bun-aot-staged-rollout'
+import { daemonJitDownloadUrl } from './daemon-jit-download'
 import {
-  daemonJitDownloadUrl,
-  daemonJitInstallPath,
-  installDaemonJitRuntime,
-  isCheckedDaemonJitRuntime,
-  removeDaemonJitRuntime
-} from './daemon-jit-download'
+  findReadyDaemonJitRuntime,
+  installDaemonJitVersion,
+  removeUnusedDaemonJitRuntimes
+} from './daemon-jit-store'
 
 const QUIET_DELAY_MS = 15_000
 const QUIET_JITTER_MS = 45_000
-
-type DeliveryOptions = { userDataPath: string; appVersion: string }
+const MINUTE_MS = 60_000
+/** The file appears some minutes after its release does. Past the last wait, the next app start tries again. */
+export const DAEMON_JIT_RETRY_DELAYS_MS = [10, 30, 90, 240].map((minutes) => minutes * MINUTE_MS)
+/** These would fail the same way after every download of the version. */
+const PERMANENT_FAILURES: ReadonlySet<string> = new Set(['self_check_failed', 'signature_invalid'])
 
 let prestage: ((nextVersion: string) => Promise<void>) | null = null
 
@@ -42,83 +40,61 @@ export async function prestageDaemonJitRuntime(nextVersion: string): Promise<voi
   await prestage?.(nextVersion)
 }
 
-const isPresent = (path: string): Promise<boolean> =>
-  access(path).then(
-    () => true,
-    () => false
-  )
-
-/** Deletes files nobody will start again, except one that a live daemon still runs from. */
-export async function removeUnselectedDaemonJitRuntimes(
-  { userDataPath, appVersion }: DeliveryOptions,
-  isUnselected: (version: string) => boolean
-): Promise<void> {
-  const root = dirname(dirname(daemonJitInstallPath(userDataPath, appVersion)))
-  const channel = releaseAssetPolicyChannelForAppVersion(appVersion)
-  const versions = await readdir(root).catch((): string[] => [])
-  const candidates: string[] = []
-  for (const version of versions) {
-    const path = daemonJitInstallPath(userDataPath, version)
-    if (
-      isValidAppVersion(version) &&
-      releaseAssetPolicyChannelForAppVersion(version) === channel &&
-      isUnselected(version) &&
-      (await isPresent(path))
-    ) {
-      candidates.push(path)
-    }
-  }
-  if (candidates.length === 0) {
-    return
-  }
-  const { livePids, unsafeToPrune } = await findLiveDaemonPinnedBunAotVersions(userDataPath)
-  const commands = await Promise.all(
-    livePids.map((pid) => readProcessCommandLine(pid, process.platform).catch(() => null))
-  )
-  if (unsafeToPrune || commands.some((command) => !command)) {
-    return
-  }
-  for (const path of candidates) {
-    const inFolder = join(basename(dirname(path)), DAEMON_JIT_RUNTIME_NAME)
-    if (!commands.some((command) => command?.includes(inFolder))) {
-      await removeDaemonJitRuntime(path).catch(() => {})
-      await rmdir(dirname(path)).catch(() => {})
-    }
-  }
-}
-
 /** Fetches the JIT daemon only for installs its switch selects, away from startup. */
 export function startDaemonJitDelivery(): void {
   const environment = getAppEnvironment()
   const userDataPath = environment.getPath('userData')
   const appVersion = environment.getVersion()
+  const current = normalizeTagToVersion(appVersion)
   const helper = daemonJitHelper()
-  // Only Linux releases publish the file.
-  if (process.platform !== 'linux' || !helper || !resolveBunAotTarget()) {
+  // Elsewhere the daemon runs on the bundled `orca-runtime`.
+  if (process.platform !== 'darwin' || !helper || !resolveBunAotTarget()) {
     return
   }
   const stop = new AbortController()
   const inFlight = new Map<string, Promise<void>>()
+  const failures = new Map<string, number>()
+  const retries = new Map<string, ReturnType<typeof setTimeout>>()
+  let nextVersion: string | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
-  let pendingVersion: string | null = null
 
-  const install = async (version: string, isWanted: () => boolean): Promise<void> => {
-    const installPath = daemonJitInstallPath(userDataPath, version)
+  /** A failure of the running version says nothing about the next one. */
+  const isWanted = (version: string): boolean =>
+    isMacDaemonJitUsable() &&
+    (version === current
+      ? daemonJitSelection() === 'on'
+      : version === nextVersion && daemonJitSelection() !== 'off')
+
+  const retryLater = (version: string): void => {
+    const failed = failures.get(version) ?? 0
+    failures.set(version, failed + 1)
+    const delay = DAEMON_JIT_RETRY_DELAYS_MS[failed]
+    if (delay === undefined || stop.signal.aborted) {
+      return
+    }
+    const retry = setTimeout(() => {
+      retries.delete(version)
+      void installOnce(version)
+    }, delay)
+    unrefTimer(retry)
+    retries.set(version, retry)
+  }
+
+  const install = async (version: string): Promise<void> => {
     if (
-      (await isCheckedDaemonJitRuntime(installPath)) ||
-      (await hasBunAotDisabledAfterFailureMarker(userDataPath, version, helper)) ||
-      !isWanted()
+      !isWanted(version) ||
+      (await findReadyDaemonJitRuntime(userDataPath, version)) ||
+      (await hasBunAotDisabledAfterFailureMarker(userDataPath, version, helper))
     ) {
       return
     }
     const startedAt = Date.now()
     try {
-      const { downloadedBytes } = await installDaemonJitRuntime({
+      const { downloadedBytes } = await installDaemonJitVersion(userDataPath, {
         url: daemonJitDownloadUrl(version),
-        installPath,
         appVersion: version,
         signal: stop.signal,
-        isWanted
+        isWanted: () => isWanted(version)
       })
       trackBunAotLifecycle('download_succeeded', {
         component: 'daemon_jit',
@@ -130,64 +106,65 @@ export function startDaemonJitDelivery(): void {
       if (code === 'aborted') {
         return
       }
-      if (code === 'self_check_failed') {
-        // It would fail the same way after every download of this version.
-        await writeBunAotDisabledAfterFailureMarker(userDataPath, version, code, helper)
+      if (!failures.has(version)) {
+        console.warn(`[daemon-jit] ${version} not installed: ${code}`)
+        trackBunAotLifecycle('download_failed', {
+          component: 'daemon_jit',
+          duration_ms: Date.now() - startedAt,
+          error_code: code
+        })
       }
-      console.warn(`[daemon-jit] ${version} not installed: ${code}`)
-      trackBunAotLifecycle('download_failed', {
-        component: 'daemon_jit',
-        duration_ms: Date.now() - startedAt,
-        error_code: code
-      })
+      if (PERMANENT_FAILURES.has(code)) {
+        await writeBunAotDisabledAfterFailureMarker(userDataPath, version, code, helper)
+      } else {
+        retryLater(version)
+      }
     }
   }
 
-  const installOnce = (version: string, isWanted: () => boolean): Promise<void> => {
+  const installOnce = (version: string): Promise<void> => {
     const running = inFlight.get(version)
     if (running) {
       return running
     }
-    const next = install(version, isWanted).finally(() => inFlight.delete(version))
+    // Its own retry timer decides when a failed version is tried again.
+    if (
+      retries.has(version) ||
+      (failures.get(version) ?? 0) > DAEMON_JIT_RETRY_DELAYS_MS.length ||
+      stop.signal.aborted
+    ) {
+      return Promise.resolve()
+    }
+    const next = install(version)
+      .then(async () => {
+        if (version !== current || !isWanted(version)) {
+          return
+        }
+        const path = await findReadyDaemonJitRuntime(userDataPath, version)
+        // A check cut short by quitting must not replace what the next start selected.
+        if (!stop.signal.aborted) {
+          setInstalledDaemonJitPath(path)
+        }
+      })
+      .catch(() => {})
+      .finally(() => inFlight.delete(version))
     inFlight.set(version, next)
     return next
   }
 
-  /** The offered update's file may not be published yet, so it stays pending until installed. */
-  const installPending = async (): Promise<void> => {
-    const version = pendingVersion
-    const isWanted = (): boolean => pendingVersion === version && daemonJitSelection() !== 'off'
-    if (!version || !isWanted()) {
-      return
-    }
-    await installOnce(version, isWanted)
-    if (
-      pendingVersion === version &&
-      (await isCheckedDaemonJitRuntime(daemonJitInstallPath(userDataPath, version)))
-    ) {
-      pendingVersion = null
-    }
-  }
+  const removeUnused = (): Promise<void> =>
+    removeUnusedDaemonJitRuntimes({ userDataPath, appVersion }, daemonJitSelection()).catch(
+      () => {}
+    )
 
   const reconcile = async (): Promise<void> => {
-    const current = normalizeTagToVersion(appVersion)
-    const selection = daemonJitSelection()
-    if (selection !== 'on') {
-      await removeUnselectedDaemonJitRuntimes(
-        { userDataPath, appVersion },
-        (version) => selection === 'off' || version === current
-      )
-      return
+    await removeUnused()
+    if (isWanted(current)) {
+      await installOnce(current)
     }
-    // After an update the previous version's daemon kept its file; by now it has handed over.
-    await removeUnselectedDaemonJitRuntimes(
-      { userDataPath, appVersion },
-      (version) => compareAppVersions(version, current) < 0
-    )
-    const installPath = daemonJitInstallPath(userDataPath, current)
-    await installOnce(current, () => daemonJitSelection() === 'on')
-    if (!stop.signal.aborted && (await isCheckedDaemonJitRuntime(installPath))) {
-      setInstalledDaemonJitPath(installPath)
+    // The switch may have selected this install only after the update began downloading.
+    if (nextVersion && isWanted(nextVersion)) {
+      await installOnce(nextVersion)
     }
   }
 
@@ -199,8 +176,6 @@ export function startDaemonJitDelivery(): void {
       () => {
         timer = null
         void reconcile()
-          .then(installPending)
-          .catch(() => {})
       },
       QUIET_DELAY_MS + Math.floor(Math.random() * QUIET_JITTER_MS)
     )
@@ -208,8 +183,8 @@ export function startDaemonJitDelivery(): void {
   }
 
   schedule()
-  // Each policy check also retries a download that failed or was not published yet.
   onStagedBunAotPolicyFetched(schedule)
+  onMacDaemonJitUsable(schedule)
   prestage = async (rawVersion) => {
     const version = normalizeTagToVersion(rawVersion.trim())
     const channel = releaseAssetPolicyChannelForAppVersion(appVersion)
@@ -217,16 +192,23 @@ export function startDaemonJitDelivery(): void {
       isValidAppVersion(version) &&
       channel !== null &&
       releaseAssetPolicyChannelForAppVersion(version) === channel &&
-      version !== normalizeTagToVersion(appVersion)
+      version !== current
     ) {
-      pendingVersion = version
-      await installPending()
+      nextVersion = version
+      if (isWanted(version)) {
+        await installOnce(version)
+        await removeUnused()
+      }
     }
   }
   environment.onWillQuit(() => {
     stop.abort()
     clearTimeout(timer ?? undefined)
+    for (const retry of retries.values()) {
+      clearTimeout(retry)
+    }
     onStagedBunAotPolicyFetched(null)
+    onMacDaemonJitUsable(null)
     prestage = null
   })
 }

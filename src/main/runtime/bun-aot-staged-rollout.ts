@@ -1,5 +1,3 @@
-import { constants } from 'node:fs'
-import { access } from 'node:fs/promises'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   BUN_AOT_POLICY_MAX_BYTES,
@@ -11,7 +9,6 @@ import {
 } from '../../shared/runtime/bun-aot-rollout-policy'
 import {
   DAEMON_JIT_HELPERS,
-  daemonJitRuntimePathBeside,
   getInstalledBunAotRuntimePath,
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
   setStagedBunAotHelperResolver
@@ -31,7 +28,7 @@ import {
   trackBunAotRuntimeAutoDisabled,
   writeBunAotDisabledAfterFailureMarker
 } from './bun-aot-runtime-boot'
-import { daemonJitInstallPath, isCheckedDaemonJitRuntime } from './daemon-jit-download'
+import { findReadyDaemonJitRuntime } from './daemon-jit-store'
 import { resolveAvailableBunAotBinary } from './bun-aot-runtime-download'
 import {
   setBunAotHelperSwitch,
@@ -103,23 +100,6 @@ export function onStagedBunAotPolicyFetched(listener: (() => void) | null): void
   onPolicyFetched = listener
 }
 
-/** A bundled file came with the app; a downloaded one counts only while it is what was checked. */
-async function findDaemonJitRuntime(
-  bundledPath: string | null,
-  installPath: string
-): Promise<string | null> {
-  const isBundled =
-    bundledPath !== null &&
-    (await access(bundledPath, constants.X_OK).then(
-      () => true,
-      () => false
-    ))
-  if (isBundled) {
-    return bundledPath
-  }
-  return (await isCheckedDaemonJitRuntime(installPath)) ? installPath : null
-}
-
 /** Runs before any helper launches, for installs the shared rollout already admits. */
 export async function prepareStagedBunAotHelpers(options: {
   userDataPath: string
@@ -145,10 +125,8 @@ export async function prepareStagedBunAotHelpers(options: {
     options.isPackaged
       ? readCachedReleaseAssetPolicyAsync(STAGED_HELPER_POLICY_SPEC, userDataPath, appVersion)
       : null,
-    findDaemonJitRuntime(
-      binaryPath ? daemonJitRuntimePathBeside(binaryPath) : null,
-      daemonJitInstallPath(userDataPath, appVersion)
-    ),
+    // On macOS only the signed helper bundle keeps the app's privacy grants; elsewhere `orca-runtime` runs the daemon.
+    process.platform === 'darwin' ? findReadyDaemonJitRuntime(userDataPath, appVersion) : null,
     ...roles.map(async ({ helper, role }) => {
       const breaker = new BunAotCircuitBreaker({
         tripped: await hasBunAotDisabledAfterFailureMarker(userDataPath, appVersion, helper),
@@ -211,7 +189,7 @@ export async function prepareStagedBunAotHelpers(options: {
       return null
     }
     const decision = decide(helper)
-    const helperPath = (helper === jitHelper ? daemonJitPath : binaryPath) ?? null
+    const helperPath = (helper === 'macos-daemon-v2' ? daemonJitPath : binaryPath) ?? null
     setBunAotHelperSwitch(
       role,
       decision.enabled

@@ -146,7 +146,7 @@ export function installActiveSessionTabsSubscription({
       skipWakeRespawn:
         shouldSkipWebRuntimeWakeTerminalRespawn(activeWorktreeId) ||
         // A frame-drawn workspace's terminals are not the mirror's to respawn.
-        // Interim (ledger L240): respawn stays only for servers without `layout.remoteClient.v1`, until Phase 2.
+        // Interim: respawn stays only for servers without `layout.remoteClient.v1`.
         isFrameDrawnServerWorkspace(environmentId, activeWorktreeId)
     })
     let settle: HostSessionMirrorSettle | null = decision.apply
