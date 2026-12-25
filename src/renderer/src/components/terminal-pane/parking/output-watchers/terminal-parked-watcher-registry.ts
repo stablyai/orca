@@ -4,7 +4,10 @@ import {
 } from '@/store/terminals/retirement/terminal-notice-lifetime'
 /** Store-free registry/disposal lets shutdown slices stop watchers synchronously without re-entering store initialization through the watcher lifecycle import. */
 import { WorkspaceParkedTerminalRegistry } from './workspace-parked-terminal-registry'
-import { invalidateTerminalParkingInputs } from '../terminal-parking-input-events'
+import {
+  invalidateTerminalParkingInputs,
+  retireTerminalParkingInputs
+} from '../terminal-parking-input-events'
 import type { NotificationWorkspaceOwner } from '../../../../../../shared/notifications/notification-source'
 import {
   discardPreHandlerPtyState,
@@ -285,6 +288,8 @@ export function retireParkedTerminalWorktree(worktreeId: string): void {
   for (const tabId of Array.from(capturedPanesByTabId.workspaceTabIds(worktreeId))) {
     retireParkedTerminalTab(tabId)
   }
+  // Dropping a capture bumps the revision, so retire it last.
+  retireTerminalParkingInputs(worktreeId)
 }
 
 /** Cold workspace-catalog replacement only; normal removals retire their addressed workspace. */
