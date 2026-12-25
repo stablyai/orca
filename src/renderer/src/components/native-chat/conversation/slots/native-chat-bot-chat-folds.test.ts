@@ -329,42 +329,25 @@ it('leaves failed requests and timed approvals in order and skips hidden request
   ).toEqual(['fold:one,two', 'approval-anchor', 'request-failed', 'fold:three,four'])
 })
 
-it('keeps bot handoffs outside quiet folds so their reply can be read without opening a group', () => {
+it('keeps bot handoffs and questions outside quiet folds so their reply can be read without opening a group', () => {
   const reopened: NativeChatMessage = { ...mail('reopened', 'Quill'), agentStart: true }
-  const sentRequest: NativeChatMessage = {
-    ...row('handed-to', 'system', 'Handed to Search'),
+  const sentRequest = (id: string, purpose: 'handoff' | 'question'): NativeChatMessage => ({
+    ...row(id, 'system', 'Sent to Search'),
     blocks: [
       {
         type: 'text',
-        text: 'Handed to Search',
+        text: 'Sent to Search',
         presentation: 'bot-request',
         botRequest: {
           toBotId: 'b2',
           toBotName: 'Search',
-          purpose: 'handoff',
+          purpose,
           subject: 'PR 892: review fixes',
-          messageId: 'msg-sent'
+          messageId: `msg-${id}`
         }
       }
     ]
-  }
-  const sentQuestion: NativeChatMessage = {
-    ...row('asked-bot', 'system', 'Asked Search'),
-    blocks: [
-      {
-        type: 'text',
-        text: 'Asked Search',
-        presentation: 'bot-request',
-        botRequest: {
-          toBotId: 'b2',
-          toBotName: 'Search',
-          purpose: 'question',
-          subject: 'Which logs?',
-          messageId: 'msg-question'
-        }
-      }
-    ]
-  }
+  })
   const sentSession: NativeChatMessage = {
     ...row('sent-session', 'system', 'Handed to Audit: Check logs'),
     blocks: [
@@ -413,9 +396,9 @@ it('keeps bot handoffs outside quiet folds so their reply can be read without op
     shape(
       slotsOf([
         reopened,
-        sentRequest,
+        sentRequest('handed-to', 'handoff'),
         sentSession,
-        sentQuestion,
+        sentRequest('asked-bot', 'question'),
         askNote('ask', 'q1'),
         imported,
         mail('m1'),
@@ -426,7 +409,8 @@ it('keeps bot handoffs outside quiet folds so their reply can be read without op
   ).toEqual([
     'reopened',
     'handed-to',
-    'fold:sent-session,asked-bot',
+    'sent-session',
+    'asked-bot',
     'needs-you:item-7',
     'fold:import-done,m1',
     'offer',

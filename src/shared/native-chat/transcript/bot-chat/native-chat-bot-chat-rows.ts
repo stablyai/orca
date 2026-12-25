@@ -130,12 +130,10 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
   }
   const noticeCard = nativeChatBotCardOf(notice)
   if (noticeCard) {
-    // Failures stay visible. Bot handoffs must mount to read replies, even when adjacent updates are folded.
+    // Failures stay visible, and a request to a bot must mount to read its answer.
     if (
       noticeCard.kind === 'botRequest' &&
-      (!noticeCard.value.messageId ||
-        noticeCard.value.refusal ||
-        (noticeCard.value.purpose === 'handoff' && !noticeCard.value.client))
+      (!noticeCard.value.messageId || noticeCard.value.refusal || !noticeCard.value.client)
     ) {
       return 'kept'
     }
