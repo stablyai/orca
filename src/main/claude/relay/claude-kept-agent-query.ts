@@ -40,7 +40,7 @@ type Initialization = Awaited<ReturnType<Query['initializationResult']>>
  * SDK). Answers arrive as `control_response` lines through `observe`.
  */
 class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
-  // The kept query calls sendControl directly, including on its timeout-bound facade.
+  // The query writes synchronously. Reviewed stops additionally require an idle relay.
   readonly immediateTaskStops = true
 
   constructor(

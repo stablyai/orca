@@ -77,11 +77,60 @@ function sendRelayedChunks(
   })
 }
 
+type ImmediateControl = { check: () => void; sent?: Promise<void> }
+
 export class RelayedProviderInput extends Writable {
   settled: Promise<void> = Promise.resolve()
 
-  constructor(target: RelayedInputTarget, close: () => Promise<void>) {
+  private immediate?: ImmediateControl
+
+  /** One small control line. Never queue it behind prior writes, reconnect, or retry it on backpressure. */
+  async writeControlNow(check: () => void, dispatch: () => Promise<void>): Promise<void> {
+    if (
+      !this.writable ||
+      this.writableLength ||
+      this.writableCorked ||
+      this.immediate ||
+      this.target.state() !== 'attached'
+    ) {
+      throw new Error('Relay input is not ready for immediate control')
+    }
+    const control: ImmediateControl = { check }
+    this.immediate = control
+    let answer: Promise<void>
+    try {
+      answer = dispatch()
+    } finally {
+      this.immediate = undefined
+    }
+    if (!control.sent) {
+      void answer.catch(() => {})
+      throw new Error('Control did not reach relay input synchronously')
+    }
+    await Promise.all([control.sent, answer])
+  }
+
+  private async sendControl(data: string, check: () => void): Promise<void> {
+    if (data.length > RELAY_WRITE_CHUNK_CHARS || data.indexOf('\n') !== data.length - 1 || !data) {
+      throw new Error('Expected a single relay control line')
+    }
+    check()
+    await this.target.write(data)
+  }
+
+  constructor(
+    private readonly target: RelayedInputTarget,
+    close: () => Promise<void>
+  ) {
     const input = (chunks: unknown[], callback: (error?: Error | null) => void): void => {
+      const control = this.immediate
+      if (control && !control.sent) {
+        control.sent = this.sendControl(chunks.join(''), control.check)
+        // A refused control has its own failure path. Failing Writable would tear down the chat.
+        this.settled = control.sent.catch(() => {})
+        void this.settled.then(() => callback())
+        return
+      }
       const sent = sendRelayedChunks(chunks, this.settled, (slice) =>
         sendRelayedInput(target, slice)
       )

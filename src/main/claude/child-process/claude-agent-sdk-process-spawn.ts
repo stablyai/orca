@@ -23,6 +23,7 @@ import {
 } from '../../provider-relay/provider-relay-route'
 import { CLAUDE_RELAY_WORK_MARKERS } from '../relay/claude-relay-markers'
 import { claudeLaunchToolsKey, claudeRelayKeepFor } from '../relay/claude-relay-kept-mode'
+import type { ClaudeTaskRelay } from '../sdk-transport/claude-agent-sdk-task-stop'
 import { ClaudeRelaySpawnStandIn } from '../relay/claude-relay-spawn-stand-in'
 import { relayedClaudeChildTree } from '../relay/claude-relayed-child-tree'
 import { claudeRelaySdkRecordTaking } from '../relay/claude-relay-sdk-record-taking'
@@ -49,6 +50,7 @@ export type ClaudeCodeProcessSpawn = {
   readonly bound: Promise<void>
   /** The terminal daemon owns the agent (and reaps its group). */
   readonly relayed: boolean
+  readonly taskRelay: ClaudeTaskRelay | undefined
   /** Orca handled a message the SDK yielded; a relay acks only what was handled. */
   handled: (message: Record<string, unknown>) => void
   /** Descendant evidence for the close ladder; the daemon's own exit proof when relayed. */
@@ -109,7 +111,7 @@ export function createClaudeCodeProcessSpawn(
 ): ClaudeCodeProcessSpawn {
   const relayChatKey = launch?.relayChatKey
   let managed: ManagedProviderProcess | null = null
-  let relayed = false
+  let taskRelay: ClaudeTaskRelay | undefined
   let taking: ReturnType<typeof claudeRelaySdkRecordTaking> | null = null
   let bound: Promise<void> = Promise.resolve()
   return {
@@ -164,7 +166,15 @@ export function createClaudeCodeProcessSpawn(
               exclusive: true
             })
           : null
-        relayed = kept !== null
+        if (kept) {
+          taskRelay = {
+            input: kept.child.stdin,
+            ready: () =>
+              standIn.stdin.writable &&
+              !standIn.stdin.writableLength &&
+              !standIn.stdin.writableCorked
+          }
+        }
         const admit = directProviderSpawnAdmission()
         managed =
           kept?.managed ?? (admit ? await spawnWithProviderAdmission(admit, direct) : direct())
@@ -207,14 +217,17 @@ export function createClaudeCodeProcessSpawn(
       return bound
     },
     get relayed() {
-      return relayed
+      return !!taskRelay
+    },
+    get taskRelay() {
+      return taskRelay
     },
     handled: (message) => taking?.handled(message),
     agentEndedCanUseTool: (canUseTool) => claudeAgentEndedCanUseTool(canUseTool, () => managed),
     agentEndedOnElicitation: (onElicitation) =>
       claudeAgentEndedOnElicitation(onElicitation, () => managed),
     treeReaper: (exited) => {
-      if (relayed || !managed) {
+      if (taskRelay || !managed) {
         return relayedClaudeChildTree(exited)
       }
       return createClaudeChildTreeReaper(managed.child, {

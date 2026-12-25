@@ -167,7 +167,7 @@ export async function stopCurrentClaudeBackgroundTasks(input: {
           }
           return taskId
         },
-        { timeoutMs: input.timeoutMs }
+        { timeoutMs: input.timeoutMs, reviewed: input.requireImmediate }
       )
       cancelled = true
       input.acknowledge?.({ taskId })

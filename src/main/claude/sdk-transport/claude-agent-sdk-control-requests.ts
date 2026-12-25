@@ -9,7 +9,7 @@ import {
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { canStopImmediately, type ClaudeTaskTarget } from './claude-agent-sdk-task-stop'
+import * as taskStops from './claude-agent-sdk-task-stop'
 import * as appControls from './claude-agent-sdk-mcp-app-controls'
 
 export class ClaudeControlRequestError extends Error {
@@ -190,7 +190,7 @@ function claudeQueryMcpCallbackSubmitter(
 const missingClaudeControl = (subtype: string): Promise<never> =>
   Promise.reject(new ClaudeControlRequestError(subtype, `this SDK exposes no ${subtype} request`))
 
-type RunControl = <T>(
+export type RunControl = <T>(
   subtype: string,
   invoke: (query: ClaudeControlQuery) => Promise<T>,
   timeoutMs?: number | null
@@ -242,7 +242,7 @@ export type ClaudeControlSurface = {
     options?: ClaudeControlOptions
   ) => Promise<void>
   /** Resolve the ID synchronously at dispatch, after runClaudeControl's deferred invocation. */
-  stopTask: (target: ClaudeTaskTarget, options?: ClaudeControlOptions) => Promise<void>
+  stopTask: taskStops.ClaudeStopTask
   /** The blocking subagent or command started by `toolUseId` returns at once and keeps running. */
   backgroundTask: (toolUseId: string, options?: ClaudeControlOptions) => Promise<boolean>
   supportedModels: (options?: ClaudeControlOptions) => Promise<unknown[]>
@@ -262,14 +262,14 @@ export type ClaudeControlSurface = {
 
 type InterruptingQuery = Pick<ClaudeControlSurface, 'interrupt'>
 
-export function createClaudeControlSurface(query: ClaudeControlQuery): ClaudeControlSurface {
+export function createClaudeControlSurface(
+  query: ClaudeControlQuery,
+  relay?: taskStops.ClaudeTaskRelay
+): ClaudeControlSurface {
   const run: RunControl = (subtype, invoke, timeoutMs = CLAUDE_DEFAULT_REQUEST_TIMEOUT_MS) => {
     const timedQuery = timeoutMs === null ? undefined : query.withControlRequestTimeout?.(timeoutMs)
-    return runClaudeControl(
-      subtype,
-      () => invoke(timedQuery ?? query),
-      timedQuery ? null : timeoutMs
-    )
+    const call = () => invoke(timedQuery ?? query)
+    return runClaudeControl(subtype, call, timedQuery ? null : timeoutMs)
   }
   return {
     mcp: createClaudeMcpControls(run),
@@ -300,8 +300,7 @@ export function createClaudeControlSurface(query: ClaudeControlQuery): ClaudeCon
         (query) => query.applyFlagSettings(settings),
         options?.timeoutMs
       ).then(() => {}),
-    stopTask: (target, options) =>
-      run('stop_task', (q) => q.stopTask(target(canStopImmediately(q))), options?.timeoutMs),
+    stopTask: taskStops.createClaudeTaskStop(run, relay),
     backgroundTask: (toolUseId, options) =>
       run('background_tasks', (query) => query.backgroundTasks(toolUseId), options?.timeoutMs),
     supportedModels: (options) =>
