@@ -71,12 +71,9 @@ export class ManagedWorktreeMetadataUpdates {
         }
       }
       if (handedOverBotOwner) {
+        const { placement: _placement, released: _released, ...stamp } = handedOverBotOwner
         this.store.updateFolderWorkspace?.(folder.id, {
-          botOwner: {
-            installationId: handedOverBotOwner.installationId,
-            botId: handedOverBotOwner.botId,
-            how: 'handed-over'
-          }
+          botOwner: { ...stamp, how: 'handed-over' }
         })
       }
       this.ports.invalidateResolved()

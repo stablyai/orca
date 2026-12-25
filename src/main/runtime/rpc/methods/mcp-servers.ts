@@ -19,14 +19,14 @@ import {
   McpServerUpdate,
   McpServersList
 } from '../../../../shared/rpc-contract/mcp-servers-params'
-import { botToolProblems } from '../../../bots/bot-tools-host'
+import { botToolProblems } from '../../../bots/tools/bot-tools-host'
 import { listProjectBoundBotHomeKeys } from '../../../bots/workspaces/bot-project-session-context'
 import { botToolsEpoch } from '../../../bots/tools/bot-tools-revision'
 import {
   cancelHostListHealthChecks,
   joinHostListHealthCheck
 } from '../../../mcp-servers/mcp-host-list-health-checks'
-import { resolveBotToolInput } from '../../../bots/bot-tool-details'
+import { resolveBotToolInput } from '../../../bots/tools/bot-tool-details'
 import { MCP_HOST_LIST_RELAY_OWNER } from '../../../bots/tool-relay/bot-tool-relay'
 import {
   readMcpHostList,
