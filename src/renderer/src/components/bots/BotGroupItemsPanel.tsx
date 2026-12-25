@@ -340,6 +340,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             countedSessions={merged.countedSessions}
             next={merged.next}
             now={clock}
+            onReturnToGroup={scope === 'all' ? () => setScope('group') : undefined}
             filter={
               members.length > 0 ? (
                 <BotItemsFilterButton
