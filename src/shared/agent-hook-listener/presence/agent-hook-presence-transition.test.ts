@@ -606,4 +606,146 @@ describe('previewHookPresence owner session updates', () => {
     )
     expect(normalize(s2LatePayload)).toBeNull()
   })
+
+  it('requires turn correlation for same-session ended plugin matches and ignores blank session_id (#78008)', () => {
+    const PROMPT_1 = '11111111-1111-4111-8111-111111111111'
+    const PROMPT_2 = '22222222-2222-4222-8222-222222222222'
+    const state = createHookListenerState()
+    const pwdInput = { command: 'pwd' }
+
+    withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      session_id: '  S1  ',
+      prompt_id: PROMPT_1,
+      tool_name: 'Bash',
+      tool_input: pwdInput,
+      tool_use_id: 'toolu_plugin_s1_p1'
+    })
+    withClaudeToolRequestId(state, PANE_KEY, 'Stop', { session_id: 'S1', prompt_id: PROMPT_1 })
+
+    const s1Prompt1Late = {
+      hook_event_name: 'PermissionRequest',
+      session_id: 'S1',
+      prompt_id: PROMPT_1,
+      tool_name: 'Bash',
+      tool_input: pwdInput
+    }
+    const s1Prompt2Lead = {
+      hook_event_name: 'PermissionRequest',
+      session_id: 'S1',
+      prompt_id: PROMPT_2,
+      tool_name: 'Bash',
+      tool_input: pwdInput
+    }
+    const s1NoPromptLead = {
+      hook_event_name: 'PermissionRequest',
+      session_id: 'S1',
+      tool_name: 'Bash',
+      tool_input: pwdInput
+    }
+
+    expect(
+      hasClaudePluginPermissionOrigin(state, PANE_KEY, 'PermissionRequest', s1Prompt1Late)
+    ).toBe(true)
+    expect(
+      hasClaudePluginPermissionOrigin(state, PANE_KEY, 'PermissionRequest', s1Prompt2Lead)
+    ).toBe(false)
+    expect(
+      hasClaudePluginPermissionOrigin(state, PANE_KEY, 'PermissionRequest', s1NoPromptLead)
+    ).toBe(false)
+
+    // Active nested Codex under process-less Claude owner S2 with S1 in priorSessions.
+    admitLegacyAgentStatus(
+      state,
+      'main-status-update',
+      {
+        paneKey: PANE_KEY,
+        worktreeId: 'wt-1',
+        connectionId: null,
+        agentPresence: { agent: 'claude', session: 'S2', priorSessions: ['S1'] },
+        providerSession: { key: 'session_id', id: 'codex-1' },
+        hostEvidenceObservedAt: Date.now(),
+        payload: { agentType: 'codex', state: 'working', prompt: 'nested' }
+      },
+      AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
+    )
+
+    const normalize = (payload: Record<string, unknown>) =>
+      normalizeHookPayload(
+        state,
+        'claude',
+        { env: 'production', paneKey: PANE_KEY, tabId: 'tab-1', worktreeId: 'wt-1', payload },
+        'production'
+      )
+
+    expect(normalize(s1Prompt1Late)).toBeNull()
+    const nextTurn = normalize(s1Prompt2Lead)
+    expect(nextTurn).toMatchObject({
+      providerSession: { id: 'S1' },
+      payload: { state: 'waiting' }
+    })
+    expect(nextTurn?.pluginOriginToolRequest).toBeUndefined()
+    expect(normalize(s1NoPromptLead)?.pluginOriginToolRequest).toBeUndefined()
+
+    // Explicit UserPromptSubmit in S1 prunes S1's turn-less ended plugin entries without dropping S2's.
+    const lsInput = { command: 'ls' }
+    withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      session_id: 'S1',
+      tool_name: 'Bash',
+      tool_input: lsInput,
+      tool_use_id: 'toolu_plugin_s1_turnless'
+    })
+    withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      session_id: 'S2',
+      tool_name: 'Bash',
+      tool_input: lsInput,
+      tool_use_id: 'toolu_plugin_s2_turnless'
+    })
+    withClaudeToolRequestId(state, PANE_KEY, 'Stop', { session_id: 'S1' })
+    withClaudeToolRequestId(state, PANE_KEY, 'UserPromptSubmit', {
+      session_id: 'S1',
+      prompt: 'next turn'
+    })
+    expect(
+      hasClaudePluginPermissionOrigin(state, PANE_KEY, 'PermissionRequest', {
+        session_id: 'S1',
+        tool_name: 'Bash',
+        tool_input: lsInput
+      })
+    ).toBe(false)
+    expect(
+      hasClaudePluginPermissionOrigin(state, PANE_KEY, 'PermissionRequest', {
+        session_id: 'S2',
+        tool_name: 'Bash',
+        tool_input: lsInput
+      })
+    ).toBe(true)
+
+    // Blank/missing session_id must never enter or match the ended-plugin cache.
+    const blankInput = { command: 'whoami' }
+    withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      session_id: '   ',
+      tool_name: 'Bash',
+      tool_input: blankInput,
+      tool_use_id: 'toolu_plugin_blank'
+    })
+    withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      tool_name: 'Bash',
+      tool_input: blankInput,
+      tool_use_id: 'toolu_plugin_missing'
+    })
+    withClaudeToolRequestId(state, PANE_KEY, 'Stop', {})
+    expect(
+      hasClaudePluginPermissionOrigin(state, PANE_KEY, 'PermissionRequest', {
+        session_id: '   ',
+        tool_name: 'Bash',
+        tool_input: blankInput
+      })
+    ).toBe(false)
+    expect(
+      hasClaudePluginPermissionOrigin(state, PANE_KEY, 'PermissionRequest', {
+        tool_name: 'Bash',
+        tool_input: blankInput
+      })
+    ).toBe(false)
+  })
 })

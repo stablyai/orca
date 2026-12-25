@@ -12,7 +12,8 @@ import type { AgentStatusLegacyIngressCaller } from '../agent-status/transport/a
 import type { ClaudeRunningNonAgentTask } from './providers/claude/background-tasks/claude-background-task-inventory'
 import type { ClaudeLaunchedBackgroundTasks } from './providers/claude/background-tasks/claude-owed-task-notifications'
 import type { ClaudeSubagentRoster } from './providers/claude/lifecycle/claude-subagent-roster'
-import type { ClaudeToolRequest, ClaudeToolRequestFields } from './claude-tool-request-identity'
+import type { ClaudeEndedPluginToolCall } from './claude-ended-plugin-tool-calls'
+import type { ClaudeToolRequest } from './claude-tool-request-identity'
 import type { CodexSubagentRoster } from './providers/codex/codex-subagent-roster'
 import { retireAntigravityPaneTranscripts } from './providers/antigravity/antigravity-transcript-async-reads'
 import type { AntigravityTranscriptCache } from './providers/antigravity/antigravity-transcript-prefetch-scope'
@@ -68,7 +69,7 @@ export type HookListenerState = {
   /** Claude calls whose PreToolUse arrived and that have not resolved; a PermissionRequest asks about one of them. */
   claudeOpenToolUsesByPaneKey: Map<string, ClaudeToolRequest[]>
   /** Recently ended plugin calls, so a late PermissionRequest omitting tool_use_id cannot masquerade as a lead return. */
-  claudeEndedPluginToolCallsByPaneKey: Map<string, ClaudeToolRequestFields[]>
+  claudeEndedPluginToolCallsByPaneKey: Map<string, ClaudeEndedPluginToolCall[]>
   /** One-normalization provenance marker for a status backed only by restored child state. */
   claudeUnconfirmedRestoredStatusPaneKeys: Set<string>
   /** Panes whose latest authoritative Claude task inventory still has running non-agent work. */

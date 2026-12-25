@@ -1,26 +1,29 @@
 import { readFirstString } from './interactive-tool'
 import { isAskUserQuestionTool } from '../agent-status/lifecycle/agent-question-answered-intent'
+import { normalizeClaudePromptId } from './listener-limits'
 import type { HookListenerState } from './listener-state'
 import { deriveToolInputPreview, readString } from './tool-input-preview'
 import { readClaudeBatchSettledRequests } from './claude-settled-permission-requests'
 import { extractPromptText } from './prompt-fields'
 import { hasExplicitUserPrompt } from './provider-event-routing'
 import { CLAUDE_NEW_SESSION_START_SOURCES } from './providers/claude/lifecycle/claude-session-start-sources'
+import {
+  claudePermissionNamesToolUse,
+  hasEndedPluginToolCallMatch,
+  pruneTurnlessEndedPluginCalls,
+  recordEndedPluginToolCalls,
+  type ClaudeEndedPluginToolCall,
+  type ClaudeToolRequestFields
+} from './claude-ended-plugin-tool-calls'
 import { isClaudePluginToolUseId } from './providers/claude/lifecycle/claude-tool-events'
 
-/** The fields that tie a Claude PermissionRequest to the PreToolUse it is asking about. */
-export type ClaudeToolRequestFields = {
-  sessionId?: string
-  toolAgentId?: string
-  toolAgentType?: string
-  toolName?: string
-  toolInput?: string
-}
+export { claudePermissionNamesToolUse, type ClaudeToolRequestFields }
 
 /** An open tool call, keyed by Claude's own tool_use_id; the only entry that names a request or settles by id. */
 export type ClaudeToolCall = ClaudeToolRequestFields & {
   kind: 'tool'
   toolUseId: string
+  promptId?: string
   /** A permission request or question about this call waits on the user; no Post*, batch end or stop has settled it. */
   awaitingUser?: true
 }
@@ -37,25 +40,11 @@ export type ClaudeUserWait = ClaudeToolRequestFields & {
 
 export type ClaudeToolRequest = ClaudeToolCall | ClaudeUserWait
 
-/** PermissionRequest omits tool_use_id; it asks about a PreToolUse with the same owner, tool and input. */
-export function claudePermissionNamesToolUse(
-  toolUse: ClaudeToolRequestFields,
-  permission: ClaudeToolRequestFields
-): boolean {
-  return (
-    toolUse.sessionId === permission.sessionId &&
-    toolUse.toolAgentId === permission.toolAgentId &&
-    toolUse.toolAgentType === permission.toolAgentType &&
-    toolUse.toolName !== undefined &&
-    toolUse.toolName === permission.toolName &&
-    toolUse.toolInput === permission.toolInput
-  )
-}
-
 function readRequestFields(hookPayload: Record<string, unknown>): ClaudeToolRequestFields {
   const toolName = readString(hookPayload, 'tool_name')
+  const sessionId = readString(hookPayload, 'session_id')?.trim()
   return {
-    sessionId: readString(hookPayload, 'session_id'),
+    sessionId: sessionId || undefined,
     toolAgentId: readFirstString(hookPayload, ['agent_id', 'agentId']),
     toolAgentType: readString(hookPayload, 'agent_type'),
     toolName,
@@ -75,54 +64,28 @@ export type ClaudeToolRequestResolution = {
 function matchingPermissionCalls(
   open: readonly ClaudeToolRequest[],
   toolUseId: string | undefined,
-  fields: ClaudeToolRequestFields
+  fields: ClaudeToolRequestFields,
+  promptId: string | undefined
 ): ClaudeToolCall[] {
   return open.filter(
     (entry): entry is ClaudeToolCall =>
       entry.kind === 'tool' &&
-      (toolUseId ? entry.toolUseId === toolUseId : claudePermissionNamesToolUse(entry, fields))
+      (toolUseId
+        ? entry.toolUseId === toolUseId
+        : claudePermissionNamesToolUse(entry, fields) &&
+          (entry.promptId === undefined || promptId === undefined || entry.promptId === promptId))
   )
 }
 
 function isPluginOriginPermissionRequest(
   asked: readonly ClaudeToolCall[],
-  endedPluginCalls: readonly ClaudeToolRequestFields[],
-  fields: ClaudeToolRequestFields
+  endedPluginCalls: readonly ClaudeEndedPluginToolCall[],
+  fields: ClaudeToolRequestFields,
+  promptId: string | undefined
 ): boolean {
   return asked.length > 0
     ? asked.some((call) => isClaudePluginToolUseId(call.toolUseId))
-    : endedPluginCalls.some((call) => claudePermissionNamesToolUse(call, fields))
-}
-
-function recordEndedPluginToolCalls(
-  state: HookListenerState,
-  paneKey: string,
-  removed: readonly ClaudeToolRequest[]
-): void {
-  const pluginCalls = removed.filter(
-    (entry): entry is ClaudeToolCall =>
-      entry.kind === 'tool' && isClaudePluginToolUseId(entry.toolUseId)
-  )
-  if (pluginCalls.length === 0) {
-    return
-  }
-  const existing = state.claudeEndedPluginToolCallsByPaneKey.get(paneKey) ?? []
-  const next = [...existing]
-  for (const call of pluginCalls) {
-    const fields: ClaudeToolRequestFields = {
-      sessionId: call.sessionId,
-      toolAgentId: call.toolAgentId,
-      toolAgentType: call.toolAgentType,
-      toolName: call.toolName,
-      toolInput: call.toolInput
-    }
-    const duplicateIndex = next.findIndex((entry) => claudePermissionNamesToolUse(entry, fields))
-    if (duplicateIndex !== -1) {
-      next.splice(duplicateIndex, 1)
-    }
-    next.push(fields)
-  }
-  state.claudeEndedPluginToolCallsByPaneKey.set(paneKey, next.slice(-MAX_OPEN_TOOL_USES))
+    : hasEndedPluginToolCallMatch(endedPluginCalls, fields, promptId)
 }
 
 /** Read-only check so inherited-status admission rejects plugin PermissionRequests before turn state mutates. */
@@ -140,10 +103,11 @@ export function hasClaudePluginPermissionOrigin(
     return false
   }
   const fields = readRequestFields(hookPayload)
+  const promptId = normalizeClaudePromptId(hookPayload.prompt_id)
   const open = state.claudeOpenToolUsesByPaneKey.get(paneKey) ?? []
-  const asked = matchingPermissionCalls(open, undefined, fields)
+  const asked = matchingPermissionCalls(open, undefined, fields, promptId)
   const endedPluginCalls = state.claudeEndedPluginToolCallsByPaneKey.get(paneKey) ?? []
-  return isPluginOriginPermissionRequest(asked, endedPluginCalls, fields)
+  return isPluginOriginPermissionRequest(asked, endedPluginCalls, fields, promptId)
 }
 
 /** Give a Claude PermissionRequest the tool_use_id of the one open call it asks about, so its wait can be settled by request. */
@@ -156,6 +120,7 @@ export function withClaudeToolRequestId(
 ): ClaudeToolRequestResolution {
   const toolUseId = readFirstString(hookPayload, ['tool_use_id', 'toolUseId'])
   const fields = readRequestFields(hookPayload)
+  const promptId = normalizeClaudePromptId(hookPayload.prompt_id)
   const ended = endedRequests(eventName, toolUseId, fields.toolAgentId, hookPayload)
   const previousOpen = state.claudeOpenToolUsesByPaneKey.get(paneKey) ?? []
   // A new prompt_id is the next turn even when its prompt event has not arrived: no lead request outlives its turn.
@@ -171,6 +136,15 @@ export function withClaudeToolRequestId(
   if (removed.length > 0) {
     recordEndedPluginToolCalls(state, paneKey, removed)
   }
+  if (
+    fields.sessionId !== undefined &&
+    fields.toolAgentId === undefined &&
+    (opensTurn ||
+      (eventName === 'UserPromptSubmit' && isExplicitUserPrompt(hookPayload)) ||
+      (eventName === 'SessionStart' && CLAUDE_NEW_SESSION_START_SOURCES.has(hookPayload.source)))
+  ) {
+    pruneTurnlessEndedPluginCalls(state, paneKey, fields.sessionId)
+  }
   if (eventName === 'Elicitation') {
     // An MCP dialog waits on the user too; batches never list it, so only its own result or a boundary ends it.
     addUserWait(open, { ...fields, ...elicitationWait(hookPayload) })
@@ -181,19 +155,23 @@ export function withClaudeToolRequestId(
       ...fields,
       kind: 'tool',
       toolUseId,
+      ...(promptId !== undefined ? { promptId } : {}),
       ...(isAskUserQuestionTool(fields.toolName) ? { awaitingUser: true as const } : {})
     })
   }
   // Parallel calls interleave their hooks, so the request is the open call it matches, never just the latest.
   const asked =
-    eventName !== 'PermissionRequest' ? [] : matchingPermissionCalls(open, toolUseId, fields)
+    eventName !== 'PermissionRequest'
+      ? []
+      : matchingPermissionCalls(open, toolUseId, fields, promptId)
   const pluginOriginToolRequest =
     eventName === 'PermissionRequest' &&
     toolUseId === undefined &&
     isPluginOriginPermissionRequest(
       asked,
       state.claudeEndedPluginToolCallsByPaneKey.get(paneKey) ?? [],
-      fields
+      fields,
+      promptId
     )
   for (const call of asked) {
     // An ambiguous request marks every call it could be, so none is cleared while it may still be on screen.
