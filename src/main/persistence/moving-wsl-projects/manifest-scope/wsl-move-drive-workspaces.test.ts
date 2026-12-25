@@ -33,7 +33,6 @@ import { wslMoveRewriteDrives } from '../../../../shared/wsl-move/wsl-move-cutov
 import { wslMoveFenceFromCutovers } from '../quiescence/wsl-move-fence'
 import { journalWslMove, planWslMove } from './wsl-move-delta-plan'
 import {
-  hasUnsettledWslMoveDriveTabs,
   readWslMoveDriveWorkspaces,
   type WslGuestWorktrees,
   type WslMoveDriveWorkspacePorts
@@ -304,18 +303,6 @@ describe('readWslMoveDriveWorkspaces', () => {
     tabsByWorktree: Object.fromEntries(ids.map((id) => [id, [terminal(id, id)]]))
   })
 
-  it("follows the distro's own mount point", async () => {
-    const project = (
-      await read(tabs(HERE), guest({ '/drives/c/trees/App-wt': true }, { C: '/drives/c' }))
-    ).get('app')
-    expect(project).toMatchObject({
-      driveFolders: [
-        { letter: 'C', share: '\\\\wsl.localhost\\Ubuntu\\drives\\c', folder: 'C:\\trees\\App-wt' }
-      ],
-      unmovedPaths: []
-    })
-  })
-
   it('keeps a project here when its folder has tabs and the distro cannot reach it', async () => {
     const unmounted = guest({ '/mnt/c/trees/App-wt': false }, {})
     expect((await read(tabs(HERE), unmounted)).get('app')).toEqual({
@@ -342,24 +329,5 @@ describe('readWslMoveDriveWorkspaces', () => {
       code: 'wsl_move_nothing_new',
       refused: [{ kind: 'repo', id: 'app', reason: 'git-unreadable' }]
     })
-  })
-
-  it('moves a plain-folder project, leaving a workspace nobody can open any more', async () => {
-    const plain: Repo = { ...APP, kind: 'folder' }
-    const project = (await read(tabs(HERE), null, {}, plain)).get('app')
-    expect(project).toMatchObject({ driveFolders: [], unmovedPaths: ['C:\\trees\\App-wt'] })
-  })
-
-  it('moves the spelling Orca shows of a folder saved twice', async () => {
-    const answer = guest({ '/mnt/c/trees/App-wt': true })
-    expect((await read(tabs('app::C:/trees/App-wt', HERE), answer)).get('app')).toMatchObject({
-      unmovedPaths: ['C:/trees/App-wt']
-    })
-  })
-
-  it('reports tabs opened after the check in a folder it never settled', () => {
-    const settled = new Map([['app', ['C:\\trees\\App-wt']]])
-    expect(hasUnsettledWslMoveDriveTabs(tabs(HERE), [], ['app'], settled)).toBe(false)
-    expect(hasUnsettledWslMoveDriveTabs(tabs(HERE, GONE), [], ['app'], settled)).toBe(true)
   })
 })

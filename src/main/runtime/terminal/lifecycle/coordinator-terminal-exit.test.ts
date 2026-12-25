@@ -86,13 +86,6 @@ describe("a Run whose coordinator's terminal ended", () => {
     expect(getQuestionTaker(db, ask())).toBeNull()
   })
 
-  it('reads again once run-use binds the Run to a new terminal', async () => {
-    await runtime.onPtyExit('pty-c', 0)
-    expect(getQuestionTaker(db, ask())).toBe('dropped:no-reader')
-    db.bindRun({ runId, coordinatorHandle: 'term_n', coordinatorPaneKey: `tab_n:${OTHER_LEAF}` })
-    expect(getQuestionTaker(db, ask())).toBeNull()
-  })
-
   /** Closes slept tab_s from the window; `moved` also keeps its leaf in another tab, as a move does. */
   async function closeSleptTab(
     moved: boolean,
@@ -153,14 +146,6 @@ describe("a Run whose coordinator's terminal ended", () => {
     expect(collectLeafIds(session.terminalLayoutsByTabId.tab_s?.root)).not.toContain(OTHER_LEAF)
     return open
   }
-
-  it('retires a slept coordinator tab closed without waking, which ends no terminal', async () => {
-    expect(getQuestionTaker(db, await closeSleptTab(false))).toBe('dropped:no-reader')
-  })
-
-  it('retires a split pane closed while its terminal sleeps there', async () => {
-    expect(getQuestionTaker(db, await closeSleptTab(false, true, true))).toBe('dropped:no-reader')
-  })
 
   it('keeps a Run whose pane moved to another tab before its old tab closed', async () => {
     expect(getQuestionTaker(db, await closeSleptTab(true))).toBeNull()

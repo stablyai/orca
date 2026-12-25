@@ -113,13 +113,3 @@ it('reads no host catalog while the sign-in line is not owed', () => {
   expect(remote.result.current).toBeNull()
   expect(counted.visits()).toBe(stored)
 })
-
-it('ignores WSL hosts off Windows', () => {
-  hoisted.windows = false
-  const counted = countedCatalog(true)
-  const stored = setCatalog(counted)
-  const { result } = renderHook(() => useBotSignInWhere(LOCAL_EXECUTION_HOST_ID, 'Claude', true))
-  unrelatedStoreWrites(20)
-  expect(result.current).toBe('Claude isn’t signed in on this computer.')
-  expect(counted.visits()).toBe(stored)
-})

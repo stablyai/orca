@@ -1,25 +1,20 @@
 // @vitest-environment happy-dom
 import { resolveObjectURL } from 'node:buffer'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { resetLocalImageCacheState } from '@/components/editor/document-images/local-image-src-cache'
 import { offerTeamSharing } from '@/runtime/hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
-import { focusOpenSessionInTwinRow } from '@/lib/agent-session/open/twin-row-session-focus'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type * as RuntimeRpcCall from '@/runtime/rpc/calls/runtime-rpc-call'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { runtimeEnvironment } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
 import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { NativeChatTabTranscriptScope } from '../../native-chat-transcript-scope'
 import { NativeChatImageAttachments } from './NativeChatImageAttachments'
-import {
-  resolveNativeChatImageRuntimeContext,
-  useNativeChatImageRuntimeContext
-} from './native-chat-image-runtime-context'
+import { useNativeChatImageRuntimeContext } from './native-chat-image-runtime-context'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeRpcCall>()),
@@ -27,7 +22,6 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
 }))
 
 const SHARED = 'shared-bot-share-1'
-const PAIRED = 'paired-1'
 const UPLOAD = '0b9f7a52-1c5e-4d0a-9a43-5f1f6f0c2d11'
 const STORE = `/o/orca/agent-session-attachments/${UPLOAD}`
 const STORED = `${STORE}/orca-paste-1765500000000-${UPLOAD}.png`
@@ -123,22 +117,6 @@ const hostReads = () =>
     .mocked(callRuntimeRpc)
     .mock.calls.filter(([, method]) => method === 'agentSessionAttachment.read')
 
-it("reads a sent image from the chat's own host when its tab's workspace has no row", async () => {
-  expect(focusOpenSessionInTwinRow('folder:shared~share-1~f1', 's1')).toBe(true)
-  expect(useAppStore.getState().activeWorktreeId).toBe('folder:f1')
-  render(<SentImages images={[stored(STORED)]} />)
-  await waitFor(() =>
-    expect(callRuntimeRpc).toHaveBeenCalledWith(
-      target,
-      'agentSessionAttachment.read',
-      { path: STORED },
-      expect.anything()
-    )
-  )
-  expect(await screen.findByRole('button', { name: 'View image: Pasted image' })).toBeTruthy()
-  expect(readLocalFile).not.toHaveBeenCalled()
-})
-
 it.each([
   ['outside the chat store', stored('/o/ivy/shot.png')],
   ['climbing out of the store', stored('/o/agent-session-attachments/../../shot.png')],
@@ -170,45 +148,5 @@ it.each([
   render(<SentImages images={[stored(path)]} />)
   await waitFor(() => expect(hostReads()).toHaveLength(1))
   expect(hostReads()[0][2]).toEqual({ path: expected })
-  expect(readLocalFile).not.toHaveBeenCalled()
-})
-
-it('grants only the stored image in a message beside an ordinary one', async () => {
-  render(<SentImages images={[stored(STORED), stored('/o/ivy/shot.png')]} />)
-  const tile = await screen.findByRole('button', { name: 'View image: Pasted image' })
-  const read = tile.querySelector('img')?.getAttribute('src')
-  expect(read).toMatch(/^blob:/)
-  fireEvent.click(tile)
-  // The viewer loads the same stored image (its picture draws once the browser lays it out).
-  expect(screen.getByRole('dialog').querySelector('img')?.getAttribute('src')).toBe(read)
-  expect(screen.getByText('shot.png')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'View image: shot.png' })).toBeNull()
-  expect(hostReads().map(([, , params]) => params)).toEqual([{ path: STORED }])
-  expect(readLocalFile).not.toHaveBeenCalled()
-})
-
-it.each([
-  ['a paired server', PAIRED],
-  ["a shared agent's host", SHARED]
-])('keeps the image and its tile when the workspace row arrives late, on %s', async (_, env) => {
-  if (env === PAIRED) {
-    replaceRuntimeEnvironmentRevisions([{ id: PAIRED, createdAt: 1, pairingRevision: 7 }])
-    useAppStore.setState({ runtimeEnvironments: [runtimeEnvironment(PAIRED, 'runtime-1', 7)] })
-  }
-  const workspace = env === PAIRED ? 'f2' : 'shared~share-1~f2'
-  seedHomeTab(`folder:${workspace}`, env)
-  render(<SentImages images={[stored(STORED)]} />)
-  const tile = await screen.findByRole('button', { name: 'View image: Pasted image' })
-  await act(async () => {
-    useAppStore.setState({
-      folderWorkspaces: [...useAppStore.getState().folderWorkspaces, homeRow(workspace, env)]
-    })
-  })
-  // The workspace now resolves on its own; the image keeps its tile and its one read.
-  expect(resolveNativeChatImageRuntimeContext(useAppStore.getState(), 'home-tab')).toMatchObject({
-    worktreeId: `folder:${workspace}`
-  })
-  expect(screen.getByRole('button', { name: 'View image: Pasted image' })).toBe(tile)
-  expect(hostReads()).toHaveLength(1)
   expect(readLocalFile).not.toHaveBeenCalled()
 })

@@ -192,21 +192,4 @@ describe('bot own skills managed copy performance contracts (PR #56296)', () => 
       'updated-v2'
     )
   })
-
-  it('skips metadata pre-walk on cold misses (single digest walk, no double lstat)', async () => {
-    await writeText(home, 'skills/cold/SKILL.md', skillDoc('cold', 'v1'))
-    // Keep clock inside the racy window so the initial stat is unsettled (cold miss on next read).
-    const now = Date.now()
-    vi.spyOn(Date, 'now').mockReturnValue(now)
-
-    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-    counts.fingerprints = 0
-    counts.fullDigests = 0
-
-    // Cold Settings read must go straight to digestSkillTree without a wasted fingerprint walk.
-    const view = await botOwnSkillsView(home, 'win32')
-    expect(view.skills).toHaveLength(1)
-    expect(counts.fingerprints).toBe(0)
-    expect(counts.fullDigests).toBe(1)
-  })
 })

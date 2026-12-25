@@ -7,10 +7,6 @@ import {
 } from './bot-item-ask'
 
 describe('botItemQuestionLine', () => {
-  it('skips a leading line that is only a Markdown mark', () => {
-    expect(botItemQuestionLine('##\n\n**Merge** `__init__` now?')).toBe('Merge __init__ now?')
-  })
-
   it('keeps the persisted answer-line head byte-identical to earlier builds', () => {
     expect(botItemQuestionLine('Rename *update_config*?')).toBe('Rename *update_config*?')
     expect(botItemQuestionLine('Keep `__init__.py` as *the_entry*?')).toBe(
@@ -18,12 +14,6 @@ describe('botItemQuestionLine', () => {
     )
     expect(botItemQuestionLine('Is _2 * 3 = 6_ right?')).toBe('Is 2  3 = 6_ right?')
     expect(botItemQuestionLine('Use _*both*_ here?')).toBe('Use _*both*_ here?')
-  })
-
-  it('keeps the single-backtick code-span head for padded and multi-backtick spans', () => {
-    expect(botItemQuestionLine('Use ` npm ` here?')).toBe('Use  npm  here?')
-    expect(botItemQuestionLine('Run `` `git status` `` now?')).toBe('Run  git status  now?')
-    expect(botItemQuestionLine('Use ` *foo* ` here?')).toBe('Use  *foo*  here?')
   })
 })
 

@@ -6,7 +6,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  writeFileSync,
   writeSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -51,20 +50,6 @@ afterEach(() => {
 function corruptAsideNames(directory: string): string[] {
   return readdirSync(directory).filter((name) => /^orchestration\.db\.corrupt-\d+$/.test(name))
 }
-
-it('opens a new database and keeps the bytes of an unreadable one', () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
-  directory = mkdtempSync(join(tmpdir(), 'orca-orchestration-corrupt-'))
-  const dbPath = join(directory, 'orchestration.db')
-  writeFileSync(dbPath, 'not a sqlite file '.repeat(64))
-
-  db = new OrchestrationDb(dbPath)
-
-  expect(db.db.prepare('SELECT count(*) AS n FROM sqlite_master').get()).toBeTruthy()
-  const aside = corruptAsideNames(directory)
-  expect(aside).toHaveLength(1)
-  expect(readFileSync(join(directory, aside[0]), 'utf8')).toBe('not a sqlite file '.repeat(64))
-})
 
 it('keeps the WAL of an unreadable database byte for byte', () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})

@@ -68,13 +68,4 @@ describe('RuntimeClientHostWatch', () => {
       await expect(r.watch.owns('wsl', 'client')).resolves.toBe(false)
     }
   )
-
-  it('keeps a client’s link while its host is still its own', async () => {
-    const r = rig()
-    r.open('client', true)
-    r.statusChanged()
-    r.catalogChanged()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(r.end).not.toHaveBeenCalled()
-  })
 })

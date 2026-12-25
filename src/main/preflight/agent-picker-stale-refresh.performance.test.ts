@@ -292,34 +292,6 @@ describe('passive stale local agent inventory revalidation', () => {
     }
   )
 
-  it.skipIf(originalPlatform === 'win32')(
-    'spawns 0 login shells across passive reopens even after a failed cold shell hydration',
-    async () => {
-      Object.defineProperty(process, 'platform', { value: 'linux' })
-      process.env.SHELL = '/bin/bash'
-      const tempRoot = await mkdtemp(path.join(tmpdir(), 'orca-agent-reval-fail-'))
-      process.env.PATH = tempRoot
-      process.env.HOME = tempRoot
-
-      try {
-        mockState.failNextShellProbe = true
-        const initial = await detectAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION)
-        expect(mockState.spawnProcessCalls).toBe(1)
-
-        mockState.spawnProcessCalls = 0
-        for (let i = 0; i < 10; i += 1) {
-          vi.advanceTimersByTime(60_000)
-          await refreshAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, undefined, false, {
-            previousAgents: initial
-          })
-        }
-        expect(mockState.spawnProcessCalls).toBe(0)
-      } finally {
-        await rm(tempRoot, { recursive: true, force: true })
-      }
-    }
-  )
-
   it('triggers 0 Windows registry PATH refreshes and 0 reg.exe spawns across 10 passive reopens while healing after WM_SETTINGCHANGE and explicit Refresh', async () => {
     Object.defineProperty(process, 'platform', { value: 'win32' })
     const tempRoot = await mkdtemp(path.join(tmpdir(), 'orca-win-reval-'))

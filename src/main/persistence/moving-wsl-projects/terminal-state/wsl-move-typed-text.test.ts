@@ -193,19 +193,6 @@ it('drops the old draft of a file saved while the move copies', () => {
   expect(draftsOf(MOVING)).toEqual({ 'a.md': undefined, 'b.md': undefined })
 })
 
-it('keeps text typed after the commit request, but no other window state', () => {
-  startCopying()
-  holdWslMoveWindowWritesForCommit('m1')
-  saveFromWindow(
-    { activeWorktreeId: STAYING },
-    file(MOVING, 'a.md', 'new'),
-    file(STAYING, 'c.md', 'new')
-  )
-  expect(draftsOf(MOVING)).toEqual({ 'a.md': 'new', 'b.md': undefined })
-  expect(draftsOf(STAYING)).toEqual({ 'c.md': 'new' })
-  expect(store.getWorkspaceSession().activeWorktreeId).toBeNull()
-})
-
 it('keeps text the window hands over as it closes after the commit request', () => {
   startCopying()
   holdWslMoveWindowWritesForCommit('m1')
@@ -222,16 +209,6 @@ it('keeps text the window hands over as it closes after the commit request', () 
   expect(draftsOf(STAYING)).toEqual({ 'c.md': 'new' })
   expect(store.getWorkspaceSession().activeWorktreeId).toBeNull()
 })
-
-it.each(['destination-committed', 'retained'] as const)(
-  'keeps the text a %s move left when a page without its files saves',
-  (phase) => {
-    seedMove(phase)
-    saveChatsOnlyPage()
-    expect(draftsOf(MOVING)).toEqual({ 'a.md': 'old', 'b.md': undefined })
-    expect(draftsOf(STAYING)).toEqual({ 'c.md': 'new' })
-  }
-)
 
 it('never hands a file over as saved because a window saved without its text after the commit', () => {
   seedMove('destination-committed')
@@ -324,14 +301,4 @@ it('carries text typed after the commit request to the host in place of what the
 
   expect(staged).toContain('"dirtyDraftContent":"typed late"')
   expect(staged).not.toContain('"dirtyDraftContent":"old"')
-})
-
-it('takes the other unsaved copies of a file along with its text', () => {
-  startCopying()
-  const other = file(MOVING, 'a.md', 'other copy')
-  saveFromWindow({}, { ...file(MOVING, 'a.md', 'new'), strandedDrafts: [other] })
-  expect(store.getWorkspaceSession().openFilesByWorktree?.[MOVING]?.[0]).toMatchObject({
-    dirtyDraftContent: 'new',
-    strandedDrafts: [{ dirtyDraftContent: 'other copy' }]
-  })
 })

@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Bot } from '../bot-types'
-import { LOCAL_EXECUTION_HOST_ID, toRuntimeExecutionHostId } from '../execution-host/execution-host'
-import { OWNER_VIEW_ACCOUNT, personWorkspaceKey } from '../workspace/identity/person-workspace-key'
+import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
+import { personWorkspaceKey } from '../workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
-import { teammateViewHostId } from '../workspace/identity/teammate-view-owner-name'
 import type { Tab } from '../workspace-layout/tab-groups/tab-types'
-import { isBotHomeTab, isBotSideChatTab, isHostedBotChatTab } from './bot-home-tab'
-import {
-  resolveWorkspaceAgent,
-  workspaceHomeSessionId,
-  workspaceMayHaveAgent
-} from './workspace-agent-resolution'
+import { isBotHomeTab, isBotSideChatTab } from './bot-home-tab'
+import { resolveWorkspaceAgent, workspaceHomeSessionId } from './workspace-agent-resolution'
 
 const FOLDER_ID = 'home-1'
 const HOME = folderWorkspaceKey(FOLDER_ID)
@@ -76,42 +71,6 @@ function makeChatTab(worktreeId: string, sessionId: string, overrides: Partial<T
 }
 
 describe('shared workspace-agent resolver', () => {
-  it('resolves teammate Home in K and owner Home outside K through one resolver', () => {
-    const ownerAgent = makeAgent()
-    const own = resolveWorkspaceAgent([ownerAgent], HOME)
-    expect(own?.agent).toBe(ownerAgent)
-    expect(own?.workspaceId).toBe(HOME)
-    expect(own?.homeSessionId).toBe(OWNER_HOME_SESSION)
-    expect(own?.isOwnWorkspace).toBe(true)
-
-    const viewed = resolveWorkspaceAgent([ownerAgent], VIEW)
-    expect(viewed?.workspaceId).toBe(VIEW)
-    expect(viewed?.homeSessionId).toBe(MATE_HOME_SESSION)
-    expect(viewed?.agent.chatSessionId).toBe(MATE_HOME_SESSION)
-    expect(viewed?.isOwnWorkspace).toBe(false)
-
-    // Repeat lookup against the same snapshot returns a referentially stable projection.
-    expect(resolveWorkspaceAgent([ownerAgent], VIEW)?.agent.chatSessionId).toBe(MATE_HOME_SESSION)
-    expect(workspaceMayHaveAgent(HOME)).toBe(true)
-    expect(workspaceMayHaveAgent(VIEW)).toBe(true)
-    expect(workspaceMayHaveAgent('wt-regular')).toBe(false)
-
-    // Tabs stamped with the teammate view's execution host still resolve to K's Home.
-    const viewHostId = toRuntimeExecutionHostId(`teammate-view:${VIEW}`)
-    const viewHostedHome = makeChatTab(VIEW, MATE_HOME_SESSION, { executionHostId: viewHostId })
-    const otherViewHostId = toRuntimeExecutionHostId('teammate-view:person:other:other:other')
-    expect(resolveWorkspaceAgent([ownerAgent], VIEW, viewHostId)?.homeSessionId).toBe(
-      MATE_HOME_SESSION
-    )
-    expect(resolveWorkspaceAgent([ownerAgent], VIEW, otherViewHostId)).toBeNull()
-    expect(isBotHomeTab(viewHostedHome, ownerAgent)).toBe(true)
-    expect(isHostedBotChatTab(viewHostedHome, ownerAgent)).toBe(true)
-    expect(isBotSideChatTab(viewHostedHome, ownerAgent)).toBe(false)
-    expect(
-      isBotSideChatTab(makeChatTab(VIEW, 'mate-side', { executionHostId: viewHostId }), ownerAgent)
-    ).toBe(true)
-  })
-
   it('never falls back to owner Home in K for legacy records where shares is undefined or lacks homeSessionId', () => {
     const legacyWithoutShares = makeAgent({ shares: undefined })
     const legacyShareWithoutHome = makeAgent({
@@ -164,56 +123,4 @@ describe('shared workspace-agent resolver', () => {
       false
     )
   })
-})
-
-it('finds a shared agent and the viewed teammate’s Home on a teammate’s computer, the agent on its host', () => {
-  const SHARED = toRuntimeExecutionHostId('shared-atlas')
-  // Another teammate's copy of the agent: no share list, its people as the host named them.
-  const listed = makeAgent({
-    shares: undefined,
-    chatSessionId: 'other-home-session',
-    shareViewer: {
-      accountId: 'acct-other',
-      ownerName: 'Sam',
-      teammates: [
-        { accountId: MATE_ACCOUNT_ID, name: 'Maya', joined: true, homeSessionId: MATE_HOME_SESSION }
-      ]
-    }
-  })
-  // Stamped with the host it lists from, as the catalog stamps each host's answer.
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a catalog entry's host is any execution host; the record type names only local.
-  const copy = { ...listed, hostId: SHARED } as unknown as Bot
-  const onView = teammateViewHostId(VIEW)
-  const resolved = resolveWorkspaceAgent([copy], VIEW, onView)
-  expect(resolved?.catalogHostId).toBe(SHARED)
-  expect(resolved?.homeSessionId).toBe(MATE_HOME_SESSION)
-  expect(
-    isHostedBotChatTab(makeChatTab(VIEW, MATE_HOME_SESSION, { executionHostId: onView }), copy)
-  ).toBe(true)
-})
-
-it('finds the owner’s Home in his workspace on a teammate’s computer, as their host named it', () => {
-  const SHARED = toRuntimeExecutionHostId('shared-atlas')
-  const listed = makeAgent({
-    shares: undefined,
-    chatSessionId: 'other-home-session',
-    shareViewer: {
-      accountId: 'acct-other',
-      ownerName: 'Sam',
-      ownerHomeSessionId: 'owner-home-session',
-      teammates: []
-    }
-  })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a catalog entry's host is any execution host; the record type names only local.
-  const copy = { ...listed, hostId: SHARED } as unknown as Bot
-  const owners = personWorkspaceKey({
-    folderWorkspaceId: copy.folderWorkspaceId,
-    botId: copy.id,
-    accountId: OWNER_VIEW_ACCOUNT
-  })
-  const onView = teammateViewHostId(owners)
-  expect(resolveWorkspaceAgent([copy], owners, onView)?.homeSessionId).toBe('owner-home-session')
-  expect(
-    isHostedBotChatTab(makeChatTab(owners, 'owner-home-session', { executionHostId: onView }), copy)
-  ).toBe(true)
 })

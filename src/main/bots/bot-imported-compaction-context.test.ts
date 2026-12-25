@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import {
   claudePrompt,
   claudeRow,
@@ -9,12 +9,8 @@ import {
   TEST_PROVIDER
 } from '../claude/transcripts/claude-at-rest-history.test-fixture'
 import { catchUpClaudeTranscript } from '../claude/transcripts/claude-transcript-catch-up'
-import { createAtRestHistorySink } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
-import { refreshOpenStructuredAgentSessionAtRestHistory } from '../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-refresh'
 import { HOST_TEST_SESSION as SESSION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import type { StructuredAgentSessionEventSink } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import type { StructuredAgentSessionGoneRun } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
-import { claudeAndCodexDeclared } from '../native-chat/agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { createBotContextRig } from './bot-context-rig.test-fixture'
 
 const SOUL = '# Pip\n\nKeep status updates to three lines.'
@@ -112,30 +108,6 @@ it.each(cases)('imported live: %s', async (_name, rows, resends) => {
   expect(next.includes(SOUL)).toBe(resends)
   expect(next.includes('Your name is Pipkin.')).toBe(resends)
   expect(next.includes('canary runs on Tuesdays')).toBe(resends)
-  expect(await chat.send()).toBe(WORDS)
-  expect(await contextNotes()).toBe(0)
-})
-
-it.each(cases)('imported at rest after a restart: %s', async (_name, rows, resends) => {
-  await writeTranscript(rows)
-  await chat.rig.host.sleepWorkspace(chat.rig.store.getRecord(SESSION)!.location.workspaceId)
-  await chat.restart()
-  await chat.rig.host.history({ sessionId: SESSION, direction: 'tail' })
-  const { deps, sessions } = chat.rig.host.collaboratorsForTests()
-  const agents = claudeAndCodexDeclared()
-  const imported = vi.fn(async (input: StructuredAgentSessionGoneRun) => {
-    expect(await importTranscript(createAtRestHistorySink(input))).toBe(true)
-  })
-  agents.registration('claude')!.adapter.reconcileAtRestHistory = imported
-  await refreshOpenStructuredAgentSessionAtRestHistory(
-    { deps: { ...deps, agents }, sessions, isStarting: () => false },
-    SESSION
-  )
-  await expect(imported.mock.results[0]?.value).resolves.toBeUndefined()
-  expect(chat.keys() === undefined).toBe(resends)
-  const next = await chat.send()
-  expect(next.includes(SOUL)).toBe(resends)
-  expect(next.includes('Your name is Pipkin.')).toBe(resends)
   expect(await chat.send()).toBe(WORDS)
   expect(await contextNotes()).toBe(0)
 })

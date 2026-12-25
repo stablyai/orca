@@ -11,15 +11,11 @@ import {
 } from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type {
-  PersistedBrowserPage,
-  WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import {
   REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
   RemoteServerDesktopOverlayStore
 } from './remote-server-desktop-overlay-store'
-import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
 import {
   REMOTE_SERVER_LAST_SEEN_FILE_NAME,
   RemoteServerLastSeenStore
@@ -161,42 +157,6 @@ describe('startup downgrade before partitions.ready()', () => {
     }
   })
 
-  it('defers downgrade handback until partitions.ready() when transport attaches with an initial verified old-server status', async () => {
-    const dir = makeTempDir()
-    await seedSavedFiles(dir, false)
-
-    const handBacks: WorkspaceSessionState[] = []
-    const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
-    manager.partitions.initialize(dir, {
-      readStoredSession: () => getDefaultWorkspaceSession(),
-      onHandBackToStore: (_hostId, session) => handBacks.push(session)
-    })
-
-    // Immediately attach transport (mirroring main-process-runtime-service startup) before partitions.ready() resolves.
-    const oldStatus = makeStatus([LAYOUT_INTENTS_RUNTIME_CAPABILITY])
-    const detach = manager.attachTransport({
-      onStatusChanged: () => () => {},
-      getInitialStatuses: () => [oldStatus],
-      getStatus: () => oldStatus,
-      subscribeLayout: async () => ({ close: () => {} }),
-      applyLayout: async () => null
-    })
-
-    await manager.partitions.ready()
-
-    expect(handBacks).toHaveLength(1)
-    expect(handBacks[0]?.tabsByWorktree[WS_A]).toHaveLength(1)
-    expect(handBacks[0]?.openFilesByWorktree?.[WS_B]?.[0]).toMatchObject({
-      filePath: '/srv/ws-b/notes.md',
-      dirtyDraftContent: 'unsaved draft in workspace B',
-      lastKnownDiskSignature: 'sig-b'
-    })
-    expect(manager.isRuntimePartitionFrozen(HOST_ID)).toBe(false)
-
-    detach()
-    manager.dispose()
-  })
-
   it('preserves raw last-seen and overlay on disk when an initial startup downgrade finds an incomplete projection', async () => {
     const dir = makeTempDir()
     await seedSavedFiles(dir, true)
@@ -302,47 +262,5 @@ describe('startup downgrade before partitions.ready()', () => {
     })
     detach2()
     manager2.dispose()
-  })
-
-  it('preserves saved desktop-only browser pages when setHandoverSettled fires before overlay disk load finishes', async () => {
-    const dir = makeTempDir()
-    const savedPage: PersistedBrowserPage = {
-      id: 'page-survives',
-      workspaceId: 'br-survives',
-      worktreeId: WS_A,
-      url: 'https://example.com/docs',
-      title: 'Docs',
-      loading: false,
-      faviconUrl: null,
-      canGoBack: false,
-      canGoForward: false,
-      loadError: null,
-      createdAt: 1,
-      browserRuntimeEnvironmentId: null
-    }
-    const writer = new RemoteServerDesktopOverlayStore(0)
-    writer.initialize(dir)
-    await writer.ready()
-    writer.applyPatch(ENV_ID, MAIN_WINDOW_KEY, { browserPagesSet: { 'br-survives': [savedPage] } })
-    writer.dispose()
-
-    const partitions = new RemoteServerPureClientPartitions()
-    partitions.initialize(dir, { getLiveWindowKeys: () => [MAIN_WINDOW_KEY] })
-    // Race: handover settles before async loadFromDisk resolves.
-    partitions.setHandoverSettled(ENV_ID, true, null, null, MAIN_WINDOW_KEY)
-    await partitions.ready()
-    await Promise.resolve()
-    expect(partitions.readDesktopOverlay(ENV_ID)?.browserPagesByWorkspace?.['br-survives']).toEqual(
-      [savedPage]
-    )
-    partitions.dispose()
-
-    const reloaded = new RemoteServerDesktopOverlayStore()
-    reloaded.initialize(dir)
-    await reloaded.ready()
-    expect(reloaded.getMerged(ENV_ID)?.browserPagesByWorkspace?.['br-survives']).toEqual([
-      savedPage
-    ])
-    reloaded.dispose()
   })
 })

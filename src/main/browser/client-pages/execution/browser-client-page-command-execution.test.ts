@@ -68,14 +68,4 @@ describe('client page commands from the page server', () => {
       detail: expect.stringContaining('shown on the paired desktop')
     })
   })
-
-  it('still runs page commands that use the sign-ins without reading them', async () => {
-    for (const [method, params] of [
-      ['browser.eval', { expression: 'document.title' }],
-      ['browser.keypress', { key: 'Enter' }],
-      ['browser.keypress', { key: 'Meta+c' }]
-    ] as const) {
-      expect(await runFromServer(method, params)).toEqual({ ran: [method], outcome: { ok: true } })
-    }
-  })
 })

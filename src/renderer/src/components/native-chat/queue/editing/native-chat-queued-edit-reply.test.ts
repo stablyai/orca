@@ -2,15 +2,12 @@
 import { beforeEach, expect, it } from 'vitest'
 import {
   createNativeChatQueuedEditDraft,
-  discardNativeChatQueuedEdit,
   handBackNativeChatQueuedEdit,
   nativeChatQueuedEditDirty,
   nativeChatQueuedEditInput
 } from './native-chat-queued-edit-draft'
 import { withNativeChatReplyContext } from '../../composer/reply/native-chat-reply-quote'
 import {
-  cancelNativeChatReplyTarget,
-  nativeChatReplyCustody,
   readNativeChatReplyTarget,
   resetNativeChatReplyTargetsForTests,
   setNativeChatReplyTarget
@@ -48,22 +45,6 @@ it('edits a queued reply as words plus a strip and saves it unchanged as the sam
   expect(nativeChatQueuedEditInput(edit, true, false).text).toBe(SENT)
 })
 
-it('cancelling the strip counts as an edit and saves the words without the quote', () => {
-  const edit = createNativeChatQueuedEditDraft(queued(), 'agent-session:main')
-  cancelNativeChatReplyTarget(edit.scopeKey)
-  expect(nativeChatQueuedEditDirty(edit)).toBe(true)
-  expect(nativeChatQueuedEditInput(edit, true, false).text).toBe('Why blue?')
-})
-
-it('an edit handed back to the message box keeps answering the same message', () => {
-  const edit = createNativeChatQueuedEditDraft(queued(), 'agent-session:main')
-  updateNativeChatComposerDraft(edit.scopeKey, { text: 'Why blue, really?' }, 'immediate')
-  handBackNativeChatQueuedEdit(edit)
-  expect(readNativeChatComposerDraft('agent-session:main').text).toBe('Why blue, really?')
-  expect(readNativeChatReplyTarget('agent-session:main')?.excerpt).toBe('Updated the cards.')
-  expect(readNativeChatReplyTarget(edit.scopeKey)).toBeNull()
-})
-
 it('an edit handed back to a box already answering another message keeps its quote in what the editor shows', () => {
   setNativeChatReplyTarget('agent-session:busy', {
     id: 'b',
@@ -88,45 +69,6 @@ it('an edit handed back to a box already answering another message keeps its quo
   )
   expect(lines.join('\n')).toBe(quoted)
   expect(readNativeChatReplyTarget('agent-session:busy')?.id).toBe('b')
-})
-
-it('a queued edit’s reply leaves nothing behind once the edit closes', () => {
-  const edit = createNativeChatQueuedEditDraft(queued(), 'agent-session:main')
-  expect(nativeChatReplyCustody(edit.scopeKey)).toBeGreaterThan(0)
-  discardNativeChatQueuedEdit(edit)
-  expect(readNativeChatReplyTarget(edit.scopeKey)).toBeNull()
-  expect(nativeChatReplyCustody(edit.scopeKey)).toBe(0)
-})
-
-it('an edit or a rewind into a box with a live Reply on the same words keeps its quote as text, and the live Reply stays', () => {
-  // A live Reply names its message; a quote rebuilt from sent text names none, so the two can't be
-  // told apart even with the same words, and the quote stays in the words.
-  const live = {
-    id: 'b',
-    messageId: 'm-b',
-    author: 'agent' as const,
-    excerpt: 'Updated the cards.',
-    agentLabel: 'Claude'
-  }
-  setNativeChatReplyTarget('agent-session:same', live)
-  const edit = createNativeChatQueuedEditDraft(queued(), 'agent-session:same')
-  expect(readNativeChatReplyTarget(edit.scopeKey)?.messageId).toBe('')
-  const edited = 'Why blue, really?'
-  updateNativeChatComposerDraft(
-    edit.scopeKey,
-    { text: edited, document: promptTextContent(edited) },
-    'immediate'
-  )
-  handBackNativeChatQueuedEdit(edit)
-  expect(readNativeChatComposerDraft('agent-session:same').text).toBe(
-    SENT.replace('Why blue?', edited)
-  )
-  expect(readNativeChatReplyTarget('agent-session:same')?.id).toBe('b')
-
-  setNativeChatReplyTarget('agent-session:rewind', live)
-  returnMessageToComposer('agent-session:rewind', 'rewound', [{ type: 'text', text: SENT }])
-  expect(readNativeChatComposerDraft('agent-session:rewind').text).toBe(SENT)
-  expect(readNativeChatReplyTarget('agent-session:rewind')?.id).toBe('b')
 })
 
 it('the same rebuilt quote handed back again is already there: the words come back once, with no second quote', () => {

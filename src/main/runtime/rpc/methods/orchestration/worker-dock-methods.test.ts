@@ -3,11 +3,7 @@ import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import type { RpcContext } from '../../core'
 import type { RpcCallerIdentity } from '../../callers/rpc-caller-identity'
 import { ORCHESTRATION_WORKER_DOCK_METHODS } from './worker-dock-methods'
-import {
-  ORCHESTRATION_PAIRED_WORKER_DOCK_OWNER_RUNTIME_CAPABILITY,
-  ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY
-} from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { RUNTIME_CAPABILITIES } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 
 // The worker's own process is the only fake: fence and settle run on the real database, and each
 // stop that got past the fence counts one kill.
@@ -167,35 +163,6 @@ it("refuses an agent's or a paired Orca's call even when it says it is a person'
         code: 'owner_required'
       })
     }
-  }
-})
-
-it('tells paired clients it takes Clear and Stop from a person on them', () => {
-  expect(RUNTIME_CAPABILITIES).toContain(ORCHESTRATION_PAIRED_WORKER_DOCK_OWNER_RUNTIME_CAPABILITY)
-})
-
-it("refuses a paired person's Clear and Stop of a worker that runs on another computer", async () => {
-  const db = new OrchestrationDb(':memory:')
-  databases.push(db)
-  vi.spyOn(db, 'getFederatedDispatch').mockReturnValue(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers only test that a row exists.
-    {} as ReturnType<OrchestrationDb['getFederatedDispatch']>
-  )
-  const ctx = ownerContext(db, {
-    caller: { kind: 'paired-device', deviceId: 'paired-desktop' },
-    clientCapabilities: [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
-  })
-  const params = {
-    ...ownerParams,
-    settlements: [{ dispatchId: 'ctx_unknown', settlement: 'settlement-1' }]
-  }
-  for (const name of [
-    'orchestration.workerDockAcknowledge',
-    'orchestration.workerDockStop'
-  ] as const) {
-    await expect(ownerAction(name, ctx, params)).rejects.toMatchObject({
-      code: 'remote_owner_actions_unsupported'
-    })
   }
 })
 

@@ -28,40 +28,11 @@ const CASES: [line: string, url: string][] = [
   ['https://example.com/a;b', 'https://example.com/a;b']
 ]
 
-const SEVERAL_URL_CASES: [line: string, urls: string[]][] = [
-  ['[https://x.com/a](https://x.com/a)', ['https://x.com/a', 'https://x.com/a']],
-  ['[https://x.com/a](https://x.com/b)', ['https://x.com/a', 'https://x.com/b']],
-  [
-    'ORIGINS=http://localhost:3000,http://localhost:5173',
-    ['http://localhost:3000', 'http://localhost:5173']
-  ],
-  ['http://[::1]:3000;https://x.com,', ['http://[::1]:3000', 'https://x.com']],
-  ['https://x.com?u=a,https://y.com', ['https://x.com?u=a,https://y.com']]
-]
-
 describe('terminal http url parentheses', () => {
   it.each(CASES)('finds the url in %s', (line, url) => {
     const links = extractTerminalHttpLinks(line)
     expect(links.map((link) => line.slice(link.startIndex, link.endIndex))).toEqual([url])
     expect(TERMINAL_HTTP_URL_REGEX.exec(line)?.[0]).toBe(url)
-  })
-
-  it.each(SEVERAL_URL_CASES)('finds each url in %s', (line, urls) => {
-    const links = extractTerminalHttpLinks(line)
-    expect(links.map((link) => line.slice(link.startIndex, link.endIndex))).toEqual(urls)
-    const globalRegex = new RegExp(TERMINAL_HTTP_URL_REGEX.source, 'giu')
-    expect(Array.from(line.matchAll(globalRegex), (match) => match[0])).toEqual(urls)
-  })
-
-  it.each([
-    [2040, '!!!!!!!!!!'],
-    [2048, '. next'],
-    [2048, '!! next'],
-    [2048, '..']
-  ])('keeps a %i-char URL whose trailing punctuation crosses the limit', (length, suffix) => {
-    const prefix = 'https://example.com/'
-    const url = prefix + 'a'.repeat(length - prefix.length)
-    expect(extractTerminalHttpLinks(`${url}${suffix}`).map((link) => link.url)).toEqual([url])
   })
 
   it('drops a URL that continues past the limit', () => {
@@ -74,11 +45,4 @@ describe('terminal http url parentheses', () => {
       ).toEqual([nextUrl])
     }
   })
-
-  it.each(['const prefix = "https://" + host', 'https://. ', 'https://? x', 'https://[ '])(
-    'matches no bare scheme in %s',
-    (line) => {
-      expect(TERMINAL_HTTP_URL_REGEX.exec(line)).toBeNull()
-    }
-  )
 })

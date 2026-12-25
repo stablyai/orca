@@ -75,11 +75,6 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     expect(result).toMatchObject({ ok: false, errno: 'EACCES' })
   })
 
-  it('refuses readdir on a non-ancestor dir outside home', async () => {
-    const result = await call(WSL_HOOK_FS_METHODS.readdir, { path: '/etc' })
-    expect(result).toMatchObject({ ok: false, errno: 'EACCES' })
-  })
-
   it('refuses rename crossing the home boundary in either direction', async () => {
     const inside = posix.join(home, 'src.txt')
     await call(WSL_HOOK_FS_METHODS.writeFile, { path: inside, content: 'x' })

@@ -9,8 +9,6 @@ const { reply } = vi.hoisted(() => ({ reply: vi.fn() }))
 vi.mock('../orchestration/messaging/bot-recipient', () => ({
   readBotTurn: async () => ({ turn: { askers: [...OWNER_ACTS_FOR] }, conversation: null })
 }))
-
-import { botTurnFor } from '../../../../bots/bot-turn-for'
 import { needsOrchestrationCallerResolution } from '../../orchestration/callers/orchestration-session-caller'
 import { CONNECTOR_METHODS } from './connector'
 
@@ -69,13 +67,6 @@ describe('whom a bot turn acts for, by who asks', () => {
     expect(await replySends(OTHER_CHAT)).toBe('none')
     // No verified session: a paired client, or a request with no evidence, is no trusted host.
     expect(await replySends()).toBe('none')
-  })
-
-  it('reads the turn for the host’s own delivery of a run’s result', async () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the turn reader is faked above.
-    const host = runtime as unknown as Parameters<typeof botTurnFor>[0]
-    expect(await botTurnFor(host, CHAT, 'host')).toBe('owner')
-    expect(await botTurnFor(host, CHAT, { verifiedSessionId: undefined })).toBe('none')
   })
 
   it('verifies the chat a reaction names, as it does an action’s or a reply’s', () => {

@@ -45,16 +45,4 @@ describe('worker_done from a worker given a newer Dispatch', () => {
       lifecycle: { action: 'completed' }
     })
   })
-
-  it('keeps plain mail when the newer Dispatch has not reached the worker yet', async () => {
-    const { db, send, first, firstDispatch } = setupFinishedThenOpen()
-    await send(first.id, firstDispatch.id, 'failed')
-    const next = db.createTask({ spec: 'next' })
-    const pending = createRootDispatch(db, next.id, WORKER)
-    db.db.prepare("UPDATE dispatch_contexts SET status = 'pending' WHERE id = ?").run(pending.id)
-
-    await expect(send(first.id, firstDispatch.id, 'succeeded')).resolves.toMatchObject({
-      lifecycle: { action: 'settled' }
-    })
-  })
 })

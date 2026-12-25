@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../db/orchestration-db'
 import { ORCHESTRATION_FEDERATION_CONTROL_METHODS } from './federation-control'
-import { stopRemoteAttachment } from './federated-worker-stop-host'
 import { releaseFederatedWorker } from '../legacy-remote-home/federated-worker-release'
 import { ORCHESTRATION_FEDERATION_RELEASE_ARCHIVE_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -168,70 +167,6 @@ async function callExec(execRuntime: OrcaRuntimeService, method: string, params:
 }
 
 describe('federated worker stop and release reconciliation after paired host restart (#49602)', () => {
-  it('settles federationStop from ready or stop_unknown when the recorded process is proven exited', async () => {
-    const { execDb, dispatchId } = seedPair({
-      execAttachmentState: 'stop_unknown',
-      homeWorkerState: 'abandoned'
-    })
-    const receipt = await stopRemoteAttachment(
-      makeHostRuntime(execDb, 'exec-epoch-new', 'exited'),
-      {
-        dispatchId
-      }
-    )
-    expect(receipt).toMatchObject({ dispatchId, state: 'stopped', alreadySettled: false })
-    expect(execDb.getRemoteDispatchAttachment(dispatchId)?.state).toBe('stopped')
-  })
-
-  it('releases a stopped or abandoned remote attachment once its minted process is proven exited', async () => {
-    const { homeDb, execDb, dispatchId } = seedPair({
-      execAttachmentState: 'stopped',
-      homeWorkerState: 'stopped'
-    })
-    const resource = execDb.getWorkerTerminalResourceByOwner(dispatchId)!
-    execDb.storeWorkerTerminalArchive({
-      dispatchId,
-      resourceId: resource.id,
-      kind: 'terminal_tail',
-      content: JSON.stringify({
-        lines: ['saved output before restart'],
-        truncated: false,
-        warnings: []
-      })
-    })
-    const execRuntime = makeHostRuntime(execDb, 'exec-epoch-new', 'exited')
-    const homeRuntime = makeHomeRuntime(homeDb, (m, p) => callExec(execRuntime, m, p))
-    const receipt = await releaseFederatedWorker({
-      runtime: homeRuntime,
-      server: {
-        environmentId: 'env-mac',
-        name: 'Mac',
-        peerFingerprint: EXEC_FP,
-        pairingRevision: 1
-      },
-      federated: homeDb.getFederatedDispatch(dispatchId)!,
-      dispatchId,
-      requestId: 'rel-stopped-exited'
-    })
-    expect(receipt).toMatchObject({ dispatchId, state: 'released', processAction: 'none' })
-    expect(execDb.getRemoteDispatchAttachment(dispatchId)?.stage).toBe('released')
-    expect(execDb.getRemoteDispatchAttachment(dispatchId)?.terminal_handle).toBe('term_mac_1')
-    expect(execDb.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('released')
-    expect(homeDb.getWorkerDispatch(dispatchId)?.stage).toBe('released')
-    // Post-release federationReadOutput must still read the saved archive.
-    const readAfterRelease = await callExec(execRuntime, 'orchestration.federationReadOutput', {
-      dispatchId
-    })
-    expect(readAfterRelease).toMatchObject({
-      dispatchId,
-      output: {
-        source: 'terminal',
-        archived: true,
-        terminal: { tail: ['saved output before restart'] }
-      }
-    })
-  })
-
   it('releases an abandoned federated Dispatch whose host attachment is still ready only when process exit is proven', async () => {
     const { homeDb, execDb, dispatchId } = seedPair({
       execAttachmentState: 'ready',

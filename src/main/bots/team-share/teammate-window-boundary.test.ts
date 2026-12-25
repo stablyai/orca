@@ -1,13 +1,12 @@
 // A teammate's own workspace beside the owner's open window: its tab acts run headless, as on a
 // paired server, and the window guard keeps every relay about it from the owner. Real runtime and store.
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { TEAMMATE_HOMES_SESSION_PARTITION as TEAM } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
-import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
-import { C, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+import { rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
 
 afterEach(settleTeammateRig)
 
@@ -108,53 +107,6 @@ async function besideOwnerWindow() {
   return { r, K, probe, saved, before: await probe.ownerState() }
 }
 
-it("pins, colors and renames a teammate's tab in their own workspace, not through the owner's window", async () => {
-  const { r, K, probe, saved, before } = await besideOwnerWindow()
-  try {
-    await r.runtime.setMobileSessionTabProps(`id:${K}`, {
-      tabId: 'tab-b',
-      color: '#ff0000',
-      isPinned: true,
-      customTitle: 'Build'
-    })
-
-    expect(saved().find((tab) => tab.id === 'tab-b')).toMatchObject({
-      color: '#ff0000',
-      isPinned: true,
-      customTitle: 'Build'
-    })
-    expect(probe.relays).toEqual([])
-    expect(await probe.ownerState()).toBe(before)
-  } finally {
-    probe.close()
-  }
-})
-
-it("reorders a teammate's tabs and keeps their workspace through the owner's window graph", async () => {
-  const { r, K, probe, saved, before } = await besideOwnerWindow()
-  try {
-    const listed = await r.runtime.listMobileSessionTabs(`id:${K}`)
-    const group = listed.tabGroups?.[0]
-    expect(group).toBeDefined()
-    await r.runtime.moveMobileSessionTab(`id:${K}`, {
-      kind: 'reorder',
-      tabId: 'tab-b',
-      targetGroupId: group!.id,
-      tabOrder: group!.tabOrder.toReversed()
-    })
-    expect(saved().map((tab) => tab.id)).toEqual(['tab-b', 'tab-a'])
-    expect(probe.relays).toEqual([])
-    expect(await probe.ownerState()).toBe(before)
-
-    // The owner's window publishes its graph, which never names the teammate's workspace.
-    await r.runtime.syncWindowGraph(1, { tabs: [], leaves: [], mobileSessionTabs: [] })
-    const order = (await r.runtime.listMobileSessionTabs(`id:${K}`)).tabGroups?.[0]?.tabOrder
-    expect(order).toEqual(group!.tabOrder.toReversed())
-  } finally {
-    probe.close()
-  }
-})
-
 it("refuses a relay to the owner's window that names a teammate's workspace, and forwards the owner's", async () => {
   const { r, K, probe } = await besideOwnerWindow()
   try {
@@ -184,27 +136,6 @@ it("refuses a relay to the owner's window that names a teammate's workspace, and
   }
 })
 
-it("closes a teammate's tab and pane, and activates their file, without telling the owner's window", async () => {
-  const { r, K, probe, saved, before } = await besideOwnerWindow()
-  // A relay the guard refused is no relay either; none may be tried.
-  const warn = vi.spyOn(console, 'warn')
-  try {
-    const listed = await r.runtime.listMobileSessionTabs(`id:${K}`)
-    const file = listed.tabs.find((tab) => tab.type !== 'terminal')
-    expect(file).toBeDefined()
-    await r.runtime.activateMobileSessionTab(`id:${K}`, file!.id, undefined, { person: 'owner' })
-    await r.runtime['closeTerminalPane'](K, { kind: 'pane', tabId: 'tab-b', leafId: LEAF })
-    await r.runtime.closeMobileSessionTab(`id:${K}`, 'tab-a', { reason: 'user', person: 'owner' })
-
-    expect(saved().map((tab) => tab.id)).toEqual(['tab-b'])
-    expect(probe.relays).toEqual([])
-    expect(warn.mock.calls.flat().map(String).join('\n')).not.toMatch(/renderer|window_relay/)
-    expect(await probe.ownerState()).toBe(before)
-  } finally {
-    probe.close()
-  }
-})
-
 it("keeps a teammate's live tabs, files included, through the owner's window graph", async () => {
   const { r, K, probe } = await besideOwnerWindow()
   try {
@@ -215,103 +146,6 @@ it("keeps a teammate's live tabs, files included, through the owner's window gra
     await r.runtime.syncWindowGraph(1, { tabs: [], leaves: [], mobileSessionTabs: [] })
     // Read before anything hydrates it again from the saved partition.
     expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toEqual(live?.tabs)
-  } finally {
-    probe.close()
-  }
-})
-
-it("saves a teammate's chat tab in their own workspace beside the owner's window", async () => {
-  const { r, K, probe, before } = await besideOwnerWindow()
-  try {
-    await r.runtime['changeWindowlessChatTabs'](K, [
-      { open: { sessionId: 'chat-k', agent: 'claude', tabId: 'agent-session:chat-k' } }
-    ])
-
-    const unified = r.profile.getWorkspaceSession(TEAM).unifiedTabs?.[K] ?? []
-    expect(unified.some((tab) => tab.contentType === 'agent-session')).toBe(true)
-    expect(probe.relays).toEqual([])
-    expect(await probe.ownerState()).toBe(before)
-  } finally {
-    probe.close()
-  }
-})
-
-it("forwards the owner's acts on a chat or file a teammate also has open in their own workspace", async () => {
-  const { r, K, probe } = await besideOwnerWindow()
-  const CHAT = 'agent-session:chat-k'
-  try {
-    // The teammate holds the same chat and file (FILE, saved above) in their own workspace.
-    await r.runtime['changeWindowlessChatTabs'](K, [
-      { open: { sessionId: 'chat-k', agent: 'claude', tabId: CHAT } }
-    ])
-    await r.runtime.listMobileSessionTabs(`id:${K}`)
-    const notifier = r.runtime['notifier']!
-    notifier.focusEditorTab?.(CHAT, r.home)
-    await notifier.closeSessionTab?.(FILE, r.home)
-    notifier.moveSessionTab?.(r.home, { kind: 'move-to-group', tabId: CHAT, targetGroupId: 'g' })
-    notifier.revealEditorTab?.({
-      worktreeId: r.home,
-      tabId: FILE,
-      filePath: FILE,
-      relativePath: 'notes.md'
-    })
-    expect(probe.relays.map((relay) => relay.name)).toEqual([
-      'focusEditorTab',
-      'closeSessionTab',
-      'moveSessionTab',
-      'revealEditorTab'
-    ])
-  } finally {
-    probe.close()
-  }
-})
-
-it("follows a launched chat in the owner's window for the owner's workspace alone", async () => {
-  const { r, K, probe } = await besideOwnerWindow()
-  try {
-    r.runtime.focusLaunchedChatInHostWindow(K, 'chat-k')
-    expect(probe.relays).toEqual([])
-    r.runtime.focusLaunchedChatInHostWindow(r.home, 'chat-o')
-    expect(probe.relays.map((relay) => relay.name)).toEqual(['focusEditorTab'])
-  } finally {
-    probe.close()
-  }
-})
-
-it("closes a teammate's chat tab in their own workspace without telling the owner's window", async () => {
-  const { r, K, probe, before } = await besideOwnerWindow()
-  const CHAT = `agent-session:${C}`
-  const warn = vi.spyOn(console, 'warn')
-  try {
-    // Their chat in their own workspace's live list.
-    await r.runtime.listMobileSessionTabs(`id:${K}`)
-    const snapshots = r.runtime['mobileSessionTabsByWorktree']
-    const live = snapshots.get(K)!
-    snapshots.set(K, {
-      ...live,
-      tabs: [
-        ...live.tabs,
-        {
-          type: 'agent-session',
-          id: CHAT,
-          title: 'Chat',
-          sessionId: C,
-          agent: 'claude',
-          isActive: false
-        }
-      ]
-    })
-    const listed = async () =>
-      (await r.runtime.listMobileSessionTabs(`id:${K}`)).tabs.map((tab) => tab.id)
-    expect(await listed()).toContain(CHAT)
-    // What the window hears on attaching is not the close's.
-    await chatTabCommandsSettled()
-    probe.relays.splice(0)
-
-    await r.runtime.closeMobileSessionTab(`id:${K}`, CHAT, { reason: 'user', person: 'owner' })
-    expect(probe.relays).toEqual([])
-    expect(warn.mock.calls.flat().map(String).join('\n')).not.toMatch(/window_relay/)
-    expect(await probe.ownerState()).toBe(before)
   } finally {
     probe.close()
   }

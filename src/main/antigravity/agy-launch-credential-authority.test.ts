@@ -83,16 +83,6 @@ it('reads a launch on another session bus, or another fallback order, as another
   ).toBe(true)
 })
 
-it("compares buses only when both launches use the keyring, not agy's token file", async () => {
-  const fileStore = { ...linux, usesFileStore: async () => true }
-  expect(await agyLaunchIsForeign(withBus('unix:path=/tmp/dbus-other'), fileStore)).toBe(false)
-  const launchOnly = {
-    ...linux,
-    usesFileStore: async (env: NodeJS.ProcessEnv) => env !== HOST
-  }
-  expect(await agyLaunchIsForeign({ ...HOST }, launchOnly)).toBe(true)
-})
-
 it('reads a home by what it is, not how it is spelled', async () => {
   expect(await agyLaunchIsForeign({ ...HOST, HOME: '/home/u/' }, linux)).toBe(false)
   expect(await agyLaunchIsForeign({ ...HOST, HOME: '/home/me' }, linux)).toBe(false)

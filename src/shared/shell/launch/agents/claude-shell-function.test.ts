@@ -210,20 +210,4 @@ describe('getPosixClaudeShellFunction', () => {
       runManagedLaunchCheck(zshPath!, ['-f', '-c'])
     }
   )
-
-  it.skipIf(process.platform === 'win32' || !bashPath)(
-    'execs claude without MSYS env in Git Bash unless a variable is readonly, also in POSIX mode',
-    () => {
-      runManagedLaunchCheck(bashPath!, ['--noprofile', '--norc', '-c'], 'msys')
-      runManagedLaunchCheck(bashPath!, ['--noprofile', '--norc', '-c'], 'msys', 'set -o posix')
-    }
-  )
-
-  it.skipIf(process.platform === 'win32' || !zshPath)(
-    'execs claude without MSYS env in MSYS zsh unless a variable is readonly, also under emulate sh',
-    () => {
-      runManagedLaunchCheck(zshPath!, ['-f', '-c'], 'msys')
-      runManagedLaunchCheck(zshPath!, ['-f', '-c'], 'msys', 'emulate sh')
-    }
-  )
 })

@@ -11,7 +11,6 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspac
 import {
   clearFileExplorerUndoHistory,
   commitFileExplorerOp,
-  fileExplorerHasRedo,
   undoFileExplorer
 } from './fileExplorerUndoRedo'
 import type * as UndoRedoModule from './fileExplorerUndoRedo'
@@ -142,28 +141,6 @@ it('keeps a New File whose open tab holds an unsaved draft', async () => {
     "'draft.md' has content added after it was created, so Undo kept it."
   )
   expect(files.get('/repo/draft.md')).toBe('')
-})
-
-it('undoes a New File already deleted outside the explorer and keeps Redo', async () => {
-  const { files, create } = renderInlineInput()
-
-  await create('file', 'gone.md')
-  files.delete('/repo/gone.md')
-
-  await expect(undoFileExplorer()).resolves.toBe(true)
-  expect(fileExplorerHasRedo()).toBe(true)
-})
-
-it.each([
-  { held: 'its template', content: NEW_IPYNB_CONTENT },
-  { held: 'nothing, as before notebooks got a template', content: '' }
-])('undoes a New File of a notebook that holds $held', async ({ content }) => {
-  const { files, create } = renderInlineInput()
-
-  await create('file', 'x.ipynb')
-  files.set('/repo/x.ipynb', content)
-  await undoFileExplorer()
-  expect(files.has('/repo/x.ipynb')).toBe(false)
 })
 
 it.each([

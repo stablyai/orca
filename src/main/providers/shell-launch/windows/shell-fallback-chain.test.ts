@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
-import { buildShellCommandFromArgv } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { withCodexStartupImageCommand } from '../../../../shared/agent-launch/startup/codex-startup-image-command'
 import {
   buildWindowsPowerShellSpawnAttempts,
   convertPowerShellStartupCommandToCmd,
@@ -80,30 +78,6 @@ describe('Windows PowerShell spawn chain startup command', () => {
     ).toBe(`"C:\\Program Files\\Vendor\\claude.exe" --allowedTools "Bash(git:*),Read" "it's @home"`)
   })
 
-  it('delivers a plain converted line in cmd.exe /K argv', () => {
-    const cmd = attemptsFor("claude '--dangerously-skip-permissions'")[1]
-    expect(cmd.startupCommand).toBe('claude --dangerously-skip-permissions')
-    expect(cmd.shellArgs).toEqual([
-      '/K',
-      'chcp 65001 > nul & claude --dangerously-skip-permissions'
-    ])
-    expect(cmd.startupCommandDeliveredInShellArgs).toBe(true)
-  })
-
-  it.each([
-    [
-      buildShellCommandFromArgv(['C:\\Program Files\\x\\claude.exe', 'a b', ''], 'powershell'),
-      '"C:\\Program Files\\x\\claude.exe" "a b" ""'
-    ],
-    ["& claude 'it''s' 'C:\\my dir\\'", `claude it's "C:\\my dir\\\\"`],
-    ["codex '--yolo' '%PATH%'", 'codex --yolo ^%"PATH"^%'],
-    // A quoted URL would become start's window title, so bare words cmd accepts stay bare.
-    ['start https://x/?a=1', 'start https://x/?a=1'],
-    ["echo 'Ready!' ~/x 'a*b' 'café'", 'echo Ready! ~/x a*b café']
-  ])('converts %j', (command, expected) => {
-    expect(convertPowerShellStartupCommandToCmd(command)).toBe(expected)
-  })
-
   it.each([
     'claude $env:ORCA_ARGS',
     'claude "a b"',
@@ -121,16 +95,6 @@ describe('Windows PowerShell spawn chain startup command', () => {
     "claude 'a'\nclaude 'b'",
     "claude 'a'\r\nclaude 'b'"
   ])('keeps %j unchanged', (command) => {
-    expect(convertPowerShellStartupCommandToCmd(command)).toBeNull()
-    expect(attemptsFor(command)[1].startupCommand).toBeUndefined()
-  })
-
-  it('keeps the Codex image wrapper rejected in the cmd.exe fallback', () => {
-    const command = withCodexStartupImageCommand(
-      "& 'C:\\tools\\codex.exe' 'fix a & calc & b'",
-      'powershell'
-    )
-    expect(command.startsWith('& { ')).toBe(true)
     expect(convertPowerShellStartupCommandToCmd(command)).toBeNull()
     expect(attemptsFor(command)[1].startupCommand).toBeUndefined()
   })

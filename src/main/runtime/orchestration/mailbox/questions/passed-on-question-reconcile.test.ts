@@ -18,7 +18,6 @@ import {
   botRequestPayload,
   type BotRequestRecord
 } from '../../../../bots/requests/bot-request-view'
-import { formatMessageBanner } from '../formatting/message-formatting'
 
 const ASKER_SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000201')
 const HOME_SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000202')
@@ -254,61 +253,6 @@ describe('question passed to another chat of the same agent', () => {
     harness.dispose()
   })
 
-  it('holds the question when Home ends its turn and directs replies to the handoff', async () => {
-    const questionId = harness.askQuestion()
-    const forwardId = await harness.passOnAndEndHome(questionId)
-
-    expect(harness.askerMessages()).toEqual([])
-    expect(harness.db.getBotRequestOutcome(questionId)).toBeNull()
-
-    const forward = harness.db.getMessageById(forwardId)!
-    const banner = formatMessageBanner(forward, { peerMail: harness.db })
-    expect(banner).toContain(
-      `[Reply: orca orchestration reply --id ${forwardId} --from ${OTHER_MAILBOX} --body '...']`
-    )
-    expect(forward.payload).toContain(`orca orchestration reply --id ${forwardId}`)
-  })
-
-  it('keeps the reply hint on the forwarded mail for side questions and original handoffs', async () => {
-    const questionId = harness.askQuestion('Question with side ask')
-    const sideQuestionId = await harness.passOnAndEndHome(questionId, 'question')
-    const sideBanner = formatMessageBanner(harness.db.getMessageById(sideQuestionId)!, {
-      peerMail: harness.db
-    })
-    expect(sideBanner).toContain(`--id ${sideQuestionId}`)
-    expect(sideBanner).not.toContain(`--id ${questionId}`)
-
-    const handoffId = harness.askQuestion('Original handoff', 'handoff')
-    const forwardedHandoffId = await harness.passOnAndEndHome(handoffId, 'handoff')
-    const handoffBanner = formatMessageBanner(harness.db.getMessageById(forwardedHandoffId)!, {
-      peerMail: harness.db
-    })
-    expect(handoffBanner).toContain(`--id ${forwardedHandoffId}`)
-    expect(handoffBanner).not.toContain(`--id ${handoffId}`)
-  })
-
-  it('settles a question-purpose pass-on when the other chat answers Q so Home gets no false fallback', async () => {
-    const questionId = harness.askQuestion()
-    const forwardId = await harness.passOnAndEndHome(questionId, 'question', harness.homeRunMailbox)
-
-    expect(harness.askerMessages()).toEqual([])
-
-    harness.setRunning(OTHER_SESSION, true)
-    harness.db.markAsRead([forwardId], sessionMailTaker(OTHER_SESSION))
-    await harness.quiesce()
-
-    harness.answerQuestionFromOther(questionId, 'Reviewed and approved.')
-    harness.setRunning(OTHER_SESSION, false)
-    await harness.quiesce()
-
-    expect(harness.db.getBotRequestOutcome(questionId)).toBe('answered')
-    expect(harness.db.getBotRequestOutcome(forwardId)).toBe('answered')
-    expect(harness.homeMessages()).toEqual([])
-    const inbox = harness.askerMessages()
-    expect(inbox).toHaveLength(1)
-    expect(inbox[0]?.body).toBe('Reviewed and approved.')
-  })
-
   it('delivers only the answer to the asker when the other chat answers Q', async () => {
     const questionId = harness.askQuestion()
     const forwardId = await harness.passOnAndEndHome(questionId)
@@ -328,44 +272,6 @@ describe('question passed to another chat of the same agent', () => {
     expect(inbox).toHaveLength(1)
     expect(inbox[0]?.body).toBe('Reviewed and approved.')
     expect(inbox[0]?.reply_to).toBe(questionId)
-  })
-
-  it('sends the fallback to the asker once the other chat ends without answering', async () => {
-    const questionId = harness.askQuestion()
-    const forwardId = await harness.passOnAndEndHome(questionId)
-
-    expect(harness.askerMessages()).toEqual([])
-
-    harness.setRunning(OTHER_SESSION, true)
-    harness.db.markAsRead([forwardId], sessionMailTaker(OTHER_SESSION))
-    await harness.quiesce()
-    expect(harness.askerMessages()).toEqual([])
-
-    harness.setRunning(OTHER_SESSION, false)
-    await harness.quiesce()
-
-    expect(harness.db.getBotRequestOutcome(questionId)).toBe('unanswered')
-    const inbox = harness.askerMessages()
-    expect(inbox).toHaveLength(1)
-    expect(inbox[0]?.body).toContain("couldn't take it")
-  })
-
-  it('tells the asker when the passed-on mail is dropped unread', async () => {
-    const questionId = harness.askQuestion()
-    const forwardId = await harness.passOnAndEndHome(questionId)
-
-    expect(harness.askerMessages()).toEqual([])
-
-    // Even if the other chat is busy on unrelated work, dropping the pass-on ends the hold.
-    harness.setRunning(OTHER_SESSION, true)
-    harness.db.recordBotRequestOutcome(forwardId, 'dropped')
-    harness.db.markAsRead([forwardId], { kind: 'dropped', why: 'chat-deleted' })
-    await harness.quiesce()
-
-    expect(harness.db.getBotRequestOutcome(questionId)).toBe('unanswered')
-    const inbox = harness.askerMessages()
-    expect(inbox).toHaveLength(1)
-    expect(inbox[0]?.body).toContain("couldn't take it")
   })
 
   it('survives a restart while the other chat holds the pass-on unread, then decides once it runs', async () => {

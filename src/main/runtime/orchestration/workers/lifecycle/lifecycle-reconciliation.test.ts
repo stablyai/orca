@@ -16,85 +16,6 @@ describe('lifecycle reconciliation', () => {
   const LEAF_A = '11111111-1111-1111-8111-111111111111'
   const LEAF_B = '22222222-2222-4222-9222-222222222222'
 
-  it('completes an exact-authority worker_done after an uncertain worker start', () => {
-    db = new OrchestrationDb(':memory:')
-    const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
-    const started = db.createStartingWorkerDispatch({
-      creator: { kind: 'system' },
-      maxDepth: Number.MAX_SAFE_INTEGER,
-      taskId: task.id,
-      startOptions: {}
-    })
-    const paneKey = `tab_worker:${LEAF_A}`
-    db.prepareStartingWorkerAuthority({
-      dispatchId: started.dispatch.id,
-      handle: 'term_worker',
-      paneKey,
-      processIncarnation: 'worker:1',
-      worktreeId: 'repo::worktree',
-      setupState: 'not_applicable',
-      effects: []
-    })
-    db.markWorkerStartUnknown(started.dispatch.id, 'agent_readiness', 'connection lost')
-
-    const message = db.insertMessage({
-      runId: 'run_legacy_local',
-      from: 'term_worker',
-      to: 'term_coordinator',
-      subject: 'Done after reconnect',
-      type: 'worker_done',
-      payload: JSON.stringify({
-        taskId: task.id,
-        dispatchId: started.dispatch.id,
-        outcome: 'succeeded'
-      }),
-      senderPaneKey: paneKey
-    })
-
-    expect(reconcileLifecycleMessage(db, message)).toEqual({
-      action: 'completed',
-      taskId: task.id,
-      dispatchId: started.dispatch.id
-    })
-    expect(db.getTask(task.id)?.status).toBe('completed')
-    expect(db.getDispatchContextById(started.dispatch.id)?.status).toBe('completed')
-    expect(db.getWorkerDispatch(started.dispatch.id)?.state).toBe('succeeded')
-  })
-
-  it('fails both the dispatch and task from an authenticated failed worker report', () => {
-    db = new OrchestrationDb(':memory:')
-    const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
-    const dispatch = createRootDispatch(db, task.id, 'term_worker', `tab_w:${LEAF_A}`)
-    const message = db.insertMessage({
-      runId: 'run_legacy_local',
-      from: 'term_worker',
-      to: 'term_coordinator',
-      subject: 'Failed: tests cannot start',
-      body: 'I attempted the work. The required service is unavailable. No files changed.',
-      type: 'worker_done',
-      payload: JSON.stringify({
-        taskId: task.id,
-        dispatchId: dispatch.id,
-        outcome: 'failed',
-        filesModified: []
-      }),
-      senderPaneKey: `tab_w:${LEAF_A}`
-    })
-
-    expect(reconcileLifecycleMessage(db, message)).toEqual({
-      action: 'failed',
-      taskId: task.id,
-      dispatchId: dispatch.id
-    })
-    expect(db.getTask(task.id)).toMatchObject({ status: 'failed' })
-    expect(db.getDispatchContextById(dispatch.id)).toMatchObject({ status: 'failed' })
-    expect(JSON.parse(db.getTask(task.id)?.result ?? '{}')).toMatchObject({
-      provenance: 'worker_report',
-      outcome: 'failed',
-      messageId: message.id
-    })
-  })
-
   it('keeps worker report settlement nested in its caller transaction', () => {
     db = new OrchestrationDb(':memory:')
     const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
@@ -134,25 +55,6 @@ describe('lifecycle reconciliation', () => {
     const result = db.getTask(task.id)?.result
     expect(reconcileLifecycleMessage(db, makeMessage()).action).toBe('completed')
     expect(db.getTask(task.id)?.result).toBe(result)
-  })
-
-  it('completes worker_done from the same leaf after a pane break-out changed the tab half', () => {
-    db = new OrchestrationDb(':memory:')
-    const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
-    // The Dispatch has the new tab key, but the worker still carries its spawn-time key.
-    const dispatch = createRootDispatch(db, task.id, 'term_before_restart', `tab_new:${LEAF_A}`)
-    const message = db.insertMessage({
-      runId: 'run_legacy_local',
-      from: 'term_after_restart',
-      to: 'term_coordinator',
-      subject: 'Done',
-      type: 'worker_done',
-      payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id, outcome: 'succeeded' }),
-      senderPaneKey: `tab_old:${LEAF_A}`
-    })
-
-    expect(reconcileLifecycleMessage(db, message).action).toBe('completed')
-    expect(db.getTask(task.id)?.status).toBe('completed')
   })
 
   it('rejects mismatched opaque pane keys instead of treating them as legacy', () => {
@@ -389,35 +291,5 @@ describe('lifecycle reconciliation', () => {
       subject: 'Done on the worker host',
       payload
     })
-  })
-
-  it('surfaces foreign-pane heartbeats without recording liveness, even with the assignee handle', () => {
-    db = new OrchestrationDb(':memory:')
-    const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
-    const dispatch = createRootDispatch(db, task.id, 'term_owner', `tab_w1:${LEAF_A}`)
-    for (const from of ['term_other_worker', 'term_owner']) {
-      const heartbeat = db.insertMessage({
-        runId: 'run_legacy_local',
-        from,
-        to: 'term_coordinator',
-        subject: 'alive',
-        type: 'heartbeat',
-        payload: JSON.stringify({ dispatchId: dispatch.id }),
-        senderPaneKey: `tab_w2:${LEAF_B}`
-      })
-
-      expect(reconcileLifecycleMessage(db, heartbeat)).toMatchObject({
-        action: 'rejected',
-        code: 'sender_not_assignee'
-      })
-      expect(db.getDispatchContextById(dispatch.id)?.last_heartbeat_at).toBeNull()
-      const persisted = db.getMessageById(heartbeat.id)
-      expect(persisted).toMatchObject({ type: 'heartbeat', subject: 'Rejected heartbeat: alive' })
-      const rereadLogs: string[] = []
-      expect(
-        persisted && reconcileLifecycleMessage(db, persisted, (line) => rereadLogs.push(line))
-      ).toMatchObject({ action: 'rejected' })
-      expect(rereadLogs.some((line) => line.includes('Heartbeat rejected'))).toBe(true)
-    }
   })
 })

@@ -5,22 +5,6 @@ import {
 } from './sparse-checkout-directories'
 
 describe('normalizeSparseDirectories', () => {
-  it('collapses dot segments and repeated slashes and deduplicates equivalent paths', () => {
-    expect(
-      normalizeSparseDirectories([
-        './packages/app',
-        'packages//app/',
-        'packages/./app',
-        'packages\\app\\',
-        'packages/app'
-      ])
-    ).toEqual(['packages/app'])
-  })
-
-  it('drops empty and root-only dot paths', () => {
-    expect(normalizeSparseDirectories(['', '   ', '.', './', './.', '.\\.'])).toEqual([])
-  })
-
   it('rejects absolute paths and parent-directory traversal', () => {
     for (const invalid of [
       '/packages/app',

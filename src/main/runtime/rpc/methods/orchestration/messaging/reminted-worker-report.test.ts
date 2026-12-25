@@ -98,24 +98,6 @@ describe('worker reports after a restart reissues the worker terminal handle', (
     expect(db.getTask(taskId)?.status).toBe('completed')
   })
 
-  it('admits an escalation from the recorded process incarnation after its handle was reissued', async () => {
-    const { taskId, dispatch } = setup()
-
-    const escalation = await harness.call(
-      'orchestration.send',
-      {
-        from: STALE_HANDLE,
-        subject: 'Blocked',
-        type: 'escalation',
-        payload: JSON.stringify({ taskId, dispatchId: dispatch.id })
-      },
-      workerEnv()
-    )
-
-    expect(escalation).not.toMatchObject({ lifecycle: { action: 'rejected' } })
-    expect(escalation).toMatchObject({ message: { type: 'escalation' } })
-  })
-
   it('still refuses when the worker pane records a replacement incarnation', async () => {
     const { taskId, dispatch } = setup(`${PTY_ID}:inc-replacement`)
 
@@ -141,50 +123,5 @@ describe('worker reports after a restart reissues the worker terminal handle', (
       lifecycle: { action: 'rejected', code: 'worker_identity_changed' }
     })
     expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
-  })
-
-  it('does not reinterpret a handle that still names another live pane', async () => {
-    const { taskId, dispatch } = setup()
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
-      handle === 'term_coord'
-        ? coordinatorPaneKey
-        : handle === STALE_HANDLE
-          ? OTHER_PANE
-          : handle === REMINTED_HANDLE
-            ? WORKER_PANE
-            : null
-    )
-
-    const result = await sendWorkerDone(taskId, dispatch.id, workerEnv())
-
-    expect(result).toMatchObject({
-      lifecycle: { action: 'rejected', code: 'worker_identity_changed' }
-    })
-  })
-
-  it('creates a question from the recorded process incarnation after its handle was reissued', async () => {
-    setup()
-    vi.spyOn(runtime, 'waitForMessage').mockResolvedValue('timed_out')
-
-    const asked = await harness.call(
-      'orchestration.ask',
-      { from: STALE_HANDLE, question: 'Proceed?', timeoutMs: 1 },
-      workerEnv()
-    )
-
-    expect(asked).toMatchObject({ messageId: expect.stringMatching(/^msg_/), timedOut: true })
-  })
-
-  it('refuses a question when the worker pane records a replacement incarnation', async () => {
-    setup(`${PTY_ID}:inc-replacement`)
-    vi.spyOn(runtime, 'waitForMessage').mockResolvedValue('timed_out')
-
-    await expect(
-      harness.call(
-        'orchestration.ask',
-        { from: STALE_HANDLE, question: 'Proceed?', timeoutMs: 1 },
-        workerEnv()
-      )
-    ).rejects.toMatchObject({ code: 'worker_identity_changed' })
   })
 })

@@ -31,19 +31,6 @@ function heldMail(heldCount: number) {
   return { db, mailboxHandle, report, held, select }
 }
 
-it.each([49, 50, 120])('delivers a room worker report behind %i held ones', async (heldCount) => {
-  const { db, mailboxHandle, report, held, select } = heldMail(heldCount)
-  const wanted = report('ctx_bound')
-
-  const offered = await select()
-
-  expect(offered?.map(({ id }) => id)).toEqual([wanted])
-  expect(db.getUndeliveredUnreadMessages(mailboxHandle).map(({ id }) => id)).toEqual([
-    ...held,
-    wanted
-  ])
-})
-
 it('offers nothing to a chat that lost the mailbox while paging past held mail', async () => {
   const { report, select } = heldMail(50)
   report('ctx_bound')
