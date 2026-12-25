@@ -70,13 +70,6 @@ export type AcpInstructionsDelivery = {
   resumeVisualsMeta?: (scratchFolder: string) => Record<string, unknown>
 }
 
-/** How to run the launched agent's own CLI. */
-export type AcpAgentProgram = {
-  command: string
-  prefixArgs: readonly string[]
-  envToDelete?: readonly string[]
-}
-
 type AcpInstructionsLaunchInput = (input: {
   fullAccess?: boolean
   text: string
@@ -93,8 +86,6 @@ type AcpInstructionsLaunchInput = (input: {
   cwd: string
   /** The launched program's version; null when its check could not tell. */
   version: string | null
-  /** Absent when the launch only reattaches to a kept agent. */
-  program?: AcpAgentProgram
 }) => Promise<AcpInstructionsLaunch | null>
 
 const givenEachStart = (launch: AcpInstructionsLaunchInput): AcpInstructionsDelivery => ({
@@ -369,7 +360,6 @@ export async function acpLaunchInstructions(
     env: Readonly<Record<string, string>>
     cwd: string
     version?: string | null
-    program?: AcpAgentProgram
   }
 ): Promise<AcpInstructionsLaunch | null> {
   const text = input.text ?? ''
@@ -385,8 +375,7 @@ export async function acpLaunchInstructions(
     folder: (path, content) =>
       writeAcpInstructionsFolder(dataDirectory, input.sessionId, path, content),
     emptyFolder: () => makeAcpInstructionsFolder(dataDirectory, input.sessionId),
-    version: input.version ?? null,
-    program: input.program
+    version: input.version ?? null
   })
   if (!delivered) {
     throw new Error(

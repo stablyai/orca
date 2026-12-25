@@ -16,8 +16,6 @@ import { readDshConfiguredModel, resolveDshHomeForEnv } from './dsh-configured-m
 import { dshDesktopProviderArgs } from './dsh-desktop-provider-patch'
 import { dshInstallDirectories } from './dsh-install-directories'
 
-const DSH_ACP_ARGS = ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.args
-
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowAgents: ['dsh'],
@@ -47,7 +45,7 @@ async function dshSessionFolderArgs(folder: string, args: string[]): Promise<str
 const deliverDshInstructions: AcpInstructionsDelivery = {
   eachStart: true,
   withoutText: true,
-  launch: async ({ text, emptyFolder, fullAccess, program, env }) => {
+  launch: async ({ text, emptyFolder, fullAccess, env }) => {
     const dir = await emptyFolder()
     const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
     try {
@@ -122,11 +120,7 @@ export function apply(ctx) {
       await writeFile(pluginPath, plugin, { mode: 0o600 })
       await writeFile(patchPath, patch, { mode: 0o600 })
       return {
-        args: [
-          ...(await dshDesktopProviderArgs(dir, program, DSH_ACP_ARGS, env)),
-          '--patch',
-          patchPath
-        ],
+        args: [...(await dshDesktopProviderArgs(dir, env)), '--patch', patchPath],
         reopenNotice: () =>
           access(sandboxKeptPath).then(
             () => 'dsh-sandbox-kept' as const,
@@ -176,7 +170,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   command: ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.command,
   // The terminal agent's Command setting runs `dsh-tui`, not the official `dsh` ACP server.
   ignoreAgentCommandSetting: true,
-  args: () => [...DSH_ACP_ARGS],
+  args: () => [...ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.args],
   env: {},
   fullAccessEnv: { [DSH_PERMISSION_MODE_ENV]: 'danger-full-access' },
   scrubEnvironment: (env, inherited) => scrubDshAcpEnvironment(env, inherited),
@@ -191,9 +185,9 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     listingNamesConfiguredModel: false,
     inPrivateFolder: true,
     listsOnDemand: true,
-    argsInSessionFolder: async (folder, args, env, options) => [
+    argsInSessionFolder: async (folder, args, env) => [
       ...(await dshSessionFolderArgs(folder, args)),
-      ...(await dshDesktopProviderArgs(folder, options?.program, DSH_ACP_ARGS, env))
+      ...(await dshDesktopProviderArgs(folder, env))
     ]
   },
   modelConfigFiles: ({ env, homePath }) => {

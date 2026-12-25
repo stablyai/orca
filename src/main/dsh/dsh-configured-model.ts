@@ -10,7 +10,7 @@ import {
 import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export const MAX_DSH_PATCH_BYTES = 256 * 1024
-export const MAX_DSH_YAML_ALIASES = 25
+const MAX_DSH_YAML_ALIASES = 25
 
 type PatchReadResult = { ok: true; rows: readonly unknown[] } | { ok: false }
 type DisabledState = 'enabled' | 'disabled' | 'unknown'
@@ -109,7 +109,7 @@ export async function readPatchRows(
   }
 }
 
-function flattenPatchRows(rows: readonly unknown[]): Record<string, unknown>[] {
+export function flattenPatchRows(rows: readonly unknown[]): Record<string, unknown>[] {
   const flattened: Record<string, unknown>[] = []
   for (const entry of rows) {
     if (!isPlainRecord(entry)) {
