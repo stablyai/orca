@@ -304,6 +304,14 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspac
     retryGoneReport: (id, retry) => this.mailPointerRepointScheduler.retryGoneReport(id, retry),
     isChatMailbox: (mailbox) =>
       typeof structuredMailboxCustody(mailbox, this._orchestrationDb) === 'object',
+    liveCoordinator: (mailbox) => {
+      const custody = structuredMailboxCustody(mailbox, this._orchestrationDb)
+      if (typeof custody === 'object') {
+        return custody
+      }
+      const terminal = this.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
+      return terminal && { sessionId: null }
+    },
     coordinatorApprovals: () => this.coordinatorApprovalsEnabled(),
     ...hostWorkerTurnStopDeps(() => this.workerTurnStopReportDeps)
   }
