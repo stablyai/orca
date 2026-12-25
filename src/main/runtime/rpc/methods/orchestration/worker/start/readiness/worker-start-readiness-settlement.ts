@@ -73,7 +73,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
 
   args.onStage('dispatch_input')
   // Recorded, so a start a restart cuts from here on is known to have handed its brief over.
-  db.recordWorkerStage({ dispatchId: args.dispatchId, stage: 'dispatch_input' })
+  db.workerStages.recordWorkerStage({ dispatchId: args.dispatchId, stage: 'dispatch_input' })
   const deliveryStartedAt = Date.now()
   const delivery = args.startupPromptCarried
     ? {
@@ -134,15 +134,16 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     effects
   })
   // A worker report can settle the dispatch while turn observation is outstanding.
-  const currentWorker = db.getWorkerDispatch(args.dispatchId)
+  const currentWorker = db.workerDispatches.getWorkerDispatch(args.dispatchId)
   const alreadySettled = currentWorker && currentWorker.state !== 'starting'
   // Only Orca's own worker chat queues behind its own turn, so its card is sure to run; a user's chat may drop it.
   const queuedOnOwnWorker =
     turnStart.queued === true &&
-    db.getWorkerTerminalResourceByOwner(args.dispatchId)?.ownership_state === 'owned'
+    db.workerTerminals.getWorkerTerminalResourceByOwner(args.dispatchId)?.ownership_state ===
+      'owned'
   if (turnStart.agentStarting && !alreadySettled) {
     // Its agent has not attached yet: the host hands the held brief over when it does.
-    const worker = db.markWorkerStartUnknown(
+    const worker = db.workerDispatches.markWorkerStartUnknown(
       args.dispatchId,
       WORKER_AGENT_STARTING_STAGE,
       turnStart.reason ?? describeUnobservedWorkerTurnStart(args.agent),
@@ -175,7 +176,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     })
     const reason = turnStart.reason ?? describeUnobservedWorkerTurnStart(args.agent)
     const submit = deliveredPrompt?.submit
-    const worker = db.markWorkerStartUnknown(
+    const worker = db.workerDispatches.markWorkerStartUnknown(
       args.dispatchId,
       // Durable, so a report a restart sends still warns that Enter would answer the dialog.
       submit && 'withheldFor' in submit ? SUBMIT_WITHHELD_STAGE : 'turn_start_unobserved',
@@ -219,7 +220,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   }
   const worker = alreadySettled
     ? currentWorker
-    : db.markWorkerDispatchReady(args.dispatchId, effects)
+    : db.workerDispatches.markWorkerDispatchReady(args.dispatchId, effects)
   const reportedOutcome = reportedWorkerOutcome(worker)
   return {
     runId: run.id,

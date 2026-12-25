@@ -12,6 +12,7 @@ import {
   relayedWslHostConnection,
   relistRelayedWslHostsOnNextReady
 } from './relayed-wsl-host-connection'
+import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
 import { relayedWslHostRefusal, relayedWslMachineOffline } from './relayed-wsl-host-calls'
 import {
   forgetRelayedWslHostIdleMarksExcept,
@@ -39,6 +40,12 @@ export async function listRelayedWslHosts(
           relayedWslMachineOffline(pairedEnvironmentId)
           ? [Promise.resolve({ pairedEnvironmentId, hosts: null })]
           : []
+      }
+      // Only Windows runs WSL. Asking another platform would keep a second socket open to it.
+      const platform =
+        getRuntimeEnvironmentStatusSnapshot(pairedEnvironmentId)?.status?.hostPlatform
+      if (platform && platform !== 'win32') {
+        return [Promise.resolve({ pairedEnvironmentId, hosts: [] })]
       }
       return [
         (async (): Promise<RelayedWslHostMachine> => {

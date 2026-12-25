@@ -8,11 +8,10 @@ import {
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { patchDeltaWorktreeKeysBetween } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-patch-lineage'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { bumpPtyBindingGeneration } from '../../loading-store/terminal-bindings/pty-binding-generations'
+import type { PtyBindingGenerations } from '../../loading-store/terminal-bindings/pty-binding-generations'
 import type {
   BatchableDurableProfileStateMutation,
-  DurableProfileStateMutation,
-  StoreRuntimeState
+  DurableProfileStateMutation
 } from '../../loading-store/store-runtime-state'
 import {
   failMainLayoutCacheOracle,
@@ -121,19 +120,19 @@ export function reboundLeafIds(
 }
 
 export function raisingBindingGenerations<T>(
-  runtime: Pick<StoreRuntimeState, 'ptyBindingGenerations'>,
+  generations: PtyBindingGenerations,
   hostIds: readonly WorkspaceSessionPartitionId[],
   getSession: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState,
   mutate: () => BatchableDurableProfileStateMutation<T>
 ): () => BatchableDurableProfileStateMutation<T>
 export function raisingBindingGenerations<T>(
-  runtime: Pick<StoreRuntimeState, 'ptyBindingGenerations'>,
+  generations: PtyBindingGenerations,
   hostIds: readonly WorkspaceSessionPartitionId[],
   getSession: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState,
   mutate: () => DurableProfileStateMutation<T>
 ): () => DurableProfileStateMutation<T>
 export function raisingBindingGenerations<T>(
-  runtime: Pick<StoreRuntimeState, 'ptyBindingGenerations'>,
+  generations: PtyBindingGenerations,
   hostIds: readonly WorkspaceSessionPartitionId[],
   getSession: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState,
   mutate: () => DurableProfileStateMutation<T>
@@ -148,7 +147,7 @@ export function raisingBindingGenerations<T>(
       return result
     }
     const bump = (): void =>
-      rebound.forEach(({ hostId, leafId }) => bumpPtyBindingGeneration(runtime, hostId, leafId))
+      rebound.forEach(({ hostId, leafId }) => generations.bump(hostId, leafId))
     bump()
     return {
       ...result,

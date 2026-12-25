@@ -66,6 +66,8 @@ type RepositoryUpdates = Partial<
   browserProfileId?: string | null
   /** Changes this one hook setting, keeping the rest of the saved row's. */
   setupAgentStartupPolicy?: SetupAgentStartupPolicy
+  importedExternalWorktreePathsBase?: string[]
+  forgottenWorktreePathsRestore?: string[]
 }
 
 // Main computes each row's `visible` from these over cached raw Git scans, so re-list without rescanning.
@@ -190,16 +192,25 @@ export class RuntimeRepositorySettingsController {
   }
 
   /** `repo.rm` names a selector; this desktop's own removal names the exact host row. */
-  async remove(target: string | Repo): Promise<{ removed: true }> {
+  async remove(
+    target: string | Repo,
+    confirmation?: { isCurrent: () => boolean; retireWorkspaces: () => Promise<void> }
+  ): Promise<{ removed: true }> {
     const store = this.deps.getStore()
     if (!store?.removeProjectForHost) {
       throw new Error('runtime_unavailable')
     }
     const repo = typeof target === 'string' ? await this.deps.resolveRepo(target) : target
-    assertWslMoveRepoWritable(store, repo)
-    assertNoProjectWorktreeCreate(repo)
+    const assertRemovable = () => {
+      if (confirmation && !confirmation.isCurrent()) {
+        throw new Error('repo_not_found')
+      }
+      assertWslMoveRepoWritable(store, repo)
+      assertNoProjectWorktreeCreate(repo)
+    }
+    assertRemovable()
     // Host owns all shells; clients may stop only loaded workspaces or none. Bound teardown inside repo.rm timeout.
-    const deadline = Date.now() + PROJECT_TERMINAL_STOP_BUDGET_MS
+    let deadline = Date.now() + PROJECT_TERMINAL_STOP_BUDGET_MS
     const stopProjectTerminals = async (closeStructuredSessions: boolean): Promise<void> => {
       await this.deps
         .stopProjectTerminals?.(repo, { deadline, closeStructuredSessions })
@@ -208,15 +219,19 @@ export class RuntimeRepositorySettingsController {
         })
     }
     await stopProjectTerminals(false)
-    // Recheck both fences after stop awaits.
-    assertWslMoveRepoWritable(store, repo)
-    assertNoProjectWorktreeCreate(repo)
+    // The project may have been replaced or a create started while stopping terminals.
+    assertRemovable()
     releaseWorktreeCreatePreparationsForRepo(store, repo)
     // A re-add of this project during the teardown below waits for it before taking its chats.
     const removalSettled = beginProjectRemoval(repo)
     try {
       store.removeProjectForHost(repo)
-      // Sweep again for terminals spawned during stop. Retire chats only after the final WSL fence because that step is irreversible.
+      // Retire confirmed local data before the second PTY wait, without spending its stop budget.
+      if (confirmation) {
+        const start = Date.now()
+        await confirmation.retireWorkspaces()
+        deadline += Date.now() - start
+      }
       await stopProjectTerminals(teardownStops('project-removal', 'structured-chat'))
     } finally {
       removalSettled()

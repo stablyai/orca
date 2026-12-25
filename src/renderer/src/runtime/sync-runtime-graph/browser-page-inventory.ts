@@ -1,11 +1,28 @@
 import type { BrowserPageInventoryEntry } from '../../../../shared/browser/runtime/browser-page-inventory'
 import { getBrowserPageRuntimeEnvironmentId } from '../../../../shared/browser/browser-page-runtime-owner'
+import type {
+  BrowserPage,
+  BrowserWorkspace
+} from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { isDocPreviewUrl } from '../../../../shared/document-preview/doc-preview-scheme'
 import type { MobileSessionWorktreeInputs } from './types'
 import type {
   RuntimeMobileSessionTabsPublication,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+
+/** The server that runs a browser tab's page, or null for this desktop's own. A page a server's frame
+ *  drew names no server; only a desktop-only tab there is this desktop's. */
+export function publishedBrowserPageServerId(
+  inputs: Pick<MobileSessionWorktreeInputs, 'browserRuntimeEnvironmentId'>,
+  workspace: Pick<BrowserWorkspace, 'clientHost'>,
+  page: Pick<BrowserPage, 'browserRuntimeEnvironmentId'> | null
+): string | null {
+  return getBrowserPageRuntimeEnvironmentId(
+    page ?? {},
+    workspace.clientHost?.desktopOnly ? null : inputs.browserRuntimeEnvironmentId
+  )
+}
 
 export function buildBrowserPageInventory(
   inputs: Pick<
@@ -45,7 +62,7 @@ export function buildBrowserPageInventory(
       if (
         page.docLocation ||
         isDocPreviewUrl(page.url) ||
-        getBrowserPageRuntimeEnvironmentId(page, inputs.browserRuntimeEnvironmentId)
+        publishedBrowserPageServerId(inputs, workspace, page)
       ) {
         continue
       }

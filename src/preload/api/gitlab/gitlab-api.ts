@@ -9,6 +9,7 @@ import type {
   GitLabIssueInfo,
   GitLabIssueUpdate,
   GitLabJobTraceResult,
+  GitLabMergeMRResult,
   GitLabMRInlineCommentInput,
   GitLabMRReviewersUpdateResult,
   GitLabMRUpdate,
@@ -51,6 +52,8 @@ export type GitLabApi = {
       perPage?: number
       query?: string
       involvement?: GitLabMRInvolvement
+      /** A user act (Refresh, a picker click) may start the repo's stopped WSL distro. */
+      wakeWslDistro?: boolean
     }
   ) => Promise<ListMergeRequestsResult>
   /** The merged filter excludes issues. */
@@ -60,6 +63,7 @@ export type GitLabApi = {
       page?: number
       perPage?: number
       query?: string
+      wakeWslDistro?: boolean
     }
   ) => Promise<ListMergeRequestsResult>
   issue: (args: GitLabRepoSelectorArgs & { number: number }) => Promise<GitLabIssueInfo | null>
@@ -69,6 +73,8 @@ export type GitLabApi = {
       assignee?: string
       limit?: number
       page?: number
+      query?: string
+      wakeWslDistro?: boolean
     }
   ) => Promise<{
     items: GitLabWorkItem[]
@@ -92,12 +98,15 @@ export type GitLabApi = {
     args: GitLabRepoSelectorArgs & {
       number: number
       body: string
+      projectRef?: GitLabProjectRef | null
     }
   ) => Promise<GitLabCommentResult>
-  listLabels: (args: GitLabRepoSelectorArgs) => Promise<string[]>
-  listAssignableUsers: (args: GitLabRepoSelectorArgs) => Promise<GitLabAssignableUser[]>
+  listLabels: (args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }) => Promise<string[]>
+  listAssignableUsers: (
+    args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }
+  ) => Promise<GitLabAssignableUser[]>
   /** Cross-project user-scoped todos (gitlab.com/dashboard/todos). */
-  todos: (args: GitLabRepoSelectorArgs) => Promise<GitLabTodo[]>
+  todos: (args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }) => Promise<GitLabTodo[]>
   workItemDetails: (
     args: GitLabRepoSelectorArgs & {
       iid: number
@@ -125,8 +134,10 @@ export type GitLabApi = {
       iid: number
       projectRef?: GitLabProjectRef | null
       method?: 'merge' | 'squash' | 'rebase'
+      /** The MR head the user reviewed; GitLab refuses a merge or squash past it. */
+      expectedHeadSha?: string | null
     }
-  ) => Promise<{ ok: true } | { ok: false; error: string }>
+  ) => Promise<GitLabMergeMRResult>
   updateMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
@@ -145,6 +156,7 @@ export type GitLabApi = {
     args: GitLabRepoSelectorArgs & {
       iid: number
       body: string
+      projectRef?: GitLabProjectRef | null
     }
   ) => Promise<GitLabCommentResult>
   addMRInlineComment: (

@@ -1,8 +1,6 @@
 // Pure-client paired server partition freeze, cache-exclusion, and display-only last-seen state.
 
 import {
-  normalizeExecutionHostId,
-  parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
@@ -11,6 +9,7 @@ import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/
 import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
+import { runtimeEnvIdOf } from './remote-server-overlay-drafts'
 import {
   allLiveWindowsHaveSettled,
   applyCacheCommitToPartitionStores,
@@ -18,12 +17,12 @@ import {
   disposePartitionStores,
   handBackOnDowngrade
 } from './remote-server-pure-client-downgrade'
+import { readLastSeenSessionOf } from './remote-server-last-seen-read'
 import {
-  mergeDesktopOverlayIntoSession,
-  projectLastSeenWorkspaceSessionResult,
   RemoteServerLastSeenStore,
   type LastSeenProjectionResult
 } from './remote-server-last-seen-store'
+import { handBackRetiredTexts } from './remote-server-retired-texts'
 import {
   snapshotMapFromRemoteCache,
   type PureClientPartitionsHooks,
@@ -31,17 +30,10 @@ import {
   type RemoteLayoutStructuralDelta
 } from './remote-server-layout-types'
 
-export type { PureClientPartitionsHooks }
-
-const runtimeEnvIdOf = (hostId: string | null | undefined): string | null => {
-  const parsed = parseExecutionHostId(normalizeExecutionHostId(hostId) ?? '')
-  return parsed?.kind === 'runtime' ? parsed.environmentId : null
-}
-
 export class RemoteServerPureClientPartitions {
   private readonly lastSeen = new RemoteServerLastSeenStore()
-  private readonly overlay = new RemoteServerDesktopOverlayStore()
-  private readonly activePureEnvs = new Set<string>()
+  readonly overlay = new RemoteServerDesktopOverlayStore(undefined, this.lastSeen.hasGroup)
+  readonly activePureEnvs = new Set<string>()
   private readonly handoverSettledEnvs = new Set<string>()
   private readonly settledWindowsByEnv = new Map<string, Set<string>>()
   private readonly verifiedNonPureEnvs = new Set<string>()
@@ -50,7 +42,7 @@ export class RemoteServerPureClientPartitions {
   private hooks: PureClientPartitionsHooks = {}
 
   initialize(profileDirectory: string, hooks?: PureClientPartitionsHooks): void {
-    this.hooks = hooks ?? {}
+    this.hooks = { ...hooks, savesToSession: (id) => this.verifiedNonPureEnvs.has(id) }
     this.lastSeen.initialize(profileDirectory, (loadedEnvIds) => {
       for (const envId of loadedEnvIds) {
         if (!this.verifiedNonPureEnvs.has(envId) && !this.downgrades.has(envId)) {
@@ -58,7 +50,7 @@ export class RemoteServerPureClientPartitions {
         }
       }
     })
-    this.overlay.initialize(profileDirectory)
+    this.overlay.initialize(profileDirectory, this.hooks)
     this.downgrades.beginLoad(
       Promise.all([this.lastSeen.ready(), this.overlay.ready()]),
       (envId, stillApplies) => {
@@ -90,7 +82,7 @@ export class RemoteServerPureClientPartitions {
     }
   }
 
-  /** Verified old/downgraded server or refused stream: hand offline copy + overlay back before lifting freeze (S6). */
+  /** Verified old/downgraded server or refused stream: hand offline copy + overlay back before lifting freeze. */
   onPureClientDowngraded(environmentId: string, stillApplies?: () => boolean): void {
     if (this.verifiedNonPureEnvs.has(environmentId)) {
       return
@@ -98,7 +90,7 @@ export class RemoteServerPureClientPartitions {
     this.downgrades.enqueueOrApply(
       environmentId,
       stillApplies,
-      () => this.clearEnvironment(environmentId, null, true),
+      () => this.clearEnvironment(environmentId, null, 'all'),
       () => this.applyPureClientDowngrade(environmentId)
     )
   }
@@ -111,10 +103,14 @@ export class RemoteServerPureClientPartitions {
     }
   }
 
-  onEnvironmentRemoved = (environmentId: string): void => {
-    this.downgrades.delete(environmentId)
-    this.clearEnvironment(environmentId, false)
+  onEnvironmentRemoved = (environmentId: string, keeps?: 'texts' | 'all'): void => {
+    this.downgrades.delete(environmentId, true)
+    this.clearEnvironment(environmentId, false, keeps)
   }
+
+  /** Disconnected by the user or paired anew: its tabs go, its unsaved texts stay. */
+  onConnectionRetired = (environmentId: string): void =>
+    this.onEnvironmentRemoved(environmentId, this.downgrades.isLoaded ? 'texts' : 'all')
 
   setHandoverSettled(
     environmentId: string,
@@ -148,13 +144,13 @@ export class RemoteServerPureClientPartitions {
     windowKey: string,
     cacheForEnv: (environmentId: string) => ReadableRemoteLayoutCache | undefined
   ): void {
-    const live = this.hooks.getLiveWindowKeys?.() ?? []
+    this.overlay.releaseClosedWindow(windowKey)
     for (const [envId, windows] of this.settledWindowsByEnv) {
       windows.delete(windowKey)
       if (
         !this.handoverSettledEnvs.has(envId) &&
         !this.verifiedNonPureEnvs.has(envId) &&
-        allLiveWindowsHaveSettled(windows, live)
+        allLiveWindowsHaveSettled(windows, this.hooks.getLiveWindowKeys?.() ?? [])
       ) {
         this.promoteFrozen(envId, snapshotMapFromRemoteCache(cacheForEnv(envId)))
       }
@@ -165,7 +161,9 @@ export class RemoteServerPureClientPartitions {
     this.handoverSettledEnvs.has(envId) || this.lastSeen.has(envId)
 
   private canTrack = (envId: string): boolean =>
-    !this.verifiedNonPureEnvs.has(envId) && this.isKnownPureOrFrozen(envId)
+    this.downgrades.isLoaded &&
+    !this.verifiedNonPureEnvs.has(envId) &&
+    this.isKnownPureOrFrozen(envId)
 
   noteCacheCommit(
     envId: string,
@@ -174,6 +172,8 @@ export class RemoteServerPureClientPartitions {
   ): void {
     if (cache?.hadLiveSnapshot && this.canTrack(envId)) {
       applyCacheCommitToPartitionStores(this.lastSeen, this.overlay, envId, cache, delta)
+    } else if (cache?.hadLiveSnapshot && !this.downgrades.isLoaded) {
+      this.downgrades.deferCommit(envId, () => this.noteCacheCommit(envId, cache))
     }
   }
 
@@ -200,7 +200,8 @@ export class RemoteServerPureClientPartitions {
   applyDesktopOverlayPatch(
     envId: string,
     windowKey: string,
-    patch: PureClientDesktopOverlayPatch
+    patch: PureClientDesktopOverlayPatch,
+    heldOutside?: Parameters<RemoteServerDesktopOverlayStore['applyPatch']>[4]
   ): boolean {
     if (
       this.verifiedNonPureEnvs.has(envId) ||
@@ -211,10 +212,9 @@ export class RemoteServerPureClientPartitions {
     if (this.isKnownPureOrFrozen(envId)) {
       this.ensureOverlayMigrated(envId)
     }
-    const liveKeys = this.hooks.getLiveWindowKeys?.() ?? []
-    const liveSet = liveKeys.length > 0 ? new Set(liveKeys) : null
-    const isLive = liveSet ? (key: string) => liveSet.has(key) : undefined
-    return this.overlay.applyPatch(envId, windowKey, patch, isLive)
+    const liveSet = new Set(this.hooks.getLiveWindowKeys?.() ?? [])
+    const isLive = liveSet.size > 0 ? (key: string) => liveSet.has(key) : undefined
+    return this.overlay.applyPatch(envId, windowKey, patch, isLive, heldOutside)
   }
 
   readLastSeenSession = (
@@ -231,16 +231,11 @@ export class RemoteServerPureClientPartitions {
     if (!envId) {
       return null
     }
-    const workspaces = this.lastSeen.get(envId)
-    if (!workspaces) {
-      const overlay = this.overlay.getMerged(envId)
-      const base = storedSession ?? this.hooks.readStoredSession?.(toRuntimeExecutionHostId(envId))
-      return overlay && base
-        ? { session: mergeDesktopOverlayIntoSession(envId, base, overlay), incomplete: false }
-        : null
-    }
-    this.ensureOverlayMigrated(envId, storedSession)
-    return projectLastSeenWorkspaceSessionResult(envId, workspaces, this.overlay.getMerged(envId))
+    const readSaved = () =>
+      storedSession ?? this.hooks.readStoredSession?.(toRuntimeExecutionHostId(envId))
+    return readLastSeenSessionOf(envId, this.lastSeen, this.overlay, readSaved, () =>
+      this.ensureOverlayMigrated(envId, storedSession)
+    )
   }
 
   listLastSeenHostIds = (): ExecutionHostId[] =>
@@ -270,7 +265,7 @@ export class RemoteServerPureClientPartitions {
       hasSaved: this.lastSeen.has(environmentId) || this.overlay.getMerged(environmentId) !== null,
       onHandBackToStore: this.hooks.onHandBackToStore
     })
-    this.clearEnvironment(environmentId, true, !handedBack)
+    this.clearEnvironment(environmentId, true, handedBack ? 'nothing' : 'all')
   }
 
   private ensureOverlayMigrated(envId: string, stored?: WorkspaceSessionState | null): void {
@@ -284,20 +279,24 @@ export class RemoteServerPureClientPartitions {
   private clearEnvironment(
     envId: string,
     markVerifiedNonPure: boolean | null,
-    preserveSaved = false
+    keeps: 'nothing' | 'texts' | 'all' = 'nothing'
   ): void {
     const wasFrozen = this.isKnownPureOrFrozen(envId)
     const wasExcluded = this.activePureEnvs.delete(envId) || wasFrozen
     this.handoverSettledEnvs.delete(envId)
     this.settledWindowsByEnv.delete(envId)
+    if (keeps !== 'all') {
+      this.lastSeen.remove(envId)
+    }
+    if (keeps === 'texts') {
+      handBackRetiredTexts(envId, this.overlay, this.hooks)
+    } else if (keeps === 'nothing') {
+      this.overlay.remove(envId)
+    }
     if (markVerifiedNonPure === true) {
       this.verifiedNonPureEnvs.add(envId)
     } else if (markVerifiedNonPure === false) {
       this.verifiedNonPureEnvs.delete(envId)
-    }
-    if (!preserveSaved) {
-      this.lastSeen.remove(envId)
-      this.overlay.remove(envId)
     }
     if (wasExcluded) {
       this.notifyExclusion(envId)
@@ -314,20 +313,22 @@ export class RemoteServerPureClientPartitions {
   ): void {
     const added = !this.handoverSettledEnvs.has(envId)
     this.handoverSettledEnvs.add(envId)
-    if (liveSnapshot) {
-      this.overlay.removeWorkspaces(envId, this.lastSeen.update(envId, liveSnapshot))
-    }
-    this.ensureOverlayMigrated(envId, storedSession)
+    // Defer overlay/last-seen writes until disk loads finish so early handover cannot wipe saved overlay pages.
+    this.downgrades.whenLoaded(() => {
+      if (!this.handoverSettledEnvs.has(envId) || this.verifiedNonPureEnvs.has(envId)) {
+        return
+      }
+      if (liveSnapshot) {
+        this.overlay.noteListed(envId, this.lastSeen.update(envId, liveSnapshot))
+      }
+      this.ensureOverlayMigrated(envId, storedSession)
+    })
     if (added) {
       this.notifyExclusion(envId)
       this.hooks.onFreezeChanged?.(envId, true)
     }
   }
 
-  private notifyExclusion(envId: string): void {
-    const hostId = toRuntimeExecutionHostId(envId)
-    for (const listener of this.exclusionListeners) {
-      listener(hostId)
-    }
-  }
+  private notifyExclusion = (envId: string): void =>
+    this.exclusionListeners.forEach((listener) => listener(toRuntimeExecutionHostId(envId)))
 }

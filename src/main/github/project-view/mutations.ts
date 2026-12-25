@@ -3,6 +3,7 @@ import { acquire, release } from '../execution/github-operation-slots'
 import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import { isMissingDuplicateOfFlag, setClosedIssueReason } from '../issues/issue-update'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
 import { projectGhExecOptions, projectHostAuthenticationError } from './project-host-execution'
 import { runRest } from './project-rest'
@@ -43,18 +44,24 @@ export async function updateIssueBySlug(
   const { title, body } = args.updates
   let bodyImageUrls: Record<string, string> | undefined
   if (title !== undefined || body !== undefined) {
+    const payload: { title?: string; body?: string } = {}
     const patchArgs = ['-X', 'PATCH', base]
     if (title !== undefined) {
-      patchArgs.push('--raw-field', `title=${title}`)
+      payload.title = title
     }
     if (body !== undefined) {
-      patchArgs.push(...githubBodyMediaHeaders(body), '--raw-field', `body=${body}`)
+      patchArgs.push(...githubBodyMediaHeaders(body))
+      payload.body = body
     }
+    patchArgs.push('-H', 'Content-Type: application/json; charset=utf-8', '--input', '-')
     const result = await runRest<{ body?: string; body_html?: string }>(
       patchArgs,
       undefined,
       'core',
-      projectGhExecOptions(args.host)
+      {
+        ...projectGhExecOptions(args.host),
+        stdin: JSON.stringify(payload)
+      }
     )
     if (!result.ok) {
       return { ok: false, error: result.error }
@@ -134,6 +141,17 @@ async function updateIssueState(args: UpdateIssueBySlugArgs): Promise<GitHubProj
     await ghExecFileAsync(stateArgs, {
       encoding: 'utf-8',
       ...projectGhExecOptions(args.host)
+    }).catch((error: unknown) => {
+      if (stateReason !== 'duplicate' || !isMissingDuplicateOfFlag(error)) {
+        throw error
+      }
+      return setClosedIssueReason(
+        args,
+        args.number,
+        stateReason,
+        duplicateOf,
+        projectGhExecOptions(args.host)
+      )
     })
     return { ok: true }
   } catch (error) {
@@ -151,17 +169,32 @@ async function updateIssueLabels(
   const { addLabels = [], removeLabels = [] } = args.updates
   const options = projectGhExecOptions(args.host)
   if (removeLabels.length > 1) {
-    const fetched = await runRest<{ name?: string }[]>(
-      ['-X', 'GET', `${base}/labels`],
+    let fetched = await runRest<({ name?: string } | { name?: string }[])[]>(
+      ['--paginate', '--slurp', '-X', 'GET', `${base}/labels`],
       undefined,
       'core',
       options
     )
+    if (
+      !fetched.ok &&
+      /unknown flag:\s*--slurp/i.test(`${fetched.error.detail ?? ''} ${fetched.error.message}`)
+    ) {
+      // gh < 2.48 lacks --slurp; fall back to a single 100-label page.
+      fetched = await runRest<({ name?: string } | { name?: string }[])[]>(
+        ['-X', 'GET', `${base}/labels?per_page=100`],
+        undefined,
+        'core',
+        options
+      )
+    }
     if (!fetched.ok) {
       return { ok: false, error: fetched.error }
     }
     const names = new Set(
-      fetched.data.map((label) => label.name).filter((name): name is string => Boolean(name))
+      fetched.data
+        .flat()
+        .map((label) => label.name)
+        .filter((name): name is string => Boolean(name))
     )
     for (const label of removeLabels) {
       names.delete(label)

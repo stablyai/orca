@@ -36,6 +36,7 @@ export const PROXY_ENV_KEYS = [
 const NO_PROXY_ENV_KEYS = ['NO_PROXY', 'no_proxy'] as const
 /** Every variable the environment proxy readers below consult. */
 export const PROXY_ENVIRONMENT_KEYS: readonly string[] = [...PROXY_ENV_KEYS, ...NO_PROXY_ENV_KEYS]
+export const SYSTEM_PROXY_LOOPBACK_BYPASS = ['localhost', '127.0.0.1', '::1'] as const
 
 function formatProxyUrl(url: URL): string {
   const auth =
@@ -158,15 +159,27 @@ export function buildConfiguredProxyEnv(
   return env
 }
 
-export function redactProxyUrl(value: string): string {
-  const parsed = normalizeProxyUrl(value)
-  if (!parsed.ok || !parsed.value) {
-    return parsed.value
+/** Write both spellings so a daemon or shell cannot restore a shadowed alias. */
+export function buildLaunchProxyEnv(
+  settings: NetworkProxySettings | null | undefined,
+  explicit: Readonly<Record<string, string>> | undefined,
+  platform: NodeJS.Platform = process.platform
+): Record<string, string> {
+  const proxy = buildConfiguredProxyEnv(settings)
+  if (!explicit) {
+    return proxy
   }
-  const url = new URL(parsed.value)
-  if (url.username || url.password) {
-    url.username = '***'
-    url.password = url.password ? '***' : ''
+  for (const [name, value] of Object.entries(explicit)) {
+    const upper = name.toUpperCase()
+    if (!PROXY_ENVIRONMENT_KEYS.includes(upper)) {
+      continue
+    }
+    const lower = upper.toLowerCase()
+    if (platform !== 'win32' && name !== upper && name !== lower) {
+      continue
+    }
+    proxy[upper] = explicit[upper] ?? value
+    proxy[lower] = explicit[lower] ?? value
   }
-  return formatProxyUrl(url)
+  return proxy
 }

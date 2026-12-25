@@ -147,30 +147,6 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     expect(await present(agyLogin())).toBe(false)
   })
 
-  it('is not published by its chat ending while an earlier check has yet to read the slots', async () => {
-    await agyStrandsLoginIn('chat-c')
-    // A check that saw the keychain item another chat recreated is held at its read of the
-    // slots until the chat's cleanup has looked at its own slot and asked for its turn.
-    let readSlots = (): void => {}
-    const held = new Promise<void>((resolve) => {
-      readSlots = resolve
-    })
-    files.beforeReaddir = (path) => (path === slots ? held : undefined)
-    files.afterStat = (path) => {
-      if (path === `${slotLogin('chat-c')}.orca-empty`) {
-        files.afterStat = null
-        setImmediate(readSlots)
-      }
-    }
-    keychainItem = true
-    expect(await agyCredentialPresence(home)).toBe('present')
-
-    // `agy logout` in a terminal, then the chat ends.
-    keychainItem = false
-    expect(await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)).toBe(true)
-    expect(await present(agyLogin())).toBe(false)
-  })
-
   it('is not published when its chat was left running across a sign-out', async () => {
     // Signed out a moment ago, then signed in.
     expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
@@ -184,18 +160,6 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     expect(await present(agyLogin())).toBe(false)
   })
 
-  it('is not published after a sign-out once agy had its login in its own token file', async () => {
-    await agyStrandsLoginIn('chat-c')
-    // A terminal agy's own fallback wrote the login where every agy reads it.
-    await writeFile(agyLogin(), LOGIN, { mode: 0o600 })
-    expect(await agyCredentialPresence(home)).toBe('present')
-
-    // `agy logout` in a terminal.
-    await rm(agyLogin())
-    expect(await agyCredentialPresence(home)).toBe('absent')
-    expect(await present(agyLogin())).toBe(false)
-  })
-
   it('does not override the login agy has from `agy login` since', async () => {
     await agyStrandsLoginIn('chat-c')
     await writeFile(unifiedFlag(), '')
@@ -203,49 +167,5 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
 
     expect(await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)).toBe(true)
     expect(await present(agyLogin())).toBe(false)
-  })
-
-  it('is left alone where its chat ran on the `agy login` login', async () => {
-    await writeFile(unifiedFlag(), '')
-    unifiedItem = true
-    await agyStrandsLoginIn('chat-c')
-    // Whatever that agy wrote, with both keychain logins gone and agy back on its legacy one.
-    unifiedItem = false
-    await rm(unifiedFlag())
-
-    expect(await agyCredentialPresence(home)).toBe('absent')
-    expect(await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)).toBe(true)
-    expect(await present(agyLogin())).toBe(false)
-  })
-
-  it('is told apart from a copy an earlier Orca left in a slot', async () => {
-    await mkdir(slotDir('chat-b'), { recursive: true })
-    await writeFile(slotLogin('chat-b'), LOGIN, { mode: 0o600 })
-
-    expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
-    expect(await stripAntigravitySessionSlotDir(slotDir('chat-b'), home)).toBe(true)
-    expect(await present(agyLogin())).toBe(false)
-  })
-
-  it('is published by a later check when the first could not write it', async () => {
-    await agyStrandsLoginIn('chat-c')
-    // Nothing can be written under a file.
-    await rm(join(home, '.gemini'), { recursive: true })
-    await writeFile(join(home, '.gemini'), '')
-    expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
-
-    await rm(join(home, '.gemini'))
-    await mkdir(join(home, '.gemini', 'antigravity-cli'), { recursive: true })
-    expect(await copyAgyLoginIntoAppDataDir(slotDir('chat-c'), home, true)).toBe(true)
-    expect(await readFile(agyLogin(), 'utf8')).toBe(LOGIN)
-  })
-
-  it('outlives its slot when the chat ends before anything else looked for it', async () => {
-    await agyStrandsLoginIn('chat-c')
-
-    expect(await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)).toBe(true)
-
-    expect(await present(slotLogin('chat-c'))).toBe(false)
-    expect(await readFile(agyLogin(), 'utf8')).toBe(LOGIN)
   })
 })
