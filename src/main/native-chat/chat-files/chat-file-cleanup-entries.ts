@@ -1,6 +1,8 @@
 // Orca-data storage entries for per-chat file cleanup: chat-scratch, agy-sessions, acp-instructions,
 // hand-off snapshots, and rewind checkpoints.
 
+import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { openDirectory } from '../../../shared/open-directory'
 import type { Dirent } from 'node:fs'
 import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,6 +10,8 @@ import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { antigravitySessionSlotsRoot } from '../../antigravity/antigravity-session-store'
 import {
+  cleanProfileSlot,
+  profileSlotRoots,
   deleteAntigravitySessionSlot,
   deleteAntigravitySessionSlotDir,
   stripAntigravitySessionSlot
@@ -72,6 +76,22 @@ export function createOrcaDataChatFileEntries(deps: {
   const agyRoot = antigravitySessionSlotsRoot(stateDirectory)
   const instructionsRoot = join(stateDirectory, 'acp-instructions')
 
+  let inventory: Map<string, string[]> | undefined
+  const cleanProfiles = async (sessionId: string, forget: boolean) => {
+    const name = nativeChatScratchFolderName(sessionId)
+    let stripped = false
+    const errors: unknown[] = []
+    const failed = (error: unknown) => void errors.push(error)
+    const roots = inventory ? (inventory.get(name) ?? []) : profileSlotRoots(stateDirectory, errors)
+    for await (const root of roots) {
+      const changed = await cleanProfileSlot(join(root, name), forget).catch(failed)
+      stripped ||= !!changed
+    }
+    if (errors.length) {
+      throw new AggregateError(errors, 'Antigravity profile cleanup failed')
+    }
+    return stripped
+  }
   return [
     {
       name: 'chat-scratch',
@@ -114,6 +134,49 @@ export function createOrcaDataChatFileEntries(deps: {
             remove: () => deleteAntigravitySessionSlotDir(path)
           }
         })
+    },
+    {
+      name: 'profile-agy-sessions',
+      appliesToStrip: ({ provider, sessionId }) =>
+        provider === 'antigravity' &&
+        (!inventory || inventory.has(nativeChatScratchFolderName(sessionId))),
+      stripAtRest: (record) => cleanProfiles(record.sessionId, false),
+      removeForChat: async (record) => {
+        if (record.provider === 'antigravity') {
+          await cleanProfiles(record.sessionId, true)
+        }
+      },
+      listCandidates: async (stop) => {
+        const result: ChatFileCleanupCandidate[] = []
+        const found = new Map<string, string[]>()
+        const errors: unknown[] = []
+        for await (const root of profileSlotRoots(stateDirectory, errors, stop)) {
+          try {
+            for await (const entry of await openDirectory(root)) {
+              if (stop?.()) {
+                return result
+              }
+              const folderName = entry.name
+              if (entry.isDirectory() && isNativeChatScratchFolderName(folderName)) {
+                const roots = found.get(folderName) ?? []
+                roots.push(root)
+                found.set(folderName, roots)
+                const path = join(root, folderName)
+                const remove = () => cleanProfileSlot(path, true)
+                result.push({ path, folderName, minAgeMs: AGY_UNOWNED_GRACE_MS, remove })
+              }
+            }
+          } catch (error) {
+            errors.push(error)
+          }
+        }
+        const incomplete = errors.some((e) => !isENOENT(e))
+        inventory = incomplete || stop?.() ? undefined : found
+        if (incomplete) {
+          console.warn('Antigravity profile listing failed', errors)
+        }
+        return result
+      }
     },
     {
       name: 'acp-instructions',

@@ -2,6 +2,8 @@
 // settings, plugin data, MCP credentials and installation identity, plus recoverable lazy migration
 // from canonical stores.
 
+import { ensurePrivateSlot, isProfilePath } from './profiles/antigravity-profile-session'
+import { copyProfileLogin } from './profiles/antigravity-slot-credentials'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import * as fs from 'node:fs/promises'
@@ -132,7 +134,7 @@ export const antigravitySessionSlotDir = (dataDirectory: string, sessionId: stri
 /** Resolves `--app-data-dir` for `agy` (joined beneath `--gemini-dir` even when absolute). */
 export function resolveAntigravitySessionSlot(dataDir: string, sessionId: string, gemini: string) {
   const [desired, resolvedGemini] = [
-    resolve(antigravitySessionSlotDir(dataDir, sessionId)),
+    resolve(antigravitySessionSlotDir(isProfilePath(gemini) ? gemini : dataDir, sessionId)),
     resolve(gemini)
   ]
   const rel = relative(resolvedGemini, desired)
@@ -188,6 +190,7 @@ export async function prepareAntigravitySessionStore(input: {
   isGoogleLogin: boolean
   clearOverrideAuthState: boolean
   resumeNativeId?: string
+  forkSlotReserved?: boolean
   sourceSlotDir?: string
   moveSource?: boolean
   assertCurrent?: () => void
@@ -199,11 +202,8 @@ export async function prepareAntigravitySessionStore(input: {
   discardMigration?: () => Promise<void>
 }> {
   const plat = input.platform ?? process.platform
-  const { slotDir } = resolveAntigravitySessionSlot(
-    input.dataDirectory,
-    input.sessionId,
-    input.geminiDir
-  )
+  const { geminiDir, resumeNativeId, assertCurrent } = input
+  const { slotDir } = resolveAntigravitySessionSlot(input.dataDirectory, input.sessionId, geminiDir)
   const isOwnedElsewhere =
     input.isConversationOwnedByOtherChat ??
     ((id: string) =>
@@ -223,6 +223,11 @@ export async function prepareAntigravitySessionStore(input: {
       : null
   const run = async () => {
     input.assertCurrent?.()
+    const managed = isProfilePath(geminiDir)
+    if (managed && input.canonicalAppDataDir !== antigravityCanonicalAppDataDir(geminiDir, false)) {
+      throw new Error('Unexpected Antigravity profile store')
+    }
+    const identity = managed ? await ensurePrivateSlot(slotDir) : undefined
     await fs.mkdir(join(slotDir, 'conversations'), { recursive: true, mode: 0o700 })
     if (plat !== 'win32') {
       await fs.chmod(slotDir, 0o700)
@@ -254,31 +259,22 @@ export async function prepareAntigravitySessionStore(input: {
       .catch((e: unknown) => {
         console.warn('[antigravity] shared mcp not unlinked from the session slot:', slotDir, e)
       })
-    const mcp = 'mcp_oauth_tokens.json'
-    await linkSharedFile(
-      join(canon, mcp),
-      join(slotDir, mcp),
-      plat,
-      input.isOrcaOwnedHome,
-      canonExists
-    )
-    await shareAntigravityInstallationId(canon, slotDir, (source, target) =>
-      linkSharedFile(source, target, plat, false, false)
-    )
     await syncCopy(join(canon, 'settings.json'), join(slotDir, 'settings.json'), plat)
-    const login = await copyAgyLoginIntoAppDataDir(
-      slotDir,
-      input.userHome,
-      input.isGoogleLogin,
-      input.env
-    )
-    if (login === 'pending') {
-      throw new Error('Antigravity is switching accounts; try again in a moment.')
-    }
-    if (!login || !(await keepAgySessionKeyringFallback(input, slotDir).catch(() => false))) {
-      await syncCopy(join(canon, KEYRING_MARKER), join(slotDir, KEYRING_MARKER), plat, true).catch(
-        () => undefined
+    if (!managed) {
+      const { userHome, isGoogleLogin, env, isOrcaOwnedHome } = input
+      const mcp = 'mcp_oauth_tokens.json'
+      await linkSharedFile(join(canon, mcp), join(slotDir, mcp), plat, isOrcaOwnedHome, canonExists)
+      await shareAntigravityInstallationId(canon, slotDir, (source, target) =>
+        linkSharedFile(source, target, plat, false, false)
       )
+      const login = await copyAgyLoginIntoAppDataDir(slotDir, userHome, isGoogleLogin, env)
+      if (login === 'pending') {
+        throw new Error('Antigravity is switching accounts; try again in a moment.')
+      }
+      if (!login || !(await keepAgySessionKeyringFallback(input, slotDir).catch(() => false))) {
+        const marker = join(slotDir, KEYRING_MARKER)
+        await syncCopy(join(canon, KEYRING_MARKER), marker, plat, true).catch(() => undefined)
+      }
     }
     if (input.clearOverrideAuthState) {
       await clearStaleAgyOverrideAuthStateAt(join(slotDir, 'cache', 'acp-auth-state.json'))
@@ -291,15 +287,10 @@ export async function prepareAntigravitySessionStore(input: {
     )
     const [srcDir, move] = [
       input.sourceSlotDir ?? (usePreSlot ? preSlotSource! : canon),
-      input.moveSource ?? !input.sourceSlotDir
+      !managed && (input.moveSource ?? !input.sourceSlotDir)
     ]
     if (move) {
-      await sweepStaleAntigravityMigrations(
-        srcDir,
-        slotDir,
-        input.resumeNativeId,
-        input.assertCurrent
-      )
+      await sweepStaleAntigravityMigrations(srcDir, slotDir, resumeNativeId, assertCurrent)
     }
     const migration = input.resumeNativeId
       ? await stageAntigravitySessionMigration(
@@ -311,9 +302,13 @@ export async function prepareAntigravitySessionStore(input: {
           input.assertCurrent
         )
       : undefined
+    if (managed) {
+      await copyProfileLogin(geminiDir, slotDir, assertCurrent, identity)
+    }
     return migration
       ? { slotDir, commitMigration: migration.commit, discardMigration: migration.discard }
       : { slotDir }
   }
-  return withAntigravitySlotTurns(preSlotSource ? [preSlotSource, slotDir] : [slotDir], run)
+  const turns = preSlotSource ? [preSlotSource, slotDir] : [slotDir]
+  return input.forkSlotReserved ? run() : withAntigravitySlotTurns(turns, run)
 }

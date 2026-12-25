@@ -1,8 +1,11 @@
 // Strip secrets/rebuildables at rest and delete Antigravity session slots (secrets first).
 
+import { openDirectory } from '../../shared/open-directory'
 import * as fs from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import * as profiles from './profiles/antigravity-profile-paths'
+import { antigravitySessionSlotsRoot } from './agy-stranded-login'
 import { removeAgyLoginFromAppDataDir } from './agy-login-copy'
 import {
   ANTIGRAVITY_PLUGIN_BIN_DIR,
@@ -21,6 +24,9 @@ const MCP_TOKENS_FILE = 'mcp_oauth_tokens.json'
 
 const lstatSafe = (path: string) =>
   fs.lstat(path).catch((e: unknown) => (isDefinitiveAbsence(e) ? null : Promise.reject(e)))
+
+const isLinkedMcp = (st: Awaited<ReturnType<typeof lstatSafe>>) =>
+  Boolean(st && (st.isSymbolicLink() || st.nlink > 1))
 
 function antigravitySlotDirsForSession(
   dataDir: string,
@@ -61,7 +67,7 @@ export function stripAntigravitySessionSlotDir(
     // Only strip mcp_oauth_tokens.json when linked to canonical; preserve standalone slot-local copies.
     const mcpPath = join(slotDir, MCP_TOKENS_FILE)
     const mcpStat = names.includes(MCP_TOKENS_FILE) ? await lstatSafe(mcpPath) : null
-    const stripMcp = Boolean(mcpStat && (mcpStat.isSymbolicLink() || mcpStat.nlink > 1))
+    const stripMcp = isLinkedMcp(mcpStat)
     const hasBin = names.includes('bin')
     const pluginBinPath = join(slotDir, ANTIGRAVITY_PLUGIN_BIN_DIR)
     const pluginBinStat = names.includes(ANTIGRAVITY_PLUGIN_BIN_DIR)
@@ -158,4 +164,59 @@ export async function deleteAntigravitySessionSlot(
   for (const dir of antigravitySlotDirsForSession(dataDir, sessionId, options)) {
     await deleteAntigravitySessionSlotDir(dir, options?.userHome).catch(() => undefined)
   }
+}
+
+export async function* profileSlotRoots(data: string, errors: unknown[], stop?: () => boolean) {
+  const root = profiles.antigravityProfilesRoot(data)
+  if (!(await lstatSafe(root))?.isDirectory()) {
+    return
+  }
+  const entries = await openDirectory(root).catch((e) =>
+    hasCode(e, 'ENOENT') ? [] : Promise.reject(e)
+  )
+  for await (const entry of entries) {
+    if (stop?.()) {
+      return
+    }
+    if (entry.isDirectory() && profiles.isValidAntigravityAccountId(entry.name)) {
+      const slots = antigravitySessionSlotsRoot(join(root, entry.name))
+      const stat = await lstatSafe(slots).catch((error) => void errors.push(error))
+      if (stat && stat.isDirectory()) {
+        yield slots
+      }
+    }
+  }
+}
+export async function cleanProfileSlot(slot: string, forget: boolean) {
+  return withAntigravitySlotTurn(slot, async () => {
+    if (!(await lstatSafe(slot))?.isDirectory()) {
+      return false
+    }
+    const root = dirname(slot)
+    for (const path of [dirname(dirname(root)), dirname(root), root, slot]) {
+      await profiles.profileDirectoryIdentity(path)
+    }
+    const errors: unknown[] = []
+    const failed = (error: unknown) => errors.push(error)
+    const names: string[] = await fs.readdir(slot).catch((e) => (failed(e), []))
+    const mcpStat =
+      !forget && names.includes(MCP_TOKENS_FILE)
+        ? await lstatSafe(join(slot, MCP_TOKENS_FILE)).catch((e) => (failed(e), null))
+        : null
+    const stripMcp = forget || isLinkedMcp(mcpStat)
+    const files = names.filter(
+      (name) => isAgyLoginArtifactFileName(name) || (stripMcp && name === MCP_TOKENS_FILE)
+    )
+    const options = { force: true, maxRetries: 3 }
+    for (const name of files) {
+      await fs.rm(join(slot, name), options).catch(failed)
+    }
+    if (forget) {
+      await fs.rm(slot, { ...options, recursive: true }).catch(failed)
+    }
+    if (errors.length) {
+      throw new AggregateError(errors, 'Antigravity slot cleanup failed')
+    }
+    return forget || files.length > 0
+  })
 }

@@ -79,6 +79,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     accountHome?: AgentSessionAccountHome
     /** The home this launch moved the chat to, which the chat keeps from now on. */
     launchedAccountHome?: AgentSessionAccountHome
+    adoptedTranscript?: string
     resume: {
       sessionId: string
       key: string

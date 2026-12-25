@@ -1,0 +1,1 @@
+export const AGY_FILE_STORAGE = { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' } as const
