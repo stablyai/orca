@@ -9,7 +9,11 @@ import {
   lineageLiveSession,
   readAgentSessionRecordStore
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { readBotActivity, runtimeBotActivityHost, type BotActivityHost } from '../bot-activity-host'
+import {
+  readBotActivity,
+  runtimeBotActivityHost,
+  type BotActivityHost
+} from '../work/bot-activity-host'
 import { botShareChatIsTheirs } from './bot-share-chats'
 
 export async function readBotShareActivity(
