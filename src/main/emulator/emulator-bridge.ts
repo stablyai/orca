@@ -175,12 +175,7 @@ export class EmulatorBridge {
     await backend.gesture(udid, points, this.sessionRegistry.getSession(udid)?.wsUrl ?? null)
   }
 
-  async type(
-    text: string,
-    opts?: EmulatorTargetOpts,
-    paste = false,
-    sensitive = false
-  ): Promise<void> {
+  async type(text: string, opts?: EmulatorTargetOpts, paste = false, sensitive = false) {
     const { backend, device } = await this.resolveTarget(opts)
     if (sensitive) {
       await assertExactRunningDevice(backend, opts?.device ?? opts?.emulator)
