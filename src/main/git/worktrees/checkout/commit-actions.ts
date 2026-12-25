@@ -193,14 +193,13 @@ export async function applyCommit(
     if (parentIds.length > 1) {
       return { outcome: 'refused', message: `Can't ${operation} a merge commit from here` }
     }
-    if (operation === 'revert' && parentIds.length === 0) {
+    if (parentIds.length === 0) {
       const { stdout: rawCommit } = await gitExecFileAsync(['cat-file', '-p', commitId], execution)
       const header = rawCommit.split(/\r?\n\r?\n/, 1)[0] ?? ''
       if (/^parent /m.test(header)) {
         return {
           outcome: 'refused',
-          message:
-            "Can't revert a shallow-clone boundary commit because its parent isn't in local history. Fetch more history first."
+          message: `Can't ${operation} a shallow-clone boundary commit because its parent isn't in local history. Fetch more history first.`
         }
       }
     }
