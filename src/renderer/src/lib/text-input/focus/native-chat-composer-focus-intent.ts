@@ -56,10 +56,14 @@ export function registerNativeChatComposerReclaim(
   }
 }
 
-/** Keep a new-chat action's focus intent through source dismissal, destination claim, or expiry. */
-export function captureNativeChatComposerFocusIntent(): NativeChatComposerFocusIntent {
+export function cancelNativeChatComposerFocus(): void {
   focusRequestGeneration += 1
   pendingFocusRequest?.cancel()
+}
+
+/** Keep a new-chat action's focus intent through source dismissal, destination claim, or expiry. */
+export function captureNativeChatComposerFocusIntent(): NativeChatComposerFocusIntent {
+  cancelNativeChatComposerFocus()
   if (typeof document === 'undefined') {
     return { request: () => undefined, cancel: () => undefined }
   }

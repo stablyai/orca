@@ -8,8 +8,9 @@ import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { usePendingBotItemOpenRequest } from '@/components/bots/items/bot-item-open'
 import { BotItemView } from './BotItemView'
 import { BotItemOfflineContext } from './bot-item-offline-context'
 import { BotItemSnoozeScope } from './BotItemSnooze'
@@ -53,8 +54,15 @@ export function BotItemPane({
   /** Opened from a group's list: the back row names whose item it is. */
   named?: boolean
 }): React.JSX.Element {
+  const pending = usePendingBotItemOpenRequest(bot)
   return (
-    <BotItemPaneFrame walk={walk} offline={offline} onBack={onBack} owner={named ? bot : null}>
+    <BotItemPaneFrame
+      opening={pending !== null}
+      walk={walk}
+      offline={offline}
+      onBack={onBack}
+      owner={named ? bot : null}
+    >
       {(slots) => (
         <BotItemStatusNoteScope key={`${bot.hostId}\0${uid}`}>
           <BotItemSnoozeScope>
@@ -82,6 +90,7 @@ export function BotItemPaneFrame({
   offline,
   onBack,
   owner = null,
+  opening = false,
   children
 }: {
   walk: BotItemWalkState
@@ -89,6 +98,7 @@ export function BotItemPaneFrame({
   onBack: () => void
   /** Whose item it is, named after Back. */
   owner?: Bot | null
+  opening?: boolean
   children: (slots: BotItemPaneSlots) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -149,10 +159,12 @@ export function BotItemPaneFrame({
   })
   const loading = useSlowPending(walk.pending)
   useBotItemChords(root, { back: onBack, step })
-  // Open: focus here, so Esc works while the item reads; the item takes it once it shows.
+  // Refocus when an external open is consumed, even if it reuses this mounted pane.
   useEffect(() => {
-    root.current?.focus({ preventScroll: true })
-  }, [])
+    if (!opening) {
+      root.current?.focus({ preventScroll: true })
+    }
+  }, [opening])
   useEffect(() => {
     const pane = root.current
     return pane

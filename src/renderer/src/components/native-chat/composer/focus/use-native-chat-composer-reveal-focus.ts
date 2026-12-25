@@ -190,6 +190,11 @@ export function useNativeChatComposerRevealFocus({
         return
       }
       const active = rootRef.current?.ownerDocument.activeElement ?? null
+      // A chat revealed alongside an item leaves its quick replies and typing in the item pane.
+      if (!explicitRef.current && active?.closest('[data-bot-item-pane]')) {
+        finish()
+        return
+      }
       // Inside focus ends the claim unless a hidden/inert collapsed card is about to lose it.
       if (
         !explicitRef.current &&

@@ -3,14 +3,14 @@ import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-ch
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   executionHostIdForStructuredTarget,
   structuredAgentSessionOwnerForTab
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   structuredChatTabActivationParams,
   type StructuredChatTabActivationOptions
@@ -38,6 +38,7 @@ export function activateStructuredAgentSessionTab(args: {
   tabId: string
   sessionId?: string
   target?: RuntimeClientTarget
+  focusComposer?: boolean
   /** Rim-flash the chat's pane, as locating a terminal pane flashes it. */
   flashPane?: boolean
 }): boolean {
@@ -57,7 +58,9 @@ export function activateStructuredAgentSessionTab(args: {
   state.focusGroup(args.worktreeId, tab.groupId)
   state.activateTab(tab.id, { worktreeId: args.worktreeId })
   state.setActiveTabType('agent-session', args.worktreeId)
-  requestNativeChatComposerFocus(tab.id)
+  if (args.focusComposer !== false) {
+    requestNativeChatComposerFocus(tab.id)
+  }
   void activateStructuredAgentSessionTabOnOwner(args.worktreeId, tab.entityId, args.target, {
     shownHere: true
   }).catch(() => undefined)
@@ -93,6 +96,7 @@ export function activateStructuredAgentSessionById(args: {
   worktreeId: string
   sessionId: string
   target?: RuntimeClientTarget
+  focusComposer?: boolean
 }): boolean {
   const tab = findStructuredAgentSessionTab(useAppStore.getState().unifiedTabsByWorktree, {
     workspaceId: args.worktreeId,
@@ -103,7 +107,8 @@ export function activateStructuredAgentSessionById(args: {
     ? activateStructuredAgentSessionTab({
         worktreeId: args.worktreeId,
         tabId: tab.id,
-        target: args.target
+        target: args.target,
+        focusComposer: args.focusComposer
       })
     : false
 }
