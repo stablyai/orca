@@ -13,6 +13,7 @@ import {
   HostedReviewApiRequestError,
   requestHostedReviewJson
 } from '../source-control/hosted-review-api-request'
+import { hostedReviewCreateErrorText } from '../source-control/hosted-review-create-error-text'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
@@ -45,12 +46,13 @@ function encodedRepoPath(repo: GiteaRepoRef): string {
   return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
 }
 
-function classifyCreateError(error: unknown): CreateHostedReviewResult {
+export function classifyCreateError(error: unknown): CreateHostedReviewResult {
   const message = errorMessage(error)
   if (message) {
     console.warn('createGiteaPullRequest failed:', message)
   }
-  const lower = message.toLowerCase()
+  // Gitea's 409 body names both branches, so `fix/authentication` must not read as a sign-in problem.
+  const lower = hostedReviewCreateErrorText(message)
   const status = error instanceof HostedReviewApiRequestError ? error.status : null
   if (
     status === 401 ||
