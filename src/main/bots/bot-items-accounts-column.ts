@@ -70,6 +70,51 @@ export const BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP: SqliteMigration = {
   }
 }
 
+/** Step 9: `item` links (`item:<uid>`). SQLite changes a CHECK only by copying the table, and a rename
+ *  fails while a trigger names the dropped one, so those are put back after. Older builds keep writing:
+ *  the wider CHECK takes all they write, and they skip link kinds they don't know. */
+const BOT_ITEMS_ITEM_LINKS_STEP: SqliteMigration = {
+  raisesWriteFloor: false,
+  sql: `
+    CREATE TABLE item_links_next (
+      item_uid TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK(kind IN ('dispatch','pr','url','file','automation','item')),
+      ref TEXT NOT NULL,
+      added_event INTEGER NOT NULL,
+      PRIMARY KEY (item_uid, kind, ref)
+    );
+    INSERT INTO item_links_next SELECT item_uid, kind, ref, added_event FROM item_links;
+    DROP TABLE item_links;
+    ALTER TABLE item_links_next RENAME TO item_links;
+    CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
+  `,
+  apply: (db) => {
+    const triggers = db
+      .prepare(
+        "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql LIKE '%item_links%'"
+      )
+      .all()
+    for (const { name } of triggers) {
+      db.exec(`DROP TRIGGER "${String(name)}"`)
+    }
+    db.exec(BOT_ITEMS_ITEM_LINKS_STEP.sql)
+    for (const { sql } of triggers) {
+      db.exec(String(sql))
+    }
+  }
+}
+
+/** Steps 5-6 match main (#56247, #56615); step 7 catches up older sharing-numbered v5/v6 files;
+ *  step 8 rebuilds the Needs you covering indexes to include acts_for_accounts; step 9 lets an item
+ *  link another. */
+export const BOT_ITEMS_STEPS_FROM_5: readonly SqliteMigration[] = [
+  BOT_ITEMS_REASSIGN_STEP,
+  BOT_ITEMS_PR_WATCH_STEP,
+  SHARING_PREVIEW_CATCHUP_STEP,
+  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
+  BOT_ITEMS_ITEM_LINKS_STEP
+]
+
 function hasItemsAccountsColumn(db: SyncDatabase): boolean {
   return !!db
     .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'acts_for_accounts'")

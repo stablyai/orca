@@ -16,6 +16,7 @@ export const BOT_ITEMS_OPS = [
   'linksTo',
   'itemsLinking',
   'activeCleanupHolds',
+  'itemsLinkingItems',
   'reportFact',
   'itemSlackOrigin',
   'madeActsFor',

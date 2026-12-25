@@ -9,12 +9,9 @@ import {
 import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
 import { ensureItemSlackIntentsTable } from './bot-item-slack-intents'
 import {
-  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
-  BOT_ITEMS_PR_WATCH_STEP,
-  BOT_ITEMS_REASSIGN_STEP,
+  BOT_ITEMS_STEPS_FROM_5,
   ensureItemsAccountsColumn,
-  NEEDS_YOU_COVERING_INDEXES_SQL,
-  SHARING_PREVIEW_CATCHUP_STEP
+  NEEDS_YOU_COVERING_INDEXES_SQL
 } from './bot-items-accounts-column'
 import type {
   BotItemActor,
@@ -158,14 +155,9 @@ const BOT_ITEMS_STEPS_THROUGH_4: readonly SqliteMigration[] = [
   }
 ]
 
-/** Steps 5-6 match main (#56247, #56615); step 7 catches up older sharing-numbered v5/v6 files;
- *  step 8 rebuilds the Needs you covering indexes to include acts_for_accounts. */
 export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   ...BOT_ITEMS_STEPS_THROUGH_4,
-  BOT_ITEMS_REASSIGN_STEP,
-  BOT_ITEMS_PR_WATCH_STEP,
-  SHARING_PREVIEW_CATCHUP_STEP,
-  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP
+  ...BOT_ITEMS_STEPS_FROM_5
 ]
 
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only

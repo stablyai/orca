@@ -1,5 +1,5 @@
 // One of an item's links as a phone row, in the desktop's rows (shared botItemLinkRows): workers as the chats
-// tree draws them, PRs and issues with live state, web links, files. What the desktop's hover tooltip says
+// tree draws them, PRs and issues with live state, other items, web links, files. What the desktop's hover tooltip says
 // (state, checks, repo) is the row's accessibility label and its long-press sheet's message.
 import {
   Check,
@@ -12,8 +12,10 @@ import {
   GitPullRequestDraft,
   Hourglass,
   Link2,
+  ListTodo,
   X
 } from 'lucide-react-native'
+import { Text } from 'react-native'
 import {
   botItemWorkerRow,
   type BotItemGitHubRow,
@@ -21,14 +23,19 @@ import {
 } from '../../../../src/shared/bots/bot-item-link-rows'
 import { itemAutomationRowLabel } from '../../../../src/shared/automations/automation-wait-label'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
+import { botItemLinkedItemName } from '../../../../src/shared/bots/bot-item-linked-item'
 import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { openExternalLink } from '../../platform/external-links/external-link'
+import { typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
 import { MobileConnectorLogo } from '../connectors/MobileConnectorSourceIcon'
 import { botWorkerStateWord, MobileBotWorkerRow } from '../chat-tree/MobileBotWorkerRow'
+import { statusWord } from './bot-item-activity-words'
+import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 
 const ICON = 15
 
@@ -76,6 +83,10 @@ function gitHubTitle(row: BotItemGitHubRow, t: Translate): string {
 
 function serverPrTitle(t: Translate): string {
   return t('bots.items.link.serverPr', 'PR not shown for server work yet')
+}
+
+function itemMissingTitle(t: Translate): string {
+  return t('bots.items.link.itemMissing', 'Item not found')
 }
 
 function automationTitle(
@@ -152,6 +163,8 @@ export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): strin
       const stateWord = botWorkerStateWord(botItemWorkerRow(row.link).state, t)
       return [fallbackTitle, stateWord].filter(Boolean).join('\n')
     }
+    case 'item':
+      return row.item ? '' : itemMissingTitle(t)
     case 'web':
     case 'file':
       return ''
@@ -175,6 +188,7 @@ export function MobileBotItemLinkRow({
   onOpenFile: (path: string) => void
   onLongPress: (press: BotItemLinkPress) => void
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   switch (entry.kind) {
@@ -282,5 +296,35 @@ export function MobileBotItemLinkRow({
         />
       )
     }
+    case 'item': {
+      // Shown, not opened: this page sits in one bot's panel, outside the chat's item-open contexts.
+      if (!entry.item) {
+        return (
+          <ListRow
+            emphasis="content"
+            compactText
+            title={itemMissingTitle(t)}
+            leading={<ListTodo size={ICON} color={colors.textMuted} />}
+            disabled
+          />
+        )
+      }
+      const name = botItemLinkedItemName(entry.item)
+      return (
+        <ListRow
+          emphasis="content"
+          compactText
+          accessible
+          title={entry.item.title}
+          leading={<MobileBotItemStatusIcon status={entry.item.status} />}
+          accessory={<Text style={styles.label}>{name}</Text>}
+          accessibilityLabel={`${entry.item.title}, ${name}, ${statusWord(entry.item.status, t)}`}
+        />
+      )
+    }
   }
 }
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  label: { fontSize: typography.metaSize, color: colors.textMuted, fontVariant: ['tabular-nums'] }
+}))

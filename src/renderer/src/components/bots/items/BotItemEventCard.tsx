@@ -30,6 +30,7 @@ import {
   botItemActorName,
   showsBotItemSenderHeader
 } from '../../../../../shared/bots/bot-item-actor-name'
+import { botItemLinkedWords } from '../../../../../shared/bots/bot-item-linked-item'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
 import { BotItemBotNamesContext, botItemOwnerAssigneeLabel } from './BotItemAssigneeMenu'
 import { botItemStatusName } from './bot-item-status-name'
@@ -131,11 +132,13 @@ function otherBotName(e: BotItemEvent, item: BotItem, names: ReadonlyMap<string,
 /** Events with their own card header leave the actor out of the body. */
 function EventBody({
   bot,
+  links,
   actorName,
   event,
   statusGlyph = true
 }: {
   bot: Bot
+  links: BotItem['links']
   actorName: string
   event: BotItemEvent
   /** Off where the row's own icon already shows the destination. */
@@ -202,7 +205,7 @@ function EventBody({
       if (waits) {
         return <ItemWaitSetLine by={by} automations={waits} />
       }
-      const words = Array.isArray(data.links) ? data.links.map(String) : []
+      const words = botItemLinkedWords(data.links, links)
       // The sentence is translated around its refs, which render with their own break points.
       const [before = '', after = ''] = t('bots.items.activity.linked', 'linked {{links}}', {
         links: LINKS_SLOT
@@ -351,7 +354,9 @@ export function BotItemEventCard({
     at: event.at,
     quiet: true
   }
-  const sentence = <EventBody bot={bot} actorName={name} event={event} statusGlyph={!orca} />
+  const sentence = (
+    <EventBody bot={bot} links={item.links} actorName={name} event={event} statusGlyph={!orca} />
+  )
   if (orca) {
     return <OrcaEventRow event={event} sentence={sentence} />
   }

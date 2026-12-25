@@ -22,6 +22,14 @@ import {
 } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
+/** An item an `item:` link points at, as the link shows it. */
+export type BotItemLinkedRow = {
+  number: number
+  ownerBotId: string
+  title: string
+  status: BotItemStatus
+}
+
 export type BotItemViewRows = {
   items: BotItemRecord[]
   links: Record<string, BotItemLinkRecord[]>
@@ -32,6 +40,8 @@ export type BotItemViewRows = {
   waits: Record<string, BotItemEventRecord>
   othersLast: Record<string, number>
   waitingAsks: Record<string, string>
+  /** The items `item:` links point at, by uid; one gone or never made is left out. */
+  linked?: Record<string, BotItemLinkedRow>
 }
 
 export function readBotItemViewRows(
@@ -143,8 +153,33 @@ export function readBotItemViewRows(
     partiallyAnsweredQuestions,
     waits,
     othersLast,
-    waitingAsks
+    waitingAsks,
+    linked: readLinkedRows(db, Object.values(links).flat())
   }
+}
+
+function readLinkedRows(
+  db: SyncDatabase,
+  links: readonly BotItemLinkRecord[]
+): Record<string, BotItemLinkedRow> {
+  const uids = new Set(links.flatMap((link) => (link.kind === 'item' ? [link.ref] : [])))
+  const linked: Record<string, BotItemLinkedRow> = {}
+  if (uids.size === 0) {
+    return linked
+  }
+  for (const row of db
+    .prepare(
+      'SELECT uid, number, owner_bot_id, title, status FROM items WHERE uid IN (SELECT value FROM json_each(?))'
+    )
+    .all(JSON.stringify([...uids]))) {
+    linked[text(row, 'uid')] = {
+      number: integer(row, 'number'),
+      ownerBotId: text(row, 'owner_bot_id'),
+      title: text(row, 'title'),
+      status: statusOf(row.status)
+    }
+  }
+  return linked
 }
 
 export type BotItemOwnerStatusTarget = {

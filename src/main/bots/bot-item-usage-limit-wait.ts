@@ -104,7 +104,7 @@ export async function moveItemsOnUsageLimits(
   for (const item of items) {
     const live = (links[item.uid] ?? []).flatMap((link) => {
       const read = workers.get(link.ref)
-      const view = link.kind === 'dispatch' ? join.linkView(link, read) : null
+      const view = link.kind === 'dispatch' ? join.linkView(link, { worker: read }) : null
       return view?.kind === 'dispatch' && isLiveBotItemWorker(view.state)
         ? [sessionOf(read?.worker?.dispatchId ?? link.ref)]
         : []

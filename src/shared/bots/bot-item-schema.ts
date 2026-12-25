@@ -118,6 +118,20 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
         )
       ),
       wakesAt: salvagedOptional('wakesAt', z.number().finite().positive())
+    }),
+    z.looseObject({
+      kind: z.literal('item'),
+      ref: z.string(),
+      // Unreadable (a newer status, say) shows as an item that can't be read.
+      item: z
+        .looseObject({
+          number: z.number(),
+          owner: z.looseObject({ botId: z.string(), name: z.string().nullable() }),
+          title: z.string(),
+          status: statusSchema
+        })
+        .nullable()
+        .catch(null)
     })
   ])
 )

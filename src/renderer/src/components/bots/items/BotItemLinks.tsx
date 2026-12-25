@@ -1,5 +1,5 @@
 // An item's links, one row layout for all: workers as the Chats tab draws them, then PRs and issues with
-// live state, other links, files. Every link opens on click or Enter: web links and files both use the
+// live state, other items, other links, files. Every link opens on click or Enter: web links and files both use the
 // link setting's popover or direct open, with files confined to the bot's folder.
 import {
   Check,
@@ -29,6 +29,7 @@ import {
 } from '@/components/task-page/github/listing/task-page-github-work-item-status'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
+import { botItemLinkedItemName } from '../../../../../shared/bots/bot-item-linked-item'
 import { ActivityRowButton } from '../ActivityRowButton'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { BotChatTreeWorkerRow } from '../BotChatTreeWorkerRow'
@@ -43,6 +44,8 @@ import {
 import type { BotItemFileContext } from './bot-item-file-open'
 import { useBotItemFileContext } from './bot-item-link-context'
 import { useBotItemLinkOpened, useOpenBotItemFile, useOpenWeb } from './bot-item-link-opened'
+import { useOpenLinkedBotItem } from './bot-item-linked-open'
+import { BotItemLinkedItemIcon } from './BotItemLinkedItemIcon'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
 import { itemAutomationLabel, useItemAutomation } from './ItemAutomationChip'
 import {
@@ -339,7 +342,31 @@ function Row({
       return <FileRow row={row} fileContext={fileContext} />
     case 'automation':
       return <AutomationRow bot={bot} row={row} />
+    case 'item':
+      return <LinkedItemRow bot={bot} row={row} />
   }
+}
+
+/** Unreadable, or its bot gone from this host: said so, and nothing to open it in. */
+function LinkedItemRow({
+  bot,
+  row: { item }
+}: {
+  bot: Bot
+  row: Extract<BotItemLinkRow, { kind: 'item' }>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const openItem = useOpenLinkedBotItem(bot)
+  const title = item?.title ?? t('bots.items.link.itemMissing', 'Item not found')
+  const name = item && botItemLinkedItemName(item)
+  return (
+    <LinkRow
+      icon={<BotItemLinkedItemIcon item={item} />}
+      title={<TitleWithLabel title={title} label={name} muted={!item} />}
+      disabled={!item?.owner.name}
+      onClick={item ? () => openItem(item) : undefined}
+    />
+  )
 }
 
 function AutomationRow({

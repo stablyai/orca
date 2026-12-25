@@ -13,6 +13,7 @@ Items are where your owner checks where work stands and makes decisions. Every c
 - Create: `ORCA bot item add --title '...' --done-means '...'` (`--description '...'` for details). An item added for a request that started in a thread, issue, or PR links that place automatically.
 - Read: `ORCA bot item list` (`--all` adds closed items, one page at a time; pass the `--cursor` it prints for the next page); `ORCA bot item show <n>` for one item.
 - Link workers & PRs: start every worker for an item (reviewers included) with `ORCA orchestration worker-start --item <n>`, even while the item asks your owner something. For work already underway, link existing workers and, once known, its PR's full URL: `ORCA bot item link <n> dispatch:<id> <PR URL>`. Add `--item <n>` when giving a finished worker new work via `ORCA orchestration send --to dispatch:<id>`.
+- Link another item: `ORCA bot item link <n> item:<number>` (or `--link` on add). Numbers are shared by all bots, so check the bot and title it prints; `'item:<bot>#<number>'` refuses an item that isn't that bot's. A title link in text takes only the number.
 - Record checkpoints & verdicts: put a frozen head, review verdict, or worker result in a comment: `ORCA bot item comment <n> --text '...'` (repeat `--file <path>` for screenshots, logs, or reports to show your owner).
 
 ## Optimistic concurrency (`--expected-version`)

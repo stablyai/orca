@@ -44,6 +44,7 @@ import {
 } from './bots-items-owner-person'
 import { resolveItem } from './bots-items-write-support'
 import { listOwnerItems } from './bots-items-owner-reads'
+import { itemsForReader } from './bots-items-teammate-view'
 import { botItemEventsForClient, botItemsForClient } from './bots-items-waiting-compat'
 
 const LIST = defineMethod({
@@ -78,7 +79,7 @@ const SHOW = defineMethod({
       botItems.eventsBefore(record.uid, 0, RECENT_EVENTS)
     ])
     const commentMail = botItemCommentMail(recent, context.runtime.getOrchestrationDb())
-    const [item] = botItemsForClient(views, context)
+    const [item] = botItemsForClient(itemsForReader(views, context), context)
     if (commentMail && item) {
       item.commentMail = commentMail
     }

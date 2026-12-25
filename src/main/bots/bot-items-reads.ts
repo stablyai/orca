@@ -1,6 +1,11 @@
 // Item reads beyond one row: a bot's list with exact counts, links by what they point at, and the rows
 // item views need in one round trip.
-import type { BotItemActor, BotItemLinkKind, BotItemStatus } from '../../shared/bots/bot-items'
+import {
+  BOT_ITEM_LIMITS,
+  type BotItemActor,
+  type BotItemLinkKind,
+  type BotItemStatus
+} from '../../shared/bots/bot-items'
 import {
   eventRecordOf,
   itemRecordOf,
@@ -26,6 +31,9 @@ import { readItemSlackOrigin } from './bot-item-slack-intents'
 import { peopleScope, type BotItemListQuery } from './bot-items-list-read'
 
 export { peopleScope, type BotItemListQuery }
+
+/** Items an `item:` link may point at: these, or every item of a bot. */
+export type BotItemLinkTargets = { uids: readonly string[] } | { botId: string }
 
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
 
@@ -64,6 +72,32 @@ export class BotItemsReads extends BotItemsTables {
         ? this.db.prepare(base).all(kind, JSON.stringify(refs))
         : this.db.prepare(`${base} LIMIT ?`).all(kind, JSON.stringify(refs), limit)
     return rows.map((row) => String(row.item_uid))
+  }
+
+  /** Items linking any of these items (`item:`), or any of a bot's, with their bots: up to a list page,
+   *  and `more` when others link them too. */
+  itemsLinkingItems(target: BotItemLinkTargets): {
+    linking: { uid: string; ownerBotId: string }[]
+    more: boolean
+  } {
+    const refs =
+      'uids' in target
+        ? 'SELECT value FROM json_each(?)'
+        : 'SELECT uid FROM items WHERE owner_bot_id = ?'
+    const rows = this.db
+      .prepare(
+        `SELECT DISTINCT items.uid, items.owner_bot_id FROM item_links JOIN items ON items.uid = item_links.item_uid
+          WHERE item_links.kind = 'item' AND item_links.ref IN (${refs}) LIMIT ?`
+      )
+      .all(
+        'uids' in target ? JSON.stringify(target.uids) : target.botId,
+        BOT_ITEM_LIMITS.listPageMax + 1
+      )
+      .map((row) => ({ uid: text(row, 'uid'), ownerBotId: text(row, 'owner_bot_id') }))
+    return {
+      linking: rows.slice(0, BOT_ITEM_LIMITS.listPageMax),
+      more: rows.length > BOT_ITEM_LIMITS.listPageMax
+    }
   }
 
   private madeField(uid: string, path: '$.startedIn' | '$.actsFor'): unknown {

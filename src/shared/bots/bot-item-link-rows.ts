@@ -1,5 +1,5 @@
-// An item's links as the rows its Links section draws, in order: workers, PRs and issues, other links,
-// files. A worker's PR is listed once with the PRs, beside any link to the same PR.
+// An item's links as the rows its Links section draws, in order: workers, PRs and issues, other items,
+// other links, files. A worker's PR is listed once with the PRs, beside any link to the same PR.
 import { shownRowCount, visibleWithOverflow } from '../list-overflow'
 import { toRuntimeExecutionHostId } from '../execution-host/execution-host'
 import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
@@ -10,14 +10,10 @@ import type {
   BotItemPullRequest,
   BotItemWorkerState
 } from './bot-items'
+import type { BotItemLinkedItem } from './bot-item-linked-item'
 import { botItemLinksOnePerChain, botItemPrRefOfUrl, botItemPrUrl } from './bot-items'
-import {
-  botItemFileName,
-  botItemGitHubRefOfUrl,
-  botItemHomeRepo,
-  botItemLinearKeyOfUrl,
-  botItemUrlHost
-} from './bot-item-link-names'
+import { botItemFileName, botItemGitHubRefOfUrl, botItemHomeRepo } from './bot-item-link-names'
+import { webRow } from './bot-item-web-link-row'
 
 export type BotItemLinkBrand = 'github' | 'linear' | 'slack'
 
@@ -46,6 +42,8 @@ export type BotItemLinkRow =
       name: string | null
       on?: AutomationLabelTrigger[]
     }
+  /** Another item, opened by its number; `item` null when it can't be read. */
+  | { kind: 'item'; key: string; uid: string; item: BotItemLinkedItem | null }
 
 /** A GitHub PR or issue on one line; `title` and `state` are null until the host's cache has read it. */
 export type BotItemGitHubRow = {
@@ -65,12 +63,6 @@ export type BotItemGitHubRow = {
   /** The repo differs from the item's other GitHub links. */
   showRepo: boolean
 }
-
-const BRAND_HOSTS: readonly [RegExp, BotItemLinkBrand][] = [
-  [/(^|\.)github\.com$/, 'github'],
-  [/(^|\.)linear\.app$/, 'linear'],
-  [/(^|\.)slack\.com$/, 'slack']
-]
 
 function githubRow(url: string, issue: BotItemIssue | undefined): BotItemGitHubRow | null {
   const ref = botItemGitHubRefOfUrl(url)
@@ -111,18 +103,6 @@ function prRow(pr: Extract<BotItemPullRequest, { shown: true }>): BotItemGitHubR
   }
 }
 
-function webRow(url: string): Extract<BotItemLinkRow, { kind: 'web' }> {
-  const host = botItemUrlHost(url)
-  const brand = BRAND_HOSTS.find(([pattern]) => pattern.test(host))?.[1] ?? null
-  const base = { kind: 'web' as const, key: `url:${url}`, url, brand, linear: null }
-  const linear = brand === 'linear' ? botItemLinearKeyOfUrl(url) : null
-  if (linear) {
-    return { ...base, title: linear, tip: host, linear }
-  }
-  const title = url.replace(/^https?:\/\//i, '').replace(/\/$/, '')
-  return { ...base, title, tip: host || url }
-}
-
 function fileRow(path: string): Extract<BotItemLinkRow, { kind: 'file' }> {
   return { kind: 'file', key: `file:${path}`, path, name: botItemFileName(path) }
 }
@@ -135,11 +115,13 @@ function group(row: BotItemLinkRow): number {
     case 'server-pr':
       return 1
     case 'web':
-      return row.linear ? 2 : 3
+      return row.linear ? 2 : 4
+    case 'item':
+      return 3
     case 'file':
-      return 4
-    case 'automation':
       return 5
+    case 'automation':
+      return 6
   }
 }
 
@@ -271,6 +253,9 @@ export function botItemLinkRowsWithRecency(links: readonly BotItemLinkView[]): {
             index
           )
         }
+        break
+      case 'item':
+        push({ kind: 'item', key: `item:${link.ref}`, uid: link.ref, item: link.item }, index)
         break
     }
   }

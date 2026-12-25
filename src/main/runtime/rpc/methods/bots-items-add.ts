@@ -23,6 +23,8 @@ import { botChatAddress } from './orchestration/messaging/bot-chat-address'
 import { sendToBot } from './orchestration/messaging/bot-request-send'
 import {
   botNamed,
+  botOfName,
+  itemLinksByUid,
   parseItemLink,
   parseWritableItemLink,
   writeResult,
@@ -38,7 +40,11 @@ export async function addItem(
   const { runtime } = context
   const writer = writerOf(params, context)
   const store = runtime.botItems.store()
-  const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
+  const typed = await itemLinksByUid(
+    store,
+    (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>')),
+    (name) => botOfName(name, writer.bot, runtime.bots.list())
+  )
   const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
@@ -65,7 +71,7 @@ export async function addItem(
       },
       writer.actor
     )
-    return writeResult(context, outcome, writer)
+    return writeResult(context, outcome, writer, typed)
   }
   assertBotItemAddable(fields)
   const uid = randomUUID()
@@ -99,7 +105,7 @@ export async function addItem(
       },
       writer.actor
     )
-    return await writeResult(context, outcome, writer)
+    return await writeResult(context, outcome, writer, typed)
   } finally {
     sent.nudge()
   }

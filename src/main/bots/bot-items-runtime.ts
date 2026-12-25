@@ -24,6 +24,9 @@ import {
   type BotNeedsYouCountOptions
 } from './bot-items-ops'
 import type { ItemWaitEnded } from '../../shared/automations/item-wait-events'
+import type { BotItemLinkTargets } from './bot-items-reads'
+import { isHomeChat } from './bot-home-chat-name'
+import { notifyItemsLinking } from './bot-items-linked'
 import { eventViewOf } from './bot-items-rows'
 import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-schema'
 import type { BotWorkRuntime } from './bot-work-runtime'
@@ -54,15 +57,6 @@ export type BotItemsHostDeps = {
   notify: (scope: BotChangeScope) => void
   /** Stores a write's mail for its items' chat; true once nothing is owed. */
   sendMail: (mail: BotItemMail) => Promise<boolean>
-}
-
-function isHomeChat(
-  bot: Pick<Bot, 'chatSessionId'> | undefined,
-  chatId: string,
-  root: (id: string) => string
-): boolean {
-  const home = bot?.chatSessionId
-  return home ? root(home) === chatId : false
 }
 
 export class BotItemsHost {
@@ -243,6 +237,7 @@ export class BotItemsHost {
     const scope = botItemsChangeScope(items)
     if (scope) {
       this.deps.notify(scope)
+      this.notifyLinking({ uids: items.map((item) => item.uid) })
     }
   }
 
@@ -257,6 +252,11 @@ export class BotItemsHost {
     } catch (error) {
       warn(error)
     }
+  }
+
+  /** Items linking these (`item:`) or a deleted bot's show their target, so they re-read too. */
+  notifyLinking(target: BotItemLinkTargets): void {
+    notifyItemsLinking(this.openedStore(), target, this.deps.notify)
   }
 
   /** The scheduler's minute: a usage-limit stop whose time passed unannounced ends. */

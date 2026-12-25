@@ -17,7 +17,7 @@ Open a guide with `ORCA skills get orca-cli --reference <name>` only when the co
 | Slack | `slack` | DMs, `slack find --search`, refs/edits, pings, scheduled posts, pins, canvases, lists, files, `.html` files, Slack card rules |
 | Google | `google` | Gmail, Calendar, Drive, Docs, Sheets, Contacts, `google status`, `google default` |
 | Automations | `automations` | Schedules, events, waits & reminders (7-day fallback, DST), `watch-pr`, `github.workflow_finished`, places, Gmail/Calendar rules, webhooks |
-| Items | `items` | Item writing style, `item:<n>` links, `--expected-version`, full `needs-you` flags, `waiting` & 3-day checkback, mail routing, bounded `memory/` search, `done\|cancel --force` |
+| Items | `items` | Item writing style, `item:<n>` / `item:<bot>#<n>` links, `--expected-version`, full `needs-you` flags, `waiting` & 3-day checkback, mail routing, bounded `memory/` search, `done\|cancel --force` |
 | Take-over & bots | `takeover` | Taking over a workspace (`worktree ps --since 7d`), paired servers (`--on`, `--on-client`), other bots, `bot chats`, `--chat new`, `bot create --offer`, `look-around`, `new-chat`, `work forget` |
 | Slack cards | `slack-cards` | Block Kit JSON schema & examples (only when a chart, table, or visual comparison beats plain text) |
 | Setup & import | `google-setup`, `composio`, `bot-import` | Setting up Google from scratch, Composio apps/events, or importing a bot from another app |
