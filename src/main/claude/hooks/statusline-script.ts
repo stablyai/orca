@@ -14,9 +14,9 @@ import {
 } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { getManagedCommand } from './hook-settings'
+import { STATUSLINE_STDIN_READER_FILE_NAME } from './windows-statusline-stdin-reader'
 
 const STATUSLINE_CLEANUP_LABEL = 'orca_statusline_cleanup'
-const STATUSLINE_PROBE_LABEL = 'orca_statusline_probe'
 const STATUSLINE_CAPTURE_LABEL = 'orca_statusline_capture'
 
 // Whole seconds since midnight, without the ms field %TIME% adds.
@@ -50,9 +50,8 @@ export function getManagedStatusLineScript(
       'set "ORCA_STATUSLINE_PANE_ID=%ORCA_STATUSLINE_PANE_ID::=_%"',
       // Buffer before spawning curl; per-pane names avoid same-second %RANDOM% collisions.
       'set "ORCA_STATUSLINE_PAYLOAD_FILE=%TEMP%\\orca-claude-statusline-%ORCA_STATUSLINE_PANE_ID%.tmp"',
-      // Builtin throttling avoids findstr and curl spawns on streaming ticks. It precedes stdin
-      // capture, so the ~44 of 45 ticks per interval that never post exit without owning stdin at
-      // all — an abandoned refresh can't orphan this wrapper.
+      // Builtin throttling precedes the stdin read, so throttled ticks spawn nothing, never own
+      // stdin, and leave a concurrent tick's payload file alone.
       'set "ORCA_STATUSLINE_STAMP_FILE=%TEMP%\\orca-claude-statusline-last-%ORCA_STATUSLINE_PANE_ID%.tmp"',
       'set "ORCA_STATUSLINE_NOW="',
       ...STATUSLINE_CLOCK_LINES,
@@ -62,17 +61,22 @@ export function getManagedStatusLineScript(
       'if defined ORCA_STATUSLINE_LAST for /f "delims=0123456789" %%d in ("%ORCA_STATUSLINE_LAST%") do set "ORCA_STATUSLINE_LAST="',
       'if defined ORCA_STATUSLINE_NOW if defined ORCA_STATUSLINE_LAST set /a "ORCA_STATUSLINE_ELAPSED=ORCA_STATUSLINE_NOW-ORCA_STATUSLINE_LAST" 2>nul',
       `if not defined ORCA_STATUSLINE_ELAPSED goto :${STATUSLINE_CAPTURE_LABEL}`,
-      `if %ORCA_STATUSLINE_ELAPSED% GEQ 0 if %ORCA_STATUSLINE_ELAPSED% LSS ${CLAUDE_STATUSLINE_MIN_POST_INTERVAL_SECONDS} goto :${STATUSLINE_CLEANUP_LABEL}`,
+      `if %ORCA_STATUSLINE_ELAPSED% GEQ 0 if %ORCA_STATUSLINE_ELAPSED% LSS ${CLAUDE_STATUSLINE_MIN_POST_INTERVAL_SECONDS} exit /b 0`,
       `:${STATUSLINE_CAPTURE_LABEL}`,
-      'set "ELECTRON_RUN_AS_NODE=1"',
-      `if not defined ORCA_AGENT_HOOK_NODE set "ORCA_AGENT_HOOK_NODE=${windowsRuntimePath.replaceAll('%', '%%')}"`,
-      // A bounded read replaces the parking `more.com`; a timed-out capture leaves no payload,
-      // which the rate_limits probe below treats as a skipped tick. A stale payload from an
-      // interrupted tick is cleared first, and a missing reader (mid-refresh) skips the tick.
+      // A stale payload from an interrupted tick must not be posted; a missing reader (mid-refresh) skips the tick.
       'del "%ORCA_STATUSLINE_PAYLOAD_FILE%" >nul 2>nul',
-      'if not exist "%~dp0claude-statusline-read.cjs" goto orca_statusline_cleanup',
-      '"%ORCA_AGENT_HOOK_NODE%" "%~dp0claude-statusline-read.cjs" "%ORCA_STATUSLINE_PAYLOAD_FILE%" 2>nul',
-      `:${STATUSLINE_PROBE_LABEL}`,
+      `if not exist "%~dp0${STATUSLINE_STDIN_READER_FILE_NAME}" goto :${STATUSLINE_CLEANUP_LABEL}`,
+      'set "ELECTRON_RUN_AS_NODE=1"',
+      'set "BUN_BE_BUN=1"',
+      'set "BUN_OPTIONS="',
+      `if not defined ORCA_AGENT_HOOK_NODE set "ORCA_AGENT_HOOK_NODE=${windowsRuntimePath.replaceAll('%', '%%')}"`,
+      // Bun autoloads bunfig.toml and .env from the current folder, which can be an untrusted repo.
+      `pushd "%~dp0" >nul 2>nul || goto :${STATUSLINE_CLEANUP_LABEL}`,
+      `"%ORCA_AGENT_HOOK_NODE%" "%~dp0${STATUSLINE_STDIN_READER_FILE_NAME}" "%ORCA_STATUSLINE_PAYLOAD_FILE%" >nul 2>nul`,
+      'popd >nul 2>nul',
+      // Every read starts a runtime, so stamp it whether or not its payload is posted.
+      ...STATUSLINE_CLOCK_LINES,
+      'if defined ORCA_STATUSLINE_NOW (>"%ORCA_STATUSLINE_STAMP_FILE%" echo %ORCA_STATUSLINE_NOW%)',
       // Non-subscriber payloads lack rate_limits; skip their endpoint lookup and curl spawn.
       // Escaped quotes match the JSON key, avoiding false matches in paths.
       '"%SystemRoot%\\System32\\findstr.exe" /c:\\"rate_limits\\" "%ORCA_STATUSLINE_PAYLOAD_FILE%" >nul 2>nul',
@@ -81,10 +85,6 @@ export function getManagedStatusLineScript(
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       `if "%ORCA_AGENT_HOOK_PORT%"=="" goto :${STATUSLINE_CLEANUP_LABEL}`,
       `if "%ORCA_AGENT_HOOK_TOKEN%"=="" goto :${STATUSLINE_CLEANUP_LABEL}`,
-      // The capture can hold the tick for seconds, so the stamp is re-read as when the post happens.
-      ...STATUSLINE_CLOCK_LINES,
-      // Stamp only eligible posts so skipped ticks never postpone the next post.
-      'if defined ORCA_STATUSLINE_NOW (>"%ORCA_STATUSLINE_STAMP_FILE%" echo %ORCA_STATUSLINE_NOW%)',
       // An always-defined field posts empty configDir when unset, rather than a literal %VAR%.
       'set "ORCA_STATUSLINE_CONFIG_DIR_FIELD=configDir="',
       'if defined CLAUDE_CONFIG_DIR set "ORCA_STATUSLINE_CONFIG_DIR_FIELD=configDir=%CLAUDE_CONFIG_DIR%"',

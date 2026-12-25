@@ -4,6 +4,8 @@ import {
   POSIX_HOOK_JSON_STDIN_IDLE_TIMEOUT_SECONDS
 } from '../../agent-hooks/installation/scripts/hook-stdin-contract'
 
+export const STATUSLINE_STDIN_READER_FILE_NAME = 'claude-statusline-read.cjs'
+
 // Claude abandons a slow statusline refresh with the pipe still open; a bounded read exits instead of orphaning the wrapper.
 // Writes argv[2] only when stdin completes; a timed-out refresh leaves no payload, so the caller skips posting it.
 export const WINDOWS_CLAUDE_STATUSLINE_STDIN_READER_SCRIPT = String.raw`

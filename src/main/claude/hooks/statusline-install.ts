@@ -3,9 +3,9 @@ import { dirname, join } from 'node:path'
 import { writeManagedScript } from '../../agent-hooks/installation/scripts/managed-hook-script-write'
 import {
   refreshManagedScriptIfPresent,
-  restoreManagedScript
+  restoreManagedScript,
+  scriptStillExists
 } from '../../agent-hooks/installation/scripts/managed-hook-script-refresh'
-import { getSharedManagedScriptPath } from '../../agent-hooks/installation/scripts/managed-hook-script-path'
 import type { HooksConfig } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import { getManagedStatusLineCommand, getManagedStatusLineScript } from './statusline-script'
 import {
@@ -17,30 +17,28 @@ import {
   removeManagedStatusLine,
   type ClaudeCompatibleHookSettings
 } from './hook-settings'
-import { WINDOWS_CLAUDE_STATUSLINE_STDIN_READER_SCRIPT } from './windows-statusline-stdin-reader'
+import {
+  STATUSLINE_STDIN_READER_FILE_NAME,
+  WINDOWS_CLAUDE_STATUSLINE_STDIN_READER_SCRIPT
+} from './windows-statusline-stdin-reader'
 
-const STATUSLINE_STDIN_READER_FILE_NAME = 'claude-statusline-read.cjs'
-
-/** The bounded stdin reader the .cmd calls sits beside it in the shared agent-hooks dir. */
-export function getStatusLineStdinReaderPath(): string {
-  return getSharedManagedScriptPath(STATUSLINE_STDIN_READER_FILE_NAME)
+function getStatusLineStdinReaderPath(scriptPath: string): string {
+  return join(dirname(scriptPath), STATUSLINE_STDIN_READER_FILE_NAME)
 }
 
-/** Refresh the statusline .cmd and, on Windows, pair it with its bounded stdin reader. */
+/** Refresh an existing statusline script without creating a new install. */
 export async function refreshClaudeStatusLineScripts(
   settings: ClaudeCompatibleHookSettings
-): Promise<boolean> {
-  const refreshed = await refreshManagedScriptIfPresent(
-    getStatusLineScriptPath(settings),
-    getManagedStatusLineScript('local')
-  )
-  if (refreshed && process.platform === 'win32') {
+): Promise<void> {
+  const scriptPath = getStatusLineScriptPath(settings)
+  // Publish the reader first so a refreshed script never runs without it.
+  if (process.platform === 'win32' && (await scriptStillExists(scriptPath))) {
     await restoreManagedScript(
-      getStatusLineStdinReaderPath(),
+      getStatusLineStdinReaderPath(scriptPath),
       WINDOWS_CLAUDE_STATUSLINE_STDIN_READER_SCRIPT
     )
   }
-  return refreshed
+  await refreshManagedScriptIfPresent(scriptPath, getManagedStatusLineScript('local'))
 }
 
 // The marker distinguishes a user-deleted statusline from a first install.
@@ -55,12 +53,15 @@ export function installClaudeManagedStatusLine(
     return config
   }
   const scriptPath = getStatusLineScriptPath(settings)
-  writeManagedScript(scriptPath, getManagedStatusLineScript('local'))
+  const scripts = [{ path: scriptPath, content: getManagedStatusLineScript('local') }]
   if (process.platform === 'win32') {
-    writeManagedScript(
-      join(dirname(scriptPath), STATUSLINE_STDIN_READER_FILE_NAME),
-      WINDOWS_CLAUDE_STATUSLINE_STDIN_READER_SCRIPT
-    )
+    scripts.unshift({
+      path: getStatusLineStdinReaderPath(scriptPath),
+      content: WINDOWS_CLAUDE_STATUSLINE_STDIN_READER_SCRIPT
+    })
+  }
+  for (const { path, content } of scripts) {
+    writeManagedScript(path, content)
   }
   const next = applyManagedStatusLine(
     config,
