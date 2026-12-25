@@ -57,8 +57,9 @@ export const JS_DEFINITIONS = `
     left: (member_expression
       object: [(identifier) (member_expression)] @_exports
       property: (property_identifier) @name)
-    right: [(arrow_function) (function_expression) (generator_function) (class) (call_expression) (new_expression) (object) (array) (string) (number)]
-    (#any-of? @_exports "exports" "module.exports"))
+    right: [(arrow_function) (function_expression) (generator_function) (class) (call_expression function: (_) @_callee) (new_expression) (object) (array) (string) (number)]
+    (#any-of? @_exports "exports" "module.exports")
+    (#not-eq? @_callee "require"))
   (assignment_expression
     left: (member_expression) @_exports
     right: (object (pair
