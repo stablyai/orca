@@ -24,8 +24,10 @@ const SERVER_SSH = 'server-ssh-repo::/srv/app'
 
 afterEach(() => vi.unstubAllGlobals())
 
-const OWN_TWIN_PTYS = ['pty-twin', 'pty-twin-unstamped', 'ssh:devbox@@pty-2']
+const OWN_TWIN_PTYS = ['pty-twin', 'pty-twin-unstamped', 'pty-saved', 'ssh:devbox@@pty-2']
 const BOTH = ['local', 'runtime:env-server']
+
+type TestTab = { workspace: string; ptyIds: string[]; host?: string; restored?: true | 'server' }
 
 type TwinCase = {
   rows: string[]
@@ -52,7 +54,7 @@ it.each`
   ${[]}                     | ${'local'}      | ${'closes'} | ${true}
 `("stops this computer's terminals: twin rows $rows, selected $selected", async (row: TwinCase) => {
   // Tab id -> its workspace and the PTYs of its panes.
-  const tabs: Record<string, { workspace: string; ptyIds: string[]; host?: string }> = {
+  const tabs: Record<string, TestTab> = {
     local: { workspace: LOCAL, ptyIds: ['pty-local'] },
     'local-unloaded': { workspace: LOCAL, ptyIds: [], host: 'local' },
     ssh: { workspace: SSH, ptyIds: ['ssh:devbox@@pty-1'] },
@@ -62,8 +64,12 @@ it.each`
     server: { workspace: SERVER, ptyIds: ['remote:env-server@@term-1'] },
     'server-unloaded': { workspace: SERVER, ptyIds: [] },
     // Restored from the server's saved session with the server's own PTY ids.
-    'server-restored': { workspace: SERVER, ptyIds: ['daemon-pty-7'] },
-    'server-restored-ssh': { workspace: SERVER, ptyIds: ['ssh:devbox@@pty-7'] },
+    'server-restored': { workspace: SERVER, ptyIds: ['daemon-pty-7'], restored: 'server' },
+    'server-restored-ssh': {
+      workspace: SERVER,
+      ptyIds: ['ssh:devbox@@pty-7'],
+      restored: 'server'
+    },
     'server-folder': { workspace: SERVER_FOLDER, ptyIds: [] },
     'wsl-server': { workspace: WSL_SERVER, ptyIds: ['remote:env-wsl@@term-1'] },
     'wsl-server-unloaded': { workspace: WSL_SERVER, ptyIds: [] },
@@ -79,6 +85,8 @@ it.each`
     'twin-server': { workspace: TWIN, ptyIds: ['remote:env-server@@t3'] },
     'twin-pending-on-server': { workspace: TWIN, ptyIds: [], host: 'runtime:env-server' },
     'twin-unproven': { workspace: TWIN, ptyIds: [] },
+    'twin-restored': { workspace: TWIN, ptyIds: ['daemon-pty-8'], restored: 'server' },
+    'twin-restored-here': { workspace: TWIN, ptyIds: ['pty-saved'], restored: true },
     // Only its saved layout has a PTY id, which may be the server's own.
     'twin-layout-hint': { workspace: TWIN, ptyIds: [] },
     'server-ssh': { workspace: SERVER_SSH, ptyIds: ['ssh:devbox@@pty-4'] },
@@ -100,7 +108,10 @@ it.each`
     activeWorktreeId: row.selected ? TWIN : SERVER,
     activeWorkspaceExecutionHostId:
       row.selected === 'env-server' ? 'runtime:env-server' : row.selected,
-    restoredRuntimeHostIdByWorkspaceSessionKey: { [SERVER]: 'runtime:env-server' },
+    restoredRuntimeHostIdByWorkspaceSessionKey: {
+      [SERVER]: 'runtime:env-server',
+      [TWIN]: 'runtime:env-server'
+    },
     repos: [
       { id: 'local-repo', executionHostId: 'local' },
       { id: 'ssh-repo', connectionId: 'devbox' },
@@ -136,7 +147,8 @@ it.each`
     tabsByWorktree: byWorkspace((id, tab) => ({
       id,
       worktreeId: tab.workspace,
-      ptyId: tab.ptyIds[0] ?? null
+      ptyId: tab.ptyIds[0] ?? null,
+      restoredFromSession: tab.restored
     })),
     unifiedTabsByWorktree: byWorkspace((id, tab) => ({
       id: `unified-${id}`,
@@ -186,6 +198,7 @@ it.each`
     'split-with-server-pane',
     ...(row.unproven === 'stays' ? ['twin-layout-hint'] : []),
     'twin-pending-on-server',
+    ...(row.unproven === 'stays' ? ['twin-restored'] : []),
     'twin-server',
     ...(row.unproven === 'stays' ? ['twin-unproven'] : []),
     'wsl-server',
@@ -196,7 +209,7 @@ it.each`
     [
       ...killed,
       ...(row.kills ? OWN_TWIN_PTYS : []),
-      ...(row.kills && row.unproven === 'closes' ? ['pty-hint'] : [])
+      ...(row.kills && row.unproven === 'closes' ? ['pty-hint', 'daemon-pty-8'] : [])
     ].toSorted()
   )
   expect(quit).toHaveBeenCalledTimes(1)

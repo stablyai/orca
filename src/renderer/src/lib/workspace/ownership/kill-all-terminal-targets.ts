@@ -8,6 +8,7 @@ import {
   terminalPtyHostEvidence,
   type HostEvidence
 } from '@/store/repos/repo-removal-host-twin-attribution'
+import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
@@ -16,7 +17,7 @@ import {
 export type KillAllTerminalSurfaceState = TerminalTabRetirementState &
   Pick<AppState, 'activeWorktreeId'>
 
-type TabEvidence = { rowPtyId?: string | null; unifiedHost?: string | null }
+type TabEvidence = { row?: TerminalTab; unifiedHost?: string | null }
 
 /** `not-ours`: a server's, or not provably this computer's. `null`: no evidence. */
 type TabOwner = 'ours' | 'not-ours' | null
@@ -50,15 +51,12 @@ function isOwnTerminal(
   worktreeId: string,
   ptyHosts: readonly HostEvidence[],
   stampedHost: HostEvidence,
-  isOwnWorkspace: boolean
+  isOwnWorkspace: boolean,
+  hasServerSavedPtyIds: boolean
 ): boolean {
-  // A server's saved session keeps that server's own PTY ids, which look local or direct SSH here.
-  const isServerSession =
-    parseExecutionHostId(state.restoredRuntimeHostIdByWorkspaceSessionKey?.[worktreeId])?.kind ===
-    'runtime'
   const owners = ptyHosts.map((host) => {
     const owner = ownerNamedBy(state, worktreeId, host)
-    return owner === 'ours' && isServerSession ? null : owner
+    return owner === 'ours' && hasServerSavedPtyIds ? null : owner
   })
   owners.push(ownerNamedBy(state, worktreeId, stampedHost))
   return !owners.includes('not-ours') && (owners.includes('ours') || isOwnWorkspace)
@@ -77,7 +75,7 @@ function ownedTerminalIdsByWorktree(state: KillAllTerminalSurfaceState): Map<str
   }
   for (const [worktreeId, tabs] of ownWorkspaceEntries(state.tabsByWorktree)) {
     for (const tab of tabs) {
-      evidenceFor(worktreeId, tab.id).rowPtyId ??= tab.ptyId
+      evidenceFor(worktreeId, tab.id).row ??= tab
     }
   }
   for (const [worktreeId, tabs] of ownWorkspaceEntries(state.unifiedTabsByWorktree)) {
@@ -96,10 +94,21 @@ function ownedTerminalIdsByWorktree(state: KillAllTerminalSurfaceState): Map<str
       (view) => resolveTerminalPtyOwner(view, worktreeId).kind === 'non-runtime'
     )
     const ids = new Set<string>()
-    for (const [terminalId, { rowPtyId, unifiedHost }] of byTerminal) {
-      const ptyHosts = terminalPtyHostEvidence(state, terminalId, rowPtyId)
+    for (const [terminalId, { row, unifiedHost }] of byTerminal) {
+      const ptyHosts = terminalPtyHostEvidence(state, terminalId, row?.ptyId)
+      // Until a restored tab binds here, a server's saved PTY ids look local or direct SSH.
+      const hasServerSavedPtyIds = row?.restoredFromSession === 'server'
       const stampedHost = parseExecutionHostId(unifiedHost)?.id ?? null
-      if (isOwnTerminal(state, worktreeId, ptyHosts, stampedHost, isOwnWorkspace)) {
+      if (
+        isOwnTerminal(
+          state,
+          worktreeId,
+          ptyHosts,
+          stampedHost,
+          isOwnWorkspace,
+          hasServerSavedPtyIds
+        )
+      ) {
         ids.add(terminalId)
       }
     }
