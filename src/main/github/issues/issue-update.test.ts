@@ -130,6 +130,20 @@ describe('saving a description others edited meanwhile', () => {
       theirs: 'b\nc\na\na',
       mine: 'b\na\nc',
       saved: 'b\na\nc\na'
+    },
+    {
+      name: 'keeps a code block closed when both changed its line and they changed its fence',
+      base: 'Log\n```\nfoo\n```\nEnd',
+      theirs: 'Log\n```ts\nfoo by ana\n```\nEnd',
+      mine: 'Log\n```\nfoo2\n```\nEnd',
+      saved: 'Log\n```\nfoo2\n```\nEnd'
+    },
+    {
+      name: 'writes a line both changed once when they also removed the blank line before it',
+      base: '## Bug\n\nIt fails.\n\n## Fix\n\nnone',
+      theirs: '## Bug\nIt fails on logout.\n\n## Fix\n\nnone',
+      mine: '## Bug\n\nIt fails on login.\n\n## Fix\n\nnone',
+      saved: '## Bug\n\nIt fails on login.\n\n## Fix\n\nnone'
     }
   ])('$name', async ({ base, theirs, mine, saved }) => {
     onGitHub = theirs
@@ -177,6 +191,13 @@ describe('saving a description others edited meanwhile', () => {
       theirs: 'Steps\nA\nby ana2',
       mine: 'Steps\nA\nby ana\nB',
       saved: 'Steps\nA\nby ana2\nB'
+    },
+    {
+      name: 'removes a line that an earlier failed save did write',
+      base: 'Steps\nEnd',
+      failed: ['Steps\nA\nsecret\nEnd', 'Steps\nA\nEnd'],
+      theirs: 'Steps\nA\nsecret\nEnd',
+      mine: 'Steps\nA\nEnd'
     }
   ])('writes our text once when a retry $name', async ({ base, failed, theirs, mine, saved }) => {
     onGitHub = theirs

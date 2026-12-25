@@ -7,6 +7,29 @@ type LineEdit = { start: number; end: number; lines: string[] }
 // Keeps the comparison to a few milliseconds of the main process, whatever the texts are.
 const MAX_CHANGED_LINES = 200
 
+/** The diff can match a repeated line to the wrong copy, splitting one replacement into an addition
+ *  and a later deletion; moves that deletion back up. */
+function joinSplitReplacements(from: string[], edits: LineEdit[]): LineEdit[] {
+  const joined: LineEdit[] = []
+  for (const edit of edits) {
+    const previous = joined.at(-1)
+    const gap = previous ? edit.start - previous.end : 0
+    const isSplit =
+      previous !== undefined &&
+      previous.lines.length > 0 &&
+      edit.lines.length === 0 &&
+      edit.end - edit.start >= gap &&
+      from.slice(previous.end, edit.start).join('\n') ===
+        from.slice(edit.end - gap, edit.end).join('\n')
+    if (isSplit) {
+      previous.end = edit.end - gap
+    } else {
+      joined.push(edit)
+    }
+  }
+  return joined
+}
+
 async function lineEdits(from: string[], to: string[]): Promise<LineEdit[] | null> {
   // A static import would make every pull request refresh load the chunk where diff lives.
   const { diffArrays } = await import('diff')
@@ -34,7 +57,7 @@ async function lineEdits(from: string[], to: string[]): Promise<LineEdit[] | nul
       edit.end = at
     }
   }
-  return edits
+  return joinSplitReplacements(from, edits)
 }
 
 /** Whether our edit already decides these lines; an addition at or beside the same place is kept too, unless ours holds it. */
@@ -101,17 +124,22 @@ async function mergeEdit(base: string, mine: string, current: string): Promise<s
   return [...merged, ...from.slice(at)].join('\n')
 }
 
-/** Whether `current` holds the edit from `base` to `attempt`: no line it wrote is missing, none it removed is back.
+/** How many lines `current` changes in `attempt`, or null unless it holds the edit from `base` to `attempt`:
+ *  no line it wrote is missing, none it removed is back.
  *  New lines where it only deleted may be those lines reworded, so they count as back. */
-async function holdsEdit(base: string, attempt: string, current: string): Promise<boolean> {
+async function changedLinesSince(
+  base: string,
+  attempt: string,
+  current: string
+): Promise<number | null> {
   const from = comparableLines(attempt)
   const undo = await lineEdits(from, comparableLines(base))
   const since = await lineEdits(from, comparableLines(current))
   if (!undo || !since) {
-    return false
+    return null
   }
   const removed = new Set(undo.flatMap((edit) => edit.lines).filter((line) => line.trim() !== ''))
-  return !since.some(
+  const isUndone = since.some(
     (edit) =>
       edit.lines.some((line) => removed.has(line)) ||
       undo.some(
@@ -123,6 +151,9 @@ async function holdsEdit(base: string, attempt: string, current: string): Promis
             ours.start <= edit.end)
       )
   )
+  return isUndone
+    ? null
+    : since.reduce((sum, edit) => sum + edit.end - edit.start + edit.lines.length, 0)
 }
 
 /** The text to save for an edit. A save can reach GitHub and still be reported as failed, so the
@@ -135,10 +166,14 @@ export async function mergeDescriptionEdit(
   }: { body: string; baseBody: string } & GitHubDescriptionEdit,
   current: string
 ): Promise<string> {
+  let startingText = baseBody
+  let fewestChanges = Infinity
   for (const attempt of unconfirmedBodies.toReversed()) {
-    if (await holdsEdit(baseBody, attempt, current)) {
-      return mergeEdit(attempt, body, current)
+    const changes = await changedLinesSince(baseBody, attempt, current)
+    if (changes !== null && changes < fewestChanges) {
+      startingText = attempt
+      fewestChanges = changes
     }
   }
-  return mergeEdit(baseBody, body, current)
+  return mergeEdit(startingText, body, current)
 }
