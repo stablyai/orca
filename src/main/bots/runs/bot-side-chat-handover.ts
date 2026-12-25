@@ -279,7 +279,7 @@ export async function handOverBotChatToHome(
           reason,
           ...work
         })
-        db.insertMessage({
+        db.messages.insertMessage({
           id: `msg_sidehandover_${randomUUID()}`,
           from: BOT_SIDE_CHAT_NOTICE_SENDER,
           to,

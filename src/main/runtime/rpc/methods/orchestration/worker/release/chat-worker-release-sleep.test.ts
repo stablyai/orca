@@ -79,7 +79,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), 'orca-chat-worker-sleep-'))
     db = new OrchestrationDb(join(directory, 'orchestration.db'))
-    runId = db.createRun({
+    runId = db.runs.createRun({
       objective: 'sleep',
       coordinatorHandle: null,
       coordinatorPaneKey: null
@@ -106,7 +106,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
         admit?: (sessionId: string, work: typeof laneWork) => boolean
       ) => {
         autoReleaseAtSleep.push(
-          db.getWorkerTerminalResourceByOwner(lastDispatch)?.auto_release_at ?? null
+          db.workerTerminals.getWorkerTerminalResourceByOwner(lastDispatch)?.auto_release_at ?? null
         )
         const others = laneOthers.map(([id, work]) => !admit || admit(id, work))
         const stopped =
@@ -145,15 +145,15 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     createdIt: boolean
     followUpOf?: string
   }) {
-    const task = db.createTask({ runId, spec: 'chat worker' })
-    const { dispatch } = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ runId, spec: 'chat worker' })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'session', orcaSessionId: args.from },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
       startOptions: {},
       ...(args.followUpOf ? { followUpOf: args.followUpOf } : {})
     })
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle: `swk_${dispatch.id}`,
       paneKey: `chat_${dispatch.id}`,
@@ -187,7 +187,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
   }
 
   async function release(dispatchId: string) {
-    const resource = db.getWorkerTerminalResourceByOwner(dispatchId)!
+    const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!
     const structured: StructuredWorkerIdentity = {
       handle: resource.terminal_handle,
       sessionId: 'worker-chat',
@@ -206,7 +206,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
       archiveSource: null,
       archiveStatus: null
     })
-    return { receipt, row: db.getWorkerTerminalResource(resource.id)! }
+    return { receipt, row: db.workerTerminals.getWorkerTerminalResource(resource.id)! }
   }
 
   it('sleeps instead of closing, settles the release, and drops the parked mail', async () => {
@@ -262,6 +262,8 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     const dispatchId = startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true })
     await expect(release(dispatchId)).rejects.toThrow('chunk_load_failed')
     expect(mocks.close).not.toHaveBeenCalled()
-    expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('releasing')
+    expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
+      'releasing'
+    )
   })
 })
