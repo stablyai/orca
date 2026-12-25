@@ -39,24 +39,23 @@ export function wslMovePausedNextStep(
   distro: string,
   t: Translate
 ): string[] {
-  switch (reason) {
-    case 'export-incomplete':
-      return [
-        t(
-          'wslMove.orchestrator.pausedStep.exportIncomplete',
-          "To see what keeps them here, choose Move projects from this distro in the {{distro}} host's menu in Settings.",
-          { distro }
-        )
-      ]
-    case 'manifest-too-large':
-      return [
-        t(
-          'wslMove.orchestrator.pausedStep.manifestTooLarge',
-          "Close tabs you don't need, or move fewer projects at a time: choose Move projects from this distro in the {{distro}} host's menu in Settings.",
-          { distro }
-        )
-      ]
-    default:
-      return []
+  if (reason === 'export-incomplete') {
+    return [
+      t(
+        'wslMove.orchestrator.pausedStep.exportIncomplete',
+        "To see what keeps them here, choose Move projects from this distro in the {{distro}} host's menu in Settings.",
+        { distro }
+      )
+    ]
   }
+  if (reason === 'manifest-too-large') {
+    return [
+      t(
+        'wslMove.orchestrator.pausedStep.manifestTooLarge',
+        "Close tabs you don't need, or move fewer projects at a time: choose Move projects from this distro in the {{distro}} host's menu in Settings.",
+        { distro }
+      )
+    ]
+  }
+  return []
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveFailureReason } from './wsl-move-failing-tries'
 import { wslMoveOfflineStatus } from './wsl-move-offline-status'
 import { wslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
 
@@ -31,7 +32,7 @@ describe("a move Orca started that doesn't work", () => {
   it.each([
     ['a hiccup', ownMove({ retries: 2 })],
     ['one try that paused terminals', ownMove({}, 1)],
-    ['a wait for an earlier move', ownMove({ waits: 5 })]
+    ['a wait for an earlier move', ownMove({ waits: 5 }, 2)]
   ])('says nothing after %s', (_name, record) => {
     expect(wslMoveOrchestratorLine(record, undefined, host)).toBeNull()
     expect(wslMoveOfflineStatus(record)).toBeNull()
@@ -43,5 +44,17 @@ describe("a move Orca started that doesn't work", () => {
   ])('says so, and why in the project menu, after repeated %s', (_name, record) => {
     expect(wslMoveOrchestratorLine(record, undefined, host)?.kind).toBe('waiting')
     expect(wslMoveOfflineStatus(record)).toContain('The server did not start.')
+  })
+
+  it.each([
+    ['wsl_move_scope_changed', 'unsaved-text-not-kept'],
+    ['wsl_move_scope_changed', 'earlier-move-waits-for-text'],
+    ['wsl_move_host_unavailable', 'destination_changed']
+  ])('gives a reason for %s only when its detail tells which one', (reason, detail) => {
+    const backoff = { kind: 'backoff', nextAttemptAt: 1, reason, retries: 3 } as const
+    const bare = wslMoveFailureReason(backoff, 'Ubuntu')
+    const told = wslMoveFailureReason({ ...backoff, detail }, 'Ubuntu')
+    expect(bare).toBeNull()
+    expect(told).toBeTruthy()
   })
 })

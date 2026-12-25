@@ -29842,7 +29842,9 @@
       "pausedStep": {
         "exportIncomplete": "To see what keeps them here, choose Move projects from this distro in the {{distro}} host's menu in Settings.",
         "manifestTooLarge": "Close tabs you don't need, or move fewer projects at a time: choose Move projects from this distro in the {{distro}} host's menu in Settings."
-      }
+      },
+      "earlierMoveWaitsForText": "An earlier move to the {{distro}} host waits for unsaved changes. Save or undo your unsaved changes. If a file is not open, reopen the changes view where you edited it, such as All Changes.",
+      "unsavedTextNotKept": "Nothing was moved, because the move could not keep some unsaved changes. Save or undo your unsaved changes. If a file is not open, reopen the changes view where you edited it, such as All Changes."
     },
     "bridgePrompt": {
       "label": "Move projects to the {{distro}} host",

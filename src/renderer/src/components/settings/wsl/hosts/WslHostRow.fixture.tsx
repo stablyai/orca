@@ -130,6 +130,7 @@ export const ownMoveKeepsFailing = defineFixture({
             kind: 'backoff',
             nextAttemptAt: 1,
             reason: 'wsl_move_scope_changed',
+            detail: 'unsaved-text-not-kept',
             retries: 3
           },
           attempts: 0,
