@@ -11,6 +11,7 @@ import {
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+import { KIMI_ACP_DIALECT } from '../acp-dialects/kimi-dialect'
 import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'
 import { deliverAntigravityInstructions } from '../launch/acp-instructions'
 import { AcpLaunchGate } from '../launch/acp-launch-gate'
@@ -767,6 +768,7 @@ describe('AcpSharedServerPool', () => {
 
   it('forwards busyObserver callbacks on lease prompts and clears immediately on lease cancel mid-retry', async () => {
     const busyMessage = 'Invalid request: another turn is already in progress'
+    let answerHeld = (): void => {}
     const home = await mkdtemp(join(tmpdir(), 'orca-shared-acp-'))
     dirs.push(home)
     const pool = new AcpSharedServerPool({
@@ -774,6 +776,11 @@ describe('AcpSharedServerPool', () => {
         const server = createScriptedProcess(launch, 49_000)
         let promptCalls = 0
         let heldRetry: Parameters<Parameters<typeof server.agent.on>[1]>[0] | null = null
+        answerHeld = () => {
+          if (heldRetry) {
+            server.agent.reply(heldRetry, { stopReason: 'end_turn' })
+          }
+        }
         server.agent.on('initialize', (f) =>
           server.agent.reply(f, { protocolVersion: ACP_PROTOCOL_VERSION, agentCapabilities: {} })
         )
@@ -781,19 +788,16 @@ describe('AcpSharedServerPool', () => {
         server.agent.on('session/close', (f) => server.agent.reply(f, {}))
         server.agent.on('session/prompt', (f) => {
           promptCalls += 1
-          if (promptCalls === 1) {
-            server.agent.fail(f, -32600, busyMessage, { code: 'turn.agent_busy' })
-            return
-          }
-          if (promptCalls === 2) {
-            server.agent.reply(f, { stopReason: 'end_turn' })
-            return
-          }
-          if (promptCalls === 3) {
+          if (promptCalls === 1 || promptCalls === 3) {
             server.agent.fail(f, -32600, busyMessage, { code: 'turn.agent_busy' })
             return
           }
           heldRetry = f
+          if (promptCalls === 2) {
+            const content = { type: 'text', text: 'Working' }
+            const update = { sessionUpdate: 'agent_thought_chunk', content }
+            server.agent.notify('session/update', { sessionId: 'busy-sess', update })
+          }
         })
         server.agent.on('session/cancel', () => {
           if (heldRetry) {
@@ -811,12 +815,7 @@ describe('AcpSharedServerPool', () => {
       agent: 'kimi',
       dataDirectory: home,
       options: {
-        promptBusy: (error) =>
-          error.code === -32600 &&
-          typeof error.data === 'object' &&
-          error.data !== null &&
-          'code' in error.data &&
-          error.data.code === 'turn.agent_busy'
+        promptBusy: KIMI_ACP_DIALECT.promptBusy
       }
     })
     await lease.start({ cwd: home, mcpServers: [] })
@@ -836,6 +835,9 @@ describe('AcpSharedServerPool', () => {
       )
       await vi.waitFor(() => expect(recoveredEvents).toEqual(['wait:1:1000']))
       await vi.advanceTimersByTimeAsync(1_000)
+      // Output clears the wait while the accepted retry is still unanswered.
+      await vi.waitFor(() => expect(recoveredEvents).toEqual(['wait:1:1000', 'clear']))
+      answerHeld()
       await expect(first).resolves.toEqual({ stopReason: 'end_turn' })
       expect(recoveredEvents).toEqual(['wait:1:1000', 'clear'])
 

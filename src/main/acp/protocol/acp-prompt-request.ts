@@ -1,6 +1,14 @@
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
 import { AcpAgentError } from '../transport/acp-errors'
-import type { PromptResponse } from '../generated/acp-protocol.generated'
+import type { PromptResponse, SessionUpdate } from '../generated/acp-protocol.generated'
+import type { AcpSessionEvent } from './acp-session-events'
+
+const AGENT_OUTPUT: ReadonlySet<SessionUpdate['sessionUpdate']> = new Set([
+  'agent_message_chunk',
+  'agent_thought_chunk',
+  'tool_call',
+  'tool_call_update'
+])
 
 const cancelledRefusals = new WeakMap<PromptResponse, AcpAgentError>()
 
@@ -18,13 +26,15 @@ export type AcpPromptBusyWait = {
 export type AcpPromptRequestObserver = {
   /** Called each time a busy refusal schedules a backoff wait. */
   onBusyWait?: (wait: AcpPromptBusyWait) => void
-  /** Called once when a previously busy-held prompt resolves, fails, cancels, or closes. */
+  /** Called once per shown wait: on output during a retry, or when the prompt ends or cancels. */
   onBusyClear?: () => void
 }
 
 /** Retain logical prompts; only an explicit busy refusal permits another wire attempt. */
 export class AcpPromptRequest {
   private readonly active = new Set<AbortController>()
+  /** Clears the shown wait of each retry that is on the wire and unanswered. */
+  private readonly unansweredRetries = new Set<() => void>()
   private closedWith?: Error
   private waitingCount = 0
 
@@ -39,6 +49,21 @@ export class AcpPromptRequest {
 
   willRetry(error: unknown): boolean {
     return this.busyRefusal(error) !== undefined
+  }
+
+  /** A busy agent refuses at once, so output while a retry is unanswered means it stopped refusing. */
+  observe(event: AcpSessionEvent, sessionId: string | undefined): void {
+    if (
+      this.unansweredRetries.size === 0 ||
+      event.kind !== 'known' ||
+      event.notification.sessionId !== sessionId ||
+      !AGENT_OUTPUT.has(event.notification.update.sessionUpdate)
+    ) {
+      return
+    }
+    for (const clearBusyWait of this.unansweredRetries) {
+      clearBusyWait()
+    }
   }
 
   private busyRefusal(error: unknown): AcpAgentError | undefined {
@@ -64,6 +89,7 @@ export class AcpPromptRequest {
       this.waitingCount += next ? 1 : -1
     }
     const clearBusyWait = (): void => {
+      this.unansweredRetries.delete(clearBusyWait)
       if (!heldByBusy) {
         return
       }
@@ -96,12 +122,16 @@ export class AcpPromptRequest {
         }
         try {
           setWaiting(false)
+          if (heldByBusy) {
+            this.unansweredRetries.add(clearBusyWait)
+          }
           return await request(release)
         } catch (error) {
           const busy = this.busyRefusal(error)
           if (!busy) {
             throw error
           }
+          this.unansweredRetries.delete(clearBusyWait)
           refusal = busy
           attempt += 1
         }

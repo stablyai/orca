@@ -48,6 +48,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
       (id) => this.host.releaseClosingSession(id, this)
     )
     this.prompts = new AcpPromptRequest(options.promptBusy, !!options.concurrentPrompts)
+    this.events.subscribe((event) => this.prompts.observe(event, this.started?.sessionId))
   }
 
   get closed() {
@@ -151,12 +152,8 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
         this.started ? new AcpConnectionClosedError() : new Error('ACP session has not started')
       )
     }
-    return leaseRpc.sendLeaseCancel(
-      this.prompts,
-      (m, p) => this.host.notify(m, p),
-      this.started.sessionId,
-      options
-    )
+    const notify = (method: string, params: unknown) => this.host.notify(method, params)
+    return leaseRpc.sendLeaseCancel(this.prompts, notify, this.started.sessionId, options)
   }
   setModel: Conn['setModel'] = (id, m, t = null, r) =>
     leaseRpc.sendLeaseSetModel(this.invoke, this.sessionId(), id, m, r, t)

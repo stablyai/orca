@@ -44,6 +44,7 @@ export class AcpSessionRuntime {
     protected readonly options: AcpSessionRuntimeOptions = {}
   ) {
     this.prompts = new AcpPromptRequest(options.promptBusy, options.concurrentPrompts === true)
+    this.subscribe((event) => this.prompts.observe(event, this.started?.sessionId))
     this.peer = new AcpJsonRpcPeer(
       input,
       output,

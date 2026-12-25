@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { KIMI_LAUNCH_SPEC } from '../../kimi/kimi-acp-launch-spec'
+import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import { isAcpReadySession } from './children/acp-structured-child'
 import { acpStopHasWork, interruptAcpTurn } from '../turns/acp-structured-stop'
@@ -272,7 +273,7 @@ it('fails a replaced busy-held Kimi prompt without steered, shows the replacemen
   ])
 })
 
-it('does not falsely clear replacement waiting status on earlier-turn tool completion or text during an in-flight retry, and clears immediately on mid-retry replacement', async () => {
+it('clears the replacement waiting status on output during an in-flight retry, shows it again on refusal, and clears it on mid-retry replacement', async () => {
   const { session, agent, steps, activities } = await acquireScriptedAcpRun({
     toolFree: false,
     spec: KIMI_LAUNCH_SPEC
@@ -284,7 +285,7 @@ it('does not falsely clear replacement waiting status on earlier-turn tool compl
   const turns = session.turns
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   let calls = 0
-  let inFlightBRetry: Parameters<Parameters<typeof agent.on>[1]>[0] | null = null
+  let heldRetry: Parameters<Parameters<typeof agent.on>[1]>[0] | null = null
   agent.on('session/prompt', (frame) => {
     calls += 1
     if (calls === 1 || calls === 2) {
@@ -292,9 +293,9 @@ it('does not falsely clear replacement waiting status on earlier-turn tool compl
       agent.fail(frame, -32600, BUSY_MESSAGE, { code: 'turn.agent_busy' })
       return
     }
-    if (calls === 3) {
-      // Hold B's retry #2 in flight while unrelated output arrives on the wire.
-      inFlightBRetry = frame
+    if (calls === 3 || calls === 4) {
+      // Hold B's retries #2 and #3 in flight.
+      heldRetry = frame
       return
     }
     agent.fail(frame, -32600, BUSY_MESSAGE, { code: 'turn.agent_busy' })
@@ -328,10 +329,10 @@ it('does not falsely clear replacement waiting status on earlier-turn tool compl
     retry: { kind: 'server_error', rawMessage: BUSY_MESSAGE }
   })
 
-  // 3. B's retry #2 is now in flight; tool X completes and internal text arrives BEFORE Kimi refuses retry #2.
+  // 3. B's retry #2 is now in flight; tool X completes and text arrives before Kimi answers.
   const activityCountBeforeRetry = activities.length
   await vi.advanceTimersByTimeAsync(1_000)
-  expect(inFlightBRetry).not.toBeNull()
+  expect(heldRetry).not.toBeNull()
   agent.notify('session/update', {
     sessionId: 'agent-1',
     update: {
@@ -349,22 +350,26 @@ it('does not falsely clear replacement waiting status on earlier-turn tool compl
   })
   await tick()
 
-  // Unrelated updates must NOT clear B's waiting row while retry #2 is unproven.
-  expect(activities.slice(activityCountBeforeRetry)).toEqual([])
+  // An unanswered retry with output no longer counts as refused, until Kimi refuses it.
+  expect(activities.slice(activityCountBeforeRetry)).toEqual([null])
+  agent.fail(heldRetry!, -32600, BUSY_MESSAGE, { code: 'turn.agent_busy' })
+  await tick()
   expect(activities.at(-1)).toMatchObject({
     turnId: expect.stringContaining('prompt%3Aprompt-b'),
     retry: { kind: 'server_error', rawMessage: BUSY_MESSAGE }
   })
 
-  // 4. Prompt C replaces B while B's retry #2 is still pending -> B's waiting row clears immediately on cancel.
+  // 4. Prompt C replaces B while B's retry #3 is still pending -> B's waiting row clears immediately on cancel.
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(calls).toBe(4)
   turns.dispatch(
     { clientMessageId: 'prompt-c', prompt: [{ type: 'text', text: 'C' }], requestedAt: 3 },
     'steer'
   )
   expect(activities.at(-1)).toBeNull()
 
-  // Kimi now refuses B's in-flight retry #2 -> B settles as failure (not steered), C opens and shows its own waiting row.
-  agent.fail(inFlightBRetry!, -32600, BUSY_MESSAGE, { code: 'turn.agent_busy' })
+  // Kimi now refuses B's in-flight retry #3 -> B settles as failure (not steered), C opens and shows its own waiting row.
+  agent.fail(heldRetry!, -32600, BUSY_MESSAGE, { code: 'turn.agent_busy' })
   await tick()
 
   expect(statusErrorRows(steps)).toMatchObject([
@@ -391,3 +396,60 @@ it('does not falsely clear replacement waiting status on earlier-turn tool compl
     retry: { kind: 'server_error', rawMessage: BUSY_MESSAGE }
   })
 })
+
+it.each([
+  {
+    name: 'Kimi',
+    spec: KIMI_LAUNCH_SPEC,
+    refusal: { code: -32600, message: BUSY_MESSAGE, data: { code: 'turn.agent_busy' } }
+  },
+  {
+    name: 'OMP',
+    spec: acpLaunchSpecFor('omp')!,
+    refusal: { code: -32003, message: 'Session busy', data: { reason: 'session_busy' } }
+  }
+])(
+  'clears the waiting status once an accepted $name retry streams output, before its reply ends',
+  async ({ spec, refusal }) => {
+    const { session, agent, activities } = await acquireScriptedAcpRun({ toolFree: false, spec })
+    if (!isAcpReadySession(session)) {
+      throw new Error('expected ready ACP session')
+    }
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const frames: Parameters<Parameters<typeof agent.on>[1]>[0][] = []
+    agent.on('session/prompt', (frame) => {
+      frames.push(frame)
+      if (frames.length === 1) {
+        agent.fail(frame, refusal.code, refusal.message, refusal.data)
+      }
+    })
+    session.turns.dispatch(
+      { clientMessageId: 'accepted', prompt: [{ type: 'text', text: 'go' }], requestedAt: 1 },
+      'steer'
+    )
+    await tick()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(frames).toHaveLength(2)
+    expect(activities.at(-1)).toMatchObject({ retry: { kind: 'server_error' } })
+
+    const stream = async (sessionId: string, text: string): Promise<void> => {
+      agent.notify('session/update', {
+        sessionId,
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
+      })
+      await tick()
+    }
+    await stream('child-1', 'A subagent is not the held prompt')
+    expect(activities.at(-1)).toMatchObject({ retry: { kind: 'server_error' } })
+
+    const shown = activities.length
+    await stream('agent-1', 'Working')
+    expect(activities.slice(shown)).toEqual([null])
+
+    await stream('agent-1', ' on it')
+    agent.reply(frames[1]!, { stopReason: 'end_turn' })
+    await tick()
+    expect(session.turns.running).toBe(false)
+    expect(activities.slice(shown).every((activity) => activity === null)).toBe(true)
+  }
+)
