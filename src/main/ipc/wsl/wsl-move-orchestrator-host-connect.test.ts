@@ -297,3 +297,40 @@ it("starts Orca's own move through no host set not to connect at launch, only th
   expect(ports.start).toHaveBeenCalledOnce()
   orchestrator.dispose()
 })
+
+it("connects a host set not to connect at launch for the user's waiting move only once they open a project", async () => {
+  store.connectOnLaunch = false
+  const ports = fakePorts({
+    isHostReady: isWslMoveHostReady,
+    prepareHost: (...request) => prepareWslMoveOrchestratorHost('/profile', ...request),
+    load: () => ({
+      kind: 'readable',
+      unknownKeys: new Set(),
+      records: new Map([
+        [
+          wslMoveJournalKey('Ubuntu'),
+          {
+            distro: 'Ubuntu',
+            state: { kind: 'deferred', blockers: [blocker], rechecks: 1 },
+            attempts: 0,
+            appVersion: '1.0.0',
+            updatedAt: 0,
+            answer: null,
+            userAsked: true,
+            userAskedAt: 0
+          }
+        ]
+      ])
+    })
+  })
+  const orchestrator = new WslMoveOrchestrator(ports)
+  for (const wake of ['timer', 'startup', 'connect', 'project-restored'] as const) {
+    await orchestrator.trigger('Ubuntu', wake)
+    expect(connect, wake).not.toHaveBeenCalled()
+  }
+  expect(ports.start).not.toHaveBeenCalled()
+  await orchestrator.trigger('Ubuntu', 'project-opened')
+  expect(connect).toHaveBeenCalledOnce()
+  expect(ports.start).toHaveBeenCalledOnce()
+  orchestrator.dispose()
+})
