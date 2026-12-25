@@ -1,7 +1,7 @@
 // The people the cloud stamped on a message, as the askers its turn acts for.
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ConnectorMessageAsker } from '../../../shared/connector-message-asker'
-import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import { storedConnectorAsker } from '../../../shared/connector-message-asker'
 import {
   slackPlaceOfConversation,

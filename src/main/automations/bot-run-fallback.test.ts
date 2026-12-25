@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { selectRunSetup } from '../providers/accounts/subscription-fallback'
-import { withoutBackupsOn } from '../../shared/bots/bot-agent-setup'
+import { withoutBackupsOn } from '../../shared/bots/settings/bot-agent-setup'
 
 const now = 5_000_000
 const claude = { agent: 'claude' as const }

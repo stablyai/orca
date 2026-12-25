@@ -6,7 +6,7 @@ import {
   BotAgentSetupSchema,
   botAutomationSetup,
   withoutBackupsOn
-} from '../../../shared/bots/bot-agent-setup'
+} from '../../../shared/bots/settings/bot-agent-setup'
 
 type BotAutomationAgent = Pick<Automation, 'id' | 'agentId' | 'bot'>
 

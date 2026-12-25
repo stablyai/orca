@@ -1,5 +1,5 @@
 import type { AutomationBotTarget } from '../../shared/automation-bot-target'
-import type { BotAgentSetup } from '../../shared/bots/bot-agent-setup'
+import type { BotAgentSetup } from '../../shared/bots/settings/bot-agent-setup'
 import { getPresentStringFlag } from '../arguments/flags'
 import { applyBotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 import { RuntimeClientError } from '../runtime/connection/types'

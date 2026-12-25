@@ -1,3 +1,4 @@
+import { liveSince } from './service-live-merge'
 import { RateLimitServiceFetchTargets } from './service-fetch-targets'
 import { withoutResetWindows } from './service-result-policy'
 import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
@@ -68,7 +69,9 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         : null
     const now = Date.now()
     const reportHome =
-      slot && configDir ? (liveUsageHomeKey(configDir) ?? configDir) : snapshot.configDir
+      slot && configDir
+        ? (liveUsageHomeKey(configDir) ?? configDir)
+        : JSON.stringify([snapshot.provenance, configDir])
     // Pair paneKey with sessionId so a conversation resumed in two panes cannot interleave into a fake reset.
     const reporterKey = event.sessionId
       ? event.paneKey
@@ -76,39 +79,47 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         : event.sessionId
       : null
     const sessionReports = this.claudeSessionReports
-    // An idle session's older snapshot must not roll back newer account usage.
+    const checkedAt = slot ? undefined : this.lastClaudeAuthSnapshot?.checkedAt
+    const startedAt = !slot && event.durationMs !== undefined ? now - event.durationMs : undefined
+    const newSession = startedAt !== undefined && previous && startedAt > previous.updatedAt
+    const oldSession = checkedAt !== undefined && startedAt !== undefined && startedAt < checkedAt
+    const turnEnd = event.turnEndedAt
     const keepIfNewer = (
       kind: ClaudeLiveUsageWindowKind,
       incoming: RateLimitWindow | null,
       current: RateLimitWindow | null | undefined
     ): RateLimitWindow | null => {
-      if (!incoming) {
+      if (!incoming || (incoming.resetsAt !== null && incoming.resetsAt <= now)) {
         return null
       }
-      if (incoming.resetsAt !== null && incoming.resetsAt <= now) {
+      const same = isSameClaudeUsageWindow(current ?? null, incoming)
+      const last = sessionReports.lastWindow(reporterKey, reportHome, kind)
+      const repeat = isSameClaudeUsageWindow(last, incoming)
+      const stale = slot
+        ? repeat && sessionReports.isResetWindow(reportHome, kind, incoming, now)
+        : turnEnd !== undefined && checkedAt !== undefined
+          ? turnEnd < checkedAt || (repeat && current && turnEnd < (liveSince.get(current) ?? 0))
+          : repeat || (oldSession && reporterKey && !last && incoming.usedPercent < 100)
+      if (current && !same && stale) {
         return null
       }
       const reset = sessionReports.recordReset(reporterKey, reportHome, kind, incoming, now)
       if (
-        current &&
-        sessionReports.isUnchanged(reporterKey, reportHome, kind, incoming) &&
-        !isSameClaudeUsageWindow(current, incoming) &&
-        sessionReports.isResetWindow(reportHome, kind, incoming, now)
-      ) {
-        return null
-      }
-      if (
         (isStaleClaudeUsageWindow(current, incoming, now) ||
           (current && incoming.resetsAt === null && incoming.usedPercent < current.usedPercent)) &&
-        !(reset && isSameClaudeUsageReset(current?.resetsAt ?? null, incoming.resetsAt))
+        !(
+          (reset || newSession) &&
+          isSameClaudeUsageReset(current?.resetsAt ?? null, incoming.resetsAt)
+        )
       ) {
         return null
       }
-      return current &&
-        current.observedAt === undefined &&
-        isSameClaudeUsageWindow(current, incoming)
-        ? current
-        : incoming
+      // A retained window carries its old observation time, so a fresh report replaces it.
+      const window = same && current && current.observedAt === undefined ? current : incoming
+      if (!liveSince.has(window)) {
+        liveSince.set(window, (same && current ? liveSince.get(current) : undefined) ?? now)
+      }
+      return window
     }
     const incomingSession = mapClaudeUsageWindow(event.fiveHour ?? undefined, 300)
     const incomingWeekly = mapClaudeUsageWindow(event.sevenDay ?? undefined, 10080)
@@ -133,10 +144,17 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     // Statusline posts carry no plan; keep the one read for this same login, with its account.
     const sameLogin = inherited?.usageMetadata?.authProvenance === snapshot.provenance
     // A partial report does not refresh the observation time of the other windows.
-    const retain = (window: RateLimitWindow | null | undefined, at: number | undefined) =>
-      window && window.observedAt === undefined && at !== undefined
-        ? { ...window, observedAt: at }
-        : (window ?? null)
+    const retain = (window: RateLimitWindow | null | undefined, at: number | undefined) => {
+      if (!window || window.observedAt !== undefined || at === undefined) {
+        return window ?? null
+      }
+      const stamped = { ...window, observedAt: at }
+      const since = liveSince.get(window)
+      if (since !== undefined) {
+        liveSince.set(stamped, since)
+      }
+      return stamped
+    }
     const session = freshSession ?? retain(inherited?.session, inherited?.updatedAt)
     const weekly = freshWeekly ?? retain(inherited?.weekly, inherited?.updatedAt)
     // Stale posts that repeat the surviving window must not refresh live-feed age.

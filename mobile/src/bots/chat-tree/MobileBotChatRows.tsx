@@ -3,13 +3,13 @@
 import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
-import { pressFoldableRow } from '../../../../src/shared/bots/bot-row-press'
+import { pressFoldableRow } from '../../../../src/shared/bots/sidebar/bot-row-press'
 import {
   BOT_WORKSPACE_LINE_LOGO,
   groupBotLineAgents
-} from '../../../../src/shared/bots/bot-sidebar-workspaces'
+} from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
 import { chatFoldSummary } from '../../../../src/shared/bots/bot-chat-tree'
-import { botSidebarWorkerPagingLabel } from '../../../../src/shared/bots/bot-sidebar-tree'
+import { botSidebarWorkerPagingLabel } from '../../../../src/shared/bots/sidebar/bot-sidebar-tree'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
 import { BotLineAgentLogos } from '../../worktree/row-presentation/BotLineAgentLogos'

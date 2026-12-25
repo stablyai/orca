@@ -1,6 +1,6 @@
 import type { ExactWorkerProviderSession } from '../../../../../shared/orchestration/workers/orchestration-worker-output'
 import type { AgentLaunchScope } from '../../../session-tabs/chat/structured-session-tab-restoration'
-import { OrcaRuntimeWithCreateAgentPromptRenderGate } from '../../../terminal/input/terminal-agent-prompt-render'
+import { OrcaRuntimeWithWriteTerminalAgentPrompt } from '../../../terminal/input/terminal-agent-prompt'
 import { ActiveWorkspaceContextResolver } from '../../../terminal/wait/active-workspace-context'
 import type { ActiveWorkspaceContext } from '../../../terminal/wait/active-worktree-context-fallback'
 import { SetupTerminalCompletion } from '../../../terminal/wait/setup-terminal-completion'
@@ -9,7 +9,7 @@ import { WorkerTerminalProviderSession } from '../transcripts/worker-terminal-pr
 import { WorkerAgentLaunchers } from './worker-agent-launchers'
 
 /** What an agent launch asks this runtime: the focused workspace, the agent, its setup, and what its process became. */
-export abstract class RuntimeAgentLaunchServices extends OrcaRuntimeWithCreateAgentPromptRenderGate {
+export abstract class RuntimeAgentLaunchServices extends OrcaRuntimeWithWriteTerminalAgentPrompt {
   protected readonly workerExitProof = new WorkerTerminalProcessExitProof({
     getOrchestrationDb: () => this.getOrchestrationDbIfAvailable(),
     getController: () => this.ptyController
@@ -32,7 +32,7 @@ export abstract class RuntimeAgentLaunchServices extends OrcaRuntimeWithCreateAg
   private readonly setupTerminals = new SetupTerminalCompletion({
     getPtyIdForHandle: (handle) => this.getTerminalPtyIdForHandle(handle),
     completionTokens: this.setupCompletionTokenByPtyId,
-    readRecentOutput: (ptyId) => this.recentPtyOutputById.get(ptyId)?.read(),
+    readRecentOutput: (ptyId) => this.recentPtyOutputs.read(ptyId),
     subscribeToTerminalData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),
     waitForTerminal: (handle, options) => this.waitForTerminal(handle, options)
   })
@@ -70,6 +70,12 @@ export abstract class RuntimeAgentLaunchServices extends OrcaRuntimeWithCreateAg
     ...args: Parameters<WorkerAgentLaunchers['probeOpenCodeModelSupport']>
   ): Promise<boolean> {
     return this.workerAgentLaunchers.probeOpenCodeModelSupport(...args)
+  }
+
+  startsOrchestrationAgentOnNativeHost(
+    ...args: Parameters<WorkerAgentLaunchers['startsOnNativeHost']>
+  ): Promise<boolean> {
+    return this.workerAgentLaunchers.startsOnNativeHost(...args)
   }
 
   validateOrchestrationAgentLauncher(

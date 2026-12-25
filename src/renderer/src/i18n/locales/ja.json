@@ -40,6 +40,27 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "sidebarSections": {
+      "title": "サイドバーのセクション",
+      "hide": "このセクションを非表示",
+      "customize": "サイドバーをカスタマイズ",
+      "open": "サイドバーの設定",
+      "intro": {
+        "title": "サイドバーを自分好みに",
+        "body": "使うセクションだけを表示できます: プロジェクト、Bots、または新しいスレッド表示。",
+        "notNow": "後で",
+        "preview": "試してみる",
+        "previewTitle": "表示するセクションを選択",
+        "previewBody": "切り替えるとすぐにサイドバーに反映されます。変更を元に戻すには「戻る」を選んでください。",
+        "failed": "サイドバーの設定を保存できませんでした。もう一度お試しください。",
+        "laterTitle": "サイドバーは変更されていません",
+        "laterDescription": "セクションは「設定 › 外観」からいつでも表示・非表示を切り替えられます。",
+        "keptTitle": "サイドバーのセクションを保存しました",
+        "keptDescription": "「設定 › 外観」からいつでも変更できます。"
+      },
+      "description": "少なくとも 1 つのセクションを表示したままにしてください。",
+      "botsUnavailable": "Bots はオフになっています。"
+    },
     "pages": {
       "groups": {
         "agents": "Agent",
@@ -185,7 +206,17 @@
         "increase": "フォントサイズを大きくする"
       },
       "manageSessions": {
-        "degraded": "新しいローカルシェルは Orca を終了すると閉じます。Orca を終了してもターミナルを維持するには、デーモンを再起動してください。"
+        "currentHost": "現在のターミナルホスト上",
+        "degraded": "新しいローカルシェルは Orca を終了すると閉じます。Orca を終了してもターミナルを維持するには、デーモンを再起動してください。",
+        "hostStarted": "ホスト起動: {{when}}",
+        "olderHosts": "アップデート前から残っている古いターミナルホスト上",
+        "olderHostsRemaining": "古いホスト上の一部のセッションがまだ実行中の可能性があります。",
+        "olderHostsStopFailed": "古いホスト上のセッションを停止できませんでした。",
+        "olderHostsStopped": "古いホスト上のすべてのセッションを停止しました。",
+        "stopAll": "すべて停止",
+        "stopAllOlderHosts": "古いホスト上ですべて停止",
+        "stopOlderHostsDescription": "古いターミナルホスト上の一覧にあるすべてのセッションと、その Agent を強制終了します。タブが開いているセッションも対象です。保存されていない作業はすべて失われます。これを元に戻すことはできません。",
+        "stopOlderHostsTitle": "古いホスト上のすべてのセッションを停止しますか？"
       }
     },
     "appearance": {
@@ -3617,6 +3648,11 @@
           "copilotNoWslSignIn": "WSL ({{distro}}) に GitHub Copilot CLI のサインイン情報が見つかりません — そこで `copilot login` を実行してください。",
           "copilotUnexpectedUsageResponse": "GitHub Copilot 使用量 API から予期しない応答がありました。",
           "copilotCreditsNotReadYet": "Copilot CLI のログイン情報は見つかりましたが、AI クレジットをまだ読み取れませんでした。Copilot CLI コマンドを実行するか、`gh auth login` で同じアカウントにサインインしてください。",
+          "copilotCachedGhSignedOut": "Copilot CLI のキャッシュされた使用量を表示しています。更新するには `gh auth login` でサインインしてください。",
+          "copilotCachedGhMissing": "Copilot CLI のキャッシュされた使用量を表示しています。更新するには GitHub CLI をインストールしてサインインしてください。",
+          "copilotCachedGhMismatch": "@{{copilotLogin}} の Copilot CLI のキャッシュされた使用量を表示しています。GitHub CLI は @{{ghLogin}} としてサインインしています。",
+          "copilotCachedRefreshFailed": "GitHub CLI で Copilot CLI のキャッシュされた使用量を更新できませんでした。",
+          "copilotCachedWslGhSetup": "WSL ({{distro}}) の Copilot CLI のキャッシュされた使用量を表示しています。更新するには、Windows の GitHub CLI に @{{login}} としてサインインしてください。",
           "grokRefreshCancelled": "Grok の使用量更新がキャンセルされました。",
           "grokCapabilityCheckFailed": "Grok CLI の機能チェックに失敗しました",
           "grokUsageTimedOut": "Grok の使用量リクエストがタイムアウトしました",
@@ -3846,9 +3882,9 @@
         "pasteTooLarge": "貼り付け内容が大きすぎます。"
       },
       "useMacosTccPromptNotice": {
-        "titleOne": "macOS がファイルの確認ダイアログを表示しました",
+        "fileAccessTitle": "macOS がファイルアクセスを確認しました",
         "titleMany": "macOS がファイルの確認ダイアログを {{count}} 回表示しました",
-        "subtitle": "フルディスクアクセスを有効にすると、こうした確認ダイアログが表示されなくなります。",
+        "subtitle": "フルディスクアクセスでこれらの確認を減らせます。",
         "enable": "フルディスクアクセスをオンにする",
         "close": "閉じる",
         "dismiss": "今後表示しない"
@@ -4567,6 +4603,26 @@
         "moreActions": "その他の操作",
         "markedReady": "PR をレビュー可能にしました",
         "markReadyFailed": "レビュー可能にできませんでした",
+        "reviewSubmitAction": "レビューを送信",
+        "reviewPlaceholder": "コメントを残す",
+        "reviewSummary": "レビューの概要",
+        "reviewComment": "コメント",
+        "reviewCommentNote": "承認せずにフィードバックを残します。",
+        "reviewApprove": "承認",
+        "reviewApproveNote": "この変更はマージできます。",
+        "reviewRequestChanges": "変更を要求",
+        "reviewRequestChangesNote": "マージ前に対応が必要なフィードバックです。",
+        "reviewSubmit": "レビューを送信",
+        "reviewApproved": "PR を承認しました",
+        "reviewChangesRequested": "変更を要求しました",
+        "reviewCommented": "レビューを送信しました",
+        "reviewFailed": "レビューの送信に失敗しました",
+        "approveCommentPlaceholder": "コメントを残す（任意）",
+        "approveSubmit": "PR を承認",
+        "approvedState": "承認済み",
+        "approvedByYou": "この PR を承認しました",
+        "approveOwnUnavailable": "GitHub では自分の PR を承認できません",
+        "reviewOwnVerdictUnavailable": "自分の PR では使用できません。",
         "filesTab": "ファイル",
         "hideWhitespace": "空白を非表示",
         "diffUnified": "インライン",
@@ -7660,7 +7716,8 @@
           "deleteFailed": "Orca はこれをクラウドから削除できませんでした。",
           "deleted": "クラウドから削除しました",
           "moreActions": "{{name}} のその他の操作",
-          "deletePackage": "クラウドから削除"
+          "deletePackage": "クラウドから削除",
+          "deleteWithLinks": "すべてのリンクごと削除"
         },
         "SkillSharedLinksView": {
           "loading": "共有リンクを読み込み中…",
@@ -14067,6 +14124,7 @@
           "gitRefInvalid": "# の後のバージョンは有効なタグ、ブランチ、またはコミット名ではありません。",
           "gitRefNotFound": "このリポジトリには {{value0}} という名前のタグまたはブランチがありません。",
           "gitUnreachable": "このリポジトリを読み取れませんでした。URL と、Git アカウントがアクセスできるかを確認してください。",
+          "gitConnectionFailed": "接続できませんでした。URL と接続を確認してください。",
           "resolvedLatestTag": "最新バージョンの {{value0}} (コミット {{value1}}) をインストールします。",
           "resolvedTag": "{{value0}} (コミット {{value1}}) をインストールします。",
           "resolvedBranch": "ブランチ {{value0}} の現在の状態 (コミット {{value1}}) をインストールします。",
@@ -14977,6 +15035,7 @@
           "forceUpdate": "強制更新",
           "chip": "WSL",
           "notStartedAsWslHost": "このサーバーは SSH ホストによって起動されたため、プロジェクトをここへ移動できません。解決するには WSL ホストとして再起動してください。",
+          "distroIdUnproven": "このサーバーは、Windows がこのディストリビューションに割り当てた ID なしで起動されたため、プロジェクトをここへ移動できません。解決するには再起動してください。",
           "restartAsWslHost": {
             "button": "WSL ホストとして再起動",
             "title": "WSL ホストとして再起動しますか？",
@@ -16067,11 +16126,11 @@
             "a1f2c8d901": "表示"
           },
           "SourceControl": {
+            "1406954883": "すべてのメモをクリア…",
             "memberPushSkipped": "ローカルにコミットしました。別の操作が進行中です。完了してからプッシュしてください。",
             "memberReviewChanged": "リポジトリに変更がありました。表示を更新し、変更内容を確認してからもう一度お試しください。",
             "incompleteTaskIndex": "ソース管理ですべての変更を表示できません。変更を減らし、表示を更新してからコミットしてください。",
             "createPrIntentReviewStaged": "ステージ済みの変更を確認してから、「PR を作成」または「MR を作成」を再試行してください。",
-            "1406954883": "すべてのメモをクリア…",
             "conflictsSection": "競合",
             "cc05b2d088": "ファイルエクスプローラーで開く",
             "03194cfff4": "ここで開いた競合から派生したローカルセッション状態。",
@@ -22667,9 +22726,6 @@
         "openTerminal": "ターミナルで回答する",
         "recommended": "おすすめ",
         "stepOf": "{{value0}} / {{value1}}",
-        "answered": "回答済み",
-        "previous": "前の質問",
-        "nextQuestion": "次の質問",
         "back": "戻る",
         "skipAndSubmit": "スキップして送信",
         "questionStepLabel": "{{value0}}、{{value1}} / {{value2}}",
@@ -22844,6 +22900,7 @@
         "modelFallback": "Claude がモデルを切り替えました: {{from}} → {{to}}。",
         "forkedFrom": "分岐元",
         "forkedFromUnknown": "別のチャットから分岐",
+        "forkedFromSchedules": "スケジュールされたタスクは元のチャットに残っています。",
         "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agent が停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
         "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
         "orcaStopReboot": "この応答の処理中に {{machine}} が再起動しました。",
@@ -23048,6 +23105,22 @@
         "last-check": "前回の目標チェック",
         "set": "目標",
         "checks_one": "{{count}} 件のチェック"
+      },
+      "piGoal": {
+        "label": "目標",
+        "statusLabel": "状態",
+        "objectiveLabel": "目標",
+        "usageLabel": "使用量",
+        "tokenUsage": "{{used}} / {{budget}} トークン",
+        "status": {
+          "active": "アクティブ",
+          "continuation": "継続中",
+          "paused": "一時停止中",
+          "resumed": "再開",
+          "cleared": "削除済み",
+          "budgetLimited": "予算に到達",
+          "complete": "達成"
+        }
       },
       "fileLinks": {
         "notFound": "ファイルが見つかりません: {{value0}}",
@@ -25198,6 +25271,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "このスイッチはこのコンピューターだけに適用されます。Orca が WSL または SSH 経由でセットアップしたサーバーは、匿名の使用状況データを自分では送信しません。Orca アプリを実行している別のコンピューターには、専用のスイッチがあります。",
+        "diagnosticsThisComputer": "このファイルの対象はこのコンピューターの Orca で、{{host}} の Orca は含まれません。",
         "loadFailed": "このホストの設定を読み込めませんでした。",
         "updateHostToChange": "この設定を変更するには、{{host}} の Orca を更新してください。",
         "updateFailed": "{{host}} の設定を更新できませんでした。",
@@ -26850,6 +26925,7 @@
         "alreadyAdded": "{{distro}} はすでにホストです。",
         "distroStopped": "一覧の読み取り後に {{distro}} が停止しました。「起動して追加」を選択して起動してください。",
         "distroUnverifiable": "WSL から {{distro}} が実行中かどうかの応答がありませんでした。一覧を更新するか、ダイアログから追加してください（必要に応じて起動します）。",
+        "distroListUnavailable": "インストール済みの WSL ディストリビューションの一覧を Windows から取得できませんでした。しばらくしてからもう一度お試しください。",
         "wsl1": "{{distro}} は Orca がサポートを終了した WSL 1 を使用しています。Windows のターミナルで次のコマンドを実行し、WSL 2 に変換してください: {{command}}",
         "notRegistered": "{{distro}} はインストール済みの WSL ディストリビューションではありません。Windows のターミナルで {{command}} を実行してインストール済みのものを確認するか、再インストールしてからやり直してください。",
         "sshManaged": "{{distro}} ではすでに「{{server}}」の Orca サーバーが実行されており、このコンピュータは SSH 経由で接続しています。先にそのサーバーを削除してください。WSL ホストへの移行はまだサポートされていません。"
@@ -28100,7 +28176,7 @@
       "chatBillingDetail": "従量課金",
       "chatBillingShort": "GCP",
       "loginNow": "現在の agy のログイン",
-      "signedInUnread": "agy はサインイン済みです",
+      "signedInUnread": "サインイン済み",
       "unreadDetail": "どのアカウントかを確認するにはアカウントを表示してください。macOS がキーチェーンへのアクセス許可を求めることがあります。",
       "showAccount": "アカウントを表示",
       "agyCli": "agy CLI",
@@ -30145,7 +30221,17 @@
     "pasteImageFile": "GitHub に添付するには、画像をファイルとして貼り付けてください。",
     "imageUploadFailed": "画像を添付できませんでした: {{message}}",
     "imageUploadError": "GitHub はこの画像をアップロードできませんでした。",
-    "waitForImageUploads": "画像のアップロードが完了するまで待ってから、もう一度 [PR を作成] を実行してください。"
+    "waitForImageUploads": "画像のアップロードが完了するまで待ってから、もう一度 [PR を作成] を実行してください。",
+    "hiddenComment": {
+      "abuse": "{{author}} のコメントは不正利用としてマークされました",
+      "duplicate": "{{author}} のコメントは重複としてマークされました",
+      "lowQuality": "{{author}} のコメントは低品質としてマークされました",
+      "offTopic": "{{author}} のコメントはトピック外としてマークされました",
+      "outdated": "{{author}} のコメントは古い内容としてマークされました",
+      "resolved": "{{author}} のコメントは解決済みとしてマークされました",
+      "spam": "{{author}} のコメントはスパムとしてマークされました",
+      "hidden": "{{author}} の非表示コメント"
+    }
   },
   "agentPicker": {
     "refreshModels": "モデルを更新",
@@ -30272,6 +30358,7 @@
       "automationsPendingMany": "{{n}} 件のオートメーションがホスト上で一時的にオフになっています。Orca はホストに再びオンにするよう要求し続けます。",
       "reset": "移動は停止し、すべて元に戻されました。プロジェクトは以前と同じようにこのコンピュータで動作します。一時停止したターミナルは、開くと再び開始されます。",
       "resetReason": "停止した理由: {{detail}}",
+      "resetHostNotProven": "{{distro}} の Orca サーバーは、このディストリビューションで動作していることを確認できませんでした。Orca を終了して開き直し、設定で {{distro}} ホストに接続してください。ホストに「WSL ホストとして再起動」が表示されたら選択し、もう一度お試しください。",
       "waiting": "移動は {{distro}} ホストに届いた可能性がありますが、ホストが応答しません。応答するまで、これらのプロジェクトはここで読み取り専用のままです。設定でホストに接続してから、このダイアログを再び開いて移動を開始してください。Orca は先にこの移動を完了するか取り消します。",
       "reloading": "再読み込みしています…",
       "reload": "今すぐ再読み込み",
@@ -30320,13 +30407,17 @@
       "unknownTerminalService": "別のバージョンのターミナルサービスがまだ実行中かどうかを Orca が判断できないため、何も移動されませんでした。1 分後にもう一度お試しください。繰り返し発生する場合は、コンピュータを再起動してください。",
       "scopeChanged": "移動の準備中にプロジェクトが変更されたため、何も移動されませんでした。プロジェクトを確認して、もう一度お試しください。",
       "cancelled": "移動をキャンセルしました。何も移動されませんでした。",
+      "earlierMoveWaitsForText": "この移動は開始されませんでした。Orca は {{distro}} への以前の移動をまだ完了しておらず、以下のファイルの未保存の変更を待っています。変更を保存するか元に戻してから、もう一度お試しください。ファイルが開いていない場合は、編集した変更ビュー（「すべての変更」など）をもう一度開いてください。Orca を再起動しても以前の移動は完了しますが、これらの変更が失われることがあります。",
+      "cancelledAfterPause": "移動をキャンセルしました。何も移動されませんでした。一時停止したターミナルは、開くと再び開始されます。",
       "finishedEarlierMove": "Orca は先に {{distro}} への以前の移動を完了しました。ウィンドウを再読み込みしてから、この移動をもう一度開始してください。",
       "hostLaunchUnproven": "{{distro}} の Orca サーバーはこのバージョンの Orca で動作していますが、これらのプロジェクトを受け入れられないため、更新しても解決しません。SSH ホストなど、WSL ホスト以外から起動された可能性があります。設定で {{distro}} ホストを削除してから、もう一度追加してください。",
       "hostNotWslLaunched": "{{distro}} の Orca サーバーは WSL ホストとして起動されていないため（通常はこのディストリビューション用の SSH ホストから起動されています）、これらのプロジェクトを受け入れられません。更新しても解決しません。設定の {{distro}} ホストで「WSL ホストとして再起動」を選んでから、もう一度お試しください。",
+      "hostDistroIdUnproven": "{{distro}} の Orca サーバーは、Windows がこのディストリビューションに割り当てた ID なしで起動されたため、これらのプロジェクトを受け入れられません。設定の {{distro}} ホストで「WSL ホストとして再起動」を選んでから、もう一度お試しください。",
       "mappedDriveUnverifiable": "一部のプロジェクトが保存されているドライブ文字を Orca が確認できませんでした。ドライブが接続されていることを確認してから、もう一度お試しください。",
       "nothingMovable": "これらのプロジェクトはいずれも、まだ {{distro}} ホストへ移動できません。それぞれに理由が表示されています。",
-      "unsavedTextNotKept": "次のファイルの未保存の変更を移動時に保持できないため、何も移動されませんでした。保存するか閉じてから、もう一度お試しください:",
-      "windowNotSaved": "Orca のウィンドウが未保存のテキストを時間内に保存できなかったため、何も移動されませんでした。もう一度お試しください。"
+      "unsavedTextNotKept": "以下のファイルの未保存の変更を移動時に保持できないため、何も移動されませんでした。変更を保存するか元に戻してから、もう一度お試しください。ファイルが開いていない場合は、編集した変更ビュー（「すべての変更」など）をもう一度開いてください。Orca を再起動しても移動できるようになりますが、これらの変更が失われることがあります。",
+      "windowNotSaved": "Orca のウィンドウが未保存のテキストを時間内に保存できなかったため、何も移動されませんでした。もう一度お試しください。",
+      "windowNotPaused": "Orca のウィンドウ「{{window}}」を一時停止できなかったため、何も移動されませんでした。もう一度お試しください。繰り返し発生する場合は、先にそのウィンドウを閉じてください。"
     },
     "step": {
       "preparing": "準備中",
@@ -30406,6 +30497,9 @@
       "distroReplacedRegistryUnreadable": "Windows の WSL ディストリビューション一覧を読み取れなかったため、何も移動していません。もう一度「ホストへ移動」を選んでください。",
       "distroReplacedMoveRunning": "{{distro}} ホストへの移動がすでに実行中です。完了したら、もう一度「ホストへ移動」を選んでください。",
       "deferred": "{{distro}} ホストへの移動を完了しようとしています。一部のターミナルまたはチャットがまだ使用中です。",
+      "waitingConnectFailed": "Orca が接続できなかったため、{{distro}} ホストへの移動は待機中です。",
+      "waitingConnectOnLaunchOff": "「起動時に接続」がオフのため、{{distro}} ホストへの移動は待機中です。続行するには「再確認」を選択してください。",
+      "waitingTryFailed": "{{distro}} ホストへの前回の移動はうまくいきませんでした。もう一度試すには「再確認」を選択してください。",
       "stuck": "{{distro}} ホストへの以前の移動がまだ完了していません。",
       "declined": "これらのプロジェクトをこのコンピューターに戻したため、移動は一時停止しています。",
       "stateLost": "{{distro}} に対する以前の選択内容が失われたため、Orca がこれらのプロジェクトを自動的に移動することはありません。",
@@ -34858,6 +34952,7 @@
         "step2Title": "Discord に追加",
         "step2Desc": "サーバーに Orca アプリをインストールするか、サーバー管理者に 1 回限りの招待リンクを共有してください。",
         "existingServers": "インストール済みのサーバー",
+        "newServers": "招待後に追加されたサーバー",
         "addToServer": "追加",
         "step2InviteHint": "この招待リンクは Orca アプリのインストール専用です。Discord アカウントは連携されません。自分で承認するか、サーバー管理者に 1 回限りの招待リンクを送ってください。",
         "preparingLink": "招待リンクを準備中…",
@@ -35329,7 +35424,6 @@
       "add": "ボットやグループチャットを追加",
       "delete": "フォルダーを削除",
       "keep": "「{{name}}」を削除しますか？ボットとグループチャットは最上位に戻ります。会話はすべて保持されます。",
-      "destination": "移動先",
       "moveInto": "選択した項目を「{{name}}」に移動します。",
       "moveCount": "選択した項目を新規フォルダーに移動します ({{count}})。",
       "explain": "関連するボットとグループチャットをサイドバーでまとめます。",
@@ -35349,7 +35443,6 @@
       "imageError": "この画像を読み込めませんでした。別のファイルをお試しください。",
       "formats": "PNG、JPEG、WebP（10 MB まで）",
       "local": "このコンピュータ",
-      "find": "ボットとグループチャットを検索",
       "noMore": "ほかに利用できるボットやグループチャットはありません。",
       "move": "フォルダーに移動",
       "up": "上へ移動",
@@ -35704,6 +35797,7 @@
     "toolsLabel": "アプリのツール",
     "workspaces": "ワークスペース",
     "more": "その他",
+    "resources": "リソース",
     "customize": "カスタマイズ",
     "pageRegion": "ページ",
     "account": "アカウント",
@@ -35779,7 +35873,7 @@
     "accessRequest": "{{name}} がアクセスをリクエストしました",
     "accessContext": "アクセスリクエスト · {{source}}",
     "caughtUp": "すべて確認済みです",
-    "caughtUpDetail": "返信待ちの Agent、対応が必要なボットのタスク、完了した作業がここに表示されます。実行中の Agent はワークスペースカードに表示されます。",
+    "caughtUpDetail": "Agentの通知がここに届きます。",
     "itemNeedsYou": "要対応",
     "itemNoLongerNeedsYou": "対応不要になりました",
     "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",

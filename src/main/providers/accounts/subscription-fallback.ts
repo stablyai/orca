@@ -7,7 +7,7 @@ import type {
   RateLimitWindow,
   RateLimitBucket
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { validFallbacks, type BotAgentSetup } from '../../../shared/bots/bot-agent-setup'
+import { validFallbacks, type BotAgentSetup } from '../../../shared/bots/settings/bot-agent-setup'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getSelectedClaudeAccountIdForTarget } from '../../claude-accounts/selection/runtime-selection'
 import { normalizeCodexRuntimeSelection } from '../../codex-accounts/account-management/runtime-selection'

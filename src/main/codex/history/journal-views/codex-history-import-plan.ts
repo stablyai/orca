@@ -1,4 +1,4 @@
-import { codexHistoryBody } from '../../structured/journal/codex-kept-tool'
+import { codexHistoryBody } from './codex-history-body'
 import { projectCodexHistoryItem } from './codex-history-projection'
 import { isDeepStrictEqual } from 'node:util'
 import { CodexSubagentExecutions } from '../../structured/background-work/codex-subagent-executions'

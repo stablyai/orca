@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { BotAgentSetupSchema } from '../../bots/bot-agent-setup'
+import { BotAgentSetupSchema } from '../../bots/settings/bot-agent-setup'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import {

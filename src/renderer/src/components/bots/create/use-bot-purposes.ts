@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { botTemplateText } from '../../../../../shared/bots/bot-template-text'
+import { botTemplateText } from '../../../../../shared/bots/create/bot-template-text'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { botRefKey, forEachBotHost } from '@/lib/bot-hosts'
-import type { BotRosterEntry } from '../../../../../shared/bot-roster'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 // One list for every surface, keyed by botRefKey: each host reads each SOUL.md once per ask, however many chats show it.
@@ -16,7 +15,7 @@ const read = (): ReadonlyMap<string, string> => purposes
 /** Ask the host again; asks already on their way are shared. */
 export function refreshBotPurposes(): Promise<void> {
   inFlight ??= forEachBotHost(({ target }) =>
-    callRuntimeRpc<{ bots: BotRosterEntry[] }>(target, 'bots.roster', { withoutChats: true })
+    callRuntimeRpc(target, 'bots.roster', { withoutChats: true })
   )
     .then((answers) => {
       purposes = new Map(

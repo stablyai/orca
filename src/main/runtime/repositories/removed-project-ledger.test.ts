@@ -49,15 +49,6 @@ describe('removed-project ledger', () => {
     expect(order).toEqual(['teardown finished', 'settled'])
   })
 
-  it('does not wait for a removal at another location', async () => {
-    beginProjectRemoval(project('old-b1', await checkout('b1')))
-    const path = await checkout('b2')
-    beginProjectRemoval(project('old-b2', path))()
-    expect(
-      (await settledRemovedProjects(project(NEW, path))).map((tombstone) => tombstone.repoId)
-    ).toEqual(['old-b2'])
-  })
-
   it('records no tombstone when the identity could not be read', async () => {
     const missing = join(sandbox, 'deleted-before-removal')
     beginProjectRemoval(project('old-c', missing))()

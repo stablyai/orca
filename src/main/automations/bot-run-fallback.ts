@@ -5,7 +5,7 @@ import {
   botAutomationSetup,
   withoutBackupsOn,
   type BotAgentSetup
-} from '../../shared/bots/bot-agent-setup'
+} from '../../shared/bots/settings/bot-agent-setup'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AutomationBotLauncher } from './launch/automation-launch'
 type Request = Parameters<AutomationBotLauncher>[0]

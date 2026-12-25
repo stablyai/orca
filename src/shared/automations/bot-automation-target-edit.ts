@@ -11,7 +11,7 @@ import {
   isConnectorSource,
   type AutomationEventSource
 } from '../automation-event-triggers'
-import { sameBotAgentSetup } from '../bots/bot-agent-setup'
+import { sameBotAgentSetup } from '../bots/settings/bot-agent-setup'
 import { botResultsPlace } from '../automation-bot-target'
 
 /** A chat has its own agent. Only a fresh conversation can use launch overrides. */

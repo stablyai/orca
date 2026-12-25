@@ -17,7 +17,7 @@ import { resolveWorkerWorktreeCreationTarget } from './placement/worker-worktree
 import {
   BotAgentSetupSchema,
   validFallbacks
-} from '../../../../../../../shared/bots/bot-agent-setup'
+} from '../../../../../../../shared/bots/settings/bot-agent-setup'
 import { agentChatPermissionModes } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { chooseSubscription } from '../../../../../../providers/accounts/subscription-fallback'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
