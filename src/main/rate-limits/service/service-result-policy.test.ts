@@ -1,30 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type {
-  ProviderRateLimits,
-  RateLimitState
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { AccountStreamUsage } from './service-publication'
-import { RateLimitServiceResultPolicy } from './service-result-policy'
-
-vi.mock('../providers/grok/grok-auth', () => ({
-  readGrokAuthSession: () => ({ status: 'missing' })
-}))
-
-class TestResultPolicy extends RateLimitServiceResultPolicy {
-  protected getState(): Promise<RateLimitState> {
-    return Promise.reject(new Error('unused'))
-  }
-  protected pushToRenderer(): void {}
-  protected getStateForAccountStream(): Promise<AccountStreamUsage> {
-    return Promise.reject(new Error('unused'))
-  }
-  protected isProviderUsageEnabled(): boolean {
-    return true
-  }
-  apply(fresh: ProviderRateLimits, previous: ProviderRateLimits | null): ProviderRateLimits {
-    return this.applyStalePolicy(fresh, previous)
-  }
-}
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { applyStalePolicy } from './service-result-policy'
 
 const START_MS = Date.parse('2026-11-30T12:00:00Z')
 const grokSlot = (accountId: string) => ({ accountId, runtime: 'host' as const, wslDistro: null })
@@ -73,7 +49,7 @@ const grokPlanRejection = (accountId?: string): ProviderRateLimits => ({
   }
 })
 
-describe('RateLimitServiceResultPolicy', () => {
+describe('applyStalePolicy', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.setSystemTime(START_MS)
@@ -84,10 +60,9 @@ describe('RateLimitServiceResultPolicy', () => {
   })
 
   it('preserves attemptedAccount across an unstamped transient error so same-account Grok plan rejection keeps quota while different-account and unstamped rejections clear it (#73964)', () => {
-    const policy = new TestResultPolicy()
     const stampedOk = grokCliWeeklyOk(34, 'alice@x.test')
 
-    const afterTransientError = policy.apply(grokTransientError(), stampedOk)
+    const afterTransientError = applyStalePolicy(grokTransientError(), stampedOk)
     expect(afterTransientError).toMatchObject({
       status: 'error',
       weekly: { usedPercent: 34 },
@@ -99,7 +74,7 @@ describe('RateLimitServiceResultPolicy', () => {
       }
     })
 
-    expect(policy.apply(grokPlanRejection('alice@x.test'), afterTransientError)).toMatchObject({
+    expect(applyStalePolicy(grokPlanRejection('alice@x.test'), afterTransientError)).toMatchObject({
       status: 'error',
       weekly: { usedPercent: 34 },
       usageMetadata: {
@@ -111,13 +86,13 @@ describe('RateLimitServiceResultPolicy', () => {
       }
     })
 
-    expect(policy.apply(grokPlanRejection('bob@x.test'), afterTransientError)).toMatchObject({
+    expect(applyStalePolicy(grokPlanRejection('bob@x.test'), afterTransientError)).toMatchObject({
       status: 'unavailable',
       weekly: null,
       usageMetadata: { attemptedAccount: grokSlot('bob@x.test') }
     })
 
-    expect(policy.apply(grokPlanRejection(), afterTransientError)).toMatchObject({
+    expect(applyStalePolicy(grokPlanRejection(), afterTransientError)).toMatchObject({
       status: 'unavailable',
       weekly: null
     })
