@@ -37,7 +37,7 @@ export type ChainedOfferServer = Pick<
   | 'getBoundWebSocketHost'
   | 'getDeviceRegistry'
   | 'discardPendingMobilePairingDevice'
->
+> & { pairingAddress: string | null }
 
 export async function createDelegatedPhoneServerOffer(
   server: ChainedOfferServer,
@@ -81,6 +81,7 @@ export async function createPairedDesktopMobileOffer(
     {
       connectionMode: params.connectionMode,
       rotate: params.rotate,
+      pairingAddress: server.pairingAddress,
       name: `Mobile ${new Date().toLocaleDateString()}`,
       fallbackToLocalOnRelayFailure: false,
       noLanGuidance: DESKTOP_NO_LAN_ROUTE_GUIDANCE,
@@ -103,6 +104,7 @@ async function createChainedMobileOffer(
   options: {
     connectionMode: 'automatic' | 'local-only'
     rotate?: boolean
+    pairingAddress?: string | null
     name: string
     fallbackToLocalOnRelayFailure: boolean
     noLanGuidance: string
@@ -114,7 +116,7 @@ async function createChainedMobileOffer(
   const bound = server.getBoundWebSocketHost()
   const address =
     bound !== null && pinnedListenerAddress(bound) !== null
-      ? await getDefaultPairingAddress(bound, lookup)
+      ? (options.pairingAddress ?? (await getDefaultPairingAddress(bound, lookup)))
       : null
   const offer = {
     address,

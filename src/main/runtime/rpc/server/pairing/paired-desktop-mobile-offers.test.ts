@@ -21,6 +21,7 @@ import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcRequest } from '../../core'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { OrcaRuntimeRpcServer } from '../runtime-rpc'
+import { WebSocketListener } from '../websocket-listener'
 import type { DeviceEntry } from './device-entry'
 
 class TestRpcServer extends OrcaRuntimeRpcServer {
@@ -78,6 +79,48 @@ function mockRelayProvider(mode: 'ok' | 'signed-out') {
 describe('paired desktop mobile offers security boundary', () => {
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('uses the serve pairing address in a desktop-issued phone QR only for a network listener', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-mobile-address-'))
+    const server = new TestRpcServer({
+      runtime: new OrcaRuntimeService(),
+      userDataPath,
+      enableWebSocket: true,
+      wsPort: 0,
+      serveNetworkSources: {
+        allowPublic: false,
+        refusePublic: true,
+        pairingAddress: 'https://orca.example.com:8443/runtime'
+      }
+    })
+    await server.start()
+    try {
+      const desktop = server.createPairingOffer({ address: '127.0.0.1', scope: 'runtime' })
+      if (!desktop.available) {
+        throw new Error('Expected desktop pairing offer')
+      }
+      const registry = server.getDeviceRegistry()!
+      registry.updateLastSeen(desktop.deviceId)
+      const offers = server.inspectPairedDesktopGate(registry.getDevice(desktop.deviceId)!)!
+      const create = () => offers.create({ connectionMode: 'local-only' })
+      expect(await create()).toMatchObject({ available: false, reason: 'no_route' })
+
+      // Model a container listener without opening a network port on the test machine.
+      using _bound = vi
+        .spyOn(WebSocketListener.prototype, 'bound', 'get')
+        .mockReturnValue('172.18.0.2')
+      const phone = await create()
+      if (!phone.available) {
+        throw new Error(phone.reason)
+      }
+      expect(decodePairingOffer(phone.pairingUrl).endpoint).toBe(
+        'wss://orca.example.com:8443/runtime'
+      )
+    } finally {
+      await server.stop()
+      rmSync(userDataPath, { recursive: true, force: true })
+    }
   })
 
   it('allows only top-level runtime pairings and isolates own-added mobile devices', async () => {
