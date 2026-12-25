@@ -14,6 +14,7 @@ import {
   secretRequestFolder,
   sweepStaged
 } from './secret-request-files'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export type SecretRequestKeepers = {
   listProjects: () => Project[]
@@ -61,7 +62,7 @@ async function keep(
     declareProjectSecret(keepers, project.id, name)
   } catch (error) {
     // No rollback: deleting by name could drop a binding another write stored meanwhile.
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     throw new Error(
       `${reason} The value is sealed on this host as ${name}, replacing any earlier value; it applies once ${name} is declared in the project.`,
       { cause: error }

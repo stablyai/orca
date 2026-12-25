@@ -11,6 +11,7 @@ import {
   useSecretRequests,
   type HostedSecretRequest
 } from './use-secret-requests'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export function SecretRequestCard({
   request,
@@ -38,7 +39,7 @@ export function SecretRequestCard({
       () => setValue(''),
       (error: unknown) => {
         setBusy(false)
-        setFailure(error instanceof Error ? error.message : String(error))
+        setFailure(errorMessage(error))
       }
     )
   }

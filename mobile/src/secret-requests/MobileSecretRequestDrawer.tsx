@@ -14,6 +14,7 @@ import {
   type SecretRequestCard
 } from '../../../src/shared/secret-requests/secret-request-contract'
 import { useMobileSecretRequests, type MobileSecretResponse } from './use-mobile-secret-requests'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 /** The oldest open request on this host; one put aside stays hidden until it ends. */
 export function MobileSecretRequestLayer({ hostId }: { hostId: string | undefined }) {
@@ -66,7 +67,7 @@ function MobileSecretRequestDrawer({
       () => setValue(''),
       (failure: unknown) => {
         setBusy(false)
-        setError(failure instanceof Error ? failure.message : String(failure))
+        setError(errorMessage(failure))
       }
     )
   }

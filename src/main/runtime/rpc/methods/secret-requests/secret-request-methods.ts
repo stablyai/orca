@@ -31,6 +31,7 @@ import {
 import { createSecretRequestDelivery } from '../../../../secret-requests/secret-request-delivery'
 import { rememberKnownSecret } from '../../../../../shared/observability/known-secret-redaction'
 import { createSecretVerifyStore } from '../../../../secret-requests/secret-verify-store'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 const SECRET_REQUEST_TTL_MS = 30 * 60_000
 
@@ -115,7 +116,7 @@ function targetOf(params: SecretRequestCreateParams, ctx: RpcContext): SecretReq
   try {
     requireEncryptedSecretStore()
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     throw new InvalidArgumentError(
       `${reason.replace(/\.$/, '')}. Use --scope once to hand it over without keeping it.`
     )
@@ -167,7 +168,7 @@ function requesterOf(
 }
 
 function friendly(error: unknown): never {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (message === 'secret_request_not_found') {
     throw new InvalidArgumentError('No such secret request on this host.')
   }

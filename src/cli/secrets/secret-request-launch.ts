@@ -5,6 +5,7 @@ import { overlayEnvironmentVariables } from '../../shared/shell/launch/environme
 import { RuntimeClientError } from '../runtime/connection/types'
 import { prepareMcpCommandLaunch } from '../mcp/mcp-command-launch'
 import { createSecretOutputRedactor } from './secret-output-redaction'
+import { errorMessage } from '../../shared/errors/error-message'
 
 // A background process can keep the command's pipes open after it exits; trailing output gets this long.
 const OUTPUT_DRAIN_GRACE_MS = 250
@@ -23,7 +24,7 @@ export function prepareLaunch(name: string, command: string[], cwd: string): Pre
       preserveUserDataPath: true
     })
   } catch (error) {
-    throw refuse(error instanceof Error ? error.message : String(error))
+    throw refuse(errorMessage(error))
   }
   // A path is returned as written, so check it here too: PATH lookups already found a program.
   if (!isLaunchableFile(launch.program)) {
