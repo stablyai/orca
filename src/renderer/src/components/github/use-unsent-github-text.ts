@@ -5,7 +5,9 @@ import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-un
 import { githubWorkItemTargetKey } from '../../../../shared/github/work-items/work-item-target'
 
 /** One text box of the open issue or pull request; its unsent text outlives the page. */
-export function useUnsentGitHubText(box: 'review' | 'approval' | 'comment' | `reply:${number}`) {
+export function useUnsentGitHubText(
+  box: 'review' | 'approval' | 'comment' | 'description' | `reply:${number}`
+) {
   const item = useGitHubWorkItemTarget()
   const instanceId = useId()
   const itemKey = item

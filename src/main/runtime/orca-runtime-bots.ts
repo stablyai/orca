@@ -41,7 +41,7 @@ import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/chat-tree/bot-chat-tree-index'
 import { BotChatTreeWorkerCache } from '../bots/chat-tree/bot-chat-tree-worker-cache'
 import { pairedBotRosterCache } from '../bots/hosts/paired-bot-rosters'
-import type { DispatchRowChange } from './orchestration/db/worker-status-notice'
+import type { DispatchRowNotice } from './orchestration/db/worker-status-notice'
 import { runtimeBotItems } from '../bots/items/runtime-bot-items'
 import { botItemOfReport } from '../bots/items/bot-item-report-fact'
 import { botItemOwnerOfMail } from '../bots/items/bot-item-owner-admission'
@@ -368,14 +368,16 @@ export abstract class OrcaRuntimeWithBots extends RuntimeWorkspaceCommands {
     }
   }
 
-  protected botDispatchChanged(dispatchId: string | null, change: DispatchRowChange): void {
+  protected botDispatchChanged(
+    ...[dispatchId, change, workerSessionId]: Parameters<DispatchRowNotice>
+  ): void {
     this.botChatTreeWorkers.rowChanged(dispatchId, change)
     this.botItems.workersWritten(dispatchId === null ? [] : [dispatchId], change === 'deleted')
     if (change !== 'deleted') {
       this.botItems.dispatchChanged(dispatchId)
     }
     if (this.botChatTreeIndex) {
-      this.botChatTreeIndex.dispatchLinkChanged(dispatchId, change)
+      this.botChatTreeIndex.dispatchLinkChanged(dispatchId, change, workerSessionId)
     } else {
       this.botChangeNotices.changed({ kinds: ['workers'] })
     }
