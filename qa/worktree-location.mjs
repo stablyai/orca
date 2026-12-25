@@ -30,3 +30,17 @@ async function one(w, tag) {
   await q.esc(); await q.leaveSettings(); await q.sleep(2000); log(`RESULT ${w} away at the end: ${short((await rows(w)).filter((r) => /away$/.test(r.path)))}, on the host ${short((await onHost(w)).filter?.((x) => x[0].endsWith('/away')))}`)
 }
 export async function run(times = 1) { app(); for (let i = 1; i <= times; i++) { const w = `l${i}${Date.now().toString(36).slice(-4)}`; log(`##### ${w}`); try { await one(w, 'wl' + w) } catch (e) { log('CASE THREW ' + e.stack) } try { await q.killApp() } catch {} map.none('R') } process.exit(0) }
+
+/** the counter-check alone, with the project saved under its letter, as Orca saves it when Windows answers too late for the lookup on add */
+async function lettered(w, tag) {
+  const H = `${SHARE}\\home\\u\\${w}`; q.hold('qarun'); log(guest('qarun', 'guest-locations.sh', w, 'away', 'gone')); map.net(SHARE)
+  await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics)
+  for (const n of ['away', 'gone']) log(`RESULT ${w} ${n} saved as ` + short(await js(`const r=await window.api.repos.add({path:A.p,kind:'git'}).catch(e=>({error:e.message}));await g().fetchRepos();await zz(1500);const x=g().repos.find(x=>x.path.endsWith(A.n)&&x.path.includes(A.w));if(!x)return r;await g().updateProject('repo:'+x.id,{localWindowsRuntimePreference:{kind:'wsl',distro:'qarun'}});await g().updateRepo(x.id,{externalWorktreeVisibility:'show'});await zz(1500);await g().fetchWorktrees(x.id).catch(()=>{});return [x.path,(g().worktreesByRepo[x.id]||[]).map(y=>y.path)]`, { p: `R:\\home\\u\\${w}\\${n}`, n, w })))
+  await step('add host', () => q.addHost('qarun'), 300); await q.sleep(4000)
+  log(`RESULT ${w} preview, R: connected: ${short(await step('preview', preview, 4000), 3000)}`); await q.shot(tag + '-connected')
+  map.none('R'); log('R: now ' + q.cmd('dir R:\\').slice(0, 80)); log(`RESULT ${w} Start after R: went away: ${short(await step('Start', start, 3000), 3000)}`); await q.shot(tag + '-start')
+  await q.esc(); await q.leaveSettings(); await q.sleep(3000); log(`RESULT ${w} rows after Start: ${short(await rows(w))}, on the host ${short(await onHost(w))}`)
+  const d = await step('preview, R: gone', preview, 4000); await q.shot(tag + '-gone'); log(`RESULT ${w} preview, R: gone: ${short(d, 3000)}`); if (d?.button && !d.button[1]) { log(`RESULT ${w} Start from that preview: ${short(await start(), 3000)}`); await q.shot(tag + '-gone-start') }
+  await q.esc(); await q.leaveSettings(); await q.sleep(2000); log(`RESULT ${w} rows at the end: ${short(await rows(w))}, on the host ${short(await onHost(w))}`)
+}
+export async function letters() { app(); const w = `k${Date.now().toString(36).slice(-4)}`; log(`##### ${w}`); try { await lettered(w, 'wl' + w) } catch (e) { log('CASE THREW ' + e.stack) } try { await q.killApp() } catch {} map.none('R'); process.exit(0) }
