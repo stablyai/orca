@@ -5,6 +5,7 @@ import { readEnvironmentVariable } from '#shared/shell/launch/environment-overla
 import { MISTRAL_VIBE_ACP_DIALECT } from '../acp/acp-dialects/mistral-vibe-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
+import { AcpLaunchGate } from '../acp/launch/acp-launch-gate'
 import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
@@ -58,6 +59,8 @@ export const MISTRAL_VIBE_LAUNCH_SPEC: AcpLaunchSpec = {
     const vibeHome = readEnvironmentVariable(env, 'VIBE_HOME') || join(homePath, '.vibe')
     return ['config.toml', '.env', 'auth_mechanism.json'].map((name) => join(vibeHome, name))
   },
+  // On Windows, two first starts at once fail while both unpack Vibe's built-in plugins.
+  launchGate: new AcpLaunchGate('Mistral Vibe'),
   instructions: deliverMistralVibeInstructions,
   takesUnadvertisedDirectories: true,
   compaction: true,
