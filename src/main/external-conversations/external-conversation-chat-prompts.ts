@@ -30,6 +30,10 @@ import {
   liveLinkAgent
 } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
+import {
+  describedOptions,
+  fitOptionDescriptions
+} from './external-conversation-option-descriptions'
 import { connectorWireId } from './external-conversation-wire-id'
 
 /** The first pending prompt as of the chat's last status publish. */
@@ -68,17 +72,22 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
     return undefined
   }
   const questions = agentSessionPromptQuestions(item.body)
-  const text = questions
-    .map((question, index) =>
-      [
-        question.header,
-        `${questions.length > 1 ? `${index + 1}. ` : ''}${question.question}`,
-        ...question.options.map((option) => option.label)
-      ]
-        .filter(Boolean)
-        .join('\n')
-    )
-    .join('\n\n')
+  const text = fitOptionDescriptions(
+    (room) =>
+      questions
+        .map((question, index) => {
+          const described = describedOptions(question.options, room)
+          return [
+            question.header,
+            `${questions.length > 1 ? `${index + 1}. ` : ''}${question.question}`,
+            ...(described ? [described] : question.options.map((option) => option.label))
+          ]
+            .filter(Boolean)
+            .join('\n')
+        })
+        .join('\n\n'),
+    (written) => Buffer.byteLength(written) <= CONNECTOR_PROMPT_LIMITS.maxTextBytes
+  )
   let result = ''
   let bytes = 0
   for (const char of text) {

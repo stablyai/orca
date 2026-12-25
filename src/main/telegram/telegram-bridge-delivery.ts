@@ -119,8 +119,11 @@ export async function resolveTelegramCallback(params: {
           TELEGRAM_MAX_MESSAGE_CHARS
         )
       : null
-    const status =
-      expected && msg?.text?.trim() === expected.trim() ? 'Reply in this chat to answer.' : closed
+    const shown = msg?.text?.trim()
+    // The card may also list what each option means.
+    const stillOpen =
+      expected && (shown === expected.trim() || shown?.startsWith(`${expected.trimStart()}\n\n• `))
+    const status = stillOpen ? 'Reply in this chat to answer.' : closed
     await answer(status)
     prompts.markSettled(cb.token)
     if (msg?.text && !msg.text.endsWith(status)) {

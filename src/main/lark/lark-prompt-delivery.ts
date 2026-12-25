@@ -73,10 +73,13 @@ export async function postLarkPromptCard(
           return fillLarkWords(approve, { tool: truncateUtf8(prompt.tool, room) })
         })
       : (prompt.header ?? larkCardText((words) => words.question))
+  const plainWords = async (text: string) => (await larkMentionText(client, target, text)).plain
   const body =
+    prompt.kind === 'approval' ? (prompt.summary ?? '') : await plainWords(prompt.question)
+  const descriptions =
     prompt.kind === 'approval'
-      ? (prompt.summary ?? '')
-      : (await larkMentionText(client, target, prompt.question)).plain
+      ? []
+      : await Promise.all(prompt.options.map((opt) => plainWords(opt.description ?? '')))
   const card = buildPromptCard({
     promptId: prompt.promptId,
     externalId,
@@ -84,8 +87,9 @@ export async function postLarkPromptCard(
     title,
     body,
     note,
-    options: prompt.options.map((opt) => ({
+    options: prompt.options.map((opt, index) => ({
       ...opt,
+      description: descriptions[index],
       style:
         opt.id === 'allow' || opt.id === 'approve' ? ('primary' as const) : ('default' as const)
     }))
