@@ -45,7 +45,9 @@ export const QWEN_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
   env: {},
   dialect: QWEN_CODE_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('qwen-code')?.loginCommand ?? [],
-  account: directoryAccountBinding('QWEN_HOME', (homePath) => join(homePath, '.qwen')),
+  account: directoryAccountBinding('QWEN_HOME', (homePath, env) =>
+    qwenTrustConfigDir(env, homePath)
+  ),
   installDirectories: ({ env, homePath }) =>
     process.platform === 'win32'
       ? windowsLocalAppDataBinDirectories(env, homePath, 'qwen-code')
