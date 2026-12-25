@@ -21,7 +21,6 @@ import {
   isBotItemAskChoicePostId,
   parseBotItemAskChoice,
   slackActionRef,
-  type ParsedBotItemAskChoice,
   type SlackChannelThreadPlace
 } from './items/bot-item-question-origin-card'
 import * as originRt from './items/bot-item-question-origin-runtime'
@@ -31,7 +30,7 @@ import type { BotItemsRemote } from './items/bot-items-ops'
 import type { BotItemRecord } from './items/bot-items-schema'
 import * as bo from '../telemetry/bot-outcomes'
 
-export { parseBotItemAskChoice, type ParsedBotItemAskChoice }
+export { parseBotItemAskChoice }
 
 // `post-${postId}` must fit connector ref messageId's 128-char cap.
 const MAX_POST_ID_CHARS = 123

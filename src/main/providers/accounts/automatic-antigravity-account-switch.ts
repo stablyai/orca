@@ -43,7 +43,7 @@ import {
   type HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
 
-export type { AutomaticAccountSwitchResult, HostAutomaticAccountSwitchRequest }
+export type { HostAutomaticAccountSwitchRequest }
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
 
 export async function switchAntigravityAfterLimit(

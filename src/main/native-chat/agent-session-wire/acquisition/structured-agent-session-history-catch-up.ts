@@ -17,7 +17,6 @@ export {
   HISTORY_CATCH_UP_MAX_BYTES,
   HISTORY_CATCH_UP_MAX_OPERATIONS,
   createHistoryCatchUpBatch,
-  type ExpectedHistoryItem,
   type HistoryCatchUpBatchEntry,
   type HistoryCatchUpPlan
 } from './structured-agent-session-history-catch-up-batch'
@@ -66,7 +65,7 @@ export type HistoryCatchUpContext<View> = {
 }
 
 /** `checked`: an explicit empty plan validated; `nothing`: no plan or coverage proof. */
-export type HistoryCatchUpOutcome = 'committed' | 'checked' | 'nothing' | 'skipped'
+type HistoryCatchUpOutcome = 'committed' | 'checked' | 'nothing' | 'skipped'
 
 /** Optional reconciliation never gates provider open; an abandoned invocation cannot later write. */
 export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(input: {

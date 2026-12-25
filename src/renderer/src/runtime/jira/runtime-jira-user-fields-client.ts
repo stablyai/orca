@@ -35,15 +35,6 @@ export async function jiraCreateIssue(
     : window.api.jira.createIssue(args)
 }
 
-export async function jiraListAssignableUsers(
-  settings: RuntimeJiraSettings,
-  key: string,
-  query?: string,
-  siteId?: string | null
-): Promise<JiraUser[]> {
-  return jiraListAssignableUsersForTarget(rowLessSourceTarget(settings), key, query, siteId)
-}
-
 export async function jiraListAssignableUsersForTarget(
   target: RuntimeClientTarget,
   key: string,
