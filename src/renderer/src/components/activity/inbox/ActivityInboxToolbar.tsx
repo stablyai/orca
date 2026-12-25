@@ -136,11 +136,9 @@ export function ActivityInboxToolbar({
                   </Toggle>
                 </span>
               </TooltipTrigger>
-              {statusLabelShown ? (
-                <TooltipContent side="top" sideOffset={4}>
-                  {unreadsLabel}
-                </TooltipContent>
-              ) : null}
+              <TooltipContent side="top" sideOffset={4}>
+                {unreadsLabel}
+              </TooltipContent>
             </Tooltip>
 
             {onStatusFilterChange ? (

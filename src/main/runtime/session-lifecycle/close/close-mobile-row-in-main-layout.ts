@@ -1,6 +1,6 @@
 // In main-owned layouts, phone row closes use main's pane/tab close with or without a window.
 import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
-import { OrcaRuntimeWithMcpStaleTerminals } from '../projection/mcp-stale-terminal-restart'
+import { OrcaRuntimeWithRunningPaneMoves } from '../projection/running-pane-moves'
 import {
   UnattributedSessionTabClose,
   type SessionTabCloseTarget
@@ -32,7 +32,7 @@ import {
 } from './close-mobile-editor-session-tab'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 
-export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRuntimeWithMcpStaleTerminals {
+export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRuntimeWithRunningPaneMoves {
   private readonly unattributedTabClose = new UnattributedSessionTabClose({
     homeTabListOf: (person, worktreeId) => this.homeTabListOf(person, worktreeId),
     ownProjectedFrame: (worktreeId, clientNavigationId) =>

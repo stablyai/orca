@@ -196,6 +196,7 @@ export async function catchUpCodexThread(input: {
         sessionId: input.sessionId,
         threadId: input.threadId,
         epoch: history.cursor().epoch,
+        signal,
         reads: history.reads,
         nativePromptKeys: view.nativePromptKeys,
         subagentExecutions: input.subagentExecutions,
@@ -204,7 +205,7 @@ export async function catchUpCodexThread(input: {
             ? continuedOutsideNotice(missing.rewound)
             : undefined,
         liveTurns: input.liveTurns === true,
-        helper: input.helper && { ...input.helper, order },
+        helper: input.helper && { ...input.helper, order, replySlots: view.replySlots },
         ...(input.onSpawn ? { onSpawn: input.onSpawn } : {}),
         check
       })

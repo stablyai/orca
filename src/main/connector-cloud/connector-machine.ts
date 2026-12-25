@@ -1,3 +1,4 @@
+import type { WebhookEndReporter } from '../webhooks/webhook-call-ends'
 import type { ConnectorTurnEvents } from './connector-turn-events'
 import type {
   ConnectorBot,
@@ -75,8 +76,12 @@ export type ConnectorMachine = {
   ) => Promise<ConnectorDeliveryResult>
   /** Whether this host opted into Slack item-question cards (`experimentalSlackQuestionCards`). */
   itemAskCardsEnabled?: () => boolean
-  /** The cloud took a hello: what it takes now, and the hooks deleted while this machine was away. */
-  helloAnswered?: (answer: { webhookTombstones?: string[] }) => void
+  /** The cloud took a hello: what it takes now, the hooks deleted while this machine was away, and
+   *  where to report calls that end here without a run. */
+  helloAnswered?: (
+    answer: { webhookTombstones?: string[] },
+    webhookEndsTo: WebhookEndReporter
+  ) => void
   /** Signed out or switched account: drop what the linked conversations' cloud was last shown. */
   resetConversations?: () => void
   /** Whether the cloud can bring this machine work, so the connection is held: see hostNeedsConnector. */
