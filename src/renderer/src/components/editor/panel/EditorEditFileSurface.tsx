@@ -370,7 +370,7 @@ export function EditorEditFileSurface({
     />
   ) : isNotebook && mdViewMode === 'rich' ? (
     <IpynbViewer
-      key={activeFile.id}
+      key={`${viewStateScopeId}\u0000${activeFile.id}`}
       content={currentContent}
       fileId={activeFile.id}
       filePath={activeFile.filePath}
