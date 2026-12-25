@@ -39,8 +39,20 @@ function priceTokens(
   )
 }
 
+const pricingModelByName = new Map<string | null, string | null>()
+
+/** Cached because reports price every daily row. */
+function pricingModelOf(model: string | null): string | null {
+  let pricingModel = pricingModelByName.get(model)
+  if (pricingModel === undefined) {
+    pricingModel = normalizeModelForPricing(model && withoutFastLabel(model))
+    pricingModelByName.set(model, pricingModel)
+  }
+  return pricingModel
+}
+
 export function estimateCostUsd(model: string | null, tokens: CodexBillableTokens): number | null {
-  const normalized = normalizeModelForPricing(model && withoutFastLabel(model))
+  const normalized = pricingModelOf(model)
   if (!normalized) {
     return null
   }
