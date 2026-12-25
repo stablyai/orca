@@ -7,11 +7,12 @@ import {
   resolveWorktreeScanRuntime
 } from './runtime-worktree-scan-cache'
 import { getLocalProjectWorktreeGitOptionsForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { createLocalAdminFingerprintVerifier } from './repo-worktree-admin-fingerprint'
-import type {
-  RuntimeWorktreeScanOptions,
-  RuntimeWorktreeScanResult
-} from './repo-worktree-resolution-scan'
+import { isWorktreeAdminWatchLive } from './worktree-scan-admin-budget'
+import {
+  createLocalAdminFingerprintVerifier,
+  skipsOversizedAdminProbe
+} from './repo-worktree-admin-fingerprint'
+import type * as Scan from './repo-worktree-resolution-scan'
 import { scanLocalRepoWorktreesForResolution } from './repo-worktree-resolution-scan'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { listStoredWorktreeRowsForRepo } from './repo-worktree-row-resolution'
@@ -49,8 +50,9 @@ import {
   worktreeCatalogHygienePlan
 } from '../../../ipc/worktrees/listing/worktree-catalog-observation-hygiene'
 import type { Store } from '../../../persistence/loading-store/store'
-import { SUPERSEDED_SCAN_RESCANS } from '../../../ipc/worktrees/listing/overtaken-scan-rerun'
+import { SUPERSEDED_SCAN_RESCANS } from '../../../workspaces/catalog/overtaken-scan-rerun'
 
+const WATCHED_LARGE_REPO_TTL_MS = 60_000
 const TRANSIENT_FAILURE_BACKOFF_MIN_MS = 30_000
 const FAILURE_BACKOFF_DURATION_MULTIPLIER = 4
 const MAX_FAILURE_BACKOFF_MS = MAX_UNAVAILABLE_ROOT_BACKOFF_MS
@@ -72,10 +74,10 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     repo: Repo,
     projectRuntime: ProjectExecutionRuntimeResolution | undefined,
     runtimeKey: string,
-    { claimsHygiene = false, verifyNow = false }: RuntimeWorktreeScanOptions
-  ): Promise<RuntimeWorktreeScanResult> {
+    { claimsHygiene = false, verifyNow = false }: Scan.RuntimeWorktreeScanOptions
+  ): Promise<Scan.RuntimeWorktreeScanResult> {
     const gitOptions = getLocalProjectWorktreeGitOptionsForRuntime(repo, projectRuntime)
-    // E9: the admin reads below and the Git scan both boot a stopped distro; keep known rows until it runs.
+    // The admin reads below and the Git scan both boot a stopped distro; keep known rows until it runs.
     if (
       wslDistroForPath(repo.path, gitOptions.wslDistro) &&
       (await blockedWslDistroForPath(repo.path, gitOptions.wslDistro))
@@ -109,7 +111,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       if (routeChanged || newerSuccess) {
         this.repoScanFailureBackoff.delete(repo.id)
       } else if (now >= activeBackoff.lastCompletedAt && now < activeBackoff.backoffUntil) {
-        return this.fallbackWorktreeCatalogResult(repo, runtimeKey)
+        return this.fallbackCatalogResult(repo, runtimeKey)
       }
     }
     // Preserve last known observation metrics across invalidations so giant repos keep their adaptive TTL.
@@ -118,14 +120,26 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     const adminVerifier = gitOptions.wslDistro
       ? undefined
       : createLocalAdminFingerprintVerifier(repo, known?.current ? known.observation : undefined)
-    const verifier = adminVerifier && ttlMs < adminVerifier.ceilingMs ? adminVerifier : undefined
+    const extendIfWatched =
+      adminVerifier &&
+      ttlMs < WATCHED_LARGE_REPO_TTL_MS &&
+      !claimsHygiene &&
+      known?.current &&
+      !known.latestScanFailed &&
+      skipsOversizedAdminProbe(known.observation)
+    // The minimum staggered ceiling is 225s, so the watch lookup below replaces this check under 60s.
+    const verifier =
+      adminVerifier && (extendIfWatched || ttlMs < adminVerifier.ceilingMs)
+        ? adminVerifier
+        : undefined
     const store = this.store
     const { observation, superseded } = await readWorktreeCatalog(
       repo,
       runtimeKey,
       {
         kind: 'runtime',
-        maxAgeMs: ttlMs,
+        maxAgeMs:
+          extendIfWatched && isWorktreeAdminWatchLive(repo.id) ? WATCHED_LARGE_REPO_TTL_MS : ttlMs,
         verifyNow,
         reusesFailure: true,
         failureMaxAgeMs: Math.min(ttlMs, MAX_RUNTIME_SCAN_FAILURE_REUSE_MS),
@@ -165,7 +179,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       if (!superseded) {
         this.recordRepoScanFailure(repo, runtimeKey, observation, ttlMs)
       }
-      return this.fallbackWorktreeCatalogResult(repo, runtimeKey)
+      return this.fallbackCatalogResult(repo, runtimeKey)
     }
     this.repoScanFailureBackoff.delete(repo.id)
     const result = runtimeResultForObservation(observation)
@@ -173,7 +187,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     return superseded && result.ok ? { ok: false, worktrees: result.worktrees } : result
   }
 
-  private fallbackWorktreeCatalogResult(repo: Repo, runtimeKey: string): RuntimeWorktreeScanResult {
+  private fallbackCatalogResult(repo: Repo, runtimeKey: string): Scan.RuntimeWorktreeScanResult {
     // Transient scan failures (e.g. git timeout) must not wipe known rows; keep current last-good or stored rows as non-authoritative.
     const fallback = peekWorktreeCatalog(repo, runtimeKey)
     if (fallback?.current) {
