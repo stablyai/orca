@@ -134,7 +134,7 @@ export function withDurableRuntimeStore<
 
 /** Gives a runtime fake the Store's pane admission, over the fake's own session accessors. */
 export function withRuntimePaneAdmission<
-  T extends FakeSessions & Pick<Required<FakeSessions>, 'parts'>
+  T extends FakeSessions & { parts: { ptyBindings: object } }
 >(store: T) {
   const commit = <V>(
     hostId: string | undefined,
@@ -143,11 +143,11 @@ export function withRuntimePaneAdmission<
     const resolved = resolveHostId(hostId)
     const { value, session } = change(store.getWorkspaceSession!(resolved))
     if (session) {
-      store.parts.sessionSnapshots!.setWorkspaceSession!(session, resolved)
+      store.parts!.sessionSnapshots!.setWorkspaceSession!(session, resolved)
     }
     return value
   }
-  Object.assign(store.parts.sessionSnapshots!, {
+  Object.assign(store.parts.ptyBindings, {
     admitTerminalPane: async (admission: TerminalPaneAdmission, hostId?: string) =>
       commit(hostId, (session) => admitPaneToSession(resolveHostId(hostId), session, admission)),
     withdrawTerminalPane: async (
