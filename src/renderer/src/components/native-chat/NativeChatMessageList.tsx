@@ -28,6 +28,7 @@ import {
 } from './viewport/virtualization/NativeChatTranscriptItems'
 import { useNativeChatTranscriptRowContext } from './conversation/slots/use-native-chat-transcript-row-context'
 import { splitNativeChatSlotsWaitingBehindLiveTurn } from './conversation/slots/native-chat-transcript-slot-selection'
+import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
 import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-chat-transcript-slots'
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
 import { useNativeChatHistoryRetention } from './viewport/history/use-native-chat-history-retention'
@@ -72,6 +73,7 @@ export function NativeChatMessageList({
   railOutline = null,
   isVisible = true,
   isWorking,
+  queueSendsNext,
   expandSignal,
   workingStartedAt,
   settledTurns: journalSettledTurns,
@@ -181,6 +183,7 @@ export function NativeChatMessageList({
     openedPullRequests: openedPullRequests.byTurn,
     expandedTurnKeys: expandedTurnIds,
     isWorking: working,
+    queueSendsNext: parentQueueSendsNext(subagentId, queueSendsNext),
     lifecycleWorking: subagentId === null && session.transcriptLifecycle?.state === 'working',
     subagentHeads: scope.heads,
     forkOffer: useNativeChatSideChatForkOffer(latestTurnKey),

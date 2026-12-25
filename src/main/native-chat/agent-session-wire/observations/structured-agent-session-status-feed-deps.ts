@@ -5,10 +5,10 @@ import type {
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
 } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
-import type { JournalObserverResult } from '../../agent-session-journal/journal-observer-read'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
+import type { JournalObserverResult } from '../../agent-session-journal/status/journal-observer-read'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type {
   StructuredChatNamingFailure,
   StructuredAgentSessionEndedChild,

@@ -123,7 +123,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
           linkedAzureDevOpsPR,
           linkedGiteaPR
         })
-        // Tab entry is automatic, so it never starts a stopped WSL distro (E9); Refresh does.
+        // Tab entry is automatic, so it never starts a stopped WSL distro; Refresh does.
         if (activeGitLabReview) {
           void fetchGitLabDetails({ background: true })
         }

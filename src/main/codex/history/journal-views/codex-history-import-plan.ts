@@ -12,7 +12,7 @@ import type { AgentJournalTurnScope } from '../../../../shared/agent-session/jou
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import type { JournalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads-types'
-import { createJournalHistoryItems } from '../../../native-chat/agent-session-journal/journal-history-items'
+import { createJournalHistoryItems } from '../../../native-chat/agent-session-journal/history/journal-history-items'
 import { codexHelperRowLinkage, type CodexHistoryHelper } from './codex-history-helper-import'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { readCodexHistoryItems } from './codex-history-item-keys'
