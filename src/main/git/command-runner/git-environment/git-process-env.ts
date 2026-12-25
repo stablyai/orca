@@ -1,6 +1,7 @@
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { gitCredentialPromptGuardEnv } from '../../../../shared/git/commands/git-credential-prompt-env'
 import { UNTRANSLATED_GIT_OUTPUT_ENV } from '../../../../shared/git/commands/git-output-locale'
+import { withoutWin32OpenSshFdStateEnv } from '../../../../shared/shell/launch/win32-openssh-fd-state-env'
 
 export type GitEnvRecipe = {
   optionalLocksDisabled?: true
@@ -18,9 +19,9 @@ export function applyGitEnvRecipe(
   if (recipe.nonInteractive) {
     next = nonInteractiveGitEnv(baseEnv, platform)
   } else if (recipe.untranslatedOutput) {
-    next = baseGitProcessEnv(baseEnv)
+    next = baseGitProcessEnv(baseEnv, platform)
   } else {
-    next = { ...baseEnv }
+    next = withoutWin32OpenSshFdStateEnv(baseEnv, platform)
   }
   if (recipe.optionalLocksDisabled) {
     next.GIT_OPTIONAL_LOCKS = '0'
@@ -29,10 +30,11 @@ export function applyGitEnvRecipe(
 }
 
 export function gitOptionalLocksDisabledEnv(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
   return {
-    ...env,
+    ...withoutWin32OpenSshFdStateEnv(env, platform),
     GIT_OPTIONAL_LOCKS: '0'
   }
 }
@@ -46,7 +48,7 @@ export function offlineGitEnv(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
-  const next = { ...env, ...OFFLINE_GIT_ENV }
+  const next = { ...withoutWin32OpenSshFdStateEnv(env, platform), ...OFFLINE_GIT_ENV }
   if (platform === 'win32') {
     addWslEnvKeys(next, Object.keys(OFFLINE_GIT_ENV))
   }
@@ -70,15 +72,22 @@ export const PATHSPEC_MODE_RESET_GIT_ENV = {
 } as const
 
 /** Base env for every local Git child: English diagnostics for parsers, default pathspec semantics. */
-export function baseGitProcessEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return { ...env, ...UNTRANSLATED_GIT_OUTPUT_ENV, ...PATHSPEC_MODE_RESET_GIT_ENV }
+export function baseGitProcessEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv {
+  return {
+    ...withoutWin32OpenSshFdStateEnv(env, platform),
+    ...UNTRANSLATED_GIT_OUTPUT_ENV,
+    ...PATHSPEC_MODE_RESET_GIT_ENV
+  }
 }
 
 export function promptGuardGitEnv(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
-  return gitCredentialPromptGuardEnv(baseGitProcessEnv(env), platform)
+  return gitCredentialPromptGuardEnv(baseGitProcessEnv(env, platform), platform)
 }
 
 /** Guard PTYs/hooks without locale pins, which would affect every shell child. */
@@ -86,7 +95,7 @@ export function promptGuardShellEnv(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
-  return gitCredentialPromptGuardEnv(env, platform)
+  return gitCredentialPromptGuardEnv(withoutWin32OpenSshFdStateEnv(env, platform), platform)
 }
 
 /** Prevent unattended credential prompts; preserve caller askpass/SSH overrides. */

@@ -31,6 +31,7 @@ import { REMOTE_VIEWER_CLIPBOARD_ENV } from '../../../shared/clipboard/remote-vi
 import { ORCAD_SERVER_LAUNCH_ENV_KEYS } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 import { promoteAgentTeamsShimPath } from '../../pty/environment/agent-teams-shim-path'
+import { removeWin32OpenSshFdStateEnv } from '../../../shared/shell/launch/win32-openssh-fd-state-env'
 
 const PANE_IDENTITY_ENV_KEYS = [
   'ORCA_PANE_KEY',
@@ -195,6 +196,8 @@ export function createDaemonPtyEnvironment(
     delete env.ORCA_HISTFILE
   }
   removeInheritedDevAgentHookEndpoint(env, opts.env)
+  // A daemon launched by Win32-OpenSSH sshd carries its fd-state hand-off; no pane child may inherit it (#82030).
+  removeWin32OpenSshFdStateEnv(env)
   delete env.ELECTRON_RUN_AS_NODE
   delete env.BUN_BE_BUN
   removeAppImageRuntimeEnv(env)
@@ -224,6 +227,7 @@ export function finalizeDaemonPtyEnvironment(
   envToDelete?: readonly string[]
 ): void {
   stripInheritedAgentSessionEnv(env, { launchEnv: requestedEnv, envToDelete })
+  removeWin32OpenSshFdStateEnv(env)
   expandWindowsPathEnvironmentVariables(env)
   collapseWindowsPathEnvKeys(env, requestedEnv)
   const requestedPath = requestedEnv
