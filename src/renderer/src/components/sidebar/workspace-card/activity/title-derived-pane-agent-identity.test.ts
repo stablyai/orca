@@ -24,14 +24,17 @@ describe('resolveTitleDerivedAgentType', () => {
     expect(resolveTitleDerivedAgentType(title, label)).toBe(agentType)
   })
 
-  it.each(['opencode2', 'opencode2.exe', 'opencode2 working', 'opencode2: fix auth'])(
-    'labels OpenCode 2 title %s in agent-title-identity and resolves it to opencode2',
-    (title) => {
-      const label = getAgentLabel(title)
-      expect(label).toBe('OpenCode 2')
-      expect(resolveTitleDerivedAgentType(title, label!)).toBe('opencode2')
-    }
-  )
+  it.each([
+    'opencode2',
+    'opencode2.exe',
+    'opencode2 working',
+    'opencode2: fix auth',
+    '\u280b opencode2'
+  ])('labels OpenCode 2 title %s in agent-title-identity and resolves it to opencode2', (title) => {
+    const label = getAgentLabel(title)
+    expect(label).toBe('OpenCode 2')
+    expect(resolveTitleDerivedAgentType(title, label!)).toBe('opencode2')
+  })
 
   it('keeps opencode titles labeled as OpenCode', () => {
     expect(getAgentLabel('opencode')).toBe('OpenCode')
