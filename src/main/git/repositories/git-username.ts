@@ -140,7 +140,8 @@ async function probeGhLoginOnce(): Promise<GhLoginOutcome> {
     (account) => account.host === 'github.com'
   )
   const login = (accounts.find((account) => account.active) ?? accounts[0])?.user ?? ''
-  return { login: normalizeHostedLogin(login), timedOut: false }
+  // App tokens print `<app>[bot]`, which is not a valid branch prefix.
+  return { login: normalizeHostedLogin(login.replace(/\[bot\]$/, '')), timedOut: false }
 }
 
 async function getGhLoginOutcome(): Promise<GhLoginOutcome> {
