@@ -3,6 +3,7 @@ import { adoptKeptClaudeWork } from '../../relay/claude-kept-turn'
 import { ClaudeTaskInvocations } from '../../background-tasks/claude-task-invocations'
 import { ClaudeJournalBoundDelivery } from './claude-journal-bound-delivery'
 import type * as contract from './claude-journal-translator-contract'
+import type { ClaudeJournalTranslatorDeps as Deps } from './claude-journal-translator-contract'
 import {
   claudeStreamingMessageBody,
   type ClaudeToolUse
@@ -36,16 +37,14 @@ import { endClaudeStreams } from './claude-open-stream-endings'
 import { ClaudeAssistantFailures } from './claude-assistant-failures'
 import { ClaudeUsageLimits } from './claude-usage-limits'
 import { ClaudeThreadGoal } from './claude-thread-goal'
-import { createClaudeFinalOutputCoverage } from './claude-final-output-coverage'
 import { withClaudeConversationContent } from './claude-internal-message-content'
 import { observeClaudeRootCycleFrame } from './claude-root-cycle-observation'
 import * as pluginInput from './claude-plugin-input-failure-journal'
+import { ClaudeBotBudgetMeter } from './claude-bot-budget-meter'
 
-export function createClaudeJournalTranslator(
-  deps: contract.ClaudeJournalTranslatorDeps
-): contract.ClaudeJournalTranslator {
-  const coverage = createClaudeFinalOutputCoverage(deps.sink)
-  deps = { ...deps, sink: coverage.sink }
+export function createClaudeJournalTranslator(deps: Deps): contract.ClaudeJournalTranslator {
+  const budgetMeter = new ClaudeBotBudgetMeter(deps)
+  deps = { ...deps, sink: budgetMeter.sink }
   const delivery = deps.delivery ?? new ClaudeJournalBoundDelivery(deps.sink)
   const tools = new Map<string, ClaudeToolUse>()
   const turnScope = () => turn.turnScope
@@ -60,7 +59,6 @@ export function createClaudeJournalTranslator(
   const usageLimits = new ClaudeUsageLimits()
   const turn = new ClaudeOpenTurn({
     sink: deps.sink,
-    // Keep existing stamps when superseding a turn ends pending attribution corrections.
     turnSuperseded: () => corrections.abandon(),
     endOpenWork: (...e) => endClaudeStreams(streamedThinking, streamedText, streamedBlocks, ...e),
     onOpen: (opened) => {
@@ -175,6 +173,7 @@ export function createClaudeJournalTranslator(
     const at = (event.type === 'message' ? event.observedAt : undefined) ?? Date.now()
     if (event.type === 'message') {
       observeClaudeRootCycleFrame(event, { context, turn, deps, turnScope })
+      budgetMeter.observe(event.message, turnScope(), event.observedAt ?? Date.now())
       promptCache.observe(event)
       usageLimits.observe(event.message, at, turn.usageLimitAttempt, event.startedSend)
       if (absorbClaudeCommandFrame(messageContext, event.message, at)) {
@@ -240,7 +239,7 @@ export function createClaudeJournalTranslator(
     }
   })
   const handleTurnFrames = withClaudePromptSuggestions(turn, deps.sink, handle)
-  return {
+  return budgetMeter.bind({
     handle: (event) => delivery.interpret(event, handleTurnFrames),
     journalPrompts: prompts,
     get currentTurnId() {
@@ -262,7 +261,7 @@ export function createClaudeJournalTranslator(
     childTaskParent: subagents.parentOf,
     childToolOwner: childQueries.childToolOwner,
     childActivity: childQueries.childActivity,
-    retryPendingTaskRows: () => backgroundTasks.retryPendingWrites(),
+    retryPendingTaskRows: () => budgetMeter.retryBefore(() => backgroundTasks.retryPendingWrites()),
     retryPendingCancellations: () => prompts.retryPendingCancellations(),
     get pendingStreamedBlocks() {
       return streamedText.pending + streamedThinking.pending
@@ -276,7 +275,7 @@ export function createClaudeJournalTranslator(
     usesExternalAuth: () => messageContext.assistantFailures.usesExternalAuth,
     promptCache,
     get finalOutputAdmitted() {
-      return coverage.admitted
+      return budgetMeter.admitted
     },
     markContextActivity: () => context.markActivity(),
     subscribeContextActivity: (listener) => context.subscribeActivity(listener),
@@ -304,5 +303,5 @@ export function createClaudeJournalTranslator(
       taskInvocations.clear()
       toolOrigins.clear()
     }
-  }
+  })
 }

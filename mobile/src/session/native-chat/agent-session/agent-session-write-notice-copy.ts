@@ -1,3 +1,4 @@
+import { mobileBotBudgetNoticeSentences } from './mobile-bot-budget-notice-copy'
 import { expiredAttachmentsSentence } from '../../../../../src/shared/agent-session/failures/agent-session-attachment-failure-words'
 import { agentSessionFailureSentence } from '../../../../../src/shared/agent-session/failures/agent-session-failure-words'
 import type {
@@ -61,6 +62,12 @@ function baseWriteNoticeSentences(
   t: Translate
 ): Record<AgentSessionWriteNoticeSentence, () => string> {
   return {
+    ...mobileBotBudgetNoticeSentences(t),
+    checkBotBudget: () =>
+      t(
+        'session.writeNotice.checkBotBudget',
+        'Check the bot’s budget settings for coverage and the next reset.'
+      ),
     notDoneReadHistory: () =>
       t('session.writeNotice.notDoneReadHistory', "This chat's history couldn't be loaded."),
     notDoneSend: () => t('session.writeNotice.notDoneSend', 'Your message was not sent.'),

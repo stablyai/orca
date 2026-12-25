@@ -36,6 +36,13 @@ import type { PaneStartFact } from '../surface/pane-start-statuses'
 
 /** Every way main starts a terminal, and the parts a new one shares with splits and paired clients. */
 export abstract class OrcaRuntimeWithTerminalCreation extends OrcaRuntimeWithResolveWorktreeRemovalTarget {
+  protected abstract assertBotTerminalBudgetAllowed(workspaceId: string): Promise<void>
+  protected abstract beginBotTerminalBudgetWork(
+    workspaceId: string,
+    sourceId: string,
+    inherited?: readonly string[]
+  ): Promise<() => Promise<void>>
+
   private readonly remoteTerminalCreates = new RemoteTerminalCreates({
     resolveLaunchScope: (selector, options) =>
       this.resolveTerminalWorkspaceLaunchScope(selector, undefined, options),
@@ -50,7 +57,9 @@ export abstract class OrcaRuntimeWithTerminalCreation extends OrcaRuntimeWithRes
     getStore: () => this.store,
     getRuntimeId: () => this.runtimeId,
     getAccounts: () => this.accounts,
-    ensureStructuredAgentSessionHost: () => this.ensureStructuredAgentSessionHost()
+    ensureStructuredAgentSessionHost: () => this.ensureStructuredAgentSessionHost(),
+    assertBudgetAllowed: (workspaceId) => this.assertBotTerminalBudgetAllowed(workspaceId),
+    beginBudgetWork: (...work) => this.beginBotTerminalBudgetWork(...work)
   })
 
   private readonly agentSessionCreation = new RuntimeAgentSessionCreation({

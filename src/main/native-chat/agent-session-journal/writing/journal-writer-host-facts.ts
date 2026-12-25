@@ -1,4 +1,5 @@
 import type { JournalCurrentWorkAuthority } from '../status/journal-observer-read'
+import type { AgentJournalBotUsageOwner } from '../../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
 import type {
   AgentJournalCursor,
   AgentSessionJournalIdentity
@@ -21,6 +22,8 @@ export type JournalWriterStoreEffect = Extract<JournalWriterEffect, { kind: 'sto
 /** Host-memory facts a command needs; the writer never calls back into the host mid-transaction. */
 export type JournalWriterHostFacts = {
   identity: AgentSessionJournalIdentity
+  botUsageOwner?: AgentJournalBotUsageOwner | null
+  budgetDecisionAt?: number
   automatic?: JournalAutomaticSubmissionFacts
   send?: JournalCurrentWorkAuthority
   /** Physical admission boundary captured after ready and before this opening's recovery. */

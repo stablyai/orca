@@ -1,4 +1,5 @@
 import type { JournalItemEcho } from '../../agent-session-journal/projection/journal-item-echo'
+import { budgetUsagePublication } from './structured-agent-session-budget-usage'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
@@ -27,6 +28,7 @@ import {
   createStructuredAgentSessionResolvedAppend
 } from './structured-agent-session-resolved-append'
 import {
+  lifecycleBatchAppend,
   createStructuredAgentSessionTransitionMembers,
   type StructuredAgentSessionTransitionSink
 } from './structured-agent-session-transition'
@@ -86,7 +88,8 @@ export type StructuredAgentSessionItemCommitted = (
 ) => void
 
 export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSink &
-  Partial<ReturnType<typeof structuredAgentSessionEphemeralPublications>> & {
+  Partial<ReturnType<typeof structuredAgentSessionEphemeralPublications>> &
+  Partial<ReturnType<typeof budgetUsagePublication>> & {
     /** Reads the existing stream owner; no text is copied into the sink. */
     bindLiveText?(source: StructuredAgentSessionLiveTextSource): () => void
     publishLiveText?(): StructuredAgentSessionSinkAdmission
@@ -247,24 +250,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
   }
   const queue = new StructuredAgentSessionSinkQueue({ ...deps, watermarks, onFailed: failed })
 
-  const appendLifecycleBatch = (
-    settlementId: string,
-    mutations: readonly JournalLifecycleIdentityMutationInput[]
-  ): StructuredAgentSessionSinkAdmission => {
-    const reservedBytes =
-      Buffer.byteLength(JSON.stringify({ settlementId, mutations }), 'utf8') + 1024
-    return queue.submit({
-      bytes: reservedBytes,
-      operations: Math.max(1, mutations.length),
-      steps: (bound) => [
-        {
-          kind: 'lifecycle',
-          reservedBytes,
-          input: { settlementId, mutations, fence: bound.fence, ownerFence: bound.fence }
-        }
-      ]
-    })
-  }
+  const appendLifecycleBatch = lifecycleBatchAppend(queue)
 
   const publish = (o: dispatch.StructuredAgentSessionPublishOptions = {}) =>
     queue.submit({
@@ -286,6 +272,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
   return {
     exitObservation: () => exit,
     sink: {
+      ...budgetUsagePublication(queue),
       bindLiveText: queue.bindLiveText,
       publishLiveText: queue.publishLiveText,
       observeExit: exit.record,

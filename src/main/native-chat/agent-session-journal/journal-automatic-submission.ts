@@ -49,6 +49,11 @@ export type JournalAutomaticSubmissionFacts = {
 
 export type JournalAutomaticSubmissionResult =
   | { kind: 'waiting' }
+  | {
+      kind: 'budget-blocked'
+      reason: 'budget_exhausted' | 'accounting_unavailable'
+      resetsAt: number
+    }
   | { kind: 'needs-custody'; source: AgentMessageSource }
   | { kind: 'needs-owed-work' }
   | { kind: 'withdrawn'; messageId: string }

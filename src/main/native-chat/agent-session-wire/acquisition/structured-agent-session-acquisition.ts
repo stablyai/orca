@@ -63,12 +63,13 @@ export async function acquireOwner(
 }> {
   const fence = record.lease.runtimeFence
   const spawnToken = record.lease.reservedSpawnToken
-  if (!spawnToken) {
-    throw new Error('agent_session_ownership_unknown')
-  }
+  let adapterInvoked = false
   try {
+    if (!spawnToken) {
+      throw new Error('agent_session_ownership_unknown')
+    }
     try {
-      await input.onAcquiring?.()
+      await input.onAcquiring?.(record)
     } catch (error) {
       throw new AgentSessionPreSpawnError(error)
     }
@@ -109,6 +110,7 @@ export async function acquireOwner(
       ...(input.accountFence ? { accountFence: input.accountFence } : {})
     })
     const progress = input.onStartupAttempt?.(attempt)
+    adapterInvoked = true
     const acquired: AgentSessionAcquisition & NamedCheck = await input.adapter
       .acquire({
         ...attempt,
@@ -237,6 +239,9 @@ export async function acquireOwner(
       ...(accountTarget !== undefined ? { accountTarget } : {})
     }
   } catch (error) {
+    if (!adapterInvoked && !isAgentSessionPreSpawnError(error)) {
+      throw new AgentSessionPreSpawnError(error)
+    }
     if (isAgentSessionPreSpawnError(error)) {
       throw error
     }

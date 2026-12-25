@@ -1,4 +1,5 @@
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { BOT_BUDGET_METHODS } from './bots-budget'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yield'
 import {
@@ -70,6 +71,7 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
 
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.
 export const BOT_METHODS = [
+  ...BOT_BUDGET_METHODS,
   BOT_LIST_METHOD,
   defineMethod({
     name: 'bots.roster',

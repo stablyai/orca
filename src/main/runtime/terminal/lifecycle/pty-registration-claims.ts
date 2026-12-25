@@ -1,10 +1,11 @@
 import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
-import {
-  classifyTerminalCreationFailure,
-  terminalExitError
-} from '#shared/terminal/pty/lifecycle/terminal-start-failure'
+import { classifyTerminalCreationFailure } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { PtyRegistrationClaim } from '../records/runtime-terminal-state-records'
+import {
+  assertPtyRegistrationDidNotExit,
+  createPtyRegistrationClaim
+} from './pty-registration-claim'
 import type { PtyLiveness } from './pty-liveness'
 
 /** Holds each spawn's claim to its PTY id until registration, so an exit in between is not lost. */
@@ -49,11 +50,12 @@ export class PtyRegistrationClaims {
     }
   }
 
-  begin(ptyId: string, incarnationId?: PtyIncarnationId): PtyRegistrationClaim {
-    const claim: PtyRegistrationClaim = {
-      incarnationId: incarnationId ?? null,
-      exitedIncarnations: new Set()
-    }
+  begin(
+    ptyId: string,
+    incarnationId?: PtyIncarnationId,
+    launchToken?: string
+  ): PtyRegistrationClaim {
+    const claim = createPtyRegistrationClaim(this.claims.get(ptyId), incarnationId, launchToken)
     this.claims.set(ptyId, claim)
     return claim
   }
@@ -100,19 +102,10 @@ export class PtyRegistrationClaims {
   }
 
   assertNotExited(ptyId: string, candidateIncarnation?: PtyIncarnationId): void {
-    const exits = this.claims.get(ptyId)?.exitedIncarnations
-    if (
-      exits?.size &&
-      (candidateIncarnation === undefined || exits.has(null) || exits.has(candidateIncarnation))
-    ) {
-      const verdict = this.liveness.verdict(ptyId)
-      const cause =
-        candidateIncarnation !== undefined &&
-        verdict?.status === 'exited' &&
-        verdict.incarnationId === candidateIncarnation
-          ? verdict.cause
-          : undefined
-      throw terminalExitError('agent_session_exited_during_start', cause, candidateIncarnation)
-    }
+    assertPtyRegistrationDidNotExit(
+      this.claims.get(ptyId),
+      this.liveness.verdict(ptyId) ?? undefined,
+      candidateIncarnation
+    )
   }
 }

@@ -59,12 +59,17 @@ export class StructuredAgentSessionQueuedMessageDrain {
     { delay: number; timer: NodeJS.Timeout }
   >()
   private disposed = false
+  private readonly budgetRetries = new Map<string, ReturnType<typeof setTimeout>>()
 
   constructor(private readonly deps: QueuedMessageDrainDeps) {}
 
   /** Quit checks disposal before the step and append so cards remain recoverable without new handoffs. */
   dispose(): void {
     this.disposed = true
+    for (const timer of this.budgetRetries.values()) {
+      clearTimeout(timer)
+    }
+    this.budgetRetries.clear()
   }
 
   schedule(sessionId: string): void {
@@ -173,14 +178,32 @@ export class StructuredAgentSessionQueuedMessageDrain {
         return owes
       }
     )
-    const retry = this.retries.get(session)
+    const retry = this.budgetRetries.get(sessionId)
     if (retry) {
-      clearTimeout(retry.timer)
+      clearTimeout(retry)
+    }
+    this.budgetRetries.delete(sessionId)
+    if (result.kind === 'budget-blocked') {
+      const delay =
+        result.reason === 'budget_exhausted'
+          ? Math.max(1_000, result.resetsAt - Date.now())
+          : Math.min(60_000, Math.max(1_000, result.resetsAt - Date.now()))
+      const timer = setTimeout(() => {
+        this.budgetRetries.delete(sessionId)
+        this.schedule(sessionId)
+      }, delay)
+      timer.unref()
+      this.budgetRetries.set(sessionId, timer)
+      return
+    }
+    const admissionRetry = this.retries.get(session)
+    if (admissionRetry) {
+      clearTimeout(admissionRetry.timer)
       this.retries.delete(session)
     }
     if (result.kind === 'needs-admission') {
       if (refused?.error instanceof QueuedMessageAdmissionUnavailableError) {
-        const delay = Math.min((retry?.delay ?? 25) * 2, 30_000)
+        const delay = Math.min((admissionRetry?.delay ?? 25) * 2, 30_000)
         const timer = setTimeout(() => {
           if (this.deps.sessions.get(sessionId) === session) {
             this.schedule(sessionId)

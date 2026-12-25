@@ -1,3 +1,4 @@
+import type * as hostTypes from '../host/structured-agent-session-host-types'
 import {
   accountSwitchRefreshDue,
   createFreshInputAdmission
@@ -13,10 +14,7 @@ import {
   launchRefreshDue,
   type StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
-import type {
-  StructuredAgentSessionHostSession,
-  StructuredAgentSessionProviderChild
-} from '../host/structured-agent-session-host-types'
+
 import {
   beginSubmissionHandover,
   type StructuredAgentSessionPendingHandover
@@ -35,17 +33,17 @@ import {
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { previousExitUnverifiableRefusal } from '../termination/structured-agent-session-child-close'
+import { StructuredAgentSessionBudgetBlocked } from './structured-agent-session-budget-wait'
 
 const unreached = { failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true }) }
 
 type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 
-/** The scheduler's selected input keeps one handover while its exact child binding changes. */
 export async function beginStructuredAgentSessionInputHandover(
   deps: StructuredAgentSessionDeliveryLoopDeps,
   sessionId: string,
-  session: StructuredAgentSessionHostSession,
-  awaitedChild: StructuredAgentSessionProviderChild,
+  session: hostTypes.StructuredAgentSessionHostSession,
+  awaitedChild: hostTypes.StructuredAgentSessionProviderChild,
   next: AgentJournalSubmission & { liveTurnId?: string },
   isDisposed: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
@@ -55,7 +53,6 @@ export async function beginStructuredAgentSessionInputHandover(
   const isBound = () => deps.sessions.get(sessionId) === session && session.child === binding
   const isCurrent = () => isBound() && !binding.close
   const toolsRefresh = () => launchRefreshDue(deps, sessionId, next.clientMessageId)
-  const toolsDue = async () => (await toolsRefresh()) === 'due'
   const accountDue = (signal?: AbortSignal) =>
     accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
   const validate = (signal?: AbortSignal) =>
@@ -182,7 +179,7 @@ export async function beginStructuredAgentSessionInputHandover(
               // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
               const acquire =
                 reason === 'tools'
-                  ? await toolsDue()
+                  ? (await toolsRefresh()) === 'due'
                   : reason === 'account'
                     ? await accountDue(signal)
                     : reason === 'replaced' || permissionAcquire
@@ -258,6 +255,9 @@ export async function beginStructuredAgentSessionInputHandover(
           }
           return { kind: 'ready', isCurrent }
         } catch (error) {
+          if (error instanceof StructuredAgentSessionBudgetBlocked) {
+            throw error
+          }
           if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {
             return { kind: 'failed', fence: binding.fence, outcome: error.outcome }
           }
@@ -306,7 +306,6 @@ export async function beginStructuredAgentSessionInputHandover(
       }
     },
     next,
-    // Re-read right before the provider call, which runs outside the serialize.
     isCurrent,
     isBound
   )

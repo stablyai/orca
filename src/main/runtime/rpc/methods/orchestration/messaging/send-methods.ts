@@ -1,10 +1,8 @@
+import * as dispatchReports from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import { requireBotBudgetWorkerMail } from '../../../../bot-budget-worker-launch'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
-import {
-  dispatchReportMailbox,
-  isDispatchReportType
-} from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import { SendParams } from './send-params'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-checks'
@@ -125,10 +123,12 @@ export const ORCHESTRATION_SEND_METHODS = [
           ((params.type === 'worker_done' || params.type === 'heartbeat') && routing.dispatchId))
       ) {
         const reporting =
-          routing.dispatchId && isDispatchReportType(params.type)
+          routing.dispatchId && dispatchReports.isDispatchReportType(params.type)
             ? db.getDispatchContextById(routing.dispatchId)
             : undefined
-        to = reporting ? dispatchReportMailbox(db, reporting) : `run:${routing.run.id}`
+        to = reporting
+          ? dispatchReports.dispatchReportMailbox(db, reporting)
+          : `run:${routing.run.id}`
       }
       assertSendRecipient(to, routing)
 
@@ -192,6 +192,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           return passiveNote
         }
         let addressedDispatchId = to.startsWith('dispatch:') ? to.slice(9) : undefined
+        await requireBotBudgetWorkerMail(runtime, to, params.type ?? 'status')
         const federatedTarget = addressedDispatchId
           ? db.getFederatedDispatch(addressedDispatchId)
           : undefined

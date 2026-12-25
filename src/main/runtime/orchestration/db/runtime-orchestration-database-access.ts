@@ -77,6 +77,9 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     readLineageByPaneKey: () => this.agentOrchestrationByPaneKey(),
     workerProgressed: (dispatchId) => this.announceBotWorkerProgress(dispatchId),
     workerStatusChanged: (dispatchId, change) => {
+      if (dispatchId !== null) {
+        queueMicrotask(() => this.refreshBotBudgetDispatchCoverage(dispatchId))
+      }
       this.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
       retireStrandedWorkerMailMonitor(this, () => this._orchestrationDb, dispatchId)
       this.botDispatchChanged(dispatchId, change)
@@ -114,6 +117,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     notifyMessageArrived: (mailbox, type) => this.notifyMessageArrived(mailbox, type)
   })
 
+  protected abstract refreshBotBudgetDispatchCoverage(dispatchId: string): void
   protected abstract scheduleRestoredMessageRepoints(): void
   protected abstract publishSleepingMail(scope?: { mailboxes?: Iterable<string> }): void
   protected abstract owesAnySleepingMail(): boolean

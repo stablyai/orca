@@ -12,11 +12,8 @@ import {
   structuredAgentSessionTurnFailureLine
 } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionSendTurn } from '../../shared/structured-agent-session-send-turn'
-import {
-  readAgentJournalTurn,
-  readAgentJournalTurnOutcome
-} from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { AgentSessionSubscribeEvent } from '../../shared/agent-session/agent-session-wire'
+import { readAgentJournalTurnOutcome } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { batchWorkSignature, batchChangesTurnEvidence } from './bot-run-turn-evidence'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
@@ -24,6 +21,7 @@ import type { BackgroundRunPower } from './automations/bot-background-run'
 import { createBackgroundWait, resolveRunBackgroundWork } from './runs/bot-run-background-work'
 import { followCarriedSend } from './runs/bot-run-send-follow'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './runs/bot-run-chat-own-close'
+import { botBudgetScheduledQueueFailure } from '../native-chat/agent-session-journal/bot-budget-scheduled-refusal'
 
 /** Why a run has no result of its own (result_unavailable). */
 export type BotRunUnavailable =
@@ -97,6 +95,11 @@ async function readRunTurn(
   const liveBefore = waitForBackground ? liveWork() : undefined
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
+  const refused =
+    observed.card?.fingerprint === send.fingerprint && botBudgetScheduledQueueFailure(observed.card)
+  if (refused) {
+    return { outcome: 'failure', message: '', refusal: refused }
+  }
   const queued = observed.card !== null
   const { items } = observed.journal
   const placed = structuredAgentSessionSendTurn(observed.journal, send)
@@ -162,48 +165,6 @@ async function readRunTurn(
         }
       : {})
   }
-}
-
-function batchWorkSignature(
-  fields: Pick<
-    Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
-    'latestTurn' | 'actionablePromptIds' | 'working'
-  >
-): string | undefined {
-  if (
-    fields.latestTurn === undefined &&
-    fields.actionablePromptIds === undefined &&
-    fields.working === undefined
-  ) {
-    return undefined
-  }
-  return JSON.stringify([
-    fields.latestTurn ?? null,
-    fields.actionablePromptIds ?? null,
-    fields.working ?? null
-  ])
-}
-
-/** Output-only batches with unchanged turn/prompt state cannot change a send's placement or end. */
-function batchChangesTurnEvidence(
-  event: Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
-  workChanged: boolean
-): boolean {
-  if (!event.batch || event.queuedMessages !== undefined || workChanged) {
-    return true
-  }
-  const { items, submissions, removedItemIds } = event.batch
-  return (
-    Boolean(submissions?.length) ||
-    Boolean(removedItemIds?.length) ||
-    items.some(({ body }) =>
-      body.kind === 'message'
-        ? body.role === 'user'
-        : body.kind === 'approval' ||
-          body.kind === 'question' ||
-          readAgentJournalTurn(body) !== null
-    )
-  )
 }
 
 type WatchOptions = {

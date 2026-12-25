@@ -1,3 +1,6 @@
+import type * as rewind from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type * as sessionRecord from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { BotBudgetSourceEvidence } from '../../../../shared/bots/bot-daily-budget'
 import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type * as McpOpt from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
@@ -8,10 +11,7 @@ import type { CodexAccountUsageRead } from '../../../rate-limits/providers/codex
 import type { AgentSessionLaunchAccountProof } from '../../../runtime/agent-session/ownership/agent-session-owner-proof'
 import type { StructuredAgentSessionDispatchInput } from './structured-agent-session-dispatch-input'
 import type { StructuredAgentSessionAdapterControls as AdapterControls } from './structured-agent-session-adapter-account'
-import type {
-  AgentSessionRewindFork,
-  AgentSessionRewindSupport
-} from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+
 import type { AgentSessionRewindReason } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 // The host owns journal/lease authority; adapters report delivery uncertainty without guessing.
 
@@ -19,11 +19,7 @@ import type { AgentJournalTurnItem } from '../../../../shared/agent-session/jour
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type {
-  AgentSessionExecutionLocation,
-  AgentSessionProcessIdentity,
-  AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+
 import type { StructuredAgentSessionAtRestCommands } from '../options/structured-agent-session-at-rest-commands'
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
@@ -55,7 +51,7 @@ import type {
 } from '../options/structured-agent-session-option-models'
 
 export type AgentSessionAcquisition = {
-  process: AgentSessionProcessIdentity
+  process: sessionRecord.AgentSessionProcessIdentity
   /** Spawn-time handles only; protocol handles come from open. */
   link?: AgentSessionProviderHandleLink
   /** Exact host-local child identity, even when acquisitions reuse a durable fence. */
@@ -150,7 +146,7 @@ export type StructuredAgentSessionAcquireInput = Pick<
     passiveRelayRebind?: boolean | undefined
     recordPhase?: AgentSessionCreatePhaseRecorder
     /** Persist process identity before handshake so mid-start crashes leave a recoverable owner; returned process must match. */
-    onSpawned?: (process: AgentSessionProcessIdentity) => Promise<void>
+    onSpawned?: (process: sessionRecord.AgentSessionProcessIdentity) => Promise<void>
   }
 
 export type StructuredAgentSessionSetOptionInput = {
@@ -172,10 +168,13 @@ export type StructuredAgentSessionMcpApps = {
 }
 
 export type StructuredAgentSessionAdapter = AdapterControls & {
-  readAccountUsage?(record: AgentSessionRecord, signal: AbortSignal): Promise<CodexAccountUsageRead>
+  readAccountUsage?(
+    record: sessionRecord.AgentSessionRecord,
+    signal: AbortSignal
+  ): Promise<CodexAccountUsageRead>
   /** The `/mcp` panel's read or action on the chat's MCP servers; never enters the mutation queue. */
   manageMcp?(
-    record: AgentSessionRecord,
+    record: sessionRecord.AgentSessionRecord,
     operation: McpOpt.AgentSessionMcpOperation
   ): Promise<McpOpt.AgentSessionMcpResult>
   /** An MCP App's requests, answered by the running agent that ran its tool; never starts one. */
@@ -188,9 +187,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     event: Record<string, unknown>
   }): Promise<boolean>
   open: ProviderOpen.StructuredAgentSessionProviderOpen
-  supportsCreate?(location: AgentSessionExecutionLocation, agent: string): boolean
+  supportsCreate?(location: sessionRecord.AgentSessionExecutionLocation, agent: string): boolean
   /** Keep runtime/location support in adapter data for remote enablement. */
-  supportsLocation?(location: AgentSessionExecutionLocation): boolean
+  supportsLocation?(location: sessionRecord.AgentSessionExecutionLocation): boolean
   /** Spawn once per reservation; use its token/fence because the store rejects mismatched handles. */
   acquire(input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition>
   /** Reap failed acquisitions; true proves child exit, root-only proof throws AgentSessionAcquisitionRootExitObservedError. */
@@ -199,7 +198,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   stoppedAcquisition?(sessionId: string): AcquisitionReceipt | undefined
   dispatch(input: StructuredAgentSessionDispatchInput): Promise<AgentSessionDispatchOutcome>
   /** Narrow declared rewind per session; agent supplies the resting-session answer. */
-  rewindSupport?(sessionId: string, agent?: string): AgentSessionRewindSupport
+  rewindSupport?(sessionId: string, agent?: string): rewind.AgentSessionRewindSupport
   prepareRewind?: PrepareStructuredRewind
   /** Observe lost-reply rewind effects without repeating; keptTurnId null means no turns retained. */
   recoverRewind?(input: {
@@ -217,11 +216,12 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   }): Promise<{ ok: true } | { ok: false; reason: AgentSessionRewindReason }>
   /** Save the rewind fork before changing journal/record; refusals preserve the conversation, even at rest. */
   forkForRewind?(input: {
-    record: AgentSessionRecord
+    record: sessionRecord.AgentSessionRecord
     beforeMessage: { sessionId: string; uuid: string }
     rewindOperationId: string
   }): Promise<
-    { ok: true; fork: AgentSessionRewindFork } | { ok: false; reason: AgentSessionRewindReason }
+    | { ok: true; fork: rewind.AgentSessionRewindFork }
+    | { ok: false; reason: AgentSessionRewindReason }
   >
   /** Return provider compaction admission; translator ends the command turn unless child-exit recovery does first. */
   compact?(input: {
@@ -314,6 +314,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** A saved model pick, even of the unchanged value; a child on a provider fallback applies it next turn. */
   noteModelPick?(input: { sessionId: string; fence: number }): void
   /** Finite live compiler facts for this exact child, without a proposed card. */
+  budgetCoverage?(
+    sessionId: string
+  ): BotBudgetSourceEvidence | null | Promise<BotBudgetSourceEvidence | null>
   captureMessageSteeringInputs?(input: {
     sessionId: string
     fence: number
@@ -350,13 +353,13 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** Give the agent's own conversation the user's chat name, as the agent's own rename would:
    *  through the live child holding that conversation, otherwise at rest. Best effort. */
   renameProviderSession?(input: {
-    record: AgentSessionRecord
+    record: sessionRecord.AgentSessionRecord
     providerSessionId: string
     name: string
   }): Promise<void>
   /** Capture native invocation inputs at the committed explicit occurrence. */
   nameProviderConversation?(input: {
-    record: AgentSessionRecord
+    record: sessionRecord.AgentSessionRecord
     name: string
     sequence: number
     inheritance?: boolean

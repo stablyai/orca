@@ -1,4 +1,6 @@
+import type * as submissionRecords from './submissions/journal-domain-submission-records'
 import type Database from '../../sqlite/sync-database'
+import { checkBotBudgetSubmission, recordBotBudgetSubmission } from './bot-budget-submission'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionJournalProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { readAgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
@@ -12,11 +14,6 @@ import type { JournalWriterOperation } from './writing/journal-writer-command'
 import { AgentSessionJournalError, assertJournalFence } from './writing/journal-write-guards'
 import { writeJournalDomainCurrentItem } from './items/journal-domain-current-item'
 import { selectJournalDomainSubmissionCard } from './submissions/journal-domain-submission-consume'
-import type {
-  JournalDomainSubmissionCommit,
-  JournalDomainSubmissionFacts,
-  JournalDomainSubmissionTarget
-} from './submissions/journal-domain-submission-records'
 import {
   journalDomainAdmittedPersonal,
   journalDomainQueueRow,
@@ -47,12 +44,12 @@ import {
 export function applyJournalDomainSubmission(
   db: Database.Database,
   stateDirectory: string,
-  target: JournalDomainSubmissionTarget,
+  target: submissionRecords.JournalDomainSubmissionTarget,
   operation: Extract<JournalWriterOperation, { kind: 'submission' }>,
-  facts: JournalDomainSubmissionFacts,
+  facts: submissionRecords.JournalDomainSubmissionFacts,
   savedAt: number,
   batch?: readonly JournalDomainQueueRow[]
-): JournalDomainSubmissionCommit<AgentJournalCursor> {
+): submissionRecords.JournalDomainSubmissionCommit<AgentJournalCursor> {
   if (!db.isTransaction) {
     throw new Error('journal submission requires its writer transaction')
   }
@@ -68,6 +65,8 @@ export function applyJournalDomainSubmission(
     throw new Error('journal submission targets a retired chat epoch')
   }
   const { input } = operation
+  const options = readAgentSessionExecutionOptions(input.options)
+  checkBotBudgetSubmission(db, input, facts, savedAt)
   assertJournalFence(input.fence, Number(head.highest_fence))
   if (
     db
@@ -95,7 +94,7 @@ export function applyJournalDomainSubmission(
     now: savedAt
   })
   const initial = { epoch: target.epoch, sequence: Number(head.last_sequence) }
-  const result: JournalDomainSubmissionCommit<AgentJournalCursor> = {
+  const result: submissionRecords.JournalDomainSubmissionCommit<AgentJournalCursor> = {
     cursor: initial,
     value: initial,
     coordinates: [],
@@ -129,8 +128,8 @@ export function applyJournalDomainSubmission(
   pauses.protectDraftsOnOrchestrationRelease(db, target, sequence, facts, input.body.from)
   const cursor = { epoch: target.epoch, sequence }
   const familyId = operation.consume?.messageId ?? input.queuedMessageId
-  const options = readAgentSessionExecutionOptions(input.options)
   const submission: AgentJournalSubmission = {
+    ...(facts.botUsageOwner ? { botUsageOwner: { ...facts.botUsageOwner } } : {}),
     clientMessageId: input.clientMessageId,
     fence: input.fence,
     payloadFingerprint: input.payloadFingerprint,
@@ -150,6 +149,7 @@ export function applyJournalDomainSubmission(
     ...(options ? { options } : {}),
     ...(input.targetSelection ? { targetSelection: input.targetSelection } : {})
   }
+  recordBotBudgetSubmission(db, target, input, facts, sequence, savedAt)
   const itemId = agentJournalSubmissionKey(input.clientMessageId)
   const scope = input.handoverRecorded
     ? { kind: 'thread' as const }

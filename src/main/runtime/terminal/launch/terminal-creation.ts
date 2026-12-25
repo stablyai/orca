@@ -1,3 +1,4 @@
+import { prepareTerminalAgentTeamStartup } from './terminal-agent-team-startup'
 import {
   admitPairedCreateColors,
   getTerminalViewerColors
@@ -99,29 +100,23 @@ export class TerminalCreation {
         leafId
       })
       const releaseStablePaneCreate = createIdempotentCallback(claimedStablePaneCreate)
-      const launchToken = agentLaunchTokenFor(launchOpts, randomUUID)
+      const launchToken =
+        agentLaunchTokenFor(launchOpts, randomUUID) ??
+        (launchOpts.command ? randomUUID() : undefined)
       const teamAllocation = terminalCreateTeamAllocation(this.parts.agentTeams)
       let effectiveLaunchConfig = launchOpts.launchConfig
       let result!: Awaited<ReturnType<NonNullable<typeof ptyController.spawn>>>
       const spawnFresh = async (operation: PaneSpawnOperation) => {
         await this.parts.launches.checkFreshStart(workspace, cwd, tabId, launchOpts, opts)
         const baseEnv = withAgentLaunchToken(launchOpts.env, launchToken)
-        const agentTeams = await teamAllocation
-          .prepare(
-            {
-              launchConfig: launchOpts.launchConfig,
-              command: launchOpts.command,
-              claudeAgentTeamsSourceCommand: launchOpts.claudeAgentTeamsSourceCommand,
-              claudeAgentTeamsMode: this.host.getStore()?.getSettings?.().claudeAgentTeamsMode,
-              baseEnv: { ...process.env, ...baseEnv },
-              adoptedBeforeLaunch: null
-            },
-            preAllocatedHandle
-          )
-          .catch((error: unknown) => {
-            releaseStablePaneCreate()
-            throw error
-          })
+        const agentTeams = await prepareTerminalAgentTeamStartup(
+          teamAllocation,
+          launchOpts,
+          baseEnv,
+          preAllocatedHandle,
+          this.host.getStore()?.getSettings?.().claudeAgentTeamsMode,
+          releaseStablePaneCreate
+        )
         const { plan: agentTeamsPlan, sequencedStartupCommand } = agentTeams
         effectiveLaunchConfig = agentTeams.effectiveLaunchConfig
         const env = this.parts.inputs.workspaceEnv(
@@ -133,58 +128,62 @@ export class TerminalCreation {
         )
         assertCallerConnected(launchOpts.signal)
         try {
-          launchOpts.onPtySpawnDispatched?.({
-            launchConfig: effectiveLaunchConfig,
-            launchAgent: launchOpts.launchAgent
-          })
-          result = await spawnInAdmittedPane(this.host.getStore(), ptyController, {
-            ...initialSize,
-            cwd,
-            command: sequencedStartupCommand
-              ? launchOpts.command
-              : (agentTeamsPlan?.command ?? launchOpts.command),
-            launchAgent: launchOpts.launchAgent,
-            ...(launchOpts.trustWorktreeId ? { trustWorktreeId: launchOpts.trustWorktreeId } : {}),
-            launchConfig: effectiveLaunchConfig,
-            ...(launchOpts.appliedSessionOptions
-              ? { appliedSessionOptions: launchOpts.appliedSessionOptions }
-              : {}),
-            ...(launchToken ? { launchToken } : {}),
-            commandDelivery: 'provider',
-            startupCommandDelivery: launchOpts.startupCommandDelivery,
-            env,
-            envToDelete: mergeTerminalEnvDeletionKeys(
-              launchOpts.envToDelete,
-              agentTeamsPlan?.envToDelete
-            ),
-            resumeProviderSession: launchOpts.resumeProviderSession,
-            ...(launchOpts.resumeOrigin ? { resumeOrigin: launchOpts.resumeOrigin } : {}),
-            telemetry: launchOpts.telemetry,
-            connectionId: workspace.connectionId,
-            worktreeId: list,
-            resolvedWorkspace: workspace,
-            preAllocatedHandle,
-            tabId,
-            leafId,
-            ...terminalSpawnOptions({
-              launchOpts,
-              workspace,
-              preAllocatedHandle,
-              tabId,
-              leafId,
-              terminalColorQueryReplies: getTerminalViewerColors(),
-              launcherSpawnArgs,
-              commit,
-              operation
-            }),
-            ...awaitedAgentTabPlacement(
-              this.parts.workspacesAwaitingAgentTab,
-              list,
-              saved,
-              launchOpts
-            ),
-            ...this.parts.paneStarts.spawnArgs(launchOpts)
-          })
+          result = await this.parts.launches.withBotTerminalBudget(
+            workspace.id,
+            { ...launchOpts, launchConfig: effectiveLaunchConfig },
+            launchToken ? `terminal-token:${launchToken}` : `terminal-pane:${paneKey}`,
+            (guardedOpts) =>
+              spawnInAdmittedPane(this.host.getStore(), ptyController, {
+                ...initialSize,
+                cwd,
+                command: sequencedStartupCommand
+                  ? launchOpts.command
+                  : (agentTeamsPlan?.command ?? launchOpts.command),
+                launchAgent: launchOpts.launchAgent,
+                ...(launchOpts.trustWorktreeId
+                  ? { trustWorktreeId: launchOpts.trustWorktreeId }
+                  : {}),
+                launchConfig: effectiveLaunchConfig,
+                ...(launchOpts.appliedSessionOptions
+                  ? { appliedSessionOptions: launchOpts.appliedSessionOptions }
+                  : {}),
+                ...(launchToken ? { launchToken } : {}),
+                commandDelivery: 'provider',
+                startupCommandDelivery: launchOpts.startupCommandDelivery,
+                env,
+                envToDelete: mergeTerminalEnvDeletionKeys(
+                  launchOpts.envToDelete,
+                  agentTeamsPlan?.envToDelete
+                ),
+                resumeProviderSession: launchOpts.resumeProviderSession,
+                ...(launchOpts.resumeOrigin ? { resumeOrigin: launchOpts.resumeOrigin } : {}),
+                telemetry: launchOpts.telemetry,
+                connectionId: workspace.connectionId,
+                worktreeId: list,
+                resolvedWorkspace: workspace,
+                preAllocatedHandle,
+                tabId,
+                leafId,
+                ...terminalSpawnOptions({
+                  launchOpts: guardedOpts,
+                  workspace,
+                  preAllocatedHandle,
+                  tabId,
+                  leafId,
+                  terminalColorQueryReplies: getTerminalViewerColors(),
+                  launcherSpawnArgs,
+                  commit,
+                  operation
+                }),
+                ...awaitedAgentTabPlacement(
+                  this.parts.workspacesAwaitingAgentTab,
+                  list,
+                  saved,
+                  launchOpts
+                ),
+                ...this.parts.paneStarts.spawnArgs(launchOpts)
+              })
+          )
         } finally {
           releaseStablePaneCreate?.()
         }

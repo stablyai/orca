@@ -45,7 +45,8 @@ export function applyJournalDomainCommandTurn(
   target: JournalDomainSubmissionTarget,
   operation: JournalDomainCommandTurnOperation,
   savedAt: number,
-  stopSettle?: JournalStopSettleFact
+  stopSettle?: JournalStopSettleFact,
+  budgetNow = savedAt
 ): JournalDomainInputCommit<JournalCommandOpenResult | undefined> {
   if (!db.isTransaction) {
     throw new Error('journal command turn requires its writer transaction')
@@ -71,7 +72,8 @@ export function applyJournalDomainCommandTurn(
       db,
       target,
       { kind: 'dispatch', input: dispatch },
-      savedAt
+      savedAt,
+      budgetNow
     )
     db.exec('RELEASE journal_command_dispatch')
     appendJournalDomainInputCommit(result, commit)

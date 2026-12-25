@@ -1,3 +1,4 @@
+import { installBotBudgetJournalFixture } from '../../../../../bot-budget-journal.test-fixture'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, vi } from 'vitest'
@@ -42,6 +43,7 @@ export function createWorkerReleaseFixture() {
   const db = new OrchestrationDb(':memory:')
   const runtime = new OrcaRuntimeService()
   runtime.setOrchestrationDb(db)
+  installBotBudgetJournalFixture(runtime)
   vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
     handle === 'term_coord' ? coordinatorPaneKey : handle === 'term_worker' ? workerPaneKey : null
   )

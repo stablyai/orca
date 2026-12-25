@@ -1,5 +1,13 @@
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { SessionEnvLaunch } from './agent-session/launch/structured-session-env-resolver'
+import { botBudgetSessionSources } from './bot-budget-session-sources'
+import type { OrchestrationDb } from './orchestration/db/orchestration-db'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { AgentJournalBotUsageOwner } from '../../shared/agent-session/journal/agent-journal-bot-usage-owner'
+import type {
+  AgentSessionExecutionLocation,
+  AgentSessionRecord
+} from '../../shared/agent-session/lifecycle/agent-session-record'
+import { resolveStructuredWorkerIdentityForSession } from './orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { RestoredMailRedrive } from './orchestration/mailbox/notifications/restored-mail-redrive'
 import { restoredMailNeedsRunningAgent } from './orchestration/mailbox/structured-pointer/restored-mail-admission'
 import { botGroupSessionMembershipCurrent } from '../bots/groups/bot-group-session-access'
@@ -33,6 +41,8 @@ import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
+  abstract getExistingOrchestrationDbForReceipts(): OrchestrationDb | null
+
   protected abstract scrubBotToolSecrets(bot: WiredBot, agent?: BotAgent): Promise<void>
 
   protected abstract readonly restoredMailRedrive: RestoredMailRedrive
@@ -127,6 +137,63 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       },
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
+      captureBotUsageOwner: (
+        sessionId: string,
+        foundingLocation?: AgentSessionExecutionLocation,
+        foundingRecord?: AgentSessionRecord
+      ): AgentJournalBotUsageOwner | null => {
+        if (this.wiredBots().length === 0) {
+          return null
+        }
+        const db = this.getExistingOrchestrationDbForReceipts()
+        const store = getStructuredAgentSessionHost()?.deps.store
+        const record = store?.getRecord(sessionId) ?? foundingRecord
+        const unmeteredSources = botBudgetSessionSources(
+          sessionId,
+          (id) => (id === sessionId ? record : store?.getRecord(id)),
+          db,
+          (nativeId) => store?.providerAliasOwner(nativeId) ?? null,
+          (id, source) =>
+            this.lookAround.botOfLook(id) ??
+            this.lookAround.botOfTidyUp(id) ??
+            this.wiredBotLookup.byHome(source?.location.workspaceId)?.id ??
+            null
+        )
+        const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
+        if (worker) {
+          const dispatchId =
+            db?.getWorkerTerminalResourceByHandle(worker.handle)?.owner_dispatch_id ??
+            db?.getLatestDispatchForTerminal(worker.handle, worker.paneKey)?.id
+          return {
+            kind: 'unknown',
+            reason: 'worker',
+            unmeteredSources,
+            ...(dispatchId ? { dispatchId } : {})
+          }
+        }
+        const location = record?.location ?? foundingLocation
+        if (!location) {
+          return { kind: 'unknown', reason: 'unavailable', unmeteredSources }
+        }
+        const maintenanceBot =
+          this.lookAround.botOfLook(sessionId) ?? this.lookAround.botOfTidyUp(sessionId)
+        const inheritedOwner = record?.forkedFrom?.botUsageOwner
+        const inheritedBot = inheritedOwner?.kind === 'bot' ? inheritedOwner : null
+        const bot = maintenanceBot
+          ? this.wiredBotLookup.byId(maintenanceBot)
+          : this.wiredBotLookup.byHome(location.workspaceId)
+        if (inheritedBot && (!bot || inheritedBot.botId === bot.id)) {
+          return {
+            kind: 'bot',
+            botId: inheritedBot.botId,
+            chatSessionId: sessionId,
+            unmeteredSources
+          }
+        }
+        return bot
+          ? { kind: 'bot', botId: bot.id, chatSessionId: sessionId, unmeteredSources }
+          : { kind: 'unknown', reason: 'lineage', unmeteredSources }
+      },
       restartContinued: () => this.structuredAgentSessionLaunchContinuation.done,
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
       onPermissionPicked: (sessionId: string, callerKey: string) =>

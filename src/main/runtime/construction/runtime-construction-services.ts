@@ -213,6 +213,7 @@ export abstract class RuntimeConstructionServices {
     selector: string | undefined
   ): string | null
   abstract getExplicitSessionWorktreeIdSelector(selector: string | undefined): string | null
+  protected abstract captureBudgetTerminal(terminal: RuntimeTerminalSummary): RuntimeTerminalSummary
   protected abstract buildTerminalSummary(
     leaf: RuntimeLeafRecord,
     worktreesById: Map<string, ResolvedWorktree>,

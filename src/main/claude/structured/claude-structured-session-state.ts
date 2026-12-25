@@ -1,10 +1,7 @@
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
 import type { ClaudeStartupOutcome } from './startup/claude-structured-startup-outcome'
-import type {
-  ClaudeCliFlagCheck,
-  ClaudeCliFlagFact
-} from '../cli-capabilities/claude-cli-flag-support'
+import type * as cliFlags from '../cli-capabilities/claude-cli-flag-support'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type {
@@ -185,9 +182,9 @@ export type ClaudeSession = ClaudeHeldSendState & {
    *  next root status, a result or idle. */
   compacting?: boolean
   /** Rechecks this child's CLI support; absent where the launch had no flag support to ask. */
-  cliFlag?: ClaudeCliFlagCheck
+  cliFlag?: cliFlags.ClaudeCliFlagCheck
   /** Whether the CLI answers live effort and Fast changes; `unknown` ones are rechecked, then tried. */
-  flagSettingsControl?: ClaudeCliFlagFact
+  flagSettingsControl?: cliFlags.ClaudeCliFlagFact
   promptSuggestionPause?: ClaudePromptSuggestionPause
   /** CLI-advertised protocol capabilities from init; gates interrupt-receipt handling. */
   capabilities: readonly string[]
@@ -231,6 +228,8 @@ export type ClaudeSession = ClaudeHeldSendState & {
     proof: ClaudeInitProof
     account: ClaudeStructuredLaunch['account']
     /** The launch env's ANTHROPIC_CUSTOM_HEADERS carry a credential Claude sends without a login. */
+    budgetSourceSupported?: boolean
+    budgetSettingsVerified?: true
     launchSendsCustomAuthHeader: boolean
     /** Launch-time non-secret external-auth flags; settings env overrides once read. */
     launchExternalAuth: ClaudeLaunchExternalAuth

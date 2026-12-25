@@ -1,3 +1,4 @@
+import { installBotBudgetActiveWorkIndexes } from '../../bot-budget-active-work'
 import { CrewChanges } from '../crew/crew-changes'
 import Database from '../../../sqlite/sync-database'
 import { isSqliteCorruption } from '../../../sqlite/sqlite-read-failure'
@@ -182,6 +183,7 @@ class OrchestrationDbCore {
     installWorkerTerminalPriorOwnerIndex(this)
     installWorkerTerminalReleaseAttempts(this)
     ensurePostMigrationColumns(this.db)
+    installBotBudgetActiveWorkIndexes(this.db)
     createRunCoordinatorAddressTriggers(this.db)
     createPeerRunQueueTriggers(this.db)
     backfillFederatedStubHomeRuns(this.db)

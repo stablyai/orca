@@ -1,4 +1,5 @@
 import { capJournalToolOutput } from '../output/journal-tool-output-cap'
+import { settleBotBudgetTurn } from '../bot-budget-turn-ownership'
 import { extractJournalItemOwner } from './journal-item-owner-column'
 import { isAgentSessionContextClear } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import { beforeJournalRequestWrite } from '../request-failures/journal-writer-request-events'
@@ -220,6 +221,7 @@ export function writeJournalDomainCurrentItem(
     input.previous
   )
   observeJournalDomainTurnScope(db, target, next.itemId, input.previous?.item, next)
+  settleBotBudgetTurn(db, target, next)
   if (input.inputObservation && item.itemId === input.inputObservation.itemId) {
     observeJournalDomainInputItem(db, target, item, input.inputObservation)
   }

@@ -120,9 +120,8 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspac
       this.refreshPtyWorktreeRecordsWithControllerInventory(worktrees, targetId),
     getPtys: () => this.ptysById.values(),
     getLeaves: () => this.leaves.values(),
-    buildLeafSummary: (leaf, worktrees, livePtyIds) =>
-      this.buildTerminalSummary(leaf, worktrees, livePtyIds),
-    buildPtySummary: (pty, worktrees) => this.buildPtyTerminalSummary(pty, worktrees),
+    buildLeafSummary: (...args) => this.captureBudgetTerminal(this.buildTerminalSummary(...args)),
+    buildPtySummary: (...args) => this.captureBudgetTerminal(this.buildPtyTerminalSummary(...args)),
     alternateScreenGridPreview: (ptyId, preview) =>
       this.terminalScreens.alternateScreenGridPreview(ptyId, preview),
     getSnapshots: () => this.mobileSessionTabsByWorktree,

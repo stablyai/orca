@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AgentJournalBotUsageOwnerSchema } from '../../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   AgentJournalProducerLinkageFields,
@@ -32,6 +33,7 @@ export const journalSubmissionSource = lazyZodSchema(() =>
     turnScope: AgentJournalTurnScopeSchema.optional(),
     ...AgentJournalProducerLinkageFields,
     clientMessageId: z.string(),
+    botUsageOwner: AgentJournalBotUsageOwnerSchema.optional(),
     payloadFingerprint: z.string(),
     providerHandle: storedProviderHandle,
     body: storedMessageBody,

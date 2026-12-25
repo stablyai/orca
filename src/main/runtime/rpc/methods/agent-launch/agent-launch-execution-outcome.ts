@@ -10,6 +10,10 @@ import type { RpcContext } from '../../core'
 import { readsAgentLaunchTabClosed, type AgentLaunchRefusal } from './agent-launch-replay'
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
 import { agentLaunchFailureCode } from './agent-launch-failure-code'
+import {
+  AgentSessionRefusalError,
+  readAgentSessionRefusalReference
+} from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
 export class AgentLaunchExecutionError extends Error {
   constructor(
@@ -27,6 +31,13 @@ export class AgentLaunchExecutionError extends Error {
 
 /** A replayed refusal, in the words it was refused with when its record kept them. */
 export function agentLaunchRefusalError(refusal: AgentLaunchRefusal): Error {
+  const reference = readAgentSessionRefusalReference(refusal)
+  if (reference) {
+    return new AgentSessionRefusalError({
+      ...reference,
+      message: refusal.said ?? refusal.message
+    })
+  }
   return Object.assign(new Error(refusal.said ?? refusal.code), { code: refusal.code })
 }
 

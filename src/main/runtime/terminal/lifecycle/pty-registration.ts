@@ -24,6 +24,8 @@ import { PtyExecutionContexts } from '../launch/pty-execution-contexts'
 
 /** Binds a spawned or reattached process to its pane, workspace, handles and launch. */
 export abstract class OrcaRuntimeWithRegisterPty extends RuntimeHeadlessTabProperties {
+  protected abstract noteBotBudgetRegistrationClaim(claim: PtyRegistrationClaim): void
+
   protected abstract ensurePtyBackedMobileSurfaceForRendererTab(
     worktreeId: string,
     tabId: string
@@ -208,8 +210,10 @@ export abstract class OrcaRuntimeWithRegisterPty extends RuntimeHeadlessTabPrope
     this.ptyRegistrationClaims.assertNotExited(ptyId, incarnationId)
   }
 
-  beginPtyRegistration(ptyId: string, incarnationId?: PtyIncarnationId): PtyRegistrationClaim {
-    return this.ptyRegistrationClaims.begin(ptyId, incarnationId)
+  beginPtyRegistration(...args: Parameters<PtyRegistrationClaims['begin']>): PtyRegistrationClaim {
+    const claim = this.ptyRegistrationClaims.begin(...args)
+    this.noteBotBudgetRegistrationClaim(claim)
+    return claim
   }
 
   narrowPtyRegistration(...args: Parameters<PtyRegistrationClaims['narrow']>): boolean {

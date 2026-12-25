@@ -20,6 +20,8 @@ import type { TerminalSpawnDispatch } from '../../../../agent-launch/agent-launc
 import type { RpcContext } from '../../core'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { agentLaunchFailureMessage } from './agent-launch-failure-code'
+import { AgentSessionRefusalError } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionAnyRefusalDetails } from '../../../../../shared/agent-session/failures/agent-session-refusal-details'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 
 /** Partition the ledger by transport-proven caller; an unnamed caller gets no replay safety or shared namespace. */
@@ -31,7 +33,12 @@ export function agentLaunchOperationCallerKey(context: Pick<RpcContext, 'caller'
 }
 
 /** Launch failures retain their own codes and original words (said), outside the closed agentSession refusal vocabulary. */
-export type AgentLaunchRefusal = { code: string; message: string; said?: string }
+export type AgentLaunchRefusal = {
+  code: string
+  message: string
+  said?: string
+  details?: AgentSessionAnyRefusalDetails
+}
 
 /** What a launch admitted under an operation id carries into its execution. */
 export type ReplaySafeLaunch = {
@@ -74,6 +81,7 @@ function answerFromRecordedRow(
       decision: 'refuse',
       refusal: {
         code: outcome.code,
+        ...(outcome.details ? { details: outcome.details } : {}),
         message: message ?? `Launch operation ${operationId} already failed: ${outcome.code}.`,
         ...(message ? { said: message } : {})
       }
@@ -230,7 +238,14 @@ export async function admitAgentLaunchOperation(
       return store.recordOperationOutcome({
         callerKey,
         operationId,
-        outcome: { status: 'failed', code, ...(message ? { message } : {}) }
+        outcome: {
+          status: 'failed',
+          code,
+          ...(message ? { message } : {}),
+          ...(cause instanceof AgentSessionRefusalError && cause.refusal.details
+            ? { details: cause.refusal.details }
+            : {})
+        }
       })
     }
   }

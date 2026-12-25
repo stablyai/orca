@@ -17,6 +17,7 @@ export type BotSettingsPage =
   | 'tools'
   | 'skills'
   | 'sharing'
+  | 'budget'
 
 export type BotSettingsHost = 'panel' | 'page'
 
@@ -48,6 +49,8 @@ export function useBotSettingsPlace(host: BotSettingsHost, botId: string): BotSe
 
 export function botSettingsPageTitle(page: BotSettingsPage): string {
   switch (page) {
+    case 'budget':
+      return translate('bots.budget.title', 'Daily budget')
     case 'agent':
       return translate('bots.settingsView.agent', 'Agent and model')
     case 'permissions':

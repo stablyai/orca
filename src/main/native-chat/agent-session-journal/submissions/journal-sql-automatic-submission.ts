@@ -1,6 +1,7 @@
 import type { JournalSendAdmissionResult } from '../journal-send-admission'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { copyJournalCurrentWorkAuthority } from '../status/journal-observer-read'
+import type { AgentJournalBotUsageOwner } from '../../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
 import type {
   JournalAutomaticAdmit,
   JournalAutomaticSelection,
@@ -64,10 +65,13 @@ export async function writeJournalAutomaticSubmission(
   writer: Pick<JournalSqlOwner, 'write'>,
   command: JournalWriterCommand,
   { custody: owed, admission: admit, owedWork }: JournalAutomaticAnswers,
+  captureOwnership?: () => AgentJournalBotUsageOwner | null,
   queue?: { readonly releasedMailTurn?: string }
 ) {
   for (;;) {
-    // A custody or admission round trip may outlive the setting or account that released mail.
+    if (captureOwnership && command.facts) {
+      command = { ...command, facts: { ...command.facts, botUsageOwner: captureOwnership() } }
+    }
     if (queue && command.facts) {
       command.facts.releasedMailTurn = queue.releasedMailTurn
     }

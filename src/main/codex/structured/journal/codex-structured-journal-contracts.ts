@@ -1,4 +1,5 @@
 import type { RestoredCodexOrder } from './codex-turn-ordinals'
+import type { BotBudgetSourceEvidence } from '../../../../shared/bots/bot-daily-budget'
 import type { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
 import type { CodexJournalRequestOrigin } from './codex-structured-journal-translation-turn-state'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -38,6 +39,8 @@ export type CodexActiveJournalItem = {
 }
 
 export type CodexJournalTranslatorDeps = {
+  budgetMeter?: true
+  budgetModel?: (threadId: string, turnId: string | null) => string | undefined
   account?: () => AgentSessionAccountKind | undefined
   /** The primary thread's model, for a rejection that names none. */
   model?: () => string | undefined
@@ -77,6 +80,8 @@ export type CodexJournalTranslatorDeps = {
 }
 
 export type CodexJournalTranslator = {
+  budgetSource?: () => BotBudgetSourceEvidence | null
+  budgetSourceStartsAtZero?: (threadId: string) => void
   handle: (event: CodexStructuredSessionEvent) => CodexJournalTranslationAdmission
   /** The next primary turn carries this command and determines its end. */
   beginCommand: (command: StructuredAgentSessionCommandRun) => void

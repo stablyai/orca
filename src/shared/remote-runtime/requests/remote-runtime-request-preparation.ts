@@ -9,7 +9,8 @@ import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connecti
 import type {
   RuntimeOrchestrationEnvelope,
   RuntimeRequestPreparation,
-  RuntimeRequestGuard
+  RuntimeRequestGuard,
+  RuntimePreparedRequestGuard
 } from '../rpc/runtime-rpc-envelope'
 import { pairedRuntimeConnectionToken } from '../pairing/paired-runtime-connection'
 
@@ -52,7 +53,7 @@ export async function prepareCurrentRuntimeRequest(args: {
   current: () => boolean
   deadline: number
   expire: () => void
-  consume: () => void
+  consume: (beforeSend?: () => void) => void
 }): Promise<void> {
   for (;;) {
     const commit = await args.guard?.(args.connection)
@@ -63,8 +64,8 @@ export async function prepareCurrentRuntimeRequest(args: {
       args.expire()
       return
     }
-    if (commit?.() !== false) {
-      args.consume()
+    if (validatePreparedRuntimeRequest(commit)) {
+      args.consume(typeof commit === 'function' ? undefined : commit?.beforeSend)
       return
     }
   }
@@ -112,4 +113,18 @@ export function prepareRuntimeSocketRequest(
         : prepare(params)
   }
   return { requestId, statusRequestId, serializedStatusRequest, prepare, pendingRequest }
+}
+
+export function validatePreparedRuntimeRequest(
+  commit: RuntimePreparedRequestGuard | undefined
+): boolean {
+  return (typeof commit === 'function' ? commit() : commit?.validate()) !== false
+}
+
+export function dispatchPreparedRuntimeRequest(
+  commit: RuntimePreparedRequestGuard | undefined
+): void {
+  if (typeof commit !== 'function') {
+    commit?.beforeSend?.()
+  }
 }

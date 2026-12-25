@@ -28,6 +28,7 @@ import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-
 import type { ClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
 import { readClaudeStartupFacts } from './claude-structured-session-startup'
+import { claudeBudgetRouteSupported } from './claude-budget-source'
 import { isClaudeNoLoginStartFailure } from './claude-structured-init-proof'
 import { claudeLaunchExternalAuth, claudeUsesExternalAuth } from './claude-external-auth'
 
@@ -83,6 +84,7 @@ export function claudeSessionInitialization(input: {
     ...(facts ? { facts } : {}),
     account: launch.account,
     launchSendsCustomAuthHeader,
+    budgetSourceSupported: !launch.configuredProgram && claudeBudgetRouteSupported(launch.env),
     launchExternalAuth,
     ...(launch.accountRecipe ? { accountRecipe: launch.accountRecipe } : {}),
     resumesTranscript: launch.resumesTranscript,

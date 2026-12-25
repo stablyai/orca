@@ -777,6 +777,8 @@
     "bots.avatar.slackIcon.upload",
     "bots.avatar.slackIcon.wanted",
     "bots.avatar.upload",
+    "bots.budget",
+    "bots.budget.set",
     "bots.chats.adoptContinuedHome",
     "bots.chats.close",
     "bots.chats.open",

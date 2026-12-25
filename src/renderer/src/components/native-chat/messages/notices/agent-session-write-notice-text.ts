@@ -20,6 +20,15 @@ import { joinSentences } from '../../../../../../shared/text/sentence-joining'
 import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
 
 const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
+  botBudgetExhausted: () =>
+    translate('components.native-chat.writeNotice.botBudgetExhausted', COPY.botBudgetExhausted),
+  botBudgetAccountingUnavailable: () =>
+    translate(
+      'components.native-chat.writeNotice.botBudgetAccountingUnavailable',
+      COPY.botBudgetAccountingUnavailable
+    ),
+  checkBotBudget: () =>
+    translate('components.native-chat.writeNotice.checkBotBudget', COPY.checkBotBudget),
   notDoneReadHistory: () =>
     translate('components.native-chat.writeNotice.notDoneReadHistory', COPY.notDoneReadHistory),
   notDoneSend: () => translate('components.native-chat.writeNotice.notDoneSend', COPY.notDoneSend),

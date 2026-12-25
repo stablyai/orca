@@ -1,3 +1,5 @@
+import { runningTurnReads } from '../../methods/orchestration/federation/sending-bot-turn.test-fixture'
+import { installBotBudgetJournalFixture } from '../../../bot-budget-journal.test-fixture'
 import { agentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { vi } from 'vitest'
@@ -93,6 +95,10 @@ export function createSessionCallerHarness(
     [SESSION_X, sessionRecord(SESSION_X, { providerId: PROVIDER_ID_X })],
     [SESSION_Y, sessionRecord(SESSION_Y)]
   ])
+  installBotBudgetJournalFixture(runtime, (id) => {
+    const record = records.get(id)
+    return record ? agentSessionConversationView(record) : null
+  })
   // This host has records but no journal that can prove a handoff.
   const mailSource: Pick<
     StructuredAgentSessionHost,
@@ -121,6 +127,7 @@ export function createSessionCallerHarness(
   }
   hostRef.current = {
     publishBackgroundTasks: () => {},
+    journalReads: runningTurnReads(null),
     ...mailSource,
     reads: { childLaunchPermissionMode: () => undefined },
     deps: {

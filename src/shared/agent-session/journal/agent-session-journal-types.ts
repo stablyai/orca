@@ -1,3 +1,4 @@
+import type { AgentJournalBotUsageOwner } from './agent-journal-bot-usage-owner'
 import type { AgentJournalMcpApp } from '../../native-chat/mcp-apps/native-chat-mcp-app'
 import type { AgentJournalBotMessageFields } from './agent-journal-bot-message-fields'
 import type { AgentJournalTypedBy } from './agent-journal-typed-by'
@@ -409,6 +410,8 @@ export type AgentJournalNotAnswered = 'stop' | 'close'
 /** The write-ahead submission row, projected. `unknown` is a displayed state:
  *  the turn reads as delivery unconfirmed, never as sent and never as failed. */
 export type AgentJournalSubmission = {
+  /** Admission-time attribution, in this journal's host/session/epoch; absent means unproven. */
+  botUsageOwner?: AgentJournalBotUsageOwner
   clientMessageId: string
   /** Execution fence of the latest dispatch attempt or recovery. */
   fence: number

@@ -1,15 +1,15 @@
-import { isClaudeQueryClosed } from '../../sdk-transport/claude-agent-sdk-control-requests'
-import { claudeStartFailure } from '../../sdk-transport/claude-startup-failure'
-import {
-  startupAcquisitionRefusal,
-  providerExitObserved
-} from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
-// Initialize gates host open after process publication; settings enrichment runs independently.
-
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
-import type { StructuredAgentSessionProviderOpenResult } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
-import type { ClaudeStreamJsonConnection } from '../../claude-stream-json-connection'
-import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
+import type {
+  ClaudeOpenFacts,
+  ClaudeStartupReport,
+  ClaudeInitializeFacts,
+  ClaudeStartupFacts
+} from './claude-structured-startup-facts'
+export type {
+  ClaudeOpenFacts,
+  ClaudeStartupReport,
+  ClaudeInitializeFacts,
+  ClaudeStartupFacts
+} from './claude-structured-startup-facts'
 import {
   claudeAuthDiagnostic,
   readClaudeCapabilities,
@@ -19,6 +19,18 @@ import {
   type ClaudeInitObservation,
   type ClaudeInitProof
 } from './claude-structured-init-proof'
+import { isClaudeQueryClosed } from '../../sdk-transport/claude-agent-sdk-control-requests'
+import { claudeBudgetSettingsSupported } from './claude-budget-source'
+import { claudeStartFailure } from '../../sdk-transport/claude-startup-failure'
+import {
+  startupAcquisitionRefusal,
+  providerExitObserved
+} from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
+// Initialize gates host open after process publication; settings enrichment runs independently.
+
+import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import type { ClaudeStreamJsonConnection } from '../../claude-stream-json-connection'
+import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
 import {
   claudeStructuredSessionPublicationOptions,
   prepareClaudeStructuredSessionAcquisitionOptions,
@@ -53,26 +65,6 @@ import type {
   ClaudeAuthDiagnostic,
   ClaudeStructuredSessionEvent
 } from '../lifecycle/claude-structured-session-event'
-
-export type ClaudeOpenFacts = Pick<StructuredAgentSessionProviderOpenResult, 'reportedOptions'>
-
-export type ClaudeStartupReport = {
-  type: 'options-reported'
-} & ClaudeOpenFacts
-
-export type ClaudeInitializeFacts = {
-  init: ClaudeInitObservation | null
-  initProof: ClaudeInitProof
-  initialization: unknown
-  settingsAuthSnapshot?: ClaudeExternalAuthSettingsSnapshot | null
-  resumesTranscript: boolean
-  requestTimeoutMs: number | undefined
-}
-
-export type ClaudeStartupFacts = ClaudeInitializeFacts & {
-  settings: unknown
-  prepared: ReturnType<typeof prepareClaudeStructuredSessionAcquisitionOptions>
-}
 
 export async function readClaudeStartupFacts(input: {
   connection: ClaudeStreamJsonConnection
@@ -279,6 +271,10 @@ async function settleClaudeStartupSettings(
   // A process policy fact: a newer option write cannot make it stale, and a refusal Claude already
   // gave outranks a read that may predate it.
   if (input.isCurrent()) {
+    session.initialization.budgetSourceSupported =
+      session.initialization.budgetSourceSupported === true &&
+      claudeBudgetSettingsSupported(settings)
+    session.initialization.budgetSettingsVerified = true
     session.bypassDisabled ??= readClaudeSettingsBypassDisabled(settings)
     session.autoDisabled ??= readClaudeSettingsAutoDisabled(settings)
     syncClaudeExternalAuth(session, initialized, settings)

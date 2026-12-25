@@ -1,3 +1,4 @@
+import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
 import type { JournalTimelineItemResolution } from '../../agent-session-journal/writing/journal-timeline-resolution'
 import type {
   JournalStepOutcome,
@@ -101,4 +102,25 @@ function transitionAppend(
         transition.onPublished?.()
       }
     })
+}
+
+export function lifecycleBatchAppend(queue: StructuredAgentSessionSinkQueue) {
+  return (
+    settlementId: string,
+    mutations: readonly JournalLifecycleIdentityMutationInput[]
+  ): StructuredAgentSessionSinkAdmission => {
+    const reservedBytes =
+      Buffer.byteLength(JSON.stringify({ settlementId, mutations }), 'utf8') + 1024
+    return queue.submit({
+      bytes: reservedBytes,
+      operations: Math.max(1, mutations.length),
+      steps: (bound) => [
+        {
+          kind: 'lifecycle',
+          reservedBytes,
+          input: { settlementId, mutations, fence: bound.fence, ownerFence: bound.fence }
+        }
+      ]
+    })
+  }
 }

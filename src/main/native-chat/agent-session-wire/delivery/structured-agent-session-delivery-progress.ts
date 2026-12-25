@@ -1,3 +1,6 @@
+import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
+import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
+import type { StructuredAgentSessionStartReadiness } from '../startup/structured-agent-session-start-readiness'
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 import type { StructuredAgentSessionStartFlight } from '../startup/structured-agent-session-start-flight'
 
@@ -65,3 +68,15 @@ export class DeliveryProgress {
     return { kind: 'park' } as const
   }
 }
+
+export type PreparedStructuredAgentSessionDelivery =
+  | 'stop'
+  | 'continue'
+  | { start: StructuredAgentSessionStartClaim }
+  | {
+      ok: true
+      awaited: StructuredAgentSessionProviderChildIdentity
+      clientMessageId: string
+      readiness: StructuredAgentSessionStartReadiness | null
+      before: Promise<void>
+    }

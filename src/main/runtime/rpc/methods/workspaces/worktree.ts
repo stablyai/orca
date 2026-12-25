@@ -1,4 +1,6 @@
 import { notPendingMessage } from '../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
+import * as worktreeInput from '../../../../../shared/rpc-contract/workspaces/worktree-params'
+import { requireBotBudgetLaunchAdmission } from '../../../bot-budget-launch-admission'
 import { readCallerStoreInstallationId } from '../../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../../persistence/loading-store/user-data-path'
 import {
@@ -19,17 +21,7 @@ import {
   WorktreeCreate,
   WorktreePrefetchCreateBase
 } from '../../../../../shared/rpc-contract/workspaces/worktree-create-params'
-import {
-  WorktreeForceDeleteBranch,
-  WorktreeRemoveRequest,
-  WorktreePreviewNestedRemoval,
-  WorktreeResolveMrBase,
-  WorktreeResolvePrBase,
-  WorktreeRunApprovedSetup,
-  WorktreeSortOrder,
-  WorktreeTeardownMissingTerminalsParams,
-  WorktreeResolveCallerParent
-} from '../../../../../shared/rpc-contract/workspaces/worktree-params'
+import { WorktreeRemoveRequest } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
 import { WORKTREE_CATALOG_METHODS, worktreeRemovalReply } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
 import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-removal-marker-projection'
@@ -69,7 +61,7 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.teardownMissingTerminals',
     ...notShared('workspace'),
-    params: WorktreeTeardownMissingTerminalsParams,
+    params: worktreeInput.WorktreeTeardownMissingTerminalsParams,
     handler: async (params, { runtime }) =>
       runtime.teardownMissingManagedWorktreeTerminals(
         params.repo,
@@ -80,7 +72,7 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.runApprovedSetup',
     ...notShared('workspace'),
-    params: WorktreeRunApprovedSetup,
+    params: worktreeInput.WorktreeRunApprovedSetup,
     handler: async (params, { runtime }) =>
       runApprovedCreatedWorktreeSetup(runtime, params.worktree, params.approvedSetupHash, {
         wslUserAct: true
@@ -102,7 +94,7 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.resolveCallerParent',
     ...notShared('workspace'),
-    params: WorktreeResolveCallerParent,
+    params: worktreeInput.WorktreeResolveCallerParent,
     handler: async (params, { runtime }) =>
       await runtime.resolveCallerParentForAnotherStore(
         params,
@@ -122,6 +114,9 @@ export const WORKTREE_METHODS = [
         worktreeCreateDedupeOptions(params, context.pairedDeviceId),
         async () => {
           const { runtime } = context
+          if (params.startupAgent || params.createdWithAgent) {
+            await requireBotBudgetLaunchAdmission(runtime, { caller: context.orchestrationCaller })
+          }
           const repo = await runtime.showRepo(worktreeCreateRepoSelector(params))
           const automationProvenance =
             resolveAutomationWorkspaceProvenance({
@@ -183,14 +178,14 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.persistSortOrder',
     ...notShared('workspace'),
-    params: WorktreeSortOrder,
+    params: worktreeInput.WorktreeSortOrder,
     handler: async (params, { runtime }) =>
       runtime.persistManagedWorktreeSortOrder(params.orderedIds, params.hostIds)
   }),
   defineMethod({
     name: 'worktree.resolvePrBase',
     ...notShared('workspace'),
-    params: WorktreeResolvePrBase,
+    params: worktreeInput.WorktreeResolvePrBase,
     handler: async (params, { runtime }) =>
       runtime.resolveManagedPrBase({
         repoSelector: params.repo,
@@ -204,7 +199,7 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.resolveMrBase',
     ...notShared('workspace'),
-    params: WorktreeResolveMrBase,
+    params: worktreeInput.WorktreeResolveMrBase,
     handler: async (params, { runtime }) =>
       runtime.resolveManagedMrBase({
         repoSelector: params.repo,
@@ -263,7 +258,7 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.previewNestedRemoval',
     ...notShared('workspace'),
-    params: WorktreePreviewNestedRemoval,
+    params: worktreeInput.WorktreePreviewNestedRemoval,
     handler: async (params, { runtime }) =>
       runtime.previewNestedManagedWorktreeRemoval(
         params.worktree,
@@ -273,7 +268,7 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.forceDeleteBranch',
     ...notShared('workspace'),
-    params: WorktreeForceDeleteBranch,
+    params: worktreeInput.WorktreeForceDeleteBranch,
     handler: async ({ worktree, branchName, expectedHead, hostId }, { runtime }) => {
       const selector = removalSelector(worktree, runtime, branchName)
       const owner = resolvePairedCallerHostId(() => runtime.listRepos(), selector, hostId)

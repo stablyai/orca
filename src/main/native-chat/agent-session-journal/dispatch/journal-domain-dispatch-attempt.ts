@@ -9,6 +9,9 @@ import { agentJournalItemKey } from '../../../../shared/agent-session/journal/ag
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { stoppedHistoryCandidate } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { ResolveDispatchInput } from '../journal-store-contracts'
+import { settleBotBudgetAcceptedSteer } from '../bot-budget-turn-ownership'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalAcceptanceReceipt } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalDomainDispatchOperation } from './journal-domain-dispatch'
 import type {
   JournalDomainSubmissionAttempt,
@@ -51,6 +54,7 @@ export function writeJournalDomainDispatchAttempt(
     target.epoch,
     next.clientMessageId
   )
+  settleBotBudgetAcceptedSteer(db, target, next)
 }
 
 export function latestJournalDomainFamilyAttempt(
@@ -141,4 +145,31 @@ export function settledJournalDomainSubmission(
     next.recovered = true
   }
   return next
+}
+
+export function writeJournalDomainDispatchReceipt(
+  db: Database.Database,
+  target: JournalDomainSubmissionTarget,
+  clientMessageId: string,
+  providerItemId: string,
+  cursor: { epoch: string; sequence: number },
+  acceptedAt: number
+): AgentJournalAcceptanceReceipt {
+  db.prepare(`INSERT INTO journal_item_aliases(session_id,epoch,provider_item_id,item_id) VALUES(?,?,?,?)
+    ON CONFLICT(session_id,epoch,provider_item_id) DO UPDATE SET item_id=excluded.item_id`).run(
+    target.sessionId,
+    target.epoch,
+    providerItemId,
+    agentJournalSubmissionKey(clientMessageId)
+  )
+  const receipt = { clientMessageId, providerItemId, cursor, acceptedAt }
+  db.prepare(`INSERT INTO journal_send_receipts(session_id,epoch,message_id,cursor_sequence,payload_json) VALUES(?,?,?,?,?)
+    ON CONFLICT(session_id,epoch,message_id) DO UPDATE SET cursor_sequence=excluded.cursor_sequence,payload_json=excluded.payload_json`).run(
+    target.sessionId,
+    target.epoch,
+    clientMessageId,
+    cursor.sequence,
+    JSON.stringify(receipt)
+  )
+  return receipt
 }

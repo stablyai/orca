@@ -1,4 +1,6 @@
 import { checkpointJournalRequestEvents } from './request-failures/journal-writer-request-events'
+import { readBotBudgetStatus } from './bot-budget-policy'
+import { isBotBudgetAdmissionRefusal } from '../../../shared/bots/bot-budget-refusal'
 import type Database from '../../sqlite/sync-database'
 import {
   codexRunningTurnOptions,
@@ -15,6 +17,8 @@ import { JournalSqlScope } from './chat-reads/journal-sql-scope'
 import { journalSqlFailure } from './journal-sql-failure'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
 import type { JournalWriterCommand } from './writing/journal-writer-command'
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionRefusalReference } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 
 /** SQL owns the selected card, its sparse intent and its conversion failure policy. */
 export function applyJournalSqlAutomaticSubmissionCommand(
@@ -168,6 +172,40 @@ export function applyJournalSqlAutomaticSubmissionCommand(
     db.exec('RELEASE journal_automatic_submission')
     return commit
   } catch (error) {
+    if (isBotBudgetAdmissionRefusal(error)) {
+      db.exec('ROLLBACK TO journal_automatic_submission')
+      db.exec('RELEASE journal_automatic_submission')
+      restoreRequestEvents()
+      if (card.body.origin === 'automation-run') {
+        return queueChange(
+          {
+            kind: 'queue-withdraw',
+            messageIds: [card.messageId],
+            refused: {
+              reason: error.refusal.message,
+              rejection: agentSessionFailureFact('startFailed', {
+                refusal: agentSessionRefusalReference(error.refusal),
+                neverReachedAgent: true
+              })
+            }
+          },
+          { kind: 'withdrawn', messageId: card.messageId }
+        )
+      }
+      const owner = facts.botUsageOwner
+      const status =
+        owner?.kind === 'bot'
+          ? readBotBudgetStatus(db, owner.botId, facts.budgetDecisionAt ?? savedAt)
+          : null
+      return empty({
+        kind: 'budget-blocked',
+        reason:
+          error.refusal.details?.reason === 'botBudgetExhausted'
+            ? 'budget_exhausted'
+            : 'accounting_unavailable',
+        resetsAt: status?.resetsAt ?? savedAt + 60_000
+      })
+    }
     db.exec('ROLLBACK TO journal_automatic_submission')
     restoreRequestEvents()
     db.exec('RELEASE journal_automatic_submission')

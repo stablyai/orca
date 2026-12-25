@@ -17,6 +17,7 @@ import { BotMemoryTopicFiles } from './BotMemoryTopicFiles'
 import type { BotSettingsPlace } from './bot-settings-place'
 import { BotSharingPage } from './BotSharingPage'
 import { BotWhoCanAskPage } from './BotWhoCanAskPage'
+import { BotBudgetPage } from './BotBudgetPage'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
@@ -50,6 +51,8 @@ export function BotSettingsSubpage({
   update: Update
 }): React.ReactNode {
   switch (place.page) {
+    case 'budget':
+      return <BotBudgetPage key={`${bot.hostId}:${bot.id}`} bot={bot} />
     case 'agent':
       return <BotAgentSettings bot={bot} update={update} />
     case 'permissions':

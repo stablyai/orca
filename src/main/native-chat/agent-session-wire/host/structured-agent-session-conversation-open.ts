@@ -1,3 +1,4 @@
+import type * as hostTypes from './structured-agent-session-host-types'
 import { isPermanentJournalFailure } from '../recovery/structured-agent-session-recovery-retry'
 import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
 // Open and settle the crash boundary before any reader, command or child: damaged journals fail;
@@ -22,17 +23,13 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import '../termination/structured-agent-session-dead-generation-settlement'
 import * as pendingRepair from '../delivery/structured-agent-session-pending-gone-run-commit'
 import { repairRunningUsageLimitTurn } from '../recovery/structured-agent-session-usage-limit-chain'
-import type {
-  StructuredAgentSessionHostDeps,
-  StructuredAgentSessionHostSession
-} from './structured-agent-session-host-types'
 import { catchUpGoneRun } from './structured-agent-session-gone-run-history'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 
 export type OpenedStructuredAgentSessionConversation = {
-  session: StructuredAgentSessionHostSession
+  session: hostTypes.StructuredAgentSessionHostSession
   incomplete?: boolean
   pendingGoneRunRepair?: pendingRepair.PendingGoneRunRepairEvidence
 }
@@ -44,9 +41,10 @@ export type StructuredAgentSessionConversationOpenDeps = {
   > &
     Partial<Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>>
   journalDatabase: JournalSqlDatabase
-  logger: StructuredAgentSessionHostDeps['logger']
+  logger: hostTypes.StructuredAgentSessionHostDeps['logger']
   agents?: Pick<StructuredAgentRegistry, 'registration'>
-  turnContext?: StructuredAgentSessionHostDeps['turnContext']
+  captureBotUsageOwner?: hostTypes.StructuredAgentSessionHostDeps['captureBotUsageOwner']
+  turnContext?: hostTypes.StructuredAgentSessionHostDeps['turnContext']
 }
 
 /** A chat whose last run ended while no agent of this app held it. */
@@ -55,7 +53,7 @@ export type StructuredAgentSessionGoneRun = {
   journal: AgentSessionJournal
   /** Present when the host admits a running root for gone-run catch-up. */
   runningItem?: AgentJournalRenderItem
-  logger: StructuredAgentSessionHostDeps['logger']
+  logger: hostTypes.StructuredAgentSessionHostDeps['logger']
   assertCurrent?: () => void
   /** The history read shows the chat's context was compacted. */
   onCompacted?: () => Promise<void>
@@ -75,7 +73,7 @@ export type StructuredAgentSessionConversationOpenOptions = {
 
 export type StructuredAgentSessionConversationOpenContext = {
   deps: StructuredAgentSessionConversationOpenDeps
-  sessions: Map<string, StructuredAgentSessionHostSession>
+  sessions: Map<string, hostTypes.StructuredAgentSessionHostSession>
   adoptOpened: (
     sessionId: string,
     opened: OpenedStructuredAgentSessionConversation
@@ -87,7 +85,7 @@ export async function openStructuredAgentSessionConversation(
   context: StructuredAgentSessionConversationOpenContext,
   sessionId: string,
   options: StructuredAgentSessionConversationOpenOptions = {}
-): Promise<StructuredAgentSessionHostSession | null> {
+): Promise<hostTypes.StructuredAgentSessionHostSession | null> {
   if (options.signal?.aborted) {
     return null
   }
@@ -147,6 +145,9 @@ export async function openStructuredAgentSessionConversationJournal(
   const journal = await openAgentSessionJournal({
     identity,
     database: deps.journalDatabase,
+    ...(deps.captureBotUsageOwner
+      ? { captureBotUsageOwner: () => deps.captureBotUsageOwner!(sessionId) }
+      : {}),
     signal: options.signal,
     ...(kept ? {} : { recover: { fence } }),
     ...(keptWriter ? { keptWriter: true as const } : {}),
@@ -234,7 +235,7 @@ export async function openStructuredAgentSessionConversationJournal(
 export async function resettleOpenStructuredAgentSessionConversation(
   deps: StructuredAgentSessionConversationOpenDeps,
   sessionId: string,
-  session: StructuredAgentSessionHostSession | undefined
+  session: hostTypes.StructuredAgentSessionHostSession | undefined
 ): Promise<void> {
   const record = deps.store.getConversation(sessionId)
   if (session && record?.ownerObservation.deathEvidence) {
@@ -246,7 +247,7 @@ export async function resettleOpenStructuredAgentSessionConversation(
 export async function settleGoneStructuredAgentSessionGeneration(
   deps: StructuredAgentSessionConversationOpenDeps,
   sessionId: string,
-  session: StructuredAgentSessionHostSession
+  session: hostTypes.StructuredAgentSessionHostSession
 ): Promise<pendingRepair.PendingGoneRunRepairEvidence | undefined> {
   const r = deps.store.getConversation(sessionId)
   return r

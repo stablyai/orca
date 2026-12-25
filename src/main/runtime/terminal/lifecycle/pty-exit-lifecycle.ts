@@ -1,6 +1,6 @@
 import { isSshOwnedPtyId } from '../../session-lifecycle/projection/runtime-owned-pty-id'
 import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
-import { RuntimeReplacedPaneStop } from './replaced-pane-stop'
+import * as ptyBudget from './pty-budget-coverage'
 import type { RuntimeOrcadMigrationImport } from '../../hosts/migration/runtime-orcad-migration-import'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
@@ -19,7 +19,7 @@ import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state
 import { isOwnerPty } from '../records/pty-audience'
 import { forgetAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
 
-export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
+export abstract class OrcaRuntimeWithOnPtyExit extends ptyBudget.RuntimePtyBudgetCoverage {
   protected abstract pruneDisconnectedPtyRecords(): void
 
   protected abstract pruneDisconnectedPtyTranscript(pty: RuntimePtyWorktreeRecord): void
@@ -64,6 +64,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
   ): Promise<void> {
     const facts = this.ptyExitFacts
     const pty = this.ptysById.get(ptyId)
+    const budgetPty = this.captureBotBudgetTerminalExit(pty, ptyId, exitIncarnationId)
     const pending = this.ptyRegistrationClaims.get(ptyId)
     const candidateIncarnation = pending ? pending.incarnationId : pty?.incarnationId
     if (exitIncarnationId && candidateIncarnation && exitIncarnationId !== candidateIncarnation) {
@@ -73,8 +74,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
     // A stop's cleanup can report the exit again, after its stop request is spent.
     const priorExit = this.getPtyLivenessVerdict(ptyId)
     this.invalidatePtyControllerInventoryForLifecycle(ptyId, pty?.connectionId)
-    // A bare exit code is not enough to establish why a process ended: older
-    // daemons and SSH relays can report 0 for crashes and wrapper exits.
+    // Older hosts can report 0 for wrapper exits, so a bare exit code cannot prove cause.
     const observedCause = options.cause ?? resolveUnreportedExitCause(exitCode)
     const stopNeverConfirmed = isUnobservedTerminalExit(observedCause)
     const stopRequested = this.stopRequestedPtyIds.has(ptyId)
@@ -109,14 +109,11 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
     }
     const processDeathCertified =
       exitCode >= 0 || options.hostExitConfirmed === true || options.providerExitObserved === true
+    const alreadyExited =
+      priorExit?.status === 'exited' &&
+      priorExit.incarnationId === (pty?.incarnationId ?? undefined)
     const endedOnItsOwn =
-      processDeathCertified &&
-      !stopRequested &&
-      options.hostLost !== true &&
-      !(
-        priorExit?.status === 'exited' &&
-        priorExit.incarnationId === (pty?.incarnationId ?? undefined)
-      )
+      processDeathCertified && !stopRequested && options.hostLost !== true && !alreadyExited
     if (processDeathCertified) {
       // An unverifiable exit keeps the facet tracked until a certified exit or prune.
       this.agentStatusPublisher.clearLiveFacet(ptyId)
@@ -335,6 +332,8 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
     if (pty && endedOnItsOwn && intentionalStops.length === 0) {
       this.notePtyEndedOnItsOwn(pty)
     }
+    // The ledger write retries on its own; a stop or pane restart must not wait for it.
+    void this.noteBotBudgetTerminalExit(budgetPty, exitPaneKeys, processDeathCertified)
     return retirement
   }
 }

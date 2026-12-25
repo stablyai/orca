@@ -1,3 +1,4 @@
+import type { CodexBudgetTurnModels } from '../turns/codex-budget-turn-models'
 import type { CodexProviderInvocationDeps } from './codex-provider-session-rename'
 import type { CodexAppliedSettings } from '../catalog/codex-structured-applied-settings'
 import type { StructuredAgentSessionChildWorkProducer } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
@@ -13,10 +14,7 @@ import type { openCodexAppServerConnection } from '../../app-server/codex-app-se
 import type { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
 import type { CodexBotLaunchOptions } from '../launch/codex-bot-launch-options'
 import type { CodexSessionAuthState } from '../launch/codex-auth-retirement'
-import type {
-  CodexCliFreshnessSnapshot,
-  CodexLaunchedCli
-} from '../launch/codex-launched-cli-freshness'
+import type * as launchedCli from '../launch/codex-launched-cli-freshness'
 import { createCodexAcquisitionAttempt } from '../acquisition/codex-structured-acquisition-lifecycle'
 import { AgentSessionStartEndings } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import {
@@ -166,7 +164,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   /** Auth retirement epoch and status captured when this child launched. */
   auth?: CodexSessionAuthState
   /** CLI binary/version identity captured at launch for upgrade detection. */
-  launchedCli?: CodexLaunchedCli
+  launchedCli?: launchedCli.CodexLaunchedCli
   /** Whether this thread was opened with async compaction; absent on reattached kept threads. */
   backgroundCompactionApplied?: boolean
   connection: CodexAppServerConnection
@@ -210,7 +208,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   }
   /** The configured personality and tier a reset returns to, read before the first override. */
   nativeDefaults?: { personality?: string; serviceTier?: string }
-  /** Acquisition facts overlaid by controls actually sent, independently of reports or saved picks. */
+  /** Effective models bound to provider turns, independently of later submissions. */
+  budgetTurnModels?: CodexBudgetTurnModels
   appliedTurnOptions?: Readonly<Record<string, string>>
   /** Saved/start input choices before protocol shaping; later catalogs cannot change eligibility. */
   appliedTurnInputOptions?: Readonly<Record<string, string>>
@@ -267,7 +266,7 @@ export function requireLiveCodexSession(
 
 export type CodexAcquisitionAttempt = {
   window: CodexAcquisitionWindow
-  readonly freshness: CodexCliFreshnessSnapshot
+  readonly freshness: launchedCli.CodexCliFreshnessSnapshot
   auth?: CodexSessionAuthState
   acquisitionGeneration?: string
   open?: StructuredAgentSessionProviderOpen

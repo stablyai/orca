@@ -17,10 +17,7 @@ import {
   releaseExitedStructuredAgentSessionOwner,
   upgradeStoredStructuredAgentSessionOwnerExitEvidence
 } from '../host/structured-agent-session-lease-release'
-import {
-  settleStructuredAgentSessionLeftovers,
-  type StructuredAgentSessionExitSettlement
-} from './structured-agent-session-leftover-settlement'
+import * as leftovers from './structured-agent-session-leftover-settlement'
 import { structuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
 import {
   captureUnfinishedStructuredAgentSessionWork,
@@ -177,7 +174,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
   if (!exitedDuringStartup && disconnected) {
     context.providerDisconnected?.(sessionId)
   }
-  let settlement: StructuredAgentSessionExitSettlement | null = null
+  let settlement: leftovers.StructuredAgentSessionExitSettlement | null = null
   try {
     // Drain the child’s tail before deriving dead-generation settlement.
     try {
@@ -235,6 +232,8 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     const afterSends = new Map(after.submissions.map((send) => [send.clientMessageId, send]))
     settlement = {
       ownerFence: child.fence,
+      ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {}),
+      ...(outcomeLost ? { outcomeLost: true as const } : {}),
       settlementId: `${expected ? 'expected-close:' : PROVIDER_EXIT_ROW_PREFIX}${sessionId}:${child.fence}:${child.generation ?? 'unknown'}`,
       pendingSubmissionReason: expected
         ? 'provider_closed_before_acknowledgement'
@@ -282,7 +281,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     let released = false
     let settledCleanly = false
     if (settlement) {
-      const settled = await settleStructuredAgentSessionLeftovers({
+      const settled = await leftovers.settleStructuredAgentSessionLeftovers({
         store: context.store,
         sessionId,
         journal: session.journal,

@@ -116,6 +116,7 @@ export async function openCodexStructuredSession(
   current()
   const { threadId } = opened
   start.setPrimaryThreadId(threadId)
+  void (opened.budgetSourceStartsAtZero && translator?.budgetSourceStartsAtZero?.(opened.threadId))
   attempt.window.appliedSettings.observe(opened)
   const returnedTurns = Array.isArray(opened.thread?.turns) ? opened.thread.turns : []
   const keptRunning = connection.relay?.reattached === true

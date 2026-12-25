@@ -2,6 +2,7 @@ import type { ReplayProgress } from '../startup/structured-agent-session-replay-
 import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-handoff'
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalBotUsageOwnerCapture } from '../../../../shared/agent-session/journal/agent-journal-bot-usage-owner'
 import type * as usageLimitAccounts from '../recovery/structured-agent-session-usage-limit-account-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
@@ -184,7 +185,7 @@ export type StructuredAgentSessionHostSession = {
   }
 }
 
-export type StructuredAgentSessionHostDeps = {
+export type StructuredAgentSessionHostDeps = AgentJournalBotUsageOwnerCapture & {
   bindWorkerRuntime?: (id: string) => ((ran?: Record<string, string>) => void) | undefined
   readWorkerDockPresence?: (sessionId: string) => WorkerDockPresence | undefined
   /** The read gate's group membership, as a non-throwing predicate; absent means every session. */
@@ -343,8 +344,7 @@ export type StructuredAgentSessionHostDeps = {
   conversationNaming?: StructuredAgentSessionConversationNaming
   /** What rides ahead of a person's words for this host; absent adds nothing. */
   turnContext?: StructuredAgentSessionTurnContext
-  /** A turn here that ends this way is no news (a bot's look-around: its owner hears through Up
-   *  next and the failure rule); absent: only the quiet marker is. */
+  /** Quiet turn ends surface through Up next; absent: only the quiet marker is quiet. */
   quietTurnEnd?: QuietTurnEnd
   /** Whether a workspace is a bot's home, whose quiet-marker answers previews skip; absent: none is. */
   isBotHome?: (workspaceId: string) => boolean

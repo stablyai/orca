@@ -6,6 +6,7 @@ import type { E2EEAuthenticatedDevice } from '../mobile-e2ee-authenticated-devic
 import { deviceTokenHashOf, hashPairingToken } from './device-token-hash'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { unshippedTestSwitchOn } from '../../../../../shared/app-lifecycle/unshipped-test-switch'
+import { deviceHasBudgetAuthority, type PairingDeviceLookup } from './device-budget-authority'
 
 /** Socket revoke/close uses deviceId; per-client drivers, dictation and file grants use clientId. */
 export type DevicePrincipal = {
@@ -33,7 +34,11 @@ export function devicePrincipalOf(device: DeviceEntry, presentedToken?: string):
 // Dev-only rig switch: a paired desktop calls as a teammate with the workspace tier.
 const PAIRED_DEVICE_AS_TEAMMATE_TEST_SWITCH = 'ORCA_TEST_PAIRED_DEVICE_AS_TEAMMATE'
 
-export function callerScopeOf(device: DeviceEntry, hasUpgradeOrigin = false): RpcCallerScope {
+export function callerScopeOf(
+  device: DeviceEntry,
+  hasUpgradeOrigin = false,
+  lookup?: PairingDeviceLookup
+): RpcCallerScope {
   if (device.scope === 'runtime' && unshippedTestSwitchOn(PAIRED_DEVICE_AS_TEAMMATE_TEST_SWITCH)) {
     return {
       kind: 'bot-share',
@@ -44,7 +49,11 @@ export function callerScopeOf(device: DeviceEntry, hasUpgradeOrigin = false): Rp
   }
   // WebSocket browsers send an Origin on upgrade, and the host marks session-only browser keys.
   return device.scope === 'mobile'
-    ? { kind: 'mobile', delegated: device.parentDeviceId !== undefined }
+    ? {
+        kind: 'mobile',
+        delegated: device.parentDeviceId !== undefined,
+        ...(deviceHasBudgetAuthority(device, lookup) ? { budgetOwner: true as const } : {})
+      }
     : {
         kind: 'runtime-paired',
         grants: device.grants ?? [],
