@@ -111,8 +111,14 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     return this.restoredPanes
   }
 
+  protected abstract startRestoredPaneTerminal(
+    target: RestoredPane,
+    plan: RestoredPaneStartPlan,
+    startTrigger: RestoredPaneTrigger
+  ): Promise<StartedPty>
+
   /** Starts a restored pane in place from main's layout, resuming its recorded agent. */
-  protected async startRestoredPaneTerminal(
+  protected async materializeRestoredPane(
     target: RestoredPane,
     plan: RestoredPaneStartPlan,
     startTrigger: RestoredPaneTrigger
