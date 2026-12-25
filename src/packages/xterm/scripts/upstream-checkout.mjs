@@ -23,7 +23,7 @@ export async function listNewCommits(directory, repository, { from, to }) {
   const bare = join(directory, 'history')
   mkdirSync(bare, { recursive: true })
   await git(['init', '--quiet', '--bare'], bare)
-  await git(['fetch', '--quiet', '--filter=tree:0', repository, to], bare)
+  await git(['fetch', '--quiet', '--filter=tree:0', repository, from, to], bare)
   const log = await git(['log', '--reverse', '--format=%h %cs %s', `${from}..${to}`], bare)
   return log.split('\n').filter(Boolean)
 }

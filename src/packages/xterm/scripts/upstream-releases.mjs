@@ -32,19 +32,24 @@ export async function newestRelease() {
   return release
 }
 
-/** Sets each package's version to the npm release built from `commit`; returns those without one. */
-export async function updateVersions(packageDir, commit) {
-  const entries = await Promise.all(
-    manifests(packageDir).map(async (entry) => {
-      const releases = await fetchReleases(entry.manifest.name)
-      return { ...entry, release: releases.findLast((release) => release.commit === commit) }
+/** Looks up each package's npm release built from `commit`, before the merge changes any file. */
+export async function findReleases(packageDir, commit) {
+  return Promise.all(
+    manifests(packageDir).map(async ({ path, manifest }) => {
+      const releases = await fetchReleases(manifest.name)
+      const release = releases.findLast((candidate) => candidate.commit === commit)
+      return { path, name: manifest.name, version: release?.version }
     })
   )
-  for (const { path, manifest, release } of entries) {
-    if (release) {
-      const updated = { ...manifest, version: release.version }
-      writeFileSync(path, `${JSON.stringify(updated, null, 2)}\n`)
+}
+
+/** Sets each package's version to its release; returns the packages without one. */
+export function updateVersions(releases) {
+  for (const { path, version } of releases) {
+    if (version) {
+      const manifest = JSON.parse(readFileSync(path, 'utf8'))
+      writeFileSync(path, `${JSON.stringify({ ...manifest, version }, null, 2)}\n`)
     }
   }
-  return entries.filter(({ release }) => !release).map(({ manifest }) => manifest.name)
+  return releases.filter(({ version }) => !version).map(({ name }) => name)
 }

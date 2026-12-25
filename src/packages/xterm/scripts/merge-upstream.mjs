@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mergeUpstreamFiles } from './merge-upstream-files.mjs'
 import { checkOutUpstream, git, PACKAGE_DIR, readUpstream } from './upstream-checkout.mjs'
-import { newestRelease, updateVersions } from './upstream-releases.mjs'
+import { findReleases, newestRelease, updateVersions } from './upstream-releases.mjs'
 
 const [requested, ...rest] = process.argv.slice(2)
 if (rest.length > 0 || (requested && !/^[0-9a-f]{40}$/.test(requested))) {
@@ -26,6 +26,7 @@ try {
       base: upstream.commit,
       theirs: commit
     })
+    const releases = await findReleases(PACKAGE_DIR, commit)
     const { paths } = upstream
     const report = await mergeUpstreamFiles({ ours: PACKAGE_DIR, base, theirs, paths })
     writeFileSync(
@@ -35,7 +36,7 @@ try {
     for (const [kind, files] of Object.entries(report)) {
       console.log([`${kind}: ${files.length}`, ...files].join('\n  '))
     }
-    const unreleased = await updateVersions(PACKAGE_DIR, commit)
+    const unreleased = updateVersions(releases)
     if (unreleased.length > 0) {
       console.log(`No npm release from ${commit}, version unchanged: ${unreleased.join(', ')}`)
     }

@@ -5,6 +5,7 @@ import type { Plugin, ViteDevServer } from 'vite'
 
 const SOURCES = ['src', 'addons', 'typings', 'css', 'variants']
 const SETTLE_MS = 200
+const LIGATURES = /\/addon-ligatures\/lib\/addon-ligatures\.js(?:\?|$)/
 
 /** Rebuilds the vendored xterm after an edit and reloads the page: open terminals would keep the old classes. */
 export function createXtermDevRebuildPlugin(root = process.cwd()): Plugin {
@@ -57,6 +58,14 @@ export function createXtermDevRebuildPlugin(root = process.cwd()): Plugin {
   return {
     name: 'orca-xterm-dev-rebuild',
     apply: 'serve',
+    // Upstream's ES build of this addon needs Node, and the dev server serves linked UMD files as they are.
+    transform: {
+      filter: { id: LIGATURES },
+      handler: (code) => ({
+        code: `const module = { exports: {} }; const exports = module.exports; ${code}\nexport const LigaturesAddon = module.exports.LigaturesAddon`,
+        map: null
+      })
+    },
     configureServer(server) {
       watchers = SOURCES.map((directory) =>
         watch(join(packageDir, directory), { recursive: true }, (_event, file) => {

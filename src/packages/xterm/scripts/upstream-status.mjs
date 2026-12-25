@@ -30,12 +30,15 @@ function print(title, lines) {
 /** `git diff --no-index` exits 1 when the files differ. */
 async function diff(base, file, flags) {
   const side = (root) => (existsSync(join(root, file)) ? join(root, file) : '/dev/null')
-  const { stdout } = await runProcess({
+  const { code, stdout, stderr } = await runProcess({
     program: 'git',
     args: ['diff', '--no-index', ...flags, side(base), side(PACKAGE_DIR)],
     timeoutMs: 60_000,
     maxOutputBytes: 64 * 1024 * 1024
   })
+  if (code !== 0 && code !== 1) {
+    throw new Error(`git diff failed for ${file}:\n${stderr}`)
+  }
   return stdout.replaceAll(base, '').replaceAll(PACKAGE_DIR, '')
 }
 
