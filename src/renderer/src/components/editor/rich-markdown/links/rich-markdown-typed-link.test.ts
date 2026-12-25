@@ -169,6 +169,12 @@ describe('rich markdown typed links', () => {
       }, readMarkdown)
       expect(markdown).toBe(text)
     }
+    for (const text of ['~~foo~bar@example.com~~', '~~foo~bar@example.com now~~']) {
+      const markdown = withEditor((editor) => {
+        editor.view.pasteText(text)
+      }, readMarkdown)
+      expect(markdown).toBe(text.replaceAll('~', '\\~'))
+    }
   })
 
   it('makes an image from a typed alt text and a pasted url', () => {
@@ -252,18 +258,36 @@ describe('rich markdown typed links', () => {
   })
 
   it('keeps a delimiter in a link label that starts with its url', () => {
-    const markdown = withEditor(
-      (editor) => {
-        editor.commands.setTextSelection(editor.state.doc.content.size - 1)
-        type(editor, '*')
-      },
-      readMarkdown,
-      'see [https://e.com *](https://e.com)a'
+    const edited = (source: string, closing: string): string =>
+      withEditor(
+        (editor) => {
+          editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+          type(editor, closing)
+        },
+        readMarkdown,
+        source
+      )
+    expect(edited('see [https://e.com *](https://e.com)a', '*')).toBe(
+      'see [https://e.com *](https://e.com)a*'
     )
-    expect(markdown).toBe('see [https://e.com *](https://e.com)a*')
     expect(typed('see [https://e.com *](https://e.com)a* b')).toBe(
       'see [https://e.com *](https://e.com)a* b'
     )
+    for (const [mark, escaped] of [
+      ['*', '*'],
+      ['**', '**'],
+      ['~~', '~~'],
+      ['_', '\\_'],
+      ['__', '\\_\\_']
+    ] as const) {
+      const label = `https://e.com ${mark}b`
+      expect(typed(`see [${label}](https://e.com)a${mark} b`)).toBe(
+        `see [https://e.com ${escaped}b](https://e.com)a${escaped} b`
+      )
+      expect(edited(`see [${label}](https://e.com)a`, mark)).toBe(
+        `see [https://e.com ${escaped}b](https://e.com)a${escaped}`
+      )
+    }
   })
 
   it('formats a pasted url when the opening delimiter was typed after another link', () => {

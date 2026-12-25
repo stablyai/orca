@@ -27,7 +27,7 @@ const EMAIL_ADDRESS = /^[^\s@/]+@[^\s@/]+$/
 // Linkify counts leading tildes in an email, so `~~` typed before one still opens strikethrough.
 const TYPED_EMAIL_ADDRESS = /^(?!~~)[^\s@/]+@[^\s@/]+$/
 // Linkify reads leading `~~` as part of an email, so strikethrough around one must keep its delimiters.
-const STRIKETHROUGH_SPAN = /^~~(?!\s)[^~]+(?<!\s)~~/
+const STRIKETHROUGH_SPAN = /^~~(?!\s)(?:[^~]|~(?!~))+(?<!\s)~~/
 
 // Linkify links any name ending in a TLD (README.md, lib.rs); GFM needs a scheme, www. or an email.
 function isGfmAutolinkText(text: string, typed = false): boolean {
