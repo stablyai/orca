@@ -232,9 +232,9 @@ it('releases a restart-orphaned launch or an unlaunched claim and wakes the pane
     vi.useFakeTimers({ toFake: ['setTimeout'] })
     const db = new OrchestrationDb(':memory:')
     const slept = { ...record, worktreeId: 'repo::/workspace' }
-    db.claimMailWake(slept, 'claim', 100)
+    db.mailWakeAttempts.claimMailWake(slept, 'claim', 100)
     if (launched) {
-      db.recordMailWakeLaunch(paneKey, 'claim', {
+      db.mailWakeAttempts.recordMailWakeLaunch(paneKey, 'claim', {
         ptyId: 'pty-old',
         incarnationId: 'incarnation',
         launchToken: 'token'
@@ -273,7 +273,7 @@ it('releases a restart-orphaned launch or an unlaunched claim and wakes the pane
         resume.mock.calls.filter((call) => call[2] !== true).map((call) => call.slice(0, 2))
       ).toEqual([['repo::/workspace', paneKey]])
       // The refused relaunch leaves no claim behind, so a later edge can try again.
-      expect(db.listMailWakeAttempts()).toEqual([])
+      expect(db.mailWakeAttempts.listMailWakeAttempts()).toEqual([])
     } finally {
       vi.useRealTimers()
       runtime.setNotifier(null)

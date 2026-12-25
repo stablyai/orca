@@ -1,6 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { BotItemStatus } from '../../../../../shared/bots/bot-items'
-import { botItemStatusName } from '../../../../../shared/bots/bot-item-status-name'
+import type { BotItemStatus } from '../../../../../shared/bots/items/bot-items'
+import { botItemStatusName } from '../../../../../shared/bots/items/bot-item-status-name'
 
 export { botItemStatusName }
 

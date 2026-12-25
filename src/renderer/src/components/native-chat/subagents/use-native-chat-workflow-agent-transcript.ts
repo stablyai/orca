@@ -2,10 +2,7 @@ import { useEffect, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import {
-  AGENT_SESSION_WORKFLOW_AGENT_TRANSCRIPT_METHOD,
-  type AgentSessionWorkflowAgentTranscript
-} from '../../../../../shared/agent-session/background-tasks/agent-session-workflow-agent-transcript'
+import { AGENT_SESSION_WORKFLOW_AGENT_TRANSCRIPT_METHOD } from '../../../../../shared/agent-session/background-tasks/agent-session-workflow-agent-transcript'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 
 const LIVE_READ_MS = 2_000
@@ -42,7 +39,7 @@ export function useNativeChatWorkflowAgentTranscript(input: {
     let revision: string | undefined
     const load = async (): Promise<void> => {
       try {
-        const result = await callRuntimeRpc<AgentSessionWorkflowAgentTranscript>(
+        const result = await callRuntimeRpc(
           environmentId === null ? { kind: 'local' } : { kind: 'environment', environmentId },
           AGENT_SESSION_WORKFLOW_AGENT_TRANSCRIPT_METHOD,
           { sessionId, agentId, ...(revision ? { revision } : {}) },
