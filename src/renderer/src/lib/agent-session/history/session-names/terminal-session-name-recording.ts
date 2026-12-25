@@ -60,7 +60,7 @@ export function recordTerminalTabRename(
   // naming of an unnamed tab leaves none, so the seeded name counts). The next pass that sees the
   // session consumes it; only a saved name can ever match it.
   const shownFirst = renamedFromByTabId.get(tabId) || previousName
-  if (!conversation?.providerSession.id && hasTerminalSessionNames()) {
+  if (!conversation?.providerSession.id) {
     renamedFromByTabId.set(tabId, shownFirst)
   }
   // Only a person's rename may later name a session whose host was not known yet; a name a tab was

@@ -286,6 +286,14 @@ describe('a named tab whose session is swapped', () => {
     settle()
     expect(savedName('first')).toBe('From phone')
     expect(savedName('second')).toBe('Beta')
+
+    // A rename made while no session runs names the next one.
+    useAppStore.setState({ agentStatusByPaneKey: acceptedAgentStatuses([]) })
+    rename('Gamma')
+    runSession('third')
+    settle()
+    expect(savedName('third')).toBe('Gamma')
+    expect(savedName('first')).toBe('From phone')
   })
 
   it.each([false, true])(

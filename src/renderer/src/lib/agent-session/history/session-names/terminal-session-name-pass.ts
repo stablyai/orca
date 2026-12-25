@@ -116,14 +116,21 @@ function nameSetFor(tabId: string, binding: Binding, name: string): string {
     return write.setFor
   }
   const previous = lastSeenByTabId.get(tabId)
+  if (previous?.name === name) {
+    return previous.setFor
+  }
+  // Renamed here while no session was running: it is for the next one.
+  if (renamedFromByTabId.has(tabId)) {
+    return binding.key
+  }
   if (previous) {
     // A new name seen together with a new session may belong to either, so it is not saved for this one.
-    return previous.name === name ? previous.setFor : previous.key
+    return previous.key
   }
   // First look at this tab with a session (a restart, or an agent started in it again).
   const entries = terminalSessionNameEntries()
   const entry = entries.get(binding.key)
-  if (renamedFromByTabId.has(tabId) || (name && entry?.title === name)) {
+  if (name && entry?.title === name) {
     return binding.key
   }
   if (!name) {
