@@ -35,7 +35,7 @@ export async function getRemoteFetchRefspecs(
   }
 }
 
-function refspecSource(refspec: string): string {
+export function refspecSource(refspec: string): string {
   return refspec.replace(/^\+/, '').split(':')[0]!
 }
 

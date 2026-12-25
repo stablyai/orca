@@ -222,6 +222,7 @@ export async function prepareWorktreePushTargetWithExec(
     await fetchDespiteSubmoduleFailure(
       [
         'fetch',
+        '--no-tags',
         '--end-of-options',
         remoteName,
         buildNarrowForkFetchRefspec(remoteName, target.branchName)

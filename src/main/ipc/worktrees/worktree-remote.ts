@@ -430,6 +430,7 @@ async function adoptExistingForkRemoteForBranch(
     await fetchDespiteSubmoduleFailure(
       [
         'fetch',
+        '--no-tags',
         target.remoteName,
         buildNarrowForkFetchRefspec(target.remoteName, target.branchName)
       ],
