@@ -58,8 +58,8 @@ export async function openOrReuseLarkContainer(params: {
 }) {
   const { client, routed, stateStore, replyInThreadDisabled, now } = params
   const { messageId, threadId, rootId, chatId } = routed.event
-  // Read again: another quote of the same post may have begun the chain since this one was routed.
-  const chain = !threadId && rootId ? stateStore.findChain(routed.app.appId, rootId) : null
+  // Read again: a quote of the same post, or of this message, may have begun the chain since it was routed.
+  const chain = threadId ? null : stateStore.findChain(routed.app.appId, rootId ?? messageId)
   const knownThreadId = routed.existingThreadId ?? chain?.threadId
   const existingThreadId = knownThreadId ?? threadId
   const existingThread =

@@ -68,9 +68,7 @@ export class LarkRouter {
     this.pairingCodes.clear(appId)
     this.admission.clearAccount(appId)
     for (const key of this.topicQueues.keys()) {
-      if (key.startsWith(prefix)) {
-        this.topicQueues.delete(key)
-      }
+      void (key.startsWith(prefix) && this.topicQueues.delete(key))
     }
     this.promptCards.clear(prefix)
   }
@@ -148,9 +146,11 @@ export class LarkRouter {
       isGroup && event.threadId
         ? this.deps.stateStore.findThread(app.appId, { threadId: event.threadId })
         : null
-    // Also a thread opened on a chain's message: its people speak to that chain.
     if (isGroup && !thread && event.rootId) {
-      thread = this.deps.stateStore.findChain(app.appId, event.rootId)
+      const chain = this.deps.stateStore.findChain(app.appId, event.rootId)
+      // A thread belongs to the chain it was opened on, not to one that only quoted its first post.
+      const own = chain && [chain.threadId, ...(chain.unquotedIds ?? [])].includes(event.rootId)
+      thread = own || !event.threadId ? chain : null
     }
     const inChain = event.threadId ? null : thread
     // People also quote each other. When Lark can't say whom, it counts as neither: like a follow-up

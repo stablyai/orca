@@ -4,10 +4,13 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { LarkHostService } from './lark-host-service'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import { noteLarkReport } from './lark-own-answers'
+import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import {
@@ -134,6 +137,7 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
   afterEach(async () => {
     vi.restoreAllMocks()
     installLocalThreadMute('lark', null)
+    setAgentSessionAttachmentStore(null)
     await cleanupTopicHarness(tracker)
   })
 
@@ -396,6 +400,66 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     await Promise.all([quote('om_ada'), quote('om_sam', SAM)])
     await vi.waitFor(() => expect(g.fake.turns).toHaveLength(2))
     expect(new Set(g.fake.turns.map((turn) => turn.externalId)).size).toBe(1)
+  })
+
+  it('keeps one chat when a question is quoted while its picture still loads', async () => {
+    const g = await group({
+      messagesById: { om_picture: messageBy('om_picture', 'ou_owner_ada', 'user', 'what is it?') }
+    })
+    setAgentSessionAttachmentStore(
+      new AgentSessionAttachmentStore(join(g.dir, 'files'), { hasSession: () => true })
+    )
+    let loaded = () => {}
+    const loading = new Promise<void>((resolve) => (loaded = resolve))
+    const download = vi
+      .spyOn(LarkRestClient.prototype, 'downloadMessageResource')
+      .mockImplementation(async () => {
+        await loading
+        throw new Error('gone')
+      })
+    const question = topicMentionEvent({ id: 'om_picture', text: '' })
+    question.message = Object.assign({}, question.message, {
+      message_type: 'post',
+      content: JSON.stringify({
+        content: [
+          [
+            { tag: 'at', user_id: '@_user_1' },
+            { tag: 'text', text: ' what is it?' },
+            { tag: 'img', image_key: 'img_1' }
+          ]
+        ]
+      })
+    })
+    void g.server.pushEvent(APP_SCOUT, 'im.message.receive_v1', question)
+    await vi.waitFor(() => expect(download).toHaveBeenCalled())
+    await g.push(APP_SCOUT, {
+      id: 'om_quoting',
+      text: '@_user_1 and how old?',
+      rootId: 'om_picture',
+      parentId: 'om_picture',
+      senderOpenId: SAM
+    })
+    await vi.waitFor(() => expect(g.fake.turns).toHaveLength(1))
+    loaded()
+    await vi.waitFor(() => expect(g.fake.turns).toHaveLength(2))
+    expect(g.fake.turns.map((turn) => turn.externalId)).toEqual([
+      chatOf('om_quoting'),
+      chatOf('om_quoting')
+    ])
+  })
+
+  it('leaves a thread on a post alone that a chain only quoted, not one on its question', async () => {
+    const g = await group({
+      messagesById: { om_post: messageBy('om_post', LIN, 'user', 'Party on Friday.') }
+    })
+    await g.ask('om_ada', { rootId: 'om_post', parentId: 'om_post' })
+    const inThread = (id: string, threadId: string, rootId: string) =>
+      g.say({ id, text: 'should I bring snacks?', threadId, rootId, senderOpenId: SAM })
+    await inThread('om_to_lin', 'omt_lin', 'om_post')
+    await g.ask('om_own')
+    await inThread('om_to_scout', 'omt_scout', 'om_own')
+    await vi.waitFor(() => expect(g.fake.turns.at(-1)!.deliveryId).toBe('om_to_scout'))
+    expect(g.fake.turns.map((turn) => turn.deliveryId)).toEqual(['om_ada', 'om_own', 'om_to_scout'])
   })
 
   it('takes a quote Lark cannot read as nobody spoken to', async () => {
