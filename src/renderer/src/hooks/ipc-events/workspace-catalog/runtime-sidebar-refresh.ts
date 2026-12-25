@@ -7,16 +7,19 @@ export async function refreshRuntimeSidebar(
   { refreshGroups = false } = {}
 ): Promise<void> {
   const store = useAppStore.getState()
-  const folders = refreshGroups
-    ? store.fetchFolderWorkspaces({ runtimeEnvironmentId: environmentId, withGroups: true })
-    : null
-  const repos = store.fetchRuntimeEnvironmentRepos(environmentId, (loadedRepos) =>
-    refreshRuntimeProjectWorktreesAndLineage(
-      environmentId,
-      loadedRepos,
-      store.fetchWorktrees,
-      store.fetchWorktreeLineage
+  const owner = { runtimeEnvironmentId: environmentId }
+  const work: Promise<unknown>[] = [
+    store.fetchRuntimeEnvironmentRepos(environmentId, (loadedRepos) =>
+      refreshRuntimeProjectWorktreesAndLineage(
+        environmentId,
+        loadedRepos,
+        store.fetchWorktrees,
+        store.fetchWorktreeLineage
+      )
     )
-  )
-  await (folders ? settleAllOrThrowFirst([folders, repos.then(() => undefined)]) : repos)
+  ]
+  if (refreshGroups) {
+    work.push(store.fetchProjectGroups(owner), store.fetchFolderWorkspaces(owner))
+  }
+  await settleAllOrThrowFirst(work)
 }

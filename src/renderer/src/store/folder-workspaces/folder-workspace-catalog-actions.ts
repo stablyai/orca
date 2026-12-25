@@ -40,7 +40,17 @@ function readHostProjectGroups(get: AppStoreGet, target: RuntimeClientTarget): P
     })
     .then(
       () => true,
-      () => false
+      (err) => {
+        if (target.kind === 'environment') {
+          console.warn(
+            `Skipped project groups for runtime environment ${target.environmentId}:`,
+            err
+          )
+        } else {
+          console.error('Failed to fetch local project groups for all-host load:', err)
+        }
+        return false
+      }
     )
 }
 
@@ -48,13 +58,12 @@ function clearHydratedRestoredOwners(
   set: AppStoreSet,
   get: AppStoreGet,
   hydratedFences: ReadonlyMap<ExecutionHostId, HostCatalogFence>,
+  isHydratedCurrent: (fence: HostCatalogFence) => boolean,
   localFence: HostCatalogFence,
   listedRuntimeHostIds: ReadonlySet<ExecutionHostId> | null
 ): void {
   const hydratedHostIds = new Set(
-    [...hydratedFences]
-      .filter(([, fence]) => isHostCatalogFenceCurrent(get, fence))
-      .map(([hostId]) => hostId)
+    [...hydratedFences].filter(([, fence]) => isHydratedCurrent(fence)).map(([hostId]) => hostId)
   )
   set((s) => {
     const next = reuseEqualRecordMap(
@@ -139,33 +148,32 @@ export function createFolderWorkspaceCatalogActions(
     waiters: ((landed: boolean) => void)[]
   }
   const readsByHost = new Map<string, HostReads>()
+  const isHydratedFenceCurrent = (fence: HostCatalogFence): boolean => {
+    if (isHostCatalogFenceCurrent(get, fence)) {
+      return true
+    }
+    const reads = readsByHost.get(fence.key)
+    return (
+      isHostCatalogIdentityCurrent(get(), fence) &&
+      !!reads &&
+      reads.landed > fence.generation &&
+      reads.landed === reads.newest
+    )
+  }
   const readCatalog = async (
     target: RuntimeClientTarget,
-    fence: HostCatalogFence,
-    withGroups = false
-  ): Promise<{ applied: boolean; groupsSucceeded: boolean; newerLanded?: Promise<boolean> }> => {
+    fence: HostCatalogFence
+  ): Promise<{ applied: boolean; newerLanded?: Promise<boolean> }> => {
     const reads = readsByHost.get(fence.key) ?? { out: 0, newest: 0, landed: 0, waiters: [] }
     readsByHost.set(fence.key, reads)
     reads.out += 1
     reads.newest = Math.max(reads.newest, fence.generation)
-    const groupsPromise =
-      withGroups && target.kind === 'environment' ? readHostProjectGroups(get, target) : null
-    let groupsSucceeded = !withGroups
     let applied = false
-    let folderError: unknown
-    let hasFolderError = false
     try {
-      if (withGroups && target.kind === 'local') {
-        groupsSucceeded = await readHostProjectGroups(get, target)
-      }
-      const catalog = await fetchFolderWorkspaceCatalogForTarget(target, get().projectGroups)
-      if (groupsPromise) {
-        groupsSucceeded = await groupsPromise
-      }
-      applied = applyCatalog(catalog, fence)
-    } catch (err) {
-      hasFolderError = true
-      folderError = err
+      applied = applyCatalog(
+        await fetchFolderWorkspaceCatalogForTarget(target, get().projectGroups),
+        fence
+      )
     } finally {
       reads.out -= 1
       if (applied) {
@@ -177,19 +185,12 @@ export function createFolderWorkspaceCatalogActions(
         }
       }
     }
-    if (hasFolderError) {
-      if (groupsPromise) {
-        await groupsPromise
-      }
-      throw folderError
-    }
     // Dropped for another reason than a newer read (the host changed): as before, nothing to wait for.
     if (applied || reads.landed > fence.generation || reads.newest === fence.generation) {
-      return { applied, groupsSucceeded }
+      return { applied }
     }
     return {
       applied,
-      groupsSucceeded,
       newerLanded:
         reads.out > 0
           ? new Promise((resolve) => reads.waiters.push(resolve))
@@ -202,7 +203,7 @@ export function createFolderWorkspaceCatalogActions(
       try {
         const target = runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId)
         const fence = claimHostCatalogFence(get, 'folder-workspaces', target)
-        const { newerLanded } = await readCatalog(target, fence, options.withGroups === true)
+        const { newerLanded } = await readCatalog(target, fence)
         // A host that went away mid-read drops every read quietly; its reconnect reads again.
         if (newerLanded && !(await newerLanded) && isHostCatalogIdentityCurrent(get(), fence)) {
           throw new Error('The folder workspace read that replaced this one did not land.')
@@ -226,13 +227,14 @@ export function createFolderWorkspaceCatalogActions(
           set,
           get,
           hydratedFolderWorkspaceFences,
+          isHydratedFenceCurrent,
           localFence,
           listedRuntimeHostIds
         )
       const loadLocal = async (): Promise<void> => {
         try {
-          const result = await readCatalog(localTarget, localFence, withGroups)
-          if (result.applied && result.groupsSucceeded) {
+          const groupsSucceeded = !withGroups || (await readHostProjectGroups(get, localTarget))
+          if ((await readCatalog(localTarget, localFence)).applied && groupsSucceeded) {
             hydratedFolderWorkspaceFences.set(getRuntimeTargetHostId(localTarget), localFence)
           }
         } catch (err) {
@@ -250,9 +252,13 @@ export function createFolderWorkspaceCatalogActions(
         get,
         'folder-workspaces',
         async (target, fence) => {
+          const groups = withGroups ? readHostProjectGroups(get, target) : null
           try {
-            const result = await readCatalog(target, fence, withGroups)
-            if (result.applied && result.groupsSucceeded) {
+            const result = await readCatalog(target, fence)
+            const foldersLanded =
+              result.applied ||
+              (result.newerLanded ? await result.newerLanded : isHydratedFenceCurrent(fence))
+            if (foldersLanded && (groups ? await groups : true)) {
               hydratedFolderWorkspaceFences.set(getRuntimeTargetHostId(target), fence)
             }
           } catch (err) {
@@ -260,6 +266,7 @@ export function createFolderWorkspaceCatalogActions(
               `Skipped folder workspaces for runtime environment ${target.environmentId}:`,
               err
             )
+            await groups
           }
         },
         undefined,

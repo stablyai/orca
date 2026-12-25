@@ -100,213 +100,121 @@ it('settles a read that a newer read fenced out only once the newer rows are in 
   await refreshing
 })
 
-it('loads answering computers without waiting for a silent one, keeping the silent rows and owners', async () => {
-  const calls = new Map<string, number>()
-  const count = (key: string): void => {
-    calls.set(key, (calls.get(key) ?? 0) + 1)
-  }
-  const localGroups = deferred<ProjectGroup[]>()
-  const localFolders = deferred<FolderWorkspace[]>()
-  const envAGroups = deferred<{ groups: ProjectGroup[] }>()
-  const envAFolders = deferred<Answer>()
-  const envBGroups = deferred<{ groups: ProjectGroup[] }>()
-  const envBFolders = deferred<Answer>()
-  const silentGroups = deferred<{ groups: ProjectGroup[] }>()
-  const silentFolders = deferred<Answer>()
-
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stubs only the catalog IPC calls used by all-host load.
-  window.api = {
-    runtimeEnvironments: {
-      list: async () => [{ id: 'env-a' }, { id: 'env-b' }, { id: 'env-silent' }]
-    },
-    projectGroups: {
-      list: () => {
-        count('local:projectGroup.list')
-        return localGroups.promise
-      }
-    },
-    folderWorkspaces: {
-      list: () => {
-        count('local:folderWorkspace.list')
-        return localFolders.promise
-      }
-    }
-  } as unknown as Window['api']
-
-  callRuntimeRpcMock.mockImplementation(
-    (target: { kind: string; environmentId?: string }, method: string) => {
-      const envId = target.environmentId ?? 'local'
-      count(`${envId}:${method}`)
-      if (envId === 'env-a') {
-        return method === 'projectGroup.list' ? envAGroups.promise : envAFolders.promise
-      }
-      if (envId === 'env-b') {
-        return method === 'projectGroup.list' ? envBGroups.promise : envBFolders.promise
-      }
-      return method === 'projectGroup.list' ? silentGroups.promise : silentFolders.promise
-    }
-  )
-
-  useAppStore.setState({
-    projectGroups: [
-      makeGroup({ id: 'silent-g', name: 'Silent Group', executionHostId: 'runtime:env-silent' })
-    ],
-    folderWorkspaces: [
-      makeFolderWorkspace({
-        id: 'shared-f',
-        projectGroupId: 'silent-g',
-        name: 'Silent Folder',
-        executionHostId: 'runtime:env-silent'
-      }),
-      makeFolderWorkspace({
-        id: 'silent-no-group',
-        projectGroupId: 'shared-g',
-        name: 'Silent Waiting Group',
-        executionHostId: 'runtime:env-silent'
-      })
-    ],
-    restoredRuntimeHostIdByWorkspaceSessionKey: {
-      'folder:silent-unloaded': 'runtime:env-silent',
-      'folder:silent-no-group': 'runtime:env-silent',
-      'folder:env-a-only': 'runtime:env-a'
-    }
-  })
-
-  const load = useAppStore.getState().fetchFolderWorkspacesForAllHosts({ withGroups: true })
-  await flushMicrotasks()
-
-  // Local still reads groups before folders; paired computers send both at once.
-  expect(calls.get('local:projectGroup.list')).toBe(1)
-  expect(calls.get('local:folderWorkspace.list')).toBeUndefined()
-  expect(calls.get('env-a:projectGroup.list')).toBe(1)
-  expect(calls.get('env-a:folderWorkspace.list')).toBe(1)
-  expect(calls.get('env-b:projectGroup.list')).toBe(1)
-  expect(calls.get('env-b:folderWorkspace.list')).toBe(1)
-  expect(calls.get('env-silent:projectGroup.list')).toBe(1)
-  expect(calls.get('env-silent:folderWorkspace.list')).toBe(1)
-
-  // env-a's folder reply arrives first and waits for env-a's own group reply.
-  envAFolders.resolve({
-    folderWorkspaces: [
-      makeFolderWorkspace({ id: 'shared-f', projectGroupId: 'shared-g', name: 'A Folder' })
-    ]
-  })
-  await flushMicrotasks()
-  expect(
-    useAppStore.getState().folderWorkspaces.some((w) => w.executionHostId === 'runtime:env-a')
-  ).toBe(false)
-
-  // Now local, env-a, and env-b answer while env-silent never answers.
-  envAGroups.resolve({ groups: [makeGroup({ id: 'shared-g', name: 'A Group' })] })
-  envBGroups.resolve({ groups: [makeGroup({ id: 'shared-g', name: 'B Group' })] })
-  envBFolders.resolve({
-    folderWorkspaces: [
-      makeFolderWorkspace({ id: 'shared-f', projectGroupId: 'shared-g', name: 'B Folder' })
-    ]
-  })
-  localGroups.resolve([makeGroup({ id: 'shared-g', name: 'Local Group' })])
-  await flushMicrotasks()
-  localFolders.resolve([
-    makeFolderWorkspace({ id: 'shared-f', projectGroupId: 'shared-g', name: 'Local Folder' })
-  ])
-  await flushMicrotasks()
-
-  const stateWhileSilent = useAppStore.getState()
-  const renderable = getRenderableFolderWorkspaces(
-    stateWhileSilent.folderWorkspaces,
-    stateWhileSilent.projectGroups
-  ).map((pair) => [
-    pair.folderWorkspace.executionHostId,
-    pair.folderWorkspace.name,
-    pair.projectGroup.name
-  ])
-
-  // silent-no-group does not mix with another computer's shared-g; every answering host shows its own row.
-  expect(renderable).toEqual([
-    ['runtime:env-silent', 'Silent Folder', 'Silent Group'],
-    ['runtime:env-a', 'A Folder', 'A Group'],
-    ['runtime:env-b', 'B Folder', 'B Group'],
-    ['local', 'Local Folder', 'Local Group']
-  ])
-  expect(stateWhileSilent.restoredRuntimeHostIdByWorkspaceSessionKey).toEqual({
-    'folder:silent-unloaded': 'runtime:env-silent',
-    'folder:silent-no-group': 'runtime:env-silent',
-    'folder:env-a-only': 'runtime:env-a'
-  })
-
-  // When env-silent finally fails, its rows and owners survive while answered env-a clears.
-  silentGroups.reject(new Error('timeout'))
-  silentFolders.reject(new Error('timeout'))
-  await load
-
-  const finalState = useAppStore.getState()
-  expect(finalState.restoredRuntimeHostIdByWorkspaceSessionKey).toEqual({
-    'folder:silent-unloaded': 'runtime:env-silent',
-    'folder:silent-no-group': 'runtime:env-silent'
-  })
-  expect(
-    finalState.folderWorkspaces.find((w) => w.executionHostId === 'runtime:env-silent')?.name
-  ).toBe('Silent Folder')
-  expect(Object.fromEntries(calls)).toEqual({
-    'local:projectGroup.list': 1,
-    'local:folderWorkspace.list': 1,
-    'env-a:projectGroup.list': 1,
-    'env-a:folderWorkspace.list': 1,
-    'env-b:projectGroup.list': 1,
-    'env-b:folderWorkspace.list': 1,
-    'env-silent:projectGroup.list': 1,
-    'env-silent:folderWorkspace.list': 1
-  })
-})
-
-it('starts a paired computer group and folder pair beside its project list on connect', async () => {
-  const repoRead = deferred<never[]>()
+it('keeps a folder created while paired project groups are still loading', async () => {
   const groupsRead = deferred<{ groups: ProjectGroup[] }>()
   const foldersRead = deferred<Answer>()
-  const calls: string[] = []
-
   const origFetchRepos = useAppStore.getState().fetchRuntimeEnvironmentRepos
-  useAppStore.setState({
-    fetchRuntimeEnvironmentRepos: async () => {
-      calls.push('repos')
-      return repoRead.promise
-    }
-  })
-
+  useAppStore.setState({ fetchRuntimeEnvironmentRepos: async () => [] })
   callRuntimeRpcMock.mockImplementation((_target: unknown, method: string) => {
-    calls.push(method)
-    return method === 'projectGroup.list' ? groupsRead.promise : foldersRead.promise
+    if (method === 'projectGroup.list') {
+      return groupsRead.promise
+    }
+    if (method === 'folderWorkspace.create') {
+      return Promise.resolve({
+        folderWorkspace: makeFolderWorkspace({ id: 'created', projectGroupId: 'g-a', name: 'New' })
+      })
+    }
+    return foldersRead.promise
   })
 
   try {
     const refresh = refreshRuntimeSidebar('env-a', { refreshGroups: true })
     await flushMicrotasks()
 
-    expect(calls).toEqual(['projectGroup.list', 'folderWorkspace.list', 'repos'])
-
     foldersRead.resolve({
-      folderWorkspaces: [
-        makeFolderWorkspace({ id: 'f-a', projectGroupId: 'g-a', name: 'Fast Folder' })
-      ]
+      folderWorkspaces: [makeFolderWorkspace({ id: 'old', projectGroupId: 'g-a', name: 'Old' })]
     })
     await flushMicrotasks()
-    expect(useAppStore.getState().folderWorkspaces).toEqual([])
+    expect(useAppStore.getState().folderWorkspaces.map((w) => w.id)).toEqual(['old'])
 
-    groupsRead.resolve({ groups: [makeGroup({ id: 'g-a', name: 'Fast Group' })] })
-    await flushMicrotasks()
+    await useAppStore
+      .getState()
+      .createFolderWorkspace(
+        { projectGroupId: 'g-a', name: 'New', folderPath: '/tmp/new' },
+        { runtimeEnvironmentId: 'env-a' }
+      )
+    groupsRead.resolve({ groups: [makeGroup({ id: 'g-a', name: 'Group A' })] })
+    await refresh
 
-    // Both group and folder are already live while repo.list is still pending.
+    expect(useAppStore.getState().folderWorkspaces.map((w) => w.id)).toEqual(['created', 'old'])
     expect(
       getRenderableFolderWorkspaces(
         useAppStore.getState().folderWorkspaces,
         useAppStore.getState().projectGroups
-      ).map((pair) => [pair.folderWorkspace.name, pair.projectGroup.name])
-    ).toEqual([['Fast Folder', 'Fast Group']])
-
-    repoRead.resolve([])
-    await refresh
-    expect(calls).toEqual(['projectGroup.list', 'folderWorkspace.list', 'repos'])
+      ).map((pair) => [pair.folderWorkspace.id, pair.projectGroup.name])
+    ).toEqual([
+      ['created', 'Group A'],
+      ['old', 'Group A']
+    ])
   } finally {
     useAppStore.setState({ fetchRuntimeEnvironmentRepos: origFetchRepos })
+  }
+})
+
+it('keeps restored owners when either list fails and clears them when a newer read lands', async () => {
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const slowGroups = deferred<{ groups: ProjectGroup[] }>()
+  const slowFolders = deferred<Answer>()
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stubs only the catalog IPC calls used by all-host load.
+  window.api = {
+    runtimeEnvironments: {
+      list: async () => [{ id: 'env-ok' }, { id: 'env-no-groups' }, { id: 'env-no-folders' }]
+    },
+    projectGroups: { list: async () => [] },
+    folderWorkspaces: { list: async () => [] }
+  } as unknown as Window['api']
+
+  callRuntimeRpcMock.mockImplementation((target: { environmentId?: string }, method: string) => {
+    if (target.environmentId === 'env-ok') {
+      return Promise.resolve(
+        method === 'projectGroup.list'
+          ? { groups: [makeGroup({ id: 'g-ok' })] }
+          : { folderWorkspaces: [] }
+      )
+    }
+    if (target.environmentId === 'env-no-groups') {
+      return method === 'projectGroup.list'
+        ? slowGroups.promise
+        : Promise.resolve({ folderWorkspaces: [] })
+    }
+    return method === 'projectGroup.list'
+      ? Promise.resolve({ groups: [makeGroup({ id: 'g-nf' })] })
+      : slowFolders.promise
+  })
+
+  useAppStore.setState({
+    restoredRuntimeHostIdByWorkspaceSessionKey: {
+      'folder:gone-ok': 'runtime:env-ok',
+      'folder:keep-no-groups': 'runtime:env-no-groups',
+      'folder:keep-no-folders': 'runtime:env-no-folders'
+    }
+  })
+
+  try {
+    const load = useAppStore.getState().fetchFolderWorkspacesForAllHosts({ withGroups: true })
+    await flushMicrotasks()
+
+    // Connect read replaces env-ok's start fence while slower hosts are still pending.
+    await useAppStore.getState().fetchFolderWorkspaces({ runtimeEnvironmentId: 'env-ok' })
+    slowGroups.reject(new Error('groups down'))
+    slowFolders.reject(new Error('folders down'))
+    await load
+
+    expect(useAppStore.getState().restoredRuntimeHostIdByWorkspaceSessionKey).toEqual({
+      'folder:keep-no-groups': 'runtime:env-no-groups',
+      'folder:keep-no-folders': 'runtime:env-no-folders'
+    })
+    expect(
+      warnSpy.mock.calls.filter(
+        ([msg]) =>
+          typeof msg === 'string' && msg.includes('project groups') && msg.includes('env-no-groups')
+      )
+    ).toHaveLength(1)
+    expect(errSpy).not.toHaveBeenCalled()
+  } finally {
+    warnSpy.mockRestore()
+    errSpy.mockRestore()
   }
 })
