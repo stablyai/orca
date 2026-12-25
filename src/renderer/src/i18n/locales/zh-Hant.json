@@ -7098,12 +7098,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "關閉固定的分頁？",
-            "0d1963f4a6": "此分頁已固定。確定要關閉它嗎？",
-            "dont_ask_again": "固定分頁不再詢問",
             "0b38ee2f86": "取消",
             "c337c9d75c": "關閉",
             "unsent_notes_title": "要捨棄未傳送的備註嗎？",
-            "unsent_notes_description": "此分頁有尚未傳送的備註。關閉分頁會捨棄這些備註。"
+            "unsent_notes_discard": "捨棄"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} 身分驗證失敗。請重新連線以繼續此終端機工作階段。",
@@ -25879,6 +25877,8 @@
           "closedToast_other": "已關閉 {{workspace}} 中 {{count}} 個含有未儲存變更的檔案",
           "reopen": "重新開啟",
           "reopenFailed": "部分檔案無法重新開啟。請先開啟工作區，再試一次「重新開啟」。",
+          "tooLargeToKeep_one": "{{count}} 個檔案過大，關閉此訊息後將無法保留。請立即重新開啟。",
+          "tooLargeToKeep_other": "{{count}} 個檔案過大，關閉此訊息後將無法保留。請立即重新開啟。",
           "line_one": "{{count}} 個檔案中未儲存的編輯內容將被捨棄：{{files}}",
           "line_other": "{{count}} 個檔案中未儲存的編輯內容將被捨棄：{{files}}"
         },

@@ -26,7 +26,7 @@ export function markTypedApart(
   byWindow: ByWindow,
   windowKey: string,
   tabKey: string,
-  isWindowLive: ((windowKey: string) => boolean) | undefined
+  isWindow: (key: string) => boolean
 ): void {
   const startedHere = byWindow[windowKey]?.drafts[tabKey]?.startedHere
   for (const [otherKey, { drafts }] of Object.entries(byWindow)) {
@@ -34,7 +34,7 @@ export function markTypedApart(
     if (
       held &&
       otherKey !== windowKey &&
-      isWindowLive?.(otherKey) &&
+      isWindow(otherKey) &&
       (startedHere || held.continuedElsewhere)
     ) {
       drafts[tabKey] = { ...held, startedHere: true }
@@ -61,11 +61,11 @@ function keepTextOfClosedWindow(
   byWindow: ByWindow,
   windowKey: string,
   tabKey: string,
-  isWindowLive: (windowKey: string) => boolean
+  isWindow: (key: string) => boolean
 ): void {
   const closing = byWindow[windowKey]?.drafts[tabKey]
   const others = Object.entries(byWindow).flatMap(([key, { drafts }]) =>
-    key !== windowKey && isWindowLive(key) && drafts[tabKey] ? [drafts] : []
+    key !== windowKey && isWindow(key) && drafts[tabKey] ? [drafts] : []
   )
   if (
     !closing ||
@@ -83,11 +83,11 @@ function keepTextOfClosedWindow(
 export function keepTextsOfClosedWindow(
   byWindow: ByWindow,
   windowKey: string,
-  isWindowLive: (windowKey: string) => boolean
+  isWindow: (windowKey: string) => boolean
 ): string[] {
   const tabKeys = Object.keys(byWindow[windowKey]?.drafts ?? {})
   for (const tabKey of tabKeys) {
-    keepTextOfClosedWindow(byWindow, windowKey, tabKey, isWindowLive)
+    keepTextOfClosedWindow(byWindow, windowKey, tabKey, isWindow)
   }
   return tabKeys
 }

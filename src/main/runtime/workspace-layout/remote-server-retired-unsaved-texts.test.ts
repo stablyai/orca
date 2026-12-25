@@ -3,7 +3,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import { RuntimeHostStatusOwner } from '../../../shared/remote-runtime/host-status/runtime-host-status-owner'
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
@@ -22,12 +25,15 @@ let profileDir: string
 let layouts: RemoteServerLayoutManager
 let saved: WorkspaceSessionState
 let windows: string[]
+let relayedHostIds: ExecutionHostId[]
+let relayedSessions: Partial<Record<ExecutionHostId, WorkspaceSessionState>>
 
 async function launch(whileLoading?: () => void): Promise<void> {
   layouts = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
   layouts.partitions.initialize(profileDir, {
     getLiveWindowKeys: () => windows,
-    readStoredSession: () => saved,
+    readStoredSession: (hostId) => relayedSessions[hostId] ?? saved,
+    listSavedSessionHostIds: () => relayedHostIds,
     onHandBackToStore: (_hostId, session) => {
       saved = session
     }
@@ -80,6 +86,8 @@ beforeEach(async () => {
   profileDir = mkdtempSync(join(tmpdir(), 'orca-retired-texts-'))
   saved = getDefaultWorkspaceSession()
   windows = ['main']
+  relayedHostIds = []
+  relayedSessions = {}
   await launch()
   layouts.partitions.onPureClientActivated(ENV)
   settle()
@@ -438,6 +446,30 @@ it('keeps the text when the connection is retired while the files still load', a
 it('does not count a discarded text the frozen saved session still holds', async () => {
   saved = { ...saved, openFilesByWorktree: { [WS]: Object.values(draft('old')) } }
   expect(await layouts.partitions.overlay.listUnsavedFiles(ENV)).toEqual([])
+})
+
+it("counts the files of the machine's own WSL hosts, and of no other machine's", async () => {
+  relayedHostIds = [
+    'runtime:relayed-wsl%3Aenv-retired%3Awsl%253AUbuntu',
+    'runtime:relayed-wsl%3Aenv-other%3Awsl%253AUbuntu'
+  ]
+  relayedSessions = Object.fromEntries(
+    relayedHostIds.map((hostId, index) => [
+      hostId,
+      {
+        ...saved,
+        openFilesByWorktree: { [`wsl-${index}::/w`]: Object.values(draft('typed in WSL')) }
+      }
+    ])
+  )
+  const storedOnly = 'relayed-wsl:env-retired:wsl%3ADebian'
+  layouts.partitions.onPureClientActivated(storedOnly)
+  layouts.partitions.setHandoverSettled(storedOnly, true, {}, saved)
+  layouts.partitions.applyDesktopOverlayPatch(storedOnly, 'main', { draftsSet: draft('typed') })
+  expect((await layouts.partitions.overlay.listUnsavedFiles(ENV)).sort()).toEqual([
+    pureClientDraftTabKey(WS, FILE),
+    pureClientDraftTabKey('wsl-0::/w', FILE)
+  ])
 })
 
 it('counts the texts of a move in progress', async () => {
