@@ -9,6 +9,6 @@ export function getBrowserClientHostedRemoteTitle(t: Translate = translate): str
 export function getBrowserClientHostedRemoteDescription(t: Translate = translate): string {
   return t(
     'settings.browser.clientHostedRemote.rowDescription',
-    'Where pages render. Traffic always goes through the remote server. Applies to new pages only.'
+    'Applies to new pages. Traffic always goes through the remote server.'
   )
 }

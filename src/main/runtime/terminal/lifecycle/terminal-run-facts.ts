@@ -3,6 +3,7 @@ import {
   type PtySpawnCommitOrigin
 } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
 import {
+  isTerminalHoverOrWheelReportOnly,
   isTerminalPointerReportOnly,
   isUntypedTerminalInput
 } from '../../../../shared/terminal/input/terminal-untyped-input'
@@ -10,12 +11,15 @@ import {
   isDrivingInputKind,
   type TerminalInputKind
 } from '../../../../shared/terminal/input/terminal-input-kind'
+import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 
 export type TerminalRunFacts = {
   /** This process was started for its pane, not reattached, adopted or cold-restored. */
   freshSpawn: boolean
   /** When input first drove this process, from any client or driver; null if none has. */
   firstUserInputAt: number | null
+  /** Like firstUserInputAt, but not from Orca's own orchestration writes. */
+  firstClientInputAt: number | null
 }
 
 export type TerminalSpawnCommit = Parameters<typeof spawnCommitBindingOrigin>[0] & {
@@ -33,9 +37,12 @@ type TerminalRunRecord = {
   incarnationId: string | null
   spawnOrigin: TerminalRunSpawnOrigin
   firstUserInputAt: number | null
+  firstClientInputAt: number | null
   /** When main committed a process it started (spawn, split or cold restore); null for one it
    *  attached to, whose start main never saw. */
   processStartedAt: number | null
+  /** Options on the command Orca started this process with. */
+  launchSessionOptions?: Readonly<Record<string, SessionOptionValue>>
 }
 
 // Why not the binding origin: a split outranks a reattach there, but only an attach keeps a process.
@@ -50,13 +57,15 @@ export class TerminalRunFactsRegister {
   private readonly lastInputAtByPtyId = new Map<string, number>()
   private readonly lastDrivingInputAtByPtyId = new Map<string, number>()
   private readonly heldMailNoticeAtByPtyId = new Map<string, number>()
+  private readonly typedMailNoticeByPtyId = new Map<string, string>()
+  private readonly lastAttentionInputAtByPtyId = new Map<string, number>()
   private readonly lastTypedInputAtByPtyId = new Map<string, number>()
   private readonly typedInputRevisionByPtyId = new Map<string, number>()
   private readonly userOpenedByPtyId = new Set<string>()
   private readonly unattributedDraftSeenAtByPtyId = new Map<string, number>()
   private readonly pendingByPtyId = new Map<
     string,
-    { incarnationId: string | null; firstInputAt: number | null }
+    { incarnationId: string | null; firstInputAt: number | null; firstClientInputAt: number | null }
   >()
   private readonly inputListeners = new Set<(ptyId: string, now: number) => void>()
 
@@ -70,13 +79,15 @@ export class TerminalRunFactsRegister {
     if (!commit.incarnationId) {
       return
     }
-    const prior = this.pendingByPtyId.get(commit.id)
+    const pending = this.pendingByPtyId.get(commit.id)
+    const prior =
+      pending?.incarnationId === null || pending?.incarnationId === commit.incarnationId
+        ? pending
+        : null
     this.pendingByPtyId.set(commit.id, {
       incarnationId: commit.incarnationId,
-      firstInputAt:
-        prior?.incarnationId === null || prior?.incarnationId === commit.incarnationId
-          ? prior.firstInputAt
-          : null
+      firstInputAt: prior?.firstInputAt ?? null,
+      firstClientInputAt: prior?.firstClientInputAt ?? null
     })
   }
 
@@ -102,11 +113,14 @@ export class TerminalRunFactsRegister {
       this.lastInputAtByPtyId.delete(commit.id)
       this.lastDrivingInputAtByPtyId.delete(commit.id)
       this.heldMailNoticeAtByPtyId.delete(commit.id)
+      this.typedMailNoticeByPtyId.delete(commit.id)
       this.lastTypedInputAtByPtyId.delete(commit.id)
+      this.lastAttentionInputAtByPtyId.delete(commit.id)
       this.typedInputRevisionByPtyId.delete(commit.id)
       this.userOpenedByPtyId.delete(commit.id)
       this.unattributedDraftSeenAtByPtyId.delete(commit.id)
     }
+    const inputBeforeCommit = pending?.incarnationId === incarnationId ? pending : null
     this.runsByPtyId.set(commit.id, {
       incarnationId,
       spawnOrigin: origin === 'spawn' && commit.coldRestore !== undefined ? 'cold-restore' : origin,
@@ -117,9 +131,10 @@ export class TerminalRunFactsRegister {
           : null,
       firstUserInputAt: sameProcess
         ? (previous?.firstUserInputAt ?? null)
-        : pending?.incarnationId === incarnationId
-          ? pending.firstInputAt
-          : null
+        : (inputBeforeCommit?.firstInputAt ?? null),
+      firstClientInputAt: sameProcess
+        ? (previous?.firstClientInputAt ?? null)
+        : (inputBeforeCommit?.firstClientInputAt ?? null)
     })
   }
 
@@ -133,6 +148,9 @@ export class TerminalRunFactsRegister {
     if (isDrivingInputKind(inputKind)) {
       if (inputKind === 'driving') {
         this.lastDrivingInputAtByPtyId.set(ptyId, now)
+        if (!isTerminalHoverOrWheelReportOnly(data)) {
+          this.lastAttentionInputAtByPtyId.set(ptyId, now)
+        }
         if (!isTerminalPointerReportOnly(data)) {
           this.lastTypedInputAtByPtyId.set(ptyId, now)
           this.typedInputRevisionByPtyId.set(ptyId, this.readTypedInputRevision(ptyId) + 1)
@@ -141,16 +159,51 @@ export class TerminalRunFactsRegister {
       for (const listener of this.inputListeners) {
         listener(ptyId, now)
       }
+      const clientInputAt = inputKind === 'driving' ? now : null
       const pending = this.pendingByPtyId.get(ptyId)
       if (pending) {
         pending.firstInputAt ??= now
+        pending.firstClientInputAt ??= clientInputAt
       } else if (!run) {
-        this.pendingByPtyId.set(ptyId, { incarnationId: null, firstInputAt: now })
+        this.pendingByPtyId.set(ptyId, {
+          incarnationId: null,
+          firstInputAt: now,
+          firstClientInputAt: clientInputAt
+        })
+      }
+      if (run) {
+        run.firstUserInputAt ??= now
+        run.firstClientInputAt ??= clientInputAt
       }
     }
-    if (run && isDrivingInputKind(inputKind)) {
-      run.firstUserInputAt ??= now
+  }
+
+  /** Attaches the launch options to the run main just committed for this incarnation. */
+  noteLaunchSessionOptions(
+    ptyId: string,
+    incarnationId: string | null,
+    values: Readonly<Record<string, SessionOptionValue>>
+  ): void {
+    const run = this.runsByPtyId.get(ptyId)
+    if (run && run.incarnationId === incarnationId) {
+      run.launchSessionOptions = values
     }
+  }
+
+  /** The options Orca launched this process with, only while no input has driven it (pointer
+   *  reports included, as a click can pick in a TUI): after that they may no longer hold. */
+  readUntypedLaunchSessionOptions(
+    ptyId: string,
+    incarnationId: string | null
+  ): Readonly<Record<string, SessionOptionValue>> | undefined {
+    const run = this.runsByPtyId.get(ptyId)
+    const facts = this.read(ptyId, incarnationId)
+    return run?.incarnationId === incarnationId &&
+      facts.freshSpawn &&
+      facts.firstUserInputAt === null &&
+      !this.lastDrivingInputAtByPtyId.has(ptyId)
+      ? run.launchSessionOptions
+      : undefined
   }
 
   /** A client opened this PTY's tab by the user's act; a later process starts unopened. */
@@ -173,6 +226,12 @@ export class TerminalRunFactsRegister {
     return this.lastDrivingInputAtByPtyId.get(ptyId) ?? null
   }
 
+  /** Like readLastDrivingInputAt, but input that may have left a draft: clicks count, since they can
+   *  paste or pick in a TUI; the pointer passing over or scrolling the pane doesn't. */
+  readLastAttentionInputAt(ptyId: string): number | null {
+    return this.lastAttentionInputAtByPtyId.get(ptyId) ?? null
+  }
+
   /** A mailbox notice stayed in the composer after its Enters: its draft holds delivery as typing does. */
   noteHeldMailNotice(ptyId: string, now = Date.now()): void {
     this.heldMailNoticeAtByPtyId.set(ptyId, now)
@@ -180,6 +239,15 @@ export class TerminalRunFactsRegister {
 
   readHeldMailNoticeAt(ptyId: string): number | null {
     return this.heldMailNoticeAtByPtyId.get(ptyId) ?? null
+  }
+
+  /** The last mailbox notice Orca typed; its delivery can end with no Enter and leave it in the box. */
+  noteTypedMailNotice(ptyId: string, notice: string): void {
+    this.typedMailNoticeByPtyId.set(ptyId, notice)
+  }
+
+  readTypedMailNotice(ptyId: string): string | null {
+    return this.typedMailNoticeByPtyId.get(ptyId) ?? null
   }
 
   /** Like readLastDrivingInputAt, but only input that can change what the program reads as text:
@@ -209,11 +277,12 @@ export class TerminalRunFactsRegister {
   read(ptyId: string, incarnationId: string | null | undefined): TerminalRunFacts {
     const run = this.runsByPtyId.get(ptyId)
     if (!run || (run.incarnationId && incarnationId && run.incarnationId !== incarnationId)) {
-      return { freshSpawn: false, firstUserInputAt: null }
+      return { freshSpawn: false, firstUserInputAt: null, firstClientInputAt: null }
     }
     return {
       freshSpawn: run.spawnOrigin === 'spawn' || run.spawnOrigin === 'split',
-      firstUserInputAt: run.firstUserInputAt
+      firstUserInputAt: run.firstUserInputAt,
+      firstClientInputAt: run.firstClientInputAt
     }
   }
 
@@ -233,7 +302,9 @@ export class TerminalRunFactsRegister {
     this.lastInputAtByPtyId.delete(ptyId)
     this.lastDrivingInputAtByPtyId.delete(ptyId)
     this.heldMailNoticeAtByPtyId.delete(ptyId)
+    this.typedMailNoticeByPtyId.delete(ptyId)
     this.lastTypedInputAtByPtyId.delete(ptyId)
+    this.lastAttentionInputAtByPtyId.delete(ptyId)
     this.typedInputRevisionByPtyId.delete(ptyId)
     this.userOpenedByPtyId.delete(ptyId)
     this.unattributedDraftSeenAtByPtyId.delete(ptyId)

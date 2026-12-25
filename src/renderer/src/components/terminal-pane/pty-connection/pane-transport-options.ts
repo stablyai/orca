@@ -1,7 +1,7 @@
+import { measurePtyCellSize } from './geometry/pty-cell-size'
 import { useAppStore } from '@/store'
 import { resolveWindowsShellOverride } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
 import { notifyTerminalTypingDiscardedBeforeBind } from '../input/terminal-input-not-sent-notice'
-import { terminalShowsReplayedHistory } from '../snapshots/replayed-history-terminals'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { mirroredPaneResumeHint } from './startup/mirrored-pane-resume-hint'
 import { shouldRetainDisposedPaneSpawn } from './spawn/disposed-spawn-retention'
@@ -9,6 +9,7 @@ import { findColdRestoreResumeSource } from './startup/cold-restore-resume-start
 import { mainStartsPane } from './spawn/main-starts-pane'
 import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import type { IpcPtyTransportOptions } from '../pty-transport/pty-transport-types'
+import { commandSessionOptions } from '@/lib/agent-session/launch/startup/command-session-options'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
 /** A split waiting on its inherited cwd, or remounted with handed-off keys; it holds keys as before. */
@@ -51,15 +52,12 @@ function holdsInputUntilConnect(session: ConnectPanePtySession): boolean {
 }
 
 /**
- * Whether the pane may show an old terminal: it mirrors a host's tab, or saved history was replayed
- * into it (a cleared binding can still replay). Before its first connect, also: its leaf names a
- * terminal or it shows output. Those are not re-read at bind, where the fresh create causes both.
+ * Whether the pane may show an old terminal: it mirrors a host's tab. Before its first connect, also:
+ * its leaf names a terminal or it shows output. Those are not re-read at bind, where the fresh create
+ * causes both.
  */
 function paneMayShowOldTerminal(session: ConnectPanePtySession, atBind: boolean): boolean {
-  if (
-    isWebTerminalSurfaceTabId(session.deps.tabId) ||
-    terminalShowsReplayedHistory(session.pane.terminal)
-  ) {
+  if (isWebTerminalSurfaceTabId(session.deps.tabId)) {
     return true
   }
   if (atBind) {
@@ -99,6 +97,7 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       )
     : session.shellOverride
   return {
+    getCellSize: (mode) => measurePtyCellSize(session.pane.terminal, mode),
     onDrivingInputAttempt: (ptyId) => session.noteTerminalInputForPty(ptyId),
     // Why mirrored only: the host owns those panes' resume, so it decides whether to use this.
     ...(isWebTerminalSurfaceTabId(session.deps.tabId)
@@ -149,7 +148,11 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
     ...(session.deps.onPreconnectInput
       ? { onPreconnectInput: session.deps.onPreconnectInput }
       : {}),
-    onTypingDiscardedBeforeBind: () => notifyTerminalTypingDiscardedBeforeBind(session.deps.tabId),
+    onTypingDiscardedBeforeBind: () => {
+      session.interruptedLine.onTerminalReplaced()
+      notifyTerminalTypingDiscardedBeforeBind(session.deps.tabId)
+    },
+    onTerminalReplaced: () => session.interruptedLine.onTerminalReplaced(),
     env: session.paneEnv,
     ...(session.paneStartup?.envToDelete ? { envToDelete: session.paneStartup.envToDelete } : {}),
     command: session.shouldDeliverStartupViaTerminalPaste
@@ -209,6 +212,7 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       ? { trustWorktreeId: session.paneStartup.trustWorktreeId }
       : {}),
     ...(session.paneStartup?.agentLaunch ? { agentLaunch: session.paneStartup.agentLaunch } : {}),
+    ...commandSessionOptions(session.paneStartup),
     ...(session.paneStartup?.telemetry ? { telemetry: session.paneStartup.telemetry } : {}),
     onPtyExit: session.onExit,
     onPtySpawn: session.onPtySpawn,

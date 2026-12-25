@@ -1,5 +1,6 @@
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { getAgentSessionOptionCatalog } from '../../../agent-session/options/agent-session-option-catalog'
+import type { CatalogModel } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { createNativeChatPtySessionOptions } from './native-chat-pty-session-options'
 import {
   takeNativeChatStatusReport,
@@ -8,17 +9,25 @@ import {
 
 const claude = getAgentSessionOptionCatalog('claude')!
 
-function chip(scopeKey: string, dispatchCommand: () => Promise<void> = async () => {}) {
+function chip(
+  scopeKey: string,
+  {
+    dispatchCommand = async () => {},
+    listed
+  }: { dispatchCommand?: () => Promise<void>; listed?: CatalogModel[] } = {}
+) {
   const memory: NativeChatStatusReportMemory = new Map()
   const surface = createNativeChatPtySessionOptions({
     agent: 'claude',
     scopeKey,
     mode: 'live',
     modelLabel: 'Model',
-    dispatchCommand
+    dispatchCommand,
+    ...(listed ? { initialModels: listed } : {})
   })!
-  const report = (model: string, effort: string, sessionId = 'session-a') => {
-    const reported = takeNativeChatStatusReport(memory, scopeKey, 'claude', claude, claude.models, {
+  const report = (model: string, effort?: string, sessionId = 'session-a') => {
+    const models = listed ?? claude.models
+    const reported = takeNativeChatStatusReport(memory, scopeKey, 'claude', claude, models, {
       model,
       providerSession: { id: sessionId, effort }
     })
@@ -26,12 +35,35 @@ function chip(scopeKey: string, dispatchCommand: () => Promise<void> = async () 
       surface.reportSessionOptions(reported.values, reported.forNewModel)
     }
   }
-  const shown = (id: string) => {
-    const kind = surface.getSnapshot().find((row) => row.id === id)?.kind
-    return kind?.type === 'select' ? kind.currentValue : undefined
-  }
-  return { surface, report, shown }
+  const row = (id: string) => surface.getSnapshot().find((option) => option.id === id)
+  const shown = (id: string) => row(id)?.kind.currentValue
+  const source = (id: string) => row(id)?.valueSource
+  return { surface, report, shown, source }
 }
+
+it('fills only the options a chat holds no value for from the launch', async () => {
+  const launch = { model: 'opus', effort: 'high', fastMode: 'true' }
+  const empty = chip('launch-fill-empty')
+  empty.surface.fillAppliedSessionOptions(launch)
+  expect([empty.shown('model'), empty.shown('effort'), empty.source('effort')]).toEqual([
+    'opus',
+    'high',
+    'applied'
+  ])
+  // A toggle flips from what the chat believes, so an unconfirmed launch value is never its baseline.
+  expect(empty.source('fastMode')).toBe('unknown')
+
+  const picked = chip('launch-fill-pick')
+  await picked.surface.setOption('effort', 'low')
+  picked.surface.fillAppliedSessionOptions(launch)
+  expect([picked.shown('effort'), picked.source('effort')]).toEqual(['low', 'dispatched'])
+
+  // A launch naming no model lands its effort on the model the agent reported.
+  const reported = chip('launch-fill-reported')
+  reported.report('claude-opus-5-5')
+  reported.surface.fillAppliedSessionOptions({ effort: 'high' })
+  expect([reported.shown('effort'), reported.source('effort')]).toEqual(['high', 'applied'])
+})
 
 it('shows the live Claude effort with its model and follows an /effort change', () => {
   const { report, shown } = chip('status-report-effort')
@@ -69,11 +101,15 @@ it('keeps a newer effort pick when only the reported model changes', async () =>
 })
 
 it('checks a reported effort against the model the session switched to, not the hook model', async () => {
-  const { surface, report, shown } = chip('status-report-effort-target')
-  report('claude-haiku-5-5', 'high')
+  // A host still on Haiku 4.5 lists it without effort levels.
+  const listed = claude.models.map((model) =>
+    model.id === 'haiku' ? { ...model, options: [] } : model
+  )
+  const { surface, report, shown } = chip('status-report-effort-target', { listed })
+  report('claude-haiku-4-5', 'high')
   await surface.setOption('model', 'sonnet')
   // Hooks still name Haiku, which offers no effort, while Sonnet runs at Max.
-  report('claude-haiku-5-5', 'max')
+  report('claude-haiku-4-5', 'max')
   expect([shown('model'), shown('effort')]).toEqual(['sonnet', 'max'])
 })
 
@@ -85,12 +121,55 @@ it('shows the live effort on a model picked in the chip once the session confirm
   expect([shown('model'), shown('effort')]).toEqual(['sonnet', 'max'])
 })
 
+describe('model-less Muse effort reports', () => {
+  const muse = getAgentSessionOptionCatalog('muse')!
+
+  function museChip(scopeKey: string) {
+    const memory: NativeChatStatusReportMemory = new Map()
+    const surface = createNativeChatPtySessionOptions({
+      agent: 'muse',
+      scopeKey,
+      mode: 'live',
+      modelLabel: 'Model',
+      dispatchCommand: async () => {}
+    })!
+    const report = (effort?: string, sessionId = 'muse-session-a') => {
+      const reported = takeNativeChatStatusReport(memory, scopeKey, 'muse', muse, muse.models, {
+        providerSession: { id: sessionId, effort }
+      })
+      if (reported) {
+        surface.reportSessionOptions(reported.values, reported.forNewModel)
+      }
+      return reported
+    }
+    const shownEffort = () =>
+      surface.getSnapshot().find((option) => option.id === 'effort')?.kind.currentValue
+    return { report, shownEffort }
+  }
+
+  it('fills the effort pill without a tracked model and follows changes', () => {
+    const { report, shownEffort } = museChip('muse-effort')
+    expect(report('low')?.values).toEqual({ effort: 'low' })
+    expect(shownEffort()).toBe('low')
+    expect(report('low')).toBeNull()
+    report('xhigh')
+    expect(shownEffort()).toBe('xhigh')
+  })
+
+  it('reports a restarted Muse session afresh and ignores unknown effort levels', () => {
+    const { report, shownEffort } = museChip('muse-effort-restart')
+    report('low')
+    expect(report('low', 'muse-session-b')?.values).toEqual({ effort: 'low' })
+    expect(report('turbo')).toBeNull()
+    expect(shownEffort()).toBe('low')
+  })
+})
+
 it('keeps an effort the session reports while a chip model pick is still being sent', async () => {
   let sent: (() => void) | undefined
-  const { surface, report, shown } = chip(
-    'status-report-mid-dispatch',
-    () => new Promise<void>((resolve) => (sent = resolve))
-  )
+  const { surface, report, shown } = chip('status-report-mid-dispatch', {
+    dispatchCommand: () => new Promise<void>((resolve) => (sent = resolve))
+  })
   report('claude-opus-5-5', 'high')
   const pick = surface.setOption('model', 'sonnet')
   await vi.waitFor(() => expect(sent).toBeDefined())

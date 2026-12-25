@@ -9,11 +9,14 @@ import { rememberAuthoritativelyRemovedWorktrees } from '../listing/authoritativ
 import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { retireWorkspaceActivityStamps } from '../session/workspace-activity-stamps'
-import { getWorktreeDeleteStateKey } from './worktree-delete-state'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
+import type { WorktreeDeleteState } from './worktree-delete-state-types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
+
+// A scan stays immutable between removals. Recheck the live catalog and active host across awaits.
+const noScanTwin = new WeakMap<readonly unknown[], Map<string, ExecutionHostId>>()
 
 export function resolveSameIdSurvivingHostId(
-  state: ReturnType<WorktreeSliceGet>,
+  state: AppState,
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId | null,
   ignoreWorkspaceCleanupScanSurvivors = false
@@ -34,35 +37,52 @@ export function resolveSameIdSurvivingHostId(
   ) {
     return state.activeWorkspaceExecutionHostId
   }
-  if (ignoreWorkspaceCleanupScanSurvivors) {
+  const candidates = state.workspaceCleanupScan?.candidates
+  if (ignoreWorkspaceCleanupScanSurvivors || !candidates?.length) {
     return null
   }
-  return (
-    state.workspaceCleanupScan?.candidates
-      .map((candidate) => ({ candidate, hostId: resolveWorkspaceCleanupRemovalHostId(candidate) }))
-      .find(
-        ({ candidate, hostId }) =>
-          candidate.worktreeId === worktreeId &&
-          hostId !== null &&
-          hostId !== requiredExecutionHostId
-      )?.hostId ?? null
-  )
+  const checked = noScanTwin.get(candidates) ?? new Map<string, ExecutionHostId>()
+  if (checked.get(worktreeId) === requiredExecutionHostId) {
+    return null
+  }
+  for (const candidate of candidates) {
+    if (candidate.worktreeId === worktreeId) {
+      const hostId = resolveWorkspaceCleanupRemovalHostId(candidate)
+      if (hostId && hostId !== requiredExecutionHostId) {
+        return hostId
+      }
+    }
+  }
+  checked.set(worktreeId, requiredExecutionHostId)
+  noScanTwin.set(candidates, checked)
+  return null
 }
 
-export function preservesSameIdRendererState(
-  state: ReturnType<WorktreeSliceGet>,
-  worktreeId: string,
-  requiredExecutionHostId: ExecutionHostId | null
-): boolean {
-  return resolveSameIdSurvivingHostId(state, worktreeId, requiredExecutionHostId) !== null
+type PendingDeletion = { key: string; mark?: WorktreeDeleteState; via?: string | null }
+
+// A paired host can list its own checkout and SSH checkouts with the same id.
+export function removalMatch(
+  state: AppState,
+  repoId: string,
+  hostId: ExecutionHostId,
+  runtimeEnvironmentId?: string | null
+) {
+  const options = worktreeHostMatchOptions(state, repoId, hostId)
+  return (row: Parameters<typeof worktreeMatchesHost>[0]) => {
+    if (row.hostId && row.runtimeOwnerEnvironmentId) {
+      return row.hostId === hostId && row.runtimeOwnerEnvironmentId === runtimeEnvironmentId
+    }
+    return worktreeMatchesHost(row, hostId, options)
+  }
 }
 
 export function dropConfirmedHostRow(
-  set: WorktreeSliceSet,
+  set: AppStoreSet,
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId,
   fallbackSurvivingHostId: ExecutionHostId | null = null,
-  ignoreWorkspaceCleanupScanSurvivors = false
+  ignoreWorkspaceCleanupScanSurvivors = false,
+  pending?: PendingDeletion
 ): boolean {
   let sameIdSurvives = false
   requestVirtualizedScrollAnchorRecord('[data-worktree-sidebar]')
@@ -90,12 +110,12 @@ export function dropConfirmedHostRow(
       [{ id: worktreeId, hostId: requiredExecutionHostId }]
     const nextWorktreesByRepo = { ...state.worktreesByRepo }
     for (const [candidateRepoId, worktrees] of Object.entries(nextWorktreesByRepo)) {
-      const matchOptions = worktreeHostMatchOptions(state, candidateRepoId, requiredExecutionHostId)
+      if (!worktrees.some((row) => row.id === worktreeId)) {
+        continue
+      }
+      const matches = removalMatch(state, candidateRepoId, requiredExecutionHostId, pending?.via)
       nextWorktreesByRepo[candidateRepoId] = worktrees.filter((worktree) => {
-        if (
-          worktree.id === worktreeId &&
-          worktreeMatchesHost(worktree, requiredExecutionHostId, matchOptions)
-        ) {
+        if (worktree.id === worktreeId && matches(worktree)) {
           removedStampTargets.push({
             identity: composeWorktreeHostIdentity(worktree.hostId, worktree.id)
           })
@@ -106,11 +126,9 @@ export function dropConfirmedHostRow(
     }
     let nextDetectedWorktreesByRepo = state.detectedWorktreesByRepo
     for (const [candidateRepoId, result] of Object.entries(state.detectedWorktreesByRepo)) {
-      const matchOptions = worktreeHostMatchOptions(state, candidateRepoId, requiredExecutionHostId)
+      const matches = removalMatch(state, candidateRepoId, requiredExecutionHostId, pending?.via)
       const worktrees = result.worktrees.filter(
-        (worktree) =>
-          worktree.id !== worktreeId ||
-          !worktreeMatchesHost(worktree, requiredExecutionHostId, matchOptions)
+        (worktree) => worktree.id !== worktreeId || !matches(worktree)
       )
       if (worktrees.length === result.worktrees.length) {
         continue
@@ -131,8 +149,12 @@ export function dropConfirmedHostRow(
         requiredExecutionHostId,
         ignoreWorkspaceCleanupScanSurvivors
       ) !== null || fallbackSurvivingHostId !== null
-    const nextDeleteState = { ...state.deleteStateByWorktreeId }
-    delete nextDeleteState[getWorktreeDeleteStateKey(state, worktreeId, requiredExecutionHostId)]
+    // A late twin can change which key the row reads, or own a new deletion at that key.
+    let nextDeleteState = state.deleteStateByWorktreeId
+    if (pending?.mark && nextDeleteState[pending.key] === pending.mark) {
+      nextDeleteState = { ...nextDeleteState }
+      delete nextDeleteState[pending.key]
+    }
     return {
       worktreesByRepo: nextWorktreesByRepo,
       ...(nextDetectedWorktreesByRepo !== state.detectedWorktreesByRepo
@@ -156,17 +178,22 @@ export function dropConfirmedHostRow(
 }
 
 export function prepareHostScopedRemovalCompletion(
-  set: WorktreeSliceSet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
-  requiredExecutionHostId: ExecutionHostId,
+  requiredExecutionHostId: ExecutionHostId | null,
   fallbackSurvivingHostId: ExecutionHostId | null,
-  ignoreWorkspaceCleanupScanSurvivors = false
+  ignoreScan: boolean,
+  pending: PendingDeletion
 ): boolean {
-  return dropConfirmedHostRow(
-    set,
-    worktreeId,
-    requiredExecutionHostId,
-    fallbackSurvivingHostId,
-    ignoreWorkspaceCleanupScanSurvivors
+  if (!requiredExecutionHostId) {
+    return false
+  }
+  const survivor =
+    resolveSameIdSurvivingHostId(get(), worktreeId, requiredExecutionHostId, ignoreScan) ??
+    fallbackSurvivingHostId
+  return (
+    survivor !== null &&
+    dropConfirmedHostRow(set, worktreeId, requiredExecutionHostId, survivor, ignoreScan, pending)
   )
 }

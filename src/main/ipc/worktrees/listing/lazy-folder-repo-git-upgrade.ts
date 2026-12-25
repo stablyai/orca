@@ -25,6 +25,7 @@ let probeTimer: ReturnType<typeof setTimeout> | null = null
 export function isFolderRepoGitUpgradeCandidate(repo: Repo): boolean {
   return (
     isFolderRepo(repo) &&
+    !repo.linkedFolderProjectId &&
     !getRepoRoutingConnectionId(repo) &&
     getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
     !isWslBackedPath(repo.path)
@@ -47,7 +48,7 @@ function scheduleProbe(delayMs: number): void {
   probeTimer.unref?.()
 }
 
-/** A closed window parks the desktop watch unless another full window is live (F6); a headless host drops it and keeps going. */
+/** A closed window parks the desktop watch unless another full window is live; a headless host drops it and keeps going. */
 export function isParkedOnClosedWindow(context: {
   mainWindow: BrowserWindow | null
   headless: boolean

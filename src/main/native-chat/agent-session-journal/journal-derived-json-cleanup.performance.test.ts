@@ -7,9 +7,9 @@ import type { AgentJournalRenderItem } from '../../../shared/agent-session/journ
 import { openJournalDomainDatabase } from './database/journal-domain-database'
 import { runJournalTransaction } from './database/journal-database'
 import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
+import { fittingJournalDomainEventCount } from './journal-domain-history-event-fit'
 import {
   admitJournalDomainHistoryGroups,
-  fittingJournalDomainEventCount,
   selectJournalDomainHistoryWindow
 } from './journal-domain-history-window'
 import {

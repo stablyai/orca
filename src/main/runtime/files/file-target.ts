@@ -23,6 +23,7 @@ import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error
 export type ResolvedRuntimeFileWorktree = Worktree & { git: GitWorktreeInfo }
 
 export type ResolvedRuntimeFileTarget = {
+  checkoutPath?: string
   worktree: ResolvedRuntimeFileWorktree
   /** Required resolved host: optional connectionId once collapsed runtime/unresolved into local (#11163). */
   executionHostId: ExecutionHostId

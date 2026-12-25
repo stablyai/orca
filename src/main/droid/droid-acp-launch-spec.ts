@@ -52,5 +52,7 @@ export const DROID_LAUNCH_SPEC: AcpLaunchSpec = {
   transcriptImport: DROID_TRANSCRIPT_IMPORT,
   sessionHistory: DROID_SESSION_HISTORY,
   // No session/delete: a naming task's session would land in the user's Droid history.
-  keepsEverySession: true
+  keepsEverySession: true,
+  // `session/load` replays the whole conversation, which the chat already holds.
+  resumePreference: 'resume'
 }

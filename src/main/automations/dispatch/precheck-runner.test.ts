@@ -59,17 +59,22 @@ async function startPrecheckWithOrphan(orphan: keyof typeof ROOTS = 'holds-pipes
   root: ChildProcess
 }> {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub only serves runLocalPrecheck's (command, options) overload.
-  vi.mocked(spawn).mockImplementationOnce(((_command: string, options: SpawnOptions) =>
-    realSpawn(process.execPath, ['-e', ROOTS[orphan]], {
-      ...options,
-      shell: false
-    })) as typeof spawn)
+  const spawned = new Promise<ChildProcess>((resolveSpawned) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub only serves runLocalPrecheck's (command, options) overload.
+    vi.mocked(spawn).mockImplementationOnce(((_command: string, options: SpawnOptions) => {
+      const child = realSpawn(process.execPath, ['-e', ROOTS[orphan]], {
+        ...options,
+        shell: false
+      })
+      resolveSpawned(child)
+      return child
+    }) as typeof spawn)
+  })
   const result = runAutomationPrecheck({
     precheck: { command: 'start /b npm run dev', timeoutSeconds: 5 },
     target: { type: 'local', cwd: process.cwd() }
   })
-  const root = vi.mocked(spawn).mock.results[0].value
+  const root = await spawned
   if (!root.stdout) {
     throw new Error('precheck spawned without an output pipe')
   }
@@ -123,6 +128,27 @@ it('settles a timed-out Windows precheck while a reparented orphan holds its out
     stdout: `${orphanPid}\n`
   })
 })
+
+it.runIf(process.platform === 'win32')(
+  'runs every line of a multi-line Windows precheck, not only the first',
+  async () => {
+    const result = await runAutomationPrecheck({
+      precheck: { command: 'echo first\r\necho second\nexit 7', timeoutSeconds: 30 },
+      target: { type: 'local', cwd: process.cwd() }
+    })
+
+    expect(result).toMatchObject({ exitCode: 7, timedOut: false, error: null })
+    expect(result.stdout.replace(/\r/g, '')).toBe('first\nsecond\n')
+
+    const lastLineDecides = await runAutomationPrecheck({
+      precheck: { command: 'cmd /c exit 3\necho after\nexit 0', timeoutSeconds: 30 },
+      target: { type: 'local', cwd: process.cwd() }
+    })
+
+    expect(lastLineDecides).toMatchObject({ exitCode: 0, timedOut: false, error: null })
+    expect(lastLineDecides.stdout.replace(/\r/g, '')).toBe('after\n')
+  }
+)
 
 it.skipIf(process.platform === 'win32')(
   'keeps waiting for the POSIX group kill when an orphan ignores SIGTERM',
@@ -187,6 +213,27 @@ function mockSshConnection() {
   return { channel, execWithClosedStdin }
 }
 
+it('withdraws an open SSH precheck without waiting for a close acknowledgement', async () => {
+  vi.useFakeTimers()
+  const { channel } = mockSshConnection()
+  const controller = new AbortController()
+  const result = runAutomationPrecheck({
+    precheck: { command: 'check', timeoutSeconds: 5 },
+    target: { type: 'ssh', cwd: '/repo', connectionId: 'host' },
+    signal: controller.signal
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  channel.emit('data', Buffer.from('partial'))
+  controller.abort(new Error('withdrawn'))
+
+  expect(channel.close).toHaveBeenCalled()
+  await expect(result).resolves.toMatchObject({
+    exitCode: null,
+    error: 'withdrawn',
+    stdout: 'partial'
+  })
+})
+
 async function sshPrecheckCommand(cwd: string, command: string): Promise<string> {
   const { channel, execWithClosedStdin } = mockSshConnection()
   const result = runAutomationPrecheck({
@@ -238,5 +285,23 @@ it('keeps UTF-8 characters that SSH packets split', async () => {
     exitCode: 0,
     stdout: '校验成功 🌊\n',
     stderr: 'Résumé'
+  })
+})
+
+it('merges caller env into a local precheck spawn', async () => {
+  await expect(
+    runAutomationPrecheck({
+      precheck: {
+        command: `"${process.execPath}" -e "process.stdout.write(process.env.ORCA_AGENT_SESSION_ID)"`,
+        timeoutSeconds: 30
+      },
+      target: { type: 'local', cwd: process.cwd() },
+      env: { ORCA_AGENT_SESSION_ID: 'precheck-bot-session' }
+    })
+  ).resolves.toMatchObject({
+    exitCode: 0,
+    timedOut: false,
+    error: null,
+    stdout: 'precheck-bot-session'
   })
 })

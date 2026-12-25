@@ -20,6 +20,10 @@ import {
   clearRelayedWslHostIdleMark,
   isRelayedWslHostListedIdle
 } from './relayed-wsl-host-idle-marks'
+import {
+  relayedWslHostCallBudgets,
+  relayedWslHostStillStarting
+} from './relayed-wsl-host-wake-wait'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
 import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -110,6 +114,10 @@ type RelayedCall = {
   background?: boolean
   /** A person asked for it: the one call that may reach a host its machine listed idle. */
   wake?: boolean
+  /** An explicit act, not an inferred gesture: the one call its machine may reconnect a host for. */
+  personAsked?: boolean
+  /** False for a person's follow-up to a call that already waited through the host's wake. */
+  wakeBudget?: false
   orchestrationRequestId?: string
   signal?: AbortSignal
   /** Called once the request is on the machine's socket. */
@@ -122,6 +130,20 @@ export async function callRelayedWslHost<TResult = unknown>(
   call: RelayedCall
 ): Promise<RuntimeRpcResponse<TResult>> {
   const { method } = call
+  if (isPersonStatusWakeOfIdleHost(target, call)) {
+    // The machine wakes an idle host for a status read at most once per 15 minutes (a phone's
+    // screen polls it); a person's wake goes out as a call first, as Connect's does. Its answer, or
+    // its timeout, is the status read's to give, and that read already waited through the wake.
+    await callRelayedWslHost(userDataPath, target, {
+      method: 'ui.get',
+      timeoutMs: call.timeoutMs,
+      expectedEnvironmentPairingRevision: call.expectedEnvironmentPairingRevision,
+      signal: call.signal,
+      wake: true,
+      personAsked: call.personAsked
+    }).catch(() => undefined)
+    return callRelayedWslHost<TResult>(userDataPath, target, { ...call, wakeBudget: false })
+  }
   if (UPDATER_WRITES.has(method)) {
     const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
     return {
@@ -161,18 +183,40 @@ export async function callRelayedWslHost<TResult = unknown>(
   // A caller that forgot to tag its call still can't wake a host listed idle: only a person's may.
   const idlePassive =
     call.background === true || (call.wake !== true && isRelayedWslHostListedIdle(target))
+  // A follow-up to a call that already asked never spends a second reconnect attempt.
+  const personAsked =
+    call.personAsked === true && call.background !== true && call.wakeBudget !== false
   const knownHostRuntimeId = relayedWslHostRuntimeId(target)
-  const response = await connection.request<TResult>(
-    method,
-    call.params,
-    call.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-    {
-      executionHost: relayedWslExecutionHost(target),
-      ...(orchestrationRequestId ? { orchestrationRequestId } : {})
-    },
-    call.signal,
-    { idlePassive, responseTimeoutMs: call.responseTimeoutMs, onDispatched: call.onDispatched }
-  )
+  // Read before the call: a host listed idle is the one a timeout may mean is still waking.
+  const listedIdle = isRelayedWslHostListedIdle(target)
+  const budgets = relayedWslHostCallBudgets({
+    ...call,
+    timeoutMs: call.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  })
+  let response: RuntimeRpcResponse<TResult>
+  try {
+    response = await connection.request<TResult>(
+      method,
+      call.params,
+      budgets.timeoutMs,
+      {
+        executionHost: relayedWslExecutionHost(target),
+        ...(personAsked ? { personAsked } : {}),
+        ...(orchestrationRequestId ? { orchestrationRequestId } : {})
+      },
+      call.signal,
+      { idlePassive, responseTimeoutMs: budgets.responseTimeoutMs, onDispatched: call.onDispatched }
+    )
+  } catch (error) {
+    const stillStarting =
+      call.wake === true && call.background !== true && listedIdle
+        ? relayedWslHostStillStarting<TResult>(error, method, environment)
+        : null
+    if (stillStarting) {
+      return stillStarting
+    }
+    throw error
+  }
   // Conservative: only an ok answer from the host's own known runtime proves it runs; the
   // machine's own answer, or an unknown runtime, waits for the next list instead.
   const answeredBy = response._meta?.runtimeId
@@ -186,6 +230,16 @@ export async function callRelayedWslHost<TResult = unknown>(
   }
   noteRelayedWslHostAnswer(target, environment.runtimeId, method, response)
   return machineRefusalForThisClient(response, environment)
+}
+
+function isPersonStatusWakeOfIdleHost(target: RelayedWslHostTarget, call: RelayedCall): boolean {
+  return (
+    call.method === 'status.get' &&
+    call.wake === true &&
+    call.background !== true &&
+    call.wakeBudget !== false &&
+    isRelayedWslHostListedIdle(target)
+  )
 }
 
 /** The paired machine refuses a host it can't reach in words for its own phone ("on your
@@ -227,6 +281,7 @@ export function subscribeRelayedWslHost(
     timeoutMs: number
     callbacks: SharedControlSubscriptionCallbacks<unknown>
     idlePassive?: boolean
+    personAsked?: boolean
     signal?: AbortSignal
     /** What the stream's own socket would add, as a port forward's attach declares its tunnel. */
     channelCapabilities?: readonly RuntimeCapability[]
@@ -245,7 +300,8 @@ export function subscribeRelayedWslHost(
         ...desktopRuntimeClientCapabilities(pairedEnvironmentId),
         ...(stream.channelCapabilities ?? [])
       ]),
-      idlePassive: stream.idlePassive
+      idlePassive: stream.idlePassive,
+      personAsked: stream.personAsked
     }
   )
 }
@@ -263,12 +319,17 @@ export async function connectRelayedWslHost(
 ): Promise<RuntimeRpcResponse<RuntimeStatus>> {
   clearRelayDialHolds(target.pairedEnvironmentId)
   // Its answer, or a timeout or unready socket, is the status read's to give: it runs regardless.
-  await callRelayedWslHost(userDataPath, target, { method: 'ui.get', timeoutMs, wake: true }).catch(
-    () => undefined
-  )
+  await callRelayedWslHost(userDataPath, target, {
+    method: 'ui.get',
+    timeoutMs,
+    wake: true,
+    personAsked: true
+  }).catch(() => undefined)
+  // The read above already waited through any wake: a hung machine must not hold Connect twice.
   return await callRelayedWslHost<RuntimeStatus>(userDataPath, target, {
     method: 'status.get',
     timeoutMs,
-    wake: true
+    wake: true,
+    wakeBudget: false
   })
 }
