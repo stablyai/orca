@@ -180,6 +180,8 @@ export class RemoteServerDesktopOverlayStore {
    * asks for its commit right after, with nothing awaited in between.
    */
   stageMovedDrafts(environmentId: string, moved: MovedDrafts): void {
+    // An entry made before the load would replace the drafts saved on disk.
+    this.file.assertLoaded()
     this.file.markMutated(environmentId)
     const entry: PersistedServerOverlay = this.entries.get(environmentId) ?? {
       draftsInitialized: false,
