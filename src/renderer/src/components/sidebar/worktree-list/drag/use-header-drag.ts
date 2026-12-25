@@ -47,7 +47,6 @@ export type WorktreeSidebarHeaderDrag = ReturnType<typeof useWorktreeSidebarHead
 export function useWorktreeSidebarHeaderDrag(args: {
   rows: HostSectionRow[]
   renderRows: readonly RenderRow[]
-  firstHeaderIndex: number
   allRepoIds: string[]
   repoMap: Map<string, Repo>
   projectGroups: readonly ProjectGroup[]
@@ -61,7 +60,6 @@ export function useWorktreeSidebarHeaderDrag(args: {
   const {
     rows,
     renderRows,
-    firstHeaderIndex,
     allRepoIds,
     repoMap,
     projectGroups,
@@ -244,28 +242,16 @@ export function useWorktreeSidebarHeaderDrag(args: {
     getScrollContainer: () => scrollRef.current
   })
   const repoHeaderSectionEndByRepoId = useMemo(
-    () =>
-      getRepoHeaderSectionEndByRepoId({
-        rows: renderRows,
-        firstHeaderIndex
-      }),
-    [firstHeaderIndex, renderRows]
+    () => getRepoHeaderSectionEndByRepoId(renderRows),
+    [renderRows]
   )
   const projectGroupHeaderSectionEndByGroupId = useMemo(
-    () =>
-      getProjectGroupHeaderSectionEndByGroupId({
-        rows: renderRows,
-        firstHeaderIndex
-      }),
-    [firstHeaderIndex, renderRows]
+    () => getProjectGroupHeaderSectionEndByGroupId(renderRows),
+    [renderRows]
   )
-
   const rootProjectHeaderSectionEndByKey = useMemo(
-    () =>
-      hasProjectGroups
-        ? getRootProjectHeaderSectionEndByKey(renderRows, firstHeaderIndex)
-        : EMPTY_INDEX_MAP,
-    [hasProjectGroups, renderRows, firstHeaderIndex]
+    () => (hasProjectGroups ? getRootProjectHeaderSectionEndByKey(renderRows) : EMPTY_INDEX_MAP),
+    [hasProjectGroups, renderRows]
   )
 
   return {

@@ -92,13 +92,13 @@ export function sectionHeaderDragModel({
     headerAttributes: {
       'data-root-project-header-key': rootKey,
       'data-root-project-header-host': rootKey ? (row.hostId ?? '') : undefined,
-      'data-root-project-header-section-end': rootOccurrenceKey
+      'data-root-project-header-section-end-row': rootOccurrenceKey
         ? headerDrag.rootProjectHeaderSectionEndByKey.get(rootOccurrenceKey)
         : undefined,
       'data-repo-header-id': repo?.id,
       'data-repo-header-index': repo && headerDrag.repoHeaderIndexByRepoId.get(repo.id),
       'data-repo-header-bucket': repoBucket,
-      'data-repo-header-section-end': repo?.id
+      'data-repo-header-section-end-row': repo?.id
         ? headerDrag.repoHeaderSectionEndByRepoId.get(repo.id)
         : undefined,
       'data-project-group-header-id': groupId,
@@ -107,7 +107,7 @@ export function sectionHeaderDragModel({
           ? undefined
           : headerDrag.projectGroupHeaderIndexByGroupId.get(groupId),
       'data-project-group-header-bucket': groupBucket,
-      'data-project-group-header-section-end': groupId
+      'data-project-group-header-section-end-row': groupId
         ? headerDrag.projectGroupHeaderSectionEndByGroupId.get(groupId)
         : undefined,
       // Padding remains a drag handle; only the title shows grab so action buttons never inherit it.

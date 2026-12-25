@@ -1,4 +1,7 @@
-import { measureSidebarHeaderDragRect } from './sidebar-header-drag-geometry'
+import {
+  createVirtualRowStartLookup,
+  measureSidebarHeaderDragRect
+} from './sidebar-header-drag-geometry'
 import {
   computeWorktreeSidebarHeaderDropPreview,
   type WorktreeSidebarHeaderDropPreview
@@ -130,6 +133,7 @@ export function measureProjectGroupHeaderDragRects(
   bucketKey?: ProjectGroupHeaderDragBucketKey
 ): ProjectGroupHeaderDragRect[] {
   const containerRect = container.getBoundingClientRect()
+  const getRowStart = createVirtualRowStartLookup(container)
   const rects: ProjectGroupHeaderDragRect[] = []
   container.querySelectorAll<HTMLElement>('[data-project-group-header-id]').forEach((element) => {
     const groupId = element.getAttribute('data-project-group-header-id')
@@ -150,7 +154,8 @@ export function measureProjectGroupHeaderDragRects(
         element,
         container,
         containerRect,
-        'data-project-group-header-section-end'
+        'data-project-group-header-section-end-row',
+        getRowStart
       )
     })
   })

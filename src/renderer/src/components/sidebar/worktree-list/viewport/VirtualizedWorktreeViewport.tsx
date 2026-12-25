@@ -113,7 +113,6 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   const headerDrag = useWorktreeSidebarHeaderDrag({
     rows,
     renderRows,
-    firstHeaderIndex,
     allRepoIds: props.allRepoIds,
     repoMap,
     projectGroups,
