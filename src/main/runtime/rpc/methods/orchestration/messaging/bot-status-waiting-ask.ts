@@ -188,7 +188,7 @@ export async function assertNoWaitingAsk(
     ? siblingAsks(db, asker.id, asker.sessionId, sessionId)
     : recentAsks(db, asker.id, askedBotId, sessionId)
   for (const ask of asks) {
-    if (askFromWorker(ask) && db.getBotRequestOutcome(ask.id) === 'answered') {
+    if (askFromWorker(ask) && db.botRequestOutcomes.getBotRequestOutcome(ask.id) === 'answered') {
       continue
     }
     const uid = askItemUid(ask)

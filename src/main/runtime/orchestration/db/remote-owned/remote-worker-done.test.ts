@@ -45,7 +45,7 @@ describe('worker_done from a worker on a paired server', () => {
       create: { spec: 'work' },
       creator: { kind: 'system' }
     })
-    peerRunId = server.admitPeerRun({
+    peerRunId = server.peerRuns.admitPeerRun({
       peerFingerprint: 'fp_home',
       peerRun: { runId: homeRunId, conversationId: link.conversation_id, label: 'home' }
     }).run_id
