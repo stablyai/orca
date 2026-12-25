@@ -1,8 +1,17 @@
 diff --git a/src/common/InputHandler.ts b/src/common/InputHandler.ts
-index 3065781..7770d09 100644
+index 3065781..2fe9c7b 100644
 --- a/src/common/InputHandler.ts
 +++ b/src/common/InputHandler.ts
-@@ -96,6 +96,66 @@ let $temp = 0;
+@@ -4,7 +4,7 @@
+  * @license MIT
+  */
+ 
+-import { IInputHandler, IDisposable, IWindowOptions, IColorEvent, IParseStack, ColorIndex, ColorRequestType, SpecialColorIndex } from './Types';
++import { IInputHandler, ICharset, IDisposable, IWindowOptions, IColorEvent, IParseStack, ColorIndex, ColorRequestType, SpecialColorIndex } from './Types';
+ import { IAttributeData, IBuffer } from './buffer/Types';
+ import { C0, C1 } from './data/EscapeSequences';
+ import { CHARSETS, DEFAULT_CHARSET } from './data/Charsets';
+@@ -96,6 +96,84 @@ let $temp = 0;
   * Refer to http://invisible-island.net/xterm/ctlseqs/ctlseqs.html to understand
   * each function's header comment.
   */
@@ -39,6 +48,24 @@ index 3065781..7770d09 100644
 +  return i > start ? i - start : 0;
 +}
 +
++const $charsetTables = new Map<ICharset, Uint16Array>();
++
++/** What each ASCII character prints as in a replacement charset such as line drawing. */
++function charsetTable(charset: ICharset | undefined): Uint16Array | null {
++  if (!charset) {
++    return null;
++  }
++  let table = $charsetTables.get(charset);
++  if (!table) {
++    table = new Uint16Array(0x7f);
++    for (let code = 0; code < 0x7f; code++) {
++      table[code] = (charset[String.fromCharCode(code)] || String.fromCharCode(code)).charCodeAt(0);
++    }
++    $charsetTables.set(charset, table);
++  }
++  return table;
++}
++
 +/** Width per BMP codepoint, shared by every terminal; 255 until first use. */
 +const $widthsByVersion = new Map<string, Uint8Array>();
 +
@@ -69,17 +96,19 @@ index 3065781..7770d09 100644
  export class InputHandler extends Disposable implements IInputHandler {
    private _parseBuffer: Uint32Array = new Uint32Array(4096);
    private _stringDecoder: StringToUtf32 = new StringToUtf32();
-@@ -514,6 +574,385 @@ export class InputHandler extends Disposable implements IInputHandler {
+@@ -514,6 +592,414 @@ export class InputHandler extends Disposable implements IInputHandler {
      }
    }
  
 +  /** Handles plain text and common colors in one loop; without a JIT, xterm's per-character calls are slow. */
 +  public enableGroundRun(): void {
 +    if (this._parser instanceof EscapeSequenceParser) {
++      this._groundRunOn = true;
 +      this._parser.groundRun = (data, start, length, plainCsi) => this._groundRun(data, start, length, plainCsi);
 +    }
 +  }
 +
++  private _groundRunOn = false;
 +  private _widths: Uint8Array = NO_WIDTHS;
 +  private _widthsVersion = '';
 +
@@ -88,8 +117,7 @@ index 3065781..7770d09 100644
 +    let fg = attr.fg | 0;
 +    let bg = attr.bg | 0;
 +    if (
-+      this._charsetService.charset
-+      || this._coreService.modes.insertMode
++      this._coreService.modes.insertMode
 +      || (bg & BgFlags.HAS_EXTENDED) !== 0
 +      || attr.extended.urlId !== 0
 +      || this._optionsService.rawOptions.screenReaderMode
@@ -115,14 +143,18 @@ index 3065781..7770d09 100644
 +    const plainReset = attr.extended.ext === 0;
 +    const wraparound = this._coreService.decPrivateModes.wraparound;
 +    let x = buffer.x;
++    let table = charsetTable(this._charsetService.charset);
 +    let line: BufferLine | null = null;
 +    let cells: Uint32Array = NO_CELLS;
 +    let i = start;
 +    let segment = i;
 +    let join = 0;
 +    while (i < length) {
-+      const code = data[i];
-+      if (line === null && code !== 0x1b) {
++      let code = data[i];
++      if (table !== null && code >= 0x20 && code < 0x7f) {
++        code = table[code];
++      }
++      if (line === null && code >= 0x20) {
 +        // Loaded on the first write, so passing over a packed line leaves it packed.
 +        const target = buffer.lines.get(buffer.ybase + buffer.y) as BufferLine | undefined;
 +        if (!target || !isPrintable(code) || (x > 0 && target.getWidth(x - 1) === 2)) {
@@ -132,7 +164,7 @@ index 3065781..7770d09 100644
 +        cells = target._data;
 +        line = target;
 +      }
-+      if (code >= 0x20 && code < 0x7f) {
++      if (table === null && code >= 0x20 && code < 0x7f) {
 +        const room = cols - x;
 +        if (room <= 0) {
 +          if (!wraparound) {
@@ -160,7 +192,7 @@ index 3065781..7770d09 100644
 +        continue;
 +      }
 +      // print() drops soft hyphens.
-+      if (code >= 0xa0 && code !== 0xad) {
++      if ((code >= 0xa0 && code !== 0xad) || (code >= 0x20 && code < 0x7f)) {
 +        let width = code < 0x10000 ? widths[code] : unicode.wcwidth(code);
 +        if (width === 255) {
 +          width = unicode.wcwidth(code);
@@ -195,14 +227,21 @@ index 3065781..7770d09 100644
 +        i++;
 +        continue;
 +      }
-+      if (code === 0x09 && x < cols) {
++      if (code === 0x0a || code === 0x0d || (code === 0x09 && x < cols)) {
 +        if (i > segment) {
 +          line!._cacheValid = false;
 +          this._clearSplitCell(cells, x, cols, fg, bg);
 +        }
 +        this._dirtyRowTracker.markDirty(buffer.y);
-+        x = buffer.nextStop(x);
 +        buffer.x = x;
++        if (code === 0x0a) {
++          attr.fg = fg;
++          attr.bg = bg;
++          this.lineFeed();
++        } else {
++          buffer.x = code === 0x0d ? 0 : buffer.nextStop(x);
++        }
++        x = buffer.x;
 +        line = null;
 +        i++;
 +        segment = i;
@@ -210,6 +249,17 @@ index 3065781..7770d09 100644
 +      }
 +      if (code !== 0x1b || !plainCsi) {
 +        break;
++      }
++      if (data[i + 1] === 0x28 && i + 2 < length && (data[i + 2] === 0x30 || data[i + 2] === 0x42)) {
++        if (i > segment) {
++          line!._cacheValid = false;
++          this._clearSplitCell(cells, x, cols, fg, bg);
++        }
++        this._charsetService.setgCharset(0, data[i + 2] === 0x30 ? CHARSETS['0'] : DEFAULT_CHARSET);
++        table = charsetTable(this._charsetService.charset);
++        i += 3;
++        segment = i;
++        continue;
 +      }
 +      const next = this._readPlainCsi(data, i, length, fg, bg, plainReset);
 +      if (next === 0 || !buffer.lines.get(buffer.ybase + buffer.y)) {
@@ -248,7 +298,7 @@ index 3065781..7770d09 100644
 +    }
 +    if (i > segment) {
 +      line!._cacheValid = false;
-+      const last = data[i - 1];
++      const last = table !== null && data[i - 1] < 0x7f ? table[data[i - 1]] : data[i - 1];
 +      join = unicode.charProperties(last, 0);
 +      if (x < cols && cells[x * 3] === 0 && !(i < length && isPrintable(data[i]))) {
 +        cells[x * 3] = 0x400000;
@@ -438,10 +488,16 @@ index 3065781..7770d09 100644
 +      } else if (p === 1) fg |= 0x8000000;
 +      else if (p === 2) bg |= 0x8000000;
 +      else if (p === 3) bg |= 0x4000000;
++      else if (p === 5) fg |= FgFlags.BLINK;
 +      else if (p === 7) fg |= 0x4000000;
++      else if (p === 8) fg |= FgFlags.INVISIBLE;
++      else if (p === 9) fg |= FgFlags.STRIKETHROUGH;
 +      else if (p === 22) { fg &= ~0x8000000; bg &= ~0x8000000; }
 +      else if (p === 23) bg &= ~0x4000000;
++      else if (p === 25) fg &= ~FgFlags.BLINK;
 +      else if (p === 27) fg &= ~0x4000000;
++      else if (p === 28) fg &= ~FgFlags.INVISIBLE;
++      else if (p === 29) fg &= ~FgFlags.STRIKETHROUGH;
 +      else if (p === 39) fg &= ~COLOR;
 +      else if (p === 49) bg &= ~COLOR;
 +      else return 0;
@@ -455,14 +511,93 @@ index 3065781..7770d09 100644
    public print(data: Uint32Array, start: number, end: number): void {
      let code: number;
      let chWidth: number;
+@@ -1111,7 +1597,7 @@ export class InputHandler extends Disposable implements IInputHandler {
+     if (param === 0) {
+       delete this._activeBuffer.tabs[this._activeBuffer.x];
+     } else if (param === 3) {
+-      this._activeBuffer.tabs = {};
++      this._activeBuffer.tabs = [];
+     }
+     return true;
+   }
+@@ -1675,7 +2161,10 @@ export class InputHandler extends Disposable implements IInputHandler {
+       data.copyWithin(tlength, 0, idata);
+       tlength += idata;
+     }
+-    this.print(data, 0, tlength);
++    const done = this._groundRunOn ? this._groundRun(data, 0, tlength, false) : 0;
++    if (done < tlength) {
++      this.print(data, done, tlength);
++    }
+     return true;
+   }
+ 
+diff --git a/src/common/buffer/Buffer.ts b/src/common/buffer/Buffer.ts
+index 7408fb1..44f7031 100644
+--- a/src/common/buffer/Buffer.ts
++++ b/src/common/buffer/Buffer.ts
+@@ -34,7 +34,7 @@ export class Buffer extends Disposable implements IBuffer {
+   public x: number = 0;
+   public scrollBottom: number;
+   public scrollTop: number;
+-  public tabs: { [column: number]: boolean | undefined } = {};
++  public tabs: (boolean | undefined)[] = [];
+   public savedY: number = 0;
+   public savedX: number = 0;
+   public savedCurAttrData = DEFAULT_ATTR_DATA.clone();
+@@ -584,7 +584,7 @@ export class Buffer extends Disposable implements IBuffer {
+         i = this.prevStop(i);
+       }
+     } else {
+-      this.tabs = {};
++      this.tabs = [];
+       i = 0;
+     }
+ 
 diff --git a/src/common/buffer/BufferLine.ts b/src/common/buffer/BufferLine.ts
-index 49cae3c..fc8b68e 100644
+index 49cae3c..d532372 100644
 --- a/src/common/buffer/BufferLine.ts
 +++ b/src/common/buffer/BufferLine.ts
-@@ -100,6 +100,16 @@ function getSplitPalette(): Uint32Array {
+@@ -100,6 +100,52 @@ function getSplitPalette(): Uint32Array {
  }
  
  
++function countUsedCells(data: Uint32Array, cols: number): number {
++  let i = cols * 3 - 3;
++  while (i >= 0 && ((data[i] ^ DEFAULT_EMPTY_CONTENT) | data[i + 1] | data[i + 2]) === 0) {
++    i -= 3;
++  }
++  return (i / 3 | 0) + 1;
++}
++
++function readCellCodes(data: Uint32Array, cols: number): number[] {
++  const codes = new Array<number>(cols);
++  for (let i = 0, at = 0; i < cols; i++, at += 3) {
++    codes[i] = data[at] & 0xFFFF;
++  }
++  return codes;
++}
++
++/** Bits set in any code of the last run sameStyleEnd() walked. */
++let $runBits = 0;
++
++/** End of the packable run that shares the colors of cell `from`. */
++function sameStyleEnd(data: Uint32Array, from: number, to: number): number {
++  const fg = data[from * 3 + 1];
++  const bg = data[from * 3 + 2];
++  let bits = 0;
++  let i = from;
++  for (let at = from * 3; i < to; i++, at += 3) {
++    const content = data[at];
++    if (data[at + 1] !== fg || data[at + 2] !== bg || (content & ~0xFFFF) !== DEFAULT_EMPTY_CONTENT) {
++      break;
++    }
++    bits |= content;
++  }
++  $runBits = bits;
++  return i;
++}
++
 +/** Repeats one cell without extras; a single loop because AOT builds have no JIT to inline setCell(). */
 +function fillPlainCells(data: Uint32Array, from: number, to: number, content: number, fg: number, bg: number): void {
 +  const end = to * 3;
@@ -476,7 +611,7 @@ index 49cae3c..fc8b68e 100644
  /**
   * Typed array based bufferline implementation.
   *
-@@ -116,7 +126,7 @@ function getSplitPalette(): Uint32Array {
+@@ -116,7 +162,7 @@ function getSplitPalette(): Uint32Array {
   * memory allocs / GC pressure can be greatly reduced by reusing the CellData object.
   */
  export class BufferLine implements IBufferLine {
@@ -485,7 +620,7 @@ index 49cae3c..fc8b68e 100644
    /** Single-width scrollback cells, one UTF-16 code unit each (zero for empty). */
    protected _compactChars: string | null = null;
    /** Per-cell palette index when a compacted line has >1 distinct (fg, bg) pair; null when uniform. */
-@@ -140,7 +150,7 @@ export class BufferLine implements IBufferLine {
+@@ -140,7 +186,7 @@ export class BufferLine implements IBufferLine {
    }
  
    /** line text cache */
@@ -494,7 +629,7 @@ index 49cae3c..fc8b68e 100644
    protected _cache: string = '';
    protected _cacheTrimmed = false;
  
-@@ -153,9 +163,7 @@ export class BufferLine implements IBufferLine {
+@@ -153,9 +199,7 @@ export class BufferLine implements IBufferLine {
      this._data = cols === 0 ? EMPTY_LINE_DATA : new Uint32Array(cols * Constants.CELL_INDICIES);
      if (cols > 0) {
        const cell = fillCellData ?? CellData.fromCharData([0, NULL_CELL_CHAR, NULL_CELL_WIDTH, NULL_CELL_CODE]);
@@ -505,28 +640,41 @@ index 49cae3c..fc8b68e 100644
      }
      this._isWrapped = isWrapped;
    }
-@@ -184,14 +192,15 @@ export class BufferLine implements IBufferLine {
+@@ -184,25 +228,14 @@ export class BufferLine implements IBufferLine {
        this._cacheValid = false;
        return;
      }
 +    const cells = this._data;
      const storedCols = Math.min(this.length, (this._data.length / Constants.CELL_INDICIES) | 0);
-     let lastUsed = storedCols - 1;
-     while (lastUsed >= 0) {
-       const idx = lastUsed * Constants.CELL_INDICIES;
-       if (
+-    let lastUsed = storedCols - 1;
+-    while (lastUsed >= 0) {
+-      const idx = lastUsed * Constants.CELL_INDICIES;
+-      if (
 -        this._data[idx + Cell.CONTENT] !== DEFAULT_EMPTY_CONTENT ||
 -        this._data[idx + Cell.FG] !== 0 ||
 -        this._data[idx + Cell.BG] !== 0
-+        cells[idx + Cell.CONTENT] !== DEFAULT_EMPTY_CONTENT ||
-+        cells[idx + Cell.FG] !== 0 ||
-+        cells[idx + Cell.BG] !== 0
-       ) {
-         break;
-       }
-@@ -212,8 +221,8 @@ export class BufferLine implements IBufferLine {
+-      ) {
+-        break;
+-      }
+-      lastUsed--;
+-    }
+-    const usedCols = lastUsed + 1;
++    const usedCols = countUsedCells(cells, storedCols);
+     if (usedCols === 0) {
+       this._data = EMPTY_LINE_DATA;
+       this._combined = EMPTY_COMBINED;
+       this._extendedAttrs = EMPTY_EXTENDED;
+-    } else {
++    } else if (!this._packUniform(cells, usedCols)) {
+       let canPack = true;
+       let needsU16 = false;
+       let paletteCount = 0;
+@@ -210,10 +243,10 @@ export class BufferLine implements IBufferLine {
+       let split = 0; // Zero for uniform, positive for one transition, negative for more.
+       let lastFg = 0;
        let lastBg = 0;
-       for (let i = 0; i < usedCols; i++) {
+-      for (let i = 0; i < usedCols; i++) {
++      for (let i = 0; i < usedCols;) {
          const idx = i * Constants.CELL_INDICIES;
 -        const content = this._data[idx + Cell.CONTENT];
 -        const bg = this._data[idx + Cell.BG];
@@ -535,8 +683,13 @@ index 49cae3c..fc8b68e 100644
          if (
            (bg & BgFlags.HAS_EXTENDED) !== 0 ||
            (content & ~0xFFFF) !== DEFAULT_EMPTY_CONTENT
-@@ -224,7 +233,7 @@ export class BufferLine implements IBufferLine {
-         if ((content & 0xFF00) !== 0) {
+@@ -221,10 +254,11 @@ export class BufferLine implements IBufferLine {
+           canPack = false;
+           break;
+         }
+-        if ((content & 0xFF00) !== 0) {
++        const runEnd = sameStyleEnd(cells, i, usedCols);
++        if (($runBits & 0xFF00) !== 0) {
            needsU16 = true;
          }
 -        const fg = this._data[idx + Cell.FG];
@@ -544,29 +697,65 @@ index 49cae3c..fc8b68e 100644
          if (lastPalIdx < 0 || fg !== lastFg || bg !== lastBg) {
            let found = -1;
            for (let p = 0; p < paletteCount; p++) {
-@@ -256,7 +265,7 @@ export class BufferLine implements IBufferLine {
+@@ -248,16 +282,14 @@ export class BufferLine implements IBufferLine {
+           lastFg = fg;
+           lastBg = bg;
+         }
++        i = runEnd;
+       }
+       const charsBytes = needsU16 ? usedCols * 2 : usedCols;
+       const attrBytes = paletteCount > 1 ? usedCols + paletteCount * 8 : 0;
+       if (canPack && (charsBytes + attrBytes) * 2 <= this._data.byteLength) {
+-        const chars = new Array<number>(usedCols);
++        const chars = readCellCodes(cells, usedCols);
          const singleSplit = split > 0 && usedCols <= 256;
          if (paletteCount === 1 || singleSplit) {
-           for (let i = 0; i < usedCols; i++) {
+-          for (let i = 0; i < usedCols; i++) {
 -            chars[i] = this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] & 0xFFFF;
-+            chars[i] = cells[i * Constants.CELL_INDICIES + Cell.CONTENT] & 0xFFFF;
-           }
+-          }
            this._compactAttrIdx = singleSplit ? getSplitIndices(usedCols, split) : null;
            this._compactPalette = singleSplit ? getSplitPalette() : null;
-@@ -270,9 +279,9 @@ export class BufferLine implements IBufferLine {
+           this._compactFg = singleSplit ? 0 : $compactPalette[0];
+@@ -270,9 +302,8 @@ export class BufferLine implements IBufferLine {
            let curBg = palette[1];
            for (let i = 0; i < usedCols; i++) {
              const idx = i * Constants.CELL_INDICIES;
 -            chars[i] = this._data[idx + Cell.CONTENT] & 0xFFFF;
 -            const fg = this._data[idx + Cell.FG];
 -            const bg = this._data[idx + Cell.BG];
-+            chars[i] = cells[idx + Cell.CONTENT] & 0xFFFF;
 +            const fg = cells[idx + Cell.FG];
 +            const bg = cells[idx + Cell.BG];
              if (fg !== curFg || bg !== curBg) {
                for (let p = 0; p < paletteCount; p++) {
                  const pi = p * 2;
-@@ -312,7 +321,7 @@ export class BufferLine implements IBufferLine {
+@@ -303,6 +334,26 @@ export class BufferLine implements IBufferLine {
+     this._cacheValid = false;
+   }
+ 
++  /** compact() for the common line in one style; false leaves the line untouched. */
++  private _packUniform(cells: Uint32Array, usedCols: number): boolean {
++    const bg = cells[2];
++    if ((bg & BgFlags.HAS_EXTENDED) !== 0 || sameStyleEnd(cells, 0, usedCols) !== usedCols) {
++      return false;
++    }
++    if (($runBits & 0xFF00 ? usedCols * 2 : usedCols) * 2 > cells.length * 4) {
++      return false;
++    }
++    this._compactFg = cells[1];
++    this._compactBg = bg;
++    this._compactAttrIdx = null;
++    this._compactPalette = null;
++    this._compactChars = compactText(readCellCodes(cells, usedCols));
++    this._data = EMPTY_LINE_DATA;
++    this._combined = EMPTY_COMBINED;
++    this._extendedAttrs = EMPTY_EXTENDED;
++    return true;
++  }
++
+   private _getCompactFg(index: number): number {
+     return this._compactAttrIdx !== null ? this._compactPalette![this._compactAttrIdx[index] * 2] : this._compactFg;
+   }
+@@ -312,7 +363,7 @@ export class BufferLine implements IBufferLine {
    }
  
    /** Expand a compacted scrollback line back to `this.length` cells before mutating it. */
@@ -575,7 +764,7 @@ index 49cae3c..fc8b68e 100644
      const target = this.length * Constants.CELL_INDICIES;
      if (this._compactChars !== null) {
        const data = new Uint32Array(target);
-@@ -688,6 +697,31 @@ export class BufferLine implements IBufferLine {
+@@ -688,6 +739,31 @@ export class BufferLine implements IBufferLine {
      this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] = content;
    }
  
@@ -607,7 +796,7 @@ index 49cae3c..fc8b68e 100644
    public insertCells(pos: number, n: number, fillCellData: ICellData): void {
      this._cacheValid = false;
      pos %= this.length;
-@@ -698,16 +732,14 @@ export class BufferLine implements IBufferLine {
+@@ -698,16 +774,14 @@ export class BufferLine implements IBufferLine {
      }
  
      if (n < this.length - pos) {
@@ -630,7 +819,7 @@ index 49cae3c..fc8b68e 100644
      }
  
      // handle fullwidth at line end: reset last cell if it is first cell of a wide char
-@@ -720,16 +752,14 @@ export class BufferLine implements IBufferLine {
+@@ -720,16 +794,14 @@ export class BufferLine implements IBufferLine {
      this._cacheValid = false;
      pos %= this.length;
      if (n < this.length - pos) {
@@ -653,7 +842,7 @@ index 49cae3c..fc8b68e 100644
      }
  
      // handle fullwidth at pos:
-@@ -771,9 +801,7 @@ export class BufferLine implements IBufferLine {
+@@ -771,9 +843,7 @@ export class BufferLine implements IBufferLine {
        this.setCellFromCodepoint(end, 0, 1, fillCellData);
      }
  
@@ -664,7 +853,7 @@ index 49cae3c..fc8b68e 100644
    }
  
    /**
-@@ -920,10 +948,7 @@ export class BufferLine implements IBufferLine {
+@@ -920,10 +990,7 @@ export class BufferLine implements IBufferLine {
        this._data = EMPTY_LINE_DATA;
        return;
      }
@@ -677,15 +866,15 @@ index 49cae3c..fc8b68e 100644
  
    public resetForScroll(blank: BufferLine, outgoing: BufferLine | undefined): void {
 diff --git a/src/common/parser/EscapeSequenceParser.ts b/src/common/parser/EscapeSequenceParser.ts
-index 009ed6c..088b0f8 100644
+index 009ed6c..cbe9f9b 100644
 --- a/src/common/parser/EscapeSequenceParser.ts
 +++ b/src/common/parser/EscapeSequenceParser.ts
-@@ -260,9 +260,22 @@ export const VT500_TRANSITION_TABLE = (function (): TransitionTable {
+@@ -260,9 +260,23 @@ export const VT500_TRANSITION_TABLE = (function (): TransitionTable {
   *
   * TODO: implement error recovery hook via error handler return values
   */
 +/** Prints plain text and applies common color, cursor-position and erase codes; returns the first index it did not consume. */
-+/** m H K A B C D G X */
++/** m H K A B C D G X; ESC ( 0 and ESC ( B are checked with them. */
 +const PLAIN_CSI_FINALS = [0x6d, 0x48, 0x4b, 0x41, 0x42, 0x43, 0x44, 0x47, 0x58];
 +
 +export type GroundRun = (data: Uint32Array, start: number, length: number, plainCsi: boolean) => number;
@@ -698,12 +887,34 @@ index 009ed6c..088b0f8 100644
 +  /** Whether xterm's own handlers are the only ones for the sequences the ground run reads. */
 +  private _plainCsi = false;
 +  private _updatePlainCsi(): void {
-+    this._plainCsi = PLAIN_CSI_FINALS.every((final) => this._csiHandlers[final]?.length === 1);
++    this._plainCsi = PLAIN_CSI_FINALS.every((final) => this._csiHandlers[final]?.length === 1)
++      && this._escHandlers[0x2830]?.length === 1 && this._escHandlers[0x2842]?.length === 1;
 +  }
    public precedingJoinState: number; // UnicodeJoinProperties
  
    // buffers over several parse calls
-@@ -428,17 +441,20 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
+@@ -393,17 +407,20 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
+     this._escHandlers[ident] ??= [];
+     const handlerList = this._escHandlers[ident];
+     handlerList.push(handler);
++    this._updatePlainCsi();
+     return {
+       dispose: () => {
+         const handlerIndex = handlerList.indexOf(handler);
+         if (handlerIndex !== -1) {
+           handlerList.splice(handlerIndex, 1);
++          this._updatePlainCsi();
+         }
+       }
+     };
+   }
+   public clearEscHandler(id: IFunctionIdentifier): void {
+     if (this._escHandlers[this._identifier(id, [0x30, 0x7e])]) delete this._escHandlers[this._identifier(id, [0x30, 0x7e])];
++    this._updatePlainCsi();
+   }
+   public setEscHandlerFallback(handler: EscFallbackHandlerType): void {
+     this._escHandlerFb = handler;
+@@ -428,17 +445,20 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
      this._csiHandlers[ident] ??= [];
      const handlerList = this._csiHandlers[ident];
      handlerList.push(handler);
@@ -724,7 +935,7 @@ index 009ed6c..088b0f8 100644
    }
    public setCsiHandlerFallback(callback: (ident: number, params: IParams) => void): void {
      this._csiHandlerFb = callback;
-@@ -680,10 +696,19 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
+@@ -680,10 +700,19 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
  
      // continue with main sync loop
  
