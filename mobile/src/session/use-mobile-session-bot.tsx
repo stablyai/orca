@@ -7,7 +7,7 @@ import {
 import {
   botItemPaneKey,
   botItemUidOfPaneKey
-} from '../../../src/shared/bots/bot-notification-pane-keys'
+} from '../../../src/shared/bots/chats/bot-notification-pane-keys'
 import type { BotPanelOpen } from '../bots/panel/MobileBotPanel'
 import {
   BOT_ITEMS_OPEN_PANE_KEY,
@@ -28,7 +28,7 @@ import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
 import {
   hostBotSideChatAgents,
   type BotNewChatAgent
-} from '../../../src/shared/bots/bot-agent-choices'
+} from '../../../src/shared/bots/settings/bot-agent-choices'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { botStatusLine } from '../bots/host-bot-row-facts'
 import { botHomeWorktreeId, hostBotsKey } from '../bots/core/host-bots-read'

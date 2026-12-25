@@ -7,7 +7,7 @@ import { testOrcaSessionId } from '../../../../../../../shared/agent-session/ide
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { agentSessionMessagePayload } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { BotSchema, type Bot } from '../../../../../../../shared/bot-types'
-import type { BotRequestAsker } from '../../../../../../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../../../../../../shared/bots/access/bot-acts-for'
 import { makeTestBot } from '../../../../../../../shared/bots/bot.test-fixture'
 import { applyBotUpdates } from '../../../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../../../shared/workspace/identity/workspace-scope'

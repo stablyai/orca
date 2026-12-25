@@ -1,6 +1,6 @@
 // Bots DB worker SQLite guard for Slack item_answer and owner quick-reply target validation.
-import { botItemQuestionShape } from '../../shared/bots/bot-item-ask'
-import { isOpenBotItemStatus } from '../../shared/bots/bot-items'
+import { botItemQuestionShape } from '../../shared/bots/items/bot-item-ask'
+import { isOpenBotItemStatus } from '../../shared/bots/items/bot-items'
 import type SyncDatabase from '../sqlite/sync-database'
 import { BotItemError } from './bot-item-error'
 import { botItemOriginMatches, type BotItemSlackAnswerGuard } from './bot-item-answer-format'

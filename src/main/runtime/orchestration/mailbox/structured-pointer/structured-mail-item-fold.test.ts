@@ -7,12 +7,12 @@ import '../../db/dispatch-row-writer'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { orchestrationMailNotice } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
 import {
   botItemMailOwner,
   isBotItemMailSource,
   parseBotItemMailOwner
-} from '../../../../../shared/bots/bot-item-owner'
+} from '../../../../../shared/bots/items/bot-item-owner'
 import { setAgentSessionAttachmentStore } from '../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { StructuredMailboxPointerHost } from './structured-mailbox-pointer-host-contract'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'

@@ -8,7 +8,7 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../shared/bots/access/bot-acts-for'
 import { agentSessionMessagePayload } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {

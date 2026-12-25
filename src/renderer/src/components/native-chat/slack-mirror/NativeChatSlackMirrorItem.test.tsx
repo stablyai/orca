@@ -14,7 +14,7 @@ const { openSlackSetup, openBotConnectorsTab } = vi.hoisted(() => ({
   openBotConnectorsTab: vi.fn()
 }))
 vi.mock('@/components/bots/slack/slack-setup-request', () => ({ openSlackSetup }))
-vi.mock('@/components/bots/bot-settings-open', () => ({ openBotConnectorsTab }))
+vi.mock('@/components/bots/settings/bot-settings-open', () => ({ openBotConnectorsTab }))
 
 const bot: Bot = {
   id: 'atlas',

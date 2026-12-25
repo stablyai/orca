@@ -5,8 +5,8 @@ import { createElement, type ReactNode } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
-import type * as BotFolderMirror from '../../../../src/shared/bots/bot-folder-mirror'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
+import type * as BotFolderMirror from '../../../../src/shared/bots/folders/bot-folder-mirror'
 import type * as FeedAskRows from '../feed-ask-rows'
 import type * as HomeBotFolders from '../bots/home-bot-folders'
 import type { HomeBotRow } from '../bots/home-bot-rows'
@@ -30,7 +30,7 @@ const {
   stripRowsSpy: vi.fn()
 }))
 
-vi.mock('../../../../src/shared/bots/bot-folder-mirror', async (importOriginal) => {
+vi.mock('../../../../src/shared/bots/folders/bot-folder-mirror', async (importOriginal) => {
   const actual = await importOriginal<typeof BotFolderMirror>()
   arrangeByFoldersSpy.mockImplementation(actual.arrangeByFolders)
   return { ...actual, arrangeByFolders: arrangeByFoldersSpy }

@@ -1,11 +1,11 @@
 import { assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
-import { botItemPaneKey } from '../../../shared/bots/bot-notification-pane-keys'
+import { botItemPaneKey } from '../../../shared/bots/chats/bot-notification-pane-keys'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { OwnerNotice } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 import type { BotItemEventRecord } from '../../bots/bot-items-schema'
 import { makeTestBot } from '../../../shared/bots/bot.test-fixture'
-import { makeTestBotItem } from '../../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../shared/bots/items/bot-item.test-fixture'
 
 const send = vi.fn()
 const selectWorkspace = vi.fn((_ws, opts?: { afterSelect?: (win: unknown) => void }) => {

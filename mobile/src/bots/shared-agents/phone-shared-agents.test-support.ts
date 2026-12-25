@@ -2,7 +2,7 @@
 // agent's host would, and Orca Cloud's share endpoints. Tests mock AsyncStorage and the keychain.
 import nacl from 'tweetnacl'
 import { vi } from 'vitest'
-import { SharedBotsPhoneProvisionParams } from '../../../../src/shared/bots/bot-share-phone'
+import { SharedBotsPhoneProvisionParams } from '../../../../src/shared/bots/sharing/bot-share-phone'
 import { sealBotTeamShareOffer } from '../../../../src/shared/bots/bot-team-share-seal'
 import type { RpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES as PRIMITIVES } from '../../transport/encryption/mobile-paired-e2ee-primitives'

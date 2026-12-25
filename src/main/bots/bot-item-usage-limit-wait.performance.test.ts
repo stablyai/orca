@@ -3,7 +3,7 @@
 // worker RPCs even for no-op items. Guards O(1) status updates and zero no-op store writes.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionStatusSummary } from '../../shared/agent-session/agent-session-wire'
-import type { BotItemLinkView } from '../../shared/bots/bot-items'
+import type { BotItemLinkView } from '../../shared/bots/items/bot-items'
 import { type BotItemUsageLimitStore, BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
 import type { BotItemBotActor } from './bot-items-input'
 import type { WorkerRead } from './bot-items-link-join'

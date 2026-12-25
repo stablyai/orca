@@ -3,7 +3,7 @@ import type {
   RuntimeWorktreeAgentRow,
   RuntimeWorktreePsSummary
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { firstLookRows } from '../../shared/bots/bot-first-look'
+import { firstLookRows } from '../../shared/bots/look-around/bot-first-look'
 import { formatWorktreePs, oneLine } from './worktree-ps-format'
 
 afterEach(() => {

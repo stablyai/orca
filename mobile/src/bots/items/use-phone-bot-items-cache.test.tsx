@@ -1,6 +1,6 @@
 import { act } from 'react-test-renderer'
 import { afterEach, expect, it } from 'vitest'
-import { makeTestBotItem } from '../../../../src/shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../../src/shared/bots/items/bot-item.test-fixture'
 import {
   hookMount,
   settleQueryNotifications

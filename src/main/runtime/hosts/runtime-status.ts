@@ -86,7 +86,7 @@ import { RELAY_LINK_LANES_CAPABILITY } from '../../../shared/remote-runtime/prot
 import { darkSwitchRuntimeCapabilities } from '../construction/dark-switch-runtime-capabilities'
 import { supportsDurableTerminalPromptDelivery } from '../terminal/input/durable-terminal-prompt-delivery-support'
 import { RuntimeWorkspaceChangeEvents } from '../workspaces/catalog/runtime-workspace-change-events'
-import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/bot-item-version-capability'
+import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/items/bot-item-version-capability'
 import { resolveAvailableWindowsTerminalShell } from '../../../shared/shell/launch/windows-terminal-shell'
 import { readCachedGitBashAvailability } from '../../pty/shell-startup/git-bash'
 import { buildRuntimeStatusDegradations } from './runtime-status-degradations'

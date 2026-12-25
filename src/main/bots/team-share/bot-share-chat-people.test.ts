@@ -2,18 +2,22 @@
 // chat names them, the owner's and an unrecorded (older) chat name no one, and nothing is stored.
 import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotRequestAsker } from '../../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
-import { BotChatTreeReadSchema } from '../../../shared/bots/bot-chat-tree-schema'
+import { BotChatTreeReadSchema } from '../../../shared/bots/chat-tree/bot-chat-tree-schema'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { BOT_TEAMMATE_FALLBACK_NAME, botHomePlaceholderId } from '../../../shared/bots/bot-home-of'
 import { botHomeOfChat, botHomesOfChats } from '../access/bot-conversation-acts-for'
 import { botChatsOfPerson, withBotChatPeople } from './bot-share-chats'
 import { searchBotChats } from '../bot-chat-search-host'
 import { makeTestBot } from '../bot.test-fixture'
-import { NO_HOME_CHAT_ID } from '../../../shared/bots/bot-chat-tree-model'
+import { NO_HOME_CHAT_ID } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
 import { OWNER_UNMADE_HOME_ID } from '../chat-tree/bot-chat-tree-viewer'
-import { botChatWhose, botPeoplePicker, botPersonPick } from '../../../shared/bots/bot-chat-people'
+import {
+  botChatWhose,
+  botPeoplePicker,
+  botPersonPick
+} from '../../../shared/bots/chats/bot-chat-people'
 import { botChatListView } from '../../../shared/bots/bot-chat-tree-view'
 
 const SHARES: NonNullable<Bot['shares']> = [

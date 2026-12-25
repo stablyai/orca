@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { agentSessionMessagePayload } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/items/bot-item-mail-sender'
 import { botLocation, createBotHarness } from './bot-home-wiring.test-fixture'
 import { makeTestBot } from './bot.test-fixture'
 import {

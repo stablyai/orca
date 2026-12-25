@@ -13,7 +13,7 @@ import {
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
 } from '../../../src/shared/bot-runtime-capabilities'
-import type { BotItem } from '../../../src/shared/bots/bot-items'
+import type { BotItem } from '../../../src/shared/bots/items/bot-items'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { countIo, expectIoAtScale } from '../../../src/shared/testing/operation-count.test-support'
 import { useActivityBotItems } from '../activity/use-activity-bot-items'

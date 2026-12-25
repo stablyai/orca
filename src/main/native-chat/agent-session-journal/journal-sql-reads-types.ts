@@ -37,7 +37,7 @@ import type {
 } from './provider-history/journal-domain-acp-history'
 import type { JournalAcpBackgroundTasksRead } from './provider-history/journal-domain-acp-background-tasks'
 import type { BotMemorySources } from '../../../shared/bots/bot-memory-source'
-import type { JournalBotAsk } from '../../../shared/bots/bot-ask-row'
+import type { JournalBotAsk } from '../../../shared/bots/needs-you/bot-ask-row'
 import type { AgentSessionForkedFrom } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentJournalSnapshot,

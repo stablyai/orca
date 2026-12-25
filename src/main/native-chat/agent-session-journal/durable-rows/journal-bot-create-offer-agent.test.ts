@@ -5,11 +5,11 @@ import {
   botCreateOfferBody,
   botCreateOfferOf,
   proposalCreateParams
-} from '../../../../shared/bots/bot-proposal'
+} from '../../../../shared/bots/create/bot-proposal'
 import {
   BOT_CREATE_OFFER_COPY,
   botCreateOfferAgent
-} from '../../../../shared/bots/bot-create-offer-view'
+} from '../../../../shared/bots/create/bot-create-offer-view'
 import { storedItemBody } from './journal-storage-schema'
 
 // The body as it comes back from the journal's storage, which keeps only the keys it declares.

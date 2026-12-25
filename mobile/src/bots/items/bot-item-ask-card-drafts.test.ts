@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { makeTestBotItem } from '../../../../src/shared/bots/bot-item.test-fixture'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../src/shared/bots/items/bot-item.test-fixture'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import {
   botItemAskCardDraftsClock,
   botItemAskCardKey,

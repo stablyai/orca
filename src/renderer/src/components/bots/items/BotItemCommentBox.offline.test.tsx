@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Bot } from '../../../../../shared/bot-types'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 import { getDictationComposerTarget } from '../../dictation/dictation-composer-registry'
 import {
   createDictationKeptRecording,

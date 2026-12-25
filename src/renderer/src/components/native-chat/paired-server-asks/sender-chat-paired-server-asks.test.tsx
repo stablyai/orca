@@ -3,7 +3,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { botRequestCardBody } from '../../../../../shared/bots/bot-request-card'
+import { botRequestCardBody } from '../../../../../shared/bots/requests/bot-request-card'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -16,7 +16,7 @@ import {
 } from '../../../../../shared/rpc-contract/paired-server-asks-params'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { publishBots, stampBotHost } from '@/lib/bot-catalog-snapshot'
-import type { PairedServerHostRead } from '@/components/bots/paired-server-host-match'
+import type { PairedServerHostRead } from '@/components/bots/hosts/paired-server-host-match'
 import {
   clientAsksFromJournal,
   resolveSenderChatPairedServerAsks

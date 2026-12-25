@@ -4,8 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
-import type { BotItem, BotItemStatus } from '#shared/bots/bot-items'
-import type { botItemsNoticeParts } from '#shared/bots/bot-items-notice-parts'
+import type { BotItem, BotItemStatus } from '#shared/bots/items/bot-items'
+import type { botItemsNoticeParts } from '#shared/bots/items/bot-items-notice-parts'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { useResolvedAskMessageIds } from './bot-item-live-read'
 import { NativeChatBotNeedsYouCards } from './NativeChatBotNeedsYouCard'
@@ -34,7 +34,7 @@ const host = vi.hoisted(
   })
 )
 
-vi.mock('@/components/bots/bot-workspace', () => ({
+vi.mock('@/components/bots/workspaces/bot-workspace', () => ({
   useBotForChat: () => BOT,
   useBotGroupForWorkspace: () => null
 }))
@@ -60,7 +60,7 @@ vi.mock('@/components/bots/items/use-bot-items', () => ({
   }
 }))
 
-vi.mock('#shared/bots/bot-items-notice-parts', async (importOriginal) => {
+vi.mock('#shared/bots/items/bot-items-notice-parts', async (importOriginal) => {
   const actual = await importOriginal<{ botItemsNoticeParts: typeof botItemsNoticeParts }>()
   return {
     ...actual,

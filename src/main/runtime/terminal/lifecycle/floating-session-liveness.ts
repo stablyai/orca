@@ -7,7 +7,7 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 
-import { botGroupOfRoomMailAddress } from '../../../../shared/bots/bot-group-room-mail'
+import { botGroupOfRoomMailAddress } from '../../../../shared/bots/groups/bot-group-room-mail'
 import { questionAnswerWaitPrefix } from '../../orchestration/mailbox/questions/question-answer-delivery'
 import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
 import { readTerminalTailPreview } from '../output/tail/terminal-tail-state'

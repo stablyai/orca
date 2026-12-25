@@ -3,7 +3,10 @@
 // turn under that build, and a rename on the next turn of each chat.
 
 import type { BotAgent } from '../../shared/bot-types'
-import { formatBotRulesText, formatBotRulesUpdate } from '../../shared/bots/bot-rules-update-text'
+import {
+  formatBotRulesText,
+  formatBotRulesUpdate
+} from '../../shared/bots/turns/bot-rules-update-text'
 import { botConnectedChatApps, type ChatAppSource } from '../../shared/connectors/chat-app-registry'
 import type { StructuredAgentSessionTurnContextPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botTurnFingerprint as fingerprint } from './bot-turn-memory-update'

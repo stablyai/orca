@@ -10,8 +10,8 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { botToolAppsOf } from '../../shared/bots/bot-connector-entries'
-import { botToolDraftInput, draftFromServer } from '../../shared/bots/bot-tool-draft'
+import { botToolAppsOf } from '../../shared/bots/connectors/bot-connector-entries'
+import { botToolDraftInput, draftFromServer } from '../../shared/bots/tools/bot-tool-draft'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {

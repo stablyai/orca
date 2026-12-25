@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import { botItemAskText } from '../../../../../shared/bots/bot-item-ask'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import { botItemAskText } from '../../../../../shared/bots/items/bot-item-ask'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import type {
   BotItemPendingComment,
   BotItemPendingIntent
-} from '../../../../../shared/bots/bot-item-pending-comments'
+} from '../../../../../shared/bots/items/bot-item-pending-comments'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'

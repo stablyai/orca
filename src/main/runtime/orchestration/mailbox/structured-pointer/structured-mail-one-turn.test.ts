@@ -20,7 +20,7 @@ import type {
   StructuredMailboxPointerHost,
   StructuredMailReportItem
 } from './structured-mailbox-pointer-host-contract'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 import { STRUCTURED_MAIL_COALESCE_MS } from '../structured-mail/structured-mail-coalesce'
 import { StructuredMailOverdue } from '../structured-mail/structured-mail-overdue'

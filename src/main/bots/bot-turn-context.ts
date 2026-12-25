@@ -45,7 +45,7 @@ import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from './bot-memory-record'
 
-export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/bot-memory-updated-note'
+export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/soul-memory/bot-memory-updated-note'
 
 export type { BotTurnContext, BotFirstRun } from './bot-turn-context-types'
 

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
-import type { SharedBotHostsState, SharedBotHostView } from '../../../shared/bots/shared-bot-hosts'
+import type {
+  SharedBotHostsState,
+  SharedBotHostView
+} from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId

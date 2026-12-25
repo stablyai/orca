@@ -4,8 +4,8 @@ import { useRef } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import {
   NativeChatSelectionQuote,

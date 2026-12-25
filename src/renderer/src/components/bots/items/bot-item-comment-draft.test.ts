@@ -2,7 +2,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { expect, it } from 'vitest'
-import { createBotItemPendingCommentsHook } from '../../../../../shared/bots/bot-item-pending-comments'
+import { createBotItemPendingCommentsHook } from '../../../../../shared/bots/items/bot-item-pending-comments'
 import { readNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
 import { writeNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { botItemCommentDraftScope, returnBotItemCommentDraft } from './bot-item-comment-draft'

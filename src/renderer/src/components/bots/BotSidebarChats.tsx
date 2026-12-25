@@ -11,18 +11,18 @@ import {
   botLiveWorkspaceIds,
   botSidebarListedChats,
   type BotLineLive
-} from '../../../../shared/bots/bot-sidebar-chat-groups'
+} from '../../../../shared/bots/sidebar/bot-sidebar-chat-groups'
 import {
   buildBotSidebarTree,
   type BotSidebarChatView
-} from '../../../../shared/bots/bot-sidebar-tree'
+} from '../../../../shared/bots/sidebar/bot-sidebar-tree'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { useBotWorkerLines, type BotWorkerLines } from './use-bot-worker-lines'
-import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
-import { BotWorkerPaging } from './BotWorkerPaging'
-import { botChatTrailingText, useBotChatPress } from './BotChatRowControls'
-import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
-import type { BotChatTree } from './use-bot-chat-tree'
+import { useBotWorkerLines, type BotWorkerLines } from './work/use-bot-worker-lines'
+import { BotChatStatusSlot, useBotChatLabel } from './chats/BotChatOriginIcon'
+import { BotWorkerPaging } from './work/BotWorkerPaging'
+import { botChatTrailingText, useBotChatPress } from './chat-tree/BotChatRowControls'
+import { BOT_ROW_END_CLASS_NAME, BotRowText } from './sidebar/rows/BotRowText'
+import type { BotChatTree } from './chat-tree/use-bot-chat-tree'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openBotSession } from './bot-session-open'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
@@ -30,17 +30,17 @@ import {
   findFoldedRevealChatId,
   toRevealHeld,
   useBotsRevealRequest
-} from './bots-sidebar-reveal-context'
-import { BotSidebarOlderToggle } from './BotSidebarOlderChats'
+} from './sidebar/bots-sidebar-reveal-context'
+import { BotSidebarOlderToggle } from './sidebar/BotSidebarOlderChats'
 import {
   useBotHomeFrontTab,
   useBotSidebarOlderChats,
   useListHold
-} from './use-bot-sidebar-older-chats'
+} from './sidebar/use-bot-sidebar-older-chats'
 import {
   useBotExpandedShortcutWorkersReport,
   type BotWindowEntryWorkersHandler
-} from './bot-window-scope'
+} from './hosts/bot-window-scope'
 import { appStoreActions } from '@/store/actions'
 
 /** Not a chat id: chat ids are session ids. */

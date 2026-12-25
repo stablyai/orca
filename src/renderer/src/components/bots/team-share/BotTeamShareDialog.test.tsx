@@ -39,7 +39,7 @@ vi.mock('../slack/use-slack-who-can-ask', () => ({
     accessRequests: null
   })
 }))
-vi.mock('../use-bot-host-label', () => ({ useBotHostLabel: () => 'Jo’s Mac' }))
+vi.mock('../hosts/use-bot-host-label', () => ({ useBotHostLabel: () => 'Jo’s Mac' }))
 vi.mock('../connectors/orca-cloud-signed-out', () => ({ useOrcaCloudSignedOut: () => false }))
 vi.mock('../sharing/use-shared-bot-request-answer', () => ({
   useSharedBotRequestAnswer: () => ({ answering: false, answer: async () => {} })

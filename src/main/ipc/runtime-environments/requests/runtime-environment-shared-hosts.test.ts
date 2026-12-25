@@ -27,7 +27,7 @@ import { controlLinkOptions } from '../connections/runtime-environment-relay-lin
 import { setSharedHostsOwner } from './runtime-environment-shared-hosts'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { runtimeHostStatusBlockedReason } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { SHARED_BOT_HOST_ERRORS } from '../../../../shared/bots/shared-bot-hosts'
+import { SHARED_BOT_HOST_ERRORS } from '../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { MineShare } from '../../../bots/shared-with-me/shared-bot-pairing'
 import { callRuntimeEnvironment } from './runtime-environment-transport-routing'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'

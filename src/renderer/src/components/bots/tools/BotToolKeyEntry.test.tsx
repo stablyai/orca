@@ -10,7 +10,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BotOwnTool } from '../../../../../shared/bot-tools'
-import { botConnectorEntries } from '../../../../../shared/bots/bot-connector-entries'
+import { botConnectorEntries } from '../../../../../shared/bots/connectors/bot-connector-entries'
 import { BotConnectorPageShown, BotConnectorRowKey } from '../connectors/bot-connector-page'
 import { BotConnectorRowFrame } from '../connectors/BotConnectorRow'
 import { useBotToolKeyFix } from './BotToolKeyEntry'

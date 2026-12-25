@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { botGroupTurnChain } from '../../shared/bots/bot-group-turn-chain.test-fixture'
+import { botGroupTurnChain } from '../../shared/bots/groups/bot-group-turn-chain.test-fixture'
 import { wokenTurnOperation } from './bot-group-peer-requests'
 
 /** A journal of these turns read by its newest turns, recording each read's size. */

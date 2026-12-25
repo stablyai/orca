@@ -8,9 +8,9 @@ import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { SharedBotHostsState } from '../../../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostsState } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { BotRow } from '../BotRow'
+import { BotRow } from '../sidebar/rows/BotRow'
 import { useBotShareLine } from './BotShareMark'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the share line reads only these fields.

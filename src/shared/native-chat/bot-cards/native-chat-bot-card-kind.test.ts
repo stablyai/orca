@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import {
   BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
   type BotCreateOfferRecord
-} from '../../bots/bot-proposal'
+} from '../../bots/create/bot-proposal'
 import { nativeChatBotCardsOf } from './native-chat-bot-card-kind'
 
 const offer: BotCreateOfferRecord = {

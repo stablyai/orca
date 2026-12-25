@@ -2,9 +2,9 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botItemAskText } from '../../../../../shared/bots/bot-item-ask'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
-import type { BotItemPendingComment } from '../../../../../shared/bots/bot-item-pending-comments'
+import { botItemAskText } from '../../../../../shared/bots/items/bot-item-ask'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
+import type { BotItemPendingComment } from '../../../../../shared/bots/items/bot-item-pending-comments'
 import { BotItemOfflineContext } from './bot-item-offline-context'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 

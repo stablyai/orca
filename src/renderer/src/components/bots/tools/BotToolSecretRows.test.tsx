@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { botToolDraftInput, draftFromServer } from '../../../../../shared/bots/bot-tool-draft'
+import { botToolDraftInput, draftFromServer } from '../../../../../shared/bots/tools/bot-tool-draft'
 import { BotToolSecretRows } from './BotToolSecretRows'
 
 afterEach(cleanup)

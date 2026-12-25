@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Bot } from '../../../../../shared/bot-types'
-import { BotSharedFromSchema } from '../../../../../shared/bots/bot-shared-from'
+import { BotSharedFromSchema } from '../../../../../shared/bots/sharing/bot-shared-from'
 import { BotSharesSchema } from '../../../../../shared/bots/bot-team-shares'
 import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import type { LinkRead } from '../sharing/use-bot-share-link'
@@ -28,7 +28,7 @@ vi.mock('@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog', () => ({
   useTeamSharingOffered: () => true
 }))
 vi.mock('../connectors/bot-connector-entries', () => ({ useBotConnectorEntries: () => [] }))
-vi.mock('../use-bot-host-label', () => ({ useBotHostLabel: () => null }))
+vi.mock('../hosts/use-bot-host-label', () => ({ useBotHostLabel: () => null }))
 vi.mock('../connectors/orca-cloud-signed-out', () => ({ useOrcaCloudSignedOut: () => false }))
 const linkRead = vi.hoisted(() => {
   const read: { current: LinkRead } = { current: { kind: 'read', link: null } }

@@ -5,13 +5,13 @@ import type { Automation } from '../../../../../shared/automations/automation-de
 import type { StableAutomationCatalogRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import { hostStableKey } from '../../../../../shared/automations/ownership/automation-owner-key'
 import type { Bot } from '../../../../../shared/bot-types'
-import { buildBotActivity } from '../../../../../shared/bots/bot-activity-model'
+import { buildBotActivity } from '../../../../../shared/bots/work/bot-activity-model'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   AUTOMATION_CARD_CAP,
   botAutomationCardRows,
   botAutomationCardView
-} from '../../bots/bot-automation-card'
+} from '../../bots/automations/bot-automation-card'
 import { makeAutomation } from '../automations-page-fixtures'
 import type { AutomationHostCacheEntry } from '../hosts/automation-host-cache-types'
 import type {

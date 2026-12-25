@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { SharedBotHostsState } from '../../../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostsState } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotPanelSharing } from './use-bot-panel-sharing'
 

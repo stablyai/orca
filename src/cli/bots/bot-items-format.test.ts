@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { BotItem, BotItemEvent } from '../../shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../shared/bots/items/bot-items'
 import { formatBotItemShow } from './bot-items-format'
 
 const item: BotItem = {

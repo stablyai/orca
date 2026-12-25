@@ -15,7 +15,7 @@ import { readAgentMessageSource } from '../../../../../shared/agent-session/jour
 import { agentMessageDisplayText } from '../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { foldedMailCard } from '../../../../../shared/agent-session/view/messages/folded-mail-card'
 import { AGENT_STATUS_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
 import {

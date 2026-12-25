@@ -47,7 +47,7 @@ describe('teammate Home title census', () => {
   it('labels whose Home a chat is only where the label is about the person, not the chat’s title', () => {
     expect(using("'bots\\.chats\\.personHome'")).toEqual([
       // The chats tree's origin icon tooltip ("<person>’s Home") and the Home banner's note.
-      'src/renderer/src/components/bots/BotChatOriginIcon.tsx',
+      'src/renderer/src/components/bots/chats/BotChatOriginIcon.tsx',
       'src/renderer/src/components/native-chat/pane/actions/NativeChatPaneHeader.tsx'
     ])
   })

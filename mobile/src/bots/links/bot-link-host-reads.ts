@@ -4,7 +4,7 @@ import { MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY } from '../../../../src/sh
 import type {
   BotLinkHostAnswer,
   BotLinkMatch
-} from '../../../../src/shared/bots/bot-link-resolution'
+} from '../../../../src/shared/bots/links/bot-link-resolution'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId

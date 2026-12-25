@@ -16,7 +16,7 @@ import {
   botCreateOfferText,
   type BotCreateOfferRecord,
   type BotOfferDestination
-} from '../../../../shared/bots/bot-proposal'
+} from '../../../../shared/bots/create/bot-proposal'
 import { RuntimeHostDescriptorSchema } from '../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
 import { RuntimeEnvironmentStoreError } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'

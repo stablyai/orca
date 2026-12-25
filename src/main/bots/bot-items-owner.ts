@@ -8,8 +8,8 @@ import {
   isOpenBotItemStatus,
   type BotItemCommentImage,
   type BotItemCommentSkill
-} from '../../shared/bots/bot-items'
-import { BOT_ITEM_SNOOZE_MAX_MS } from '../../shared/bots/bot-item-snooze'
+} from '../../shared/bots/items/bot-items'
+import { BOT_ITEM_SNOOZE_MAX_MS } from '../../shared/bots/items/bot-item-snooze'
 import { BotItemError } from './bot-item-error'
 import {
   BOT_ITEM_EVENT_NOT_BY_VIEWER,

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../shared/bots/bot-item-activity-marks'
+import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../shared/bots/items/bot-item-activity-marks'
 import {
   botItemMarkQueueOf,
   createBotItemMarkPruneRetries,

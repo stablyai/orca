@@ -4,8 +4,8 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
-import type { BotItemLinkView } from '../../shared/bots/bot-items'
+import { makeTestBotItem } from '../../shared/bots/items/bot-item.test-fixture'
+import type { BotItemLinkView } from '../../shared/bots/items/bot-items'
 import { botActiveWorkSection } from './bot-active-work'
 import { botIdleItemsNote } from './bot-idle-items-note'
 import { botNeedsYouInChatNote } from './bot-unanswered-question-note'

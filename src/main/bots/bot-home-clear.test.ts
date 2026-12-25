@@ -5,7 +5,7 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/a
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { applyAgentSessionStatusEvent } from '../../shared/agent-session/view/agent-session-status-snapshot-fold'
 import { chatPaneKey } from '../../shared/agent-session/view/chat-pane-address'
-import { selectBotRowLine, type BotRowLineReader } from '../../shared/bots/bot-row-line'
+import { selectBotRowLine, type BotRowLineReader } from '../../shared/bots/sidebar/bot-row-line'
 import {
   HOST_TEST_NOW,
   HOST_TEST_THREAD,

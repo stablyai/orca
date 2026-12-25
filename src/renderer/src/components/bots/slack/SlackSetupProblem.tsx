@@ -15,7 +15,7 @@ import type { BotSlackSetupStep } from './slack-setup-step'
 import {
   slackSetupProblemDetails,
   type SlackSetupProblem
-} from '../../../../../shared/bots/slack-setup-problem-details'
+} from '../../../../../shared/bots/connectors/slack-setup-problem-details'
 
 export type { SlackSetupProblem }
 

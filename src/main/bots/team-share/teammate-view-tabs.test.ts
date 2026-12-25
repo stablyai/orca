@@ -10,8 +10,8 @@ import {
   BOT_TEAMMATE_FALLBACK_NAME,
   ownerHomeName
 } from '../../../shared/bots/bot-home-of'
-import { HOME_CHAT_TITLE } from '../../../shared/bots/bot-chat-tree-model'
-import { NO_HOME_CHAT_ID } from '../../../shared/bots/bot-chat-tree-homes'
+import { HOME_CHAT_TITLE } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
+import { NO_HOME_CHAT_ID } from '../../../shared/bots/chat-tree/bot-chat-tree-homes'
 import { sessionTabPaneKey } from '../../../shared/remote-runtime/session-graph/session-tab-pane-key'
 import type { TabListPerson } from './teammate-rules'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'

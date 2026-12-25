@@ -6,9 +6,9 @@ import {
   compactLabel,
   compactRoom,
   compactRoomBots
-} from '../../../src/shared/bots/bot-group-compact-audience.test-fixture'
-import { botGroupReplyDraft } from '../../../src/shared/bots/bot-group-mentions'
-import { botGroupPostReach } from '../../../src/shared/bots/bot-group-post-reach'
+} from '../../../src/shared/bots/groups/bot-group-compact-audience.test-fixture'
+import { botGroupReplyDraft } from '../../../src/shared/bots/groups/bot-group-mentions'
+import { botGroupPostReach } from '../../../src/shared/bots/groups/bot-group-post-reach'
 import { makeTestBot } from '../../../src/shared/bots/bot.test-fixture'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useMobileBotGroupComposer } from './use-mobile-bot-group-composer'

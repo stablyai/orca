@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   SharedBotHostsState,
   SharedBotHostView
-} from '../../../../../shared/bots/shared-bot-hosts'
+} from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '../../rpc/subscriptions/runtime-rpc-subscribe'
 import { createCompatibleRuntimeStatusResponseIfNeeded } from '../../rpc/testing/runtime-compatibility-test-fixture'

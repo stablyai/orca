@@ -7,7 +7,7 @@ import {
   placeBotChatDispatches,
   type BotChatHostFacts,
   type BotChatTreeDispatch
-} from '../../../shared/bots/bot-chat-tree-model'
+} from '../../../shared/bots/chat-tree/bot-chat-tree-model'
 import type { BotHomeOf } from '../../../shared/bots/bot-home-of'
 import { botChatTreeForViewer, OWNER_UNMADE_HOME_ID } from './bot-chat-tree-viewer'
 import { searchBotChats } from '../bot-chat-search-host'
@@ -15,7 +15,7 @@ import { makeTestBot } from '../bot.test-fixture'
 import {
   botSidebarListedChats,
   withViewerChatTabs
-} from '../../../shared/bots/bot-sidebar-chat-groups'
+} from '../../../shared/bots/sidebar/bot-sidebar-chat-groups'
 
 const ALICE = 'acct-alice'
 const ALICE_TOO = 'acct-alice-2'

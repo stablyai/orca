@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
-import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { BotItemActivityMark } from '../../../../../shared/bots/items/bot-item-activity-marks'
 import type { BotItemsRead } from '@/components/bots/items/use-bot-items'
 import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 
 const fake = vi.hoisted(
   (): {
@@ -50,7 +50,9 @@ vi.mock('@/lib/bot-item-mark-host-sync', () => ({
     return fake.hostTakes
   }
 }))
-vi.mock('@/components/bots/bot-host-capability', () => ({ botHostTakes: () => fake.canPrune }))
+vi.mock('@/components/bots/hosts/bot-host-capability', () => ({
+  botHostTakes: () => fake.canPrune
+}))
 vi.mock('./use-bot-needs-you-items', () => ({
   isBotNeedsYouItemsReadCurrent: () => fake.liveCurrent
 }))

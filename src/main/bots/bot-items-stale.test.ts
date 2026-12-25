@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../shared/bots/items/bot-item.test-fixture'
 import {
   botItemHasLiveWake,
   botItemHasOpenWork,
   isBotItemStale,
   type BotItemLinkView,
   type BotItemPullRequest
-} from '../../shared/bots/bot-items'
-import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
+} from '../../shared/bots/items/bot-items'
+import type { BotWorkerSummary } from '../../shared/bots/work/bot-work-list'
 import { NOTHING_LIVE_KEY, botActiveWorkSection } from './bot-active-work'
 import { readBotActiveWork } from './bot-active-work-read'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'

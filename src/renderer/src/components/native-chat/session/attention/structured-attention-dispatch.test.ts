@@ -13,12 +13,12 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import {
   readBotBackgroundSessionTabs,
   subscribeBotBackgroundSessionTabs
-} from '../../../bots/bot-background-sessions'
+} from '../../../bots/chats/bot-background-sessions'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../../shared/bots/bot-group-record-schema'
+import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group-record-schema'
 import type { AgentSessionExecutionLocation } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
-import type { BotRowLineChat } from '../../../../../../shared/bots/bot-row-line'
+import type { BotRowLineChat } from '../../../../../../shared/bots/sidebar/bot-row-line'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'

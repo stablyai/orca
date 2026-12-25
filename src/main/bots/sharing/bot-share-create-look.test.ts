@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { BotPackageV1Schema } from '../../../shared/bots/bot-package'
+import { BotPackageV1Schema } from '../../../shared/bots/sharing/bot-package'
 import type { BotController } from '../bot-controller'
 import { localBotHomeFilesystem } from '../bot-home'
 import { createBotFromShare, lookForOlderClient } from './bot-share-create'

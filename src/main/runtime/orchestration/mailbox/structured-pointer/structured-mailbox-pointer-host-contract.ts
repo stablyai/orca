@@ -6,8 +6,8 @@ import type { OrchestrationCliCommand } from '../../workers/launch/orchestration
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
-import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
-import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
+import type { BotItemReportFact } from '../../../../../shared/bots/items/bot-item-report-hint'
+import type { BotItemOwner } from '../../../../../shared/bots/items/bot-item-owner'
 import type { EscalationRetryConditions } from '../notifications/mail-pointer-repoint-scheduler'
 /** What the structured mailbox lane needs from a chat host: ordinary sends, and reads of what became of them. */
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'

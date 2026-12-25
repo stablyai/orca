@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
-import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
+import { botItemQuestionShape } from '../../../../../shared/bots/items/bot-item-ask'
+import type { BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
 import { BotItemAnswerLine } from './BotItemQuestionStep'
 

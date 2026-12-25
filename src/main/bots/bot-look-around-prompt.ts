@@ -1,8 +1,8 @@
 // What a look-around run is asked: find what waits on the owner and suggest next steps, reading only.
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import type { BotAgent } from '../../shared/bot-types'
-import type { BotItemStatus } from '../../shared/bots/bot-items'
-import { SUGGESTION_LIMITS } from '../../shared/bots/bot-look-around'
+import type { BotItemStatus } from '../../shared/bots/items/bot-items'
+import { SUGGESTION_LIMITS } from '../../shared/bots/look-around/bot-look-around'
 import { fenceQuotedText, quotedFor } from '../../shared/quoted-text-fence'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { windowsSandboxCliEscalationRule } from '../../shared/cli/windows-sandbox-cli-escalation'

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { agentJournalSubmissionKey } from '../../../../src/shared/agent-session/journal/agent-session-journal-item-key'
 import type { BotChatTreeChat } from '../../../../src/shared/bots/bot-chat-tree'
-import type { SharedBotHeldView } from '../../../../src/shared/bots/shared-bot-hosts'
+import type { SharedBotHeldView } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 import {
   sharedAgentChatHeld,
   sharedAgentChats,

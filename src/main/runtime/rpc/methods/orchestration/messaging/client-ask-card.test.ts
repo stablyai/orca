@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { writeInChat } from '../../../../../bots/bot-chat-status-line'
-import { botRequestCardOf } from '../../../../../../shared/bots/bot-request-card'
+import { botRequestCardOf } from '../../../../../../shared/bots/requests/bot-request-card'
 import { clientAskCard, readClientAskOutcome } from './client-ask-card'
 
 vi.mock('../../../../../bots/bot-chat-status-line', () => ({ writeInChat: vi.fn() }))

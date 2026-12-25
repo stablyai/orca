@@ -11,7 +11,7 @@ import { botHomeFolder } from '../bots/bot-home'
 import type { BotLookAroundStore } from '../bots/bot-look-around-store'
 import { botOfCaller, botOfToken } from '../bots/access/bot-of-caller'
 import { resolveBotMcpWorkspaceKey } from '../bots/bot-project-session-context'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../shared/bots/workspaces/bot-homes'
 import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import {

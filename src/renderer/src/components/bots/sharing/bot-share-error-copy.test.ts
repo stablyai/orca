@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { BOT_PACKAGE_NEWER_ERROR } from '../../../../../shared/bots/bot-package'
-import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/bot-share-errors'
+import { BOT_PACKAGE_NEWER_ERROR } from '../../../../../shared/bots/sharing/bot-package'
+import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/sharing/bot-share-errors'
 import { botShareErrorCode, botShareErrorMessage } from './bot-share-error-copy'
 
 describe('botShareErrorMessage', () => {

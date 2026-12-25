@@ -3,11 +3,11 @@ import { agentJournalSubmissionKey } from '../../../../../../../shared/agent-ses
 import type {
   SharedBotHeldView,
   SharedBotHostView
-} from '../../../../../../../shared/bots/shared-bot-hosts'
+} from '../../../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { projectStructuredAgentSessionMessages } from '../../../conversation/projection/structured-agent-session-message-projection'
 import { sharedBotHeldMessages } from './shared-bot-held-messages'
 import { structuredChatHistoryPhase } from '../../status/native-chat-view-state'
-import { newSharedBotChatId } from '../../../../../../../shared/bots/shared-bot-hosts'
+import { newSharedBotChatId } from '../../../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 
 const WORDS = { waiting: (owner: string) => `Waiting for ${owner}’s computer`, notSent: 'Not sent' }
 

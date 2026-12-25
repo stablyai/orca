@@ -1,13 +1,13 @@
 import { createContext, useContext, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import type { ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import { botGroupMentionSegments } from '../../../../shared/bots/bot-group-mention-segments'
+import { botGroupMentionSegments } from '../../../../shared/bots/groups/bot-group-mention-segments'
 import {
   BOT_CHAT_MENTION_PREFIX,
   botChatIdLabel,
   botMentionLabel,
   botMentionTokens
-} from '../../../../shared/bots/bot-mention-context'
+} from '../../../../shared/bots/turns/bot-mention-context'
 import { BOT_ADDRESS_PREFIX } from '../../../../shared/bot-roster'
 import {
   SLACK_MENTION_HREF,

@@ -1,4 +1,4 @@
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // `bots.googleSetup.*`: a bot's Google setup run. The bot moves it from its chat; the owner's setup
 // cards read it and answer it. An answer reaches the bot as a hidden card-answer turn, never a bubble.
 import {

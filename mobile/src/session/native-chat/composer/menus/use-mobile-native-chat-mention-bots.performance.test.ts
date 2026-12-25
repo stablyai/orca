@@ -23,7 +23,7 @@ const { publishHostBots } = hStore
 import * as hRead from '../../../../bots/core/host-bots-read'
 import type { PhoneBot } from '../../../../bots/core/host-bots-operations'
 import * as roomMentions from '../../../../../../src/shared/native-chat/input/native-chat-room-mentions'
-import * as tgt from '../../../../../../src/shared/bots/bot-mention-targets'
+import * as tgt from '../../../../../../src/shared/bots/chats/bot-mention-targets'
 import * as avatarFacts from '../../../../bots/host-bot-row-facts'
 import { remotePurposesCacheSizeForTests } from '../../../../bots/hosts/mobile-cross-host-purposes'
 import { mobilePairedServerHostStore } from '../../../../bots/hosts/paired-server-host-query'

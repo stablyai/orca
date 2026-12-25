@@ -4,7 +4,7 @@ import {
   BotCreateOfferSchema,
   botCreateOfferOf,
   proposalCreateParams
-} from '../../../../shared/bots/bot-proposal'
+} from '../../../../shared/bots/create/bot-proposal'
 import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { BotAgentChoices } from '../../../../shared/rpc-contract/bots-lifecycle-params'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'

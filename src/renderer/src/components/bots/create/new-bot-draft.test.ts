@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { translate as t } from '@/i18n/i18n'
-import { suggestedBotPurpose } from '../../../../../shared/bots/hand-over-workspace'
-import { botTemplate } from '../../../../../shared/bots/bot-templates'
+import { suggestedBotPurpose } from '../../../../../shared/bots/work/hand-over-workspace'
+import { botTemplate } from '../../../../../shared/bots/create/bot-templates'
 import { draftOf, hasUnsavedNewBotDraft, identityTooLong } from './new-bot-draft'
 
 it('refuses a blank draft whose purpose is over 1,000 characters', () => {

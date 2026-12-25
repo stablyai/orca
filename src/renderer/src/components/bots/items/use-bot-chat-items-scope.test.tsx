@@ -2,7 +2,7 @@
 // A scoped read's failure belongs to the scope that failed: switching picks never carries it over.
 import { cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { BotItemsWhose } from '../../../../../shared/bots/bot-chat-people'
+import type { BotItemsWhose } from '../../../../../shared/bots/chats/bot-chat-people'
 import type { BotRef } from '@/lib/bot-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useBotChatItems } from './use-bot-items'

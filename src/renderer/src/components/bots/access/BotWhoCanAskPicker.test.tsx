@@ -3,7 +3,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BOT_FACE_PATH } from '../../../../../shared/bots/bot-face-glyph'
+import { BOT_FACE_PATH } from '../../../../../shared/bots/avatars/bot-face-glyph'
 import type { Bot, BotMember } from '../../../../../shared/bot-types'
 import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'

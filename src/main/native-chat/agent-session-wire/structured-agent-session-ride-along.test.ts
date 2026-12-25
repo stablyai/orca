@@ -7,7 +7,7 @@ import {
   type AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { botContextNoteOf } from '../../../shared/bots/bot-context-note'
+import { botContextNoteOf } from '../../../shared/bots/turns/bot-context-note'
 import { botMessageBody } from '../../bots/bot-run-message-body'
 import { createBotTurnContext } from '../../bots/bot-turn-context'
 import { HELD_BOT_RULES } from '../../bots/bot-turn-rules.test-fixture'

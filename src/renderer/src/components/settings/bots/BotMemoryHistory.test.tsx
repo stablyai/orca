@@ -3,8 +3,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { translate } from '@/i18n/i18n'
-import type { BotMemoryHistoryView } from '../../../../../shared/bots/bot-memory-history'
-import { botMemoryHistorySummary } from '../../../../../shared/bots/bot-memory-history-copy'
+import type { BotMemoryHistoryView } from '../../../../../shared/bots/soul-memory/bot-memory-history'
+import { botMemoryHistorySummary } from '../../../../../shared/bots/soul-memory/bot-memory-history-copy'
 import { BotMemoryHistory } from './BotMemoryHistory'
 
 afterEach(cleanup)

@@ -29,7 +29,7 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../../../shared/agent-session/agent-session-attachments'
 import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
+import type { BotItemLinkView } from '../../../../../shared/bots/items/bot-items'
 import { ActivityInboxBotItemPopoverFrame } from './ActivityInboxBotItemPopover'
 
 vi.mock('sonner', () => ({

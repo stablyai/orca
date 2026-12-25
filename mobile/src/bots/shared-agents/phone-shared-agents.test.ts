@@ -20,12 +20,12 @@ vi.mock('../../host-credentials/pairing-keychain', () => ({
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
 import { openBotTeamShareHeldMessage } from '../../../../src/shared/bots/bot-team-share-seal'
-import { SHARED_BOTS_PHONE_ERRORS } from '../../../../src/shared/bots/bot-share-phone'
+import { SHARED_BOTS_PHONE_ERRORS } from '../../../../src/shared/bots/sharing/bot-share-phone'
 import {
   isSharedBotNewChatId,
   SHARED_BOT_HOST_ERRORS,
   SHARED_HOSTS_HOLD_WHILE_AWAY
-} from '../../../../src/shared/bots/shared-bot-hosts'
+} from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 
 // Held sends are off while SHARED_HOSTS_HOLD_WHILE_AWAY is: their tests run again when it is on.
 const heldIt = it.skipIf(!SHARED_HOSTS_HOLD_WHILE_AWAY)

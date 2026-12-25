@@ -2,11 +2,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { openBotSettings } from '@/components/bots/bot-settings-open'
+import { openBotSettings } from '@/components/bots/settings/bot-settings-open'
 import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../shared/agent-session/journal/codex-browser-completion'
 import { NativeChatNoticeRow } from './NativeChatNoticeRow'
 
-vi.mock('@/components/bots/bot-settings-open', () => ({ openBotSettings: vi.fn() }))
+vi.mock('@/components/bots/settings/bot-settings-open', () => ({ openBotSettings: vi.fn() }))
 
 afterEach(() => {
   cleanup()

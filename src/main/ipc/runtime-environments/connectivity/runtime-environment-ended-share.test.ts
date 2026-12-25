@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { SHARED_BOT_HOST_ERRORS } from '../../../../shared/bots/shared-bot-hosts'
+import { SHARED_BOT_HOST_ERRORS } from '../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { sharedBotUnshared } from '../../../bots/shared-with-me/shared-bot-host-answers'
 import { setSharedHostsOwner } from '../requests/runtime-environment-shared-hosts'
 

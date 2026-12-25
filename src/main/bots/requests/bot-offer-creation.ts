@@ -2,7 +2,7 @@
 // card's bot and the proposer's record of it are saved together; an install that follows (a template's
 // package) is part of the same step, so other callers wait for it, and a failed one reopens the card.
 import type { Bot } from '../../../shared/bot-types'
-import { withAcceptedOffer } from '../../../shared/bots/bot-proposal'
+import { withAcceptedOffer } from '../../../shared/bots/create/bot-proposal'
 import type { BotCreateParams } from '../../../shared/rpc-contract/bots-params'
 import { botOfferSourceKey } from '../../../shared/rpc-contract/bot-remote-offer-params'
 import {

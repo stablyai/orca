@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { botItemLinkRows } from '../../../../../shared/bots/bot-item-link-rows'
+import { botItemLinkRows } from '../../../../../shared/bots/items/bot-item-link-rows'
 import { useChipsThatFit } from './use-bot-item-chips-that-fit'
 
 afterEach(cleanup)

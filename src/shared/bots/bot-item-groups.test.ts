@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { makeTestBotItem } from './bot-item.test-fixture'
+import { makeTestBotItem } from './items/bot-item.test-fixture'
 import { botItemsNeedingOwner, groupBotItems } from './bot-item-groups'
 
 it('keeps old Needs you items visible, including after a snooze, while other work can go stale', () => {

@@ -3,7 +3,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type { PairedServerHostRead } from '@/components/bots/paired-server-host-match'
+import type { PairedServerHostRead } from '@/components/bots/hosts/paired-server-host-match'
 import { clientAskCardTarget } from './client-ask-card-target'
 
 const MAC = 'dd185177-ed26' // the computer the agent runs on

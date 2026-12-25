@@ -10,7 +10,7 @@ import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixtur
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { useActivityUnreadCount } from '../../../activity/events/useActivityUnreadCount'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotOthersWork } from '../../../../../../shared/bots/bot-others-work'
+import type { BotOthersWork } from '../../../../../../shared/bots/sharing/bot-others-work'
 import {
   chatPaneKey,
   structuredAgentSessionTabId

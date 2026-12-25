@@ -9,7 +9,7 @@ import {
   personWorkspaceKey
 } from '../../../../shared/workspace/identity/person-workspace-key'
 import { teammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
-import type { SharedBotHostsState } from '../../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostsState } from '../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { SharedHostLink } from '../../../../shared/remote-runtime/relay/client/shared-host-relay-link'
 import { readFileExplorerDirectory } from '@/components/right-sidebar/file-explorer/tree/file-explorer-directory-listing'
 import { offerTeamSharing } from '../hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
@@ -22,7 +22,7 @@ import { clearRuntimeCompatibilityCache } from '../rpc/compatibility/runtime-com
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
-import { openBotFromSidebar } from '@/components/bots/BotRow'
+import { openBotFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
 import { withTeammateViewGlobalsRouted } from '@/lib/workspace/persistence/workspace-session-view-routing'
 import { endTeammateView } from './teammate-view-owner'
 

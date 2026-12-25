@@ -50,7 +50,10 @@ import {
   type PostToOwnerResult
 } from '../local-connectors/post-to-owner'
 import { orcaSignInServer } from './hosts/orca-sign-in-server'
-import { orcaCloudNeedsSignIn, type OrcaSignInServer } from '../../shared/bots/host-orca-sign-in'
+import {
+  orcaCloudNeedsSignIn,
+  type OrcaSignInServer
+} from '../../shared/bots/hosts/host-orca-sign-in'
 
 export type BotRunCompletion = Awaited<NonNullable<AutomationLaunch['completion']>>
 

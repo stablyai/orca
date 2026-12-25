@@ -5,7 +5,7 @@ import {
   isOpenBotItemStatus,
   type BotItemActor,
   type BotItemStatus
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-items'
 import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import { BotItemError } from './bot-item-error'
 import { BOT_ITEM_OWNER_VIEWER, botItemAuthorViewer } from './bot-item-author'

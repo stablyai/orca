@@ -1,5 +1,5 @@
 import { MESSAGE_TYPES, type MessagePriority, type MessageType } from '../db/orchestration-records'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/items/bot-item-mail-sender'
 import {
   BOT_SIDE_CHAT_NOTICE_SENDER,
   callerMailProvenance

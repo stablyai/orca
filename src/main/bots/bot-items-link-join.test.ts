@@ -4,11 +4,11 @@ import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/o
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from './bot-work-runtime'
-import { botItemActivity, botItemWorkerStopReason } from '../../shared/bots/bot-item-activity'
+import { botItemActivity, botItemWorkerStopReason } from '../../shared/bots/items/bot-item-activity'
 import { BotItemShowReadSchema } from '../../shared/bots/bot-item-schema'
-import { botItemWorkerRow } from '../../shared/bots/bot-item-link-rows'
-import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
-import type { BotItemLinkView } from '../../shared/bots/bot-items'
+import { botItemWorkerRow } from '../../shared/bots/items/bot-item-link-rows'
+import { makeTestBotItem } from '../../shared/bots/items/bot-item.test-fixture'
+import type { BotItemLinkView } from '../../shared/bots/items/bot-items'
 
 let db: OrchestrationDb
 beforeEach(() => {

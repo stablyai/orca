@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
-import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../../shared/bots/access/bot-acts-for'
 import { BotChats } from '../../../../shared/rpc-contract/bots-params'
 import {
   AttachmentReadParams,
@@ -28,7 +28,7 @@ import {
   SHARE_BY_BOT_FOLDER,
   SHARE_BY_ENVELOPE_SESSION,
   SHARE_BY_SESSION
-} from '../../../../shared/bots/bot-share-rpc-methods'
+} from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { FileDirRead, FileTreePath } from '../../../../shared/rpc-contract/filesystem/files-params'
 import { confinedFolderRead, confinedFolderWatch } from '../methods/files/files-bot-folder-read'
 import { FileOpen } from '../../../../shared/rpc-contract/filesystem/files-target-params'
@@ -53,7 +53,7 @@ import { BotItemsStore } from '../../../bots/bot-items-store'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { BOT_ITEMS_METHODS } from '../methods/bots-items'
 import { BOT_ITEMS_OWNER_METHODS } from '../methods/bots-items-owner-methods'
-import { botPeoplePicker } from '../../../../shared/bots/bot-chat-people'
+import { botPeoplePicker } from '../../../../shared/bots/chats/bot-chat-people'
 
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 

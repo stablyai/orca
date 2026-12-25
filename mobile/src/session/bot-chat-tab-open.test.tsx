@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import { makeTestBotItem } from '../../../src/shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../src/shared/bots/items/bot-item.test-fixture'
 import { itemChatTarget } from '../bots/items/item-chat-target'
 import {
   createFakeRpcClient,

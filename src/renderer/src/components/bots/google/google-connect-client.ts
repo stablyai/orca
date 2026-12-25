@@ -23,7 +23,10 @@ import { googleAppExportFileName } from '../../../../../shared/google/google-con
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { Bot } from '../../../../../shared/bot-types'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { googleReachAreas, type GoogleReachArea } from '../../../../../shared/bots/bot-access-reach'
+import {
+  googleReachAreas,
+  type GoogleReachArea
+} from '../../../../../shared/bots/access/bot-access-reach'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 export type GoogleHostView =

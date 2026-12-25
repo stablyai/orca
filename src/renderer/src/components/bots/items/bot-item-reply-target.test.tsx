@@ -5,17 +5,17 @@ import * as React from 'react'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botItemAskText, type BotItemAsk } from '../../../../../shared/bots/bot-item-ask'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
-import type { BotItemWaitingLine } from '../../../../../shared/bots/bot-item-question-answers'
-import { createBotItemQuestionStepsHooks } from '../../../../../shared/bots/use-bot-item-question-steps'
+import { botItemAskText, type BotItemAsk } from '../../../../../shared/bots/items/bot-item-ask'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
+import type { BotItemWaitingLine } from '../../../../../shared/bots/items/bot-item-question-answers'
+import { createBotItemQuestionStepsHooks } from '../../../../../shared/bots/items/use-bot-item-question-steps'
 import { updateNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
 import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import {
   botItemReplyTargetKey,
   putBackBotItemReplyTarget,
   sessionBotItemReplyTargets
-} from '../../../../../shared/bots/bot-item-reply-target'
+} from '../../../../../shared/bots/items/bot-item-reply-target'
 import { botItemCommentDraftScope, returnBotItemCommentDraft } from './bot-item-comment-draft'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 

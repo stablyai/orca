@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../native-chat-types'
-import type { BotAutomationFacts } from '../../../bots/bot-automation-rows'
+import type { BotAutomationFacts } from '../../../bots/automations/bot-automation-rows'
 import type { AutomationRunMessage } from '../../../automations/automation-run-message'
 import { nativeChatBotChatRowKind } from './native-chat-bot-chat-rows'
 

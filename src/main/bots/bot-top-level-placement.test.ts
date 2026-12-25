@@ -18,7 +18,10 @@ import {
   type WorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceLineage } from '../../shared/worktree/lineage-types'
-import { getBotHiddenWorktreeIdentities, getBotWorkerWorktrees } from '../../shared/bots/bot-homes'
+import {
+  getBotHiddenWorktreeIdentities,
+  getBotWorkerWorktrees
+} from '../../shared/bots/workspaces/bot-homes'
 import {
   buildBotWorkerOwners,
   resolveSidebarRevealTarget

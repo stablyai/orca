@@ -3,7 +3,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import { botGroupRoomPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
+import { botGroupRoomPaneKey } from '../../../src/shared/bots/chats/bot-notification-pane-keys'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { BridgePageReaders } from '../mobile-web-shell/host-bridge/bridge-page-readers'
 import { isSameScreen } from '../navigation/host-stack-route-match'

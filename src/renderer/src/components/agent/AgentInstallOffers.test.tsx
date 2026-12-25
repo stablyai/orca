@@ -17,7 +17,7 @@ import { AgentLaunchPicker } from './AgentLaunchPicker'
 import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
 import { createAgentPickerInventorySource } from './agent-picker-inventory-source'
 import { ProjectedAgentMenuItems } from './launch-menu/AgentMenuItems'
-import { BotNewChatMenuItems } from '../bots/BotNewChatMenuItems'
+import { BotNewChatMenuItems } from '../bots/chats/BotNewChatMenuItems'
 
 const mockUseManagedRuntimeInstall =
   vi.fn<(target: unknown, agent: string, shown: boolean) => ManagedRuntimeInstallObservation>()
@@ -34,7 +34,7 @@ vi.mock('@/runtime/hosts/installation/managed-runtime-install-status', () => ({
   removeManagedRuntime: vi.fn(async () => {})
 }))
 
-vi.mock('../bots/use-bot-new-chat-launch', () => ({
+vi.mock('../bots/chats/use-bot-new-chat-launch', () => ({
   useBotNewChatLaunch: () => ({
     startSideChat: vi.fn()
   })

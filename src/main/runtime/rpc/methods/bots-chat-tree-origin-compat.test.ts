@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
-import type { BotChatHostTree } from '../../../../shared/bots/bot-chat-tree-model'
+import type { BotChatHostTree } from '../../../../shared/bots/chat-tree/bot-chat-tree-model'
 import type {
   ConnectorSource,
   ExternalConversationLink

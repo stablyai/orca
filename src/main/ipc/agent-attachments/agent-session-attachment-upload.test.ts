@@ -6,7 +6,10 @@ import { SharedBotHosts } from '../../bots/shared-with-me/shared-bot-hosts'
 import { setSharedHostsOwner } from '../runtime-environments/requests/runtime-environment-shared-hosts'
 import nacl from 'tweetnacl'
 import { openBotTeamShareHeldMessage } from '#shared/bots/bot-team-share-seal'
-import { SHARED_BOT_HOST_ERRORS, SHARED_HOSTS_HOLD_WHILE_AWAY } from '#shared/bots/shared-bot-hosts'
+import {
+  SHARED_BOT_HOST_ERRORS,
+  SHARED_HOSTS_HOLD_WHILE_AWAY
+} from '#shared/bots/shared-with-me/shared-bot-hosts'
 import { structuredAgentSessionMessageSendMutation } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import type { ConnectorShareHoldRequest } from '#shared/connector-share-contract'

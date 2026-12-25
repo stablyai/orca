@@ -10,7 +10,7 @@ import {
   readAutomationRunMessage,
   type AutomationRunMessage
 } from '../../shared/automations/automation-run-message'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 import { automationHomeOf, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import type { BotAccountShare } from '../../shared/bots/bot-team-shares'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'

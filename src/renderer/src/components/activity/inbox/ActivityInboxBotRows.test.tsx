@@ -3,7 +3,7 @@ import { act } from 'react'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
 
 const items = vi.hoisted(

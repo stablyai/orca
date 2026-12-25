@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BotItemSchema } from './bot-item-schema'
-import { botItemQuestionView } from './bot-item-question-view'
-import { makeTestBotItem } from './bot-item.test-fixture'
+import { botItemQuestionView } from './items/bot-item-question-view'
+import { makeTestBotItem } from './items/bot-item.test-fixture'
 
 function dispatchLink(extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {

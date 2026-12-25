@@ -6,7 +6,7 @@ import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/fo
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
-import { resolveWorkspaceAgent } from '../../../../../shared/bots/workspace-agent-resolution'
+import { resolveWorkspaceAgent } from '../../../../../shared/bots/work/workspace-agent-resolution'
 import {
   folderWorkspaceKey,
   getActiveSidebarWorkspaceId
@@ -20,7 +20,7 @@ import {
 import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import { useAppStore } from '@/store'
 import { publishBots, readBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
-import { findBotForChatTab, isBotChatTab } from '@/components/bots/bot-workspace'
+import { findBotForChatTab, isBotChatTab } from '@/components/bots/workspaces/bot-workspace'
 import { findBotHomeTab } from '@/components/tab-bar/model/pinned-home-tab'
 import { hasPendingBotItemOpenRequest, openBotItem } from '@/components/bots/items/bot-item-open'
 import { openBotChatTab } from '@/components/bots/bot-session-open'

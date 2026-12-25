@@ -8,7 +8,7 @@ import {
   withBotOfferAnswer,
   type BotOfferAnswer,
   type BotOfferAnswerUpdate
-} from '../../../../shared/bots/bot-offer-answers'
+} from '../../../../shared/bots/requests/bot-offer-answers'
 import {
   RUNTIME_IDLE_STOPPED_ERROR_CODE,
   RUNTIME_IDLE_STOPPED_MESSAGE
@@ -45,7 +45,7 @@ vi.mock('@/lib/bot-catalog', () => ({
     }
   }
 }))
-vi.mock('../bots/bot-host-capability', () => ({ botHostTakes: () => true }))
+vi.mock('../bots/hosts/bot-host-capability', () => ({ botHostTakes: () => true }))
 vi.mock('sonner', () => ({ toast: { error: (message: string) => card.toasts.push(message) } }))
 
 let savedApi: unknown

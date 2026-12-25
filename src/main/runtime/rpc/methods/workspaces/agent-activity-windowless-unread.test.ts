@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { BotChatTreeReadSchema } from '../../../../../shared/bots/bot-chat-tree-schema'
+import { BotChatTreeReadSchema } from '../../../../../shared/bots/chat-tree/bot-chat-tree-schema'
 import { makeTestBot } from '../../../../bots/bot.test-fixture'
 import { root } from '../../../agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import {

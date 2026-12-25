@@ -3,7 +3,7 @@ import { renderHook } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { planBotsRevealTarget } from '@/components/bots/bots-sidebar-reveal-dom'
+import { planBotsRevealTarget } from '@/components/bots/sidebar/bots-sidebar-reveal-dom'
 import { BOTS_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { usePendingSidebarReveal } from './use-pending-reveal'
 

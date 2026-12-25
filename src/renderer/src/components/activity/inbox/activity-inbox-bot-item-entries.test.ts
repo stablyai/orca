@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { botRefKey } from '@/lib/bot-hosts'
 import { buildBotItemEntries, botItemsInNeedsYou } from './activity-inbox-bot-item-reads'
 import { botItemMarkKey } from './activity-inbox-bot-item-marks'

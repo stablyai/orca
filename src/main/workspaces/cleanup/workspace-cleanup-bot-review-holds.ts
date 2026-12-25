@@ -1,5 +1,5 @@
 // Cross-repo review attachment holds and cross-platform file-link path containment for bot cleanup.
-import { botItemPrRefOfUrl } from '../../../shared/bots/bot-items'
+import { botItemPrRefOfUrl } from '../../../shared/bots/items/bot-items'
 import {
   getRepoExecutionHostId,
   getRepoRoutingConnectionId

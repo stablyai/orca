@@ -1,6 +1,6 @@
 // Bot items as this host serves them: per-profile store, wire views and linked workers; startup sends any owed mail.
 import type { Bot } from '../../shared/bot-types'
-import type { BotItem, BotItemEvent } from '../../shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../shared/bots/items/bot-items'
 import {
   botItemsChangeScope,
   type BotChangeScope,

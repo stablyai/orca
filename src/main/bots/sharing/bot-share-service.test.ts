@@ -6,8 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   BOT_PACKAGE_MANIFEST_PATH,
   BOT_PACKAGE_NEWER_ERROR
-} from '../../../shared/bots/bot-package'
-import { BOT_SHARE_ERRORS } from '../../../shared/bots/bot-share-errors'
+} from '../../../shared/bots/sharing/bot-package'
+import { BOT_SHARE_ERRORS } from '../../../shared/bots/sharing/bot-share-errors'
 import { SKILL_PACKAGE_CONTENT_TYPE } from '../../../shared/skills/packages/skill-package-manifest'
 import {
   SKILL_CLOUD_UNCODED_ERROR,

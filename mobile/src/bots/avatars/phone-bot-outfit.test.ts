@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { botTidyUp } from '../../../../src/shared/bots/bot-tidy-up'
+import { botTidyUp } from '../../../../src/shared/bots/soul-memory/bot-tidy-up'
 import { tidyUpLine } from '../settings/bot-settings-lines'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import { phoneBotSchema } from '../core/host-bots-operations'

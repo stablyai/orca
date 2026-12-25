@@ -32,7 +32,7 @@ import { savedInstanceIdReader } from './saved-lineage-reads'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from './runtime-lineage-error'
 import { readHostBotWorkspacePlace } from '../../../bots/bot-workspace-place'
-import type { BotWorkspacePlace } from '../../../../shared/bots/bot-spawned-agent-mute'
+import type { BotWorkspacePlace } from '../../../../shared/bots/work/bot-spawned-agent-mute'
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {

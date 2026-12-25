@@ -2,9 +2,9 @@ import { createElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { documentQueryClient } from '../../test-support/rpc-recording/react-mounting/hook-mount'
-import type { BotItemQuestionShape } from '../../../../src/shared/bots/bot-item-ask'
-import { makeTestBotItem } from '../../../../src/shared/bots/bot-item.test-fixture'
-import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+import type { BotItemQuestionShape } from '../../../../src/shared/bots/items/bot-item-ask'
+import { makeTestBotItem } from '../../../../src/shared/bots/items/bot-item.test-fixture'
+import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
 import { Alert } from 'react-native'
 import {
   MobileDictationHostContext,

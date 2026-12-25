@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotItemLinkView } from '../../../../../shared/bots/items/bot-items'
 import { botItemWaitingCard } from './bot-item-waiting-card'
 
 const now = Date.UTC(2026, 11, 8, 4)

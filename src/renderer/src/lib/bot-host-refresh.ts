@@ -1,6 +1,6 @@
 // Reads each bot host's list: one read out per host, a few paired servers at once, never a disconnected one.
 import type { Bot } from '../../../shared/bot-types'
-import type { BotListWaits } from '../../../shared/bots/bot-list-waits'
+import type { BotListWaits } from '../../../shared/bots/automations/bot-list-waits'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -15,7 +15,7 @@ import {
 import {
   createPairedHostReadLimiter,
   PAIRED_READS_AT_ONCE
-} from '../../../shared/bots/paired-host-read-limiter'
+} from '../../../shared/bots/hosts/paired-host-read-limiter'
 import { onBotsChanged } from './bots-changed-window-event'
 import {
   markBotsListFailed,

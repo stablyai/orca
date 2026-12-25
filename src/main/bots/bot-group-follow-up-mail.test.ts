@@ -10,7 +10,7 @@ import {
   readBotGroupTranscript,
   reduceBotGroupTranscript,
   type BotGroupTranscript
-} from '../../shared/bots/bot-group-transcript'
+} from '../../shared/bots/groups/bot-group-transcript'
 import { botGroupRoomTimeline } from '../../shared/bots/bot-group-room-order'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'

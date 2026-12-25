@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { Bot } from '../../../shared/bot-types'
-import { withAcceptedOffer } from '../../../shared/bots/bot-proposal'
+import { withAcceptedOffer } from '../../../shared/bots/create/bot-proposal'
 import { serializeOrcadMigrationValue } from '../../../shared/orcad-migration/orcad-migration-manifest'
 import {
   botOfferSourceKey,

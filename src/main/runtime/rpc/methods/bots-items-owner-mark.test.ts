@@ -5,8 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   BOT_ITEM_ACTIVITY_MARKS_PER_BOT,
   type BotItemActivityMark
-} from '../../../../shared/bots/bot-item-activity-marks'
-import type { BotItemStatus } from '../../../../shared/bots/bot-items'
+} from '../../../../shared/bots/items/bot-item-activity-marks'
+import type { BotItemStatus } from '../../../../shared/bots/items/bot-items'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import { BotItemWriteRevisions } from '../../../bots/bot-item-write-revisions'
 import type { RpcContext } from '../core'

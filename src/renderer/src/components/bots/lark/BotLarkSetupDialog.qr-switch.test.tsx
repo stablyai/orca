@@ -39,7 +39,7 @@ vi.mock('@/lib/connector-setup-open', () => ({
   useConnectorSetupOpen: () => undefined
 }))
 
-vi.mock('../use-bot-host-label', () => ({
+vi.mock('../hosts/use-bot-host-label', () => ({
   useBotHostLabel: () => null,
   useBotComputerLabel: () => "Maya's MacBook",
   selectBotComputerLabel: () => null

@@ -13,7 +13,7 @@ import {
   isEmptyBotMemoryChange,
   tagBotMemoryChanges
 } from '../../shared/bot-memory-lines'
-import type { BotMemoryAuthor } from '../../shared/bots/bot-memory-history'
+import type { BotMemoryAuthor } from '../../shared/bots/soul-memory/bot-memory-history'
 import type { BotHomeFilesystem } from './bot-home'
 import {
   type BotMemoryHistory,

@@ -14,7 +14,7 @@ import { withCarriedAskers } from '../../../../../bots/access/bot-request-askers
 import type {
   AutomationTriggeredBy,
   BotRequestAsker
-} from '../../../../../../shared/bots/bot-acts-for'
+} from '../../../../../../shared/bots/access/bot-acts-for'
 import {
   BOT_REQUEST_GROUP_WORKER_REFUSAL,
   botNotFound,

@@ -13,7 +13,7 @@ import {
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
-import type { BotGroupCountedSessions } from '../../../../../shared/bots/bot-group-status'
+import type { BotGroupCountedSessions } from '../../../../../shared/bots/groups/bot-group-status'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { syncBotHostListing, type BotHostListingInput } from '@/lib/bot-host-listing'
@@ -40,7 +40,7 @@ vi.mock('@/lib/window-activity/window-park-visibility', () => ({
 }))
 
 import { BotAvatar } from '../avatars/BotAvatar'
-import { BotGroupPanelHeader } from '../BotGroupPanelHeader'
+import { BotGroupPanelHeader } from '../groups/BotGroupPanelHeader'
 import { BotItemRowFace } from './BotItemRowFace'
 import { BotGroupFacePicturesContext, useBotGroupFacePictures } from './bot-group-face-pictures'
 

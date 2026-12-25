@@ -6,20 +6,20 @@ import {
   botItemHeldAnswer,
   botItemHeldAnswersComment,
   writeBotItemHeldAnswers
-} from '../../../../../shared/bots/bot-item-held-answers'
+} from '../../../../../shared/bots/items/bot-item-held-answers'
 import { imageReferenceToken } from '../../../../../shared/native-chat/attachments/native-chat-image-reference'
-import { botItemAskText } from '../../../../../shared/bots/bot-item-ask'
+import { botItemAskText } from '../../../../../shared/bots/items/bot-item-ask'
 import {
   BOT_ITEM_LIMITS,
   type BotItem,
   type BotItemCommentSkill,
   type BotItemEvent
-} from '../../../../../shared/bots/bot-items'
+} from '../../../../../shared/bots/items/bot-items'
 import type {
   BotItemPendingComment,
   BotItemPendingIntent
-} from '../../../../../shared/bots/bot-item-pending-comments'
-import { botItemRefusedReplyText } from '../../../../../shared/bots/bot-item-refused-reply'
+} from '../../../../../shared/bots/items/bot-item-pending-comments'
+import { botItemRefusedReplyText } from '../../../../../shared/bots/items/bot-item-refused-reply'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft

@@ -1,7 +1,7 @@
 // What a Tidy-up runner needs from its host: the bots, their chats and memory, the run's session,
 // and, for a pilot bot's status move, salvage's record and the owner's names.
 import type { Bot } from '../../shared/bot-types'
-import type { BotTidyUpNote } from '../../shared/bots/bot-tidy-up'
+import type { BotTidyUpNote } from '../../shared/bots/soul-memory/bot-tidy-up'
 import type { BotAutomationSessions } from '../automations/bot-automation-launch'
 import type { BackgroundRunPower, BackgroundRunStop } from './automations/bot-background-run'
 import type { BotLookAroundStore } from './bot-look-around-store'

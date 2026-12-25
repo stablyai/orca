@@ -5,7 +5,7 @@ import {
   lookAroundOffNoteOf,
   tidyUpOffNoteBody,
   tidyUpOffNoteOf
-} from '../../../../shared/bots/bot-look-around-off-note'
+} from '../../../../shared/bots/look-around/bot-look-around-off-note'
 import { botFailure } from '../../../../shared/bots/bot-failure-copy'
 import { botRunFailure } from '../../../bots/bot-run-failure-code'
 import { storedItemBody } from './journal-storage-schema'

@@ -9,7 +9,7 @@ import type { AppState } from '@/store/types'
 import {
   botItemLinkRows,
   type BotItemGitHubRow
-} from '../../../../../shared/bots/bot-item-link-rows'
+} from '../../../../../shared/bots/items/bot-item-link-rows'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
 

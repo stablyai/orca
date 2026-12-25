@@ -13,7 +13,7 @@ import {
   salvagingArray
 } from '../../validation/zod-salvage'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { botItemOwnerSchema, type BotItemOwner } from '../../bots/bot-item-owner'
+import { botItemOwnerSchema, type BotItemOwner } from '../../bots/items/bot-item-owner'
 
 /** Resolve senders through the storing host's orchestration mailbox address (dispatch:<id> for federation), never a pane key. */
 export type AgentMessageSender = Readonly<{

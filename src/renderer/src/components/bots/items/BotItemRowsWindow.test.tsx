@@ -2,8 +2,8 @@
 import { useLayoutEffect, useRef } from 'react'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 import { BotItemRowsWindow } from './BotItemRowsWindow'
 import { useBotItemsViewport, type BotItemsViewport } from './bot-items-viewport'
 

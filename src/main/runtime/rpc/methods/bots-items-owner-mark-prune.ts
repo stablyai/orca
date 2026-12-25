@@ -1,10 +1,10 @@
 // The host's side of Activity's mark prunes (`bots.items.owner.mark` `prune`): a device names items whose marks it
 // thinks no longer decide anything, and the host drops only what its own items say no longer does.
-import { isBotItemSnoozed } from '../../../../shared/bots/bot-items'
+import { isBotItemSnoozed } from '../../../../shared/bots/items/bot-items'
 import {
   prunedBotItemActivityMark,
   type BotItemActivityMark
-} from '../../../../shared/bots/bot-item-activity-marks'
+} from '../../../../shared/bots/items/bot-item-activity-marks'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import type {

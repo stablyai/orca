@@ -2,9 +2,9 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botItemDescriptionSnippet } from '../../../../../shared/bots/bot-item-description-snippet'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import { botItemDescriptionSnippet } from '../../../../../shared/bots/items/bot-item-description-snippet'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 import { BotItemSchema } from '../../../../../shared/bots/bot-item-schema'
 
 const commentOnBotItem = vi.hoisted(() => vi.fn())
@@ -14,7 +14,7 @@ vi.mock('./use-bot-items', () => ({
   commentOnBotItem,
   setBotItemsStatus: vi.fn()
 }))
-vi.mock('../bot-host-capability', () => ({
+vi.mock('../hosts/bot-host-capability', () => ({
   botHostTakes: () => true
 }))
 vi.mock('@/lib/bot-host-views', () => ({

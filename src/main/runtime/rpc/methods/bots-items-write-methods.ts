@@ -8,7 +8,7 @@ import {
   BotItemsSet
 } from '../../../../shared/rpc-contract/bots-items-params'
 
-import { botItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
+import { botItemAskAdvice } from '../../../../shared/bots/items/bot-item-ask-advice'
 import {
   dispatchStarterBotId,
   linksOutsideLinkedChains

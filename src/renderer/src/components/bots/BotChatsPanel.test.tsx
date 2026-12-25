@@ -5,7 +5,7 @@ import { afterEach, expect, it } from 'vitest'
 import { fixtureChat, fixtureCos, stubBotPanel } from '@/component-fixtures/fixture-bot-panel'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { SharedBotHeldState } from '../../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHeldState } from '../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { BotChatsTab } from './BotChatsPanel'
 
 afterEach(cleanup)

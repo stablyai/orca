@@ -1,6 +1,6 @@
 // A model or option picked in one of a bot's own conversations belongs to that bot, not to the owner's chats.
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
-import { botLaunchWithPicks } from '../../shared/bots/bot-launch'
+import { botLaunchWithPicks } from '../../shared/bots/chats/bot-launch'
 import type { NativeChatSessionOptionSettingsMutation } from '../../shared/native-chat/input/native-chat-session-options'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'

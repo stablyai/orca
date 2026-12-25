@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest'
-import { createBotItemPendingCommentsHook } from '../../../../src/shared/bots/bot-item-pending-comments'
-import type { BotItemQuestionShape } from '../../../../src/shared/bots/bot-item-ask'
+import { createBotItemPendingCommentsHook } from '../../../../src/shared/bots/items/bot-item-pending-comments'
+import type { BotItemQuestionShape } from '../../../../src/shared/bots/items/bot-item-ask'
 import {
   botItemReplyTargetKey,
   sessionBotItemReplyTargets
-} from '../../../../src/shared/bots/bot-item-reply-target'
+} from '../../../../src/shared/bots/items/bot-item-reply-target'
 import { botItemCommentDrafts } from './bot-item-comment-drafts'
 import { phoneBotItemReturnText } from './phone-bot-item-refused-reply'
 

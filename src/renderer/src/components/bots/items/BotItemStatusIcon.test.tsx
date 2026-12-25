@@ -2,7 +2,7 @@
 
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { BOT_ITEM_STATUSES } from '../../../../../shared/bots/bot-items'
+import { BOT_ITEM_STATUSES } from '../../../../../shared/bots/items/bot-items'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 
 afterEach(cleanup)

@@ -19,7 +19,7 @@ import {
 import {
   formatBotItemReportHint,
   type BotItemReportFact
-} from '../../../../../shared/bots/bot-item-report-hint'
+} from '../../../../../shared/bots/items/bot-item-report-hint'
 
 // The fields of this host's own bot-request record that name a paired sender, in every shape it
 // has saved them.

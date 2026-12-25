@@ -27,7 +27,7 @@ const { hostOffline, hostLabel, readHostSettings } = vi.hoisted(() => {
 vi.mock('@/lib/bot-host-views', () => ({
   useBotHostOffline: () => hostOffline.current
 }))
-vi.mock('@/components/bots/use-bot-host-label', () => ({
+vi.mock('@/components/bots/hosts/use-bot-host-label', () => ({
   useBotHostLabel: () => hostLabel.current,
   useBotComputerLabel: () => hostLabel.current
 }))

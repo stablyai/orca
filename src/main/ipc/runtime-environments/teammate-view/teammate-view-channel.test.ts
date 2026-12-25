@@ -66,7 +66,7 @@ import {
 import {
   BOT_SHARE_PROVISION_PHONE_METHOD,
   BOT_SHARE_REVOKE_PHONE_METHOD
-} from '../../../../shared/bots/bot-share-phone'
+} from '../../../../shared/bots/sharing/bot-share-phone'
 import { BOT_ITEM_OWNER_VIEWER } from '../../../bots/bot-item-author'
 import type { RpcContext } from '../../../runtime/rpc/core'
 import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'

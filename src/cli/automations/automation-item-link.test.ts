@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../shared/bots/items/bot-item.test-fixture'
 import { automationItemRefusal } from './automation-item-link'
 
 describe('automations create --item', () => {

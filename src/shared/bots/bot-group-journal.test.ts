@@ -7,7 +7,7 @@ import type {
 } from '../agent-session/journal/agent-session-journal-types'
 import { structuredAgentSessionCommandTurn } from '../agent-session/view/structured-agent-session-command-turn-identity'
 import { botGroupCompletedText, readBotGroupDisplayTurn } from './bot-group'
-import { botGroupTurnChain } from './bot-group-turn-chain.test-fixture'
+import { botGroupTurnChain } from './groups/bot-group-turn-chain.test-fixture'
 import { createBotGroupJournalIndexer, indexBotGroupJournal } from './bot-group-journal'
 import {
   botGroupAnsweredOperation,

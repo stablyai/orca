@@ -10,7 +10,7 @@ import {
   writeDataFile
 } from './persistence-test-harness'
 import { makeTestBot } from '../../shared/bots/bot.test-fixture'
-import { moveRecordSharesToStore } from '../../shared/bots/bot-share-store'
+import { moveRecordSharesToStore } from '../../shared/bots/sharing/bot-share-store'
 import type { BotShare } from '../../shared/bots/bot-team-shares'
 
 vi.mock('electron', () => ({

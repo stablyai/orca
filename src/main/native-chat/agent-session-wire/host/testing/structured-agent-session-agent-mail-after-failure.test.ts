@@ -7,7 +7,7 @@ import { agentSessionSendBodyFingerprint } from '../../../../../shared/agent-ses
 import {
   automationResultNoteBody,
   automationResultNoteClientMessageId
-} from '../../../../../shared/bots/bot-automation-result-note'
+} from '../../../../../shared/bots/automations/bot-automation-result-note'
 import { projectQueuedMessageCards } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { chatThatTookIt } from '../../../../bots/bot-automation-sessions'
 import { deliver, botMessageBody, type BotRunFields } from '../../../../bots/bot-chat-delivery'

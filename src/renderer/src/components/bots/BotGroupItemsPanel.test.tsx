@@ -13,7 +13,7 @@ import {
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { botItemInChats, type BotItemFilter } from '../../../../shared/bots/bot-item-groups'
-import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../../shared/bots/items/bot-item.test-fixture'
 import { BotGroupItemsPanel } from './BotGroupItemsPanel'
 
 const group: BotGroup = {
@@ -69,7 +69,7 @@ vi.mock('@/lib/bot-catalog', async (importOriginal) => {
   }
 })
 vi.mock('@/lib/bot-group-list', () => ({ useBotGroups: () => mockedGroups }))
-vi.mock('./BotGroupPanelHeader', () => ({
+vi.mock('./groups/BotGroupPanelHeader', () => ({
   BotGroupPanelHeader: ({ filter }: { filter: React.ReactNode }) => (
     <div data-testid="header-filter">{filter}</div>
   )
@@ -80,7 +80,7 @@ vi.mock('./items/BotItemPane', () => ({
     return null
   }
 }))
-vi.mock('./use-bot-group-items', () => ({
+vi.mock('./groups/use-bot-group-items', () => ({
   useBotGroupItems: (
     shown: typeof capturedMembers,
     _filter: BotItemFilter,

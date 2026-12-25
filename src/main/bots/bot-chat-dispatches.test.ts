@@ -14,8 +14,8 @@ import {
   recordRemoteStart,
   reserveRemotePlacement
 } from '../runtime/orchestration/db/remote-owned/remote-placements'
-import { placeBotChatDispatches } from '../../shared/bots/bot-chat-tree-model'
-import { botWorkspaceChats } from '../../shared/bots/bot-workspace-chats'
+import { placeBotChatDispatches } from '../../shared/bots/chat-tree/bot-chat-tree-model'
+import { botWorkspaceChats } from '../../shared/bots/workspaces/bot-workspace-chats'
 
 const CHAT_SESSION = testOrcaSessionId('chat-session')
 

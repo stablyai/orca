@@ -4,7 +4,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { nativeChatKickoffEnded } from '../../shared/bots/bot-first-screen'
+import { nativeChatKickoffEnded } from '../../shared/bots/create/bot-first-screen'
 import { botKickoffFingerprint, kickoffNeedsRetry } from './bot-kickoff-retry'
 
 function kickoff(

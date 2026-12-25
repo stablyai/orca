@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { BOT_AGENTS, type Bot } from '../../shared/bot-types'
-import { lookAroundSupported } from '../../shared/bots/bot-look-around'
+import { lookAroundSupported } from '../../shared/bots/look-around/bot-look-around'
 import {
   BotTidyUpSchema,
   BotTidyUpViewSchema,
@@ -8,7 +8,7 @@ import {
   TIDY_UP_HALF_HOURS,
   botTidyUp,
   tidyUpTimeChoices
-} from '../../shared/bots/bot-tidy-up'
+} from '../../shared/bots/soul-memory/bot-tidy-up'
 import { BotUpdate, applyBotUpdates } from '../../shared/rpc-contract/bots-params'
 import { BotLookAroundStore } from './bot-look-around-store'
 import {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { isConnectorChatOrigin, type BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
-import { BotChatTreeReadSchema } from '../../shared/bots/bot-chat-tree-schema'
+import { BotChatTreeReadSchema } from '../../shared/bots/chat-tree/bot-chat-tree-schema'
 import { botChatPlace } from '../../shared/bots/bot-chat-tree-view'
 import type {
   ConnectorSource,

@@ -1,7 +1,7 @@
 // The work record's shapes: what it reads from orchestration and workspaces.
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { OrchestrationSessionWorkerState } from '../../shared/orchestration-session-workers'
-import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request'
+import type { BotWorkPullRequest } from '../../shared/bots/work/bot-work-pull-request'
 import type { BotWorkRemote } from './bot-work-ops'
 import type { BotWorkAddress, BotWorkHost, BotWorkRow } from './bot-work-store'
 

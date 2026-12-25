@@ -15,7 +15,7 @@ import {
   type BotMemoryAuthor,
   type BotMemoryHistoryRow,
   BotMemoryHistoryRowSchema
-} from '../../shared/bots/bot-memory-history'
+} from '../../shared/bots/soul-memory/bot-memory-history'
 import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
 import {
   removeStaleOwnerOnlyStaging,

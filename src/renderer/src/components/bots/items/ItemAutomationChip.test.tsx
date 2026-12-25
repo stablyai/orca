@@ -21,7 +21,7 @@ const WATCH_WAIT = {
   once: { by: 1_700_010_000_000 }
 }
 
-vi.mock('../use-bot-activity', () => ({
+vi.mock('../work/use-bot-activity', () => ({
   useBotActivity: () => ({
     workers: [],
     inProgress: [],

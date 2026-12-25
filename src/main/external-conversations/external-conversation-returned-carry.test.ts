@@ -23,7 +23,7 @@ import {
 } from '../native-chat/agent-session-journal/queued-messages/journal-domain-carried-cards'
 import { readJournalConnectorReplies } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
-import { actsForOwner, OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
+import { actsForOwner, OWNER_ACTS_FOR } from '../../shared/bots/access/bot-acts-for'
 import { readBotActingTurn } from '../bots/access/bot-request-asker'
 import { carriedFields, carriedMessages } from './external-conversation-returned-carry'
 

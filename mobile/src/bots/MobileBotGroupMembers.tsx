@@ -25,7 +25,7 @@ import {
   botGroupNameSuggestion,
   botGroupPickOrder,
   botGroupUnchanged
-} from '../../../src/shared/bots/bot-group-pick'
+} from '../../../src/shared/bots/groups/bot-group-pick'
 import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../theme/themed-styles'

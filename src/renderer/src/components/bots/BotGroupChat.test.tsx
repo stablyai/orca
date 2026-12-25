@@ -4,8 +4,8 @@ import { cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import type * as BotGroupSessionReaderModule from './BotGroupSessionReader'
-import type { BotGroupSession } from './BotGroupSessionReader'
+import type * as BotGroupSessionReaderModule from './groups/BotGroupSessionReader'
+import type { BotGroupSession } from './groups/BotGroupSessionReader'
 
 const threadGroup: BotGroup = {
   id: 'group-1',
@@ -107,12 +107,12 @@ vi.mock('@/lib/bot-catalog', () => ({ useBots: () => allBots }))
 vi.mock('./use-bot-group-transcript', () => ({
   useBotGroupTranscript: () => ({ data: null, apply: vi.fn(), loadEarlier: vi.fn() })
 }))
-vi.mock('./use-bot-group-room-read', () => ({ useBotGroupRoomRead: () => {} }))
+vi.mock('./groups/use-bot-group-room-read', () => ({ useBotGroupRoomRead: () => {} }))
 vi.mock('./BotGroupTranscriptOwner', () => ({
   BotGroupTranscriptOwner: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useBotGroupFileContexts: () => new Map()
 }))
-vi.mock('./use-bot-group-composer-room', () => ({
+vi.mock('./groups/use-bot-group-composer-room', () => ({
   useBotGroupComposerRoom: () => ({ room: undefined, mentionNames: [], recipientId: null }),
   useBotGroupRoomNotices: () => ({ notices: [], setError: () => {} })
 }))
@@ -167,7 +167,7 @@ vi.mock('./BotGroupApprovalDock', () => ({
     return null
   }
 }))
-vi.mock('./use-bot-group-room-links', () => ({
+vi.mock('./groups/use-bot-group-room-links', () => ({
   useBotGroupLinkContextFor: () => () => null
 }))
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
@@ -222,7 +222,7 @@ vi.mock('@/attention/agent-subject-read-actions', () => ({
   sameStructuredReadTarget: () => false
 }))
 
-vi.mock('./BotGroupSessionReader', async (importOriginal) => {
+vi.mock('./groups/BotGroupSessionReader', async (importOriginal) => {
   const actual = await importOriginal<typeof BotGroupSessionReaderModule>()
   function BotGroupSessionReader(
     props: React.ComponentProps<typeof actual.BotGroupSessionReader>

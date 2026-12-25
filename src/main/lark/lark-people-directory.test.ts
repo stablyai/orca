@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
-import { larkPeopleFound } from '../../shared/bots/bot-people-found'
+import { larkPeopleFound } from '../../shared/bots/access/bot-people-found'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import type { RpcContext } from '../runtime/rpc/core'
 import { BOT_LARK_METHODS } from '../runtime/rpc/methods/bots-lark'

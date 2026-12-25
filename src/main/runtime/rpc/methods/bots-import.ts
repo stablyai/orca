@@ -2,7 +2,10 @@
 // cards the new bot puts in its chat (`orca bot import plan|done`).
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
-import { botImportDoneBody, botImportPlanBody } from '../../../../shared/bots/bot-import-cards'
+import {
+  botImportDoneBody,
+  botImportPlanBody
+} from '../../../../shared/bots/create/bot-import-cards'
 import type { AgentJournalPlainStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   BotImportDoneCard,

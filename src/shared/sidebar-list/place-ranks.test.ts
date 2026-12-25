@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { sortBotsBySidebarOrder } from '../bots/bot-homes'
+import { sortBotsBySidebarOrder } from '../bots/workspaces/bot-homes'
 import { placeRanks } from './place-ranks'
 
 type Bot = { id: string; sidebarOrder?: number; createdAt: number }

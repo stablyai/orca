@@ -3,7 +3,7 @@ import { act, cleanup, render, renderHook, screen } from '@testing-library/react
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeBot } from '@/components/automations/automations-page-fixtures'
-import { useBotsActiveHome } from '@/components/bots/bots-keyboard-cycle-publication'
+import { useBotsActiveHome } from '@/components/bots/sidebar/ordering/bots-keyboard-cycle-publication'
 import {
   readSidebarCycleOrigin,
   setSidebarKeyboardPreview

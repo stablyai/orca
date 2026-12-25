@@ -13,15 +13,15 @@ import {
   type BotTidyUpSummary,
   type TidyUpEvery,
   tidyUpChangeCount
-} from '../../shared/bots/bot-tidy-up'
-import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
+} from '../../shared/bots/soul-memory/bot-tidy-up'
+import type { BotMemoryHistoryRow } from '../../shared/bots/soul-memory/bot-memory-history'
 import { tidyUpSupported, type Bot } from '../../shared/bot-types'
-import { lookAroundSupported } from '../../shared/bots/bot-look-around'
+import { lookAroundSupported } from '../../shared/bots/look-around/bot-look-around'
 import { journalRowReplyText } from '../../shared/agent-session/view/messages/antigravity-invented-user-turn'
 import { nativeChatProseToMarkdown } from '../../shared/native-chat/transcript/row-content/native-chat-prose'
 import type { NativeChatTurnJournal } from '../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
-import { BOT_MEMORY_ARCHIVE_TOPIC } from '../../shared/bots/bot-memory-archive'
+import { BOT_MEMORY_ARCHIVE_TOPIC } from '../../shared/bots/soul-memory/bot-memory-archive'
 import {
   completedScheduledRunSince,
   slotTaken,

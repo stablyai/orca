@@ -3,7 +3,7 @@
 // unattributed one in no list, and the owner sees nothing of either. The owner's own chats and
 // workers, and the bot's answers to outsiders, land in the owner's tabs as they always did.
 import { afterEach, expect, it } from 'vitest'
-import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import { startBotSession } from '../bot-chat-session'
 import { runtimeBotConversations } from '../bot-conversations'
 import { ConnectorAsker } from '../../../shared/connector-asker-contract'

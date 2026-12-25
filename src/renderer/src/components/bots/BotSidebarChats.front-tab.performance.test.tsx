@@ -13,7 +13,7 @@ import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotSidebarChats } from './BotSidebarChats'
-import type { BotChatTree } from './use-bot-chat-tree'
+import type { BotChatTree } from './chat-tree/use-bot-chat-tree'
 
 let frontReads = 0
 

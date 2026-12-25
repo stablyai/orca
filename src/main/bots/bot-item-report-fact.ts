@@ -1,6 +1,6 @@
 // The open item a finished worker's report was started for, read from the item store when the report
 // is shown. Guidance only: any failure or a slow read shows the report without it.
-import { isOpenBotItemStatus } from '../../shared/bots/bot-items'
+import { isOpenBotItemStatus } from '../../shared/bots/items/bot-items'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import type { StructuredMailReportItem } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { currentCompletionReportDispatchId } from '../runtime/orchestration/workers/reports/report-follow-up-action'

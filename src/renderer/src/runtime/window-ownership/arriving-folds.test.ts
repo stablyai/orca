@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { BOT_FOLDER_KEY } from '@/components/bots/bot-folder-preference'
+import { BOT_FOLDER_KEY } from '@/components/bots/folders/bot-folder-preference'
 import { botSidebarEntryKey } from '@/components/bots/bot-sidebar-entry-keys'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'

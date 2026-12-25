@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
-import { LOOK_AROUND_DEFAULTS } from '../../shared/bots/bot-look-around'
+import { LOOK_AROUND_DEFAULTS } from '../../shared/bots/look-around/bot-look-around'
 import type { AgentSessionTurnCompletionEvent } from '../../shared/agent-session/view/agent-session-turn-completion-wire'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { watchContinuedLooks } from './bot-look-around-continued'

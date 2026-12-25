@@ -8,7 +8,7 @@ import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-s
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {

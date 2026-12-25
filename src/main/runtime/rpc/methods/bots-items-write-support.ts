@@ -7,12 +7,12 @@ import {
   botItemPrRefOfUrl,
   parseBotItemPrRef,
   type BotItem
-} from '../../../../shared/bots/bot-items'
+} from '../../../../shared/bots/items/bot-items'
 import {
   terminalItemLinkRefusal,
   terminalWorkerTargetOfRef
-} from '../../../../shared/bots/bot-item-terminal-ref'
-import type { BotItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
+} from '../../../../shared/bots/items/bot-item-terminal-ref'
+import type { BotItemAskAdvice } from '../../../../shared/bots/items/bot-item-ask-advice'
 import { botNotFound } from '../../../bots/requests/bot-request-policy'
 import { BotItemError } from '../../../bots/bot-item-error'
 import type { BotItemLinkInput, BotItemWriteOutcome } from '../../../bots/bot-items-input'

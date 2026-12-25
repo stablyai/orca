@@ -8,7 +8,7 @@ import {
   OWNER_ACTS_FOR,
   type AutomationTriggeredBy,
   type BotRequestAsker
-} from '../../shared/bots/bot-acts-for'
+} from '../../shared/bots/access/bot-acts-for'
 import { runActsFor } from '../../shared/bots/bot-home-of'
 import type {
   BotActingTurn,

@@ -9,7 +9,7 @@ import {
   suggestionTitleKey,
   linkCarriesCredential,
   type Suggestion
-} from '../../shared/bots/bot-look-around'
+} from '../../shared/bots/look-around/bot-look-around'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /** A dismissed title is refused this long. */

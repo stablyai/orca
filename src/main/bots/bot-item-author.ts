@@ -1,5 +1,5 @@
 // Who made an item event, as unseen marks compare people: the one rule for "changed by someone else".
-import type { BotItemActor } from '../../shared/bots/bot-items'
+import type { BotItemActor } from '../../shared/bots/items/bot-items'
 
 /** The owner's viewer key; a teammate's is their Orca account. */
 export const BOT_ITEM_OWNER_VIEWER = ''

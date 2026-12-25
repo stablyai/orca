@@ -8,7 +8,7 @@ import { botRowLimit } from '../../../../../shared/bots/bot-usage-limit-stop'
 import {
   hostUsageLimitStops,
   type UsageLimitStopFeed
-} from '../../../../../shared/bots/host-usage-limit-stops'
+} from '../../../../../shared/bots/hosts/host-usage-limit-stops'
 import { isUsageLimitChatOpen } from '../../recovery/structured-agent-session-usage-limit-disposition'
 import {
   HOST_TEST_LOCATION,

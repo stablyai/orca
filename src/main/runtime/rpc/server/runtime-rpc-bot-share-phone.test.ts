@@ -17,7 +17,7 @@ import { OrcaRuntimeRpcServer } from './runtime-rpc'
 import {
   BotShareProvisionedPhone,
   SharedBotPhoneGrant
-} from '../../../../shared/bots/bot-share-phone'
+} from '../../../../shared/bots/sharing/bot-share-phone'
 import { SharedBotHostStore } from '../../../bots/shared-with-me/shared-bot-host-store'
 import { SharedBotPhoneGrants } from '../../../bots/shared-with-me/shared-bot-phone-grants'
 import { setSharedHostsOwner } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'

@@ -18,8 +18,8 @@ import {
   withBotOfferAnswer,
   type BotOfferAnswer,
   type BotOfferAnswerUpdate
-} from '../../../../shared/bots/bot-offer-answers'
-import type { BotCreateOfferRecord } from '../../../../shared/bots/bot-proposal'
+} from '../../../../shared/bots/requests/bot-offer-answers'
+import type { BotCreateOfferRecord } from '../../../../shared/bots/create/bot-proposal'
 import type { BotOfferSourceState } from '../../../../shared/rpc-contract/bot-remote-offer-params'
 import {
   NativeChatBotKickoffContext,

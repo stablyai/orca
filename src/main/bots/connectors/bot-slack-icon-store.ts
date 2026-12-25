@@ -11,7 +11,7 @@ import {
   botSlackIconLegacyLook,
   botSlackIconLook,
   isBotSlackIconFile
-} from '../../../shared/bots/bot-slack-icon'
+} from '../../../shared/bots/connectors/bot-slack-icon'
 import type { BotHomeFilesystem } from '../bot-home'
 import { createBotLookupIndex } from '../../../shared/bots/bot-lookup-index'
 import { type BotSlackIconShown, BotSlackIconShownRecords } from './bot-slack-icon-shown'

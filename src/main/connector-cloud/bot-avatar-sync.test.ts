@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
 import type { Bot } from '../../shared/bot-types'
 import { type ConnectorResult, SIGNED_OUT } from './connector-cloud-request'
-import { botSlackIconLook } from '../../shared/bots/bot-slack-icon'
+import { botSlackIconLook } from '../../shared/bots/connectors/bot-slack-icon'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import { localBotHomeFilesystem } from '../bots/bot-home'
 import {

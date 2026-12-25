@@ -1,6 +1,6 @@
 // A paused bot's own chats take no orchestration mail; resuming delivers what they held.
 import type { Bot } from '../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../shared/bots/workspaces/bot-homes'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { StructuredSessionMail } from '../runtime/orchestration/mailbox/routing/structured-session-mail'

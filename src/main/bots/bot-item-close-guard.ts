@@ -5,13 +5,13 @@ import {
   parseBotItemPrRef,
   type BotItemLinkView,
   type BotItemPullRequest
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-items'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   botItemOpenWork,
   hasBotItemOpenWork,
   type BotItemOpenWork
-} from '../../shared/bots/bot-item-open-work'
+} from '../../shared/bots/items/bot-item-open-work'
 import { ghExecFileAsync } from '../git/command-runner/hosted-cli/gh-exec-file'
 import type { HostPRCacheStore } from '../github/pull-requests/refresh/host-pr-cache-recording'
 import { noteMainRecordedPREntry } from '../github/pull-requests/refresh/main-recorded-pr-entries'

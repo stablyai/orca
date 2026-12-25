@@ -7,7 +7,7 @@ import {
 } from '../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { isBotAgent, type Bot } from '../../shared/bot-types'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
-import { botLaunchFromChoices, BotLaunchSchema } from '../../shared/bots/bot-launch'
+import { botLaunchFromChoices, BotLaunchSchema } from '../../shared/bots/chats/bot-launch'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'

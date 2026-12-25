@@ -2,7 +2,7 @@
 // uses, and what it remembers. Statuses and bodies are the connector's own.
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
-import { slackRows } from '../../../../shared/bots/bot-slack-setup-teams'
+import { slackRows } from '../../../../shared/bots/connectors/bot-slack-setup-teams'
 import { applyBotUpdates, type BotHostUpdates } from '../../../../shared/rpc-contract/bots-params'
 import { requestConnector } from '../../../connector-cloud/connector-cloud-request'
 import type { RpcContext } from '../core'

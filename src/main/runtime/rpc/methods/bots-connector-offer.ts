@@ -10,7 +10,7 @@ import {
   googleOfferReply,
   signInOfferReply,
   type ConnectorOffer
-} from '../../../../shared/bots/bot-connector-offer'
+} from '../../../../shared/bots/connectors/bot-connector-offer'
 import { BotConnectorOffer } from '../../../../shared/rpc-contract/bots-look-around-params'
 import { hostGoogleBotState } from '../../../bots/connectors/bot-google-access'
 import { botOfSession } from '../../../bots/bot-session-tabs'
@@ -23,10 +23,10 @@ import { orcaSignInServer } from '../../../bots/hosts/orca-sign-in-server'
 import {
   connectorOfferThreadNote,
   type ConnectorOfferCardKind
-} from '../../../../shared/bots/bot-connector-offer-thread-note'
+} from '../../../../shared/bots/connectors/bot-connector-offer-thread-note'
 import { findLinksForSession } from '../../../external-conversations/external-conversation-links'
 import { runtimeChatHost } from '../../../external-conversations/external-conversation-chat'
-import { CONNECTOR_OFFER_NO_DIRECTIONS } from '../../../../shared/bots/connector-offer-directions'
+import { CONNECTOR_OFFER_NO_DIRECTIONS } from '../../../../shared/bots/connectors/connector-offer-directions'
 
 /** The bot whose own chat on this host asks; never one a paired device or a Look around names. */
 function offeringBot(

@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { getCompiledSchema } from '../../../../schema-validation/zod-schema-compilation'
 import { ActivateTab } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
-import { BotLinkOpenTargetSchema } from '../../../../../shared/bots/bot-link-open-target'
+import { BotLinkOpenTargetSchema } from '../../../../../shared/bots/links/bot-link-open-target'
 import { SessionTabListPerson } from '../../../../../shared/rpc-contract/session-tabs/session-tab-list-person-params'
 
 // Why rebuilt here: BotLinkActivateTab as shipped before the hint field existed.

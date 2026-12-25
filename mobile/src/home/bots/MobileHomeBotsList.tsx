@@ -1,6 +1,6 @@
 import { type ComponentProps, Fragment, memo, useCallback, useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
-import { arrangeByFolders } from '../../../../src/shared/bots/bot-folder-mirror'
+import { arrangeByFolders } from '../../../../src/shared/bots/folders/bot-folder-mirror'
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { Presence } from '../../components/motion/AutoHeight'

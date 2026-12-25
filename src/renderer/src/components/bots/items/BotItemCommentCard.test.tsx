@@ -3,14 +3,14 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import {
   botItemHeldAnswer,
   writeBotItemHeldAnswers
-} from '../../../../../shared/bots/bot-item-held-answers'
-import { botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
+} from '../../../../../shared/bots/items/bot-item-held-answers'
+import { botItemQuestionShape } from '../../../../../shared/bots/items/bot-item-ask'
 import { writeNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { BotItemActivityList } from './BotItemActivityList'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'

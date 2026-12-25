@@ -12,7 +12,7 @@ import {
   localBackupBot,
   movedBot,
   PAIRED_HOST
-} from '@/components/bots/bot-host-twins.test-fixture'
+} from '@/components/bots/hosts/bot-host-twins.test-fixture'
 import type { AgentMessageSender } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import {
   createOrcaSessionId,

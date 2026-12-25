@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { HandedWorkspace } from '../../shared/bots/bot-made-for-workspaces'
+import type { HandedWorkspace } from '../../shared/bots/workspaces/bot-made-for-workspaces'
 import type { RuntimeWorktreePsSummary } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { RuntimeClient } from '../runtime/client'
 import { handedWorkspacesOf } from './bot-create-workspaces'

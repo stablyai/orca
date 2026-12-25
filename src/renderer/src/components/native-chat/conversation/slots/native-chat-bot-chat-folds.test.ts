@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { AutomationRunMessage } from '../../../../../../shared/automations/automation-run-message'
-import type { BotItemNoteView } from '../../../../../../shared/bots/bot-item-note'
+import type { BotItemNoteView } from '../../../../../../shared/bots/items/bot-item-note'
 import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
 import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { buildNativeChatTranscriptSlots } from './native-chat-transcript-slots'

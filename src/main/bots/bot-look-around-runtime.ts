@@ -10,7 +10,7 @@ import { botTurns, runtimeBotAutomationSessions } from './bot-automation-session
 import { systemBackgroundRunPower } from './automations/bot-background-run-power'
 import { requireStructuredHost } from './bot-chat-session'
 import { writeInChat } from './bot-chat-status-line'
-import { lookAroundOffNoteBody } from '../../shared/bots/bot-look-around-off-note'
+import { lookAroundOffNoteBody } from '../../shared/bots/look-around/bot-look-around-off-note'
 import {
   limitedLookContinuesInItsChat,
   LOOK_FAILURES_TO_TURN_OFF,

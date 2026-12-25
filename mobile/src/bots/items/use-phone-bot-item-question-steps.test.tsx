@@ -1,9 +1,9 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { BotItemEvent } from '../../../../src/shared/bots/bot-items'
-import { makeTestBotItem } from '../../../../src/shared/bots/bot-item.test-fixture'
-import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/use-bot-item-question-steps'
+import type { BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
+import { makeTestBotItem } from '../../../../src/shared/bots/items/bot-item.test-fixture'
+import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/items/use-bot-item-question-steps'
 import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
 
 const asked = (id: string, prompt: string): BotItemEvent => ({

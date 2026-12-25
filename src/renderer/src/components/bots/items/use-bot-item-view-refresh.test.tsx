@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import { rereadBotItemView, useBotItemView } from './use-bot-item-view'
 
 type Page = { item: BotItem; events: BotItemEvent[]; earlierCursor: string | null }

@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { BotItemNoteView } from '../../../../../../src/shared/bots/bot-item-note'
+import type { BotItemNoteView } from '../../../../../../src/shared/bots/items/bot-item-note'
 import {
   MobileNativeChatRowOverlaysContext,
   type MobileNativeChatRowOverlays

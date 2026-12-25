@@ -16,7 +16,7 @@ import {
   isSharedBotNewChatId,
   SHARED_BOT_HOST_ERRORS,
   SHARED_HOSTS_HOLD_WHILE_AWAY
-} from '../../../shared/bots/shared-bot-hosts'
+} from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import {
   openBotTeamShareHeldMessage,
   sealBotTeamShareOffer

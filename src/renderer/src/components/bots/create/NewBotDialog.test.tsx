@@ -13,7 +13,7 @@ vi.mock('@/lib/bot-catalog', () => ({
   openBotHomeTab: async () => true,
   useHostBots: () => []
 }))
-vi.mock('../use-bot-agent-choices', () => ({
+vi.mock('../settings/use-bot-agent-choices', () => ({
   useNewBotAgentMenu: () => ({ model: { state: 'loading' }, choices: ['codex'] })
 }))
 

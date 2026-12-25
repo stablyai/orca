@@ -11,7 +11,7 @@ import {
   lookAroundIntervalMs,
   lookAroundSchedule,
   type BotLookAround
-} from '../../shared/bots/bot-look-around'
+} from '../../shared/bots/look-around/bot-look-around'
 import { lastRunStartedAt, slotTaken, type BotLookState } from './bot-look-around-state'
 import { usageLimitedUntil } from './bot-look-around-failures'
 import { ASLEEP_RETRY_AFTER_MS } from './automations/bot-background-run-history'

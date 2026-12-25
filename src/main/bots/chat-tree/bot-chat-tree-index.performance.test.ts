@@ -1,6 +1,6 @@
 import { countIo, expectIoAtScale } from '../../../shared/testing/operation-count.test-support'
 import { recordedAutomationChatNames } from '../automations/bot-chat-automation-origin'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
 import { expect, it, vi } from 'vitest'
 import {
   agentSessionConversationView,

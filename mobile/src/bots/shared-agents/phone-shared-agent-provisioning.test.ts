@@ -18,7 +18,7 @@ vi.mock('../../host-credentials/pairing-keychain', () => ({
 }))
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
-import { SharedBotsPhoneProvisionParams } from '../../../../src/shared/bots/bot-share-phone'
+import { SharedBotsPhoneProvisionParams } from '../../../../src/shared/bots/sharing/bot-share-phone'
 import { sealBotTeamShareOffer } from '../../../../src/shared/bots/bot-team-share-seal'
 import { hashRelayCredential } from '../../../../src/shared/remote-runtime/relay/relay-credential-hash'
 import type { RpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
@@ -27,7 +27,7 @@ import {
   personTypistOf,
   typistOtherThanViewer
 } from '../../../../src/shared/agent-session/journal/agent-journal-typed-by'
-import { sharedBotHostView } from '../../../../src/shared/bots/shared-bot-hosts'
+import { sharedBotHostView } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 import { syncComputerShares } from './phone-shared-agent-provisioning'
 import { PhoneSharedAgentStore } from './phone-shared-agent-store'
 

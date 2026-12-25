@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { RuntimeMobileSessionTabsResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -25,13 +25,13 @@ import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/
 import type { WorkspaceLayoutStreamEvent } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { admitTeammateCall } from './teammate-call-admission'
 import { workspaceKeyOfRow } from '../../../shared/workspace/identity/workspace-scope'
-import { selectBotRowLine, type BotRowLineReader } from '../../../shared/bots/bot-row-line'
-import { countLiveBotWorkspaces } from '../../../shared/bots/bot-sidebar-workspaces'
+import { selectBotRowLine, type BotRowLineReader } from '../../../shared/bots/sidebar/bot-row-line'
+import { countLiveBotWorkspaces } from '../../../shared/bots/sidebar/bot-sidebar-workspaces'
 import {
   botOthersWorkScope,
   botStatusWorkers,
   type BotOthersWork
-} from '../../../shared/bots/bot-others-work'
+} from '../../../shared/bots/sharing/bot-others-work'
 
 // The owner's host: a shared bot whose home parents one worker worktree, and the owner's own repo,
 // worktree and folder beside it.

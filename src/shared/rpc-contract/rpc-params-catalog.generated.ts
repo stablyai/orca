@@ -21,13 +21,13 @@ import {
   BotGroupTurnRows,
   BotGroupUpdate
 } from '../bots/bot-group'
-import { BotOfferAnswerParams } from '../bots/bot-offer-answers'
+import { BotOfferAnswerParams } from '../bots/requests/bot-offer-answers'
 import {
   BotShareProvisionPhoneParams,
   BotShareRevokePhoneParams,
   SharedBotsPhoneAnswerParams,
   SharedBotsPhoneProvisionParams
-} from '../bots/bot-share-phone'
+} from '../bots/sharing/bot-share-phone'
 import {
   BrowserClientFileChannelAbortParams,
   BrowserClientFileChannelBeginParams,

@@ -7,9 +7,9 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_ITEM_NO_FILTER, type BotItemFilter } from '../../../../../shared/bots/bot-item-groups'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotNeedsYouAsks } from '../BotNeedsYouSection'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
 
 vi.mock('./use-bot-items', () => ({
   useBotChatItems: () => ({ read: null, failed: false, retry: vi.fn(), readMore: vi.fn() }),
@@ -17,7 +17,7 @@ vi.mock('./use-bot-items', () => ({
   setBotItemsStatus: vi.fn()
 }))
 vi.mock('../connectors/AddConnectorDialog', () => ({ manageConnectors: vi.fn() }))
-vi.mock('../bot-automation-open', () => ({ openBotAutomation: vi.fn() }))
+vi.mock('../automations/bot-automation-open', () => ({ openBotAutomation: vi.fn() }))
 
 import { BotItemsFilterChips } from './BotItemsFilter'
 import { BotItemsSearchBar, BotItemsSearchButton, useBotItemsSearch } from './BotItemsSearch'

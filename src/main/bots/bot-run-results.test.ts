@@ -3,7 +3,7 @@ import type { AutomationRun } from '../../shared/automations/history/automation-
 import { normalizeLoadedAutomationRuns } from '../persistence/loading-store/profile-loading/normalize-loaded-state-collections'
 import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
 import type { OwnerNotice } from '../runtime/push/notifications/runtime-mobile-notification-controller'
-import type { AutomationResultNote } from '../../shared/bots/bot-automation-result-note'
+import type { AutomationResultNote } from '../../shared/bots/automations/bot-automation-result-note'
 import { makeTestBot } from './bot.test-fixture'
 import {
   createBotAutomationDispatcher,

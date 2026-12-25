@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { botItemActivity } from '../../../../src/shared/bots/bot-item-activity'
-import { makeTestBotItem } from '../../../../src/shared/bots/bot-item.test-fixture'
-import type { BotItemEvent } from '../../../../src/shared/bots/bot-items'
+import { botItemActivity } from '../../../../src/shared/bots/items/bot-item-activity'
+import { makeTestBotItem } from '../../../../src/shared/bots/items/bot-item.test-fixture'
+import type { BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
 import {
   botItemFoldedAskSummary,
   splitBotItemActivityBeforeLiveAsk

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { BotItemNoteEntry } from '../../../../../../src/shared/bots/bot-item-note'
+import type { BotItemNoteEntry } from '../../../../../../src/shared/bots/items/bot-item-note'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { mobileNativeChatTurnEffects } from './mobile-native-chat-turn-effects'
 

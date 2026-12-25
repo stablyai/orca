@@ -6,7 +6,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { createElement, Profiler } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { BotRequestCard } from '../../../../../../src/shared/bots/bot-request-card'
+import type { BotRequestCard } from '../../../../../../src/shared/bots/requests/bot-request-card'
 import { makeTestBot } from '../../../../../../src/shared/bots/bot.test-fixture'
 import {
   publishHostBot,

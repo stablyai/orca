@@ -43,7 +43,7 @@ import { structuredAgentSessionDeliveryNotices } from '@/components/native-chat/
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { agentJournalSubmissionKey } from '../../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { SHARED_BOT_HOST_ERRORS } from '../../../../../../../shared/bots/shared-bot-hosts'
+import { SHARED_BOT_HOST_ERRORS } from '../../../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 
 describe('structured agent session message sender', () => {
   beforeEach(() => {

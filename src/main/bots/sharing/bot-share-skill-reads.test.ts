@@ -37,8 +37,8 @@ vi.mock('node:fs/promises', async (original) => {
 const notFound = async (): Promise<string> => {
   throw Object.assign(new Error('ENOENT: no such file or directory'), { code: 'ENOENT' })
 }
-import type { BotShareLeftOut } from '../../../shared/bots/bot-package'
-import { BOT_SHARE_ERRORS } from '../../../shared/bots/bot-share-errors'
+import type { BotShareLeftOut } from '../../../shared/bots/sharing/bot-package'
+import { BOT_SHARE_ERRORS } from '../../../shared/bots/sharing/bot-share-errors'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { makeTestBot } from '../bot.test-fixture'
 import { useBotToolCredentialsRoot } from '../bot-tool-credentials'

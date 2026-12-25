@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BotShare } from '../../shared/bots/bot-team-shares'
 import type { GoogleAccountView } from '../../shared/google/google-connect-types'
-import { agentCardOf, agentCardServices } from '../../shared/bots/shared-agent-card'
+import { agentCardOf, agentCardServices } from '../../shared/bots/shared-with-me/shared-agent-card'
 import { ConnectorBotGoogle } from './connector-bot-google'
 import { withTeamSharingOn } from '../bots/team-share/team-sharing-switch.test-fixture'
 

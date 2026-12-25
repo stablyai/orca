@@ -4,7 +4,10 @@
 import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
-import type { SharedBotHostsState, SharedBotHostView } from '../../../shared/bots/shared-bot-hosts'
+import type {
+  SharedBotHostsState,
+  SharedBotHostView
+} from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
@@ -23,7 +26,7 @@ import {
   writeNativeChatDraftCache
 } from '@/components/native-chat/drafts/native-chat-draft-views'
 import { useAppStore } from '@/store'
-import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
+import { openBotHomePanelFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
 import { useRightSidebarTabRouting } from '@/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing'
 import {
   markBotsListFailed,

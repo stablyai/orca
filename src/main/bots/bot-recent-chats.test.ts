@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../runtime/rpc/methods/bots-chats', () => ({ readBotChats: vi.fn() }))
 vi.mock('./chat-tree/bot-chat-tree-host', () => ({ readSharedBotChatTreeParts: vi.fn() }))
 
-import { idleHomeRow } from '../../shared/bots/bot-chat-tree-homes'
-import { buildBotChatTree } from '../../shared/bots/bot-chat-tree-model'
+import { idleHomeRow } from '../../shared/bots/chat-tree/bot-chat-tree-homes'
+import { buildBotChatTree } from '../../shared/bots/chat-tree/bot-chat-tree-model'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readBotChats } from '../runtime/rpc/methods/bots-chats'
 import { readSharedBotChatTreeParts } from './chat-tree/bot-chat-tree-host'

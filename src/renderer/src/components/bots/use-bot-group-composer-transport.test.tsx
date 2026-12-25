@@ -23,7 +23,7 @@ vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-c
   useStructuredAgentSessionHostCapabilityState: () => capabilityStateMock()
 }))
 
-vi.mock('./use-bot-host-label', () => ({
+vi.mock('./hosts/use-bot-host-label', () => ({
   useBotHostLabel: () => 'Remote Mac'
 }))
 

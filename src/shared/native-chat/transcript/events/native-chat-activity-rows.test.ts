@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage, NativeChatTextBlock } from '../../native-chat-types'
 import type { AutomationRunMessage } from '../../../automations/automation-run-message'
-import type { BotAutomationFacts } from '../../../bots/bot-automation-rows'
+import type { BotAutomationFacts } from '../../../bots/automations/bot-automation-rows'
 import { EVENT_ONLY_SCHEDULE } from '../../../automation-event-triggers'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../notices/native-chat-pull-request-event'
 import { nativeChatActivityRowJoins } from './native-chat-activity-rows'

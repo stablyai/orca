@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import { createBotOwnerMatcher } from '../../../../../../shared/bots/bot-homes'
+import { createBotOwnerMatcher } from '../../../../../../shared/bots/workspaces/bot-homes'
 import type { AppState } from '@/store/types'
 import { hasWorktreeParentLink } from './worktree-context-menu-policy'
 

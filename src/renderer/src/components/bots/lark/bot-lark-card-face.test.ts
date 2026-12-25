@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BotLarkApp } from '../../../../../shared/bot-types'
-import { botConnectorEntries } from '../../../../../shared/bots/bot-connector-entries'
+import { botConnectorEntries } from '../../../../../shared/bots/connectors/bot-connector-entries'
 import { botConnectorEntries as desktopBotConnectorEntries } from '../connectors/bot-connector-entries'
 import { localConnectorAvailable } from '../connectors/bot-connectors'
 import { larkCardFace } from './bot-lark-card-face'

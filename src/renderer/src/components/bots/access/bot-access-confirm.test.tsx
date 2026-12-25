@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import type { Bot } from '../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { botPermissionNotes } from '../../../../../shared/bots/bot-access-reach'
+import { botPermissionNotes } from '../../../../../shared/bots/access/bot-access-reach'
 import { useConfirmBotAccess, type BotAccessConfirm } from './bot-access-confirm'
 import { BotWhoCanAskInsetList } from './BotWhoCanAskInsetList'
 import { BotWhoCanAskList, type BotWhoCanAskService } from './BotWhoCanAskList'
@@ -34,7 +34,7 @@ vi.mock('./use-bot-access-place', () => ({
   useBotAccessPlace: () => ({ computer: 'this computer', there: 'here', local: true })
 }))
 
-vi.mock('../use-bot-host-label', () => ({
+vi.mock('../hosts/use-bot-host-label', () => ({
   useBotHostLabel: () => null,
   useBotComputerLabel: () => 'this computer',
   selectBotComputerLabel: () => null

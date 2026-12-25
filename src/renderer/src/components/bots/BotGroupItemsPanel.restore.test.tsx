@@ -10,9 +10,9 @@ import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import type * as BotHostsModule from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import type { BotItem } from '../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../shared/bots/items/bot-items'
 import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
-import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../../shared/bots/items/bot-item.test-fixture'
 import { BotGroupItemsPanel } from './BotGroupItemsPanel'
 
 type Read = {
@@ -74,7 +74,7 @@ vi.mock('./items/use-bot-items', async () => {
     }
   }
 })
-vi.mock('./use-bot-chat-tree', () => ({
+vi.mock('./chat-tree/use-bot-chat-tree', () => ({
   useBotChatTree: () => ({ chats: [], state: 'ready', refreshFailed: false, landed: true, retry })
 }))
 vi.mock('@/lib/bot-own-work', () => ({
@@ -91,12 +91,12 @@ vi.mock('./items/use-bot-items-seen-mark', () => ({
   useBotItemsSeenMark: (_bot: Bot, read: BotItemsListRead | null) => read?.seenEventId ?? null
 }))
 vi.mock('./use-bot-now', () => ({ useBotNow: () => NOW, useBotNeedsYouCount: () => 0 }))
-vi.mock('./use-bot-activity', () => ({ useBotActivity: () => ACTIVITY }))
-vi.mock('./bot-automation-card', () => ({
+vi.mock('./work/use-bot-activity', () => ({ useBotActivity: () => ACTIVITY }))
+vi.mock('./automations/bot-automation-card', () => ({
   botAutomationCardRows: () => [],
   botNextRun: () => null
 }))
-vi.mock('./BotGroupPanelHeader', () => ({
+vi.mock('./groups/BotGroupPanelHeader', () => ({
   BotGroupPanelHeader: ({ filter }: { filter: React.ReactNode }) => filter
 }))
 vi.mock('./items/BotItemsFilter', () => ({

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BotShareCandidateSummary } from '../../../../../shared/bots/bot-package'
-import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/bot-share-errors'
+import type { BotShareCandidateSummary } from '../../../../../shared/bots/sharing/bot-package'
+import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/sharing/bot-share-errors'
 import type * as BotShareRpc from './bot-share-rpc'
 import { updateBotShareInPlace } from './bot-share-update-in-place'
 import type { BotShareLink } from './use-bot-share-link'

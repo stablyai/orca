@@ -1,5 +1,5 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { botGroupPeerLine } from '../../shared/bots/bot-group-peer-line'
+import { botGroupPeerLine } from '../../shared/bots/groups/bot-group-peer-line'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import { structuredMailSource } from '../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
 import { botAnswerPayload } from '../runtime/rpc/methods/orchestration/messaging/bot-request-answer'

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import type { BotItemEvent } from '../../shared/bots/bot-items'
+import type { BotItemEvent } from '../../shared/bots/items/bot-items'
 import { botItemCommentMail, onBotItemMail } from './bot-item-comment-mail'
 
 const HOME = '54889ba4-947c-4531-8221-8ab6aea262a9'

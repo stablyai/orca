@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 
 const NOW = Date.parse('2026-11-14T12:00:00Z')
 
@@ -33,10 +33,10 @@ vi.mock('./use-bot-items', () => ({
   readMoreBotItems: vi.fn()
 }))
 vi.mock('../connectors/AddConnectorDialog', () => ({ manageConnectors: vi.fn() }))
-vi.mock('../bot-automation-open', () => ({ openBotAutomation: vi.fn() }))
+vi.mock('../automations/bot-automation-open', () => ({ openBotAutomation: vi.fn() }))
 
 import { BOT_ITEM_NO_FILTER } from '../../../../../shared/bots/bot-item-groups'
-import type { BotNeedsYouAsks } from '../BotNeedsYouSection'
+import type { BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
 import { BotItemsSection } from './BotItemsSection'
 import { useBotItemsShownList } from './use-bot-items-shown-list'
 

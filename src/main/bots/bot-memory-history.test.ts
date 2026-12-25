@@ -14,7 +14,7 @@ import { createBotMemoryHistory } from './bot-memory-history'
 import {
   type BotMemoryHistoryRow,
   BotMemoryHistoryRowSchema
-} from '../../shared/bots/bot-memory-history'
+} from '../../shared/bots/soul-memory/bot-memory-history'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { createBotTurnContext } from './bot-turn-context'
 

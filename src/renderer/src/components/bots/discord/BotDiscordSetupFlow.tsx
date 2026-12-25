@@ -26,7 +26,7 @@ import {
   type ConnectorDiscordGuildListEntry
 } from '../../../../../shared/connector-bot-discord-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
-import { BotHostSignInButton } from '../BotHostSignInButton'
+import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
 import {
   ConnectWaiting,
   ConnectorSetupHeader,
@@ -38,7 +38,7 @@ import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
 import { botErrorMessage } from '../bot-presentation'
 import type { useSetupStepAside } from '../connectors/connector-setup-surface'
 import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../connectors/orca-cloud-sign-in'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 import {
   DiscordTwoStepView,

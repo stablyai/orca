@@ -2,7 +2,7 @@ import { createElement, useContext, useEffect, useRef, useState, type ContextTyp
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH } from '../../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
-import { makeTestBotItem } from '../../../src/shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../src/shared/bots/items/bot-item.test-fixture'
 import {
   createFakeRpcClient,
   type SentRequest

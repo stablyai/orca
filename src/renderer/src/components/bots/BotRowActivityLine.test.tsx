@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n/i18n'
 import { TranslationScopeProvider } from '@/i18n/translation-scope-provider'
-import type { BotRowLine } from './bot-row-activity-line'
+import type { BotRowLine } from './sidebar/rows/bot-row-activity-line'
 import { BotHoverLatestLine, BotRowLineText } from './BotRowActivityLine'
 
 // React Compiler memoizes these components on their props, so a language switch must reach their

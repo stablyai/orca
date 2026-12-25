@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 import { botItemChatTarget } from './bot-item-chat-target'
 
 it('routes a deleted original chat to Home Chat while preserving live and closed chat targets', () => {

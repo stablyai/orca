@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { botItemAskText, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
-import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
+import { botItemAskText, botItemQuestionShape } from '../../../../../shared/bots/items/bot-item-ask'
+import { botItemActorName } from '../../../../../shared/bots/items/bot-item-actor-name'
 import {
   botItemHeldAnswer,
   writeBotItemHeldAnswers
-} from '../../../../../shared/bots/bot-item-held-answers'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+} from '../../../../../shared/bots/items/bot-item-held-answers'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
@@ -72,7 +72,7 @@ vi.mock('../../native-chat/attachments/uploads/native-chat-attachment-owner', ()
 // Why: restored-path resolution imports the store lazily; its cold import outlasts a 5s waitFor.
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => ({}) } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
-vi.mock('../bot-host-capability', () => ({ botHostTakes: () => true }))
+vi.mock('../hosts/bot-host-capability', () => ({ botHostTakes: () => true }))
 vi.mock('../bot-presentation', () => ({ botErrorMessage: (error: unknown) => String(error) }))
 vi.mock('@/i18n/use-translate', () => ({
   useTranslate: () => (_key: string, fallback: string) => fallback

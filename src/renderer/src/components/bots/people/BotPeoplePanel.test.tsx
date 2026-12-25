@@ -42,7 +42,7 @@ const tree = vi.hoisted(() => {
   const chats: { lastActiveAt: number; person?: unknown }[] = []
   return { chats }
 })
-vi.mock('../use-bot-chat-tree', () => ({ useBotOwnChatTree: () => tree }))
+vi.mock('../chat-tree/use-bot-chat-tree', () => ({ useBotOwnChatTree: () => tree }))
 // The owner's list on Alice's copy has a tab she hasn't seen.
 vi.mock('@/runtime/teammate-view/teammate-tab-changes', async () => {
   const keys = await import('../../../../../shared/workspace/identity/person-workspace-key')
@@ -111,7 +111,7 @@ const mateCopy = {
   }
 } as unknown as Bot
 let shown: Bot = agent
-vi.mock('../bot-workspace', () => ({ useBotForWorkspace: () => shown }))
+vi.mock('../workspaces/bot-workspace', () => ({ useBotForWorkspace: () => shown }))
 
 afterEach(() => {
   cleanup()

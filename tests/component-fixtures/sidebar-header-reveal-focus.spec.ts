@@ -4,7 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 const HEADERS = [
   { fixture: 'sidebar/chrome/SidebarHeader:open', control: 'Workspace options' },
   { fixture: 'sidebar/chrome/SidebarHeader:open', control: 'Add project' },
-  { fixture: 'bots/BotSidebarSearch:noChildren', control: 'Bot options' }
+  { fixture: 'bots/sidebar/BotSidebarSearch:noChildren', control: 'Bot options' }
 ]
 
 async function openHeader(page: Page, fixture: string, control: string) {
