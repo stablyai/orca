@@ -174,6 +174,7 @@ it('holds the retry of a failed start while every subscription is spent', async 
   }
   const createRun = vi.fn(async () => failed)
   let spent = true
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a retry reads only these members
   const ctx = {
     store: {
       listAutomationRuns: () => [failed],
@@ -191,6 +192,7 @@ it('holds the retry of a failed start while every subscription is spent', async 
     resolveTarget: () => ({}),
     launch: () => {}
   } as unknown as AutomationTriggerRunContext
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a retry reads only these fields
   const automation = {
     id: 'a',
     missedRunGraceMinutes: 60,
