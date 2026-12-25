@@ -4196,6 +4196,7 @@
       "signInFirst": "Connectez-vous d’abord à ce compte.",
       "busy": "Un autre redémarrage ou terminal utilise cette conversation. Réessayez dans un instant, ou arrêtez d’abord Claude dans cet autre terminal.",
       "otherProgram": "Un autre programme s'exécute dans ce terminal. Quittez-le, puis réessayez.",
+      "unsentText": "L’invite de ce terminal contient du texte non envoyé. Envoyez-le ou effacez-le, puis réessayez.",
       "restartFailed": "Le terminal n’a pas pu redémarrer. Relancez-le pour reprendre la conversation.",
       "historyElsewhere": "Cette conversation est enregistrée dans un dossier Claude qu’Orca ne gère pas : un autre compte ne peut pas la reprendre.",
       "historyUnreachable": "Ce compte ne voit pas l’historique de cette conversation : il ne peut pas la reprendre.",
