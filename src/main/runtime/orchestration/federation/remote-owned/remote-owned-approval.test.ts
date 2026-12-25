@@ -27,7 +27,7 @@ import {
   createOrcaSessionId,
   formatOrcaSessionAddress
 } from '../../../../../shared/agent-session/identity/orca-session-address'
-import type { ClaudePermissionVerdict } from '../../../../agent-hooks/server/claude-permission-hook-hold'
+import type { ClaudePermissionVerdict } from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
 import { subscribeOrchestrationWorkerApprovals } from '../../crew/runtime-crew-read-model'
 import {
   approvalReportId,
