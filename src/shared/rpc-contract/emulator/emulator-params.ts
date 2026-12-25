@@ -45,6 +45,8 @@ export const TypeParams = lazyZodSchema(() =>
     text: z.string(),
     // The pane's paste: one pasteboard insert that keeps newlines as text.
     paste: z.boolean().optional(),
+    /** Fail instead of letting the text reach a process's arguments or the device's clipboard. */
+    sensitive: z.boolean().optional(),
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional()
