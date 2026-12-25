@@ -98,7 +98,7 @@ function wireBotSessions(
       const root = createChatOrcaSessionIdResolver()(sessionId)
       const id = orchestration
         .getExistingOrchestrationDbForReceipts()
-        ?.getBotConversationActsFor(root)?.automationId
+        ?.botConversationActsFor.getBotConversationActsFor(root)?.automationId
       if (!id) {
         return undefined
       }
