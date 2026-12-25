@@ -213,9 +213,7 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
       session.paneForegroundAgentTracker.onVisiblePtyBound(expectsAgent)
   })
   // Bytes and main facts share command-finished policy to preserve drop/interrupt semantics across authority modes.
-  session.shellReportsCommandEnd = false
   session.handleCommandFinished = (bestEffortExitCode: number | null): void => {
-    session.shellReportsCommandEnd = true
     session.clearCommandInferredPaneAgentAfterPtySideEffects()
     session.visibleForegroundSamplePending = false
     const shouldDeferStatusDrop = session.paneForegroundAgentTracker.onCommandFinished()

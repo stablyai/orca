@@ -246,12 +246,12 @@ export function installPtyInspectIpcHandlers(deps: {
   )
 
   ipcMain.handle(
-    'pty:confirmShellForeground',
+    'pty:confirmMouseTrackingStale',
     async (_event, args: { id: string }): Promise<boolean> => {
       if (typeof args?.id !== 'string' || !hasPtyProviderForInspection(args.id)) {
         return false
       }
-      return (await getProviderForPty(args.id).confirmShellForeground?.(args.id)) ?? false
+      return (await getProviderForPty(args.id).confirmMouseTrackingStale?.(args.id)) ?? false
     }
   )
 

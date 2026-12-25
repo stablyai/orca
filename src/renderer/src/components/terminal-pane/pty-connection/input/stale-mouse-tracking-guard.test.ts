@@ -8,7 +8,7 @@ function pendingProof() {
   const guard = createStaleMouseTrackingGuard({
     getPtyId: () => ptyId,
     mayBeStale: () => true,
-    confirmShellForeground: () => proof.promise,
+    confirmStale: () => proof.promise,
     resetInputModes,
     now: () => 0
   })
@@ -27,7 +27,7 @@ function pendingProof() {
 }
 
 // A reset that outlives its proof switches the mouse off in a running program.
-it('resets mouse tracking only while the shell-foreground proof still holds', async () => {
+it('resets mouse tracking only while the stale proof still holds', async () => {
   const proven = pendingProof()
   await proven.settle(true)
   expect(proven.resetInputModes).toHaveBeenCalledOnce()

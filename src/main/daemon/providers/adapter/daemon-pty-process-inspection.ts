@@ -5,6 +5,7 @@ import {
   GET_FOREGROUND_PROCESS_PROTOCOL_VERSION
 } from '../../protocol/daemon-protocol-version'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
+import type { ConfirmShellForegroundResult } from '../../protocol/daemon-foreground-process-protocol'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { PtyProcessInspectionOptions } from '../../../providers/pty/process-inspection'
 
@@ -121,6 +122,18 @@ export class DaemonPtyProcessInspection {
         sessionId: id
       })
       return result.confirmed === true
+    } catch {
+      return false
+    }
+  }
+
+  async confirmMouseTrackingStale(id: string): Promise<boolean> {
+    try {
+      const result = await this.client.request<ConfirmShellForegroundResult>(
+        'confirmShellForeground',
+        { sessionId: id, mouseTrackingOnly: true }
+      )
+      return result.mouseTrackingStale === true
     } catch {
       return false
     }

@@ -4,9 +4,9 @@ const PROOF_INTERVAL_MS = 2_000
 /** Turns off the mouse tracking a killed program left armed: its reports would otherwise type into the shell's prompt. */
 export function createStaleMouseTrackingGuard(deps: {
   getPtyId: () => string | null
-  /** False when no mouse mode is armed, or when the pane's host cannot prove who owns the foreground. */
+  /** False when no mouse mode is armed, or when the pane's host cannot prove who armed it. */
   mayBeStale: (ptyId: string) => boolean
-  confirmShellForeground: (ptyId: string) => Promise<boolean>
+  confirmStale: (ptyId: string) => Promise<boolean>
   resetInputModes: () => void
   now?: () => number
 }): { observeUserInput: (isMouseReport: boolean) => void } {
@@ -15,9 +15,9 @@ export function createStaleMouseTrackingGuard(deps: {
   // Typed input may launch a program, so a proof requested before it is stale.
   let typedInputs = 0
 
-  const resetIfShellOwnsForeground = async (ptyId: string): Promise<void> => {
+  const resetIfStale = async (ptyId: string): Promise<void> => {
     const typedInputsBefore = typedInputs
-    const confirmed = await deps.confirmShellForeground(ptyId).catch(() => false)
+    const confirmed = await deps.confirmStale(ptyId).catch(() => false)
     if (
       confirmed &&
       typedInputs === typedInputsBefore &&
@@ -44,7 +44,7 @@ export function createStaleMouseTrackingGuard(deps: {
         return
       }
       lastProof = { ptyId, at }
-      void resetIfShellOwnsForeground(ptyId)
+      void resetIfStale(ptyId)
     }
   }
 }

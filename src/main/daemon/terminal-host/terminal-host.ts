@@ -1,4 +1,5 @@
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
+import type { ConfirmShellForegroundRequest } from '../protocol/daemon-foreground-process-protocol'
 import type { DaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import type { TerminalHostHandoverAccess } from './terminal-host-handover'
 import { terminalSessionExitCode } from './terminal-host-returned-process'
@@ -269,10 +270,8 @@ export class TerminalHost {
     )
   }
 
-  async confirmShellForeground(sessionId: string): Promise<boolean> {
-    return confirmTerminalHostShellForeground(this.sessions.get(sessionId), () =>
-      this.sessions.get(sessionId)
-    )
+  confirmShellForeground(payload: ConfirmShellForegroundRequest['payload']) {
+    return confirmTerminalHostShellForeground(this.sessions, payload)
   }
 
   setLaunchNote(sessionId: string, change: DaemonLaunchNoteChange): void {

@@ -1,5 +1,9 @@
 import type { Session } from '../sessions/session'
 import type { HostProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type {
+  ConfirmShellForegroundRequest,
+  ConfirmShellForegroundResult
+} from '../protocol/daemon-foreground-process-protocol'
 import type { TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot, TerminalSnapshotReadOptions } from '../protocol/terminal-snapshot'
 
@@ -68,14 +72,20 @@ export async function confirmTerminalHostForegroundProcess(
 }
 
 export async function confirmTerminalHostShellForeground(
-  session: Session | undefined,
-  currentSession: () => Session | undefined
-): Promise<boolean> {
+  sessions: ReadonlyMap<string, Session>,
+  { sessionId, mouseTrackingOnly }: ConfirmShellForegroundRequest['payload']
+): Promise<ConfirmShellForegroundResult> {
+  const session = sessions.get(sessionId)
   if (session?.isAlive !== true) {
-    return false
+    return { confirmed: false }
   }
-  const confirmed = await session.confirmShellForeground()
-  return confirmed && currentSession() === session && session.isAlive
+  const confirmed = await (mouseTrackingOnly === true
+    ? session.confirmMouseTrackingStale()
+    : session.confirmShellForeground())
+  if (!confirmed || sessions.get(sessionId) !== session || !session.isAlive) {
+    return { confirmed: false }
+  }
+  return mouseTrackingOnly === true ? { confirmed, mouseTrackingStale: true } : { confirmed }
 }
 
 export function getTerminalHostSnapshot(

@@ -174,9 +174,7 @@ export class DaemonRequestRouter {
           )
         }
       case 'confirmShellForeground':
-        return {
-          confirmed: await this.options.host.confirmShellForeground(request.payload.sessionId)
-        }
+        return this.options.host.confirmShellForeground(request.payload)
       case 'setLaunchNote': {
         const change = parseDaemonLaunchNoteChange(request.payload.change)
         if (change) {
