@@ -80,8 +80,8 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithAgen
       if (pty) {
         this.retireUserClosedPaneResumeFn?.(paneKey)
       }
-      // A closed pane keeps neither live nor sleeping status; transient teardown never enters here.
-      this.retireClosedPaneAgentStatusFn?.(paneKey)
+      // A terminal that died with an earlier run sends no exit to clear the pane's agent row.
+      this.reconcileAgentStatusForEndedProcessFn?.([paneKey])
     },
     onTabNamed: (tabId, title) => {
       const panes = startedMainTerminalSurfaces(this)?.panesOfTab(tabId) ?? []

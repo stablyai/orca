@@ -171,7 +171,7 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     }
     // Exit may never arrive; leaf-addressed retirement and renderer exit handling are mutually idempotent.
     this.retireClosedTerminalLeafFromMobileSnapshot(worktreeId, target.tabId, target.leafId)
-    this.retireClosedPaneAgentStatusFn?.(`${target.tabId}:${target.leafId}`)
+    this.reconcileAgentStatusForEndedProcessFn?.([`${target.tabId}:${target.leafId}`])
     this.windowNotifierFor(worktreeId)?.closeTerminalPane?.(target.tabId, target.leafId, worktreeId)
   }
 

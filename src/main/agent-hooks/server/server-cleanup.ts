@@ -87,13 +87,16 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
     let cleared = 0
     for (const paneKey of paneKeys) {
       const resolvedPaneKey = this.paneKeyAliases.resolve(paneKey)
-      if (this.preservesStoppingAgent(resolvedPaneKey)) {
-        untouched.push(resolvedPaneKey)
-        continue
-      }
       const previous = this.state.lastStatusByPaneKey.get(resolvedPaneKey) as
         | EnrichedAgentHookEventPayload
         | undefined
+      if (
+        this.preservesStoppingAgent(resolvedPaneKey) &&
+        (!previous?.paneSleep || this.placementKeepsRow(previous))
+      ) {
+        untouched.push(resolvedPaneKey)
+        continue
+      }
       let identity =
         options?.known?.paneKey === resolvedPaneKey ? options.known.identity : undefined
       const identityOf = () =>
