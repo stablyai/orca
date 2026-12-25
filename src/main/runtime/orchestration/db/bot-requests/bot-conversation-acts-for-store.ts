@@ -4,7 +4,7 @@
 import type {
   AutomationTriggeredBy,
   BotRequestAsker
-} from '../../../../../shared/bots/bot-acts-for'
+} from '../../../../../shared/bots/access/bot-acts-for'
 import type { OrchestrationDb } from '../orchestration-db'
 
 export const BOT_CONVERSATION_ACTS_FOR_SCHEMA_SQL = `

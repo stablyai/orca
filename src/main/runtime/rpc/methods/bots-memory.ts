@@ -18,7 +18,7 @@ import type {
   BotMemoryAuthor,
   BotMemoryHistoryRow,
   BotMemoryHistoryView
-} from '../../../../shared/bots/bot-memory-history'
+} from '../../../../shared/bots/soul-memory/bot-memory-history'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { readBotChats } from './bots-chats'
