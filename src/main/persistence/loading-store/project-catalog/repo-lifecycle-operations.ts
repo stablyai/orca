@@ -11,6 +11,7 @@ import {
 } from '../../../orca-profiles/project-transfer/profile-project-session-state'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
