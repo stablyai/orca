@@ -1,12 +1,7 @@
 import type { GitLabMergeMRResult } from '../../../shared/gitlab/gitlab-types'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { acquire, release } from '../requests/glab-request-admission'
-import {
-  glabHostEnvOptions,
-  glabHostnameArgs,
-  glabRepoExecOptions
-} from '../projects/gitlab-project-ref-resolution'
-import { encodedProject } from '../projects/project-path-encoding'
+import { glabHostEnvOptions, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
@@ -100,10 +95,7 @@ export async function reopenMR(
 const GLAB_MR_AUTO_MERGE_SET =
   /will merge when pipeline succeeds|will auto-merge|auto-merge enabled/i
 
-const MR_HEAD_MOVED_MERGE_ERROR =
-  'This merge request changed since you loaded it. Refresh and review the latest commits before merging.'
-
-/** `expectedHeadSha`: the head the caller reviewed; refuses the merge if the MR moved past it. */
+/** `expectedHeadSha`: the head the caller reviewed; GitLab refuses a merge or squash past it, a rebase is unfenced. */
 export async function mergeMR(
   repoPath: string,
   iid: number,
@@ -124,30 +116,14 @@ export async function mergeMR(
       try {
         const methodFlag =
           method === 'squash' ? ['--squash'] : method === 'rebase' ? ['--rebase'] : []
-        const execOptions = {
-          ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
-          ...glabHostEnvOptions(projectRef)
-        }
-        if (expectedHeadSha) {
-          const current = await glabExecFileAsync(
-            [
-              'api',
-              ...glabHostnameArgs(projectRef, connectionId),
-              `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
-            ],
-            execOptions
-          )
-          const { sha }: { sha?: string | null } = JSON.parse(current.stdout)
-          // Old glab exits 0 on an API error, so a reply without a sha must not pass either.
-          if (sha !== expectedHeadSha) {
-            return { ok: false, error: MR_HEAD_MOVED_MERGE_ERROR }
-          }
-        }
         // --rebase replaces the head before merging, so --sha would refuse it.
         const headFlag = expectedHeadSha && method !== 'rebase' ? ['--sha', expectedHeadSha] : []
         const { stdout } = await glabExecFileAsync(
           ['mr', 'merge', String(iid), '-R', repoFlag, '--yes', ...methodFlag, ...headFlag],
-          execOptions
+          {
+            ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
+            ...glabHostEnvOptions(projectRef)
+          }
         )
         return GLAB_MR_AUTO_MERGE_SET.test(stdout) ? { ok: true, autoMerge: true } : { ok: true }
       } catch (err) {
