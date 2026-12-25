@@ -1,0 +1,196 @@
+import { adfChildren, adfRecord, adfString, type AdfRecord } from './adf-nodes'
+
+const PHRASE_MARKS = new Map([
+  ['strong', '*'],
+  ['em', '_'],
+  ['strike', '-']
+])
+// Jira prints an error above a {code} block in any other language.
+const CODE_LANGUAGES = new Set(
+  'actionscript ada applescript sh bash c cpp c++ c# css erlang go groovy haskell java javascript js json lua objc perl php python r ruby scala sql swift visualbasic xml html yaml'.split(
+    ' '
+  )
+)
+const WIKI_SYNTAX = new RegExp(
+  [
+    '[{[\\]|]',
+    '(?<![\\p{L}\\p{N}])(?:[*_+^~!-]|\\?(?=\\?))(?=\\S)', // phrases, images
+    '[#*-](?<=^\\s*.)(?=[#*-]*\\s)', // lists
+    '\\((?=(?:[-+/!?ixyn]|\\*[rgby]?|on|off)\\))', // icons
+    '[:;](?=-?[()DPp](?![\\p{L}\\p{N}]))',
+    '\\.(?<=^\\s*(?:h[1-6]|bq).)',
+    '&(?=#\\d+;|[a-zA-Z]+;)',
+    '\\\\(?![\\p{L}\\p{N}\\s])'
+  ].join('|'),
+  'gu'
+)
+const USER_MENTION = /(\[~[^[\]|]+\])/
+const WIKI_SOURCE =
+  /^[ \t]*\{(?:code|noformat|quote|panel)[:}]|\{color:|^h[1-6]\. |^\|\||\[[^[\]|\n]+\|(?:https?|mailto):/m
+const MARKDOWN_SOURCE =
+  /^ {0,3}(?:```|~~~)|\[[^[\]\\\n]+\]\((?:https?|mailto):|(?<![\p{L}\p{N}*])\*\*[^\s*](?:[^*\n]*[^\s*])?\*\*(?![\p{L}\p{N}*])/mu
+
+/** Text as Jira shows it verbatim; `[~user]` still notifies that user. */
+function escapeText(text: string): string {
+  return text
+    .split(USER_MENTION)
+    .map((part, index) =>
+      index % 2 === 1
+        ? part
+        : part.replace(WIKI_SYNTAX, (char) =>
+            // Jira has no backslash escape for these, or ignores it, as for `|` in a link label.
+            '|&\\:;.'.includes(char) ? `&#${char.charCodeAt(0)};` : `\\${char}`
+          )
+    )
+    .join('')
+}
+
+function linkHref(node: AdfRecord | undefined): string {
+  const link = adfChildren(node?.marks)
+    .map(adfRecord)
+    .find((mark) => mark.type === 'link')
+  return adfString(adfRecord(link?.attrs).href)
+}
+
+function styledText(node: AdfRecord, before: string, after: string): string {
+  const text = adfString(node.text)
+  const core = text.trim()
+  const types = adfChildren(node.marks).map((mark) => adfString(adfRecord(mark).type))
+  const isCode = types.includes('code')
+  const styles = isCode
+    ? [['{{', '}}']]
+    : types.flatMap((type) => {
+        const mark = PHRASE_MARKS.get(type)
+        return mark ? [[mark, mark]] : []
+      })
+  if (!core || styles.length === 0) {
+    return escapeText(text)
+  }
+  const start = text.indexOf(core)
+  const end = start + core.length
+  // Beside a letter Jira only reads the braced form, as in `{*}bold{*}face`.
+  const isolated =
+    /[\s.,;:!?()"']$|^$/.test(before + text.slice(0, start)) &&
+    /^[\s.,;:!?()"']|^$/.test(text.slice(end) + after)
+  const escaped = escapeText(core)
+  const styled = styles.reduce(
+    (body, [open, close]) => (isolated ? `${open}${body}${close}` : `{${open}}${body}{${close}}`),
+    // A closing brace would end `{{code}}` early.
+    isCode ? escaped.replaceAll('}', '&#125;') : escaped
+  )
+  return `${text.slice(0, start)}${styled}${text.slice(end)}`
+}
+
+function inlineMarkup(content: unknown, lineBreak: string): string {
+  const nodes = adfChildren(content).map(adfRecord)
+  let markup = ''
+  let link = ''
+  nodes.forEach((node, index) => {
+    if (node.type === 'hardBreak') {
+      markup += lineBreak
+      return
+    }
+    const next = nodes[index + 1]
+    const href = linkHref(node)
+    const nextHref = linkHref(next)
+    const url = href.replace(/[\s[\]{}|\\^]/g, encodeURIComponent)
+    if (href && node.text === href && href !== link && href !== nextHref) {
+      markup += `[${url}]`
+      return
+    }
+    if (href && href !== link) {
+      markup += '['
+    }
+    const before = href === link ? markup.slice(-1) : ''
+    const after = href === nextHref ? adfString(next?.text).slice(0, 1) : ''
+    markup += styledText(node, before, after)
+    link = href
+    if (href && href !== nextHref) {
+      markup += `|${url}]`
+      link = ''
+    }
+  })
+  return markup
+}
+
+function codeMarkup(node: AdfRecord): string {
+  const text = adfChildren(node.content)
+    .map((child) => adfString(adfRecord(child).text))
+    .join('')
+  const language = adfString(adfRecord(node.attrs).language).toLowerCase()
+  const highlighted = CODE_LANGUAGES.has(language) && !text.includes('{code}')
+  const plain = text.includes('{noformat}') ? 'code' : 'noformat'
+  const macro = highlighted ? 'code' : plain
+  return `{${highlighted ? `code:${language}` : macro}}\n${text}\n{${macro}}`
+}
+
+function listMarkup(node: AdfRecord, parentMarker: string): string {
+  const { order } = adfRecord(node.attrs)
+  // Wiki lists always start at 1, so other numbers become text.
+  const start = typeof order === 'number' && !parentMarker ? order : null
+  const marker =
+    start === null ? parentMarker + (node.type === 'orderedList' ? '#' : '*') : parentMarker
+  return adfChildren(node.content)
+    .map((item, index) =>
+      adfChildren(adfRecord(item).content)
+        .map((child) => blockMarkup(adfRecord(child), marker))
+        .join('\n')
+        .replace(/^/, start === null ? `${marker} ` : `${start + index}. `)
+    )
+    .join(start === null ? '\n' : '\n\n')
+}
+
+function tableMarkup(node: AdfRecord): string {
+  return adfChildren(node.content)
+    .map((row) => {
+      const cells = adfChildren(adfRecord(row).content).map(adfRecord)
+      const border = cells[0]?.type === 'tableHeader' ? '||' : '|'
+      const texts = cells.map((cell) =>
+        adfChildren(cell.content)
+          .map((block) => inlineMarkup(adfRecord(block).content, '\\\\ '))
+          .join('')
+      )
+      return `${border}${texts.map((text) => `${text || ' '}${border}`).join('')}`
+    })
+    .join('\n')
+}
+
+function blockMarkup(node: AdfRecord, listMarker = ''): string {
+  switch (node.type) {
+    case 'heading':
+      return `h${String(adfRecord(node.attrs).level)}. ${inlineMarkup(node.content, ' ')}`
+    case 'rule':
+      return '----'
+    case 'codeBlock':
+      return codeMarkup(node)
+    case 'bulletList':
+    case 'orderedList':
+      return listMarkup(node, listMarker)
+    case 'table':
+      return tableMarkup(node)
+    case 'blockquote':
+      return `{quote}\n${documentMarkup(node)}\n{quote}`
+    default:
+      return inlineMarkup(node.content, '\n')
+  }
+}
+
+function documentMarkup(node: AdfRecord): string {
+  return adfChildren(node.content)
+    .map((block) => blockMarkup(adfRecord(block)))
+    .join('\n\n')
+}
+
+/** Whether a stored Server/DC body is Markdown, as Orca used to send it. */
+export function isMarkdownSource(text: string): boolean {
+  return MARKDOWN_SOURCE.test(text) && !WIKI_SOURCE.test(text)
+}
+
+/** Converts Markdown typed in Orca into the wiki markup Server/DC stores; typed wiki markup is kept. */
+export async function markdownToWikiMarkup(text: string): Promise<string> {
+  if (WIKI_SOURCE.test(text) && !MARKDOWN_SOURCE.test(text)) {
+    return text
+  }
+  const { markdownToAdf } = await import('./markdown-adf')
+  return documentMarkup(await markdownToAdf(text))
+}

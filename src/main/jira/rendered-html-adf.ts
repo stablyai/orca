@@ -1,8 +1,16 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import type { Element, ElementContent, Nodes, RootContent } from 'hast'
+import type { JiraMediaFormat } from '../../shared/jira/jira-attachment-image'
 import type { AdfRecord } from './adf-nodes'
+import { isMarkdownSource } from './adf-wiki-markup'
 
 type HtmlNode = RootContent | ElementContent
 type AdfMark = { type: string; attrs?: { href: string } }
+type BodyTarget = { siteUrl: string; mediaFormat?: JiraMediaFormat }
+
+const MAX_HTML_LENGTH = 256 * 1024
+const MAX_HTML_ELEMENTS = 3000
+const MAX_HTML_DEPTH = 64
 
 const TEXT_MARKS = new Map([
   ['b', 'strong'],
@@ -15,6 +23,7 @@ const TEXT_MARKS = new Map([
   ['code', 'code']
 ])
 const BLOCK_TAGS = new Set('p h1 h2 h3 h4 h5 h6 ul ol li pre blockquote hr table div'.split(' '))
+const VOID_TAGS = new Set('br hr img input col wbr'.split(' '))
 // Jira draws these as icons with no text, also inside prose such as `getBinary(i)`: keep what was typed.
 const EMOTICONS = new Map([
   ['check', '(/)'],
@@ -68,34 +77,39 @@ function absoluteHttpUrl(value: string, siteUrl: string): string | null {
   }
 }
 
-/** An attachment image as a link to its file, so reading an issue as text downloads nothing. */
-function imageNodes(image: Element, siteUrl: string, marks: AdfMark[]): AdfRecord[] {
+/** An attachment image as a reference where the reader shows those, else as a link: text reads download nothing. */
+function imageNodes(image: Element, target: BodyTarget, marks: AdfMark[]): AdfRecord[] {
   const source = property(image, 'src')
   const emoticon = /\/emoticons\/(\w+)\.\w+$/.exec(source)?.[1]
   if (emoticon) {
     return [{ type: 'text', text: EMOTICONS.get(emoticon) ?? `(${emoticon})`, marks }]
   }
-  const url = absoluteHttpUrl(source, siteUrl)
+  const url = absoluteHttpUrl(source, target.siteUrl)
   // Link decorations, not content.
   if (!url || property(image, 'className').includes('rendericon')) {
     return []
   }
-  if (!/\/secure\/(?:attachment|thumbnail)\//.test(url)) {
+  const attachmentId = /\/secure\/(?:attachment|thumbnail)\/(\d+)\//.exec(url)?.[1]
+  const outerLink = marks.find((mark) => mark.type === 'link')
+  if (!attachmentId && !outerLink) {
     return [{ type: 'mediaInline', attrs: { url, alt: property(image, 'alt') } }]
   }
   // A thumbnail's own name is generated; the link around it leads to the file.
-  const link = marks.find((mark) => mark.type === 'link') ?? { type: 'link', attrs: { href: url } }
-  const encoded = /\/\d+_([^/?#]+)$/.exec(link.attrs?.href ?? '')?.[1] ?? 'Image'
+  const link = outerLink ?? { type: 'link', attrs: { href: url } }
+  const href = link.attrs?.href ?? url
+  const encoded = /\/\d+_([^/?#]+)$/.exec(href)?.[1] ?? (property(image, 'alt') || 'Image')
   let text = encoded
   try {
     text = decodeURIComponent(encoded.replaceAll('+', ' '))
   } catch {
     // A name with a bare percent sign is already readable.
   }
-  return [{ type: 'text', text, marks: [...marks.filter((mark) => mark !== link), link] }]
+  return attachmentId && target.mediaFormat
+    ? [{ type: 'mediaInline', attrs: { id: attachmentId, alt: text, href } }]
+    : [{ type: 'text', text, marks: [...marks.filter((mark) => mark !== link), link] }]
 }
 
-function inlineNodes(nodes: HtmlNode[], siteUrl: string, marks: AdfMark[] = []): AdfRecord[] {
+function inlineNodes(nodes: HtmlNode[], target: BodyTarget, marks: AdfMark[] = []): AdfRecord[] {
   return nodes.flatMap((node): AdfRecord[] => {
     if (node.type === 'text') {
       return [{ type: 'text', text: node.value.replace(/[ \t\r\n]+/g, ' '), marks }]
@@ -107,10 +121,10 @@ function inlineNodes(nodes: HtmlNode[], siteUrl: string, marks: AdfMark[] = []):
       return [{ type: 'hardBreak' }]
     }
     if (node.tagName === 'img') {
-      return imageNodes(node, siteUrl, marks)
+      return imageNodes(node, target, marks)
     }
     if (node.tagName === 'a') {
-      const href = absoluteHttpUrl(property(node, 'href'), siteUrl)
+      const href = absoluteHttpUrl(property(node, 'href'), target.siteUrl)
       // Jira strikes through the keys of resolved issues; the author did not.
       const children =
         property(node, 'className').includes('issue-link') &&
@@ -119,10 +133,10 @@ function inlineNodes(nodes: HtmlNode[], siteUrl: string, marks: AdfMark[] = []):
           ? node.children[0].children
           : node.children
       const link = href ? [{ type: 'link', attrs: { href } }] : []
-      return inlineNodes(children, siteUrl, [...marks, ...link])
+      return inlineNodes(children, target, [...marks, ...link])
     }
     const mark = TEXT_MARKS.get(node.tagName)
-    const content = inlineNodes(node.children, siteUrl, mark ? [...marks, { type: mark }] : marks)
+    const content = inlineNodes(node.children, target, mark ? [...marks, { type: mark }] : marks)
     // Markdown has no superscript, and 10^6 must not read as 106.
     return node.tagName === 'sup' && content.length > 0
       ? [{ type: 'text', text: '^', marks }, ...content]
@@ -163,11 +177,11 @@ function tableRows(node: Element): Element[] {
   )
 }
 
-function blockNode(element: Element, siteUrl: string): AdfRecord[] {
+function blockNode(element: Element, target: BodyTarget): AdfRecord[] {
   const { tagName, children } = element
   const heading = /^h([1-6])$/.exec(tagName)
   if (heading) {
-    const content = paragraph(inlineNodes(children, siteUrl))?.content
+    const content = paragraph(inlineNodes(children, target))?.content
     return content ? [{ type: 'heading', attrs: { level: Number(heading[1]) }, content }] : []
   }
   switch (tagName) {
@@ -179,7 +193,7 @@ function blockNode(element: Element, siteUrl: string): AdfRecord[] {
       return [{ type: 'codeBlock', attrs: { language }, content: [{ type: 'text', text }] }]
     }
     case 'blockquote':
-      return [{ type: 'blockquote', content: blockNodes(children, siteUrl) }]
+      return [{ type: 'blockquote', content: blockNodes(children, target) }]
     case 'ul':
     case 'ol':
       return [
@@ -187,7 +201,7 @@ function blockNode(element: Element, siteUrl: string): AdfRecord[] {
           type: tagName === 'ol' ? 'orderedList' : 'bulletList',
           content: children.flatMap((child) =>
             child.type === 'element'
-              ? [{ type: 'listItem', content: blockNodes([child], siteUrl) }]
+              ? [{ type: 'listItem', content: blockNodes([child], target) }]
               : []
           )
         }
@@ -202,7 +216,7 @@ function blockNode(element: Element, siteUrl: string): AdfRecord[] {
               if (cell.type !== 'element') {
                 return []
               }
-              const content = blockNodes(cell.children, siteUrl)
+              const content = blockNodes(cell.children, target)
               return [
                 {
                   type: cell.tagName === 'th' ? 'tableHeader' : 'tableCell',
@@ -215,15 +229,15 @@ function blockNode(element: Element, siteUrl: string): AdfRecord[] {
         }
       ]
     default:
-      return blockNodes(children, siteUrl)
+      return blockNodes(children, target)
   }
 }
 
-function blockNodes(nodes: HtmlNode[], siteUrl: string): AdfRecord[] {
+function blockNodes(nodes: HtmlNode[], target: BodyTarget): AdfRecord[] {
   const blocks: AdfRecord[] = []
   let run: HtmlNode[] = []
   const flush = (): void => {
-    const block = paragraph(inlineNodes(run, siteUrl))
+    const block = paragraph(inlineNodes(run, target))
     if (block) {
       blocks.push(block)
     }
@@ -232,7 +246,7 @@ function blockNodes(nodes: HtmlNode[], siteUrl: string): AdfRecord[] {
   for (const node of nodes) {
     if (node.type === 'element' && holdsBlock(node)) {
       flush()
-      blocks.push(...blockNode(node, siteUrl))
+      blocks.push(...blockNode(node, target))
     } else {
       run.push(node)
     }
@@ -241,16 +255,46 @@ function blockNodes(nodes: HtmlNode[], siteUrl: string): AdfRecord[] {
   return blocks
 }
 
+/** Checked before parsing: the parser and the walkers above recurse once per level. */
+function isWithinHtmlLimits(html: string): boolean {
+  if (html.length > MAX_HTML_LENGTH) {
+    return false
+  }
+  const open: string[] = []
+  let elements = 0
+  for (const [, closing, name] of html.matchAll(/<(\/?)([a-z][a-z0-9]*)/gi)) {
+    const tag = name.toLowerCase()
+    if (closing) {
+      if (open.at(-1) === tag) {
+        open.pop()
+      }
+    } else if (
+      ++elements > MAX_HTML_ELEMENTS ||
+      (!VOID_TAGS.has(tag) && open.push(tag) > MAX_HTML_DEPTH)
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 /** Server/DC bodies are wiki markup, which Markdown misreads; the HTML Jira renders from it becomes the document Cloud sends. */
 export async function jiraBodyDocument(
   body: unknown,
   renderedHtml: unknown,
-  siteUrl: string
+  target: BodyTarget
 ): Promise<unknown> {
-  if (typeof body !== 'string' || typeof renderedHtml !== 'string' || !renderedHtml.trim()) {
+  if (
+    typeof body !== 'string' ||
+    typeof renderedHtml !== 'string' ||
+    isMarkdownSource(body) ||
+    !isWithinHtmlLimits(renderedHtml)
+  ) {
     return body
   }
+  // Keeps an issue with many comments from converting them all in one turn.
+  await yieldToEventLoop()
   const { fromHtmlIsomorphic } = await import('hast-util-from-html-isomorphic')
-  const content = blockNodes(fromHtmlIsomorphic(renderedHtml, { fragment: true }).children, siteUrl)
+  const content = blockNodes(fromHtmlIsomorphic(renderedHtml, { fragment: true }).children, target)
   return content.length > 0 ? { type: 'doc', content } : body
 }

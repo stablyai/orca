@@ -37,7 +37,7 @@ function mapComment(raw: JiraRecord, adfOptions?: AdfToMarkdownOptions): JiraCom
   }
 }
 
-/** Keep metadata JSON under the semaphore; Server/DC wiki !filename! media remains unsupported. */
+/** Keep metadata JSON under the semaphore. */
 async function collectCommentMediaRequest(
   client: JiraClientForSite,
   key: string,
@@ -124,12 +124,13 @@ export async function getIssueComments(
       })
       return `${apiBasePath(entry.site)}/issue/${encodeURIComponent(key)}/comment?${params.toString()}`
     })
-    comments = await Promise.all(
-      comments.map(async (comment) => ({
-        ...comment,
-        body: await jiraBodyDocument(comment.body, comment.renderedBody, entry.site.siteUrl)
-      }))
-    )
+    for (const [index, comment] of comments.entries()) {
+      const body = await jiraBodyDocument(comment.body, comment.renderedBody, {
+        siteUrl: entry.site.siteUrl,
+        mediaFormat
+      })
+      comments[index] = { ...comment, body }
+    }
     mediaRequest = await collectCommentMediaRequest(entry, key, comments, mediaFormat)
   } catch (error) {
     if (isAuthError(error)) {

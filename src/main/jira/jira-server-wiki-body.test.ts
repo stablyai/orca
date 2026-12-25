@@ -88,7 +88,35 @@ it('shows a Jira Server description and comment as Jira renders them', async () 
   expect(jiraRequest).toHaveBeenCalledTimes(2)
 })
 
-it('keeps the stored text when Jira Server sends no rendered body', async () => {
-  jiraRequest.mockResolvedValue({ key: 'A-1', fields: { description: 'plain *text*' } })
-  expect((await getIssue('A-1'))?.description).toBe('plain *text*')
+it('shows Jira Server attachment images as references on clients that ask for them', async () => {
+  const image = (id: string, name: string): string =>
+    `<img src="/jira/secure/attachment/${id}/${id}_${name}" />`
+  jiraRequest.mockResolvedValue({
+    key: 'A-1',
+    fields: {
+      description: '!a.svg! !b.png!',
+      attachment: [
+        { id: '7', filename: 'a.svg', mimeType: 'image/svg+xml', size: 1, content: 'https://x/7' },
+        { id: '8', filename: 'b.png', mimeType: 'image/png', size: 1, content: 'https://x/8' }
+      ]
+    },
+    renderedFields: { description: `<p>${image('7', 'a.svg')} ${image('8', 'b.png')}</p>` }
+  })
+  expect((await getIssue('A-1', null, false, 'reference'))?.description).toMatch(
+    /^\[a\.svg\]\(https:\/\/jira\.example\.com\/jira\/secure\/attachment\/7\/7_a\.svg\) !\[b\.png\]\(orca-jira-image:\/\/attachment\/[\da-f-]+\)$/
+  )
+})
+
+it.each([
+  ['Jira sends no HTML', 'plain *text*', undefined],
+  ['the HTML nests too deeply', 'plain *text*', '<b>'.repeat(20_000)],
+  ['the HTML has too many elements', 'plain *text*', '<p>a</p>'.repeat(20_000)],
+  ['Orca stored it as Markdown', '**Fixed**\n# Step', '<p>**Fixed**</p><ol><li>Step</li></ol>']
+])('keeps the stored text when %s', async (_reason, description, html) => {
+  jiraRequest.mockResolvedValue({
+    key: 'A-1',
+    fields: { description },
+    renderedFields: { description: html }
+  })
+  expect((await getIssue('A-1'))?.description).toBe(description)
 })
