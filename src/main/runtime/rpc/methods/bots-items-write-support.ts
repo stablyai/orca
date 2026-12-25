@@ -74,7 +74,9 @@ export async function resolveItem(store: BotItemsRemote, ref: string): Promise<B
 export async function writeResult(
   context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
   outcome: BotItemWriteOutcome,
-  writer: BotItemWriter
+  writer: BotItemWriter,
+  /** The write moved the item to Needs you. */
+  asks = false
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
   const store = runtime.botItems.store()
@@ -84,6 +86,9 @@ export async function writeResult(
   }
   runtime.botItems.numbers.saw(record.number)
   runtime.botItems.changed([record])
+  if (asks) {
+    runtime.hurryBotsChanged()
+  }
   const [view] = await runtime.botItems.views([record])
   const [item] = botItemsForClient([view!], context)
   if (outcome.eventId !== null) {

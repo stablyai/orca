@@ -142,7 +142,8 @@ const SET = defineMethod({
       Object.entries(changes).filter(([, value]) => value !== undefined)
     )
     const outcome = await store.set(item.uid, defined, writer.actor)
-    const result = await writeResult(context, outcome, writer)
+    const asks = status === 'needs_you' && item.status !== 'needs_you' && !outcome.unchanged
+    const result = await writeResult(context, outcome, writer, asks)
     if (closing && !outcome.unchanged) {
       void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
         (error: unknown) => console.warn('[bots] could not close finished task chat', error)

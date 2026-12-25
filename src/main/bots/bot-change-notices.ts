@@ -33,6 +33,9 @@ export class BotChangeNotices {
   private pending: PendingBotChanges | null = null
   /** The last notice still waiting on its count: notices leave in order behind it. */
   private sending: Promise<void> | null = null
+  /** Waiting out a quiet window, and whether this window was already cut short. */
+  private quiet = false
+  private hurried = false
 
   constructor(private readonly deps: BotChangeNoticeDeps) {}
 
@@ -43,6 +46,16 @@ export class BotChangeNotices {
       return
     }
     this.enqueue(scope)
+  }
+
+  /** The owner is asked something: what is pending goes out now, not at the window's end. Once per
+   *  window, so many asks in a row at most double the notices. */
+  hurry(): void {
+    if (this.timer && this.pending && this.quiet && !this.hurried) {
+      clearTimeout(this.timer)
+      this.hurried = true
+      this.wait(0)
+    }
   }
 
   /** Connector settings have readers even when this host has no bots. */
@@ -60,8 +73,12 @@ export class BotChangeNotices {
   }
 
   private wait(ms: number): void {
+    this.quiet = ms > 0
     this.timer = setTimeout(() => {
       this.timer = null
+      if (ms > 0) {
+        this.hurried = false
+      }
       const pending = this.pending
       if (pending) {
         this.pending = null
