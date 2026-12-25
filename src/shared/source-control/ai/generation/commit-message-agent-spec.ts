@@ -229,6 +229,10 @@ export function resolveCommitMessageAgentChoice(
   if (configuredAgentId) {
     return configuredAgentId
   }
+  // Choosing a terminal default isn't consent to send text or staged changes to Polytoken.
+  if (defaultTuiAgent === 'polytoken') {
+    return null
+  }
   if (
     defaultTuiAgent &&
     defaultTuiAgent !== 'blank' &&

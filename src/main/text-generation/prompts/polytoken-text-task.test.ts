@@ -1,8 +1,22 @@
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { resolveSourceControlAiForOperation } from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import { getDefaultSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import { planCommitMessageGeneration } from '../../../shared/source-control/ai/generation/commit-message-plan'
 import { stageLocalPromptFiles, prepareWslPrompt } from './source-control-prompt-files'
+
+it('requires an explicit Polytoken text provider before forwarding staged changes', () => {
+  const sourceControlAi = getDefaultSourceControlAiSettings()
+  const resolve = () =>
+    resolveSourceControlAiForOperation({
+      operation: 'commitMessage',
+      settings: { defaultTuiAgent: 'polytoken', sourceControlAi }
+    })
+  expect(resolve().ok).toBe(false)
+  sourceControlAi.agentId = 'polytoken'
+  expect(resolve()).toMatchObject({ ok: true, value: { params: { agentId: 'polytoken' } } })
+})
 
 it('pins a task-local Polytoken facet instead of letting a recipe grant tools', () => {
   const result = planCommitMessageGeneration(

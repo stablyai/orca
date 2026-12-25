@@ -78,7 +78,7 @@ With managed hooks enabled, Orca looks for `hooks.json` in `POLYTOKEN_CONFIG_PAT
 
 Orca creates a missing `hooks.json` but never replaces an existing hook file or symlink. For WSL, use a configuration path under the guest home. If you've selected specific agents for managed hooks, include Polytoken. Enabling the WSL relay alone doesn't override that selection.
 
-For WSL status and restore, use a current Orca guest relay and `curl`, and launch or resume Polytoken through Orca. A command typed in a plain shell doesn't have a managed launch identity. On a saved launch, Orca prepares the recorded profile even if Settings now selects a different one. The guest checks each event against the profile, pane, launch token and current permission before accepting it.
+For WSL status and restore, use a current Orca guest relay and `curl`, and launch or resume Polytoken through Orca. A command typed in a plain shell doesn't have a managed launch identity. On a saved launch, Orca forwards the recorded guest paths and prepares that profile even if Settings now selects a different one. If setup takes more than ten seconds, the terminal starts without waiting further. Hooks can become active later, but early events may be missed. The guest checks each event against the profile, pane, launch token and current permission before accepting it.
 
 WSL Polytoken events are live only. Orca doesn't replay them from disk or the relay cache. If the relay restarts, relaunch or resume through Orca to register the pane again. Events missed while disconnected can't be recovered. Disabling hooks stops new approvals but doesn't erase previously recorded status or sessions.
 
@@ -96,7 +96,7 @@ Before disabling hooks, save the paths from `orca agent hooks status`. On deskto
 
 Start a new session after enabling hooks. Orca uses the session ID from the hooks to run `polytoken continue <id>`. A saved launch keeps its recorded command and environment even if you change Settings. Hook permission still follows your current selection. A session closed before the first turn may have no history to restore.
 
-For source-control tasks, Orca pipes the prompt to `polytoken exec` with a restricted facet. The facet limits model tools, but it doesn't sandbox the CLI. Use this option only if you trust the executable and its configured provider with the submitted changes. Choose **Config default** to follow your Polytoken configuration, or select a model and reasoning option reported by `polytoken models --format json`.
+Choosing Polytoken as your default terminal agent doesn't select it for text generation. Choose it explicitly in the source-control settings or for an individual text action. Orca pipes the prompt to `polytoken exec` with a restricted facet. The facet limits model tools, but it doesn't sandbox the CLI. Use this option only if you trust the executable and its configured provider with the submitted changes. Choose **Config default** to follow your Polytoken configuration, or select a model and reasoning option reported by `polytoken models --format json`.
 
 Orca installs skills in the shared `.agents/skills` folder in your home or workspace. It also discovers Polytoken's own skills in the selected configuration directory's `skills` folder and the project's `.polytoken/skills`. If a profile lookup fails or takes too long, Orca marks that home folder unavailable rather than assuming the default. Other skill folders still appear.
 
