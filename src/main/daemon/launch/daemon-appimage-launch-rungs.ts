@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
 import { resolveTerminalDaemonJitRuntimePath } from './daemon-aot-runtime-relocation'
@@ -10,11 +9,7 @@ type LaunchRung = { from: string; options: DaemonChildSpawnOptions }
 function bunRuntimeOffMount(runtimePath: string | null, generationRoot: string): string | null {
   const appDir = process.env.APPDIR
   const pathInMount = runtimePath && appDir ? relativePathInsideRoot(appDir, runtimePath) : null
-  if (!pathInMount) {
-    return runtimePath
-  }
-  const copiedPath = join(generationRoot, pathInMount)
-  return existsSync(copiedPath) ? copiedPath : null
+  return pathInMount ? join(generationRoot, pathInMount) : runtimePath
 }
 
 /** Ways to start the daemon off the window's own mount, best first. Bun needs the copy too. */
