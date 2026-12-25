@@ -36,6 +36,7 @@ import type {
   CodexWslRuntimeHookInstallPlan,
   WslCanonicalPathSettlement
 } from './codex-wsl-hook-install-plan'
+import { isAddableHooksFile } from '../reconciliation/codex-real-home-hooks-json'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 /** True when touching the distro's `\\wsl.localhost` files now would start it; a user act passes. */
@@ -80,6 +81,12 @@ async function installManagedHooksIntoWslRuntimeExclusively(
       plan.configPath,
       'Could not parse Codex hooks.json',
       unparsable
+    )
+  }
+
+  if (!isAddableHooksFile(config)) {
+    console.warn(
+      `[codex-hook-service] ${plan.configPath} has fields Codex rejects, so Orca shows no Codex status in ${plan.wslDistro} until they are removed`
     )
   }
 

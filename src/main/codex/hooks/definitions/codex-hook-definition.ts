@@ -49,10 +49,15 @@ export function writeCodexHooksJson(
   configPath: string,
   hooks: Record<string, HookDefinition[]>,
   /** `otherFields` keeps the file's own fields, for a home that can be the user's ~/.codex. */
-  options?: { otherFields?: HooksConfig }
+  options?: { managedHome?: boolean; otherFields?: HooksConfig }
 ): void {
   // Codex rejects unknown top-level fields such as plugin bookkeeping's _managed.
-  writeHooksJson(configPath, { ...options?.otherFields, hooks })
+  writeHooksJson(
+    configPath,
+    { ...options?.otherFields, hooks },
+    // A managed home's linked hooks.json is the user's own file: replace the link, keep their file.
+    { replaceLink: options?.managedHome && configPath !== getSystemConfigPath() }
+  )
 }
 
 export function getCodexConfigTomlPath(
