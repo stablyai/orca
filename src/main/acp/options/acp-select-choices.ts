@@ -48,8 +48,7 @@ function uniqueListedModels(rows: readonly ListedModelChoice[]): ListedModelChoi
 }
 
 function disambiguateGroupedModelLabels(
-  choices: readonly GroupedSelectChoice[],
-  modelLabel?: AcpDialect['modelLabel']
+  choices: readonly GroupedSelectChoice[]
 ): ListedModelChoice[] {
   const nameCounts = new Map<string, number>()
   for (const choice of choices) {
@@ -57,9 +56,8 @@ function disambiguateGroupedModelLabels(
   }
   return choices.map((choice) => ({
     id: choice.value,
-    label: modelLabel
-      ? modelLabel(choice.value, choice.name, choice.groupName)
-      : choice.groupName && (nameCounts.get(choice.name) ?? 0) > 1
+    label:
+      choice.groupName && (nameCounts.get(choice.name) ?? 0) > 1
         ? `${choice.name} (${choice.groupName})`
         : choice.name,
     ...(choice.description ? { description: choice.description } : {})
@@ -69,15 +67,14 @@ function disambiguateGroupedModelLabels(
 /** The model select's choices, or the legacy model list when the agent offers no select. */
 export function acpListedModels(
   modelOption: SelectOption | null,
-  models: SessionModelState | null,
-  modelLabel?: AcpDialect['modelLabel']
+  models: SessionModelState | null
 ): ListedModelChoice[] {
   return uniqueListedModels(
     modelOption
-      ? disambiguateGroupedModelLabels(acpGroupedSelectChoices(modelOption), modelLabel)
+      ? disambiguateGroupedModelLabels(acpGroupedSelectChoices(modelOption))
       : (models?.availableModels.map((model) => ({
           id: model.modelId,
-          label: modelLabel?.(model.modelId, model.name) ?? model.name,
+          label: model.name,
           ...(model.description ? { description: model.description } : {})
         })) ?? [])
   )
@@ -99,8 +96,10 @@ export function acpSelectByCategory(
   options: readonly SessionConfigOption[],
   category: string
 ): SelectOption | null {
-  const option = options.find(
-    (entry) => entry.category === category || (category === 'model' && entry.id === 'model')
+  const option = options.find((entry) =>
+    category === 'model'
+      ? entry.type === 'select' && (entry.category === category || entry.id === 'model')
+      : entry.category === category
   )
   return option?.type === 'select' ? option : null
 }

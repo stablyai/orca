@@ -15,11 +15,6 @@
     "ko": "쿠키의 그룹 ID 사용"
   },
   {
-    "key": "auto.components.settings.AccountsPane.2f24f244a4",
-    "en": "MiniMax cookie is required.",
-    "ko": "MiniMax 쿠키가 필요합니다."
-  },
-  {
     "key": "auto.components.settings.AccountsPane.31d24a4e87",
     "en": "Cookie expires when you sign out in the browser.",
     "ko": "브라우저에서 로그아웃하면 쿠키가 만료됩니다."

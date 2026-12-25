@@ -1,8 +1,8 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { dirname, join } from 'node:path'
+import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
-import '../toml/config-toml-trust'
 import { normalizeCodexTrustProjectPath as getCodexTrustGrantHomeKey } from '../identity/codex-trust-identity'
 
 // Cache verified grants per home to avoid repeating launch-blocking RPCs.
@@ -64,23 +64,17 @@ function readLedgerFileOrNull(ledgerPath: string): CodexTrustGrantLedgerFile | n
   }
 }
 
-function readLedgerFile(ledgerPath: string): CodexTrustGrantLedgerFile {
-  return readLedgerFileOrNull(ledgerPath) ?? { version: 1, homes: {} }
-}
-
 function persistLedgerFile(ledgerPath: string, file: CodexTrustGrantLedgerFile): void {
   mkdirSync(dirname(ledgerPath), { recursive: true, mode: 0o700 })
-  writeFileSync(ledgerPath, `${JSON.stringify(file, null, 2)}\n`, {
-    encoding: 'utf-8',
-    mode: 0o600
-  })
+  // A truncated ledger reads back empty, so a failed write must not erase other homes' grants.
+  writeFileAtomically(ledgerPath, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 })
 }
 
 export function readCodexTrustGrantLedgerHome(
   runtimeHomePath: string,
   ledgerPath = getCodexTrustGrantLedgerPath()
 ): CodexTrustGrantLedgerHome | null {
-  const home = readLedgerFile(ledgerPath).homes[getCodexTrustGrantHomeKey(runtimeHomePath)]
+  const home = readLedgerFileOrNull(ledgerPath)?.homes[getCodexTrustGrantHomeKey(runtimeHomePath)]
   if (!home || typeof home !== 'object' || Array.isArray(home)) {
     return null
   }
@@ -107,9 +101,9 @@ export function removeCodexTrustGrantLedgerHome(
   runtimeHomePath: string,
   ledgerPath = getCodexTrustGrantLedgerPath()
 ): void {
-  const file = readLedgerFile(ledgerPath)
+  const file = readLedgerFileOrNull(ledgerPath)
   const homeKey = getCodexTrustGrantHomeKey(runtimeHomePath)
-  if (!(homeKey in file.homes)) {
+  if (!file || !(homeKey in file.homes)) {
     return
   }
   delete file.homes[homeKey]

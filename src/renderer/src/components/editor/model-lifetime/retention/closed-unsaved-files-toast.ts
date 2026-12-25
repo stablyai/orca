@@ -6,7 +6,7 @@ import {
   assertEditorFileOperationCurrent,
   captureEditorFileOperationProvenance
 } from '@/lib/editor/file-operations/editor-file-operation-provenance'
-import { createUntitledMarkdownFile } from '@/lib/editor/file-operations/create-untitled-markdown'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import {
@@ -60,6 +60,10 @@ export async function reopenClosedUnsavedFiles(
         { worktreeId, operationProvenance },
         worktree.path
       )
+      const { createUntitledMarkdownFile } = await loadChunkWithRetry(
+        () => import('@/lib/editor/file-operations/create-untitled-markdown'),
+        { reloadKey: 'closed-unsaved-files-toast', canRecover: () => false }
+      )
       const fileInfo = await createUntitledMarkdownFile(
         worktree.path,
         worktreeId,
@@ -82,7 +86,11 @@ export async function reopenClosedUnsavedFiles(
         }
       )
       const store = useAppStore.getState()
-      const fileId = store.openFile(fileInfo, { preview: false, focusEditor: !asDirtyDrafts })
+      const fileId = await store.openFile(fileInfo, { preview: false, focusEditor: !asDirtyDrafts })
+      if (!fileId) {
+        failed.push(file)
+        continue
+      }
       if (asDirtyDrafts) {
         const runtimeEnvironmentId = useAppStore
           .getState()

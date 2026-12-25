@@ -6,9 +6,10 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
-import { botPackageName } from '../../../../../shared/bots/bot-share-status'
+import { botPackageName } from '../../../../../shared/bots/sharing/bot-share-status'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
+import { subscribeThroughCall } from '../../../component-fixtures/fixture-runtime-subscribe'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
@@ -140,6 +141,7 @@ function stub(bot: Bot = builder): void {
   }
   Reflect.set(window.api, 'runtime', {
     ...window.api.runtime,
+    subscribe: subscribeThroughCall,
     call: async ({ method, params }: { method: string; params: Record<string, unknown> }) => {
       const answer = answers[method]
       return answer

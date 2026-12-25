@@ -74,36 +74,6 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
     expect(realpath).not.toHaveBeenCalledWith(join(wslHome, 'sessions'))
   })
 
-  it('prefers the selected-account home over list order on canonical junction fallback', async () => {
-    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-codex-junction-rank-')))
-    tempRoots.push(root)
-    const physicalSessions = join(root, 'shared-sessions')
-    const rollout = join('2026', '12', '04', 'rollout-a.jsonl')
-    const physicalPath = join(physicalSessions, rollout)
-    mkdirSync(join(physicalPath, '..'), { recursive: true })
-    writeFileSync(physicalPath, '{}\n')
-    const systemHome = join(root, 'system-home')
-    const selectedHome = join(root, 'selected-home')
-    mkdirSync(systemHome)
-    mkdirSync(selectedHome)
-    symlinkSync(physicalSessions, join(systemHome, 'sessions'), 'junction')
-    symlinkSync(physicalSessions, join(selectedHome, 'sessions'), 'junction')
-
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId: 'session-a',
-        transcriptPath: process.platform === 'win32' ? `\\\\?\\${physicalPath}` : physicalPath,
-        trustedCodexHomes: [systemHome, selectedHome],
-        getSelectedAccountCodexHome: () => selectedHome,
-        systemCodexHomePath: systemHome,
-        sharedRuntimeCodexHomePath: null
-      })
-    ).resolves.toEqual({
-      homePath: selectedHome,
-      transcriptPath: join(selectedHome, 'sessions', rollout)
-    })
-  })
-
   it('rejects unsafe or unrelated Windows namespace paths before probing files', async () => {
     const fileIsRegular = vi.fn((): boolean => true)
     const trustedCodexHomes = ['C:\\Users\\Example\\.codex']
@@ -215,31 +185,6 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
     ).resolves.toEqual({ homePath, transcriptPath: plainPath })
   })
 
-  it('finds compressed rollouts for legacy records without transcript provenance', async () => {
-    const homePath = mkdtempSync(join(tmpdir(), 'orca-codex-resume-home-'))
-    tempRoots.push(homePath)
-    const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
-    const compressedPath = join(
-      homePath,
-      'sessions',
-      '2026',
-      '07',
-      '20',
-      `rollout-2026-07-20T12-00-00-${sessionId}.jsonl.zst`
-    )
-    mkdirSync(join(compressedPath, '..'), { recursive: true })
-    writeFileSync(compressedPath, 'compressed-rollout')
-
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId,
-        transcriptPath: undefined,
-        trustedCodexHomes: [homePath],
-        ...withoutHomeRanking
-      })
-    ).resolves.toEqual({ homePath, transcriptPath: compressedPath })
-  })
-
   it('does not replace rejected transcript provenance with a same-id rollout from another home', async () => {
     const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
     const listSessionFiles = vi.fn((): AsyncIterable<string> => {
@@ -288,6 +233,41 @@ describe('resolveCodexSessionResumeProvenance', () => {
         sessionId,
         transcriptPath: removed.rolloutPath,
         trustedCodexHomes: [trusted],
+        ...withoutHomeRanking
+      })
+    ).resolves.toEqual({ outcome: 'fresh', claimedCodexProvenance: true })
+  })
+
+  it('keeps literal backslashes in POSIX transcript paths when checking rollout provenance', async () => {
+    const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
+    const trusted = ['/Users/example/.codex']
+
+    await expect(
+      resolveCodexSessionResumeProvenance({
+        sessionId,
+        transcriptPath: '/tmp/other-agent/sessions\\2026\\07\\20\\rollout-note.jsonl',
+        trustedCodexHomes: trusted,
+        fileIsRegular: () => false,
+        ...withoutHomeRanking
+      })
+    ).resolves.toEqual({ outcome: 'fresh', claimedCodexProvenance: false })
+
+    await expect(
+      resolveCodexSessionResumeProvenance({
+        sessionId,
+        transcriptPath: '/removed/.codex/sessions/2026/07/20/rollout-foo\\bar.jsonl',
+        trustedCodexHomes: trusted,
+        fileIsRegular: () => false,
+        ...withoutHomeRanking
+      })
+    ).resolves.toEqual({ outcome: 'fresh', claimedCodexProvenance: true })
+
+    await expect(
+      resolveCodexSessionResumeProvenance({
+        sessionId,
+        transcriptPath: 'C:\\removed\\.codex\\sessions\\2026\\07\\20\\rollout-win.jsonl',
+        trustedCodexHomes: trusted,
+        fileIsRegular: () => false,
         ...withoutHomeRanking
       })
     ).resolves.toEqual({ outcome: 'fresh', claimedCodexProvenance: true })

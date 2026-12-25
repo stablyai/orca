@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { unlink } from 'node:fs/promises'
 import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
 import type { LegacyRestoreRecord } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { DEFAULT_MAX_HOST_TERMINALS } from './host-terminal-ledger'
 
 // COMPAT(legacy-restore-intent): added 2026-10-11 (v1.4.214) for clients that predate
@@ -54,6 +55,16 @@ function restoreKey(details: LegacyRestoreDetails): string {
     : details.command
       ? `command:${details.command}`
       : `session:${details.sessionId}`
+}
+
+export function parseLegacyRestoreRecords(parsed: unknown, now: number): LegacyRestoreRecord[] {
+  const raw =
+    typeof parsed === 'object' && parsed !== null && 'records' in parsed ? parsed.records : null
+  return (Array.isArray(raw) ? raw : [])
+    .map(parseRecord)
+    .filter((record): record is LegacyRestoreRecord => record !== null)
+    .filter((record) => now - record.refusedAt <= MAX_AGE_MS)
+    .slice(0, MAX_RECORDS)
 }
 
 /** Persist refused legacy restores across clients; exclude credential-bearing env and tolerate storage failures. */
@@ -113,14 +124,7 @@ export class LegacyRestoreRecords {
     } catch {
       parsed = null
     }
-    const raw =
-      typeof parsed === 'object' && parsed !== null && 'records' in parsed ? parsed.records : null
-    const now = this.now()
-    this.records = (Array.isArray(raw) ? raw : [])
-      .map(parseRecord)
-      .filter((record): record is LegacyRestoreRecord => record !== null)
-      .filter((record) => now - record.refusedAt <= MAX_AGE_MS)
-      .slice(0, MAX_RECORDS)
+    this.records = parseLegacyRestoreRecords(parsed, this.now())
     return this.records
   }
 
@@ -137,7 +141,7 @@ export class LegacyRestoreRecords {
       )
     } catch (error) {
       this.logger.log('legacy-restore-record-write-failed', {
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       })
     }
   }

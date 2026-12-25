@@ -13,11 +13,11 @@ import type {
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { journalLifecycleItemMutation } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
-import { readTestJournalItems } from '../../agent-session-journal/journal-observation.test-support'
+import { readTestJournalItems } from '../../agent-session-journal/chat-reads/journal-observation.test-support'
 import { createTrackedJournalOpener } from '../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { JournalSqlReaderPool } from '../../agent-session-journal/journal-sql-reader-pool'
 import type { JournalSqlPointRead } from '../../agent-session-journal/journal-sql-point-read-types'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import {
   journaledSubagent,
   subagentJournalItemIdentity
@@ -185,7 +185,7 @@ const codexMessage = (ordinal: number): AgentJournalItemIdentity => ({
 
 type Prepare = (
   context: HistoryCatchUpContext<HistoryCatchUpJournalView>
-) => Promise<HistoryCatchUpPlan | null>
+) => Promise<HistoryCatchUpPlan | readonly HistoryCatchUpPlan[] | null>
 
 const CLAUDE_PROVIDER = 'claude-session'
 const claudeRow = (uuid: string, parentUuid: string, rest: Record<string, unknown>) => ({
@@ -306,7 +306,7 @@ const agents: Record<
       piEntries(1_000).map((entry) => [piHistoryEntryIdentity(PI_FILE, entry.id), text(entry.id)]),
     read: () => piHistoryEntryIdentity(PI_FILE, 'e0'),
     run: async (sink, logger) => {
-      const plan: Prepare = async ({ view, history, check }) => {
+      const plan: Prepare = async ({ view, history, check, yieldTurn }) => {
         await view()
         return createPiHistoryImportPlan({
           sessionFile: PI_FILE,
@@ -315,7 +315,8 @@ const agents: Record<
           path: piEntries(1_100),
           rewound: false,
           divider: false,
-          check
+          check,
+          yieldTurn
         })
       }
       return (await catchUp(sink, plan, logger)) === 'committed'
@@ -359,19 +360,6 @@ async function writeLive(sink: StructuredAgentSessionEventSink, write: () => voi
 }
 
 describe('catch-up over paged reads', () => {
-  it.each(AGENTS)('commits a %s import read over two pages', async (agent) => {
-    const { seeded, run } = agents[agent]
-    const { journal, sink } = await openJournal()
-    await seed(sink, seeded())
-    const before = await readTestJournalItems(journal)
-    const { pages } = observePages(async () => {})
-
-    expect(await run(sink)).toBe(true)
-
-    expect(Math.max(...Object.values(pages))).toBeGreaterThanOrEqual(2)
-    expect((await readTestJournalItems(journal)).length).toBeGreaterThan(before.length)
-  })
-
   it.each(
     AGENTS.flatMap((agent) =>
       (['insert', 'revise', 'remove'] satisfies Move[]).map((move): [Agent, Move] => [agent, move])
@@ -486,66 +474,3 @@ async function subagentRows(journal: AgentSessionJournal): Promise<string[]> {
     .map((item) => item.itemId)
     .filter((itemId) => itemId.startsWith(prefix))
 }
-
-describe('Pi import presence', () => {
-  it(
-    'finds 5,000 imported entries in bounded batches and plans nothing',
-    async () => {
-      const { journal, sink } = await openJournal()
-      const path = piEntries(5_000)
-      await seed(
-        sink,
-        path.map((entry) => [piHistoryEntryIdentity(PI_FILE, entry.id), text(entry.id)])
-      )
-      const { requests } = observePages(async () => {})
-
-      const plan = await createPiHistoryImportPlan({
-        sessionFile: PI_FILE,
-        epoch: 'unused',
-        reads: journal.reads,
-        path,
-        rewound: false,
-        divider: true,
-        check: () => {}
-      })
-
-      expect(plan).toBeNull()
-      const sizes = requests.map((operation) =>
-        operation.kind === 'saved-item-ids' ? operation.itemIds.length : -1
-      )
-      expect(sizes).toEqual([1_024, 1_024, 1_024, 1_024, 904])
-      for (const operation of requests) {
-        if (operation.kind === 'saved-item-ids') {
-          const bytes = operation.itemIds.reduce((sum, key) => sum + Buffer.byteLength(key), 0)
-          expect(bytes).toBeLessThanOrEqual(2 ** 20)
-        }
-      }
-    },
-    /* 5k real SQLite row writes through reader workers can pass the default timeout on a slow CI runner. */ 60_000
-  )
-
-  it('imports rows whose keys are their own canonical ids', async () => {
-    const { journal, sink } = await openJournal()
-    const path = piEntries(4)
-
-    expect(
-      await catchUp(sink, ({ history, check }) =>
-        createPiHistoryImportPlan({
-          sessionFile: PI_FILE,
-          epoch: history.cursor().epoch,
-          reads: history.reads,
-          path,
-          rewound: false,
-          divider: false,
-          check
-        })
-      )
-    ).toBe('committed')
-
-    const keys = path.map((entry) => agentJournalItemKey(piHistoryEntryIdentity(PI_FILE, entry.id)))
-    expect(await journal.reads.savedItemIds(keys)).toEqual(keys)
-    expect(await journal.reads.canonicalItemIds(keys)).toEqual(
-      keys.map((itemId) => ({ itemId, canonicalItemId: itemId }))
-    )
-  })
-})

@@ -23,6 +23,7 @@ import type {
   CatalogOption
 } from './catalog-providers/agent-session-option-catalog-types'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
+import { optionCatalogAgent } from './option-catalog-agent'
 
 const CATALOGS: AgentSessionOptionCatalogMap = {
   antigravity: ANTIGRAVITY_SESSION_OPTION_CATALOG,
@@ -37,7 +38,7 @@ const CATALOGS: AgentSessionOptionCatalogMap = {
 }
 
 export function getAgentSessionOptionCatalog(agent: AgentType): AgentSessionOptionCatalog | null {
-  return CATALOGS[agent] ?? null
+  return CATALOGS[optionCatalogAgent(agent)] ?? null
 }
 
 export function findCatalogModel(

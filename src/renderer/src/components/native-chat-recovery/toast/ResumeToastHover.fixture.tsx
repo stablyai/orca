@@ -57,7 +57,7 @@ function stubStore(): NativeChatRestartStore {
     consumeNativeChatResumeOnRestartDialogRequest: noop,
     releaseFinishedNativeChatRestartRun: noop,
     markFinishedNativeChatRestartRunShown: noop,
-    continueNativeChatRestartOffer: async () => {},
+    continueNativeChatRestartOffer: async () => false,
     dismissNativeChatRestartOffer: async () => {}
   }
 }

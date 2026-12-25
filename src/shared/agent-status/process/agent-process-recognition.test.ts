@@ -31,3 +31,12 @@ it.each([
 ])('filters headless flags only after the interpreter entrypoint of %s', (commandLine, agent) => {
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
+
+it.each([
+  ['openclaude -p hi', null],
+  ['openclaude --output-format json --print hi', null],
+  ['openclaude --output-format json', 'openclaude'],
+  ['openclaude -- --print', 'openclaude']
+])('reads only a print flag as headless in %s', (commandLine, agent) => {
+  expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
+})

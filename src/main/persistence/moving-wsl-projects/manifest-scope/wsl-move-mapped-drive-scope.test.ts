@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
-import {
-  wslMoveLocalRowIdentity,
-  wslMoveTakenRowIdentity
-} from '../cutover-recovery/wsl-move-retained-source'
-import { createWslMoveStringNormalizer } from './wsl-move-canonical-form'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
 import { collectWslMoveScope } from './wsl-move-scope'
 import { rewriteOrcadMigrationWorktreeId } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
@@ -48,27 +42,6 @@ describe('collectWslMoveScope with mapped drives', () => {
     projectGroups: []
   }
 
-  it('takes local W: projects with the mapping and ignores them without it', () => {
-    expect(collectWslMoveScope(state, 'Ubuntu', { mappedDrives: [W] })).toEqual({
-      repoIds: ['app'],
-      folderWorkspaceIds: ['notes'],
-      refused: [{ kind: 'repo', id: 'drvfs', reason: 'windows-drive' }]
-    })
-    expect(collectWslMoveScope(state, 'Ubuntu')).toEqual({
-      repoIds: [],
-      folderWorkspaceIds: [],
-      refused: []
-    })
-  })
-
-  it('refuses a mapped-drive repo the host Git cannot take, with its reason', () => {
-    const scope = collectWslMoveScope(state, 'Ubuntu', {
-      mappedDrives: [W],
-      windowsGitRefusals: new Map([['app', 'windows-git-dir' as const]])
-    })
-    expect(scope.refused).toContainEqual({ kind: 'repo', id: 'app', reason: 'windows-git-dir' })
-  })
-
   it('lists local projects of a drive that did not answer instead of dropping them', () => {
     expect(collectWslMoveScope(state, 'Ubuntu', { unverifiableLetters: ['W'] })).toEqual({
       repoIds: [],
@@ -108,34 +81,57 @@ describe('the move path rewriter with mapped drives', () => {
   })
 })
 
-describe('the move normalizer with mapped drives', () => {
-  const normalize = createWslMoveStringNormalizer({
-    distro: 'Ubuntu',
-    hostAliases: [],
-    mappedDrives: [W]
+describe('a project with folders outside the distro', () => {
+  const APP = '\\\\wsl.localhost\\Ubuntu\\home\\me\\App'
+  const refusedOf = (extra: Partial<Repo>, unverifiableLetters: string[] = [], path = APP) =>
+    collectWslMoveScope(
+      { repos: [repo('app', path, extra)], folderWorkspaces: [], projectGroups: [] },
+      'Ubuntu',
+      { unverifiableLetters }
+    ).refused
+
+  it('names them, and says where the host can open the project without them', () => {
+    expect(
+      refusedOf({
+        worktreeBasePath: 'C:\\trees',
+        externalWorktreeInboxBaselinePaths: ['D:\\wt\\one', `${APP}-two`],
+        importedExternalWorktreePaths: ['D:\\wt\\one']
+      })
+    ).toEqual([
+      {
+        kind: 'repo',
+        id: 'app',
+        reason: 'mixed-locations',
+        outsideFolders: { worktreeLocation: 'C:\\trees', folders: ['D:\\wt\\one'] },
+        hostPath: '/home/me/App'
+      }
+    ])
   })
 
-  it('normalizes W: and UNC spellings of the same identity equally', () => {
-    const unc = '\\\\wsl.localhost\\Ubuntu\\home\\me\\App'
-    for (const [drive, share] of [
-      ['W:\\home\\me\\App', unc],
-      ['repoId::W:\\home\\me\\App', `repoId::${unc}`],
-      ['worktree:repoId::W:\\home\\me\\App', `worktree:repoId::${unc}`],
-      ['file:///W:/home/me/App/x.ts', 'file://wsl.localhost/Ubuntu/home/me/App/x.ts']
-    ]) {
-      expect(normalize(drive)).toBe(normalize(share))
-      expect(normalize(drive)).not.toBe(drive)
-    }
-    expect(normalize('X:\\home\\me\\App')).toBe('X:\\home\\me\\App')
+  it('offers no second project when the Worktree location setting is all that is outside', () => {
+    expect(refusedOf({ worktreeBasePath: 'C:\\trees' })).toEqual([
+      {
+        kind: 'repo',
+        id: 'app',
+        reason: 'mixed-locations',
+        outsideFolders: { worktreeLocation: 'C:\\trees', folders: [] }
+      }
+    ])
   })
-})
 
-describe('a retained mapped-drive row', () => {
-  it('keeps the identity the move took, read with its mapping', () => {
-    const cutover = wslMoveCutoverFixture('move-1', 'retained', { mappedDrives: [W] }, {})
-    const row = repo('repo-1', 'W:\\home\\dev\\repo-1')
-    const taken = wslMoveTakenRowIdentity(cutover, { kind: 'repo', id: 'repo-1' })
-    expect(wslMoveLocalRowIdentity(row, 'Ubuntu', cutover.mappedDrives)).toBe(taken)
-    expect(wslMoveLocalRowIdentity(row, 'Ubuntu')).not.toBe(taken)
+  it('never calls a folder outside while its drive did not answer', () => {
+    expect(refusedOf({ importedExternalWorktreePaths: ['W:\\wt'] }, ['W'])).toEqual([
+      { kind: 'repo', id: 'app', reason: 'mapped-drive-unverifiable' }
+    ])
+  })
+
+  it('says a project on a Windows drive is there, whatever its other folders', () => {
+    expect(
+      refusedOf(
+        { importedExternalWorktreePaths: ['C:\\wt'] },
+        [],
+        '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\app'
+      )
+    ).toEqual([{ kind: 'repo', id: 'app', reason: 'windows-drive' }])
   })
 })

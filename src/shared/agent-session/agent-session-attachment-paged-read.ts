@@ -18,6 +18,9 @@ export class AttachmentOverSizeLimitError extends Error {}
 export type AttachmentRangeReadOptions = {
   /** Number of ranges kept in flight at once; defaults to 1 (sequential). */
   concurrency?: number
+  /** Start with one range in flight and use `concurrency` only while the last range arrived faster than this:
+   *  a queued reply shares its request's deadline, which a slow link cannot meet for two. */
+  slowRangeMs?: number
 }
 
 /** The file's ranges as base64, in order, every one pinned to the first one's snapshot. */
@@ -36,19 +39,38 @@ export async function* attachmentBase64Ranges(
   if (size > maxBytes) {
     throw new AttachmentOverSizeLimitError()
   }
-  const pending: { offset: number; promise: Promise<unknown> }[] = []
+  type PendingRange = {
+    offset: number
+    launchedAt: number
+    arrivedAt: number
+    promise: Promise<unknown>
+  }
+  const slowRangeMs = options?.slowRangeMs
+  const pending: PendingRange[] = []
   let nextOffset = 0
-  const launchRead = (offset: number): Promise<unknown> => {
-    const promise = read({ path, offset, length: CHUNK_BYTES, expectedSnapshot: snapshot })
-    // Suppress unhandled rejections if a later prefetched range fails while an earlier one is awaited.
-    void promise.catch(() => {})
-    return promise
+  let window = slowRangeMs === undefined ? concurrency : 1
+  let previousArrivedAt = -Infinity
+  const launchRead = (offset: number): PendingRange => {
+    const range: PendingRange = {
+      offset,
+      launchedAt: performance.now(),
+      arrivedAt: 0,
+      promise: read({ path, offset, length: CHUNK_BYTES, expectedSnapshot: snapshot })
+    }
+    // The rejection handler also suppresses unhandled rejections if a later prefetched range fails
+    // while an earlier one is awaited.
+    void range.promise.then(
+      () => {
+        range.arrivedAt = performance.now()
+      },
+      () => {}
+    )
+    return range
   }
   const fillWindow = (): void => {
-    while (nextOffset < size && pending.length < concurrency) {
-      const offset = nextOffset
+    while (nextOffset < size && pending.length < window) {
+      pending.push(launchRead(nextOffset))
       nextOffset += CHUNK_BYTES
-      pending.push({ offset, promise: launchRead(offset) })
     }
   }
   fillWindow()
@@ -64,6 +86,12 @@ export async function* attachmentBase64Ranges(
       (!chunk.eof && chunk.bytesRead !== CHUNK_BYTES)
     ) {
       throw new Error('Attachment changed while it was loading.')
+    }
+    if (slowRangeMs !== undefined) {
+      // Time spent queued behind the previous range is not this range's own pace.
+      const serviceMs = current.arrivedAt - Math.max(current.launchedAt, previousArrivedAt)
+      previousArrivedAt = Math.max(previousArrivedAt, current.arrivedAt)
+      window = serviceMs < slowRangeMs ? concurrency : 1
     }
     yield { base64: chunk.contentBase64, offset: current.offset + chunk.bytesRead, size }
     fillWindow()

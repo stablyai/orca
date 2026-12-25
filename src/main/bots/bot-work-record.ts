@@ -1,10 +1,10 @@
 // A bot's work record: which worker each conversation's code work went to, checked against
 // orchestration on every use. A row closes only on proof; anything unknown keeps it.
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
+import type { BotWorkerSummary } from '../../shared/bots/work/bot-work-list'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { ownPullRequest } from './bot-work-pr-match'
-import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request'
+import type { BotWorkPullRequest } from '../../shared/bots/work/bot-work-pull-request'
 import type { BotWorkAddress, BotWorkHost, BotWorkRow } from './bot-work-store'
 import { botWorkTurnNote, cleanBotWorkText } from './bot-work-turn-note'
 import {
@@ -77,6 +77,11 @@ export class BotWorkRecord {
     await store.makeCurrent(bind)
   }
 
+  /** Whether the record still holds any worker the bot started. */
+  hasStarted(botId: string): Promise<boolean> {
+    return this.deps.store().hasAny(botId)
+  }
+
   /** Validates a live row, closing it on proof; null once it is closed, by this or anyone. */
   async check(row: BotWorkRow): Promise<BotWorkCheck | null> {
     for await (const checked of this.checkAll([row])) {
@@ -131,7 +136,7 @@ export class BotWorkRecord {
     }
     // The store's read is within the wait too: a stalled worker never holds the turn back.
     const checked = turn && (await withTimeout(read(), BOT_WORK_NOTE_TIMEOUT_MS, null))
-    return checked ? botWorkTurnNote(checked) : null
+    return checked ? botWorkTurnNote(checked, this.deps.cliCommand?.(sessionId)) : null
   }
 
   private async listRows(botId: string, mode: BotWorkReadMode): Promise<BotWorkerSummary[]> {

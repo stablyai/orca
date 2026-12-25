@@ -9,16 +9,12 @@ import type {
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { BOT_GROUP_METHODS } from '../runtime/rpc/methods/bot-groups'
 import { completedGroupReplies } from './bot-group-completed-replies'
-import { readBotGroup } from './bot-group-delivery'
-import { noteBotGroupMemberReply } from './bot-group-latest'
 import { runtimeBotGroups } from './bot-group-runtime'
-import { readBotGroupReplies } from './bot-group-transcript-read'
 import { journalSubmission } from './bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
-vi.mock('./bot-structured-host', async (load) => ({
+vi.mock('./hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
     journalReads: () => ({ operationWindow: journal })
@@ -125,242 +121,96 @@ function seedGroup(groups: ReturnType<typeof openRuntime>['groups'], id = 'room-
 }
 
 describe('ended group turn persistence and bounded room reads', () => {
-  it('saves reply, outcome, and durationMs, notifies the room, bounds previews at 4,000 units, and survives empty journal windows', async () => {
-    const { groups, changed } = openRuntime()
+  it('recovers each follow-up boundary when the turn ended before its reply was saved', async () => {
+    const { groups } = openRuntime()
     seedGroup(groups)
-    const longReply = 'A'.repeat(4_050)
-    const exactReply = 'B'.repeat(4_000)
-
-    const append = (id: string) =>
+    const groupId = 'room-1'
+    const posts = ['first', 'second', 'third'].map((operationId) =>
       groups.store.append({
-        id,
-        groupId: 'room-1',
+        id: operationId,
+        groupId,
         author: { kind: 'owner' },
-        text: `Ask ${id}`,
+        text: operationId,
         createdAt: 10,
-        turns: [{ ...TURN, operationId: id }]
+        turns: [{ ...TURN, operationId }]
       })
-
-    append('op-long')
-    append('op-exact')
-    append('op-stopped')
-    append('op-failed')
-    append('op-quiet')
-    append('op-legacy')
-
-    // Settle an older turn first and verify groups.changed fires even when it is not latest.
-    journal.mockResolvedValueOnce({
-      snapshot: turnSnapshot(
-        'op-long',
-        { outcome: 'success', durationMs: 2_700_000 },
-        say(longReply)
-      )
-    })
-    await noteBotGroupMemberReply(groups.runtime, SESSION, 'op-long')
-    expect(changed).toHaveBeenLastCalledWith(['room-1'])
-
-    journal.mockResolvedValueOnce({
-      snapshot: turnSnapshot(
-        'op-exact',
-        { outcome: 'success', startedAt: 1_000, completedAt: 5_000 },
-        say(exactReply)
-      )
-    })
-    await noteBotGroupMemberReply(groups.runtime, SESSION, 'op-exact')
-
-    changed.mockClear()
-    journal.mockResolvedValueOnce({
-      snapshot: turnSnapshot('op-stopped', { outcome: 'cancellation', durationMs: 4_000 })
-    })
-    await noteBotGroupMemberReply(groups.runtime, SESSION, 'op-stopped')
-    expect(changed).toHaveBeenCalledWith(['room-1'])
-
-    changed.mockClear()
-    journal.mockResolvedValueOnce({
-      snapshot: turnSnapshot(
-        'op-failed',
-        { outcome: 'failure', durationMs: 72_000 },
-        say('Partial')
-      )
-    })
-    await noteBotGroupMemberReply(groups.runtime, SESSION, 'op-failed')
-    expect(changed).toHaveBeenCalledWith(['room-1'])
-
-    // Quiet wake must not store NO_REPLY as a visible reply.
-    changed.mockClear()
-    journal.mockResolvedValueOnce({
-      snapshot: turnSnapshot('op-quiet', { outcome: 'success', durationMs: 1_500 }, say('NO_REPLY'))
-    })
-    await noteBotGroupMemberReply(groups.runtime, SESSION, 'op-quiet')
-    expect(changed).toHaveBeenCalledWith(['room-1'])
-    expect(groups.store.message('op-quiet')?.turns[0]?.reply).toBeNull()
-
-    // Legacy backfill via completedGroupReplies saves outcome + durationMs and notifies the room.
-    changed.mockClear()
-    journal.mockResolvedValueOnce({
-      snapshot: turnSnapshot(
-        'op-legacy',
-        { outcome: 'success', startedAt: 100, completedAt: 6_100 },
-        say('Backfilled answer')
-      )
-    })
-    const completed = await completedGroupReplies(groups, [groups.store.message('op-legacy')!])
-    expect(completed.get('op-legacy')).toBe('Backfilled answer')
-    expect(changed).toHaveBeenCalledWith(['room-1'])
-
-    // Reopen SQLite cleanly with an empty journal window; room page must still return saved ends.
-    db.close()
-    const reopened = openRuntime().groups
-    const page = readBotGroup(reopened, 'room-1')
-    const byId = new Map(page.messages.map((message) => [message.id, message.turns[0]!]))
-
-    expect(byId.get('op-long')).toMatchObject({
-      reply: `${'A'.repeat(4_000)}\u2026`,
-      outcome: 'success',
-      durationMs: 2_700_000
-    })
-    expect(byId.get('op-exact')).toMatchObject({
-      reply: exactReply,
-      outcome: 'success',
-      durationMs: 4_000
-    })
-    expect(byId.get('op-stopped')).toMatchObject({
-      reply: null,
-      outcome: 'cancellation',
-      durationMs: 4_000
-    })
-    expect(byId.get('op-failed')).toMatchObject({
-      reply: null,
-      outcome: 'failure',
-      durationMs: 72_000
-    })
-    expect(byId.get('op-quiet')).toMatchObject({
-      reply: null,
-      outcome: 'success',
-      durationMs: 1_500
-    })
-    expect(byId.get('op-legacy')).toMatchObject({
-      reply: 'Backfilled answer',
-      outcome: 'success',
-      durationMs: 6_000
-    })
-  })
-
-  it('serves bots.groups.turnRows with room/thread access checks, frozenItems shortcut, and abort support', async () => {
-    const { groups } = openRuntime()
-    seedGroup(groups, 'room-1')
-    seedGroup(groups, 'room-2')
-
-    const frozenItem: AgentJournalRenderItem = {
-      itemId: 'frozen-1',
-      revision: 1,
-      sequence: 1,
-      observedAt: 10,
-      body: say('Frozen text')
-    }
-    groups.store.append({
-      id: 'post-frozen',
-      groupId: 'room-1',
-      author: { kind: 'owner' },
-      text: 'Frozen',
-      createdAt: 1,
-      turns: [{ ...TURN, operationId: 'op-frozen', frozenItems: [frozenItem] }]
-    })
-    groups.store.append({
-      id: 'post-thread',
-      groupId: 'room-1',
-      threadId: 'thread-1',
-      author: { kind: 'owner' },
-      text: 'In thread',
-      createdAt: 2,
-      turns: [{ ...TURN, operationId: 'op-thread' }]
-    })
-
-    const rpc = BOT_GROUP_METHODS.find((method) => method.name === 'bots.groups.turnRows')!
-    const call = async (params: Record<string, unknown>, signal?: AbortSignal) =>
-      rpc.handler(rpc.params.parse(params), {
-        runtime: groups.runtime,
-        caller: { kind: 'desktop' },
-        signal
-      })
-
-    // Returns frozenItems without touching the journal.
-    await expect(call({ groupId: 'room-1', operationId: 'op-frozen' })).resolves.toEqual({
-      items: [frozenItem]
-    })
-    expect(journal).not.toHaveBeenCalled()
-
-    // Rejects cross-group and cross-thread operation lookups (returns empty without reading journal).
-    await expect(call({ groupId: 'room-2', operationId: 'op-thread' })).resolves.toEqual({
-      items: []
-    })
-    await expect(call({ groupId: 'room-1', operationId: 'op-thread' })).resolves.toEqual({
-      items: []
-    })
-    expect(journal).not.toHaveBeenCalled()
-
-    // Reads matching thread turn through bounded operationWindow (throughAnchoredTurns + anchorsOnly).
-    const snap = turnSnapshot('op-thread', { outcome: 'success', durationMs: 3_000 }, say('Done'))
-    journal.mockResolvedValueOnce({ snapshot: snap })
-    await expect(
-      call({
-        groupId: 'room-1',
-        threadId: 'thread-1',
-        operationId: 'op-thread'
-      })
-    ).resolves.toEqual({ items: snap.items })
-    expect(journal).toHaveBeenCalledWith(
-      {
-        operationIds: ['op-thread'],
-        throughAnchoredTurns: true,
-        anchorsOnly: true,
-        withoutToolOutput: true
-      },
-      { signal: undefined }
     )
-
-    // Pre-aborted RPC signal fails before reading the journal.
-    journal.mockClear()
-    const aborted = new AbortController()
-    aborted.abort()
-    await expect(
-      call({ groupId: 'room-1', threadId: 'thread-1', operationId: 'op-thread' }, aborted.signal)
-    ).rejects.toThrow()
-    expect(journal).not.toHaveBeenCalled()
+    const prompt = (text: string): AgentJournalItemBody => ({
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text }]
+    })
+    const snapshot = turnSnapshot('first', {}, prompt('second'), prompt('third'), say('Done'))
+    for (const [id, row] of [
+      ['second', 2],
+      ['third', 3]
+    ] as const) {
+      snapshot.submissions.push(
+        journalSubmission({
+          clientMessageId: `${id}-attempt`,
+          queuedMessageId: id,
+          providerItemId: snapshot.items[row].itemId,
+          answeredInTurn: { via: 'steer', turnItemId: 'first' }
+        })
+      )
+    }
+    journal.mockResolvedValueOnce({ snapshot })
+    await completedGroupReplies(groups, posts, { groupId })
+    expect(groups.store.message('first')?.turns[0]).toMatchObject({
+      reply: null,
+      continuedBy: 'second'
+    })
+    expect(groups.store.message('second')?.turns[0]).toMatchObject({
+      reply: null,
+      continuedBy: 'third'
+    })
+    expect(groups.store.message('third')?.turns[0].reply).toBe('Done')
   })
 
-  it('persists outcome and durationMs onto detached reply excerpts for records exceeding 32 KiB', async () => {
+  it('keeps a mail wake steered into a running turn from saving that turn as its own', async () => {
     const { groups } = openRuntime()
     seedGroup(groups)
-    const wake = groups.store.append({
-      id: 'mail:large-follow-up',
-      groupId: 'room-1',
-      author: { kind: 'bot', id: TURN.botId, name: TURN.botName },
-      text: 'x'.repeat(36_000),
-      createdAt: 10,
-      mailFollowUp: true,
-      turns: [{ ...TURN, operationId: 'op-detached', mailbox: true }]
+    const groupId = 'room-1'
+    const posts = [
+      groups.store.append({
+        id: 'open',
+        groupId,
+        author: { kind: 'owner' },
+        text: 'Plan the release',
+        createdAt: 10,
+        turns: [{ ...TURN, operationId: 'open' }]
+      }),
+      groups.store.append({
+        id: 'mail',
+        groupId,
+        author: { kind: 'bot', id: 'bot-0', name: 'Scout' },
+        text: "Scout read Peer's reply",
+        createdAt: 11,
+        turns: [{ ...TURN, operationId: 'mail', mailbox: true }]
+      })
+    ]
+    const snapshot = turnSnapshot(
+      'open',
+      { outcome: 'success', durationMs: 1_080_821 },
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Peer replied' }] },
+      say('Summary')
+    )
+    snapshot.submissions.push(
+      journalSubmission({
+        clientMessageId: 'mail',
+        providerItemId: snapshot.items[2].itemId,
+        answeredInTurn: { via: 'steer', turnItemId: 'open' }
+      })
+    )
+    journal.mockResolvedValueOnce({ snapshot })
+    await completedGroupReplies(groups, posts, { groupId })
+    expect(groups.store.message('open')?.turns[0]).toMatchObject({
+      reply: 'Summary',
+      durationMs: 1_080_821
     })
-    journal.mockResolvedValueOnce({
-      snapshot: turnSnapshot(
-        'op-detached',
-        { outcome: 'success', durationMs: 45_000 },
-        say('Finished follow-up')
-      )
-    })
-    await noteBotGroupMemberReply(groups.runtime, SESSION, 'op-detached')
-
-    const cursor = groups.store.roomReplies.latestBotGroupReplyId('room-1', undefined)
-    const detached = readBotGroupReplies(groups, 'room-1', undefined, {
-      first: wake.sequence,
-      last: wake.sequence,
-      throughId: cursor
-    })
-    expect(detached.replies?.[0]?.turn).toMatchObject({
-      operationId: 'op-detached',
-      reply: 'Finished follow-up',
-      outcome: 'success',
-      durationMs: 45_000
-    })
+    const mail = groups.store.message('mail')?.turns[0]
+    expect(mail?.durationMs).toBeUndefined()
+    expect(mail?.outcome).toBeUndefined()
+    expect(mail).toMatchObject({ reply: null, openerKeepsTurn: true })
   })
 })

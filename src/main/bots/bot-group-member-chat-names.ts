@@ -19,13 +19,16 @@ export function botGroupRoomTitle(group: BotGroup, threadId: string | undefined)
 export async function nameBotGroupMemberChats(
   botGroups: BotGroupRuntime,
   groups: readonly BotGroup[] = botGroups.store.list(),
-  { kept = false }: { kept?: boolean } = {}
+  { kept = false, isCurrent }: { kept?: boolean; isCurrent?: () => boolean } = {}
 ): Promise<void> {
   // No rooms, nothing to name: the chat host is not opened for it.
   if (groups.length === 0) {
     return
   }
-  const host = await requireStructuredHost(botGroups.runtime)
+  const host = await requireStructuredHost(
+    botGroups.runtime,
+    isCurrent ? { refuseDuringShutdown: true } : undefined
+  )
   if (host.deps.store.readOnly) {
     return
   }
@@ -35,13 +38,19 @@ export async function nameBotGroupMemberChats(
     )
   )
   for (const sessionId of sessions) {
+    if (isCurrent && !isCurrent()) {
+      return
+    }
+    const record = host.deps.store.getConversation(sessionId)
+    const named = record?.conversationNameSource === 'user'
+    if (!record || (kept && named)) {
+      continue
+    }
     // The room as saved now, not as this pass was handed it: a later save's pass may have run.
     const found = botGroups.store.memberOf(sessionId)
     const title = found ? botGroupRoomTitle(found.group, found.threadId) : null
     const name = title ? normalizeAgentSessionConversationName(title) : null
-    const record = host.deps.store.getConversation(sessionId)
-    const named = record?.conversationNameSource === 'user'
-    if (!title || !name || !record || (named && (kept || record.conversationName === name))) {
+    if (!title || !name || (named && record.conversationName === name)) {
       continue
     }
     await host

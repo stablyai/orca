@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 
 import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { AGENT_SESSION_SEND_USAGE_LIMIT_CONTINUATION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { completeNativeChatStructuredUserAction } from '@/components/native-chat/composer/submit/native-chat-structured-user-action'
@@ -15,7 +15,7 @@ import {
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
   type StructuredAgentSessionPendingSend
-} from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -76,7 +76,9 @@ export function useNativeChatInterruptedContinuation(input: {
     latestTransport.current = transport
   }, [transport])
   const hostLabel = useStructuredAgentSessionHostLabel(target)
-  const wslDistro = useAppStore((s) => wslHostDistroForTarget(target, s.runtimeEnvironments))
+  const wslDistro = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    wslHostDistroForTarget(target, runtimeEnvironments)
+  )
   const capability = useStructuredAgentSessionHostCapabilityState(
     target,
     AGENT_SESSION_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY
@@ -116,7 +118,8 @@ export function useNativeChatInterruptedContinuation(input: {
     auto: usageLimitAutoContinue,
     unavailable: usageLimitAutoContinueUnavailable,
     continueAt: usageLimitContinueAt,
-    limitedAccount: usageLimitLimitedAccount
+    limitedAccount: usageLimitLimitedAccount,
+    switchHold
   } = useNativeChatUsageLimitAutoContinue(target, sessionId, unresolvedUsageLimitCut)
   // Kept with the chat tab: a view released while Continue is being asked returns without offering it again.
   const [attempt, setAttempt] = useNativeChatViewGuard(
@@ -215,9 +218,11 @@ export function useNativeChatInterruptedContinuation(input: {
       continueAvailable,
       offeredTurnItemId: offered,
       continueNow,
-      usageLimitCut: input.isWorking ? null : unresolvedUsageLimitCut,
-      usageLimitTurnItemId,
-      currentTurnItemId: input.isWorking ? null : currentTurnItemId,
+      // While another account may take the turn over, the turn line says so in place of the limit.
+      usageLimitCut: input.isWorking || switchHold ? null : unresolvedUsageLimitCut,
+      usageLimitTurnItemId: switchHold ? null : usageLimitTurnItemId,
+      currentTurnItemId: input.isWorking || switchHold ? null : currentTurnItemId,
+      usageLimitSwitchHold: switchHold ? unresolvedUsageLimitCut : null,
       usageLimitAutoContinue,
       usageLimitAutoContinueUnavailable,
       usageLimitContinueAt,
@@ -238,6 +243,7 @@ export function useNativeChatInterruptedContinuation(input: {
       unresolvedUsageLimitCut,
       usageLimitTurnItemId,
       currentTurnItemId,
+      switchHold,
       usageLimitAutoContinue,
       usageLimitAutoContinueUnavailable,
       usageLimitContinueAt,

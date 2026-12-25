@@ -7,13 +7,15 @@ import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/r
 import { remoteServerName } from '../../../../../orchestration/federation/remote-owned/remote-owned-reads'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
-  createPendingWorkerLaunchReceipt,
-  formatDroppedRetryLaunchWarning,
-  joinWorkerStartWarnings,
-  parseRecordedWorkerLaunchOptions,
-  resolveFederatedWorkerLaunchPreferences,
-  type OrchestrationWorkerLaunchReceipt,
+  parseRetriedWorkerLaunchOptions,
   type RecordedWorkerLaunchOptions
+} from './launch/recorded-worker-launch-options'
+import {
+  createPendingWorkerLaunchReceipt,
+  formatDroppedInheritedLaunchWarning,
+  joinWorkerStartWarnings,
+  resolveFederatedWorkerLaunchPreferences,
+  type OrchestrationWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
 import {
   retryRemoteHostMismatchError,
@@ -81,7 +83,7 @@ export async function withRetryWorkerLaunchDefaults<
     }
     return params
   }
-  const prior = parseRecordedWorkerLaunchOptions(priorWorker.start_options)
+  const prior = parseRetriedWorkerLaunchOptions(priorWorker.start_options, priorContext)
   const federatedPrior = db.getFederatedDispatch(params.retryOf)
   let inherited: { worktree?: string; inheritedWorktree?: true } = {}
   if (params.worktree === undefined) {
@@ -102,8 +104,8 @@ export async function withRetryWorkerLaunchDefaults<
   const agent = params.agent ?? prior.agent
   const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
-  const inheritPreferences =
-    !callerSpecifiedPreferences && sameAgent && Boolean(prior.model || prior.effort)
+  const { model, effort } = prior
+  const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
   if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
     return params
   }
@@ -111,9 +113,7 @@ export async function withRetryWorkerLaunchDefaults<
     ...params,
     ...inherited,
     ...(agent !== undefined ? { agent } : {}),
-    ...(inheritPreferences && prior.model !== undefined ? { model: prior.model } : {}),
-    ...(inheritPreferences && prior.effort !== undefined ? { effort: prior.effort } : {}),
-    ...(inheritPreferences ? { inheritedLaunchPreferences: true } : {})
+    ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {})
   }
 }
 
@@ -199,7 +199,7 @@ export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
     if (!args.inherited || (!args.model && !args.effort) || !isRemoteLaunchRefusal(error)) {
       throw error
     }
-    const droppedWarning = formatDroppedRetryLaunchWarning(args, error.message)
+    const droppedWarning = formatDroppedInheritedLaunchWarning(args, error.message)
     const nextLaunch = createPendingWorkerLaunchReceipt({ agent: fallbackReceipt.requested.agent })
     args.onFallback?.({ warning: droppedWarning, requestedLaunch: nextLaunch })
     return {

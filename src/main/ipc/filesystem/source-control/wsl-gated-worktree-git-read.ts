@@ -1,7 +1,12 @@
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import {
+  getLocalGitOptionsForRegisteredWorktree,
+  getLocalGitOptionsForRepo,
+  getLocalRepoForRegisteredWorktree
+} from '../../worktrees/local-worktree-runtime-options'
 import {
   assertWslUncPathRunning,
   noteWslDistroWokenForPath,
@@ -13,17 +18,22 @@ import { findCompanionGitMember } from '../../../runtime/workspaces/task-folder/
 
 /**
  * Resolves a registered worktree and runs its Git read, refusing first when that would boot a
- * stopped WSL distro (E9). `wake` marks a user act (opening a diff, Refresh) that may start it.
+ * stopped WSL distro. `wake` marks a user act (opening a diff, Refresh) that may start it.
  * `taskFolderWorktreeId` also admits a Git member checkout recorded in that Task Folder workspace.
  */
 export async function readWorktreeGitUnlessWslStopped<T>(
   store: Store,
   requestedPath: string,
   wake: boolean | undefined,
-  read: (worktreePath: string, gitOptions: LocalProjectWorktreeGitOptions) => Promise<T>,
+  read: (
+    worktreePath: string,
+    gitOptions: LocalProjectWorktreeGitOptions,
+    repo: Repo | undefined
+  ) => Promise<T>,
   taskFolderWorktreeId?: string
 ): Promise<T> {
   const wakeDistros = wake ? await wslWakeDistrosForWorktree(store, requestedPath) : []
+  const actStartedAt = performance.now()
   const result = await runAsWslUserAct(wakeDistros, async () => {
     // Resolving the path realpaths a UNC root, which boots the distro on its own.
     await assertWslUncPathRunning(requestedPath)
@@ -33,12 +43,13 @@ export async function readWorktreeGitUnlessWslStopped<T>(
     const worktreePath = member
       ? member.checkoutPath
       : await resolveRegisteredWorktreePath(requestedPath, store)
-    const gitOptions = getLocalGitOptionsForRegisteredWorktree(store, requestedPath, worktreePath)
+    const repo = getLocalRepoForRegisteredWorktree(store, requestedPath, worktreePath)
+    const gitOptions = getLocalGitOptionsForRepo(store, repo)
     await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
-    return read(worktreePath, gitOptions)
+    return read(worktreePath, gitOptions, repo)
   })
   for (const distro of wakeDistros) {
-    noteWslDistroWokenForPath(requestedPath, distro)
+    noteWslDistroWokenForPath(requestedPath, distro, actStartedAt)
   }
   return result
 }

@@ -30,6 +30,7 @@ type TargetedProbeOutcome =
       relayId: string
       info: ProviderRelayInfo | null
       reportsOutputEnded: boolean
+      sameStart: boolean
       epoch: number
     }
   | { kind: 'failed' }
@@ -62,11 +63,22 @@ export function invalidateProviderRelayLookup(instance?: string, relayId?: strin
 async function resolveFromListing(
   entry: InstanceListing,
   relayId: string,
-  observe: boolean
-): Promise<{ info: ProviderRelayInfo | null; reportsOutputEnded: boolean } | null> {
+  observe: boolean,
+  freshResult: boolean
+): Promise<{
+  info: ProviderRelayInfo | null
+  reportsOutputEnded: boolean
+  sameStart: boolean
+  fresh: boolean
+} | null> {
   const listing = await finishProviderRelayInstanceListing(entry, observe)
   return listing
-    ? { info: listing.get(relayId) ?? null, reportsOutputEnded: entry.reportsOutputEnded }
+    ? {
+        info: listing.get(relayId) ?? null,
+        reportsOutputEnded: entry.reportsOutputEnded,
+        sameStart: entry.sameStart === true,
+        fresh: freshResult
+      }
     : null
 }
 
@@ -99,7 +111,14 @@ async function querySingleRelay(
     }
     return {
       kind: 'adopted',
-      entry: adoptProviderRelayFullListing(channel, instance, result, listingBefore, epochBefore)
+      entry: adoptProviderRelayFullListing(
+        channel,
+        instance,
+        result,
+        listingBefore,
+        epochBefore,
+        sameStart
+      )
     }
   }
   noteProviderRelayFilterSupport(
@@ -119,7 +138,7 @@ async function querySingleRelay(
   if (!info && sameStart && settleObservation) {
     settleObservation()
   }
-  return { kind: 'targeted', relayId, info, reportsOutputEnded, epoch: epochBefore }
+  return { kind: 'targeted', relayId, info, reportsOutputEnded, sameStart, epoch: epochBefore }
 }
 
 /**
@@ -133,10 +152,15 @@ export async function lookupProviderRelayInstance(
   relayId: string,
   fresh = false,
   observe = false
-): Promise<{ info: ProviderRelayInfo | null; reportsOutputEnded: boolean } | null> {
+): Promise<{
+  info: ProviderRelayInfo | null
+  reportsOutputEnded: boolean
+  sameStart: boolean
+  fresh: boolean
+} | null> {
   let retriedAfterInvalidation = false
-  const finishEntry = async (entry: InstanceListing) => {
-    const resolved = await resolveFromListing(entry, relayId, observe)
+  const finishEntry = async (entry: InstanceListing, freshResult: boolean) => {
+    const resolved = await resolveFromListing(entry, relayId, observe, freshResult)
     if (
       !entry.invalidated &&
       !providerRelayListingInvalidatedSince(entry.startedAtEpoch, instance, relayId)
@@ -157,7 +181,12 @@ export async function lookupProviderRelayInstance(
     if (!stale()) {
       return {
         done: true as const,
-        value: { info: outcome.info, reportsOutputEnded: outcome.reportsOutputEnded }
+        value: {
+          info: outcome.info,
+          reportsOutputEnded: outcome.reportsOutputEnded,
+          sameStart: outcome.sameStart,
+          fresh: true
+        }
       }
     }
     if (retriedAfterInvalidation) {
@@ -169,16 +198,16 @@ export async function lookupProviderRelayInstance(
   for (;;) {
     const cached = reusableProviderRelayInstanceListing(instance, fresh, relayId)
     if (cached) {
-      const settled = await finishEntry(cached)
+      // Only a listing still awaiting its daemon reply counts as fresh; cleanup-only joins do not.
+      const settled = await finishEntry(cached, !cached.answered)
       if (settled.done) {
         return settled.value
       }
       continue
     }
     if (providerRelayFilterSupport(instance) === 'unsupported') {
-      const settled = await finishEntry(
-        startProviderRelayInstanceListing(client, instance, fresh, relayId)
-      )
+      const started = startProviderRelayInstanceListing(client, instance, fresh, relayId)
+      const settled = await finishEntry(started, !started.answered)
       if (settled.done) {
         return settled.value
       }
@@ -188,7 +217,7 @@ export async function lookupProviderRelayInstance(
     if (inFlightProbe) {
       const probe = await inFlightProbe.promise
       if (probe.kind === 'adopted') {
-        const settled = await finishEntry(probe.entry)
+        const settled = await finishEntry(probe.entry, true)
         if (settled.done) {
           return settled.value
         }
@@ -221,7 +250,7 @@ export async function lookupProviderRelayInstance(
       return null
     }
     if (outcome.kind === 'adopted') {
-      const settled = await finishEntry(outcome.entry)
+      const settled = await finishEntry(outcome.entry, true)
       if (settled.done) {
         return settled.value
       }

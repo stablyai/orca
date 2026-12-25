@@ -1,22 +1,26 @@
-import type { JournalConversionStorage } from './journal-conversion-storage'
-import type { LegacyProofCursor, LegacyProofPage } from './journal-legacy-source-proof'
+import type { HistoryChunk } from './provider-history/journal-provider-history-pages'
+import type { JournalConversionStorage } from './conversion/journal-conversion-storage'
+import type {
+  LegacyProofCursor,
+  LegacyProofPage
+} from './legacy-retirement/journal-legacy-source-proof'
 import type {
   JournalForkPreparationInput,
   JournalForkPreparationResult
-} from './journal-fork-preparation'
+} from './forks/journal-fork-preparation'
 import type { JournalSqlFailure } from './journal-sql-failure'
 import type { JournalDomainImportHeader, JournalDomainImportPage } from './journal-domain-import'
 import type {
   JournalSqlDatabaseRead,
   JournalSqlDatabaseReadResult
-} from './journal-sql-database-read'
+} from './chat-reads/journal-sql-database-read'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type {
   JournalDomainHistoryFrame,
   JournalDomainHistoryRequest,
   JournalDomainHistoryWork
-} from './journal-domain-history-page'
-import type { JournalDomainImportState } from './journal-domain-import-rows'
+} from './history/journal-domain-history-page'
+import type { JournalDomainImportState } from './history-import/journal-domain-import-rows'
 
 /** A chat that can't be compared answers with its error. */
 export type JournalLegacyChatComparison = { revision: string; held: boolean } | { error: string }
@@ -24,6 +28,8 @@ export type JournalLegacyChatComparison = { revision: string; held: boolean } | 
 export type JournalSqlReaderOperation =
   | { kind: 'legacy-proof'; cursor: LegacyProofCursor }
   | { kind: 'fork-prepare'; input: JournalForkPreparationInput }
+  | { kind: 'history-page'; cursor: number; index: number }
+  | { kind: 'history-release'; cursor: number }
   | { kind: 'fork-next'; preparationId: number }
   | { kind: 'fork-release'; preparationId: number }
   | {
@@ -51,6 +57,7 @@ type JournalSqlReaderReplyCharge = {
 export type JournalSqlReaderReply = (
   | { type: 'legacy-proof'; id: number; page: LegacyProofPage }
   | { type: 'fork-prepared'; id: number }
+  | ({ type: 'history-page'; id: number; cursor: number; index: number } & HistoryChunk)
   | { type: 'fork-next'; id: number; result: JournalForkPreparationResult }
   | { type: 'ready' }
   | ({ type: 'page'; id: number } & JournalDomainHistoryFrame)

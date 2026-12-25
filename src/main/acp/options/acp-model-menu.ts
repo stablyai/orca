@@ -7,6 +7,7 @@ import {
 export {
   acpChatModel,
   acpConcreteModelId,
+  acpGroupedSelection,
   resolveAcpOptionWrite,
   type AcpOptionWrite
 } from './acp-option-write-resolution'
@@ -26,7 +27,7 @@ type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 export function acpModelMenuModels(input: {
   dialect: Pick<
     AcpDialect,
-    'modelEfforts' | 'familyEfforts' | 'modelVariantFamilies' | 'wireEffortValue' | 'modelLabel'
+    'modelEfforts' | 'familyEfforts' | 'modelVariantFamilies' | 'wireEffortValue'
   >
   modelOption: SelectOption | null
   effortOption: SelectOption | null
@@ -41,7 +42,7 @@ export function acpModelMenuModels(input: {
         ...(choice.description ? { description: choice.description } : {})
       }))
     : []
-  const rawModels = acpListedModels(modelOption, state, dialect.modelLabel)
+  const rawModels = acpListedModels(modelOption, state)
   const listed = dialect.modelVariantFamilies
     ? dialect.modelVariantFamilies.collapseChoices(rawModels)
     : rawModels
@@ -62,7 +63,7 @@ export function acpModelMenuModels(input: {
       : dialect.modelVariantFamilies?.efforts(model.id, rawModels)
     // The running model's live menu outranks variants advertised for its family.
     const advertised =
-      (info ? dialect.modelEfforts?.(info) : undefined) ??
+      (info ? dialect.modelEfforts?.(info, modelOption !== null) : undefined) ??
       (model.id === currentModel && sessionEfforts.length > 0
         ? undefined
         : (variantEfforts ??
@@ -187,7 +188,6 @@ export function buildAcpOptionsMenu(
   dialect: Pick<
     AcpDialect,
     | 'modelEfforts'
-    | 'modelLabel'
     | 'familyEfforts'
     | 'modelVariantFamilies'
     | 'invalidOptionValue'

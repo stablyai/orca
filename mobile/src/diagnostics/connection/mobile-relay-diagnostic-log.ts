@@ -10,6 +10,14 @@ export function logRelayConnected(log: RelayRecoveryLog): void {
   })
 }
 
+export function logDirectAdopted(log: RelayRecoveryLog, path: 'lan' | 'tailscale'): void {
+  log('runtime channel migrated to direct', undefined, {
+    level: 'success',
+    code: 'direct-adopted',
+    path
+  })
+}
+
 // Close reasons are short server phrases. Only words that can't carry an identifier are kept:
 // lowercase letters, hyphens and colons, plus digits in words of at most 4 characters ("4503").
 const CLOSE_REASON_MAX_CHARS = 48
@@ -38,6 +46,22 @@ function relayCloseDetail(error: Error): string {
   }
   const reason = sanitizeRelayCloseReason(error.closeReason)
   return `; origin=${error.originKind} close=${error.code}${reason ? ` reason="${reason}"` : ''}`
+}
+
+// Identical entries fold into a repeat count, so fired vs aborted reads as a hedge hit rate.
+const FOREGROUND_HEDGE_MESSAGES = {
+  fired: 'foreground hedge dialing a spare relay',
+  'relay-answered': 'foreground hedge aborted: retained relay answered',
+  'direct-won': 'foreground hedge aborted: direct path won'
+} as const
+
+export function logRelayForegroundHedge(
+  log: RelayRecoveryLog,
+  outcome: keyof typeof FOREGROUND_HEDGE_MESSAGES
+): void {
+  log(FOREGROUND_HEDGE_MESSAGES[outcome], undefined, {
+    code: outcome === 'fired' ? 'relay-hedge-fired' : 'relay-hedge-aborted'
+  })
 }
 
 export function logRelayDialFailure(

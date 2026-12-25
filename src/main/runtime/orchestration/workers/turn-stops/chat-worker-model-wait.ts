@@ -7,6 +7,7 @@ import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journa
 import {
   clearChatWorkerModelWaitStalls,
   reportChatWorkerModelWait,
+  reportChatWorkerModelWaitElapsed,
   type ChatWorkerModelWaitDeps,
   type ChatWorkerModelWaitReportState
 } from './chat-worker-model-wait-report'
@@ -26,6 +27,7 @@ type Watch = ChatWorkerModelWaitReportState & {
   seeding: boolean
   lastRetry?: string
   retried: boolean
+  earlyWaitingReported: boolean
   quietReported: boolean
   cancelTimer?: () => void
   unsubscribe: () => void
@@ -88,6 +90,7 @@ export class ChatWorkerModelWait {
       attention: false,
       seeding: false,
       retried: false,
+      earlyWaitingReported: false,
       quietReported: false,
       stopSuppressed: false,
       clearStalls: new Set(),
@@ -135,6 +138,7 @@ export class ChatWorkerModelWait {
   private recordActivity(watch: Watch, workContinued = false): void {
     watch.activityAt = this.now()
     watch.lastRetry = undefined
+    watch.earlyWaitingReported = false
     watch.quietReported = false
     watch.stopSuppressed &&= !workContinued
     clearChatWorkerModelWaitStalls(watch)
@@ -304,15 +308,7 @@ export class ChatWorkerModelWait {
       return
     }
     const tool = watch.tools.values().next().value
-    clearChatWorkerModelWaitStalls(watch)
-    const sent = reportChatWorkerModelWait(this.deps, sessionId, watch, {
-      kind: tool ? 'tool-quiet' : 'waiting',
-      stretchKey: `${watch.turnKey}:${watch.activityAt}`,
-      waitedMs: waited,
-      ...(tool ? { toolName: tool.name } : { lastSeen: watch.lastRetry }),
-      onStallRecorded: (clear) => watch.clearStalls.add(clear)
-    })
-    watch.quietReported = !!tool && sent
+    reportChatWorkerModelWaitElapsed(this.deps, sessionId, watch, tool?.name, waited)
     if (this.watches.get(sessionId) === watch && !watch.quietReported && !watch.stopSuppressed) {
       this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
     }

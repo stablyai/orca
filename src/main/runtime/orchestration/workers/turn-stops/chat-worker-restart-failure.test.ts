@@ -1,5 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  type AgentSessionFailureKind
+} from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { OrchestrationDb } from '../../db/orchestration-db'
@@ -52,11 +55,14 @@ function readyWorker(startedBy = EARLIER_ORCA) {
     setupState: 'not_applicable'
   })
   database.markWorkerDispatchReady(dispatch.id)
-  return { database, taskId: task.id, dispatchId: dispatch.id }
+  return { database, runId: run.id, taskId: task.id, dispatchId: dispatch.id }
 }
 
-// Each delivery retry fails the same restart under a new request id.
-function restartFailed(id: string): StructuredAgentSessionRequestFailure {
+// Each delivery retry fails the same start or restart under a new request id.
+function failedRequest(
+  id: string,
+  kind: AgentSessionFailureKind = 'restartFailed'
+): StructuredAgentSessionRequestFailure {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the escalation reads only the failure fact of `death`, not the ended child's identity.
   return {
     sessionId: SESSION,
@@ -64,9 +70,13 @@ function restartFailed(id: string): StructuredAgentSessionRequestFailure {
     kind: 'turn',
     id,
     outcome: 'interruption',
-    death: { failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true }) },
+    death: { failure: agentSessionFailureFact(kind, { neverReachedAgent: true }) },
     read: async () => undefined
   } as unknown as StructuredAgentSessionRequestFailure
+}
+
+function restartFailed(id: string): StructuredAgentSessionRequestFailure {
+  return failedRequest(id, 'restartFailed')
 }
 
 function mailCount(database: OrchestrationDb): number {

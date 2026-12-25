@@ -10,7 +10,11 @@ import {
   EPHEMERAL_VM_RUNTIMES_CHANGED_CHANNEL,
   onEphemeralVmRuntimesChanged
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
-import type { EphemeralVmRuntimeRecord } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { listWorkspaceVmRuntimes } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+import type {
+  EphemeralVmCleanupOwner,
+  EphemeralVmRuntimeRecord
+} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { cleanupOwnedEphemeralVmRuntime } from '../../ephemeral-vm/owned-runtime-cleanup'
 import { stopEphemeralVmRuntimeCleanup } from '../../ephemeral-vm/runtime-cleanup-control'
 import {
@@ -129,8 +133,11 @@ export function registerEphemeralVmRuntimeHandlers(
   // Names only: the recipe list warns which credentials scripts inherit, never their values.
   ipc.handle('ephemeralVm:listCredentialEnvNames', () => listCredentialLikeEnvNames(process.env))
 
-  ipc.handle('ephemeralVm:listRuntimes', (): EphemeralVmRuntimeRecord[] => {
-    return listEphemeralVmRuntimes(app.getPath('userData'))
+  ipc.handle('ephemeralVm:listRuntimes', (_event, workspaceId?: string) => {
+    const path = app.getPath('userData')
+    return workspaceId === undefined
+      ? listEphemeralVmRuntimes(path)
+      : listWorkspaceVmRuntimes(path, workspaceId)
   })
 
   ipc.handle(
@@ -146,8 +153,16 @@ export function registerEphemeralVmRuntimeHandlers(
 
   ipc.handle(
     'ephemeralVm:cleanup',
-    async (_event, args: { runtimeId: string }): Promise<EphemeralVmRuntimeRecord> => {
-      return cleanupOwnedEphemeralVmRuntime(store, app.getPath('userData'), args.runtimeId)
+    async (
+      _event,
+      args: { runtimeId: string; owner?: EphemeralVmCleanupOwner }
+    ): Promise<EphemeralVmRuntimeRecord> => {
+      return cleanupOwnedEphemeralVmRuntime(
+        store,
+        app.getPath('userData'),
+        args.runtimeId,
+        args.owner
+      )
     }
   )
 
@@ -188,7 +203,7 @@ export function registerEphemeralVmRuntimeHandlers(
     'ephemeralVm:getCleanupCommand',
     async (_event, args: { runtimeId: string }): Promise<EphemeralVmCleanupCommandResult> => {
       const userDataPath = app.getPath('userData')
-      const resolved = getRuntimeRecipeContext(store, userDataPath, args.runtimeId)
+      const resolved = await getRuntimeRecipeContext(store, userDataPath, args.runtimeId)
       const payload = buildEphemeralVmRecipeCleanupPayload({
         recipe: resolved.recipe,
         context: {

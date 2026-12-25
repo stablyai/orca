@@ -4,8 +4,9 @@ import { RECIPE_REMOVAL_REQUEST_TIMEOUT_MS } from '../../shared/remote-runtime/e
 import { callRuntimeEnvironment } from '../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 import { cleanupOwnedEphemeralVmRuntime } from './owned-runtime-cleanup'
+import { listEphemeralVmRuntimesCachedAsync } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import {
-  describeRecipeWorkspaceEnvironments,
+  describeRecipeWorkspaceEnvironmentsFromRuntimes,
   ownsRecipeWorkspaceRemoval,
   removeRecipeWorkspace
 } from './workspace-removal'
@@ -18,7 +19,11 @@ export function wireRecipeWorkspaceRemoval(
 ): void {
   runtime.setRecipeWorkspaceRemoval({
     owns: (params) => ownsRecipeWorkspaceRemoval(userDataPath(), params),
-    describe: (hostId) => describeRecipeWorkspaceEnvironments(userDataPath(), hostId),
+    describe: async (hostId) =>
+      describeRecipeWorkspaceEnvironmentsFromRuntimes(
+        await listEphemeralVmRuntimesCachedAsync(userDataPath()),
+        hostId
+      ),
     remove: (params) =>
       runtime.removeRecipeWorkspaceVm(
         params.worktree.slice('id:'.length),

@@ -1,5 +1,8 @@
 import { isPunctAt, isWordAt } from './markdown-emphasis-boundaries'
 import { edgeRun, encodeEdge, nonEmpty, oddBsAt, resolveUnder } from './html-emphasis-delimiter'
+import { explicitLink, protectUrl } from './html-inline-elements'
+import { computeUrlEnds, hasPlainUrl } from './markdown-inline-url-ends'
+import { endsWithUrl } from './markdown-code-span-boundaries'
 
 // Local numeric constants allow esbuild to constant-fold offsets in the mobile web eager bundle.
 const PART_PLAIN = 0
@@ -7,21 +10,68 @@ const PART_OTHER = 1
 const PART_OPEN_DELIM = 2
 const PART_CLOSE_DELIM = 3
 const PART_BREAK = 4
+const PART_CODE = 5
 const MARK_STRIDE = 5
 const M_OPEN = 0
 const M_CLOSE = 1
 const M_FIRST = 3
 const M_LAST = 4
 
+const startsSyntax = (k?: number) => k === PART_CODE || k === PART_OTHER || k === PART_OPEN_DELIM
+
 // Single O(N) finalizer over emitted parts: resolves preserved `_` marks, coalesces touching identical
 // marks (preserving code/URL/link boundaries), protects literal delimiters, and encodes word/punct boundaries.
 export function finalizeMarks(
   parts: string[],
   partKinds: number[],
-  marks: number[],
-  hasPreservedUnder: boolean
+  marks: number[] | null,
+  hasPreservedUnder: boolean,
+  allowBareUrls: boolean
 ): void {
   const n = parts.length
+  const lastSyntax = allowBareUrls && n > 1 ? partKinds.findLastIndex(startsSyntax) : -1
+  if (lastSyntax > 0) {
+    const textUrls = new Map<number, number>()
+    if (hasPlainUrl(parts, partKinds, lastSyntax)) {
+      // A rendered object ends the preceding URL. Ignore typed destinations and URLs inside code.
+      const text = parts.map((part, i) => (partKinds[i] === PART_PLAIN ? part : ' '))
+      const [urls, offsets] = computeUrlEnds(text, partKinds, false, true)
+      let i = 0
+      for (const [start, end] of urls) {
+        while (i + 1 < offsets.length && offsets[i + 1]! <= start) {
+          i++
+        }
+        const first = i
+        while (i + 1 < offsets.length && offsets[i + 1]! < end) {
+          i++
+        }
+        const next = nonEmpty(parts, i, 1)
+        if (offsets[i]! + text[i]!.length === end && startsSyntax(partKinds[next])) {
+          if (first !== i) {
+            // Empty formatting can split an address into several text nodes.
+            parts[first] = parts.slice(first, i + 1).join('')
+            parts.fill('', first + 1, i + 1)
+          }
+          textUrls.set(first, start - offsets[first]!)
+        }
+      }
+    }
+    let laterClose = false
+    for (let i = parts.length - 1; i > 0; i--) {
+      laterClose ||= parts[i]!.includes(')')
+      if (startsSyntax(partKinds[i])) {
+        const prev = nonEmpty(parts, i, -1)
+        protectUrl(parts, partKinds, prev, textUrls, laterClose)
+        // An explicit link no longer needs the mark's escape after a trailing backslash.
+        if (parts[i] === '\\' && partKinds[i] === PART_OPEN_DELIM && !parts[prev]?.endsWith('\\')) {
+          parts[i] = ''
+        }
+      }
+    }
+  }
+  if (!marks) {
+    return
+  }
   const markCount = marks.length
   const markAt = new Int32Array(n).fill(-1)
   for (let b = 0; b < markCount; b += MARK_STRIDE) {
@@ -53,8 +103,13 @@ export function finalizeMarks(
       const afterOpen = nonEmpty(parts, i, 1)
       const left = beforeClose !== -1 ? parts[beforeClose]! : ''
       const right = afterOpen !== -1 ? parts[afterOpen]! : ''
+      const oneCodePlain =
+        (partKinds[beforeClose] === PART_CODE && partKinds[afterOpen] === PART_PLAIN) ||
+        (partKinds[beforeClose] === PART_PLAIN &&
+          partKinds[afterOpen] === PART_CODE &&
+          !endsWithUrl(parts, partKinds, active, active.length - 2))
       const collide =
-        (left.endsWith('`') && right.startsWith('`')) ||
+        (left.endsWith('`') && right.startsWith('`') && !oneCodePlain) ||
         (beforeClose !== -1 &&
           partKinds[beforeClose] === PART_OTHER &&
           /^https?:\/\//i.test(left) &&
@@ -229,11 +284,11 @@ export function finalizeMarks(
   for (let pass = 0; pass < 2; pass++) {
     let changed = false
     for (let b = 0; b < markCount; b += MARK_STRIDE) {
-      const oi = marks[b + M_OPEN]!
+      const oi: number = marks[b + M_OPEN]!
       if (oi === -1 || !isStar(parts[oi]!)) {
         continue
       }
-      const ci = marks[b + M_CLOSE]!
+      const ci: number = marks[b + M_CLOSE]!
       const fi = rightIdx[oi]!
       const liInner = leftIdx[ci]!
       if (fi !== -1 && fi < ci && punct(parts[fi]!, false)) {
@@ -251,7 +306,7 @@ export function finalizeMarks(
             parts[ri] = encodeEdge(rp, false)
             changed = true
           } else if (partKinds[ri] === PART_OTHER && /^https?:\/\//i.test(rp)) {
-            parts[ri] = `[${rp}](${rp})`
+            parts[ri] = explicitLink(rp)
             changed = true
           }
         }

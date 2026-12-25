@@ -3,7 +3,7 @@ const EAGER_SECTION_IDS = new Set(['general'])
 export function deriveNeededSectionIds(args: {
   navSectionIds: string[]
   mountedSectionIds: Set<string>
-  activeSectionId: string | null
+  activeSectionIds: readonly string[]
   pendingSectionId: string | null
   query: string
   visibleSectionIds: Set<string>
@@ -17,11 +17,10 @@ export function deriveNeededSectionIds(args: {
       }
     }
   }
-  if (
-    args.activeSectionId &&
-    (!hasSearchQuery || args.visibleSectionIds.has(args.activeSectionId))
-  ) {
-    next.add(args.activeSectionId)
+  for (const sectionId of args.activeSectionIds) {
+    if (!hasSearchQuery || args.visibleSectionIds.has(sectionId)) {
+      next.add(sectionId)
+    }
   }
   if (args.pendingSectionId) {
     next.add(args.pendingSectionId)

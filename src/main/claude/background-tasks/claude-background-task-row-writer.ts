@@ -5,7 +5,6 @@ import {
   claudeBackgroundTaskToolUseId
 } from './claude-background-task-row-lifecycle'
 import { isSettledBackgroundTaskState } from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
-import { orcaCliDisplayToolInput } from '../../../shared/cli/orca-cli-display-command'
 import type { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { ClaudeSubagentIds } from '../subagents/claude-subagent-id-aliases'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
@@ -162,43 +161,6 @@ export function createClaudeBackgroundTaskTurnOpener(
       }
     }
   }
-}
-
-/** True when a Bash command invokes `orca orchestration worker-start` (ignoring quoted args). */
-export function isOrcaWorkerStartTool(name: unknown, input: unknown): boolean {
-  if (typeof name !== 'string' || name.toLowerCase() !== 'bash') {
-    return false
-  }
-  const cmd =
-    input !== null && typeof input === 'object' && 'command' in input ? input.command : undefined
-  if (typeof cmd !== 'string') {
-    return false
-  }
-  const parts =
-    orcaCliDisplayToolInput(name, cmd).match(
-      /&&|\|\||[;\n|]|(?:"(?:\\.|[^"\\])*"|'[^']*'|[^\s"'&|;\n])+/g
-    ) ?? []
-  for (let i = 0; i < parts.length;) {
-    while (i < parts.length && /^(?:&&|\|\||[;\n|])$|^[A-Za-z_]\w*=/.test(parts[i]!)) {
-      i += 1
-    }
-    const base =
-      (parts[i] ?? '')
-        .replace(/^['"]|['"]$/g, '')
-        .split(/[\\/]/)
-        .pop() ?? ''
-    if (
-      /^(?:orca(?:-[a-z0-9-]+)?(?:\.(?:cmd|exe))?|\$\{?ORCA_CLI_COMMAND\}?)$/i.test(base) &&
-      parts[i + 1] === 'orchestration' &&
-      parts[i + 2] === 'worker-start'
-    ) {
-      return true
-    }
-    while (i < parts.length && !/^(?:&&|\|\||[;\n|])$/.test(parts[i]!)) {
-      i += 1
-    }
-  }
-  return false
 }
 
 export function wakeClaudeTaskNotification(input: {

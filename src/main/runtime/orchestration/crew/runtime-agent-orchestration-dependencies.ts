@@ -1,13 +1,13 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { captureMainSurfacesPtysForPane } from '../../terminal/surface/main-terminal-surfaces'
 import { captureOrchestrationTerminalCandidates } from './orchestration-terminal-candidates'
 import {
   mintAgentStatusFleetEvidence,
   type ObservedAgentStatusPaneIdentity
-} from '../../../ipc/agent-hooks/agent-status-ipc-boundary'
+} from '../../../agent-hooks/observations/agent-status-ipc-boundary'
 import { readAgentOrchestrationProjectionRecords } from '../addressing/orchestration-fleet-agent-status-snapshot'
 import type { RuntimeAgentOrchestrationDependencies } from './runtime-agent-orchestration-projection'
 import { OrcaRuntimeWithPersonSessionTabWrites } from '../../session-tabs/person/person-session-tab-writes'
-import type { ForegroundShellProbe } from '../mailbox/routing/mailbox-delivery-target'
+import type { MailForeground } from '../mailbox/routing/mail-foreground'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type {
   TerminalIdentityRawInputs,
@@ -17,7 +17,7 @@ import type {
 export abstract class OrcaRuntimeWithAgentOrchestrationDependencies extends OrcaRuntimeWithPersonSessionTabWrites {
   abstract retrySleptMailboxWakes(): void
   /** Whether a shell, not the pane's agent, is in front; see OrchestrationMailboxDeliveryTarget. */
-  protected abstract mailForegroundShellProbe(ptyId: string): ForegroundShellProbe | null
+  protected abstract readonly mailForeground: MailForeground
   protected abstract requestSleptMailboxWake(
     mailbox: string,
     reservedTypes?: ReadonlySet<string>
@@ -72,24 +72,21 @@ export abstract class OrcaRuntimeWithAgentOrchestrationDependencies extends Orca
             }
           }
         : {}),
-      captureTerminalCandidates: () =>
-        captureOrchestrationTerminalCandidates({
+      captureTerminalCandidates: () => {
+        const ptysForPane = captureMainSurfacesPtysForPane(this)
+        return captureOrchestrationTerminalCandidates({
           leaves: this.leaves,
           ptys: this.ptysById,
           leafKey: (tab, leaf) => this.getLeafKey(tab, leaf),
           leavesForId: (id) => this.terminalIdentity.paneCandidates.leavesForId(id),
           capturePaneOf: () => this.captureTerminalPaneReader(),
-          ...(!ORCA_LAYOUT_OWNER_IS_MAIN
-            ? {
-                ptysForPane: (pane: string) =>
-                  this.terminalIdentity.paneCandidates.ptysForPane(pane),
-                paneOf: (pty: Parameters<typeof this.paneOfPty>[0]) => this.paneOfPty(pty)
-              }
-            : {}),
+          ptysForPane,
+
           makePaneKey: (leaf) => this.makeRuntimePaneKey(leaf),
           issueLeaf: (leaf) => this.issueHandle(leaf),
           issuePty: (pty) => this.issuePtyHandle(pty)
-        }),
+        })
+      },
       getDb: () => this.getOrchestrationDbIfAvailable(),
       getLeaves: () => this.leaves.values(),
       getPtys: () => this.ptysById.values(),

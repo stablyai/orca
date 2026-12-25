@@ -8,6 +8,18 @@ export function isResolvableComment(comment: Pick<PRComment, 'threadId'>): boole
   return typeof comment.threadId === 'string' && comment.threadId.length > 0
 }
 
+export function prCommentLocation(comment: PRComment): string | null {
+  if (!comment.path) {
+    return null
+  }
+  const file = comment.path.split('/').pop() ?? comment.path
+  return comment.line ? `${file}:${comment.line}` : file
+}
+
+export function prCommentAuthorName(login: string): string {
+  return login.replace(/\[bot\]$/i, '')
+}
+
 export function canAddRootComment(state: PRState | null | undefined): boolean {
   return state === 'open' || state === 'draft'
 }
@@ -57,13 +69,6 @@ export function buildAddRootCommentParams(prNumber: number, body: string): AddRo
 
 // Hide mutation controls without a repo slug or mutable comment; these RPCs are slug-addressed.
 export function canEditComment(
-  comment: Pick<PRComment, 'id' | 'threadId' | 'path' | 'url'>,
-  prRepo: GitHubOwnerRepo | null | undefined
-): boolean {
-  return Boolean(prRepo) && isMutablePRConversationComment(comment)
-}
-
-export function canDeleteComment(
   comment: Pick<PRComment, 'id' | 'threadId' | 'path' | 'url'>,
   prRepo: GitHubOwnerRepo | null | undefined
 ): boolean {

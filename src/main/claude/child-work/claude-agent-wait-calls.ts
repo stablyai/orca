@@ -2,9 +2,9 @@ import { BoundedMap } from '../../../shared/collections/bounded-map'
 import {
   ORCA_ORCHESTRATION_WAIT_COMMAND,
   ORCA_ORCHESTRATION_WORKER_START_COMMAND,
-  runsOrcaOrchestrationWait
+  runsOrcaOrchestrationWait,
+  runsOrcaOrchestrationWorkerStart
 } from '../../../shared/cli/orca-cli-invocations'
-import { isOrcaWorkerStartTool } from '../background-tasks/claude-background-task-row-writer'
 import {
   claudeRecord,
   claudeToolUses,
@@ -19,9 +19,10 @@ export class ClaudeAgentWaitCalls {
   observe(message: Record<string, unknown>): void {
     const envelope = readClaudeMessageEnvelope(message)
     for (const tool of envelope ? claudeToolUses(envelope) : []) {
-      if (runsOrcaOrchestrationWait(claudeRecord(tool.input)?.command)) {
+      const cmd = claudeRecord(tool.input)?.command
+      if (runsOrcaOrchestrationWait(cmd)) {
         this.pending.set(tool.id, ORCA_ORCHESTRATION_WAIT_COMMAND)
-      } else if (isOrcaWorkerStartTool(tool.name, tool.input)) {
+      } else if (runsOrcaOrchestrationWorkerStart(cmd)) {
         this.pending.set(tool.id, ORCA_ORCHESTRATION_WORKER_START_COMMAND)
       }
     }

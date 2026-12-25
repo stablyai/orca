@@ -108,6 +108,7 @@ export async function openTeammateChatFilter(
   return tracker
     ? {
         listed: (sessionId: string) => tracker.has(chatWorkspaceOf(sessionId)),
+        after: (work: () => void) => tracker.after(work),
         dispose: () => tracker.dispose()
       }
     : null

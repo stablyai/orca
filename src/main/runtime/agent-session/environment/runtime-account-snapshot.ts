@@ -1,6 +1,6 @@
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
-import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-controller'
+import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
 
 export type RuntimeAccountsStreamSnapshot = {
   snapshot: AccountsSnapshot
@@ -44,7 +44,7 @@ export async function readRuntimeAccountsSnapshot(
       const generations = rateLimits.getAccountRefreshGenerations()
       const accounts = {
         ...dataAccounts(),
-        claude: claudeAccounts.listAccounts(),
+        claude: await claudeAccounts.listAccountsAsync(),
         codex: await codexAccounts.listAccounts()
       }
       const { rateLimits: usage, usageRevision } = await rateLimits.getStateForAccountStream()

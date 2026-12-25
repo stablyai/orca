@@ -17,6 +17,8 @@ import { commentMarkdownRemarkPlugins } from '../../../../../shared/markdown/com
 import { remarkChatMath } from '../../../../../shared/markdown/chat-markdown-math'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
 
+const EMPTY_SOURCES: readonly string[] = Object.freeze([])
+
 function sourceReader(visuals: boolean) {
   const parser = unified()
     .use(remarkParse)
@@ -35,7 +37,13 @@ function sourceReader(visuals: boolean) {
     if (cached) {
       return cached
     }
-    const root = parser.runSync(parser.parse(deriveNativeChatRowContent(message.blocks).markdown))
+    const { markdown } = deriveNativeChatRowContent(message.blocks)
+    // Authored links to local image files can produce previews too, including reference links and autolinks.
+    if (!markdown.includes('[') && !markdown.includes('<')) {
+      sources.set(message.blocks, EMPTY_SOURCES)
+      return EMPTY_SOURCES
+    }
+    const root = parser.runSync(parser.parse(markdown))
     const images: string[] = []
     function collect(node: Root | RootContent): void {
       if (
@@ -55,8 +63,9 @@ function sourceReader(visuals: boolean) {
       }
     }
     collect(root)
-    sources.set(message.blocks, images)
-    return images
+    const result = images.length === 0 ? EMPTY_SOURCES : images
+    sources.set(message.blocks, result)
+    return result
   }
 }
 

@@ -1,5 +1,4 @@
 import { joinPath } from '@/lib/path'
-import '@/components/right-sidebar/file-explorer/watching/useFileExplorerWatch'
 import { getExternalFileChangeRelativePath } from '@/components/right-sidebar/file-explorer/watching/file-explorer-watch-path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { FsChangedPayload } from '../../../../../shared/file-watch/filesystem-change-event'
@@ -24,6 +23,8 @@ type WatchScope = {
   worktreePath: string
   runtimeEnvironmentId: string | null
   allowLocalWindowsWslAliases?: true
+  /** A single-file watch: only edit and preview tabs on that path match, never diffs keyed by a relative path. */
+  documentPath?: string
 }
 
 type IndexedOpenFile = {
@@ -43,6 +44,8 @@ export type EditorExternalWatchBatchPathIndex = {
   hasFolderCreates: boolean
   changes: readonly IndexedExternalWatchChange[]
   deletedOpenEditors: readonly DeletedOpenEditor[]
+  /** Tabs whose own path was deleted while this batch created it in another letter case. */
+  caseOnlyRenamedEditors: readonly OpenFile[]
   /** Tabs whose own path had no delete but an ancestor folder's did. */
   openEditorsBelowDeletedFolders: readonly DeletedOpenEditor[]
   hasCombinedDiffConsumer: boolean
@@ -91,7 +94,7 @@ class IndexedOpenFileLookup {
   readonly indexedOpenFiles = new Map<string, IndexedOpenFile>()
   readonly hasCombinedDiffConsumer: boolean
 
-  private readonly directKey: (filePath: string) => string
+  readonly directKey: (filePath: string) => string
 
   constructor(
     openFiles: OpenFile[],
@@ -99,6 +102,8 @@ class IndexedOpenFileLookup {
     private readonly allowAliases: boolean
   ) {
     this.directKey = externalChangePathKeyFor(scope.worktreePath)
+    const documentKey =
+      scope.documentPath !== undefined ? this.directKey(scope.documentPath) : undefined
     // NTFS keeps NFC and NFD names as two files, and normalizedPath folds Windows path case.
     const matchesOtherSpellings = !isCaseInsensitiveRuntimeRoot(scope.worktreePath)
     let hasCombinedDiffConsumer = false
@@ -107,6 +112,9 @@ class IndexedOpenFileLookup {
         file.worktreeId !== scope.worktreeId ||
         openFileRuntimeOwner(file) !== scope.runtimeEnvironmentId
       ) {
+        continue
+      }
+      if (file.mode === 'diff' && scope.documentPath !== undefined) {
         continue
       }
       if (
@@ -131,6 +139,9 @@ class IndexedOpenFileLookup {
         continue
       }
       if (file.mode !== 'edit' && file.mode !== 'markdown-preview') {
+        continue
+      }
+      if (documentKey !== undefined && this.directKey(file.filePath) !== documentKey) {
         continue
       }
       const identity = pathIdentity(file.filePath, allowAliases)
@@ -228,19 +239,44 @@ export function indexEditorExternalWatchBatchPaths(
     openFileLookups.set(currentOpenFiles, indexed)
     return indexed
   }
+  const documentKey =
+    scope.documentPath !== undefined
+      ? initialOpenFileLookup.directKey(scope.documentPath)
+      : undefined
   const identityOf = (file: OpenFile): LocalWindowsWslPathIdentity =>
     initialOpenFileLookup.indexedOpenFiles.get(file.id)?.identity ??
     pathIdentity(file.filePath, allowAliases)
   const matchesCreateOrUpdate = (file: OpenFile): boolean =>
+    (documentKey === undefined || initialOpenFileLookup.directKey(file.filePath) === documentKey) &&
     createOrUpdateLookup.get(identityOf(file)) !== undefined
   const rootPrefix = `${pathIdentity(scope.worktreePath, allowAliases).normalizedPath}/`
   const isBelowCreatedFolder = (file: OpenFile): boolean =>
     pathBelowFolderIn(folderCreateLookup, identityOf(file), rootPrefix) !== undefined
   const deletedOpenEditors: DeletedOpenEditor[] = []
   const openEditorsBelowDeletedFolders: DeletedOpenEditor[] = []
+  const caseOnlyRenamedEditors: OpenFile[] = []
+  const { directKey } = initialOpenFileLookup
+  let createsByLowerCasePath: Map<string, string> | undefined
   if (hasDeletes) {
     for (const { file, identity } of initialOpenFileLookup.indexedOpenFiles.values()) {
       const deletedPath = deleteLookup.get(identity!)
+      if (deletedPath && createOrUpdatePaths.size > 0) {
+        createsByLowerCasePath ??= new Map(
+          Array.from(createOrUpdatePaths, ([path, created]) => [path.toLowerCase(), created])
+        )
+        const createdPath = createsByLowerCasePath.get(
+          deletedPath.identity.normalizedPath.toLowerCase()
+        )
+        if (createdPath !== undefined) {
+          // Why: direct keys keep NFC/NFD apart; only the disk knows whether the volume folds case.
+          const createdKey = directKey(createdPath)
+          const tabKey = directKey(file.filePath)
+          if (createdKey !== tabKey && createdKey.toLowerCase() === tabKey.toLowerCase()) {
+            caseOnlyRenamedEditors.push(file)
+            continue
+          }
+        }
+      }
       if (deletedPath) {
         deletedOpenEditors.push({ file, normalizedDeletePath: deletedPath.identity.normalizedPath })
         continue
@@ -257,6 +293,7 @@ export function indexEditorExternalWatchBatchPaths(
     hasFolderCreates,
     changes: [...changesByRelativePath.values()],
     deletedOpenEditors,
+    caseOnlyRenamedEditors,
     openEditorsBelowDeletedFolders,
     hasCombinedDiffConsumer: initialOpenFileLookup.hasCombinedDiffConsumer,
     matchesCreateOrUpdate,

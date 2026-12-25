@@ -31,6 +31,8 @@ function askUserQuestionPresentation(params: unknown): AcpRequestPresentation {
 
 // Its mode commands would switch modes behind the permission picker; sign-in belongs to Orca's setup.
 export const DEVIN_ACP_DIALECT: AcpDialect = {
+  // Devin reports thought_level only for the running model; probe the others when picked.
+  probesModelEfforts: 'on-demand',
   // Devin's ask_user_question rides standard ACP elicitation; without the form cap it asks in text.
   clientCapabilities: { elicitation: { form: {} } },
   request: (method, params) =>

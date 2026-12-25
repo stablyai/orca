@@ -11,6 +11,7 @@ import {
 import type { TaskPageLinearViewStateModel } from '../../linear/use-task-page-linear-view-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const EMPTY_QUICK_FILTER_STATE: JiraQuickFilterState = { statuses: [] }
 type JiraQuickFilterModel = Pick<
@@ -60,9 +61,8 @@ export function useTaskPageJiraQuickFilters(model: JiraQuickFilterModel) {
       } catch (reason) {
         if (!cancelled) {
           setError(
-            reason instanceof Error
-              ? reason.message
-              : translate('jira.statusFilters.loadFailed', 'Could not load Jira status filters.')
+            readIpcErrorDetail(reason) ??
+              translate('jira.statusFilters.loadFailed', 'Could not load Jira status filters.')
           )
         }
       } finally {

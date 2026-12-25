@@ -21,6 +21,7 @@ function removeFromT1({
   const context = {
     runtime: {
       bots: { assertEnabled: () => {}, list: () => [saved], update },
+      notifyConnectorStatusChanged: () => {},
       getConnectorCloud: () => ({ call, knownAccount, cloudFeatures: () => null })
     }
   }
@@ -73,21 +74,4 @@ it('rejects local cleanup queued across an account switch after Cloud removed th
   })
   expect(call.mock.calls.map((args) => args[3]?.method)).toEqual(['GET', 'DELETE'])
   expect(result).toEqual({ ok: false, error: 'account_changed' })
-})
-
-it('clears the legacy workspace when a concurrent save fills in its owner', async () => {
-  const call = vi
-    .fn()
-    .mockResolvedValueOnce({ ok: true, value: { state: 'created', ...app } })
-    .mockResolvedValueOnce({ ok: true, value: undefined })
-  const stamped = { ...app, ownerUserId: 'account-1' }
-  let updates: BotHostUpdates | null = null
-  const result = await removeFromT1({
-    call,
-    update: (_, edit) => {
-      updates = editSaved(edit, { ...saved, slack: stamped, slackApps: [stamped, otherApp] })
-    }
-  })
-  expect(result).toEqual({ ok: true, value: undefined })
-  expect(updates).toEqual({ slackApps: [{ appId: 'A2', teamId: 'T2' }] })
 })

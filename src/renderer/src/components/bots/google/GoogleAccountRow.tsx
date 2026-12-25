@@ -16,33 +16,29 @@ import type {
   GoogleAccountView,
   GoogleStatusView
 } from '../../../../../shared/google/google-connect-types'
-import {
-  GOOGLE_SERVICE_INFO,
-  type GoogleServiceChoice
-} from '../../../../../shared/google/google-scopes'
+import type { GoogleServiceChoice } from '../../../../../shared/google/google-scopes'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { joinSentences } from '../../../../../shared/text/sentence-joining'
-import { STATUS_DOT_CLASSES } from '../bot-connector-row-parts'
+import { STATUS_DOT_CLASSES } from '../connectors/bot-connector-row-parts'
 import {
   googleAccountChoices,
   googleSignInChoices,
   googleReadinessFixer,
+  useGoogleAdminCopy,
   useRecheckWhileBroken
 } from './google-account-readiness'
 import { GoogleAddServiceDialog } from './GoogleAddServiceDialog'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { googleAccountApp } from '../../../../../shared/google/google-account-app'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { disconnectGoogle, refreshGoogle } from './google-connect-client'
 import {
   googleFixLabel,
   googleProblems,
   googleReadinessFace,
-  googleRowProblem
+  googleRowProblem,
+  googleServiceLabel
 } from './google-copy'
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 /**
  * One Google account in Settings › Google, styled like the GitHub accounts list: its services or its
@@ -88,10 +84,12 @@ export function GoogleAccountRow({
     problems[0] ??
     null
   useRecheckWhileBroken(target, connected && problem?.readiness.state === 'api-disabled')
+  const admin = useGoogleAdminCopy(app.clientId)
   const fix = googleReadinessFixer({
     target,
     account,
-    ...app,
+    projectId: app.projectId,
+    onCopyForAdmin: admin.copyForAdmin,
     onAllowAgain: (services) => signIn?.(services, account.email)
   })
   const face = problem ? googleReadinessFace(problem.readiness) : null
@@ -103,7 +101,7 @@ export function GoogleAccountRow({
   const servicesLine = new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
     (['gmail', 'calendar', 'drive'] as const)
       .filter((service) => ready.has(service))
-      .map((service) => GOOGLE_SERVICE_INFO[service].label)
+      .map((service) => googleServiceLabel(service))
   )
 
   const disconnect = async (revoke: boolean): Promise<void> => {
@@ -136,7 +134,7 @@ export function GoogleAccountRow({
     })
     if (confirmed) {
       await disconnectGoogle(target, account.email, revoke).catch((error: unknown) =>
-        toast.error(errorText(error))
+        toast.error(errorMessage(error))
       )
     }
   }
@@ -144,12 +142,12 @@ export function GoogleAccountRow({
   const makeDefault = (): void => {
     void callRuntimeRpc(target, 'google.default.set', { account: account.email })
       .then(() => refreshGoogle(target))
-      .catch((error: unknown) => toast.error(errorText(error)))
+      .catch((error: unknown) => toast.error(errorMessage(error)))
   }
 
   return (
-    <div className="flex items-center gap-3 px-3 py-2">
-      <div className="min-w-0 flex-1">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+      <div className="min-w-0 grow basis-40">
         <p className="flex min-w-0 items-center gap-2 text-sm font-medium">
           <span className="truncate">{account.email}</span>
           {isDefault ? (
@@ -168,58 +166,70 @@ export function GoogleAccountRow({
         ) : (
           <p className="truncate text-xs text-muted-foreground">{servicesLine}</p>
         )}
+        {admin.statusRegion}
         {!connected && account.googleError ? (
           <p className="text-xs break-words text-muted-foreground">{account.googleError}</p>
         ) : null}
       </div>
-      {!connected ? (
-        signIn ? (
-          <Button size="sm" onClick={() => signIn(googleSignInChoices(account), account.email)}>
-            {t('bots.google.reconnect', 'Reconnect')}
-          </Button>
-        ) : null
-      ) : problem && fixLabel ? (
-        <Button size="sm" variant="outline" onClick={() => fix(problem.readiness)}>
-          {googleFixLabel(fixLabel)}
-        </Button>
-      ) : null}
-      {canSetDefault && !isDefault ? (
-        <Button size="sm" variant="outline" onClick={makeDefault}>
-          {t('bots.google.setDefault', 'Set as default')}
-        </Button>
-      ) : null}
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
+      {/* One group, so the actions move under the email together instead of splitting across lines. */}
+      {/* A label wider than the row wraps inside its button instead of passing the list's edge. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 *:h-auto *:min-h-8 *:max-w-full *:py-1 *:whitespace-normal">
+        {!connected ? (
+          signIn ? (
+            <Button size="sm" onClick={() => signIn(googleSignInChoices(account), account.email)}>
+              {t('bots.google.reconnect', 'Reconnect')}
+            </Button>
+          ) : null
+        ) : problem && fixLabel ? (
           <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('bots.google.accountActions', '{{email}} actions', {
-              email: account.email
-            })}
+            size="sm"
+            variant="outline"
+            disabled={fixLabel === 'copy-for-admin' && !app.clientId}
+            onClick={() => fix(problem.readiness)}
           >
-            <Ellipsis />
+            {fixLabel === 'copy-for-admin' && admin.copiedLabel
+              ? admin.copiedLabel
+              : googleFixLabel(fixLabel)}
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {connected && signIn ? (
-            <>
-              <DropdownMenuItem onSelect={() => setAdding(true)}>
-                <Plus />
-                {t('bots.google.addServiceMenu', 'Add a service…')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
-          ) : null}
-          <DropdownMenuItem variant="destructive" onSelect={() => void disconnect(false)}>
-            <Unplug />
-            {t('bots.google.disconnect.remove', 'Remove from this computer')}
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onSelect={() => void disconnect(true)}>
-            <Unplug />
-            {t('bots.google.disconnect.revoke', 'Remove and revoke at Google')}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        ) : null}
+        {canSetDefault && !isDefault ? (
+          <Button size="sm" variant="outline" onClick={makeDefault}>
+            {t('bots.google.setDefault', 'Set as default')}
+          </Button>
+        ) : null}
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('bots.google.accountActions', '{{email}} actions', {
+                email: account.email
+              })}
+            >
+              <Ellipsis />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {connected && signIn ? (
+              <>
+                <DropdownMenuItem onSelect={() => setAdding(true)}>
+                  <Plus />
+                  {t('bots.google.addServiceMenu', 'Add a service…')}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
+            <DropdownMenuItem variant="destructive" onSelect={() => void disconnect(false)}>
+              <Unplug />
+              {t('bots.google.disconnect.remove', 'Remove from this computer')}
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onSelect={() => void disconnect(true)}>
+              <Unplug />
+              {t('bots.google.disconnect.revoke', 'Remove and revoke at Google')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
       {signIn ? (
         <GoogleAddServiceDialog
           open={adding}

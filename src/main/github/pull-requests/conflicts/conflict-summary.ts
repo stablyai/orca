@@ -1,8 +1,11 @@
+import { GIT_MERGE_PREVIEW_TIMEOUT_MS } from '../../../../shared/git/commands/git-command-timeout'
 import type { PRConflictSummary } from '../../../../shared/github/pull-requests/pull-request-types'
 import {
   isUnsupportedMergeTreeMergeBaseError,
   isUnsupportedMergeTreeWriteTreeError
 } from '../../../../shared/git/branches/git-merge-tree-capability'
+import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
+import { findGitHubRemoteNameForRepository } from '../../repositories/github-api-repository-remote-probe'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../../git/command-runner/git-environment/git-process-env'
 import {
@@ -16,13 +19,11 @@ import { withLocalGitCapabilityCacheForExecution } from '../../../git/command-ru
 import {
   buildConflictSummaryCacheKey,
   dedupeBaseOidResolve,
-  dedupeSummaryDerivation,
+  cachedConflictSummary,
   getConflictSummaryGitRuntimeKey,
-  readCachedSummary,
   readFreshBaseTipResolution,
   rememberUnresolvedBaseTip,
-  storeResolvedBaseTip,
-  storeCachedSummary
+  storeResolvedBaseTip
 } from './conflict-summary-cache'
 
 type LocalGitExecOptions = Pick<GitRuntimeOptions, 'wslDistro' | 'admissionTier'>
@@ -47,11 +48,18 @@ export async function getPRConflictSummary(
   baseRefName: string,
   baseRefOid: string,
   headRefOid: string,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  baseRepository: GitHubRepositoryIdentity | null = null
 ): Promise<PRConflictSummary | undefined> {
+  // From a fork, origin is the contributor's copy and its base branch can be far behind.
+  const remoteName =
+    (baseRepository &&
+      (await findGitHubRemoteNameForRepository(repoPath, baseRepository, localGitOptions))) ||
+    'origin'
   // Use GitHub's head OID when no local branch exists, and refresh the live base to match current mergeability.
   const latestBaseOid = await resolveLatestBaseOidThrottled(
     repoPath,
+    remoteName,
     baseRefName,
     baseRefOid,
     localGitOptions
@@ -61,71 +69,42 @@ export async function getPRConflictSummary(
   const summaryKey = buildConflictSummaryCacheKey(
     runtimeKey,
     repoPath,
+    remoteName,
     baseRefName,
     headRefOid,
     latestBaseOid
   )
-  const cached = readCachedSummary(summaryKey)
-  if (cached) {
-    return cached.value
-  }
+  return cachedConflictSummary(
+    summaryKey,
+    localGitOptions.admissionTier === 'background',
+    async () => {
+      const mergeBase = await resolveMergeBase(repoPath, headRefOid, latestBaseOid, localGitOptions)
+      const [commitsBehind, files] = await Promise.all([
+        countCommits(repoPath, `${headRefOid}..${latestBaseOid}`, localGitOptions),
+        loadConflictingFiles(repoPath, mergeBase, headRefOid, latestBaseOid, localGitOptions)
+      ])
 
-  // Distinct pinned base snapshots can resolve to one live tip; dedupe by the actual commit pair.
-  return dedupeSummaryDerivation(summaryKey, () =>
-    derivePRConflictSummary(
-      repoPath,
-      baseRefName,
-      headRefOid,
-      latestBaseOid,
-      summaryKey,
-      localGitOptions
-    )
-  )
-}
-
-async function derivePRConflictSummary(
-  repoPath: string,
-  baseRefName: string,
-  headRefOid: string,
-  latestBaseOid: string,
-  summaryKey: string,
-  localGitOptions: LocalGitExecOptions
-): Promise<PRConflictSummary | undefined> {
-  const cached = readCachedSummary(summaryKey)
-  if (cached) {
-    return cached.value
-  }
-
-  try {
-    const mergeBase = await resolveMergeBase(repoPath, headRefOid, latestBaseOid, localGitOptions)
-    const [commitsBehind, files] = await Promise.all([
-      countCommits(repoPath, `${headRefOid}..${latestBaseOid}`, localGitOptions),
-      loadConflictingFiles(repoPath, mergeBase, headRefOid, latestBaseOid, localGitOptions)
-    ])
-
-    const summary = {
-      baseRef: baseRefName,
-      baseCommit: latestBaseOid.slice(0, 7),
-      commitsBehind,
-      files,
-      ...(files.length === 0 ? { localMergeState: 'clean' as const } : {})
+      return {
+        baseRef: baseRefName,
+        ...(remoteName === 'origin' ? {} : { baseRemote: remoteName }),
+        baseCommit: latestBaseOid.slice(0, 7),
+        commitsBehind,
+        files,
+        ...(files.length === 0 ? { localMergeState: 'clean' as const } : {})
+      }
     }
-    storeCachedSummary(summaryKey, summary)
-    return summary
-  } catch {
-    storeCachedSummary(summaryKey, undefined)
-    return undefined
-  }
+  )
 }
 
 async function resolveLatestBaseOidThrottled(
   repoPath: string,
+  remoteName: string,
   baseRefName: string,
   fallbackBaseOid: string,
   localGitOptions: LocalGitExecOptions
 ): Promise<string> {
   const runtimeKey = getConflictSummaryGitRuntimeKey(localGitOptions.wslDistro)
-  const baseKey = buildConflictSummaryCacheKey(runtimeKey, repoPath, baseRefName)
+  const baseKey = buildConflictSummaryCacheKey(runtimeKey, repoPath, remoteName, baseRefName)
   const cachedResolution = readFreshBaseTipResolution(baseKey)
   if (cachedResolution) {
     return cachedResolution.kind === 'resolved' ? cachedResolution.oid : fallbackBaseOid
@@ -136,7 +115,7 @@ async function resolveLatestBaseOidThrottled(
     if (freshResolution) {
       return freshResolution
     }
-    const oid = await resolveLatestBaseOid(repoPath, baseRefName, localGitOptions)
+    const oid = await resolveLatestBaseOid(repoPath, remoteName, baseRefName, localGitOptions)
     if (oid) {
       storeResolvedBaseTip(baseKey, oid)
       return { kind: 'resolved', oid }
@@ -149,10 +128,10 @@ async function resolveLatestBaseOidThrottled(
 
 async function resolveLatestBaseOid(
   repoPath: string,
+  remoteName: string,
   baseRefName: string,
   localGitOptions: LocalGitExecOptions
 ): Promise<string | null> {
-  const remoteName = 'origin'
   const trackingRef = `refs/remotes/${remoteName}/${baseRefName}`
   remoteFetches ??= new RuntimeRemoteFetchController()
   // Keep cards available offline: failed refreshes fall back to local refs, then GitHub's base OID.
@@ -247,6 +226,9 @@ async function loadConflictingFiles(
         ) =>
           gitExecFileAsync(args, {
             ...backgroundReadOptions(repoPath, localGitOptions),
+            ...(localGitOptions.admissionTier === 'background'
+              ? { timeout: GIT_MERGE_PREVIEW_TIMEOUT_MS }
+              : {}),
             ...(env ? { env } : {}),
             ...(observeChildTermination ? { observeChildTermination } : {})
           })

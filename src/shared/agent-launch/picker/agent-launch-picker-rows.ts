@@ -70,6 +70,11 @@ export function agentMenuRowReady(row: NewTabAgentMenuRow): boolean {
   return row.kind === 'cli' || row.kind === 'terminal' || (row.kind === 'chat' && !row.setup)
 }
 
+/** The agent is installed, but its CLI must be updated before it can chat. */
+export function agentMenuRowTooOld(row: NewTabAgentMenuRow): boolean {
+  return row.kind === 'chat-unavailable' && row.reason === 'too-old'
+}
+
 /** The same readiness for a whole-agent row showing `surface`: its chat must not be one that installs the agent first. */
 export function agentPickerSurfaceReady(
   entry: { rows: readonly NewTabAgentMenuRow[] },
@@ -90,6 +95,9 @@ export function buildNewTabAgentMenuRows(args: {
   chatProgram: (agent: TuiAgent) => ChatProgramObservation
   /** Offer chats for agents the host lacks: the chat walks through installing and signing in. */
   offerAgentSetup?: boolean
+  /** Even when the default surface is terminal, include installed chat-only agents (no CLI) and say
+   *  which CLIs are too old to chat. */
+  includeChatOnlyInstalled?: boolean
   hostPlatform?: string | null
 }): NewTabAgentMenuRow[] {
   const { settings } = args
@@ -104,6 +112,9 @@ export function buildNewTabAgentMenuRows(args: {
   const runnable: TuiAgent[] = []
   const unavailable = new Map<TuiAgent, ChatUnavailableReason>()
   const chatAgents = filterEnabledTuiAgents(args.chatAgents, settings?.disabledTuiAgents)
+  const canOpen = (agent: TuiAgent): boolean =>
+    chatProgramOffered(args.chatProgram(agent)) ||
+    (args.chatProgram(agent) === 'unknown' && installed.includes(agent))
   // Only uninstalled programs: an unreadable one stays a failed check, never an install prompt.
   const needsSetup = (agent: TuiAgent): boolean =>
     args.offerAgentSetup === true &&
@@ -113,23 +124,27 @@ export function buildNewTabAgentMenuRows(args: {
     ['missing', 'installable'].includes(args.chatProgram(agent))
   const chatToo = new Set<TuiAgent>()
   for (const agent of chatAgents) {
-    const program = args.chatProgram(agent)
-    const terminalInstalled = installed.includes(agent)
-    const canOpen = chatProgramOffered(program) || (program === 'unknown' && terminalInstalled)
-    const displayed =
-      nativeChatPreferenceFor(settings, agent) ||
-      (!terminalInstalled && chatProgramInstalled(program))
-    if (!displayed && (!terminalInstalled || !canOpen)) {
+    // A refused chat-only install is not this host's agent, so the install-first fallback stays.
+    const chatOnly =
+      args.includeChatOnlyInstalled === true &&
+      !installed.includes(agent) &&
+      chatProgramInstalled(args.chatProgram(agent)) &&
+      args.hostChatAnswer(agent) === 'yes'
+    const displayed = chatOnly || nativeChatPreferenceFor(settings, agent)
+    if (!displayed && (!installed.includes(agent) || !canOpen(agent))) {
       continue
     }
     const answer = args.hostChatAnswer(agent)
     if (!displayed) {
       if (answer === 'yes') {
         chatToo.add(agent)
+      } else if (answer === 'too-old' && args.includeChatOnlyInstalled) {
+        unavailable.set(agent, 'too-old')
       }
       continue
     }
-    if (answer === 'yes' && (canOpen || needsSetup(agent))) {
+    const program = args.chatProgram(agent)
+    if (answer === 'yes' && (canOpen(agent) || needsSetup(agent))) {
       runnable.push(agent)
     } else {
       unavailable.set(

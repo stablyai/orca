@@ -26,6 +26,11 @@ hands → probe once more → `rename` in one syscall → verify we kept it.
 - **Never collapse "can't tell" into "dead."** Only `connected` means occupied; only
   `refused`/`missing` prove death. A timeout or `EPERM` proves nothing and must decline — treating
   it as death deletes an endpoint still serving every terminal on the host.
+- **A signal-live PID is not a live daemon.** `kill(pid, 0)` and `EPERM` only say some process
+  holds the number, and the OS hands a dead daemon's PID to unrelated processes. Launch guards veto
+  only on identity (argv plus start time, `daemon-guard-liveness.ts`); an owner that cannot be
+  inspected delays a launch for a bounded grace while the endpoint stays proven dead, and never
+  blocks it forever.
 - **`link` first, never an unconditional `rename`.** `rename` replaces whatever it finds, so it
   would let a starting daemon destroy a healthy one. `link` fails loudly and forces the liveness
   question.

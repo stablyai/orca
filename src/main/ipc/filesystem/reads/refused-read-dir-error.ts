@@ -4,7 +4,7 @@ import {
   WslDistroNotInstalledError
 } from '../../../wsl/discovery/wsl-distro-unregistered-read'
 import { broadcastWhenRefusedWslDistroRuns } from '../../preflight/preflight-wsl-refusal-retry'
-import { isWslDistroStillUsedByProjects } from '../wsl-distro-still-used'
+import { wslDistrosInUseBy } from '../wsl-distro-still-used'
 
 /**
  * The error fs:readDir rethrows. A stopped distro's refusal also asks main to tell renderers once
@@ -20,7 +20,7 @@ export async function explainRefusedReadDir(
   if (!args.connectionId && !(explained instanceof WslDistroNotInstalledError)) {
     void broadcastWhenRefusedWslDistroRuns(error, {
       key: 'fs-read',
-      stillWanted: (distro) => isWslDistroStillUsedByProjects(store, distro)
+      inUse: wslDistrosInUseBy(store)
     })
   }
   return explained

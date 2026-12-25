@@ -1,11 +1,8 @@
+import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { RateLimitServiceLiveUsage } from './service-live-usage'
-import {
-  hasKnownProvenanceChange,
-  hasUsageWindows,
-  withoutResetWindows
-} from './service-result-policy'
+import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
 import {
   MIN_REFETCH_MS,
   normalizeClaudeConfigDir,
@@ -13,11 +10,16 @@ import {
   type GatedUsageProvider,
   type ProviderUsagePolicy
 } from './service-types'
+import * as sibling from './service-sibling-provider-result'
+import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { claudeOAuthUsageDisabledResult } from '../providers/claude/claude-usage-result'
+import {
+  claudeOAuthUsageDisabledResult,
+  isClaudeNonSubscriptionUsage
+} from '../providers/claude/claude-usage-result'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
@@ -153,12 +155,35 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     )
   }
 
-  // Claude's Retry-After and Antigravity's interactive sign-in hold bind automated checks; user refreshes may pass.
+  // User refreshes can bypass automated Retry-After and interactive sign-in holds.
   protected shouldSkipAutomatedFetch(
     provider: ActiveRateLimitProvider,
     limits: ProviderRateLimits | null
   ): boolean {
-    return (provider === 'claude' || provider === 'antigravity') && this.isRetryAfterActive(limits)
+    return (
+      (provider === 'claude' || provider === 'antigravity' || provider === 'mistral-vibe') &&
+      this.isRetryAfterActive(limits)
+    )
+  }
+
+  protected resolveMistralVibeFetch(
+    settled: sibling.SettledProviderResult | null,
+    cycle: FetchAllCyclePrepared
+  ): ProviderRateLimits | null {
+    if (!this.isProviderUsageEnabled('mistral-vibe')) {
+      return providerDisabledUsageSnapshot('mistral-vibe')
+    }
+    if (cycle.providerSignals['mistral-vibe'].aborted) {
+      return this.state.mistralVibe
+    }
+    const previous = cycle.previousState.mistralVibe
+    if (!settled) {
+      // A Retry-After hold can outlast the monthly window.
+      return previous && withoutResetWindows(previous, Date.now())
+    }
+    const fresh = sibling.settleSiblingProviderResult('mistral-vibe', settled)
+    this.trackActiveFailureStreak('mistral-vibe', fresh)
+    return this.applyStalePolicy(fresh, previous)
   }
 
   protected resolveClaudeFetchApply(
@@ -168,13 +193,14 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     if (!this.isClaudeOAuthUsageEnabled()) {
       return this.claudeUsageWithoutOAuth()
     }
-    this.lastClaudeCheckCompletedAt = fresh.updatedAt
+    this.recordClaudeCheck(fresh)
     // Failed OAuth must preserve newer live display while forwarding Retry-After to the poll gate.
     const current = this.state.claude
     if (
       fresh.status !== 'ok' &&
       fresh.status !== 'unavailable' &&
       fresh.usageMetadata?.failureKind !== 'missing-credentials' &&
+      !isClaudeNonSubscriptionUsage(fresh) &&
       current &&
       !hasKnownProvenanceChange(current, fresh) &&
       this.isLiveClaudeUsageFresh(current)
@@ -186,10 +212,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     }
     // Setup-token/no-OAuth-scope sign-ins can only update via live statusline; keep non-reset live windows.
     const keptLive = keepLiveClaudeOnMissingOAuthScope(fresh, current, Date.now())
-    if (keptLive) {
-      return keptLive
-    }
-    return this.applyFetchAlongsideLive(fresh, previous, current)
+    return keptLive ?? this.applyFetchAlongsideLive(fresh, previous, current)
   }
 
   /** Kept for the switcher, and a sign-out so automatic switching doesn't return to it. */
@@ -199,7 +222,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
       reading?.usageMetadata?.readingAccount ?? reading?.usageMetadata?.attemptedAccount
     return (
       !!reading &&
-      (hasUsageWindows(reading) || usageSignedOutAt(reading) !== undefined) &&
+      (hasUsageData(reading) || usageSignedOutAt(reading) !== undefined) &&
       (!source || (source.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]) === accountId)
     )
   }
@@ -274,6 +297,11 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     ) {
       return
     }
+    if (authPreparation?.provenance === 'profile:unavailable' || authPreparation?.usageError) {
+      this.liveClaudeUsage = null
+      this.lastClaudeAuthSnapshot = null
+      return
+    }
     const snapshot = {
       // System Default uses the user config folder without injecting a managed one.
       configDir: normalizeClaudeConfigDir(
@@ -291,6 +319,18 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     ) {
       this.liveClaudeUsage = null
     }
-    this.lastClaudeAuthSnapshot = snapshot
+    const last = this.lastClaudeAuthSnapshot
+    this.lastClaudeAuthSnapshot =
+      last?.provenance === snapshot.provenance && last.configDir === snapshot.configDir
+        ? { ...snapshot, checkedAt: last.checkedAt }
+        : snapshot
+  }
+
+  protected claudeWatchConfigDir(
+    authPreparation?: ClaudeRuntimeAuthPreparation
+  ): string | null | undefined {
+    return this.lastClaudeAuthSnapshot
+      ? this.lastClaudeAuthSnapshot.configDir
+      : authPreparation?.configDir
   }
 }

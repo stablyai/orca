@@ -6,6 +6,7 @@ import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/
 import type { SlashCommandSuggestion } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import {
   isNativeChatSideChatCommand,
+  nativeChatSideChatCommandToken,
   parseNativeChatSideChatDraft,
   withNativeChatSideChatCommands
 } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
@@ -19,6 +20,7 @@ import {
 } from '../../drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
 import { promptHasAttachmentReferences } from '../editor/native-chat-prompt-document'
+import { promptHasAgentReferences } from './native-chat-agent-reference-send'
 
 export function withNativeChatSideChatRows(
   commands: readonly SlashCommandSuggestion[],
@@ -71,8 +73,8 @@ export function useNativeChatSideChatCommand(args: {
   const matchesDraft = useCallback(
     (draft: string) =>
       sideChat !== undefined &&
-      !isPickedSkill(draft) &&
-      parseNativeChatSideChatDraft(draft) !== null,
+      nativeChatSideChatCommandToken(draft) !== null &&
+      !isPickedSkill(draft),
     [isPickedSkill, sideChat]
   )
   const opening = useCallback(
@@ -103,7 +105,7 @@ export function useNativeChatSideChatCommand(args: {
         nativeChatPendingAttachmentSnapshot(draftScopeKey).length > 0 ||
         promptHasAttachmentReferences(submitted.document) ||
         NATIVE_CHAT_PASTED_TEXT_TOKEN.test(draft) ||
-        mayHoldAgentReferences(draft)
+        (mayHoldAgentReferences(draft) && promptHasAgentReferences(submitted.document))
       ) {
         onError(
           translate(
@@ -129,11 +131,13 @@ export function useNativeChatSideChatCommand(args: {
           }
           return
         }
-        if (result.started && clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted)) {
-          if (isCurrent()) {
-            onError(null)
-            setCaret(0)
-          }
+        if (
+          result.started &&
+          clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted) &&
+          isCurrent()
+        ) {
+          onError(null)
+          setCaret(0)
         }
       })
       return true

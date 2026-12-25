@@ -5,7 +5,7 @@ import {
   contextUsageRingReadout,
   type NativeChatContextUsageSummary
 } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
-import { ListGroup, ListRow, SectionHeader } from '../../../../components/list/ListGroup'
+import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   pressedStyle,
@@ -45,6 +45,67 @@ function contextTint(percentage: number, colors: MobilePalette): string {
       : colors.textSecondary
 }
 
+/** A ring that fills with the share of the window used. */
+function ContextRing({ filled, tint }: { filled: number; tint: string }): React.JSX.Element {
+  return (
+    <Svg
+      width={RING_SIZE}
+      height={RING_SIZE}
+      viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
+      style={ringStyles.ring}
+      pointerEvents="none"
+    >
+      <Circle
+        cx={RING_SIZE / 2}
+        cy={RING_SIZE / 2}
+        r={RING_RADIUS}
+        fill="none"
+        stroke={tint}
+        strokeWidth={RING_STROKE}
+        opacity={0.25}
+      />
+      <Circle
+        cx={RING_SIZE / 2}
+        cy={RING_SIZE / 2}
+        r={RING_RADIUS}
+        fill="none"
+        stroke={tint}
+        strokeWidth={RING_STROKE}
+        strokeLinecap="round"
+        strokeDasharray={RING_CIRCUMFERENCE}
+        strokeDashoffset={RING_CIRCUMFERENCE * (1 - filled / 100)}
+      />
+    </Svg>
+  )
+}
+
+/** The options sheet's header button: the ring, which opens the Context page. */
+export function MobileNativeChatContextRingButton({
+  usage,
+  onPress
+}: {
+  usage: NativeChatContextUsageSummary
+  onPress: () => void
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const { filled } = contextUsageRingReadout(usage)
+  const used = t('chat.contextUsage.used', '{{percent}}% used', {
+    percent: String(Math.round(filled))
+  })
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${t('chat.contextUsage.title', 'Context')}, ${used}`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.ringButton, pressed && pressedStyle]}
+    >
+      <ContextRing filled={filled} tint={contextTint(usage.percentage, colors)} />
+    </Pressable>
+  )
+}
+
 /** The composer's one context line, shown only near the window's end; the options sheet has the rest. */
 export const MobileNativeChatContextLimitLine = memo(function MobileNativeChatContextLimitLine({
   usage,
@@ -61,34 +122,7 @@ export const MobileNativeChatContextLimitLine = memo(function MobileNativeChatCo
   const left = String(Math.max(0, 100 - Math.round(filled)))
   return (
     <View style={styles.line} testID="native-chat-context-usage">
-      <Svg
-        width={RING_SIZE}
-        height={RING_SIZE}
-        viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
-        style={ringStyles.ring}
-        pointerEvents="none"
-      >
-        <Circle
-          cx={RING_SIZE / 2}
-          cy={RING_SIZE / 2}
-          r={RING_RADIUS}
-          fill="none"
-          stroke={tint}
-          strokeWidth={RING_STROKE}
-          opacity={0.25}
-        />
-        <Circle
-          cx={RING_SIZE / 2}
-          cy={RING_SIZE / 2}
-          r={RING_RADIUS}
-          fill="none"
-          stroke={tint}
-          strokeWidth={RING_STROKE}
-          strokeLinecap="round"
-          strokeDasharray={RING_CIRCUMFERENCE}
-          strokeDashoffset={RING_CIRCUMFERENCE * (1 - filled / 100)}
-        />
-      </Svg>
+      <ContextRing filled={filled} tint={tint} />
       <Text style={[styles.lineText, { color: tint }]} numberOfLines={1}>
         {t('chat.contextUsage.left', '{{percent}}% context left', { percent: left })}
       </Text>
@@ -109,11 +143,12 @@ export const MobileNativeChatContextLimitLine = memo(function MobileNativeChatCo
 // The line is 22 pt tall; the slop grows Compact to a 44 pt target.
 const HIT_SLOP = { top: 11, bottom: 11, left: spacing.sm, right: spacing.sm }
 
-/** The options sheet's Context section: the share used with its bar, then Compact. */
+/** The options sheet's Context page: the share used with its bar, and Compact at the row's end. */
 export function MobileNativeChatContextSection({
   usage,
-  onCompact
-}: MobileNativeChatContext): React.JSX.Element | null {
+  onCompact,
+  onClose
+}: MobileNativeChatContext & { onClose: () => void }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -122,35 +157,38 @@ export function MobileNativeChatContextSection({
   }
   const { filled } = contextUsageRingReadout(usage)
   return (
-    <>
-      <SectionHeader title={t('chat.contextUsage.title', 'Context')} />
-      <ListGroup>
-        <ListRow
-          key="usage"
-          title={t('chat.contextUsage.used', '{{percent}}% used', {
-            percent: String(Math.round(filled))
-          })}
-          detail={
-            <View style={styles.track}>
-              <View
-                style={[
-                  styles.fill,
-                  { width: `${filled}%`, backgroundColor: contextTint(usage.percentage, colors) }
-                ]}
-              />
-            </View>
-          }
-        />
-        {onCompact ? (
-          <ListRow
-            key="compact"
-            title={t('chat.contextUsage.compact', 'Compact')}
-            accent
-            onPress={onCompact}
-          />
-        ) : null}
-      </ListGroup>
-    </>
+    <ListGroup>
+      <ListRow
+        title={t('chat.contextUsage.used', '{{percent}}% used', {
+          percent: String(Math.round(filled))
+        })}
+        detail={
+          <View style={styles.track}>
+            <View
+              style={[
+                styles.fill,
+                { width: `${filled}%`, backgroundColor: contextTint(usage.percentage, colors) }
+              ]}
+            />
+          </View>
+        }
+        accessory={
+          onCompact ? (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={HIT_SLOP}
+              onPress={() => {
+                onClose()
+                onCompact()
+              }}
+              style={({ pressed }) => pressed && pressedStyle}
+            >
+              <Text style={styles.compact}>{t('chat.contextUsage.compact', 'Compact')}</Text>
+            </Pressable>
+          ) : undefined
+        }
+      />
+    </ListGroup>
   )
 }
 
@@ -178,6 +216,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontSize: typography.bodySize,
     fontWeight: '500'
   },
+  // A 44 pt target around the 16 pt ring.
+  ringButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   track: {
     height: 4,
     marginTop: spacing.sm,

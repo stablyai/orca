@@ -1,5 +1,5 @@
 import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -101,6 +101,7 @@ export function NativeChatResumeToastRow({
   age,
   busy,
   remote,
+  brief = false,
   onAction
 }: {
   row: ResumeToastRow
@@ -109,20 +110,59 @@ export function NativeChatResumeToastRow({
   age: string
   busy: boolean
   remote: boolean
+  brief?: boolean
   onAction: (action: ResumeFailureAction, sessionId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const actions = rowActions(row, remote, t)
-  const reason = row.openOnly
-    ? t('auto.components.NativeChatResumeFailureGuidance.fallbackShort', 'Couldn’t resume.')
-    : row.failure
-      ? resumeFailureGuidance(row.failure, t).text
-      : row.state === 'needs-you' || row.state === 'stopped'
-        ? resumeActivityLabel(row.candidate.activity, t)?.summary
-        : undefined
+  const actions: ResumeFailureAction[] = brief
+    ? row.candidate.surface === 'terminal'
+      ? []
+      : ['open']
+    : rowActions(row, remote, t)
+  const reason = brief
+    ? undefined
+    : row.openOnly
+      ? t('auto.components.NativeChatResumeFailureGuidance.fallbackShort', 'Couldn’t resume.')
+      : row.failure
+        ? resumeFailureGuidance(row.failure, t).text
+        : row.state === 'needs-you' || row.state === 'stopped'
+          ? resumeActivityLabel(row.candidate.activity, t)?.summary
+          : undefined
   const fullName = bot ? `${name} · ${bot.name}` : name
+  const actionButtons = actions.map((action, index) => (
+    <Button
+      key={action}
+      variant={
+        action === 'dismiss'
+          ? 'muted-field-icon'
+          : index === actions.length - 1
+            ? 'outline'
+            : 'ghost'
+      }
+      size="xs"
+      className={
+        brief
+          ? undefined
+          : index === actions.length - 1
+            ? 'ml-auto'
+            : index === 0
+              ? '-ml-2'
+              : undefined
+      }
+      // Open is read-only, so it stays available. Another chat's Resume runs beside
+      // a resume in flight; a dismissal waits for it, and a chat in it waits for its
+      // reply.
+      disabled={action === 'open' ? false : action === 'dismiss' ? busy : row.held === true}
+      aria-label={`${actionLabel(action, row, t)}: ${fullName}`}
+      onClick={() => onAction(action, row.candidate.sessionId)}
+    >
+      {actionLabel(action, row, t)}
+    </Button>
+  ))
   return (
-    <li className="flex min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent/40">
+    <li
+      className={`flex min-w-0 gap-2 rounded-md px-2 py-1.5 hover:bg-accent/40 ${brief ? 'items-center' : 'items-start'}`}
+    >
       <StateMark row={row} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
@@ -139,8 +179,9 @@ export function NativeChatResumeToastRow({
             </span>
           )}
           <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{age}</span>
+          {brief && actionButtons}
         </div>
-        {(reason || actions.length > 0) && (
+        {!brief && (reason || actions.length > 0) && (
           <div
             className={`mt-0.5 flex min-w-0 flex-wrap items-center gap-y-0.5 ${actions.length > 1 ? 'gap-x-3' : 'gap-x-1'}`}
           >
@@ -154,32 +195,7 @@ export function NativeChatResumeToastRow({
             )}
             {actions.length > 0 && (
               <div className="flex max-w-full min-w-0 grow flex-wrap items-center gap-1">
-                {actions.map((action, index) => (
-                  <Button
-                    key={action}
-                    variant={
-                      action === 'dismiss'
-                        ? 'muted-field-icon'
-                        : index === actions.length - 1
-                          ? 'outline'
-                          : 'ghost'
-                    }
-                    size="xs"
-                    className={
-                      index === actions.length - 1 ? 'ml-auto' : index === 0 ? '-ml-2' : undefined
-                    }
-                    // Open is read-only, so it stays available. Another chat's Resume runs beside
-                    // a resume in flight; a dismissal waits for it, and a chat in it waits for its
-                    // reply.
-                    disabled={
-                      action === 'open' ? false : action === 'dismiss' ? busy : row.held === true
-                    }
-                    aria-label={`${actionLabel(action, row, t)}: ${fullName}`}
-                    onClick={() => onAction(action, row.candidate.sessionId)}
-                  >
-                    {actionLabel(action, row, t)}
-                  </Button>
-                ))}
+                {actionButtons}
               </div>
             )}
           </div>

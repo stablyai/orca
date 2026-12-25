@@ -1,5 +1,5 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { basename } from '@/lib/path'
+import { editorTabFileName } from '../../../../../../shared/workspace-layout/editor-tabs/editor-tab-file-name'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -12,7 +12,7 @@ function getBaseLabel(file: OpenFile, variant: EditorLabelVariant): string {
     case 'relativePath':
       return file.relativePath
     case 'fileName':
-      return basename(file.relativePath)
+      return editorTabFileName(file.relativePath, file.filePath)
   }
 }
 
@@ -70,6 +70,15 @@ export function getEditorDisplayLabel(
     return t('auto.components.editor.editorLabels.allChanges', 'All Changes')
   }
   if (source === 'combined-uncommitted') {
+    if (file.combinedAreaFilter === 'staged') {
+      return t('auto.components.editor.editorLabels.stagedChanges', 'Staged Changes')
+    }
+    if (file.combinedAreaFilter === 'unstaged') {
+      return t('auto.components.editor.EditorViewToggle.4837f3f578', 'Changes')
+    }
+    if (file.combinedAreaFilter === 'untracked') {
+      return t('auto.components.editor.CombinedDiffViewer.untrackedFiles', 'Untracked Files')
+    }
     return file.combinedAreaFilter
       ? getBaseLabel(file, variant)
       : t('auto.components.editor.editorLabels.uncommittedChanges', 'Uncommitted Changes')
