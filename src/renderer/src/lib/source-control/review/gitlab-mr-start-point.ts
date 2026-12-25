@@ -4,10 +4,7 @@ import type { GitLabProjectRef } from '../../../../../shared/gitlab/gitlab-types
 import { WORKTREE_RESOLVE_MR_BASE_PROJECT_VERIFY_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitLabMrStartPoint } from '../../../../../shared/worktree/types'
-import {
-  reviewStartPointFailure,
-  type ReviewStartPointFailure
-} from '../../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
+import { reviewStartPointFailure } from '../../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
 import { reviewStartPointErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export type GitLabMrStartPointInput = {
@@ -72,7 +69,7 @@ export async function resolveGitLabMrStartPointForRepo({
   const result =
     target.kind === 'local'
       ? await window.api.worktrees.resolveMrBase({ repoId, ...mrFields })
-      : await callRuntimeRpc<GitLabMrStartPoint | ReviewStartPointFailure>(
+      : await callRuntimeRpc(
           target,
           'worktree.resolveMrBase',
           { repo: repoId, ...mrFields },

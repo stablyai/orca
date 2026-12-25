@@ -7,7 +7,7 @@
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import type { BotShareCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 import {
   readBotConversationActsFor,
   type BotConversationActsForSources

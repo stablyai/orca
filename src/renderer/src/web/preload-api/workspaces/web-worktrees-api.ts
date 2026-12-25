@@ -149,21 +149,13 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         isCrossRepository,
         ...(wakeWslDistro ? { wakeWslDistro } : {})
       }),
-    resolveMrBase: async ({
-      repoId,
-      mrIid,
-      sourceBranch,
-      targetBranch,
-      isCrossRepository,
-      expectedProjectRef,
-      wakeWslDistro
-    }) =>
+    resolveMrBase: async ({ repoId, expectedProjectRef, wakeWslDistro, ...mr }) =>
       callRuntimeResult('worktree.resolveMrBase', {
         repo: repoId,
-        mrIid,
-        sourceBranch,
-        targetBranch,
-        isCrossRepository,
+        mrIid: mr.mrIid,
+        sourceBranch: mr.sourceBranch,
+        targetBranch: mr.targetBranch,
+        isCrossRepository: mr.isCrossRepository,
         ...(expectedProjectRef ? { expectedProjectRef } : {}),
         ...(wakeWslDistro ? { wakeWslDistro } : {})
       }),

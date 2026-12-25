@@ -1,5 +1,5 @@
 // The body of a message Orca sends a bot's session, and the run fields an automation run adds to it.
-import type { AutomationTriggeredBy } from '../../shared/bots/bot-acts-for'
+import type { AutomationTriggeredBy } from '../../shared/bots/access/bot-acts-for'
 import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
 import type { BotRunSend } from './bot-run-turn-watch'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'

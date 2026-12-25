@@ -1,3 +1,4 @@
+import type { IssueCommandReadResult } from '../../../../shared/rpc-contract/repo-rpc-results'
 import type { ComposerModel } from './composer-model'
 
 type ComposerAsyncStateInput = Pick<
@@ -27,7 +28,6 @@ import type {
   OrcaHooks,
   SetupAgentStartupPolicy
 } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { IssueCommandReadResult } from '@/runtime/repo-hooks/runtime-hooks-client'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/lib/contextual-tours/contextual-tour-composer-events'
