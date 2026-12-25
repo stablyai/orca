@@ -171,7 +171,7 @@ export async function resolveOpenNewWindowClaim(params: {
   if (explicitWorktree) {
     const shown = await tryResolveWorktreeShow(
       client,
-      expandPathSelector(explicitWorktree, cwd),
+      expandPathSelector(explicitWorktree),
       cwd,
       hostFilter
     )
