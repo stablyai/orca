@@ -52,8 +52,13 @@ export const typedApart = ({ begin, kill, tabMenu, menuItem, TAB, VIEW, off }) =
     const pre = await texts('v2 typed'); if (!/NEWER/.test(pre)) log('NOTE: v2 is not in a window before the close'); const closed = await q.mainJs(`const {BrowserWindow}=require('electron');const W=BrowserWindow.getAllWindows().sort((a,b)=>b.id-a.id);const n=W.length;W[0].close();await new Promise(r=>setTimeout(r,1500));if(n>1&&!W[1].isDestroyed())setTimeout(()=>W[1].close(),200);return n`).catch(String); log(`closed window 2, then the main window, of ${closed}`); await q.sleep(12000); kept('both windows closed'); await q.killApp().catch(() => '')
     q.hold('qarun'); await step('start again', () => q.startApp(tag, off)); await q.sleep(14000); await openIt(cw); await q.sleep(5000); kept('started again'); verdict('started again', await texts('started again'), 'NEWER', 'DRAFT-cw'); await q.sleep(30000); verdict('half a minute later', await texts('half a minute later'), 'NEWER', 'DRAFT-cw'); return kill()
   }
-  await typeIn('main', 'MAINTEXT '); await typeIn('*', 'SECOND '); await q.sleep(3000)
+  const order = [['main', 'MAINTEXT '], ['*', 'SECOND ']]; if (how === 'quitmain') order.reverse(); for (const [k, x] of order) await typeIn(k, x); await q.sleep(3000)
   const b = await texts('typed on apart'); if (!/SECOND/.test(b) || !/MAINTEXT/.test(b)) { log('SETUP: a text is missing before the tab moves, case not run'); return kill() }
+  if (/^quit/.test(how)) { // quitpop: the second window was edited last; quitmain: the main window was. Then Quit for the whole app, both windows open
+    kept('before Quit'); const end = await step('quit the whole app', () => q.quitApp()); await q.killApp().catch(() => ''); log(`RESULT ${how}, Quit: ${/^quit cleanly/.test(String(end)) ? 'Orca ended by itself' : 'ORCA DID NOT END BY ITSELF, ended by force: not a normal quit'}`); q.hold('qarun'); kept('after Quit')
+    for (const t of ['after a restart', 'after a second restart']) { await step(t, () => q.startApp(tag, off)); await q.sleep(14000); await openIt(cw); await q.sleep(5000); kept(t); const x = await texts(t); verdict(t, x, 'SECOND', 'MAINTEXT'); log(`RESULT ${how}, ${t}: both texts there ${/SECOND/.test(x) && /MAINTEXT/.test(x)}`); await second(); if (t === 'after a restart') { const e2 = await step('quit again', () => q.quitApp()); await q.killApp().catch(() => ''); q.hold('qarun'); log('second quit ' + String(e2).slice(0, 30)) } }
+    return kill()
+  }
   kept('before the tab moves back'); await home(); kept('after the tab moved back'); verdict('tab moved back', await texts('tab moved back'), 'SECOND', 'MAINTEXT')
   if (how === 'back') for (const t of ['after a restart', 'after a second restart']) { await restart(t); verdict(t, await texts(t), 'SECOND', 'MAINTEXT') }
   if (how === 'stored') {
