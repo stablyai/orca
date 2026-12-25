@@ -103,6 +103,10 @@ export const PERSISTED_STATE_DISPOSITIONS = {
   automationRuns: moveDisposition(19, {
     note: "An in-flight run in scope blocks the move. The desktop's history stays as written, beside its automation."
   }),
+  pipelines: notApplicableDisposition(
+    62,
+    'Personal YAML definitions belong to the profile, not a project.'
+  ),
   bots: notApplicableDisposition(
     62,
     "A bot's hidden project group is never offered for a move; the bot stays with its host."
