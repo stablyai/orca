@@ -7489,7 +7489,9 @@
             "6d0a8cd179": "Haustier anzeigen",
             "1fbc51cc77": "Haustier ausblenden",
             "petFallbackLabel": "Haustier",
-            "petHiddenLabel": "{{pet}} ausgeblendet"
+            "petHiddenLabel": "{{pet}} ausgeblendet",
+            "showOutsideWindow": "Außerhalb des Orca-Fensters anzeigen",
+            "outsideUnavailable": "Unter Wayland nicht verfügbar"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "Keine externen Ports erkannt",
@@ -30427,6 +30429,11 @@
       "importKittyConfig": "Kitty-Konfiguration importieren",
       "pickAppIcon": "App-Symbol auswählen",
       "appIconImage": "App-Symbolbild"
+    },
+    "pet": {
+      "openOrca": "Orca öffnen",
+      "moveInside": "Zurück ins Orca-Fenster verschieben",
+      "hide": "Haustier ausblenden"
     }
   },
   "runtime": {

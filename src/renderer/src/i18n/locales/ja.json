@@ -6359,7 +6359,9 @@
             "6d0a8cd179": "ペットを表示",
             "1fbc51cc77": "ペットを非表示",
             "petFallbackLabel": "ペット",
-            "petHiddenLabel": "{{pet}} は非表示"
+            "petHiddenLabel": "{{pet}} は非表示",
+            "showOutsideWindow": "Orca ウィンドウの外に表示",
+            "outsideUnavailable": "Wayland では利用できません"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "外部ポートが検出されませんでした",
@@ -30119,6 +30121,11 @@
       "importKittyConfig": "Kitty 設定のインポート",
       "pickAppIcon": "アプリアイコンを選択",
       "appIconImage": "アプリアイコン画像"
+    },
+    "pet": {
+      "openOrca": "Orca を開く",
+      "moveInside": "Orca ウィンドウ内に戻す",
+      "hide": "ペットを非表示"
     }
   },
   "taskProviders": {
