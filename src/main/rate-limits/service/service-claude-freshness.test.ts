@@ -656,7 +656,7 @@ describe('RateLimitService Claude held-auth, freshness gate, and queued reuse', 
     }
   })
 
-  it('keeps a checked Claude credit across idle posts until a terminal observes new usage', async () => {
+  function weeklyMeter() {
     const configDir = '/tmp/claude-host'
     const service = makeService(['claude'], configDir)
     const resetsAt = START + 3_600_000
@@ -680,15 +680,21 @@ describe('RateLimitService Claude held-auth, freshness gate, and queued reuse', 
       )
       await service.refreshClaudeForTarget(HOST, true)
     }
+    const used = async () => (await service.getState()).claude?.weekly?.usedPercent
+    return { service, post, check, used }
+  }
+
+  it('keeps a checked Claude credit across idle posts until a terminal observes new usage', async () => {
+    const { service, post, check, used } = weeklyMeter()
     try {
       await check(20)
       vi.setSystemTime(START + 60_000)
       // First posts after restart establish each terminal's baseline.
       post('idle', 99)
       post('active', 97)
-      expect((await service.getState()).claude?.weekly?.usedPercent).toBe(20)
+      expect(await used()).toBe(20)
       post('active', 100)
-      expect((await service.getState()).claude?.weekly?.usedPercent).toBe(100)
+      expect(await used()).toBe(100)
 
       vi.setSystemTime(START + 120_000)
       await check(0)
@@ -699,6 +705,40 @@ describe('RateLimitService Claude held-auth, freshness gate, and queued reuse', 
         weekly: { usedPercent: 0 },
         updatedAt: START + 120_000
       })
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('refills an empty meter from a repeated limit after switching away and back', async () => {
+    const { service, post, check, used } = weeklyMeter()
+    try {
+      await check(90)
+      post('a', 90)
+      post('a', 100)
+      service.setClaudeOAuthUsageEnabledResolver(() => false)
+      await service.refreshForClaudeAccountChange(null, WSL)
+      await service.refreshForClaudeAccountChange(null, HOST)
+      post('a', 100)
+      expect(await used()).toBe(100)
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('keeps a small live lead for five minutes from the change even across repeats', async () => {
+    const { service, post, check, used } = weeklyMeter()
+    try {
+      await check(97)
+      post('a', 97)
+      post('a', 100)
+      vi.setSystemTime(START + 60_000)
+      await check(99)
+      expect(await used()).toBe(100)
+      post('a', 100)
+      vi.setSystemTime(START + MIN_REFETCH_MS)
+      await check(99)
+      expect(await used()).toBe(99)
     } finally {
       service.stop()
     }

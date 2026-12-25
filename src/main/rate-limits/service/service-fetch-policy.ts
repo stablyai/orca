@@ -212,10 +212,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     }
     // Setup-token/no-OAuth-scope sign-ins can only update via live statusline; keep non-reset live windows.
     const keptLive = keepLiveClaudeOnMissingOAuthScope(fresh, current, Date.now())
-    if (keptLive) {
-      return keptLive
-    }
-    return this.applyFetchAlongsideLive(fresh, previous, current)
+    return keptLive ?? this.applyFetchAlongsideLive(fresh, previous, current)
   }
 
   /** Kept for the switcher, and a sign-out so automatic switching doesn't return to it. */
@@ -282,6 +279,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
       fresh,
       before,
       current,
+      claudeResetInFlight: this.claudeResetInFlight,
       now: Date.now(),
       applyStalePolicy: (next, prev) => this.applyStalePolicy(next, prev)
     })

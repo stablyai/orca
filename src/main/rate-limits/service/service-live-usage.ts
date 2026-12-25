@@ -1,3 +1,4 @@
+import { liveSince } from './service-live-merge'
 import { RateLimitServiceFetchTargets } from './service-fetch-targets'
 import { withoutResetWindows } from './service-result-policy'
 import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
@@ -26,7 +27,7 @@ import {
 type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 
 export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTargets {
-  private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
+  protected readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
   protected resolveLiveUsageAccount: LiveUsageAccountResolver = () => undefined
 
   ingestLiveClaudeRateLimits(event: ClaudeStatusLineRateLimits): void {
@@ -82,31 +83,24 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     const startedAt = !slot && event.durationMs !== undefined ? now - event.durationMs : undefined
     const newSession = startedAt !== undefined && previous && startedAt > previous.updatedAt
     const oldSession = checkedAt !== undefined && startedAt !== undefined && startedAt < checkedAt
-    const oldTurn =
-      checkedAt !== undefined && event.turnEndedAt !== undefined && event.turnEndedAt < checkedAt
+    const turnEnd = event.turnEndedAt
     const keepIfNewer = (
       kind: ClaudeLiveUsageWindowKind,
       incoming: RateLimitWindow | null,
       current: RateLimitWindow | null | undefined
     ): RateLimitWindow | null => {
-      if (!incoming) {
+      if (!incoming || (incoming.resetsAt !== null && incoming.resetsAt <= now)) {
         return null
       }
-      if (incoming.resetsAt !== null && incoming.resetsAt <= now) {
-        return null
-      }
+      const same = isSameClaudeUsageWindow(current ?? null, incoming)
       const last = sessionReports.lastWindow(reporterKey, reportHome, kind)
-      // Remember old posts below so the next change can count, even after a restart.
-      if (oldTurn || (oldSession && reporterKey && !last)) {
-        return null
-      }
-      if (
-        isSameClaudeUsageWindow(last, incoming) &&
-        (!slot ||
-          (current &&
-            !isSameClaudeUsageWindow(current, incoming) &&
-            sessionReports.isResetWindow(reportHome, kind, incoming, now)))
-      ) {
+      const repeat = isSameClaudeUsageWindow(last, incoming)
+      const stale = slot
+        ? repeat && sessionReports.isResetWindow(reportHome, kind, incoming, now)
+        : turnEnd !== undefined && checkedAt !== undefined
+          ? turnEnd < checkedAt || (repeat && current && turnEnd < (liveSince.get(current) ?? 0))
+          : repeat || (oldSession && reporterKey && !last && incoming.usedPercent < 100)
+      if (current && !same && stale) {
         return null
       }
       const reset = sessionReports.recordReset(reporterKey, reportHome, kind, incoming, now)
@@ -120,7 +114,11 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       ) {
         return null
       }
-      return isSameClaudeUsageWindow(current ?? null, incoming) ? (current ?? null) : incoming
+      const window = same && current ? current : incoming
+      if (!liveSince.has(window)) {
+        liveSince.set(window, now)
+      }
+      return window
     }
     const incomingSession = mapClaudeUsageWindow(event.fiveHour ?? undefined, 300)
     const incomingWeekly = mapClaudeUsageWindow(event.sevenDay ?? undefined, 10080)
@@ -134,7 +132,8 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
           session: incomingSession,
           weekly: incomingWeekly
         },
-        now
+        now,
+        slot ? undefined : event.paneKey
       )
     }
     if (!freshSession && !freshWeekly) {
