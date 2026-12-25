@@ -25,6 +25,7 @@ import { remapActivityMarkPaneKeys } from '../../restoring-sessions/pane-key-rem
 import { deleteRemovedTerminalScrollbackSnapshots } from './terminal-session-cleanup'
 import { preserveMissingWorkspaceSessionTerminalBindings } from './workspace-session-terminal-binding-replay'
 import type { StoreRuntimeState } from '../store-runtime-state'
+import type { MembershipRewrites } from '../../../runtime/terminal/surface/workspace-session-membership-rewrites'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import type { TerminalBindingRecoveryOperations } from '../terminal-bindings/terminal-binding-recovery'
 import type { SessionHostPartitionOperations } from './session-host-partitions'
@@ -87,15 +88,7 @@ export class LocalSessionPublication {
     if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
       verifyMembershipRebaseOracle(beforeSanitize, prior, session, sanitizeRewrites)
     }
-    if (rewrites && sanitizeRewrites) {
-      for (const worktreeId of sanitizeRewrites.worktreeIds) {
-        rewrites.worktreeIds.add(worktreeId)
-      }
-      for (const tabId of sanitizeRewrites.tabIds) {
-        rewrites.tabIds.add(tabId)
-      }
-      rewrites.whole ||= sanitizeRewrites.whole
-    }
+    addRewrites(rewrites, sanitizeRewrites)
     const afterFirstPrune = pruneScrollback(session)
     const tabsAfterFirstPrune = afterFirstPrune.tabsByWorktree
     const layoutsAfterFirstPrune = afterFirstPrune.terminalLayoutsByTabId
@@ -185,11 +178,7 @@ export class LocalSessionPublication {
     if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
       verifyRowOrderOracle(beforeRowOrder, session, rowReordered)
     }
-    if (rewrites && rowReordered) {
-      for (const worktreeId of rowReordered) {
-        rewrites.worktreeIds.add(worktreeId)
-      }
-    }
+    addRewrites(rewrites, rowReordered && { worktreeIds: rowReordered })
     // Pane normalization rewrites only the layouts of the tabs it names.
     const saveScope =
       uiRemapped || remappedLeases.changed || pruned
@@ -284,4 +273,20 @@ export class LocalSessionPublication {
       console.error('[terminal-scrollback] Failed to delete retired snapshots:', error)
     })
   }
+}
+
+function addRewrites(
+  rewrites: MembershipRewrites | undefined,
+  added: (Pick<MembershipRewrites, 'worktreeIds'> & Partial<MembershipRewrites>) | undefined
+): void {
+  if (!rewrites || !added) {
+    return
+  }
+  for (const worktreeId of added.worktreeIds) {
+    rewrites.worktreeIds.add(worktreeId)
+  }
+  for (const tabId of added.tabIds ?? []) {
+    rewrites.tabIds.add(tabId)
+  }
+  rewrites.whole ||= added.whole ?? false
 }
