@@ -517,6 +517,28 @@ describeOnPosix('liveness and stop commands, run for real', () => {
     }
   })
 
+  it('never signals an unrelated process that reused the recorded PID', async () => {
+    const unrelated = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], {
+      stdio: 'ignore'
+    })
+    try {
+      writeFileSync(join(versionDir, ORCAD_PID_FILENAME), String(unrelated.pid))
+      writeFileSync(
+        join(versionDir, ORCAD_READINESS_FILENAME),
+        JSON.stringify({ type: 'orca_server_ready', health: { pid: unrelated.pid } })
+      )
+      // A killed process would answer `stopped`.
+      expect(
+        parseOrcadStopOutcome(
+          sh(stopOrcadCommand(host, versionDir, { waitSeconds: 2, nodePath: process.execPath }))
+        )
+      ).toBe('already-exited')
+      expect(() => process.kill(unrelated.pid!, 0)).not.toThrow()
+    } finally {
+      unrelated.kill('SIGKILL')
+    }
+  })
+
   // kill -0 alone would keep exited zombies live, blocking stop completion and GC.
 })
 

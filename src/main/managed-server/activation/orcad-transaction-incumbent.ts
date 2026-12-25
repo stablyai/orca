@@ -112,10 +112,8 @@ export async function stopTransactionIncumbent(
   }
   return {
     reason:
-      stopped === 'already-exited'
-        ? `The recorded orcad ${incumbent.version} exited, but another process may still own ${options.userDataDir}. Check for a supervised orcad before retrying.`
-        : `Could not verify that orcad ${incumbent.version} exited within ` +
-          `${ORCAD_SLOT_STOP_WAIT_SECONDS}s (${stopped}).`,
+      `Could not verify that orcad ${incumbent.version} exited within ` +
+      `${ORCAD_SLOT_STOP_WAIT_SECONDS}s (${stopped}).`,
     stopMayBeUnderway
   }
 }
