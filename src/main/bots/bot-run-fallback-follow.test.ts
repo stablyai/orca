@@ -13,7 +13,7 @@ import {
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import type { UsageLimitFallbackEntry } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback-types'
-import { watchBotTurnEnds } from './bot-run-turn-watch'
+import { watchBotTurnEnds } from './runs/bot-run-turn-watch'
 
 const RESET = NOW + 6 * 60 * 60_000
 
