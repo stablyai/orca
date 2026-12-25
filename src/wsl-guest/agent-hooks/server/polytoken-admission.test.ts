@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { RelayAgentHookServer } from './agent-hook-server'
 
 it('requires live WSL approval for the actual Polytoken event and never replays unproved identities', async () => {
@@ -27,10 +27,12 @@ it('requires live WSL approval for the actual Polytoken event and never replays 
     forward: (message) => sessions.push(message.providerSession?.id)
   })
   try {
+    const receivedAt = Date.parse('2026-01-01T00:00:00Z')
+    vi.useFakeTimers({ toFake: ['Date'], now: receivedAt })
     await mkdir(join(endpointDir, 'spool'))
     await writeFile(
       join(endpointDir, 'spool', 'pane.jsonl'),
-      `${JSON.stringify({ ...event, source: 'polytoken', receivedAt: Date.now() })}\n`
+      `${JSON.stringify({ ...event, source: 'polytoken', receivedAt })}\n`
     )
     await server.start()
     expect(server.replayCachedPayloadsForPanes()).toBe(0)
@@ -57,6 +59,7 @@ it('requires live WSL approval for the actual Polytoken event and never replays 
     expect(server.replayCachedPayloadsForPanes()).toBe(0)
     expect(sessions).toEqual(['0a78mj-stock'])
   } finally {
+    vi.useRealTimers()
     server.stop()
     await rm(endpointDir, { recursive: true, force: true })
   }
