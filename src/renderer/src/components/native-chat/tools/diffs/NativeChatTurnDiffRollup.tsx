@@ -132,11 +132,11 @@ function TurnDiffFileRow({ file, dp, patchId }: RowProps): React.JSX.Element {
     : t('components.native-chat.turnDiff.showDiff', 'Show diff: {{path}}', { path: file.path })
   const hasCounts = file.added > 0 || file.removed > 0
   const nameCls = cn(
-    'min-w-0 truncate text-sm font-medium text-chat-foreground',
+    'min-w-0 truncate text-sm text-chat-foreground',
     dp.isDuplicate ? 'shrink-0 max-w-[65%]' : 'shrink',
     openAction && 'underline-offset-2 group-hover/open:underline'
   )
-  const dirCls = `min-w-0 truncate font-mono text-xs text-muted-foreground ${dp.isDuplicate ? 'shrink' : 'shrink-[9999]'}`
+  const dirCls = `min-w-0 truncate text-xs text-chat-foreground-faint ${dp.isDuplicate ? 'shrink' : 'shrink-[9999]'}`
   const inner = (
     <>
       <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
@@ -202,7 +202,7 @@ function TurnDiffFileRow({ file, dp, patchId }: RowProps): React.JSX.Element {
           onFocus={() => warmNativeChatDiffCard(file.path)}
           className={cn(DIFF_CLS, open && 'bg-accent/40 text-chat-foreground')}
         >
-          <span id={hasCounts ? descId : undefined} className="font-mono font-medium">
+          <span id={hasCounts ? descId : undefined}>
             <DiffLineCounts added={file.added} removed={file.removed} size="sm" />
           </span>
           <ChevronRight aria-hidden className={cn('size-3.5 shrink-0', open && 'rotate-90')} />
@@ -290,15 +290,13 @@ function TurnDiffRollupBody({ diff, store }: BodyProps): React.JSX.Element {
     <div className={CARD_CLS}>
       <div className="flex min-w-0 items-start gap-2 px-1 pb-0.5">
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
-          <span className="min-w-0 truncate text-sm font-semibold text-chat-foreground">
+          <span className="min-w-0 truncate text-sm text-chat-foreground-faint">
             {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
               count: diff.files.length,
               defaultValue_one: '{{count}} changed file'
             })}
           </span>
-          <span className="font-mono font-medium">
-            <DiffLineCounts added={diff.added} removed={diff.removed} size="sm" />
-          </span>
+          <DiffLineCounts added={diff.added} removed={diff.removed} size="sm" />
           {diff.truncated && (
             <span className="shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-2xs font-medium text-chat-foreground">
               {t('components.native-chat.turnDiff.partial', 'Partial diff')}

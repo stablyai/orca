@@ -175,10 +175,7 @@ export function NativeChatCompactDiffCard({ file, displayPath }: CompactProps) {
   return (
     <div className="min-w-0">
       <div className="flex min-w-0 items-center justify-between gap-2 px-1">
-        <span
-          className="min-w-0 truncate font-mono text-xs text-muted-foreground"
-          title={file.path}
-        >
+        <span className="min-w-0 truncate text-xs text-chat-foreground-faint" title={file.path}>
           {label}
         </span>
         <span className="flex shrink-0 items-center gap-2">
