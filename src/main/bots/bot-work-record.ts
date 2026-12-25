@@ -243,10 +243,13 @@ export class BotWorkRecord {
     return [...found]
   }
 
-  /** The owner said to forget this conversation's work, superseded rows too: its next request
-   *  starts fresh. */
-  async forget(sessionId: string): Promise<boolean> {
-    const turn = await this.turnOf(sessionId)
+  /** Closes superseded rows too; a turn no connector named uses `prepareBotWorkerStart`'s chat address. */
+  async forget(sessionId: string, fallbackBotId?: string): Promise<boolean> {
+    const turn: Pick<BotTurnAddress, 'botId' | 'address'> | null =
+      (await this.turnOf(sessionId)) ??
+      (fallbackBotId
+        ? { botId: fallbackBotId, address: { source: 'chat', externalId: sessionId } }
+        : null)
     const store = this.deps.store()
     const rows = turn ? await store.addressRows(turn.botId, turn.address) : []
     return (await store.closeBatch(rows.map((row) => ({ ref: row, reason: 'owner_reset' })))) > 0
