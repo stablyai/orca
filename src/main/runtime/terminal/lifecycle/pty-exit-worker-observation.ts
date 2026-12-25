@@ -248,7 +248,7 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithOnC
     ending: {
       error: string
       options?: TerminalWorkerExit['options']
-      gone: Pick<WorkerGone, 'reason' | 'cause' | 'closedBy'>
+      gone: Pick<WorkerGone, 'reason' | 'cause'>
       /** A start still deciding reports its own outcome; an agent in its pane before then may be another's. */
       startDecides?: true
     }

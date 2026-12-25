@@ -109,7 +109,7 @@ export function formatFieldPairs(fields: AgentViewFields, prefix = ''): string {
     .join(' ')
 }
 
-export function formatFieldValue(value: unknown): string {
+function formatFieldValue(value: unknown): string {
   if (value === null) {
     return 'none'
   }

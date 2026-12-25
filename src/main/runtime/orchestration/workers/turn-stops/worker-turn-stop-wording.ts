@@ -36,11 +36,9 @@ export function describeStopSubject(stop: WorkerTurnStop): string {
             ? "Worker's mailbox notice may not have been submitted"
             : stop.startEvidence?.continuePrompt
               ? "Worker's continue prompt may not have been submitted"
-              : stop.closedBy === 'user'
-                ? 'Worker stopped by the user'
-                : stop.closedBy === 'unrecorded'
-                  ? 'Worker closed in Orca'
-                  : WORKER_STOP_SUBJECTS[stop.reason]
+              : stop.closedBy
+                ? 'Worker closed by the user'
+                : WORKER_STOP_SUBJECTS[stop.reason]
 }
 
 const AUTO_CONTINUED_NOTE =
@@ -192,11 +190,7 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
               : stop.reason === 'start-failed'
                 ? `Worker ${stop.from} couldn't start task ${task}: ${cause ?? 'its start failed'}`
                 : stop.reason === 'lost'
-                  ? stop.closedBy === 'user'
-                    ? `Worker ${stop.from} was stopped by the user in Orca (its chat was closed) without sending worker_done for task ${task}.`
-                    : stop.closedBy === 'unrecorded'
-                      ? `Worker ${stop.from} was closed in Orca (someone asked Orca to close it; Orca does not record who) without sending worker_done for task ${task}.`
-                      : `Worker ${stop.from} is gone (${cause ?? 'cause unknown'}) without sending worker_done for task ${task}.`
+                  ? `Worker ${stop.from} is gone (${cause ?? 'cause unknown'}) without sending worker_done for task ${task}.`
                   : `Worker ${stop.from} ended its turn ${stop.reason === 'errored' ? 'on an error ' : ''}without sending worker_done for task ${task}.`
   const output = redact(stop.lastOutput)?.trim()
   return [
@@ -255,9 +249,7 @@ function describeNextStep(
     ]
   }
   if (stop.closedBy) {
-    const why = stop.closedBy === 'user' ? 'The user stopped it' : 'It was closed on request'
-    const settled = stop.settled === 'failed' ? 'Its Dispatch is closed as failed. ' : ''
-    return [`${settled}${why}: do not start it again unless the user asks.`]
+    return ['Do not start it again unless the user asks.']
   }
   if (stop.settled === 'failed') {
     // A Task Orca put back to ready starts afresh; --retry-of also takes a local attempt's, keeping its retry chain.

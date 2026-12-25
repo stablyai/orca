@@ -11,7 +11,6 @@ import {
 } from '../terminal-authority/structured-sessions/structured-worker-identity'
 import { reportChatWorkerClosedByUser } from '../workers/turn-stops/chat-worker-provider-death'
 import { observeTerminalWorkerExit } from '../workers/lifecycle/worker-exit-observation'
-import { CLOSED_WORKER_GONE } from '../../terminal/lifecycle/agent-exit-ending'
 import { readWorkerDock } from './worker-dock-read'
 
 // A worker a person closed leaves the dock like a stopped one; any other end stays a failure.
@@ -71,10 +70,7 @@ function end(cause: TerminalExitCause, handle = HANDLE, paneKey = PANE) {
       error: describeTerminalExitCause(cause),
       options: { workerProcessExited: true, terminationReason: cause.kind },
       processExited: true,
-      gone:
-        cause.kind === 'operator_close'
-          ? { ...CLOSED_WORKER_GONE, lastOutput: undefined }
-          : { reason: 'lost', cause: 'it ended', lastOutput: undefined }
+      gone: { reason: 'lost', cause: 'it ended', lastOutput: undefined }
     },
     { getDb: () => db, notify: vi.fn(), isWaitingForMail: () => false }
   )
@@ -101,7 +97,7 @@ it('keeps a worker a person closed out of the dock, and still tells its coordina
     termination_reason: 'operator_close'
   })
   expect(db.getWorkerDispatch(worker.id)?.state).toBe('failed')
-  expect(coordinatorMail()).toEqual([expect.stringContaining('Worker closed in Orca')])
+  expect(coordinatorMail()).toEqual([expect.stringContaining('Worker lost without reporting')])
   expect(dock(true)).toEqual([])
   expect(dock(false)).toEqual([])
 })
@@ -146,7 +142,7 @@ it('keeps a chat worker a person closed out of the dock', () => {
   })
 
   expect(db.getDispatchContextById(worker.id)?.termination_reason).toBe('operator_close')
-  expect(coordinatorMail()).toEqual([expect.stringContaining('Worker stopped by the user')])
+  expect(coordinatorMail()).toEqual([expect.stringContaining('Worker closed by the user')])
   expect(dock(true)).toEqual([])
 })
 

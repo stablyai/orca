@@ -78,7 +78,7 @@ export function reportChatWorkerClosedByUser(
           gone: {
             reason: 'lost',
             closedBy: 'user',
-            cause: 'it was closed in Orca',
+            cause: 'the user closed its chat',
             lastOutput: undefined
           }
         },
