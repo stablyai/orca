@@ -3,7 +3,7 @@ import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { openIt } from './drafts.mjs'
 import { recordEnd } from './settle.mjs'
-import { execFile, spawn } from 'node:child_process'
+import { execFile, spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 const { step, log, js, guest, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 1200) => JSON.stringify(x)?.slice(0, n)
@@ -12,7 +12,8 @@ const ready = async (n = 60) => { for (let i = 0; i < n; i++) { if (/ready/.test
 const card = (id) => q.click(q.rect(`[...document.querySelectorAll('[data-worktree-id]')].find(e=>e.dataset.worktreeId===${JSON.stringify(id)}&&e.getClientRects().length)`))
 const screen = `[...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText).join('').replace(/\\s+/g,'')`
 const appPid = () => Number(readFileSync(join(q.tmp, 'app.pid'), 'utf8'))
-export const terminal = () => js(`if(!(g().tabsByWorktree[g().activeWorktreeId]||[]).length){g().createTab(g().activeWorktreeId);await zz(8000)}const t=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);t?.focus();return {focus:!!t,tabs:(g().tabsByWorktree[g().activeWorktreeId]||[]).map(t=>t.title)}`)
+/** the workspace's terminal on screen, focused with a real click as a user does */
+export const terminal = async () => { const on = () => js(`return !![...document.querySelectorAll('.xterm')].find(e=>e.offsetParent)`); if (!await on()) { await js(`const id=g().activeWorktreeId;if(!(g().tabsByWorktree[id]||[]).length){g().createTab(id);await zz(8000)}const t=(g().tabsByWorktree[id]||[])[0];if(t)g().setActiveTab?.(t.id);await zz(4000);return 1`); if (!await on()) log('terminal tab ' + await q.click(q.rect(`[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&/@runner|Terminal|bash/i.test(e.innerText))`))); await sleep(2500) } const c = await q.click(`const e=[...document.querySelectorAll('.xterm')].find(e=>e.offsetParent);if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height*0.7]`); await sleep(500); return { click: c, focus: await js(`return document.activeElement?.className||document.activeElement?.tagName`), tabs: await js(`return (g().tabsByWorktree[g().activeWorktreeId]||[]).map(t=>t.title)`) } }
 /** types a word and waits until the shell has worked it out; the typed line alone never shows the answer */
 export async function answers(ms = 40000) { const n = 100 + Math.floor(Math.random() * 800); await terminal(); await q.type(`echo ans$((${n}+1000))`); const W = await q.win(); await W.press('Enter', 13); await W.send('Input.dispatchKeyEvent', { type: 'char', text: '\r' }); W.close(); for (const t = Date.now(); Date.now() - t < ms; await sleep(300)) if (await js(`return ${screen}.includes('ans'+A.n)`, { n: n + 1000 })) return true; return false }
 /** the bridges whose parent is this test's Orca, oldest first, with start time and command line */
@@ -66,5 +67,29 @@ const cases = {
     }
     await recordEnd(dir, stop, from); log(`RESULT starts ${how}: ${short(all)}`); q.hold('qarun')
   }
+}
+/** #83094: how often a stop is undone by Orca's own connection, then one click on the host */
+const hostButton = async () => { await js(`g().openSettingsPage();g().openSettingsTarget({pane:'servers',repoId:null,sectionId:'wsl-hosts'});await zz(3000);return 1`); const S = `document.querySelector('[data-settings-section="wsl-hosts"]')`; log('host row ' + short(await js(`const s=${S};return [s?.innerText.replace(/\\n+/g,' | ').slice(0,400),[...(s?.querySelectorAll('button')||[])].map(b=>b.innerText.trim()||b.getAttribute('aria-label'))]`))); const c = await q.click(q.rect(`[...${S}.querySelectorAll('button')].find(b=>/^(Connect|Reconnect|Start|Retry|Try again)/.test(b.innerText.trim())&&!b.disabled)`)); await sleep(1500); const d = await js(`return [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,300))`); return { click: c, dialogs: d } }
+const recorder = (name) => { log(q.sh('pwsh', ['-NoProfile', '-File', join(q.here, 'process-starts.ps1'), 'on'])); const dir = join(q.out, name), stop = join(dir, 'stop'), from = new Date().toISOString(); mkdirSync(dir, { recursive: true }); spawn(process.execPath, [join(q.here, 'process-record.mjs'), q.out, stop], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); return { dir, stop, from } }
+const ms = (hms) => { const [h, m, s] = hms.split(':').map(Number); return (h * 3600 + m * 60 + s) * 1000 }, now = () => new Date().toISOString().slice(11, 23)
+cases.stops = async (tag, w, max = 6) => {
+  await hostProject(tag, w); if (!await answers()) throw new Error('SETUP: the terminal does not answer'); const R = recorder(`stops-${w}`), marks = []
+  for (let i = 1; i <= max; i++) {
+    if (!await ready(90)) { log(`SETUP: round ${i}, host not connected ${short(await hosts())}`); await hostButton(); if (!await ready(60)) break } if (i % 2 === 0) await sleep(20000)
+    const at = now(), t0 = Date.now(); q.wsl('--terminate', 'qarun'); const seen = [], hs = []; let hl = '', quiet = 0
+    while (Date.now() - t0 < 240000) { const s = up(), t = Date.now() - t0; if (seen.at(-1)?.[1] !== s) seen.push([t, s]); const h = short(await hosts()); if (h !== hl) hs.push([t, hl = h]); quiet = s ? 0 : quiet || t; if (quiet && t - quiet > 60000 && t > 75000) break; await sleep(250) }
+    await q.shot(`stopped-${i}`); marks.push({ i, at, until: now(), again: seen.some(([, s], j) => j && s), seen, hs }); log(`RESULT stop ${i} (${i % 2 ? 'right after ready' : '20 s after ready'}): started again ${marks.at(-1).again}, [ms, running] ${short(seen)}, host ${short(hs)}`)
+    const before = short(await hosts()), t1 = Date.now(), c = await hostButton(), ok = await ready(90); const took = Date.now() - t1; await q.leaveSettings(); await sleep(4000); const a = await answers(60000); log(`RESULT stop ${i}: before the click ${before}; ${short(c)}; connected ${ok} after ${took} ms, terminal answers ${a}, distro running ${up()}`); await q.shot(`clicked-${i}`)
+  }
+  await recordEnd(R.dir, R.stop, R.from); const rows = readFileSync(join(R.dir, 'process-starts-wsl.txt'), 'utf8').split('\n').filter((l) => /orca_node_bridge/.test(l) && / wsl\.exe pid/.test(l) && /parent \d+ electron\.exe/.test(l)).map((l) => l.match(/\d\d:\d\d:\d\d\.\d+/)[0])
+  for (const m of marks) { const b = rows.filter((t) => ms(t) >= ms(m.at) && ms(t) <= ms(m.until)); log(`RESULT stop ${m.i}: ${m.again ? 'STARTED AGAIN' : 'stayed stopped'}, bridges opened by Orca until the click ${b.length}, ms after the stop ${short(b.map((t) => ms(t) - ms(m.at)))}`) }
+}
+/** the server ends with the distro running; then the distro is stopped and started again outside Orca. Nothing is clicked */
+cases.alone = async (tag, w) => {
+  await hostProject(tag, w); if (!await answers()) throw new Error('SETUP: the terminal does not answer'); const R = recorder(`alone-${w}`), root = (s) => { const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', 'root', '--', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: 60000, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
+  const follow = async (name, limit) => { const t0 = Date.now(), seen = []; let l = '', left = false, back = null; while (Date.now() - t0 < limit) { const h = short(await hosts()); if (h !== l) seen.push([Date.now() - t0, l = h]); if (!/ready/.test(h)) left = true; if (left && /ready/.test(h)) { back = Date.now() - t0; break } await sleep(300) } await sleep(5000); const a = await answers(60000); log(`RESULT ${name}: connected again by itself ${back === null ? (left ? 'NO' : 'host never left ready') : `after ${back} ms`}, terminal answers ${a}, host ${short(seen)}`); await q.shot(name.replace(/\W+/g, '-')) }
+  for (let i = 1; i <= 3; i++) { await sleep(20000); const p = root("ps -eo pid=,comm= | awk '$2 ~ /^(MainThread|node|orca-node)$/ {print $1}' | tr '\\n' ' '"); log(`server processes ${p}`); if (!p.trim()) { log('SETUP: no server process found ' + root('ps -eo pid,comm')); break } log('ended ' + root(`kill -9 ${p.trim()}; echo ok`)); await follow(`server ended ${i}`, 180000) }
+  for (let i = 1; i <= 3; i++) { if (!await ready(5)) { log('host asked for again by hand ' + short(await hostButton())); if (!await ready(90)) { log('SETUP: host not connected'); break } await q.leaveSettings() } await sleep(30000); q.wsl('--terminate', 'qarun'); let s = null; for (const t = Date.now(); Date.now() - t < 60000; await sleep(500)) { s = short(await hosts()); if (up()) break } if (up()) { log(`outside start ${i}: Orca started it itself, not this case, host ${s}`); await sleep(60000); continue } log(`stopped for 60 s, host ${s}; started outside Orca now`); q.hold('qarun'); await follow(`started outside ${i}`, 240000) }
+  await recordEnd(R.dir, R.stop, R.from)
 }
 export async function run(...list) { app(); let i = 0; for (const [n, ...a] of list) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; log(`##### ${n} ${a}`); try { await cases[n]('bd' + id, 'b' + id, ...a) } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } try { await q.killApp() } catch {} } process.exit(0) }
