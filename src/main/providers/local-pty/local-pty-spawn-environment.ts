@@ -3,7 +3,6 @@ import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-
 import { restoreManagedDataAccountEnvironment } from '../../../shared/agent-launch/environment/managed-data-account-environment'
 import { ORCA_IMAGE_PROTOCOL_ENV } from '../../../shared/terminal/images/terminal-image-protocol'
 import { removeAppImageRuntimeEnv } from '../../pty/shell-startup/appimage-terminal-env'
-import { removeMacosBundleIdentifier } from '../../pty/shell-startup/macos-bundle-identifier-env'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { removeChromiumCrashpadPipeName } from '../../pty/shell-startup/chromium-crashpad-pipe-env'
 import { removeInheritedVsCodeGitAskpass } from '../../pty/shell-startup/vscode-git-askpass-env'
@@ -91,7 +90,6 @@ export function buildInheritedLocalPtyEnvironment(
   removeAppImageRuntimeEnv(spawnEnv)
   removeChromiumDisabledSessionBus(spawnEnv)
   removeInheritedNoColor(spawnEnv)
-  removeMacosBundleIdentifier(spawnEnv)
   stripInheritedAgentSessionEnv(spawnEnv, { launchEnv: explicitEnv, envToDelete })
   for (const key of envToDelete) {
     delete spawnEnv[key]
@@ -121,7 +119,6 @@ export function enforceLocalPtySpawnEnvironmentOverrides(
   finalEnv: Record<string, string>
 ): void {
   stripPiProcessOwnerEnv(finalEnv)
-  removeMacosBundleIdentifier(finalEnv)
   stripInheritedAgentSessionEnv(finalEnv, {
     launchEnv: spawn.env,
     envToDelete: spawn.envToDelete

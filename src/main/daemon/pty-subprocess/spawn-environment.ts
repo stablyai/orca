@@ -4,7 +4,6 @@ import { restoreManagedDataAccountEnvironment } from '../../../shared/agent-laun
 import { restoreOrStripOverlayEnv } from '../../../shared/agent-launch/startup/agent-overlay-env'
 import { dropInheritedOrcaFishHistory } from '../../pty/history/fish-history-session'
 import { removeAppImageRuntimeEnv } from '../../pty/shell-startup/appimage-terminal-env'
-import { removeMacosBundleIdentifier } from '../../pty/shell-startup/macos-bundle-identifier-env'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { removeChromiumCrashpadPipeName } from '../../pty/shell-startup/chromium-crashpad-pipe-env'
 import { removeInheritedVsCodeGitAskpass } from '../../pty/shell-startup/vscode-git-askpass-env'
@@ -198,7 +197,6 @@ export function createDaemonPtyEnvironment(
   removeInheritedDevAgentHookEndpoint(env, opts.env)
   delete env.ELECTRON_RUN_AS_NODE
   delete env.BUN_BE_BUN
-  removeMacosBundleIdentifier(env)
   removeAppImageRuntimeEnv(env)
   removeChromiumDisabledSessionBus(env)
   removeInheritedNoColor(env)
@@ -236,7 +234,6 @@ export function finalizeDaemonPtyEnvironment(
   boundWindowsPathEnv(env, { pathPrefix: requestedEnv?.ORCA_WINDOWS_CLI_PATH_PREFIX })
   dropIncoherentCondaActivationEnv(env, process.platform)
   stripPiProcessOwnerEnv(env)
-  removeMacosBundleIdentifier(env)
   // A live daemon pins this runtime across app updates; callers cannot name the host executable.
   for (const key of Object.keys(env)) {
     const upper = key.toUpperCase()
