@@ -226,7 +226,7 @@ const BR_TAG = /<br\s*\/?>/iy
 const AUTOLINK = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/iy
 const SLACK_LABELED_LINK = /<(?:https?:\/\/|mailto:)[^\s<>|]+\|([^<>]+)>/iy
 
-function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {
+export function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {
   regex.lastIndex = index
   return regex.exec(text)
 }
