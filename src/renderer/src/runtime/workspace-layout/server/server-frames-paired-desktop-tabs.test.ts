@@ -440,6 +440,51 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
     })
   })
 
+  it('moves the window off a closed page of the other desktop when the workspace remembers another tab', async () => {
+    const { store, send } = open()
+    const layout = (terminals: string[]): PublishedWorkspaceLayout => {
+      const drawn = withServerRunTab(
+        serverLayout(terminals.map((id) => serverTerminalTab(id, LEAF_ID, `pty-${id}`))),
+        'srv'
+      )
+      return {
+        ...drawn,
+        groups: [
+          { id: HOST_GROUP, tabIds: terminals },
+          { id: 'g2', tabIds: ['row-srv'] }
+        ],
+        groupLayout: {
+          type: 'split',
+          direction: 'horizontal',
+          first: { type: 'leaf', groupId: HOST_GROUP },
+          second: { type: 'leaf', groupId: 'g2' }
+        }
+      }
+    }
+    await send({ [WT]: layout(['t1']) })
+    store.setState({
+      activeWorktreeId: WT,
+      activeGroupIdByWorktree: { [WT]: HOST_GROUP },
+      activeTabType: 'terminal',
+      activeTabTypeByWorktree: { [WT]: 'terminal' },
+      activeBrowserTabId: 'tab-srv',
+      activeBrowserTabIdByWorktree: { [WT]: 'tab-srv' },
+      activeTabId: 'web-terminal-t1',
+      activeTabIdByWorktree: { [WT]: 'web-terminal-t1' }
+    })
+    const shown = () => {
+      const state = store.getState()
+      return [state.activeTabType, state.activeBrowserTabId, state.activeTabId]
+    }
+
+    mirrorSnapshot(store, DESKTOP, desktopFrame(['own'], 1))
+    await send({ [WT]: layout([]) })
+    expect(shown()).toEqual(['browser', 'tab-own', null])
+    await send({ [WT]: layout(['t3']) })
+    mirrorSnapshot(store, DESKTOP, desktopFrame([], 2))
+    expect(shown()).toEqual(['terminal', 'tab-srv', 'web-terminal-t3'])
+  })
+
   it('keeps the server’s agent status through the other desktop’s frames', async () => {
     const { store, send } = open()
     await send({ [WT]: serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'pty')]) })

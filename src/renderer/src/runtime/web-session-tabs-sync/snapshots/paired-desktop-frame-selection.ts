@@ -15,8 +15,8 @@ export function pairedDesktopFrameKeepsActiveGroup(context: WorktreeRecordsConte
 }
 
 /** The workspace's own and, when it is on screen, the window's selection after a paired desktop's
- *  frame: as they were, unless the frame took the active browser tab away. Then the group's active
- *  tab follows it. */
+ *  frame. They can differ, so each is decided separately: as it was, unless the frame took its
+ *  active browser tab away. Then the group's active tab follows it. */
 export function selectionAfterPairedDesktopFrame(
   context: WorktreeRecordsContext,
   activeGroupId: string | null
@@ -35,11 +35,13 @@ export function selectionAfterPairedDesktopFrame(
     file: state.activeFileId,
     type: state.activeTabType
   }
-  const activeBrowserId = workspace.browser ?? (isActiveWorktree ? shown.browser : null)
-  if (
-    !currentBrowserTabs.some((tab) => tab.id === activeBrowserId) ||
-    nextBrowserTabs?.some((tab) => tab.id === activeBrowserId)
-  ) {
+  const isTakenAway = (id: string | null) =>
+    currentBrowserTabs.some((tab) => tab.id === id) &&
+    !nextBrowserTabs?.some((tab) => tab.id === id)
+  const windowLosesTab = isActiveWorktree && isTakenAway(shown.browser)
+  const workspaceLosesTab =
+    isTakenAway(workspace.browser) || (workspace.browser === null && windowLosesTab)
+  if (!windowLosesTab && !workspaceLosesTab) {
     return { workspace, shown }
   }
   const {
@@ -59,9 +61,11 @@ export function selectionAfterPairedDesktopFrame(
     file: surface.activeFileId,
     type: surface.activeTabType
   }
-  const showsBrowser = (workspace.type ?? (isActiveWorktree ? shown.type : null)) === 'browser'
+  const workspaceType = workspace.type ?? (isActiveWorktree ? shown.type : null)
+  const workspaceAfterLoss = workspaceType === 'browser' ? successor : { ...workspace, browser }
+  const shownAfterLoss = shown.type === 'browser' ? successor : { ...shown, browser }
   return {
-    workspace: showsBrowser ? successor : { ...workspace, browser },
-    shown: !isActiveWorktree ? shown : showsBrowser ? successor : { ...shown, browser }
+    workspace: workspaceLosesTab ? workspaceAfterLoss : workspace,
+    shown: windowLosesTab ? shownAfterLoss : shown
   }
 }
