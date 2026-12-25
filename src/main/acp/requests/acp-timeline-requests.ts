@@ -4,12 +4,15 @@ import {
   formatToolInput,
   truncateToolDetail
 } from '../../../shared/native-chat/tools/native-chat-tool-summary'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   pendingAcpResolution,
   type AcpDialect,
   type AcpRequestPresentation
 } from '../acp-dialects/acp-dialect'
+import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpToolTimeline } from '../timeline/acp-tool-timeline'
 import type { AcpSteerReadRequest } from '../turns/acp-steer-read-point'
 import { AcpRpcError } from '../transport/acp-errors'
@@ -22,11 +25,12 @@ import {
   type AgentJournalToolCallItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
-/** `call` reads the running call the request names; it fills a request that carries only its id. */
+/** `call` reads the running call the request names; it and `dialect` fill in a request with no title. */
 export function acpPermissionPresentation(
   params: unknown,
   description?: string,
-  call?: () => AgentJournalToolCallItem | undefined
+  call?: () => AgentJournalToolCallItem | undefined,
+  dialect?: AcpDialect
 ): AcpRequestPresentation {
   // Runtime parsing already reported dropped fields.
   const request = readAcpPermissionRequest(params, () => {})
@@ -34,21 +38,27 @@ export function acpPermissionPresentation(
     throw new AcpRpcError(-32602, 'Invalid ACP permission request')
   }
   const { toolCall, options } = request
-  const idOnly =
-    !toolCall.title &&
-    !toolCall.name &&
-    (toolCall.rawInput === undefined || toolCall.rawInput === null)
-  const announced = idOnly ? call?.() : undefined
+  const plan = dialect?.planApproval?.(toolCall)
+  const untitled = !plan && !toolCall.title
+  const announced = untitled ? call?.() : undefined
+  const toolName = untitled
+    ? (dialect?.toolName?.(toolCall) ?? toolCall.name ?? announced?.name)
+    : undefined
+  const title = plan ? 'Review proposed plan' : toolName ? `Allow ${toolName}?` : toolCall.title
+  const input = untitled ? (toolCall.rawInput ?? announced?.input) : plan?.text
+  const about =
+    description ?? (dialect?.permissionContentIsReason ? permissionReason(toolCall) : '')
   return {
     body: {
       kind: 'approval',
-      title: announced ? `Allow ${announced.name}?` : (toolCall.title ?? 'Permission requested'),
-      ...(announced ? { toolName: announced.name } : {}),
-      ...(description ? { description } : {}),
-      detail: announced ? toolInputDetail(announced.input) : null,
+      title: title || 'Permission requested',
+      ...(toolName ? { toolName } : {}),
+      ...(about ? { description: about } : {}),
+      ...(plan ? { subject: plan } : {}),
+      detail: toolInputDetail(input),
       options: options.map((option) => ({
         id: option.optionId,
-        label: option.name,
+        label: dialect?.permissionOptionLabel?.(option) ?? option.name,
         ...(isAgentJournalPromptIntent(option.kind) ? { intent: option.kind } : {})
       })),
       resolution: pendingAcpResolution
@@ -112,6 +122,24 @@ export function acpSteerReadRequest(
   return method === 'session/request_permission' && callId
     ? { kind: 'permission', toolCallId: callId }
     : null
+}
+
+const REASON_MAX_CHARS = 512
+
+/** The request's text blocks, less any that repeat its title or arguments (a plan, the command). */
+function permissionReason({ title, rawInput, content }: ToolCallUpdate): string {
+  const shown = [title, ...(isPlainRecord(rawInput) ? Object.values(rawInput) : [rawInput])]
+  const reason = (content ?? [])
+    .map((block) =>
+      block.type === 'content' && block.content.type === 'text' ? block.content.text.trim() : ''
+    )
+    .filter(
+      (text) => text && !shown.some((said) => typeof said === 'string' && said.includes(text))
+    )
+    .join('\n')
+  return reason.length > REASON_MAX_CHARS
+    ? `${sliceAtCodeUnitLimit(reason, REASON_MAX_CHARS)}…`
+    : reason
 }
 
 function toolInputDetail(input: unknown): string | null {
@@ -195,7 +223,12 @@ export function translateAcpRequest(
   const presentation =
     options.dialect.request?.(method, params) ??
     (method === 'session/request_permission'
-      ? acpPermissionPresentation(params, undefined, () => runningCall(options.tools, callId))
+      ? acpPermissionPresentation(
+          params,
+          undefined,
+          () => runningCall(options.tools, callId),
+          options.dialect
+        )
       : undefined) ??
     (method === ACP_FORM_ELICITATION_METHOD
       ? isAcpUrlElicitation(params)

@@ -1,7 +1,8 @@
 import { globSync, readFileSync } from 'node:fs'
-import { posix, join } from 'node:path'
+import { join } from 'node:path'
 import ts from 'typescript-api'
 import { createWorkspaceSourceResolver } from '../../../workspace/source-exports/workspace-source-exports.mjs'
+import { sourceImportPath } from '../../../workspace/source-imports/source-import-path.mjs'
 import { hasIndirectUnitInputs } from './ci-unit-indirect-inputs.mjs'
 import {
   checkUnitInputOwnership,
@@ -16,19 +17,6 @@ const RESOLUTION_SUFFIXES = [
   ...SOURCE_EXTENSIONS.map((extension) => `.${extension}`),
   ...SOURCE_EXTENSIONS.map((extension) => `/index.${extension}`)
 ]
-
-function localPath(file, specifier) {
-  if (specifier.startsWith('.')) {
-    return posix.join(posix.dirname(file), specifier)
-  }
-  if (specifier.startsWith('@renderer/')) {
-    return `src/renderer/src/${specifier.slice(10)}`
-  }
-  if (specifier.startsWith('@/')) {
-    return `src/renderer/src/${specifier.slice(2)}`
-  }
-  return null
-}
 
 export function buildUnitDependencyGraph(
   sources,
@@ -59,7 +47,7 @@ export function buildUnitDependencyGraph(
         opaque.add(file)
       }
       const workspaceSource = workspace.resolve(imported.fileName)
-      const path = workspaceSource?.file ?? localPath(file, imported.fileName)
+      const path = workspaceSource?.file ?? sourceImportPath(file, imported.fileName)
       if (path === null) {
         continue
       }

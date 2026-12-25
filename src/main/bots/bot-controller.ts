@@ -1,5 +1,5 @@
 import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
-import { BotShareNameChanges } from './bot-share-name-changes'
+import { BotShareNameChanges } from './sharing/bot-share-name-changes'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
@@ -14,21 +14,22 @@ import {
   requireStoredBot,
   saveBotHomeChange
 } from './bot-controller-store'
+import { saveClearedHome, type ClearedBotChat } from './workspaces/bot-home-clear'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
-import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
+import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/create/bot-import'
 import { join } from 'node:path'
 import type { BotPictureRevision } from '../../shared/bot-avatar'
 import type { Bot } from '../../shared/bot-types'
-import { botFolderName } from '../../shared/bots/bot-folder-name'
-import { assertBotNameFree, freeBotName } from './bot-free-name'
-import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
+import { botFolderName } from '../../shared/bots/folders/bot-folder-name'
+import { assertBotNameFree, freeBotName } from './create/bot-free-name'
+import { areHostBotsEnabled, assertHostBotsEnabled } from './access/bot-team-policy'
 import {
   applyBotUpdates,
   type BotCreateParams,
   type BotDeleteParams
 } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import { botOfferCreation } from './bot-offer-creation'
+import { botOfferCreation } from './requests/bot-offer-creation'
 import {
   assertBotOwnsHome,
   type BotHomeFilesystem,
@@ -36,20 +37,20 @@ import {
   botHomeFolder,
   readBotRoster,
   writeBotHome
-} from './bot-home'
-import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
-import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
+} from './workspaces/bot-home'
+import { type BotSlackIcons, botSlackIconsOf } from './connectors/bot-slack-icon-store'
+import { type BotMemoryRecord, hostBotMemoryRecord } from './soul-memory/bot-memory-record'
 import { stampBotLinkOwners } from '../../shared/bot-link-owners'
 import {
   BotAvatarUploadGate,
   botForManualPicture,
   knownBotPicture,
   readBotHomePicture
-} from './bot-avatar-revision'
+} from './avatars/bot-avatar-revision'
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-allocation'
-import { withoutBotHandover } from './bot-side-chat-handover'
-import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
-import { newBotRecord } from './bot-new-record'
+import { withoutBotHandover } from './runs/bot-side-chat-handover'
+import { suspendBotOwnSkillsSync } from './skills/bot-own-skills-suspend'
+import { newBotRecord } from './create/bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 
@@ -142,7 +143,7 @@ export class BotController {
       ) {
         return { revision: seen, epoch }
       }
-      const bot = knownBotPicture(home)
+      const bot = await knownBotPicture(this.deps, home)
       if (listed !== bot) {
         currentStore.saveBot(bot)
         this.deps.notifyBotsWritten(false)
@@ -234,9 +235,9 @@ export class BotController {
       )
       const bot =
         updates.avatar !== undefined
-          ? botForManualPicture(this.deps, home, () => store.getFolderWorkspaces())
+          ? await botForManualPicture(this.deps, home, () => store.getFolderWorkspaces())
           : pictureChoice
-            ? knownBotPicture(home)
+            ? await knownBotPicture(this.deps, home)
             : home.bot
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
@@ -302,6 +303,9 @@ export class BotController {
       return next
     })
   }
+
+  /** Not a user edit: a chat was cleared in place, which begins again the Home it is. */
+  homeCleared = (chat: ClearedBotChat) => this.serialize(() => saveClearedHome(this.deps, chat))
 
   /** Not a user edit: the mode each of Default bots' Home chats now follows, by bot. */
   setHomePermissionFollowed(changes: ReadonlyMap<string, BotHomeFollowChanges>): Promise<void> {

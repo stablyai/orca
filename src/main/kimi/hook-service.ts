@@ -1,3 +1,4 @@
+import { rethrowFileWriteError } from '../filesystem/file-write-error'
 import {
   copyFileSync,
   chmodSync,
@@ -18,6 +19,7 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { errorMessage } from '../../shared/errors/error-message'
 import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
@@ -34,7 +36,8 @@ import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
+  buildWindowsCmdPaneEarlyExitLine,
+  buildWindowsHookCoordinateGuardLines
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
@@ -80,9 +83,10 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
+      buildWindowsCmdPaneEarlyExitLine(),
       // Refresh endpoint credentials for PTYs surviving an Orca restart.
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
+      ...buildWindowsHookCoordinateGuardLines(),
       buildWindowsAgentHookCurlPostCommand('kimi'),
       'exit /b 0',
       ''
@@ -133,7 +137,8 @@ function readConfigToml(configPath: string): string | null {
 // An open value can hide an older block or swallow a new one until the file is repaired.
 function checkedKimiConfig(
   configPath: string,
-  text: string | null
+  text: string | null,
+  location: 'local' | 'remote'
 ): { text: string; events: Set<string> } | AgentHookInstallStatus {
   const hooks = text === null ? null : inspectManagedKimiHooks(text, isManagedKimiCommand)
   if (text !== null && hooks?.complete && !hooks.unsafe) {
@@ -144,6 +149,7 @@ function checkedKimiConfig(
     state: 'error',
     configPath,
     managedHooksPresent: hooks?.present ?? false,
+    ...(location === 'local' && !hooks?.unsafe ? { failureKind: hooks ? 'parse' : 'read' } : {}),
     detail:
       text === null
         ? 'Could not read Kimi config.toml'
@@ -182,6 +188,8 @@ function writeConfigToml(configPath: string, text: string): void {
       copyFileSync(configPath, `${configPath}.bak`)
     }
     renameSync(tmpPath, configPath)
+  } catch (error) {
+    rethrowFileWriteError(error, configPath)
   } finally {
     if (existsSync(tmpPath)) {
       try {
@@ -217,7 +225,7 @@ export class KimiHookService {
 
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = checkedKimiConfig(configPath, readConfigToml(configPath))
+    const config = checkedKimiConfig(configPath, readConfigToml(configPath), 'local')
     if (!('text' in config)) {
       return config
     }
@@ -226,7 +234,7 @@ export class KimiHookService {
 
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = checkedKimiConfig(configPath, readConfigToml(configPath))
+    const config = checkedKimiConfig(configPath, readConfigToml(configPath), 'local')
     if (!('text' in config)) {
       return config
     }
@@ -272,7 +280,8 @@ export class KimiHookService {
       // Kimi creates config lazily; a missing remote file starts empty.
       const config = checkedKimiConfig(
         remoteConfigPath,
-        (await readTextFileRemote(sftp, remoteConfigPath)) ?? ''
+        (await readTextFileRemote(sftp, remoteConfigPath)) ?? '',
+        'remote'
       )
       if (!('text' in config)) {
         return config
@@ -304,14 +313,14 @@ export class KimiHookService {
         state: 'error',
         configPath: remoteConfigPath,
         managedHooksPresent: false,
-        detail: err instanceof Error ? err.message : String(err)
+        detail: errorMessage(err)
       }
     }
   }
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = checkedKimiConfig(configPath, readConfigToml(configPath))
+    const config = checkedKimiConfig(configPath, readConfigToml(configPath), 'local')
     if (!('text' in config)) {
       return config
     }
