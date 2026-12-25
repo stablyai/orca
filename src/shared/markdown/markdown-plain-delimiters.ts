@@ -47,9 +47,32 @@ export function indexCodeSpans(text: string): Map<number, number> {
     list.push(start)
   }
   const cursorByLength = new Map<number, number>()
+  const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
+  let commentPos = 0
   let minStart = 0
   for (const { start, length, escaped } of runs) {
     const openStart = escaped ? start + 1 : start
+    if (lastCommentClose !== -1 && openStart >= minStart) {
+      while (commentPos < openStart) {
+        const commentAt = text.indexOf('<!--', Math.max(commentPos, minStart))
+        if (commentAt === -1 || commentAt >= openStart) {
+          commentPos = openStart
+          break
+        }
+        let slashes = 0
+        while (commentAt - 1 - slashes >= 0 && text[commentAt - 1 - slashes] === '\\') {
+          slashes += 1
+        }
+        const commentEnd =
+          slashes % 2 === 1 ? -1 : findHtmlCommentEnd(text, commentAt, lastCommentClose)
+        if (commentEnd === -1) {
+          commentPos = commentAt + 4
+        } else {
+          minStart = Math.max(minStart, commentEnd)
+          commentPos = commentEnd
+        }
+      }
+    }
     const openLength = start + length - openStart
     const list = openStart >= minStart && openLength > 0 ? runsByLength.get(openLength) : undefined
     if (!list) {
@@ -243,7 +266,7 @@ export function matchAngleToken(
   if (text.startsWith('<!--', index)) {
     const end = findHtmlCommentEnd(text, index, lastCommentClose)
     if (end !== -1) {
-      return { replacement: ' ', end }
+      return { replacement: '', end }
     }
   }
   const match =

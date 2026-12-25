@@ -75,6 +75,7 @@ function collectBlockLines(markdown: string): BlockLine[] {
   let quoteDepth = 0
   let fenceQuoteDepth = 0
   let inHtmlComment = false
+  let commentQuoteDepth = 0
   for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
     let line = rawLines[lineIndex]
     let depth = 0
@@ -91,6 +92,9 @@ function collectBlockLines(markdown: string): BlockLine[] {
       fence = createMarkdownFenceTracker()
       fenceQuoteDepth = 0
       blocks.push({ text: '', isCode: false })
+    }
+    if (inHtmlComment && depth !== commentQuoteDepth) {
+      inHtmlComment = false
     }
     if (inHtmlComment) {
       const close = line.indexOf('-->')
@@ -122,12 +126,14 @@ function collectBlockLines(markdown: string): BlockLine[] {
       quoteDepth = depth
     }
     const unquoted = line.trim()
+    const commentStart = unquoted.replace(/^(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?/, '')
     if (
       lineIndex < lastCommentLine &&
-      unquoted.startsWith('<!--') &&
-      findHtmlCommentEnd(unquoted, 0, unquoted.lastIndexOf('-->')) === -1
+      commentStart.startsWith('<!--') &&
+      findHtmlCommentEnd(commentStart, 0, commentStart.lastIndexOf('-->')) === -1
     ) {
       inHtmlComment = true
+      commentQuoteDepth = depth
       blocks.push({ text: '', isCode: false })
       continue
     }
