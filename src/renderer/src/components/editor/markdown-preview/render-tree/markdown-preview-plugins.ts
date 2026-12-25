@@ -13,7 +13,6 @@ import { remarkMarkdownDocLinks } from '../../markdown/documents/markdown-doc-li
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/markdown-frontmatter'
 import { GITHUB_CALLOUT_SANITIZE_ATTRIBUTE } from '../../../../../../shared/github/markdown/github-callouts'
 import { remarkGitHubCallouts } from '../../../../../../shared/markdown/remark-github-callouts'
-import { remarkLineBreaks } from '../../../../../../shared/markdown/remark-line-breaks'
 import { remarkSkipImpossibleGfm } from '../../../../../../shared/markdown/remark-gfm-probes'
 import { remarkGfmTagFilter } from '../../../../../../shared/markdown/remark-gfm-tag-filter'
 import { remarkAutolinkLiteralProseBoundary } from '@/lib/markdown/remark-autolink-literal-prose-boundary'
@@ -160,7 +159,6 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkAutolinkLiteralProseBoundary,
   remarkCjkFriendly,
   remarkGitHubCallouts,
-  remarkLineBreaks,
   remarkGfmTagFilter,
   [remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS],
   // Single dollars follow chat's rule so prices stay prose; remark-math keeps `$$`.
