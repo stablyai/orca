@@ -3892,9 +3892,9 @@
       },
       "useMacosTccPromptNotice": {
         "dismiss": "不再显示",
-        "titleOne": "macOS 刚刚显示了一个文件访问提示",
+        "fileAccessTitle": "macOS 请求了文件访问权限",
         "titleMany": "macOS 显示了 {{count}} 次文件访问提示",
-        "subtitle": "开启完全磁盘访问权限后，就不会再弹出这些文件访问提示",
+        "subtitle": "开启完全磁盘访问权限可减少这类提示。",
         "enable": "开启完全磁盘访问权限",
         "close": "关闭"
       },
