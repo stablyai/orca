@@ -246,4 +246,28 @@ describe('opt-in per-version setup trust on single-host repos (#80825)', () => {
       approvedContentHash: hash
     })
   })
+
+  it('does not let a per-version setup hash satisfy desktop issueCommand or archive trust', async () => {
+    const setupHash = await hashOrcaHookScript('pnpm install')
+    const setupOnly = withOrcaHookScriptConfirmed({}, 'r1', 'setup', setupHash, 1)
+    const state = stateWith('git', setupOnly, { setupTrustPolicy: 'per-version' })
+
+    expect(isDesktopHookRepoTrusted(state, 'r1', 'workspace', 'issueCommand')).toBe(false)
+    expect(isDesktopHookRepoTrusted(state, 'r1', 'workspace', 'archive')).toBe(false)
+
+    const openedModals: Record<string, unknown>[] = []
+    state.openModal = (_modal, data) => {
+      if (data) {
+        openedModals.push(data)
+      }
+      if (typeof data?.onResolve === 'function') {
+        data.onResolve('skip')
+      }
+    }
+
+    const res = await confirmScriptContent(state, 'r1', 'issueCommand', 'claude "/fix {{issue}}"')
+    expect(openedModals).toHaveLength(1)
+    expect(openedModals[0]).toMatchObject({ scriptKind: 'issueCommand' })
+    expect(res.decision).toBe('skip')
+  })
 })

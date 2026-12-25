@@ -61,18 +61,21 @@ export function canUseRepoWideTrust(
  */
 export function isOrcaHookRepoTrusted(
   trust: PersistedTrustedOrcaHooks,
-  repos: readonly { id: string }[],
+  repos: readonly OrcaHookTrustRepoRef[],
   repoId: string,
   { sharedFolderArchive = false }: { sharedFolderArchive?: boolean } = {}
 ): boolean {
   if (canUseRepoWideTrust(trust, repos, repoId)) {
     return true
   }
+  const versionedSetup = repoRequiresVersionedSetupTrust(repos, repoId)
   return (
     !sharedFolderArchive &&
     !isOrcaHookRepoIdOnSeveralHosts(repos, repoId) &&
     ORCA_HOOK_TRUST_KINDS.some(
-      (kind) => approvedOrcaHookContentHashes(trust, repoId, kind).length > 0
+      (kind) =>
+        !(versionedSetup && kind === 'setup') &&
+        approvedOrcaHookContentHashes(trust, repoId, kind).length > 0
     )
   )
 }

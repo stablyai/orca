@@ -47,7 +47,11 @@ export const automationRepoSchema = z.object({
   kind: z.string().optional(),
   folderUpgradeGitRootPath: z.string().optional(),
   connectionId: z.string().nullish(),
-  executionHostId: workspaceSchema.shape.hostId.nullable()
+  executionHostId: workspaceSchema.shape.hostId.nullable(),
+  hookSettings: z
+    .object({ setupTrustPolicy: z.enum(['always', 'per-version']).optional() })
+    .loose()
+    .optional()
 })
 
 export async function loadAutomationTargets(client: RpcClient, limit = 200) {

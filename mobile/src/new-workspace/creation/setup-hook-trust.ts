@@ -151,6 +151,8 @@ type HookTrustApproval = {
   repoId: string
   contentHash: string
   alwaysTrust: boolean
+  /** Explicit per-version persistence choice; false keeps Run once non-persisting. */
+  saveVersion?: boolean
 }
 
 function isMissingAtomicHookTrustMethod(
@@ -163,20 +165,23 @@ function isMissingAtomicHookTrustMethod(
   )
 }
 
-/** Run once stores nothing and Always trust stores repo trust; same-id repos also keep this version. */
+/** Run once stores nothing, Trust this version stores the hash, and Always trust stores repo trust. */
 export async function persistOrcaHookTrustApproval(
   args: HookTrustApproval & { kind: OrcaHookTrustKind }
 ): Promise<PersistedTrustedOrcaHooks> {
   const versionOnly = usesVersionedOrcaHookTrust(args.repos, args.repoId, args.kind)
-  const confirmed = versionOnly
+  const shouldSaveVersion =
+    args.saveVersion !== undefined ? args.saveVersion && versionOnly : versionOnly
+  const shouldAlwaysTrust = args.alwaysTrust && !versionOnly
+  const confirmed = shouldSaveVersion
     ? withOrcaHookScriptConfirmed(args.trust, args.repoId, args.kind, args.contentHash)
     : args.trust
-  const next = args.alwaysTrust ? withOrcaHookRepoAlwaysTrusted(confirmed, args.repoId) : confirmed
+  const next = shouldAlwaysTrust ? withOrcaHookRepoAlwaysTrusted(confirmed, args.repoId) : confirmed
   if (next === args.trust) {
     return next
   }
   const mutations = [
-    ...(versionOnly
+    ...(shouldSaveVersion
       ? [
           {
             action: 'confirm' as const,
@@ -186,7 +191,7 @@ export async function persistOrcaHookTrustApproval(
           }
         ]
       : []),
-    ...(args.alwaysTrust ? [{ action: 'alwaysTrust' as const, repoId: args.repoId }] : [])
+    ...(shouldAlwaysTrust ? [{ action: 'alwaysTrust' as const, repoId: args.repoId }] : [])
   ]
   let persisted: PersistedTrustedOrcaHooks | null = null
   for (const mutation of mutations) {
@@ -232,10 +237,10 @@ export async function persistOrcaHookTrustApproval(
     throw new Error(approvalsLoadFailed())
   }
   const latestTrust = parsedUi.trustedOrcaHooks ?? {}
-  const latestConfirmed = versionOnly
+  const latestConfirmed = shouldSaveVersion
     ? withOrcaHookScriptConfirmed(latestTrust, args.repoId, args.kind, args.contentHash)
     : latestTrust
-  const latestNext = args.alwaysTrust
+  const latestNext = shouldAlwaysTrust
     ? withOrcaHookRepoAlwaysTrusted(latestConfirmed, args.repoId)
     : latestConfirmed
   if (latestNext !== latestTrust) {

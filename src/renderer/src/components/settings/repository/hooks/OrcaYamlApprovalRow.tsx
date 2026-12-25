@@ -18,6 +18,7 @@ type OrcaYamlApprovalRowProps = {
   hostId: ExecutionHostId
   hasSharedScript?: boolean
   hasSharedSetup: boolean
+  currentSetupContentHash?: string | null
   setupTrustPolicy?: SetupTrustPolicy
   showSetupTrustPolicyToggle?: boolean
   onSetupTrustPolicyChange?: (policy: SetupTrustPolicy) => void
@@ -66,6 +67,7 @@ export function OrcaYamlApprovalRow({
   hostId,
   hasSharedScript = true,
   hasSharedSetup,
+  currentSetupContentHash = null,
   setupTrustPolicy = 'always',
   showSetupTrustPolicyToggle = false,
   onSetupTrustPolicyChange,
@@ -90,7 +92,11 @@ export function OrcaYamlApprovalRow({
     isApproved,
     hasPartialApproval,
     refreshDesktopResidue
-  } = useOrcaYamlApprovalState(repoId, hostId, { setupTrustPolicy, hasSharedSetup })
+  } = useOrcaYamlApprovalState(repoId, hostId, {
+    setupTrustPolicy,
+    hasSharedSetup,
+    currentSetupContentHash
+  })
   const clearOrcaHookTrustForRepo = appStoreActions.clearOrcaHookTrustForRepo
 
   if (!hasSharedScript && approvalKind === 'none' && setupTrustPolicy !== 'per-version') {

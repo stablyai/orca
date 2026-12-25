@@ -148,6 +148,7 @@ export function RepositoryHooksSection({
             hostId={selectedHostId}
             hasSharedScript={hookPolicy.hasSharedScript && !isProjectGroupOwner}
             hasSharedSetup={hookPolicy.hasSharedSetupTrust}
+            currentSetupContentHash={hookPolicy.sharedSetupTrustHash}
             setupTrustPolicy={selectedSetupTrustPolicy}
             showSetupTrustPolicyToggle={
               !isProjectGroupOwner &&

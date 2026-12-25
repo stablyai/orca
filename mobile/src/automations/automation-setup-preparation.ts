@@ -1,5 +1,8 @@
 import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '../../../src/shared/hashing/orca-hook-content-hash'
-import { canUseRepoWideTrust } from '../../../src/shared/workspace-setup/hooks/orca-hook-trust-entries'
+import {
+  canUseRepoWideTrust,
+  type OrcaHookTrustRepoRef
+} from '../../../src/shared/workspace-setup/hooks/orca-hook-trust-entries'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -40,7 +43,7 @@ export async function prepareAutomationSetup(args: {
   confirm: (
     prompt: OrcaHookTrustPrompt,
     trust: PersistedTrustedOrcaHooks,
-    repos: readonly { id: string }[]
+    repos: readonly OrcaHookTrustRepoRef[]
   ) => Promise<'run' | 'skip' | null>
 }): Promise<AutomationDraft | null> {
   const { client, draft, original, targets, current } = args

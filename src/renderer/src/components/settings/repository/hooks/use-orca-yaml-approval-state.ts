@@ -49,6 +49,7 @@ export function useOrcaYamlApprovalState(
   options?: {
     setupTrustPolicy?: SetupTrustPolicy
     hasSharedSetup?: boolean
+    currentSetupContentHash?: string | null
   }
 ): OrcaYamlApprovalState {
   const host = parseExecutionHostId(hostId)
@@ -176,6 +177,7 @@ export function useOrcaYamlApprovalState(
     isPairedHost && pairedTrustState.trustKey === trustKey && pairedTrustState.status === 'error'
   const setupTrustPolicy = options?.setupTrustPolicy ?? 'always'
   const hasSharedSetup = options?.hasSharedSetup ?? true
+  const currentSetupContentHash = options?.currentSetupContentHash ?? null
   // Why canUseRepoWideTrust: matches worker-start --on and lets partial/versioned entries upgrade to Always trust.
   const { approvalKind, isApproved, hasPartialApproval } = useMemo(() => {
     const trustedOrcaHooks: PersistedTrustedOrcaHooks = isPairedHost
@@ -187,8 +189,11 @@ export function useOrcaYamlApprovalState(
         : {}
     const trustRepos = [...reposForPairedHookTrustHost(repos, hostId)]
     const repoWideApproved = canUseRepoWideTrust(trustedOrcaHooks, trustRepos, repoId)
+    const approvedSetupHashes = approvedOrcaHookContentHashes(trustedOrcaHooks, repoId, 'setup')
     const setupVersionApproved =
-      approvedOrcaHookContentHashes(trustedOrcaHooks, repoId, 'setup').length > 0
+      currentSetupContentHash !== null
+        ? approvedSetupHashes.includes(currentSetupContentHash)
+        : approvedSetupHashes.length > 0
     const hasLegacyDesktopResidue =
       isPairedHost &&
       !hasDesktopRepoWithSameId &&
@@ -197,7 +202,7 @@ export function useOrcaYamlApprovalState(
     const hasAnyApproval = hasNonEmptyEntry(trustedOrcaHooks, repoId) || hasLegacyDesktopResidue
     let nextApprovalKind: OrcaYamlApprovalKind
     if (setupTrustPolicy === 'per-version') {
-      if (setupVersionApproved) {
+      if (hasSharedSetup && setupVersionApproved) {
         nextApprovalKind = 'version'
       } else if (!hasSharedSetup && repoWideApproved) {
         nextApprovalKind = 'always'
@@ -215,15 +220,14 @@ export function useOrcaYamlApprovalState(
     } else {
       nextApprovalKind = 'none'
     }
+    const nextIsApproved =
+      setupTrustPolicy === 'per-version' && hasSharedSetup
+        ? nextApprovalKind === 'version'
+        : nextApprovalKind === 'always'
     return {
       approvalKind: nextApprovalKind,
-      isApproved:
-        setupTrustPolicy === 'per-version' && hasSharedSetup
-          ? nextApprovalKind === 'version'
-          : nextApprovalKind === 'always',
-      hasPartialApproval:
-        nextApprovalKind === 'partial' ||
-        (setupTrustPolicy !== 'per-version' && nextApprovalKind === 'version')
+      isApproved: nextIsApproved,
+      hasPartialApproval: hasAnyApproval && !nextIsApproved
     }
   }, [
     repos,
@@ -236,7 +240,8 @@ export function useOrcaYamlApprovalState(
     repoId,
     hostId,
     setupTrustPolicy,
-    hasSharedSetup
+    hasSharedSetup,
+    currentSetupContentHash
   ])
 
   return {
