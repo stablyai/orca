@@ -119,8 +119,6 @@ const COUNT_BUCKETS = [
   '1001_10000',
   'gt_10000'
 ] as const
-export type LegacyJournalRetirementCountBucket = (typeof COUNT_BUCKETS)[number]
-
 export const LEGACY_JOURNAL_RETIREMENT_BYTES_BUCKETS = [
   'unknown',
   'lt_100mb',

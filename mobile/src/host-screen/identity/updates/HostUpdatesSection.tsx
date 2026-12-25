@@ -10,6 +10,7 @@ import {
 import {
   agentCliUpdateBusy,
   agentCliUpdateHostRows,
+  agentCliUpdateOfferedRow,
   agentCliUpdateStartable,
   type AgentCliUpdateHostRow
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
@@ -20,7 +21,7 @@ import { useRpcClientContext } from '../../../transport/connection/client-contex
 import { useHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { LIST_LEADING_INSET, ListRow } from '../../../components/list/ListGroup'
 import { OrcaLogo } from '../../../components/icons/OrcaLogo'
-import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
+import { MobileBotTextButton } from '../../../bots/core/MobileBotTextButton'
 import { hostManualUpdateSteps } from '../../../host-descriptors/host-manual-update-steps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useMobileCopyFeedback } from '../../../platform/clipboard/use-mobile-copy-feedback'
@@ -143,7 +144,8 @@ export function HostUpdatesSection(props: {
       shownRef.current = false
     }
   }, [])
-  const rows = cliUpdates ? agentCliUpdateHostRows(state) : []
+  const hostRows = cliUpdates ? agentCliUpdateHostRows(state) : []
+  const rows = hostRows.map(agentCliUpdateOfferedRow)
   // An update that landed on this visit keeps its place in the list as "Updated to".
   const listed = cliUpdates
     ? AGENT_CLI_UPDATE_AGENTS.flatMap((agent): ListedCli[] => {
@@ -196,7 +198,7 @@ export function HostUpdatesSection(props: {
       props.showToast(t('host.updates.commandNotCopied', 'Couldn’t copy the command'))
     )
   }
-  const failureRow = rows.find((row) => row.agent === failureAgent)
+  const failureRow = hostRows.find((row) => row.agent === failureAgent)
   const failure: HostAgentCliUpdateFailure | null =
     failureRow?.run?.phase === 'failed'
       ? {

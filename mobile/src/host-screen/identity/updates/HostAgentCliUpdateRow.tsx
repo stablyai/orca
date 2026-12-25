@@ -9,7 +9,7 @@ import type { AgentCliUpdateHostRow } from '../../../../../src/shared/agent-laun
 import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/installation/agent-cli-product-names'
 import { ListRow } from '../../../components/list/ListGroup'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
-import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
+import { MobileBotTextButton } from '../../../bots/core/MobileBotTextButton'
 import { useAccessibilityAnnouncer } from '../../../platform/accessibility/accessibility-announcer'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'

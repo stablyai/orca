@@ -250,6 +250,42 @@ describe("Orca's servers in agents' own MCP files", () => {
     expect(read(paths.grok)).toBe(`${GROK_BEFORE}\r\n${revised}`)
   })
 
+  it('syncs the current Grok file while a retired one is unreadable, and cleans that one later', async () => {
+    const { homeDir, folder, paths } = await setUp()
+    const app = instance(folder, homeDir, join(homeDir, 'orca'))
+    await setMcpAgentFileAllowed('grok', true, folder)
+    await syncMcpAgentFiles(app)
+    const managed = read(paths.grok)
+    const { startMarker } = mcpAgentFileMarkers(app.userDataPath)
+    expect(managed).toContain(startMarker)
+
+    // A folder in its place fails to read on every OS, even for root.
+    rmSync(paths.grok)
+    mkdirSync(paths.grok)
+    const grokHome = join(homeDir, 'other')
+    const currentPath = join(grokHome, 'config.toml')
+    mkdirSync(grokHome)
+    writeFileSync(currentPath, 'model = "grok-5"\n')
+    const logs: string[] = []
+    const moved = {
+      ...app,
+      context: { ...app.context, env: { GROK_HOME: grokHome } },
+      log: (message: string) => logs.push(message)
+    }
+    await syncMcpAgentFiles(moved)
+    expect(read(currentPath)).toContain(startMarker)
+    expect(logs).toEqual([expect.stringContaining(paths.grok)])
+
+    await setMcpAgentFileAllowed('grok', false, folder)
+    await syncMcpAgentFiles(moved)
+    expect(read(currentPath)).toBe('model = "grok-5"\n')
+
+    rmSync(paths.grok, { recursive: true })
+    writeFileSync(paths.grok, managed)
+    await syncMcpAgentFiles(moved)
+    expect(read(paths.grok)).toBe(GROK_BEFORE)
+  })
+
   it('leaves no partial agent config when creating one fails partway', async () => {
     const { homeDir, folder, paths } = await setUp()
     await setMcpAgentFileAllowed('droid', true, folder)

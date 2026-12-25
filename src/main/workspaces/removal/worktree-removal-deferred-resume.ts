@@ -11,9 +11,32 @@ type DeferredResume = {
 }
 
 const deferredResumes = new Map<string, DeferredResume>()
+// Resumes still asking whether their distro is stopped; a user's re-delete meanwhile is noted here.
+const undecidedResumes = new Map<string, { userAsked: boolean }>()
 
-/** Holds an interrupted removal until its stopped distro runs (E9). */
-export function deferWorktreeRemovalResume(
+/** Resumes an interrupted removal now, or once its stopped distro runs (E9) unless a user asks sooner. */
+export async function resumeWorktreeRemovalUnlessStopped(
+  worktreeId: string,
+  stoppedDistro: () => Promise<string | null>,
+  resume: () => Promise<void> | undefined
+): Promise<void> {
+  const undecided = { userAsked: false }
+  undecidedResumes.set(worktreeId, undecided)
+  const distro = await stoppedDistro().catch(() => null)
+  if (undecidedResumes.get(worktreeId) === undecided) {
+    undecidedResumes.delete(worktreeId)
+  }
+  if (!distro) {
+    void resume()
+    return
+  }
+  deferWorktreeRemovalResume(distro, worktreeId, resume)
+  if (undecided.userAsked) {
+    resumeDeferredWorktreeRemovalAsUserAct(worktreeId)
+  }
+}
+
+function deferWorktreeRemovalResume(
   distro: string,
   worktreeId: string,
   resume: () => Promise<void> | undefined
@@ -29,7 +52,11 @@ export function deferWorktreeRemovalResume(
 }
 
 /** A user's re-delete of a held removal is their act on its distro, so it resumes now instead of waiting. */
-export function resumeDeferredWorktreeRemovalAsUserAct(worktreeId: string): void {
+function resumeDeferredWorktreeRemovalAsUserAct(worktreeId: string): void {
+  const undecided = undecidedResumes.get(worktreeId)
+  if (undecided) {
+    undecided.userAsked = true
+  }
   const deferred = deferredResumes.get(worktreeId)
   if (!deferred) {
     return

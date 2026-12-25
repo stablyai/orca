@@ -12,6 +12,8 @@ import {
 import { fileErrorPath } from '../../filesystem/file-write-error'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { reportAgentHookFailure } from './agent-hook-failure-sink'
 
 type HookReportSettings = Partial<
   Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookAdmission'>
@@ -105,7 +107,7 @@ export function errorStatus(
     configPath: fileErrorPath(error),
     ...(typeof code === 'string' ? { errorCode: code } : {}),
     managedHooksPresent: false,
-    detail: error instanceof Error ? error.message : String(error)
+    detail: errorMessage(error)
   }
 }
 
@@ -184,6 +186,9 @@ export function installPluginAgents(agents: readonly Agent[], allowed?: (agent: 
       }
     }
     const success = { agent, managedHooksPresent: true, configPath: '', detail: null }
+    if (failure && allowed?.(agent) !== false) {
+      reportAgentHookFailure('setup', agent, failure)
+    }
     if (failure || (installed.size && !missing)) {
       results.push(failure ?? { ...success, state: 'installed' })
     }
