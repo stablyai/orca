@@ -5,7 +5,7 @@ import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selec
 import type { AppState } from '@/store/types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { requestBrowserFocus } from '../../host-guest/input/browser-focus'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 
 export type ActiveBrowserAddressBarFocusState = Pick<
   AppState,

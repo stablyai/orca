@@ -372,7 +372,7 @@ describe('daemon restart', () => {
         watchLaunchedDaemonExit(childM3, primary)
         const spawnerM3 = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (_s, _t, _p, launchNonce) => {
+          launcher: async ({ launchNonce }) => {
             childM3.emit('exit', 139, null)
             return {
               launchNonce: launchNonce ?? 'commit-fresh-B',
@@ -401,7 +401,7 @@ describe('daemon restart', () => {
 
       // 3b) Unacknowledged code-139 crash during listSessions (before shutdown, no onTargetStopped) OR
       //     after onTargetStopped during failed relaunch, WITHOUT concurrent daemon_died:
-      //     finally completes one-time stopped-host teardown (M4) and queues exact unretired expectedOwner
+      //     finally completes one-time stopped-host teardown and queues exact unretired expectedOwner
       //     so B's later crash emits BOTH A and B.
       for (const failMode of ['before-shutdown', 'during-relaunch'] as const) {
         connectedRelay = lazyRelayClient
@@ -454,10 +454,10 @@ describe('daemon restart', () => {
         expect(takeLastDaemonExit(undefined, failIdB)).toBeNull()
       }
 
-      // 3d) Round 30 L1/L2 & M1/M2:
-      //     - Acknowledged timeout with overlapping disconnect BEFORE late abnormal exit consumes the exit with 0 deaths (L1/L2).
-      //     - Unacked EPIPE + live survival clears dispatch so a later unrelated code-0 death IS reported (M1).
-      //     - Fresh A hello while restart is in flight preserves unacked dispatch so late code 0 emits 0 deaths (M2).
+      // 3d) Exit telemetry around acknowledged and unacknowledged stops:
+      //     - Acknowledged timeout with overlapping disconnect BEFORE late abnormal exit consumes the exit with 0 deaths.
+      //     - Unacked EPIPE + live survival clears dispatch so a later unrelated code-0 death IS reported.
+      //     - Fresh A hello while restart is in flight preserves unacked dispatch so late code 0 emits 0 deaths.
       const ackTimeoutSpawner = new DaemonSpawner({
         runtimeDir: dir,
         launcher: async () => {
@@ -479,18 +479,18 @@ describe('daemon restart', () => {
       })
       const ackRestart = restartDaemon(confirmed)
       await new Promise<void>((resolve) => setImmediate(resolve))
-      // Overlapping inventory disconnect arrives BEFORE A's late exit (L1).
+      // Overlapping inventory disconnect arrives BEFORE A's late exit.
       await expect(ackRespawn('daemon_died')).rejects.toBeInstanceOf(LocalPtyProviderChangedError)
       ackGate.resolve()
       await expect(ackRestart).rejects.toThrow('Timed out waiting for daemon self-shutdown')
-      // Abnormal exit (code 139) strictly gates onShutdownAcknowledged (L2) and must be consumed on next recovery (L1).
+      // Abnormal exit (code 139) strictly gates onShutdownAcknowledged and must be consumed on next recovery.
       childAckLate.emit('exit', 139, null)
       warnSpy.mockClear()
       await expect(ackRespawn('daemon_died')).rejects.toThrow('post-timeout fail')
       expect(warnSpy).not.toHaveBeenCalled()
       expect(takeLastDaemonExit(undefined, primary)).toBeNull()
 
-      // M1: Unacknowledged EPIPE + live survival clears dispatch so a later unrelated code-0 death IS reported.
+      // Unacknowledged EPIPE + live survival clears dispatch so a later unrelated code-0 death IS reported.
       const m1SurviveSpawner = new DaemonSpawner({
         runtimeDir: dir,
         launcher: async () => {
@@ -527,7 +527,7 @@ describe('daemon restart', () => {
         watchLaunchedDaemonExit(childLate0, primary)
         const lateCleanSpawner = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (_s, _t, _p, launchNonce) => {
+          launcher: async ({ launchNonce }) => {
             childLate0.emit('exit', 0, null)
             return {
               launchNonce: launchNonce ?? 'late-clean-B',
@@ -551,7 +551,7 @@ describe('daemon restart', () => {
         })
         const lateCleanRestart = restartDaemon(confirmed)
         await new Promise<void>((resolve) => setImmediate(resolve))
-        // M2: Fresh A hello while restart is still in flight must NOT erase pendingRestartStops.
+        // Fresh A hello while restart is still in flight must NOT erase pendingRestartStops.
         noteDaemonIncarnationObservedLive(lateCleanSpawner, primary)
         await expect(lateCleanRespawn('daemon_died')).rejects.toBeInstanceOf(
           LocalPtyProviderChangedError
@@ -562,7 +562,7 @@ describe('daemon restart', () => {
         expect(warnSpy.mock.calls.filter(([m]) => String(m).includes('— respawning'))).toEqual([])
         expect(takeLastDaemonExit(undefined, primary)).toBeNull()
 
-        // 3e) Round 30 L3: Exercise real restartDaemon production caller of noteDaemonIncarnationLeasedAtInit:
+        // 3e) Exercise real restartDaemon production caller of noteDaemonIncarnationLeasedAtInit:
         //     fresh leased initA crashes with 139 during establishLifecycleLease while initB answers first hello,
         //     then initB later crashes -> emits BOTH initA and initB and consumes both exit records.
         connectedRelay = lazyRelayClient
@@ -574,7 +574,7 @@ describe('daemon restart', () => {
         let initLaunchCount = 0
         const initSpawner = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (_s, _t, _p, launchNonce) => {
+          launcher: async ({ launchNonce }) => {
             initLaunchCount++
             if (initLaunchCount === 1) {
               initAIdentity = {
@@ -620,7 +620,7 @@ describe('daemon restart', () => {
         lateCleanHealthSpy.mockRestore()
       }
 
-      // 4) L2: Throwing PTY exit listener during takeover teardown must NOT skip relay hostStopped
+      // 4) Throwing PTY exit listener during takeover teardown must NOT skip relay hostStopped
       //    and must NOT mask DaemonEndpointOwnershipError.
       connectedRelay = lazyRelayClient
       sessions.clear()
@@ -636,15 +636,15 @@ describe('daemon restart', () => {
       await expect(restartDaemon(confirmed)).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
       expect(stoppedRelayHosts).toEqual([primaryRelayClient])
 
-      // 5) Round 31/32 M1, M2, M3, L1, L2, L3:
-      //    M1 + L3: ensureRunning onIncumbentReplaced retires primary & runs teardown ONLY on manual restart.
+      // 5) Teardown when an incumbent is replaced or found dead:
+      //    ensureRunning onIncumbentReplaced retires primary & runs teardown ONLY on manual restart.
       connectedRelay = lazyRelayClient
       sessions.clear()
       sessions.add('pane-m1')
       stoppedRelayHosts.length = 0
       const m1Spawner = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, restartOwner, _c, _r, onIncumbentReplaced) => {
+        launcher: async ({ restartOwner, onIncumbentReplaced }) => {
           if (restartOwner) {
             onIncumbentReplaced?.(primary)
           }
@@ -663,7 +663,7 @@ describe('daemon restart', () => {
       ).rejects.toThrow('m1 launch failed')
       expect(warnSpy).not.toHaveBeenCalled()
 
-      //    M2: host-killed successor B during failed lease cleanup retires B (matchOnly) without tearing down A.
+      //    Host-killed successor B during failed lease cleanup retires B (matchOnly) without tearing down A.
       connectedRelay = lazyRelayClient
       sessions.clear()
       sessions.add('pane-m2')
@@ -673,7 +673,7 @@ describe('daemon restart', () => {
       watchLaunchedDaemonExit(childM2, succM2)
       const m2Spawner = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, restartOwner, _c, _r, onIncumbentReplaced) => {
+        launcher: async ({ restartOwner, onIncumbentReplaced }) => {
           if (restartOwner) {
             noteDaemonIncarnationObservedLive(m2Spawner, succM2)
             childM2.emit('exit', null, 'SIGTERM')
@@ -694,7 +694,7 @@ describe('daemon restart', () => {
       ).rejects.toThrow('m2 lease failed')
       expect(warnSpy).not.toHaveBeenCalled()
 
-      //    M3: confirmedAbsentOnly from preflight tears down dead primary PTYs/relays without retiring a real crash.
+      //    confirmedAbsentOnly from preflight tears down dead primary PTYs/relays without retiring a real crash.
       connectedRelay = lazyRelayClient
       sessions.clear()
       sessions.add('pane-m3')
@@ -703,7 +703,7 @@ describe('daemon restart', () => {
       watchLaunchedDaemonExit(childPrimaryM3, primary)
       const m3Spawner = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, restartOwner, _c, _r, onIncumbentReplaced) => {
+        launcher: async ({ restartOwner, onIncumbentReplaced }) => {
           if (restartOwner) {
             childPrimaryM3.emit('exit', 139, null)
             onIncumbentReplaced?.(primary, { confirmedAbsentOnly: true })
@@ -725,7 +725,7 @@ describe('daemon restart', () => {
         `[daemon] Daemon process died (pid ${primary.pid}, code 139) — respawning`
       )
 
-      //    M3 (Round 31): delayed onTargetStopped skips teardown when adapter + relay client reauthenticated to B.
+      //    Delayed onTargetStopped skips teardown when adapter + relay client reauthenticated to B.
       connectedRelay = lazyRelayClient
       sessions.clear()
       sessions.add('pane-on-B')
@@ -744,7 +744,7 @@ describe('daemon restart', () => {
       adapterIdentity = primary
       primaryRelayIdentity = primary
 
-      //    L1 + L2: confirmed relay stop + takeover (even with throwing console.warn) releases lazyRelayClient
+      //    Confirmed relay stop + takeover (even with throwing console.warn) releases lazyRelayClient
       //    and preserves killedCount; successful relay stop followed by client reconnect to B also preserves count 2.
       const l1Lease = vi
         .spyOn(DaemonPtyAdapter.prototype, 'establishLifecycleLease')
@@ -759,19 +759,7 @@ describe('daemon restart', () => {
         const l1StoppedFlags: (boolean | undefined)[] = []
         const l1Spawner = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (
-            _s,
-            _t,
-            _p,
-            launchNonce,
-            _sig,
-            _owner,
-            _c,
-            _r,
-            _cb,
-            _k,
-            restartOwnerStopped
-          ) => {
+          launcher: async ({ launchNonce, restartOwnerStopped }) => {
             l1StoppedFlags.push(restartOwnerStopped)
             return {
               launchNonce: launchNonce ?? 'l1-fresh',

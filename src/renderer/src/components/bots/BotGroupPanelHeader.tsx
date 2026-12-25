@@ -40,7 +40,7 @@ import {
   type BotGroupCountedSessions
 } from '../../../../shared/bots/bot-group-status'
 import { botErrorMessage } from './bot-presentation'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
 import { botQuietLine } from './BotPanelHeader'
 
@@ -49,6 +49,7 @@ const LazyBotGroupMembersDialog = lazy(() =>
 )
 import { BotPanelHostLine } from './BotPanelHostLine'
 import { BotRowLineText, useBotRowLine } from './BotRowActivityLine'
+import { BotItemsFilterChip } from './items/BotItemsFilter'
 import { useBotGroupDelete } from './use-bot-group-delete'
 
 /** The header's picture slot, a bot header's `size-9`. */
@@ -147,6 +148,7 @@ export function BotGroupPanelHeader({
   countedSessions,
   next,
   now,
+  onReturnToGroup,
   filter
 }: {
   group: BotGroup
@@ -159,6 +161,8 @@ export function BotGroupPanelHeader({
   /** The members' soonest run, said while nothing waits or works. */
   next: { bot: Bot; at: number } | null
   now: number
+  /** Set while the tab also lists work from outside the group. */
+  onReturnToGroup?: () => void
   filter: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -227,7 +231,7 @@ export function BotGroupPanelHeader({
           ? workingText
           : idle.text
   return (
-    <div className="flex items-center gap-2.5 px-2 pb-1 pt-1 @max-[284px]:gap-1.5">
+    <div className="flex flex-wrap items-center gap-2.5 px-2 pb-1 pt-1 @max-[284px]:gap-1.5">
       <DropdownMenu>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -349,6 +353,14 @@ export function BotGroupPanelHeader({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {onReturnToGroup ? (
+        <div className="flex basis-full">
+          <BotItemsFilterChip
+            name={t('bots.groups.items.filterEverywhere', 'Everywhere')}
+            onRemove={onReturnToGroup}
+          />
+        </div>
+      ) : null}
       {managing ? (
         <Suspense fallback={null}>
           <LazyBotGroupMembersDialog group={group} onClose={() => setManaging(false)} />

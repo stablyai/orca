@@ -101,6 +101,15 @@ export async function readRecoveryHistory(
   return projects ? { projects } : 'reachable'
 }
 
+export function initialSwitchStop(provider: string, env: NodeJS.ProcessEnv, pastFloor: boolean) {
+  if (pastFloor) {
+    return 'person_or_newer_work'
+  }
+  return provider === 'claude' && CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => env[name]?.trim())
+    ? 'external_login'
+    : 'unnamed'
+}
+
 export async function hasClaudeNonSubscriptionSettingsEnv(configDir: string): Promise<boolean> {
   try {
     const parsed: unknown = parseJsonWithoutByteOrderMark(
