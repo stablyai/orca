@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -129,13 +129,20 @@ class TestRuntime extends OrcaRuntimeService {
     }
   }
 
+  /** Shows a recorded Claude 2.1.316 screen in the terminal. */
+  async showClaudeScreen(ptyId: string, prompt: 'empty' | 'middle'): Promise<void> {
+    const name = `claude-2-1-316-default-unlabelled-${prompt}.txt`
+    this.onPtyData(ptyId, readFileSync(join(__dirname, '../../__fixtures__', name), 'utf8'), 1)
+    await this.headlessTerminals.get(ptyId)?.writeChain
+  }
+
   /** Runs `onScan` at each check for the conversation live in another pane. */
-  onLiveElsewhereScan(onScan: (scan: number) => void): void {
+  onLiveElsewhereScan(onScan: (scan: number) => void | Promise<void>): void {
     let scans = 0
     const { providerSessionHolders } = this
     const scan = providerSessionHolders.isLiveInAnotherPane.bind(providerSessionHolders)
     vi.spyOn(providerSessionHolders, 'isLiveInAnotherPane').mockImplementation(async (...args) => {
-      onScan(++scans)
+      await onScan(++scans)
       return scan(...args)
     })
   }
@@ -176,6 +183,17 @@ const transcriptIn = (configDir: string, sessionId: string): string => {
 /** The conversation in the first folder, its history shared with the others as Orca links it. */
 const sharedTranscript = (sessionId: string, ...configDirs: string[]): string =>
   configDirs.map((configDir) => transcriptIn(configDir, sessionId))[0]
+
+/** A row for conversation `s-a` of the first folder, its history shared with the others. */
+const sharedSession = (
+  ...configDirs: string[]
+): Pick<AgentStatusIpcPayload, 'providerSession'> => ({
+  providerSession: {
+    key: 'session_id',
+    id: 's-a',
+    transcriptPath: sharedTranscript('s-a', ...configDirs)
+  }
+})
 
 function setupRuntime(args: {
   accounts: ClaudeManagedAccount[]
@@ -262,6 +280,7 @@ function setupRuntime(args: {
       spawned.push({ command, env })
       return { id: `pty-new-${spawned.length}` }
     }),
+    getSize: () => ({ cols: 100, rows: 30 }),
     getForegroundProcess: async () => cachedForeground ?? foreground ?? 'claude',
     confirmForegroundProcess: async () => {
       const name = foreground ?? 'claude'
@@ -313,13 +332,7 @@ describe('ClaudeSessionAccountMoves', () => {
     const b = managedAccount('account-b')
     const { runtime, stopped, spawned } = setupRuntime({
       accounts: [a, b],
-      row: {
-        providerSession: {
-          key: 'session_id',
-          id: 's-a',
-          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
-        }
-      }
+      row: sharedSession(a.managedAuthPath, b.managedAuthPath)
     })
     mockRouter({ prepared: b.managedAuthPath })
     expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual({
@@ -339,13 +352,7 @@ describe('ClaudeSessionAccountMoves', () => {
     const b = managedAccount('account-b')
     const { runtime, rows } = setupRuntime({
       accounts: [a, b],
-      row: {
-        providerSession: {
-          key: 'session_id',
-          id: 's-a',
-          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
-        }
-      }
+      row: sharedSession(a.managedAuthPath, b.managedAuthPath)
     })
     mockRouter({ prepared: b.managedAuthPath })
     expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual({
@@ -425,13 +432,7 @@ describe('ClaudeSessionAccountMoves', () => {
     for (const recorded of recordedLogins) {
       const { runtime, stopped } = setupRuntime({
         accounts: [a],
-        row: {
-          providerSession: {
-            key: 'session_id',
-            id: 's-a',
-            transcriptPath: sharedTranscript('s-a', a.managedAuthPath, systemDefaultHome)
-          }
-        }
+        row: sharedSession(a.managedAuthPath, systemDefaultHome)
       })
       // Signed in at the call, signed out by the last check before the stop.
       vi.mocked(readClaudeSystemDefaultSignInIssue)
@@ -453,13 +454,7 @@ describe('ClaudeSessionAccountMoves', () => {
     const b = managedAccount('account-b')
     const { runtime, rows, stopped } = setupRuntime({
       accounts: [a, b],
-      row: {
-        providerSession: {
-          key: 'session_id',
-          id: 's-a',
-          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
-        }
-      }
+      row: sharedSession(a.managedAuthPath, b.managedAuthPath)
     })
     mockRouter({
       prepared: b.managedAuthPath,
@@ -487,13 +482,7 @@ describe('ClaudeSessionAccountMoves', () => {
     const b = managedAccount('account-b')
     const { runtime, rows, stopped } = setupRuntime({
       accounts: [a, b],
-      row: {
-        providerSession: {
-          key: 'session_id',
-          id: 's-a',
-          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
-        }
-      }
+      row: sharedSession(a.managedAuthPath, b.managedAuthPath)
     })
     mockRouter({
       prepared: b.managedAuthPath,
@@ -517,13 +506,7 @@ describe('ClaudeSessionAccountMoves', () => {
     const b = managedAccount('account-b')
     const { runtime, stopped } = setupRuntime({
       accounts: [a, b],
-      row: {
-        providerSession: {
-          key: 'session_id',
-          id: 's-a',
-          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
-        }
-      }
+      row: sharedSession(a.managedAuthPath, b.managedAuthPath)
     })
     let signedIn = true
     mockRouter({
@@ -546,13 +529,7 @@ describe('ClaudeSessionAccountMoves', () => {
     for (const refusal of ['another login in its folder', 'no login in its store'] as const) {
       const { runtime, stopped } = setupRuntime({
         accounts: [a, b],
-        row: {
-          providerSession: {
-            key: 'session_id',
-            id: 's-a',
-            transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
-          }
-        }
+        row: sharedSession(a.managedAuthPath, b.managedAuthPath)
       })
       mockRouter({ prepared: b.managedAuthPath })
       if (refusal === 'another login in its folder') {
@@ -579,13 +556,7 @@ describe('ClaudeSessionAccountMoves', () => {
     for (const replacedAt of ['account preparation', 'last live-pane scan'] as const) {
       const { runtime, stopped } = setupRuntime({
         accounts: [a, b],
-        row: {
-          providerSession: {
-            key: 'session_id',
-            id: 's-a',
-            transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
-          }
-        }
+        row: sharedSession(a.managedAuthPath, b.managedAuthPath)
       })
       const replaceAt = (at: typeof replacedAt): void => {
         if (at === replacedAt) {
@@ -615,13 +586,7 @@ describe('ClaudeSessionAccountMoves', () => {
       for (const otherLogin of [false, true]) {
         const { runtime, stopped } = setupRuntime({
           accounts: [a],
-          row: {
-            providerSession: {
-              key: 'session_id',
-              id: 's-a',
-              transcriptPath: sharedTranscript('s-a', a.managedAuthPath, systemDefaultHome)
-            }
-          }
+          row: sharedSession(a.managedAuthPath, systemDefaultHome)
         })
         vi.mocked(claudeSystemDefaultHasOtherLogin).mockResolvedValue(otherLogin)
         let signedIn = true
@@ -645,13 +610,7 @@ describe('ClaudeSessionAccountMoves', () => {
     const b = managedAccount('account-b')
     const { runtime, stopped } = setupRuntime({
       accounts: [a, b],
-      row: {
-        providerSession: {
-          key: 'session_id',
-          id: 's-a',
-          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
-        }
-      }
+      row: sharedSession(a.managedAuthPath, b.managedAuthPath)
     })
     let unreadable = false
     mockRouter({
@@ -684,13 +643,7 @@ describe('ClaudeSessionAccountMoves', () => {
     ] as const) {
       const { runtime, stopped } = setupRuntime({
         accounts: [a, b],
-        row: {
-          providerSession: {
-            key: 'session_id',
-            id: 's-a',
-            transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
-          }
-        },
+        row: sharedSession(a.managedAuthPath, b.managedAuthPath),
         foreground,
         cachedForeground
       })
@@ -703,13 +656,7 @@ describe('ClaudeSessionAccountMoves', () => {
     // A program started while the live-pane scan after the awaited checks runs.
     const { runtime, stopped, front } = setupRuntime({
       accounts: [a, b],
-      row: {
-        providerSession: {
-          key: 'session_id',
-          id: 's-a',
-          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
-        }
-      }
+      row: sharedSession(a.managedAuthPath, b.managedAuthPath)
     })
     mockRouter({ prepared: b.managedAuthPath })
     runtime.onLiveElsewhereScan((scan) => {
@@ -729,13 +676,7 @@ describe('ClaudeSessionAccountMoves', () => {
     const b = managedAccount('account-b')
     const { runtime, rows, stopped, front, afterFreshRead } = setupRuntime({
       accounts: [a, b],
-      row: {
-        providerSession: {
-          key: 'session_id',
-          id: 's-a',
-          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
-        }
-      }
+      row: sharedSession(a.managedAuthPath, b.managedAuthPath)
     })
     mockRouter({ prepared: b.managedAuthPath })
     expect(await runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id })).toEqual({
@@ -755,6 +696,31 @@ describe('ClaudeSessionAccountMoves', () => {
     afterFreshRead(() => front('vim'))
     expect(await moveBack()).toEqual({ ok: false, reason: 'busy' })
     expect(stopped).toEqual(['pty-1'])
+  })
+
+  it('refuses a move that would discard text typed in the prompt, and stops nothing', async () => {
+    const a = managedAccount('account-a')
+    const b = managedAccount('account-b')
+    // Scan 2 follows the last awaited read of the prompt.
+    for (const typedAtScan of [0, 2]) {
+      const { runtime, stopped } = setupRuntime({
+        accounts: [a, b],
+        row: sharedSession(a.managedAuthPath, b.managedAuthPath)
+      })
+      mockRouter({ prepared: b.managedAuthPath })
+      await runtime.showClaudeScreen('pty-1', typedAtScan === 0 ? 'middle' : 'empty')
+      runtime.onLiveElsewhereScan(async (scan) => {
+        if (scan === typedAtScan) {
+          await runtime.showClaudeScreen('pty-1', 'middle')
+        }
+      })
+      const move = () =>
+        runtime.claudeSessionMoves.move({ paneKey: PANE_KEY, accountId: b.id, stopWork: true })
+      expect(await move()).toEqual({ ok: false, reason: 'unsent_text' })
+      expect(stopped).toEqual([])
+      await runtime.showClaudeScreen('pty-1', 'empty')
+      expect(await move()).toEqual({ ok: true })
+    }
   })
 
   it('refuses an account whose folder cannot see the conversation, before the stop', async () => {
