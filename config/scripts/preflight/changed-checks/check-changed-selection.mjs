@@ -471,6 +471,12 @@ const RATCHET_SHARED_MODULES = {
     'check-mobile-react-compiler-hazard-ratchet.mjs',
     'check-react-compiler-compat-ratchet.mjs'
   ],
+  'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-facts-cache.mjs': [
+    'check-react-compiler-compat-ratchet.mjs'
+  ],
+  'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-file-facts.mjs': [
+    'check-react-compiler-compat-ratchet.mjs'
+  ],
   'config/react-compiler-uncompiled-files.txt': ['check-react-compiler-compat-ratchet.mjs'],
   'config/scripts/localization/reactive-translate/render-path-translate.mjs': [
     'check-mobile-react-compiler-hazard-ratchet.mjs',
