@@ -67,6 +67,8 @@ export type BotTemplateEvent = {
   source: AutomationEventSource
   event: string
   prompt: string
+  /** Set to keep its results in the owner's chat; by default a run answers in the event's thread. */
+  resultsTo?: 'chat'
 }
 
 export type BotTemplate = {

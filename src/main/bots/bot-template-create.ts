@@ -45,11 +45,12 @@ export function templatePackage(
       connectors: [...template.connectors],
       toolsToSignIn: [],
       schedulesOff: template.schedules.map((schedule) => `${template.name}: ${schedule.what}`),
-      eventsSuggested: template.events.map(({ name, source, event, prompt }) => ({
+      eventsSuggested: template.events.map(({ name, source, event, prompt, resultsTo }) => ({
         name,
         source,
         event,
-        prompt
+        prompt,
+        resultsTo
       })),
       ...(template.needsSetup ? { sharerNote: template.needsSetup } : {})
     }

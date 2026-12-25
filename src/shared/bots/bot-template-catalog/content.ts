@@ -21,7 +21,8 @@ export const BOT_TEMPLATES_CONTENT: readonly BotTemplate[] = [
         source: 'slack',
         event: 'message',
         prompt:
-          'Someone posted in the content channel. If the message has no link, notes or transcript to work from, stop without posting. Otherwise draft a post for each of my owner’s channels with the channel-formats and brand-voice skills and post the drafts here. Never post them anywhere else.'
+          'Someone posted in the content channel. If the message has no link, notes or transcript to work from, stop without posting. Otherwise draft a post for each of my owner’s channels with the channel-formats and brand-voice skills and post the drafts here. Never post them anywhere else.',
+        resultsTo: 'chat'
       }
     ],
     skills: ['brand-voice', 'channel-formats'],
@@ -57,7 +58,7 @@ export const BOT_TEMPLATES_CONTENT: readonly BotTemplate[] = [
         what: 'Today’s posts',
         rrule: '0 10 * * 1-5',
         prompt:
-          'Find today’s posts in content-calendar.md and draft each one with the channel-formats and brand-voice skills, ready to copy. If nothing is planned for today, say so in one line. Never post anything.'
+          'Find today’s posts in content-calendar.md and draft each one with the channel-formats and brand-voice skills, ready to copy. If there is no plan yet, or nothing in it for today, say so in one line. Never post anything.'
       }
     ],
     events: [],
@@ -76,7 +77,7 @@ export const BOT_TEMPLATES_CONTENT: readonly BotTemplate[] = [
       'Asks for your niche and five to ten sources you trust, such as sites, newsletters and communities, then brings this morning’s ideas, each with a hook and its link.',
     mascot: 'N1',
     watches: 'The websites and communities you name',
-    does: 'Finds what’s new in your niche, picks five ideas with a hook and a source link each, and keeps the ones you like in an idea bank.',
+    does: 'Finds what’s new in your niche, picks up to five ideas with a hook and a source link each, and keeps the ones you like in an idea bank.',
     reports: 'Here, weekdays at 8 AM',
     connectors: [],
     schedules: [
