@@ -13,6 +13,7 @@ import type {
   CodexSelfContainedManagedHomeResolution
 } from './runtime-home-service-types'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+import type { LoginRead } from '../legacy-wsl-auth-drain/slow-start-launch-login'
 import type { LegacyWslRuntimeAuthDestination } from '../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'
 
 export abstract class CodexRuntimeHomeState {
@@ -139,12 +140,13 @@ export abstract class CodexRuntimeHomeState {
   ): string | null
   protected abstract startLegacyWslAuthDrain(
     target: CodexAccountSelectionTarget,
-    options?: { throwOnFailure?: boolean; paneKey?: string }
+    options?: { throwOnFailure?: boolean; slowWslStartPaneKey?: string }
   ): Promise<void>
   protected abstract resolveLegacyWslAuthDestination(
     distro: string,
     runtimeAuthContents: string,
-    slowStart: WslSlowStartWait | undefined
+    slowStart: WslSlowStartWait | undefined,
+    loginReads: LoginRead[]
   ): Promise<LegacyWslRuntimeAuthDestination | null>
   protected abstract joinWslPath(basePath: string, ...segments: string[]): string
   protected abstract resolveWslDefaultTarget(

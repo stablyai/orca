@@ -1,4 +1,5 @@
 // Main-owned starts retain a failed pane with its reason, even when failure preceded layout persistence.
+import { WINDOW_TAB_START } from './terminal-create-options'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { storedPaneResumeRecordIn } from '../../session-lifecycle/projection/stored-pane-binding'
 import { isHibernationDoneRecord } from '../../../../shared/agent-session/lifecycle/resume/hibernation-done-record'
@@ -253,14 +254,10 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
         target,
         opts,
         (createOpts) =>
-          // Background: the window already shows the tab, so main reveals nothing.
           this.createTerminal(`id:${worktreeId}`, {
             ...createOpts,
             ...pane,
-            presentation: 'background',
-            keepPaneOnStartFailure: true,
-            // The window's own new tab: a user act, as New Terminal is for a window spawn.
-            wslUserAct: true
+            ...WINDOW_TAB_START
           })
       )
     const paneKey = `${pane.tabId}:${pane.leafId}`

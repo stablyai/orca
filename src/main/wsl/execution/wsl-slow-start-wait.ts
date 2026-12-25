@@ -2,8 +2,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { runWslProcess, type WslResult } from './wsl-runner'
 
 const STARTED_LINE = 'ORCA_WSL_STEP_STARTED\n'
-// On top of the step's own limit. The slow starts reported in #53572 take about 30 s per wsl.exe.
-const EXTRA_START_MS = 40_000
+// The slow starts reported in #53572 take about 30 s per wsl.exe.
+const START_LIMIT_MS = 45_000
 
 /** Called once the start is slow; `cancel` leaves the wait. The returned function runs when it ends and may throw to refuse. */
 export type SlowWslStartWaiter = (cancel: (reason: Error) => void) => () => void
@@ -14,7 +14,7 @@ export type SlowWslStartWaiter = (cancel: (reason: Error) => void) => () => void
  */
 export class WslSlowStartWait {
   slow = false
-  /** A step was given up, so this work is failing: a new waiter needs its own. */
+  /** Ended because every waiter left: a new one needs its own. */
   gaveUp = false
   /** The running step's reaction to its last waiter leaving. */
   onAbandoned: (() => void) | null = null
@@ -46,7 +46,7 @@ export class WslSlowStartWait {
     tooSlow: () => Error
   ): Promise<T> {
     if (!waiter) {
-      const patience = delay(patienceMs)
+      const patience = delay(patienceMs, undefined, { ref: false })
       const giveUp = Promise.all([patience, this.wentSlow.promise]).then((): never => {
         throw tooSlow()
       })
@@ -101,25 +101,25 @@ export async function runWslStep({
   const limitAt = performance.now() + step.timeoutMs
   let startedAt: number | null = null
   let timedOut = false
+  let pastLimit = false
   let head = ''
   const expire = (): void => {
     timedOut = true
-    wait.gaveUp = true
     controller.abort()
   }
+  const extraStartMs = Math.max(0, START_LIMIT_MS - step.timeoutMs)
   const atLimit = (): void => {
-    if (!wait.outwait()) {
+    const startedInTime = !pastLimit && startedAt !== null && startedAt <= limitAt
+    if (startedInTime || !wait.outwait()) {
       return expire()
     }
-    const scriptEndsAt = startedAt === null ? null : startedAt + step.timeoutMs
-    timer = setTimeout(
-      expire,
-      scriptEndsAt === null ? EXTRA_START_MS : scriptEndsAt - performance.now()
-    )
+    pastLimit = true
+    timer = setTimeout(expire, startedAt === null ? extraStartMs : step.timeoutMs)
   }
   let timer = setTimeout(atLimit, step.timeoutMs)
   wait.onAbandoned = () => {
     if (wait.slow && startedAt === null) {
+      wait.gaveUp = true
       expire()
     }
   }
@@ -128,7 +128,7 @@ export async function runWslStep({
       ...step,
       script: `printf '${STARTED_LINE.trimEnd()}\\n' >&2\n${step.script}`,
       loginPath: 'none',
-      timeoutMs: 2 * step.timeoutMs + EXTRA_START_MS + 5_000,
+      timeoutMs: 2 * step.timeoutMs + extraStartMs + 5_000,
       signal: controller.signal,
       onStderr: (chunk) => {
         if (startedAt !== null || timedOut) {
@@ -140,7 +140,7 @@ export async function runWslStep({
         }
         startedAt = performance.now()
         // Not only from the timer: a busy event loop can deliver this line first.
-        if (startedAt > limitAt) {
+        if (pastLimit || startedAt > limitAt) {
           clearTimeout(timer)
           atLimit()
         }

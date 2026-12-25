@@ -251,6 +251,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             identity: { tabId, leafId },
             ...(seedCapture.historySeed ? { historySeed: seedCapture.historySeed } : {}),
             reopensPane: true,
+            replacesPane: true,
             onPtySpawnDispatched: () => {
               if (session.sameAccount?.() === false) {
                 throw new Error('pane_restart_account_changed')

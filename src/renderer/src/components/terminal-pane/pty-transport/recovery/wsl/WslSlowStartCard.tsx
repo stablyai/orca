@@ -6,7 +6,7 @@ import { RemoteRuntimeRecoveryCard } from '../../remote-runtime/recovery/RemoteR
 
 const waitingPanes = createStore<Record<string, true>>(() => ({}))
 
-window.api.wsl.onSlowStart?.(({ paneKey, waiting }) => {
+window.api?.wsl?.onSlowStart?.(({ paneKey, waiting }) => {
   const { [paneKey]: known, ...rest } = waitingPanes.getState()
   if (waiting !== Boolean(known)) {
     waitingPanes.setState(waiting ? { ...rest, [paneKey]: true } : rest, true)

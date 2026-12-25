@@ -24,7 +24,10 @@ const SPLIT_CWD_LOOKUP_MS = 1000
 
 export type SplitPaneSource = { worktreeId: string; tabId: string; leafId: string }
 
-export type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageViewerSupported'> & {
+export type SplitPaneInMainOptions = Pick<
+  TerminalCreateOptions,
+  'terminalImageViewerSupported' | 'waitsForSlowWsl'
+> & {
   direction: 'horizontal' | 'vertical'
   /** The caller's id for the new pane; main refuses one another pane holds. */
   newLeafId?: string
@@ -158,7 +161,7 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       commandDelivery: 'provider',
       envToDelete: opts.envToDelete,
       ...(opts.wslUserAct ? { wslUserAct: true } : {}),
-      ...(opts.keepPaneOnStartFailure ? { waitsForSlowWsl: true } : {}),
+      ...(opts.waitsForSlowWsl ? { waitsForSlowWsl: true as const } : {}),
       connectionId,
       worktreeId: source.worktreeId,
       ...teammateTerminalStart(source.worktreeId),

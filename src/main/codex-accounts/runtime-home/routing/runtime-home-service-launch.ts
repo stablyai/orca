@@ -249,11 +249,11 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       // Warm the guest-home cache off the main thread, so the sync reads below skip a 5 s wsl.exe.
       await getWslHomeAsync(distro)
     }
+    let homePath = this.getWslCodexHomePathForSelection(wslTarget)
     // Drain potentially fresher retired-home credentials before the first direct-home spawn.
-    const paneKey = options?.slowWslStartPaneKey
-    await this.startLegacyWslAuthDrain(wslTarget, { throwOnFailure: true, paneKey })
-    // Only now: the account can be switched during a slow WSL start.
-    const homePath = this.getWslCodexHomePathForSelection(wslTarget)
+    await this.startLegacyWslAuthDrain(wslTarget, { throwOnFailure: true, ...options })
+    // Again: the account can be switched during a slow WSL start.
+    homePath &&= this.getWslCodexHomePathForSelection(wslTarget)
     // Codex must start on linked history (and the guest's sqlite_home line) in this home.
     await this.prepareWslAccountHistory(wslTarget, homePath)
     // WSL moves aren't counted, but an install with only WSL homes still reports how many.

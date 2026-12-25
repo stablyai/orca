@@ -2,11 +2,7 @@ import { createHash } from 'node:crypto'
 import { posix as pathPosix } from 'node:path'
 import { wslCodexRuntimeHomeForGuestHome } from '../../pty/shell-startup/codex-home-wsl-env'
 import { WSL_SESSION_BRIDGE_TIMEOUT_MS } from '../../codex/history/bridges/wsl-codex-session-bridge-script'
-import {
-  runWslStep,
-  WslSlowStartWait,
-  type SlowWslStartWaiter
-} from '../../wsl/execution/wsl-slow-start-wait'
+import { runWslStep, WslSlowStartWait } from '../../wsl/execution/wsl-slow-start-wait'
 import {
   describeDrainStepFailure,
   inspectNeverStarted,
@@ -18,6 +14,13 @@ import {
   APPLY_LEGACY_AUTH_SCRIPT,
   INSPECT_LEGACY_AUTH_SCRIPT
 } from './legacy-wsl-runtime-auth-drain-scripts'
+import {
+  checkSlowLaunches,
+  followDrain,
+  LegacyWslAuthInspectUnavailableError,
+  type DrainStartOptions
+} from './legacy-wsl-auth-drain-follow'
+import type { LoginRead } from './slow-start-launch-login'
 import { FINALIZE_ABSENT_AUTH_SCRIPT } from './legacy-wsl-runtime-auth-finalize-script'
 import {
   LEGACY_HOME_ABSENT_EXIT,
@@ -44,18 +47,11 @@ type LegacyWslRuntimeAuthDrainOptions = {
   /** `slowStart`: WSL was slow, so throw on an unreadable home rather than launch on an older login. */
   resolveDestination: (
     runtimeAuthContents: string,
-    slowStart: WslSlowStartWait | undefined
+    slowStart: WslSlowStartWait | undefined,
+    /** Filled with every home's login as read, so a slow launch can check its own. */
+    reads: LoginRead[]
   ) => LegacyWslRuntimeAuthDestination | null | Promise<LegacyWslRuntimeAuthDestination | null>
 }
-
-/** Without `slowStartWaiter`, a caller gets a slow WSL start as a failure after the normal limit. */
-type DrainStartOptions = { throwOnFailure?: boolean; slowStartWaiter?: SlowWslStartWaiter }
-
-/**
- * wsl.exe failed before the guest ran the inspect, so its crash recovery never started. Recovery is
- * idempotent and reruns on the next drain; until then a launch may use the destination's older auth.
- */
-class LegacyWslAuthInspectUnavailableError extends Error {}
 
 const drainQueueByDistro = new Map<string, { task: Promise<void>; wait: WslSlowStartWait }>()
 const completedDistroKeys = new Set<string>()
@@ -97,7 +93,7 @@ export function startLegacyWslRuntimeAuthDrain(
   // Coalesce callers so polling a pending migration cannot build an unbounded promise chain.
   const inFlight = drainQueueByDistro.get(key)
   if (inFlight?.wait.gaveUp && startOptions.slowStartWaiter) {
-    // It is already failing, as when every terminal waiting on it closed; this one needs its own.
+    // It is ending because every terminal waiting on it closed; this one needs its own.
     const again = () => startLegacyWslRuntimeAuthDrain(options, startOptions)
     return inFlight.task.then(again, again)
   }
@@ -127,23 +123,6 @@ export function startLegacyWslRuntimeAuthDrain(
   }
   void task.then(clearQueue, clearQueue)
   return followDrain({ task, wait }, startOptions)
-}
-
-function followDrain(
-  { task, wait }: { task: Promise<void>; wait: WslSlowStartWait },
-  { throwOnFailure, slowStartWaiter }: DrainStartOptions
-): Promise<void> {
-  const tooSlow = () => new Error('Legacy WSL auth drain inspect failed (timeout)')
-  return wait.join(task, slowStartWaiter, 5_000, tooSlow).catch((error) => {
-    if (!throwOnFailure) {
-      console.warn('[codex-wsl-auth-drain] Failed to drain legacy runtime auth:', error)
-      return
-    }
-    if (!(error instanceof LegacyWslAuthInspectUnavailableError)) {
-      throw error
-    }
-    console.warn('[codex-wsl-auth-drain] Legacy runtime auth drain deferred:', error.message)
-  })
 }
 
 export async function drainLegacyWslRuntimeAuth(
@@ -196,7 +175,11 @@ export async function drainLegacyWslRuntimeAuth(
     note('deferred')
     return 'pending'
   }
-  const destination = await options.resolveDestination(inspected.authContents, slowStart)
+  const reads: LoginRead[] = []
+  const destination = await options.resolveDestination(inspected.authContents, slowStart, reads)
+  if (slowStart) {
+    checkSlowLaunches(slowStart, inspected.authContents, destination?.linuxHomePath, reads)
+  }
   if (!destination) {
     note('deferred')
     return 'pending'
@@ -235,7 +218,7 @@ export async function drainLegacyWslRuntimeAuth(
     assertSuccessfulDrainStep('apply', result)
   } catch (error) {
     // A marker found on recovery means the apply finished despite its exit; a throw notes failed.
-    const recovered = await recoverAfterFailedApply(options.distro, paths, slowStart)
+    const recovered = await recoverAfterFailedApply(options.distro, paths)
     note(recovered === 'complete' ? 'drained' : 'failed')
     if (slowStart && recovered !== 'complete') {
       throw error
@@ -251,8 +234,7 @@ export async function drainLegacyWslRuntimeAuth(
 
 async function recoverAfterFailedApply(
   distro: string,
-  paths: ReturnType<typeof resolveLegacyRuntimePaths>,
-  slowStart: WslSlowStartWait | undefined
+  paths: ReturnType<typeof resolveLegacyRuntimePaths>
 ): Promise<'complete' | 'pending'> {
   const recovery = await runWslStep({
     distro,
@@ -260,7 +242,7 @@ async function recoverAfterFailedApply(
     args: [paths.runtimeHome, paths.activeHome, paths.marker],
     timeoutMs: 5_000,
     maxOutputBytes: 2 * 1024 * 1024,
-    wait: slowStart
+    wait: undefined
   })
   if (recovery.code === MARKER_PRESENT_EXIT) {
     return 'complete'

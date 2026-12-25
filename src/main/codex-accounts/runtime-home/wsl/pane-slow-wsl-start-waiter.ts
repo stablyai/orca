@@ -7,7 +7,7 @@ import { broadcastToAllWindows } from '../../../host/full-window-broadcast-port'
 import { refuseClosedPaneSpawn } from '../../../ipc/pty/ipc/closed-pane-spawn-refusal'
 import { LocalPtyHostShuttingDownError } from '../../../ipc/pty/provider/local-startup-promises'
 import type { Store } from '../../../persistence/loading-store/store'
-import { callerAwaitedTabs } from '../../../runtime/terminal/view/caller-awaited-tabs'
+import { isCallerAwaitedTab } from '../../../runtime/terminal/view/caller-awaited-tabs'
 import { onHostShutdown } from '../../../startup/quit/host-shutdown-state'
 import type { SlowWslStartWaiter } from '../../../wsl/execution/wsl-slow-start-wait'
 
@@ -26,7 +26,7 @@ export function slowWslStartWaiterForPane(
     broadcastToAllWindows(WSL_SLOW_START_CHANNEL, { paneKey, waiting } satisfies WslSlowStartNotice)
   const refuseIfClosed = (): void => refuseClosedPaneSpawn(store, pane.tabId, pane.leafId)
   return (cancel) => {
-    if (callerAwaitedTabs.has(pane.tabId)) {
+    if (isCallerAwaitedTab(pane.tabId)) {
       cancel(new Error('Legacy WSL auth drain inspect failed (timeout)'))
       return () => {}
     }

@@ -105,7 +105,7 @@ export type TerminalCreateOptions = {
    *  restore, a lost pane's recovery, or a paired window mounting its panes. */
   reopensPane?: true
   /** The pane shows its own start, so no caller times out while it waits for a slow WSL start. */
-  waitsForSlowWsl?: true
+  waitsForSlowWsl?: boolean
   /** Refuse, rather than attach, when `tabId`/`leafId` name a pane whose PTY is already live. */
   requireFreshPane?: boolean
   sessionId?: string
@@ -136,3 +136,12 @@ export type TerminalCreateOptions = {
   }) => void
   deferMobileSessionPublish?: boolean
 }
+
+/** The window's own new tab. Background: the window already shows it, so main reveals nothing. */
+export const WINDOW_TAB_START = {
+  presentation: 'background',
+  keepPaneOnStartFailure: true,
+  waitsForSlowWsl: true,
+  // A user act, as New Terminal is for a window spawn.
+  wslUserAct: true
+} as const satisfies TerminalCreateOptions

@@ -182,6 +182,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             ...viewer,
             // The window's split shows why its start failed, as its own spawn did.
             keepPaneOnStartFailure: true,
+            ...(caller?.kind === 'desktop' ? { waitsForSlowWsl: true as const } : {}),
             wslUserAct: true
           })
         }

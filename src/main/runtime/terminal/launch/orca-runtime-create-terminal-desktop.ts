@@ -5,6 +5,7 @@ import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import { noteCallerAwaitedTab } from '../view/caller-awaited-tabs'
 import { ownerSurfacing } from './terminal-presentation'
 import type { OrcaRuntimeWithCreateTerminal } from './terminal-create'
 import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -79,6 +80,7 @@ export async function createDesktopTerminal(
     throw new Error(response.error)
   }
   const reply = { tabId: response.tabId!, title: response.title ?? opts.title ?? '' }
+  noteCallerAwaitedTab(reply.tabId)
   const handle = await runtime.paneWaits.waitForTabHandle(reply.tabId)
   return {
     handle,

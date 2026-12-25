@@ -12,13 +12,13 @@ import {
 import { getDefaultWslDistro, getWslHome } from '../../../wsl/discovery/distro-catalog'
 import { hasRecordedLegacyWslCodexPane } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import type { WslSlowStartWait } from '../../../wsl/execution/wsl-slow-start-wait'
+import type { LoginRead } from '../../legacy-wsl-auth-drain/slow-start-launch-login'
 import type { LegacyWslRuntimeAuthDestination } from '../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'
 import type { WslCodexAuthRead } from './wsl-codex-auth-batch-reader'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { CodexRateLimitHomeResolution } from '../runtime-home-service-types'
 import { CodexRuntimeHomeState } from '../runtime-home-service-state'
 import { findManagedAccountForRuntimeAuth, getWslManagedHomeIdentity } from './wsl-managed-accounts'
-import { refuseOlderLaunchLogin } from './slow-wsl-start-launch-login'
 import { slowWslStartWaiterForPane } from './pane-slow-wsl-start-waiter'
 import { codexAuthMatchesSystemDefaultIdentity } from '../../credentials/codex-auth-identity'
 
@@ -114,7 +114,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
 
   protected startLegacyWslAuthDrain(
     target: CodexAccountSelectionTarget,
-    options: { throwOnFailure?: boolean; paneKey?: string } = {}
+    options: { throwOnFailure?: boolean; slowWslStartPaneKey?: string } = {}
   ): Promise<void> {
     if (process.platform !== 'win32') {
       return Promise.resolve()
@@ -142,12 +142,16 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
             distro,
             guestHomeLinuxPath,
             legacyPanePresent,
-            resolveDestination: (runtimeAuthContents, slowStart) =>
-              this.resolveLegacyWslAuthDestination(distro, runtimeAuthContents, slowStart)
+            resolveDestination: (...inspected) =>
+              this.resolveLegacyWslAuthDestination(distro, ...inspected)
           },
           {
             throwOnFailure: options.throwOnFailure,
-            slowStartWaiter: slowWslStartWaiterForPane(this.store, options.paneKey)
+            slowStartWaiter: slowWslStartWaiterForPane(this.store, options.slowWslStartPaneKey),
+            launchHome: () => {
+              const home = this.getWslCodexHomePathForSelection(target)
+              return home?.startsWith('/') ? home : parseWslUncPath(home ?? '')?.linuxPath
+            }
           }
         )
     )
@@ -156,7 +160,8 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
   protected async resolveLegacyWslAuthDestination(
     distro: string,
     runtimeAuthContents: string,
-    slowStart: WslSlowStartWait | undefined
+    slowStart: WslSlowStartWait | undefined,
+    loginReads: LoginRead[]
   ): Promise<LegacyWslRuntimeAuthDestination | null> {
     const accountHomes = this.store.getSettings().codexManagedAccounts.flatMap((account) => {
       const wslHome = getWslManagedHomeIdentity(account)
@@ -167,23 +172,18 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
     const accounts = accountHomes.map(({ account }) => account)
     const systemHome = this.getWslSystemCodexHomePath({ runtime: 'wsl', wslDistro: distro })
     const parsedSystemHome = systemHome ? parseWslUncPath(systemHome) : null
+    const linuxPaths = [
+      ...accountHomes.map(({ linuxPath }) => linuxPath),
+      ...(parsedSystemHome ? [parsedSystemHome.linuxPath] : [])
+    ]
     let reads: WslCodexAuthRead[]
     try {
       const { readWslCodexAuths } = await import('./wsl-codex-auth-batch-reader')
-      reads = await readWslCodexAuths(
-        distro,
-        [
-          ...accountHomes.map(({ linuxPath }) => linuxPath),
-          ...(parsedSystemHome ? [parsedSystemHome.linuxPath] : [])
-        ],
-        slowStart
-      )
+      reads = await readWslCodexAuths(distro, linuxPaths, slowStart)
     } catch {
-      reads = accountHomes.map(() => ({ kind: 'unreadable' }))
-      if (parsedSystemHome) {
-        reads.push({ kind: 'unreadable' })
-      }
+      reads = linuxPaths.map(() => ({ kind: 'unreadable' }))
     }
+    loginReads.push(...reads.map((read, index) => ({ linuxPath: linuxPaths[index]!, read })))
     if (slowStart && reads.some(({ kind }) => kind === 'unreadable')) {
       throw new Error('Legacy WSL auth drain could not read the current Codex login')
     }
@@ -191,19 +191,6 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
       accountHomes.map(({ account }, index) => [account.id, reads[index] ?? { kind: 'unreadable' }])
     )
     const match = findManagedAccountForRuntimeAuth(runtimeAuthContents, accounts, authReads)
-    if (slowStart) {
-      const launchHome = this.getWslCodexHomePathForSelection({ runtime: 'wsl', wslDistro: distro })
-      refuseOlderLaunchLogin({
-        runtimeAuthContents,
-        launchHomeLinuxPath: launchHome ? parseWslUncPath(launchHome)?.linuxPath : undefined,
-        match,
-        homes: [
-          ...accountHomes.map(({ account, linuxPath }) => ({ accountId: account.id, linuxPath })),
-          ...(parsedSystemHome ? [{ accountId: null, linuxPath: parsedSystemHome.linuxPath }] : [])
-        ],
-        reads
-      })
-    }
     if (match.kind === 'ambiguous') {
       return null
     }

@@ -29,12 +29,7 @@ export function assertCallerConnected(signal: AbortSignal | undefined): void {
 function callerSpawnScope(
   opts: Pick<
     TerminalCreateOptions,
-    | 'signal'
-    | 'refuseSleptWorktree'
-    | 'spawnIntent'
-    | 'wslUserAct'
-    | 'waitsForSlowWsl'
-    | 'keepPaneOnStartFailure'
+    'signal' | 'refuseSleptWorktree' | 'spawnIntent' | 'wslUserAct' | 'waitsForSlowWsl'
   >
 ): {
   signal?: AbortSignal
@@ -48,7 +43,7 @@ function callerSpawnScope(
     ...(opts.refuseSleptWorktree ? { refuseSleptWorktree: true } : {}),
     ...(opts.spawnIntent ? { spawnIntent: opts.spawnIntent } : {}),
     ...(opts.wslUserAct ? { wslUserAct: true } : {}),
-    ...(opts.waitsForSlowWsl || opts.keepPaneOnStartFailure ? { waitsForSlowWsl: true } : {})
+    ...(opts.waitsForSlowWsl ? { waitsForSlowWsl: true } : {})
   }
 }
 

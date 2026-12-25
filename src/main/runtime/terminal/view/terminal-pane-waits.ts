@@ -1,5 +1,4 @@
 import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
-import { callerAwaitedTabs } from './caller-awaited-tabs'
 import { splitPanePendingError } from '../launch/terminal-split-retry'
 import {
   SPLIT_PANE_APPEAR_TIMEOUT_MS,
@@ -141,7 +140,6 @@ export class TerminalPaneWaits {
       return Promise.resolve(existing)
     }
 
-    callerAwaitedTabs.add(tabId)
     return new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => {
         const idx = this.graphSyncCallbacks.indexOf(check)
@@ -165,7 +163,7 @@ export class TerminalPaneWaits {
       this.graphSyncCallbacks.push(check)
       // Recheck after registration: graph sync may have already fired.
       check()
-    }).finally(() => callerAwaitedTabs.delete(tabId))
+    })
   }
 
   // Issue handles only after PTY connection; pre-spawn handles invalidate on the next graph sync.

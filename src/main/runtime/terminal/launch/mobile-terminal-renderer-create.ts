@@ -1,3 +1,4 @@
+import { noteCallerAwaitedTab } from '../view/caller-awaited-tabs'
 import type { RendererTerminalRescue } from '../../session-tabs/restoration/renderer-session-terminal-rescue'
 import { isReadyMobileTerminalSurface } from '../view/mobile-terminal-surface-readiness'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
@@ -196,6 +197,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
         throw new Error(response.error)
       }
       const reply = { tabId: response.tabId!, title: response.title ?? '' }
+      noteCallerAwaitedTab(reply.tabId)
 
       if (opts.activate !== false) {
         this.notifier?.focusTerminal(reply.tabId, worktreeId, null)
