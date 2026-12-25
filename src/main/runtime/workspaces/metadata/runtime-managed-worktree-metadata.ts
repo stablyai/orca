@@ -45,7 +45,7 @@ type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
   }
 } & MobileDiffReviewMutation
 
-type Ports = {
+export type RuntimeManagedWorktreeMetadataPorts = {
   resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
   /** The parent by its real kind; throws `selector_not_found` when absent. */
   resolveParent: (
@@ -64,7 +64,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   selector: string
   updates: Updates
   store: RuntimeStore
-  ports: Ports
+  ports: RuntimeManagedWorktreeMetadataPorts
 }): Promise<Worktree> {
   const worktree = await args.ports.resolveWorktree(args.selector)
   const { lineage, handedOverBotOwner, ...metaUpdates } = args.updates
@@ -73,6 +73,11 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     ? splitWorktreeId(args.store.getWorktreeLineage?.(worktree.id)?.parentWorktreeId ?? '')?.repoId
     : undefined
   let nextParentRepoId: string | undefined
+  // Moving a worktree under a bot's home is the documented takeover step
+  // (`worktree set --parent-worktree current` from that bot's Home Chat, #82063):
+  // the durable owner stamp must follow, or the stale stamp keeps listing it
+  // under the previous bot despite the new lineage.
+  let botHomeHandedOverOwner: WorkspaceBotOwner | undefined
   const executionHostId = worktree.identity?.executionHostId ?? worktree.hostId
   if (
     isWslMoveSourceHost(executionHostId) &&
@@ -162,6 +167,23 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
       .catch((error: unknown) => {
         throw explicitParentError(error)
       })
+    if (parent.type === 'folder' && args.store.getSettings?.()?.botsEnabled !== false) {
+      const homeBot = args.store
+        .getBots?.()
+        .find((bot) => bot.folderWorkspaceId === parent.folderWorkspace.id)
+      if (homeBot) {
+        const installationId = await args.ports
+          .readStoreInstallationId?.()
+          .catch(() => undefined)
+        if (installationId) {
+          botHomeHandedOverOwner = {
+            installationId,
+            botId: homeBot.id,
+            how: 'handed-over'
+          }
+        }
+      }
+    }
     assertParentUnchanged()
     const recorded =
       parent.type === 'folder'
@@ -181,6 +203,8 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   if (handedOverBotOwner) {
     const { installationId, botId } = handedOverBotOwner
     metadataUpdates.botOwner = { installationId, botId, how: 'handed-over' }
+  } else if (botHomeHandedOverOwner) {
+    metadataUpdates.botOwner = botHomeHandedOverOwner
   } else if (lineage?.noParent === true) {
     metadataUpdates.botOwner = undefined
   }
@@ -264,7 +288,7 @@ function recordFolderParent(
 }
 
 function recordWorktreeParent(
-  args: { store: RuntimeStore; ports: Ports },
+  args: { store: RuntimeStore; ports: RuntimeManagedWorktreeMetadataPorts },
   target: HostTarget,
   worktree: ResolvedWorktree,
   parent: ResolvedWorktree
