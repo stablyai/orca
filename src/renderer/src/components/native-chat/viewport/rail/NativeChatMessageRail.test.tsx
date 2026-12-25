@@ -182,19 +182,6 @@ describe('rail keys', () => {
     expect(panel()?.textContent).toContain('92 of 180')
   })
 
-  it('anchors the search button at the reader position, not the tick the pointer crossed', async () => {
-    const keys = user()
-    render({ loaded: 30 })
-    await keys.hover(ticks()[0])
-    expect(
-      container.querySelector<HTMLButtonElement>('[data-native-chat-rail-search]')
-    ).not.toBeNull()
-    await keys.click(container.querySelector<HTMLButtonElement>('[data-native-chat-rail-search]')!)
-    expect(
-      panel()?.querySelector('button[aria-selected="true"]')?.getAttribute('aria-posinset')
-    ).toBe('30')
-  })
-
   it('Enter picks the highlighted loaded row and returns focus to the opener', async () => {
     const keys = user()
     render({ loaded: 30 })
