@@ -6,6 +6,7 @@ import {
   normalizePRAutoRefreshCadence,
   type PRAutoRefreshCadence
 } from '../../../../../shared/source-control/hosted-review/review-refresh-policy'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
@@ -78,7 +79,7 @@ function usePRAutoRefreshHostCadence(
             'auto.components.settings.GitPane.prAutoRefreshUpdateFailed',
             'Could not update PR auto-refresh on this host.'
           ),
-          { description: error instanceof Error ? error.message : String(error) }
+          { description: errorMessage(error) }
         )
       }
     }

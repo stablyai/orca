@@ -1,4 +1,4 @@
-// Lay a client's live reported view over the saved workspace view for switch-on session.tabs projection.
+// Lay a client's live reported view over the saved workspace view for the session.tabs projection.
 
 import type { DesktopLayoutView } from '../persistence/workspace-layout-beside'
 import type { WorkspaceLayout } from '../workspace-layout-model'

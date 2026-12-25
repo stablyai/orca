@@ -40,6 +40,12 @@ export function sanitizeRendererSettingsUpdate(
   ) {
     delete sanitizedArgs.browserPasswordsFillRequiresReauth
   }
+  if (
+    'nativeChatLinkBareGitHubReferences' in sanitizedArgs &&
+    typeof sanitizedArgs.nativeChatLinkBareGitHubReferences !== 'boolean'
+  ) {
+    delete sanitizedArgs.nativeChatLinkBareGitHubReferences
+  }
   for (const key of Object.values(NEW_TAB_MENU_LAYOUT_SETTING)) {
     if (key in sanitizedArgs) {
       sanitizedArgs[key] = normalizeNewTabMenuLayout(sanitizedArgs[key])

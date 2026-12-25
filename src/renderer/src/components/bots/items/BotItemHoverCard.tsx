@@ -4,12 +4,12 @@ import { LoaderCircle, Star } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemQuestionLine,
   type BotItemDecision,
   type BotItemQuickReply
-} from '../../../../../shared/bots/bot-item-ask'
+} from '../../../../../shared/bots/items/bot-item-ask'
 import { orderedReplies } from './BotItemQuickReplyRows'
 import { useBotItemHoverQuestion } from './use-bot-item-hover-question'
 import type { BotItemWaitingCard } from './bot-item-waiting-card'

@@ -1,6 +1,6 @@
 import { providerRelayRunLiveness } from '../../../provider-relay/app-provider-relays'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import {
   restoreJournalSqlFailure,
   type JournalWriterSettled

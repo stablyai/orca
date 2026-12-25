@@ -100,3 +100,13 @@ export function recoverableOrchestrationArgs(args: readonly string[]): string[] 
   }
   return result
 }
+
+/** The server that keeps a `worker-start --on` receipt; --item and --terminal starts are refused here, unsent. */
+export function forwardedWorkerStartServer(
+  flags?: ReadonlyMap<string, string | boolean>
+): string | undefined {
+  const on = flags?.get('on')
+  return typeof on === 'string' && on && !flags?.has('item') && !flags?.has('terminal')
+    ? on
+    : undefined
+}

@@ -94,6 +94,7 @@ export class MobileDesktopRelay {
     if (refusal) {
       return phone.reply(refusal, request.method)
     }
+    const redeem = request.method === 'bots.access.redeem'
     let link: RelayLink
     try {
       link = await this.linkFor(phone, environmentId, request.method, relayedRequestAsk(request))
@@ -102,14 +103,15 @@ export class MobileDesktopRelay {
       }
     } catch (error) {
       const refusal = relayError(error, 'The server connection was reset.')
-      phone.reply(failure(request.id, refusal.code, refusal.message), request.method)
-      return
+      const target = redeem ? environmentId : undefined
+      return phone.reply(failure(request.id, refusal.code, refusal.message, target), request.method)
     }
     if (!this.binaryLanes.claim(link, request)) {
       return
     }
-    link.replies.noteForwarded(request.id, {
+    const redemption = link.replies.noteForwarded(request.id, {
       method: request.method,
+      onBinaryChannel: phone.delegatedScope === 'runtime' && request.binaryChannel !== undefined,
       browserScreencast:
         request.method === 'status.get'
           ? () => Boolean(this.options.hosts.browserHostClientId?.(environmentId))
@@ -167,6 +169,8 @@ export class MobileDesktopRelay {
         }
         if (!socket.send(outgoing)) {
           this.endLink(link, unavailable('The server connection could not take the request.'))
+        } else if (redemption) {
+          redemption.forwarded = true
         }
       },
       () => {}
@@ -310,11 +314,6 @@ export class MobileDesktopRelay {
       ({ socket }) => socket.close(),
       () => {}
     )
-    const openRequestIds = link.replies.takeOpenRequestIds()
-    if (error) {
-      for (const id of openRequestIds) {
-        link.phone.reply(failure(id, error.code, error.message))
-      }
-    }
+    link.endRequests(error)
   }
 }

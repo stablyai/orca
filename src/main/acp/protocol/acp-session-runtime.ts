@@ -1,8 +1,8 @@
 import { acpInitializeRequest, type AcpSessionRuntimeOptions } from './acp-session-runtime-options'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
-import { AcpRpcError } from '../transport/acp-errors'
-import { AcpPromptRequest } from './acp-prompt-request'
+import { AcpAgentError, AcpRpcError } from '../transport/acp-errors'
+import { AcpPromptRequest, type AcpPromptRequestObserver } from './acp-prompt-request'
 import {
   callAcpSession,
   dispatchAcpSessionNotification,
@@ -18,39 +18,21 @@ import {
   type AcpSessionStartOptions
 } from './acp-session-setup'
 
-import {
-  ACP_PROTOCOL_VERSION,
-  InitializeResponseSchema,
-  AuthenticateResponseSchema,
-  PromptResponseSchema,
-  SetSessionModeResponseSchema,
-  SetSessionModelResponseSchema,
-  SetSessionConfigOptionResponseSchema,
-  SessionIdSchema,
-  type InitializeResponse,
-  type AuthenticateResponse,
-  type CancelNotification,
-  type PromptRequest,
-  type PromptResponse,
-  type SetSessionConfigOptionRequest,
-  type SetSessionConfigOptionResponse,
-  type SetSessionModeRequest,
-  type SetSessionModeResponse,
-  type SetSessionModelRequest,
-  type SetSessionModelResponse
-} from '../generated/acp-protocol.generated'
+import * as Acp from '../generated/acp-protocol.generated'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
-const ForkSessionResponseSchema = lazyZodSchema(() => z.looseObject({ sessionId: SessionIdSchema }))
+const ForkSessionResponseSchema = lazyZodSchema(() =>
+  z.looseObject({ sessionId: Acp.SessionIdSchema })
+)
 
-type Meta = PromptRequest['_meta']
+type Meta = Acp.PromptRequest['_meta']
 const withMeta = (meta: Meta): { _meta?: Meta } => (meta ? { _meta: meta } : {})
 
 /** Stream-level protocol seam; production agents use createAcpAgentConnection. */
 export class AcpSessionRuntime {
   protected readonly peer: AcpJsonRpcPeer
   private readonly listeners = new Set<(event: AcpSessionEvent) => void>()
-  private initialized?: Promise<InitializeResponse>
+  private initialized?: Promise<Acp.InitializeResponse>
   private starting?: Promise<AcpSessionStarted>
   private started?: AcpSessionStarted
   private readonly prompts: AcpPromptRequest
@@ -62,6 +44,7 @@ export class AcpSessionRuntime {
     protected readonly options: AcpSessionRuntimeOptions = {}
   ) {
     this.prompts = new AcpPromptRequest(options.promptBusy, options.concurrentPrompts === true)
+    this.subscribe((event) => this.prompts.observe(event, this.started?.sessionId))
     this.peer = new AcpJsonRpcPeer(
       input,
       output,
@@ -86,19 +69,17 @@ export class AcpSessionRuntime {
 
   subscribe(listener: (event: AcpSessionEvent) => void): () => void {
     this.listeners.add(listener)
-    return () => {
-      this.listeners.delete(listener)
-    }
+    return () => this.listeners.delete(listener)
   }
 
-  initialize(): Promise<InitializeResponse> {
+  initialize(): Promise<Acp.InitializeResponse> {
     this.initialized ??= this.call(
       'initialize',
       acpInitializeRequest(this.options),
-      InitializeResponseSchema
+      Acp.InitializeResponseSchema
     )
       .then((response) => {
-        if (response.protocolVersion !== ACP_PROTOCOL_VERSION) {
+        if (response.protocolVersion !== Acp.ACP_PROTOCOL_VERSION) {
           const error = new AcpRpcError(
             -32602,
             `Unsupported ACP protocol version: ${response.protocolVersion}`
@@ -115,9 +96,9 @@ export class AcpSessionRuntime {
     return this.initialized
   }
 
-  async authenticate(methodId: string): Promise<AuthenticateResponse> {
+  async authenticate(methodId: string): Promise<Acp.AuthenticateResponse> {
     await this.initialize()
-    return this.call('authenticate', { methodId }, AuthenticateResponseSchema)
+    return this.call('authenticate', { methodId }, Acp.AuthenticateResponseSchema)
   }
 
   /** Reject core session methods for session-free discovery. */
@@ -141,6 +122,15 @@ export class AcpSessionRuntime {
 
   /** Requires advertised session deletion support. */
   deleteSession = (sessionId: string) => this.call('session/delete', { sessionId }, z.unknown())
+
+  /** Closes a session on this connection; resets the active session slot synchronously when it matches. */
+  closeSession = (sessionId: string, timeoutMs = 10_000): Promise<unknown> => {
+    if (this.started?.sessionId === sessionId) {
+      this.started = undefined
+      this.starting = undefined
+    }
+    return this.peer.request('session/close', { sessionId }, { timeoutMs, onTimeout: 'cancel' })
+  }
 
   start(
     options: AcpSessionStartOptions,
@@ -169,31 +159,34 @@ export class AcpSessionRuntime {
   }
 
   async prompt(
-    prompt: PromptRequest['prompt'],
+    prompt: Acp.PromptRequest['prompt'],
     meta?: Meta,
-    received?: (response: PromptResponse) => void,
-    rejected?: (error: unknown) => void
-  ): Promise<PromptResponse> {
-    const params: PromptRequest = { sessionId: this.sessionId(), prompt, ...withMeta(meta) }
-    return this.prompts.run((release) =>
-      this.call(
-        'session/prompt',
-        params,
-        PromptResponseSchema,
-        (response) => {
-          release()
-          received?.(response)
-        },
-        null,
-        {
-          rejected: (error) => {
-            if (!this.prompts.willRetry(error)) {
-              release()
-              rejected?.(error)
+    received?: (response: Acp.PromptResponse) => void,
+    rejected?: (error: unknown) => void,
+    busyObserver?: AcpPromptRequestObserver
+  ): Promise<Acp.PromptResponse> {
+    const params: Acp.PromptRequest = { sessionId: this.sessionId(), prompt, ...withMeta(meta) }
+    return this.prompts.run(
+      (release) =>
+        this.call(
+          'session/prompt',
+          params,
+          Acp.PromptResponseSchema,
+          (response) => {
+            release()
+            received?.(response)
+          },
+          null,
+          {
+            rejected: (error) => {
+              if (!this.prompts.willRetry(error)) {
+                release()
+                rejected?.(error)
+              }
             }
           }
-        }
-      )
+        ),
+      busyObserver
     )
   }
 
@@ -202,33 +195,47 @@ export class AcpSessionRuntime {
   sideCommand(text: string, timeoutMs: number | null, settled: (outcome: unknown) => void) {
     const params = { sessionId: this.sessionId(), prompt: [{ type: 'text', text }] }
     // Clear the receipt before another update in the same read can reach the primary prompt.
-    return this.call('session/prompt', params, PromptResponseSchema, settled, timeoutMs, {
+    return this.call('session/prompt', params, Acp.PromptResponseSchema, settled, timeoutMs, {
       rejected: settled
     })
   }
 
   /** CodeBuddy's own method adds input to the running turn instead of starting another. */
-  steerSession(contentBlocks: PromptRequest['prompt'], clientUserMessageId: string) {
+  steerSession(contentBlocks: Acp.PromptRequest['prompt'], clientUserMessageId: string) {
     const params = { sessionId: this.sessionId(), contentBlocks, clientUserMessageId }
     return this.call('session/steer', params, z.unknown(), undefined, 30_000)
   }
 
+  /** Empty params add no input: a CodeBuddy that has the method refuses them as invalid. */
+  async probeSteerSession(): Promise<boolean> {
+    try {
+      await this.call('session/steer', {}, z.unknown(), undefined, 2_000)
+      return false
+    } catch (error) {
+      return error instanceof AcpAgentError && error.code === -32602
+    }
+  }
+
   /** Stop and steering share this notification; the adapter owns their completion policy. */
-  cancel(options: { meta?: CancelNotification['_meta'] } = {}): Promise<void> {
+  cancel(options: { meta?: Acp.CancelNotification['_meta'] } = {}): Promise<void> {
     if (!this.started) {
       return Promise.reject(new Error('ACP session has not started'))
     }
     this.prompts.cancel()
-    const params: CancelNotification = {
+    const params: Acp.CancelNotification = {
       sessionId: this.started.sessionId,
       ...withMeta(options.meta)
     }
     return this.peer.notify('session/cancel', params)
   }
 
-  async setMode(modeId: string, meta?: Meta): Promise<SetSessionModeResponse> {
-    const params: SetSessionModeRequest = { sessionId: this.sessionId(), modeId, ...withMeta(meta) }
-    return this.call('session/set_mode', params, SetSessionModeResponseSchema)
+  async setMode(modeId: string, meta?: Meta): Promise<Acp.SetSessionModeResponse> {
+    const params: Acp.SetSessionModeRequest = {
+      sessionId: this.sessionId(),
+      modeId,
+      ...withMeta(meta)
+    }
+    return this.call('session/set_mode', params, Acp.SetSessionModeResponseSchema)
   }
 
   requestExtension(method: string, params: unknown, timeoutMs = 30_000): Promise<unknown> {
@@ -243,9 +250,9 @@ export class AcpSessionRuntime {
     modelId: string,
     meta?: Meta,
     timeoutMs: number | null = null,
-    received?: (response: SetSessionModelResponse) => void
-  ): Promise<SetSessionModelResponse> {
-    const params: SetSessionModelRequest = {
+    received?: (response: Acp.SetSessionModelResponse) => void
+  ): Promise<Acp.SetSessionModelResponse> {
+    const params: Acp.SetSessionModelRequest = {
       sessionId: this.sessionId(),
       modelId,
       ...withMeta(meta)
@@ -253,27 +260,27 @@ export class AcpSessionRuntime {
     return this.call(
       'session/set_model',
       params,
-      SetSessionModelResponseSchema,
+      Acp.SetSessionModelResponseSchema,
       received,
       timeoutMs
     )
   }
   async setConfigOption(
-    configId: SetSessionConfigOptionRequest['configId'],
-    value: SetSessionConfigOptionRequest['value'],
+    configId: Acp.SetSessionConfigOptionRequest['configId'],
+    value: Acp.SetSessionConfigOptionRequest['value'],
     meta?: Meta,
-    received?: (response: SetSessionConfigOptionResponse) => void,
+    received?: (response: Acp.SetSessionConfigOptionResponse) => void,
     timeoutMs: number | null = null
-  ): Promise<SetSessionConfigOptionResponse> {
+  ): Promise<Acp.SetSessionConfigOptionResponse> {
     const params = { configId, sessionId: this.sessionId(), ...withMeta(meta) }
     const request =
       typeof value === 'boolean'
-        ? ({ ...params, value, type: 'boolean' } satisfies SetSessionConfigOptionRequest)
-        : ({ ...params, value } satisfies SetSessionConfigOptionRequest)
+        ? ({ ...params, value, type: 'boolean' } satisfies Acp.SetSessionConfigOptionRequest)
+        : ({ ...params, value } satisfies Acp.SetSessionConfigOptionRequest)
     return this.call(
       'session/set_config_option',
       request,
-      SetSessionConfigOptionResponseSchema,
+      Acp.SetSessionConfigOptionResponseSchema,
       received,
       timeoutMs
     )

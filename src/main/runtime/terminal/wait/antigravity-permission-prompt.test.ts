@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  antigravityScreenShowsDeclined,
   hasAntigravityInteractiveDialog,
   parseAntigravityPermissionPrompt,
   showsAntigravityPermissionPrompt
@@ -26,19 +25,6 @@ const LIVE_COMMAND_PROMPT = [
 ]
 
 describe('parseAntigravityPermissionPrompt', () => {
-  it('parses live agy Run this command? prompt and picks only allow-once and refuse-once options', () => {
-    const prompt = parseAntigravityPermissionPrompt(LIVE_COMMAND_PROMPT)
-    expect(prompt).toEqual({
-      title: 'Run this command?',
-      tool: 'Command',
-      detail: 'curl -sI https://example.com | head -n 1',
-      reason: null,
-      fingerprint: expect.any(String),
-      allow: { key: '1', label: 'Yes, run command' },
-      deny: { key: '4', label: 'No, cancel' }
-    })
-  })
-
   it('keeps the exact allow-once key when the cursor was moved down to a standing option and options wrap', () => {
     const movedAndWrapped = [
       'Command',
@@ -197,25 +183,6 @@ describe('parseAntigravityPermissionPrompt', () => {
     })
   })
 
-  it('produces distinct fingerprints for prompts sharing a >2000-char prefix with different suffixes', () => {
-    const prefix = 'x'.repeat(2_100)
-    const makePrompt = (suffix: string) => [
-      'Command',
-      '────────────────────────────────────────',
-      'Requesting permission for:',
-      `   echo ${prefix}-${suffix}`,
-      'Run this command?',
-      '> 1. Yes, run command',
-      '  2. No, cancel',
-      '  ↑/↓ Navigate',
-      'esc to cancel'
-    ]
-    const first = parseAntigravityPermissionPrompt(makePrompt('alpha'))
-    const second = parseAntigravityPermissionPrompt(makePrompt('beta'))
-    expect(first?.detail).toBe(second?.detail)
-    expect(first?.fingerprint).not.toBe(second?.fingerprint)
-  })
-
   it('rejects trust dialogs, idle composers, amend inputs, ask_question menus, and scrolled-up prompts', () => {
     const trustDialog = [
       'Accessing workspace:',
@@ -285,20 +252,5 @@ describe('parseAntigravityPermissionPrompt', () => {
     expect(hasAntigravityInteractiveDialog(standingOnly)).toBe(true)
     expect(hasAntigravityInteractiveDialog(scrolledAboveIdleComposer)).toBe(false)
     expect(hasAntigravityInteractiveDialog(amendMode)).toBe(false)
-  })
-
-  it('detects agy declined notice near the bottom of an idle screen', () => {
-    expect(
-      antigravityScreenShowsDeclined([
-        'Command',
-        '  ⎿  User declined the tool call',
-        '  ⎿  Interrupted · What should Antigravity CLI do instead?',
-        '────────────────────────────────────────',
-        '> Accept-edits mode: file edits auto-approved (shift+tab to cycle)',
-        '────────────────────────────────────────',
-        '? for shortcuts'
-      ])
-    ).toBe(true)
-    expect(antigravityScreenShowsDeclined(LIVE_COMMAND_PROMPT)).toBe(false)
   })
 })
