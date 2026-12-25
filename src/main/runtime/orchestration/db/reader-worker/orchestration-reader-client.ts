@@ -32,7 +32,6 @@ import {
   readPrints
 } from '../../../../bots/bot-items-linked-worker-print-reads'
 import { readServerOwnedWorkerRows } from '../../../../bots/bot-work-server-owned-worker-rows'
-import { dispatchItemLinkRefs } from '../dispatch-context/dispatch-item-link-refs'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
@@ -81,7 +80,10 @@ const IN_PLACE: {
       structuredHandlesToFetch: args.structuredHandles,
       compactTasks: true
     }),
-  dispatchItemLinkRefs: (connection, args) => dispatchItemLinkRefs(connection, args.dispatchId),
+  dispatchItemLinkRefs: () => {
+    // Keep the recursive query worker-only. Fileless stores use the direct-link fallback.
+    throw new Error('Dispatch link resolution requires a file-backed orchestration database')
+  },
   workerLineageRows: (connection, args) => readWorkerLineageRows(connection, args.dispatchIds),
   serverOwnedWorkerRows: (connection, args) =>
     readServerOwnedWorkerRows(connection, args.dispatchIds),
