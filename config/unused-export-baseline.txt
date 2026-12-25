@@ -123,6 +123,7 @@ native-chat-image-thumbnail-codec.ts isConfirmedStaticRasterBlob
 native-chat-media-ledger.ts nativeChatMediaBytesHeld
 native-chat-reveal-scheduler.ts nativeChatRevealStepFrames
 native-chat-slash-command-descriptions.ts findTruncatedDescriptionCollisions
+native-chat-visual-csp.ts NATIVE_CHAT_VISUAL_HOST_CSP
 next-account-sign-in.ts resolveCandidateLogin
 non-main-snapshot-keys.ts buildAcceptedRendererMobileSnapshot
 onboarding-cohort-classifier.ts _resetSessionWarnFlagForTests
@@ -165,7 +166,6 @@ relayed-wsl-hosts.ts isRelayedWslMachineUnverified
 relayed-wsl-hosts.ts noteRelayedWslMachinesListed
 remote-owed-actions.ts isRemoteStopProof
 remote-server-last-seen-store.ts projectLastSeenWorkspaceSession
-repo-lifecycle-operations.ts getProjectHostSetupOperations
 request-active-terminal-pane-close.ts requestActiveTerminalPaneClose
 route-handoff.web.ts RouteHandoffMemberPin
 rpc-params-type-parity.ts RpcParamsTypeParity
@@ -264,7 +264,6 @@ wsl-move-orchestrator-transitions.ts WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS
 wsl-move-orchestrator-transitions.ts WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT
 wsl-move-orchestrator-types.ts WslMoveOrchestratorStateKind
 wsl-move-orchestrator.test-support.ts blocker
-wsl-move-owed-host-aborts.ts listWslMoveOwedHostAborts
 wsl-move-preflight.ts preflightWslMovePaths
 wsl-move-session-rewrite.ts wslMoveReleasedSessionFocusPatch
 wsl-move-state-projection.ts WSL_MOVE_PROJECTED_STATE_FIELDS

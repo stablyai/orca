@@ -34,8 +34,7 @@ const SQLITE_HARNESSES = new Set([
   'structured-agent-session-tab-authority.test-support',
   // Opens the index read-only after the indexer closes; Bun's macOS SQLite refuses a WAL file then.
   'session-search-indexer-test-fixture',
-  'session-search-index-test-fixture',
-  'session-search-engine-test-fixture'
+  'session-search-index-test-fixture'
 ])
 export const SQLITE_MODULES = [
   'src/main/sqlite/sync-database',

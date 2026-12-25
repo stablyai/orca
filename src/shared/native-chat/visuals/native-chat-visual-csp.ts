@@ -58,3 +58,10 @@ export function nativeChatVisualIsolatedCsp(scriptNonce?: string): string {
     "base-uri 'none'"
   ].join('; ')
 }
+
+/** Mobile URL-less visual hosts must admit about: bases so inherited CSP permits the child’s about:srcdoc base.
+ * The child’s own policy then rejects every other base; CSP cannot name that exact URL. */
+export const NATIVE_CHAT_VISUAL_HOST_CSP = [
+  ...policyWithoutBase({ allowExternalOrigins: true }),
+  'base-uri about:'
+].join('; ')
