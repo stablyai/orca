@@ -1,4 +1,4 @@
-import { setTimeout as delay } from 'node:timers/promises'
+import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import type { WindowsProcessIdentity } from './windows-process-tree-identity'
 import { windowsProcessDescendants } from './windows-process-tree-expansion'
@@ -44,9 +44,11 @@ export async function endWindowsProcessTree(
   const rootIsItself = (): boolean => readWindowsProcessCreationTime(rootPid) === rootBorn
 
   const handover = AbortSignal.timeout(HANDOVER_MS)
-  const confirmBy = AbortSignal.timeout(CONFIRM_MS)
   const firstRead = startRead()
   let rows = await settleBy(firstRead, handover)
+  // After a busy spell the timer can fire before a read that has long finished.
+  rows ??= await Promise.race([firstRead, nextTurn(null)])
+  const confirmBy = AbortSignal.timeout(CONFIRM_MS)
   if (!rows && !rootIsItself()) {
     // Only a table still leads to what the root left behind.
     rows = await settleBy(firstRead, confirmBy)
@@ -97,6 +99,7 @@ export async function endWindowsProcessTree(
     )
     left = left.filter(isListed)
     // Children started meanwhile.
+    let foundLate = false
     for (const { pid, ppid, creationTimeMs: born } of rows) {
       const parent = parents.get(ppid)
       if (!parent) {
@@ -114,6 +117,7 @@ export async function endWindowsProcessTree(
       }
       if (born < parent.untilMs) {
         if (!left.some((known) => known.pid === pid)) {
+          foundLate = true
           const late = { pid, born }
           left.push(late, ...(windowsProcessDescendants(rows, late, false) ?? []))
         }
@@ -122,7 +126,7 @@ export async function endWindowsProcessTree(
       }
     }
     // One recheck tells a refusal from an exit under way; taskkill should not wait longer.
-    if (pass > 0 && refused.some(isListed)) {
+    if (pass > 0 && !rootEnded && !foundLate && refused.some(isListed)) {
       break
     }
     if ([...refused, ...ended.values()].some(isListed)) {
@@ -132,9 +136,10 @@ export async function endWindowsProcessTree(
     }
   }
   if (left.length > 0) {
-    // taskkill walks from the root, so it misses a child whose parent was ended here.
+    // taskkill walks from the root, so it can miss a child whose parent was ended here, even one still listed.
+    const intact = rows?.filter((row) => ended.get(row.pid)?.born !== row.creationTimeMs)
     const reachable = new Set(
-      (rows && windowsProcessDescendants(rows, root, true))?.map(({ pid }) => pid)
+      (intact && windowsProcessDescendants(intact, root, true))?.map(({ pid }) => pid)
     )
     proven &&= left.every(({ pid }) => pid === rootPid || reachable.has(pid))
     return !ended.has(rootPid) && rootIsItself() && (await taskkill()) && proven
