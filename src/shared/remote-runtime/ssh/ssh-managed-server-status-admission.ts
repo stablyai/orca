@@ -44,8 +44,9 @@ const MANAGED_FIELDS: FieldAdmissions<StatusOf<'managed'>> = {
   update: admitUpdateNote,
   serving: admitServingNote,
   linked: admitLinkedProjects,
-  automationsLeftDisabled: admitCount,
-  launchSessionEnded: admitTrue
+  automationsLeftDisabled: admitAutomationIds,
+  // Not passed on: nearly every macOS 15+ host would warn from its first reconnect until a restart.
+  launchSessionEnded: () => undefined
 }
 
 const RELAY_FIELDS: FieldAdmissions<StatusOf<'relay'>> = {
@@ -125,6 +126,16 @@ function admitServingNote(value: unknown): SshManagedServerServingNote | undefin
 }
 
 const SSH_MANAGED_SERVER_LINKED_MAX_ENTRIES = 64
+const SSH_MANAGED_SERVER_AUTOMATION_IDS_MAX_ENTRIES = 1024
+
+function admitAutomationIds(value: unknown): string[] | undefined {
+  const ids = Array.isArray(value)
+    ? value
+        .slice(0, SSH_MANAGED_SERVER_AUTOMATION_IDS_MAX_ENTRIES)
+        .filter((id): id is string => isSshRetainedIdentifier(id))
+    : []
+  return ids.length > 0 ? ids : undefined
+}
 
 function admitLinkedProjects(value: unknown): SshManagedServerLinkedProject[] | undefined {
   if (!Array.isArray(value)) {
