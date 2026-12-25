@@ -181,12 +181,13 @@ export function reserveGroupMailTurn(
   const ownRequest = ownRequestMail(first, member)
   const fromItems = ownRequest === 'items'
   const asker = first.sourceSessionId === member.sessionId
-  // Mail settling what the member's turn started: a worker's report, or a paired computer's answer.
+  // Mail settling what the member's turn started: a worker's report, or a peer's or paired computer's
+  // answer. Its reply posts in posting order, not under the request's root, which later posts may follow.
   const mailFollowUp =
     fromItems ||
     (asker &&
-      first.targetSessionId === member.sessionId &&
-      mails.every((mail) => mail.type === 'worker_done' || peerAskTurn(groups, mail) !== null))
+      (first.targetSessionId !== member.sessionId ||
+        mails.every((mail) => mail.type === 'worker_done' || peerAskTurn(groups, mail) !== null)))
   const replay = groups.store.operationMessage(input.operationId)
   if (replay?.turns.some((turn) => turn.operationId === input.operationId)) {
     if (mailFollowUp && !replay.mailFollowUp) {
