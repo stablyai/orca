@@ -164,7 +164,7 @@ export function addCommittedMoveDrafts(
   if (handled?.includes(migrationId)) {
     return null
   }
-  const key = `${entry.draftsInitialized ? MOVED_KEY_PREFIX : SAVED_KEY_PREFIX}${migrationId}`
+  const key = `${MOVED_KEY_PREFIX}${migrationId}`
   entry.movesWithEditsHandled = [...(handled ?? []), migrationId]
   // Before a window settled on the server, its saved session hands over the edits windows show already.
   const added =
@@ -181,6 +181,15 @@ export function addCommittedMoveDrafts(
   }
   return { takeBack, holdsEdits }
 }
+
+export const isMoveHandedOver = (
+  entry: PersistedServerOverlay | undefined,
+  migrationId: string
+): boolean =>
+  Boolean(
+    entry?.movesWithEditsHandled?.includes(migrationId) ||
+    entry?.byWindow[`${STAGED_KEY_PREFIX}${migrationId}`]
+  )
 
 /** The unsaved texts a saved session holds for a draft's file, as one record of it. */
 function savedDraftOf(

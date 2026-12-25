@@ -53,7 +53,10 @@ export function admitSshManagedServerStatus(value: unknown): {
         environmentId: value.environmentId,
         ...update,
         ...serving,
-        ...linked
+        ...linked,
+        ...('unsavedEditsAfterRestart' in value && value.unsavedEditsAfterRestart === true
+          ? { unsavedEditsAfterRestart: true }
+          : {})
       }
     }
   }

@@ -27,7 +27,13 @@ import {
   type PersistedServerOverlay,
   type WindowOverlayBucket
 } from './remote-server-desktop-overlay-parse'
-import { markTypedApart, noteTextTakenOver, readableDraft } from './remote-server-draft-origins'
+import {
+  draftToStore,
+  markTypedApart,
+  noteTextTakenOver,
+  readableDraft
+} from './remote-server-draft-origins'
+import { isDraftHandedOver, type OverlayHeldOutsideWindow } from './remote-server-draft-hand-over'
 import { isMovedDraftsKey, mergeMovedDrafts } from './remote-server-moved-drafts'
 
 export function migrateStoredSessionIntoOverlay(
@@ -39,8 +45,9 @@ export function migrateStoredSessionIntoOverlay(
   const migrated = entry.byWindow[MIGRATED_WINDOW_KEY] ?? emptyOverlayBucket()
   const ownedDrafts = new Set<string>()
   const ownedPages = new Set<string>()
-  for (const bucket of Object.values(entry.byWindow)) {
-    for (const key of Object.keys(bucket.drafts)) {
+  for (const [bucketKey, bucket] of Object.entries(entry.byWindow)) {
+    // A moved text is read beside the window's own text of the file, so it replaces none.
+    for (const key of isMovedDraftsKey(bucketKey) ? [] : Object.keys(bucket.drafts)) {
       ownedDrafts.add(key)
     }
     for (const key of Object.keys(bucket.browserPages)) {
@@ -92,19 +99,6 @@ export function migrateStoredSessionIntoOverlay(
   }
 }
 
-/** Whether a tab showing the removed entry is still open outside the window that removes it. */
-export type OverlayHeldOutsideWindow = {
-  readonly browserTab?: (browserTabId: string) => boolean
-  readonly draft?: (draftTabKey: string) => boolean
-}
-
-/** The tab went on in another window, so its text was neither saved nor discarded. */
-export const isDraftHandedOver = (
-  patch: PureClientDesktopOverlayPatch,
-  tabKey: string,
-  heldOutside?: OverlayHeldOutsideWindow
-): boolean => !patch.draftsEnded?.includes(tabKey) && heldOutside?.draft?.(tabKey) === true
-
 export function applyOverlayPatchToEntry(
   entry: PersistedServerOverlay,
   windowKey: string,
@@ -140,8 +134,8 @@ export function applyOverlayPatchToEntry(
     if (value === undefined) {
       return
     }
-    if (kind === 'drafts' && bucket.drafts[wsId]?.startedHere) {
-      markTypedApart(entry.byWindow, wsId, (key) => key !== windowKey && !!isWindowLive?.(key))
+    if (kind === 'drafts') {
+      markTypedApart(entry.byWindow, windowKey, wsId, isWindowLive)
     }
     const ownedElsewhere = Object.entries(entry.byWindow).some(
       ([otherKey, otherBucket]) =>
@@ -166,22 +160,7 @@ export function applyOverlayPatchToEntry(
     delete bucket[kind][wsId]
     changed = true
   }
-  for (const [tabKey, sent] of Object.entries(patch.draftsSet ?? {})) {
-    if (sent.dirtyDraftContent !== undefined) {
-      const file = bucket.drafts[tabKey]?.startedHere
-        ? { ...sent, startedHere: true as const }
-        : sent
-      if (!sameOverlayDraft(bucket.drafts[tabKey], file)) {
-        bucket.drafts[tabKey] = file
-        changed = true
-      }
-      // Main's stored text is no older copy of one this window typed without having it.
-      if (!file.startedHere) {
-        noteTextTakenOver(entry.byWindow, tabKey, file)
-        clearStale('drafts', tabKey)
-      }
-    }
-  }
+  // Removals first: a tab can leave with its text while others of the file stay to be recovered.
   for (const tabKey of patch.draftsRemove ?? []) {
     if (isDraftHandedOver(patch, tabKey, heldOutside)) {
       handOffToMigrated('drafts', tabKey)
@@ -194,6 +173,21 @@ export function applyOverlayPatchToEntry(
     }
     if (!own?.startedHere) {
       clearStale('drafts', tabKey)
+    }
+  }
+  for (const [tabKey, sent] of Object.entries(patch.draftsSet ?? {})) {
+    if (sent.dirtyDraftContent !== undefined) {
+      const stored = entry.byWindow[MIGRATED_WINDOW_KEY]?.drafts[tabKey]
+      const file = draftToStore(entry.byWindow, windowKey, tabKey, sent, stored, isWindowLive)
+      if (!sameOverlayDraft(bucket.drafts[tabKey], file)) {
+        bucket.drafts[tabKey] = file
+        changed = true
+      }
+      // Main's stored text is no older copy of one this window typed without having it.
+      if (!file.startedHere) {
+        noteTextTakenOver(entry.byWindow, tabKey, file)
+        clearStale('drafts', tabKey)
+      }
     }
   }
   for (const [wsId, pages] of Object.entries(patch.browserPagesSet ?? {})) {

@@ -238,12 +238,18 @@ const besideItsFile = {
   strandedDrafts: [draft('waiting')]
 }
 it.each([
-  ['beside its file while nothing runs', [], besideItsFile],
-  ['beside its file while a terminal runs', ['pty'], besideItsFile],
-  ['alone while a terminal runs', ['pty'], draft('waiting')]
+  ['a waiting text once, saved beside its file while nothing runs', [], besideItsFile, true],
+  [
+    'a waiting text once, saved beside its file while a terminal runs',
+    ['pty'],
+    besideItsFile,
+    true
+  ],
+  ['a waiting text once, saved alone while a terminal runs', ['pty'], draft('waiting'), true],
+  ['no copy of a text its own tab holds', ['pty'], draft('typed in a tab'), false]
 ])(
-  'opens a waiting text once in a second window that reads its workspace again at startup, saved %s',
-  async (_, ptyIds, savedFile) => {
+  'opens in a second window that reads its workspace again at startup %s',
+  async (_, ptyIds, savedFile, isWaiting) => {
     const ws = 'here::/other'
     useAppStore.setState({
       tabsByWorktree: { [ws]: [makeTab({ id: 'term', worktreeId: ws })] },
@@ -270,7 +276,7 @@ it.each([
     )
     // Without an active workspace an earlier test's subscription does not open it first.
     useAppStore.setState({ activeWorktreeId: null })
-    useAppStore.setState({ strandedEditorDrafts: { [ws]: [draft('waiting')] } })
+    useAppStore.setState({ strandedEditorDrafts: isWaiting ? { [ws]: [draft('waiting')] } : {} })
     recoverStrandedEditorDrafts()
     useAppStore.setState({ activeWorktreeId: 'here::/main' })
     await settle()
@@ -279,8 +285,8 @@ it.each([
     await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
     await settle()
     rehydrator.dispose()
-    expect(created).toEqual(['/other'])
-    expect(recovered()).toMatchObject({ waiting: ws })
+    expect(created).toEqual(isWaiting ? ['/other'] : [])
+    expect(recovered()).toMatchObject(isWaiting ? { waiting: ws } : {})
   }
 )
 
@@ -380,4 +386,26 @@ it('opens no copy of a text that the tab of its file shows by now', async () => 
   await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
   const { openFiles, editorDrafts } = useAppStore.getState()
   expect(openFiles.map((file) => editorDrafts[file.id])).toEqual(['server', 'another'])
+})
+
+it.each([
+  ['another file', { filePath: '/old/b.ts', relativePath: 'b.ts' }],
+  ['the file in another workspace', { worktreeId: 'here::/other' }],
+  ['a read-only file', { readOnly: true }],
+  ['a diff', { mode: 'diff' as const, diffSource: 'unstaged' as const }],
+  ['a file without unsaved edits', { isDirty: false }]
+])('opens the copy when the tab with the same text is of %s', async (_, tab) => {
+  const text = draft('server', 'server')
+  connect()
+  useAppStore.setState({
+    openFiles: [
+      { ...text, id: 'tab', worktreeId: 'there::/srv', mode: 'edit', isDirty: true, ...tab }
+    ],
+    editorDrafts: { tab: 'server' },
+    strandedEditorDrafts: { 'there::/srv': [text] }
+  })
+  recoverStrandedEditorDrafts()
+  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+  const { openFiles, editorDrafts } = useAppStore.getState()
+  expect(openFiles.slice(1).map((file) => editorDrafts[file.id])).toEqual(['server'])
 })

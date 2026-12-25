@@ -81,24 +81,19 @@ export function heldTabsInMainGroups(
     activeGroup?.activeTabId && strays.has(activeGroup.activeTabId)
       ? activeGroup.activeTabId
       : undefined
-  const withMoved = (group: TabGroup, tabOrder: readonly string[]): TabGroup => ({
+  const withMoved = (group: TabGroup): TabGroup => ({
     ...group,
-    tabOrder: [...tabOrder, ...into(group.id)]
+    tabOrder: [...group.tabOrder.filter((id) => !strays.has(id)), ...into(group.id)]
   })
   return {
     tabGroupIdById: strays,
     groups: [
-      ...drawn.groups.map((group) =>
-        withMoved(
-          group,
-          group.tabOrder.filter((id) => !strays.has(id))
-        )
-      ),
+      ...drawn.groups.map(withMoved),
       // A main group the window does not draw yet: drawn as main has it, plus the tabs moved in.
       ...mainGroups
         .filter((group) => !drawn.groups.some((candidate) => candidate.id === group.id))
         .filter((group) => into(group.id).length > 0)
-        .map((group) => withMoved(group, group.tabOrder))
+        .map(withMoved)
     ],
     shownTabId: shownId
   }

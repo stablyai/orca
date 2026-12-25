@@ -5,6 +5,7 @@ import { join, posix } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { OrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
+import { admitSshConnectionState } from '../../../../shared/remote-runtime/ssh/ssh-retained-payload-admission'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { pureClientDraftTabKey } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
@@ -86,7 +87,8 @@ function saysEditsShowAfterRestart(): boolean {
       managedServer: { kind: 'managed', environmentId: ENV }
     })
   } as unknown as SshConnectionManager)
-  const status = getPublicSshState(TARGET.id)?.managedServer
+  // As the window gets it: the preload admits each field on its own.
+  const status = admitSshConnectionState(getPublicSshState(TARGET.id), TARGET.id)?.managedServer
   return status?.kind === 'managed' && status.unsavedEditsAfterRestart === true
 }
 
@@ -320,3 +322,53 @@ it('keeps and announces the edit of a later move made before any window settled 
   expect(readTexts()).toEqual(['typed over SSH'])
   expect(saysEditsShowAfterRestart()).toBe(true)
 })
+
+/** What an open window saves for the server until it settles on it. */
+function saveInWindow(rows: PersistedOpenFile[]): void {
+  store.setWorkspaceSession(
+    {
+      ...store.getWorkspaceSession(HOST),
+      unifiedTabs: { [WORKTREE]: [] },
+      tabGroups: { [WORKTREE]: [] },
+      openFilesByWorktree: { [WORKTREE]: rows }
+    },
+    HOST
+  )
+}
+
+const { dirtyDraftContent: _text, ...cleanRow } = file('')
+
+it.each([
+  ['with nothing read since', null, [cleanRow], ['typed over SSH']],
+  ['with its own text in the file', null, [file('own')], ['own', 'typed over SSH']],
+  [
+    'after a read of named workspaces',
+    { workspaceKeys: [WORKTREE] },
+    [cleanRow],
+    ['typed over SSH']
+  ],
+  ['after a deferred read', { deferHydrationConfirm: true }, [cleanRow], ['typed over SSH']],
+  ['after it read and showed the edit', undefined, [cleanRow], []]
+])(
+  'a window saving before it settles ends a later move’s edit only if it showed it: %s',
+  async (_, options, rows, texts) => {
+    await launchUnsettled()
+    await retainOrcadMigrationSource(
+      directory,
+      commitMove({ supersedesMigrationId: 'first-move' }),
+      store
+    )
+    if (options !== null) {
+      await readInWindow(options)
+    }
+    saveInWindow(rows)
+    partitions.setHandoverSettled(
+      ENV,
+      true,
+      { [WORKTREE]: movedWorkspace },
+      store.getWorkspaceSession(HOST),
+      'main'
+    )
+    expect(readTexts().filter((text) => text !== undefined)).toEqual(texts)
+  }
+)

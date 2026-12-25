@@ -3,6 +3,7 @@ import type { AppState } from '@/store/types'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { sameEditorFile } from '../../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { unsavedTextOfTab } from '@/runtime/workspace-layout/server/held-draft-entries'
 import { recoveredDraftPatches } from '@/runtime/workspace-layout/server/pure-client-desktop-overlay-diff'
 import {
   selectDetectedWorktreesByRepo,
@@ -96,10 +97,9 @@ function draftWorkspaces(state: AppState): string {
 function isTextInOwnTab(state: AppState, worktreeId: string, draft: PersistedOpenFile): boolean {
   return state.openFiles.some(
     (file) =>
-      file.isDirty &&
       file.worktreeId === worktreeId &&
       sameEditorFile(file, draft) &&
-      state.editorDrafts[file.id] === draft.dirtyDraftContent
+      unsavedTextOfTab(state, file) === draft.dirtyDraftContent
   )
 }
 
