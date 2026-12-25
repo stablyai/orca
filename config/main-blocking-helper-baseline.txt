@@ -219,6 +219,7 @@
 2 src/main/codex-accounts/account-management/codex-account-registration.ts
 1 src/main/codex-accounts/credentials/codex-credential-absence-grace.ts
 5 src/main/codex-accounts/credentials/managed-codex-auth-readiness.ts
+2 src/main/codex-accounts/legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain.ts
 7 src/main/codex-accounts/login/codex-login-session.ts
 2 src/main/codex-accounts/managed-homes/codex-config-mirror.ts
 7 src/main/codex-accounts/managed-homes/codex-managed-home-lifecycle.ts
@@ -237,6 +238,7 @@
 1 src/main/codex-accounts/runtime-home/runtime-home-service-sync.ts
 1 src/main/codex-accounts/runtime-home/shared-codex-home-layout.ts
 1 src/main/codex-accounts/runtime-home/wsl/runtime-home-service-wsl.ts
+1 src/main/codex-accounts/runtime-home/wsl/wsl-codex-auth-batch-reader.ts
 1 src/main/codex-accounts/service.ts
 9 src/main/codex-cli/command.ts
 1 src/main/codex-usage/codex-usage-provider.ts
@@ -1353,7 +1355,7 @@
 2 src/main/wsl/execution/wsl-interop-spawn-directory.ts
 2 src/main/wsl/execution/wsl-node-runtime-prefetch.ts
 4 src/main/wsl/execution/wsl-runner.ts
-2 src/main/wsl/execution/wsl-slow-start-wait.ts # replaces five direct runWslProcess uses in the legacy auth drain and its login reader
+2 src/main/wsl/execution/wsl-slow-start-wait.ts # replaces two direct runWslProcess uses in the legacy auth drain
 2 src/main/wsl/filesystem/unc-path-access.ts
 4 src/main/wsl/filesystem/wsl-automount-root.ts
 1 src/main/wsl/filesystem/wsl-drive-project-new-default.ts

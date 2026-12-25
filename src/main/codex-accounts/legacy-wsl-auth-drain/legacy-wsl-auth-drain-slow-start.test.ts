@@ -107,3 +107,14 @@ it('stops before the next step when the terminal closes between or during steps'
   expect(running).toBe(0)
   await expect(closed).resolves.toBe('closed')
 })
+
+it('launches past a login to move only after a second, quick inspect', async () => {
+  startMs = 30_000
+  answers = [{ code: 0 }, { code: -1 }]
+  const terminal = launch('login', () => () => {})
+
+  await vi.advanceTimersByTimeAsync(29_999)
+  startMs = 100
+  await vi.advanceTimersByTimeAsync(5_000)
+  await expect(terminal).resolves.toBe('Legacy WSL auth drain inspect failed (exit -1)')
+})

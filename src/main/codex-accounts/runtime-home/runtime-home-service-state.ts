@@ -1,5 +1,4 @@
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import type { WslSlowStartWait } from '../../wsl/execution/wsl-slow-start-wait'
 import type { Store } from '../../persistence/loading-store/store'
 import { CodexCredentialAbsenceGrace } from '../credentials/codex-credential-absence-grace'
 import { SharedCodexHomeLayout } from './shared-codex-home-layout'
@@ -13,7 +12,6 @@ import type {
   CodexSelfContainedManagedHomeResolution
 } from './runtime-home-service-types'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
-import type { CodexHomeLogin } from '../legacy-wsl-auth-drain/older-codex-login'
 import type { LegacyWslRuntimeAuthDestination } from '../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'
 
 export abstract class CodexRuntimeHomeState {
@@ -144,9 +142,7 @@ export abstract class CodexRuntimeHomeState {
   ): Promise<void>
   protected abstract resolveLegacyWslAuthDestination(
     distro: string,
-    runtimeAuthContents: string,
-    slowStart: WslSlowStartWait | undefined,
-    homeLogins: CodexHomeLogin[]
+    runtimeAuthContents: string
   ): Promise<LegacyWslRuntimeAuthDestination | null>
   protected abstract joinWslPath(basePath: string, ...segments: string[]): string
   protected abstract resolveWslDefaultTarget(

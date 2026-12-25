@@ -1,4 +1,4 @@
-import { runWslStep, type WslSlowStartWait } from '../../../wsl/execution/wsl-slow-start-wait'
+import { runWslProcess } from '../../../wsl/execution/wsl-runner'
 
 export type WslCodexAuthRead =
   | { kind: 'missing' | 'unreadable' }
@@ -6,19 +6,18 @@ export type WslCodexAuthRead =
 
 export async function readWslCodexAuths(
   distro: string,
-  linuxHomePaths: readonly string[],
-  slowStart: WslSlowStartWait | undefined
+  linuxHomePaths: readonly string[]
 ): Promise<WslCodexAuthRead[]> {
   if (linuxHomePaths.length === 0) {
     return []
   }
-  const result = await runWslStep({
+  const result = await runWslProcess({
     distro,
+    loginPath: 'none',
     script: READ_AUTHS_SCRIPT,
     args: linuxHomePaths,
     timeoutMs: 5_000,
-    maxOutputBytes: 2 * 1024 * 1024,
-    wait: slowStart
+    maxOutputBytes: 2 * 1024 * 1024
   })
   if (result.code !== 0 || result.timedOut) {
     return linuxHomePaths.map(() => ({ kind: 'unreadable' }))

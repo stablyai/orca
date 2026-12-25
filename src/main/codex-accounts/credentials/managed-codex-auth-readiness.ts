@@ -146,18 +146,6 @@ export function hasStoredCodexSubscription(contents: string): boolean {
   }
 }
 
-/** False only when the contents plainly hold no part of a ChatGPT login: signed out, or another kind. */
-export function mayHoldCodexSubscription(contents: string): boolean {
-  try {
-    const auth: unknown = JSON.parse(contents)
-    return (
-      isPlainRecord(auth) && isCodexSubscriptionAuth(auth) && hasChatGptTokenMaterial(auth.tokens)
-    )
-  } catch {
-    return true
-  }
-}
-
 function hasCredentialForDeclaredMode(auth: StoredCodexAuth): boolean {
   if (!isNonEmptyString(auth.auth_mode)) {
     return false
