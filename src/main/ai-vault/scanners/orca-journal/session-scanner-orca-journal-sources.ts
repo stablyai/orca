@@ -23,7 +23,6 @@ import {
 } from './session-scanner-orca-journal-coverage'
 import { discoverOrcaJournalRowsViaWorker } from './session-scanner-orca-journal-worker'
 import { archivedClaudeJournalSessions } from '../claude/session-scanner-claude-archive'
-import { claudeProjectsRootDirs } from '../../discovery/session-scanner-roots'
 
 // Embedded ACP sessions for these providers do not write searchable external transcript files.
 const JOURNAL_PRIMARY_AGENTS = new Set<AiVaultAgent>(['devin', 'cursor'])
@@ -144,7 +143,7 @@ export async function orcaJournalDiscoveries(
   })
 
   const rows = excludeArchivedClaude
-    ? await withoutArchivedClaudeRows(uncoveredRows, options, nativeDiscoveries)
+    ? await withoutArchivedClaudeRows(uncoveredRows, nativeDiscoveries, options.signal)
     : uncoveredRows
 
   const byAgent = new Map<AiVaultAgent, OrcaJournalDiscoveryRow[]>()
@@ -185,27 +184,20 @@ export async function orcaJournalDiscoveries(
   return discoveries
 }
 
-/** The native walk already named every archived session; only a scope-only scan, which walks none, checks each row. */
+/** The native walk already named every archived session; a scope-only scan, which walks none, checks each row's own buckets. */
 async function withoutArchivedClaudeRows(
   rows: OrcaJournalDiscoveryRow[],
-  options: AiVaultScanOptions,
-  nativeDiscoveries: readonly SessionFileDiscovery[]
+  nativeDiscoveries: readonly SessionFileDiscovery[],
+  signal?: AbortSignal
 ): Promise<OrcaJournalDiscoveryRow[]> {
-  const walked = nativeDiscoveries.flatMap((discovery) => discovery.archivedSessionIds ?? [])
-  const suspects = rows.filter(
-    ({ agent, nativeId }) =>
-      agent === 'claude' &&
-      nativeId !== null &&
-      (walked.length === 0 || walked.some((ids) => ids.has(nativeId)))
-  )
-  if (suspects.length === 0) {
-    return rows
-  }
-  const archived = await archivedClaudeJournalSessions(
-    suspects,
-    claudeProjectsRootDirs(options),
-    options.signal
-  )
+  const claude = nativeDiscoveries.filter(({ agent }) => agent === 'claude')
+  const archived =
+    claude.find(({ archivedSessionIds }) => archivedSessionIds)?.archivedSessionIds ??
+    (await archivedClaudeJournalSessions(
+      rows.filter(({ agent }) => agent === 'claude'),
+      claude.map(({ rootDir }) => rootDir),
+      signal
+    ))
   return rows.filter(
     ({ agent, nativeId }) => agent !== 'claude' || nativeId === null || !archived.has(nativeId)
   )

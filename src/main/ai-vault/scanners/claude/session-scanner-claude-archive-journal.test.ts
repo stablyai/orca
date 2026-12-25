@@ -45,113 +45,122 @@ describe('Claude archives with an Orca journal row', () => {
   const cwd = '/work/project'
   const ownBucket = '-work-project'
 
-  async function writeCopy(rootDir: string, bucket: string, archived: boolean): Promise<void> {
-    await writeJsonlFile(join(rootDir, bucket, `${id}.jsonl`), [
+  async function writeCopy(bucket: string, archived: boolean): Promise<void> {
+    const transcript = join(root, bucket, `${id}.jsonl`)
+    const writtenAt = new Date('2026-01-01T00:00:00.000Z')
+    await writeJsonlFile(transcript, [
       {
         type: 'user',
         sessionId: id,
-        timestamp: '2026-01-01T00:00:00.000Z',
+        cwd,
+        timestamp: writtenAt.toISOString(),
         message: { role: 'user', content: 'A prompt' }
       }
     ])
+    await utimes(transcript, writtenAt, writtenAt)
     if (archived) {
-      await mkdir(join(rootDir, bucket, id))
+      await mkdir(join(root, bucket, id))
       await writeFile(
-        join(rootDir, bucket, id, 'archived.json'),
+        join(root, bucket, id, 'archived.json'),
         JSON.stringify({ archived: true, at: '2026-01-01T02:00:00.000Z' })
       )
     }
   }
 
   it.each([
-    { name: 'its own bucket', archived: ownBucket, live: null },
-    { name: 'a moved bucket', archived: 'moved', live: null },
-    { name: 'its own bucket, live copy elsewhere', archived: ownBucket, live: 'first/z-live' },
-    { name: 'two moved buckets, one live', archived: 'a-stale', live: 'first/z-live' },
-    { name: 'another bucket, live in its own', archived: 'a-stale', live: `first/${ownBucket}` },
-    { name: 'one root, live in a later root', archived: ownBucket, live: `second/${ownBucket}` }
-  ])('hides a Journal chat only without a live copy: $name', async ({ archived, live }) => {
-    const roots = [join(root, 'first'), join(root, 'second')]
-    await writeCopy(roots[0], archived, true)
-    if (live) {
-      await writeCopy(root, live, false)
+    { name: 'archived in its own bucket', copies: { [`first/${ownBucket}`]: true }, listed: false },
+    { name: 'archived in a moved bucket', copies: { 'first/moved': true }, listed: false },
+    {
+      name: 'archived in every bucket',
+      copies: { [`first/${ownBucket}`]: true, 'second/moved': true },
+      listed: false
+    },
+    {
+      name: 'live in another bucket',
+      copies: { [`first/${ownBucket}`]: true, 'first/z-live': false },
+      listed: true
+    },
+    {
+      name: 'live in a later root',
+      copies: { [`first/${ownBucket}`]: true, 'second/z-live': false },
+      listed: true
     }
-    const expected = new Set(live ? [] : [id])
-    expect(await archivedClaudeJournalSessions([{ nativeId: id, cwd }], roots)).toEqual(expected)
-    expect(await archivedClaudeJournalSessions([{ nativeId: id, cwd: null }], roots)).toEqual(
-      expected
-    )
+  ])('lists a Journal chat in a full scan only with a live copy: $name', async (testCase) => {
+    const roots = isolatedScanRoots(root)
+    for (const [bucket, archived] of Object.entries(testCase.copies)) {
+      await writeCopy(bucket, archived)
+    }
+    // A newer chat takes each root's one recency slot, so only the journal row can show an older live copy.
+    for (const [rootDir, newerId] of [
+      ['first', 'd3129807-c843-41ad-8c05-bcf22267da66'],
+      ['second', '0b8f3a51-2f0e-4c57-9a43-6d1e7c5b9f20']
+    ]) {
+      await writeJsonlFile(join(root, rootDir, '-work-other', `${newerId}.jsonl`), [
+        {
+          type: 'user',
+          sessionId: newerId,
+          cwd: '/work/other',
+          timestamp: '2026-01-02T00:00:00.000Z',
+          message: { role: 'user', content: 'Newer chat' }
+        }
+      ])
+    }
+    seedJournalDb(roots.orcaJournalDbPath, [
+      {
+        record: makeRecord({
+          sessionId: 'chat',
+          provider: 'claude',
+          workspaceId: `workspace-1::${cwd}`,
+          workspaceKind: 'folder',
+          launchDirectory: cwd,
+          handle: { transport: 'claude-sdk', agent: 'claude', nativeId: id }
+        }),
+        lastActivityAt: Date.parse('2026-01-01T00:00:00.000Z'),
+        lastSequence: 3,
+        messages: [{ itemId: 'r1', ordinal: 1, role: 'user', text: 'Journal chat' }]
+      }
+    ])
+    const { sessions } = await scanAiVaultSessions({
+      ...roots,
+      claudeProjectsDir: join(root, 'first'),
+      claudeProfileProjectsDirs: [join(root, 'second')],
+      wslHomeDirs: [],
+      limit: 5,
+      limitPerAgent: 1,
+      scopePaths: [cwd]
+    })
+    const titles = sessions.map((session) => session.title).sort()
+    expect(titles).toEqual([
+      ...(testCase.listed ? ['Journal chat'] : []),
+      'Newer chat',
+      'Newer chat'
+    ])
+  })
+
+  it("checks a scope-only scan's Journal chat in its own bucket of every root", async () => {
+    const roots = [join(root, 'first'), join(root, 'second')]
+    const archivedIds = () => archivedClaudeJournalSessions([{ nativeId: id, cwd }], roots)
+    await writeCopy(`first/${ownBucket}`, true)
+    expect(await archivedIds()).toEqual(new Set([id]))
+    await writeCopy(`second/${ownBucket}`, false)
+    expect(await archivedIds()).toEqual(new Set())
   })
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'keeps a Journal chat visible when another Claude root is unreadable',
+    'keeps a Journal chat visible when its bucket in another root is unreadable',
     async () => {
-      const unreadableRoot = join(root, 'another-profile')
-      await writeCopy(join(root, 'archives'), 'moved', true)
-      await mkdir(unreadableRoot)
-      await chmod(unreadableRoot, 0)
+      const unreadableBucket = join(root, 'second', ownBucket)
+      await writeCopy(`first/${ownBucket}`, true)
+      await mkdir(unreadableBucket, { recursive: true })
+      await chmod(unreadableBucket, 0)
       try {
-        const roots = [join(root, 'archives'), unreadableRoot]
+        const roots = [join(root, 'first'), join(root, 'second')]
         expect(await archivedClaudeJournalSessions([{ nativeId: id, cwd }], roots)).toEqual(
           new Set()
         )
       } finally {
-        await chmod(unreadableRoot, 0o700)
+        await chmod(unreadableBucket, 0o700)
       }
-    }
-  )
-
-  it.each(['all sessions', 'project sessions'])(
-    'keeps an archived Claude chat whose transcript moved to another bucket out of the %s scan',
-    async (scope) => {
-      const roots = isolatedScanRoots(root)
-      const launchCwd = join(root, 'original')
-      const movedCwd = join(root, 'moved')
-      const bucket = join(roots.claudeProjectsDir, movedCwd.replace(/[^a-zA-Z0-9]/g, '-'))
-      const archivedId = 'd3129807-c843-41ad-8c05-bcf22267da66'
-      const transcript = join(bucket, `${archivedId}.jsonl`)
-      const archivedAt = '2026-01-01T01:00:00.000Z'
-      const turn = {
-        type: 'user',
-        sessionId: archivedId,
-        timestamp: '2026-01-01T00:00:00.000Z',
-        message: { role: 'user', content: 'Relocated conversation' }
-      }
-      // A moved transcript keeps its recorded cwd, so the journal row names the old folder.
-      await writeJsonlFile(transcript, [
-        { ...turn, cwd: launchCwd },
-        { ...turn, cwd: movedCwd, timestamp: '2026-01-01T00:30:00.000Z' }
-      ])
-      await utimes(transcript, new Date(archivedAt), new Date(archivedAt))
-      await mkdir(join(bucket, archivedId), { recursive: true })
-      await writeFile(
-        join(bucket, archivedId, 'archived.json'),
-        JSON.stringify({ archived: true, at: archivedAt, by: 'sdk' })
-      )
-      seedJournalDb(roots.orcaJournalDbPath, [
-        {
-          record: makeRecord({
-            sessionId: 'chat-relocated',
-            provider: 'claude',
-            workspaceId: `workspace-1::${launchCwd}`,
-            workspaceKind: 'folder',
-            launchDirectory: launchCwd,
-            handle: { transport: 'claude-sdk', agent: 'claude', nativeId: archivedId }
-          }),
-          lastActivityAt: Date.parse(archivedAt),
-          lastSequence: 3,
-          messages: [{ itemId: 'r1', ordinal: 1, role: 'user', text: 'Relocated conversation' }]
-        }
-      ])
-      const { sessions } = await scanAiVaultSessions({
-        ...roots,
-        claudeProfileProjectsDirs: [],
-        wslHomeDirs: [],
-        limit: 5,
-        limitPerAgent: 5,
-        ...(scope === 'project sessions' ? { scopePaths: [movedCwd], scopeOnly: true } : {})
-      })
-      expect(sessions.map((session) => session.title)).toEqual([])
     }
   )
 

@@ -29,17 +29,18 @@ const LEGACY_NON_PROMPT = /^(?:<[a-z][\w-]*[\s>]|\[Request interrupted by user[^
 type ClaudeTranscriptFile = Pick<FileWithMtime, 'path' | 'mtimeMs' | 'sizeBytes'>
 
 export type ClaudeArchiveFilter = {
-  archivedSessionIds: Set<string>
   onDirectoryEntries: (dirPath: string, entries: readonly Dirent[]) => void
   excludeFile: (file: ClaudeTranscriptFile, signal?: AbortSignal) => Promise<boolean>
+  /** Sessions whose every checked copy is archived; complete once all walks sharing the filter end. */
+  archivedSessionIds: () => Set<string>
 }
 
 /** Hides archived transcripts from a walk; only sessions with a folder can hold a marker. */
 export function claudeArchiveFilter(): ClaudeArchiveFilter {
-  const archivedSessionIds = new Set<string>()
+  const archived = new Set<string>()
+  const live = new Set<string>()
   const sessionDirs = new Set<string>()
   return {
-    archivedSessionIds,
     onDirectoryEntries: (dirPath, entries) => {
       for (const entry of entries) {
         if (entry.isDirectory() && CLAUDE_SESSION_UUID.test(entry.name)) {
@@ -49,86 +50,77 @@ export function claudeArchiveFilter(): ClaudeArchiveFilter {
     },
     excludeFile: async (file, signal) => {
       const id = basename(file.path, extname(file.path))
-      if (
-        !sessionDirs.has(join(dirname(file.path), id)) ||
-        !(await isClaudeSessionArchived(file, signal))
-      ) {
+      if (!CLAUDE_SESSION_UUID.test(id)) {
         return false
       }
-      archivedSessionIds.add(id)
-      return true
-    }
+      const excluded =
+        sessionDirs.has(join(dirname(file.path), id)) &&
+        (await isClaudeSessionArchived(file, signal))
+      ;(excluded ? archived : live).add(id)
+      return excluded
+    },
+    archivedSessionIds: () => withoutLiveCopies(archived, live)
   }
 }
 
-/** Journal sessions whose every Claude transcript is archived; a live or unreadable copy keeps one visible. */
+/** Journal sessions archived in their own cwd's buckets; a live or unreadable copy there keeps one visible. */
 export async function archivedClaudeJournalSessions(
   rows: readonly { nativeId: string | null; cwd: string | null }[],
   projectRootDirs: readonly string[],
   signal?: AbortSignal
 ): Promise<Set<string>> {
-  const archived = new Set<string>()
-  const pending = new Set<string>()
-  const checkCopy = async (bucket: string, id: string): Promise<void> => {
-    const path = join(bucket, `${id}.jsonl`)
-    try {
-      const stats = await wslGatedLstat(path, 'scan', signal)
-      if (!stats.isFile()) {
-        return
-      }
-      const file = { path, mtimeMs: stats.mtimeMs, sizeBytes: stats.size }
-      if (await isClaudeSessionArchived(file, signal)) {
-        archived.add(id)
-      } else {
-        pending.delete(id)
-      }
-    } catch (error) {
-      if (!isMissingTranscriptPathError(error) && errnoCodeOrUnknown(error) !== 'ENAMETOOLONG') {
-        pending.delete(id)
+  const idsByBucket = new Map<string, Set<string>>()
+  for (const { nativeId, cwd } of rows) {
+    if (!nativeId || !cwd || !CLAUDE_SESSION_UUID.test(nativeId)) {
+      continue
+    }
+    for (const name of claudeProjectBuckets(cwd)) {
+      for (const rootDir of projectRootDirs) {
+        const bucket = join(rootDir, name)
+        const ids = idsByBucket.get(bucket) ?? new Set()
+        idsByBucket.set(bucket, ids.add(nativeId))
       }
     }
   }
-  await mapWithConcurrency(rows, ARCHIVE_LOOKUP_CONCURRENCY, async ({ nativeId, cwd }) => {
-    if (!nativeId || !CLAUDE_SESSION_UUID.test(nativeId)) {
+  const archived = new Set<string>()
+  const live = new Set<string>()
+  await mapWithConcurrency([...idsByBucket], ARCHIVE_LOOKUP_CONCURRENCY, async ([bucket, ids]) => {
+    let entries: Dirent[]
+    try {
+      entries = await wslGatedReaddir(bucket, 'scan', signal)
+    } catch (error) {
+      // A cwd too long to be a folder name has no such bucket.
+      if (!isMissingTranscriptPathError(error) && errnoCodeOrUnknown(error) !== 'ENAMETOOLONG') {
+        ids.forEach((id) => live.add(id))
+      }
       return
     }
-    pending.add(nativeId)
-    for (const bucket of cwd ? claudeProjectBuckets(cwd) : []) {
-      for (const rootDir of projectRootDirs) {
-        if (pending.has(nativeId)) {
-          await checkCopy(join(rootDir, bucket), nativeId)
-        }
+    const folders = new Set(entries.flatMap((entry) => (entry.isDirectory() ? [entry.name] : [])))
+    for (const entry of entries) {
+      const id = basename(entry.name, '.jsonl')
+      if (id === entry.name || !entry.isFile() || !ids.has(id)) {
+        continue
       }
+      const excluded = folders.has(id) && (await isArchivedAt(join(bucket, entry.name), signal))
+      ;(excluded ? archived : live).add(id)
     }
   })
-  // A moved transcript sits outside its recorded cwd's bucket, so list the roots once for all such rows.
-  try {
-    for (const rootDir of pending.size > 0 ? projectRootDirs : []) {
-      const buckets = (await listExisting(rootDir, signal)).filter((entry) => entry.isDirectory())
-      await mapWithConcurrency(buckets, ARCHIVE_LOOKUP_CONCURRENCY, async ({ name }) => {
-        const bucket = join(rootDir, name)
-        for (const entry of await listExisting(bucket, signal)) {
-          const id = basename(entry.name, '.jsonl')
-          if (id !== entry.name && pending.has(id)) {
-            await checkCopy(bucket, id)
-          }
-        }
-      })
-    }
-  } catch {
-    return new Set()
-  }
-  return new Set([...archived].filter((id) => pending.has(id)))
+  return withoutLiveCopies(archived, live)
 }
 
-async function listExisting(dirPath: string, signal?: AbortSignal): Promise<Dirent[]> {
+function withoutLiveCopies(archived: ReadonlySet<string>, live: ReadonlySet<string>): Set<string> {
+  return new Set([...archived].filter((id) => !live.has(id)))
+}
+
+async function isArchivedAt(path: string, signal?: AbortSignal): Promise<boolean> {
   try {
-    return await wslGatedReaddir(dirPath, 'scan', signal)
-  } catch (error) {
-    if (isMissingTranscriptPathError(error)) {
-      return []
-    }
-    throw error
+    const stats = await wslGatedLstat(path, 'scan', signal)
+    return await isClaudeSessionArchived(
+      { path, mtimeMs: stats.mtimeMs, sizeBytes: stats.size },
+      signal
+    )
+  } catch {
+    return false
   }
 }
 

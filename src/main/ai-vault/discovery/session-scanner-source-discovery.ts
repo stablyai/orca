@@ -108,6 +108,8 @@ async function agentDiscoveries(
   ) {
     return rootDirs.map((rootDir) => ({ agent, rootDir, files: [] }))
   }
+  // Shared by every root, so a live copy in one outweighs an archived copy in another.
+  const archives = agent === 'claude' && excludeArchivedClaude ? claudeArchiveFilter() : undefined
   const discover = async (rootDir: string): Promise<SessionFileDiscovery> => {
     // WSL roots keep the whole listing (a refused distro drops every file it gave), as do Pi and OMP,
     // whose shared roots are deduplicated across both listings. Codex with several homes keeps a
@@ -118,8 +120,7 @@ async function agentDiscoveries(
         : agent === 'codex' && rootDirs.length > 1
           ? unlimitedIndex?.codexSink(rootDir)
           : unlimitedIndex?.sink(agent, rootDir)
-    const archives = agent === 'claude' && excludeArchivedClaude ? claudeArchiveFilter() : undefined
-    const discovery: SessionFileDiscovery = await discoverFiles({
+    const discovery = await discoverFiles({
       rootDir,
       limit: overflow ? 0 : limit,
       agent,
@@ -136,15 +137,17 @@ async function agentDiscoveries(
       statCache: options.statCache,
       signal: options.signal
     })
-    if (archives) {
-      discovery.archivedSessionIds = archives.archivedSessionIds
-    }
     const aliasRootDirs = aliases?.get(rootDir)
     return aliasRootDirs?.length ? { ...discovery, aliasRootDirs } : discovery
   }
-  return source.mergeRootDiscoveries
-    ? [await mergedDiscovery(agent, rootDirs, limit, discover)]
-    : Promise.all(rootDirs.map(discover))
+  if (source.mergeRootDiscoveries) {
+    return [await mergedDiscovery(agent, rootDirs, limit, discover)]
+  }
+  const discoveries = await Promise.all(rootDirs.map(discover))
+  const archivedSessionIds = archives?.archivedSessionIds()
+  return archivedSessionIds
+    ? discoveries.map((discovery) => ({ ...discovery, archivedSessionIds }))
+    : discoveries
 }
 
 // Alternate roots share one recency limit per install.
