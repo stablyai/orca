@@ -1,8 +1,6 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import {
-  DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES,
-  type SourceControlActionRecipe
-} from '../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import type { SourceControlActionRecipe } from '../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import { hasConfiguredChatNaming } from '../../../shared/source-control/ai/generation/conversation-name-generation'
 import { chatAgentNamingPath } from '../../../shared/source-control/ai/generation/chat-agent-naming-path'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -23,19 +21,13 @@ export function canChatAgentGenerateName(
   return provider !== 'antigravity' || settings.antigravityChatNaming === true
 }
 
-function hasModelChoice(settings: Pick<GlobalSettings, 'sourceControlAi'>): boolean {
-  const choice = settings.sourceControlAi?.modelOverridesByOperation?.conversationName
-  return Boolean(
-    choice &&
-    (Object.keys(choice.selectedModelByAgent ?? {}).length ||
-      Object.keys(choice.selectedModelByAgentByHost ?? {}).length ||
-      Object.keys(choice.selectedThinkingByModel ?? {}).length)
-  )
-}
-
 export function keepsAutomaticGeneration(
-  settings: Pick<GlobalSettings, 'sourceControlAi' | 'antigravityChatNaming'>,
-  record: Pick<AgentSessionRecord, 'provider' | 'location'>
+  settings: Pick<
+    GlobalSettings,
+    'sourceControlAi' | 'antigravityChatNaming' | 'nativeChatAutoNameWithAgent'
+  >,
+  record: Pick<AgentSessionRecord, 'provider' | 'location'>,
+  allowAgentOptIn = true
 ): boolean {
   if (
     record.location.wslDistro !== null ||
@@ -51,12 +43,7 @@ export function keepsAutomaticGeneration(
     return true
   }
   return (
-    hasModelChoice(settings) ||
-    (!!recipe &&
-      (!!recipe.agentId ||
-        !!recipe.agentArgs?.trim() ||
-        (recipe.commandInputTemplate !== undefined &&
-          recipe.commandInputTemplate.trim() !==
-            DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES.conversationName)))
+    (allowAgentOptIn && settings.nativeChatAutoNameWithAgent === true) ||
+    hasConfiguredChatNaming(settings.sourceControlAi)
   )
 }

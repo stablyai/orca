@@ -45,7 +45,8 @@ export function createStructuredChatProviderNamer(
   >,
   forget: (sessionId: string) => void,
   refresh: (workspaceId: string, sessionId: string) => void,
-  hasExplicitRequest: (sessionId: string) => boolean = () => false
+  hasExplicitRequest: (sessionId: string) => boolean,
+  ownsNaming: (record: AgentSessionRecord) => boolean
 ) {
   const fallbackContexts = new Map<string, string | null>()
   const deferredTitles = new Map<string, { context: string | null; name: string }>()
@@ -98,7 +99,7 @@ export function createStructuredChatProviderNamer(
         fallbackContexts.has(sessionId) && fallbackContexts.get(sessionId) === context
       // Wait for eligible custom naming, but remember early titles in case prompt naming skips.
       if (
-        keepsAutomaticGeneration(settings, record) &&
+        keepsAutomaticGeneration(settings, record, ownsNaming(record)) &&
         (hasExplicitRequest(sessionId) || !allowsFallback)
       ) {
         if (record.conversationName === undefined) {

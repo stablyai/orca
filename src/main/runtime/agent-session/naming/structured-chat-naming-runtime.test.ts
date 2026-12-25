@@ -312,6 +312,75 @@ describe('provider titles vs automatic chat naming', () => {
     }
   )
 
+  it('accepts a provider title on an existing chat without a naming job', async () => {
+    const { store, naming } = await seedChat(
+      { provider: 'codex', conversationName: 'Plan the release' },
+      { nativeChatAutoNameWithAgent: true }
+    )
+    expect(await naming.setProviderName(SESSION, 'Release checklist')).toBe(true)
+    expect(store.getRecord(SESSION)?.conversationName).toBe('Release checklist')
+  })
+
+  it.each(['applied', 'discarded', 'rapid off/on'] as const)(
+    'protects pending titles and respects the %s result',
+    async (outcome) => {
+      const settings = { nativeChatAutoNameWithAgent: true }
+      const { store, deps } = await seedChat({ provider: 'codex' }, settings)
+      const result = Promise.withResolvers<{ name: string }>()
+      const started = Promise.withResolvers<void>()
+      const settled = Promise.withResolvers<void>()
+      let generating = false
+      const naming = createStructuredChatNamingHandler({
+        ...deps,
+        onNamed: () => {
+          if (generating && naming.activeSessionIds().length === 0) {
+            settled.resolve()
+          }
+        },
+        generate: async () => {
+          if (generating) {
+            return null
+          }
+          generating = true
+          started.resolve()
+          return result.promise
+        }
+      })
+      naming(
+        {
+          sessionId: SESSION,
+          workspaceId: 'workspace-1',
+          agent: 'codex',
+          status: 'working',
+          latestPrompt: 'Plan the release',
+          updatedAt: 1
+        },
+        { replay: false, firstInputSubmissionKey: 'first-submission' }
+      )
+      expect(await naming.setProviderName(SESSION, 'Early title')).toBe(false)
+      await started.promise
+      expect(await naming.setProviderName(SESSION, 'Mid-flight title')).toBe(false)
+      if (outcome !== 'applied') {
+        settings.nativeChatAutoNameWithAgent = false
+      }
+      if (outcome === 'rapid off/on') {
+        expect(naming.activeSessionIds()).toEqual([])
+        settings.nativeChatAutoNameWithAgent = true
+      }
+      result.resolve({ name: 'Release plan' })
+      await settled.promise
+      settings.nativeChatAutoNameWithAgent = true
+      if (outcome === 'applied') {
+        naming.regenerate(SESSION)
+        await vi.waitFor(() => expect(naming.activeSessionIds()).toEqual([]))
+      }
+      expect(await naming.setProviderName(SESSION, 'Late title')).toBe(outcome !== 'applied')
+      expect(store.getRecord(SESSION)?.conversationName).toBe(
+        outcome === 'applied' ? 'Release plan' : 'Late title'
+      )
+    }
+  )
+
   it('keeps opt-in Antigravity naming over provider titles through the real generate path', async () => {
     const midGeneration = Promise.withResolvers<string>()
     const started = Promise.withResolvers<void>()

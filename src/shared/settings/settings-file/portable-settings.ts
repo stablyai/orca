@@ -233,6 +233,7 @@ const PORTABLE_SETTINGS = {
   ),
   agentDefaultSurface: setting('agents.openAs', oneOf('agentDefaultSurface')('chat', 'terminal')),
   nativeChatAutoName: setting('chat.autoName', bool),
+  nativeChatAutoNameWithAgent: setting('chat.autoNameWithAgent', bool),
   nativeChatScrollToLatestOnSend: setting('chat.scrollToLatestOnSend', bool),
   nativeChatTurnDiffSummary: setting('chat.showChangedFiles', bool),
   nativeChatCiResultLines: setting('chat.showCiResults', bool),

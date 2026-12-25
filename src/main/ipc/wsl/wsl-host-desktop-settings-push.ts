@@ -104,6 +104,7 @@ export function pushHostChatAutoName(
       const settings = store.getSettings()
       return {
         nativeChatAutoName: settings.nativeChatAutoName !== false,
+        nativeChatAutoNameWithAgent: settings.nativeChatAutoNameWithAgent === true,
         antigravityChatNaming: settings.antigravityChatNaming === true,
         chatNaming: projectWslHostChatNamingPush(settings)
       }

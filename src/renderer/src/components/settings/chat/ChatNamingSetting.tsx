@@ -1,4 +1,6 @@
+import { useId } from 'react'
 import { toast } from 'sonner'
+import { hasConfiguredChatNaming } from '#shared/source-control/ai/generation/conversation-name-generation'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { resolveSourceControlAiForOperation } from '../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
@@ -9,7 +11,8 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SourceControlActionRecipeRow } from '../source-control/SourceControlActionRecipeRow'
 import { useGlobalTextActionRecipeDraft } from '../source-control/use-global-text-action-recipe-draft'
 import { CustomAgentCommandField } from '../source-control/CustomAgentCommandField'
@@ -67,22 +70,17 @@ export function ChatNamingSetting({
   const settingAvailable = followsThisComputer ? true : hostScope.available
   const updateFailedMessage = getHostSettingUpdateFailedMessage(hostLabel, t)
 
-  const autoName = useHostSetting({
+  const hostSetting = {
     owner: settingOwner,
     available: settingAvailable,
-    settingKey: 'nativeChatAutoName',
     localSettings: settings,
     updateLocalSettings: updateSettings,
     updateFailedMessage
-  })
-  const antigravityNaming = useHostSetting({
-    owner: settingOwner,
-    available: settingAvailable,
-    settingKey: 'antigravityChatNaming',
-    localSettings: settings,
-    updateLocalSettings: updateSettings,
-    updateFailedMessage
-  })
+  }
+  const autoName = useHostSetting({ ...hostSetting, settingKey: 'nativeChatAutoName' })
+  const methodId = useId()
+  const withAgent = useHostSetting({ ...hostSetting, settingKey: 'nativeChatAutoNameWithAgent' })
+  const antigravityNaming = useHostSetting({ ...hostSetting, settingKey: 'antigravityChatNaming' })
   const remoteNaming = useRemoteHostChatNaming({
     environmentId,
     isRemoteHost,
@@ -220,6 +218,50 @@ export function ChatNamingSetting({
         />
         <span ref={clearDirtyOnUnmount} />
       </SearchableSetting>
+      {enabled &&
+      (!isRemoteHost || remoteNaming.state === 'ready') &&
+      !hasConfiguredChatNaming(config) ? (
+        <SettingsRow
+          label={t('settings.chat.names.method', 'Default chat title')}
+          labelId={methodId}
+          description={
+            followsThisComputer
+              ? followsDescription
+              : withAgent.setting.state === 'unsupported'
+                ? getHostSettingUnsupportedNote(hostLabel, t)
+                : t(
+                    'settings.chat.names.methodDescription',
+                    'Used when no custom naming recipe is set. Unsupported agents keep the first message. Antigravity has its own setting.'
+                  )
+          }
+          control={
+            <Select
+              value={
+                withAgent.setting.state === 'ready' ? String(withAgent.setting.value) : 'false'
+              }
+              disabled={
+                followsThisComputer ||
+                !hostScope.available ||
+                withAgent.setting.state !== 'ready' ||
+                withAgent.readOnly
+              }
+              onValueChange={(choice) => void withAgent.update(choice === 'true')}
+            >
+              <SelectTrigger size="sm" aria-labelledby={methodId}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="false">
+                  {t('settings.chat.names.firstMessage', 'Use first message')}
+                </SelectItem>
+                <SelectItem value="true">
+                  {t('settings.chat.names.generateWithAgent', 'Generate with the chat’s agent')}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          }
+        />
+      ) : null}
       {/* Manual names need it too; a chosen naming agent names Antigravity chats instead. */}
       {showAntigravityRow ? (
         <SettingsSwitchRow

@@ -49,11 +49,17 @@ describe('pushWslOrcadHostChatAutoName', () => {
         hostSupports: async (capability) =>
           advertised.includes(capability) ? 'supported' : 'unsupported'
       },
-      () => ({ nativeChatAutoName: true, antigravityChatNaming: false, chatNaming }),
+      () => ({
+        nativeChatAutoName: true,
+        nativeChatAutoNameWithAgent: true,
+        antigravityChatNaming: false,
+        chatNaming
+      }),
       []
     )
     expect(call).toHaveBeenLastCalledWith('settings.update', {
       nativeChatAutoName: true,
+      nativeChatAutoNameWithAgent: true,
       antigravityChatNaming: false,
       chatNaming
     })
@@ -64,9 +70,17 @@ describe('pushWslOrcadHostChatAutoName', () => {
         environmentId: 'wsl-ubuntu',
         call,
         hostSupports: async (capability) =>
-          capability === 'settings.chat-naming.v1' ? 'unsupported' : 'supported'
+          capability === 'settings.native-chat-auto-name.v1' ||
+          capability === 'settings.antigravity-chat-naming.v1'
+            ? 'supported'
+            : 'unsupported'
       },
-      () => ({ nativeChatAutoName: true, antigravityChatNaming: false, chatNaming }),
+      () => ({
+        nativeChatAutoName: true,
+        nativeChatAutoNameWithAgent: true,
+        antigravityChatNaming: false,
+        chatNaming
+      }),
       []
     )
     expect(call).toHaveBeenLastCalledWith('settings.update', {

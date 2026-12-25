@@ -54,7 +54,7 @@ function textGenerationAgentIds(actionId: AiTextActionId): Set<string> {
 export const getActionDescriptions = createLocalizedCatalog((): Record<AiActionId, string> => ({
   conversationName: translate(
     'settings.chat.names.recipeDescription',
-    'Generate a short name from the first message in a new chat.'
+    'Customize how titles are generated. A custom recipe takes precedence over the default chat title.'
   ),
   dictationCleanup: translate(
     'settings.voice.cleanup.recipeDescription',

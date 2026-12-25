@@ -33,9 +33,10 @@ function handOff(source: Partial<AgentSessionContinuationSource>, withNextMessag
 /** Automatic naming of a chat's first message over a store that answers the CAS as the real one does. */
 async function autoName(
   submitted: string,
-  generation: StructuredChatNameGeneration = null,
+  generation: StructuredChatNameGeneration | (() => StructuredChatNameGeneration) = null,
   regenerate = false,
-  settings: ReturnType<StructuredChatNamingDeps['getSettings']> = {}
+  settings: ReturnType<StructuredChatNamingDeps['getSettings']> = {},
+  provider: 'pi' | 'claude' | 'codex' | 'copilot' | 'antigravity' = 'claude'
 ) {
   // The journal reader clamps the prompt it hands to naming.
   const firstPrompt = firstStructuredAgentSessionPrompt([
@@ -47,7 +48,7 @@ async function autoName(
       body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: submitted }] }
     }
   ])
-  let record = agentSessionRecordFixture({ sessionId: SESSION })
+  let record = agentSessionRecordFixture({ sessionId: SESSION, provider })
   const generatedFrom: string[] = []
   const naming = createStructuredChatNamingHandler({
     getStore: () => ({
@@ -69,7 +70,7 @@ async function autoName(
     workerTaskTitle: () => null,
     generate: async (_record, prompt) => {
       generatedFrom.push(prompt)
-      return generation
+      return typeof generation === 'function' ? generation() : generation
     },
     onNamed: () => {},
     logger: createStructuredAgentSessionLogger(),
@@ -79,7 +80,7 @@ async function autoName(
     {
       sessionId: SESSION,
       workspaceId: 'workspace-1',
-      agent: 'claude',
+      agent: provider,
       status: 'working',
       latestPrompt: submitted,
       updatedAt: 1
@@ -126,6 +127,12 @@ describe('automatic naming of a hand-off chat', () => {
     for (const prompt of prompts) {
       expect((await autoName(prompt)).name).toBe(title)
       expect(await autoName(prompt, { name: 'Generated' })).toMatchObject({
+        name: title,
+        generatedFrom: []
+      })
+      expect(
+        await autoName(prompt, { name: 'Generated' }, false, { nativeChatAutoNameWithAgent: true })
+      ).toEqual({
         name: title,
         generatedFrom: []
       })
@@ -264,6 +271,50 @@ describe('automatic naming of a hand-off chat', () => {
       ).toMatchObject({ name: 'Plan the release', generatedFrom: [] })
     }
   })
+
+  it.each(['pi', 'claude', 'codex'] as const)(
+    'only asks %s for a title when opted in',
+    async (provider) => {
+      const prompt = 'Plan the release'
+      const generation = { name: 'Release plan' }
+      expect(await autoName(prompt, generation, false, {}, provider)).toEqual({
+        name: prompt,
+        generatedFrom: []
+      })
+      expect(
+        await autoName(prompt, generation, false, { nativeChatAutoNameWithAgent: true }, provider)
+      ).toEqual({
+        name: 'Release plan',
+        generatedFrom: [prompt]
+      })
+    }
+  )
+
+  it.each(['copilot', 'antigravity'] as const)('does not opt %s into naming', async (provider) => {
+    const settings = { nativeChatAutoNameWithAgent: true }
+    expect(
+      await autoName('Plan the release', { name: 'Release plan' }, false, settings, provider)
+    ).toEqual({
+      name: 'Plan the release',
+      generatedFrom: []
+    })
+  })
+
+  it.each([{ error: 'Try again' }, { name: 'Late title' }])(
+    'keeps the first message when the opt-in is turned off during generation: %o',
+    async (result) => {
+      const settings = { nativeChatAutoNameWithAgent: true }
+      const prompt = 'Plan the release'
+      const generate = () => {
+        settings.nativeChatAutoNameWithAgent = false
+        return result
+      }
+      expect(await autoName(prompt, generate, false, settings)).toEqual({
+        name: prompt,
+        generatedFrom: [prompt]
+      })
+    }
+  )
 
   it('keeps automatic generation for a model-only naming recipe', async () => {
     expect(

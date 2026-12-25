@@ -1,8 +1,27 @@
 import { normalizeAgentSessionConversationName } from '../../../agent-session/conversation-naming/agent-session-conversation-name'
 import { cleanGeneratedCommitMessage } from './commit-message-agent-output'
 import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
-import { renderSourceControlActionCommandTemplate } from '../recipes/source-control-ai-actions'
+import {
+  DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES,
+  renderSourceControlActionCommandTemplate
+} from '../recipes/source-control-ai-actions'
+import type { GlobalSettings } from '../../../settings/global-settings-types'
 import { CONVERSATION_NAME_PROMPT_OPENING } from '../../../text-generation/text-task-prompt-openings'
+
+export function hasConfiguredChatNaming(source: GlobalSettings['sourceControlAi']): boolean {
+  const recipe = source?.actions?.conversationName
+  const choice = source?.modelOverridesByOperation?.conversationName
+  return Boolean(
+    recipe?.agentId ||
+    recipe?.agentArgs?.trim() ||
+    (recipe?.commandInputTemplate !== undefined &&
+      recipe.commandInputTemplate.trim() !==
+        DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES.conversationName) ||
+    Object.keys(choice?.selectedModelByAgent ?? {}).length ||
+    Object.keys(choice?.selectedModelByAgentByHost ?? {}).length ||
+    Object.keys(choice?.selectedThinkingByModel ?? {}).length
+  )
+}
 
 export type ConversationNameContext = { firstPrompt: string }
 
