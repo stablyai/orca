@@ -347,7 +347,14 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
-  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
+  // Bare `perplexity` is account and device tooling. `computer` keeps the session open;
+  // `--prompt` sends the first message into it. `computer exec` prints and exits.
+  perplexity: {
+    detectCmd: 'perplexity',
+    launchCmd: 'perplexity computer',
+    promptInjectionMode: 'flag-prompt'
+  }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(
