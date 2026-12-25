@@ -1,5 +1,5 @@
 import { GitHubBodyImageUrlsContext } from './comment-markdown-github-image-urls'
-import type { MarkdownFadeHold } from './comment-markdown-word-fade'
+import { WORD_GROUP_TAG, type MarkdownFadeHold } from './comment-markdown-word-fade'
 import React from 'react'
 import {
   CommentMarkdownMermaidContext,
@@ -191,27 +191,14 @@ const CommentMarkdown = React.memo(
         }),
       [expandImages, renderCodeBlock, variant, onLinkClick]
     )
-    const components = React.useMemo(
-      () => (extension ? { ...baseComponents, ...extension.components } : baseComponents),
+    const components = React.useMemo<Components>(
+      () => ({
+        ...baseComponents,
+        ...extension?.components,
+        [WORD_GROUP_TAG]: CommentMarkdownWords
+      }),
       [baseComponents, extension]
     )
-    const fadingComponents = React.useMemo<Components>(() => {
-      const Span = components.span
-      if (Span === undefined || typeof Span === 'string') {
-        return { ...components, span: CommentMarkdownWords }
-      }
-      return {
-        ...components,
-        // Fade draws only its own word groups; an extension's span renderer draws every other span.
-        span: function FadingSpan(props) {
-          return typeof props.node?.properties.dataFadeFrom === 'number' ? (
-            CommentMarkdownWords(props)
-          ) : (
-            <Span {...props} />
-          )
-        }
-      }
-    }, [components])
     const trackCodeFences = renderCodeBlock !== undefined && variant === 'document'
     const activeRehypePlugins = React.useMemo<MarkdownPlugins>(
       () =>
@@ -265,14 +252,6 @@ const CommentMarkdown = React.memo(
       extension,
       unknownHtmlAsText ? unknownHtmlRendersAsText : undefined
     )
-    // Once a reply fades, every block keeps the word renderer (plain where nothing fades), so a
-    // block leaving the window keeps its nodes and a reader's selection in it, math included.
-    const [hadWordFade, setHadWordFade] = React.useState(fadeFrom !== undefined)
-    if (fadeFrom !== undefined && !hadWordFade) {
-      setHadWordFade(true)
-    }
-    const blockComponents = hadWordFade || fadeFrom !== undefined ? fadingComponents : components
-
     return (
       <GitHubBodyImageUrlsContext.Provider value={bodyImageUrls}>
         <CommentMarkdownMermaidContext.Provider value={renderMermaid}>
@@ -322,7 +301,7 @@ const CommentMarkdown = React.memo(
                             fadeHoldTo: fadeHold.to - block.start
                           }
                         : {})}
-                      components={blockComponents}
+                      components={components}
                       urlTransform={
                         allowFileUriLinks
                           ? commentMarkdownFileUriUrlTransform
