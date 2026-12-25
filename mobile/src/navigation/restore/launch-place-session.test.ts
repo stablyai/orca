@@ -80,5 +80,10 @@ it('stores every new place a page reports, and skips reports that change nothing
   vi.setSystemTime(START + 60 * MINUTE)
   await report(HOST)
   expect(stored().leftAt).toBe(START + 60 * MINUTE)
+
+  // A launch ignores a time in the future, so a clock set back is stored too.
+  vi.setSystemTime(START + 59 * MINUTE)
+  await report(HOST)
+  expect(stored().leftAt).toBe(START + 59 * MINUTE)
   vi.useRealTimers()
 })

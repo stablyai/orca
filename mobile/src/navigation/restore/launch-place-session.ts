@@ -100,6 +100,7 @@ function savePageReport(): void {
     place.href === saved.href &&
     place.tab === saved.tab &&
     place.attempts === saved.attempts &&
+    place.leftAt >= saved.leftAt &&
     place.leftAt - saved.leftAt < LEFT_AT_REFRESH_MS
   if (!unchanged) {
     writeLaunchPlace(place)
