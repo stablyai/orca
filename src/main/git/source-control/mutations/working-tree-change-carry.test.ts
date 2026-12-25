@@ -7,7 +7,9 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   readlinkSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -21,6 +23,7 @@ import {
   normalizeWorkingTreeCarryResult,
   type WorkingTreeCarryIo
 } from '../../../../shared/git/working-tree-carry/working-tree-change-carry'
+import { openPinnedSubdirectory } from '../../../filesystem/pinned-subdirectory'
 import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
 import {
   copyNodeWorkingTreeEntry,
@@ -501,6 +504,29 @@ describe('carryWorkingTreeChanges', () => {
       })
       expect(existsSync(join(outside, 'bar'))).toBe(false)
       expect(readFileSync(join(outside, 'foo'), 'utf8')).toBe('precious\n')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'keeps writing to the opened folder after another process swaps it for a link',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'orca-carry-swap-'))
+      tempPaths.push(root)
+      mkdirSync(join(root, 'target', 'd'), { recursive: true })
+      mkdirSync(join(root, 'outside'))
+      const pinned = await openPinnedSubdirectory(join(root, 'target'), ['d'], {
+        create: false,
+        pinOnMac: true
+      })
+      renameSync(join(root, 'target', 'd'), join(root, 'moved'))
+      symlinkSync(join(root, 'outside'), join(root, 'target', 'd'))
+
+      writeFileSync(join(pinned!.dirPath, 'file'), 'carried\n')
+      symlinkSync('anywhere', join(pinned!.dirPath, 'link'))
+      await pinned!.close()
+
+      expect(readdirSync(join(root, 'outside'))).toEqual([])
+      expect(readdirSync(join(root, 'moved')).sort()).toEqual(['file', 'link'])
     }
   )
 

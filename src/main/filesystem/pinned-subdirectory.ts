@@ -37,76 +37,120 @@ async function assertDirectoryUnchanged(
   }
 }
 
-/** Opens and pins `segments` under `root` without traversing symlinks. On Linux each step walks
- *  through `/proc/self/fd/<fd>` so concurrent symlink swaps cannot redirect writes or unlinks. */
-export async function openPinnedSubdirectory(
-  root: string,
-  segments: readonly string[],
-  options: { create: boolean; unlinkSymlink?: boolean; mode?: number }
-): Promise<{
+type PinnedSubdirectory = {
   dirPath: string
   assertStillContained: () => Promise<void>
   close: () => Promise<void>
-} | null> {
+}
+
+type PinnedSubdirectoryOptions = {
+  create: boolean
+  unlinkSymlink?: boolean
+  mode?: number
+  /** `realpath` fails on the path this returns on macOS, so callers opt in. */
+  pinOnMac?: boolean
+}
+
+/** A path that keeps reaching the open folder after its name is replaced. */
+async function pathOfOpenFolder(handle: FileHandle): Promise<string | null> {
+  if (process.platform === 'linux') {
+    return `/proc/self/fd/${handle.fd}`
+  }
+  const { dev, ino } = await handle.stat({ bigint: true })
+  const path = `/.vol/${dev}/${ino}`
+  // Network and exFAT disks have no such path.
+  const reached = await lstat(path, { bigint: true }).catch(() => null)
+  return reached?.dev === dev && reached.ino === ino ? path : null
+}
+
+async function walkPinnedFolders(
+  realRoot: string,
+  segments: readonly string[],
+  options: PinnedSubdirectoryOptions,
+  mode: number
+): Promise<PinnedSubdirectory | null | 'unsupported'> {
+  let currentHandle: FileHandle = await open(realRoot, PINNED_DIR_FLAGS)
+  try {
+    let currentPath = await pathOfOpenFolder(currentHandle)
+    if (currentPath === null) {
+      await currentHandle.close().catch(() => undefined)
+      return 'unsupported'
+    }
+    for (const segment of segments) {
+      const stepPath = join(currentPath, segment)
+      let nextHandle: FileHandle | null = null
+      try {
+        nextHandle = await open(stepPath, PINNED_DIR_FLAGS)
+      } catch (error: unknown) {
+        const code = error instanceof Error && 'code' in error ? error.code : undefined
+        const isSymlink =
+          code === 'ELOOP' ||
+          (code === 'ENOTDIR' && (await lstat(stepPath).catch(() => null))?.isSymbolicLink())
+        if (isSymlink) {
+          if (!options.unlinkSymlink) {
+            await currentHandle.close().catch(() => undefined)
+            return null
+          }
+          await unlink(stepPath)
+          if (!options.create) {
+            await currentHandle.close().catch(() => undefined)
+            return null
+          }
+          await mkdir(stepPath, { mode })
+          nextHandle = await open(stepPath, PINNED_DIR_FLAGS)
+        } else if (code === 'ENOENT') {
+          if (!options.create) {
+            await currentHandle.close().catch(() => undefined)
+            return null
+          }
+          await mkdir(stepPath, { mode }).catch((mkdirError: unknown) => {
+            const mkdirCode =
+              mkdirError instanceof Error && 'code' in mkdirError ? mkdirError.code : undefined
+            if (mkdirCode !== 'EEXIST') {
+              throw mkdirError
+            }
+          })
+          nextHandle = await open(stepPath, PINNED_DIR_FLAGS)
+        } else {
+          throw error
+        }
+      }
+      await currentHandle.close().catch(() => undefined)
+      currentHandle = nextHandle
+      currentPath = await pathOfOpenFolder(currentHandle)
+      if (currentPath === null) {
+        // Only the root decides support; deleting a folder must not select the weaker checks.
+        throw new Error(`Directory changed during operation: ${segment}`)
+      }
+    }
+    const pinned = currentHandle
+    return {
+      dirPath: currentPath,
+      assertStillContained: async () => undefined,
+      close: () => pinned.close().catch(() => undefined)
+    }
+  } catch (error) {
+    await currentHandle.close().catch(() => undefined)
+    throw error
+  }
+}
+
+/** Opens and pins `segments` under `root` without traversing symlinks. On Linux, and on macOS with
+ *  `pinOnMac`, each step goes through the open folder, so a swapped name cannot redirect a write. */
+export async function openPinnedSubdirectory(
+  root: string,
+  segments: readonly string[],
+  options: PinnedSubdirectoryOptions
+): Promise<PinnedSubdirectory | null> {
   if (segments.some((part) => !part || part === '.' || part === '..' || basename(part) !== part)) {
     throw new Error('Expected relative directory segments.')
   }
   const mode = options.mode ?? 0o700
   const realRoot = await realpath(root)
-  if (process.platform === 'linux') {
-    let currentHandle: FileHandle = await open(realRoot, PINNED_DIR_FLAGS)
-    try {
-      for (const segment of segments) {
-        const stepPath = join(`/proc/self/fd/${currentHandle.fd}`, segment)
-        let nextHandle: FileHandle | null = null
-        try {
-          nextHandle = await open(stepPath, PINNED_DIR_FLAGS)
-        } catch (error: unknown) {
-          const code = error instanceof Error && 'code' in error ? error.code : undefined
-          const isSymlink =
-            code === 'ELOOP' ||
-            (code === 'ENOTDIR' && (await lstat(stepPath).catch(() => null))?.isSymbolicLink())
-          if (isSymlink) {
-            if (!options.unlinkSymlink) {
-              await currentHandle.close().catch(() => undefined)
-              return null
-            }
-            await unlink(stepPath)
-            if (!options.create) {
-              await currentHandle.close().catch(() => undefined)
-              return null
-            }
-            await mkdir(stepPath, { mode })
-            nextHandle = await open(stepPath, PINNED_DIR_FLAGS)
-          } else if (code === 'ENOENT') {
-            if (!options.create) {
-              await currentHandle.close().catch(() => undefined)
-              return null
-            }
-            await mkdir(stepPath, { mode }).catch((mkdirError: unknown) => {
-              const mkdirCode =
-                mkdirError instanceof Error && 'code' in mkdirError ? mkdirError.code : undefined
-              if (mkdirCode !== 'EEXIST') {
-                throw mkdirError
-              }
-            })
-            nextHandle = await open(stepPath, PINNED_DIR_FLAGS)
-          } else {
-            throw error
-          }
-        }
-        await currentHandle.close().catch(() => undefined)
-        currentHandle = nextHandle
-      }
-      const pinned = currentHandle
-      return {
-        dirPath: `/proc/self/fd/${pinned.fd}`,
-        assertStillContained: async () => undefined,
-        close: () => pinned.close().catch(() => undefined)
-      }
-    } catch (error) {
-      await currentHandle.close().catch(() => undefined)
-      throw error
+  if (process.platform === 'linux' || (process.platform === 'darwin' && options.pinOnMac)) {
+    const pinned = await walkPinnedFolders(realRoot, segments, options, mode)
+    if (pinned !== 'unsupported') {
+      return pinned
     }
   }
 

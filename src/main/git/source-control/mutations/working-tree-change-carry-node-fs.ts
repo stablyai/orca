@@ -89,14 +89,18 @@ export async function copyNodeWorkingTreeEntry(
   if (!leaf) {
     throw new Error('Invalid carried path')
   }
-  const source = await openPinnedSubdirectory(fromRoot, segments, { create: false })
+  const source = await openPinnedSubdirectory(fromRoot, segments, {
+    create: false,
+    pinOnMac: true
+  })
   if (!source) {
     throw new Error('The source directory moved during the copy.')
   }
   try {
     const destination = await openPinnedSubdirectory(toRoot, segments, {
       create: true,
-      mode: 0o777
+      mode: 0o777,
+      pinOnMac: true
     })
     if (!destination) {
       throw new Error('The destination directory moved during the copy.')
