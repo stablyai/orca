@@ -18,6 +18,10 @@ import {
 } from '../manifest-scope/wsl-move-manifest-export'
 import { wslMoveRowKey, type WslMoveRowRef } from '../cutover-recovery/wsl-move-retained-source'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
+import {
+  type WslMoveDriveWorkspaces,
+  wslMovePlannedDriveWorkspaces
+} from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMoveScope } from '../manifest-scope/wsl-move-scope'
 import {
   leaveOutBlockedWslMoveProjects,
@@ -76,7 +80,9 @@ export function exportRequestOf(
     generation: plan.generation,
     repoIds: plan.repoIds,
     folderWorkspaceIds: plan.folderWorkspaceIds,
-    ...(plan.mappedDrives?.length ? { mappedDrives: plan.mappedDrives } : {})
+    ...(plan.mappedDrives?.length ? { mappedDrives: plan.mappedDrives } : {}),
+    ...(plan.driveFolders?.length ? { driveFolders: plan.driveFolders } : {}),
+    ...(plan.unmovedPaths?.length ? { unmovedPaths: plan.unmovedPaths } : {})
   }
 }
 
@@ -127,6 +133,7 @@ export async function exportPlannedWslMove(
   deps: Pick<WslMoveDriverDeps, 'exportManifest' | 'crossProjectRows' | 'readCatalog'>,
   args: {
     plan: WslMovePlan
+    driveWorkspaces: WslMoveDriveWorkspaces
     host: WslMoveHost
     migrationId: string
     startedAt: Date
@@ -161,7 +168,7 @@ export async function exportPlannedWslMove(
       return { plan: args.plan, exported: whole.exported }
     }
     const picked = Boolean(request.repoIds || request.folderWorkspaceIds)
-    const { plan, exported, left } = await withoutBlockedProjects(deps, args.plan, whole, check)
+    const { plan, exported, left } = await withoutBlockedProjects(deps, args, whole, check)
     if (!exported) {
       // Earlier projects moved, so what is left stays for its own reasons, each named.
       if (plan.supersedesMigrationId && !picked) {
@@ -249,7 +256,7 @@ function namedReasons(
 
 async function withoutBlockedProjects(
   deps: Pick<WslMoveDriverDeps, 'crossProjectRows' | 'readCatalog'>,
-  plan: WslMovePlan,
+  { plan, driveWorkspaces }: { plan: WslMovePlan; driveWorkspaces: WslMoveDriveWorkspaces },
   whole: FailedCheck,
   check: (plan: WslMovePlan) => WslMoveExportCheck<WslMoveManifestExport> & FailedCheck
 ): Promise<{
@@ -270,10 +277,12 @@ async function withoutBlockedProjects(
       const wanted = new Set(refs.flatMap((ref) => (ref.kind === kind ? [ref.id] : [])))
       return planned.filter((id) => wanted.has(id))
     }
+    const repoIds = ids('repo', plan.repoIds)
     return {
       ...plan,
-      repoIds: ids('repo', plan.repoIds),
-      folderWorkspaceIds: ids('folder', plan.folderWorkspaceIds)
+      repoIds,
+      folderWorkspaceIds: ids('folder', plan.folderWorkspaceIds),
+      ...wslMovePlannedDriveWorkspaces(driveWorkspaces, repoIds)
     }
   }
   const { moving, exported, left } = await leaveOutBlockedWslMoveProjects(

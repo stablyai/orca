@@ -172,20 +172,17 @@ describe('a project a move leaves on this computer', () => {
     )
   })
 
-  it('names the open chats a removed project closes, and what stays off the host', () => {
-    const workspaceId = `app::${repo.path}`
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields the dialog counts by.
-    const rows = {
-      worktreesByRepo: { app: [{ id: workspaceId, repoId: 'app', isMainWorktree: true }] },
-      unifiedTabsByWorktree: { [workspaceId]: [{ id: 'chat-1', contentType: 'agent-session' }] }
-    } as unknown as Partial<AppState>
-    useAppStore.setState({
-      ...rows,
-      activeModal: 'confirm-remove-folder',
-      modalData: { repoId: 'app', displayName: 'app', hostId: 'local', alsoOnWslHost: 'Ubuntu' }
-    })
+  it('removes only the copy on this computer, and only once the dialog is confirmed', async () => {
+    const removeProject = vi.fn<AppState['removeProject']>().mockResolvedValue(undefined)
+    useAppStore.setState({ repos: [repo, onHost], openModal: initial.openModal, removeProject })
+    show('repo', 'app', true)
     render(<RemoveFolderDialog />)
-    expect(screen.getByText('1 open chat in this project will be closed.')).toBeTruthy()
-    expect(screen.getByText(/None of this goes to the host/)).toBeTruthy()
+    await click('Remove from this computer')
+    expect(removeProject).not.toHaveBeenCalled()
+    await click('Remove')
+    expect(removeProject).toHaveBeenCalledExactlyOnceWith(
+      'app',
+      expect.objectContaining({ hostId: 'local' })
+    )
   })
 })

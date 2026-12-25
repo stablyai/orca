@@ -10,6 +10,7 @@ import type {
   WslMoveInitiator
 } from './wsl-move-cutover'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
+import type { WslMoveOtherDaemon } from './wsl-move-other-daemon'
 import type { WslMovePauseReason } from './wsl-move-pause-reason'
 
 /** Which projects of a distro to move; omitted ids mean every project in the distro. */
@@ -104,7 +105,7 @@ export type WslMovePreview =
       refused: WslMoveRefusedProject[]
       /** Empty when the move can start now. */
       blockers: WslMoveBlocker[]
-      /** Set when the host's browser would start signed out; listed, never a blocker (R44). */
+      /** Set when the host's browser would start signed out; listed, never a blocker. */
       browserLoginsNotCarried?: WslMoveBrowserCookieFreshPartitionReason
       /** Drive letters mapped into the distro that this preview read; the start sends them back. */
       mappedDrives?: WslMappedDrive[]
@@ -126,6 +127,10 @@ export type WslMoveRefusal = {
   detail?: string
   /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
   pauseReason?: WslMovePauseReason
+  /** With `wsl_move_pause_failed`: the tabs of the terminals in the way, for the user only. */
+  terminalNames?: string[]
+  /** With `exit_other_daemon`. */
+  otherDaemon?: WslMoveOtherDaemon
   /** With `wsl_move_nothing_new`, or when no project of the distro exports: which stay, and why. */
   refused?: WslMoveRefusedProject[]
 }
@@ -178,6 +183,8 @@ export type WslMoveRefusedProject = {
   details?: string[]
   /** Its folder as the host names it, set where the host can hold a project of its own there. */
   hostPath?: string
+  /** With `outside-workspace-tabs`: the workspace folders whose tabs keep it here. */
+  outsideWorkspaces?: string[]
 }
 
 /** The dialog's stepper; `phase` is the journal's, once the move has one. */

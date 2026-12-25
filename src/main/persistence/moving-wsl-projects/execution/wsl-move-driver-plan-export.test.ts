@@ -13,6 +13,7 @@ import {
   writeTerminalScrollbackSnapshotSync
 } from '../../../pty/scrollback/terminal-scrollback-snapshots'
 import type { WslMovePlan } from '../manifest-scope/wsl-move-delta-plan'
+import type { WslMoveDriveWorkspaces } from '../manifest-scope/wsl-move-drive-workspaces'
 import { exportWslMoveManifest } from '../manifest-scope/wsl-move-manifest-export'
 import type { WslMoveDriverDeps, WslMoveHost } from './wsl-move-driver-ports'
 import { exportPlannedWslMove, exportRequestOf } from './wsl-move-driver-plan-export'
@@ -93,7 +94,11 @@ function setup(
     heldByHost: [],
     refused: []
   }
-  const run = (planned: Partial<WslMovePlan> = {}, request: Partial<WslMoveRequest> = {}) =>
+  const run = (
+    planned: Partial<WslMovePlan> = {},
+    request: Partial<WslMoveRequest> = {},
+    driveWorkspaces: WslMoveDriveWorkspaces = new Map()
+  ) =>
     exportPlannedWslMove(
       {
         exportManifest,
@@ -102,10 +107,11 @@ function setup(
           runs: state.automationRuns,
           lineage: [{ child: `c::${root('c')}`, parent: `b::${root('b')}` }]
         }),
-        readCatalog: () => state
+        readCatalog: () => ({ ...state, savedTabs: state.workspaceSession })
       },
       {
         plan: { ...plan, ...planned },
+        driveWorkspaces,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the export reads only the host's id.
         host: { environmentId: 'wsl:Ubuntu' } as WslMoveHost,
         migrationId: 'm1',
@@ -211,6 +217,32 @@ describe('a planned move whose saved state can not all be exported', () => {
           payload: { repositories: [{ id: 'a' }, { id: 'c' }] },
           source: { scopeRepoIds: ['a', 'c'], scopeFolderWorkspaceIds: ['notes'] }
         }
+      }
+    })
+  })
+
+  it('journals no Windows-drive folder of a project it leaves out', async () => {
+    const { state, run } = setup(['a', 'b'])
+    state.automations = [automation('nightly', 'b', false)]
+    const drive = { letter: 'C', share: '\\\\wsl.localhost\\Ubuntu\\mnt\\c' }
+    const of = (id: string) => ({
+      driveFolders: [{ ...drive, folder: `C:\\trees\\${id}` }],
+      unmovedPaths: [`C:\\gone\\${id}`],
+      settledPaths: []
+    })
+    const result = await run(
+      {},
+      {},
+      new Map([
+        ['a', of('a')],
+        ['b', of('b')]
+      ])
+    )
+    expect(result).toMatchObject({
+      plan: {
+        repoIds: ['a'],
+        driveFolders: [{ ...drive, folder: 'C:\\trees\\a' }],
+        unmovedPaths: ['C:\\gone\\a']
       }
     })
   })

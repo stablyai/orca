@@ -6,6 +6,8 @@ import type {
   PersistedOpenFile,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { holdsUnsavedText } from '../../../../../shared/workspace-session/repeated-editor-files'
+import { isHostBoundOpenFile } from '../worktrees/orcad-source-draft-rename'
 import {
   orcadMigrationOwnerKeyIsAmbiguous,
   orcadMigrationOwnerMatchesScope,
@@ -66,13 +68,11 @@ export function collectUnsupportedSessionItems(
   // Client-hosted pages stay behind; the server rebuilds presentation state.
   for (const [ownerKey, files] of Object.entries(session.openFilesByWorktree ?? {})) {
     if (owns(ownerKey)) {
-      const hostBound = files.filter(
-        (file) => file.externalSshTargetId !== undefined || Boolean(file.runtimeEnvironmentId)
-      )
+      const hostBound = files.filter(isHostBoundOpenFile)
       items.push(
         ...unsavedDraftItems(hostBound, ownerKey),
         ...hostBound
-          .filter((file) => file.dirtyDraftContent === undefined)
+          .filter((file) => !holdsUnsavedText(file))
           .map((file) => `the editor tab for ${file.filePath}, which another host opened: close it`)
       )
     }
@@ -99,7 +99,7 @@ const UNSAVED_DRAFT_PREFIX = 'unsaved changes to '
 
 export function unsavedDraftItems(files: readonly PersistedOpenFile[], ownerKey: string): string[] {
   return files
-    .filter((file) => file.dirtyDraftContent !== undefined)
+    .filter(holdsUnsavedText)
     .map(
       (file) =>
         `${UNSAVED_DRAFT_PREFIX}${file.filePath} in ${worktreeLabel(ownerKey)}: save or discard them`

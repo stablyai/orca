@@ -1,29 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as OptionCatalogModule from '../../shared/agent-session/options/agent-session-option-catalog'
-import type * as ChatSupportModule from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import type { AgentSessionOptionCatalog } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import type * as OptionCatalogModule from '#shared/agent-session/options/agent-session-option-catalog'
+import type * as ChatSupportModule from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import type { AgentSessionOptionCatalog } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type * as AgentLaunchRequestModule from './agent-launch-request'
 
 const CAPABLE_AGENTS = new Set(['alpha-agent', 'beta-agent', 'disabled-agent'])
 
-vi.mock(
-  '../../shared/agent-session/options/agent-session-option-catalog',
-  async (importOriginal) => {
-    const actual = await importOriginal<typeof OptionCatalogModule>()
-    return {
-      ...actual,
-      getAgentSessionOptionLaunchCatalog: (
-        agent: string
-      ): Partial<AgentSessionOptionCatalog> | null =>
-        CAPABLE_AGENTS.has(agent) ? { supportsWorkerLaunchPreferences: true } : null
-    }
+vi.mock('#shared/agent-session/options/agent-session-option-catalog', async (importOriginal) => {
+  const actual = await importOriginal<typeof OptionCatalogModule>()
+  return {
+    ...actual,
+    getAgentSessionOptionLaunchCatalog: (
+      agent: string
+    ): Partial<AgentSessionOptionCatalog> | null =>
+      CAPABLE_AGENTS.has(agent) ? { supportsWorkerLaunchPreferences: true } : null
   }
-)
+})
 
 vi.mock(
-  '../../shared/agent-launch/permissions/agent-chat-permission-support',
+  '#shared/agent-launch/permissions/agent-chat-permission-support',
   async (importOriginal) => {
     const actual = await importOriginal<typeof ChatSupportModule>()
     return {

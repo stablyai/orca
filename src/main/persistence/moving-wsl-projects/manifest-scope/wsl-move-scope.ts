@@ -39,6 +39,8 @@ export type WslMoveScopeRefusal =
   | 'shared-automation-blocked'
   /** Its saved state exports alone, but not beside a project that moves. */
   | 'saved-state-clash'
+  /** Open tabs in a Windows-drive workspace that exists here but the distro can't reach. */
+  | 'outside-workspace-tabs'
 
 /** What the move learned about mapped drives before scoping. */
 export type WslMoveScopeDrives = {

@@ -35,6 +35,20 @@ export function orcaStopRowBody(
   }
 }
 
+/** The exit row could not be saved on the full disk; settling it later still names the disk. */
+export function hostDiskFullStopRowBody(
+  context: AgentSessionFailureWordsContext | undefined
+): AgentJournalStatusItem {
+  return {
+    kind: 'status',
+    ...agentSessionFailureWords(agentSessionFailureFact('hostDiskFull'), {
+      ...context,
+      surface: 'row'
+    }),
+    tone: 'error'
+  }
+}
+
 export async function runningRootTurnItemId(
   journal: Pick<AgentSessionJournal, 'reads'>
 ): Promise<string | null> {

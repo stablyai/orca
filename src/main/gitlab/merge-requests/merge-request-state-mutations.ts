@@ -7,6 +7,7 @@ import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { withProjectRef } from './merge-request-project-resolution'
 import { codeHostFailure } from '../../../shared/source-control/code-host-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { invalidateReviewLookupsAfterPRMutation } from '../../github/pull-requests/refresh/pr-mutation-review-invalidation'
 
 // Why: glab's MRCheckErrors refuses a no-op close/reopen with these fixed texts; every other
@@ -36,7 +37,7 @@ export async function closeMR(
         })
         return { ok: true }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
+        const msg = errorMessage(err)
         if (msg.toLowerCase().includes(GLAB_MR_ALREADY_CLOSED)) {
           return { ok: true }
         }
@@ -74,7 +75,7 @@ export async function reopenMR(
         })
         return { ok: true }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
+        const msg = errorMessage(err)
         if (msg.toLowerCase().includes(GLAB_MR_ALREADY_OPEN)) {
           return { ok: true }
         }
@@ -122,7 +123,7 @@ export async function mergeMR(
         )
         return GLAB_MR_AUTO_MERGE_SET.test(stdout) ? { ok: true, autoMerge: true } : { ok: true }
       } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : String(err) }
+        return { ok: false, error: errorMessage(err) }
       } finally {
         release()
         // Even a failed write may have landed; later reads must not reuse an answer from before it.
