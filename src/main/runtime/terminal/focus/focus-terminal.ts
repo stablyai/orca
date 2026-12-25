@@ -2,6 +2,7 @@ import { OrcaRuntimeWithWaitForMobileTerminalSurface } from '../view/mobile-term
 import type { PtyPaneOf } from '../surface/pty-pane-query'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../query/pty-terminal-summary'
+import { TerminalNames } from '../title/terminal-names'
 import { TerminalFocus } from './terminal-focus'
 
 export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitForMobileTerminalSurface {
@@ -19,6 +20,30 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
       this.getPtyManualTitle(pty) ?? getLatestPtyTitle(this.getPtyDisplayRecord(pty)),
     getNotifier: () => this.notifier
   })
+
+  private readonly terminalNames = new TerminalNames(
+    {
+      getNotifier: () => this.notifier,
+      getLeaves: () => this.leaves,
+      getLivePtyForHandle: (handle) => this.getLivePtyForHandle(handle),
+      getLiveLeafForHandle: (handle) => this.getLiveLeafForHandle(handle),
+      assertGraphReady: () => this.assertGraphReady(),
+      hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
+      paneOfPty: (pty) => this.paneOfPty(pty),
+      touchMobileSessionSnapshotsForPty: (ptyId) => this.touchMobileSessionSnapshotsForPty(ptyId)
+    },
+    this.mainLayoutRenames,
+    this.savedHeadlessTabs,
+    this.publishedHeadlessTabs
+  )
+
+  renameTerminal(...args: Parameters<TerminalNames['rename']>) {
+    return this.terminalNames.rename(...args)
+  }
+
+  setPaneTitle(...args: Parameters<TerminalNames['setPaneTitle']>) {
+    return this.terminalNames.setPaneTitle(...args)
+  }
 
   protected getPtyIdsForExplicitTabClose(worktreeId: string, tabId: string): string[] {
     return [...(this.getPtyIdsByTabForExplicitClose(worktreeId, tabId).get(tabId) ?? [])]

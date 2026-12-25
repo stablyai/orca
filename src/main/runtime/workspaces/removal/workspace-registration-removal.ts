@@ -1,6 +1,6 @@
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { assertWorktreeRemovalOnline } from '../../../ipc/worktrees/removal/local-worktree-removal-admission'
-import type { OrcaRuntimeWithRemoveManagedWorktree } from './workspace-removal'
+import type { OrcaRuntimeWithResolveWorktreeRemovalTarget } from '../workspace-removal-target'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -36,9 +36,9 @@ import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-
 import { teardownStops } from './owned-session-teardown-policy'
 import type { BeforeCallerStop } from './reply-before-caller-stop'
 
-type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
+export type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
   Pick<
-    OrcaRuntimeWithRemoveManagedWorktree,
+    OrcaRuntimeWithResolveWorktreeRemovalTarget,
     | 'getLocalProvider'
     | 'onPtyStopped'
     | 'acquireFileWatcherRemoval'

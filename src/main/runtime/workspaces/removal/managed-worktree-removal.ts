@@ -1,21 +1,22 @@
-import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { RuntimeWorkspaceMetadata } from '../workspace-metadata'
+import type { ManagedWorktreeRemovalHost } from './managed-worktree-removal-host'
+import type { InterruptedWorktreeRemovals } from './interrupted-worktree-removals'
+import { RuntimeWorktreeRemovalInFlight } from './runtime-worktree-removal-in-flight'
+import { waitForPendingWorktreeRemoval } from '../../../workspaces/removal/worktree-background-removal'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import {
   getRepoExecutionHostId,
-  parseExecutionHostId,
-  type ExecutionHostId
+  parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { rejectRetiredBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
+import {
+  rejectRetiredBranchCleanup,
+  type RuntimePreservedBranchCleanup
+} from '../../repositories/runtime-preserved-branch-cleanup'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import {
   getRuntimeWorktreeRemovalOptionsKey,
   localRemovalBranchPolicy,
   worktreeRemovalTargetHost,
-  type RemoveManagedWorktreeOptions,
-  type RuntimeWorktreeRemovalTarget
+  type RemoveManagedWorktreeOptions
 } from '../catalog/runtime-worktree-selection'
 import { withWorktreeSpan } from '../../../observability/instrumentation'
 import {
@@ -23,49 +24,28 @@ import {
   isWslMoveSourceHost
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
-import type { ResolveWorktreeRemovalTargetOptions } from './runtime-worktree-removal-target'
 
-export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorkspaceMetadata {
-  abstract removeWorktreeMetadataAndHistory(
-    store: RuntimeStore,
-    worktreeId: string,
-    hostId?: ExecutionHostId
-  ): Promise<void>
-  abstract resolveWorktreeRemovalTarget(
-    worktreeSelector: string,
-    requiredHostId?: ExecutionHostId,
-    options?: ResolveWorktreeRemovalTargetOptions
-  ): Promise<RuntimeWorktreeRemovalTarget>
-  protected abstract joinPendingWorktreeRemoval(
-    worktreeId: string,
-    options: RemoveManagedWorktreeOptions
-  ): Promise<RemoveWorktreeResult> | undefined
-  protected abstract purgeRemovedWorktree(
-    store: RuntimeStore,
-    worktreeId: string,
-    repoId: string,
-    removalHostId?: ExecutionHostId
-  ): Promise<void>
-  protected abstract retryFailedRemoval(
-    route: { kind: string },
-    target: { id: string; path: string },
-    registeredWorktrees: readonly GitWorktreeInfo[],
-    options: RemoveManagedWorktreeOptions,
-    localOptions: LocalProjectWorktreeGitOptions
-  ): Promise<boolean>
+/** Removes a worktree on its own host: stops what runs there, then its checkout, branch and saved state. */
+export class ManagedWorktreeRemoval {
+  private readonly inFlight = new RuntimeWorktreeRemovalInFlight()
 
-  async removeManagedWorktree(
+  constructor(
+    private readonly host: ManagedWorktreeRemovalHost,
+    private readonly preservedBranchCleanup: RuntimePreservedBranchCleanup,
+    private readonly interruptedRemovals: InterruptedWorktreeRemovals
+  ) {}
+
+  async remove(
     worktreeSelector: string,
     options: RemoveManagedWorktreeOptions = {}
   ): Promise<RemoveWorktreeResult & { warning?: string }> {
     const { force = false, runHooks = false, allowUnverifiedPtyStop = false } = options
     const removalPolicy = { force, allowUnverifiedPtyStop }
     const allowFailedArchiveHook = options.allowFailedArchiveHook ?? false
-    const store = this.requireStore()
+    const store = this.host.requireStore()
     const requestedHostId = parseExecutionHostId(options.hostId)?.id
     const removalTarget =
-      options.resolvedTarget ??
-      (await this.resolveWorktreeRemovalTarget(worktreeSelector, requestedHostId))
+      options.resolvedTarget ?? (await this.host.resolveTarget(worktreeSelector, requestedHostId))
     const targetHostId = worktreeRemovalTargetHost(removalTarget, requestedHostId)
     const [mods, { removeOrphanOrFolderWorktree }, { removeRuntimeRegisteredLocalWorktree }] =
       await Promise.all([
@@ -85,7 +65,11 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     }
     // Why: a retry or a second client asking while Git still deletes joins that removal.
     const wait = options.waitForBackgroundRemoval
-    const pending = this.joinPendingWorktreeRemoval(removalTarget.id, options)
+    const pending = waitForPendingWorktreeRemoval(
+      removalTarget.id,
+      requestedHostId,
+      options.deleteBranch
+    )
     if (pending) {
       await mods.waitForWorktreeRemovalAcceptance(removalTarget.id, cleanupHostId)
       return wait ? pending.catch(rejectRetiredBranchCleanup) : { removing: true }
@@ -97,7 +81,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       path: removalTarget.path,
       ...worktreeHostIdentity(store, removalTarget.id, fenceHostId)
     }
-    const emitRemoved = (): void => this.emitWorktreeLifecycle(removed)
+    const emitRemoved = (): void => this.host.changes.emitLifecycle(removed)
     const scope = { worktreeId: removed.worktreeId, hostId: removed.hostId ?? 'local' } as const
     const scopeKey = preservedBranchCleanupScopeKey(scope)
     const key = options.beforeCallerStop ? null : getRuntimeWorktreeRemovalOptionsKey(options)
@@ -105,7 +89,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       mods
         .finishAcceptedWorktreeRemoval(accepted, removalTarget.id, cleanupHostId)
         .catch(rejectRetiredBranchCleanup)
-    const inFlightRemoval = this.removeManagedWorktreeInFlight.get(scopeKey, removalTarget.id, key)
+    const inFlightRemoval = this.inFlight.get(scopeKey, removalTarget.id, key)
     if (inFlightRemoval) {
       return wait ? finish(await inFlightRemoval) : inFlightRemoval
     }
@@ -120,12 +104,12 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
         }
         await cleanup?.drained
         mods.assertRuntimeWorktreeRemovalRepoUnchanged(store, removalTarget)
-        this.assertNoLiveChildWorker(removalTarget.id, cleanupHostId)
+        this.host.assertNoLiveChildWorker(removalTarget.id, cleanupHostId)
         const purgeRemovedWorktree = (): Promise<void> =>
-          this.purgeRemovedWorktree(store, removalTarget.id, removalTarget.repoId, cleanupHostId)
-        const stopPtys = this.removalPtyStop(removalTarget.id, options)
+          this.host.purge(store, removalTarget.id, removalTarget.repoId, cleanupHostId)
+        const stopPtys = this.host.ptyStopFor(removalTarget.id, options)
         const orphanOrFolderResult = await removeOrphanOrFolderWorktree({
-          runtime: this,
+          runtime: this.host.registrations,
           store,
           removalTarget,
           cleanupHostId,
@@ -141,7 +125,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
         // Use one host for list/prune/delete; executionHostId-only SSH rows must never fall back to this client. Missing/folder repos returned earlier.
         const route = mods.resolveWorktreeRemovalRoute(cleanupHostId!)
         const { localWorktreeGitOptions, registeredWorktrees } =
-          await mods.listWorktreesOnRemovalRoute(route, repo!, this.requireStore())
+          await mods.listWorktreesOnRemovalRoute(route, repo!, this.host.requireStore())
         const removedMeta = mods.resolveWorktreeRemovalMetadata(
           store,
           removalTarget.repoId,
@@ -168,7 +152,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           return { replacementCheckoutAtPath: true }
         }
         if (
-          await this.retryFailedRemoval(
+          await this.interruptedRemovals.retry(
             route,
             removalTarget,
             registeredWorktrees,
@@ -198,13 +182,13 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             route,
             localOptions: localWorktreeGitOptions,
             store,
-            acquireWatcherRemoval: this.acquireFileWatcherRemoval,
+            acquireWatcherRemoval: this.host.fileWatchers.acquireRemoval,
             retirePreservedBranch: cleanup?.retire,
             stopPtys,
             finishRemoval: async () => {
               this.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
               await purgeRemovedWorktree()
-              this.notifyWorktreesChanged(repo!.id)
+              this.host.changes.notifyWorktrees(repo!.id)
             }
           })
         }
@@ -231,15 +215,15 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           ...removalPolicy,
           isArchive: Boolean(options.archive),
           requireMissingCheckout: options.requireMissingCheckout,
-          acquireWatcherRemoval: this.acquireFileWatcherRemoval,
+          acquireWatcherRemoval: this.host.fileWatchers.acquireRemoval,
           // Git prunes a missing checkout's registration before this teardown; a veto there would strand it.
           stopPtys: options.requireMissingCheckout
-            ? this.removalPtyStop(removalTarget.id, { ...options, beforePtyStop: undefined })
+            ? this.host.ptyStopFor(removalTarget.id, { ...options, beforePtyStop: undefined })
             : stopPtys,
           retirePreservedBranch: cleanup?.retire,
           rememberPreservedBranch: (result) => remember(result, registeredWorktree.head),
           purgeRemovedWorktree,
-          notifyWorktreesChanged: () => this.notifyWorktreesChanged(repo!.id)
+          notifyWorktreesChanged: () => this.host.changes.notifyWorktrees(repo!.id)
         })
         const staleResult = await stale.catch(verifyRefusal)
         if (staleResult) {
@@ -266,7 +250,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           deleteBranch,
           ...localRemovalBranchPolicy(options),
           requestedDeleteBranch: options.deleteBranch,
-          acquireWatcherRemoval: this.acquireFileWatcherRemoval,
+          acquireWatcherRemoval: this.host.fileWatchers.acquireRemoval,
           stopPtys: (accepted) => stopPtys(undefined, undefined, accepted),
           beforeCheckoutDelete: mods.archiveMarkStep(
             options,
@@ -275,7 +259,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             cleanupHostId!
           ),
           retirePreservedBranch: cleanup?.retire,
-          closeWatchers: (path) => this.closeFileWatchersForRemoval(path),
+          closeWatchers: (path) => this.host.fileWatchers.closeForRemoval(path),
           preserveBranchHead: (result, fallbackHead) =>
             this.preservedBranchCleanup.preserveHead(result, fallbackHead),
           finishRemoval: async (result, rememberBranch, fallbackHead) => {
@@ -287,10 +271,10 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             await purgeRemovedWorktree()
           },
           onRemoved: emitRemoved,
-          publish: () => this.publishWorktreeRemovalChange(repo!.id)
+          publish: () => this.host.changes.publishRemoval(repo!.id)
         }).catch(verifyRefusal)
       }))()
-    this.removeManagedWorktreeInFlight.track(scopeKey, key, removal)
+    this.inFlight.track(scopeKey, key, removal)
     try {
       const accepted = await removal.catch(cleanup?.reject)
       // A background removal emits this when Git finishes instead.
@@ -304,7 +288,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       return finish(accepted)
     } finally {
       cleanup?.release()
-      this.removeManagedWorktreeInFlight.release(scopeKey, removal)
+      this.inFlight.release(scopeKey, removal)
     }
   }
 }

@@ -36,7 +36,9 @@ import { teardownFolderWorkspacePtys } from '../workspaces/removal/folder-worksp
 import { countRepoTerminalsNotKnownExited } from '../workspaces/removal/project-removal-impact'
 
 export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgentStatusSources {
-  protected abstract finishGroupFolderCreation: Calls.FinishGroupFolderCreation
+  protected abstract finishGroupFolderCreation(
+    ...args: Parameters<Calls.FinishGroupFolderCreation>
+  ): ReturnType<Calls.FinishGroupFolderCreation>
   declare acquireFileWatcherRemoval: Calls.AcquireFileWatcherRemoval
   protected abstract tryGetWorkspaceSessionHostIdForWorktree(
     worktreeId: string

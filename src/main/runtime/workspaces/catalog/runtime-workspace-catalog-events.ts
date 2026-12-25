@@ -9,6 +9,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import type { PullRequestChange } from '../../../github/pull-requests/refresh/pull-request-changed-events'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { OrcaRuntimeWithGetStatus } from '../../hosts/runtime-status'
 
 export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetStatus {
@@ -135,5 +136,20 @@ export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetSt
     }
     this.notifier?.mcpServersChanged?.()
     this.emitClientEvent({ type: 'mcpServersChanged' })
+  }
+
+  /** Non-throwing store read for fallback RPC paths that must degrade to null when store-less. */
+  peekStore(): RuntimeStore | null {
+    return this.store
+  }
+
+  /** What mobileRelay.hosts.list answers changed. */
+  notifyRelayHostsChanged(): void {
+    this.emitClientEvent({ type: 'relayHostsChanged' })
+  }
+
+  /** A relayed server's agent rows changed. */
+  notifyRelayHostRowsChanged(hostId: `runtime:${string}`): void {
+    this.emitClientEvent({ type: 'relayHostRowsChanged', hostId })
   }
 }
