@@ -79,7 +79,7 @@ export function useAppSessionPersistence(): void {
       onPersistError: (error) => console.warn('[session] Session patch failed:', error),
       onReady: (controls) => {
         flushPendingSessionWrite = controls.flushNow
-        registerSessionWriteFlush(controls.flushNow)
+        registerSessionWriteFlush(controls.flushNowOrThrow)
         resumeAfterHold = controls.resumeAfterHold
         runHydration = controls.runHydration
         registerSessionWriteBaselineRunner({

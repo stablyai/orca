@@ -262,6 +262,11 @@ export class RemoteServerDesktopOverlayStore {
     }
   }
 
+  /** Unsaved texts are on disk when this returns; throws when that failed. */
+  flushOrThrow(): void {
+    this.file.flushOrThrow()
+  }
+
   remove(environmentId: string): void {
     this.mergedCache.delete(environmentId)
     this.file.remove(environmentId)
