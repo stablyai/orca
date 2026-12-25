@@ -185,7 +185,17 @@
         "increase": "フォントサイズを大きくする"
       },
       "manageSessions": {
-        "degraded": "新しいローカルシェルは Orca を終了すると閉じます。Orca を終了してもターミナルを維持するには、デーモンを再起動してください。"
+        "currentHost": "現在のターミナルホスト上",
+        "degraded": "新しいローカルシェルは Orca を終了すると閉じます。Orca を終了してもターミナルを維持するには、デーモンを再起動してください。",
+        "hostStarted": "ホスト起動: {{when}}",
+        "olderHosts": "アップデート前から残っている古いターミナルホスト上",
+        "olderHostsRemaining": "古いホスト上の一部のセッションがまだ実行中の可能性があります。",
+        "olderHostsStopFailed": "古いホスト上のセッションを停止できませんでした。",
+        "olderHostsStopped": "古いホスト上のすべてのセッションを停止しました。",
+        "stopAll": "すべて停止",
+        "stopAllOlderHosts": "古いホスト上ですべて停止",
+        "stopOlderHostsDescription": "古いターミナルホスト上の一覧にあるすべてのセッションと、その Agent を強制終了します。タブが開いているセッションも対象です。保存されていない作業はすべて失われます。これを元に戻すことはできません。",
+        "stopOlderHostsTitle": "古いホスト上のすべてのセッションを停止しますか？"
       }
     },
     "appearance": {

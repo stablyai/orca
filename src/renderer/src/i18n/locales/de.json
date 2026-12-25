@@ -1299,7 +1299,17 @@
         "increase": "Schrift vergrößern"
       },
       "manageSessions": {
-        "degraded": "Neue lokale Shells werden beim Beenden von Orca geschlossen. Starte den Daemon neu, damit deine Terminals auch nach dem Beenden von Orca weiterlaufen."
+        "currentHost": "Auf dem aktuellen Terminal-Host",
+        "degraded": "Neue lokale Shells werden beim Beenden von Orca geschlossen. Starte den Daemon neu, damit deine Terminals auch nach dem Beenden von Orca weiterlaufen.",
+        "hostStarted": "Host gestartet: {{when}}",
+        "olderHosts": "Auf älteren Terminal-Hosts, die nach einem Update weiterlaufen",
+        "olderHostsRemaining": "Einige Sitzungen auf älteren Hosts laufen möglicherweise noch.",
+        "olderHostsStopFailed": "Die Sitzungen auf älteren Hosts konnten nicht gestoppt werden.",
+        "olderHostsStopped": "Alle Sitzungen auf älteren Hosts wurden gestoppt.",
+        "stopAll": "Alle stoppen",
+        "stopAllOlderHosts": "Alle auf älteren Hosts stoppen",
+        "stopOlderHostsDescription": "Erzwingt das Beenden aller aufgeführten Sitzungen auf einem älteren Terminal-Host und ihrer Agenten, auch solcher mit offenem Tab. Nicht gespeicherte Arbeit geht verloren. Dies kann nicht rückgängig gemacht werden.",
+        "stopOlderHostsTitle": "Alle Sitzungen auf älteren Hosts stoppen?"
       }
     },
     "appearance": {

@@ -841,7 +841,17 @@
         "increase": "Augmenter la taille de police"
       },
       "manageSessions": {
-        "degraded": "Les nouveaux shells locaux se fermeront quand vous quitterez Orca. Redémarrez le daemon pour rétablir la persistance des terminaux."
+        "currentHost": "Sur l'hôte de terminal actuel",
+        "degraded": "Les nouveaux shells locaux se fermeront quand vous quitterez Orca. Redémarrez le daemon pour rétablir la persistance des terminaux.",
+        "hostStarted": "Hôte démarré : {{when}}",
+        "olderHosts": "Sur d'anciens hôtes de terminal, conservés depuis avant une mise à jour",
+        "olderHostsRemaining": "Certaines sessions sur d'anciens hôtes sont peut-être encore en cours d'exécution.",
+        "olderHostsStopFailed": "Impossible d'arrêter les sessions sur les anciens hôtes.",
+        "olderHostsStopped": "Toutes les sessions sur les anciens hôtes ont été arrêtées.",
+        "stopAll": "Tout arrêter",
+        "stopAllOlderHosts": "Tout arrêter sur les anciens hôtes",
+        "stopOlderHostsDescription": "Force la fermeture de chaque session listée sur un ancien hôte de terminal et de ses agents, y compris celles qui ont un onglet ouvert. Tout travail non enregistré sera perdu. L'action est irréversible.",
+        "stopOlderHostsTitle": "Arrêter toutes les sessions sur les anciens hôtes ?"
       }
     },
     "appearance": {
