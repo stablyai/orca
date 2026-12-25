@@ -27,7 +27,7 @@ import {
 type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 
 export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTargets {
-  protected readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
+  private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
   protected resolveLiveUsageAccount: LiveUsageAccountResolver = () => undefined
 
   ingestLiveClaudeRateLimits(event: ClaudeStatusLineRateLimits): void {
@@ -132,8 +132,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
           session: incomingSession,
           weekly: incomingWeekly
         },
-        now,
-        slot ? undefined : event.paneKey
+        now
       )
     }
     if (!freshSession && !freshWeekly) {

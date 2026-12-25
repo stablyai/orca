@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { paneKeyPtyId, paneKeyTeardownListeners } from '../../../pty/pane/key-state'
 import { ClaudeLiveUsageSessionReports } from './claude-live-usage-session-reports'
 import {
   readClaudeStatusLineForm,
@@ -7,34 +6,27 @@ import {
 } from '../../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 
 describe('ClaudeLiveUsageSessionReports', () => {
-  it('retains every reporting pane until its session changes or the pane closes', () => {
+  it('bounds reset-adoption tracking to 1,024 sessions and prunes expired reset windows', () => {
     const reports = new ClaudeLiveUsageSessionReports()
     const now = 1_700_000_000_000
-    const session = {
-      usedPercent: 90,
-      windowMinutes: 300,
-      resetsAt: now + 3_600_000,
-      resetDescription: null
+    const resetsAt = now + 60 * 60 * 1000
+    const high = { usedPercent: 80, windowMinutes: 300, resetsAt, resetDescription: null }
+    const low = { usedPercent: 5, windowMinutes: 300, resetsAt, resetDescription: null }
+
+    reports.remember('session-0', null, { session: high, weekly: null }, now)
+    expect(reports.recordReset('session-0', null, 'session', low, now)).toBe(true)
+    reports.remember('session-0', null, { session: low, weekly: null }, now)
+
+    for (let i = 1; i <= 1024; i += 1) {
+      const id = `session-${i}`
+      reports.remember(id, null, { session: high, weekly: null }, now)
+      expect(reports.recordReset(id, null, 'session', low, now)).toBe(false)
+      reports.remember(id, null, { session: low, weekly: null }, now)
     }
-    try {
-      for (let i = 0; i < 70; i++) {
-        paneKeyPtyId.set(`pane-${i}`, String(i))
-        reports.remember(String(i), null, { session, weekly: null }, now, `pane-${i}`)
-      }
-      expect(reports.lastWindow('0', null, 'session')?.usedPercent).toBe(90)
-      reports.remember('new', null, { session, weekly: null }, now, 'pane-1')
-      expect(reports.lastWindow('1', null, 'session')).toBeNull()
-      for (const close of paneKeyTeardownListeners) {
-        close('pane-0')
-      }
-      expect(reports.lastWindow('0', null, 'session')).toBeNull()
-      expect(reports.lastWindow('new', null, 'session')?.usedPercent).toBe(90)
-    } finally {
-      for (let i = 0; i < 70; i++) {
-        paneKeyPtyId.delete(`pane-${i}`)
-      }
-      reports.clear()
-    }
+
+    expect(reports.lastWindow('session-0', null, 'session')).toBeNull()
+    expect(reports.lastWindow('session-1', null, 'session')).toEqual(low)
+    expect(reports.isResetWindow(null, 'session', low, resetsAt + 1)).toBe(false)
   })
 
   it('reads paneKey from statusline forms so one resumed session_id across two panes does not fabricate a reset', () => {

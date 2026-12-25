@@ -1,4 +1,3 @@
-import { getPtyIdForPaneKey, registerPaneKeyTeardownListener } from '../../../pty/pane/key-state'
 import type { RateLimitWindow } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isSameClaudeUsageReset } from './claude-usage-window'
 
@@ -16,35 +15,12 @@ function resetWindowKey(configDir: string | null, kind: ClaudeLiveUsageWindowKin
   return JSON.stringify([configDir, kind])
 }
 
-const MAX_RESET_WINDOWS = 64
+// Bounds memory to recently posting sessions; an evicted one needs one more post before changes count.
+const MAX_TRACKED_CLAUDE_SESSIONS = 1024
 
 // A session learns quota only from its own API responses, so its reports are ordered while sessions' are not.
 export class ClaudeLiveUsageSessionReports {
   private readonly lastBySession = new Map<string, SessionReport>()
-  private readonly byPane = new Map<string, string>()
-  private readonly unbound = new Map<string, number>()
-  private unsubscribe?: () => void
-
-  private dropPane = (pane: string): void => {
-    const id = this.byPane.get(pane)
-    if (id) {
-      this.byPane.delete(pane)
-      this.lastBySession.delete(id)
-      for (const reset of this.resetByWindow.values()) {
-        reset.adoptedBy.delete(id)
-      }
-    }
-  }
-
-  clear(): void {
-    this.unsubscribe?.()
-    this.unsubscribe = undefined
-    this.byPane.clear()
-    this.unbound.clear()
-    this.lastBySession.clear()
-    this.resetByWindow.clear()
-  }
-
   // Keyed by account and window kind; each account keeps its reset until that window ends.
   private readonly resetByWindow = new Map<string, ResetWindow>()
 
@@ -94,12 +70,18 @@ export class ClaudeLiveUsageSessionReports {
       !recorded.adoptedBy.has(sessionId)
     ) {
       recorded.adoptedBy.add(sessionId)
+      for (const oldest of recorded.adoptedBy) {
+        if (recorded.adoptedBy.size <= MAX_TRACKED_CLAUDE_SESSIONS) {
+          break
+        }
+        recorded.adoptedBy.delete(oldest)
+      }
       return false
     }
     this.resetByWindow.delete(key)
     this.resetByWindow.set(key, { resetsAt: incoming.resetsAt, adoptedBy: new Set([sessionId]) })
     for (const oldest of this.resetByWindow.keys()) {
-      if (this.resetByWindow.size <= MAX_RESET_WINDOWS) {
+      if (this.resetByWindow.size <= MAX_TRACKED_CLAUDE_SESSIONS) {
         break
       }
       this.resetByWindow.delete(oldest)
@@ -111,33 +93,22 @@ export class ClaudeLiveUsageSessionReports {
     sessionId: string,
     configDir: string | null,
     report: Pick<SessionReport, ClaudeLiveUsageWindowKind>,
-    now: number = Date.now(),
-    paneKey?: string | null
+    now: number = Date.now()
   ): void {
     this.pruneExpiredResets(now)
-    this.unbound.delete(sessionId)
-    if (paneKey && getPtyIdForPaneKey(paneKey)) {
-      this.unsubscribe ??= registerPaneKeyTeardownListener(this.dropPane)
-      if (this.byPane.get(paneKey) !== sessionId) {
-        this.dropPane(paneKey)
-        this.byPane.set(paneKey, sessionId)
-      }
-    } else {
-      this.unbound.set(sessionId, now)
-    }
     const last = this.lastBySession.get(sessionId)
     const kept = last?.configDir === configDir ? last : null
+    this.lastBySession.delete(sessionId)
     this.lastBySession.set(sessionId, {
       configDir,
       // Partial posts omit a window without retracting the session's last report for it.
       session: report.session ?? kept?.session ?? null,
       weekly: report.weekly ?? kept?.weekly ?? null
     })
-    for (const [oldest, at] of this.unbound) {
-      if (now - at < 30 * 60_000) {
+    for (const oldest of this.lastBySession.keys()) {
+      if (this.lastBySession.size <= MAX_TRACKED_CLAUDE_SESSIONS) {
         break
       }
-      this.unbound.delete(oldest)
       this.lastBySession.delete(oldest)
       for (const reset of this.resetByWindow.values()) {
         reset.adoptedBy.delete(oldest)
@@ -162,5 +133,19 @@ export class ClaudeLiveUsageSessionReports {
       return false
     }
     return isSameClaudeUsageReset(reset.resetsAt, incoming.resetsAt)
+  }
+
+  getTrackedCounts(): { sessions: number; resetWindows: number; maxResetAdopters: number } {
+    let maxResetAdopters = 0
+    for (const reset of this.resetByWindow.values()) {
+      if (reset.adoptedBy.size > maxResetAdopters) {
+        maxResetAdopters = reset.adoptedBy.size
+      }
+    }
+    return {
+      sessions: this.lastBySession.size,
+      resetWindows: this.resetByWindow.size,
+      maxResetAdopters
+    }
   }
 }

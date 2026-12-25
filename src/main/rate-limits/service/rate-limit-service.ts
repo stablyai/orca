@@ -273,7 +273,6 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   stop(): void {
     this.publicationStopped = true
-    this.claudeSessionReports.clear()
     this.cursorSignInRefresh.forget()
     this.usagePublication.clear()
     this.abortActiveFetchCycle()
