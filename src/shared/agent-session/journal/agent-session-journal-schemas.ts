@@ -242,6 +242,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     kind: z.literal('turn'),
     ...TurnLifecycleFields,
     steered: z.literal(true).optional(),
+    endInferred: z.literal(true).optional(),
     contextUsage: AgentSessionContextUsageSchema.optional(),
     providerTurnId: z.string().min(1).optional(),
     originTurnItemId: z.string().min(1).optional()

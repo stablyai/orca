@@ -110,7 +110,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
     // Fail before queueing: the turn ahead may be a command waiting on this very dialog.
     assertNoJavaScriptDialog(webContentsId, pageId, assertNotRevoked)
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${pageId}`
-    const agentCommand = this.browserManager.beginAgentCommand(pageId)
+    const agentCommand = this.browserManager.control.beginAgentCommand(pageId)
     // Queued commands run under the caller ahead of them, so read this one's caller now
     // and re-enter its call, or what it marks would count as that other chat's.
     const caller = getActiveRpcCaller()
@@ -193,7 +193,9 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
           return inThisCall(() =>
             origin.run(() => {
               started = true
-              return this.browserManager.runPageCommand(pageId, caller, () => agentCommand.run(run))
+              return this.browserManager.control.runPageCommand(pageId, caller, () =>
+                agentCommand.run(run)
+              )
             })
           )
         },
@@ -245,7 +247,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${browserPageId}`
     // A queued page may acquire a replacement guest before execution.
     const target = this.resolveCommandTarget(worktreeId, browserPageId)
-    const releaseGuest = this.browserManager.holdGuestActive(target.webContentsId)
+    const releaseGuest = this.browserManager.paintHolds.holdGuestActive(target.webContentsId)
     try {
       if (ensure === 'popup' ? !this.browserManager.getGuestWebContentsId(browserPageId) : ensure) {
         await this.ensureSession(sessionName, browserPageId, target.webContentsId)
@@ -277,7 +279,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
         const wc = this.getWebContents(webContentsId)
         return wc
           ? releaseHeldPageInput(wc, release, () =>
-              this.browserManager.guardUserFocusForAgentInput(webContentsId)
+              this.browserManager.control.guardUserFocusForAgentInput(webContentsId)
             )
           : Promise.resolve()
       }
