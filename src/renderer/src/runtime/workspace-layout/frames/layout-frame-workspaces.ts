@@ -2,7 +2,7 @@
 
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
-type WorkspaceReader = (worktreeId: string) => PublishedWorkspaceLayout | undefined
+type WorkspaceReader = (worktreeId: string) => PublishedWorkspaceLayout | null | undefined
 
 let reader: WorkspaceReader | null = null
 
@@ -16,7 +16,9 @@ export function provideLayoutFrameWorkspaces(next: WorkspaceReader): () => void 
   }
 }
 
-/** Main's workspace in the latest frames; undefined before a stream starts or once it closed. */
-export function layoutFrameWorkspace(worktreeId: string): PublishedWorkspaceLayout | undefined {
+/** Main's workspace in the latest frames, null when they hold none; undefined before a stream starts or once it closed. */
+export function layoutFrameWorkspace(
+  worktreeId: string
+): PublishedWorkspaceLayout | null | undefined {
   return reader?.(worktreeId)
 }

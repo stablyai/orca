@@ -3,11 +3,14 @@ import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { useMemo } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useAppStore } from '@/store'
 import { useShallow } from '@/store/shallow'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { layoutFrameWorkspace } from '@/runtime/workspace-layout/frames/layout-frame-workspaces'
+import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { closedThread } from './closed-thread'
-import { findChatTab } from './use-settled-chat-stops'
 import {
   closedDeadline,
   completionDeadline,
@@ -44,16 +47,35 @@ function createWorkerPaneSelector() {
   }
 }
 
-/** A run whose tab was closed is over, but a workspace whose tabs are not loaded says nothing. */
-function isClosedRun(row: SavedThread, store: Store) {
-  const tabs = store.tabsByWorktree[row.workspace]
-  return (
-    row.automationRun === 'running' &&
-    !row.pendingClose &&
-    !!tabs &&
-    (row.chat
-      ? !findChatTab(row, store.structuredTabs)
-      : !tabs.some((tab) => tab.id === parsePaneKey(row.pane)?.tabId))
+/** A run whose mark left with its tab is over; until its computer lists its tabs, that is unknown. */
+function isClosedRun(row: SavedThread) {
+  const host = parseExecutionHostId(row.host)
+  const layout =
+    host?.kind === 'runtime'
+      ? serverLayoutApplyRoute(host.environmentId, row.workspace)?.serverLayout?.()
+      : layoutFrameWorkspace(row.workspace)
+  const pane = row.chat ?? parsePaneKey(row.pane)?.leafId
+  return layout !== undefined && !layout?.tabs.some((tab) => tab.automationRun?.pane === pane)
+}
+
+const noRuns = new Set<string>()
+const skipStore = () => () => {}
+
+function useClosedRuns(rows: ReadonlyMap<string, SavedThread>, visible: ReadonlySet<string>) {
+  const runs = useMemo(
+    () =>
+      [...rows.values()].filter(
+        (row) => row.automationRun === 'running' && !row.pendingClose && !visible.has(row.key)
+      ),
+    [rows, visible]
+  )
+  const read = useShallow(() =>
+    runs.length ? new Set(runs.filter(isClosedRun).map((row) => row.key)) : noRuns
+  )
+  // Layout frames are no store field, so any store write reads them again.
+  return useSyncExternalStore(
+    runs.length ? useAppStore.subscribe : skipStore,
+    useCallback(() => read(undefined), [read])
   )
 }
 
@@ -67,13 +89,7 @@ export function useClosedThreads(
 ) {
   const visible = useShallow(stableSet)(visibleKeys)
   const excluded = useShallow(stableSet)(workerKeys)
-  const runs = useMemo(
-    () => [...rows.values()].filter((row) => row.automationRun === 'running'),
-    [rows]
-  )
-  const closedRuns = useShallow(stableSet)(
-    new Set(runs.filter((row) => isClosedRun(row, store)).map((row) => row.key))
-  )
+  const closedRuns = useClosedRuns(rows, visible)
   const { agentStatusByPaneKey, runtimeAgentOrchestrationByPaneKey, repos, getKnownWorktreeById } =
     store
   const workerPanes = useMemo(() => createWorkerPaneSelector(), [])

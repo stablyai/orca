@@ -10,8 +10,6 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 import type { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import { structuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import { paneTitlesForDesktopWindow } from '../publication/desktop-pane-title-forwarding'
 import { botHomeChatPinRefusal, type botHomeSessionId } from '../chat/bot-home-snapshot'
 import { renameStructuredSessionConversation } from '../chat/structured-session-tab-rename'
@@ -208,28 +206,6 @@ export class MainLayoutRenames {
       }
     }
     return true
-  }
-
-  /** Saves on its tab which pane or chat an automation run started, so every window knows its thread. */
-  async markAutomationRunTab(run: {
-    workspaceId: string
-    terminalPaneKey?: string | null
-    chatSessionId?: string | null
-  }): Promise<void> {
-    const pane = parsePaneKey(run.terminalPaneKey ?? '')
-    const automationRunPane = run.chatSessionId ?? pane?.leafId
-    const rowId = run.chatSessionId
-      ? structuredAgentSessionHostTabId(run.chatSessionId)
-      : pane?.tabId
-    const tab = rowId && this.host.mainSurfaces()?.ownedTabOf(run.workspaceId, rowId)
-    if (tab && automationRunPane) {
-      await this.host.applyLayoutCommand({
-        type: 'setTabProps',
-        workspace: run.workspaceId,
-        tabId: tab.id,
-        automationRunPane
-      })
-    }
   }
 
   /** Rename only client-declared changed panes; resent maps may predate host names. Return remaining edits. */

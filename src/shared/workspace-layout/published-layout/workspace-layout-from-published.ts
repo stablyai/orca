@@ -31,7 +31,7 @@ function layoutTab(tab: PublishedTab): LayoutTab {
       'isPreview',
       'sourceControlOwnerHostId',
       'agentSessionAgent',
-      'automationRunPane'
+      'automationRun'
     ])
   }
   if (tab.kind !== 'terminal') {

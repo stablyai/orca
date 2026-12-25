@@ -91,7 +91,7 @@ export function createRuntimeAutomationService(input: {
     }
     request.gate.accept(launched)
     if (!request.automation.reuseSession) {
-      await runtime.mainLayoutRenames.markAutomationRunTab(launched).catch((error: unknown) => {
+      await runtime.automationRunMarks.start(launched).catch((error: unknown) => {
         console.warn('[automations] could not mark the run tab:', error)
       })
     }

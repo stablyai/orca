@@ -58,7 +58,7 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
     publish: (worktreeId, snapshot) => this.publishSessionTabs(worktreeId, snapshot)
   })
 
-  readonly mainLayoutRenames = new MainLayoutRenames({
+  protected readonly mainLayoutRenames = new MainLayoutRenames({
     mainSurfaces: () => startedMainTerminalSurfaces(this),
     livePtyOfHandle: (handle) => this.getLivePtyForHandle(handle)?.pty ?? null,
     liveLeafOfHandle: (handle) => this.getLiveLeafForHandle(handle).leaf,

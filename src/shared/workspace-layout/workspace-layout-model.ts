@@ -7,7 +7,7 @@ import type { PersistedClientHostedBrowserPage } from '../workspace-session/clie
 import type { ClosedTerminalPanesByPaneKey } from './terminal-surfaces/closed-terminal-panes'
 import type { ClosedTerminalTabTombstone } from './terminal-surfaces/closed-terminal-tab-tombstones'
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import type { TabContentType, TabGroupLayoutNode } from './tab-groups/tab-types'
+import type { AutomationRunMark, TabContentType, TabGroupLayoutNode } from './tab-groups/tab-types'
 import type { TerminalGrid, TerminalPaneLayoutNode, TerminalTab } from './terminal-tab-types'
 import type { PersistedOpenFile } from '../workspace-session/workspace-session-state-types'
 import type { BrowserWorkspace } from '../browser/workspaces/browser-workspace-types'
@@ -33,12 +33,8 @@ type LayoutTabFields = {
   isPreview?: boolean
   sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
-  /** The pane (leaf id) or chat an automation run started in this tab; absent from older hosts. */
-  automationRunPane?: string
+  automationRun?: AutomationRunMark
 }
-
-/** Optional props a `setTabProps` command writes as given. */
-export type LayoutTabProps = Pick<LayoutTabFields, 'isPinned' | 'viewMode' | 'automationRunPane'>
 
 export type LayoutLaunchAgent = NonNullable<TerminalTab['launchAgent']>
 

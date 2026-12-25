@@ -1,11 +1,10 @@
 import { registerThreadChats } from '@/lib/workspace/tabs/close/listed-thread-chats'
 import { useThreadSnapshots } from './use-thread-snapshots'
 import { useClosedThreads } from './use-closed-threads'
-import { restoreCompletion, rollbackReplacement } from './thread-history-writer'
+import { keepReopenedRun, restoreCompletion, rollbackReplacement } from './thread-history-writer'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
-  firstInPane,
   pendingLaunchForPane,
   migrateThreadKeys,
   mergeThread,
@@ -118,7 +117,7 @@ export function useThreadHistory(
         removed.push(provisional)
       }
       let record = mergeThread(
-        old || prior ? row : firstInPane(row, migrated.rows, recent),
+        row,
         old,
         prior,
         now,
@@ -262,6 +261,7 @@ export function useThreadHistory(
       reopenedAt: done ? undefined : completionAt
     }
     setHistory((previous) => ({ profile, rows: combinedRows(previous).set(row.key, row) }))
+    keepReopenedRun(row)
     if (writer) {
       setSaving((keys) => new Set(keys).add(row.key))
       await writer

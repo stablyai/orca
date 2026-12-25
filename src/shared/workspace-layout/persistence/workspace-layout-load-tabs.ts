@@ -30,7 +30,7 @@ function contentFields(entry: Tab) {
       'isPreview',
       'sourceControlOwnerHostId',
       'agentSessionAgent',
-      'automationRunPane'
+      'automationRun'
     ]),
     ...(entry.generatedLabel !== undefined ? { generatedTitle: entry.generatedLabel } : {})
   }

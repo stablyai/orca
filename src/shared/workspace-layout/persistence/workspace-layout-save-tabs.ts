@@ -111,7 +111,7 @@ export function saveTabBarEntry(
     ...pickStoredFields(tab, [
       'isPreview',
       'agentSessionAgent',
-      'automationRunPane',
+      'automationRun',
       'sourceControlOwnerHostId'
     ]),
     ...(lastFocusedAt !== undefined ? { lastFocusedAt } : {})

@@ -69,7 +69,10 @@ export const tabSchema = lazyZodSchema(() =>
       .refine((value) => isStructuredAgentId(value))
       .optional()
       .catch(undefined),
-    automationRunPane: z.string().optional().catch(undefined),
+    automationRun: z
+      .object({ pane: z.string(), over: z.literal(true).optional() })
+      .optional()
+      .catch(undefined),
     label: z.string(),
     generatedLabel: z.string().nullable().optional(),
     aiVaultTitle: z

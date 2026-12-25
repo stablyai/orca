@@ -1,4 +1,7 @@
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../shared/orchestration/orchestration-timing-budgets'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { AutomationRunMarks } from '../session-tabs/layout/automation-run-marks'
+import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import {
   TerminalWorkerRestartResume,
@@ -160,6 +163,36 @@ export abstract class OrcaRuntimeWithTerminalWorkerRestartResume extends OrcaRun
         ...(await this.getResolvedWorktreeMap()).values()
       ])
   })
+
+  readonly automationRunMarks = this.createAutomationRunMarks()
+
+  private createAutomationRunMarks(): AutomationRunMarks {
+    const marks = new AutomationRunMarks({
+      tabOf: (workspace, tabId) => startedMainTerminalSurfaces(this)?.ownedTabOf(workspace, tabId),
+      statusesOf: (paneKey) => this.getAgentStatusRowsForPane(paneKey),
+      orchestration: () => this.agentProjections.orchestrationReply.current(),
+      hasUnreadMail: (mailbox) =>
+        this.getExistingOrchestrationDb()?.hasUnreadMessages(mailbox) ?? false,
+      applyLayoutCommand: (command) => this.applyLayoutCommand(command)
+    })
+    this.subscribeAgentStatusRowChanges((paneKey) => {
+      const tabId = parsePaneKey(paneKey)?.tabId
+      const filed = tabId ? this.tabs.get(tabId)?.worktreeId : undefined
+      const workspace = filed ?? this.getAgentStatusRowsForPane(paneKey)[0]?.worktreeId
+      if (workspace) {
+        marks.observe(workspace, paneKey)
+      }
+    })
+    this.onClientEvent(
+      ({ type }) => {
+        if (type === 'agentOrchestrationChanged') {
+          marks.workersChanged()
+        }
+      },
+      { consumesTerminalSideEffects: false }
+    )
+    return marks
+  }
 
   private offersNoticeQueued = false
   protected readonly terminalWorkerRestartResume = createTerminalWorkerRestartResume(this, {

@@ -149,7 +149,7 @@ const ENTRY_FIELDS = {
   isPreview: tab('isPreview'),
   sourceControlOwnerHostId: tab('sourceControlOwnerHostId'),
   agentSessionAgent: tab('agentSessionAgent'),
-  automationRunPane: tab('automationRunPane'),
+  automationRun: tab('automationRun'),
   lastFocusedAt: own('view', 'lastFocusedAt')
 } as const
 
