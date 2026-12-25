@@ -3,6 +3,7 @@ import {
   branchHasNoUnmergedChangesOnAnyTarget,
   branchHasNoUnmergedChangesWithLazyTargetRefresh,
   getBranchCleanupTargetRefs,
+  isLocalTargetRef,
   type GitBranchCleanupExecOptions
 } from '../../../../shared/git/branches/git-branch-cleanup'
 import {
@@ -31,13 +32,16 @@ export async function localBranchHasNoUnmergedChanges(args: {
   branchOid?: string
   /** Defaults to the branch-cleanup targets, which include `cwd`'s HEAD: pass explicit refs from a linked worktree. */
   targetRefs?: string[]
-  /** Fetch stale remote targets before giving up; false keeps the proof offline, partial-clone blob fetches included. */
+  /** Request a refresh for removal. Explicit offline callers may supply pinned commit OIDs. */
   refreshRemoteTargets: boolean
   options?: GitWorktreeExecOptions
 }): Promise<boolean> {
-  const { cwd, branchName, refreshRemoteTargets } = args
+  const { cwd, branchName, refreshRemoteTargets: requestedRefresh } = args
   // Settle the project's WSL route first so quarantine and capability caches match the Git that runs.
   const options = routeLocalGitOptions({ ...args.options, cwd })
+  // Background removal must neither fetch nor trust stale remote-tracking refs.
+  const backgroundLocalOnly = requestedRefresh && options.backgroundBranchProof
+  const effectiveRefresh = requestedRefresh && !backgroundLocalOnly
   const quarantine = createLocalGitObjectQuarantine(cwd, options)
   const runGit = (argv: string[], execOptions?: GitBranchCleanupExecOptions) => {
     // Quarantined runs are always offline; only unquarantined runs (the target refresh) may reach a remote.
@@ -45,7 +49,7 @@ export async function localBranchHasNoUnmergedChanges(args: {
       quarantineEnv: NodeJS.ProcessEnv | undefined,
       observeQuarantinedTermination?: (terminated: Promise<void>) => void
     ) => {
-      const env = refreshRemoteTargets ? quarantineEnv : offlineGitEnv(quarantineEnv)
+      const env = effectiveRefresh ? quarantineEnv : offlineGitEnv(quarantineEnv)
       const execOptionsForCwd = gitExecOptions(cwd, options)
       if (
         options.backgroundBranchProof &&
@@ -104,7 +108,7 @@ export async function localBranchHasNoUnmergedChanges(args: {
                   runGit,
                   capabilities
                 })
-          return refreshRemoteTargets
+          return effectiveRefresh
             ? branchHasNoUnmergedChangesWithLazyTargetRefresh(
                 runGit,
                 branchName,
@@ -116,7 +120,7 @@ export async function localBranchHasNoUnmergedChanges(args: {
             : branchHasNoUnmergedChangesOnAnyTarget(
                 runGit,
                 branchName,
-                targetRefs,
+                backgroundLocalOnly ? targetRefs.filter(isLocalTargetRef) : targetRefs,
                 capabilities,
                 memo,
                 args.branchOid

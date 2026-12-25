@@ -232,7 +232,7 @@ export function buildNativeChatTranscript(
           ? (turnStatuses.active ?? undefined)
           : (turnStatuses.completedByTurn[turnKey] ?? undefined)
     const endsTurn = turnKey !== undefined && lastRowByTurn.get(turnKey) === index
-    const turnDiff = endsTurn ? turnDiffs.get(turnKey) : undefined
+    const turnDiff = endsTurn && !workingRows[index] ? turnDiffs.get(turnKey) : undefined
     const openedPullRequests = endsTurn ? openedPullRequestsByTurn?.get(turnKey) : undefined
     // An undrawn answer draws only its bar, as a folded row does.
     const folded = !input.unfoldBotUpdates && (foldedRows.has(index) || undrawn.rows.has(index))
