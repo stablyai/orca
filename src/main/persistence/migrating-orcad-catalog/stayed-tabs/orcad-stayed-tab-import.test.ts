@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BrowserWorkspace } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
@@ -110,6 +110,7 @@ function open(
 const tabIds = (): string[] =>
   (host.getWorkspaceSession().unifiedTabs?.[ID] ?? []).map(({ id }) => id)
 
+afterEach(() => vi.useRealTimers())
 beforeEach(() => {
   // What is left of a workspace whose tabs were all closed.
   host = open({
@@ -206,8 +207,10 @@ it.each<[string, Partial<WorkspaceSessionState>]>([
 })
 
 it("keeps the host's records of an emptied workspace that are no tabs", () => {
+  // Old records of this kind expire.
+  vi.useFakeTimers({ now: 2, toFake: ['Date'] })
   const paneKey = `gone:${LEAF}`
-  const closed = { worktreeId: ID, closedAt: Date.now() }
+  const closed = { worktreeId: ID, closedAt: 1 }
   const records = {
     defaultTerminalTabsAppliedByWorktreeId: { [ID]: true as const },
     closedTerminalTabTombstonesByTabId: { gone: closed },
