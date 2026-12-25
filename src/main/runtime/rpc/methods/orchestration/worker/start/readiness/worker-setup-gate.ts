@@ -23,7 +23,7 @@ export type WorkerSetupStageArgs = {
 }
 
 export function persistWorkerReadinessStage(args: WorkerSetupStageArgs): void {
-  args.db.recordWorkerStage({
+  args.db.workerStages.recordWorkerStage({
     dispatchId: args.dispatchId,
     stage: 'terminal_readying',
     worktreeId: args.worktreeId,
@@ -38,7 +38,7 @@ export function persistGatedSetupSpawnFailure(args: WorkerSetupStageArgs): boole
   if (args.setup.startupPolicy !== 'wait-for-setup' || args.setup.state !== 'spawn_failed') {
     return false
   }
-  args.db.recordWorkerStage({
+  args.db.workerStages.recordWorkerStage({
     dispatchId: args.dispatchId,
     stage: 'setup_start',
     worktreeId: args.worktreeId,
@@ -57,7 +57,7 @@ export function persistWorkerSetupWaitOutcome(
   if (args.setup.startupPolicy !== 'wait-for-setup') {
     return
   }
-  args.db.recordWorkerStage({
+  args.db.workerStages.recordWorkerStage({
     dispatchId: args.dispatchId,
     stage: args.setup.state === 'failed' ? 'setup_failed' : 'setup_settled',
     worktreeId: args.worktreeId,

@@ -18,14 +18,14 @@ import {
 /** Resolves false when the server answers that it can't; throws when it can't be reached. */
 export type EnableServerAutomation = (automation: Automation) => Promise<boolean>
 
-const enablesInFlight = new Map<string, Promise<number>>()
+const enablesInFlight = new Map<string, Promise<string[]>>()
 
-/** Returns how many moved automations the server refused to re-enable; unreachable ones retry next connect. */
+/** Returns the moved automations the server refused to re-enable; unreachable ones retry next connect. */
 export function enableMovedOrcadAutomations(
   userDataPath: string,
   migrationId: string,
   enable: EnableServerAutomation
-): Promise<number> {
+): Promise<string[]> {
   const pending = enablesInFlight.get(migrationId)
   if (pending) {
     return pending
@@ -42,10 +42,12 @@ export async function enableMovedOrcadAutomationsForTarget(
   userDataPath: string,
   sshTargetId: string,
   enable: EnableServerAutomation
-): Promise<number> {
-  let leftDisabled = 0
+): Promise<string[]> {
+  const leftDisabled: string[] = []
   for (const cutover of listOrcadMigrationCutoverChainForTarget(userDataPath, sshTargetId)) {
-    leftDisabled += await enableMovedOrcadAutomations(userDataPath, cutover.migrationId, enable)
+    leftDisabled.push(
+      ...(await enableMovedOrcadAutomations(userDataPath, cutover.migrationId, enable))
+    )
   }
   return leftDisabled
 }
@@ -54,19 +56,19 @@ async function enableOnce(
   userDataPath: string,
   migrationId: string,
   enable: EnableServerAutomation
-): Promise<number> {
+): Promise<string[]> {
   const cutover = listOrcadMigrationSourceCutovers(userDataPath).find(
     (entry) => entry.migrationId === migrationId
   )
   const ids = cutover?.automationsToEnableOnServer
   if (!cutover || !isRetainedOrcadMigrationSourceCutover(cutover) || !ids?.length) {
-    return 0
+    return []
   }
   const moved = new Map(
     cutover.manifest.payload.dormantState?.automations?.map((entry) => [entry.id, entry])
   )
   const unreachable: string[] = []
-  let leftDisabled = 0
+  const leftDisabled: string[] = []
   for (const id of ids) {
     const automation = moved.get(id)
     if (!automation) {
@@ -74,7 +76,7 @@ async function enableOnce(
     }
     try {
       if (!(await enable(automation))) {
-        leftDisabled += 1
+        leftDisabled.push(id)
       }
     } catch (error) {
       console.warn('[ssh] Could not re-enable a moved automation on its server:', error)
