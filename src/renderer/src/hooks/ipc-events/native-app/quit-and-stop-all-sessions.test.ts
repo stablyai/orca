@@ -61,6 +61,9 @@ it.each`
     unlisted: { workspace: UNLISTED, ptyIds: ['pty-unlisted'] },
     server: { workspace: SERVER, ptyIds: ['remote:env-server@@term-1'] },
     'server-unloaded': { workspace: SERVER, ptyIds: [] },
+    // Restored from the server's saved session with the server's own PTY ids.
+    'server-restored': { workspace: SERVER, ptyIds: ['daemon-pty-7'] },
+    'server-restored-ssh': { workspace: SERVER, ptyIds: ['ssh:devbox@@pty-7'] },
     'server-folder': { workspace: SERVER_FOLDER, ptyIds: [] },
     'wsl-server': { workspace: WSL_SERVER, ptyIds: ['remote:env-wsl@@term-1'] },
     'wsl-server-unloaded': { workspace: WSL_SERVER, ptyIds: [] },
@@ -97,6 +100,7 @@ it.each`
     activeWorktreeId: row.selected ? TWIN : SERVER,
     activeWorkspaceExecutionHostId:
       row.selected === 'env-server' ? 'runtime:env-server' : row.selected,
+    restoredRuntimeHostIdByWorkspaceSessionKey: { [SERVER]: 'runtime:env-server' },
     repos: [
       { id: 'local-repo', executionHostId: 'local' },
       { id: 'ssh-repo', connectionId: 'devbox' },
@@ -175,6 +179,8 @@ it.each`
     'proxied-ssh',
     'server',
     'server-folder',
+    'server-restored',
+    'server-restored-ssh',
     'server-ssh',
     'server-unloaded',
     'split-with-server-pane',

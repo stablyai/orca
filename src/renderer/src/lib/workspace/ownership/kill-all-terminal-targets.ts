@@ -18,38 +18,50 @@ export type KillAllTerminalSurfaceState = TerminalTabRetirementState &
 
 type TabEvidence = { rowPtyId?: string | null; unifiedHost?: string | null }
 
+/** `not-ours`: a server's, or not provably this computer's. `null`: no evidence. */
+type TabOwner = 'ours' | 'not-ours' | null
+
+function ownerNamedBy(
+  state: KillAllTerminalSurfaceState,
+  worktreeId: string,
+  host: HostEvidence
+): TabOwner {
+  if (host === null) {
+    return null
+  }
+  // Off this computer, with no owner named.
+  if (host === 'foreign') {
+    return 'not-ours'
+  }
+  // An `ssh:` host may be reached through a paired server.
+  const route = resolveWorktreeOperationRouteResultForHost(
+    state,
+    worktreeId,
+    host === 'non-runtime' ? LOCAL_EXECUTION_HOST_ID : host
+  )
+  return route.kind === 'resolved' && route.route.runtimeEnvironmentId === null
+    ? 'ours'
+    : 'not-ours'
+}
+
 /** The tab's own PTYs and host stamp decide; the workspace's owner speaks only for a tab they don't settle. */
 function isOwnTerminal(
   state: KillAllTerminalSurfaceState,
   worktreeId: string,
-  evidence: readonly HostEvidence[],
+  ptyHosts: readonly HostEvidence[],
+  stampedHost: HostEvidence,
   isOwnWorkspace: boolean
 ): boolean {
-  let isProven = false
-  let isUnclear = false
-  for (const host of evidence) {
-    if (host === null) {
-      continue
-    }
-    // Off this computer, with no owner named.
-    if (host === 'foreign') {
-      return false
-    }
-    // An `ssh:` host may be reached through a paired server.
-    const route = resolveWorktreeOperationRouteResultForHost(
-      state,
-      worktreeId,
-      host === 'non-runtime' ? LOCAL_EXECUTION_HOST_ID : host
-    )
-    if (route.kind !== 'resolved') {
-      isUnclear = true
-    } else if (route.route.runtimeEnvironmentId !== null) {
-      return false
-    } else {
-      isProven = true
-    }
-  }
-  return (isProven && !isUnclear) || isOwnWorkspace
+  // A server's saved session keeps that server's own PTY ids, which look local or direct SSH here.
+  const isServerSession =
+    parseExecutionHostId(state.restoredRuntimeHostIdByWorkspaceSessionKey?.[worktreeId])?.kind ===
+    'runtime'
+  const owners = ptyHosts.map((host) => {
+    const owner = ownerNamedBy(state, worktreeId, host)
+    return owner === 'ours' && isServerSession ? null : owner
+  })
+  owners.push(ownerNamedBy(state, worktreeId, stampedHost))
+  return !owners.includes('not-ours') && (owners.includes('ours') || isOwnWorkspace)
 }
 
 // A paired server's tab is that server's to close (#38135), and an unproven owner stays open.
@@ -85,11 +97,9 @@ function ownedTerminalIdsByWorktree(state: KillAllTerminalSurfaceState): Map<str
     )
     const ids = new Set<string>()
     for (const [terminalId, { rowPtyId, unifiedHost }] of byTerminal) {
-      const evidence = [
-        ...terminalPtyHostEvidence(state, terminalId, rowPtyId),
-        parseExecutionHostId(unifiedHost)?.id ?? null
-      ]
-      if (isOwnTerminal(state, worktreeId, evidence, isOwnWorkspace)) {
+      const ptyHosts = terminalPtyHostEvidence(state, terminalId, rowPtyId)
+      const stampedHost = parseExecutionHostId(unifiedHost)?.id ?? null
+      if (isOwnTerminal(state, worktreeId, ptyHosts, stampedHost, isOwnWorkspace)) {
         ids.add(terminalId)
       }
     }
