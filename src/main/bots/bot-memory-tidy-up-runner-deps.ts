@@ -3,7 +3,7 @@
 import type { Bot } from '../../shared/bot-types'
 import type { BotTidyUpNote } from '../../shared/bots/bot-tidy-up'
 import type { BotAutomationSessions } from '../automations/bot-automation-launch'
-import type { BackgroundRunPower, BackgroundRunStop } from './bot-background-run'
+import type { BackgroundRunPower, BackgroundRunStop } from './automations/bot-background-run'
 import type { BotLookAroundStore } from './bot-look-around-store'
 import type { BotMemoryRecord } from './bot-memory-record'
 import type { BotSalvageStore } from './bot-memory-salvage-store'

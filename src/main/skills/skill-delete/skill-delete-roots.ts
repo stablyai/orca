@@ -17,6 +17,7 @@ import {
   buildSkillDiscoverySources,
   type SkillScanRoot
 } from '../discovery/skill-discovery-sources'
+import { withHermesActiveProfile } from '../discovery/skill-relocated-home-roots'
 import type { ResolvedSkillDiscoveryTarget } from '../discovery/skill-discovery-target'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { resolveEnvironmentSkillProviderRoots } from '../providers/skill-provider-runtime-roots'
@@ -76,15 +77,19 @@ export async function buildSkillDeleteRootSet(input: {
       maxPlugins: null
     }).catch(() => [])
   ])
+  // Match discovery's cwd exclusivity and process.cwd fallback; clearing repos alone does not exclude other workspace roots.
+  const sources = buildSkillDiscoverySources({
+    homeDir: home,
+    ...(cwd ? { cwd } : {}),
+    repos: cwd ? [] : [...input.repos],
+    providerRootOverrides
+  })
+  const discovered = await withHermesActiveProfile(sources)
   return {
     roots: [
-      // Match discovery's cwd exclusivity and process.cwd fallback; clearing repos alone does not exclude other workspace roots.
-      ...buildSkillDiscoverySources({
-        homeDir: home,
-        ...(cwd ? { cwd } : {}),
-        repos: cwd ? [] : [...input.repos],
-        providerRootOverrides
-      }),
+      ...discovered,
+      // The root Hermes home can still hold the skill or links to it while a profile is active.
+      ...sources.filter((source, index) => source.path !== discovered[index].path),
       ...claudePluginRoots,
       ...antigravityPluginRoots
     ],

@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
 import type { RendererPtyVisibilityClaimOwner } from '../../pty-transport/delivery/pty-renderer-delivery-claims'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase, HiddenRestoreProgress } from '../pane-session-field-groups'
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 
 const MAX_HIDDEN_GRAPHICS_RETAINERS = 2
@@ -70,7 +71,19 @@ export function hasHiddenGraphicsOutputGap(
   return delivery?.ptyId === ptyId && delivery.gap === true
 }
 
-export function bindHiddenGraphicsDelivery(session: ConnectPanePtySession): {
+export type HiddenGraphicsDelivery = {
+  revokeHiddenGraphicsAfterGap: (ptyId: string) => boolean
+}
+
+export type HiddenGraphicsDeliverySession = PaneSessionBase &
+  HiddenRestoreProgress &
+  HiddenGraphicsDelivery &
+  Pick<
+    ConnectPanePtySession,
+    'skippedQueryCarry' | 'syncHiddenRendererPtyDelivery' | 'legacyRelayBridgePtyId'
+  >
+
+export function bindHiddenGraphicsDelivery(session: HiddenGraphicsDeliverySession): {
   sync: (
     ptyId: string | null,
     hidden: boolean,

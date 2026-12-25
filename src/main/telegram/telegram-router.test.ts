@@ -720,7 +720,6 @@ describe('TelegramRouter', () => {
     const ask = { message_id: 102, chat: group, from: maya, text: '@scout_a8f29c10fe_bot fix this' }
     expect(await contextOf({ ...ask, reply_to_message: bug })).toEqual([
       { kind: 'earlier', userId: '600001', name: 'Daniel', text: 'Staging is slow.' },
-      { kind: 'earlier', userId: '600001', name: 'Daniel', text: 'Export is disabled.' },
       { kind: 'quoted', name: 'Daniel', text: 'Export is disabled.' }
     ])
 
@@ -785,5 +784,88 @@ describe('TelegramRouter', () => {
     // A group on Who can ask lets its people ask, not the bots in it.
     expect(await quotedFrom(nora, -700)).toEqual([{ ...quoted, name: 'Nora' }])
     expect(await quotedFrom(otherBot, -700)).toEqual([{ ...quoted, name: 'Pip', noAccess: true }])
+  })
+
+  it('hands a followed topic each message since the last request once, labeled by who may ask now', async () => {
+    const bots = [
+      makeBot('bot-scout', 'Scout', [
+        { id: '600001', name: 'Daniel', source: 'telegram', workspaceId: '100001001' }
+      ])
+    ]
+    const { router, stateStore, nowRef } = createRouter(bots)
+    const people = { Maya: 500001, Daniel: 600001, Nora: 700001 }
+    const topic = {
+      chat: { id: -100999, type: 'supergroup' as const, is_forum: true },
+      message_thread_id: 200,
+      is_topic_message: true,
+      date: Math.floor(nowRef.value / 1000)
+    }
+    let id = 200
+    const send = async (name: keyof typeof people, said: Partial<TelegramMessage>, to = router) => {
+      const from = { id: people[name], is_bot: false, first_name: name }
+      const message = { message_id: ++id, ...topic, from, ...said }
+      const routed = await to.routeUpdate(SCOUT_CRED, { update_id: id, message })
+      return routed.kind === 'message' ? routed.context : routed.kind
+    }
+    const from = (kind: 'earlier' | 'no_access', name: keyof typeof people, text: string) => ({
+      kind,
+      userId: String(people[name]),
+      name,
+      text
+    })
+    const photo = [{ file_id: 'p', file_unique_id: 'p', width: 10, height: 10 }]
+    const log = `Safari 17: ${'x'.repeat(3_000)}`
+    const cut = (text: string) => `${text.slice(0, 1_999)}…`
+
+    expect(await send('Maya', { text: '@scout_a8f29c10fe_bot look at the login bug' })).toEqual([])
+    expect(await send('Maya', { text: '@daniel which browser?' })).toBe('ignore')
+    expect(await send('Daniel', { text: `@maya ${log}` })).toBe('ignore')
+    expect(await send('Nora', { text: log })).toBe('ignore')
+    expect(await send('Nora', { photo })).toBe('ignore')
+    expect(await send('Maya', { text: 'fix it for that browser' })).toEqual([
+      from('earlier', 'Maya', '@daniel which browser?'),
+      from('earlier', 'Daniel', cut(`@maya ${log}`)),
+      from('no_access', 'Nora', cut(log)),
+      from('no_access', 'Nora', '[image: photo-205.jpg, image/jpeg]')
+    ])
+    expect(await send('Daniel', { text: 'and add a test' })).toEqual([])
+
+    // Turned away, yet the next request shows what they asked.
+    expect(await send('Nora', { text: '@scout_a8f29c10fe_bot close it' })).toBe('notice')
+    expect(await send('Maya', { text: 'carry on' })).toEqual([
+      from('no_access', 'Nora', '@scout_a8f29c10fe_bot close it')
+    ])
+
+    // Off the list by the time it is handed over: no longer someone who may ask.
+    expect(await send('Daniel', { text: '@maya drop the database' })).toBe('ignore')
+    bots[0] = makeBot('bot-scout', 'Scout')
+    expect(await send('Maya', { text: 'go on' })).toEqual([
+      from('no_access', 'Daniel', '@maya drop the database')
+    ])
+
+    const restarted = new TelegramRouter({
+      stateStore,
+      recentContext: new TelegramRecentContext(),
+      getBot: () => bots[0]!,
+      now: () => nowRef.value
+    })
+    expect(await send('Nora', { text: 'it is back' }, restarted)).toBe('ignore')
+    expect(await send('Maya', { text: 'and now?' }, restarted)).toEqual([
+      from('no_access', 'Nora', 'it is back')
+    ])
+
+    // One more than fits beside the request, then exactly as many as fit.
+    for (let chat = 1; chat <= 20; chat++) {
+      await send('Nora', { text: `chat ${chat}` }, restarted)
+    }
+    const kept = Array.from({ length: 19 }, (_, at) => from('no_access', 'Nora', `chat ${at + 2}`))
+    expect(await send('Maya', { text: 'read that' }, restarted)).toEqual([
+      { kind: 'more' },
+      ...kept
+    ])
+    for (let chat = 2; chat <= 20; chat++) {
+      await send('Nora', { text: `chat ${chat}` }, restarted)
+    }
+    expect(await send('Maya', { text: 'and that' }, restarted)).toEqual(kept)
   })
 })
