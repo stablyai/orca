@@ -22,6 +22,7 @@ export function useNativeChatNavigationActions({
   issue: NativeChatNavigationRequest['issue']
   nextRequestId: () => number
 }) {
+  // A Find hit's loaded row; older history pages from the live tail, never from an older window.
   const revealItem = useCallback(
     (id: string, onFailed?: () => void) => {
       beginNavigation()
