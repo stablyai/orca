@@ -1,6 +1,6 @@
 import { mapGiteaPullRequestState, type RawGiteaPullRequest } from './pull-request-mappers'
 import { requestJsonAtBase } from './api-request'
-import { findOwnedBranchPullRequest } from './pull-request-head-ownership'
+import { findOwnedBranchPullRequests } from './pull-request-head-ownership'
 import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
 import {
   getHostedReviewLocalGitOptions,
@@ -63,6 +63,10 @@ async function readPullRequestCommits(
       }
     }
     if (!hasMore && commits.length < COMMITS_PAGE_LIMIT) {
+      // A PR merged by hand can have its head as merge base, which leaves the range empty.
+      if (ids.size === 0) {
+        throw new Error('Empty Gitea pull request commit list')
+      }
       // In the complete merge-base..PR-head range only the tip is nobody's parent.
       // Missing parent links can leave several candidates, so never guess from page order.
       const tips = [...ids].filter((id) => !parents.has(id))
@@ -86,7 +90,7 @@ export async function findVisibleBranchPullRequest(
 ): Promise<RawGiteaPullRequest | undefined> {
   const { apiBase, pullsPath, repoPath, branchName, linkedPRNumber, connectionId, options } = args
   const localGitOptions = getHostedReviewLocalGitOptions(options)
-  const raw = await findOwnedBranchPullRequest(pulls, {
+  const { current: raw, newerClosed } = await findOwnedBranchPullRequests(pulls, {
     repoPath,
     branchName,
     linkedPRNumber,
@@ -130,5 +134,5 @@ export async function findVisibleBranchPullRequest(
     currentHeadOid: options.currentHeadOid,
     userRefresh: options.userRefresh
   })
-  return stale ? undefined : raw
+  return stale ? newerClosed : raw
 }

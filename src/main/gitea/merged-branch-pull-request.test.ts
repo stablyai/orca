@@ -38,6 +38,7 @@ const LONG_MERGED_COMMITS = [
 type ListedPullRequest = {
   number: number
   merged?: boolean
+  closed?: boolean
   head: { ref: string; label?: string; sha?: string }
 }
 
@@ -63,10 +64,10 @@ function serve(
         return Response.json(
           listed
             .slice(0, Number(url.searchParams.get('limit')))
-            .map(({ number, merged = true, head }) => ({
+            .map(({ number, closed = false, merged = !closed, head }) => ({
               number,
               title: 'Work on this branch name',
-              state: merged ? 'closed' : 'open',
+              state: merged || closed ? 'closed' : 'open',
               merged,
               html_url: `https://gitea.example/team/repo/pulls/${number}`,
               head,
@@ -275,6 +276,54 @@ it('judges only the latest use of a long-lived branch, whatever the listing orde
   )
   expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toMatchObject({
     number: 201,
+    state: 'merged'
+  })
+})
+
+it('shows a PR closed after a merge only once HEAD leaves that merge', async () => {
+  const head = { ref: 'feature', sha: OLD_HEAD }
+  const requests = serve(
+    [
+      { number: 21, closed: true, head },
+      { number: 20, head },
+      { number: 19, closed: true, head }
+    ],
+    [OLD_EARLIER_COMMIT, OLD_HEAD]
+  )
+  readHead.mockResolvedValue(OLD_HEAD)
+  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toMatchObject({
+    number: 20,
+    state: 'merged'
+  })
+
+  readHead.mockResolvedValue(NEW_HEAD)
+  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toMatchObject({
+    number: 21,
+    state: 'closed'
+  })
+  expect(requests).toHaveLength(1)
+})
+
+it('does not bring back a PR closed before a stale merge', async () => {
+  const head = { ref: 'feature', sha: OLD_HEAD }
+  serve(
+    [
+      { number: 22, closed: true, head },
+      { number: 23, head }
+    ],
+    [OLD_EARLIER_COMMIT, OLD_HEAD]
+  )
+  readHead.mockResolvedValue(NEW_HEAD)
+
+  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toBeNull()
+})
+
+it('keeps a merged PR whose commit list is empty', async () => {
+  serve([{ number: 24, head: { ref: 'feature', sha: OLD_HEAD } }], [])
+  readHead.mockResolvedValue(OLD_HEAD)
+
+  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toMatchObject({
+    number: 24,
     state: 'merged'
   })
 })
