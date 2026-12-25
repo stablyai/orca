@@ -1,11 +1,11 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+// @vitest-environment happy-dom
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { registerAgentStatusStartupSnapshot } from '@/hooks/ipc-events/agent-status/agent-status-startup-snapshot'
 import { noteUserWorkspaceSwitch } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import {
-  startHeldPanesForWslDistro,
-  wslDistroStoppedHoldStore
-} from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
+import { WslDistroStoppedHoldCard } from '../../session-restore/wsl-distro/WslDistroStoppedHoldCard'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { FreshSpawnOptions } from '../startup/fresh-spawn-types'
 import { startDeferredSessionReattach } from './deferred-session-reattach-connect'
@@ -13,8 +13,8 @@ import { startDeferredSessionReattach } from './deferred-session-reattach-connec
 const LEAF_ID = '4d0c7a52-6b1e-4c39-9f28-0e5a7d3b8c16'
 const PANE_KEY = makePaneKey('tab-1', LEAF_ID)
 
-/** A restored pane whose saved terminal is gone; its fresh start meets main's hold of `qarun`. */
-function reattachGonePane(worktreeId: string) {
+/** A restored pane whose saved terminal is gone; main holds its fresh start only while `qarun` is stopped. */
+function reattachGonePane(worktreeId: string, qarun: 'stopped' | 'running' = 'stopped') {
   const starts: ('held' | 'started')[] = []
   const transport = {
     getPtyId: () => null,
@@ -50,7 +50,9 @@ function reattachGonePane(worktreeId: string) {
       callbacks: { onError }
     }),
     startFreshColdRestoreAgentResume: async (_startup: null, options: FreshSpawnOptions) => {
-      const held = options.onPassiveWslHold?.('terminal_held_wsl_distro_stopped:qarun') === true
+      const held =
+        qarun === 'stopped' &&
+        options.onPassiveWslHold?.('terminal_held_wsl_distro_stopped:qarun') === true
       starts.push(held ? 'held' : 'started')
       return held ? null : 'pty-new'
     }
@@ -61,24 +63,41 @@ function reattachGonePane(worktreeId: string) {
 
 beforeEach(() => {
   registerAgentStatusStartupSnapshot().settle()
-  vi.stubGlobal('window', {
-    api: {
-      pty: {
-        declarePendingPaneSerializer: async () => 1,
-        clearPendingPaneSerializer: async () => {}
-      }
+  vi.stubGlobal('api', {
+    pty: {
+      declarePendingPaneSerializer: async () => 1,
+      clearPendingPaneSerializer: async () => {}
     }
   })
-  return () => vi.unstubAllGlobals()
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
 })
 
-it('holds a restored pane whose terminal is gone until Start, never booting its distro', async () => {
+it.each<[string, (start: HTMLElement) => Promise<void>]>([
+  ['click', (start) => userEvent.click(start)],
+  [
+    'key press',
+    async (start) => {
+      start.focus()
+      await userEvent.keyboard('{Enter}')
+    }
+  ]
+])('holds a pane whose terminal is gone until the first %s on Start', async (_act, act) => {
+  render(<WslDistroStoppedHoldCard tabId="tab-1" leafId={LEAF_ID} />)
   const starts = reattachGonePane('repo::/restored')
-  await vi.waitFor(() => expect(starts).toEqual(['held']))
-  expect(wslDistroStoppedHoldStore.getState().panes[PANE_KEY]?.distro).toBe('qarun')
+  const start = await screen.findByRole('button', { name: 'Start' })
+  expect(starts).toEqual(['held'])
 
-  startHeldPanesForWslDistro('qarun')
+  await act(start)
   await vi.waitFor(() => expect(starts).toEqual(['held', 'started']))
+  expect(screen.queryByRole('button', { name: 'Start' })).toBeNull()
+})
+
+it('starts it at once while its distro runs', async () => {
+  const starts = reattachGonePane('repo::/running', 'running')
+  await vi.waitFor(() => expect(starts).toEqual(['started']))
 })
 
 it('starts it at once when the user just opened its workspace', async () => {
