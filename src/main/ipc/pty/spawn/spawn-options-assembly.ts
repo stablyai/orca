@@ -27,6 +27,7 @@ import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permission
 import { injectTerminalProjectEnv } from './terminal-project-env'
 import { keepClaudePluginUpdates } from './claude-plugin-update-env'
 import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
+import { withClaudeOwnFolderResume } from './claude-own-folder-resume'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import type { PtySpawnIpcArgs } from '../ipc/spawn-types'
 
@@ -49,6 +50,7 @@ export type PtySpawnLaunchOptionsInput = {
     telemetry?: { agent_kind?: unknown }
     launchConfig?: PtySpawnIpcArgs['launchConfig']
     resumeProviderSession?: PtySpawnIpcArgs['resumeProviderSession']
+    resumeOrigin?: PtySpawnIpcArgs['resumeOrigin']
   }
   env: Record<string, string> | undefined
   /** Mutated: OpenCode prep may add the keys its launch must drop. */
@@ -137,9 +139,15 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     settings?.terminalInlineImages,
     input.headlessHost
   )
+  const resumeCommand = await withClaudeForkResumeFallback(
+    input,
+    openCodeLaunch.command,
+    launchAgent,
+    shell
+  )
   const mcp = await withSpawnTerminalMcpServers(input, {
     launchAgent,
-    command: await withClaudeForkResumeFallback(input, openCodeLaunch.command, launchAgent, shell),
+    command: await withClaudeOwnFolderResume(input, resumeCommand, launchAgent, shell),
     env,
     shell,
     connectionId
