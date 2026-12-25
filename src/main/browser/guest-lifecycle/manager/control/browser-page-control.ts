@@ -1,54 +1,80 @@
 import { webContents } from 'electron'
-import { rendererPublicationThrottle } from '../../../window/visibility/renderer-publication-throttle'
-import { BrowserManagerState } from './browser-manager-state'
 import {
   focusGuardUnavailableError,
   guardPaneFocusForAgentInput
-} from '../../cdp/input/agent-input-focus-guard'
+} from '../../../cdp/input/agent-input-focus-guard'
 import {
   BrowserAgentActivity,
   type AgentCommandLease,
   type AgentPointerInput
-} from '../page-activity/browser-agent-activity'
-import { BrowserPageEvents, type BrowserPageEvent } from '../page-activity/browser-page-events'
-import { BrowserPageInputCredit } from '../../routing/input-ownership/browser-page-input-credit'
-import { browserPopupPageId, browserPopupPageWebContentsId } from '../popups/browser-popup-page-id'
-import { resolveBrowserRouteGuestPopupOpener } from '../../routing/guest-authority/browser-route-guest-popup-ownership'
-import type { RpcCallerIdentity } from '../../../runtime/rpc/callers/rpc-caller-identity'
-import { printForBrowserViewer } from '../prompts/browser-print-viewers'
+} from '../../page-activity/browser-agent-activity'
+import type { BrowserPageEvents } from '../../page-activity/browser-page-events'
+import type { BrowserPageInputCredit } from '../../../routing/input-ownership/browser-page-input-credit'
+import { browserPopupPageWebContentsId } from '../../popups/browser-popup-page-id'
+import { resolveBrowserRouteGuestPopupOpener } from '../../../routing/guest-authority/browser-route-guest-popup-ownership'
+import type { RpcCallerIdentity } from '../../../../runtime/rpc/callers/rpc-caller-identity'
+import { printForBrowserViewer } from '../../prompts/browser-print-viewers'
 import {
   clearStreamedBrowserClipboardCreditForCaller,
   clearStreamedBrowserClipboardCreditOnAgentWithdraw
-} from '../input/browser-streamed-clipboard-rpc'
+} from '../../input/browser-streamed-clipboard-rpc'
+import type { BrowserGuestLookup } from '../registration/browser-guest-directory'
+import type { BrowserListedPages } from '../registration/browser-listed-pages'
+import type { BrowserGuestStateNotices } from '../rows/browser-guest-state-notices'
 
-export abstract class BrowserManagerVisibility extends BrowserManagerState {
-  protected readonly capturePaintHolds = new Map<Electron.WebContents, Map<string, number>>()
-  protected readonly agentActivity = new BrowserAgentActivity({
-    pageIdForGuest: (guestWebContentsId) =>
-      this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId),
-    rendererForPage: (browserPageId) => this.resolveRendererForBrowserTab(browserPageId),
-    worktreeForPage: (browserPageId) => this.worktreeIdByTabId.get(browserPageId) ?? null,
-    // A server page's row carries the agent mark to viewers on other machines.
-    onPageActiveChanged: (browserPageId) => {
-      const guestId =
-        this.webContentsIdByTabId.get(browserPageId) ?? browserPopupPageWebContentsId(browserPageId)
-      if (guestId !== null) {
-        this.notifyBrowserGuestStateChanged(guestId)
-      }
-    }
-  })
-
+/** Who drives each page: the agent leading it, or the person whose input took it back. */
+export class BrowserPageControl {
+  private readonly agentActivity: BrowserAgentActivity
+  // Guests an agent command targeted since the desktop user last gave them input.
+  private readonly agentLedGuestIds = new Set<number>()
   private agentLeadListener: ((guestWebContentsId: number, led: boolean) => void) | null = null
 
-  protected readonly pageEvents = new BrowserPageEvents()
-  protected readonly pageInputCredit = new BrowserPageInputCredit()
+  constructor(
+    private readonly guests: Pick<
+      BrowserGuestLookup,
+      | 'guestIdByPageId'
+      | 'worktreeIdByPageId'
+      | 'popupOwnerByGuestId'
+      | 'policyAttachedGuestIds'
+      | 'rendererForPage'
+      | 'owningPageId'
+      | 'isListedAsServerPage'
+      | 'guestIdsInTab'
+    >,
+    private readonly listedPages: Pick<
+      BrowserListedPages,
+      'listedPageId' | 'popupPageGuestId' | 'getOwningTabIdForPage' | 'getWorktreeIdForTab'
+    >,
+    private readonly inputCredit: Pick<
+      BrowserPageInputCredit,
+      'idle' | 'withdraw' | 'during' | 'isRunningPersonCommand' | 'creditInput' | 'printer'
+    >,
+    private readonly pageEvents: Pick<BrowserPageEvents, 'emit'>,
+    private readonly notices: Pick<BrowserGuestStateNotices, 'guestChanged'>
+  ) {
+    this.agentActivity = new BrowserAgentActivity({
+      pageIdForGuest: (guestWebContentsId) => this.guests.owningPageId(guestWebContentsId),
+      rendererForPage: (browserPageId) => this.guests.rendererForPage(browserPageId),
+      worktreeForPage: (browserPageId) => this.guests.worktreeIdByPageId.get(browserPageId) ?? null,
+      // A server page's row carries the agent mark to viewers on other machines.
+      onPageActiveChanged: (browserPageId) => {
+        const guestId =
+          this.guests.guestIdByPageId.get(browserPageId) ??
+          browserPopupPageWebContentsId(browserPageId)
+        if (guestId !== null) {
+          this.notices.guestChanged(guestId)
+        }
+      }
+    })
+  }
 
-  /** Tabs requested, popup outcomes and downloads attributed to the page, as they happen. */
-  observePageEvents(
-    browserPageId: string,
-    listener: (event: BrowserPageEvent) => void
-  ): () => void {
-    return this.pageEvents.observe(browserPageId, listener)
+  endAgentOnPage(browserPageId: string): void {
+    this.agentActivity.end(browserPageId)
+  }
+
+  /** Shutdown only: no lead listener is told. */
+  forgetAgentLeads(): void {
+    this.agentLedGuestIds.clear()
   }
 
   /** Holds the page's agent marking for one queued command, from queueing until it settles. */
@@ -73,26 +99,25 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
 
   private withdrawPageInputCredit(browserPageId: string): void {
     const pageGuestId =
-      this.webContentsIdByTabId.get(browserPageId) ?? browserPopupPageWebContentsId(browserPageId)
-    const ownerTabId =
-      pageGuestId === null ? null : this.resolveBrowserTabIdForGuestWebContentsId(pageGuestId)
-    this.pageInputCredit.withdraw(ownerTabId ?? browserPageId)
-    const guests = [pageGuestId, ...(ownerTabId ? this.guestIdsInTab(ownerTabId) : [])]
+      this.guests.guestIdByPageId.get(browserPageId) ?? browserPopupPageWebContentsId(browserPageId)
+    const ownerTabId = pageGuestId === null ? null : this.guests.owningPageId(pageGuestId)
+    this.inputCredit.withdraw(ownerTabId ?? browserPageId)
+    const guests = [pageGuestId, ...(ownerTabId ? this.guests.guestIdsInTab(ownerTabId) : [])]
     clearStreamedBrowserClipboardCreditOnAgentWithdraw(guests, ownerTabId, (id) =>
-      this.resolveBrowserTabIdForGuestWebContentsId(id)
+      this.guests.owningPageId(id)
     )
   }
 
   private leadAgentOnPage(browserPageId: string): void {
     const pageGuestId =
-      this.webContentsIdByTabId.get(browserPageId) ?? browserPopupPageWebContentsId(browserPageId)
+      this.guests.guestIdByPageId.get(browserPageId) ?? browserPopupPageWebContentsId(browserPageId)
     // An SSH route popup has no guest policies, so its opener carries the lead.
     const guestId =
       pageGuestId === null
         ? null
         : (resolveBrowserRouteGuestPopupOpener(pageGuestId) ?? pageGuestId)
     // Only attached guests, whose teardown releases the lead.
-    if (guestId !== null && this.policyAttachedGuestIds.has(guestId)) {
+    if (guestId !== null && this.guests.policyAttachedGuestIds.has(guestId)) {
       this.leadAgent(guestId)
     }
   }
@@ -112,10 +137,10 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
   }
 
   /** A popup opened from a page the agent leads starts led too. */
-  protected inheritAgentLead(openerWebContentsId: number, popupWebContentsId: number): void {
+  inheritAgentLead(openerWebContentsId: number, popupWebContentsId: number): void {
     if (
       this.agentLedGuestIds.has(openerWebContentsId) &&
-      this.policyAttachedGuestIds.has(popupWebContentsId)
+      this.guests.policyAttachedGuestIds.has(popupWebContentsId)
     ) {
       this.leadAgent(popupWebContentsId)
     }
@@ -139,12 +164,14 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
     caller: RpcCallerIdentity | undefined,
     execute: () => Promise<T>
   ): Promise<T> {
-    return this.pageInputCredit.during(browserPageId, caller, execute)
+    return this.inputCredit.during(browserPageId, caller, execute)
   }
 
   /** Input injected into this guest's page now is a person's: a paired viewer's relayed click or key press. */
   isPersonCommandRunning(guestWebContentsId: number): boolean {
-    return this.pageInputCredit.isRunningPersonCommand(this.pageIdForGuest(guestWebContentsId))
+    return this.inputCredit.isRunningPersonCommand(
+      this.listedPages.listedPageId(guestWebContentsId)
+    )
   }
 
   /** Credits a guest's activating input (or a DOM-activated tap) to the command delivering it, under the tab a link it opens would join. */
@@ -153,7 +180,7 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
       guestWebContentsId,
       this.isPersonCommandRunning(guestWebContentsId)
     )
-    if (this.pageInputCredit.idle) {
+    if (this.inputCredit.idle) {
       return
     }
     // A viewer's click or tap arrives injected, like an agent's, but is the person's own input.
@@ -162,10 +189,10 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
         resolveBrowserRouteGuestPopupOpener(guestWebContentsId) ?? guestWebContentsId
       )
     }
-    const ownerTabId = this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId)
+    const ownerTabId = this.guests.owningPageId(guestWebContentsId)
     if (ownerTabId) {
       // While an agent command runs in the tab, what the page prints may be that command's.
-      this.pageInputCredit.creditInput(ownerTabId, this.pageIdForGuest(guestWebContentsId), {
+      this.inputCredit.creditInput(ownerTabId, this.listedPages.listedPageId(guestWebContentsId), {
         printable: !this.isAgentCommandRunningInTab(ownerTabId)
       })
     }
@@ -183,12 +210,9 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
   isAgentLeadingGuest(guestWebContentsId: number): boolean {
     return (
       this.isAgentLedGuest(guestWebContentsId) ||
-      this.isAgentUsingPage(this.pageIdForGuest(guestWebContentsId))
+      this.isAgentUsingPage(this.listedPages.listedPageId(guestWebContentsId))
     )
   }
-
-  /** An offscreen page, or a popup one opened: viewers list both as server tabs. */
-  abstract isListedAsServerPage(guestWebContentsId: number): boolean
 
   /**
    * A page's print() opened no dialog here. On a server page, the device whose own input just
@@ -200,15 +224,15 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
     frame: Electron.WebFrameMain | null,
     origin: string
   ): void {
-    const ownerTabId = this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId)
+    const ownerTabId = this.guests.owningPageId(guestWebContentsId)
     // The credit is the tab's, shared with its popups, so a print while an agent command runs on
     // any of them may be that agent's script.
     const pairedDeviceId =
       ownerTabId &&
       frame &&
-      this.isListedAsServerPage(guestWebContentsId) &&
+      this.guests.isListedAsServerPage(guestWebContentsId) &&
       !this.isAgentCommandRunningInTab(ownerTabId)
-        ? this.pageInputCredit.printer(ownerTabId)
+        ? this.inputCredit.printer(ownerTabId)
         : null
     if (pairedDeviceId && frame && ownerTabId) {
       const title = webContents.fromId(guestWebContentsId)?.getTitle() ?? ''
@@ -218,7 +242,7 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
           frame,
           pairedDeviceId,
           title,
-          this.guestIdsInTab(ownerTabId)
+          this.guests.guestIdsInTab(ownerTabId)
         )
       ) {
         return
@@ -228,7 +252,7 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
       return
     }
     // Reach a command on the popup page itself as well as one on the tab that owns it.
-    const pageIds = new Set([this.pageIdForGuest(guestWebContentsId), ownerTabId])
+    const pageIds = new Set([this.listedPages.listedPageId(guestWebContentsId), ownerTabId])
     for (const pageId of pageIds) {
       if (pageId) {
         this.pageEvents.emit(pageId, { kind: 'print', origin })
@@ -236,20 +260,11 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
     }
   }
 
-  /** The tab's page and the popups its page opened. */
-  private guestIdsInTab(browserTabId: string): number[] {
-    const tabGuestId = this.webContentsIdByTabId.get(browserTabId)
-    const popupIds = [...this.popupOwnerContextByGuestId]
-      .filter(([, owner]) => owner.browserTabId === browserTabId)
-      .map(([popupId]) => popupId)
-    return tabGuestId === undefined ? popupIds : [tabGuestId, ...popupIds]
-  }
-
   private isAgentCommandRunningInTab(browserTabId: string): boolean {
     if (this.agentActivity.isExecuting(browserTabId)) {
       return true
     }
-    for (const [popupId, owner] of this.popupOwnerContextByGuestId) {
+    for (const [popupId, owner] of this.guests.popupOwnerByGuestId) {
       if (owner.browserTabId === browserTabId && this.isAgentCommandRunning(popupId)) {
         return true
       }
@@ -257,23 +272,48 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
     return false
   }
 
-  private pageIdForGuest(guestWebContentsId: number): string {
-    return (
-      this.tabIdByWebContentsId.get(guestWebContentsId) ?? browserPopupPageId(guestWebContentsId)
-    )
-  }
-
   handOverAgentActivity(fromPageId: string, toPageId: string): void {
     this.agentActivity.handOver(fromPageId, toPageId)
   }
 
-  protected isAgentCommandRunning(guestWebContentsId: number): boolean {
-    return this.agentActivity.isExecuting(this.pageIdForGuest(guestWebContentsId))
+  private isAgentCommandRunning(guestWebContentsId: number): boolean {
+    return this.agentActivity.isExecuting(this.listedPages.listedPageId(guestWebContentsId))
+  }
+
+  /** An agent's command drives the guest's page on this desktop; a Server page is shown to its viewers instead. */
+  isAgentCommandShownHere(guestWebContentsId: number): boolean {
+    return (
+      !this.guests.isListedAsServerPage(guestWebContentsId) &&
+      this.isAgentCommandRunning(guestWebContentsId)
+    )
   }
 
   /** The page shows "An agent is using this page": a command is queued or one settled within the idle window. */
   isAgentUsingPage(browserPageId: string): boolean {
     return this.agentActivity.isActive(browserPageId)
+  }
+
+  getAgentActivityId(browserPageId: string): string | undefined {
+    return this.agentActivity.activeId(browserPageId)
+  }
+
+  /** The workspace and owning page of a page an agent is driving whose guest lives in `sess`. */
+  findAgentPageInSession(
+    sess: Electron.Session
+  ): { worktreeId: string | null; browserPageId: string } | null {
+    for (const browserPageId of this.agentActivity.activePageIds()) {
+      const guestId =
+        this.listedPages.popupPageGuestId(browserPageId) ??
+        this.guests.guestIdByPageId.get(browserPageId)
+      const guest = guestId === undefined ? undefined : webContents.fromId(guestId)
+      if (guest && !guest.isDestroyed() && guest.session === sess) {
+        return {
+          worktreeId: this.listedPages.getWorktreeIdForTab(browserPageId) ?? null,
+          browserPageId: this.listedPages.getOwningTabIdForPage(browserPageId)
+        }
+      }
+    }
+    return null
   }
 
   /** A stream viewer draws the agent's pointer on the page until the returned stop runs. */
@@ -289,80 +329,16 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
     return this.agentActivity.showPointer(guest, input)
   }
 
-  // Non-capture commands only need the guest itself unthrottled; host paint stays parked.
-  holdGuestActive(guestWebContentsId: number): () => void {
-    const guest = webContents.fromId(guestWebContentsId)
-    return guest && !guest.isDestroyed() ? rendererPublicationThrottle.acquire(guest) : () => {}
-  }
-
-  // Do not await the renderer: minimized or throttled windows must not stall frame capture.
-  holdPaintForCapture(guestWebContentsId: number): () => void {
-    const releaseGuestThrottle = this.holdGuestActive(guestWebContentsId)
-    const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId)
-    const renderer = browserPageId ? this.resolveRendererForBrowserTab(browserPageId) : null
-    if (!browserPageId || !renderer || renderer.isDestroyed()) {
-      return releaseGuestThrottle
-    }
-    let pageHolds = this.capturePaintHolds.get(renderer)
-    if (!pageHolds) {
-      pageHolds = new Map()
-      this.capturePaintHolds.set(renderer, pageHolds)
-    }
-    const holds = pageHolds.get(browserPageId) ?? 0
-    pageHolds.set(browserPageId, holds + 1)
-    if (holds === 0) {
-      sendPaintHold(renderer, browserPageId, true)
-    }
-    let releaseThrottle = (): void => {}
-    let released = false
-    const release = (): void => {
-      if (released) {
-        return
-      }
-      released = true
-      const remaining = (pageHolds.get(browserPageId) ?? 1) - 1
-      if (remaining > 0) {
-        pageHolds.set(browserPageId, remaining)
-      } else {
-        pageHolds.delete(browserPageId)
-        if (pageHolds.size === 0) {
-          this.capturePaintHolds.delete(renderer)
-        }
-        sendPaintHold(renderer, browserPageId, false)
-      }
-      releaseThrottle()
-      releaseGuestThrottle()
-    }
-    try {
-      // Lift throttling so capture retries do not wait on delayed parking changes.
-      releaseThrottle = rendererPublicationThrottle.acquire(renderer)
-    } catch (error) {
-      release()
-      throw error
-    }
-    return release
-  }
-
   // Agent input moves Chromium focus into the guest; the pane restores the user's focus.
   guardUserFocusForAgentInput(guestWebContentsId: number): Promise<() => void> {
-    const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId)
+    const browserPageId = this.guests.owningPageId(guestWebContentsId)
     if (!browserPageId) {
       return Promise.reject(focusGuardUnavailableError('missing_page'))
     }
-    const renderer = this.resolveRendererForBrowserTab(browserPageId)
+    const renderer = this.guests.rendererForPage(browserPageId)
     if (!renderer) {
       return Promise.reject(focusGuardUnavailableError('missing_renderer'))
     }
     return guardPaneFocusForAgentInput(renderer, browserPageId)
   }
-}
-
-// A paint hint must not fail the capture or command it accompanies; disposed frames throw.
-function sendPaintHold(renderer: Electron.WebContents, browserPageId: string, held: boolean): void {
-  if (renderer.isDestroyed()) {
-    return
-  }
-  try {
-    renderer.send('browser:capturePaintHold', { browserPageId, held })
-  } catch {}
 }

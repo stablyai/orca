@@ -4,7 +4,7 @@ import type {
   ApplyViewportOptions,
   HeldAgentViewport,
   ViewportPresetState
-} from './browser-manager-viewport-scroll-state'
+} from './browser-viewport-records'
 
 const deferredFailuresByOptions = new WeakMap<ApplyViewportOptions, Set<'touch' | 'identity'>>()
 

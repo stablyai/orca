@@ -4,7 +4,6 @@ import {
 } from '../../../cdp/input/agent-input-injection'
 import { GrabNativeKeySession } from '../../../element-grab/grab-native-key-session'
 import { isPickedElementPresent } from '../../../element-grab/grab-picked-element'
-import { webContents } from 'electron'
 import {
   requestGrabExecution,
   grabDocumentScope,
@@ -20,10 +19,8 @@ import { clampGrabPayload } from '../../../element-grab/browser-grab-payload'
 import { captureSelectionScreenshot as captureGrabSelectionScreenshot } from '../../../element-grab/browser-grab-screenshot'
 import { captureCleanDocumentPage } from '../../../element-grab/grab-clean-page-capture'
 import type { BrowserCleanPageCapture } from '../../../../../shared/browser/element-grab/browser-grab-clean-capture'
-import {
-  getWorkspaceDocPageGuest,
-  readDocPreviewGuestDocumentUrl
-} from '../../../document-preview/doc-preview-guest-policy'
+import { BrowserGrabSessionController } from '../../../element-grab/browser-grab-session-controller'
+import { readDocPreviewGuestDocumentUrl } from '../../../document-preview/doc-preview-guest-policy'
 import type { BrowserDomNavDirection } from '../../../../../shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserGrabCancelReason,
@@ -33,7 +30,6 @@ import type {
   BrowserGrabScreenshot,
   BrowserGrabLabelAvoidArea
 } from '../../../../../shared/browser/element-grab/browser-grab-types'
-import { BrowserManagerViewport } from '../viewport/browser-manager-viewport'
 import { withoutBrowserPinchZoom } from '../../input/browser-pinch-zoom'
 
 const LABEL_SYNC_ATTEMPTS = 4
@@ -45,16 +41,43 @@ type LabelSync = {
   done: Promise<boolean>
 }
 
-export abstract class BrowserManagerGrab extends BrowserManagerViewport {
+type BrowserElementGrabHost = {
+  /** The page's guest, when this renderer is the one showing it. */
+  getAuthorizedGuest: (
+    browserPageId: string,
+    senderWebContentsId: number
+  ) => Electron.WebContents | null
+  holdPaintForCapture: (guestWebContentsId: number) => () => void
+  /** The page's pick ended, so its guest may be freed again. */
+  onGrabSettled: (browserPageId: string, guest: Electron.WebContents) => void
+}
+
+/** Picks an element on a page: arms the overlay, waits for the choice and captures it. */
+export class BrowserElementGrab {
+  private readonly sessions: BrowserGrabSessionController
   /** One advisory footprint delivery per page; a newer footprint joins it instead of racing it. */
   private readonly labelSyncByTabId = new Map<string, LabelSync>()
+
   /** The annotate palette's footprint per page, re-sent to each newly armed picker. */
   private readonly grabLabelAvoidAreaByTabId = new Map<
     string,
     { area: BrowserGrabLabelAvoidArea; rendererWebContentsId: number }
   >()
+
   /** Private preload key ownership for the current document and hosting renderer. */
   private readonly nativeKeysByTabId = new Map<string, GrabNativeKeySession>()
+
+  constructor(private readonly host: BrowserElementGrabHost) {
+    this.sessions = new BrowserGrabSessionController((pageId, guest) =>
+      this.host.onGrabSettled(pageId, guest)
+    )
+  }
+
+  /** Ends every pick at shutdown; each page's own teardown stops its keys. */
+  cancelAllGrabOps(reason: BrowserGrabCancelReason): void {
+    this.sessions.cancelAll(reason)
+  }
+
   isGrabPickedElementPresent(
     selectionId: string,
     guest: Electron.WebContents,
@@ -68,7 +91,7 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
     area: BrowserGrabLabelAvoidArea | null,
     rendererWebContentsId: number
   ): Promise<boolean> {
-    const guest = this.getAuthorizedGuest(browserTabId, rendererWebContentsId)
+    const guest = this.host.getAuthorizedGuest(browserTabId, rendererWebContentsId)
     const retained = this.grabLabelAvoidAreaByTabId.get(browserTabId)
     // Guest loss permits only its recorded owner to clear the retained footprint.
     if (!guest && (area !== null || retained?.rendererWebContentsId !== rendererWebContentsId)) {
@@ -120,34 +143,8 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
     return sync.done
   }
 
-  /** Authorize tools for browsing and document guests; documents stay outside browsing maps. */
-  getAuthorizedGuest(
-    browserTabId: string,
-    senderWebContentsId: number
-  ): Electron.WebContents | null {
-    const docGuest = getWorkspaceDocPageGuest(browserTabId, senderWebContentsId)
-    if (docGuest) {
-      return docGuest
-    }
-    const registeredRenderer = this.rendererWebContentsIdByTabId.get(browserTabId)
-    if (registeredRenderer == null || registeredRenderer !== senderWebContentsId) {
-      return null
-    }
-    const guestId = this.webContentsIdByTabId.get(browserTabId)
-    if (guestId == null) {
-      return null
-    }
-    const guest = webContents.fromId(guestId)
-    if (!guest || guest.isDestroyed()) {
-      // Clear every per-tab entry when a guest is stale.
-      this.unregisterGuest(browserTabId)
-      return null
-    }
-    return guest
-  }
-
   hasActiveGrabOp(browserTabId: string): boolean {
-    return this.grabSessionController.hasActiveGrabOp(browserTabId)
+    return this.sessions.hasActiveGrabOp(browserTabId)
   }
 
   async setGrabMode(
@@ -232,11 +229,11 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
     guest: Electron.WebContents
   ): Promise<BrowserGrabResult> {
     const keys = this.nativeKeysByTabId.get(browserTabId)
-    const result = await this.grabSessionController.awaitGrabSelection(browserTabId, opId, guest)
+    const result = await this.sessions.awaitGrabSelection(browserTabId, opId, guest)
     if (
       result.kind !== 'selected' &&
       result.kind !== 'context-selected' &&
-      !this.grabSessionController.hasActiveGrabOp(browserTabId) &&
+      !this.sessions.hasActiveGrabOp(browserTabId) &&
       this.nativeKeysByTabId.get(browserTabId) === keys
     ) {
       keys?.stop()
@@ -257,7 +254,7 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
         this.grabLabelAvoidAreaByTabId.delete(browserTabId)
       }
     }
-    this.grabSessionController.cancelGrabOp(browserTabId, reason, opId)
+    this.sessions.cancelGrabOp(browserTabId, reason, opId)
   }
 
   async captureSelectionScreenshot(
@@ -267,7 +264,7 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
     guest: Electron.WebContents
   ): Promise<BrowserGrabScreenshot | null> {
     return captureGrabSelectionScreenshot(rect, guest, selectionId, () =>
-      this.holdPaintForCapture(guest.id)
+      this.host.holdPaintForCapture(guest.id)
     )
   }
 
@@ -278,7 +275,7 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
     // A readback waiting for the lane must not submit after the page moved on to another document.
     const scope = grabDocumentScope(guest)
     const sameDocument = (): boolean => scope.current && grabDocumentScope(guest) === scope
-    const hold = (): (() => void) => this.holdPaintForCapture(guest.id)
+    const hold = (): (() => void) => this.host.holdPaintForCapture(guest.id)
     return captureCleanDocumentPage(guest, signal, hold, sameDocument)
   }
 
