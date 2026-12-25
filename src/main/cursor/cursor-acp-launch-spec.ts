@@ -6,6 +6,8 @@ import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { cursorMinimumVersion } from '../acp/launch/acp-minimum-versions'
 import { deliverCursorInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import type { StructuredAgentSessionHistory } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 // `--resume <id>` reads the terminal store; it cannot open a chat's ACP session.
@@ -15,29 +17,27 @@ const CURSOR_SESSION_HISTORY: StructuredAgentSessionHistory = {
   parseResumeArgs: () => null
 }
 
-// Mirrors cursor-agent's /git.*bash\.exe$/i rule for picking Git Bash from SHELL.
-function isGitBashShell(shell: string): boolean {
-  const lower = shell.toLowerCase()
-  return lower.endsWith('bash.exe') && lower.slice(0, -'bash.exe'.length).includes('git')
-}
-
-// Mitigates a Cursor CLI bug (#50797): with MSYSTEM or a Git SHELL set, cursor-agent runs
-// its hooks in Git Bash but still emits the PowerShell prelude, so every tool call fails.
-// Any other SHELL is a deliberate choice and stays.
+// Mitigates a Cursor CLI bug (#50797): in Git Bash its hooks run in bash but keep their PowerShell prelude.
 function scrubGitBashEnvironment(
   env: Record<string, string>,
-  inherited: NodeJS.ProcessEnv
+  inherited: NodeJS.ProcessEnv,
+  _antigravityChatAuth?: unknown,
+  launchEnv: Readonly<Record<string, string>> = {}
 ): string[] {
   if (process.platform !== 'win32') {
     return []
   }
-  const keys = ['MSYSTEM', 'EXEPATH']
-  if (isGitBashShell(env.SHELL ?? inherited.SHELL ?? '')) {
-    keys.push('SHELL')
-  }
-  for (const key of keys) {
-    delete env[key]
-  }
+  const shell = (
+    readEnvironmentVariable(env, 'SHELL') ??
+    readEnvironmentVariable(inherited, 'SHELL') ??
+    ''
+  ).toLowerCase()
+  // Cursor's own test is /git.*bash\.exe$/i; any other SHELL stays.
+  const isGitBash = shell.includes('git') && shell.endsWith('bash.exe')
+  const keys = ['MSYSTEM', 'EXEPATH', ...(isGitBash ? ['SHELL'] : [])].filter(
+    (key) => readEnvironmentVariable(launchEnv, key) === undefined
+  )
+  deleteEnvKeys(env, keys)
   return keys
 }
 

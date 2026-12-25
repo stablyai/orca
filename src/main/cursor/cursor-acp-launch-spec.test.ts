@@ -16,15 +16,22 @@ afterEach(() => setPlatform(originalPlatform))
 // Both the resolved shell environment and Orca's own process carry the markers.
 async function cursorChildEnv(
   platform: NodeJS.Platform,
-  shell: string
+  shell: string,
+  launchEnv: Record<string, string> = {},
+  shellKey = 'SHELL'
 ): Promise<NodeJS.ProcessEnv> {
   setPlatform(platform)
-  const shellEnv = { MSYSTEM: 'MINGW64', EXEPATH: 'C:\\Program Files\\Git\\bin', SHELL: shell }
+  const shellEnv = {
+    MSYSTEM: 'MINGW64',
+    EXEPATH: 'C:\\Program Files\\Git\\bin',
+    [shellKey]: shell
+  }
   const invocation = await resolveAcpLaunchInvocation(
     CURSOR_LAUNCH_SPEC,
     { variable: 'CURSOR_CONFIG_DIR', path: '/home/me/.cursor' },
     {
       resolveEnvironment: async () => ({ PATH: 'bin', HOME: '/home/me', ...shellEnv }),
+      resolveLaunchEnv: () => launchEnv,
       resolveCommand: () => '/opt/cursor/cursor-agent',
       homePath: '/home/me',
       inheritedEnv: { PATH: 'bin', ...shellEnv },
@@ -47,6 +54,18 @@ it("keeps a Windows user's own non-Git SHELL for the Cursor child", async () => 
   expect(env).not.toHaveProperty('MSYSTEM')
   expect(env).not.toHaveProperty('EXEPATH')
   expect(env.SHELL).toBe(MSYS_ZSH_SHELL)
+})
+
+it('keeps a Git Bash SHELL the user set for Cursor in settings', async () => {
+  const env = await cursorChildEnv('win32', GIT_BASH_SHELL, { SHELL: GIT_BASH_SHELL })
+  expect(env).not.toHaveProperty('MSYSTEM')
+  expect(env).not.toHaveProperty('EXEPATH')
+  expect(env.SHELL).toBe(GIT_BASH_SHELL)
+})
+
+it('drops an inherited Git Bash SHELL whatever its case on Windows', async () => {
+  const env = await cursorChildEnv('win32', GIT_BASH_SHELL, {}, 'Shell')
+  expect(Object.keys(env).map((key) => key.toUpperCase())).not.toContain('SHELL')
 })
 
 it('leaves the Cursor child environment untouched elsewhere', async () => {
