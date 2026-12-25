@@ -167,7 +167,7 @@ it('keeps a pulled-out tab until the host lists its workspace, then only while t
   layouts.set(app, {
     worktreeId: HOST_APP,
     tabs: [],
-    groups: [{ id: 'group-notes', activeTabId: null, tabOrder: [] }]
+    groups: [{ id: 'group-notes', tabOrder: [] }]
   })
   ownership.groups.noteLayoutCommitted()
   await ownership.waitForOwnershipSettled()
