@@ -45,7 +45,12 @@ async function launchOptions(
       }
     }
   )
-  return claudeBotSessionOptions({ instructions: async () => instructions }, [], tools, flags)
+  return claudeBotSessionOptions(
+    { instructions: async () => instructions },
+    NO_LINKED_SKILLS,
+    tools,
+    flags
+  )
 }
 
 // Per-folder sections in the system prompt stop it caching across folders; before 2.1.268 the
@@ -134,7 +139,11 @@ it('denies every MCP tool when a managed-mcp.json rules out strict MCP for a tid
     { instructions: async () => null, readOnly: 'reply-only' },
     NO_LINKED_SKILLS,
     SessionMcpTools.none,
-    { refused: { envToDelete: [], mcpConfig: false }, mcpServersDelivery: 'initialize' },
+    {
+      refused: { envToDelete: [], mcpConfig: false },
+      mcpServersDelivery: 'initialize',
+      excludeDynamicSections: false
+    },
     async () => true
   )
   expect(options.strictMcpConfig).toBeUndefined()
