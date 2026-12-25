@@ -77,7 +77,7 @@ async function settleLocalCreateBase(
           : `Base ref "${baseBranch}" was not found after fetching.`
       )
     const trackingRefPresent = (): Promise<boolean> =>
-      runtime.hasRemoteTrackingRef(repo.path, refresh.base, ...gitOptionArgs)
+      runtime.remoteFetches.hasRemoteTrackingRef(repo.path, refresh.base, ...gitOptionArgs)
     if (!refresh.hadLocalBaseRef && !result.ok) {
       throw missingBaseError()
     }

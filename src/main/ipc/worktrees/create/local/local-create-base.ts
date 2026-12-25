@@ -76,7 +76,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
     repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
     resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
     gitOptions: create.gitOptions,
-    probes: create.runtime
+    probes: create.runtime.remoteFetches
   })
   const [username, chosenBase] = await Promise.all([usernamePromise, chosenBasePromise])
   if (!chosenBase) {
@@ -95,7 +95,7 @@ export async function startLocalCreateBase(
   const { repo, runtime, gitOptionArgs } = create
   const remoteTrackingBase =
     trackingBase ??
-    (await runtime.resolveRemoteTrackingBase(repo.path, baseBranch, ...gitOptionArgs))
+    (await runtime.remoteFetches.resolveRemoteTrackingBase(repo.path, baseBranch, ...gitOptionArgs))
   if (!remoteTrackingBase) {
     return startUntrackedBase(create, baseBranch)
   }
@@ -132,7 +132,7 @@ async function startUntrackedBase(
     return { base, refresh: null, legacyFetch: null }
   }
   emitLocalCreateProgress(create, 'fetching')
-  const legacyFetch = runtime
+  const legacyFetch = runtime.remoteFetches
     .fetchRemoteWithCache(repo.path, 'origin', ...gitOptionArgs)
     .then(() => undefined)
     .catch(() => undefined)
@@ -161,7 +161,11 @@ function refreshTrackingBase(
   { repo, runtime, gitOptionArgs }: LocalWorktreeCreate,
   base: RemoteTrackingBase
 ): Promise<RemoteFetchResult> {
-  return runtime.getOrStartRemoteTrackingBaseRefresh(repo.path, base, ...gitOptionArgs)
+  return runtime.remoteFetches.getOrStartRemoteTrackingBaseRefresh(
+    repo.path,
+    base,
+    ...gitOptionArgs
+  )
 }
 
 async function hasTrackingRef(
@@ -169,7 +173,7 @@ async function hasTrackingRef(
   baseBranch: string,
   base: RemoteTrackingBase
 ): Promise<boolean> {
-  if (await runtime.hasRemoteTrackingRef(repo.path, base, ...gitOptionArgs)) {
+  if (await runtime.remoteFetches.hasRemoteTrackingRef(repo.path, base, ...gitOptionArgs)) {
     return true
   }
   // Confirm true absence before switching to a local fallback so a transient object read error never picks a different branch.
