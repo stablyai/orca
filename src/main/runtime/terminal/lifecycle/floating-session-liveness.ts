@@ -138,8 +138,17 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     this.setupCompletionTokenByPtyId.delete(ptyId)
     this.clearWaitBlockedCheckState(ptyId)
     this.trustDialogStatus.forget(ptyId)
-    this.forgetRetiredPtyOutput(ptyId, pty !== undefined && !processDeathCertified)
-    this.disposeHeadlessTerminalOnExit(ptyId)
+    this.forgetRetiredPtyOutput(ptyId)
+    if (!pty || processDeathCertified) {
+      this.agentPromptExplicitStatusFloorByPtyId.delete(ptyId)
+      this.disposeHeadlessTerminalOnExit(ptyId)
+    } else {
+      // The relay can rediscover this process without supplying its prior screen.
+      const model = this.headlessTerminals.get(ptyId)
+      if (model) {
+        model.prunedRemote = { connectionId: pty.connectionId, incarnationId: pty.incarnationId }
+      }
+    }
     this.terminalRunFacts.delete(ptyId)
     this.disposePtyTitleTracker(ptyId)
     this.invalidatePtyIncarnationHandle(ptyId)

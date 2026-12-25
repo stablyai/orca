@@ -251,6 +251,7 @@ export type RuntimePtyTitleTrackerEntry = {
 
 export type RuntimeHeadlessTerminal = {
   emulator: HeadlessEmulator
+  prunedRemote?: Pick<RuntimePtyWorktreeRecord, 'connectionId' | 'incarnationId'>
   placeholderImages: KittyPlaceholderImages
   outputSequence: number
   writeChain: Promise<void>
