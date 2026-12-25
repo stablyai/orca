@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { testOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { getQuestionTaker } from '../../orchestration/db/messages/mail-taker'
@@ -84,6 +85,64 @@ describe("a Run whose coordinator's terminal ended", () => {
     runtime.intentionalPtyStops.mark('pty-c', 'replaced', null)
     await runtime.onPtyExit('pty-c', 0)
     expect(getQuestionTaker(db, ask())).toBeNull()
+  })
+
+  describe('replaced by a chat that continues its conversation', () => {
+    const CONVERSATION = '4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37'
+    const CHAT = testOrcaSessionId('7e3b9d15-2c4a-4f86-a0b1-5c9e2d7f3b64')
+    const coordinator = () => {
+      const run = db.getRun(runId)
+      return [run?.coordinator_pane_key, run?.coordinator_orca_session_id]
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.spyOn(runtime, 'getAgentProviderSessionRows').mockReturnValue([
+        {
+          paneKey: PANE,
+          connectionId: null,
+          agentType: 'claude',
+          state: 'done',
+          prompt: '',
+          receivedAt: 1,
+          stateStartedAt: 1,
+          providerSession: { key: 'session_id', id: CONVERSATION }
+        }
+      ])
+      runtime.coordinatorPanes.expectReplacementChat('claude', CONVERSATION, [PANE])
+    })
+    afterEach(() => vi.useRealTimers())
+
+    it('hands its Run and open ask to that chat, with no moment without a reader', async () => {
+      const open = ask()
+      await runtime.onPtyExit('pty-c', 0)
+      expect(getQuestionTaker(db, open)).toBeNull()
+
+      runtime.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
+      await vi.advanceTimersByTimeAsync(60_000)
+
+      expect(coordinator()).toEqual([null, CHAT])
+      expect(getQuestionTaker(db, open)).toBeNull()
+    })
+
+    it('retires the Run when no chat follows', async () => {
+      const open = ask()
+      await runtime.onPtyExit('pty-c', 0)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(coordinator()).toEqual([null, null])
+      expect(getQuestionTaker(db, open)).toBe('dropped:no-reader')
+    })
+
+    it('leaves the Run with a terminal that still runs, or with who took it meanwhile', async () => {
+      runtime.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
+      expect(coordinator()).toEqual([PANE, null])
+
+      await runtime.onPtyExit('pty-c', 0)
+      const taken = `tab_n:${OTHER_LEAF}`
+      db.bindRun({ runId, coordinatorHandle: 'term_n', coordinatorPaneKey: taken })
+      runtime.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
+      expect(coordinator()).toEqual([taken, null])
+    })
   })
 
   /** Closes slept tab_s from the window; `moved` also keeps its leaf in another tab, as a move does. */

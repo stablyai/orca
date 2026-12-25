@@ -356,6 +356,105 @@ it('keeps credentialed MCP definitions intact across settings and global and pro
   }
 })
 
+it('drops copied project MCP servers when default omits mcpServers or removes project', async () => {
+  const fixture = profileFixture()
+  const source = join(fixture.userHome, '.claude.json')
+  const target = join(fixture.profileHome, '.claude.json')
+  const copied = { command: 'old' }
+  const added = { command: 'mine' }
+
+  // Removing the mcpServers key from a project entry drops unedited copies and clears the digest.
+  writeFileSync(
+    source,
+    JSON.stringify({
+      projects: {
+        repo: { hasTrustDialogAccepted: true, mcpServers: { removed: copied } }
+      }
+    })
+  )
+  await provisionClaudeProfile(fixture)
+  writeFileSync(
+    target,
+    JSON.stringify({
+      projects: {
+        repo: { hasTrustDialogAccepted: true, mcpServers: { removed: copied, added } }
+      }
+    })
+  )
+  writeFileSync(source, JSON.stringify({ projects: { repo: { hasTrustDialogAccepted: true } } }))
+  await provisionClaudeProfile(fixture)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    projects: { repo: { hasTrustDialogAccepted: true, mcpServers: { added } } }
+  })
+
+  // Re-adding the same server on the account later is kept because its copy digest was cleared.
+  writeFileSync(
+    target,
+    JSON.stringify({
+      projects: {
+        repo: { hasTrustDialogAccepted: true, mcpServers: { removed: copied, added } }
+      }
+    })
+  )
+  await provisionClaudeProfile(fixture)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    projects: {
+      repo: { hasTrustDialogAccepted: true, mcpServers: { removed: copied, added } }
+    }
+  })
+
+  // Removing the project entry altogether from the default config drops unedited copies too.
+  writeFileSync(
+    source,
+    JSON.stringify({
+      projects: {
+        solo: { mcpServers: { removed: copied } },
+        mixed: { mcpServers: { removed: copied } }
+      }
+    })
+  )
+  await provisionClaudeProfile(fixture)
+  writeFileSync(
+    target,
+    JSON.stringify({
+      projects: {
+        solo: { mcpServers: { removed: copied } },
+        mixed: { mcpServers: { removed: copied, added } }
+      }
+    })
+  )
+  writeFileSync(source, JSON.stringify({}))
+  await provisionClaudeProfile(fixture)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    projects: { mixed: { mcpServers: { added } } }
+  })
+})
+
+it('keeps copied project MCP servers while the default projects are malformed', async () => {
+  const fixture = profileFixture()
+  const source = join(fixture.userHome, '.claude.json')
+  const target = join(fixture.profileHome, '.claude.json')
+  const record = join(fixture.profileHome, '..', 'claude-state-sync.json')
+  const servers = { copy: { command: 'old' } }
+  writeFileSync(source, JSON.stringify({ projects: { repo: { mcpServers: servers } } }))
+  await provisionClaudeProfile(fixture)
+  const saved = [readFileSync(target, 'utf8'), readFileSync(record, 'utf8')]
+
+  for (const malformed of [
+    '{"projects":{"repo":',
+    '{"projects":[]}',
+    '{"projects":{"repo":null}}'
+  ]) {
+    writeFileSync(source, malformed)
+    await provisionClaudeProfile(fixture)
+    expect([readFileSync(target, 'utf8'), readFileSync(record, 'utf8')]).toEqual(saved)
+  }
+
+  writeFileSync(source, '{"projects":{}}')
+  await provisionClaudeProfile(fixture)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ projects: {} })
+})
+
 it.skipIf(process.platform === 'win32')(
   'keeps legacy account state out of linked settings',
   async () => {
