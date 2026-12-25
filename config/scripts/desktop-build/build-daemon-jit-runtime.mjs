@@ -7,7 +7,6 @@ import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
 import { BUN_AOT_TYPED_SOURCE_ARGS } from './bun-aot-typed-source.mjs'
-import { packDaemonJitAsset } from './daemon-jit-release-asset.mjs'
 import { assertMacBunUuid, compileWithBun } from './mac-bun-compiler.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
@@ -49,8 +48,6 @@ const compiled = compileWithBun(
     '--define',
     '__ORCA_BUN_AOT__=true',
     '--define',
-    '__ORCA_DAEMON_JIT__=true',
-    '--define',
     `__ORCA_DAEMON_VERSION__=${JSON.stringify(appVersion)}`,
     ...['electron', 'node-pty', '@parcel/watcher', 'fsevents', 'cpu-features'].flatMap((name) => [
       '--external',
@@ -81,9 +78,6 @@ const identity = assertSucceeded(
 ).trim()
 if (identity !== `${appVersion} ${process.platform}-${process.arch}`) {
   throw new Error(`Built the wrong runtime: ${identity}`)
-}
-if (process.argv.includes('--release-asset')) {
-  packDaemonJitAsset(outFile, outDir)
 }
 console.log(
   `[build-daemon-jit] Built ${outFile} (${(statSync(outFile).size / 1024 / 1024).toFixed(1)}MB)`
