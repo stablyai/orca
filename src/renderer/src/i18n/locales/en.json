@@ -31406,6 +31406,24 @@
     }
   },
   "bots": {
+    "pins": {
+      "pinFile": "Pin file to Home",
+      "unpinFile": "Unpin file",
+      "pinMessage": "Pin message to Home",
+      "unpinMessage": "Unpin message",
+      "storageError": "Couldn’t save pinned items on this computer.",
+      "search": "Search pins",
+      "added": "Pinned to Home",
+      "unavailable": "Could not open this pin. Check the source and your access.",
+      "heading": "Pinned",
+      "unpin": "Unpin",
+      "removeName": "Unpin {{name}}",
+      "removed": "Unpinned",
+      "readError": "Could not read pinned items.",
+      "noMatch": "No matching pins",
+      "pin": "Pin to Home",
+      "message": "Message"
+    },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
       "unshared": "This agent is no longer shared."

@@ -31350,6 +31350,24 @@
     "openDiff": "打开差异"
   },
   "bots": {
+    "pins": {
+      "pinFile": "固定文件到主页",
+      "unpinFile": "取消固定文件",
+      "pinMessage": "固定消息到主页",
+      "unpinMessage": "取消固定消息",
+      "storageError": "无法在本机保存固定内容。",
+      "unpin": "取消固定",
+      "pin": "固定到主页",
+      "message": "消息",
+      "removed": "已取消固定",
+      "added": "已固定到主页",
+      "search": "搜索固定内容",
+      "unavailable": "无法打开固定内容，请检查来源和访问权限。",
+      "heading": "固定",
+      "removeName": "取消固定「{{name}}」",
+      "readError": "无法读取固定内容。",
+      "noMatch": "没有匹配的固定内容"
+    },
     "connectorBrowser": {
       "openIn": "打开方式…",
       "regularBrowser": "此电脑的默认浏览器",

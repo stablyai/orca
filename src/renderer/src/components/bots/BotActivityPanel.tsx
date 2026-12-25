@@ -16,6 +16,7 @@ import { useBotNeedsYouCount, useBotNow } from './use-bot-now'
 import { updateBotReporting } from './bot-update-reporting'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotPanelHeader } from './BotPanelHeader'
+import { BotHomePins } from './pins/BotHomePins'
 import { BotProjectContextChip } from './BotProjectContextChip'
 import {
   BOT_PANEL_STICKY_HEADER_CLEARANCE,
@@ -370,6 +371,10 @@ function BotActivityTab({
             onClear: () => search.dismiss(true)
           }}
         />
+      </fieldset>
+      {/* Local pins remain searchable and removable while the host is offline. */}
+      {!search.searching && !readOnly ? <BotHomePins bot={bot} offline={offline} /> : null}
+      <fieldset disabled={offline} className="contents">
         {!search.searching ? (
           <>
             <BotProjectContextChip

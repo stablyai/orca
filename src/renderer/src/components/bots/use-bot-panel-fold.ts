@@ -3,6 +3,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 
 // Items groups: the stored flag says the owner flipped the group's default.
 export type BotPanelFoldId =
+  | 'pins'
   | 'automations'
   | 'suggestions'
   | 'items-needs_you'
