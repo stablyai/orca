@@ -64,11 +64,12 @@ export function findHookPolicyRepo(
   state: Pick<AppState, 'repos' | 'projectGroups'>,
   repoId: string,
   scriptKind: string,
-  hostId?: ExecutionHostId
+  hostId?: ExecutionHostId,
+  includeClientSetupSettings = false
 ) {
   const found = findHookRepo(state, repoId, hostId)
   const row = scriptKind === 'setup' ? state.repos.find((repo) => repo === found) : undefined
-  return row ? withClientSetupSettings(row, state.repos) : found
+  return row && includeClientSetupSettings ? withClientSetupSettings(row, state.repos) : found
 }
 
 /** Inspect on the captured runtime owner, then explicit host, then repo owner; never substitute focused host, including server-owned SSH repos. */
