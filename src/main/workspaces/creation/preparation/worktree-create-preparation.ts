@@ -41,6 +41,7 @@ import {
   finalizePreparedWorktree
 } from '../../../git/worktrees/creation/worktree-create-preparation'
 import { hasBranchConditionalConfigInclude } from '../../../git/worktrees/creation/worktree-cow-config-fingerprint'
+import { supportsJjWorkspaces } from '../../../git/worktrees/jj/jj-command'
 import { warmCowTemplateInBackground } from '../../../git/worktrees/creation/worktree-cow-template'
 import {
   getLocalProjectWorktreeGitOptions,
@@ -114,7 +115,8 @@ async function prepareWorktreeCreateInBackground(
     canonicalBaseRef(repo.path, baseBranch, options),
     hasBranchConditionalConfigInclude(repo.path, options)
   ])
-  if (hasBranchInclude) {
+  // jj must register a workspace itself; a checkout prepared by Git cannot become one.
+  if (hasBranchInclude || (await supportsJjWorkspaces(repo.path, options))) {
     return
   }
   // Project removal already released this repo's checkouts; arming one now would orphan it.

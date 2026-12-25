@@ -44,6 +44,7 @@ import {
 } from './status-branch-line-total-input'
 import { reconcileDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-status'
 import { markRecursiveSubmoduleRestores } from '../submodules/submodule-restore-recurse'
+import { attachHeadToJjBookmark } from '../../worktrees/jj/jj-bookmark-head'
 import { withRepositoryGitCause } from '../../repository-git-cause'
 
 export async function getStatus(
@@ -147,7 +148,11 @@ async function runGetStatus(
   }
 
   let entries: GitStatusEntry[] = []
-  const { head, branch, upstreamName, upstreamAheadBehind } = parser.branch
+  const { head, upstreamName, upstreamAheadBehind } = parser.branch
+  let { branch } = parser.branch
+  if (statusSucceeded && head && !branch) {
+    branch = (await attachHeadToJjBookmark(worktreePath, head, options)) ?? undefined
+  }
   // Node filesystem probes need host paths even when Git reports guest spellings.
   const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
 

@@ -24,6 +24,7 @@ import {
   consumePreparedWorktreeCreate,
   type PreparationRearmHolder
 } from './preparation/worktree-create-preparation'
+import { supportsJjWorkspaces } from '../../git/worktrees/jj/jj-command'
 import type { WorktreeCreateTimingRecorder } from './worktree-create-timing'
 import { exactNameLateCollision } from './worktree-create-exact-name'
 
@@ -143,7 +144,8 @@ async function runWorktreeAdd(args: LocalWorktreeCheckoutArgs): Promise<AddWorkt
     !sparse &&
     !checkoutExistingBranch &&
     branchIntent !== 'open-existing-v2' &&
-    branchIntent !== 'create-exact'
+    branchIntent !== 'create-exact' &&
+    !(await supportsJjWorkspaces(repo.path, args.gitOptions))
   ) {
     const prepared = await consumePreparedWorktreeCreate({
       repoPath: repo.path,

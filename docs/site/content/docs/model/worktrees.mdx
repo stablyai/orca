@@ -30,6 +30,17 @@ Submitting the Create Worktree dialog closes it immediately — the `git fetch` 
 
 If the local base branch has commits missing from its remote, Orca may offer **Sync** on the notice shown during creation. Sync saves those commits on a new backup branch, then moves the local base branch to the remote tip. **Undo** restores the previous base tip if it has not moved since; the backup branch remains. Sync is offered only when Orca can count the local-only commits and the base branch is not checked out in a worktree; shallow repositories and SSH workspaces are not supported for this action.
 
+## Jujutsu (jj) repositories
+
+<Callout title="Experimental">Jujutsu support is new and may change.</Callout>
+
+If a project has a `.jj` directory next to `.git`, Orca creates each workspace with `jj workspace add`, so `jj` works inside it. There is nothing to turn on. It needs jj 0.48 or newer and Git 2.48 or newer on the machine that holds the project; otherwise Orca creates a plain Git worktree.
+
+- Diffs, commits, and history in Orca still go through Git.
+- jj leaves your bookmark behind when you commit. Move it to the new commit (`jj bookmark move <name> --to @-`) and Orca shows the branch again, along with its pull request once that is pushed.
+- Deleting a workspace also removes it from `jj workspace list`. Commits stay in the jj repo.
+- Sparse checkouts, WSL projects, and Task Folders still use plain Git worktrees. Repositories without a `.git` directory are not supported.
+
 ## Start-from picker
 
 When creating a worktree, the **Branch from** control in the New Workspace composer sets the starting ref. This can be:

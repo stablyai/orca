@@ -29,7 +29,9 @@ import {
   gitExecOptions,
   normalizeLocalBranchRef
 } from '../worktree-operation-options'
+import { trackRemovalWriters } from './worktree-removal-writers'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
+import { forgetRemovedJjWorkspace } from '../jj/jj-workspace-records'
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
 import { bumpWorktreeScanGeneration, listWorktreeGraph } from '../catalog/worktree-scan-cache'
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
@@ -100,6 +102,7 @@ export async function removeWorktree(
     await assertWindowsCheckoutMissing(worktreePath)
   }
   await removeUnusedSharedLinkExcludes(repoPath, workerOptions)
+  await forgetRemovedJjWorkspace(repoPath, worktreePath, options)
   return result
 }
 
@@ -253,6 +256,7 @@ export async function finishUnregisteredWorktreeRemoval(
       (error: unknown) =>
         console.warn(`[git] targeted worktree remove failed for ${worktreePath}`, error)
     )
+    await forgetRemovedJjWorkspace(repoPath, worktreePath, options)
     return await deleteBranchOfUnregisteredWorktree(repoPath, worktreePath, branch, workerOptions)
   } finally {
     await Promise.all(writers)
@@ -285,25 +289,6 @@ export async function deleteBranchOfUnregisteredWorktree(
     invalidateSparseCheckoutState(repoPath, worktreePath)
     bumpWorktreeScanGeneration(repoPath)
   }
-}
-
-function trackRemovalWriters(options: RemoveWorktreeOptions): {
-  writers: Promise<void>[]
-  options: RemoveWorktreeOptions
-} {
-  const writers: Promise<void>[] = []
-  const observe = options.observeChildTermination
-  // uv_spawn can block even for async Git; keep native process creation off Electron's UI loop.
-  const workerOptions: RemoveWorktreeOptions = {
-    ...(process.platform === 'darwin' ? { ...options, spawnOnWorkerThread: true } : options),
-    observeChildTermination: (terminated, writes) => {
-      observe?.(terminated, writes)
-      if (writes) {
-        writers.push(terminated)
-      }
-    }
-  }
-  return { writers, options: workerOptions }
 }
 
 // Git can exit 0 leaving the emptied checkout directory; finish that accepted delete.

@@ -24,6 +24,8 @@ import { formatWorktreeStartPoint } from './worktree-base-ref-probe'
 import { createWorktreeCheckoutProgressReader } from './worktree-checkout-progress'
 import { addWorktreeWithCowTemplate } from './worktree-cow-add'
 import { getReadyCowTemplate } from './worktree-cow-template'
+import { supportsJjWorkspaces } from '../jj/jj-command'
+import { addJjWorkspace } from '../jj/jj-workspace-add'
 
 export {
   configurePushAutoSetupRemote,
@@ -109,35 +111,48 @@ async function performAddWorktree(
       ? createWorktreeCheckoutProgressReader(options.onCheckoutProgress)
       : null
   const workspaceRoot = dirname(worktreePath)
+  // Sparse checkouts stay on Git: jj ignores Git's sparse rules and would record the rest as deleted.
+  const useJjWorkspace = !noCheckout && (await supportsJjWorkspaces(repoPath, options))
   const useCowTemplate =
     !noCheckout &&
+    !useJjWorkspace &&
     getReadyCowTemplate(repoPath, workspaceRoot) !== null &&
     (await supportsGitHookRun(repoPath, options))
 
   try {
-    await (useCowTemplate
-      ? addWorktreeWithCowTemplate({
-          repoPath,
-          workspaceRoot,
-          worktreePath,
-          branch,
-          base: baseContext ? { ...baseContext, startPoint } : undefined,
-          gitAddArgs: args,
-          checkoutWorkersArgs,
-          ...(checkoutProgress ? { onCheckoutStderr: checkoutProgress.read } : {}),
-          options
-        })
-      : runWorktreeAddWithMissingRegistrationRecovery({
+    await (useJjWorkspace
+      ? addJjWorkspace({
           repoPath,
           worktreePath,
           branch,
-          base: baseContext ? { ...baseContext, startPoint } : undefined,
-          addArgs: args,
+          startPoint,
           checkoutWorkersArgs,
-          noCheckout,
           options,
-          onStderr: checkoutProgress?.read
-        }))
+          ...(checkoutProgress ? { onStderr: checkoutProgress.read } : {})
+        })
+      : useCowTemplate
+        ? addWorktreeWithCowTemplate({
+            repoPath,
+            workspaceRoot,
+            worktreePath,
+            branch,
+            base: baseContext ? { ...baseContext, startPoint } : undefined,
+            gitAddArgs: args,
+            checkoutWorkersArgs,
+            ...(checkoutProgress ? { onCheckoutStderr: checkoutProgress.read } : {}),
+            options
+          })
+        : runWorktreeAddWithMissingRegistrationRecovery({
+            repoPath,
+            worktreePath,
+            branch,
+            base: baseContext ? { ...baseContext, startPoint } : undefined,
+            addArgs: args,
+            checkoutWorkersArgs,
+            noCheckout,
+            options,
+            onStderr: checkoutProgress?.read
+          }))
   } catch (error) {
     // Settle the refresh before leaving the caller's maintenance pause on failure.
     await baseContext?.pendingLocalBaseRefRefresh
