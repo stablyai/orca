@@ -19,6 +19,7 @@ import type {
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { assertEditorBufferInvariant } from '../../slices/editor/buffers/editor-buffer-record-lifecycle'
+import { applyOpenFileToState } from '../../slices/editor/opening/open-file-apply'
 import { NO_HELD_TABS } from './workspace-layout-frame-held-tabs'
 import {
   fullLayoutFrameBuildPatch,
@@ -290,6 +291,56 @@ describe('layout-frame editor draft hydration across window moves', () => {
     winA.store.getState().setEditorDraft(FILE_A, 'local-typing v3')
     deliverRecordsUpdate(winA, commitSession)
     expect(winA.store.getState().editorDrafts[FILE_A]).toBe('local-typing v3')
+  })
+
+  it('a file opened here while another window holds its tab takes the unsaved text the tab returns with', () => {
+    const main = createWindow('main')
+    const tabWindow = createWindow('tab-window')
+    const sessionWith = (dirtyDraftContent: string): WorkspaceSessionState =>
+      buildMainSession([
+        {
+          filePath: FILE_A,
+          relativePath: 'server.ts',
+          dirtyDraftContent,
+          lastKnownDiskSignature: 'sig-1'
+        }
+      ])
+    const openInMain = (): void => {
+      main.store.setState((state) =>
+        applyOpenFileToState(
+          state,
+          {
+            filePath: FILE_A,
+            relativePath: 'server.ts',
+            worktreeId: WS_KEY,
+            language: 'typescript',
+            mode: 'edit'
+          },
+          undefined,
+          {
+            editorItemFileId: FILE_A,
+            editorItemTargetGroupId: undefined,
+            editorItemIsPreview: false,
+            refused: false
+          }
+        )
+      )
+    }
+    deliverOwnerTransfer(null, main, sessionWith('typed in main'))
+    deliverOwnerTransfer(main, tabWindow, sessionWith('typed in main'))
+    openInMain()
+    expect(main.store.getState().openFiles.map((file) => file.isDirty)).toEqual([false])
+
+    deliverOwnerTransfer(tabWindow, main, sessionWith('typed in main, then in the tab window'))
+    expect(main.store.getState().editorDrafts[FILE_A]).toBe('typed in main, then in the tab window')
+    expect(main.store.getState().openFiles.map((file) => file.isDirty)).toEqual([true])
+
+    // Text typed here on such a record is this window's own and stays.
+    deliverOwnerTransfer(main, tabWindow, sessionWith('typed in the tab window'))
+    openInMain()
+    main.store.getState().setEditorDraft(FILE_A, 'typed here')
+    deliverOwnerTransfer(tabWindow, main, sessionWith('typed in the tab window'))
+    expect(main.store.getState().editorDrafts[FILE_A]).toBe('typed here')
   })
 
   it('ABA local edit back to baseline text does not adopt a lagging echo of the intermediate keystroke', () => {
