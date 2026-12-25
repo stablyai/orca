@@ -36,13 +36,20 @@ afterEach(() => {
 })
 
 /** One fake /proc entry, as the kernel writes its status file. */
-function fakeProcess(pid: number, fields: { name: string; ppid?: number; uid?: number }): void {
+function fakeProcess(
+  pid: number,
+  fields: { name: string; ppid?: number; uid?: number; argv?: string[] }
+): void {
   const dir = join(proc, String(pid))
   mkdirSync(dir, { recursive: true })
   const uid = fields.uid ?? me
   writeFileSync(
     join(dir, 'status'),
     `Name:\t${fields.name}\nState:\tS (sleeping)\nPPid:\t${fields.ppid ?? 1}\nUid:\t${uid}\t${uid}\t0\t0\n`
+  )
+  writeFileSync(
+    join(dir, 'cmdline'),
+    (fields.argv ?? [fields.name]).map((arg) => `${arg}\0`).join('')
   )
 }
 
@@ -105,6 +112,22 @@ describe.skipIf(process.platform === 'win32')('WSL distro holder script', () => 
     fakeProcess(601, { name: 'bash', ppid: 600 })
     fakeProcess(502, { name: 'tmux', ppid: 501 })
     expect(await holderOutcome()).toBe('tmux bash\n')
+  })
+
+  it('lets go beside another holder, leaving it the request', async () => {
+    fakeProcess(800, {
+      name: 'sh',
+      argv: ['/bin/sh', '-c', 'first line\nlast line', WSL_DISTRO_HOLDER_MARKER]
+    })
+    fakeProcess(801, { name: 'sleep', ppid: 800 })
+    expect(await holderOutcome()).toBe('exit 0')
+    expect(existsSync(join(home, '.orca', ORCAD_WSL_HOLDER_RELEASE_FILENAME))).toBe(true)
+  })
+
+  it("still holds for the user's own script and its sleep", async () => {
+    fakeProcess(800, { name: 'sh', argv: ['sh', './backup.sh'] })
+    fakeProcess(801, { name: 'sleep', ppid: 800 })
+    expect(await holderOutcome()).toBe('sh sleep\n')
   })
 
   it('still holds for a login that is not root, or a non-shell a login profile exec-ed', async () => {

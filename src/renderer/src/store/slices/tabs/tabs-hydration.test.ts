@@ -55,3 +55,16 @@ describe('startup restore of a pane whose active tab was a diff', () => {
     expect(group?.activeTabId).toBe('t2')
   })
 })
+
+describe('restore of a window that shares a workspace', () => {
+  it("keeps its saved split in front although main's first frame brings the splits", () => {
+    const store = createTestStore()
+    store.getState().hydrateTabsSession({
+      ...getDefaultWorkspaceSession(),
+      unifiedTabs: {},
+      tabGroups: {},
+      activeGroupIdByWorktree: { [WORKTREE]: 'g2' }
+    })
+    expect(store.getState().activeGroupIdByWorktree[WORKTREE]).toBe('g2')
+  })
+})

@@ -13,6 +13,7 @@ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-
 import { resolveBrowserSessionTabTarget } from '../browser/browser-session-tab-target'
 import { resolveWindowTabIdForHostTab } from '../session-tabs/host-session-tab-target'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
+import { CLOSE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import { isBotPage } from '@/components/bots/bot-workspace'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import {
@@ -161,6 +162,14 @@ export function routeRuntimeTerminalSplitRequest(request: RendererTerminalSplitR
   requestBackgroundTerminalWorktreeMount({ worktreeId, tabIds: [request.tabId] })
 }
 
+function dismissWorkspaceOverlays(): void {
+  const { agentDashboardDrawerOpen, setAgentDashboardDrawerOpen } = useAppStore.getState()
+  if (agentDashboardDrawerOpen) {
+    setAgentDashboardDrawerOpen(false)
+  }
+  window.dispatchEvent(new CustomEvent(CLOSE_WORKSPACE_BOARD_EVENT))
+}
+
 export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(window.api.ui.onSplitTerminal(routeRuntimeTerminalSplitRequest))
 
@@ -172,9 +181,12 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
     })
   )
 
-  // Why: during an in-place renderer reload an older preload can linger; keep this listener additive at that seam.
+  // Why: during an in-place renderer reload an older preload can linger; keep these listeners additive at that seam.
   if (window.api.ui.onSetPaneTitle) {
     unsubs.push(window.api.ui.onSetPaneTitle(applyRuntimePaneTitle))
+  }
+  if (window.api.ui.onDismissWorkspaceOverlays) {
+    unsubs.push(window.api.ui.onDismissWorkspaceOverlays(dismissWorkspaceOverlays))
   }
 
   unsubs.push(

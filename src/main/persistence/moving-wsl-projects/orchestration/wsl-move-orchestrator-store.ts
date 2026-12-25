@@ -33,7 +33,12 @@ const blockerSchema = lazyZodSchema(() =>
       'scrollback-too-large'
     ]),
     ids: z.array(z.string()),
-    actions: z.array(z.enum(['wait', 'end', 'skip-project', 'clear-scrollback']))
+    actions: z.array(z.enum(['wait', 'end', 'skip-project', 'clear-scrollback'])),
+    chats: z
+      .array(
+        z.object({ sessionId: z.string(), workspaceId: z.string(), title: z.string().nullable() })
+      )
+      .optional()
   })
 )
 
@@ -90,7 +95,7 @@ const stateSchema = lazyZodSchema(() =>
         .optional()
         .catch(undefined)
     }),
-    // Older builds' R38 Restore offer: the Restore is retired, so it offers the new host instead.
+    // Older builds' Restore offer for a replaced distro: the Restore is retired, so it offers the new host instead.
     z.object({ kind: z.literal('restore-offered') }).transform(() => ({
       kind: 'distro-replaced' as const
     }))

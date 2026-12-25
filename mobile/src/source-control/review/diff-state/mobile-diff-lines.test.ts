@@ -88,4 +88,15 @@ describe('buildMobileDiffLines', () => {
       marker
     ])
   })
+
+  it('ignores trailing whitespace on an unterminated last line', () => {
+    expect(
+      buildMobileDiffLines('host=localhost\nport=8080', 'host=localhost\nport=8080   ', {
+        ignoreTrimWhitespace: true
+      }).lines
+    ).toEqual([
+      { kind: 'context', text: 'host=localhost', oldLineNumber: 1, newLineNumber: 1 },
+      { kind: 'context', text: 'port=8080   ', oldLineNumber: 2, newLineNumber: 2 }
+    ])
+  })
 })

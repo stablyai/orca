@@ -34,7 +34,12 @@ type OrcadServerTarballIdentity = { appVersion: string; orcadVersion: string; ta
 
 export type OrcadServerTarballManifest =
   | (OrcadServerTarballIdentity & { runtime: 'node'; nodeVersion: string })
-  | (OrcadServerTarballIdentity & { runtime: 'standalone-bun' })
+  | (OrcadServerTarballIdentity & {
+      runtime: 'standalone-bun'
+      /** The Bun version compiled in, and the Node build of the same release packed beside it. */
+      bunVersion?: string
+      fallback?: { orcadVersion: string; nodeVersion: string }
+    })
 
 export type OrcadPendingActivationIntent = {
   schemaVersion: 1
@@ -87,9 +92,22 @@ export function parseOrcadServerTarballManifest(raw: string): OrcadServerTarball
   if (runtime === undefined && nodeVersion) {
     return { runtime: 'node', appVersion, orcadVersion, target, nodeVersion }
   }
-  return runtime === 'standalone-bun' && nodeVersion === undefined
-    ? { runtime, appVersion, orcadVersion, target }
-    : null
+  if (runtime !== 'standalone-bun' || nodeVersion !== undefined) {
+    return null
+  }
+  const bunVersion = fields.get('bun')
+  const fallbackOrcad = fields.get('fallback-orcad')
+  const fallbackNode = fields.get('fallback-node')
+  return {
+    runtime,
+    appVersion,
+    orcadVersion,
+    target,
+    ...(bunVersion ? { bunVersion } : {}),
+    ...(fallbackOrcad && fallbackNode
+      ? { fallback: { orcadVersion: fallbackOrcad, nodeVersion: fallbackNode } }
+      : {})
+  }
 }
 
 function parseRecord(raw: string): Map<string, unknown> | null {

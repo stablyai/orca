@@ -16,31 +16,48 @@ const BILLING_ENV = [
   'CLAUDE_CODE_USE_FOUNDRY'
 ]
 
-async function readEffectiveClaudeAuthEnv(configDir?: string, launchEnv?: Record<string, string>) {
+export async function readClaudeAuthSources(
+  configDir?: string,
+  launchEnv?: Record<string, string>
+) {
   // The router resolves CLAUDE_CONFIG_DIR from the login shell, as the Keychain lookup does.
   const userDir = launchEnv
     ? readUserClaudeConfigDir(launchEnv)
     : (getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env))
   const configEnv = launchEnv ?? (userDir ? { CLAUDE_CONFIG_DIR: userDir } : {})
-  const [shellEnv, user] = await Promise.all([
+  const [shellEnv, user, globalConfig] = await Promise.all([
     // Cached only: a usage poll never starts shell work.
     launchEnv ?? hostShellEnvironment(true).catch(() => ({})),
     readClaudeSettingsFile(
       join(configDir || userDir || join(homedir(), '.claude'), 'settings.json')
-    )
+    ),
+    readClaudeGlobalConfig(configEnv)
   ])
   const managedEnv =
     launchEnv ?? overlayEnvironmentVariables(process.env, shellEnv, process.platform)
   const managed = await readClaudeSettingsFile(claudeManagedSettingsFile(managedEnv))
+  const hasKey =
+    [user, managed, globalConfig ?? {}].some((settings) => isSet(settings.apiKeyHelper)) ||
+    isSet(globalConfig?.primaryApiKey)
+  return { configEnv, shellEnv, user, managed, hasKey }
+}
+
+async function readEffectiveClaudeAuthEnv(configDir?: string, launchEnv?: Record<string, string>) {
+  const sources = await readClaudeAuthSources(configDir, launchEnv)
   // Claude layers settings env over its launch env, managed settings last.
   const effective = new Map<string, unknown>()
-  for (const env of [launchEnv ? {} : process.env, shellEnv, user.env, managed.env]) {
+  for (const env of [
+    launchEnv ? {} : process.env,
+    sources.shellEnv,
+    sources.user.env,
+    sources.managed.env
+  ]) {
     for (const [key, value] of Object.entries(env)) {
       // Windows env names ignore case.
       effective.set(process.platform === 'win32' ? key.toUpperCase() : key, value)
     }
   }
-  return { configEnv, user, managed, effective }
+  return { ...sources, effective }
 }
 
 /** True when CLAUDE_CODE_OAUTH_TOKEN is set in Claude's effective launch/settings env. */
@@ -57,15 +74,8 @@ export async function claudeUsesNonSubscriptionAuth(
   configDir?: string,
   launchEnv?: Record<string, string>
 ): Promise<boolean> {
-  const { configEnv, user, managed, effective } = await readEffectiveClaudeAuthEnv(
-    configDir,
-    launchEnv
-  )
-  const globalConfig = await readClaudeGlobalConfig(configEnv)
-  if (
-    [user, managed, globalConfig ?? {}].some((settings) => isSet(settings.apiKeyHelper)) ||
-    isSet(globalConfig?.primaryApiKey)
-  ) {
+  const { configEnv, hasKey, effective } = await readEffectiveClaudeAuthEnv(configDir, launchEnv)
+  if (hasKey) {
     return true
   }
   for (const name of BILLING_ENV) {

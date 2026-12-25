@@ -80,6 +80,7 @@ function mount(
 ) {
   const input = {
     bot: BOT,
+    changes: null,
     entryKey: 'bot',
     views: viewsOf(chats),
     readChats: chats,

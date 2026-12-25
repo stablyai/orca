@@ -2,6 +2,11 @@ import type {
   AgentJournalBoundedPayload,
   AgentJournalItemBody
 } from '../../agent-session/journal/agent-session-journal-types'
+import {
+  ANSI_INTRODUCER_PATTERN,
+  CSI_SEQUENCE_PATTERN,
+  ESCAPE_SEQUENCE_PATTERN
+} from '../../terminal/protocol/escape/ansi-escape-sequences'
 import { formatBytes } from '../../text/format-bytes'
 import type { NativeChatToolResultBlock } from '../native-chat-types'
 import { MAX_TOOL_DETAIL_LENGTH } from './native-chat-tool-summary'
@@ -9,6 +14,13 @@ import { MAX_TOOL_DETAIL_LENGTH } from './native-chat-tool-summary'
 export const NATIVE_CHAT_TOOL_OUTPUT_COPY = {
   partial: 'Showing {{shown}} of {{total}}.'
 } as const
+
+/** CSI and short escapes only: an output cap can cut an OSC/DCS string, which would then hide text up to a later terminator. */
+export function nativeChatToolOutputText(output: string): string {
+  return ANSI_INTRODUCER_PATTERN.test(output)
+    ? output.replace(CSI_SEQUENCE_PATTERN, '').replace(ESCAPE_SEQUENCE_PATTERN, '')
+    : output
+}
 
 /** The full payload a tool row's detail read returns, if the item carries one. */
 export function nativeChatToolFullPayload(

@@ -1,10 +1,9 @@
 import {
   createServer as createHttpServer,
   type IncomingMessage,
-  type Server,
   type ServerResponse
 } from 'node:http'
-import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
+import { createServer as createHttpsServer } from 'node:https'
 import { connect as netConnect, type Socket } from 'node:net'
 import * as tls from 'node:tls'
 import { gzipSync } from 'node:zlib'
@@ -12,31 +11,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import { getMainHttpClient, setMainHttpClient } from './http-client'
 import { fetchWithNodeEnvProxy as proxyFetch } from './node-env-proxy-fetch'
-import { createSelfSignedCertForHost } from './node-env-proxy-fetch.test-fixture'
-
-type Cleanups = (() => Promise<void> | void)[]
-
-function listen(server: Server | HttpsServer, cleanups: Cleanups): Promise<number> {
-  const sockets = new Set<Socket>()
-  server.on('connection', (s) => {
-    sockets.add(s)
-    s.once('close', () => sockets.delete(s))
-  })
-  return new Promise((resolve, reject) => {
-    server.listen(0, '127.0.0.1', () => {
-      const addr = server.address()
-      if (!addr || typeof addr === 'string') {
-        reject(new Error('Expected TCP address'))
-        return
-      }
-      cleanups.push(() => {
-        sockets.forEach((s) => s.destroy())
-        return new Promise<void>((done) => server.close(() => done()))
-      })
-      resolve(addr.port)
-    })
-  })
-}
+import {
+  type Cleanups,
+  createSelfSignedCertForHost,
+  listen
+} from './node-env-proxy-fetch.test-fixture'
 
 async function startProxy(
   cleanups: Cleanups,

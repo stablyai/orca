@@ -23,6 +23,7 @@ let shown = askedIn('question-1')
 vi.mock('./use-native-chat-async-questions', () => ({
   useNativeChatAsyncQuestions: () => ({
     prompt: shown,
+    announcement: { id: 0, text: '' },
     answerPending: false,
     heldSteers: [],
     dismiss: () => {},

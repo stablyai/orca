@@ -36,9 +36,9 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     this.rememberPtyLivenessVerdict(ptyId, { status: 'live', ptyIds: [ptyId] })
   }
 
-  /** Record stop intent before killing: provider exit codes cannot distinguish operator closes from agent death (STA-4603). */
-  markPtyStopRequested(ptyId: string): void {
-    this.stopRequestedPtyIds.add(ptyId)
+  markPtyStopRequested(ptyId: string, source?: 'operator'): void {
+    this.intentionalPtyStops.noteStopRequest(ptyId, source)
+    this.stopRequestedPtyIds.add(ptyId) // Exit codes alone cannot identify operator closes (STA-4603).
   }
 
   /** A stop that failed or was refused: the PTY runs on, so nothing may read it as closing. */
@@ -66,62 +66,15 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
   }
 
   subscribeToPtyExit(ptyId: string, listener: () => void): () => void {
-    const lifecycleGeneration = this.getPtyLifecycleGeneration(ptyId)
-    if (this.isPtyKnownExited(ptyId)) {
-      listener()
-      return () => {}
-    }
-    let listeners = this.ptyExitListenersByPtyId.get(ptyId)
-    if (!listeners) {
-      listeners = new Set()
-      this.ptyExitListenersByPtyId.set(ptyId, listeners)
-    }
-    let active = true
-    const unsubscribe = (): void => {
-      if (!active) {
-        return
-      }
-      active = false
-      listeners!.delete(listener)
-      if (listeners!.size === 0 && this.ptyExitListenersByPtyId.get(ptyId) === listeners) {
-        this.ptyExitListenersByPtyId.delete(ptyId)
-      }
-    }
-    listeners.add(listener)
-    if (
-      this.getPtyLifecycleGeneration(ptyId) !== lifecycleGeneration ||
-      this.isPtyKnownExited(ptyId)
-    ) {
-      unsubscribe()
-      listener()
-    }
-    return unsubscribe
+    return this.ptyExitListeners.subscribe(ptyId, listener)
   }
 
-  /** Resolves once a registered PTY's exit reaches its runtime record; false on timeout. */
   waitForPtyExitRecord(ptyId: string, timeoutMs: number): Promise<boolean> {
-    if (!this.ptysById.has(ptyId) || this.isPtyKnownExited(ptyId)) {
-      return Promise.resolve(true)
-    }
-    return new Promise((resolve) => {
-      let unsubscribe = (): void => {}
-      const timer = setTimeout(
-        () => {
-          unsubscribe()
-          resolve(false)
-        },
-        Math.max(0, timeoutMs)
-      )
-      timer.unref?.()
-      unsubscribe = this.subscribeToPtyExit(ptyId, () => {
-        clearTimeout(timer)
-        resolve(true)
-      })
-    })
+    return this.ptyExitListeners.waitForRecord(ptyId, timeoutMs)
   }
 
   protected rememberPtyLivenessVerdict(ptyId: string, verdict: PtyLivenessVerdict): void {
-    // Retain certified exits against weak observations; only host-delivered exit evidence may establish exited (docs/reference/ssh-execution-boundary.md).
+    // Retain certified exits against weak observations; only host-delivered exit evidence may establish exited (docs/agents-md-refs/ssh-execution-boundary.md).
     this.ptyLivenessVerdictByPtyId.delete(ptyId)
     this.ptyLivenessObservationSequence += 1
     this.ptyLivenessVerdictByPtyId.set(ptyId, {
@@ -270,7 +223,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     if (this.isResizeSuppressed()) {
       return false
     }
-    this.freshSubscribeGuard.add(ptyId)
+    const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
     try {
       const result = await this.enqueueLayout(ptyId, { kind: 'desktop', cols, rows })
       if (result.ok) {
@@ -278,7 +231,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
       }
       return result.ok
     } finally {
-      this.freshSubscribeGuard.delete(ptyId)
+      releaseFreshLayout()
     }
   }
 

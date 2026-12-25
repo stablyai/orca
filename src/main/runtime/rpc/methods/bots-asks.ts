@@ -9,9 +9,9 @@ import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-
 import {
   isBotBackgroundRun,
   type BotBackgroundRuns
-} from '../../../bots/bot-background-run-records'
-import { requireStructuredHost } from '../../../bots/bot-structured-host'
-import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/bot-of-caller'
+} from '../../../bots/automations/bot-background-run-records'
+import { requireStructuredHost } from '../../../bots/hosts/bot-structured-host'
+import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/access/bot-of-caller'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {

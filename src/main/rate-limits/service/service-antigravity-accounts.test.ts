@@ -115,9 +115,11 @@ it('preserves the saved selection and skips native login reads on EACCES', async
   selection.note({ selectedAccountId: 'saved', accounts: [{ id: 'saved', email: alice }] })
   const denied = Object.assign(new Error('denied'), { code: 'EACCES' })
   vaultStat.mockRejectedValueOnce(denied).mockRejectedValueOnce(denied)
-  await rate.refreshAntigravity()
+  const { antigravity } = await rate.refreshAntigravity()
   expect(selection.target()).toBe('saved')
-  expect(events).toEqual(['resolve', 'presence', 'version', 'usage'])
+  expect(antigravity?.status).toBe('error')
+  expect(antigravity?.weekly).toBeNull()
+  expect(events).toEqual([])
   await expect(recorder.readSnapshot(HOST)).rejects.toBe(denied)
 })
 

@@ -1,5 +1,8 @@
-import { afterAll, describe, expect, it } from 'vitest'
-import { setRendererUiLanguage } from '@/i18n/i18n'
+import { afterAll, describe, expect, it, vi } from 'vitest'
+import * as rendererPlatform from '@/app-shell/platform/renderer-app-platform'
+import * as webClient from '@/app-shell/platform/web-client-location'
+import { setRendererUiLanguage, translate } from '@/i18n/i18n'
+import { advanceTranslationResourceVersion } from '@/i18n/translation-resource-version'
 import {
   getAccountsPaneSearchEntries,
   getAccountsZcodePlanSearchEntries
@@ -13,9 +16,13 @@ import {
 } from '../agents/launch/zcode-cli-setup-search'
 import { getFloatingWorkspaceSearchEntries } from '../floating-workspaces/floating-workspace-search'
 import { getInputPaneSearchEntries } from '../input/input-search'
-import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
+import { getUnreadBadgeLabel } from '../notifications/local-notifications-search'
+import {
+  getNotificationsPaneSearchEntries,
+  isLocalNotificationsPaneVisible
+} from '../notifications/notifications-search'
 import { buildSettingsNavigationMetadata } from '../navigation/useSettingsNavigationMetadata'
-import { matchesSettingsSearch } from '../search/settings-search'
+import { matchesSettingsSearch, scoreSettingsSearch } from '../search/settings-search'
 import {
   getAutomaticUpdatesSearchEntry,
   getCheckForUpdatesSearchEntry,
@@ -362,6 +369,49 @@ describe('Remaining settings search keywords and gates across locales', () => {
     expect(matchesSettingsSearch('GLM mit ZCode verwenden', defaultRemoteAccountsEntries)).toBe(
       false
     )
+  })
+
+  it('indexes taskbar aliases only for the local Linux badge across locales', async () => {
+    const platform = vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue('linux')
+    const web = vi.spyOn(webClient, 'isWebClientLocation').mockReturnValue(false)
+    const badge = (includeLocalNotifications = true) =>
+      getNotificationsPaneSearchEntries({ includeLocalNotifications }).filter(
+        (entry) => entry.title === getUnreadBadgeLabel(translate)
+      )
+    const score = (query: string) =>
+      scoreSettingsSearch(query, badge(), { firstEntryIsPane: false })
+    try {
+      advanceTranslationResourceVersion()
+      await setRendererUiLanguage('ru')
+      expect(score('панель задач')).toBe(300)
+      expect(score('taskbar')).toBe(300)
+      for (const term of ['dock', 'badge', 'unread', 'док', 'значок', 'непрочитанное']) {
+        expect(matchesSettingsSearch(term, badge())).toBe(true)
+      }
+      expect(badge(false)).toHaveLength(0)
+
+      await setRendererUiLanguage('en')
+      expect(badge()[0]?.title).toBe('Unread count on taskbar icon')
+      expect(score('taskbar')).toBe(600)
+      expect(score('панель задач')).toBe(0)
+      await setRendererUiLanguage('ru')
+      expect(score('панель задач')).toBe(300)
+
+      web.mockReturnValue(true)
+      expect(badge()).toHaveLength(0)
+      web.mockReturnValue(false)
+      platform.mockReturnValue('win32')
+      expect(badge()).toHaveLength(0)
+      platform.mockReturnValue('darwin')
+      advanceTranslationResourceVersion()
+      expect(matchesSettingsSearch('dock', badge())).toBe(true)
+      expect(score('taskbar')).toBe(0)
+      expect(score('панель задач')).toBe(0)
+    } finally {
+      platform.mockRestore()
+      web.mockRestore()
+      advanceTranslationResourceVersion()
+    }
   })
 
   it('excludes local-only notification search entries on remote host scopes', async () => {

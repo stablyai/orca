@@ -1,25 +1,22 @@
 import React from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type {
-  ProviderRateLimits,
-  RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { isAntigravitySecondaryBucket } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
+import {
+  getProviderDisplayName,
+  isSpendWithoutLimit
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import {
   getTightestUsageResetAt,
   getTightestUsageSection,
   getTopScopedSection,
   getUrgentScopedSection,
-  primarySections,
   usedSections
 } from '../usage/usage-headline-sections'
-import { formatResetsInCaption, validResetAt } from '../usage/usage-reset-caption'
-import { formatTimeAgo } from '../usage/provider-usage-labels'
-import { useResetCountdownClock } from '../usage/useResetCountdownClock'
+import { formatResetsInCaption } from '../usage/usage-reset-caption'
+import { useResetCountdownClock, useUsageAfterReset } from '../usage/useResetCountdownClock'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import {
@@ -27,7 +24,7 @@ import {
   formatScopedUsageTitle,
   formatUsagePercentageLabel
 } from '../usage/usage-percentage-label'
-import { getUsageHealthTone } from '../usage/usage-health-tone'
+import { getUsageHealthTone, STRONG_USAGE_TRACK_CLASS } from '../usage/usage-health-tone'
 import { UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
 import { InlineUsageBars } from '../usage/InlineProviderUsage'
@@ -92,106 +89,41 @@ export function isClaudeAccountNotChecked(limits: ProviderRateLimits | null | un
   return usedSections(limits).length === 0 && isClaudeUsageWaitingForClaude(limits)
 }
 
-/** Drop windows whose positive usage already passed its reset timestamp. */
-export function withoutElapsedUsedWindows(
-  limits: ProviderRateLimits,
-  now: number
-): ProviderRateLimits {
-  const isKept = (window: RateLimitWindow): boolean => {
-    const reset = validResetAt(window.resetsAt)
-    return !(
-      Number.isFinite(window.usedPercent) &&
-      window.usedPercent > 0 &&
-      reset !== null &&
-      reset <= now
-    )
-  }
-  const keep = (window: RateLimitWindow | null | undefined): RateLimitWindow | null =>
-    window && isKept(window) ? window : null
-  let buckets = limits.buckets?.filter(isKept)
-  if (
-    limits.provider === 'antigravity' &&
-    buckets?.length &&
-    buckets.every((bucket) => isAntigravitySecondaryBucket(limits.buckets, bucket))
-  ) {
-    buckets = []
-  }
-  const allBucketsDropped = Boolean(limits.buckets?.length && !buckets?.length)
-  return {
-    ...limits,
-    session: allBucketsDropped ? null : keep(limits.session),
-    weekly: keep(limits.weekly),
-    ...(limits.fableWeekly ? { fableWeekly: keep(limits.fableWeekly) } : {}),
-    ...(limits.monthly ? { monthly: keep(limits.monthly) } : {}),
-    ...(limits.buckets ? { buckets } : {})
-  }
-}
-
-/** Valid reset timestamps across all used windows so secondary expiry also ticks the clock. */
-export function cachedUsageExpiryResetTimes(limits: ProviderRateLimits): number[] {
-  return [
-    limits.session,
-    limits.weekly,
-    limits.fableWeekly,
-    limits.monthly,
-    ...(limits.buckets ?? [])
-  ]
-    .filter((window): window is RateLimitWindow =>
-      Boolean(window && Number.isFinite(window.usedPercent) && window.usedPercent > 0)
-    )
-    .map((window) => validResetAt(window.resetsAt))
-    .filter((at): at is number => at !== null)
-}
-
 /** One mini bar and value per account, or all windows in Detailed switcher rows. */
 export function AccountUsageGauge({
-  limits,
+  limits: reading,
   isFetching,
-  detailed = false,
-  cached = false
+  detailed = false
 }: {
   limits: ProviderRateLimits
   isFetching: boolean
   /** Fixed-width switcher rows delegate to multi-window bars in Detailed mode; content-sized cards stay compact. */
   detailed?: boolean
-  /** Cached inactive readings drop elapsed used windows instead of showing stale exhaustion. */
-  cached?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const usageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
-  const rawPrimarySections = cached ? primarySections(limits, t) : []
-  const cachedResetTimes = cached ? cachedUsageExpiryResetTimes(limits) : []
-  const cachedNow = useResetCountdownClock(cachedResetTimes)
-  const effectiveLimits = cached ? withoutElapsedUsedWindows(limits, cachedNow) : limits
+  const { limits } = useUsageAfterReset(reading)
   // Keep Fable-only accounts on the unchecked fallback; Detailed rows expand only when primary windows exist.
   const hasPrimaryInlineWindows = Boolean(
-    !effectiveLimits.buckets?.length &&
-    (effectiveLimits.session || effectiveLimits.weekly || effectiveLimits.monthly)
+    !limits.buckets?.length && (limits.session || limits.weekly || limits.monthly)
   )
-  const showInlineBars = detailed && usageMode === 'verbose' && hasPrimaryInlineWindows
-  const headline = showInlineBars ? null : getTightestUsageSection(effectiveLimits, t)
-  const resetAt = headline ? getTightestUsageResetAt(effectiveLimits, headline, t) : null
+  const showInlineBars =
+    isSpendWithoutLimit(limits.extraUsage) ||
+    (detailed && usageMode === 'verbose' && hasPrimaryInlineWindows)
+  const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
+  const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
   const now = useResetCountdownClock([resetAt])
   if (showInlineBars) {
-    return <InlineUsageBars limits={effectiveLimits} isFetching={isFetching} />
+    return <InlineUsageBars limits={limits} isFetching={isFetching} />
   }
   if (!headline) {
-    if (cached && rawPrimarySections.length > 0) {
-      const staleReason =
-        limits.updatedAt > 0
-          ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {
-              time: formatTimeAgo(limits.updatedAt, t)
-            })
-          : t('resourceManager.stale', 'Stale')
-      return <AccountUsageUnavailable reason={staleReason} />
-    }
-    if (usedSections(effectiveLimits, t).length > 0) {
+    if (usedSections(limits, t).length > 0) {
       // Why: Fable alone says nothing about ordinary requests, so the account reads as unchecked.
-      return <AccountUsageNotChecked provider={effectiveLimits.provider} />
+      return <AccountUsageNotChecked provider={limits.provider} />
     }
-    if (isClaudeAccountNotChecked(effectiveLimits)) {
+    if (isClaudeAccountNotChecked(limits)) {
       return (
         <AccountUsageUnavailable
           reason={t(
@@ -201,10 +133,10 @@ export function AccountUsageGauge({
         />
       )
     }
-    if (effectiveLimits.status !== 'error') {
+    if (limits.status !== 'error') {
       return null
     }
-    const state = getUsageRosterRowState(effectiveLimits, false, t)
+    const state = getUsageRosterRowState(limits, false, t)
     return (
       <span className="flex justify-end text-3xs text-muted-foreground">
         {state.kind === 'sign-in'
@@ -213,18 +145,18 @@ export function AccountUsageGauge({
       </span>
     )
   }
-  const poolLabel = formatSummaryPoolGroupLabel(effectiveLimits, headline.window)
+  const poolLabel = formatSummaryPoolGroupLabel(limits, headline.window)
   const usageLabel = formatUsagePercentageLabel(headline.window.usedPercent, display, t)
   const resetCaption = formatResetsInCaption(resetAt, now, intlLocale, t)
   // Show Antigravity's other pool whenever either pool is near/at exhaustion so multi-account rows stay scannable.
   const secondary =
-    effectiveLimits.provider === 'antigravity'
+    limits.provider === 'antigravity'
       ? getUsageHealthTone(headline.window.usedPercent) === 'urgent'
-        ? getTopScopedSection(effectiveLimits, t)
-        : getUrgentScopedSection(effectiveLimits, t)
+        ? getTopScopedSection(limits, t)
+        : getUrgentScopedSection(limits, t)
       : null
   const secondaryPoolLabel = secondary
-    ? formatSummaryPoolGroupLabel(effectiveLimits, secondary.window)
+    ? formatSummaryPoolGroupLabel(limits, secondary.window)
     : null
   const primaryAria = poolLabel ? `${poolLabel} ${usageLabel}` : usageLabel
   const ariaLabel = [
@@ -254,6 +186,7 @@ export function AccountUsageGauge({
           display={display}
           tone="health"
           className="h-[5px] w-[30px] shrink-0"
+          trackClassName={STRONG_USAGE_TRACK_CLASS}
         />
         <UsageValue
           usedPercent={headline.window.usedPercent}
@@ -264,7 +197,7 @@ export function AccountUsageGauge({
       {secondary && secondaryPoolLabel ? (
         <span
           data-usage-secondary-pool
-          title={formatScopedUsageTitle(effectiveLimits, secondary, display, t)}
+          title={formatScopedUsageTitle(limits, secondary, display, t)}
           className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
         >
           {`${secondaryPoolLabel} ${formatBareUsagePercentage(secondary.window.usedPercent, display, t)}`}

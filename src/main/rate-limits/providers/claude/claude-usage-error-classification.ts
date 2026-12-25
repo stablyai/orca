@@ -8,6 +8,13 @@ export type ClaudeUsageErrorClassification = {
   terminal: boolean
 }
 
+const CLAUDE_MISSING_SCOPE_PATTERN =
+  /\b(?:user:profile|insufficient[_ ]scope|missing[_ ]scope|scope requirement)\b/i
+
+export function isClaudeMissingScopeMessage(message: string): boolean {
+  return CLAUDE_MISSING_SCOPE_PATTERN.test(message)
+}
+
 export function classifyClaudeOAuthUsageError(error: unknown): ClaudeUsageErrorClassification {
   if (error instanceof OAuthUsageError) {
     if (error.status === 429) {
@@ -17,9 +24,7 @@ export function classifyClaudeOAuthUsageError(error: unknown): ClaudeUsageErrorC
       return recoverableAuth('stale-token')
     }
     if (error.status === 403) {
-      return /\b(?:user:profile|insufficient[_ ]scope|missing[_ ]scope|scope requirement)\b/i.test(
-        error.message
-      )
+      return isClaudeMissingScopeMessage(error.message)
         ? terminal('missing-scope')
         : recoverableAuth('stale-token')
     }

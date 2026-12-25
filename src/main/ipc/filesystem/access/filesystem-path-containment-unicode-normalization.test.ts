@@ -1,64 +1,26 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { Store } from '../../../persistence/loading-store/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import {
+  UNICODE_TEST_FOLDER,
+  makeDistinctSiblings,
+  makeOneDirectoryTwoSpellings,
+  makeUnicodeScratchDir
+} from '../../../filesystem/local-file-io/__fixtures__/unicode-path-fixtures'
 import { PATH_ACCESS_DENIED_MESSAGE, resolveAuthorizedPath } from './filesystem-auth'
 
 /** NFC/NFD spellings must authorize only when they reach one filesystem object; model APFS folding with a symlink on byte-exact hosts (#21172). */
 
-const FOLDER = '테스트프로젝트'
-const NFC_FOLDER = FOLDER.normalize('NFC')
-const NFD_FOLDER = FOLDER.normalize('NFD')
-
+const NFC_FOLDER = UNICODE_TEST_FOLDER.normalize('NFC')
 const scratchDirs: string[] = []
 
 async function makeScratchDir(): Promise<string> {
-  // Canonicalize macOS /var temp aliases before building fixtures.
-  const scratch = await mkdtemp(join(await realpath(tmpdir()), 'orca-unicode-path-'))
+  const scratch = await makeUnicodeScratchDir()
   scratchDirs.push(scratch)
   return scratch
-}
-
-function isEEXIST(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'EEXIST'
-}
-
-/** One directory, both spellings. EEXIST means the filesystem already folded them itself. */
-async function makeOneDirectoryTwoSpellings(
-  scratch: string
-): Promise<{ onDisk: string; registered: string }> {
-  const onDisk = join(scratch, NFD_FOLDER)
-  const registered = join(scratch, NFC_FOLDER)
-  await mkdir(onDisk)
-  try {
-    await symlink(onDisk, registered, 'junction')
-  } catch (error) {
-    if (!isEEXIST(error)) {
-      throw error
-    }
-  }
-  return { onDisk, registered }
-}
-
-/** Two canonically equal names as two distinct directories; null where the filesystem folds them. */
-async function makeDistinctSiblings(
-  scratch: string
-): Promise<{ registered: string; sibling: string } | null> {
-  const registered = join(scratch, NFC_FOLDER)
-  const sibling = join(scratch, NFD_FOLDER)
-  await mkdir(registered)
-  try {
-    await mkdir(sibling)
-  } catch (error) {
-    if (isEEXIST(error)) {
-      return null
-    }
-    throw error
-  }
-  return { registered, sibling }
 }
 
 function makeStore(repoPath: string): Store {
@@ -70,9 +32,10 @@ function makeStore(repoPath: string): Store {
     addedAt: 1,
     kind: 'git'
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only these four accessors; Store is a class, so a structural double cannot satisfy it without the cast.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only these accessors; Store is a class, so a structural double cannot satisfy it without the cast.
   return {
     getRepos: () => [repo],
+    getProjects: () => [],
     getProjectGroups: () => [],
     getFolderWorkspaces: () => [],
     getSettings: () => ({})

@@ -40,6 +40,7 @@ function mountPanel(initialWorktreeId: string) {
         activeWorktreeId: worktreeId,
         worktreePath: `/repo/${worktreeId}`,
         compareBaseRef: 'origin/main',
+        reviewCompareBase: null,
         isFolder: false,
         branchName: 'feature',
         isBranchVisible: true,

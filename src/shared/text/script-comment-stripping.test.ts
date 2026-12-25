@@ -33,3 +33,26 @@ it('limits JS comment stripping to HTML script elements and ignores script tags 
     ' <script>s="<!--";orca.host.call(\'shell.openExternal\')</script>'
   )
 })
+
+it('blanks HTML style bodies without letting style raw text swallow or corrupt scripts', () => {
+  const leadingStyle =
+    "<style>/* orca.host.call('workspace.obsolete') */ body { color: red; }</style>" +
+    "<script>/* orca.host.call('workspace.commented') */orca.host.call('shell.openExternal')</script>"
+  expect(stripScriptComments(leadingStyle, true)).toBe(
+    "<style> </style><script> orca.host.call('shell.openExternal')</script>"
+  )
+
+  const styleRawText =
+    '<head><STYLE data-x="a>b">/* <!-- <script> */ .a::after { content: "orca.host.call(\'workspace.obsolete\')"; }</STYLE ></head>' +
+    "<styled-box>keep</styled-box><script>s='<style>/* </style> */';orca.host.call('workspace.real')</script>"
+  expect(stripScriptComments(styleRawText, true)).toBe(
+    '<head><STYLE data-x="a>b"> </STYLE ></head>' +
+      "<styled-box>keep</styled-box><script>s='<style>/* </style> */';orca.host.call('workspace.real')</script>"
+  )
+
+  expect(stripScriptComments("<style>/* orca.host.call('workspace.obsolete') */", true)).toBe(
+    '<style> '
+  )
+  const svgSelfClosingStyle = "<svg><style/></svg><script>orca.host.call('workspace.live')</script>"
+  expect(stripScriptComments(svgSelfClosingStyle, true)).toBe(svgSelfClosingStyle)
+})

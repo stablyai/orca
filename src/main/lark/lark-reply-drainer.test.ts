@@ -5,7 +5,8 @@ import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { larkReplyAccount } from './lark-message-text'
-import { LarkReplyDrainer, type LarkReplyDrainerDeps } from './lark-reply-drainer'
+import { LarkReplyDrainer } from './lark-reply-drainer'
+import type { LarkReplyDrainerDeps } from './lark-reply-drainer-deps'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
 import { acquireStatusCardUpdate, deletePendingStatusCard } from './lark-status-card-patch'
@@ -563,43 +564,43 @@ describe('LarkReplyDrainer', () => {
 
   it.each([
     ['success', 'Final answer text.', 'Done · 7s', 'Final answer text.', false],
-    ['success', '', null, null, false],
-    [null, '', null, null, false],
+    ['success', '', 'Done · 7s', null, false],
+    [null, '', 'Done · 7s', null, false],
     [
       'failure',
       'Partial leaked text.',
-      'Failed after 7s',
+      'Failed · 7s',
       'The agent on Orca stopped before it answered. Send again to retry.',
       false
     ],
     [
       'interruption',
       'Partial leaked text.',
-      'Failed after 7s',
+      'Failed · 7s',
       'The agent on Orca stopped before it answered. Send again to retry.',
       false
     ],
     [
       'superseded',
       'Partial leaked text.',
-      'Failed after 7s',
+      'Failed · 7s',
       'The agent on Orca stopped before it answered. Send again to retry.',
       false
     ],
     [
       'unconfirmed',
       'Partial leaked text.',
-      'Failed after 7s',
+      'Failed · 7s',
       'The agent on Orca stopped before it answered. Send again to retry.',
       false
     ],
-    ['cancellation', 'Partial leaked text.', 'Stopped after 7s', 'Stopped on Orca. · Scout', false],
+    ['cancellation', 'Partial leaked text.', 'Stopped · 7s', 'Stopped · 7s', false],
     [null, 'Final answer text.', 'Done · 7s', 'Final answer text.', false],
-    ['cancellation', 'Partial leaked text.', 'Stopped after 7s', 'Stopped on Orca. · Scout', true],
+    ['cancellation', 'Partial leaked text.', 'Stopped · 7s', 'Stopped · 7s', true],
     [
       'superseded',
       'Partial leaked text.',
-      'Failed after 7s',
+      'Failed · 7s',
       'The agent on Orca stopped before it answered. Send again to retry.',
       true
     ]
@@ -729,8 +730,10 @@ describe('LarkReplyDrainer', () => {
       const direct = await runPath('direct')
       expect(direct).toEqual(journalled)
 
-      if (expectedFold === null) {
-        expect(direct).toEqual({ patched: [], sent: [], deleted: ['om_status_1'] })
+      if (expectedText === null) {
+        expect(direct).toMatchObject({ sent: [], deleted: [] })
+        expect(direct.patched).toHaveLength(1)
+        expect(JSON.stringify(direct.patched[0])).toContain(expectedFold)
       } else if (patchFails) {
         expect(direct.patched).toEqual([])
         expect(direct.deleted).toEqual(['om_status_1'])
@@ -744,6 +747,7 @@ describe('LarkReplyDrainer', () => {
         if (stopReason === 'cancellation') {
           expect(direct.sent).toEqual([])
           expect(JSON.stringify(direct.patched[0])).toContain(expectedText)
+          expect(JSON.stringify(direct.patched[0])).not.toContain('Stopped on Orca.')
         } else {
           expect(direct.sent).toHaveLength(1)
           expect(JSON.stringify(direct.sent[0])).toContain(expectedText)

@@ -1,3 +1,4 @@
+import { isAgentStatusHooksEnabledForAgent } from './agent-status-hooks-setting'
 import { expect, expectTypeOf, it } from 'vitest'
 import {
   agentHookSettingsForOtherHost,
@@ -98,4 +99,43 @@ it("never applies this computer's new-profile record to a WSL guest, SSH host or
   expectTypeOf(forGuest.agentHookAdmission).toEqualTypeOf<typeof born | undefined>()
   expect(isAgentHookInstallAllowed(forGuest, 'claude', true)).toBe(true)
   expect(isAgentHookInstallAllowed({ agentHookAdmission: born }, 'claude', true)).toBe(false)
+})
+
+it('never widens a damaged selection and resolves teams through Claude', () => {
+  const record = { version: 3, phase: 'settled' }
+  const settings = parseAgentHookRoute({
+    agentHookAdmission: {
+      ...record,
+      selectedHookIds: ['claude-agent-teams', 'claude', 'pi', 'unknown', false]
+    }
+  })
+  expect(settings.agentHookAdmission).toEqual({ ...record, selectedHookIds: ['claude', 'pi'] })
+  expect(isAgentStatusHooksEnabledForAgent(settings, 'claude-agent-teams')).toBe(true)
+  expect(
+    isAgentStatusHooksEnabledForAgent(
+      { ...settings, disabledTuiAgents: ['claude'] },
+      'claude-agent-teams'
+    )
+  ).toBe(false)
+  expect(isAgentStatusHooksEnabledForAgent(settings, 'pi')).toBe(true)
+  expect(isAgentStatusHooksEnabledForAgent(settings, 'codex')).toBe(false)
+  for (const selectedHookIds of [null, 'codex', [], ['invented']]) {
+    const parsed = parseAgentHookRoute({ agentHookAdmission: { ...record, selectedHookIds } })
+    expect(isAgentStatusHooksEnabledForAgent(parsed, 'codex')).toBe(false)
+  }
+  expect(
+    isAgentStatusHooksEnabledForAgent(parseAgentHookRoute({ agentHookAdmission: record }), 'codex')
+  ).toBe(true)
+})
+
+it('retains automatic off only with an explicitly disabled master', () => {
+  const record = { version: 3, phase: 'awaiting_launch' }
+  const agentHookAdmission = { ...record, autoOff: true }
+  expect(
+    parseAgentHookRoute({ agentHookAdmission, agentStatusHooksEnabled: false }).agentHookAdmission
+  ).toEqual(agentHookAdmission)
+  expect(
+    parseAgentHookRoute({ agentHookAdmission, agentStatusHooksEnabled: true }).agentHookAdmission
+  ).toEqual(record)
+  expect(parseAgentHookRoute({ agentHookAdmission }).agentHookAdmission).toEqual(record)
 })

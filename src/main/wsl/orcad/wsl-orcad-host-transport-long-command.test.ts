@@ -3,11 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import { MAX_COMMAND_LINE_CHARS } from '../../../shared/shell/launch/windows-command-line-budget'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
-import {
-  createWslOrcadHostTransport,
-  WSL_STDIN_COMMAND_ARGV0,
-  WSL_STDIN_COMMAND_SCRIPT
-} from './wsl-orcad-host-transport'
+import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import { fenceTransportOnStop, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import type { WslDistroGateNote } from '../discovery/wsl-background-distro-gate'
@@ -107,37 +103,6 @@ describeOnPosix('WSL host transport commands past the Windows command-line limit
     } finally {
       transport.dispose()
     }
-  })
-})
-
-describeOnPosix('WSL stdin command reader', () => {
-  const runReader = (payload: string, declaredBytes: number) =>
-    new Promise<{ code: number | null; stdout: string }>((resolve) => {
-      const child = spawnChild(
-        'sh',
-        ['-c', WSL_STDIN_COMMAND_SCRIPT, WSL_STDIN_COMMAND_ARGV0, String(declaredBytes)],
-        { stdio: 'pipe' }
-      )
-      let stdout = ''
-      child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()))
-      child.on('close', (code) => resolve({ code, stdout }))
-      child.stdin.end(payload)
-    })
-
-  it('runs a payload of exactly the declared bytes, trailing newlines included', async () => {
-    const payload = 'printf "%s" "é-ran"\n\n'
-    expect(await runReader(payload, Buffer.byteLength(payload))).toEqual({
-      code: 0,
-      stdout: 'é-ran'
-    })
-  })
-
-  it('refuses a truncated payload without running any of it', async () => {
-    const payload = 'echo ran; echo rest'
-    expect(await runReader(payload.slice(0, 9), Buffer.byteLength(payload))).toEqual({
-      code: 99,
-      stdout: ''
-    })
   })
 })
 

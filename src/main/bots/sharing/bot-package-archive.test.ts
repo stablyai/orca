@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile, chmod, symlink } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -381,6 +382,17 @@ describe('what a bot export may read', () => {
     await expect(readBotShareable({ bot, home, automations: [] })).rejects.toThrow(
       'SOUL.md is missing or is a link'
     )
+  })
+
+  it('says where to restore a home that is gone, from ~', async () => {
+    // Never a folder that could exist: reading a real one may rewrite its tools file.
+    const folder = `no_such_home_${randomUUID()}`
+    await expect(
+      readBotShareable({ bot, home: join(homedir(), '.orca', 'bots', folder), automations: [] })
+    ).rejects.toMatchObject({
+      name: 'InvalidArgumentError',
+      message: `This bot's folder was moved or deleted. Restore it to ${join('~', '.orca', 'bots', folder)} to make changes.`
+    })
   })
 
   it.skipIf(process.platform === 'win32')(

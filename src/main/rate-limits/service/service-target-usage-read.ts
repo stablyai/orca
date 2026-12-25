@@ -1,26 +1,34 @@
-import { usageReadError } from './target-usage-read-error'
+import type {
+  AntigravityTargetUsageRead,
+  ClaudeRateLimitResetResult,
+  RateLimitRuntimeTarget,
+  RuntimeTargetUsageRead,
+  UseClaudeResetGrantRequest
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
-  normalizeCodexAccountSelectionTarget,
-  type NormalizedCodexAccountSelectionTarget
-} from '../../../shared/agent-accounts/codex/codex-selection-lane'
-import {
-  normalizeClaudeAccountSelectionTarget,
-  type NormalizedClaudeAccountSelectionTarget
-} from '../../claude-accounts/selection/runtime-selection'
-import type * as rl from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import * as agRead from './antigravity-target-usage-read'
+  antigravityTargetUsageReadError,
+  executeAntigravityTargetUsageRead,
+  resolveNormalizedAntigravityTargetKey
+} from './antigravity-target-usage-read'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
+import { RuntimeTargetUsageReader } from './runtime-target-usage-reader'
 import { RateLimitServiceAccountRefresh } from './service-account-refresh'
 
-// Why: a hung WSL probe must not pin the renderer's owner usage read forever.
-const TARGET_USAGE_READ_TIMEOUT_MS = 30_000
 const ANTIGRAVITY_TARGET_KEY_RESOLVE_TIMEOUT_MS = 10_000
 
-const PROVIDERS: readonly rl.TargetUsageReadProvider[] = ['claude', 'codex', 'copilot']
-
-type ProviderRead = { reading: rl.ProviderRateLimits | null; readingAccountId?: string | null }
-
 export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAccountRefresh {
+  private readonly runtimeTargetUsage = new RuntimeTargetUsageReader({
+    providerUsageAbortSignal: (provider) => this.providerUsageAbortSignal(provider),
+    isProviderUsageEnabled: (provider) => this.isProviderUsageEnabled(provider),
+    isClaudeOAuthUsageEnabled: () => this.isClaudeOAuthUsageEnabled(),
+    networkProxySettings: () => this.networkProxySettingsResolver?.(),
+    prepareClaudeAuth: (target) => this.claudeAuthPreparationResolver?.(target),
+    shouldAllowClaudePtyFallback: (preparation) => this.shouldAllowClaudePtyFallback(preparation),
+    shouldAllowClaudeUsagePanelSupplement: () => this.shouldAllowClaudeUsagePanelSupplement(),
+    resolveCodexHome: (target) => this.resolveCodexHome(target),
+    getMissingWslCodexHomeResult: (target) => this.getMissingWslCodexHomeResult(target)
+  })
+
   private selectedHostClaudeAccountIdResolver: (() => string | null) | null = null
 
   setSelectedHostClaudeAccountIdResolver(resolver: () => string | null): void {
@@ -28,8 +36,8 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
   }
 
   async useClaudeResetGrant(
-    options: rl.UseClaudeResetGrantRequest
-  ): Promise<rl.ClaudeRateLimitResetResult> {
+    options: UseClaudeResetGrantRequest
+  ): Promise<ClaudeRateLimitResetResult> {
     if (this.publicationStopped || this.claudeResetInFlight) {
       return { outcome: this.publicationStopped ? 'staleOffer' : 'failed' }
     }
@@ -62,7 +70,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
         refreshClaude: () =>
           isStopped()
             ? Promise.resolve()
-            : this.fetchClaudeOnly({ force: true, allowDisabled: true }),
+            : this.fetchClaudeOnly({ force: true, explicit: true, allowDisabled: true }),
         invalidateChargedAccountCache: () => {
           this.inactiveClaudeAccountsGeneration += 1
           const key = options.accountId ?? hostSystemDefaultUsageId('claude', { runtime: 'host' })
@@ -79,195 +87,20 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
   }
 
   /** A WSL distro's selected-account readings; never switches this desktop's fetch target or publishes state (#42644). */
-  async readUsageForRuntimeTarget(
-    target: rl.RateLimitRuntimeTarget,
-    providers: readonly rl.TargetUsageReadProvider[],
-    readSelection: () => Record<rl.RuntimeTargetUsageProvider, string | null>,
-    explicit = false
-  ): Promise<rl.RuntimeTargetUsageRead> {
-    // Why: the list arrives over IPC, so only known providers are read.
-    const wanted = PROVIDERS.filter((p) => Array.isArray(providers) && providers.includes(p))
-    const before = readSelection()
-    const signal = AbortSignal.timeout(TARGET_USAGE_READ_TIMEOUT_MS)
-    const readOne = (provider: rl.TargetUsageReadProvider): Promise<ProviderRead> =>
-      this.readProviderForTarget(provider, target, signal, explicit).catch(
-        (error): ProviderRead => ({
-          reading: usageReadError(provider, error)
-        })
-      )
-    // Each provider fails alone: one resolver's rejection must not discard the other's reading.
-    const reads = await Promise.all(wanted.map(readOne))
-    const after = readSelection()
-    const result: rl.RuntimeTargetUsageRead = {}
-    wanted.forEach((provider, index) => {
-      const { reading, readingAccountId } = reads[index]
-      // Why: the resolver's own account wins; otherwise only an unchanged selection proves whose reading it is.
-      const accountId =
-        readingAccountId !== undefined
-          ? readingAccountId
-          : provider === 'copilot'
-            ? null
-            : before[provider] === after[provider]
-              ? after[provider]
-              : undefined
-      if (accountId !== undefined) {
-        result[provider] = { accountId, reading }
-      }
-    })
-    return result
-  }
-
-  private async readProviderForTarget(
-    provider: rl.TargetUsageReadProvider,
-    target: rl.RateLimitRuntimeTarget,
-    signal: AbortSignal,
-    explicit: boolean
-  ): Promise<ProviderRead> {
-    // Why: off Windows there is no WSL route, and the resolvers would fall back to the host's account.
-    if (target.runtime === 'wsl' && process.platform !== 'win32') {
-      throw new Error('WSL is not available on this device.')
-    }
-    const providerSignal = this.providerUsageAbortSignal(provider)
-    const isBlocked = (): boolean =>
-      providerSignal.aborted || (!explicit && !this.isProviderUsageEnabled(provider))
-    if (isBlocked()) {
-      return { reading: null }
-    }
-    if (provider === 'copilot') {
-      const combinedSignal = AbortSignal.any([signal, providerSignal])
-      const { readCopilotUsageForTarget } = await import('../providers/copilot/copilot-wsl-usage')
-      if (isBlocked()) {
-        return { reading: null, readingAccountId: null }
-      }
-      let reading: rl.ProviderRateLimits | null
-      try {
-        // The deadline must cover the WSL running-state check as well as the distro/gh read.
-        reading =
-          (await agRead.raceDeadline(
-            readCopilotUsageForTarget(target, combinedSignal),
-            combinedSignal
-          )) ?? null
-      } catch (error) {
-        if (providerSignal.aborted) {
-          return { reading: null, readingAccountId: null }
-        }
-        throw error
-      }
-      // Why null: Copilot has no Orca-managed accounts, so its reading is the target's System default.
-      return { reading: isBlocked() ? null : reading, readingAccountId: null }
-    }
-    return provider === 'claude'
-      ? this.readClaudeUsageForTarget(
-          normalizeClaudeAccountSelectionTarget(target),
-          signal,
-          isBlocked,
-          explicit
-        )
-      : this.readCodexUsageForTarget(
-          normalizeCodexAccountSelectionTarget(target),
-          signal,
-          isBlocked
-        )
-  }
-
-  private async readClaudeUsageForTarget(
-    target: NormalizedClaudeAccountSelectionTarget,
-    signal: AbortSignal,
-    isBlocked: () => boolean,
-    explicit: boolean
-  ): Promise<ProviderRead> {
-    // Why null: live statusline data belongs to the desktop's own fetch target, not this read's.
-    if (!this.isClaudeOAuthUsageEnabled()) {
-      return { reading: null }
-    }
-    const providerSignal = this.providerUsageAbortSignal('claude')
-    const combinedSignal = AbortSignal.any([signal, providerSignal])
-    const loaded = await Promise.all([
-      agRead.raceDeadline(this.claudeAuthPreparationResolver?.(target), combinedSignal),
-      import('../providers/claude/claude-active-usage-fetch')
-    ]).catch((error: unknown) => {
-      if (providerSignal.aborted) {
-        return null
-      }
-      throw error
-    })
-    if (!loaded || isBlocked() || !this.isClaudeOAuthUsageEnabled()) {
-      return { reading: null }
-    }
-    const [preparation, { fetchActiveClaudeRateLimits }] = loaded
-    const reading = await fetchActiveClaudeRateLimits({
-      authPreparation: preparation,
-      allowPtyFallback: this.shouldAllowClaudePtyFallback(preparation),
-      allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
-      rejectedTokensByHome: this.inactiveClaudeRejectedTokens,
-      ignoreRejectedTokenHold: explicit,
-      networkProxySettings: this.networkProxySettingsResolver?.(),
-      signal: combinedSignal
-    })
-    if (isBlocked() || !this.isClaudeOAuthUsageEnabled()) {
-      return { reading: null }
-    }
-    return { reading, readingAccountId: preparation?.readingAccount?.accountId }
-  }
-
-  private async readCodexUsageForTarget(
-    target: NormalizedCodexAccountSelectionTarget,
-    signal: AbortSignal,
-    isBlocked: () => boolean
-  ): Promise<ProviderRead> {
-    const providerSignal = this.providerUsageAbortSignal('codex')
-    const combinedSignal = AbortSignal.any([signal, providerSignal])
-    // The deadline must cover the WSL probes, not just the fetch: raceDeadline rejects a hung one.
-    let home: Awaited<ReturnType<typeof this.resolveCodexHome>> | undefined
-    try {
-      home = await agRead.raceDeadline(this.resolveCodexHome(target), combinedSignal)
-    } catch (error) {
-      if (providerSignal.aborted) {
-        return { reading: null }
-      }
-      throw error
-    }
-    if (isBlocked()) {
-      return { reading: null }
-    }
-    if (!home) {
-      throw new Error('Codex home probe timed out')
-    }
-    // Why null: a stopped distro must not be booted by an owner usage read.
-    if (home.skip) {
-      return { reading: null }
-    }
-    const readingAccountId = home.readingAccount?.accountId
-    const missingWslHome = home.homePath ? null : this.getMissingWslCodexHomeResult(target)
-    if (missingWslHome) {
-      return { reading: missingWslHome, readingAccountId }
-    }
-    const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
-    if (isBlocked()) {
-      return { reading: null }
-    }
-    const reading = await fetchCodexRateLimits({
-      codexHomePath: home.homePath,
-      readingAccount: home.readingAccount,
-      networkProxySettings: this.networkProxySettingsResolver?.(),
-      signal: combinedSignal
-    })
-    if (isBlocked()) {
-      return { reading: null }
-    }
-    return { reading, readingAccountId }
+  readUsageForRuntimeTarget(
+    ...args: Parameters<RuntimeTargetUsageReader['read']>
+  ): Promise<RuntimeTargetUsageRead> {
+    return this.runtimeTargetUsage.read(...args)
   }
 
   /** A WSL distro's Antigravity reading on its own lane; never switches this desktop's fetch target or publishes state. */
   async readAntigravityUsageForTarget(
-    target: rl.RateLimitRuntimeTarget,
+    target: RateLimitRuntimeTarget,
     explicit = false
-  ): Promise<rl.AntigravityTargetUsageRead> {
+  ): Promise<AntigravityTargetUsageRead> {
     if (target.runtime === 'wsl' && process.platform !== 'win32') {
       return {
-        reading: agRead.antigravityTargetUsageReadError(
-          new Error('WSL is not available on this device.')
-        ),
+        reading: antigravityTargetUsageReadError(new Error('WSL is not available on this device.')),
         accounts: []
       }
     }
@@ -283,12 +116,12 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       AbortSignal.timeout(ANTIGRAVITY_TARGET_KEY_RESOLVE_TIMEOUT_MS),
       providerSignal
     ])
-    const targetKey = await agRead.resolveNormalizedAntigravityTargetKey(target, resolveSignal)
+    const targetKey = await resolveNormalizedAntigravityTargetKey(target, resolveSignal)
     if (isStoppedOrDisabled()) {
       return { reading: null, accounts: [] }
     }
     return this.antigravityTargetUsageReads.run(targetKey, explicit, (flightSignal) =>
-      agRead.executeAntigravityTargetUsageRead(
+      executeAntigravityTargetUsageRead(
         {
           target,
           targetKey,

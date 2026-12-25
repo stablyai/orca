@@ -4,14 +4,14 @@ import type { ParsedTerminalFileLink } from './terminal-links'
 import { withFileLabelLocation } from './terminal-file-link-file-label-location'
 import { withoutRspecExampleId } from './terminal-rspec-example-id'
 
-// Python `File "path", line 42`; PyYAML `in "path", line 12, column 5`; Ansible `in 'path': line 12, column 5`;
-// VCS `"path", 12:`;
+// Python `File "path", line 42` (tracemalloc `lineno 42`); PyYAML `in "path", line 12, column 5`;
+// Ansible `in 'path': line 12, column 5`; VCS `"path", 12:`;
 // OCaml/Reason/Coq `..., characters 5-10` (counted from 0); Gradle `Build file 'path' line: 6`; others `"path":12:4`.
 // OCaml spans lines as `lines 5-7`, opened at the first line; IBM XL writes a 1-based `line 12.5:` column.
 // Nu Html Checker prints `"file:/path":5.9-10.5:`, `:12-14:` or `:7.2:`, opened at the first line and column.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
 const QUOTED_LINE_SUFFIX_REGEX =
-  /["'](?:(?:, lines? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s)|, (\d+):(?=\s|$))/y
+  /["'](?:(?:, line(?:s|no)? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s)|, (\d+):(?=\s|$))/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 
@@ -107,6 +107,7 @@ const BRACKET_LINE_SWALLOWED_REGEX = /\[\d+$/
 const BRACKET_LINE_SUFFIX_REGEX = /\[(\d+), (\d+)\]:/y
 
 // .NET prints `Program.cs:line 12`, bash `a.sh: line 12`, Perl `a.pl line 12`, PHP `a.php on line 12`,
+// irb `a.rb @ line 12 :`,
 // JSHint `a.js: line 12, col 5`; Maven's javac prints `Foo.java:[12,5]`, SpotBugs `Foo.java:[lines 12-14]`
 // and kotlinc `A.kt: (12, 5)` (as VS Code reads); webpack `ERROR in ./a.js 12:5-9` and Rollup `src/a.js (12:5)`
 // count the column from 0, so webpack's is skipped and Rollup's is shifted. Groovy prints `script.groovy: 5: message`,
@@ -115,7 +116,7 @@ const BRACKET_LINE_SUFFIX_REGEX = /\[(\d+), (\d+)\]:/y
 // `path: Cannot parse: 12:5` ending the line, and blackd `cannot parse: 12:5`, all with a 0-based column; 26.10 and
 // later print `path:12:5`, which the path scanner already reads.
 const TOOL_LINE_SUFFIX_REGEX =
-  /(?:: ?| on | )line (\d+)(?:,? col(?:umn)? (\d+))?(?!\w)|:\[(?:lines? )?(\d+)(?:,(\d+)|-\d+)?\]|: \((\d+), (\d+)\)| (\d+):\d+(?=[-\s]|$)|: (\d+)(?=:\s)| \((\d+):(\d+)\)| \(line (\d+)\):| Line: (\d+) Column: (\d+)(?!\w)|: [Cc]annot parse(?: for target version Python \d+\.\d+)?: (\d+):(\d+)(?=:|$)/my
+  /(?:: ?| on | @ | )line (\d+)(?:,? col(?:umn)? (\d+))?(?!\w)|:\[(?:lines? )?(\d+)(?:,(\d+)|-\d+)?\]|: \((\d+), (\d+)\)| (\d+):\d+(?=[-\s]|$)|: (\d+)(?=:\s)| \((\d+):(\d+)\)| \(line (\d+)\):| Line: (\d+) Column: (\d+)(?!\w)|: [Cc]annot parse(?: for target version Python \d+\.\d+)?: (\d+):(\d+)(?=:|$)/my
 const LINE_WORD = ':line'
 
 function withToolLineSuffix(
