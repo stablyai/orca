@@ -29,7 +29,7 @@ const TASK_SCOPE_QUALIFIERS = new Map<string, 'issue' | 'pr'>([
 const isTaskScopeToken = ({ value, raw }: SearchQueryToken): boolean =>
   !/^["']/.test(raw) && TASK_SCOPE_QUALIFIERS.has(value.toLowerCase())
 
-const QUOTED_LABEL_LIST = /^-?label:(?:(?:"(?:\\.|[^"\\])*"|[^\s",]+)(?:,|$)){2,}$/i
+const QUOTED_LABEL_LIST = /^-?label:(?:(?:"(?:\\.|[^"\\])*"|(?!')[^\s",]+)(?:,|$)){2,}$/i
 
 /** `label:"help wanted",bug` matches either label; quoting the whole list would name one that doesn't exist. */
 const isQuotedLabelList = (raw: string): boolean => raw.includes('"') && QUOTED_LABEL_LIST.test(raw)
