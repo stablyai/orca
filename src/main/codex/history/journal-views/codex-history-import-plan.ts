@@ -1,4 +1,4 @@
-import { projectCodexHistoryItem } from './codex-history-projection'
+import { codexHistoryMutation, projectCodexHistoryItem } from './codex-history-projection'
 import { isDeepStrictEqual } from 'node:util'
 import { CodexSubagentExecutions } from '../../structured/background-work/codex-subagent-executions'
 import {
@@ -9,7 +9,6 @@ import {
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import type { JournalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads-types'
 import { createJournalHistoryItems } from '../../../native-chat/agent-session-journal/history/journal-history-items'
 import * as helperRows from './codex-history-helper-import'
@@ -134,17 +133,15 @@ export function createCodexHistoryImportPlan(input: {
         append(notice, input.outsideNotice, AGENT_JOURNAL_THREAD_SCOPE, savedNotice)
       }
       input.check()
-      const mutation = journalLifecycleItemMutation(
+      const mutation = codexHistoryMutation(
         {
           turnScope: saved?.turnScope ?? scope,
           ...(helper ? helperRows.codexHelperRowLinkage(helper, turn.id, saved) : {})
         },
         identity,
-        body
+        body,
+        source
       )
-      if (body.kind === 'message' && body.role === 'user') {
-        mutation.echoOf = null
-      }
       batch.append(key, mutation, saved, command)
       return true
     }
@@ -279,12 +276,12 @@ export function createCodexHistoryImportPlan(input: {
     batch.completeTurn(turn.id, dependencies)
   }
   return {
-    async restore(turn: Record<string, unknown>) {
+    async restore(turn: Record<string, unknown>, following?: Record<string, unknown>) {
       if (observations.group && observations.group.id !== turn.id) {
         this.completeTurn()
       }
       const shifted = await readCodexHistoryItems(input, turn, journal)
-      observations.restore(turn, shifted)
+      await observations.restore(turn, shifted, following?.id === turn.id)
     },
     completeTurn: () => {
       completeTurn()

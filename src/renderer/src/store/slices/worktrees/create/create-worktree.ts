@@ -106,7 +106,8 @@ export function createCreateWorktree(
       const parent = resolveWorktreeCreateParent(
         parentState,
         options?.parentWorktreeId,
-        creationHostId
+        creationHostId,
+        options?.submittedActiveWorkspace
       )
       let warnedParentDropped = false
       const warnParentDroppedOnce = (): void => {

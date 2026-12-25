@@ -165,7 +165,7 @@ export function reserveGroupMailTurn(
   }
   const db = groups.runtime.getOrchestrationDb()
   const mails = notice.messages
-    .map(({ messageId }) => db.getMessageById(messageId))
+    .map(({ messageId }) => db.inbox.getMessageById(messageId))
     .filter((mail) => mail !== undefined)
   const roots = mails.flatMap((mail) => mailRoot(groups, group.id, member, mail) ?? [])
   const [first] = roots

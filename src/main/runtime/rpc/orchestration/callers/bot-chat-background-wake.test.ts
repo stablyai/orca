@@ -66,7 +66,7 @@ describe("a background job's exit wake to the bot chat that started it", () => {
         { sessionId: SESSION_X }
       )
     )
-    run = `run:${h.db.listRuns().runs.find((entry) => entry.legacy === 0)?.id}`
+    run = `run:${h.db.runs.listRuns().runs.find((entry) => entry.legacy === 0)?.id}`
   })
 
   afterEach(() => {
@@ -92,7 +92,9 @@ describe("a background job's exit wake to the bot chat that started it", () => {
         { sessionId: SESSION_Y }
       )
     )
-    const other = h.db.listRuns().runs.find((entry) => `run:${entry.id}` !== run && !entry.legacy)
+    const other = h.db.runs
+      .listRuns()
+      .runs.find((entry) => `run:${entry.id}` !== run && !entry.legacy)
     expect(await wake({ from: 'orca-bg-wake', to: `run:${other?.id}` }, SESSION_X)).toMatchObject({
       ok: false,
       error: { message: expect.stringContaining('cannot act as') }

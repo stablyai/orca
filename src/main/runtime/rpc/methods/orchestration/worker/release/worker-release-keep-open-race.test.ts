@@ -81,7 +81,7 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
     const { dispatchId } = await (ingress === 'kept_by_older_build'
       ? fixture.startSettledWorker()
       : fixture.startWorker())
-    const resource = db.getWorkerTerminalResourceByOwner(dispatchId)!
+    const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!
     const bindDev = () =>
       bindWorkerTerminal(db, {
         dispatchId: resource.origin_dispatch_id,
@@ -97,14 +97,14 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
         reason: 'user_requested'
       })
       await call('orchestration.workerStop', { dispatch: dispatchId })
-      expect(db.getWorkerDispatch(dispatchId)?.state).toBe('stopped')
+      expect(db.workerDispatches.getWorkerDispatch(dispatchId)?.state).toBe('stopped')
       // Compatibility fixture: Stop's own cleanup closed the bindings it had.
       bindDev()
     } else if (ingress === 'abandon') {
       // A real binding, which Abandon leaves in place.
       bindDev()
       await call('orchestration.workerAbandon', { dispatch: dispatchId })
-      expect(db.getWorkerDispatch(dispatchId)?.state).toBe('abandoned')
+      expect(db.workerDispatches.getWorkerDispatch(dispatchId)?.state).toBe('abandoned')
     } else {
       // Kept open and stopped by a build without revisions: the same state, and no revision row.
       db.db
@@ -118,7 +118,7 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
         .run(resource.id)
       bindDev()
     }
-    expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+    expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
       ownership_state: 'owned',
       release_state: 'retained',
       retained_reason: 'user_requested'
@@ -205,7 +205,7 @@ describe("a keep-open during a stopped or abandoned worker's exit proof", () => 
       worker.exited()
 
       await expect(release).resolves.toMatchObject({ state: 'released', processAction: 'none' })
-      expect(db.getWorkerTerminalResource(resourceId)).toMatchObject({
+      expect(db.workerTerminals.getWorkerTerminalResource(resourceId)).toMatchObject({
         ownership_state: 'released',
         release_state: 'released'
       })

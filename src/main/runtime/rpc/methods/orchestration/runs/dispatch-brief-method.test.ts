@@ -63,12 +63,12 @@ describe('orchestration.brief RPC and CLI command', () => {
     openDbs.push(db)
     const runtime = new OrcaRuntimeService(null)
     runtime.setOrchestrationDb(db)
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'Brief test run',
       coordinatorHandle: 'term_coord',
       coordinatorPaneKey: COORDINATOR_PANE_KEY
     })
-    const started = db.createStartingWorkerDispatch({
+    const started = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'terminal', handle: 'term_coord', paneKey: COORDINATOR_PANE_KEY },
       maxDepth: 4,
       taskSpec: 'Ship the Windows worker delivery fix with tests.',
@@ -80,7 +80,7 @@ describe('orchestration.brief RPC and CLI command', () => {
       runtimeEpoch: 'epoch_1'
     })
     const { task, dispatch } = started
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle: 'term_worker',
       paneKey: 'tab_w:leaf_w',
@@ -188,7 +188,9 @@ describe('orchestration.brief RPC and CLI command', () => {
     )
     expect(result.dispatchId).toBe(dispatch.id)
     expect(result.fetchedAt).toEqual(expect.any(String))
-    expect(db.getDispatchContextById(dispatch.id)?.brief_fetched_at).toBe(result.fetchedAt)
+    expect(db.dispatches.getDispatchContextById(dispatch.id)?.brief_fetched_at).toBe(
+      result.fetchedAt
+    )
   })
 
   it('enforces stamp semantics across unattributed shell, session assignee, session coordinator, and same-Run peer callers', async () => {
@@ -208,14 +210,14 @@ describe('orchestration.brief RPC and CLI command', () => {
     if (!coordSessionId || !workerSessionId) {
       throw new Error('Expected valid Orca session addresses')
     }
-    const sessionRun = db.createRun({
+    const sessionRun = db.runs.createRun({
       objective: 'Session brief access run',
       coordinatorHandle: `orca_session_id:${coordSessionId}`,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: coordSessionId
     })
-    const sessionTask = db.createTask({ runId: sessionRun.id, spec: 'Session access spec' })
-    const sessionDispatch = db.createDispatchContext({
+    const sessionTask = db.tasks.createTask({ runId: sessionRun.id, spec: 'Session access spec' })
+    const sessionDispatch = db.dispatches.createDispatchContext({
       taskId: sessionTask.id,
       assigneeHandle: `orca_session_id:${workerSessionId}`,
       creator: {
@@ -251,8 +253,8 @@ describe('orchestration.brief RPC and CLI command', () => {
         label: 'SameHome'
       }
     })
-    const peerTask = db.createTask({ runId: samePeerRun.run_id, spec: 'Peer access spec' })
-    const peerDispatch = db.createDispatchContext({
+    const peerTask = db.tasks.createTask({ runId: samePeerRun.run_id, spec: 'Peer access spec' })
+    const peerDispatch = db.dispatches.createDispatchContext({
       taskId: peerTask.id,
       assigneeHandle: 'term_peer_worker',
       assigneePaneKey: 'tab_p:leaf_p',
