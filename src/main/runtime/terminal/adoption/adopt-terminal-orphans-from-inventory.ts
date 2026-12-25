@@ -276,18 +276,13 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
   }
 
   getLiveTerminalPaneKey(handle: string, context?: TerminalIdentityReadContext): string | null {
-    // A headless coordinator has no pane; its Run inbox is always readable.
-    const automation = automationCoordinatorPaneKey(handle)
-    if (automation) {
-      return automation
-    }
-    const structured = resolveStructuredWorkerAuthority(
-      handle,
-      this.getOrchestrationDbIfAvailable?.() ?? null
-    )
-    if (structured) {
-      // Runtime-owned structured workers accept direct mail even at rest; sending starts their agent.
-      return structured.identity.paneKey
+    // A headless coordinator's Run inbox is always readable; runtime-owned structured workers accept mail at rest.
+    const direct =
+      automationCoordinatorPaneKey(handle) ??
+      resolveStructuredWorkerAuthority(handle, this.getOrchestrationDbIfAvailable?.() ?? null)
+        ?.identity.paneKey
+    if (direct) {
+      return direct
     }
     // An Agent-slept terminal keeps its pane mailbox: delivery wakes it in place.
     const slept = this.sleptAgents.paneForHandle(handle)
