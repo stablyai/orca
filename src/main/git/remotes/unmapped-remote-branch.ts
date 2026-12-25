@@ -83,22 +83,29 @@ async function readUnmappedUpstream(
   }
 }
 
-/** Fetch rules of every remote; a bare clone's remote has a URL and no rule. */
-async function readFetchRules(runGit: GitCommandRunner): Promise<Map<string, string[]>> {
+/** Fetch rules of every remote (a bare clone's has a URL and no rule), and the bases of local branches. */
+async function readFetchRules(
+  runGit: GitCommandRunner
+): Promise<{ rules: Map<string, string[]>; bases: Set<string> }> {
   const rules = new Map<string, string[]>()
+  const bases = new Set<string>()
   const { stdout } = await runGit([
     'config',
     '--null',
     '--get-regexp',
-    '^remote\\..*\\.(url|fetch)$'
+    '^(remote\\..*\\.(url|fetch)|branch\\..*\\.base)$'
   ]).catch(() => ({ stdout: '' }))
   for (const record of stdout.split('\0')) {
     const [, remote, key, value] = /^remote\.(.*)\.(url|fetch)\n(.*)$/.exec(record) ?? []
     if (remote) {
       rules.set(remote, [...(rules.get(remote) ?? []), ...(key === 'fetch' ? [value] : [])])
     }
+    const [, base] = /^branch\..*\.base\n(?:refs\/)?(?:remotes\/)?(.*)$/.exec(record) ?? []
+    if (base) {
+      bases.add(`refs/remotes/${base}`)
+    }
   }
-  return rules
+  return { rules, bases }
 }
 
 async function readFetchedRemote(runGit: GitCommandRunner): Promise<string> {
@@ -110,16 +117,19 @@ async function readFetchedRemote(runGit: GitCommandRunner): Promise<string> {
 /** `fetch --prune` keeps records no fetch rule covers, so a deleted branch would block its name forever. */
 async function pruneUnmappedBranches(
   runGit: GitCommandRunner,
-  current: RemoteBranch | null
+  current: RemoteBranch | null,
+  { leftovers }: { leftovers: boolean }
 ): Promise<void> {
-  const rules = await readFetchRules(runGit)
-  if ([...rules].every(([name, specs]) => specs.includes(wildcardForkFetchRefspec(name)))) {
+  const { rules, bases } = await readFetchRules(runGit)
+  const fetchesEverything = (name: string, specs: string[]) =>
+    specs.some((spec) => `+${spec.replace(/^\+/, '')}` === wildcardForkFetchRefspec(name))
+  if ([...rules].every(([name, specs]) => fetchesEverything(name, specs))) {
     return
   }
   const remoteName = current?.remoteName ?? (await readFetchedRemote(runGit))
   const refspecs = rules.get(remoteName)
   const wildcard = wildcardForkFetchRefspec(remoteName)
-  if (!refspecs || refspecs.includes(wildcard)) {
+  if (!refspecs || fetchesEverything(remoteName, refspecs)) {
     return
   }
   const prefix = `refs/remotes/${remoteName}/`
@@ -138,14 +148,17 @@ async function pruneUnmappedBranches(
   }
   const { stdout } = await runGit(['for-each-ref', '--format=%(refname)', 'refs/heads/', prefix])
   const refs = new Set(stdout.split(/\r?\n/))
-  // Pruning lists every ref on the server, so skip it while a local branch holds the name anyway.
+  const blocksCurrent = (name: string) =>
+    current &&
+    (current.branchName.startsWith(`${name}/`) || name.startsWith(`${current.branchName}/`))
+  // Pruning lists every ref on the server, so skip records that a local branch or its base still uses.
   const hasLeftoverRef = [...refs].some((ref) => {
     const name = ref.startsWith(prefix) ? ref.slice(prefix.length) : ''
     return (
       name &&
       name !== 'HEAD' &&
       name !== current?.branchName &&
-      !refs.has(`refs/heads/${name}`) &&
+      (blocksCurrent(name) || (leftovers && !refs.has(`refs/heads/${name}`) && !bases.has(ref))) &&
       sourceRefsForTarget(refspecs, ref).length === 0
     )
   })
@@ -163,12 +176,14 @@ export async function refreshUnmappedBranch(
   { prune = false }: { prune?: boolean } = {}
 ): Promise<void> {
   const branch = target ?? (await readUnmappedUpstream(runGit, worktreePath))
-  if (prune) {
-    // A leftover `feature` record would block fetching `feature/x` below.
-    await pruneUnmappedBranches(runGit, branch)
-  }
   // Without a target, Git already said it keeps no record; that includes a URL-valued branch remote.
-  if (!branch || (target && !(await isUnmappedRemoteBranch(runGit, worktreePath, branch)))) {
+  const refresh =
+    branch && (!target || (await isUnmappedRemoteBranch(runGit, worktreePath, branch)))
+  if (prune || refresh) {
+    // A leftover `feature` record would block fetching `feature/x` below.
+    await pruneUnmappedBranches(runGit, branch, { leftovers: prune })
+  }
+  if (!refresh) {
     return
   }
   const trackingRef = `refs/remotes/${branch.remoteName}/${branch.branchName}`
