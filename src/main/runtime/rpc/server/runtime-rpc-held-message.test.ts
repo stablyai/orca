@@ -35,7 +35,9 @@ vi.mock('../../../bots/bot-chat-session', async (importOriginal) => ({
   startBotSession: vi.fn(
     async (runtime: OrcaRuntimeService, _bot: Bot, input: { actsFor: { actsFor: [] } }) => {
       const id = chatId(++started.count)
-      runtime.getOrchestrationDb().recordBotConversationActsFor(id, input.actsFor)
+      runtime
+        .getOrchestrationDb()
+        .botConversationActsFor.recordBotConversationActsFor(id, input.actsFor)
       return id
     }
   )
@@ -94,7 +96,9 @@ beforeEach(async () => {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the share checks, guard and start read only a bot's id, home folder and shares.
   vi.spyOn(runtime.bots, 'list').mockReturnValue([bot] as unknown as Bot[])
-  db.recordBotConversationActsFor(OWN_CHAT, { actsFor: [person('acct-alice')] })
+  db.botConversationActsFor.recordBotConversationActsFor(OWN_CHAT, {
+    actsFor: [person('acct-alice')]
+  })
   sends = []
   setStructuredAgentSessionHost(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers this reaches read only these.

@@ -14,10 +14,8 @@ import { getDaemonHistoryDir } from '../../daemon/launch/daemon-launch-paths'
 import { HistoryReader } from '../../daemon/history/restoration/history-reader'
 import type { Store } from '../../persistence/loading-store/store'
 import { exportWslMoveManifest } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export'
-import {
-  setWslMoveSavedTextKeeper,
-  runGatedWslMoveDesktopRewritePass
-} from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
+import { runGatedWslMoveDesktopRewritePass } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
+import { setWslMoveSavedTextKeeper } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-rewrite-step'
 import type { WslMoveCutover } from '../../../shared/wsl-move/wsl-move-cutover'
 import { keepWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
 import { ensureWslMoveStartupRegisteredInMain } from '../../persistence/moving-wsl-projects/startup/wsl-move-main-registration'

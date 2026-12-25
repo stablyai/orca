@@ -3,7 +3,7 @@
 // the connector's own page in Settings › Connectors.
 import { useMemo } from 'react'
 import { botLinearWorkspaces, botSlackApps } from '../../../../src/shared/bot-types'
-import { botConnectorTitleLine } from '../../../../src/shared/bots/bot-connector-titles'
+import { botConnectorTitleLine } from '../../../../src/shared/bots/connectors/bot-connector-titles'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'

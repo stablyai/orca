@@ -229,7 +229,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
       .object({
         sessionId: z.string().min(1),
         sourceForked: z.literal(true).optional(),
-        sourceMissing: z.literal(true).optional()
+        sourceMissing: z.literal(true).optional(),
+        sourceKeepsSchedules: z.literal(true).optional()
       })
       .optional(),
     harnessSwitch: StatusRowSchemas.AgentJournalHarnessSwitchSchema.optional(),
@@ -241,6 +242,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     kind: z.literal('turn'),
     ...TurnLifecycleFields,
     steered: z.literal(true).optional(),
+    endInferred: z.literal(true).optional(),
     contextUsage: AgentSessionContextUsageSchema.optional(),
     providerTurnId: z.string().min(1).optional(),
     originTurnItemId: z.string().min(1).optional()
