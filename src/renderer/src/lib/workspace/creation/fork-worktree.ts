@@ -111,39 +111,21 @@ export async function createForkWorktree(input: {
   if (confirmedSetup === 'cancelled') {
     return null
   }
-  const created = await store.createWorktree(
-    input.repoId,
+  const created = await store.createWorktree({
+    repoId: input.repoId,
     name,
-    input.baseBranch,
-    confirmedSetup.setupDecision,
-    undefined,
-    input.source,
-    input.displayName || forkDisplayName(input.sourceDisplayName || name),
-    undefined,
-    undefined,
-    undefined,
-    input.agent,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
+    baseBranch: input.baseBranch,
+    setupDecision: confirmedSetup.setupDecision,
+    telemetrySource: input.source,
+    displayName: input.displayName || forkDisplayName(input.sourceDisplayName || name),
+    createdWithAgent: input.agent,
     // Why: a project two hosts publish refuses a host-less create; the fork belongs on its source's host.
-    {
+    options: {
       executionHostId,
       ...pickApprovedSetupHashes(confirmedSetup),
       ...(input.nestUnderSource ? { parentWorktreeId: input.sourceWorktreeId } : {})
     }
-  )
+  })
   return {
     worktree: created.worktree,
     otherOwner: resolveCreatedWorkspaceOtherOwner(created, executionHostId, {
