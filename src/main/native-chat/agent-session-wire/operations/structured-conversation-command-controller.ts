@@ -10,28 +10,50 @@ import type { StructuredAgentSessionMutationContext } from './structured-agent-s
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 
+const heldSendKey = (sessionId: string, operationId: string) =>
+  JSON.stringify([sessionId, operationId])
+
 export class StructuredConversationCommandController {
   /** Clear changes send context; compaction instead queues ahead of later sends. */
   readonly pending = new Map<string, { key: string; count: number }>()
+  /** Counted, as a retry can run under the same id. */
+  private readonly heldSends = new Map<string, number>()
   constructor(
     private readonly context: () => StructuredAgentSessionMutationContext,
     private readonly host: Pick<StructuredAgentSessionHost, 'waitForSendSettlement'>
   ) {}
   /** Refuse only first-run sends during clear; recorded IDs still replay their answers. */
-  send = (
+  send = async (
     caller: StructuredAgentSessionCaller,
     params: Parameters<typeof sendStructuredAgentSessionTurn>[2]
-  ): ReturnType<typeof sendStructuredAgentSessionTurn> =>
-    watchChatSwitchSend(
-      () => this.context().deps.store.getRecord(params.envelope.sessionId),
-      caller,
-      params,
-      (asked) =>
-        sendStructuredAgentSessionTurn(this.context(), caller, params, {
-          clearInFlight: this.pending.has(params.envelope.sessionId),
-          asked
-        })
-    )
+  ): ReturnType<typeof sendStructuredAgentSessionTurn> => {
+    const { sessionId, clientOperationId } = params.envelope
+    const key = heldSendKey(sessionId, clientOperationId)
+    this.heldSends.set(key, (this.heldSends.get(key) ?? 0) + 1)
+    try {
+      return await watchChatSwitchSend(
+        () => this.context().deps.store.getRecord(sessionId),
+        caller,
+        params,
+        (asked) =>
+          sendStructuredAgentSessionTurn(this.context(), caller, params, {
+            clearInFlight: this.pending.has(sessionId),
+            asked
+          })
+      )
+    } finally {
+      const left = (this.heldSends.get(key) ?? 0) - 1
+      if (left > 0) {
+        this.heldSends.set(key, left)
+      } else {
+        this.heldSends.delete(key)
+      }
+    }
+  }
+
+  /** A send still running may have recorded nothing yet, even off the chat's lane. */
+  holdsSend = (sessionId: string, operationId: string): boolean =>
+    this.heldSends.has(heldSendKey(sessionId, operationId))
 
   run = (caller: StructuredAgentSessionCaller, params: ConversationCommandParams) => {
     if (params.command === 'compact') {

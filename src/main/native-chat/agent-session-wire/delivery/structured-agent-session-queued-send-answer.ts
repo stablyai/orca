@@ -150,9 +150,9 @@ export async function structuredSendAnswer(
   }
 }
 
-/** A send still waiting its turn on the chat reads as absent, so that is asked again after it. */
+/** Absent is asked again after the chat's lane, and proves nothing while the host still runs the send. */
 export async function settledStructuredSendAnswer(
-  host: Pick<StructuredAgentSessionHost, 'sendAnswer' | 'serialize'>,
+  host: Pick<StructuredAgentSessionHost, 'sendAnswer' | 'serialize' | 'holdsSend'>,
   sessionId: string,
   operationId: string
 ): Promise<StructuredSendAnswer> {
@@ -161,5 +161,8 @@ export async function settledStructuredSendAnswer(
     return answer
   }
   await host.serialize(sessionId, async () => {})
-  return host.sendAnswer(sessionId, operationId)
+  // Read first: a send that ends during the read below has recorded its answer by then.
+  const held = host.holdsSend(sessionId, operationId)
+  const settled = await host.sendAnswer(sessionId, operationId)
+  return held && settled.kind === 'absent' ? { kind: 'unreadable' } : settled
 }
