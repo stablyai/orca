@@ -44,7 +44,7 @@ export function BotFolderIdentityRow({
           onLoading={onLoading}
         />
       )}
-      {(kind === 'icon' || kind === 'add') && (
+      {kind === 'icon' && (
         <span
           className={cn(
             'flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg',
@@ -86,17 +86,6 @@ export function BotFolderIdentityRow({
         />
       )}
       {kind === 'icon' && <span className="truncate text-sm font-medium">{name}</span>}
-      {kind === 'add' && (
-        // The description already announces the destination.
-        <span aria-hidden className="flex min-w-0 flex-col">
-          <span className="text-xs text-muted-foreground">
-            {t('bots.folders.destination', 'Move into')}
-          </span>
-          <span className="truncate text-base leading-snug font-semibold" title={name}>
-            {name}
-          </span>
-        </span>
-      )}
     </div>
   )
 }
