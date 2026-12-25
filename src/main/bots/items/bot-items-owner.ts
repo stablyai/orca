@@ -31,7 +31,7 @@ export type { BotItemOwnerStatusInput }
 import { eventRecordOf } from './bot-items-rows'
 import type { BotItemSlackAnswerGuard } from './bot-item-answer-format'
 import { assertBotItemOwnerQuestionTarget } from './bot-item-slack-answer-sql'
-import { skippedQuestionsOf } from '../bot-item-waiting-ask-keep'
+import { askedTextOf, skippedQuestionsOf } from '../bot-item-waiting-ask-keep'
 import { chatQuestionsAnswered } from './bot-item-chat-questions'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
@@ -140,7 +140,8 @@ export class BotItemsOwner {
               text: commentText,
               answers
             })
-          : []
+          : [],
+        answering ? askedTextOf(answering.data) : undefined
       )
       this.steps.endSnooze(uid, actor, now)
       // A reply hands the item back to the bot. A plain one leaves an open ask waiting; with none open
@@ -186,13 +187,15 @@ export class BotItemsOwner {
     plain = false,
     skills: readonly BotItemCommentSkill[] = [],
     askedInConversation?: string,
-    skipped: readonly string[] = []
+    skipped: readonly string[] = [],
+    answeredText?: string
   ): number {
     const data = {
       text: commentText,
       ...(images.length > 0 ? { images } : {}),
       ...(requestId === undefined ? {} : { requestId }),
       ...(answers === undefined ? {} : { answers }),
+      ...(answeredText ? { answeredText } : {}),
       ...(plain ? { plain: true } : {}),
       ...(skills.length > 0 ? { skills } : {}),
       ...(askedInConversation === undefined ? {} : { askedInConversation }),

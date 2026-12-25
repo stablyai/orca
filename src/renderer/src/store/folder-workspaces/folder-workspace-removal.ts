@@ -5,6 +5,7 @@ import { retireWorkspaceActivityStamps } from '../slices/worktrees/session/works
 import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { FolderWorkspaceDeleteOptions } from '../repos/repo-state'
 import type { FolderWorkspaceMutationBodies } from './folder-workspace-mutations'
+import { forgetRemovedWorkspaceContent } from '../slices/worktrees/teardown/removed-workspace-kept-content'
 import { launchDraftSource } from '@/components/native-chat/drafts/native-chat-launch-draft-source'
 import * as chatDrafts from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
@@ -92,6 +93,9 @@ export function createFolderWorkspaceDeleteAction(
         ),
         folderWorkspacePathStatuses: {}
       }))
+      forgetRemovedWorkspaceContent(target.kind === 'environment' ? target.environmentId : null, [
+        workspaceKey
+      ])
       const origin = target.kind === 'local' ? 'local' : `runtime:${target.environmentId}`
       chatDrafts.deleteWorkspaceChatDraftOwners(
         chatDraftKeys,
