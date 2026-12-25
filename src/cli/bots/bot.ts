@@ -96,7 +96,11 @@ export async function findBot(
   }
 }
 
-function promptSendError(error: unknown, sessionId: string): RuntimeClientError {
+function promptSendError(
+  error: unknown,
+  sessionId: string,
+  serverFlag: string | undefined
+): RuntimeClientError {
   const cause =
     error instanceof RuntimeClientError
       ? error
@@ -109,10 +113,11 @@ function promptSendError(error: unknown, sessionId: string): RuntimeClientError 
   delete data.originalCommand
   const requestId = data.orchestrationRequestId
   const chatId = `${ORCA_SESSION_ADDRESS_PREFIX}${sessionId}`
+  const server = serverFlag ? ` ${serverFlag}` : ''
   const next =
     typeof requestId === 'string'
-      ? `On the same host, check the chat with \`orca agent read ${chatId}\`, or repeat only the prompt with \`orca agent send ${chatId} <text> --retry-request ${requestId}\`, which never sends it twice.`
-      : `Check the chat with \`orca agent read ${chatId}\` before sending again.`
+      ? `Check the chat with \`orca agent read ${chatId}${server}\`, or repeat only the prompt with \`orca agent send ${chatId} <text> --retry-request ${requestId}${server}\`, which never sends it twice.`
+      : `Check the chat with \`orca agent read ${chatId}${server}\` before sending again.`
   const message = `Chat ${chatId} started, but prompt delivery could not be confirmed. ${cause.message} ${next}`
   if (cause instanceof RuntimeRpcFailureError) {
     return new RuntimeRpcFailureError({
@@ -196,7 +201,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const sent = await client
       .call<AgentSendResult>('agent.send', { id, text: prompt })
       .catch((error: unknown) => {
-        throw promptSendError(error, sessionId)
+        throw promptSendError(error, sessionId, followUpServerFlag(flags))
       })
     if (sent.result.status === 'refused') {
       throw new RuntimeClientError(
