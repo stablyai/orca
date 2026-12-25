@@ -10,6 +10,7 @@ import type { RemoteServerDesktopOverlayStore } from '../../../runtime/workspace
 import type { Store } from '../../loading-store/store'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import { toWindowsWslPath, toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   isWslMoveCutoverFinished,
@@ -19,14 +20,20 @@ import {
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import { worktreeDisplayName } from '../../../workspaces/catalog/worktree-metadata-merge'
-import { scanWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
+import {
+  scanWslMoveCutoverChain,
+  scanWslMoveCutovers
+} from '../cutover-recovery/wsl-move-cutover-journal'
 import { createUncToLinuxPathRewriter } from '../manifest-scope/wsl-move-path-rewriter'
 import { wslMoveUnsavedEdits } from './wsl-move-unsaved-edits'
 
 export type StayingHandOverPorts = {
   userDataPath: string
   profile: Pick<Store, 'getWorkspaceSession' | 'getWorktreeMetaForHost'>
-  overlay: Pick<RemoteServerDesktopOverlayStore, 'stageMovedDrafts' | 'hasTakenMovedDrafts'>
+  overlay: Pick<
+    RemoteServerDesktopOverlayStore,
+    'ready' | 'stageMovedDrafts' | 'hasTakenMovedDrafts'
+  >
   /** Throws when the host did not answer; never starts or connects it. */
   setHostName: (environmentId: string, worktreeId: string, displayName: string) => Promise<void>
 }
@@ -34,13 +41,27 @@ export type StayingHandOverPorts = {
 const DRIVE_LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
 
 const comparable = (windowsPath: string): string =>
-  windowsPath
-    .replace(/\\/g, '/')
-    .replace(/(.)\/+$/, '$1')
-    .replace(/^[a-z]:/, (drive) => drive.toUpperCase())
+  normalizeRuntimePathForLocalPlatform(windowsPath, 'win32')
 
 const holdsRepo = (cutover: Readonly<WslMoveCutover>, repoId: string): boolean =>
-  isWslMoveCutoverFinished(cutover) && wslMoveCutoverScope(cutover).repoIds.includes(repoId)
+  wslMoveCutoverScope(cutover).repoIds.includes(repoId)
+
+/** The host's newest move of the project: an older one may name folders that have moved since. */
+function newestMoveOf(
+  userDataPath: string,
+  environmentId: string,
+  repoId: string
+): Readonly<WslMoveCutover> | undefined {
+  const isOfRepo = (cutover: Readonly<WslMoveCutover>): boolean =>
+    cutover.destinationEnvironmentId === environmentId && holdsRepo(cutover, repoId)
+  const journalKey = scanWslMoveCutovers(userDataPath).find(isOfRepo)?.journalKey
+  return journalKey === undefined
+    ? undefined
+    : scanWslMoveCutoverChain(userDataPath, journalKey).findLast(isOfRepo)
+}
+
+/** What still keeps a workspace here after a listing; null when nothing does. */
+export type StayingHandOverWait = 'move-unfinished' | 'folder-missing' | null
 
 type HandOverPart = 'text' | 'name'
 
@@ -66,7 +87,10 @@ export function readStayingHandOver(
   }
   try {
     const isHeld = scanWslMoveCutovers(userDataPath).some(
-      (cutover) => cutover.migrationId === migrationId && holdsRepo(cutover, repoId)
+      (cutover) =>
+        cutover.migrationId === migrationId &&
+        isWslMoveCutoverFinished(cutover) &&
+        holdsRepo(cutover, repoId)
     )
     return { release: isHeld ? {} : 'put-back' }
   } catch {
@@ -77,24 +101,29 @@ export function readStayingHandOver(
 export async function handOverStayingWorkspaces(
   ports: StayingHandOverPorts,
   listing: HostWorktreeListing
-): Promise<void> {
+): Promise<StayingHandOverWait> {
   const { environmentId, repoId } = listing
-  const owner = scanWslMoveCutovers(ports.userDataPath).find(
-    (cutover) =>
-      cutover.destinationEnvironmentId === environmentId &&
-      Boolean(cutover.unmovedWorktreePaths?.length) &&
-      holdsRepo(cutover, repoId)
-  )
-  if (!owner) {
-    return
+  const owner = newestMoveOf(ports.userDataPath, environmentId, repoId)
+  if (!owner?.unmovedWorktreePaths?.length) {
+    return null
   }
+  if (!isWslMoveCutoverFinished(owner)) {
+    return 'move-unfinished'
+  }
+  // Until it is loaded, what already went over reads as not handed over.
+  await ports.overlay.ready()
+  let wait: StayingHandOverWait = null
   const { distro } = owner.manifest.source
   for (const listed of listing.worktrees) {
     const shown = comparable(toWindowsWslPath(listed.path, distro))
-    const localIds = (owner.unmovedWorktreePaths ?? [])
+    const localIds = owner.unmovedWorktreePaths
       .filter((path) => comparable(path) === shown)
       .map((path) => composeWorktreeId(repoId, path))
     if (localIds.length === 0) {
+      continue
+    }
+    if (listed.isFolderMissing) {
+      wait = 'folder-missing'
       continue
     }
     const target = { environmentId, migrationId: owner.migrationId, listed }
@@ -110,6 +139,7 @@ export async function handOverStayingWorkspaces(
       return {}
     })
   }
+  return wait
 }
 
 type Drafts = ReturnType<typeof wslMoveUnsavedEdits>
@@ -128,6 +158,10 @@ async function once(
   inFlight.add(id)
   try {
     const drafts = await run()
+    // The window may save its text only later; taking nothing as done would leave it here for good.
+    if (part === 'text' && Object.keys(drafts).length === 0) {
+      return
+    }
     stagedInThisRun.add(id)
     overlay.stageMovedDrafts(target.environmentId, {
       migrationId: id,

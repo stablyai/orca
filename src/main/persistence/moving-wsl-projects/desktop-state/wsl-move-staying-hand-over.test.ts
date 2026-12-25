@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { WslMoveCutoverPhase } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import { pureClientDraftTabKey } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
@@ -10,12 +11,14 @@ import type { PersistedOpenFile } from '../../../../shared/workspace-session/wor
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import {
   noteWslHostWorktreeListing,
+  readHostWorktreeListing,
   setWslHostWorktreeListingListener
 } from '../../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
 import { RemoteServerDesktopOverlayStore } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
-import { removeCommittedWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
+import type * as Journal from '../cutover-recovery/wsl-move-cutover-journal'
+import type * as FollowUp from './wsl-move-staying-follow-up'
 import type * as HandOver from './wsl-move-staying-hand-over'
 
 const ENV = 'wsl:Ubuntu'
@@ -26,6 +29,12 @@ const HOST_FILE = '/mnt/z/trees/wt/src/a.txt'
 let profileDir: string
 let overlay: RemoteServerDesktopOverlayStore
 let handOver: typeof HandOver
+let journal: typeof Journal
+let following: ReturnType<typeof FollowUp.followStayingWorkspaces>
+let savedText: string | undefined
+/** What the host answers when it is asked again; null when it is not connected. */
+let hostAnswer: RuntimeRpcResponse<unknown> | null
+let askHost: ReturnType<typeof vi.fn<FollowUp.StayingFollowUpPorts['askHost']>>
 let setHostName: ReturnType<typeof vi.fn<(env: string, id: string, name: string) => Promise<void>>>
 
 const typed: PersistedOpenFile = {
@@ -39,40 +48,41 @@ const typed: PersistedOpenFile = {
 /** A new run of the app: nothing in memory survives. */
 async function launch(): Promise<void> {
   overlay?.dispose()
+  following?.stop()
   vi.resetModules()
   handOver = await import('./wsl-move-staying-hand-over')
+  journal = await import('../cutover-recovery/wsl-move-cutover-journal')
+  const { followStayingWorkspaces } = await import('./wsl-move-staying-follow-up')
   overlay = new RemoteServerDesktopOverlayStore()
   overlay.initialize(profileDir, {
     readMovedDrafts: (id) => handOver.readStayingHandOver(profileDir, id)?.release ?? null
   })
   await overlay.ready()
+  following = followStayingWorkspaces({ handOver: runHandOver, askHost })
 }
 
-async function hostLists(row: Record<string, unknown> = {}, listing = {}): Promise<void> {
-  let done: Promise<void> | undefined
-  setWslHostWorktreeListingListener((seen) => {
-    done = handOver.handOverStayingWorkspaces(
-      {
-        userDataPath: profileDir,
-        profile: {
-          getWorkspaceSession: () => ({
-            ...getDefaultWorkspaceSession(),
-            openFilesByWorktree: { [LOCAL_ID]: [typed] }
-          }),
-          getWorktreeMetaForHost: (id) =>
-            id === LOCAL_ID
-              ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the name is read.
-                ({ displayName: 'My name', displayNameIsPinned: true } as WorktreeMeta)
-              : undefined
-        },
-        overlay,
-        setHostName
+const runHandOver: FollowUp.StayingFollowUpPorts['handOver'] = (listing) =>
+  handOver.handOverStayingWorkspaces(
+    {
+      userDataPath: profileDir,
+      profile: {
+        getWorkspaceSession: () => ({
+          ...getDefaultWorkspaceSession(),
+          openFilesByWorktree: { [LOCAL_ID]: [{ ...typed, dirtyDraftContent: savedText }] }
+        }),
+        getWorktreeMetaForHost: () =>
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the name is read.
+          ({ displayName: 'My name', displayNameIsPinned: true }) as WorktreeMeta
       },
-      seen
-    )
-  })
+      overlay,
+      setHostName
+    },
+    listing
+  )
+
+const answer = (row: Record<string, unknown> = {}, listing = {}): RuntimeRpcResponse<unknown> =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the listener reads only the result.
-  const response = {
+  ({
     ok: true,
     result: {
       repoId: 'app',
@@ -89,14 +99,32 @@ async function hostLists(row: Record<string, unknown> = {}, listing = {}): Promi
       ],
       ...listing
     }
-  } as unknown as RuntimeRpcResponse<unknown>
+  }) as unknown as RuntimeRpcResponse<unknown>
+
+/** A window lists the project on the host. */
+async function hostLists(
+  row: Record<string, unknown> = {},
+  listing = {},
+  environmentId = ENV
+): Promise<void> {
+  let done: Promise<void> | undefined
+  setWslHostWorktreeListingListener((seen) => {
+    done = following.onListing(seen)
+  })
   noteWslHostWorktreeListing(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the kind is read.
-    { id: ENV, orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' } as never },
+    { id: environmentId, orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' } as never },
     'worktree.detectedList',
-    response
+    answer(row, listing)
   )
   await done
+}
+
+function seedMove(phase: WslMoveCutoverPhase, unmoved = ['Z:\\trees\\wt']): void {
+  seedWslMoveCutover(
+    profileDir,
+    wslMoveCutoverFixture('move-1', phase, { unmovedWorktreePaths: unmoved }, { repoIds: ['app'] })
+  )
 }
 
 const textsOnHost = (): unknown =>
@@ -109,19 +137,18 @@ const textsOnHost = (): unknown =>
 beforeEach(async () => {
   profileDir = mkdtempSync(join(tmpdir(), 'wsl-move-staying-'))
   setHostName = vi.fn(async () => {})
-  seedWslMoveCutover(
-    profileDir,
-    wslMoveCutoverFixture(
-      'move-1',
-      'retained',
-      { unmovedWorktreePaths: ['Z:\\trees\\wt'] },
-      { repoIds: ['app'] }
-    )
+  savedText = typed.dirtyDraftContent
+  hostAnswer = null
+  askHost = vi.fn(async (environmentId) =>
+    hostAnswer ? readHostWorktreeListing(environmentId, hostAnswer) : null
   )
+  seedMove('retained')
   await launch()
 })
 
 afterEach(() => {
+  vi.useRealTimers()
+  following.stop()
   setWslHostWorktreeListingListener(null)
   overlay.dispose()
   rmSync(profileDir, { recursive: true, force: true })
@@ -147,6 +174,7 @@ it('hands over the name at once and the text to the next start, each only once',
 it('leaves everything here until Git itself lists the folder and sees it', async () => {
   await hostLists({ prunable: true })
   await hostLists({}, { authoritative: false, source: 'metadata-fallback' })
+  await hostLists({}, { authoritative: false })
   await hostLists({ path: '/mnt/z/trees/other' })
   await launch()
   expect(textsOnHost()).toEqual([])
@@ -175,7 +203,90 @@ it('tries the name again after a failed call, without holding back the text', as
 
 it('drops a waiting text when the project was taken back before the next start', async () => {
   await hostLists()
-  removeCommittedWslMoveCutover(profileDir, 'move-1')
+  journal.removeCommittedWslMoveCutover(profileDir, 'move-1')
   await launch()
   expect(textsOnHost()).toEqual([])
+})
+
+it('hands over in the same session when the drive comes back after a move with Orca open', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  await hostLists({ prunable: true })
+  // The drive is back, but the host still answers from its scan of a moment ago.
+  await hostLists({ prunable: true })
+  hostAnswer = answer()
+  await vi.advanceTimersByTimeAsync(40_000)
+  expect(askHost.mock.calls).toEqual([[ENV, 'app']])
+  expect(setHostName.mock.calls).toEqual([[ENV, HOST_ID, 'My name']])
+  await launch()
+  expect(textsOnHost()).toEqual([[HOST_FILE, 'typed before the move']])
+})
+
+it('asks an unchanged host only once per listing of a window', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  hostAnswer = answer({ prunable: true })
+  await hostLists({ prunable: true })
+  await vi.advanceTimersByTimeAsync(10 * 60_000)
+  expect(askHost).toHaveBeenCalledTimes(1)
+})
+
+it('uses a listing from before the move was finished as soon as it is', async () => {
+  rmSync(journal.wslMoveJournalDirectory(profileDir), { recursive: true, force: true })
+  seedMove('client-rewritten')
+  await launch()
+  await hostLists()
+  expect(setHostName).not.toHaveBeenCalled()
+
+  const [move] = journal.listWslMoveCutovers(profileDir)
+  journal.writeWslMoveCutover(profileDir, { ...move, phase: 'retained' })
+  await vi.waitFor(() => expect(setHostName.mock.calls).toEqual([[ENV, HOST_ID, 'My name']]))
+  await launch()
+  expect(textsOnHost()).toEqual([[HOST_FILE, 'typed before the move']])
+})
+
+it('hands over a text the window saved only after the first listing', async () => {
+  savedText = undefined
+  await hostLists()
+  savedText = 'saved late'
+  await hostLists()
+  await launch()
+  expect(textsOnHost()).toEqual([[HOST_FILE, 'saved late']])
+})
+
+it("ignores another host's listing", async () => {
+  await hostLists({}, {}, 'wsl:Debian')
+  await launch()
+  expect(overlay.getMerged('wsl:Debian')).toBeNull()
+  expect(setHostName).not.toHaveBeenCalled()
+})
+
+it('follows only the newest move of the project', async () => {
+  seedWslMoveCutover(
+    profileDir,
+    wslMoveCutoverFixture(
+      'move-0-later',
+      'retained',
+      { supersedesMigrationId: 'move-1', startedAt: '2026-10-14T00:00:00.000Z' },
+      { repoIds: ['app'] }
+    )
+  )
+  await launch()
+  await hostLists()
+  await launch()
+  expect(textsOnHost()).toEqual([])
+  expect(setHostName).not.toHaveBeenCalled()
+})
+
+it('matches a folder on a Windows drive whatever its letter case', async () => {
+  await hostLists({ path: '/mnt/z/Trees/WT' })
+  expect(setHostName).toHaveBeenCalledTimes(1)
+})
+
+it('keeps folders apart that differ only in case inside the distro', async () => {
+  rmSync(journal.wslMoveJournalDirectory(profileDir), { recursive: true, force: true })
+  seedMove('retained', ['\\\\wsl.localhost\\Ubuntu\\srv\\WT'])
+  await launch()
+  await hostLists({ path: '/srv/wt' })
+  await launch()
+  expect(textsOnHost()).toEqual([])
+  expect(setHostName).not.toHaveBeenCalled()
 })

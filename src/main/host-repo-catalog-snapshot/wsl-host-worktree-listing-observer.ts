@@ -12,6 +12,8 @@ export type ListedHostWorktree = {
   path: string
   branch: string
   isNameAutomatic: boolean
+  /** Git still registers it, but its folder was not there when the host last looked. */
+  isFolderMissing: boolean
 }
 
 export type HostWorktreeListing = {
@@ -34,10 +36,22 @@ export function noteWslHostWorktreeListing(
   if (
     !listener ||
     method !== 'worktree.detectedList' ||
-    !response.ok ||
     !isWslHostRuntimeEnvironment(environment)
   ) {
     return
+  }
+  const listing = readHostWorktreeListing(environment.id, response)
+  if (listing) {
+    listener(listing)
+  }
+}
+
+export function readHostWorktreeListing(
+  environmentId: string,
+  response: RuntimeRpcResponse<unknown>
+): HostWorktreeListing | null {
+  if (!response.ok) {
+    return null
   }
   const { result } = response
   // Only Git's own fresh answer counts: a fallback repeats saved rows whose folder may be gone.
@@ -48,25 +62,23 @@ export function noteWslHostWorktreeListing(
     typeof result.repoId !== 'string' ||
     !Array.isArray(result.worktrees)
   ) {
-    return
+    return null
   }
-  listener({
-    environmentId: environment.id,
+  return {
+    environmentId,
     repoId: result.repoId,
     worktrees: result.worktrees.flatMap((row): ListedHostWorktree[] =>
-      isPlainRecord(row) &&
-      typeof row.id === 'string' &&
-      typeof row.path === 'string' &&
-      row.prunable !== true
+      isPlainRecord(row) && typeof row.id === 'string' && typeof row.path === 'string'
         ? [
             {
               id: row.id,
               path: row.path,
               branch: typeof row.branch === 'string' ? row.branch : '',
-              isNameAutomatic: row.displayNameMode === 'automatic'
+              isNameAutomatic: row.displayNameMode === 'automatic',
+              isFolderMissing: row.prunable === true
             }
           ]
         : []
     )
-  })
+  }
 }
