@@ -9,7 +9,7 @@ import {
   openDesktopStructuredSession
 } from './activate-ai-vault-structured-session'
 import { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
 import { showChatOpenUnavailable } from './chat-open-failure-toast'
 import { pairedServerTerminalFeedback, terminalEnvironmentId } from './paired-server-open'
 import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'

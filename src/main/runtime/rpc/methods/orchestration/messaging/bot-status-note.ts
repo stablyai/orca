@@ -4,7 +4,7 @@ import {
   BOT_ITEM_OPEN_STATUSES,
   isOpenBotItemStatus
 } from '../../../../../../shared/bots/items/bot-items'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import type { OrchestrationPartyIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import { botRequestRefusal, botNotFound } from '../../../../../bots/requests/bot-request-policy'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'

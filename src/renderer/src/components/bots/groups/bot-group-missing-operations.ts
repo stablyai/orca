@@ -1,4 +1,4 @@
-import type { BotGroupJournalLookup } from '../../../../../shared/bots/bot-group'
+import type { BotGroupJournalLookup } from '../../../../../shared/bots/groups/bot-group'
 import {
   MAX_EARLIER_OPERATIONS_QUERY,
   type EarlierOperationsResult
