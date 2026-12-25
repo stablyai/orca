@@ -16,43 +16,53 @@ const peek = {
   githubRoutingAuthorityKey: null,
   webPreviews: null
 }
+const href = (number: number): string => `https://github.com/acme/app/pull/${number}`
 
-afterEach(() => useAppStore.setState({ repos: [] }))
+afterEach(() => {
+  vi.useRealTimers()
+  useAppStore.setState({ repos: [] })
+})
 
-it('sends two lookups for a pointer sweeping five links, and an opened card joins its own', async () => {
+it('asks nothing for passing links, and an opened card asks again when its early lookup was refused', async () => {
+  vi.useFakeTimers()
   useAppStore.setState({ repos: [repo] })
-  const answers = new Map<number, PromiseWithResolvers<GitHubWorkItem | null>>()
-  vi.mocked(lookupGitHubWorkItemByOwnerRepoForSource).mockImplementation(({ number }) => {
-    const answer = Promise.withResolvers<GitHubWorkItem | null>()
-    answers.set(number, answer)
-    return answer.promise
-  })
-  for (const number of [1, 2, 3, 4, 5]) {
-    const leave = prefetchGitHubLinkPeek(peek, `https://github.com/acme/app/pull/${number}`)
-    await Promise.resolve()
-    leave()
-  }
-  await vi.waitFor(() => expect([...answers.keys()]).toEqual([1, 2]))
-
+  const early = Promise.withResolvers<GitHubWorkItem | null>()
   const item: GitHubWorkItem = {
-    id: 'pr:2',
+    id: 'pr:6',
     type: 'pr',
-    number: 2,
-    title: 'Two',
+    number: 6,
+    title: 'Six',
     state: 'open',
-    url: 'https://github.com/acme/app/pull/2',
+    url: href(6),
     labels: [],
     updatedAt: '',
     author: null,
     repoId: 'app'
   }
+  const lookup = vi
+    .mocked(lookupGitHubWorkItemByOwnerRepoForSource)
+    .mockReturnValueOnce(early.promise)
+    .mockResolvedValueOnce(item)
+  for (const number of [1, 2, 3, 4, 5]) {
+    const leave = prefetchGitHubLinkPeek(peek, href(number))
+    await vi.advanceTimersByTimeAsync(40)
+    leave()
+  }
+  prefetchGitHubLinkPeek(peek, href(6))
+  await vi.advanceTimersByTimeAsync(1000)
+  const asked = () => lookup.mock.calls.map(([args]) => [args.number, args.speculative === true])
+  expect(asked()).toEqual([[6, true]])
+
   const opened = loadGitHubLinkPreview(repo, {
     slug: { owner: 'acme', repo: 'app', host: 'github.com' },
-    number: 2,
+    number: 6,
     type: 'pr'
   })
-  answers.get(1)?.resolve(null)
-  answers.get(2)?.resolve(item)
+  await vi.advanceTimersByTimeAsync(0)
+  early.resolve(null)
   await expect(opened).resolves.toEqual(item)
-  expect([...answers.keys()]).toEqual([1, 2])
+  expect(asked()).toEqual([
+    [6, true],
+    [6, false]
+  ])
 })
