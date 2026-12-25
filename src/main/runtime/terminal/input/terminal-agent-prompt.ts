@@ -50,7 +50,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     const observationSignal = agentPromptObservationSignal(options)
     assertAgentPromptRequestActive(observationSignal)
     this.agentPromptWritability.assertGeneration(ptyId, generation)
-    const lifecycleSignal = this.getPtyLifecycleSignal(ptyId)
+    const lifecycleSignal = this.ptyGenerations.signal(ptyId)
     const { deliverySignal, admissionSignal } = createAgentPromptSignals(
       observationSignal,
       options.signal,

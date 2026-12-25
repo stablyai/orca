@@ -42,7 +42,6 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
   })
 
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe'>
-  protected abstract assertForegroundBeforeEnter(ptyId: string): Promise<void>
   protected abstract writeTerminalAgentPrompt(
     ...args: Parameters<AgentPromptSubmissionsHost['write']>
   ): ReturnType<AgentPromptSubmissionsHost['write']>
@@ -59,7 +58,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
   })
 
   protected readonly agentPromptWritability = new AgentPromptWritability({
-    getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
+    getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId),
     assertHandleTargetsPty: (handle, ptyId) =>
       this.assertLiveTerminalHandleTargetsPty(handle, ptyId),
     getPty: (ptyId) => this.ptysById.get(ptyId),
@@ -86,8 +85,8 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
       isEarlierPromptTurn: (...args) => this.agentPromptCorrelation.isEarlierPromptTurn(...args),
       isStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
       blocksMail: (ptyId) => this.terminalInputHolds.blocksMail(ptyId),
-      getLifecycleSignal: (ptyId) => this.getPtyLifecycleSignal(ptyId),
-      assertForegroundBeforeEnter: (ptyId) => this.assertForegroundBeforeEnter(ptyId),
+      getLifecycleSignal: (ptyId) => this.ptyGenerations.signal(ptyId),
+      assertForegroundBeforeEnter: (ptyId) => this.mailForeground.assertBeforeEnter(ptyId),
       getController: () => this.ptyController
     },
     this.agentPromptWritability,
@@ -101,7 +100,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
       getModel: (ptyId) => this.headlessTerminals.get(ptyId),
       getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
       readWaitScreen: (ptyId) => this.readCurrentTerminalWaitScreen(ptyId),
-      getRecipientAgent: (ptyId) => this.getMailRecipientAgent(ptyId),
+      getRecipientAgent: (ptyId) => this.mailForeground.getRecipientAgent(ptyId),
       hasMailFlight: (ptyId) => this.orchestrationMailboxPointerDelivery.hasFlight(ptyId)
     },
     this.terminalScreens,
@@ -124,7 +123,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
 
   protected readonly agentPromptSubmissions = new AgentPromptSubmissions(
     {
-      getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
+      getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId),
       assertHandleTargetsPty: (handle, ptyId) =>
         this.assertLiveTerminalHandleTargetsPty(handle, ptyId),
       getActivity: (handle, ptyId) => this.getAgentPromptActivity(handle, ptyId),
@@ -268,7 +267,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     if (!ptyId) {
       throw new Error('terminal_not_writable')
     }
-    const generation = this.getPtyLifecycleGeneration(ptyId)
+    const generation = this.ptyGenerations.of(ptyId)
     const incarnationId = live?.pty.incarnationId ?? this.ptysById.get(ptyId)?.incarnationId
     return {
       ptyId,
