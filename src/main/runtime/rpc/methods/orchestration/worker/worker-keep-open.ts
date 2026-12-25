@@ -14,6 +14,7 @@ import {
   OrchestrationWorkerKeepOpenParams,
   OrchestrationWorkerSubjectParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-params'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
   defineOrchestrationMethod({
@@ -52,7 +53,7 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
       if (params.keep) {
         keepPaneOpen(db, paneKey)
       } else {
-        db.allowWorkerTerminalAutoClose(paneKey, (resource) =>
+        db.terminalListing.allowWorkerTerminalAutoClose(paneKey, (resource) =>
           runtime.isWorkerAgentInTurn(resource) ? null : Date.now()
         )
       }
@@ -110,7 +111,7 @@ export async function refuseFederatedStopWhileKeptOpen(
     }
     throw new OrchestrationError(
       'remote_runtime_unavailable',
-      `Could not check whether the user kept Dispatch ${federated.dispatch_id} open on ${federated.environment_name}, so it was not stopped. Retry worker-stop. (${error instanceof Error ? error.message : String(error)})`
+      `Could not check whether the user kept Dispatch ${federated.dispatch_id} open on ${federated.environment_name}, so it was not stopped. Retry worker-stop. (${errorMessage(error)})`
     )
   })
   if (shown.keptOpen === true) {

@@ -20,7 +20,7 @@ export async function stopStructuredDispatch(
     )
     return {
       dispatchId,
-      state: db.getWorkerDispatch(dispatchId)?.state ?? 'stopping',
+      state: db.workerDispatches.getWorkerDispatch(dispatchId)?.state ?? 'stopping',
       alreadySettled: false,
       processAction: 'closed_agent_terminal',
       ...(stop.reason ? { reason: stop.reason } : {})
@@ -30,19 +30,19 @@ export async function stopStructuredDispatch(
     // Only proven exit settles; if no close was issued, the receipt must not claim one.
     return unknownReceipt(
       dispatchId,
-      db.markWorkerStopUnknown(dispatchId, stop.reason ?? 'The close was not proven.'),
+      db.workerStops.markWorkerStopUnknown(dispatchId, stop.reason ?? 'The close was not proven.'),
       stop.closeAttempted ? 'closed_agent_terminal' : 'none'
     )
   }
   // Closing the chat already settles the stop, as a terminal's exit does.
-  if (db.getWorkerDispatch(dispatchId)?.state !== 'stopped') {
-    db.settleWorkerStop(dispatchId)
+  if (db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'stopped') {
+    db.workerStops.settleWorkerStop(dispatchId)
   }
   bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
   runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return {
     dispatchId,
-    state: db.getWorkerDispatch(dispatchId)?.state ?? 'stopped',
+    state: db.workerDispatches.getWorkerDispatch(dispatchId)?.state ?? 'stopped',
     alreadySettled: false,
     processAction: 'closed_agent_terminal',
     ...(stop.reason ? { reason: stop.reason } : {})
@@ -58,12 +58,12 @@ function settleStopOfCancelledStart(
 ): void {
   try {
     // The agent's own exit may already have settled it.
-    if (db.getWorkerDispatch(dispatchId)?.state === 'stopping') {
+    if (db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'stopping') {
       if (stopped) {
-        db.settleWorkerStop(dispatchId)
+        db.workerStops.settleWorkerStop(dispatchId)
         bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
       } else {
-        db.markWorkerStopUnknown(
+        db.workerStops.markWorkerStopUnknown(
           dispatchId,
           'Its agent was still starting when stopped; the start ended, but its exit was not proven.'
         )

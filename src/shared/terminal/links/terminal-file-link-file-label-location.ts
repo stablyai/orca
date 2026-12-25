@@ -38,5 +38,9 @@ export function withFileLabelLocation(
     PUPPET_LOCATION_SUFFIX_REGEX
   )
   resolved = withLocationInFileLabel(resolved, lineText, TCL_FILE_PREFIX, TCL_LINE_SUFFIX_REGEX)
-  return withLocationInFileLabel(resolved, lineText, FILE_PREFIX, FILE_LINE_SUFFIX_REGEX)
+  // `profile a.c, line 3` ends in `file ` without being a `file` label.
+  const charBeforeLabel = lineText[link.startIndex - FILE_PREFIX.length - 1] ?? ''
+  return /\w/.test(charBeforeLabel)
+    ? resolved
+    : withLocationInFileLabel(resolved, lineText, FILE_PREFIX, FILE_LINE_SUFFIX_REGEX)
 }

@@ -13,7 +13,6 @@ import {
   type OrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
 import type { AgentProviderKey } from './agent-provider-key'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import {
   isReverseLookupUnavailable,
   REVERSE_LOOKUP_UNAVAILABLE,
@@ -21,6 +20,7 @@ import {
   type AgentIdentityWorkerResponse,
   type ReverseLookupUnavailable
 } from './agent-identity-worker-protocol'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const WORKER_ENTRY_FILENAME = 'agent-identity-worker-entry.js'
 // One operation's budget from dispatch: a cold open (version read, WAL setup, DDL) plus a lock wait.
@@ -155,7 +155,7 @@ export class AgentIdentityWorkerClient implements AgentIdentityClient {
 
 function isProviderKey(value: unknown): value is AgentProviderKey {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     ['executionHost', 'wslDistro', 'agent', 'providerSessionId', 'locator'].every(
       (field) => typeof value[field] === 'string'
     )

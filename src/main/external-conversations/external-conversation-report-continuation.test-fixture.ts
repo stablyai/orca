@@ -28,8 +28,8 @@ import {
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
-import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/journal-domain-dispatch-placement'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch-placement'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
@@ -232,14 +232,14 @@ export function openReportContinuationStore() {
   }): AgentJournalMessageItem {
     const workerHandle = options?.workerHandle ?? 'worker_00000001'
     const turnSource = options?.turnSource === undefined ? 'connector' : options.turnSource
-    const run = orchDb.createRun({
+    const run = orchDb.runs.createRun({
       objective: 'Finish example task',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: SESSION_ID
     })
-    const task = orchDb.createTask({ runId: run.id, spec: 'Implement example change' })
-    const dispatch = orchDb.createDispatchContext({
+    const task = orchDb.tasks.createTask({ runId: run.id, spec: 'Implement example change' })
+    const dispatch = orchDb.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: workerHandle,
       creator: {
@@ -250,7 +250,7 @@ export function openReportContinuationStore() {
       },
       maxDepth: Number.MAX_SAFE_INTEGER
     })
-    const message = orchDb.insertMessage({
+    const message = orchDb.messages.insertMessage({
       runId: run.id,
       from: workerHandle,
       to: `run:${run.id}`,

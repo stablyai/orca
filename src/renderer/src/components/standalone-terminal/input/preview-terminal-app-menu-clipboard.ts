@@ -44,7 +44,7 @@ export function installPreviewTerminalAppMenuClipboard({
       terminal.selectAll()
       return
     }
-    if (!terminal.getSelection()) {
+    if (action !== 'copy' || !terminal.getSelection()) {
       return
     }
     event.preventDefault()

@@ -1,11 +1,13 @@
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
+import type { ScalarTag } from 'yaml'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export const MAX_DSH_PATCH_BYTES = 256 * 1024
 const MAX_DSH_YAML_ALIASES = 25
@@ -13,10 +15,6 @@ const MAX_DSH_YAML_ALIASES = 25
 type PatchReadResult = { ok: true; rows: readonly unknown[] } | { ok: false }
 type DisabledState = 'enabled' | 'disabled' | 'unknown'
 type ResolvedPatchRow = { matched: boolean; disabled: DisabledState; config: unknown }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function readEnvValue(
   env: Readonly<Record<string, string | undefined>>,
@@ -69,7 +67,10 @@ export function resolveDshHomeForEnv(
   return resolveAbsoluteDirOverride(readEnvValue(env, 'DSH_HOME', platform), fallback, platform)
 }
 
-async function readPatchRows(filePath: string): Promise<PatchReadResult> {
+export async function readPatchRows(
+  filePath: string,
+  customTags?: ScalarTag[]
+): Promise<PatchReadResult> {
   let opened: Awaited<ReturnType<typeof openLocalRegularFile>>
   try {
     opened = await openLocalRegularFile(filePath)
@@ -95,6 +96,7 @@ async function readPatchRows(filePath: string): Promise<PatchReadResult> {
     const { parse: parseYaml } = await import('yaml')
     // `error` still throws on syntax errors while silencing `!!js` unresolved-tag warnings.
     const parsed: unknown = parseYaml(text, {
+      customTags,
       logLevel: 'error',
       maxAliasCount: MAX_DSH_YAML_ALIASES
     })
@@ -107,15 +109,15 @@ async function readPatchRows(filePath: string): Promise<PatchReadResult> {
   }
 }
 
-function flattenPatchRows(rows: readonly unknown[]): Record<string, unknown>[] {
+export function flattenPatchRows(rows: readonly unknown[]): Record<string, unknown>[] {
   const flattened: Record<string, unknown>[] = []
   for (const entry of rows) {
-    if (!isRecord(entry)) {
+    if (!isPlainRecord(entry)) {
       continue
     }
     if (Array.isArray(entry.insert)) {
       for (const inserted of entry.insert) {
-        if (isRecord(inserted)) {
+        if (isPlainRecord(inserted)) {
           flattened.push(inserted)
         }
       }
@@ -126,7 +128,7 @@ function flattenPatchRows(rows: readonly unknown[]): Record<string, unknown>[] {
   return flattened
 }
 
-function resolvePatchRow(rows: readonly unknown[], id: string): ResolvedPatchRow {
+export function resolvePatchRow(rows: readonly unknown[], id: string): ResolvedPatchRow {
   let matched = false
   let config: unknown
   let disabled: DisabledState = 'enabled'
@@ -155,7 +157,7 @@ function nonEmptyString(value: unknown): string {
 }
 
 function routeFromConfig(config: unknown): string | undefined {
-  if (!isRecord(config)) {
+  if (!isPlainRecord(config)) {
     return undefined
   }
   const provider = nonEmptyString(config.provider)
@@ -165,7 +167,8 @@ function routeFromConfig(config: unknown): string | undefined {
 
 function hasRouteField(config: unknown): boolean {
   return (
-    isRecord(config) && Boolean(nonEmptyString(config.provider) || nonEmptyString(config.model))
+    isPlainRecord(config) &&
+    Boolean(nonEmptyString(config.provider) || nonEmptyString(config.model))
   )
 }
 

@@ -33,7 +33,7 @@ export type WindowsCachedAgentJobVerdict =
   | 'unproven'
   /** No anchor and the bound elapsed: the superset answer stops standing in for a scan. */
   | 'expired'
-  /** No job answer: unverifiable per ssh-execution-boundary.md, never exit proof. */
+  /** No job answer: unverifiable per docs/agents-md-refs/ssh-execution-boundary.md, never exit proof. */
   | 'unavailable'
 
 /** Complete inescapable-job membership proves anchor liveness/exit; unanchored members only supply age-bounded evidence. */

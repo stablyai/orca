@@ -1,10 +1,10 @@
 import { useContext, useSyncExternalStore } from 'react'
 import { parseBotAvatar } from '../../../../../shared/bot-avatar'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botFallback } from '../../../../../shared/bots/bot-avatar-fallback'
-import { BotAvatar, BotAvatarTile } from '../BotAvatar'
-import { DressedBotMascotTile } from '../BotMascotBitmapTile'
-import { wornBotOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
+import { botFallback } from '../../../../../shared/bots/avatars/bot-avatar-fallback'
+import { BotAvatar, BotAvatarTile } from '../avatars/BotAvatar'
+import { DressedBotMascotTile } from '../avatars/BotMascotBitmapTile'
+import { wornBotOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import {
   BotGroupFacePicturesContext,
   BotItemFaceFolded,
