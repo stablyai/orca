@@ -64,11 +64,29 @@ export function withoutWslMovedLocalRows(
       isMoved(owner) && tabs.length > 0 ? [normalizeWorkspaceSessionKeyToWorkspaceId(owner)] : []
     )
   )
-  const chatRows = filterWorkspaceRows(chats, (workspaceId) => withChats.has(workspaceId))
+  const chatRows = withLocalChatHost(
+    filterWorkspaceRows(chats, (workspaceId) => withChats.has(workspaceId))
+  )
   for (const field of CHAT_TAB_FIELDS) {
     mergeWorkspaceSessionRecordField(rest, field, chatRows)
   }
   return rest
+}
+
+/** Chats saved before tabs named their computer: beside a host's tabs, only that name tells them apart. */
+function withLocalChatHost(session: WorkspaceSessionState): WorkspaceSessionState {
+  return {
+    ...session,
+    unifiedTabs: Object.fromEntries(
+      Object.entries(session.unifiedTabs ?? {}).map(([owner, tabs]) => [
+        owner,
+        tabs.map((tab): Tab => ({
+          ...tab,
+          executionHostId: tab.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+        }))
+      ])
+    )
+  }
 }
 
 /** A host's partition without its dead copies of chats this computer keeps. */
@@ -152,7 +170,6 @@ function withChatsInTabBars(
     const group = groups.find(({ id }) => id === host.activeGroupIdByWorktree?.[key]) ?? groups[0]
     const chats = (local.unifiedTabs?.[key] ?? []).map((tab): Tab => ({
       ...tab,
-      executionHostId: LOCAL_EXECUTION_HOST_ID,
       groupId: group?.id ?? tab.groupId
     }))
     unifiedTabs[key] = [...(unifiedTabs[key] ?? []), ...chats]
