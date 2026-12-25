@@ -21,3 +21,14 @@ describe('agentMessagePreviewLine inline code spans', () => {
     expect(agentMessagePreviewLine('*Done `x`* go').line).toBe('Done x go')
   })
 })
+
+describe('agentMessagePreviewLine block marks', () => {
+  it('drops the list or heading mark inside a quote', () => {
+    expect(agentMessagePreviewLine('> - Tests pass on main')).toEqual({
+      line: 'Tests pass on main',
+      more: true
+    })
+    expect(agentMessagePreviewLine('> ## Result').line).toBe('Result')
+    expect(agentMessagePreviewLine('> > 1. [x] Ship it').line).toBe('Ship it')
+  })
+})
