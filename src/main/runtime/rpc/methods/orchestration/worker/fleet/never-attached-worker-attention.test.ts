@@ -58,7 +58,16 @@ function createFailingStartFixture() {
       maxDepth: 4,
       runtimeEpoch: 'earlier-runtime'
     }).dispatch.id
-  return { db, runtime, call, failStart, expectProjection, expectRow, startingDispatch }
+  return {
+    db,
+    runtime,
+    call,
+    activeRunId,
+    failStart,
+    expectProjection,
+    expectRow,
+    startingDispatch
+  }
 }
 
 it('clears requiresAction only for a failed start that left nothing behind', async () => {
@@ -142,4 +151,36 @@ it('records the workspace a failed creation left, and keeps requiring action', a
   ])
 
   await expectRow(dispatchId, 'missing_status', stillActionable)
+})
+
+it('keeps requiring action when a creation left a checkout it never registered', async () => {
+  const { runtime, failStart, expectRow } = createFailingStartFixture()
+  vi.mocked(runtime.createManagedWorktree).mockImplementation(async (request) => {
+    request.onUnregisteredCheckoutLeft?.('repo::/wt/partial')
+    throw new Error('git worktree add timed out')
+  })
+
+  const { dispatchId } = await failStart([
+    { kind: 'worktree', action: 'created_top_level', id: 'repo::/wt/partial' }
+  ])
+
+  await expectRow(dispatchId, 'missing_status', stillActionable)
+})
+
+it('keeps requiring action when a terminal step failed in an existing workspace', async () => {
+  const { db, runtime, call, activeRunId, expectRow } = createFailingStartFixture()
+  vi.mocked(runtime.createTerminal).mockRejectedValue(new Error('stable_pane_required'))
+  const task = db.createTask({ spec: 'fails at terminal_create', runId: activeRunId })
+
+  const receipt = await call('orchestration.workerStart', {
+    task: task.id,
+    from: 'term_coord',
+    agent: 'codex'
+  })
+
+  expect(receipt).toMatchObject({ state: 'failed', failedStage: 'terminal_create' })
+  if (!isStartReceipt(receipt)) {
+    throw new Error('worker start returned no receipt')
+  }
+  await expectRow(receipt.dispatchId, 'missing_status', stillActionable)
 })

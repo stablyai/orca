@@ -51,10 +51,10 @@ export type WorkerAttentionInput = {
   observations: ReturnType<typeof exposeAttemptObservationFact>[]
 }
 
-// Only a creation step that threw proves nothing was left: a restart cut keeps its in-flight stage, and
-// may hide a workspace or terminal not yet recorded. A paired server records its leftovers itself.
+// Only a failed workspace creation records what it left. A failed terminal step or a restart cut can hide
+// a running terminal or an unrecorded workspace, and a paired server records its leftovers itself.
 const NEVER_ATTACHED_SQL = `(w.state = 'failed'
-                AND w.stage IN ('worktree_create', 'terminal_create', 'released')
+                AND w.stage IN ('worktree_create', 'released')
                 AND w.agent_terminal_handle IS NULL AND d.assignee_handle IS NULL
                 AND r.id IS NULL AND w.residual_resources = '[]'
                 AND NOT EXISTS (SELECT 1 FROM federated_dispatches f WHERE f.dispatch_id = d.id))`

@@ -4,6 +4,8 @@ import { resolveProjectPrimaryMembersForWorktree } from '../task-folder/project-
 import { resolveTaskFolderForCheckout } from '../task-folder/task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../task-folder/task-folder-wsl-member-placement'
 import { taskFolderAnchorBases } from '../task-folder/task-folder-git'
+import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
+import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
 import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -218,6 +220,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     effectiveWorktreePath,
     worktreeGitOptions
   )
+  let registered = false
   try {
     const git = await createRuntimeLocalGitWorktree({
       request,
@@ -257,6 +260,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
       taskFolderRootPath,
       onMetadataPersisted: (worktree) => {
         releaseInFlightHold()
+        registered = true
         return args.onWorktreeMetadataPersisted(worktree)
       },
       timing: args.timing
@@ -272,6 +276,17 @@ async function performRuntimeLocalWorktreeCreate<T>(
       ...(staleBaseWarning ? { staleBaseWarning } : {}),
       ...(base.baseFallback ? { baseFallback: base.baseFallback } : {})
     }
+  } catch (error) {
+    // Checked after any rollback; a timed-out add skips its rollback and can leave only its branch.
+    if (
+      !registered &&
+      request.onUnregisteredCheckoutLeft &&
+      (error instanceof GitCommandTimeoutError ||
+        (await runtimePathExists(candidate.worktreePath).catch(() => true)))
+    ) {
+      request.onUnregisteredCheckoutLeft(`${repo.id}::${candidate.worktreePath}`)
+    }
+    throw error
   } finally {
     releaseInFlightHold()
   }
