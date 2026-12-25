@@ -92,7 +92,7 @@ export function saveSourceControlTextPickerDraft({
         : { field, modelId: effective.model ?? '', value: draft.choices.options?.effort }
     nextEdits = addSourceControlAiModelEdit(nextEdits, agent, change)
     const saved = saveSourceControlAiActionModelChoice({
-      target: repoId ? { type: 'repo', repoId: repoId } : { type: 'global' },
+      target: repoId ? { type: 'repo', repoId } : { type: 'global' },
       settings: { ...settings, sourceControlAi: currentSource },
       repo: currentRepo,
       actionId: operation,

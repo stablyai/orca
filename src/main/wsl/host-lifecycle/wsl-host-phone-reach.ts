@@ -21,7 +21,7 @@ export type PhoneWake = 'never' | 'status' | 'call' | 'no-boot'
 const PHONE_STATUS_WAKE_INTERVAL_MS = 15 * 60_000
 
 // Opened by a client on its own to follow a host, never because a person asked: like no method
-// at all, they never wake an idle-stopped host (E9). A person's next call does. A client reopens
+// at all, they never wake an idle-stopped host. A person's next call does. A client reopens
 // its host-wide feeds the moment their host stops (QA: a status feed relaunched it every time).
 const FOLLOWING_STREAMS: ReadonlySet<string> = new Set([
   'runtime.clientEvents.subscribe',
@@ -31,7 +31,7 @@ const FOLLOWING_STREAMS: ReadonlySet<string> = new Set([
 ])
 
 /** What a relayed request opening `method` may do to an idle-stopped host. `background`: its
- *  client tagged it a poll (a catalog load, a status sync), so nobody asked for it (E9). */
+ *  client tagged it a poll (a catalog load, a status sync), so nobody asked for it. */
 export function phoneWakeFor(method: string | undefined, background = false): PhoneWake {
   // No method (a grant resync) is nobody asking, so it never wakes.
   if (method === undefined || background || FOLLOWING_STREAMS.has(method)) {
@@ -143,11 +143,14 @@ export class WslHostPhoneGate {
       this.confirmedStops.delete(environmentId)
       return
     }
-    if (reachability === 'unreachable' && personAsked && wake !== 'never') {
-      if (await this.host.reconnectRequested?.(environmentId)) {
-        this.confirmedStops.delete(environmentId)
-        return
-      }
+    if (
+      reachability === 'unreachable' &&
+      personAsked &&
+      wake !== 'never' &&
+      (await this.host.reconnectRequested?.(environmentId))
+    ) {
+      this.confirmedStops.delete(environmentId)
+      return
     }
     const current = this.statusOf(environmentId)
     // Why: a read can be shared with one begun before a ready status, so it never outranks ready.

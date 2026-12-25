@@ -135,7 +135,7 @@ import {
 import {
   forgetForegroundTerminalTabs,
   setForegroundTerminalTabIds
-} from '../../../components/terminal-pane/parking/retention/foreground-terminal-tabs'
+} from '@/store/terminals/parking/foreground-terminal-tabs'
 
 const LEAF_ID = '00000000-1111-4111-8111-111111111111'
 type Status = { paneKey: string; tabId: string; state: 'done' }
