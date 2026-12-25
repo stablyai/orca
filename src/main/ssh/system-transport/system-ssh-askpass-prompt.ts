@@ -25,6 +25,12 @@ export function supportsSystemSshAskpass(platform: NodeJS.Platform = process.pla
   return platform !== 'win32'
 }
 
+/** The user's own helper, only when they force it as OpenSSH defines: many desktops export SSH_ASKPASS alone. */
+export function findForcedUserAskpass(env: NodeJS.ProcessEnv = process.env): string | null {
+  const isForced = /^(?:force|prefer)$/i.test(env.SSH_ASKPASS_REQUIRE ?? '')
+  return (isForced && env.SSH_ASKPASS) || null
+}
+
 /** Route OpenSSH askpass prompts: refuse host-key confirms, pass presence notices, and classify secrets. */
 export function classifySystemSshAskpassPrompt(
   prompt: string,
@@ -104,9 +110,25 @@ socket.on('data', (chunk) => {
 socket.on('close', fail)
 `
 
-export const POSIX_ASKPASS_WRAPPER = [
+const POSIX_ASKPASS_WRAPPER = [
   '#!/bin/sh',
   'unset BUN_BE_BUN BUN_OPTIONS NODE_OPTIONS',
   'ELECTRON_RUN_AS_NODE=1 exec "$ORCA_SSH_ASKPASS_EXEC" "$ORCA_SSH_ASKPASS_SCRIPT" "$@"',
   ''
 ].join('\n')
+
+/** Asks Orca first, so host-key confirmations stay refused, then lets the user's helper answer. */
+const POSIX_USER_ASKPASS_WRAPPER = [
+  '#!/bin/sh',
+  '(',
+  '  unset BUN_BE_BUN BUN_OPTIONS NODE_OPTIONS',
+  '  ELECTRON_RUN_AS_NODE=1 exec "$ORCA_SSH_ASKPASS_EXEC" "$ORCA_SSH_ASKPASS_SCRIPT" "$@"',
+  ') >/dev/null || exit 1',
+  'export SSH_ASKPASS="$ORCA_SSH_USER_ASKPASS"',
+  'exec "$SSH_ASKPASS" "$@"',
+  ''
+].join('\n')
+
+export function selectAskpassWrapper(userAskpass: string | null): string {
+  return userAskpass ? POSIX_USER_ASKPASS_WRAPPER : POSIX_ASKPASS_WRAPPER
+}
