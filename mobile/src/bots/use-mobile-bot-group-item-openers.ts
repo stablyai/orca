@@ -2,8 +2,8 @@
 // once its host has the tab ready, else Home, as a card's link does) and a worker where its host finds it.
 import { useCallback, useEffect, useMemo } from 'react'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
-import { findBotGroupRoomOfSession, type BotGroup } from '../../../src/shared/bots/bot-group'
-import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
+import { findBotGroupRoomOfSession, type BotGroup } from '../../../src/shared/bots/groups/bot-group'
+import type { BotChatTreeWorker } from '../../../src/shared/bots/chat-tree/bot-chat-tree'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,

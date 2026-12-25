@@ -45,7 +45,7 @@ describe('host control handshake', () => {
     const fresh = await h.activate(assignmentEpoch)
     // The stalled control is still listed (CLOSING) ahead of the new one.
     expect(stalled.closed?.code).toBe(4408)
-    const seat = Reflect.apply(Reflect.get(h.relay, 'activeControl') as () => { ws: unknown } | null, h.relay, [])
+    const seat = h.relay['sockets'].active()
     expect(seat?.ws).toBe(fresh)
     expect(stalled.attachment?.phase).not.toBe('active')
   })
@@ -88,7 +88,7 @@ describe('host control handshake', () => {
     expect(session.orphanedAt).toBeNull()
     // Even with a stale mark, a live seat never re-arms the alarm at once.
     await put('session', { ...session, orphanedAt: 1 })
-    Reflect.set(h.relay, 'sessionCache', undefined)
+    h.relay['session'].forget()
     await h.relay.alarm()
     const alarm = await storage.getAlarm()
     expect(alarm === null || alarm > Date.now() + 1_000).toBe(true)

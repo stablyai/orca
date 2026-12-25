@@ -1405,7 +1405,12 @@
       "importDone": {
         "title": "{{name}} を {{app}} からインポートしました",
         "unchanged": "{{app}} では何も変更されていません。",
-        "soulOnComputer": "ソウルとメモリーはコンピュータの Orca で開いてください。"
+        "soulOnComputer": "ソウルとメモリーはコンピュータの Orca で開いてください。",
+        "automations_other": "{{count}} 件のオートメーション",
+        "pausedTitle": "{{things}}を一時停止中",
+        "pausedWhy": "古い {{name}} をオフにしてから、オンにしてください。",
+        "openAutomations": "オートメーションを開く",
+        "stayedUnchanged": "{{app}} に変更せず残したもの: {{things}}。"
       },
       "composio": {
         "setUpTitle": "{{app}} には Composio での 1 回限りのセットアップが必要です",
@@ -1443,7 +1448,20 @@
         "sampleCall": "サンプル呼び出し",
         "send": "送信"
       },
-      "finishOnComputer": "コンピュータの Orca で完了してください"
+      "finishOnComputer": "コンピュータの Orca で完了してください",
+      "importPlan": {
+        "bringAgain": "{{app}} から {{name}} を再度取り込む",
+        "bring": "{{app}} から {{name}} を取り込む",
+        "things": "{{count}} 件を取り込みます。",
+        "nothingPicked": "何も選択されていません。",
+        "pick": "取り込む項目を選択",
+        "bringOver": "取り込む",
+        "bringing": "{{name}} を取り込み中",
+        "neverCopied": "キーとログイン情報はコピーされません。",
+        "leftOutTitle": "除外されたもの",
+        "alreadyTitle": "すでにある項目",
+        "staysTitle": "{{app}} に残る項目"
+      }
     },
     "eventRow": {
       "running": "実行中",
@@ -6495,8 +6513,6 @@
     "hostedReview": {
       "priorityUrgent": "緊急",
       "noReviewers": "レビュアーなし",
-      "unknownHead": "不明な head",
-      "base": "ベース",
       "closePullRequestTitle": "PR を閉じる",
       "closePrConfirm": "PR #{{number}} を閉じますか？",
       "closePrLabel": "PR を閉じる",

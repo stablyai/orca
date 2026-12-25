@@ -71,7 +71,7 @@ export function useHomeBotPins(
   )
   const [menu, setMenu] = useState({ key: '', visible: false, failed: '' })
   const notice = useTransientToast()
-  // Its own message: the other holds a plain one back while Undo shows.
+  // Its own message: the other holds a plain one back while Retry shows.
   const problem = useTransientToast()
 
   const run: HomeBotPinHandlers['run'] = (key, action) => {
@@ -82,11 +82,10 @@ export function useHomeBotPins(
     const pin = store.resolvedPin(key, computers)
     const listed = new Set(Array.from(titles.keys(), (row) => store.resolvedPin(row, computers)))
     const warn = () => problem.showToast(failed)
-    // `done` gets the pin's place in storage before the change, -1 for none.
-    const save = (edit: store.PinEdit, done: (at: number) => void, lost = warn) =>
+    const save = (edit: store.PinEdit, done: () => void, lost = warn) =>
       void store.editHomeBotPins(computers, edit).then((before) => {
         setMenu((was) => ({ ...was, failed: !before ? key : was.failed === key ? '' : was.failed }))
-        return before ? done(before.indexOf(pin)) : lost()
+        return before ? done() : lost()
       })
     if (action === 'up' || action === 'down') {
       const announce = () => {
@@ -97,21 +96,16 @@ export function useHomeBotPins(
       return
     }
     const pinning = action === 'pin'
-    const add = (at?: number) => (pins: store.Pins) => store.withPin(pins, pin, listed, at)
+    const add: store.PinEdit = (pins) => store.withPin(pins, pin, listed)
     const remove: store.PinEdit = (pins) => ({ ...pins, keys: pins.keys.filter((k) => k !== pin) })
     const name = titles.get(key) ?? ''
     const said = pinning
       ? t('home.bots.pinnedOne', 'Pinned {{name}}', { name })
       : t('home.bots.unpinnedOne', 'Unpinned {{name}}', { name })
-    const undo = (at: number) => ({
-      label: t('bots.access.undo', 'Undo'),
-      onPress: () => save(pinning ? remove : add(at), () => {})
-    })
     const retry = { label: t('common.retry', 'Retry'), onPress: () => latest.current(key, action) }
     save(
-      pinning ? add() : remove,
-      // A pin that storage already had is not this tap's to undo.
-      (at) => notice.showActionToast(said, at < 0 === pinning ? undo(at) : undefined),
+      pinning ? add : remove,
+      () => AccessibilityInfo.announceForAccessibility(said),
       () => notice.showActionToast(failed, retry)
     )
   }
@@ -135,6 +129,8 @@ export function useHomeBotPins(
     [showToast, t]
   )
 
+  // A Retry goes once its pin is saved some other way.
+  const noticed = notice.action && !menu.failed ? null : notice.message
   const place = useWhileActive(places.get(menu.key), menu.visible)
   const overlay = (
     <>
@@ -155,7 +151,7 @@ export function useHomeBotPins(
         onClose={() => setMenu((was) => ({ ...was, visible: false }))}
       />
       <TransientToast
-        message={menu.visible ? null : (menu.failed && problem.message) || notice.message}
+        message={menu.visible ? null : (menu.failed && problem.message) || noticed}
         action={menu.failed && problem.message ? null : notice.action}
         bottomInset={bottomInset}
       />

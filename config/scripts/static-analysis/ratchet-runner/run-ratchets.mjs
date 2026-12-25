@@ -55,7 +55,8 @@ const MAIN_BLOCKING_RUNNER = path.join(
 const HEAVY_RATCHETS = new Set([
   'check-react-compiler-compat-ratchet.mjs',
   'check-mobile-react-compiler-hazard-ratchet.mjs',
-  'check-legacy-relay-fence-ratchet.mjs'
+  'check-legacy-relay-fence-ratchet.mjs',
+  'check-unused-export-ratchet.mjs'
 ])
 export const BUN_PREFERRED_RATCHETS = new Set([
   ...MAIN_BLOCKING_RATCHETS,

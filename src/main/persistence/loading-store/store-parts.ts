@@ -36,7 +36,7 @@ import { OrcadCommitDurability } from '../migrating-orcad-catalog/catalog-commit
 import { OrcadMigrationBlobInstallPersistence } from '../migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence'
 import { areHostBotsEnabled } from '../../bots/access/bot-team-policy'
 import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
-import { botHome } from '../../../shared/bots/bot-home-of'
+import { botHome } from '../../../shared/bots/chats/bot-home-of'
 
 export type StoreParts = ReturnType<typeof createStoreParts>
 

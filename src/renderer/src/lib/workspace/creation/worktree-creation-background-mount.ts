@@ -94,6 +94,7 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
   readonly backendSpawned: boolean
   readonly onCreationHost: { executionHostId?: ExecutionHostId }
   readonly activateCreatedTabs?: boolean
+  readonly onSetupTabCreated?: (tabId: string) => void
 }): string | null {
   const {
     worktreeId,
@@ -105,7 +106,8 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
     structuredLaunch,
     backendSpawned,
     onCreationHost,
-    activateCreatedTabs = false
+    activateCreatedTabs = false,
+    onSetupTabCreated
   } = args
   const startupOpt = windowStartup.startup
   const hasExplicitTerminalWork = Boolean(
@@ -124,6 +126,7 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
         defaultTabs,
         {
           activateCreatedTabs,
+          ...(onSetupTabCreated ? { onSetupTabCreated } : {}),
           ...onCreationHost,
           ...(callerProvidesSurface ? { callerProvidesSurface: true } : {}),
           ...windowStartup.terminalOptions

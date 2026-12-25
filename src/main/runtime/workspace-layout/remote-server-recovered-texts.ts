@@ -8,11 +8,15 @@ import {
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
 import type { StoredDraft } from './remote-server-draft-origins'
+import {
+  applyOverlayPatchToEntry,
+  type OverlayHeldOutsideWindow
+} from './remote-server-desktop-overlay-mutate'
 
 type TextsByFile = Map<string, ReadonlySet<string>>
 
 /** Per window: the texts its page still holds, which it would send again. */
-export type RecoveredTextsByPage = Map<string, TextsByFile>
+type RecoveredTextsByPage = Map<string, TextsByFile>
 
 /** `draft` without `texts`; `inTab`: its own text is a tab's, which stays. */
 function withoutTexts(
@@ -40,7 +44,7 @@ function withoutTexts(
 }
 
 /** Drops the texts `windowKey` reopened from every other copy; that window's own patch states its own. */
-export function dropRecoveredTexts(
+function dropRecoveredTexts(
   entry: PersistedServerOverlay,
   heldByPages: RecoveredTextsByPage,
   windowKey: string,
@@ -80,7 +84,7 @@ export function dropRecoveredTexts(
 }
 
 /** `patch` without the texts another window reopened, for as long as this window's page repeats them. */
-export function withoutRecoveredTexts<T extends PureClientDesktopOverlayPatch>(
+function withoutRecoveredTexts<T extends PureClientDesktopOverlayPatch>(
   heldByPages: RecoveredTextsByPage,
   windowKey: string,
   patch: T
@@ -121,4 +125,41 @@ export function withoutRecoveredTexts<T extends PureClientDesktopOverlayPatch>(
     }
   }
   return { ...patch, draftsSet, draftsRemove }
+}
+
+/** The texts windows reopened as files of their own, per server. */
+export class RecoveredTexts {
+  private readonly byServer = new Map<string, RecoveredTextsByPage>()
+
+  applyPatch(
+    environmentId: string,
+    entry: PersistedServerOverlay,
+    windowKey: string,
+    patch: PureClientDesktopOverlayPatch,
+    isWindowLive: ((windowKey: string) => boolean) | undefined,
+    heldOutside: OverlayHeldOutsideWindow | undefined,
+    keepMovedDrafts: boolean
+  ): boolean {
+    const heldByPages: RecoveredTextsByPage = this.byServer.get(environmentId) ?? new Map()
+    this.byServer.set(environmentId, heldByPages)
+    const recovered = patch.draftsRecovered ?? {}
+    const isRecovered = dropRecoveredTexts(entry, heldByPages, windowKey, recovered, isWindowLive)
+    const isPatched = applyOverlayPatchToEntry(
+      entry,
+      windowKey,
+      withoutRecoveredTexts(heldByPages, windowKey, patch),
+      isWindowLive,
+      heldOutside,
+      keepMovedDrafts
+    )
+    return isRecovered || isPatched
+  }
+
+  forgetWindow(windowKey: string): void {
+    this.byServer.forEach((pages) => pages.delete(windowKey))
+  }
+
+  forgetServer(environmentId: string): void {
+    this.byServer.delete(environmentId)
+  }
 }
