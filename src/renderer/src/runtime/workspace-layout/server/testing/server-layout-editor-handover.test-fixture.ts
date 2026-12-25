@@ -50,6 +50,19 @@ export function createFakeServerMain(
       model = workspaceLayoutModelFromPublished('local', { ...published(), [key]: layout })
       publish(key, layout)
     },
+    /** This computer's main gives the workspace to another window, or back to this one. */
+    share: (key: string, here: boolean): void => {
+      if (stream && !stream.closed) {
+        seq += 1
+        const layout = published()[key]!
+        streams.send(stream, {
+          type: 'records',
+          epoch: 'main-epoch',
+          seq,
+          workspaces: [here ? { key, change: 'layout', layout } : { key, change: 'removed' }]
+        })
+      }
+    },
     reply: async (command: LayoutCommand): Promise<LayoutApplyReply> => {
       sent.push(command)
       // Never inside the send: the window is mid-frame when it hands tabs over.

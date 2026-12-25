@@ -185,17 +185,18 @@ export function buildLayoutFrameStorePatch(
   const editorElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
   const isDrawn = (id: string): boolean =>
     builtFileIds.has(id) || stillShown.has(id) || pendingEntities.has(id) || editorElsewhere(id)
+  // Asks the frame, not `built`: a held tab keeps a workspace there that moved to another window.
+  const leftThisWindow = (key: string): boolean =>
+    frameSlices.groupsByWorktree[key] === undefined || isShownInAnotherWindow(key)
   let builtFileById: Map<string, AppState['openFiles'][number]> | null = null
   const keptFiles: AppState['openFiles'] = []
   const droppedFileIds: string[] = []
   for (const file of state.openFiles) {
     const wasShown = shown.has(file.id)
     const movedText =
-      file.fromProjectMove === true && built.groupsByWorktree[file.worktreeId] !== undefined
-        ? unseenMovedText(file, state.editorDrafts)
-        : undefined
+      file.fromProjectMove === true ? unseenMovedText(file, state.editorDrafts) : undefined
     const drawn = (wasShown || movedText !== undefined) && isDrawn(file.id)
-    const recover = movedText !== undefined && !drawn && !isShownInAnotherWindow(file.worktreeId)
+    const recover = movedText !== undefined && !drawn && !leftThisWindow(file.worktreeId)
     if (recover) {
       const drafts = (patch.strandedEditorDrafts ??= { ...state.strandedEditorDrafts })
       drafts[file.worktreeId] = [...(drafts[file.worktreeId] ?? []), movedDraft(file, movedText)]
@@ -225,7 +226,7 @@ export function buildLayoutFrameStorePatch(
   })
   const files = linkMarkdownPreviewSources(patchedFiles)
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-    verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities, isShownInAnotherWindow)
+    verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities, leftThisWindow)
   }
   if (
     files.length !== state.openFiles.length ||
