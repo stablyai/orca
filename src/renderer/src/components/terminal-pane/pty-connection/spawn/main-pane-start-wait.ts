@@ -1,7 +1,6 @@
 // Wait for main’s terminal start and attach, or show its failure; the window cannot spawn a replacement.
 
 import { useAppStore } from '@/store/index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import type { PaneStartStatus } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -20,7 +19,7 @@ const waiting = new WeakMap<ConnectPanePtySession, PaneStartWait>()
 // A pane's stopped-distro card, cleared when main's start of it ends.
 const heldCards = new WeakMap<ConnectPanePtySession, () => void>()
 
-/** The starts this gate waits on; a sleeping or held pane starts on its first view (C1c). */
+/** The starts this gate waits on; a sleeping or held pane starts on its first view. */
 const gated = (status: PaneStartStatus | undefined): boolean =>
   status === 'starting' || status === 'resuming' || status === 'failed'
 
@@ -30,9 +29,6 @@ export function waitsForMainPaneStart(
   connect: () => void,
   onFailed?: () => void
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   const start = useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]
   if (!start || !gated(start.status)) {
     return false
@@ -73,6 +69,12 @@ export function waitsForMainPaneStart(
     if (next) {
       shown = next
       showFailure()
+      return
+    }
+    // A paired server pane that transitioned to sleeping while waiting for a start must stay sleeping;
+    // firing connect() here would spawn a replacement terminal and immediately undo the sleep.
+    if (found?.status === 'sleeping' && session.runtimeEnvironmentId !== null) {
+      shown = found
       return
     }
     // Main's start ended: the pane is bound to its terminal now, or main took it back.
@@ -150,5 +152,29 @@ export function showPaneStartFailure(
             }
           )
     )
+  }
+}
+
+/** Clear a previously shown main pane-start failure card (e.g. when a late start attaches). */
+export function clearPaneStartFailure(session: ConnectPanePtySession, reason: string): void {
+  if (!session.disposed) {
+    session.deps.onPtyErrorClearedRef?.current?.(
+      session.pane.id,
+      `The terminal could not start: ${reason}`
+    )
+  }
+}
+
+/** Main's start of the pane ran its course and its terminal ended: the pane offers Restart and Close. */
+export function showPaneTerminalEnded(session: ConnectPanePtySession): void {
+  if (
+    !session.disposed &&
+    useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
+  ) {
+    session.deps.onPaneProcessDied?.({
+      paneId: session.pane.id,
+      reason: 'ended',
+      startup: null
+    })
   }
 }

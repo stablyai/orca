@@ -2,7 +2,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../shared/bot-types'
 import { BOT_ACCESS_LINK_COPY } from '../../../shared/bots/bot-access-link-copy'
@@ -13,7 +12,7 @@ import {
   type BotLinkHostAnswer,
   type BotLinkResolution
 } from '../../../shared/bots/bot-link-resolution'
-import { openBotItemNumber, type BotItemNumberOpen } from '@/components/bots/items/bot-item-open'
+import { openBotItemNumber, runBotItemLinkOpen } from '@/components/bots/items/bot-item-open'
 import type { BotAccessRedeemOutcome } from '../../../shared/connector-bot-access-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -29,6 +28,7 @@ import {
 } from './bot-catalog-snapshot'
 import { openBotHome, openBotHomeTab, refreshBots } from './bot-catalog'
 import { botHostTarget, botTarget } from './bot-hosts'
+import { routeBotOpen } from './workspace/ownership/route-bot-open'
 import {
   activateAiVaultStructuredSession,
   structuredSessionOpenFeedback
@@ -53,10 +53,29 @@ import {
   type BotThreadNavigate
 } from './agent-session/open/bot-thread-open-navigation'
 
+import {
+  logBotDeepLinkOutcome,
+  sayBotItemNotOpened,
+  sayNotOpened,
+  sayThreadMissing,
+  sayUnreachable,
+  type BotDeepLinkOutcomeLog
+} from './bot-link-open-feedback'
+
+export { sayBotItemNotOpened }
+
 type LinkConversation = NonNullable<BotDeepLink['conversation']>
 
-function sayThreadMissing(): void {
-  toast.info(translate('bots.deepLink.missing', "That conversation isn't open on this computer."))
+async function resolveBotLinkCachedOrRefresh(
+  botId: string,
+  signal?: AbortSignal
+): Promise<BotLinkResolution<Bot, ExecutionHostId> | null> {
+  const cached = resolveBotLink(botId, botLinkHostAnswers())
+  if (cached.kind === 'open') {
+    return cached
+  }
+  await refreshBots()
+  return signal?.aborted ? null : resolveBotLink(botId, botLinkHostAnswers())
 }
 
 /** Every bot host's answer from the catalog: a disconnected server can't say, an older one can't list. */
@@ -76,37 +95,24 @@ function botLinkHostAnswers(): BotLinkHostAnswer<Bot, ExecutionHostId>[] {
   ]
 }
 
-function hostNames(hostIds: readonly ExecutionHostId[]): string {
-  const state = useAppStore.getState()
-  return hostIds.map((hostId) => selectExecutionHostDisplayLabel(state, hostId)).join(', ')
-}
-
-function sayUnreachable(hostIds: readonly ExecutionHostId[]): void {
-  toast.info(
-    translate(
-      'bots.deepLink.unreachable',
-      "Couldn't reach {{hosts}}. The bot may be there; open the link again once it's back.",
-      { hosts: hostNames(hostIds) }
-    )
-  )
-}
+export const fetchBotHomeFolders = (bot: Bot): Promise<void> =>
+  useAppStore
+    .getState()
+    .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)) })
 
 /** The chat a server bot's home linked to the thread, read fresh from the server's folders. */
 async function serverThreadSession(
   bot: Bot,
   conversation: LinkConversation
 ): Promise<string | null> {
-  const store = useAppStore.getState()
-  await store.fetchFolderWorkspaces({
-    runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot))
-  })
-  const home = selectFolderWorkspaces(useAppStore.getState()).find((workspace) =>
-    isHome(workspace, [bot])
+  await fetchBotHomeFolders(bot)
+  const home = selectFolderWorkspaces(useAppStore.getState()).find((w) => isHome(w, [bot]))
+  return (
+    home?.externalConversations?.find(
+      (entry) =>
+        entry.source === conversation.source && entry.externalId === conversation.externalId
+    )?.sessionId ?? null
   )
-  const link = home?.externalConversations?.find(
-    (entry) => entry.source === conversation.source && entry.externalId === conversation.externalId
-  )
-  return link?.sessionId ?? null
 }
 
 /**
@@ -118,34 +124,36 @@ export function openBotLinkHome(
   botId: string,
   conversation: LinkConversation | null
 ): Promise<void> {
+  const run = (link?: Parameters<typeof resolveBotLinkHome>[1]): Promise<void> =>
+    resolveBotLinkHome(botId, link).then(
+      (outcome) => logBotDeepLinkOutcome('home', outcome, { botId }),
+      (error: unknown) => logBotDeepLinkOutcome('home', 'failed', { botId }, error)
+    )
   if (!conversation) {
     cancelPendingBotThreadOpen()
-    return resolveBotLinkHome(botId)
+    return run()
   }
   return runBotThreadOpen(
     JSON.stringify([botId, conversation.source, conversation.externalId]),
     (signal) =>
-      withBotThreadOpenNavigation(signal, (navigate) =>
-        resolveBotLinkHome(botId, { conversation, signal, navigate })
-      )
+      withBotThreadOpenNavigation(signal, (navigate) => run({ conversation, signal, navigate })),
+    { supersede: true }
   )
 }
 
 async function resolveBotLinkHome(
   botId: string,
   link?: { conversation: LinkConversation; signal: AbortSignal; navigate: BotThreadNavigate }
-): Promise<void> {
-  await refreshBots()
-  if (link?.signal.aborted) {
-    return
+): Promise<BotDeepLinkOutcomeLog | null> {
+  const resolution = await resolveBotLinkCachedOrRefresh(botId, link?.signal)
+  if (!resolution || link?.signal.aborted) {
+    return 'cancelled'
   }
-  const resolution = resolveBotLink(botId, botLinkHostAnswers())
   switch (resolution.kind) {
     case 'open': {
       const { hostId, bot } = resolution.match
       if (!link) {
-        await openBotHomeTab(bot)
-        return
+        return (await openBotHomeTab(bot)) ? 'opened' : 'failed'
       }
       const { conversation, signal, navigate } = link
       const target = botTarget(bot)
@@ -167,11 +175,18 @@ async function resolveBotLinkHome(
       const sessionId =
         hostId === LOCAL_EXECUTION_HOST_ID ? null : await serverThreadSession(bot, conversation)
       if (signal.aborted || !currentPairing()) {
-        return
+        return 'cancelled'
       }
       if (!sessionId) {
         sayThreadMissing()
-        return
+        return 'missing'
+      }
+      if (
+        routeBotOpen(bot, { kind: 'chat', sessionId }, (ok) =>
+          logBotDeepLinkOutcome('home', ok ? 'routed' : 'failed', { botId })
+        )
+      ) {
+        return null
       }
       const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
       bindPendingBotThreadChat(signal, {
@@ -181,20 +196,19 @@ async function resolveBotLinkHome(
       })
       // Home selects the paired workspace and starts its ordinary tab subscription.
       if (!navigate(() => openBotHome(bot))) {
-        return
+        return signal.aborted ? 'cancelled' : 'failed'
       }
       const current = (): boolean => {
-        const { activeWorktreeId, activeWorkspaceExecutionHostId, activeView } =
-          useAppStore.getState()
+        const s = useAppStore.getState()
         return (
           !signal.aborted &&
           currentPairing() &&
-          activeWorktreeId === workspaceId &&
-          activeWorkspaceExecutionHostId === hostId &&
-          activeView === 'terminal'
+          s.activeWorktreeId === workspaceId &&
+          s.activeWorkspaceExecutionHostId === hostId &&
+          s.activeView === 'terminal'
         )
       }
-      await activateAiVaultStructuredSession(
+      const opened = await activateAiVaultStructuredSession(
         { structuredSession: { workspaceId, sessionId } },
         {
           deps: {
@@ -207,113 +221,84 @@ async function resolveBotLinkHome(
         },
         target
       )
-      return
+      return signal.aborted ? 'cancelled' : opened ? 'opened' : 'failed'
     }
     case 'missing':
       // An unknown or deleted bot opens nothing, as before bare links were read.
       if (link) {
         sayThreadMissing()
       }
-      return
+      return 'missing'
     case 'pick':
     case 'unreachable':
     case 'update-needed':
       sayNotOpened(resolution)
-  }
-}
-
-/** Why a link whose bot was found on no one computer opens nothing. */
-function sayNotOpened(
-  resolution: Exclude<BotLinkResolution<Bot, ExecutionHostId>, { kind: 'open' | 'missing' }>
-): void {
-  switch (resolution.kind) {
-    case 'pick':
-      // Ids are random per computer, so two that match can't be told apart from the link.
-      toast.info(
-        translate(
-          'bots.deepLink.pick',
-          'More than one computer has a bot for this link: {{hosts}}. Open it from the sidebar.',
-          { hosts: hostNames(resolution.matches.map((match) => match.hostId)) }
-        )
-      )
-      return
-    case 'unreachable':
-      sayUnreachable(resolution.hostIds)
-      return
-    case 'update-needed':
-      toast.info(
-        translate('bots.deepLink.updateNeeded', 'Update Orca on {{hosts}} to open this bot here.', {
-          hosts: hostNames(resolution.hostIds)
-        })
-      )
+      return 'failed'
   }
 }
 
 /** An agent's link to its tracked work: that item in its bot's Items tab, on whichever computer
  *  lists the bot. Anyone else's Orca has no such bot: only its owner can open it. */
 export function openBotLinkItem(botId: string, number: number): Promise<void> {
-  // A newer navigation cancels it as it does a thread link, so a late read can't pull focus back.
-  return runBotThreadOpen(JSON.stringify([botId, 'item', number]), (signal) =>
-    openLinkedItem(botId, number, signal)
-  )
-}
-
-async function openLinkedItem(botId: string, number: number, signal: AbortSignal): Promise<void> {
-  await refreshBots()
-  const resolution = resolveBotLink(botId, botLinkHostAnswers())
-  if (signal.aborted) {
-    return
-  }
-  if (resolution.kind === 'missing') {
-    toast.info(
-      translate(
-        'bots.deepLink.itemNotOwner',
-        "This work is tracked in its owner's Orca. Only the agent's owner can open it."
-      )
-    )
-    return
-  }
-  if (resolution.kind !== 'open') {
-    sayNotOpened(resolution)
-    return
-  }
-  const { bot } = resolution.match
-  // Its home must be in the catalog before its page can open (as openBotHomeTab loads it).
-  await useAppStore
-    .getState()
-    .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)) })
-  const outcome = await openBotItemNumber({ bot, group: false }, number, openBotHome, {
-    always: bot,
-    signal
-  })
-  sayBotItemNotOpened(outcome, bot.hostId)
-}
-
-/** Why an item link opened nothing, when it didn't. */
-export function sayBotItemNotOpened(outcome: BotItemNumberOpen, hostId: ExecutionHostId): void {
-  if (outcome === 'missing') {
-    toast.info(translate('bots.deepLink.itemMissing', "That item isn't on this computer."))
-  } else if (outcome === 'unreachable') {
-    sayUnreachable([hostId])
-  }
+  const log = (outcome: BotDeepLinkOutcomeLog, error?: unknown): void =>
+    logBotDeepLinkOutcome('bot-item', outcome, { botId, botItem: number }, error)
+  return runBotItemLinkOpen(
+    [botId, 'item', number],
+    async (signal, openPage) => {
+      const resolution = await resolveBotLinkCachedOrRefresh(botId, signal)
+      if (!resolution || signal.aborted) {
+        return log('cancelled')
+      }
+      if (resolution.kind === 'missing') {
+        toast.info(
+          translate(
+            'bots.deepLink.itemNotOwner',
+            "This work is tracked in its owner's Orca. Only the agent's owner can open it."
+          )
+        )
+        return log('missing')
+      }
+      if (resolution.kind !== 'open') {
+        sayNotOpened(resolution)
+        return log('failed')
+      }
+      const { bot } = resolution.match
+      if (
+        routeBotOpen(bot, { kind: 'itemNumber', number }, (ok) => log(ok ? 'routed' : 'failed'))
+      ) {
+        return
+      }
+      await fetchBotHomeFolders(bot)
+      if (signal.aborted) {
+        return log('cancelled')
+      }
+      const outcome = await openBotItemNumber({ bot, group: false }, number, openPage, {
+        always: bot,
+        signal
+      })
+      sayBotItemNotOpened(outcome, bot.hostId)
+      log(outcome === 'unreachable' ? 'failed' : outcome)
+    },
+    { supersede: true }
+  ).catch((error: unknown) => log('failed', error))
 }
 
 /** The owner's "Review in Orca": each connected computer in turn, until the one with the request's bot takes it. */
 export async function openAccessRequestLink(token: string): Promise<void> {
-  const outcome = await redeemOnFirstHost(readLiveBotHostIds(), (hostId) =>
-    callRuntimeRpc<BotAccessRedeemOutcome>(botHostTarget(hostId), 'bots.access.redeem', {
-      token
-    }).catch((): BotAccessRedeemOutcome => ({ kind: 'failed' }))
+  const outcome = await redeemOnFirstHost(
+    readLiveBotHostIds(),
+    (hostId): Promise<BotAccessRedeemOutcome> =>
+      callRuntimeRpc<BotAccessRedeemOutcome>(botHostTarget(hostId), 'bots.access.redeem', {
+        token
+      }).catch((): BotAccessRedeemOutcome => ({ kind: 'failed' }))
   )
   if (outcome.kind === 'redeemed') {
-    reviewAccessRequest({ ...outcome.request, hostId: outcome.hostId })
-    return
+    return reviewAccessRequest({ ...outcome.request, hostId: outcome.hostId })
   }
   if (outcome.kind === 'not-here') {
     const notHere = resolveAccessRequestNotHere(botLinkHostAnswers())
     if (notHere.kind === 'unreachable') {
-      sayUnreachable(notHere.hostIds)
-      return
+      return sayUnreachable(notHere.hostIds)
     }
   }
   toast.error(

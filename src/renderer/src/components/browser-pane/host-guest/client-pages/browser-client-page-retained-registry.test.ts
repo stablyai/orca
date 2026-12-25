@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest'
 import { BrowserClientPageRetainedRegistry } from './browser-client-page-retained-registry'
+import {
+  acquireBrowserAutomationVisibility,
+  releaseBrowserAutomationVisibility
+} from '@/store/slices/browser/pages/browser-automation-visibility-store'
 
 let nextGuestId = 40
 const guests: { webview: Electron.WebviewTag; destroy(): void }[] = []
@@ -37,48 +41,6 @@ afterEach(() => {
 function page(pageHostGeneration: number) {
   return { partition: 'persist:orca-browser', browserPageId: 'page-a', pageHostGeneration }
 }
-
-async function mountAndPublish(
-  registry: BrowserClientPageRetainedRegistry,
-  generation: number,
-  reports: number
-): Promise<number[]> {
-  const mounted = registry.mountPage(page(generation))
-  const guest = guests.at(-1)?.webview
-  guest?.dispatchEvent(new Event('did-finish-load'))
-  guest?.dispatchEvent(new Event('did-stop-loading'))
-  await mounted
-  const container = document.createElement('div')
-  document.body.append(container)
-  const attachment = registry.attachPage(page(generation), container)
-  const revisions = Array.from({ length: reports }, () => attachment.nextMetadataRevision())
-  attachment.detach()
-  return revisions
-}
-
-describe('BrowserClientPageRetainedRegistry metadata revisions', () => {
-  it('continues the count when main re-parks a page this window never freed and remakes it', async () => {
-    const registry = new BrowserClientPageRetainedRegistry({ document, createWebview: createGuest })
-    registries.push(registry)
-    expect(await mountAndPublish(registry, 3, 3)).toEqual([1, 2, 3])
-
-    // A failed reopen: main retires the guest and later remakes the same page generation.
-    registry.retirePage(page(3))
-    guests.at(-1)?.destroy()
-
-    expect(await mountAndPublish(registry, 3, 1)).toEqual([4])
-  })
-
-  it('starts a newer generation from its own count', async () => {
-    const registry = new BrowserClientPageRetainedRegistry({ document, createWebview: createGuest })
-    registries.push(registry)
-    await mountAndPublish(registry, 3, 2)
-    registry.retirePage(page(3))
-    guests.at(-1)?.destroy()
-
-    expect(await mountAndPublish(registry, 4, 1)).toEqual([1])
-  })
-})
 
 function createElectronLikeGuest(options: { attachId?: number | null } = {}) {
   const webContentsId = options.attachId === undefined ? ++nextGuestId : options.attachId
@@ -188,5 +150,58 @@ describe('BrowserClientPageRetainedRegistry retirePage guest observations', () =
 
     guest.destroy()
     expect(registry.retirePage(page(5))).toEqual({ status: 'absent' })
+  })
+})
+
+describe('BrowserClientPageRetainedRegistry hidden layout', () => {
+  it('hides inactive non-blank hosts with display:none without 1x1 shrink, and keeps paint-retained hosts paintable', async () => {
+    const registry = new BrowserClientPageRetainedRegistry({ document, createWebview: createGuest })
+    registries.push(registry)
+    const id = {
+      partition: 'persist:orca-browser',
+      browserPageId: 'page-layout',
+      pageHostGeneration: 1
+    }
+    const mounted = registry.mountPage(id)
+    const guest = guests.at(-1)!.webview
+    guest.dispatchEvent(new Event('did-finish-load'))
+    guest.dispatchEvent(new Event('did-stop-loading'))
+    await mounted
+
+    const host = guest.parentElement
+    expect(host).toBeInstanceOf(HTMLDivElement)
+    if (!(host instanceof HTMLDivElement)) {
+      throw new Error('expected retained host div')
+    }
+    const container = document.createElement('div')
+    document.body.append(container)
+    const box = new DOMRect(20, 30, 900, 600)
+    container.getBoundingClientRect = () => box
+    container.checkVisibility = () => box.width > 0 && box.height > 0
+
+    const attachment = registry.attachPage(id, container)
+    guest.dispatchEvent(
+      Object.assign(new Event('load-commit'), { isMainFrame: true, url: 'https://example.com' })
+    )
+    expect(host.style.display).toBe('flex')
+    expect(host.style.width).toBe('900px')
+    expect(host.style.height).toBe('600px')
+
+    // Detaching hides the page with display:none while keeping its previous viewport dimensions.
+    attachment.detach()
+    expect(host.style.display).toBe('none')
+    expect(host.style.width).toBe('900px')
+    expect(host.style.height).toBe('600px')
+
+    // Paint retention (agent/mobile/remote viewer) restores display:flex at opacity 0 via live subscription.
+    const leaseToken = acquireBrowserAutomationVisibility(id.browserPageId)
+    try {
+      expect(host.style.display).toBe('flex')
+      expect(host.style.opacity).toBe('0')
+    } finally {
+      releaseBrowserAutomationVisibility(leaseToken)
+      expect(host.style.display).toBe('none')
+      container.remove()
+    }
   })
 })

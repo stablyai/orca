@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { TerminalTab } from '../../../shared/workspace-layout/terminal-tab-types'
 import type {
   ClaudeManagedAccount,
   ClaudeRateLimitAccountsState
@@ -17,15 +16,14 @@ import {
   storeFolderWorkspace
 } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { withDurableRuntimeStore } from '../../runtime/construction/test-context/runtime-durable-store-fixture'
+import {
+  committingSpawn,
+  withBoundPane
+} from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/native-chat/input/questions/codex-async-question-input'
 import * as hostReadableTranscriptPath from '../../native-chat/transcript-discovery/host-readable-transcript-path'
 import { terminalMcpPanes } from './terminal-mcp-panes'
 import * as terminalMcpLaunch from './terminal-mcp-launch'
-
-// Its fixture registers terminals before any layout binds them, which only the window-owned path allows.
-vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
-}))
 
 // The shared pane records save on a queue that outlives each test, into the userData folder its
 // afterEach removes; kept off disk so nothing writes there during that removal.
@@ -55,17 +53,6 @@ const makeRow = (
   receivedAt: 1,
   stateStartedAt: 1,
   ...overrides
-})
-
-const makeTab = (ptyId: string, tabId: string): TerminalTab => ({
-  id: tabId,
-  ptyId,
-  worktreeId: WORKSPACE,
-  title: 'Terminal',
-  customTitle: null,
-  color: null,
-  sortOrder: 0,
-  createdAt: 1
 })
 
 beforeEach(() => {
@@ -122,7 +109,7 @@ class TestRuntime extends OrcaRuntimeService {
   }
 
   noteClaudeRestart(ptyId: string, sessionId: string, accountId: string) {
-    this.restartedClaudePanes.set(ptyId, {
+    this.claudePaneMoves.restartedPanes.set(ptyId, {
       session: { key: 'session_id', id: sessionId },
       accountId
     })
@@ -145,33 +132,20 @@ function setupRuntime(args: {
   activeClaudeManagedAccountId?: string
 }) {
   const folder = tempDir('mcp-stale-restart-ws-')
-  const tabs: TerminalTab[] = []
-  const layouts: WorkspaceSessionState['terminalLayoutsByTabId'] = {}
   const rowsByPaneKey = new Map<string, AgentStatusIpcPayload[]>()
+  let session: WorkspaceSessionState = getDefaultWorkspaceSession()
 
   for (const spec of args.panes) {
     const tabId = spec.tabId ?? TAB
-    if (!tabs.some((tab) => tab.id === tabId)) {
-      tabs.push(makeTab(spec.savedPtyId ?? spec.ptyId, tabId))
-    }
-    const existing = layouts[tabId]
-    layouts[tabId] = {
-      root: existing?.root ?? { type: 'leaf', leafId: spec.leafId },
-      activeLeafId: existing?.activeLeafId ?? spec.leafId,
-      expandedLeafId: null,
-      ptyIdsByLeafId: {
-        ...existing?.ptyIdsByLeafId,
-        [spec.leafId]: spec.savedPtyId ?? spec.ptyId
-      }
-    }
+    session = withBoundPane(session, {
+      worktreeId: WORKSPACE,
+      tabId,
+      leafId: spec.leafId,
+      ptyId: spec.ptyId
+    })
     rowsByPaneKey.set(`${tabId}:${spec.leafId}`, spec.rows ?? [])
   }
 
-  const session: WorkspaceSessionState = {
-    ...getDefaultWorkspaceSession(),
-    tabsByWorktree: { [WORKSPACE]: tabs },
-    terminalLayoutsByTabId: layouts
-  }
   const workspace = storeFolderWorkspace({
     id: 'ws',
     projectGroupId: 'group',
@@ -179,9 +153,15 @@ function setupRuntime(args: {
   })
   const store = withDurableRuntimeStore(
     partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
       getWorkspaceSession: () => session,
+      getWorkspaceSessionHostIds: () => ['local'],
+      setWorkspaceSession: (next) => {
+        session = next
+      },
       getSettings: () => ({
         claudeManagedAccounts: args.claudeManagedAccounts ?? [],
         activeClaudeManagedAccountId: args.activeClaudeManagedAccountId ?? null
@@ -200,10 +180,10 @@ function setupRuntime(args: {
       stopped.push(ptyId)
       return true
     },
-    spawn: async ({ leafId, command }) => {
+    spawn: committingSpawn(runtime, async ({ leafId, command }) => {
       spawned.set(leafId, command)
       return { id: `pty-new-${spawned.size}` }
-    },
+    }),
     getForegroundProcess: async (ptyId: string) =>
       args.panes.find((pane) => pane.ptyId === ptyId)?.agent ?? 'claude'
   })
@@ -215,6 +195,14 @@ function setupRuntime(args: {
       leafId: spec.leafId,
       ...(spec.terminalHandle ? { terminalHandle: spec.terminalHandle } : {})
     })
+    if (spec.savedPtyId && spec.savedPtyId !== spec.ptyId) {
+      session = withBoundPane(session, {
+        worktreeId: WORKSPACE,
+        tabId,
+        leafId: spec.leafId,
+        ptyId: spec.savedPtyId
+      })
+    }
     runtime.setPtyLaunchMeta(
       spec.ptyId,
       spec.agent ?? 'claude',
@@ -357,7 +345,7 @@ describe('stale MCP terminal counting and restart safety', () => {
       ]
     })
     try {
-      expect(await runtime.countMcpStaleTerminals()).toEqual({
+      expect(await runtime.mcpStaleTerminals.count()).toEqual({
         count: 7,
         restartable: 1,
         busy: 6
@@ -423,7 +411,7 @@ describe('stale MCP terminal counting and restart safety', () => {
         (handle) => handle === 'term_lead_1'
       )
 
-      expect(await runtime.countMcpStaleTerminals()).toEqual({
+      expect(await runtime.mcpStaleTerminals.count()).toEqual({
         count: 4,
         restartable: 0,
         busy: 0
@@ -499,7 +487,7 @@ describe('stale MCP terminal counting and restart safety', () => {
       ]
     })
     try {
-      expect(await runtime.countMcpStaleTerminals()).toEqual({
+      expect(await runtime.mcpStaleTerminals.count()).toEqual({
         count: 3,
         restartable: 1,
         busy: 0
@@ -547,7 +535,7 @@ describe('stale MCP terminal counting and restart safety', () => {
           return originalRestart(ptyId, session, stillCurrent, beforeStop)
         }
       )
-      const outcome = await runtime.restartMcpStaleTerminals()
+      const outcome = await runtime.mcpStaleTerminals.restartIdle()
       expect(outcome).toEqual({ restarted: 0, skipped: 1 })
       expect(stopped).toEqual([])
     } finally {
@@ -628,7 +616,7 @@ describe('stale MCP terminal counting and restart safety', () => {
       })
       try {
         const readAccounts = runtime.useClaudeAccounts(async () => accountsState([a, b], b.id))
-        expect(await runtime.restartMcpStaleTerminals()).toEqual({ restarted: 3, skipped: 0 })
+        expect(await runtime.mcpStaleTerminals.restartIdle()).toEqual({ restarted: 3, skipped: 0 })
         expect(stopped.sort()).toEqual(['pty-codex', 'pty-on-a', 'pty-on-b'])
         expect(spawned.get(onA)).toBe(
           `CLAUDE_CONFIG_DIR='${a.managedAuthPath}' claude '--resume' 's-a'`
@@ -653,7 +641,7 @@ describe('stale MCP terminal counting and restart safety', () => {
       vi.stubEnv('SHELL', '/bin/tcsh')
       try {
         runtime.useClaudeAccounts(async () => accountsState([a, b], b.id))
-        expect(await runtime.restartMcpStaleTerminals()).toEqual({ restarted: 1, skipped: 0 })
+        expect(await runtime.mcpStaleTerminals.restartIdle()).toEqual({ restarted: 1, skipped: 0 })
         expect(spawned.get(onA)).toBe("claude '--resume' 's-a'")
       } finally {
         cleanup()
@@ -693,7 +681,7 @@ describe('stale MCP terminal counting and restart safety', () => {
       runtime.noteClaudeRestart('pty-elsewhere', 's-1', b.id)
       try {
         runtime.useClaudeAccounts(async () => accountsState([b, c], c.id))
-        expect(await runtime.restartMcpStaleTerminals()).toEqual({ restarted: 4, skipped: 0 })
+        expect(await runtime.mcpStaleTerminals.restartIdle()).toEqual({ restarted: 4, skipped: 0 })
         expect(spawned.get(newConversation)).toBe("claude '--resume' 's-2'")
         expect(spawned.get(hookRow)).toBe("claude '--resume' 's-3'")
         expect(spawned.get(launchSeeded)).toBe(
@@ -721,7 +709,7 @@ describe('stale MCP terminal counting and restart safety', () => {
         runtime.useClaudeAccounts(async () => {
           throw new Error('unreadable')
         })
-        expect(await runtime.restartMcpStaleTerminals()).toEqual({ restarted: 2, skipped: 0 })
+        expect(await runtime.mcpStaleTerminals.restartIdle()).toEqual({ restarted: 2, skipped: 0 })
         expect(stopped.sort()).toEqual(['pty-codex', 'pty-on-a'])
         expect(spawned.get(onA)).toBe("claude '--resume' 's-a'")
         expect(spawned.get(codex)).not.toContain('CLAUDE_CONFIG_DIR')
@@ -770,7 +758,7 @@ describe('stale MCP terminal counting and restart safety', () => {
 
     const { runtime, cleanup } = setupRuntime({ panes })
     try {
-      const countPromise = runtime.countMcpStaleTerminals()
+      const countPromise = runtime.mcpStaleTerminals.count()
       let settled = false
       void countPromise.finally(() => {
         settled = true

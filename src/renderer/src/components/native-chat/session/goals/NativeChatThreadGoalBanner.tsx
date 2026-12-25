@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronUp, Goal, Pause, Play, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
@@ -135,13 +136,15 @@ export function NativeChatThreadGoalBanner(props: {
           </GoalAction>
         </div>
       </div>
-      {expanded && goal.lastCheck ? (
-        <div className="max-h-40 overflow-y-auto px-3 pt-1 pb-2 whitespace-pre-wrap break-words text-sm text-foreground scrollbar-sleek">
-          <p className="mb-1 text-xs font-semibold text-muted-foreground">
-            {t('components.native-chat.goal.last-check', 'Last goal check')}
-          </p>
-          {goal.lastCheck}
-        </div>
+      {goal.lastCheck ? (
+        <Collapse open={expanded}>
+          <div className="max-h-40 overflow-y-auto px-3 pt-1 pb-2 whitespace-pre-wrap break-words text-sm text-foreground scrollbar-sleek">
+            <p className="mb-1 text-xs font-semibold text-muted-foreground">
+              {t('components.native-chat.goal.last-check', 'Last goal check')}
+            </p>
+            {goal.lastCheck}
+          </div>
+        </Collapse>
       ) : null}
     </NativeChatComposerTabStrip>
   )

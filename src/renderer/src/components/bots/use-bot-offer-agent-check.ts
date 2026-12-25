@@ -2,7 +2,7 @@
 // that computer's own New bot answer (bots.agentChoices), one read shared by every card there.
 import { useEffect, useState } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -24,11 +24,13 @@ type HostAnswer = {
   unavailable: Partial<Record<string, string>>
 } | null
 
+type KeyedAnswer = { key: string; value: HostAnswer }
+
 // Keyed by the host and, for a paired one, the machine it is paired to now: re-pairing the same
 // host to another machine asks that machine.
 const reads = new Map<string, BotOfferReadEntry<HostAnswer>>()
 
-function readHostAnswer(hostId: ExecutionHostId, key: string): Promise<HostAnswer> {
+function readHostAnswer(hostId: ExecutionHostId, key: string, ready: boolean): Promise<HostAnswer> {
   return sharedBotOfferRead(
     reads,
     key,
@@ -50,7 +52,9 @@ function readHostAnswer(hostId: ExecutionHostId, key: string): Promise<HostAnswe
         }),
         () => null
       ),
-    (answer) => answer !== null
+    (answer) => answer !== null,
+    Date.now,
+    ready
   )
 }
 
@@ -92,44 +96,64 @@ const REASONS: readonly (ChatUnavailableReason | 'off')[] = [
 ]
 
 /** `agent` on `hostId` (null: no card asks, so nothing is read): checking until the computer
- *  answers; a failed read is never "ready". `recheck` asks again, the shared answer still counting
- *  for its minute; a failed one is asked again at once. */
+ *  answers; a failed first read is never "ready". `recheck` asks again, the shared answer still
+ *  counting for its minute; a failed one is asked again at once, by a ready card after its minute. */
 export function useBotOfferAgentCheck(
   hostId: ExecutionHostId,
   agent: BotAgent | null
 ): { check: BotOfferAgentAvailability; recheck: () => void } {
-  const key = useAppStore((state) => (agent ? readKey(state.runtimeEnvironments, hostId) : ''))
-  const [asked, setAsked] = useState(0)
-  const [answer, setAnswer] = useState<{ key: string; value: HostAnswer } | null>(null)
+  const key = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    agent ? readKey(runtimeEnvironments, hostId) : ''
+  )
+  const [asked, setAsked] = useState<{ readyOn: string | null }>({ readyOn: null })
+  const [answer, setAnswer] = useState<KeyedAnswer | null>(null)
   useEffect(() => {
     if (!key) {
       return
     }
     let live = true
-    void readHostAnswer(hostId, key).then((value) => {
+    void readHostAnswer(hostId, key, asked.readyOn === key).then((value) => {
       if (live) {
-        setAnswer({ key, value })
+        setAnswer((previous) => nextAnswer(agent, previous, { key, value }))
       }
     })
     return () => {
       live = false
     }
-  }, [hostId, key, asked])
+  }, [agent, hostId, key, asked])
   const check = availability(agent, key, answer)
   const recheck = (): void => {
+    if (!agent) {
+      return
+    }
     // The computer couldn't check this agent in time: its kept answer says nothing new.
     if (check.kind === 'unavailable' && check.reason === 'check-failed' && answer) {
       forgetSettledBotOfferRead(reads, key, answer.value)
     }
-    setAsked((count) => count + 1)
+    setAsked({ readyOn: check.kind === 'ready' ? key : null })
   }
   return { check, recheck }
+}
+
+/** A recheck that couldn't tell takes nothing back: `agent` stays ready until the computer says no. */
+function nextAnswer(
+  agent: BotAgent | null,
+  previous: KeyedAnswer | null,
+  next: KeyedAnswer
+): KeyedAnswer {
+  if (previous?.key !== next.key) {
+    return next
+  }
+  const check = availability(agent, next.key, next)
+  const couldNotTell = check.kind === 'unavailable' && check.reason === 'check-failed'
+  const wasReady = availability(agent, next.key, previous).kind === 'ready'
+  return previous.value === next.value || (couldNotTell && wasReady) ? previous : next
 }
 
 function availability(
   agent: BotAgent | null,
   key: string,
-  answer: { key: string; value: HostAnswer } | null
+  answer: KeyedAnswer | null
 ): BotOfferAgentAvailability {
   if (!agent) {
     return { kind: 'ready' }

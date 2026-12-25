@@ -8,7 +8,6 @@ import {
   AgentSessionRefusalError
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionCancelResult } from '../../../../shared/agent-session/agent-session-wire'
-import '../providers/structured-agent-session-adapter'
 import { AgentSessionPromptUnavailableError } from '../providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionChatStopRun } from './structured-agent-session-chat-stop'
 import {
@@ -41,6 +40,7 @@ export async function cancelStructuredAgentSessionPrompt(
   }
   const route = ctx.adapter.routePromptCancel?.({
     sessionId: ctx.sessionId,
+    itemId: input.prompt.itemId,
     prompt: validated.prompt
   })
   if (await isEndedGenerationPrompt(ctx, validated)) {

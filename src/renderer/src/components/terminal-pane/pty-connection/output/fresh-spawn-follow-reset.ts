@@ -5,7 +5,7 @@ import {
   POST_REPLAY_DEAD_TUI_RESET,
   POST_REPLAY_MODE_RESET,
   POST_REPLAY_REATTACH_RESET,
-  POST_REPLAY_REATTACH_RESET_KEEP_MOUSE,
+  POST_REPLAY_LIVE_TUI_RESET,
   buildKittyKeyboardRestore
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { buildFreshShellViewportSequence } from '../../../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
@@ -21,6 +21,28 @@ import type { FreshSpawnOptions } from '../startup/fresh-spawn-types'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 const TERMINAL_RENDERER_RISK_SCAN_TAIL_CHARS = 256
+
+export type FreshSpawnFollowReset = {
+  resetFreshSpawnFollowOutput: () => void
+  foregroundRendererRiskOutputPrefersRenderRefresh: (data: string) => boolean
+  foregroundRefreshRiskScanTail?: string
+  writeReplayData: (data: string) => void
+  writeReplayDataAsync: (data: string) => Promise<void>
+  writeInputModeGround: (data: string) => void
+  writeReplayEpilogue: (
+    profile: string,
+    write?: (data: string) => void | Promise<void>
+  ) => void | Promise<void>
+  chooseReattachReplayReset: (
+    payload: string,
+    ownerProcessEnded?: boolean,
+    isAlternateScreen?: boolean,
+    terminalOwner?: 'shell',
+    imageTitle?: string
+  ) => string
+  writeFreshShellViewport: (rows?: number) => void
+  prepareFreshShellViewportForSpawn: (options: FreshSpawnOptions) => void
+}
 
 /** Follow-output reset, replay writes, and the fresh-shell viewport. */
 export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void {
@@ -137,10 +159,10 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
    * mirror first. The restore is built after scanning the profile because its
    * `?1049l` moves both records to the other screen's slot.
    */
-  session.writeReplayEpilogue = <T>(
+  session.writeReplayEpilogue = (
     profile: string,
-    write: (data: string) => T = session.writeReplayData
-  ): T => {
+    write: (data: string) => void | Promise<void> = session.writeReplayData
+  ): void | Promise<void> => {
     session.kittyKeyboardModes.scan(profile)
     const kitty = buildKittyKeyboardRestore(session.kittyKeyboardModes.snapshotFlags)
     session.kittyKeyboardModes.scan(kitty)
@@ -167,14 +189,10 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
     if (session.shouldPreserveAgentReattachModes(imageTitle)) {
       return buildPostReplayLiveAgentReattachReset(payload)
     }
-    // Alt-screen panes can be live unrecognized TUIs; preserve mouse modes the replay restored (#8291).
+    // Alt-screen panes can be live unrecognized TUIs; keep the mouse and focus modes the replay restored (#8291).
     return (isAlternateScreen ?? session.kittyKeyboardModes.isAlternateScreen)
-      ? POST_REPLAY_REATTACH_RESET_KEEP_MOUSE
+      ? POST_REPLAY_LIVE_TUI_RESET
       : POST_REPLAY_REATTACH_RESET
-  }
-
-  session.consumeRestoredViewportBlankingMarker = (): boolean => {
-    return session.deps.restoredViewportBlankingPanesRef?.current.delete(session.pane.id) ?? false
   }
 
   session.writeFreshShellViewport = (rows = session.pane.terminal.rows): void => {
@@ -184,14 +202,9 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
   }
 
   session.prepareFreshShellViewportForSpawn = (options: FreshSpawnOptions): void => {
-    const hadRestoredViewport = session.consumeRestoredViewportBlankingMarker()
-    if (!options.forceBlankRestoredViewport && !hadRestoredViewport) {
-      return
+    if (options.forceBlankRestoredViewport && !isTerminalBlank(session.pane.terminal)) {
+      session.writeFreshShellViewport()
     }
-    if (!hadRestoredViewport && isTerminalBlank(session.pane.terminal)) {
-      return
-    }
-    session.writeFreshShellViewport()
   }
 }
 

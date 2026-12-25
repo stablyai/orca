@@ -6,11 +6,28 @@ import type {
   AgentLaunchTabPublishRequest
 } from '../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { AgentLaunchPlacementReceipt } from '../../../../shared/agent-launch/contracts/agent-launch-intent'
-import type { AgentLaunchPaneAddress } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
+import {
+  AGENT_LAUNCH_PANE_REFUSED_CODE,
+  type AgentLaunchPaneAddress,
+  type AgentLaunchPaneVerdict
+} from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
+import {
+  forgetFailedAgentLaunches,
+  resolveAgentLaunchPaneVerdict
+} from '../../../agent-launch/agent-launch-pane-attachment'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type {
+  RestoredPane,
+  RestoredPaneStartPlan,
+  RestoredPaneTrigger,
+  StartedPty
+} from '../../terminal/recovery/restored-pane-start'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
+import type { FocusEditorTabOptions } from '../../client/events/runtime-notifier-contract'
+import { structuredAgentSessionHostTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import { LocalChatTabs } from '../chat/local-chat-tabs'
 import { windowOwns } from '../person/person-workspace-target'
 
 /** Where the tab landed against where the launch asked for it, as the window reports it. */
@@ -31,6 +48,59 @@ export abstract class OrcaRuntimeWithMainLayoutAgentLaunchTabs extends OrcaRunti
     context?: TerminalIdentityReadContext
   ): RuntimePtyWorktreeRecord | null
 
+  abstract reportAgentLaunchPaneVerdict(
+    pane: AgentLaunchPaneAddress,
+    verdict: AgentLaunchPaneVerdict
+  ): void
+
+  protected readonly localChatTabs = new LocalChatTabs({
+    snapshots: this.mobileSessionTabsByWorktree,
+    tryGetHostId: (worktreeId) => this.workspaceSessions.tryGetHostId(worktreeId),
+    publish: (worktreeId, snapshot) =>
+      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, snapshot))
+  })
+
+  retireStructuredAgentSessionTabFromSnapshot(
+    sessionId: string,
+    expectedTabId?: string,
+    expectedWorktreeId?: string
+  ): boolean {
+    return this.localChatTabs.retire(sessionId, expectedTabId, expectedWorktreeId)
+  }
+
+  currentLocalStructuredSessionPresentation(
+    sessionId: string
+  ): { worktreeId: string; tabId: string } | null {
+    return this.localChatTabs.presentation(sessionId)
+  }
+
+  hasPublishedStructuredAgentSessionTab(
+    workspaceId: string,
+    sessionId: string,
+    expectedTabId?: string | null
+  ): boolean {
+    return this.localChatTabs.isPublished(workspaceId, sessionId, expectedTabId)
+  }
+
+  isActiveStructuredAgentSessionTab(workspaceId: string, sessionId: string): boolean {
+    return this.localChatTabs.isActive(workspaceId, sessionId)
+  }
+
+  canSaveMainLayout(): boolean {
+    return typeof this.store?.applyLayoutCommand === 'function'
+  }
+
+  /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it.
+   *  `inPlace` selects it in its own workspace while the window stays where it is. */
+  focusLaunchedChatInHostWindow(
+    worktreeId: string,
+    sessionId: string,
+    options: FocusEditorTabOptions = { userInitiated: true }
+  ): void {
+    const tabId = structuredAgentSessionHostTabId(sessionId)
+    this.windowNotifierFor(worktreeId)?.focusEditorTab?.(tabId, worktreeId, options)
+  }
+
   /** Whether a running process holds this pane now: such a pane is attached to, never launched into. */
   hasLiveTerminalForPaneKey(paneKey: string, context?: TerminalIdentityReadContext): boolean {
     return this.getLivePtyIdForPaneKey(paneKey, context) !== null
@@ -42,10 +112,41 @@ export abstract class OrcaRuntimeWithMainLayoutAgentLaunchTabs extends OrcaRunti
       return null
     }
     // Main's bound terminal may survive listing gaps; only certified exit frees its pane.
-    const live = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? this.getPtyLivenessVerdict(pty.ptyId)?.status !== 'exited'
-      : pty.connected === true
+    const live = this.getPtyLivenessVerdict(pty.ptyId)?.status !== 'exited'
     return live ? pty.ptyId : null
+  }
+
+  /** A launch that laid out this pane spawns its own agent there; main's start of the pane waits for it rather than racing a second agent in. */
+  protected override async startRestoredPaneTerminal(
+    target: RestoredPane,
+    plan: RestoredPaneStartPlan,
+    startTrigger: RestoredPaneTrigger
+  ): Promise<StartedPty> {
+    // As the window's spawn gate: an explicit Restart replaces the pane's terminal rather than waiting on its launch.
+    if (startTrigger.trackAsWindowStart) {
+      const started = await super.startRestoredPaneTerminal(target, plan, startTrigger)
+      // Its agent replaces a failed launch's, so later starts of the pane (wake, mail, CLI) are not refused.
+      forgetFailedAgentLaunches(target.worktreeId, { kind: 'pane', ...target })
+      return started
+    }
+    const paneKey = makePaneKey(target.tabId, target.leafId)
+    const launch = resolveAgentLaunchPaneVerdict(
+      { worktreeId: target.worktreeId, paneKey },
+      (key) => this.hasLiveTerminalForPaneKey(key)
+    )
+    if (launch) {
+      const verdict = await launch
+      // As the window's spawn gate: the view hears the launch's outcome, not only a refusal.
+      this.reportAgentLaunchPaneVerdict(target, verdict)
+      if (verdict.kind !== 'proceed') {
+        throw new Error(AGENT_LAUNCH_PANE_REFUSED_CODE)
+      }
+      const launched = this.getLivePtyIdForPaneKey(paneKey)
+      if (launched) {
+        return { id: launched }
+      }
+    }
+    return super.startRestoredPaneTerminal(target, plan, startTrigger)
   }
 
   /** Whether main's layout holds the tab's workspace, so main writes the tab itself. */

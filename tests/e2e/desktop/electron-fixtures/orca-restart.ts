@@ -18,6 +18,7 @@ import '../../browser/guest-lifecycle/browser-sidecar-launch'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
 import { getOrcaElectronLaunchArgs } from './electron-launch-args'
 import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
+import { getElectronProcessForE2E } from './electron-process-handle'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
 import {
   assertElectronResolvedIsolatedHome,
@@ -152,10 +153,11 @@ export function createRestartSession(
         ORCA_E2E_RUNTIME_WS_PORT: String(runtimeWsPort)
       }
     })
+    const child = getElectronProcessForE2E(app)
     // Attach before firstWindow or daemon-guard/plugin startup logs may already be gone.
     if (options?.onStderr) {
       const onStderr = options.onStderr
-      app.process().stderr?.on('data', (chunk: Buffer) => onStderr(chunk.toString()))
+      child.stderr?.on('data', (chunk: Buffer) => onStderr(chunk.toString()))
     }
     try {
       const resolvedHome = await retryTransientMainEvaluate(() =>

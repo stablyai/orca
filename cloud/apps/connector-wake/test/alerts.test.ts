@@ -127,7 +127,7 @@ describe('wake alerts', () => {
   })
 
   it('fires cloudflare-errors from the GraphQL counts', async () => {
-    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    vi.stubGlobal('fetch', async (input: string) => {
       const url = String(input)
       if (url === env.ALERT_WEBHOOK_URL || url.endsWith('/v1/connector/wake')) { return new Response(null, { status: url.endsWith('/wake') ? 401 : 200 }) }
       if (url.endsWith('/__health/object')) { return Response.json({ ok: true }) }

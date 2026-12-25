@@ -62,16 +62,21 @@ export function reorderProjectedTabOrder(
   return result
 }
 
+/** `leadTabId`, when the order holds it, goes first whatever its pin (a bot's Home). */
 export function partitionPinnedTabOrder(
   tabOrder: string[],
   tabs: readonly PinnedTab[],
-  movingTabId: string
+  movingTabId: string,
+  leadTabId?: string
 ): string[] {
   const tabById = new Map(tabs.map((tab) => [tab.id, tab]))
   const withoutMoving = dedupeTabOrder(tabOrder).filter((id) => id !== movingTabId)
   const pinnedIds = withoutMoving.filter((id) => tabById.get(id)?.isPinned)
   const unpinnedIds = withoutMoving.filter((id) => !tabById.get(id)?.isPinned)
-  return [...pinnedIds, movingTabId, ...unpinnedIds]
+  const order = [...pinnedIds, movingTabId, ...unpinnedIds]
+  return leadTabId && order.includes(leadTabId)
+    ? [leadTabId, ...order.filter((id) => id !== leadTabId)]
+    : order
 }
 
 export function applyTabOrderSortValues(tabs: Tab[], tabOrder: string[]): Tab[] {
@@ -134,7 +139,7 @@ export function canReplacePreviewContentType(
 
 export type TabOrderMove = { tabId: string; index: number }
 
-/** Anchor against the window’s drawn order (null means first), so main-only tabs cannot shift the move (L193). */
+/** Anchor against the window’s drawn order (null means first), so main-only tabs cannot shift the move. */
 export function tabOrderAnchor(order: readonly string[], index: number): string | null | undefined {
   return index <= 0 ? null : order[index - 1]
 }

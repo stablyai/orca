@@ -1,4 +1,4 @@
-// Chat Stop ends the captured child for every provider; default prompt Cancel interrupts its turn.
+// Chat Stop ends the captured child unless it came from a task strip whose tasks the interrupt spares; default prompt Cancel interrupts its turn.
 
 import type {
   AgentChildWorkStopAcknowledgement,
@@ -80,6 +80,8 @@ export type StructuredAgentSessionAdapterStop = {
   /** Undefined routes through cancelTurn with the prompt. */
   routePromptCancel?(input: {
     sessionId: string
+    /** The card's journal item, so an adapter can tell its own kinds of card apart. */
+    itemId: string
     prompt: AgentJournalApprovalItem | AgentJournalQuestionItem
   }): AgentSessionPromptCancelRoute | undefined
   /** Claim and commit dismissal before optional provider reply; Cancel/answer must share the claim. */

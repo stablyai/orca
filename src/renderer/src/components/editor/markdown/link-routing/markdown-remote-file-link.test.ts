@@ -37,6 +37,7 @@ import {
   MARKDOWN_REMARK_PLUGINS
 } from '../../markdown-preview/render-tree/markdown-preview-plugins'
 import { markdownPreviewUrlTransform } from '../../markdown-preview/links/markdown-preview-url-transform'
+import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -302,6 +303,44 @@ describe('resolveRemoteMarkdownFileLink', () => {
 })
 
 describe('Markdown preview link sanitization cross-platform invariant', () => {
+  it('preserves same-folder line links as relative paths through preview sanitization', () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(MARKDOWN_REMARK_PLUGINS)
+      .use(remarkRehype)
+      .use(MARKDOWN_REHYPE_NORMALIZATION_PLUGINS)
+    const source = [
+      '[Notes](notes.md:12)',
+      '[Docker][docker]',
+      '[Other](example:12)',
+      '',
+      '[docker]: Dockerfile:7:3#L9C2'
+    ].join('\n')
+    const hrefs: [string, string | undefined][] = []
+    collectAnchorHrefs(processor.runSync(processor.parse(source)), hrefs)
+
+    expect(hrefs).toEqual([
+      ['Notes', './notes.md:12'],
+      ['Docker', './Dockerfile:7:3#L9C2'],
+      ['Other', undefined]
+    ])
+    expect(resolveMarkdownLinkTarget(hrefs[0]?.[1], '/repo/docs/README.md', '/repo')).toMatchObject(
+      {
+        kind: 'markdown',
+        absolutePath: '/repo/docs/notes.md',
+        line: 12
+      }
+    )
+    expect(
+      resolveMarkdownLinkTarget(hrefs[1]?.[1], 'C:\\repo\\README.md', 'C:\\repo')
+    ).toMatchObject({
+      kind: 'file',
+      relativePath: 'Dockerfile',
+      line: 9,
+      column: 2
+    })
+  })
+
   it('preserves file://, POSIX, and Windows drive paths without double-encoding while stripping unsafe schemes', () => {
     const processor = unified()
       .use(remarkParse)

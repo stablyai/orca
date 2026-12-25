@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import type { IMessageAccess } from '../../../../../shared/connector-imessage-contract'
-import { SignedInAs } from '../connector-connect-parts'
+import { SignedInAs } from '../connectors/connector-connect-parts'
 
 export function Access({
   access,
@@ -133,6 +133,7 @@ export function Access({
           </Label>
           <Input
             id="imessage-owner"
+            disabled={busy}
             placeholder={t('bots.imessage.ownerPlaceholder', '+1 415 555 0123 or maya@example.com')}
             aria-invalid={!!ownerError}
             aria-describedby={ownerError ? 'imessage-owner-error' : undefined}

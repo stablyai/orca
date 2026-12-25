@@ -5,6 +5,7 @@ import {
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { getOrchestrationPeerCapabilityCache } from '../federation/orchestration-peer-capability-cache'
 import { OrchestrationError } from '../orchestration-error'
 import type { OrchestrationDb } from '../db/orchestration-db'
@@ -115,6 +116,11 @@ export async function releaseFederatedWorker(
   }
 ): Promise<WorkerReleaseReceipt & { remoteOutput?: unknown }> {
   const cache = getOrchestrationPeerCapabilityCache(args.runtime)
+  const homeWorker = args.runtime.getOrchestrationDb().getWorkerDispatch(args.dispatchId)
+  const homeSettledState =
+    homeWorker?.state === 'abandoned' || homeWorker?.state === 'stopped'
+      ? homeWorker.state
+      : undefined
   // Require advertised durable pre-close archives; method_not_found alone cannot promise that safety.
   const capability = await resolveExecutionHostCapability(
     args,
@@ -138,7 +144,9 @@ export async function releaseFederatedWorker(
       await args.runtime.callOrchestrationWorkerServer(
         args.server.environmentId,
         'orchestration.federationRelease',
-        { dispatchId: args.dispatchId },
+        homeSettledState
+          ? { dispatchId: args.dispatchId, homeSettledState }
+          : { dispatchId: args.dispatchId },
         30_000,
         { orchestrationRequestId: args.requestId },
         { expectedEnvironmentPairingRevision: args.server.pairingRevision }
@@ -160,7 +168,7 @@ export async function releaseFederatedWorker(
       state: 'release_unknown',
       processAction: 'none',
       archive: null,
-      lastError: error instanceof Error ? error.message : String(error),
+      lastError: errorMessage(error),
       recovery: `The execution host did not acknowledge release; reconnect before continuing. ${releaseUnknownRecovery(args.dispatchId)} Do not infer process exit.`
     }
   }
@@ -182,7 +190,7 @@ export async function releaseFederatedWorker(
     applyConfirmedFederatedReleaseHomeProjection(args.runtime.getOrchestrationDb(), args.dispatchId)
     return receipt
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
+    const detail = errorMessage(error)
     return {
       ...receipt,
       lastError: `The execution host acknowledged ${remote.state}, but Orca could not apply the confirmed release to the home projection: ${detail}`,

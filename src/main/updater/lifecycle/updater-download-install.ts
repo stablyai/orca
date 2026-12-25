@@ -12,12 +12,14 @@ import type {
   UpdateStatus
 } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   AUTO_UPDATE_RETRY_INTERVAL_MS,
   MAC_DEFERRED_STAGING_TIMEOUT_MS,
   QUIT_AND_INSTALL_DELAY_MS
 } from './updater-state'
 import { UpdaterInstallAdmission } from './updater-install-admission'
+import { prepareElectronUpdaterProxySession } from './electron-updater-proxy-session'
 import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
 import type { UpdateInstallTrigger } from './updater-state'
 
@@ -49,7 +51,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
       return { accepted: false, reason: 'unsupported-install' }
     }
     // A queued check must not repoint the feed while native staging or installation is pending.
-    this.finishActiveUpdateCheckAttempt()
+    this.checkAttempts.finish()
     this.clearBackgroundCheckLaunchPending()
     if (
       !this.isMacStagingDeferredToInstall() &&
@@ -242,25 +244,26 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
       version,
       ...(required ? this.requiredUpdateStatusFields() : {})
     })
-    const startDownload = (): void => {
+    const startDownload = async (): Promise<void> => {
       if (this.holdUpdateForTeamPolicy(version)) {
         this.downloadInFlight = false
         return
       }
-      this.getAutoUpdater()
-        .downloadUpdate()
-        .catch((err) => {
-          this.downloadInFlight = false
-          const message = String(err?.message ?? err)
-          if (localBuildDownload) {
-            this.sendLocalBuildErrorAndRestore(message)
-          } else {
-            this.sendErrorStatus(message)
-            if (this.isRequiredTeamUpdate(version)) {
-              this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_RETRY_INTERVAL_MS)
-            }
+      try {
+        prepareElectronUpdaterProxySession()
+        await this.getAutoUpdater().downloadUpdate()
+      } catch (err) {
+        this.downloadInFlight = false
+        const message = errorMessage(err)
+        if (localBuildDownload) {
+          this.sendLocalBuildErrorAndRestore(message)
+        } else {
+          this.sendErrorStatus(message)
+          if (this.isRequiredTeamUpdate(version)) {
+            this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_RETRY_INTERVAL_MS)
           }
-        })
+        }
+      }
     }
     // Prepare before download because Squirrel stages on completion unless staging is deferred to install.
     const preparingStaging = this.isMacStagingDeferredToInstall()
@@ -269,7 +272,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
     if (preparingStaging) {
       void preparingStaging.then(startDownload)
     } else {
-      startDownload()
+      void startDownload()
     }
   }
 
