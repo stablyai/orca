@@ -81,7 +81,7 @@
 11 src/renderer/src/store/slices/tabs/tabs-drop-actions.ts
 8 src/renderer/src/store/slices/tabs/tabs-empty-workspace.ts
 4 src/renderer/src/store/slices/tabs/tabs-focus-actions.ts
-11 src/renderer/src/store/slices/tabs/tabs-group-actions.ts
+12 src/renderer/src/store/slices/tabs/tabs-group-actions.ts
 1 src/renderer/src/store/slices/tabs/tabs-host-mirroring.ts
 1 src/renderer/src/store/slices/tabs/tabs-hydration.ts
 2 src/renderer/src/store/slices/tabs/tabs-label-actions.ts
@@ -106,7 +106,7 @@
 6 src/renderer/src/store/terminals/retirement/terminal-tab-close.ts
 2 src/renderer/src/store/terminals/sleep/terminal-pane-hibernation.ts
 1 src/renderer/src/store/terminals/sleep/terminal-shutdown-guards.ts
-2 src/renderer/src/store/terminals/sleep/terminal-shutdown-state.ts
+3 src/renderer/src/store/terminals/sleep/terminal-shutdown-state.ts
 1 src/renderer/src/store/terminals/tabs/creation/terminal-tab-agent-launch-pane.ts
 10 src/renderer/src/store/terminals/tabs/creation/terminal-tab-creation.ts
 1 src/renderer/src/store/terminals/tabs/presentation/terminal-tab-appearance.ts
