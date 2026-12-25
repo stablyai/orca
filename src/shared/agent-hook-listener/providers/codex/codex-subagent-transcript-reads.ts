@@ -10,8 +10,13 @@ import {
 } from './codex-rollout-jsonl-format'
 import { prefetchJsonlCursor, type PrefetchedRolloutReads } from './codex-rollout-prefetch-scope'
 import { childTranscriptDirectories, resolveChildTranscript } from './codex-rollout-paths'
-import { isCodexStatusTranscriptLine } from './codex-status-transcript-line'
+import {
+  isCodexParentStatusTranscriptLine,
+  isCodexStatusTranscriptLine
+} from './codex-status-transcript-line'
+import { withCodexQuestionLines } from './codex-open-question'
 import type { CodexSubagentRoster } from './codex-subagent-roster'
+import { SKIPPED_REVIEWER_RECOVERY } from './codex-subagent-reviewer'
 import {
   applyCodexChildTranscripts,
   applyCodexParentTranscript,
@@ -83,7 +88,11 @@ export async function readCodexSubagentTranscript(
   await visitCodexTranscriptCursors(
     state,
     async (cursor, child) => {
-      const bytes = await readJsonlCursorBytes(cursor, batch)
+      const bytes = await readJsonlCursorBytes(
+        cursor,
+        batch,
+        child ? undefined : SKIPPED_REVIEWER_RECOVERY
+      )
       if (!child) {
         reads.parentBytes = bytes
       } else if (bytes !== 'deferred') {
@@ -103,8 +112,8 @@ export function prefetchCodexSubagentTranscript(
 ): Promise<void> {
   return visitCodexTranscriptCursors(
     state,
-    async (cursor) => {
-      await prefetchJsonlCursor(reads, cursor)
+    async (cursor, child) => {
+      await prefetchJsonlCursor(reads, cursor, child ? undefined : SKIPPED_REVIEWER_RECOVERY)
       return true
     },
     reads.batch,
@@ -124,21 +133,21 @@ export function applyCodexSubagentTranscriptReads(
   const parentRecords = applyJsonlCursorBytes(
     reads.parent,
     reads.parentBytes,
-    isCodexStatusTranscriptLine
+    withCodexQuestionLines(isCodexParentStatusTranscriptLine, state.openQuestion)
   )
   if (parentRecords === 'stale') {
     return false
   }
   const changed = applyCodexParentTranscript(state, roster, parentRecords)
   return (
-    applyCodexChildTranscripts(state, roster, (_id, tracked) => {
+    applyCodexChildTranscripts(state, roster, (id, tracked) => {
       if (!reads.childBytes.has(tracked)) {
         return 'deferred'
       }
       const records = applyJsonlCursorBytes(
         tracked,
         reads.childBytes.get(tracked),
-        isCodexStatusTranscriptLine
+        withCodexQuestionLines(isCodexStatusTranscriptLine, roster.get(id)?.openQuestion)
       )
       return records === 'stale' ? 'deferred' : records
     }) || changed

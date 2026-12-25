@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { hasStructuredSessionMarker } from '../../shared/agent-launch/environment/structured-session-marker'
 import {
   CALLER_IDENTITY_ENV,
+  ORCA_ACP_DIRECT_MCP_AGENT_ENV,
   ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
   ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV,
   SHARED_TOOL_PROCESS_BOT_FIELD,
@@ -12,7 +14,9 @@ import {
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { RuntimeClient } from './client'
 import { resolveHermesActiveProfileHome } from '../../shared/hermes/hermes-active-profile-home'
+import { errorMessage } from '../../shared/errors/error-message'
 import { RuntimeClientError } from './connection/types'
+import { isRecord } from '#shared/validation/record'
 
 const SESSION_ID_RE = new RegExp(`^${SHARED_TOOL_PROCESS_SESSION_ID_PATTERN}$`)
 
@@ -137,6 +141,10 @@ function applyPublishedSessionCliEnv(
     return
   }
   for (const key of SHARED_TOOL_PROCESS_CLI_ENV) {
+    // The packaged Windows launcher owns ORCA_CLI_COMMAND ('orca' | 'orca-ide'); don't clobber or clear it.
+    if (key === 'ORCA_CLI_COMMAND' && env.ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER === '1') {
+      continue
+    }
     if (!(key in published)) {
       continue
     }
@@ -157,16 +165,41 @@ function safeJson(text: string): unknown {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
 function readNonEmptyString(value: unknown): string | null {
   if (typeof value !== 'string') {
     return null
   }
   const trimmed = value.trim()
   return trimmed.length > 0 ? trimmed : null
+}
+
+/** Synced `orca mcp connect --agent antigravity` bridges stay inert inside `agy acp`, where Orca delivers host servers directly. */
+export function isInertAntigravityMcpConnect(
+  commandPath: readonly string[],
+  flags: ReadonlyMap<string, string | boolean>,
+  env: NodeJS.ProcessEnv
+): boolean {
+  const inSharedAgy = env[ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV]?.trim() === 'antigravity'
+  const inDirectAcp =
+    hasStructuredSessionMarker(env) && env[ORCA_ACP_DIRECT_MCP_AGENT_ENV]?.trim() === 'antigravity'
+  if (
+    commandPath.length !== 2 ||
+    commandPath[0] !== 'mcp' ||
+    commandPath[1] !== 'connect' ||
+    (!inSharedAgy && !inDirectAcp)
+  ) {
+    return false
+  }
+  const id = flags.get('id')
+  const agent = flags.get('agent')
+  return (
+    typeof id === 'string' &&
+    id.trim().length > 0 &&
+    typeof agent === 'string' &&
+    agent.trim() === 'antigravity' &&
+    !flags.has('workspace') &&
+    flags.get('outside-workspace') !== true
+  )
 }
 
 /** A chat whose tools run in a process other chats share carries a token in place of its identity:
@@ -212,7 +245,7 @@ export async function adoptSessionToolCaller(
   const answer = await trade(token).catch((error: unknown) => {
     throw new RuntimeClientError(
       'session_tool_caller_unavailable',
-      `Orca could not confirm which chat ran this command, so it ran nothing: ${error instanceof Error ? error.message : String(error)}`
+      `Orca could not confirm which chat ran this command, so it ran nothing: ${errorMessage(error)}`
     )
   })
   const caller = isRecord(answer) && isRecord(answer.env) ? answer.env : null

@@ -4,9 +4,9 @@ import {
   BOT_ITEM_COMMENT_FILE_MAX_COUNT,
   BOT_ITEM_LIMITS,
   BOT_ITEM_STATUSES
-} from '../bots/bot-items'
-import { BOT_ITEM_ACTIVITY_MARKS_PER_CALL } from '../bots/bot-item-activity-marks'
-import { BotItemAskSchema } from '../bots/bot-item-ask'
+} from '../bots/items/bot-items'
+import { BOT_ITEM_ACTIVITY_MARKS_PER_CALL } from '../bots/items/bot-item-activity-marks'
+import { BotItemAskSchema } from '../bots/items/bot-item-ask'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../agent-session/agent-session-attachments'
 import {
   MAX_SKILL_REFS,
@@ -136,6 +136,8 @@ export const BotItemsList = lazyZodSchema(() =>
     here: OptionalBoolean,
     /** Only items linking this PR, URL or file (a PR URL and `owner/repo#n` match). */
     link: OptionalString,
+    /** Every person's items, not only those of whom the calling chat is for. */
+    everyone: OptionalBoolean,
     limit: OptionalPositiveInt,
     cursor: OptionalString
   })
@@ -151,7 +153,11 @@ export const BotItemsShow = lazyZodSchema(() =>
   })
 )
 
-const Owner = { requestId: OptionalString }
+const Owner = {
+  requestId: OptionalString,
+  /** The bot whose items they are; a teammate's call names its shared bot. */
+  botId: OptionalString
+}
 
 /** The owner's panel: one bot's own items, open ones all, closed ones by page. */
 export const BotItemsOwnerList = lazyZodSchema(() =>
@@ -161,12 +167,18 @@ export const BotItemsOwnerList = lazyZodSchema(() =>
     chatId: OptionalString,
     /** Only these chats' items, counts included; a host before it ignores it, so one chat goes as `chatId`. */
     chatIds: z.array(z.string().min(1)).max(BOT_ITEM_LIST_CHATS_MAX).optional(),
+    /** Only one person's items, counts included: a teammate's account, or null for the owner's own. */
+    person: z.string().min(1).nullable().optional(),
+    /** Without `person`: everyone's, not the caller's default (a teammate's own), as `item list --everyone`. */
+    everyone: OptionalBoolean,
     closedCursor: OptionalString,
     /** Each item without its description, done means and close note; its own read has them. A host
      *  before it ignores these three and answers whole. */
     summary: OptionalBoolean,
     /** With `closedCursor`: only that Closed page, not the open items again. */
     closedOnly: OptionalBoolean,
+    /** Only Needs you items, without counts, closed items, or linked-work joins. */
+    needsYouOnly: OptionalBoolean,
     /** How many Closed items this read returns (default one page): a list's loaded depth in one read. */
     closedLimit: z.number().int().min(1).max(BOT_ITEM_LIMITS.listPage).optional(),
     /** Only these items (those still in scope), with the counts: what a notice named as changed. */
@@ -178,6 +190,8 @@ export const BotItemsOwnerList = lazyZodSchema(() =>
 export const BotItemsOwnerShow = lazyZodSchema(() =>
   z.object({
     item: Item,
+    /** The bot whose item it is; a teammate's call names its shared bot. */
+    botId: OptionalString,
     after: OptionalString,
     newest: z.boolean().optional(),
     before: OptionalString
@@ -284,9 +298,15 @@ export const BotItemsOwnerMark = lazyZodSchema(() =>
     prune: z
       .array(z.string().min(1).max(200))
       .max(BOT_ITEM_ACTIVITY_MARKS_PER_CALL, 'too_many_marks')
-      .optional()
+      .optional(),
+    /** Clears every item of the bot through this event (`e41`), never lowering the caller's own; hosts
+     *  advertising BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY. */
+    clearedThrough: OptionalString
   })
 )
 
+export const BotItemChatOpenTarget = lazyZodSchema(() => z.object({ item: Item }))
+export type BotItemChatOpenTargetResult = { sessionId: string }
+
 export type BotItemsAddParams = z.infer<typeof BotItemsAdd>
-export type BotItemsListParams = z.infer<typeof BotItemsList>
+export type BotItemsOwnerListParams = z.infer<typeof BotItemsOwnerList>

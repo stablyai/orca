@@ -1,5 +1,5 @@
-import { getTaskPresetQuery } from './task-preset-query'
-import { hasExplicitTaskScope, parseTaskQuery } from './task-query'
+import { getTaskPresetQuery, isTaskViewPresetId } from './task-preset-query'
+import { hasExplicitTaskScope, parseTaskQuery, withTaskScope } from './task-query'
 import type { TaskResumeState, TaskViewPresetId } from '../ui-chrome/ui-chrome-types'
 export type GitHubTaskKind = 'issues' | 'prs'
 
@@ -20,19 +20,17 @@ export function isPRFocusedTaskView(preset: TaskViewPresetId | null, query: stri
   )
 }
 
-export function normalizeGitHubTaskPreset(
-  preset: TaskViewPresetId | null | undefined
-): TaskViewPresetId {
+export function normalizeGitHubTaskPreset(preset: unknown): TaskViewPresetId {
   // 'all' is the untouched settings default; with no chosen default the page lands on PRs.
-  return !preset || preset === 'all' ? 'prs' : preset
+  return isTaskViewPresetId(preset) && preset !== 'all' ? preset : 'prs'
 }
 
 /** The saved last tab wins over the default setting. */
 export function resolveGitHubLandingPreset(
-  savedPreset: TaskViewPresetId | null | undefined,
-  defaultPreset: TaskViewPresetId | null | undefined
+  savedPreset: unknown,
+  defaultPreset: unknown
 ): TaskViewPresetId {
-  if (savedPreset) {
+  if (isTaskViewPresetId(savedPreset)) {
     // A saved legacy mixed view kept opening Issues.
     return savedPreset === 'all' ? 'issues' : savedPreset
   }
@@ -42,7 +40,7 @@ export function resolveGitHubLandingPreset(
 /** The query the GitHub Tasks list opens with; prefetchers must match it so the warm cache key hits. */
 export function getGitHubLandingQuery(
   resume: Pick<TaskResumeState, 'githubItemsPreset' | 'githubItemsQuery'> | undefined,
-  defaultPreset: TaskViewPresetId | null | undefined
+  defaultPreset: unknown
 ): string {
   if (resume?.githubItemsPreset === null) {
     return (resume.githubItemsQuery ?? '').trim()
@@ -63,10 +61,13 @@ export function scopeGitHubTaskSearch(query: string, kind: GitHubTaskKind): stri
   if (!trimmed) {
     return getTaskPresetQuery(getDefaultPresetForGitHubTaskKind(kind))
   }
-  if (hasExplicitTaskScope(trimmed)) {
-    return trimmed
-  }
   const parsed = parseTaskQuery(trimmed)
+  if (hasExplicitTaskScope(trimmed)) {
+    // Naming both types reads both per repo, then truncates rows that never show; keep the selected type.
+    return parsed.scope === 'all'
+      ? withTaskScope(trimmed, kind === 'prs' ? 'pr' : 'issue')
+      : trimmed
+  }
   const inferredKind = parsed.scope === 'pr' ? 'prs' : parsed.scope === 'issue' ? 'issues' : kind
   return `${inferredKind === 'prs' ? 'is:pr' : 'is:issue'} ${trimmed}`
 }

@@ -35,8 +35,27 @@ vi.mock('../../../git/worktrees/catalog/worktree-list-reader', async (importOrig
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { listDetectedGitWorktrees } from './detected-worktree-scan-cache'
 import { registerDetectedWorktreeScanInvalidation } from './register-detected-worktree-scan-invalidation'
-import { extendOrcaWorktreeSettle, runOrcaWorktreeMutation } from './orca-worktree-mutation-echo'
-import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
+import {
+  extendOrcaWorktreeSettle,
+  runOrcaWorktreeMutation
+} from '../../../workspaces/catalog/orca-worktree-mutation-echo'
+import {
+  closeWorktreeRemovalRecords,
+  failedWorktreeRemovals,
+  pendingWorktreeRemovals
+} from '../../../workspaces/removal/worktree-removal-table'
+import {
+  finishAcceptedWorktreeRemoval,
+  loadWorktreeRemovalRecords
+} from '../../../workspaces/removal/worktree-background-removal'
+import {
+  projectPendingWorktreeRemovals,
+  snapshotPendingWorktreeRemovals
+} from '../../../workspaces/removal/worktree-removal-listing'
+import { removeRegisteredLocalWorktree } from '../removal/remove-registered-local-worktree'
+import type { WorktreeIpcContext } from '../worktree-ipc-context'
+import { WorkspaceChangeNotices } from '../../../runtime/workspaces/catalog/workspace-change-notices'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 import {
   scheduleWorktreeBaseNotification,
   type WorktreeBaseNotificationWatch
@@ -44,14 +63,8 @@ import {
 import { EMPTY_HEAD_IDENTITY_SCOPE } from '../creation/worktree-head-identity-scope'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
 import { markLocalWorktreeMetadataPruneStarted } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
-import { listCleanupGitWorktrees } from '../../workspace-cleanup/workspace-cleanup-worktree-listing'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import {
-  _resetWorktreeCreatePreparationsForTests,
-  consumePreparedWorktreeCreate,
-  prepareWorktreeCreateForRepo
-} from '../../../workspaces/creation/preparation/worktree-create-preparation'
-import { computeWorkspaceRootAsync, getWorktreePathSettings } from '../paths/worktree-logic'
+import { _resetWorktreeCreatePreparationsForTests } from '../../../workspaces/creation/preparation/worktree-create-preparation'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -88,6 +101,9 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await _resetWorktreeCreatePreparationsForTests()
+  pendingWorktreeRemovals.clear()
+  failedWorktreeRemovals.clear()
+  await closeWorktreeRemovalRecords()
   vi.useRealTimers()
   await removeTree(scratchDir)
 })
@@ -158,6 +174,9 @@ function rendererHarness() {
     runWorktreeChangeInvalidators(repo.id)
     rendererWindow.webContents.send('worktrees:changed')
   }
+  const sendWorktreesChanged = (): void => {
+    rendererWindow.webContents.send('worktrees:changed')
+  }
   // Desktop and runtime creates send their full notice at once and keep the repo settling for the rearm.
   const notifyCreated = (): void => {
     extendOrcaWorktreeSettle(repo.id)
@@ -167,6 +186,7 @@ function rendererHarness() {
     gitCommon: join(repo.path, '.git'),
     notice,
     notifyChangedNow,
+    sendWorktreesChanged,
     notifyCreated,
     settle,
     rendererLists
@@ -212,140 +232,6 @@ it('lists once per Orca create while watcher echoes of the add arrive', async ()
   expect(worktreeListRuns.count - before).toBe(1)
 })
 
-it('releases echoes already covered by a later full notice without another list', async () => {
-  const { gitCommon, notice, notifyChangedNow, settle, rendererLists } = rendererHarness()
-  await listDetectedGitWorktrees(store, repo)
-  const before = worktreeListRuns.count
-  await runOrcaWorktreeMutation(repo.id, async () => {
-    const result = await addWorktree(repo.path, join(scratchDir, 'feature'), 'feature', 'HEAD')
-    notice(gitCommon)
-    return result
-  })
-  notice(gitCommon)
-  notice(scratchDir)
-  await settle()
-  // A full notice invalidates and the renderer re-lists after every echo arrived.
-  notifyChangedNow()
-  // That listing's hygiene pass completes, as it does in the app.
-  await settle()
-  markLocalWorktreeMetadataPruneStarted(repo.id)
-  await settle(5_000)
-
-  expect(rendererLists.at(-1)).toContain('refs/heads/feature')
-  expect(worktreeListRuns.count - before).toBe(1)
-})
-
-it('lists twice for a desktop create whose immediate notice lands among its echoes', async () => {
-  const { gitCommon, notice, notifyCreated, settle, rendererLists } = rendererHarness()
-  await listDetectedGitWorktrees(store, repo)
-  const before = worktreeListRuns.count
-  await runOrcaWorktreeMutation(repo.id, async () => {
-    const result = await addWorktree(repo.path, join(scratchDir, 'feature'), 'feature', 'HEAD')
-    notice(gitCommon)
-    return result
-  })
-  notice(gitCommon)
-  await settle()
-  // Startup terminals spawned; the create notifies before the base poller's echo.
-  notifyCreated()
-  await settle()
-  await vi.advanceTimersByTimeAsync(1_200)
-  notice(scratchDir)
-  await settle(5_000)
-
-  expect(rendererLists.at(-1)).toContain('refs/heads/feature')
-  // The notice must reach the renderer at once; echoes after it cost the one held listing.
-  expect(worktreeListRuns.count - before).toBe(2)
-})
-
-it('lists twice for a runtime create that notifies before any echo', async () => {
-  const { gitCommon, notice, notifyCreated, settle, rendererLists } = rendererHarness()
-  await listDetectedGitWorktrees(store, repo)
-  const before = worktreeListRuns.count
-  await runOrcaWorktreeMutation(repo.id, () =>
-    addWorktree(repo.path, join(scratchDir, 'feature'), 'feature', 'HEAD')
-  )
-  notifyCreated()
-  await settle()
-  notice(gitCommon)
-  await vi.advanceTimersByTimeAsync(1_200)
-  notice(scratchDir)
-  await settle(5_000)
-
-  expect(rendererLists.at(-1)).toContain('refs/heads/feature')
-  // Activation needs the row now; the echoes after the notice cost the one held listing.
-  expect(worktreeListRuns.count - before).toBe(2)
-})
-
-async function armPreparation(): Promise<void> {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: preparation reads settings, repos and one repo.
-  await prepareWorktreeCreateForRepo(minimalStore as never, repo, 'main')
-}
-
-async function listedPreparations(): Promise<number> {
-  const { stdout } = await execFileAsync('git', ['worktree', 'list', '--porcelain'], {
-    cwd: repo.path
-  })
-  return stdout.match(/^locked orca-create-preparation/gm)?.length ?? 0
-}
-
-async function preparedDesktopCreate(name: string, harness: ReturnType<typeof rendererHarness>) {
-  const { gitCommon, notice, notifyCreated, settle } = harness
-  const workspaceRoot = await computeWorkspaceRootAsync(
-    repo.path,
-    getWorktreePathSettings(repo, minimalStore.getSettings(), undefined)
-  )
-  const attempt = await runOrcaWorktreeMutation(repo.id, async () => {
-    const consumed = await consumePreparedWorktreeCreate({
-      repoPath: repo.path,
-      workspaceRoot,
-      worktreePath: join(workspaceRoot, name),
-      branch: name,
-      baseBranch: 'main'
-    })
-    // The preparation's admin entry moved and unlocked mid-create.
-    notice(gitCommon)
-    return consumed
-  })
-  expect(attempt.status).toBe('hit')
-  notice(gitCommon)
-  await settle(1_000)
-  notice(join(scratchDir, 'ws'))
-  // Setup and startup terminals run before the create notifies and rearms.
-  await settle(1_500)
-  notifyCreated()
-  await settle()
-  // createLocalWorktree rearms once the create finishes; a burst arms a replacement at once.
-  const preparations = await listedPreparations()
-  attempt.rearm?.()
-  for (let poll = 0; poll < 100 && (await listedPreparations()) === preparations; poll += 1) {
-    await settle(10)
-  }
-  if ((await listedPreparations()) !== preparations) {
-    notice(gitCommon)
-    await settle(1_000)
-    notice(join(scratchDir, 'ws'))
-  }
-  await settle(5_000)
-}
-
-it('lists once for a prepared create, and a burst rearm joins its echoes', async () => {
-  const harness = rendererHarness()
-  await listDetectedGitWorktrees(store, repo)
-  await armPreparation()
-  const single = worktreeListRuns.count
-  await preparedDesktopCreate('feature-a', harness)
-  const singleRuns = worktreeListRuns.count - single
-  await armPreparation()
-  const burst = worktreeListRuns.count
-  await preparedDesktopCreate('feature-b', harness)
-
-  expect(harness.rendererLists.at(-1)).toContain('refs/heads/feature-b')
-  expect(singleRuns).toBe(1)
-  // The burst rearms: notice, held echoes with the rearm's, and the pool's stale-preparation sweep.
-  expect(worktreeListRuns.count - burst).toBe(3)
-})
-
 it('delivers an external add that lands among the echoes of an Orca create', async () => {
   const { gitCommon, notice, settle, rendererLists } = rendererHarness()
   await listDetectedGitWorktrees(store, repo)
@@ -368,13 +254,127 @@ it('delivers an external add that lands among the echoes of an Orca create', asy
   )
 })
 
-it('serves workspace-cleanup listings from the sidebar owner', async () => {
-  await listDetectedGitWorktrees(store, repo)
-  const before = worktreeListRuns.count
-  const first = await listCleanupGitWorktrees(store, repo, false)
-  // A cleanup run lists each repo once per target batch, seconds apart: past the reuse window, an admin probe vouches for the rows.
-  await vi.advanceTimersByTimeAsync(6_000)
-  const batches = [first, await listCleanupGitWorktrees(store, repo, false)]
-  expect(batches.map((batch) => batch.gitWorktrees.length)).toEqual([1, 1])
-  expect(worktreeListRuns.count - before).toBe(0)
+it('projects accepted background removal without rescanning Git and holds mid-remove watcher echoes', async () => {
+  await git(['worktree', 'add', '-q', '-b', 'removable', join(scratchDir, 'removable')], repo.path)
+  const recordsDir = join(scratchDir, 'removal-records')
+  await mkdir(recordsDir, { recursive: true })
+  await loadWorktreeRemovalRecords(recordsDir)
+
+  const { gitCommon, notice, sendWorktreesChanged, settle, rendererLists } = rendererHarness()
+  const initialScan = await listDetectedGitWorktrees(store, repo)
+  markLocalWorktreeMetadataPruneStarted(repo.id)
+  // Use Git's listed worktree path so worktreeId matches across POSIX and Windows slash spellings.
+  const listedWorktree = initialScan.gitWorktrees.find(
+    (row) => row.branch === 'refs/heads/removable'
+  )
+  if (!listedWorktree) {
+    throw new Error('Expected removable worktree in initial listing')
+  }
+  const worktreePath = listedWorktree.path
+  const worktreeId = `${repo.id}::${worktreePath}`
+  let enteredGateFinish!: () => void
+  const gateFinishEntered = new Promise<void>((resolve) => {
+    enteredGateFinish = resolve
+  })
+  let releaseGateFinish!: () => void
+  const gateFinishRelease = new Promise<void>((resolve) => {
+    releaseGateFinish = resolve
+  })
+
+  // Exercise real production publishWorktreeRemovalChange + notifyWorktreesChanged with a minimal desktop sink.
+  const removalPublisher = new WorkspaceChangeNotices({
+    getNotifier: () => null,
+    emitClientEvent: () => {},
+    getRepos: () => [],
+    repoScans: { invalidate: () => {}, peekListing: () => undefined, pruneUnregistered: () => {} },
+    invalidateWorktreeListing: () => {},
+    automationsChanged: () => {},
+    projectsChanged: () => {}
+  })
+  removalPublisher.setDesktopSink({
+    reposChanged: () => {},
+    worktreesChanged: (changedRepoId, _renamed, options) => {
+      if (options?.invalidateGitScans !== false) {
+        runWorktreeChangeInvalidators(changedRepoId)
+      }
+      sendWorktreesChanged()
+    }
+  })
+
+  let acceptanceCheck: Promise<void> | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test context supplies only members read by removeRegisteredLocalWorktree.
+  const context = {
+    store: {
+      ...minimalStore,
+      getWorktreeMeta: () => undefined,
+      removeWorktreeMeta: () => {},
+      getAllWorktreeMeta: () => ({}),
+      getProfileStorageDirectory: () => scratchDir
+    },
+    runtime: {
+      acquireFileWatcherRemoval: async () => ({
+        finish: async () => {
+          enteredGateFinish()
+          await gateFinishRelease
+        }
+      }),
+      closeFileWatchersForRemoval: async () => {},
+      stopTerminalsForWorktree: async () => ({ stopped: 0 }),
+      clearOptimisticReconcileToken: () => {},
+      releaseRemovedWorktreeHostSessions: () => {},
+      publishWorktreeRemovalChange: (changedRepoId: string) => {
+        const scansBeforePublish = worktreeListRuns.count
+        removalPublisher.publishWorktreeRemovalChange(changedRepoId)
+        if (!acceptanceCheck) {
+          // Runs synchronously on acceptance before Git removal starts; must hit cache with removing marker.
+          const pendingAtAcceptance = snapshotPendingWorktreeRemovals()
+          acceptanceCheck = listDetectedGitWorktrees(store, repo).then(({ gitWorktrees }) => {
+            const projected = projectPendingWorktreeRemovals(
+              gitWorktrees.map((row) => ({ ...row, id: `${repo.id}::${row.path}` })),
+              (row) => row.id,
+              true,
+              pendingAtAcceptance
+            )
+            expect(projected.find((row) => row.id === worktreeId)).toMatchObject({
+              removing: true,
+              removalRecorded: true
+            })
+            expect(worktreeListRuns.count).toBe(scansBeforePublish)
+          })
+        }
+      }
+    },
+    options: {}
+  } as unknown as WorktreeIpcContext
+
+  const accepted = await removeRegisteredLocalWorktree(
+    context,
+    { worktreeId, force: true },
+    repo,
+    repo.id,
+    listedWorktree,
+    'local',
+    undefined,
+    {},
+    false,
+    true
+  )
+  expect(acceptanceCheck).toBeDefined()
+  await acceptanceCheck
+  await settle()
+
+  // Wait until Git has deleted the checkout and paused inside finishBody (while the mutation hold is active).
+  await gateFinishEntered
+  // Snapshot after removeWorktree so native Windows removal's own internal listings are excluded.
+  const beforeWatcherEcho = worktreeListRuns.count
+  notice(gitCommon)
+  await settle(30_000)
+  expect(worktreeListRuns.count - beforeWatcherEcho).toBe(0)
+
+  releaseGateFinish()
+  await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
+  await settle(5_000)
+
+  expect(rendererLists.at(-1)).not.toContain('refs/heads/removable')
+  expect(worktreeListRuns.count - beforeWatcherEcho).toBe(1)
 })

@@ -17,8 +17,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
 import { botShareCheckSummary } from './bot-share-flags'
-import { allMemory, pickedOf } from '../../../../../shared/bots/bot-share-pick-lists'
-import { unpackableSkills } from '../../../../../shared/bots/bot-share-skill-picks'
+import { allMemory, pickedOf } from '../../../../../shared/bots/sharing/bot-share-pick-lists'
+import { unpackableSkills } from '../../../../../shared/bots/sharing/bot-share-skill-picks'
 import {
   pickedSkills,
   type BotShareContext,
@@ -71,6 +71,7 @@ function PartRow({
   const opens = Boolean(onOpen) && !empty
   return (
     <div
+      data-inset-row=""
       data-row-icon=""
       role={opens ? 'button' : undefined}
       tabIndex={opens ? 0 : undefined}

@@ -103,6 +103,7 @@ function usePullRequestDetails(target: ReturnType<typeof previewLink>): {
     held.key === key ? held : { key, item: null, settled: target === null, failures: 0 }
   const [tick, setTick] = useState(0)
   const readKey = useRef<string | null>(null)
+  const readTick = useRef(tick)
   const read = useEffectEvent((onSettled: (item: GitHubWorkItem | null) => void) => {
     if (!target) {
       return
@@ -110,10 +111,12 @@ function usePullRequestDetails(target: ReturnType<typeof previewLink>): {
     // The first read may use a fresh cached answer; later ones follow a change and must ask again.
     const fresh = readKey.current !== key
     readKey.current = key
-    void (fresh ? loadGitHubLinkPreview : reloadGitHubLinkPreview)(target.repo, target.link).then(
-      onSettled,
-      () => onSettled(null)
-    )
+    // The timer's reread is no use of an idle WSL host; opening the chat or a new change is.
+    const background = readTick.current !== tick
+    readTick.current = tick
+    void (fresh ? loadGitHubLinkPreview : reloadGitHubLinkPreview)(target.repo, target.link, {
+      background
+    }).then(onSettled, () => onSettled(null))
   })
   useEffect(() => {
     if (!chatVisible) {
@@ -190,20 +193,25 @@ function OpenedPullRequestRow({
           item ? STATE_TEXT_TONE[item.state] : 'text-chat-foreground-faint'
         )
       })}
-      <span className="shrink-0 text-chat-foreground-faint">
-        {pullRequestName(pullRequest, githubRepo)}
-      </span>
-      {item ? (
-        <span className="min-w-0 flex-1 truncate">{item.title}</span>
-      ) : (
-        // Holds the title's place so nothing moves when it arrives.
-        <span className="min-w-0 flex-1">
-          {settled ? null : (
-            <span aria-hidden className="block h-3 w-40 max-w-full rounded bg-chat-code-surface" />
-          )}
+      <span className="flex h-[1lh] min-w-0 flex-1 items-baseline gap-2">
+        <span className="shrink-0 text-chat-foreground-faint">
+          {pullRequestName(pullRequest, githubRepo)}
         </span>
-      )}
-      {item ? <DiffLineCounts added={item.additions} removed={item.deletions} size="sm" /> : null}
+        {item ? (
+          <span className="min-w-0 flex-1 truncate">{item.title}</span>
+        ) : (
+          // Holds the title's place so nothing moves when it arrives.
+          <span className="min-w-0 flex-1 self-center">
+            {settled ? null : (
+              <span
+                aria-hidden
+                className="block h-3 w-40 max-w-full rounded bg-chat-code-surface"
+              />
+            )}
+          </span>
+        )}
+        {item ? <DiffLineCounts added={item.additions} removed={item.deletions} size="sm" /> : null}
+      </span>
     </a>
   )
 }

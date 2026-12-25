@@ -2,33 +2,34 @@ import { extractString } from '../../../../shared/text/trimmed-string'
 import { columnExists, tableExists } from '../../../opencode-usage/schema-helpers'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import { asRecord } from '../../parsing/session-record-fields'
+import { openOpenCodeDatabaseReadonly } from '../opencode/sqlite/session-scanner-opencode-sqlite-open'
 import {
-  openOpenCodeDatabaseReadonly,
-  readOpenCodeDatabase
-} from '../opencode/sqlite/session-scanner-opencode-sqlite-open'
-import { soleWorkspacePath } from './session-scanner-antigravity-metadata'
+  antigravityHomePathsForScanRoot,
+  createAntigravityWorkspaceSelector,
+  type AntigravityWorkspaceSelector
+} from './session-scanner-antigravity-metadata'
 
-const SUMMARY_TABLE = 'conversation_summaries'
-const MAX_ID_LENGTH = 512
+export const SUMMARY_TABLE = 'conversation_summaries'
+export const MAX_ID_LENGTH = 512
 const MAX_PATH_LENGTH = 4096
 const MAX_WORKSPACE_URIS_JSON_BYTES = 16_384
-const ID_QUERY_CHUNK = 200
+export const ID_QUERY_CHUNK = 200
 const MAX_PARENT_HOPS = 32
 const MAX_CACHED_ANCESTORS = 4_096
 
 export type OpenedAntigravitySummaryDb = {
   db: SyncDatabase
   hasParent: boolean
+  hasWorkspaceUris: boolean
+  hasTitle: boolean
   ancestorCache: Map<string, string | null>
+  /** Pre-normalized selector for this install's home/temp roots. */
+  selectWorkspace: AntigravityWorkspaceSelector
   close: () => void
 }
 
 function hasSummarySchema(db: SyncDatabase): boolean {
-  return (
-    tableExists(db, SUMMARY_TABLE) &&
-    columnExists(db, SUMMARY_TABLE, 'conversation_id') &&
-    columnExists(db, SUMMARY_TABLE, 'workspace_uris')
-  )
+  return tableExists(db, SUMMARY_TABLE) && columnExists(db, SUMMARY_TABLE, 'conversation_id')
 }
 
 /** Open a scan-scoped read-only handle once per database; returns `null` when the schema is absent. */
@@ -39,11 +40,20 @@ export function openAntigravitySummaryDb(dbPath: string): OpenedAntigravitySumma
       db.close()
       return null
     }
+    const hasWorkspaceUris = columnExists(db, SUMMARY_TABLE, 'workspace_uris')
+    const hasTitle = columnExists(db, SUMMARY_TABLE, 'title')
+    if (!hasWorkspaceUris && !hasTitle) {
+      db.close()
+      return null
+    }
     const hasParent = columnExists(db, SUMMARY_TABLE, 'parent_conversation_id')
     return {
       db,
       hasParent,
+      hasWorkspaceUris,
+      hasTitle,
       ancestorCache: new Map(),
+      selectWorkspace: createAntigravityWorkspaceSelector(antigravityHomePathsForScanRoot(dbPath)),
       close: () => {
         try {
           db.close()
@@ -62,15 +72,7 @@ export function openAntigravitySummaryDb(dbPath: string): OpenedAntigravitySumma
   }
 }
 
-/**
- * Look up workspaces by primary key (plus bounded ancestor hops) against an open read-only DB.
- * Uses `octet_length` in SQL so embedded NUL bytes cannot bypass field size bounds, and caches
- * resolved ancestors on the open handle so shared parents are read once across chunked batches.
- */
-export function queryAntigravitySummaryWorkspaces(
-  opened: Pick<OpenedAntigravitySummaryDb, 'db' | 'hasParent' | 'ancestorCache'>,
-  conversationIds: readonly string[]
-): [string, string][] {
+export function boundedConversationIds(conversationIds: readonly string[]): string[] {
   const requested = new Set<string>()
   for (const rawId of conversationIds) {
     const id = extractString(rawId)
@@ -78,6 +80,25 @@ export function queryAntigravitySummaryWorkspaces(
       requested.add(id)
     }
   }
+  return [...requested]
+}
+
+/**
+ * Look up workspaces by primary key (plus bounded ancestor hops) against an open read-only DB.
+ * Uses `octet_length` in SQL so embedded NUL bytes cannot bypass field size bounds, and caches
+ * resolved ancestors on the open handle so shared parents are read once across chunked batches.
+ */
+export function queryAntigravitySummaryWorkspaces(
+  opened: Pick<
+    OpenedAntigravitySummaryDb,
+    'db' | 'hasParent' | 'hasWorkspaceUris' | 'ancestorCache' | 'selectWorkspace'
+  >,
+  conversationIds: readonly string[]
+): [string, string][] | null {
+  if (!opened.hasWorkspaceUris) {
+    return null
+  }
+  const requested = new Set(boundedConversationIds(conversationIds))
   if (requested.size === 0) {
     return []
   }
@@ -126,7 +147,7 @@ export function queryAntigravitySummaryWorkspaces(
         const parsed =
           record.workspace_uris_invalid === 1
             ? ({ kind: 'explicit-unresolved' } as const)
-            : parseWorkspaceUrisColumn(record.workspace_uris)
+            : parseWorkspaceUrisColumn(record.workspace_uris, opened.selectWorkspace)
         if (parsed.kind === 'resolved' && parsed.path.length <= MAX_PATH_LENGTH) {
           workspaceById.set(id, parsed.path)
         } else if (parsed.kind === 'empty' && hasParent) {
@@ -186,35 +207,15 @@ export function queryAntigravitySummaryWorkspaces(
   return entries
 }
 
-/** One-shot primary-key lookup. Returns `null` when the expected schema is absent. */
-export function readAntigravitySummaryWorkspacesByIds(
-  dbPath: string,
-  conversationIds: readonly string[]
-): [string, string][] | null {
-  if (conversationIds.length === 0) {
-    return []
-  }
-  return readOpenCodeDatabase({
-    dbPath,
-    read: (db) => {
-      if (!hasSummarySchema(db)) {
-        return null
-      }
-      const hasParent = columnExists(db, SUMMARY_TABLE, 'parent_conversation_id')
-      return queryAntigravitySummaryWorkspaces(
-        { db, hasParent, ancestorCache: new Map() },
-        conversationIds
-      )
-    }
-  })
-}
-
 type ParsedWorkspaceUris =
   | { kind: 'empty' }
   | { kind: 'resolved'; path: string }
   | { kind: 'explicit-unresolved' }
 
-function parseWorkspaceUrisColumn(raw: unknown): ParsedWorkspaceUris {
+function parseWorkspaceUrisColumn(
+  raw: unknown,
+  selectWorkspace: AntigravityWorkspaceSelector
+): ParsedWorkspaceUris {
   if (typeof raw !== 'string' || !raw.trim()) {
     return { kind: 'empty' }
   }
@@ -230,7 +231,7 @@ function parseWorkspaceUrisColumn(raw: unknown): ParsedWorkspaceUris {
   if (Array.isArray(parsed) && parsed.length === 0) {
     return { kind: 'empty' }
   }
-  const uriPath = soleWorkspacePath(parsed)
+  const uriPath = selectWorkspace(parsed)
   return uriPath ? { kind: 'resolved', path: uriPath } : { kind: 'explicit-unresolved' }
 }
 

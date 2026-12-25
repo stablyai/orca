@@ -1,8 +1,15 @@
 import { PLUGIN_IMAGE_RULES } from '../../../shared/plugins/images/plugin-image-fields'
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
-import type { PluginGitObjectFetcher } from '../installation/plugin-git-repository'
-import { readPluginGitBatchBlobs, type PluginGitTreeEntry } from '../installation/plugin-git-tree'
+import {
+  gitSupportsBlobFetch,
+  pluginGitUrlResolvesToHttps
+} from '../installation/plugin-git-repository'
+import {
+  readPluginGitBatchBlobs,
+  type PluginGitObjectFetcher,
+  type PluginGitTreeEntry
+} from '../installation/plugin-git-tree'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import { reuseCachedCatalogBlobs } from './plugin-catalog-cached-blobs'
 
@@ -18,14 +25,19 @@ export function catalogGitOptions(repository: string): {
 }
 // Keep each ls-tree argv well under the Windows command-line limit.
 export const LS_TREE_PATH_CHUNK_CHARS = 16 * 1024
-// Blobs fetched per request into the blobless clone; object ids ride on the command line.
-const CATALOG_FETCH_ROUND_MAX_OBJECTS = 64
+// Blobs fetched per request into the blobless clone.
+export const CATALOG_FETCH_ROUND_MAX_OBJECTS = 64
 // Extraction's 64 MiB image budget plus one round of reads that budget later refuses; past it, read sequentially.
 export const CATALOG_BLOB_CACHE_MAX_BYTES = 96 * 1024 * 1024
 // One cat-file or image-cache batch per round; extraction spends its budget between rounds.
 export const CATALOG_BLOB_ROUND_MAX_BYTES = 32 * 1024 * 1024
 // A size-limited fetch resends every blob of the commit up to its limit, including ones already local.
 const CATALOG_TAIL_FETCH_MAX_BYTES = 32 * 1024 * 1024
+
+/** Whether a catalog read of `url` can stay blobless and fetch single blobs later: HTTPS and Git 2.29+. */
+export async function pluginGitFetchesBlobsOnDemand(url: string): Promise<boolean> {
+  return (await gitSupportsBlobFetch()) && (await pluginGitUrlResolvesToHttps(url))
+}
 
 /** A regular file's size and, when it fit the largest requested limit, its bytes; null when absent. */
 export type CatalogFile = { size: number; bytes: Buffer | null } | null
@@ -40,6 +52,8 @@ export type CatalogFetchState = {
   commitBlobCount: { pending?: Promise<number> }
   blobFetcher: PluginGitObjectFetcher | undefined
   imageCache?: PluginImageCache | null
+  /** A cold cache misses the same images on every 64-object round. Forget misses after this fetch. */
+  missedImageHashes: Set<string>
   /** Buffers satisfied from imageCache, so provenance does not rewrite them back to disk. */
   reusedImages?: Set<Buffer>
 }
@@ -57,6 +71,7 @@ export async function fetchCatalogRound(
     commitBlobCount,
     blobFetcher,
     imageCache,
+    missedImageHashes,
     reusedImages
   }: CatalogFetchState,
   expectedHashes?: ReadonlyMap<string, string>
@@ -68,12 +83,20 @@ export async function fetchCatalogRound(
   try {
     await listCatalogObjects(repository, commit, unlisted, objects)
   } catch {
-    // Batched passes treat these as absent. Why not read them anyway: a sized listing records a blob the clone lacks as absent.
-    for (const path of unlisted.filter((path) => !objects.has(path))) {
+    // Unlisted paths stay absent from `objects` and are marked absent below.
+  }
+  let pending = new Map<string, number>()
+  for (const [path, maxBytes] of requests) {
+    if (objects.get(path)) {
+      pending.set(path, maxBytes)
+    } else {
+      // Mark absent/unlistable paths before fetching so a fetch timeout cannot defer them.
       files.set(path, null)
     }
   }
-  let pending = new Map([...requests].filter(([path]) => objects.has(path)))
+  if (pending.size === 0) {
+    return pending
+  }
   const local = new Set<string>()
   let fetchedBytes = 0
   for (const [path, blob] of listed) {
@@ -91,6 +114,7 @@ export async function fetchCatalogRound(
       listed,
       expectedHashes,
       imageCache,
+      missedImageHashes,
       ...(reusedImages ? { reusedImages } : {}),
       maxRetainedBytes: CATALOG_BLOB_CACHE_MAX_BYTES,
       maxRoundBytes: CATALOG_BLOB_ROUND_MAX_BYTES

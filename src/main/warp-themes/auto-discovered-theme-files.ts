@@ -1,5 +1,6 @@
 import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { translateMain } from '../i18n/main-i18n'
 import type { WarpThemeImportSkippedFile } from '../../shared/terminal-themes/terminal-custom-themes'
 import { getWarpThemeDirectories, warpThemeSourceLabelForDirectory } from './discovery'
 import type { PreviewOperationBudget } from './preview-operation-budget'
@@ -111,24 +112,32 @@ export async function filesFromAutoDirectories(
       globalThemeFileLimitHit
     skippedFiles.push(...selection.skippedFiles)
   }
+  const warpThemesLabel = translateMain('settings.appearance.warpThemes.themesLabel', 'Warp themes')
   if (autoDiscoveryExpired) {
     skippedFiles.push({
-      label: 'Warp themes',
-      reason: 'Preview budget expired before local Warp theme folders could be scanned.'
+      label: warpThemesLabel,
+      reason: translateMain(
+        'settings.appearance.warpThemes.previewBudgetExpired',
+        'Preview budget expired before local Warp theme folders could be scanned.'
+      )
     })
   }
 
   if (globalThemeFileLimitHit) {
     skippedFiles.push({
-      label: 'Warp themes',
-      reason: `Only the first ${MAX_THEME_FILES} theme files were scanned.`
+      label: warpThemesLabel,
+      reason: translateMain(
+        'settings.appearance.warpThemes.fileLimitHit',
+        'Only the first {{max}} theme files were scanned.',
+        { max: MAX_THEME_FILES }
+      )
     })
   }
 
   // Warp embeds preloaded themes in its binary; empty theme folders are valid and the renderer suggests built-in equivalents.
   return {
     canceled: false,
-    sourceLabel: 'Warp themes',
+    sourceLabel: warpThemesLabel,
     files: mergedFiles,
     skippedFiles
   }

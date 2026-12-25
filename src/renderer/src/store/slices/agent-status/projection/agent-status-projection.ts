@@ -9,8 +9,8 @@ import type {
   AgentStatusChange,
   AgentStatusChangeListener
 } from '../contracts/agent-status-contract'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
-import type { WorktreeAgentActivitySummary } from '@/components/sidebar/workspace-card/activity/worktree-agent-activity-summary'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import type { WorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
 import type { WorktreeAttention } from '../../../../../../shared/sidebar-list/sorting/smart-attention'
 import type { TabAgentPane } from '@/lib/agent-session/tab-identity/tab-agent-status-index'
 import {
@@ -24,6 +24,7 @@ import {
   readProjectionAttention,
   readProjectionMobileSnapshots
 } from './agent-status-projection-reads'
+import { classifyPaneKeyLiveness } from '../live-status/agent-status-capacity-eviction'
 import { projectionEvictionKeys } from './agent-status-projection-capacity'
 import { captureProjectionState } from './agent-status-projection-capture'
 import { stageProjectionTopology } from './agent-status-projection-topology'
@@ -41,17 +42,23 @@ import { notifyProjectionListeners } from './agent-status-projection-notify'
 import { KeyedChangeJournal } from '../../../../../../shared/collections/keyed-change-journal'
 
 const EMPTY_DASHBOARD_ROWS: DashboardAgentRow[] = []
-const NOOP_COMMIT = (): void => {}
+type PreparedAgentProjection = { changed: boolean; commit: () => void }
+const UNCHANGED: PreparedAgentProjection = { changed: false, commit: () => {} }
 
 /** Live keyed derivatives; historical views capture explicitly. */
 export class AgentStatusProjection {
   private data = new AgentStatusProjectionState()
   private changes = new KeyedChangeJournal()
+  private acceptedCursor = 0
   private worktreeJournal = new KeyedChangeJournal()
   /** Workspaces whose rows, arrangement or summary moved, by commit; null when any may have. */
   readonly worktreeChanges: Pick<KeyedChangeJournal, 'cursor' | 'since'> = this.worktreeJournal
   changeCursor(): number {
     return this.changes.cursor()
+  }
+  // Foreground agents and titles can advance the projection without changing any accepted row.
+  acceptedRowsChangedSince(cursor: number): boolean {
+    return this.acceptedCursor > cursor
   }
   changesSince(cursor: number): ReadonlySet<string> | null {
     return this.changes.since(cursor)
@@ -178,14 +185,26 @@ export class AgentStatusProjection {
   ): ReadonlyMap<string, ReadonlyMap<string, AgentStatusEntry>> {
     return readProjectionMobileSnapshots(this.data, statuses)
   }
+  isLivePaneKey(key: string, layouts: AppState['terminalLayoutsByTabId']): boolean {
+    return classifyPaneKeyLiveness(layouts, this.data.represented)(key) === 'live'
+  }
   evictionKeys(
     statuses: AppState['agentStatusByPaneKey'],
     layouts: AppState['terminalLayoutsByTabId'],
     protectedKey: string,
     now: number,
-    max: number
+    max: number,
+    activeWorktreeId: string | null = null
   ): string[] {
-    return projectionEvictionKeys(this.data, statuses, layouts, protectedKey, now, max)
+    return projectionEvictionKeys(
+      this.data,
+      statuses,
+      layouts,
+      protectedKey,
+      now,
+      max,
+      activeWorktreeId
+    )
   }
   capture(): AgentStatusProjection {
     const captured = new AgentStatusProjection()
@@ -197,10 +216,21 @@ export class AgentStatusProjection {
     changes: readonly AgentStatusChange[],
     refreshKeys: readonly string[] = [],
     fullResync = false
-  ): () => void {
+  ): PreparedAgentProjection {
     const data = this.data
     if (isAgentStatusProjectionNoop(data, state, changes, refreshKeys, fullResync)) {
-      return NOOP_COMMIT
+      const previous = data.inputs
+      const { unifiedTabsByWorktree } = state
+      if (!previous || previous.unifiedTabsByWorktree === unifiedTabsByWorktree) {
+        return UNCHANGED
+      }
+      // Accept non-chat edits at commit so later writes don't rescan the same tab buckets.
+      return {
+        changed: false,
+        commit: () => {
+          data.inputs = { ...previous, unifiedTabsByWorktree }
+        }
+      }
     }
     const topology = stageProjectionTopology(data, state, changes, refreshKeys)
     const publishTerminalTypes = stageTerminalLeafAgentTypes(data, state, topology.changedKeys)
@@ -213,7 +243,7 @@ export class AgentStatusProjection {
       changes
     )
     const publishCounts = stageProjectionCounts(data, state, rows.prepared)
-    return () => {
+    const commit = (): void => {
       const changed = new Set(topology.changedKeys)
       for (const [key, next] of rows.prepared) {
         changed.add(key)
@@ -248,11 +278,15 @@ export class AgentStatusProjection {
           ? null
           : changed
       )
+      if (fullResync || changes.length > 0) {
+        this.acceptedCursor = this.changes.cursor()
+      }
       // Cleared only once published, so a commit that threw part-way hands its workspaces to the next.
       if (fullResync || data.touchedWorktrees.size) {
         this.worktreeJournal.publish(fullResync ? null : new Set(data.touchedWorktrees))
         data.touchedWorktrees.clear()
       }
     }
+    return { changed: true, commit }
   }
 }

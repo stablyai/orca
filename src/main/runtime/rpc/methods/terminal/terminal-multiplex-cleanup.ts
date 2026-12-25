@@ -32,7 +32,15 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     state.flushAllAckPendingOutput()
     // Delete before abort so the released exit-waiter's catch cannot re-detach.
     stream.exitWaiterAbort.abort()
-    if (stream.isMobile && stream.client?.id) {
+    if (
+      stream.isMobile &&
+      stream.client?.id &&
+      runtime.canReleaseMobilePresence(
+        stream.ptyId,
+        stream.client.id,
+        stream.exitWaiterAbort.signal
+      )
+    ) {
       runtime.handleMobileUnsubscribe(stream.ptyId, stream.client.id)
     } else if (
       releaseRemoteDesktopDriver &&

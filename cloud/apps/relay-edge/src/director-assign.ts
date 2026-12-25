@@ -1,7 +1,11 @@
-// The epoch rules of the edge-native director's assign (director-removal.md §3). The host's object
+// The epoch rules of the edge-native director's assign. The host's object
 // is its placement: it keeps its assignment epoch across asks and bumps it only when the URL it
 // hands out changes (front door <-> edge), so a desktop holding the old epoch gets WRONG_CELL at
 // hello and re-asks, and a phone's invite move (which needs a strictly newer epoch) can follow.
+// The URL follows the ask's country or the host's DIRECTOR_FRONT_DOOR_HOSTS listing: listing or
+// unlisting a host hands it the other URL at its next ask, one epoch bump, its devices kept. A
+// listed host's URL no longer depends on where it asks from, so it never flips by country. A row a
+// legacy push left (no URL recorded) is answered the listed URL at its epoch, with no bump.
 import type { StoredAssignment } from './object-store'
 
 // How long a row naming another cell is left to the legacy director before this endpoint takes the
@@ -35,25 +39,47 @@ export function planDirectorAssign(input: {
   now: number
 }): DirectorAssignPlan {
   const { current, handedUrl, ask } = input
-  if (input.frozen) { return { outcome: 'frozen' } }
+  if (input.frozen) {
+    return { outcome: 'frozen' }
+  }
   // A fresh object: the host's first placement. Leftovers of an unplaced object are void.
-  if (!current) { return { outcome: 'assign', assignmentEpoch: 1, write: { wipe: true } } }
-  if (current.relayHostId !== ask.relayHostId) { return { outcome: 'elsewhere' } }
+  if (!current) {
+    return { outcome: 'assign', assignmentEpoch: 1, write: { wipe: true } }
+  }
+  if (current.relayHostId !== ask.relayHostId) {
+    return { outcome: 'elsewhere' }
+  }
   if (current.cellId !== input.cellId) {
     // Without take-back the host stays the legacy director's. With it, a row left for long enough
     // is taken back with a newer epoch and none of the object's devices: they are the snapshot
     // exported when the host moved away, and a phone revoked since must not come back. Its phones
     // pair again; a host that kept asking here would otherwise never connect.
     const settled = input.updatedAt !== null && input.now - input.updatedAt >= TAKE_BACK_AFTER_MS
-    if (!input.takeBack || !settled) { return { outcome: 'elsewhere' } }
-    return { outcome: 'assign', assignmentEpoch: current.assignmentEpoch + 1, write: { wipe: true } }
+    if (!input.takeBack || !settled) {
+      return { outcome: 'elsewhere' }
+    }
+    return {
+      outcome: 'assign',
+      assignmentEpoch: current.assignmentEpoch + 1,
+      write: { wipe: true }
+    }
   }
   // Another account on the same machine (the object is per relayHostId): the earlier account's
   // devices and invites are void, as on a legacy move onto the edge.
-  if (current.userId !== ask.userId) { return { outcome: 'assign', assignmentEpoch: current.assignmentEpoch + 1, write: { wipe: true } } }
+  if (current.userId !== ask.userId) {
+    return {
+      outcome: 'assign',
+      assignmentEpoch: current.assignmentEpoch + 1,
+      write: { wipe: true }
+    }
+  }
   // A legacy push left no record of its URL: record this one; both reach this object.
   if (handedUrl !== undefined && handedUrl !== ask.cellUrl) {
-    return { outcome: 'assign', assignmentEpoch: current.assignmentEpoch + 1, write: { wipe: false } }
+    return {
+      outcome: 'assign',
+      assignmentEpoch: current.assignmentEpoch + 1,
+      write: { wipe: false }
+    }
   }
   return { outcome: 'assign', assignmentEpoch: current.assignmentEpoch, write: null }
 }

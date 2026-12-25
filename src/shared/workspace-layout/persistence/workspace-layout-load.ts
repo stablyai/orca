@@ -1,6 +1,9 @@
 // Load one session partition after Store pane-identity normalization. Reapply fixed precedence on every load because older builds may rewrite the documents; do not merge disagreements.
 
-import type { ExecutionHostId } from '../../execution-host/execution-host'
+import {
+  executionHostOfPartition,
+  type WorkspaceSessionPartitionId
+} from '../../workspace-session/teammate-homes-session-partition'
 import type { TerminalLayoutSnapshot } from '../terminal-tab-types'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import {
@@ -190,7 +193,7 @@ export function followSubsumedTabSelections(
 
 /** Report every stored-to-next-save field difference after resolving fixed precedence. */
 export function loadWorkspaceLayout(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   stored: WorkspaceSessionState,
   context: WorkspaceLayoutLoadContext
 ): WorkspaceLayoutLoadResult {
@@ -200,7 +203,7 @@ export function loadWorkspaceLayout(
 
 /** The same load without the save and diff, for a reader that never writes the result back. */
 export function loadWorkspaceLayoutWithoutReport(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   stored: WorkspaceSessionState,
   context: WorkspaceLayoutLoadContext
 ): LoadedWorkspaceLayout {
@@ -211,17 +214,20 @@ export type LoadedWorkspaceLayoutParts = {
   loaded: LoadedWorkspaceLayout
   /** Workspace key → its dropped rows' tab-bar twins; only keys that dropped one. */
   subsumedByKey: Map<string, ReadonlyMap<string, string>>
+  /** True when `context.editorViewsOf` pruned at least one transient content tab. */
+  prunedTransientTabs: boolean
 }
 
 /** `subsumedElsewhere` holds the dropped rows of workspaces a partial session leaves out, so selections still follow them. */
 export function loadWorkspaceLayoutParts(
-  hostId: ExecutionHostId,
+  partition: WorkspaceSessionPartitionId,
   stored: WorkspaceSessionState,
   context: WorkspaceLayoutLoadContext,
   subsumedElsewhere?: ReadonlyMap<string, string>
 ): LoadedWorkspaceLayoutParts {
-  // The Loader edits its own copy; the Store's object stays untouched.
-  const session = structuredClone(stored)
+  const hostId = executionHostOfPartition(partition)
+  // The Loader treats `stored` as immutable and allocates fresh records/collections for outputs.
+  const session = stored
   const desktopView: DesktopLayoutView = {
     ...pickStoredFields(session, VIEW_SESSION_FIELDS),
     activeRepoId: session.activeRepoId,
@@ -258,6 +264,10 @@ export function loadWorkspaceLayoutParts(
       subsumedByKey.set(loadingKey, own.set(tabId, canonicalTabId))
     }
   }
+  let prunedTransientTabs = false
+  const onTransientTabPruned = (): void => {
+    prunedTransientTabs = true
+  }
   for (const key of layoutWorkspaceKeys(session, context)) {
     loadingKey = key
     layout.workspaces[key] = loadWorkspace(
@@ -270,7 +280,8 @@ export function loadWorkspaceLayoutParts(
         view: desktopView,
         facts,
         layouts,
-        canonicalTabIdBySubsumedTabId: subsumed
+        canonicalTabIdBySubsumedTabId: subsumed,
+        onTransientTabPruned
       },
       recordedLeafId
     )
@@ -291,5 +302,5 @@ export function loadWorkspaceLayoutParts(
   loadLeaves(layout, { session, layouts }, { view: desktopView, facts, carried }, context)
   unbindDuplicateTerminals(layout)
   layout = retireLoadedLegacySurfaces(layout, session, carried)
-  return { loaded: { layout, desktopView, facts, carried }, subsumedByKey }
+  return { loaded: { layout, desktopView, facts, carried }, subsumedByKey, prunedTransientTabs }
 }

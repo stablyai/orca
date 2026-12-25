@@ -3,7 +3,6 @@
 import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { buildSyncedLeafRecord, type SyncLeafRecordInput } from './sync-leaf-record'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { isMainLayoutCacheOracleEnabled } from '../terminal/surface/layout-cache-oracle-gate'
 import {
   verifyLeafKeyCache,
@@ -126,11 +125,19 @@ export class LeafRecordReuse {
   /** Main's republish resends the same leaf objects, so a record built from one is known equal to it. */
   private readonly builtFrom = new WeakMap<RuntimeLeafRecord, RuntimeSyncedLeaf>()
   private readonly keys = new WeakMap<RuntimeSyncedLeaf, string>()
+  private processlessChanges: string[] | null = null
+
+  noteProcesslessChange = (leafKey: string): void => {
+    ;(this.processlessChanges ??= []).push(leafKey)
+  }
+
+  takeProcesslessChanges(): readonly string[] | null {
+    const changes = this.processlessChanges
+    this.processlessChanges = null
+    return changes
+  }
 
   keyOf(leaf: RuntimeSyncedLeaf, make: (tabId: string, leafId: string) => string): string {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return make(leaf.tabId, leaf.leafId)
-    }
     let key = this.keys.get(leaf)
     if (key === undefined) {
       key = make(leaf.tabId, leaf.leafId)
@@ -147,10 +154,20 @@ export class LeafRecordReuse {
   /** This sync's records to tie to the leaf each was built or kept from, once its map is final. */
   private pending: [string, RuntimeLeafRecord, RuntimeSyncedLeaf][] = []
 
-  /** The leaf's record for this sync: kept when a rebuild would match it; with the switch off, always built. */
+  /** True when an unbound leaf matches the exact `RuntimeSyncedLeaf` object `existing` was built from. */
+  isUnchangedUnbound(existing: RuntimeLeafRecord | undefined, leaf: RuntimeSyncedLeaf): boolean {
+    return leaf.ptyId === null && existing?.ptyId === null && this.builtFrom.get(existing) === leaf
+  }
+
+  /** The leaf's record for this sync: kept when a rebuild would match it. */
   record(leafKey: string, input: SyncLeafRecordInput): RuntimeLeafRecord {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return buildSyncedLeafRecord(input)
+    const { existing, ptyId, leaf } = input
+    if (
+      ptyId === null
+        ? existing?.ptyId !== null || existing.leafId !== leaf.leafId
+        : existing?.ptyId === null
+    ) {
+      this.noteProcesslessChange(leafKey)
     }
     const kept = this.reusable(input)
     const record = kept ?? buildSyncedLeafRecord(input)
@@ -166,9 +183,6 @@ export class LeafRecordReuse {
     built: ReadonlyMap<string, RuntimeLeafRecord>,
     installed: ReadonlyMap<string, RuntimeLeafRecord>
   ): void {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
-    }
     for (const [leafKey, record, leaf] of this.pending) {
       const copy = built.get(leafKey) === record ? installed.get(leafKey) : undefined
       if (copy) {
@@ -178,11 +192,13 @@ export class LeafRecordReuse {
     this.pending = []
   }
 
+  /** Drops any pending reuse entries when an incremental path exits early or resets. */
+  clearPending(): void {
+    this.pending = []
+  }
+
   /** `existing` when the sync would rebuild it field for field; null when it must build a new one. */
   private reusable(input: SyncLeafRecordInput): RuntimeLeafRecord | null {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return null
-    }
     const { existing, leaf } = input
     if (!existing || !keepsDerivedAndTail(existing, input)) {
       return null

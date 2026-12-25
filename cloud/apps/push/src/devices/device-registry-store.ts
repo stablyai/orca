@@ -112,13 +112,7 @@ export class PushDeviceRegistryStore {
         'DELETE FROM push_devices WHERE registration_id = ? AND host_fingerprint = ?',
         [registrationId, hostFingerprint]
       )
-      const deleted = Number(result?.changes ?? 0) > 0
-      if (deleted) {
-        await transaction.query('DELETE FROM push_badge_counts WHERE registration_id = ?', [
-          registrationId
-        ])
-      }
-      return deleted
+      return Number(result?.changes ?? 0) > 0
     })
   }
 
@@ -142,7 +136,9 @@ export class PushDeviceRegistryStore {
     hostFingerprint: string,
     registrationIds: readonly string[]
   ): Promise<Map<string, PushDeviceRegistration>> {
-    if (registrationIds.length === 0) return new Map()
+    if (registrationIds.length === 0) {
+      return new Map()
+    }
     const placeholders = registrationIds.map(() => '?').join(', ')
     const rows = await this.database.query(
       `SELECT registration_id, host_fingerprint, device_id, platform, token, apns_environment,

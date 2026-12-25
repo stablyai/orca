@@ -7,6 +7,7 @@ import React from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { DiffSectionItem } from '@/components/editor/diff/sections/DiffSectionItem'
+import type { DiffSectionItemProps } from '@/components/editor/diff/sections/diff-section-item-props'
 import { useTranslate } from '@/i18n/use-translate'
 import type { DecoratedDiffComment } from '@/components/diff-comments/decorated-diff-comment'
 import { CombinedDiffFileTree } from '../../editor/combined-diff/browse-files/combined-diff-file-tree'
@@ -83,7 +84,7 @@ export function PRFilesCombinedDiffBody({
     args: { lineNumber: number; startLine?: number; body: string }
   ) => Promise<boolean>
   // Keep this callback stable or every row’s comment decorator is re-keyed.
-  getCommentableLineNumbers: (section: DiffSection) => readonly number[] | undefined
+  getCommentableLineNumbers: DiffSectionItemProps['getCommentableLineNumbers']
   setSectionHeights: React.Dispatch<React.SetStateAction<Record<number, number>>>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
   modifiedEditorsRef: React.RefObject<Map<number, monacoEditor.IStandaloneCodeEditor>>

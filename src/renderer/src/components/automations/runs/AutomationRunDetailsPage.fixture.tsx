@@ -113,6 +113,7 @@ function renderRunPage(runId: string, scenario: Scenario = {}) {
   return (
     <div className="bg-background text-foreground">
       <AutomationRunDetailsPage
+        back={{ label: 'Back', onBack: () => {} }}
         nav={null}
         automation={automation}
         run={run}
@@ -127,6 +128,7 @@ function renderRunPage(runId: string, scenario: Scenario = {}) {
           workspaceRemoved
         })}
         workspaceActionLabel={actionLabel}
+        linkTarget={null}
         canRerun={canRerunAutomationRun({ automation, run })}
         isRerunPending={scenario.isRerunPending ?? false}
         onRerun={noop}
@@ -161,6 +163,19 @@ const scenarios = {
       usage: makeRunUsage({ totalTokens: 118_400, estimatedCostUsd: 0.42 })
     },
     hostLabel: 'build-box.example.net'
+  },
+  partlyPriced: {
+    run: {
+      workspaceId: 'ws-1',
+      workspaceDisplayName: 'Release notes',
+      usage: makeRunUsage({
+        provider: 'codex',
+        model: 'Mixed models',
+        totalTokens: 9_001_000,
+        estimatedCostUsd: 0.42,
+        hasUnpricedModels: true
+      })
+    }
   },
   shortName: {
     run: {
@@ -205,8 +220,27 @@ export const longNameUsageNarrow = defineFixture({
   width: 400,
   render: () => renderRunPage('run-23', scenarios.longNameUsage)
 })
+export const partlyPricedWide = defineFixture({
+  width: 1280,
+  render: () => renderRunPage('run-23', scenarios.partlyPriced)
+})
+export const partlyPricedNarrow = defineFixture({
+  width: 400,
+  render: () => renderRunPage('run-23', scenarios.partlyPriced)
+})
 export const shortNameWide = defineFixture({
   width: 1280,
+  render: () => renderRunPage('run-23', scenarios.shortName)
+})
+export const shortNameWideLargeText = defineFixture({
+  width: 1280,
+  setup: () => {
+    useAppStore.setState((state) => ({
+      settings: state.settings
+        ? { ...state.settings, nativeChatAppearance: { fontSize: 22, codeFontSize: 20 } }
+        : state.settings
+    }))
+  },
   render: () => renderRunPage('run-23', scenarios.shortName)
 })
 export const shortNameNarrow = defineFixture({

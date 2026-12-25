@@ -8,6 +8,7 @@ import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { useKeepFloatingTerminalTriggerClear } from '../../floating-terminal/trigger/floating-terminal-trigger-keep-clear'
 import {
@@ -215,10 +216,7 @@ function useShowsWhole(
       setShows(node.getBoundingClientRect().top - box.getBoundingClientRect().top < 1)
     measure()
     // The pane's width and the counter's digits both change what fits.
-    const observer = new ResizeObserver(measure)
-    observer.observe(box)
-    observer.observe(node)
-    return () => observer.disconnect()
+    return observeElementsResize([box, node], measure)
   }, [slot, item])
   return shows
 }

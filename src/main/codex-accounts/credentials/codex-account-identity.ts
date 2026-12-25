@@ -1,3 +1,5 @@
+import { hasChatGptCredential } from './codex-credential-fields'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -9,16 +11,9 @@ import {
 } from './codex-auth-identity'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../managed-homes/host-codex-managed-home-ownership'
 
-const PROVIDERS_WITHOUT_OPENAI_AUTH = new Set([
-  'amazon-bedrock',
-  'amazon-bedrock-runtime',
-  'gcp',
-  'ollama',
-  'lmstudio'
-])
 const API_KEY_AUTH_MODES = new Set(['apikey', 'bedrockApiKey', 'bedrockAccessKeys'])
 
-function resolveStoredAuthMode(parsed: unknown): string | null {
+export function resolveStoredAuthMode(parsed: unknown): string | null {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return null
   }
@@ -109,12 +104,17 @@ export class CodexAccountIdentity {
         workspaceAccountId: null
       }
     }
+    if (
+      identity.chatgptUserId &&
+      (!isPlainRecord(parsed) || !hasChatGptCredential(parsed.tokens))
+    ) {
+      return { ...identity, chatgptUserId: null }
+    }
     return identity
   }
 
   // Resolve the system default live from ~/.codex rather than stored managed-account identity.
-  resolveSystemDefault(provider: string | null): CodexSystemDefaultIdentity {
-    const usesProviderAuth = provider !== null && PROVIDERS_WITHOUT_OPENAI_AUTH.has(provider)
+  resolveSystemDefault(usesProviderAuth: boolean): CodexSystemDefaultIdentity {
     let contents: string
     try {
       contents = readFileSync(join(homedir(), '.codex', 'auth.json'), 'utf-8')

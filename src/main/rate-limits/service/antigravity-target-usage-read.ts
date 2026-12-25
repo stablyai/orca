@@ -1,21 +1,23 @@
 import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
 import type {
-  AntigravityAccountUsage,
   AntigravityTargetUsageRead,
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   resolveWslDefaultDistro,
   UNRESOLVED_WSL_DEFAULT
 } from '../../wsl/discovery/wsl-default-distro'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import {
+  beforeUsage,
   fetchAntigravityReadingForTarget,
+  finishAccountRead,
+  readAntigravitySnapshotDecision,
   stampAttributedAntigravityReading
 } from './antigravity-reading-fetch'
-import { toErrorMessage } from './service-types'
 
 // Covers WSL credential gate (8 s) + version probe (5 s) + agy /usage timeout (30 s).
 const ANTIGRAVITY_TARGET_USAGE_READ_TIMEOUT_MS = 45_000
@@ -42,7 +44,6 @@ export type AntigravityTargetUsageExecutionContext = {
   fetchLiveLane: (force: boolean) => Promise<void>
   readLiveLaneSnapshot: () => AntigravityTargetUsageRead
   recorder: AntigravityAccountUsageRecorder | null
-  accountSwitchingEnabled: () => boolean
   networkProxySettings?: NetworkProxySettings
 }
 
@@ -122,11 +123,10 @@ export async function executeAntigravityTargetUsageRead(
     }
   }
 
-  const beforeSnapshot = ctx.recorder
-    ? await raceDeadline(
-        ctx.recorder.readSnapshot(ctx.target, combinedSignal),
-        combinedSignal
-      ).catch(() => null)
+  const decision = ctx.recorder
+    ? await readAntigravitySnapshotDecision(ctx.target, ctx.targetKey, () =>
+        raceDeadline(ctx.recorder!.readSnapshot(ctx.target, combinedSignal), combinedSignal)
+      )
     : null
   if (isAborted()) {
     return EMPTY_READ
@@ -134,14 +134,28 @@ export async function executeAntigravityTargetUsageRead(
   if (timeoutSignal.aborted) {
     return timeoutErrorRead()
   }
+  if (decision?.unconfirmed) {
+    return { reading: decision.unconfirmed, accounts: decision.snapshot?.accounts ?? [] }
+  }
+  const isStillValid = () => !isAborted() && !timeoutSignal.aborted
+  const read =
+    ctx.recorder && decision?.snapshot
+      ? {
+          ...decision.snapshot,
+          readDirect: ctx.target.runtime === 'wsl' ? decision.snapshot.readDirect : undefined,
+          recorder: ctx.recorder,
+          isStillValid
+        }
+      : null
   const rawReading = await raceDeadline(
     fetchAntigravityReadingForTarget({
       signal: combinedSignal,
+      beforeUsage: beforeUsage(read),
       target: ctx.target,
       targetKey: ctx.targetKey,
       networkProxySettings: ctx.networkProxySettings,
-      accountSwitchingEnabled: ctx.accountSwitchingEnabled,
-      isStillValid: () => !isAborted() && !timeoutSignal.aborted
+      refreshProxy: ctx.explicit,
+      isStillValid
     }),
     combinedSignal
   ).catch(() => null)
@@ -154,14 +168,14 @@ export async function executeAntigravityTargetUsageRead(
   if (!rawReading) {
     return EMPTY_READ
   }
-  if (!ctx.recorder || !beforeSnapshot?.login) {
-    return { reading: rawReading, accounts: beforeSnapshot?.accounts ?? [] }
+  if (!read) {
+    return { reading: rawReading, accounts: decision?.snapshot?.accounts ?? [] }
   }
   let finish: Awaited<ReturnType<AntigravityAccountUsageRecorder['finish']>>
   try {
     finish =
       (await raceDeadline(
-        ctx.recorder.finish(ctx.target, beforeSnapshot.login, rawReading, combinedSignal),
+        finishAccountRead(read, ctx.target, rawReading, combinedSignal),
         combinedSignal
       )) ?? null
   } catch (error) {
@@ -178,16 +192,14 @@ export async function executeAntigravityTargetUsageRead(
     return EMPTY_READ
   }
   // Never pair an unverified reading with pre-fetch accounts; a concurrent switch may have changed logins.
-  if (!finish) {
-    return { reading: null, accounts: [], switched: true }
+  if (!finish && !read.login) {
+    return { reading: rawReading, accounts: decision?.snapshot?.accounts ?? [] }
   }
-  if (finish.switched) {
-    return { reading: null, accounts: finish.accounts, switched: true }
+  if (!finish || finish.switched) {
+    return { reading: null, accounts: finish?.accounts ?? [], switched: true }
   }
   return {
-    reading: finish.account
-      ? stampAttributedAntigravityReading(rawReading, ctx.target, finish.account)
-      : rawReading,
+    reading: stampAttributedAntigravityReading(rawReading, ctx.target, finish.account),
     accounts: finish.accounts
   }
 }
@@ -242,7 +254,7 @@ export function antigravityTargetUsageReadError(error: unknown): ProviderRateLim
     session: null,
     weekly: null,
     updatedAt: Date.now(),
-    error: toErrorMessage(error),
+    error: errorMessage(error),
     status: 'error'
   }
 }
@@ -310,5 +322,3 @@ export class AntigravityTargetUsageCoordinator {
     }
   }
 }
-
-export type { AntigravityAccountUsage }

@@ -3,7 +3,13 @@ import { mainProcessState as state } from '../main-process-state'
 
 const desktopResumeLaunch = createCodexSessionResumeLaunchPreparation({
   getRuntimeHome: () => state.core.codexRuntimeHome,
-  getSettings: () => state.store?.getSettings()
+  getSettings: () => state.store?.getSettings(),
+  getRateLimits: () => state.core.rateLimits,
+  advanceBlockedSelection: async (input) =>
+    (await state.core.runtime
+      ?.getAutomaticSwitchRuntime()
+      .adapters.get('codex')
+      ?.advanceBlockedSelectionForResume?.(input)) ?? false
 })
 
 export const { prepareCodexSessionResumeForLaunch, prepareCodexPinnedLaunchHome } =

@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
-  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
@@ -11,6 +10,7 @@ import {
   type DroppedHostPath
 } from '../host-selection/add-repo-wsl-host-folder-picker'
 import type { AddRepoDialogEntryRequest } from './add-repo-dialog-types'
+import { addRepoDialogPreferredHostId } from './add-repo-dialog-preferred-host'
 
 function isExecutionHostId(value: unknown): value is ExecutionHostId {
   return typeof value === 'string' && parseExecutionHostId(value) !== null
@@ -28,7 +28,9 @@ function readModalEntryRequest(value: unknown): AddRepoDialogEntryRequest | null
     (record.kind === 'clone' || record.kind === 'create' || record.kind === 'browse-runtime') &&
     (record.hostId === null || isExecutionHostId(record.hostId))
   ) {
-    return { id: record.id, kind: record.kind, hostId: record.hostId }
+    return record.kind === 'clone' && typeof record.cloneUrl === 'string'
+      ? { id: record.id, kind: record.kind, hostId: record.hostId, cloneUrl: record.cloneUrl }
+      : { id: record.id, kind: record.kind, hostId: record.hostId }
   }
   if (!isExecutionHostId(record.hostId)) {
     return null
@@ -68,17 +70,21 @@ export function useAddRepoDialogModalPaths(
   preferredHostId: ExecutionHostId | null
   entryRequest: AddRepoDialogEntryRequest | null
 } {
-  const droppedLocalPath = useAppStore((s) =>
-    !hosted && typeof s.modalData.droppedLocalPath === 'string' ? s.modalData.droppedLocalPath : ''
+  const droppedLocalPath = useAppStoreKey('modalData', (modalData) =>
+    !hosted && typeof modalData.droppedLocalPath === 'string' ? modalData.droppedLocalPath : ''
   )
   // A Windows drive folder refused by a WSL host, reopened here for this computer.
-  const addOnThisComputerPath = useAppStore((s) =>
-    !hosted && typeof s.modalData.addOnThisComputerPath === 'string'
-      ? s.modalData.addOnThisComputerPath
+  const addOnThisComputerPath = useAppStoreKey('modalData', (modalData) =>
+    !hosted && typeof modalData.addOnThisComputerPath === 'string'
+      ? modalData.addOnThisComputerPath
       : ''
   )
-  const droppedHostPathData = useAppStore((s) => (hosted ? undefined : s.modalData.droppedHostPath))
-  const storeEntryRequestData = useAppStore((s) => (hosted ? undefined : s.modalData.entryRequest))
+  const droppedHostPathData = useAppStoreKey('modalData', (modalData) =>
+    hosted ? undefined : modalData.droppedHostPath
+  )
+  const storeEntryRequestData = useAppStoreKey('modalData', (modalData) =>
+    hosted ? undefined : modalData.entryRequest
+  )
   const entryRequest = useMemo(
     () => (hosted ? (hostedEntryRequest ?? null) : readModalEntryRequest(storeEntryRequestData)),
     [hosted, hostedEntryRequest, storeEntryRequestData]
@@ -90,14 +96,16 @@ export function useAddRepoDialogModalPaths(
     return readDroppedHostPath({ droppedHostPath: droppedHostPathData })
   }, [droppedHostPathData, entryRequest])
   const pickedLocalPaths = entryRequest?.kind === 'picked-local-paths' ? entryRequest.paths : null
+  const localPath = droppedLocalPath || addOnThisComputerPath
   return {
-    droppedLocalPath: droppedLocalPath || addOnThisComputerPath,
+    droppedLocalPath: localPath,
     pickedLocalPaths,
     droppedHostPath,
-    preferredHostId:
-      entryRequest?.hostId ??
-      droppedHostPath?.hostId ??
-      (addOnThisComputerPath ? LOCAL_EXECUTION_HOST_ID : null),
+    preferredHostId: addRepoDialogPreferredHostId({
+      entryRequest,
+      droppedHostPath,
+      droppedLocalPath: localPath
+    }),
     entryRequest
   }
 }
