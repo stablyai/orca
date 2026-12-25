@@ -105,10 +105,10 @@ function isIcon(image: { width?: number; height?: number }): boolean {
   )
 }
 
-/** An https image, or one in the document's own folder tree; absolute, cleartext and data
- *  sources stay their alt text, as before. */
+/** An https image, or one relative to the document or, after one leading slash, to the repository
+ *  root; network-path, cleartext, file and data sources stay their alt text, as before. */
 function isDocumentImageSource(src: string): boolean {
-  return /^https:\/\//i.test(src) || /^[^\\/:?#\s]+(?:[\\/?#]|$)/.test(src)
+  return /^https:\/\//i.test(src) || /^\/?[^\\/:?#\s]+(?:[\\/?#]|$)/.test(src)
 }
 
 /** A document's HTML with each `<img>` swapped for a token that stays put while the HTML around it

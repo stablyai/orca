@@ -106,8 +106,9 @@ export function awaitWorkerAgentInBackground(start: AwaitingWorkerStart): {
     start.setupEnd?.dispose()
   }
   const clock = readyClock(setupEnd, start.launchedAt)
+  const { db, dispatchId } = start
   try {
-    start.db.recordWorkerStage({ dispatchId: start.dispatchId, stage: WORKER_AWAITING_AGENT_STAGE })
+    db.workerStages.recordWorkerStage({ dispatchId, stage: WORKER_AWAITING_AGENT_STAGE })
   } catch (error) {
     clock.dispose()
     throw error
@@ -123,16 +124,14 @@ export function awaitWorkerAgentInBackground(start: AwaitingWorkerStart): {
   return { readyBy: setupEnd && (!setupEnded || setupEnded.failed) ? null : clock.readyBy() }
 }
 
+function isAwaitingAgent(db: OrchestrationDb, dispatchId: string): boolean {
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
+  return worker?.state === 'starting' && worker.stage === WORKER_AWAITING_AGENT_STAGE
+}
+
 async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: ReadyClock) {
   const { runtime, db, dispatchId, terminalHandle } = start
-  const awaiting = () => {
-    const worker = db.getWorkerDispatch(dispatchId)
-    return (
-      !signal.aborted &&
-      worker?.state === 'starting' &&
-      worker.stage === WORKER_AWAITING_AGENT_STAGE
-    )
-  }
+  const awaiting = () => isAwaitingAgent(db, dispatchId) && !signal.aborted
   if (start.waitForStructuredSetup) {
     await watchStructuredSetup(start, start.waitForStructuredSetup, signal, clock, awaiting)
     return
@@ -216,7 +215,7 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
         return
       }
       if (wait.satisfied) {
-        db.recordWorkerStage({ dispatchId, stage: 'agent_readiness' })
+        db.workerStages.recordWorkerStage({ dispatchId, stage: 'agent_readiness' })
         await start.handOver(wait)
         return
       }
@@ -293,8 +292,7 @@ function readyClock(setupEnd: SetupEndWatch | null, launchedAt: number): ReadyCl
 async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   const { runtime, db, dispatchId, terminalHandle } = start
   const screen = await readWorkerStartScreen(runtime, terminalHandle)
-  const worker = db.getWorkerDispatch(dispatchId)
-  if (worker?.state !== 'starting' || worker.stage !== WORKER_AWAITING_AGENT_STAGE) {
+  if (!isAwaitingAgent(db, dispatchId)) {
     return
   }
   // The terminal stays open, so worker-release must find it as this worker's to close it.
@@ -303,7 +301,7 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   } catch (error) {
     console.warn('[orchestration] could not bind a never-ready worker terminal', dispatchId, error)
   }
-  const failed = db.failWorkerStart(
+  const failed = db.workerDispatches.failWorkerStart(
     dispatchId,
     'agent_readiness',
     `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.`

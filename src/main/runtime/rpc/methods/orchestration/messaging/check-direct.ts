@@ -56,8 +56,8 @@ export async function checkDirectMailbox(args: {
             runId: args.runId
           })
         : (showAll
-            ? db.getAllMessagesForHandle(handle, undefined, typeFilter, args.runId)
-            : db.getUnreadMessages(handle, typeFilter, { excludeRunOwnedDirect: true })
+            ? db.inbox.getAllMessagesForHandle(handle, undefined, typeFilter, args.runId)
+            : db.inbox.getUnreadMessages(handle, typeFilter, { excludeRunOwnedDirect: true })
           ).filter((message) => args.runId === undefined || message.run_id === args.runId)
     if (
       consumeUnread &&
@@ -76,7 +76,7 @@ export async function checkDirectMailbox(args: {
         ...(params.format || params.inject
           ? {
               formatted: visibleMessages
-                .map((message) => formatMessageBanner(message, { peerMail: db }))
+                .map((message) => formatMessageBanner(message, { senderRecords: db }))
                 .join('\n\n')
             }
           : {})

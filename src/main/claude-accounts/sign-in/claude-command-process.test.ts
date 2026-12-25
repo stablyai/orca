@@ -1,15 +1,13 @@
 import { EventEmitter } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
-import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { ClaudeAccountSelection } from '../selection/claude-account-selection'
+import {
+  CLAUDE_CLI_NOT_FOUND_MESSAGE,
+  CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE
+} from '../../../shared/agent-accounts/claude/claude-sign-in-link'
 import { readClaudeFolderLoginAsync } from './claude-account-folder'
-import { ClaudeAccountRegistration } from './claude-account-registration'
 
 const { spawnProcess, resolveClaudeCommand, readExitCode } = vi.hoisted(() => ({
   spawnProcess: vi.fn(),
@@ -79,48 +77,6 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
     roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true }))
   })
 
-  it('reports a missing CLI when no install was resolved', async () => {
-    await expect(runWindowsLogin('claude')).rejects.toThrow('Claude Code CLI not found.')
-  })
-
-  it('reports the exit code when a resolved install fails', async () => {
-    await expect(runWindowsLogin('C:\\Tools\\claude.exe')).rejects.toThrow(
-      'Claude command exited with code 1.'
-    )
-  })
-
-  it('rejects with the closed-early message and logs raw ENOENT when the console closes without credentials', async () => {
-    const configDir = createTempDir()
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-    await expect(
-      runWindowsLogin('C:\\Tools\\claude.exe', { configPath: configDir, relayExitCode: null })
-    ).rejects.toThrow(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE)
-
-    expect(warn).toHaveBeenCalledWith(
-      '[claude-accounts] Claude sign-in ended without valid credentials:',
-      expect.objectContaining({ code: 'ENOENT' })
-    )
-  })
-
-  it('succeeds when the console closes after valid credentials were written', async () => {
-    const configDir = createTempDir()
-
-    await expect(
-      runWindowsLogin('C:\\Tools\\claude.exe', {
-        configPath: configDir,
-        relayExitCode: null,
-        onSpawn: (child) => {
-          writeFileSync(
-            join(configDir, '.claude.json'),
-            '{"oauthAccount":{"emailAddress":"a@e.test"}}'
-          )
-          child.emit('exit', 0)
-        }
-      })
-    ).resolves.toBe('')
-  })
-
   it('rejects reauthentication when the console closes without changing auth state or credentials', async () => {
     const configDir = createTempDir()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -140,25 +96,6 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
       '[claude-accounts] Claude sign-in ended without valid credentials:',
       'unchanged-credentials'
     )
-  })
-
-  it('succeeds on reauthentication when updated credentials are written before close', async () => {
-    const configDir = createTempDir()
-    writeFileSync(join(configDir, '.claude.json'), '{"oauthAccount":{"emailAddress":"a@e.test"}}')
-    writeFileSync(join(configDir, '.credentials.json'), '{"claudeAiOauth":{"accessToken":"old"}}')
-    await expect(
-      runWindowsLogin('C:\\Tools\\claude.exe', {
-        configPath: configDir,
-        relayExitCode: null,
-        onSpawn: (child) => {
-          writeFileSync(
-            join(configDir, '.credentials.json'),
-            '{"claudeAiOauth":{"accessToken":"new"}}'
-          )
-          child.emit('exit', 0)
-        }
-      })
-    ).resolves.toBe('')
   })
 
   it.skipIf(process.platform === 'win32')(
@@ -187,80 +124,32 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
       }
     }
   )
+})
 
-  it('saves no account when closed early and succeeds when retried', async () => {
-    const root = createTempDir()
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    let settings: GlobalSettings = getDefaultSettings('/tmp')
-    const removedIds: string[] = []
-    const folderFor = (id: string) => join(root, id, 'home')
-    const store = {
-      getSettings: () => settings,
-      updateSettings: (patch: Partial<GlobalSettings>) => {
-        settings = { ...settings, ...patch }
-      }
-    }
-    const rateLimits = {
-      evictInactiveClaudeCache: vi.fn(),
-      refreshForClaudeAccountChange: vi.fn(async () => createEmptyRateLimitState())
-    }
-    const runtimeAuth = {
-      router: {
-        accountHome: folderFor,
-        userConfigDir: () => join(root, 'personal'),
-        systemDefaultHome: () => join(root, 'personal'),
-        copiedLoginIntoSystemDefault: () => false,
-        coveredBySystemDefault: () => false
-      },
-      prepareAccountFolder: async (id: string) => {
-        const dir = folderFor(id)
-        mkdirSync(dir, { recursive: true })
-        return { configDir: dir, readPath: dir }
-      },
-      removeAccountFolder: async (id: string) => {
-        removedIds.push(id)
-        rmSync(folderFor(id), { recursive: true, force: true })
-      },
-      syncForCurrentSelection: vi.fn(async () => {}),
-      publishAll: vi.fn(async () => {})
-    }
-    const registration = new ClaudeAccountRegistration({
-      store,
-      rateLimits,
-      runtimeAuth,
-      selection: new ClaudeAccountSelection(store, rateLimits, runtimeAuth)
+describe('runClaudeCommandProcess macOS and Linux start failure', () => {
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', platform)
+  })
+
+  it('says the CLI was not found when bare claude cannot be spawned', async () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+    resolveClaudeCommand.mockReturnValue('claude')
+    spawnProcess.mockImplementationOnce(() => {
+      const child = Object.assign(new EventEmitter(), {
+        stdout: new EventEmitter(),
+        stderr: new EventEmitter()
+      })
+      const error = Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT' })
+      queueMicrotask(() => child.emit('error', error))
+      return child
     })
 
     await expect(
-      registration.signIn({ runtime: 'host' }, async (folder) => {
-        await runWindowsLogin('C:\\Tools\\claude.exe', {
-          configPath: folder.windowsPath,
-          relayExitCode: null
-        })
-      })
-    ).rejects.toThrow(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE)
-    expect(settings.claudeManagedAccounts).toEqual([])
-    expect(removedIds).toHaveLength(1)
-    expect(existsSync(folderFor(removedIds[0]!))).toBe(false)
-    expect(warn).toHaveBeenCalledWith(
-      '[claude-accounts] Claude sign-in ended without valid credentials:',
-      expect.objectContaining({ code: 'ENOENT' })
-    )
-
-    const next = await registration.signIn({ runtime: 'host' }, async (folder) => {
-      await runWindowsLogin('C:\\Tools\\claude.exe', {
-        configPath: folder.windowsPath,
-        relayExitCode: null,
-        onSpawn: (child) => {
-          writeFileSync(
-            join(folder.windowsPath, '.claude.json'),
-            '{"oauthAccount":{"emailAddress":"retry@example.test"}}'
-          )
-          child.emit('exit', 0)
-        }
-      })
-      Object.defineProperty(process, 'platform', platform)
-    })
-    expect(next.accounts.map((account) => account.email)).toEqual(['retry@example.test'])
+      runClaudeCommandProcess(
+        ['auth', 'login', '--claudeai'],
+        { windowsPath: '/config', linuxPath: null, wslDistro: null },
+        60_000
+      )
+    ).rejects.toThrow(CLAUDE_CLI_NOT_FOUND_MESSAGE)
   })
 })

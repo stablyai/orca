@@ -50,7 +50,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
     return inventory ? new Set(inventory.livePtyIds) : null
   }
 
-  protected async refreshPtyWorktreeRecordsWithControllerInventory(
+  protected async readControllerInventory(
     resolvedWorktrees: ResolvedWorktree[],
     targetWorktreeId: string | null = null,
     deadline?: number,
@@ -69,7 +69,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
         }
       }
     }
-    const livenessObservationAtStart = this.ptyLivenessObservationSequence
+    const livenessObservationAtStart = this.ptyLiveness.observationSequence
     const listing = await this.ptyControllerListings.list(
       targetWorktreeId !== null,
       deadline,
@@ -80,7 +80,8 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
       return null
     }
     if (listing.stale) {
-      if (targetWorktreeId !== null && !retryStale) {
+      // Workspaces slept together outdate each other's listings with every exit: use the caller's whole time.
+      if (targetWorktreeId !== null && (deadline ? Date.now() < deadline : !retryStale)) {
         return this.refreshPtyWorktreeRecordsWithControllerInventory(
           resolvedWorktrees,
           targetWorktreeId,
@@ -183,7 +184,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
         persistedSurface.incarnationId === session.incarnationId &&
         !!worktreeId &&
         worktreeIdsEqual(persistedSurface.worktreeId, worktreeId)
-      this.adoptControllerTerminalHandle(
+      this.providerTerminalHandles.adopt(
         session.id,
         controllerIdentity?.handle ?? session.terminalHandle,
         controllerIdentity?.incarnationId ?? session.incarnationId,
@@ -240,7 +241,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
       }
       // Do not serialize relay probes or let one throw abort inventory cleanup.
       if (inventoryOptions?.refreshForegroundAgents !== false) {
-        this.refreshPtyForegroundAgent(session.id)
+        void this.ptyForegroundAgent.refresh(session.id)
       }
     }
     for (const pty of this.ptysById.values()) {
@@ -266,7 +267,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
         !allLivePtyIds.has(pty.ptyId) &&
         (this.mainDecidesLiveness(pty.worktreeId) || !this.leafExistsForPty(pty.ptyId))
       ) {
-        const currentVerdict = this.ptyLivenessVerdictByPtyId.get(pty.ptyId)
+        const currentVerdict = this.ptyLiveness.tracked(pty.ptyId)
         if (
           currentVerdict &&
           currentVerdict.observedAt > livenessObservationAtStart &&
@@ -294,7 +295,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
         // Registered-provider inventory omits dropped relays: false means observed absence, null means no provider answered.
         if (observed === false) {
           // A restarted relay can omit surviving shells; its session map cannot prove exit.
-          this.forgetPtyLivenessVerdict(pty.ptyId)
+          this.ptyLiveness.forgetUnlessExited(pty.ptyId)
         } else if (observed === null && isSshOwnedPtyId(pty.ptyId)) {
           this.markPtyLivenessUnverifiable(pty.ptyId, NO_OBSERVING_PROVIDER_REASON)
         }
