@@ -3,14 +3,17 @@ import type {
   LinearWorkspaceSelection
 } from '../../../shared/linear/workspace-types'
 
+/** apiKeyRefused: a restart must still know not to try the key before the login. */
+export type StoredLinearWorkspace = LinearWorkspace & { apiKeyRefused?: true }
+
 export type LinearWorkspaceFile = {
   version: 1
   activeWorkspaceId: string | null
   selectedWorkspaceId: LinearWorkspaceSelection | null
-  workspaces: LinearWorkspace[]
+  workspaces: StoredLinearWorkspace[]
 }
 
-export function normalizeWorkspace(input: unknown): LinearWorkspace | null {
+export function normalizeWorkspace(input: unknown): StoredLinearWorkspace | null {
   if (!input || typeof input !== 'object') {
     return null
   }
@@ -38,7 +41,8 @@ export function normalizeWorkspace(input: unknown): LinearWorkspace | null {
     credentialRevision:
       typeof record.credentialRevision === 'number' && Number.isFinite(record.credentialRevision)
         ? record.credentialRevision
-        : undefined
+        : undefined,
+    apiKeyRefused: record.apiKeyRefused === true ? true : undefined
   }
 }
 

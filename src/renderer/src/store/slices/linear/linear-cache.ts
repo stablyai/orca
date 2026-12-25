@@ -37,18 +37,18 @@ export function withoutLinearAccountWorkspaces(
   }
   const active =
     workspaces.find((workspace) => workspace.id === previous.activeWorkspaceId) ?? workspaces[0]
+  const selected =
+    workspaces.find((workspace) => workspace.id === previous.selectedWorkspaceId) ?? active
+  const isAll = previous.selectedWorkspaceId === 'all'
   return {
     ...previous,
     connected: workspaces.length > 0,
     workspaces,
     viewer: active ?? null,
     activeWorkspaceId: active?.id ?? null,
-    selectedWorkspaceId:
-      previous.selectedWorkspaceId === 'all'
-        ? 'all'
-        : workspaces.some((workspace) => workspace.id === previous.selectedWorkspaceId)
-          ? previous.selectedWorkspaceId
-          : (active?.id ?? null)
+    selectedWorkspaceId: isAll ? 'all' : (selected?.id ?? null),
+    credentialError: (isAll ? workspaces.find((workspace) => workspace.credentialError) : selected)
+      ?.credentialError
   }
 }
 
@@ -137,7 +137,8 @@ function linearWorkspaceSignature(workspace: LinearWorkspace): string {
     workspace.organizationUrlKey ?? '',
     workspace.displayName,
     workspace.email ?? '',
-    workspace.credentialRevision ?? 0
+    workspace.credentialRevision ?? 0,
+    workspace.credentialError ?? ''
   ].join('\u001f')
 }
 

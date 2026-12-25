@@ -12,7 +12,7 @@ const writes = [
   ['linear.connect', { apiKey: 'lin_api_test' }],
   ['linear.disconnect', { workspaceId: 'ws-1' }],
   ['linear.selectWorkspace', { workspaceId: 'ws-1' }],
-  // A test replaces the stored key on success and drops one the provider refuses.
+  // A test replaces the stored key on success.
   ['linear.testConnection', { workspaceId: 'ws-1' }]
 ] as const
 // What each transport stamps; none of it comes from request params.

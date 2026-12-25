@@ -10,6 +10,7 @@ import {
   getWorkspaceState,
   resolveWorkspaceId,
   upsertWorkspace,
+  withListedSelection,
   writeWorkspaceFile
 } from './linear-workspace-registry'
 import {
@@ -23,6 +24,7 @@ import {
   getWorkspaceTokenProtection
 } from './linear-token-store'
 import { CredentialDecryptionError } from '../../credentials/integration-credential-file'
+import { LINEAR_AUTHENTICATION_ERROR } from '../../../shared/secure-storage/integration-credential-errors'
 import type {
   LinearConnectionStatus,
   LinearViewer,
@@ -120,7 +122,7 @@ export async function connect(
         clearLegacyViewerOnDisk()
         forgetLegacyViewer()
       }
-      await upsert(workspace, { select: true })
+      await upsert(workspace, { select: true, keyAccepted: true })
     })
     return { ok: true, viewer: workspace, workspace }
   } catch (error) {
@@ -133,15 +135,19 @@ export async function disconnect(workspaceId?: string): Promise<void> {
   await clearToken(workspaceId)
 }
 
+/** hideRefused: leaves out workspaces whose login Linear refused, for clients that cannot show them. */
+export type LinearStatusOptions = { hideRefused?: boolean }
+
 export async function selectWorkspace(
-  workspaceId: LinearWorkspaceSelection
+  workspaceId: LinearWorkspaceSelection,
+  options?: LinearStatusOptions
 ): Promise<LinearConnectionStatus> {
   const state = await getWorkspaceState()
   if (
     workspaceId !== 'all' &&
     !state.workspaces.some((workspace) => workspace.id === workspaceId)
   ) {
-    return getStatus()
+    return getStatus(options)
   }
 
   await inWorkspaceRegistryOrder(async () => {
@@ -153,11 +159,25 @@ export async function selectWorkspace(
       workspaces: file.workspaces
     })
   })
-  return getStatus()
+  return getStatus(options)
 }
 
-export async function getStatus(): Promise<LinearConnectionStatus> {
-  const state = await getWorkspaceState()
+export async function getStatus({
+  hideRefused = false
+}: LinearStatusOptions = {}): Promise<LinearConnectionStatus> {
+  const saved = await getWorkspaceState()
+  const workspaces = await Promise.all(
+    saved.workspaces.map(async (workspace) => ({
+      ...workspace,
+      credentialError: await getCredentialError(workspace.id)
+    }))
+  )
+  const state = withListedSelection(
+    saved,
+    hideRefused
+      ? workspaces.filter(({ credentialError }) => credentialError !== LINEAR_AUTHENTICATION_ERROR)
+      : workspaces
+  )
   const selectedWorkspace =
     state.selectedWorkspaceId && state.selectedWorkspaceId !== 'all'
       ? state.workspaces.find((workspace) => workspace.id === state.selectedWorkspaceId)
@@ -171,9 +191,7 @@ export async function getStatus(): Promise<LinearConnectionStatus> {
   // A workspace that is not shown must not flag the one that is.
   const shown =
     state.selectedWorkspaceId === 'all' || !activeWorkspace ? state.workspaces : [activeWorkspace]
-  const credentialError = (
-    await Promise.all(shown.map((workspace) => getCredentialError(workspace.id)))
-  ).find((message) => message !== undefined)
+  const credentialError = shown.find((workspace) => workspace.credentialError)?.credentialError
   let credentialProtection: 'plaintext' | null = null
   for (const workspace of state.workspaces) {
     if ((await getWorkspaceTokenProtection(workspace.id)) === 'plaintext') {
@@ -224,7 +242,7 @@ export async function testConnection(
       await replaceLegacyWorkspace(workspace, credential.apiKey)
     } else {
       await saveWorkspaceToken(workspace.id, credential.apiKey)
-      await upsertWorkspace(workspace, { select: true })
+      await upsertWorkspace(workspace, { select: true, keyAccepted: true })
     }
     return { ok: true, viewer: workspace, workspace }
   } catch (error) {

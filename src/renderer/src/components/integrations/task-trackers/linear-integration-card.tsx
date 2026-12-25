@@ -135,6 +135,9 @@ function LinearIntegrationCardView({
   }, [hostKey])
 
   const workspaces = linearStatus.workspaces ?? []
+  const needsAccess = !connected || Boolean(linearStatus.credentialError)
+  const works =
+    connected && (!needsAccess || workspaces.some((workspace) => !workspace.credentialError))
   const subordinateRowClass = useIntegrationSubordinateRowClass(
     'flex flex-wrap items-center gap-x-3 gap-y-2'
   )
@@ -290,7 +293,7 @@ function LinearIntegrationCardView({
       icon={<LinearIcon className="size-5" />}
       name="Linear"
       description={
-        connected
+        works
           ? t(
               workspaces.length === 1
                 ? 'auto.components.settings.task.tracker.integration.cards.connectedWorkspaceSingular'
@@ -313,9 +316,9 @@ function LinearIntegrationCardView({
                 )
       }
       checking={checking}
-      statusTone={connected ? 'connected' : 'attention'}
+      statusTone={!needsAccess ? 'connected' : 'attention'}
       statusLabel={
-        connected
+        works
           ? t(
               'auto.components.settings.task.tracker.integration.cards.statusConnected',
               'Connected'
@@ -332,19 +335,19 @@ function LinearIntegrationCardView({
           <RecheckButton onClick={connection.canRecheck === false ? null : connection.recheck} />
         ) : !checking ? (
           <Button
-            variant={connected ? 'outline' : 'default'}
+            variant={needsAccess ? 'default' : 'outline'}
             size="sm"
             disabled={writeBlockedNote !== null}
             onClick={() => setDialogOpen(true)}
           >
-            {connected
+            {needsAccess
               ? t(
-                  'auto.components.settings.task.tracker.integration.cards.622c224082',
-                  'Add workspace access'
-                )
-              : t(
                   'auto.components.settings.task.tracker.integration.cards.1a12e33fe5',
                   'Add Linear access'
+                )
+              : t(
+                  'auto.components.settings.task.tracker.integration.cards.622c224082',
+                  'Add workspace access'
                 )}
           </Button>
         ) : null

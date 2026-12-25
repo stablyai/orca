@@ -4,6 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../../network/http-client'
+import { LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY } from '../../../shared/linear/linear-client-capabilities'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dispatcher-stream-options'
 
 const home = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (actual) => ({
@@ -16,6 +20,10 @@ const { keepConnectedLinearLogin, readWorkspaceLogin, saveWorkspaceLogin } =
 const { connect, getClients, getStatus, selectWorkspace, testConnection } =
   await import('./linear-account-client')
 const { clearToken } = await import('./linear-token-store')
+const { resetCredentialCaches } = await import('./linear-workspace-registry')
+const { RuntimeLinearConnectionCommands } =
+  await import('../../runtime/integrations/linear/runtime-linear-connection-commands')
+const { LINEAR_METHODS } = await import('../../runtime/rpc/methods/integrations/linear/linear')
 
 const WORKSPACE = 'org-1'
 const EXPIRED = { accessToken: 'old', refreshToken: 'r1', expiresAt: 1, clientId: 'client-1' }
@@ -158,9 +166,19 @@ describe('a saved Linear API key', () => {
         workspace: { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
       }
     )
-    const [entry] = await getClients(WORKSPACE)
-    await expect(entry!.client.viewer).resolves.toMatchObject({ id: 'u1' })
-    expect((await getStatus()).credentialError).toBeUndefined()
+    // A raised revision is what makes an open list read again.
+    expect((await getStatus()).workspaces).toMatchObject([{ credentialRevision: 2 }])
+    // A restart forgets what is only in memory.
+    for (const restart of [() => {}, resetCredentialCaches, resetCredentialCaches]) {
+      restart()
+      const [entry] = await getClients(WORKSPACE)
+      await expect(entry!.client.viewer).resolves.toMatchObject({ id: 'u1' })
+      expect((await getStatus()).credentialError).toBeUndefined()
+    }
+    // A test with the login re-files the workspace; the key it replaced stays refused.
+    expect(await testConnection(WORKSPACE)).toMatchObject({ ok: true })
+    resetCredentialCaches()
+    expect(await testConnection(WORKSPACE)).toMatchObject({ ok: true })
 
     accepted = new Set(['key-1'])
     expect(await testConnection(WORKSPACE)).toMatchObject({ ok: false })
@@ -183,5 +201,60 @@ describe('a saved Linear API key', () => {
     await expect(refused!.client.viewer).rejects.toThrow('Authentication required')
     expect((await selectWorkspace('org-2')).credentialError).toBeUndefined()
     expect((await selectWorkspace('all')).credentialError).toBe(AUTH_ERROR)
+  })
+
+  it('is left out of the status only for a paired client that cannot show a refusal', async () => {
+    expect(await connect('other-key')).toMatchObject({ ok: true })
+    accepted.delete('key-1')
+    expect(await testConnection(WORKSPACE)).toMatchObject({ ok: false })
+    const commands = new RuntimeLinearConnectionCommands()
+    const dispatcher = new RpcDispatcher({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these two methods read only the runtime id and the Linear connection commands.
+      runtime: Object.assign(commands, {
+        getRuntimeId: () => 'runtime-test'
+      }) as unknown as OrcaRuntimeService,
+      methods: LINEAR_METHODS
+    })
+    const call = async (
+      options: RpcDispatchStreamingOptions,
+      method = 'linear.status',
+      params?: unknown
+    ) => {
+      const reply = await dispatcher.dispatch({ id: '1', authToken: 't', method, params }, options)
+      return reply.ok ? reply.result : reply.error
+    }
+    const older = { clientKind: 'runtime', pairedDeviceId: 'desktop-1' } as const
+    const newer = {
+      ...older,
+      clientCapabilities: [LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY]
+    }
+    const full = {
+      connected: true,
+      activeWorkspaceId: WORKSPACE,
+      selectedWorkspaceId: WORKSPACE,
+      credentialError: AUTH_ERROR,
+      workspaces: [{ id: WORKSPACE, credentialError: AUTH_ERROR }, { id: 'org-2' }]
+    }
+    const select = ['linear.selectWorkspace', { workspaceId: WORKSPACE }] as const
+    expect(await call(newer, ...select)).toMatchObject(full)
+    expect(await call(newer)).toMatchObject(full)
+    expect(await call({})).toMatchObject(full)
+    const without = {
+      connected: true,
+      viewer: { organizationId: 'org-2' },
+      activeWorkspaceId: 'org-2',
+      selectedWorkspaceId: 'org-2',
+      workspaces: [{ id: 'org-2' }]
+    }
+    for (const reply of [await call(older, ...select), await call(older)]) {
+      expect(reply).toMatchObject(without)
+      expect(reply).not.toHaveProperty('credentialError')
+    }
+
+    await clearToken('org-2')
+    expect(await call(older)).toMatchObject({ connected: false, viewer: null, workspaces: [] })
+    accepted.add('key-1')
+    expect(await testConnection(WORKSPACE)).toMatchObject({ ok: true })
+    expect(await call(older)).toMatchObject({ connected: true, workspaces: [{ id: WORKSPACE }] })
   })
 })

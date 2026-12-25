@@ -12,6 +12,8 @@ export type LinearWorkspace = LinearViewer & {
   organizationId: string
   isLegacy?: true
   credentialRevision?: number
+  /** In a status answer only: why this workspace's saved credential cannot be used. */
+  credentialError?: string
 }
 
 export type LinearWorkspaceSelection = (string & {}) | 'all'

@@ -71,12 +71,12 @@ function parseLogin(raw: string): LinearLogin | null {
   }
 }
 
-export function setWorkspaceLoginError(
+export async function setWorkspaceLoginError(
   workspaceId: string,
   accessToken: string,
   error: string | undefined
 ): Promise<void> {
-  return workspaceLoginFileCache.setError(
+  await workspaceLoginFileCache.setError(
     workspaceId,
     (raw) => parseLogin(raw)?.accessToken === accessToken,
     error
@@ -118,11 +118,10 @@ export async function keepConnectedLinearLogin(
   }
   await inWorkspaceRegistryOrder(async (upsert) => {
     await saveWorkspaceLogin(workspace.id, login)
-    if ((await getWorkspaceFile()).workspaces.some((entry) => entry.id === workspace.id)) {
-      return
-    }
+    const saved = (await getWorkspaceFile()).workspaces.find((entry) => entry.id === workspace.id)
+    // An entry already there still gets a new revision, so open Linear lists read again.
     await upsert(
-      {
+      saved ?? {
         id: workspace.id,
         organizationId: workspace.id,
         organizationName: workspace.name,

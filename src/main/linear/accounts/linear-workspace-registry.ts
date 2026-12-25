@@ -15,7 +15,8 @@ import { getLegacyViewer } from './linear-legacy-viewer-store'
 import {
   emptyWorkspaceFile,
   normalizeWorkspace,
-  type LinearWorkspaceFile
+  type LinearWorkspaceFile,
+  type StoredLinearWorkspace
 } from './linear-workspace-record'
 import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
 import { createIntegrationStateFileCache } from '../../credentials/integration-state-file-cache'
@@ -55,7 +56,7 @@ async function readWorkspaceFileFromDisk(): Promise<LinearWorkspaceFile> {
     const workspaces = Array.isArray(parsed.workspaces)
       ? parsed.workspaces
           .map((workspace) => normalizeWorkspace(workspace))
-          .filter((workspace): workspace is LinearWorkspace => workspace !== null)
+          .filter((workspace): workspace is StoredLinearWorkspace => workspace !== null)
       : []
     const activeWorkspaceId =
       typeof parsed.activeWorkspaceId === 'string' &&
@@ -112,8 +113,44 @@ export async function writeWorkspaceFile(file: LinearWorkspaceFile): Promise<voi
       selectedWorkspaceId,
       workspaces: persistedWorkspaces
     }
-    await replaceCredentialMetadataFile(getWorkspaceFilePath(), JSON.stringify(next, null, 2))
-    workspaceFileCache.invalidate()
+    await replaceWorkspaceFile(next)
+  })
+}
+
+async function replaceWorkspaceFile(next: LinearWorkspaceFile): Promise<void> {
+  await replaceCredentialMetadataFile(getWorkspaceFilePath(), JSON.stringify(next, null, 2))
+  workspaceFileCache.invalidate()
+}
+
+const registryOrderKey = (): string => `${getWorkspaceFilePath()}.registry`
+
+/** Saves whether Linear refused the workspace's API key; writes only when that changed. */
+export async function saveApiKeyRefusal(
+  workspaceId: string,
+  isRefused: () => Promise<boolean>
+): Promise<void> {
+  const changedFile = async (): Promise<LinearWorkspaceFile | null> => {
+    const apiKeyRefused = (await isRefused()) ? true : undefined
+    const file = await getWorkspaceFile()
+    const saved = file.workspaces.find((workspace) => workspace.id === workspaceId)
+    return !saved || saved.apiKeyRefused === apiKeyRefused
+      ? null
+      : {
+          ...file,
+          workspaces: file.workspaces.map((workspace) =>
+            workspace === saved ? { ...saved, apiKeyRefused } : workspace
+          )
+        }
+  }
+  if (!(await changedFile())) {
+    return
+  }
+  await inCredentialFileOrder(registryOrderKey(), async () => {
+    // The key may have been replaced while this waited.
+    const next = await changedFile()
+    if (next) {
+      await inCredentialFileOrder(getWorkspaceFilePath(), () => replaceWorkspaceFile(next))
+    }
   })
 }
 
@@ -143,6 +180,14 @@ export async function getWorkspaceState(): Promise<LinearWorkspaceFile> {
     ...(legacyWorkspace ? [legacyWorkspace] : []),
     ...file.workspaces.filter((_, index) => presence[index])
   ]
+  return withListedSelection(file, workspaces)
+}
+
+/** The state left with only `workspaces`: a selection outside them moves to one that is listed. */
+export function withListedSelection(
+  file: LinearWorkspaceFile,
+  workspaces: StoredLinearWorkspace[]
+): LinearWorkspaceFile {
   const activeWorkspaceId =
     file.activeWorkspaceId &&
     workspaces.some((workspace) => workspace.id === file.activeWorkspaceId)
@@ -174,22 +219,33 @@ export async function hasStoredToken(workspaceId?: string): Promise<boolean> {
   )
 }
 
-// keepActive: a workspace added in the background (Connect Linear's login) leaves the active one.
+type UpsertOptions = {
+  select?: boolean
+  /** A workspace added in the background (Connect Linear's login) leaves the active one. */
+  keepActive?: boolean
+  /** Linear accepted this API key, so an earlier refusal no longer holds. */
+  keyAccepted?: boolean
+}
+
 export async function upsertWorkspace(
   workspace: LinearWorkspace,
-  options: { select?: boolean; keepActive?: boolean } = {}
+  options: UpsertOptions = {}
 ): Promise<void> {
   return inWorkspaceRegistryOrder((upsert) => upsert(workspace, options))
 }
 
 async function upsertWorkspaceInOrder(
   workspace: LinearWorkspace,
-  options: { select?: boolean; keepActive?: boolean } = {}
+  options: UpsertOptions = {}
 ): Promise<void> {
   const file = await getWorkspaceFile()
   const current = file.workspaces.find((entry) => entry.id === workspace.id)
   const credentialRevision = (current?.credentialRevision ?? 0) + 1
-  const workspaceWithRevision = { ...workspace, credentialRevision }
+  const workspaceWithRevision = {
+    ...workspace,
+    credentialRevision,
+    apiKeyRefused: options.keyAccepted ? undefined : current?.apiKeyRefused
+  }
   const withoutCurrent = file.workspaces.filter((entry) => entry.id !== workspace.id)
   const workspaces = [...withoutCurrent, workspaceWithRevision].sort((a, b) =>
     a.organizationName.localeCompare(b.organizationName)
@@ -231,7 +287,5 @@ export async function resolveWorkspaceId(workspaceId?: string | null): Promise<s
 export function inWorkspaceRegistryOrder<T>(
   run: (upsert: typeof upsertWorkspaceInOrder) => Promise<T>
 ): Promise<T> {
-  return inCredentialFileOrder(`${getWorkspaceFilePath()}.registry`, () =>
-    run(upsertWorkspaceInOrder)
-  )
+  return inCredentialFileOrder(registryOrderKey(), () => run(upsertWorkspaceInOrder))
 }

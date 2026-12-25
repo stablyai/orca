@@ -85,7 +85,7 @@ const LINEAR_ADAPTER: HostIntegrationAdapter<
   test: linearTestConnectionForTarget,
   disconnect: linearDisconnectForTarget,
   afterConnect: (result, status) => (result.ok ? linearStatusWithAccess(status, result) : status),
-  // A passing test can re-file the key under another workspace; a refused key stays saved.
+  // A passing test can re-file the key under another workspace.
   afterTest: (result, workspaceId, status) =>
     result.ok
       ? linearStatusWithAccess(
@@ -95,6 +95,8 @@ const LINEAR_ADAPTER: HostIntegrationAdapter<
           result
         )
       : status,
+  // Only the host knows whether the failure flagged the saved login.
+  rereadAfterTest: (result) => !result.ok,
   afterDisconnect: (workspaceId, status) => withoutLinearAccountWorkspaces(status, [workspaceId]),
   failedResult: (error) => ({ ok: false, error }),
   updateHostToChange: (t, host) =>

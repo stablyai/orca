@@ -32,6 +32,7 @@ import {
   BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY,
   ITEM_WAIT_ENDED_CAPABILITY
 } from '../../bot-runtime-capabilities'
+import { LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY } from '../../linear/linear-client-capabilities'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../orchestration/orchestration-runtime-capabilities'
 
 /** What the browser client advertises in its handshake with the host it is paired to. */
@@ -72,5 +73,7 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   // Shared Bots UI shows Needs you items past the legacy age cutoff.
   BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY,
   // Shared Skills UI renders status 'cancelled'; without it the host rewrites it to 'failed'.
-  SKILL_INSTALL_RESULT_V2_CAPABILITY
+  SKILL_INSTALL_RESULT_V2_CAPABILITY,
+  // Shared Linear UI offers to reconnect a refused workspace; without it the host leaves it out.
+  LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY
 ] as const
