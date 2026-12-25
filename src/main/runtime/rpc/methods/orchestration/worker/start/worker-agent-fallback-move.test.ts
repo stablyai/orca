@@ -61,7 +61,7 @@ async function startWithFallback(
   fixture: ReturnType<typeof createWorkerReleaseFixture>,
   extra: Record<string, unknown>
 ) {
-  const task = fixture.db.createTask({ spec: 'fallback task', runId: fixture.activeRunId })
+  const task = fixture.db.tasks.createTask({ spec: 'fallback task', runId: fixture.activeRunId })
   const started: unknown = await fixture.call('orchestration.workerStart', {
     task: task.id,
     from: 'term_coord',
@@ -79,7 +79,7 @@ function limitedStop(): WorkerTurnStop {
 }
 
 function startOptions(db: OrchestrationDb, dispatchId: string): Record<string, unknown> {
-  return JSON.parse(db.getWorkerDispatch(dispatchId)?.start_options ?? '{}')
+  return JSON.parse(db.workerDispatches.getWorkerDispatch(dispatchId)?.start_options ?? '{}')
 }
 
 describe('worker fallback agents', () => {
@@ -102,7 +102,7 @@ describe('worker fallback agents', () => {
       agent: 'codex',
       fallbackAgents: ['claude', 'gemini']
     })
-    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
     const deps = {
       getDb: () => fixture.db,
       isWaitingForMail: () => false,
@@ -123,16 +123,16 @@ describe('worker fallback agents', () => {
 
     await vi.waitFor(() =>
       expect(
-        fixture.db.getMessageById(stopReportId(first.dispatchId, 'agent-fallback'))
+        fixture.db.inbox.getMessageById(stopReportId(first.dispatchId, 'agent-fallback'))
       ).toBeDefined()
     )
-    expect(fixture.db.getMessageById(usualReport)).toBeUndefined()
-    expect(fixture.db.getWorkerDispatch(first.dispatchId)?.state).toBe('stopped')
-    const next = fixture.db.getDispatchContext(first.taskId)!
+    expect(fixture.db.inbox.getMessageById(usualReport)).toBeUndefined()
+    expect(fixture.db.workerDispatches.getWorkerDispatch(first.dispatchId)?.state).toBe('stopped')
+    const next = fixture.db.dispatches.getDispatchContext(first.taskId)!
     expect(next.id).not.toBe(first.dispatchId)
     expect(next.retry_of_dispatch_id).toBe(first.dispatchId)
-    expect(fixture.db.getWorkerDispatch(next.id)?.worktree_id).toBe(
-      fixture.db.getWorkerDispatch(first.dispatchId)?.worktree_id
+    expect(fixture.db.workerDispatches.getWorkerDispatch(next.id)?.worktree_id).toBe(
+      fixture.db.workerDispatches.getWorkerDispatch(first.dispatchId)?.worktree_id
     )
     expect(startOptions(fixture.db, next.id)).toMatchObject({
       agent: 'claude',
@@ -163,7 +163,7 @@ describe('worker fallback agents', () => {
     const moveOn = async (dispatchId: string, from: string) => {
       sendWorkerReport(
         fixture.db,
-        { kind: 'local', dispatch: fixture.db.getDispatchContextById(dispatchId)! },
+        { kind: 'local', dispatch: fixture.db.dispatches.getDispatchContextById(dispatchId)! },
         { from, lastOutput: undefined, ...usageLimit },
         stopReportId(dispatchId, 'usage-limit'),
         {
@@ -174,9 +174,9 @@ describe('worker fallback agents', () => {
         }
       )
       await vi.waitFor(() =>
-        expect(fixture.db.getDispatchContext(first.taskId)?.id).not.toBe(dispatchId)
+        expect(fixture.db.dispatches.getDispatchContext(first.taskId)?.id).not.toBe(dispatchId)
       )
-      return fixture.db.getDispatchContext(first.taskId)!.id
+      return fixture.db.dispatches.getDispatchContext(first.taskId)!.id
     }
     const second = await moveOn(first.dispatchId, 'term_worker_1')
     expect(startOptions(fixture.db, second)).toMatchObject({
@@ -215,13 +215,15 @@ describe('worker fallback agents', () => {
       }
       sendWorkerReport(
         fixture.db,
-        { kind: 'local', dispatch: fixture.db.getDispatchContextById(dispatchId)! },
+        { kind: 'local', dispatch: fixture.db.dispatches.getDispatchContextById(dispatchId)! },
         { from, lastOutput: undefined, ...usageLimit },
         stopReportId(dispatchId, 'usage-limit'),
         deps
       )
-      await vi.waitFor(() => expect(fixture.db.getDispatchContext(taskId)?.id).not.toBe(dispatchId))
-      return fixture.db.getDispatchContext(taskId)!.id
+      await vi.waitFor(() =>
+        expect(fixture.db.dispatches.getDispatchContext(taskId)?.id).not.toBe(dispatchId)
+      )
+      return fixture.db.dispatches.getDispatchContext(taskId)!.id
     }
 
     const first = await startWithFallback(fixture, {})
@@ -256,7 +258,7 @@ describe('worker fallback agents', () => {
     const handOff = (dispatchId: string, stop: Pick<WorkerTurnStop, 'reason' | 'requestError'>) =>
       workerAgentFallbackHandOff(fixture.runtime)(
         fixture.db,
-        fixture.db.getDispatchContextById(dispatchId)!,
+        fixture.db.dispatches.getDispatchContextById(dispatchId)!,
         { from: 'term_worker', lastOutput: undefined, ...stop },
         () => true
       )
@@ -271,7 +273,7 @@ describe('worker fallback agents', () => {
     expect(handOff(plain.dispatchId, usageLimit)).toBe(false)
     expect(handOff(pinned.dispatchId, usageLimit)).toBe(false)
     for (const { dispatchId } of [listed, plain, pinned]) {
-      expect(fixture.db.getWorkerDispatch(dispatchId)?.state).not.toBe('stopped')
+      expect(fixture.db.workerDispatches.getWorkerDispatch(dispatchId)?.state).not.toBe('stopped')
     }
   })
 
@@ -293,7 +295,7 @@ describe('worker fallback agents', () => {
     db = fixture.db
     workerHandles(fixture)
     const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
-    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
     const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
     expect(plan).not.toBeNull()
     await stopWorkerAndHelpers(fixture.runtime, first.dispatchId, undefined)
@@ -304,7 +306,7 @@ describe('worker fallback agents', () => {
       deliver: (write) => write()
     })
     expect(report).toHaveBeenCalledTimes(1)
-    expect(fixture.db.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
+    expect(fixture.db.dispatches.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
   })
 
   it('escalates with the failed fallback Dispatch to retry, and starts no later agent', async () => {
@@ -312,7 +314,7 @@ describe('worker fallback agents', () => {
     db = fixture.db
     workerHandles(fixture)
     const first = await startWithFallback(fixture, { fallbackAgents: ['claude', 'gemini'] })
-    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
     const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
     const terminals = vi.mocked(fixture.runtime.createTerminal)
     const startsBefore = terminals.mock.calls.length
@@ -324,11 +326,11 @@ describe('worker fallback agents', () => {
     })
     expect(terminals.mock.calls.length).toBe(startsBefore + 1)
     expect(
-      fixture.db.getMessageById(stopReportId(first.dispatchId, 'agent-fallback'))
+      fixture.db.inbox.getMessageById(stopReportId(first.dispatchId, 'agent-fallback'))
     ).toBeUndefined()
-    const attempted = fixture.db.getDispatchContext(first.taskId)!.id
+    const attempted = fixture.db.dispatches.getDispatchContext(first.taskId)!.id
     expect(attempted).not.toBe(first.dispatchId)
-    const escalation = fixture.db.getMessageById(
+    const escalation = fixture.db.inbox.getMessageById(
       stopReportId(first.dispatchId, 'agent-fallback-failed')
     )
     expect(escalation?.body).toContain(
@@ -345,7 +347,7 @@ describe('worker fallback agents', () => {
     fixture.db.db
       .prepare('UPDATE dispatch_contexts SET failure_count = 2 WHERE id = ?')
       .run(first.dispatchId)
-    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
     const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
     vi.mocked(fixture.runtime.createTerminal).mockRejectedValueOnce(new Error('no terminal'))
     await moveWorkerToFallbackAgent(fixture.runtime, {
@@ -353,10 +355,10 @@ describe('worker fallback agents', () => {
       report: () => true,
       deliver: (write) => write()
     })
-    const attempted = fixture.db.getDispatchContext(first.taskId)!
+    const attempted = fixture.db.dispatches.getDispatchContext(first.taskId)!
     expect(attempted.id).not.toBe(first.dispatchId)
     expect(attempted.status).toBe('circuit_broken')
-    const escalation = fixture.db.getMessageById(
+    const escalation = fixture.db.inbox.getMessageById(
       stopReportId(first.dispatchId, 'agent-fallback-failed')
     )
     expect(escalation?.body).toContain('circuit breaker')
@@ -368,12 +370,12 @@ describe('worker fallback agents', () => {
     db = fixture.db
     workerHandles(fixture)
     const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
-    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
     const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
     vi.mocked(fixture.runtime.createTerminal).mockRejectedValueOnce(new Error('no terminal'))
     const id = stopReportId(first.dispatchId, 'agent-fallback-failed')
-    const insertMessage = fixture.db.insertMessage.bind(fixture.db)
-    const insert = vi.spyOn(fixture.db, 'insertMessage').mockImplementation((message) => {
+    const insertMessage = fixture.db.messages.insertMessage.bind(fixture.db.messages)
+    const insert = vi.spyOn(fixture.db.messages, 'insertMessage').mockImplementation((message) => {
       if (message.id === id) {
         throw new Error('database is locked')
       }
@@ -390,10 +392,10 @@ describe('worker fallback agents', () => {
       }
     })
     expect(writes).toHaveLength(1)
-    expect(fixture.db.getMessageById(id)).toBeUndefined()
+    expect(fixture.db.inbox.getMessageById(id)).toBeUndefined()
     insert.mockRestore()
     expect(writes[0]()).toBe(true)
-    expect(fixture.db.getMessageById(id)).toBeDefined()
+    expect(fixture.db.inbox.getMessageById(id)).toBeDefined()
     expect(report).not.toHaveBeenCalled()
   })
 
@@ -402,7 +404,7 @@ describe('worker fallback agents', () => {
     db = fixture.db
     workerHandles(fixture)
     const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
-    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       const write = vi.fn(() => false)
@@ -424,7 +426,7 @@ describe('worker fallback agents', () => {
     db = fixture.db
     workerHandles(fixture)
     const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
-    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       let writable = false
@@ -452,7 +454,7 @@ describe('worker fallback agents', () => {
     db = fixture.db
     workerHandles(fixture)
     const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
-    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       let started!: () => void
@@ -482,7 +484,7 @@ describe('worker fallback agents', () => {
     db = fixture.db
     workerHandles(fixture)
     const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
-    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
     vi.useFakeTimers({ toFake: ['setTimeout'] })
     try {
       let moves = 0
