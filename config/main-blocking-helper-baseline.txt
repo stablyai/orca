@@ -19,9 +19,9 @@
 4 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 2)
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
 2 src/main/agent-hooks/observations/windows-hook-root-evidence.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
-1 src/main/agent-hooks/server/server-runtime-env.ts
-1 src/main/agent-hooks/server/server-status-hook-lifecycle.ts
-4 src/main/agent-hooks/server/windows-hook-agent-process.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); afterwards each call reads a flag or opens one process (microseconds)
+4 src/main/agent-hooks/server/exits/windows-hook-agent-process.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); afterwards each call reads a flag or opens one process (microseconds)
+1 src/main/agent-hooks/server/transport/hook-server-runtime-env.ts
+1 src/main/agent-hooks/server/transport/status-hook-owner.ts
 2 src/main/agent-hooks/wsl-relay/wsl-hook-relay-deps.ts
 3 src/main/agent-hooks/wsl-relay/wsl-hook-relay-launch.ts
 2 src/main/agent-launch/trust/agent-trust-ownership-ledger.ts
@@ -135,10 +135,8 @@
 4 src/main/browser-passwords/browser-password-chromium-import.ts
 3 src/main/browser-passwords/browser-password-store.ts
 1 src/main/browser-passwords/browser-password-vault-file.ts
-2 src/main/browser/agent-browser/helper-process/agent-browser-bridge-execution.ts
-1 src/main/browser/agent-browser/session-lifecycle/agent-browser-bridge-lifecycle.ts
+4 src/main/browser/agent-browser/helper-process/agent-browser-helper-process.ts # moved from agent-browser-bridge-execution.ts, -lifecycle.ts and -state.ts
 2 src/main/browser/agent-browser/session-lifecycle/agent-browser-session-reset.ts
-2 src/main/browser/agent-browser/session-routing/agent-browser-bridge-state.ts
 2 src/main/browser/client-hosts/leases/browser-host-client-identity.ts
 1 src/main/browser/client-hosts/lifecycle/browser-client-host-id.ts
 3 src/main/browser/cookies/browser-cookie-import.ts
@@ -1498,14 +1496,14 @@
 12 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts # writeAsync calls writeSecureFileAsync (sync guarded renameSync only; staging/fsync moved off-thread)
 2 src/main/runtime/rpc/server/pairing/device-registry-file-read.ts
 3 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts
+2 src/main/runtime/rpc/server/pairing/host-pairing-identity.ts # moved from runtime-rpc-lifecycle.ts
+1 src/main/runtime/rpc/server/pairing/pairing-parts.ts # moved from runtime-rpc-mobile-devices.ts
+1 src/main/runtime/rpc/server/runtime-metadata-publication.ts # moved from runtime-rpc-request-admission.ts
 3 src/main/runtime/rpc/server/runtime-metadata.ts
-2 src/main/runtime/rpc/server/runtime-rpc-binary-routing.ts
-8 src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts
-1 src/main/runtime/rpc/server/runtime-rpc-mobile-devices.ts
-1 src/main/runtime/rpc/server/runtime-rpc-network-exposure.ts
-1 src/main/runtime/rpc/server/runtime-rpc-request-admission.ts
-1 src/main/runtime/rpc/server/runtime-rpc-share-dispatch.ts
+4 src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts
+1 src/main/runtime/rpc/server/runtime-rpc-parts.ts # moved from runtime-rpc-share-dispatch.ts
 1 src/main/runtime/rpc/server/serve-network-source-policy.ts
+5 src/main/runtime/rpc/server/websocket-listener.ts # moved from runtime-rpc-lifecycle.ts and runtime-rpc-network-exposure.ts
 1 src/main/runtime/rpc/transports/websocket/static-web-client-handler.ts
 1 src/main/runtime/rpc/transports/websocket/ws-transport.ts
 2 src/main/runtime/session-construction/agent-session/runtime-agent-session-resumption.ts
