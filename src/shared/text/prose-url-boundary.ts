@@ -68,6 +68,10 @@ const PORT_BEFORE_CJK_PROSE = new RegExp(
   'u'
 )
 
+// `/2024年` can be a title, but an issue, PR, MR or commit id under `owner/repo/` ends at its last digit.
+const REPOSITORY_ITEM_URL =
+  /^[^/]+\/(?:[^/]+\/){2,}(?:(?:issues|pull|merge_requests)\/\d+|commit\/[\da-f]{7,40})/
+
 export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)
 }
@@ -102,6 +106,7 @@ function cjkProseCutIndex(text: string, hostStart: number): number {
   const slash = body.lastIndexOf('/')
   const lastDot = body.lastIndexOf('.', end - 1)
   const lastAt = body.lastIndexOf('@')
+  const repositoryItemEnd = REPOSITORY_ITEM_URL.exec(body)?.[0].length
   let depth = 0
   for (const match of body.matchAll(CJK_BOUNDARY_OR_PAREN)) {
     if (match[0] === '(') {
@@ -113,7 +118,8 @@ function cjkProseCutIndex(text: string, hostStart: number): number {
       const boundary =
         slash === -1 && match[1] !== '*'
           ? lastDot > lastAt && match.index > lastDot
-          : match.index > Math.max(slash, lastDot) && /[A-Za-z*]/.test(match[1])
+          : match.index > Math.max(slash, lastDot) &&
+            (/[A-Za-z*]/.test(match[1]) || match.index + 1 === repositoryItemEnd)
       if (boundary) {
         return hostStart + match.index + 1
       }
