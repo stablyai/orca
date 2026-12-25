@@ -262,6 +262,41 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     expect(awaiting(sent.message.id)).toBeNull()
   })
 
+  it('refuses a reply a re-paired computer would drop, until an ask opens a conversation there', async () => {
+    const replyAs = (side: typeof rig.server, address: string, id: string, body: string) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+      ORCHESTRATION_REPLY_METHOD.handler({ id, body }, {
+        runtime: side.runtime,
+        orchestrationCaller: sessionCaller(address)
+      } as RpcContext)
+    const docsMail = () => rig.computer.db.getUnreadMessages(DOCS_HOME).map((mail) => mail.body)
+    await allowed()
+    const sent = await ask()
+    await vi.waitFor(() => expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+    await replyAs(rig.computer, DOCS_HOME, sent.message.id, 'docs/install.md')
+    await vi.waitFor(() => expect(askerMail()).toEqual(['docs/install.md']))
+    const [answer] = rig.server.db.getUnreadMessages(ASKER)
+
+    Object.assign(state, { pairing: 'fingerprint_b', deviceId: 'device_b' })
+    await vi.waitFor(() =>
+      expect(listeningClients(rig.server.runtime, 'install_a').map((c) => c.fingerprint)).toEqual([
+        'fingerprint_b'
+      ])
+    )
+
+    await expect(replyAs(rig.server, ASKER, answer!.id, 'Lost')).rejects.toMatchObject({
+      code: 'request_mismatch',
+      data: { effectsApplied: false }
+    })
+    expect(askerMail()).toEqual(['docs/install.md'])
+
+    await ask({ subject: 'And the changelog?' })
+    await vi.waitFor(() => expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+    await replyAs(rig.server, ASKER, answer!.id, 'Thanks')
+    await vi.waitFor(() => expect(docsMail()).toContain('Thanks'))
+    expect(docsMail()).not.toContain('Lost')
+  })
+
   it.each(['not_now', 'deny'])(
     '%s declines only the held ask with "Declined on <computer>.", leaves the switch unset, and the next ask prompts again',
     async (decision) => {

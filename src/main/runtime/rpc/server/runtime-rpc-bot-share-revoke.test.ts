@@ -170,6 +170,7 @@ describe('revoking a teammate’s share devices', () => {
       provisionBotSharePhone: vi.fn(),
       revokeBotSharePhone: vi.fn(),
       reachedAccounts: vi.fn(),
+      isPairingGone: vi.fn(() => false),
       isOwnerDevice: vi.fn(),
       teammateOfDevice: vi.fn(() => null),
       revokeBotShareDevices: vi.fn(async () => {

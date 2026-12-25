@@ -354,7 +354,8 @@ describe('agents here messaging agents on a paired computer', () => {
     ).toEqual(['Second question'])
   })
 
-  it('queues a reply under the pairing the computer pulls with after a re-pair', async () => {
+  /** Asks the computer, which answers; the asker's unread answer. */
+  async function askedAndAnswered() {
     await pull()
     await ask({ type: 'question' })
     const [item] = (await pull()).items
@@ -363,7 +364,7 @@ describe('agents here messaging agents on a paired computer', () => {
         {
           conversationId: item!.conversationId,
           sequence: 1,
-          messageId: 'msg_answer_2',
+          messageId: 'msg_answer',
           kind: 'peer_mail',
           payload: JSON.stringify({
             senderLabel: 'Literature on Client A',
@@ -375,37 +376,81 @@ describe('agents here messaging agents on a paired computer', () => {
         }
       ]
     })
-    const [answer] = db.getUnreadMessages('term_s')
-    const repaired = { deviceId: 'device_a2', fingerprint: 'fp_a2' }
+    return db.getUnreadMessages('term_s')[0]!.id
+  }
+
+  const reply = (id: string) =>
+    local('orchestration.reply', { id, body: 'Thanks.', from: 'term_s' })
+  const repliesQueued = () =>
+    db.db
+      .prepare("SELECT COUNT(*) AS n FROM federation_relay_items WHERE kind = 'client_reply'")
+      .get()?.n
+  const REFUSED = {
+    ok: false,
+    error: { code: 'request_mismatch', data: { effectsApplied: false } }
+  }
+
+  function restart() {
+    runtime = new OrcaRuntimeService(null)
+    vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockReturnValue(ASKER_PANE)
+    vi.spyOn(runtime, 'getTerminalPaneKey').mockReturnValue(ASKER_PANE)
+    runtime.setOrchestrationDb(db)
+    dispatcher = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
+  }
+
+  it('refuses a reply after two re-pairs and a restart, then follows a new ask', async () => {
+    const answer = await askedAndAnswered()
     await fromClient(
       'orchestration.peerMailPull',
       { waitMs: 0, clientAsks: asks('session_2', { previousPairing: 'fp_a' }) },
-      repaired
+      { deviceId: 'device_b', fingerprint: 'fp_b' }
     )
-    // That session ends, and the next one no longer names the pairing it replaced.
-    const gone = new AbortController()
-    gone.abort()
-    await fromClient(
-      'orchestration.peerMailPull',
-      { waitMs: 0, clientAsks: asks('session_2') },
-      { ...repaired, signal: gone.signal }
-    )
-    await fromClient(
-      'orchestration.peerMailPull',
-      { waitMs: 0, clientAsks: asks('session_3') },
-      repaired
-    )
+    const current = { deviceId: 'device_c', fingerprint: 'fp_c' }
+    const pullCurrent = (extra = {}) =>
+      fromClient(
+        'orchestration.peerMailPull',
+        { waitMs: 0, clientAsks: asks('session_3', extra) },
+        current
+      )
+    await pullCurrent({ previousPairing: 'fp_b' })
+    restart()
 
-    await local('orchestration.reply', { id: answer!.id, body: 'Thanks.', from: 'term_s' })
+    expect(await reply(answer)).toMatchObject(REFUSED)
+    await pullCurrent()
+    expect(await reply(answer)).toMatchObject(REFUSED)
+    expect(repliesQueued()).toBe(0)
+    expect(db.getUnreadMessages('term_s').map((message) => message.id)).toEqual([answer])
 
-    const pulled = await fromClient(
-      'orchestration.peerMailPull',
-      { waitMs: 0, clientAsks: asks('session_3') },
-      repaired
-    )
+    await ask({ subject: 'New question' })
+    restart()
+    expect(await reply(answer)).toMatchObject({ ok: true })
+    const pulled = await pullCurrent()
     expect(
       Pulled.parse(pulled.ok ? pulled.result : null).items.map((queued) => queued.kind)
-    ).toEqual(['client_reply'])
+    ).toEqual(['client_ask', 'client_reply'])
+  })
+
+  it('refuses a reply once the pairing is gone, and keeps one for a computer a copy claimed to replace', async () => {
+    const answer = await askedAndAnswered()
+    const gone = vi.fn((deviceId: string) => deviceId === 'device_a')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+    runtime.botShareDevices = { isPairingGone: gone } as unknown as typeof runtime.botShareDevices
+    await settleOffline()
+    expect(await reply(answer)).toMatchObject(REFUSED)
+    expect(repliesQueued()).toBe(0)
+    gone.mockReturnValue(false)
+
+    await fromClient(
+      'orchestration.peerMailPull',
+      { waitMs: 0, clientAsks: asks('copy', { previousPairing: 'fp_a' }) },
+      { deviceId: 'device_copy', fingerprint: 'fp_copy' }
+    )
+    await pull('session_back')
+    restart()
+    expect(await reply(answer)).toMatchObject({ ok: true })
+    expect((await pull('session_later')).items.map((queued) => queued.kind)).toContain(
+      'client_reply'
+    )
   })
 
   it('queues a reply while the computer is offline, for its next pull', async () => {
