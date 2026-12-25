@@ -143,14 +143,13 @@ export function useMobileWorkerAutoClose(
       : 0
     let worker: boolean | undefined
     return pollWorkerAutoClose(
-      // A failed read says nothing about the worker, so the poll keeps what was last known.
       () =>
         requestMobileWorkerAutoClose(client, subject)
           .then((reply) => {
             worker = reply.worker
             return reply.state
           })
-          .catch(() => readPublishedWorkerAutoClose(key)),
+          .catch(() => null),
       (next) => {
         const intervalMs = workerAutoClosePollIntervalMs(next)
         nextPollRef.current = {
