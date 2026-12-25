@@ -112,13 +112,19 @@ export async function relayChatForkTranscript(
     committed = true
     return { exported, importId, placed }
   } finally {
-    const pendingImport = committed ? null : importId
-    await Promise.allSettled([
-      settle(() => sourceCall('aiVault.releaseChatForkExport', { exportId: exported.exportId })),
-      ...(pendingImport
-        ? [settle(() => targetCall('aiVault.cancelChatForkImport', { importId: pendingImport }))]
-        : [])
-    ])
+    const released = settle(() =>
+      sourceCall('aiVault.releaseChatForkExport', { exportId: exported.exportId })
+    ).catch(() => undefined)
+    // A placed copy launches now; only an unplaced one waits, so its cancel reaches the target.
+    if (!committed) {
+      const pendingImport = importId
+      await Promise.allSettled([
+        released,
+        ...(pendingImport
+          ? [settle(() => targetCall('aiVault.cancelChatForkImport', { importId: pendingImport }))]
+          : [])
+      ])
+    }
   }
 }
 
