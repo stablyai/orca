@@ -1,5 +1,9 @@
 import type { Bot } from '../../../../shared/bot-types'
-import { botHomeOfSession } from '../../../../shared/bots/bot-home-of'
+import {
+  BOT_HOME_NAME,
+  botHomeOfSession,
+  legacyTeammateHomeNames
+} from '../../../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
@@ -70,6 +74,17 @@ export function structuredChatNamingDeps(
       return bot
         ? botHomeOfSession(bot, record.sessionId, createChatOrcaSessionIdResolver()) !== null
         : false
+    },
+    isBotHomeName: (record, name) => {
+      const bot = botOfHomeWorkspace(getStore().getBots?.() ?? [], record.location.workspaceId)
+      return (
+        bot !== null &&
+        (name === BOT_HOME_NAME ||
+          (bot.shares ?? []).some(
+            (share) =>
+              share.kind === 'account' && legacyTeammateHomeNames(bot, share).includes(name)
+          ))
+      )
     },
     generate: async (record, firstPrompt, shouldExecute) => {
       // Unsupported execution contexts keep the seed regardless of native naming settings.
