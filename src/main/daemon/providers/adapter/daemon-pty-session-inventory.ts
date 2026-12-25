@@ -142,7 +142,7 @@ export class DaemonPtySessionInventory {
         ],
         missingNamedPipe ? 'windows_named_pipe_missing' : undefined
       )
-      if (await this.parts.hasHandedOver?.()) {
+      if (this.parts.hasHandedOver && (await this.parts.hasHandedOver())) {
         this.parts.client.legacyReleaseListeners.forEach((notify) => notify(false))
         return []
       }
