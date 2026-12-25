@@ -4,7 +4,7 @@
 // automation's prompt names no place here (its record can't say which thread its results answer).
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { BotRequestAsker } from '../../../../../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../../../../../shared/bots/access/bot-acts-for'
 import {
   readBotActingTurnWithin,
   type BotWakingPlace
