@@ -36,13 +36,16 @@ export const createBotCommandHandlers: AppCommandGroup = (claim, floatingWorkspa
       return false
     }
     return claim('bot.search', () => {
-      const palette = paletteOpen ? readLivePaletteBotScope() : null
+      if (!paletteOpen) {
+        openModal('worktree-palette', { floatingWorkspaceFocused, scope: 'bots' })
+        return
+      }
+      // Null while the palette loads: reopening it then would drop what its loading field holds.
+      const palette = readLivePaletteBotScope()
       if (palette?.scoped) {
         closeModal()
-      } else if (palette) {
-        palette.narrowToBots()
       } else {
-        openModal('worktree-palette', { floatingWorkspaceFocused, scope: 'bots' })
+        palette?.narrowToBots()
       }
     })
   }
