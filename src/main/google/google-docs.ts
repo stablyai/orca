@@ -232,10 +232,9 @@ export async function replaceInDoc(
       problems.push(`${timesInDoc}, or pass --all.`)
     } else if (!args.suggest && index < args.pairs.length - 1) {
       // Suggest mode: how Google matches later pairs against pending suggestions is unverified.
-      const result = await preview.replace(found, pair.new)
-      if (result !== 'replaced') {
+      if (!(await preview.replace(found, pair.new))) {
         // Later pairs can't be checked without this one.
-        problems.push(result === 'splits-letter' ? notInDoc : `${timesInDoc}.`)
+        problems.push(`${timesInDoc}.`)
         break
       }
     }

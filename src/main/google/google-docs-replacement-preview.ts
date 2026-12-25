@@ -84,11 +84,8 @@ export async function createDocReplacementPreview(
       return { count, found }
     },
 
-    /** After any other answer than 'replaced', the preview is unusable. */
-    async replace(
-      found: readonly FoundText[],
-      replacement: string
-    ): Promise<'replaced' | 'splits-letter' | 'too-large'> {
+    /** False when the text would grow too large; the preview is unusable after that. */
+    async replace(found: readonly FoundText[], replacement: string): Promise<boolean> {
       for (const { foldedNeedle, text, starts } of found) {
         const { original } = text
         const sourceOffset = sourceOffsets(text)
@@ -96,23 +93,24 @@ export async function createDocReplacementPreview(
         let parts: string[] = []
         let from = 0
         for (const at of starts) {
+          if (yieldDue(STEP_UNITS)) {
+            await pause()
+          }
           const start = sourceOffset(at)
           const end = sourceOffset(at + foldedNeedle.length)
+          // How Google matches part of such a letter is unknown, so the letter stays as it is.
           if (start === undefined || end === undefined) {
-            return 'splits-letter'
+            continue
           }
           size += replacement.length - (end - start)
           if (size > maxCodeUnits) {
-            return 'too-large'
+            return false
           }
           parts.push(original.slice(from, start), replacement)
           from = end
           if (parts.length >= JOIN_AFTER_PARTS) {
             chunks.push(parts.join(''))
             parts = []
-          }
-          if (yieldDue(STEP_UNITS)) {
-            await pause()
           }
         }
         chunks.push(...parts, original.slice(from))
@@ -123,7 +121,7 @@ export async function createDocReplacementPreview(
         }
         text.folded = fold(text.original)
       }
-      return 'replaced'
+      return true
     }
   }
 }

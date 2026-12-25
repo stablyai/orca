@@ -107,14 +107,6 @@ const refused: {
       { old: 'beta', new: 'done' },
       { old: '$&', new: 'final' }
     ]
-  },
-  {
-    name: 'a partial lowercase expansion cannot prove a later preview',
-    original: 'İ beta\n',
-    pairs: [
-      { old: 'i', new: 'alpha' },
-      { old: 'beta', new: 'gamma' }
-    ]
   }
 ]
 
@@ -158,6 +150,17 @@ it('validates every replacement against earlier replacements before changing the
     ]
   })
   expect(unicode.saved()).toBe('İ two\n')
+
+  const partOfLetter = documentApi(['YENİ\n', 'yeni\n', 'foo\n'])
+  await replaceInDoc(partOfLetter.api, {
+    ref: 'document-123456789012345',
+    pairs: [
+      { old: 'yeni', new: 'eski' },
+      { old: 'foo', new: 'bar' }
+    ],
+    all: true
+  })
+  expect(partOfLetter.saved()).toBe('YENİ\neski\nbar\n')
 })
 
 it('checks every suggested pair against the original text', async () => {
