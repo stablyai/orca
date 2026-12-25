@@ -169,6 +169,11 @@ export type RuntimeApi = {
     onBrowserClientHostLost?: (callback: (event: BrowserClientHostLostEvent) => void) => () => void
     // Resume/online events advance only pending shared-control reconnect timers.
     retryConnectionsNow?: () => Promise<void>
+    /** Re-reads one remote host whose Antigravity naming push paused on an uncertain update. */
+    reconcileChatNamingPush?: (args: {
+      environmentId: string
+      pairingRevision: number
+    }) => Promise<void>
     call: (args: {
       selector: string
       method: string

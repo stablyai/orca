@@ -34,7 +34,11 @@ export function recordSwitchWrites(writes: SwitchWrites, updates: Partial<Global
 export const shouldRollbackSettingsOnIndeterminate = (
   updates: Partial<GlobalSettings>,
   enablingRail: boolean
-): boolean => enablingRail || 'agentCliUpdateMode' in updates || 'agentHookAdmission' in updates
+): boolean =>
+  enablingRail ||
+  'agentCliUpdateMode' in updates ||
+  'agentHookAdmission' in updates ||
+  'remoteHostChatNamingPushState' in updates
 
 /** Restores the keys a failed flush wrote unless a later write already replaced them. */
 export function createSettingsFlushRollback(

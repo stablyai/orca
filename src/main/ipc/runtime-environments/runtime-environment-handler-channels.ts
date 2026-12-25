@@ -44,5 +44,6 @@ export const RUNTIME_ENVIRONMENT_HANDLER_CHANNELS = [
   'runtimeEnvironments:moveOrcadDelta',
   'runtimeEnvironments:keepOrcadServerVersion',
   'runtimeEnvironments:allowOrcadMoveLeavingBehind',
-  'runtimeEnvironments:retryConnectionsNow'
+  'runtimeEnvironments:retryConnectionsNow',
+  'runtimeEnvironments:reconcileChatNamingPush'
 ] as const

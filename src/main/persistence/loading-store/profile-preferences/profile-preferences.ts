@@ -1,5 +1,6 @@
 import { notifySettingsApplied, type SettingsAppliedListener } from './settings-applied-listeners'
 import { flushProfileSettings, type SettingsFlushOptions } from './settings-flush'
+import * as conditional from './settings-conditional-update'
 import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
@@ -75,9 +76,10 @@ export class ProfilePreferences {
 
   getSettings(): GlobalSettings {
     const { runtime, committedHooks } = this[profilePreferencesContext]
-    return committedHooks
+    const settings = committedHooks
       ? { ...runtime.state.settings, ...committedHooks }
       : runtime.state.settings
+    return conditional.visibleSettings(settings)
   }
 
   onSettingsChanged(

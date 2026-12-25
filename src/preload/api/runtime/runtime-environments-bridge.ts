@@ -147,6 +147,10 @@ export const runtimeEnvironmentsApi = {
   },
   retryConnectionsNow: (): Promise<void> =>
     ipcRenderer.invoke('runtimeEnvironments:retryConnectionsNow'),
+  reconcileChatNamingPush: (args: {
+    environmentId: string
+    pairingRevision: number
+  }): Promise<void> => ipcRenderer.invoke('runtimeEnvironments:reconcileChatNamingPush', args),
   call: (args: {
     selector: string
     method: string

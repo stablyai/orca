@@ -1,6 +1,7 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ProfilePreferences, ProfilePreferencesContext } from './profile-preferences'
 import { notifySettingsApplied } from './settings-applied-listeners'
+import * as conditional from './settings-conditional-update'
 import {
   createSettingsFlushRollback,
   shouldRollbackSettingsOnIndeterminate
@@ -12,6 +13,7 @@ export type SettingsFlushOptions = {
   deriveUpdates?: (current: GlobalSettings) => Partial<GlobalSettings>
   onCommitted?: () => void
   shouldUpdate?: (current: GlobalSettings) => boolean
+  rejectIfSkipped?: boolean
 }
 
 export async function flushProfileSettings(
@@ -26,23 +28,25 @@ export async function flushProfileSettings(
   const enablingRail =
     updates.experimentalAppRail === true && updates.experimentalActivityCenter === true
   const publishLiveChanges = (originWebContentsId?: number): void => {
-    if (options.notifyListeners && changed.length) {
-      const live = new Map(Object.entries(runtime.state.settings))
-      const matches = changed.filter(([key, value]) => Object.is(live.get(key), value))
-      if (matches.length) {
-        notifySettingsChanged(Object.fromEntries(matches), originWebContentsId)
-      }
-    }
+    conditional.publishLiveChanges(
+      runtime,
+      changed,
+      options.notifyListeners,
+      originWebContentsId,
+      notifySettingsChanged
+    )
   }
-  await runtime.runDurableMutation(() => {
+  let reveal: (() => void) | undefined
+  const mutation = runtime.runDurableMutation(() => {
     const previous = runtime.state.settings
     if (options.shouldUpdate && !options.shouldUpdate(previous)) {
-      return { value: undefined, persist: false }
+      return { value: false, persist: false }
     }
     if (options.deriveUpdates) {
       updates = { ...updates, ...options.deriveUpdates(previous) }
     }
     const next = owner.updateSettings(updates)
+    reveal = conditional.stageNamingWrite(previous, next)
     // Launches and startup can read settings while a durable save is still tentative.
     if (
       updates.agentHookAdmission?.version === 3 ||
@@ -62,7 +66,7 @@ export async function flushProfileSettings(
     const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
     // Never let a later unrelated flush persist an unconfirmed choice.
     return {
-      value: undefined,
+      value: true,
       writtenHostIds: [],
       rollback: () => {
         context.committedHooks = undefined
@@ -83,7 +87,9 @@ export async function flushProfileSettings(
         !!context.committedHooks || shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
     }
   })
+  const applied = await mutation.finally(() => reveal?.())
   context.committedHooks = undefined
+  conditional.assertSettingsUpdateApplied(applied, options.rejectIfSkipped)
   options.onCommitted?.()
   publishLiveChanges(options.originWebContentsId)
   return owner.getSettings()

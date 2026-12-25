@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -100,8 +107,12 @@ export function useServerSettingValue<T>(args: {
           : { state: 'error' }
     }))
   }, [])
+  const selectedOwner = useRef(ownerKey)
+  useLayoutEffect(() => {
+    selectedOwner.current = ownerKey
+  }, [ownerKey])
   const retry = useCallback(() => {
-    if (!ownerKey) {
+    if (!ownerKey || selectedOwner.current !== ownerKey) {
       return
     }
     setRemote((prev) =>
@@ -234,6 +245,7 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   setting: HostSetting<HostOwnedSettings[K]>
   /** The host reports the value but would refuse a write (an older host). Rows that ignore this still show the value. */
   readOnly: boolean
+  refresh?: () => void
   update: (value: HostOwnedSettings[K]) => Promise<void>
 } {
   const { owner, settingKey, localSettings, updateLocalSettings, updateFailedMessage } = args
@@ -274,6 +286,7 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   return {
     setting:
       reported.state === 'ready' ? { state: 'ready', value: reported.value.value } : reported,
+    refresh: remote.retry,
     readOnly: reported.state === 'ready' && !reported.value.writable,
     update: (value) => remote.update({ [settingKey]: value }, { value, writable: true })
   }

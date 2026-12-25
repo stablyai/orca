@@ -83,6 +83,28 @@ describe('Store', () => {
     rmSync(testState.dir, { recursive: true, force: true })
   })
 
+  it('keeps a paused journal visible during a failed settlement write', async () => {
+    const paused = { host: { pending: true, uncertain: true } }
+    writeDataFile({ settings: { remoteHostChatNamingPushState: paused } })
+    const store = createStore()
+    await store.flushPendingOrThrowAsync()
+    let duringWrite: unknown
+    vi.spyOn(
+      ProfileStateSqliteAuthority.prototype,
+      'writeSerializedDomains'
+    ).mockImplementationOnce(() => {
+      duringWrite = store.getSettings().remoteHostChatNamingPushState
+      throw new Error('settlement failed')
+    })
+    await expect(
+      store.updateSettingsAndFlush({
+        remoteHostChatNamingPushState: { host: { snapshot: true } }
+      })
+    ).rejects.toThrow('settlement failed')
+    expect(duringWrite).toEqual(paused)
+    expect(store.getSettings().remoteHostChatNamingPushState).toEqual(paused)
+  })
+
   it('keeps Orca cleanup off after a failed opt-in, another save and a restart', async () => {
     writeDataFile({
       settings: {

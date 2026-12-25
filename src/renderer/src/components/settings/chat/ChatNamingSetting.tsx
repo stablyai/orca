@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
@@ -7,9 +8,10 @@ import { chatAgentNamingPath } from '../../../../../shared/source-control/ai/gen
 import { isNativeChatAgent } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { useTranslate } from '@/i18n/use-translate'
+import { Button } from '@/components/ui/button'
+import { antigravityNamingCopy } from './antigravity-naming-copy'
+import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SourceControlActionRecipeRow } from '../source-control/SourceControlActionRecipeRow'
 import { useGlobalTextActionRecipeDraft } from '../source-control/use-global-text-action-recipe-draft'
 import { CustomAgentCommandField } from '../source-control/CustomAgentCommandField'
@@ -177,6 +179,40 @@ export function ChatNamingSetting({
     '{{host}} uses this computer’s setting. Select this computer in the Host menu to edit it.',
     { host: hostLabel }
   )
+  const pausedRevision = environmentId
+    ? (settings.remoteHostChatNamingPushState?.[environmentId]?.pairingRevision ??
+      remoteNaming.pairingRevision)
+    : undefined
+  const namingPushEntry = environmentId
+    ? settings.remoteHostChatNamingPushState?.[environmentId]
+    : undefined
+  const namingPushPaused =
+    environmentId !== null && !followsThisComputer && namingPushEntry?.uncertain === true
+  const namingPushUnsent =
+    environmentId !== null &&
+    !followsThisComputer &&
+    namingPushEntry?.unsent === true &&
+    namingPushEntry?.uncertain !== true
+  const [pendingResyncs, setPendingResyncs] = useState<string[]>([])
+  const resyncKey = `${environmentId}@${pausedRevision}`
+  const resyncing = pendingResyncs.includes(resyncKey)
+  const resyncChatNaming = async (): Promise<void> => {
+    if (resyncing || !environmentId || pausedRevision === undefined) {
+      return
+    }
+    setPendingResyncs((keys) => [...keys, resyncKey])
+    try {
+      await window.api.runtimeEnvironments.reconcileChatNamingPush?.({
+        environmentId,
+        pairingRevision: pausedRevision
+      })
+      antigravityNaming.refresh?.()
+    } catch (error) {
+      console.error('Failed to resync chat naming', error)
+      toast.error(t('settings.chat.names.resyncFailed', 'Could not resync chat naming.'))
+    }
+    setPendingResyncs((keys) => keys.filter((key) => key !== resyncKey))
+  }
   // Skip the whole group, not just its row, so a filtered-out row leaves no titled empty card.
   if (!forceVisible && !dirty && !matchesSettingsSearch(query, [searchEntry])) {
     return null
@@ -245,6 +281,43 @@ export function ChatNamingSetting({
             antigravityNaming.readOnly
           }
           onChange={() => void antigravityNaming.update(!antigravityEnabled)}
+        />
+      ) : null}
+      {namingPushPaused || namingPushUnsent ? (
+        <SettingsRow
+          label={
+            namingPushUnsent
+              ? t('settings.chat.names.unsentLabel', 'Naming change not sent')
+              : t('settings.chat.names.uncertainLabel', 'Naming sync paused')
+          }
+          description={
+            namingPushUnsent
+              ? t(
+                  'settings.chat.names.unsentDescription',
+                  'This computer could not save the Antigravity naming change for {{host}} before sending it, so {{host}} still has its previous setting. Resync tries sending the change again.',
+                  { host: hostLabel }
+                )
+              : t(
+                  'settings.chat.names.uncertainDescription',
+                  'The last Antigravity naming update to {{host}} was not confirmed, so this computer is not overwriting its setting. Resync re-reads the host: this computer then keeps the host value or resumes pushing.',
+                  { host: hostLabel }
+                )
+          }
+          control={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={
+                resyncing ||
+                pausedRevision === undefined ||
+                !window.api.runtimeEnvironments.reconcileChatNamingPush
+              }
+              onClick={() => void resyncChatNaming()}
+            >
+              {t('settings.chat.names.resync', 'Resync now')}
+            </Button>
+          }
         />
       ) : null}
       {enabled || dirty ? (
@@ -334,34 +407,4 @@ export function ChatNamingSetting({
 /** Only an agent with a chat that the recipe names runs the Chat name Model and Effort. */
 function chatAgentRunsNamingPick(agent: TuiAgent): boolean {
   return isNativeChatAgent(agent) && chatAgentNamingPath(agent) === 'cli'
-}
-
-/** Where a naming run's usage lands depends on the saved Antigravity sign-in method. */
-function antigravityNamingCopy(
-  t: Translate,
-  method: AntigravityChatAuthConfig['method'] | undefined
-): string {
-  switch (method) {
-    case 'oauth-business':
-      return t(
-        'settings.chat.names.antigravityEnterprise',
-        'Antigravity names chats from the first message using your Gemini Enterprise quota.'
-      )
-    case 'gemini-api-key':
-      return t(
-        'settings.chat.names.antigravityApiKey',
-        'Antigravity names chats from the first message, billed to your Gemini API key.'
-      )
-    case 'agent-platform':
-      return t(
-        'settings.chat.names.antigravityAgentPlatform',
-        'Antigravity names chats from the first message, billed to your Google Cloud project.'
-      )
-    case 'oauth-personal':
-    case undefined:
-      return t(
-        'settings.chat.names.antigravityGoogle',
-        'Antigravity names chats from the first message using your Google account’s Antigravity quota.'
-      )
-  }
 }

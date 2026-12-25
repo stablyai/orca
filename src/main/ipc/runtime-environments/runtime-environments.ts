@@ -33,6 +33,7 @@ import {
 import { resetSharedControlSupport } from './connections/runtime-environment-shared-control-support'
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
+import { registerRemoteRuntimeChatNamingPush } from './chat-naming/remote-runtime-chat-naming-wiring'
 import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
 import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
 import { keptSharedHostEnvironmentIds } from '../../../shared/remote-runtime/pairing/shared-host-keys'
@@ -309,6 +310,7 @@ export async function registerRuntimeEnvironmentHandlers(
     getUserDataPath,
     invalidateTransport: invalidateRuntimeEnvironmentTransport
   })
+  registerRemoteRuntimeChatNamingPush({ store, getUserDataPath })
   registerRuntimeEnvironmentSubscriptionHandlers({
     createAssociationObserver: (environmentId, identity) =>
       createAiVaultAssociationObserver(environmentId, identity, invalidateAiVaultHostLegCache),

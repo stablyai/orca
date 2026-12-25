@@ -17,14 +17,16 @@ export function createWslOrcadHostPushQueue(): WslOrcadHostPushQueue {
 export function pushToWslOrcadHostWithRetry(
   queue: WslOrcadHostPushQueue,
   environmentId: string,
-  pushOnce: () => Promise<void>,
+  pushOnce: (isLatest: () => boolean) => Promise<void>,
   onFailure: (error: unknown) => void,
   retryDelaysMs: readonly number[] = WSL_HOST_PUSH_RETRY_DELAYS_MS
 ): Promise<void> {
   const generation = (queue.generations.get(environmentId) ?? 0) + 1
   queue.generations.set(environmentId, generation)
+  const isLatest = () => queue.generations.get(environmentId) === generation
+  const run = () => pushOnce(isLatest)
   const attempt = (index: number): Promise<void> =>
-    runKeyedSerializedOperation(queue.pending, environmentId, pushOnce).catch((error: unknown) => {
+    runKeyedSerializedOperation(queue.pending, environmentId, run).catch((error: unknown) => {
       onFailure(error)
       const delay = retryDelaysMs[index]
       if (delay === undefined) {
@@ -32,7 +34,7 @@ export function pushToWslOrcadHostWithRetry(
       }
       const timer = setTimeout(() => {
         // A newer push already carries the current value.
-        if (queue.generations.get(environmentId) === generation) {
+        if (isLatest()) {
           void attempt(index + 1)
         }
       }, delay)

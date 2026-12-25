@@ -1222,7 +1222,13 @@
         "antigravityAgentPlatform": "Antigravity names chats from the first message, billed to your Google Cloud project.",
         "antigravityGoogle": "Antigravity names chats from the first message using your Google account’s Antigravity quota.",
         "followsThisComputer": "{{host}} uses this computer’s setting. Select this computer in the Host menu to edit it.",
-        "antigravityRemoteHost": "Antigravity names chats from the first message using {{host}}’s Antigravity account."
+        "antigravityRemoteHost": "Antigravity names chats from the first message using {{host}}’s Antigravity account.",
+        "resyncFailed": "Could not resync chat naming.",
+        "uncertainLabel": "Naming sync paused",
+        "uncertainDescription": "The last Antigravity naming update to {{host}} was not confirmed, so this computer is not overwriting its setting. Resync re-reads the host: this computer then keeps the host value or resumes pushing.",
+        "unsentLabel": "Naming change not sent",
+        "unsentDescription": "This computer could not save the Antigravity naming change for {{host}} before sending it, so {{host}} still has its previous setting. Resync tries sending the change again.",
+        "resync": "Resync now"
       },
       "providers": {
         "title": "Providers",
