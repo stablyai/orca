@@ -302,9 +302,9 @@ export class EmulatorBridge {
   }
 
   /** The device `kill` or `shutdown` would stop, and the worktrees attached to or attaching it. */
-  async targetInUse(opts: EmulatorTargetOpts): Promise<{ udid: string; worktreeIds: string[] }> {
+  async targetInUse(opts: EmulatorTargetOpts): Promise<{ udid: string; holders: () => string[] }> {
     const { udid } = await this.resolveTargetUdid(opts)
-    return { udid, worktreeIds: await this.occupancy.holdersOf(udid) }
+    return { udid, holders: await this.occupancy.holdersOf(udid) }
   }
 
   private async resolveTargetUdid(

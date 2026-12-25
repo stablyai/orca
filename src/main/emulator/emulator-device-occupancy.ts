@@ -40,8 +40,10 @@ export class EmulatorDeviceOccupancy {
     }
   ) {}
 
-  async holdersOf(device: string): Promise<string[]> {
-    return this.holders((await this.resolve(device)).ids)
+  /** Read the holders right before acting on them: another command may have ended one since. */
+  async holdersOf(device: string): Promise<() => string[]> {
+    const { ids } = await this.resolve(device)
+    return () => this.holders(ids)
   }
 
   /** Claims a device for an attach; `exclusive` refuses one another workspace has. */

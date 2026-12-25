@@ -430,6 +430,17 @@ describe('stopping a simulator other workspaces share', () => {
     expect(sim.stoppedHelpers).toEqual(['SIM-A'])
   })
 
+  it('stops the helper when the last two workspaces kill at once', async () => {
+    const { bridge, share, commands } = commandsFor(iosHost(['SIM-A']))
+    await share('wt1')
+    await share('wt2')
+
+    await Promise.all(['wt1', 'wt2'].map((worktree) => commands.emulatorKill({ worktree })))
+
+    expect(sim.stoppedHelpers).toEqual(['SIM-A'])
+    expect(bridge.isDeviceOccupiedByOther(undefined, 'SIM-A')).toBe(false)
+  })
+
   it('refuses a shutdown while another workspace is attached, unless forced', async () => {
     const { bridge, share, commands } = commandsFor(iosHost(['SIM-A']))
     await share('wt1')

@@ -28,10 +28,12 @@ export async function stopEmulatorDevice(
   params: EmulatorStopParams,
   worktreeId: string | undefined
 ): Promise<EmulatorStopResult> {
-  const { udid, worktreeIds } = await bridge.targetInUse({
+  const { udid, holders } = await bridge.targetInUse({
     device: params.device ?? params.emulator,
     worktreeId
   })
+  // Read and detach stay synchronous, so of the last two workspaces killing at once one stops the helper.
+  const worktreeIds = holders()
   const others = worktreeIds.filter((id) => id !== worktreeId)
   // A caller that names no workspace may be that one holder itself.
   const inUse = !params.force && others.length > (worktreeId ? 0 : 1)
