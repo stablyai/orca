@@ -15,7 +15,7 @@ import { withTeamSharingOn } from '../bots/team-share/team-sharing-switch.test-f
 import { takesSharePhones } from './connector-share-phones'
 import { connectorHello, connectorHelloSaid } from './connector-hello'
 import { fakeMachine } from './fake-connector-seam.test-fixture'
-import { isRecord } from './connector-poll-client.test-fixture'
+import { isRecord } from '#shared/validation/record'
 
 function helloOf(hostKey: (() => string | null) | null): Record<string, unknown> {
   const machine = fakeMachine(() => null)

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Pin, PinOff, type LucideIcon } from 'lucide-react-native'
 import { AccessibilityInfo, type AccessibilityActionEvent } from 'react-native'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
@@ -124,6 +124,17 @@ export function useHomeBotPins(
     run: (key, action) => latest.current(key, action)
   }))
 
+  const { showToast } = notice
+  const onFoldPins = useCallback(
+    (folded: boolean) =>
+      void store.foldHomeBotPins(folded).then((before) => {
+        if (!before) {
+          showToast(t('home.bots.pinsNotSaved', 'Couldn’t save pins'))
+        }
+      }),
+    [showToast, t]
+  )
+
   const place = useWhileActive(places.get(menu.key), menu.visible)
   const overlay = (
     <>
@@ -150,7 +161,7 @@ export function useHomeBotPins(
       />
     </>
   )
-  return { folders, titles, places, pinsFolded, onPin, overlay }
+  return { folders, titles, places, pinsFolded, onFoldPins, onPin, overlay }
 }
 
 const NOBODY: ReadonlySet<string> = new Set()

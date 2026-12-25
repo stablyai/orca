@@ -96,8 +96,9 @@ vi.mock('../../wsl/discovery/wsl-distro-registry-id', async (actual) => ({
   ]
 }))
 vi.mock('../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold', () => ({
-  holdWslMoveWindowWrites: () => {},
-  reloadWslMoveWindowWithWritesHeld: (onReloaded: () => void) => onReloaded()
+  lockWslMoveWindows: async () => ({ saved: true, unsavedFiles: [] }),
+  unlockWslMoveWindows: () => {},
+  reloadWslMoveWindowsNow: async () => {}
 }))
 
 /** The orchestrator's driver, which reads the host only once something connected it. */

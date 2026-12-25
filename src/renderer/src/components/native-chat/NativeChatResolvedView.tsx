@@ -1,14 +1,7 @@
-import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
+import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
+import { useShallow } from '@/store/shallow'
 import { useNativeChatDeliveryProjection } from './session/terminal/delivery/use-native-chat-delivery-projection'
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState
-} from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
 import { useNativeChatLaunchDraftSignal } from './drafts/use-native-chat-launch-draft-adoption'
@@ -62,6 +55,7 @@ import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-n
 import { useNativeChatLocalCommandAnswer } from './session/options/terminal/use-native-chat-local-command-answer'
 import { useNativeChatAgentPresenceStatus } from './session/status/use-native-chat-agent-presence'
 import { NativeChatPaneViewMemoryContext } from './pane/ownership/native-chat-pane-view-memory'
+import { useNativeChatPromptCardMemory } from './pane/ownership/use-native-chat-prompt-card-memory'
 import { appStoreActions } from '@/store/actions'
 
 export function NativeChatResolvedView({
@@ -113,13 +107,19 @@ export function NativeChatResolvedView({
   })
   // Use the live session’s reconciled lifecycle for every working-state consumer; an exited agent works on nothing.
   const liveWorking = session.status === 'working' && !agentPresence.exited
-  // Preview the in-progress hook reply before its completed transcript turn arrives.
-  const hookPreview = useAgentStatus(paneKey)?.lastAssistantMessage
-  // Tool stdout/errors ride the same field for status-card previews; they are not the reply.
-  const hookPreviewIsToolOutput = useAgentStatus(paneKey)?.lastAssistantMessageIsToolOutput === true
-  // A coalesced interrupt/restart can stay working; the newer epoch must still clear Stop suppression.
-  const workingEpoch = useAgentStatus(paneKey)?.stateStartedAt ?? null
-  const turnEpoch = useAgentStatus(paneKey)?.turnStartedAt ?? null
+  const { hookPreview, workingEpoch, turnEpoch } = useAgentStatusSelector(
+    paneKey,
+    useShallow((entry) => ({
+      // The same field carries tool output, which must never appear as an assistant reply.
+      hookPreview:
+        liveWorking && entry?.lastAssistantMessageIsToolOutput !== true
+          ? entry?.lastAssistantMessage
+          : undefined,
+      // A coalesced interrupt and restart can stay working while its epoch changes.
+      workingEpoch: entry?.stateStartedAt ?? null,
+      turnEpoch: entry?.turnStartedAt ?? null
+    }))
+  )
   const sendWorkingEpoch =
     (session.hookWorking ?? liveWorking) || session.hookAwaitingInput ? turnEpoch : undefined
   const canSend = useNativeChatCanSend(targetPtyId)
@@ -207,20 +207,11 @@ export function NativeChatResolvedView({
   })
   const { card: shownPromptCard, collapsedCard } = promptCardPresentation
   const mountedPromptCard = shownPromptCard ?? collapsedCard
-  // The memory belongs to the shown occurrence. Hidden by an exit, a phone or a transcript read, it is kept for the
-  // card's return; ended or replaced while this window can answer, it is cleared, so the same question asked again starts clear.
-  const [promptCardMemory] = useState(() => new Map<string, unknown>())
-  const promptCardOwner = mountedPromptCard === null ? null : promptCardPresentation.occurrenceKey
-  const promptCardOwnerRef = useRef<string | null>(null)
   // A transcript card only appears once its read settles, so an absent card is unknown until then.
-  const promptCardOwnerSettled = canSend && !agentPresence.exited && session.readPhase === 'ready'
-  // Layout effect: clear before the new card's form saves its first state.
-  useLayoutEffect(() => {
-    if (promptCardOwnerSettled && promptCardOwnerRef.current !== promptCardOwner) {
-      promptCardOwnerRef.current = promptCardOwner
-      promptCardMemory.clear()
-    }
-  }, [promptCardOwnerSettled, promptCardOwner, promptCardMemory])
+  const promptCardMemory = useNativeChatPromptCardMemory(
+    mountedPromptCard === null ? null : promptCardPresentation.occurrenceKey,
+    canSend && !agentPresence.exited && session.readPhase === 'ready'
+  )
   const composerReady = shownPromptCard === null && targetPtyId !== null && canSend
   const pendingMessages = useMemo(
     () => pendingSendsAsMessages(pending, sessionAfterCommandBoundaries.messages, sendWorkingEpoch),
@@ -237,10 +228,9 @@ export function NativeChatResolvedView({
     return deriveNativeChatStreamingText({
       messages: messagesWithPending,
       previewText: hookPreview,
-      working: liveWorking,
-      previewIsToolOutput: hookPreviewIsToolOutput
+      working: liveWorking
     })
-  }, [messagesWithPending, hookPreview, liveWorking, hookPreviewIsToolOutput])
+  }, [messagesWithPending, hookPreview, liveWorking])
   const sessionWithPending = useMemo<typeof session>(() => {
     if (pending.length === 0 && commandMarkers.length === 0 && !streamingText) {
       return sessionAfterCommandBoundaries
@@ -407,7 +397,10 @@ export function NativeChatResolvedView({
               onStop={stopAgent}
               onOptimisticSend={onOptimisticSend}
               onOptimisticSendCanceled={delivery.cancel}
-              optimisticSendOutcome={delivery}
+              optimisticSendOutcome={{
+                reject: delivery.reject,
+                holdUnconfirmed: delivery.holdUnconfirmed
+              }}
               onSlashCommand={onSlashCommand}
               onSubmitted={revealLatest}
               answerCommandLocally={answerLocally}
@@ -415,7 +408,8 @@ export function NativeChatResolvedView({
               notices={agentPresence.notices}
               sendBlocked={agentPresence.exited}
               launchSeed={{ ...launchDraftSignal, ownsTabWideLaunchDraft, readTerminalDraft }}
-              recallSource={{ messages: sessionWithPending.messages, commands: commandMarkers }}
+              // Recall uses sent prompts plus commands. Streaming assistant text changes on every update.
+              recallSource={{ messages: messagesWithPending, commands: commandMarkers }}
             />
           </div>
         </NativeChatDock>
