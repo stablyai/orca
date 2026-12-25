@@ -1,4 +1,8 @@
 /* Shared markdown also renders sidebar comments, so chat styling stays opt-in. */
+.native-chat-markdown {
+  --chat-paragraph-spacing: calc(var(--spacing) * 2.5 * var(--chat-paragraph-spacing-scale, 1));
+}
+
 .native-chat-markdown :where(strong) {
   color: var(--chat-bold-foreground, currentColor);
 }

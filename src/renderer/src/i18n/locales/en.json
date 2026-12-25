@@ -1412,7 +1412,9 @@
         "softer": "Softer",
         "sharper": "Sharper",
         "terminalControlledHint": "Set by terminal interface.",
-        "terminalControlledTooltip": "Turn off Match terminal interface to customize this."
+        "terminalControlledTooltip": "Turn off Match terminal interface to customize this.",
+        "paragraphSpacing": "Paragraph spacing",
+        "paragraphSpacingDescription": "Space between paragraphs and lists within a reply. 100% keeps the default spacing."
       },
       "editorTheme": {
         "light": "Light editor theme",

@@ -41,3 +41,24 @@ describe('native chat appearance lineHeight persistence', () => {
     })
   })
 })
+
+it('round-trips paragraph spacing independently and resets it without dropping future settings', () => {
+  const saved = normalizeNativeChatAppearanceSettings({
+    paragraphSpacing: 150,
+    lineHeight: 1.8,
+    futureSetting: 'keep'
+  })
+  expect(resolveNativeChatAppearanceSettings(saved)).toMatchObject({
+    paragraphSpacing: 150,
+    lineHeight: 1.8
+  })
+  expect(resetNativeChatAppearanceSettings(saved)).toEqual({ futureSetting: 'keep' })
+  expect(normalizeNativeChatAppearanceSettings({ paragraphSpacing: 100 })).toBeUndefined()
+  expect(normalizeNativeChatAppearanceSettings({ paragraphSpacing: Number.NaN })).toBeUndefined()
+  expect(normalizeNativeChatAppearanceSettings({ paragraphSpacing: 500 })).toEqual({
+    paragraphSpacing: 200
+  })
+  expect(normalizeNativeChatAppearanceSettings({ paragraphSpacing: 0 })).toEqual({
+    paragraphSpacing: 50
+  })
+})
