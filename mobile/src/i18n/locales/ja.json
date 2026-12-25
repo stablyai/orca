@@ -6300,6 +6300,7 @@
       "nothingForYou": "あなたに割り当てられたものはありません"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "キーは、Orca がタスクに使用するコンピューターに保存されます。",
       "connect": "接続",
       "createWorkspaceIn": "ワークスペースの作成先リポジトリ",
       "description": "説明",
@@ -6386,6 +6387,11 @@
       "hostBusy": "このホストは混み合っています。しばらくしてから、もう一度お試しください。"
     },
     "jiraConnect": {
+      "savedTitle": "Jira アカウントを保存しました",
+      "refreshFailed": "まだ Jira を更新できませんでした。",
+      "refreshStillFailed": "再試行しても Jira を更新できませんでした。",
+      "savedTargetMoved": "Jira は保存されていますが、タスクは現在別のコンピューターを使用しています。",
+      "tasksComputerStorageHint": "トークンは、Orca がタスクに使用するコンピューターに保存されます。",
       "title": "Jira を接続",
       "siteUrl": "your-team.atlassian.net",
       "email": "Atlassian のメールアドレス",

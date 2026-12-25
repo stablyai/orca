@@ -179,9 +179,9 @@ M 73 src/shared/orchestration/orchestration-compatibility-evidence.ts
 F 73 0 b0 - 1:1
 M 74 src/shared/agent-hook-listener/providers/claude/claude-hook-plugin.ts
 F 74 0 b0 - 1:1
-M 75 src/main/ipc/pty/host-env/spawn-env-keys.ts
+M 75 src/main/pty/host-env/spawn-env-keys.ts
 F 75 0 b0 - 1:1
-M 76 src/main/ipc/pty/host-env/inherited-orca-identity-env.ts
+M 76 src/main/pty/host-env/inherited-orca-identity-env.ts
 F 76 0 b0 - 1:1
 M 77 src/main/daemon/protocol/daemon-history-replay-pty.ts
 F 77 0 b0 - 1:1
@@ -1241,7 +1241,7 @@ M 573 src/main/wsl/filesystem/wsl-shell-cwd-report.ts
 F 573 0 b0 - 1:1
 M 574 src/main/providers/local-pty/local-pty-shell-ready-wrapper-root.ts
 F 574 0 b0 - 1:1
-M 575 src/main/ipc/pty/host-env/remote-viewer-clipboard-env.ts
+M 575 src/main/pty/host-env/remote-viewer-clipboard-env.ts
 F 575 0 b0 - 1:1
 M 576 src/main/pty/shell-startup/wsl-orca-env.ts
 F 576 0 b0 - 1:1
