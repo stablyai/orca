@@ -7,6 +7,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { AppState } from '../types'
+import { cleanupEphemeralVmRuntimesForDeleted } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
 import { ephemeralVmCleanupErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
@@ -16,7 +17,11 @@ import { isProvisionedRootRuntime } from '../../../../shared/remote-runtime/ephe
 import { RecipeWorkspaceRemovalError } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import { selectWorktreesByRepo } from '../workspaces/catalog/workspace-record-fields'
 
-type RecipeVmRemovalTargets = { knownServerTarget: string | null; directTarget: string | null }
+type RecipeVmRemovalTargets = {
+  knownServerTarget: string | null
+  directTarget: string | null
+  rootWorkspaceId?: string
+}
 
 /** Return null when removing this project on this host leaves no recipe VM to destroy. */
 export function getRecipeVmRemovalTargets(
@@ -25,19 +30,19 @@ export function getRecipeVmRemovalTargets(
   ownerHostId: ExecutionHostId
 ): RecipeVmRemovalTargets | null {
   const knownServerTarget = getRecipeVmSshTargetForHost(state.runtimeEnvironments, ownerHostId)
-  const hasProvisionedRoot = (selectWorktreesByRepo(state)[ownerRepo.id] ?? []).some(
+  const rootWorkspaceId = (selectWorktreesByRepo(state)[ownerRepo.id] ?? []).find(
     (worktree) =>
       (worktree.hostId ?? LOCAL_EXECUTION_HOST_ID) === ownerHostId &&
       worktree.ephemeralVmCheckoutMode === 'provisioned-root'
-  )
+  )?.id
   const directTarget =
     ownerRepo.connectionId && isRuntimeOwnedSshTargetId(ownerRepo.connectionId)
       ? ownerRepo.connectionId
       : null
-  if (!knownServerTarget && !hasProvisionedRoot && !directTarget) {
+  if (!knownServerTarget && !rootWorkspaceId && !directTarget) {
     return null
   }
-  return { knownServerTarget, directTarget }
+  return { knownServerTarget, directTarget, rootWorkspaceId }
 }
 
 /** Destroy backing recipe VM before project removal to prevent leaks. Return false synchronously without a VM; resolve true if VM destruction also removed the owning managed server/catalog. */
@@ -46,25 +51,19 @@ export function destroyRecipeVmBeforeProjectRemoval(
   ownerRepo: Pick<Repo, 'id' | 'connectionId'>,
   ownerHostId: ExecutionHostId,
   workspaceIds: string[],
-  confirmed: boolean
+  confirmedVmRuntimeId?: string
 ): Promise<boolean> | false {
   const targets = getRecipeVmRemovalTargets(state, ownerRepo, ownerHostId)
-  if (!targets) {
+  if (!targets && !confirmedVmRuntimeId) {
     return false
   }
-  return destroyRecipeVm(ownerHostId, workspaceIds, confirmed)
+  return destroyRecipeVm(ownerHostId, workspaceIds, targets, confirmedVmRuntimeId)
 }
 
-async function destroyRecipeVm(
+export async function findDestructibleProjectVm(
   ownerHostId: ExecutionHostId,
-  workspaceIds: string[],
-  confirmed: boolean
-): Promise<boolean> {
-  if (!confirmed) {
-    throw new Error('Confirm VM deletion from the workspace before removing its project.')
-  }
-  const target = ipcOrRuntimeTargetForHostId(ownerHostId)
-  const pairing = target?.kind === 'environment' ? captureRuntimeTargetPairing(target) : null
+  rootWorkspaceId: string
+) {
   const runtimes = await window.api.ephemeralVm.listRuntimes()
   const matches = runtimes.filter(
     (runtime) =>
@@ -72,34 +71,82 @@ async function destroyRecipeVm(
         toRuntimeExecutionHostId(runtime.runtimeEnvironmentId) === ownerHostId) ||
       (runtime.sshTargetId && toSshExecutionHostId(runtime.sshTargetId) === ownerHostId)
   )
-  const [owner] = matches
-  if (
-    matches.length !== 1 ||
-    !owner.workspaceId ||
-    !workspaceIds.includes(owner.workspaceId) ||
-    !isProvisionedRootRuntime(owner) ||
-    owner.recipe?.checkoutMode !== 'provisioned-root' ||
-    !owner.recipe?.destroy ||
-    owner.cleanupDisabled ||
-    owner.recipe.destroyDisabled
-  ) {
-    throw new Error('Orca could not verify an owned VM for this project. The VM was kept.')
-  }
-  if (workspaceIds.some((workspaceId) => workspaceId !== owner.workspaceId)) {
-    throw new Error('This VM still has other workspaces. Remove them before deleting the VM.')
-  }
-  pairing?.assertCurrent()
-  const cleaned = await window.api.ephemeralVm.cleanup({
-    runtimeId: owner.id,
-    owner: { workspaceId: owner.workspaceId, pairingRevision: pairing?.revision ?? null }
-  })
-  if (cleaned.status !== 'cleaned' || cleaned.cleanupStatus !== 'succeeded') {
-    throw new RecipeWorkspaceRemovalError(
-      'recipe_host_destroy_failed',
-      ephemeralVmCleanupErrorText(cleaned) ?? `VM ${owner.id} was not destroyed.`,
-      { runtimeId: owner.id }
+  const owner = matches.find(
+    (runtime) =>
+      runtime.workspaceId === rootWorkspaceId &&
+      isProvisionedRootRuntime(runtime) &&
+      runtime.recipe?.checkoutMode === 'provisioned-root' &&
+      runtime.recipe.destroy &&
+      !runtime.cleanupDisabled &&
+      !runtime.recipe.destroyDisabled
+  )
+  if (owner && matches.length !== 1) {
+    throw new Error(
+      'Multiple environment recipes own this host. Resolve ownership before deleting.'
     )
   }
-  await refreshRuntimeEnvironmentCatalog()
-  return owner.runtimeEnvironmentId !== undefined
+  return owner
+}
+
+async function destroyRecipeVm(
+  ownerHostId: ExecutionHostId,
+  workspaceIds: string[],
+  targets: RecipeVmRemovalTargets | null,
+  confirmedVmRuntimeId?: string
+): Promise<boolean> {
+  const rootWorkspaceId = targets?.rootWorkspaceId
+  if (rootWorkspaceId || confirmedVmRuntimeId) {
+    const target = ipcOrRuntimeTargetForHostId(ownerHostId)
+    const pairing = target?.kind === 'environment' ? captureRuntimeTargetPairing(target) : null
+    const owner = rootWorkspaceId
+      ? await findDestructibleProjectVm(ownerHostId, rootWorkspaceId)
+      : undefined
+    if (owner && rootWorkspaceId) {
+      if (confirmedVmRuntimeId !== owner.id) {
+        throw new Error('Confirm VM deletion from the workspace before removing its project.')
+      }
+      if (workspaceIds.some((workspaceId) => workspaceId !== rootWorkspaceId)) {
+        throw new Error('This VM still has other workspaces. Remove them before deleting the VM.')
+      }
+      pairing?.assertCurrent()
+      const cleaned = await window.api.ephemeralVm.cleanup({
+        runtimeId: owner.id,
+        owner: { workspaceId: rootWorkspaceId, pairingRevision: pairing?.revision ?? null }
+      })
+      if (cleaned.status !== 'cleaned' || cleaned.cleanupStatus !== 'succeeded') {
+        throw new RecipeWorkspaceRemovalError(
+          'recipe_host_destroy_failed',
+          ephemeralVmCleanupErrorText(cleaned) ?? `VM ${owner.id} was not destroyed.`,
+          { runtimeId: owner.id }
+        )
+      }
+      await refreshRuntimeEnvironmentCatalog()
+      return owner.runtimeEnvironmentId !== undefined
+    }
+    if (confirmedVmRuntimeId) {
+      throw new Error('VM ownership changed. Reopen the deletion dialog and try again.')
+    }
+  }
+  const serverTarget =
+    targets?.knownServerTarget ??
+    // Why: the renderer's catalog may predate the server the VM's first connect deployed.
+    (ownerHostId.startsWith('runtime:')
+      ? getRecipeVmSshTargetForHost(await window.api.runtimeEnvironments.list(), ownerHostId)
+      : null)
+  const targetId = serverTarget ?? targets?.directTarget
+  if (!targetId) {
+    return false
+  }
+  // Why host-scoped: another VM's server can publish the same raw workspace id.
+  const cleanup = await cleanupEphemeralVmRuntimesForDeleted({
+    hostScopedWorkspaces: workspaceIds.map((workspaceId) => ({
+      workspaceId,
+      executionHostId: ownerHostId
+    })),
+    runtimeOwnedSshTargetIds: [targetId]
+  })
+  if (cleanup.retainedSshTargetIds.includes(targetId)) {
+    throw new Error('The cloud VM could not be destroyed. Retry cleanup before removing it.')
+  }
+  return serverTarget !== null
 }

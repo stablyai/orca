@@ -93,7 +93,10 @@ export async function persistFailedEphemeralVmStart(
     removeIfPresent(args.userDataPath, writeAhead.instanceId)
     return
   }
-  if (!start.recipeResult && args.recipe.checkoutMode !== 'provisioned-root') {
+  if (
+    !start.recipeResult &&
+    (args.recipe.checkoutMode !== 'provisioned-root' || start.errorCode !== 'provisionCancelled')
+  ) {
     // Why: create may have allocated resources before failing; keep the row so the user can destroy it.
     return markProvisionFailed(args.userDataPath, writeAhead.instanceId, {
       error: start.error,

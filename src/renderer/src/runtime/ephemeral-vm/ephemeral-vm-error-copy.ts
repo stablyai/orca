@@ -1,5 +1,4 @@
 import { toast } from 'sonner'
-import { appStoreActions } from '@/store/actions'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { redactEphemeralVmRecipeDiagnosticText } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
 import { translate } from '@/i18n/i18n'
@@ -163,7 +162,8 @@ export function reportVmCleanupFailure(error: unknown): void {
     duration: Infinity,
     action: {
       label: translate('ephemeralVm.openCloudVms', 'Open Cloud VMs'),
-      onClick: () => {
+      onClick: async () => {
+        const { appStoreActions } = await import('@/store/actions')
         appStoreActions.openSettingsTarget({
           pane: 'servers',
           repoId: null,

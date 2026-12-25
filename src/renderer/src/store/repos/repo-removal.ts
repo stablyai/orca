@@ -65,7 +65,7 @@ export function createRemoveProjectBody(
               ownerRepo,
               ownerHostId,
               getKnownRepoWorktreeIds(get(), projectId, ownerHostId),
-              options.confirmVmDestroy === true
+              options.confirmedVmRuntimeId
             )
         const vmServerDestroyed = vmDestroy !== false && (await vmDestroy)
         // Why: derive the target from the owner row's host so an SSH host removal never routes repo.rm to the focused runtime.

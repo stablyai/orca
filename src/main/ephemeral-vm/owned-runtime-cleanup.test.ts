@@ -79,7 +79,7 @@ describe('ephemeral VM cleanup', () => {
     ])
   })
 
-  it('runs destroy if a provisioned root fails after launch without reporting a result', async () => {
+  it('keeps a failed provision without a result for manual cleanup', async () => {
     const result = await provisionEphemeralVmRuntime({
       userDataPath,
       repoPath: userDataPath,
@@ -93,8 +93,14 @@ describe('ephemeral VM cleanup', () => {
     })
 
     expect(result.ok).toBe(false)
-    expect(existsSync(join(userDataPath, 'destroyed'))).toBe(true)
-    expect(listEphemeralVmRuntimes(userDataPath)).toEqual([])
+    expect(existsSync(join(userDataPath, 'destroyed'))).toBe(false)
+    expect(listEphemeralVmRuntimes(userDataPath)).toMatchObject([
+      {
+        status: 'failed',
+        cleanupStatus: 'not_started',
+        recipe: { destroy: 'echo destroyed > destroyed' }
+      }
+    ])
   })
 
   it('lets destroy finish after the create signal has been cancelled', async () => {

@@ -9372,12 +9372,10 @@
           "removeDescriptionSsh": "This only removes {{name}} from Orca. Its files stay on {{host}} — re-add that SSH host to recover it.",
           "removeDescriptionLocal": "This only removes {{name}} from Orca. It is still on your disk.",
           "removeDescriptionVmRecipe": "This removes {{name}} from Orca. Its VM recipe determines whether the environment and its files are permanently deleted.",
-          "deleteVmDescription": "This permanently deletes the VM for {{name}} and its files.",
           "vmWorkAtRisk": "This VM has local changes, ignored files or commits ahead of its upstream. Deleting it can permanently lose that work.",
           "vmWorkUnverified": "Orca couldn’t verify that all VM work is backed up. Deleting it can permanently lose local files and commits.",
           "checkingVm": "Checking VM…",
           "deleteVmAnyway": "Delete VM anyway",
-          "deleteVm": "Delete VM",
           "linkedWorkspaceWarning_one": "{{count}} workspace in this project will also be removed from Orca.",
           "linkedWorkspaceWarning_other": "{{count}} workspaces in this project will also be removed from Orca.",
           "openTerminalWarning_one": "{{count}} open terminal in this project will be closed.",
@@ -29139,11 +29137,9 @@
     "vmShortcut": {
       "approvalFailed": "Could not confirm the VM recipe. Retry to review and approve it.",
       "chooseRecipe": "Choose a VM recipe",
-      "chooseRecipeDescription": "New VM workspaces for {{projectName}} will use this recipe.",
       "creating": "Creating VM…",
       "delete": "Delete",
       "deleteFailed": "Delete failed VM workspace",
-      "openAnywayHint": "Open anyway keeps this VM and creates the workspace on it as is. Delete destroys the VM.",
       "selectProject": "Select a Git project to create a VM workspace."
     },
     "sourceSearch": {
