@@ -213,4 +213,40 @@ describe('edge-wrapped terminal HTTP links', () => {
     expect(openUrlMock).toHaveBeenCalledOnce()
     expect(openUrlMock).toHaveBeenCalledWith('https://example.com/repo/')
   })
+
+  it('drops closing underscore emphasis on an edge-wrapped URL', () => {
+    const firstRow = `(__https://example.com/${'a'.repeat(COLS - '(__https://example.com/'.length)}`
+    const secondRow = 'tail_part__).'
+    const expectedUrl = `${firstRow.slice(3)}tail_part`
+    const rows = [makeBufferLine(firstRow), makeBufferLine(secondRow)]
+    const buffer = { getLine: (y: number) => rows[y] }
+
+    for (const position of [
+      { x: 6, y: 1 },
+      { x: 3, y: 2 }
+    ]) {
+      openUrlMock.mockReset()
+      expect(
+        openHttpLinkAtBufferPosition(buffer, position, COLS, {
+          worktreeId: 'wt-1',
+          modifierHeld: true
+        })
+      ).toBe(true)
+      expect(openUrlMock).toHaveBeenCalledExactlyOnceWith(expectedUrl)
+    }
+
+    openUrlMock.mockReset()
+    expect(
+      openHttpLinkAtBufferPosition(buffer, { x: 2, y: 1 }, COLS, {
+        worktreeId: 'wt-1',
+        modifierHeld: true
+      })
+    ).toBe(false)
+    expect(
+      openHttpLinkAtBufferPosition(buffer, { x: 10, y: 2 }, COLS, {
+        worktreeId: 'wt-1',
+        modifierHeld: true
+      })
+    ).toBe(false)
+  })
 })

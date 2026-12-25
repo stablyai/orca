@@ -2420,17 +2420,17 @@ index 0000000000000000000000000000000000000000..e5d226737e9edf394f39711bdbca8791
 +}
 diff --git a/source/src/common/InputHandler.ts b/source/src/common/InputHandler.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7770d09cfb4024a27968e28e36185880397da062
+index 0000000000000000000000000000000000000000..bfac091d224e00889262333e2f60dfbd27e8f669
 --- /dev/null
 +++ b/source/src/common/InputHandler.ts
-@@ -0,0 +1,4136 @@
+@@ -0,0 +1,4190 @@
 +/**
 + * Copyright (c) 2014 The xterm.js authors. All rights reserved.
 + * Copyright (c) 2012-2013, Christopher Jeffrey (MIT License)
 + * @license MIT
 + */
 +
-+import { IInputHandler, IDisposable, IWindowOptions, IColorEvent, IParseStack, ColorIndex, ColorRequestType, SpecialColorIndex } from './Types';
++import { IInputHandler, ICharset, IDisposable, IWindowOptions, IColorEvent, IParseStack, ColorIndex, ColorRequestType, SpecialColorIndex } from './Types';
 +import { IAttributeData, IBuffer } from './buffer/Types';
 +import { C0, C1 } from './data/EscapeSequences';
 +import { CHARSETS, DEFAULT_CHARSET } from './data/Charsets';
@@ -2553,6 +2553,31 @@ index 0000000000000000000000000000000000000000..7770d09cfb4024a27968e28e36185880
 +    at += 3;
 +  }
 +  return i > start ? i - start : 0;
++}
++
++/** Blanks the right half of a wide character that text ended on. */
++function clearSplitCell(cells: Uint32Array, x: number, fg: number, bg: number): void {
++  cells[x * 3] = 0x400000;
++  cells[x * 3 + 1] = fg;
++  cells[x * 3 + 2] = bg;
++}
++
++const $charsetTables = new Map<ICharset, Uint16Array>();
++
++/** What each ASCII character prints as in a replacement charset such as line drawing. */
++function charsetTable(charset: ICharset | undefined): Uint16Array | null {
++  if (!charset) {
++    return null;
++  }
++  let table = $charsetTables.get(charset);
++  if (!table) {
++    table = new Uint16Array(0x7f);
++    for (let code = 0; code < 0x7f; code++) {
++      table[code] = (charset[String.fromCharCode(code)] || String.fromCharCode(code)).charCodeAt(0);
++    }
++    $charsetTables.set(charset, table);
++  }
++  return table;
 +}
 +
 +/** Width per BMP codepoint, shared by every terminal; 255 until first use. */
@@ -3003,10 +3028,12 @@ index 0000000000000000000000000000000000000000..7770d09cfb4024a27968e28e36185880
 +  /** Handles plain text and common colors in one loop; without a JIT, xterm's per-character calls are slow. */
 +  public enableGroundRun(): void {
 +    if (this._parser instanceof EscapeSequenceParser) {
++      this._groundRunOn = true;
 +      this._parser.groundRun = (data, start, length, plainCsi) => this._groundRun(data, start, length, plainCsi);
 +    }
 +  }
 +
++  private _groundRunOn = false;
 +  private _widths: Uint8Array = NO_WIDTHS;
 +  private _widthsVersion = '';
 +
@@ -3015,8 +3042,7 @@ index 0000000000000000000000000000000000000000..7770d09cfb4024a27968e28e36185880
 +    let fg = attr.fg | 0;
 +    let bg = attr.bg | 0;
 +    if (
-+      this._charsetService.charset
-+      || this._coreService.modes.insertMode
++      this._coreService.modes.insertMode
 +      || (bg & BgFlags.HAS_EXTENDED) !== 0
 +      || attr.extended.urlId !== 0
 +      || this._optionsService.rawOptions.screenReaderMode
@@ -3042,14 +3068,18 @@ index 0000000000000000000000000000000000000000..7770d09cfb4024a27968e28e36185880
 +    const plainReset = attr.extended.ext === 0;
 +    const wraparound = this._coreService.decPrivateModes.wraparound;
 +    let x = buffer.x;
++    let table = charsetTable(this._charsetService.charset);
 +    let line: BufferLine | null = null;
 +    let cells: Uint32Array = NO_CELLS;
 +    let i = start;
 +    let segment = i;
 +    let join = 0;
 +    while (i < length) {
-+      const code = data[i];
-+      if (line === null && code !== 0x1b) {
++      let code = data[i];
++      if (table !== null && code >= 0x20 && code < 0x7f) {
++        code = table[code];
++      }
++      if (line === null && code >= 0x20) {
 +        // Loaded on the first write, so passing over a packed line leaves it packed.
 +        const target = buffer.lines.get(buffer.ybase + buffer.y) as BufferLine | undefined;
 +        if (!target || !isPrintable(code) || (x > 0 && target.getWidth(x - 1) === 2)) {
@@ -3059,7 +3089,7 @@ index 0000000000000000000000000000000000000000..7770d09cfb4024a27968e28e36185880
 +        cells = target._data;
 +        line = target;
 +      }
-+      if (code >= 0x20 && code < 0x7f) {
++      if (table === null && code >= 0x20 && code < 0x7f) {
 +        const room = cols - x;
 +        if (room <= 0) {
 +          if (!wraparound) {
@@ -3080,14 +3110,14 @@ index 0000000000000000000000000000000000000000..7770d09cfb4024a27968e28e36185880
 +        i += written;
 +        continue;
 +      }
-+      const narrow = writeNarrowCells(cells, x, cols, data, i, length, widths, fg, bg);
++      const narrow = code < 0xa0 ? 0 : writeNarrowCells(cells, x, cols, data, i, length, widths, fg, bg);
 +      if (narrow > 0) {
 +        x += narrow;
 +        i += narrow;
 +        continue;
 +      }
 +      // print() drops soft hyphens.
-+      if (code >= 0xa0 && code !== 0xad) {
++      if ((code >= 0xa0 && code !== 0xad) || (code >= 0x20 && code < 0x7f)) {
 +        let width = code < 0x10000 ? widths[code] : unicode.wcwidth(code);
 +        if (width === 255) {
 +          width = unicode.wcwidth(code);
@@ -3122,14 +3152,23 @@ index 0000000000000000000000000000000000000000..7770d09cfb4024a27968e28e36185880
 +        i++;
 +        continue;
 +      }
-+      if (code === 0x09 && x < cols) {
++      if (code === 0x0a || code === 0x0d || (code === 0x09 && x < cols)) {
 +        if (i > segment) {
 +          line!._cacheValid = false;
-+          this._clearSplitCell(cells, x, cols, fg, bg);
++          if (x < cols && cells[x * 3] === 0) {
++            clearSplitCell(cells, x, fg, bg);
++          }
 +        }
 +        this._dirtyRowTracker.markDirty(buffer.y);
-+        x = buffer.nextStop(x);
 +        buffer.x = x;
++        if (code === 0x0a) {
++          attr.fg = fg;
++          attr.bg = bg;
++          this.lineFeed();
++        } else {
++          buffer.x = code === 0x0d ? 0 : buffer.nextStop(x);
++        }
++        x = buffer.x;
 +        line = null;
 +        i++;
 +        segment = i;
@@ -3138,13 +3177,28 @@ index 0000000000000000000000000000000000000000..7770d09cfb4024a27968e28e36185880
 +      if (code !== 0x1b || !plainCsi) {
 +        break;
 +      }
++      if (data[i + 1] === 0x28 && i + 2 < length && (data[i + 2] === 0x30 || data[i + 2] === 0x42)) {
++        if (i > segment) {
++          line!._cacheValid = false;
++          if (x < cols && cells[x * 3] === 0) {
++            clearSplitCell(cells, x, fg, bg);
++          }
++        }
++        this._charsetService.setgCharset(0, data[i + 2] === 0x30 ? CHARSETS['0'] : DEFAULT_CHARSET);
++        table = charsetTable(this._charsetService.charset);
++        i += 3;
++        segment = i;
++        continue;
++      }
 +      const next = this._readPlainCsi(data, i, length, fg, bg, plainReset);
 +      if (next === 0 || !buffer.lines.get(buffer.ybase + buffer.y)) {
 +        break;
 +      }
 +      if (i > segment) {
 +        line!._cacheValid = false;
-+        this._clearSplitCell(cells, x, cols, fg, bg);
++        if (x < cols && cells[x * 3] === 0) {
++          clearSplitCell(cells, x, fg, bg);
++        }
 +      }
 +      i = next;
 +      segment = i;
@@ -3175,7 +3229,7 @@ index 0000000000000000000000000000000000000000..7770d09cfb4024a27968e28e36185880
 +    }
 +    if (i > segment) {
 +      line!._cacheValid = false;
-+      const last = data[i - 1];
++      const last = table !== null && data[i - 1] < 0x7f ? table[data[i - 1]] : data[i - 1];
 +      join = unicode.charProperties(last, 0);
 +      if (x < cols && cells[x * 3] === 0 && !(i < length && isPrintable(data[i]))) {
 +        cells[x * 3] = 0x400000;
@@ -3193,15 +3247,6 @@ index 0000000000000000000000000000000000000000..7770d09cfb4024a27968e28e36185880
 +      }
 +    }
 +    return i;
-+  }
-+
-+  /** Blanks the right half of a wide character that text ended on. */
-+  private _clearSplitCell(cells: Uint32Array, x: number, cols: number, fg: number, bg: number): void {
-+    if (x < cols && cells[x * 3] === 0) {
-+      cells[x * 3] = 0x400000;
-+      cells[x * 3 + 1] = fg;
-+      cells[x * 3 + 2] = bg;
-+    }
 +  }
 +
 +  /** Moves to the start of the next line as print() does at the right edge. */
@@ -3365,10 +3410,16 @@ index 0000000000000000000000000000000000000000..7770d09cfb4024a27968e28e36185880
 +      } else if (p === 1) fg |= 0x8000000;
 +      else if (p === 2) bg |= 0x8000000;
 +      else if (p === 3) bg |= 0x4000000;
++      else if (p === 5) fg |= FgFlags.BLINK;
 +      else if (p === 7) fg |= 0x4000000;
++      else if (p === 8) fg |= FgFlags.INVISIBLE;
++      else if (p === 9) fg |= FgFlags.STRIKETHROUGH;
 +      else if (p === 22) { fg &= ~0x8000000; bg &= ~0x8000000; }
 +      else if (p === 23) bg &= ~0x4000000;
++      else if (p === 25) fg &= ~FgFlags.BLINK;
 +      else if (p === 27) fg &= ~0x4000000;
++      else if (p === 28) fg &= ~FgFlags.INVISIBLE;
++      else if (p === 29) fg &= ~FgFlags.STRIKETHROUGH;
 +      else if (p === 39) fg &= ~COLOR;
 +      else if (p === 49) bg &= ~COLOR;
 +      else return 0;
@@ -3976,7 +4027,7 @@ index 0000000000000000000000000000000000000000..7770d09cfb4024a27968e28e36185880
 +    if (param === 0) {
 +      delete this._activeBuffer.tabs[this._activeBuffer.x];
 +    } else if (param === 3) {
-+      this._activeBuffer.tabs = {};
++      this._activeBuffer.tabs = [];
 +    }
 +    return true;
 +  }
@@ -4540,7 +4591,10 @@ index 0000000000000000000000000000000000000000..7770d09cfb4024a27968e28e36185880
 +      data.copyWithin(tlength, 0, idata);
 +      tlength += idata;
 +    }
-+    this.print(data, 0, tlength);
++    const done = this._groundRunOn ? this._groundRun(data, 0, tlength, false) : 0;
++    if (done < tlength) {
++      this.print(data, done, tlength);
++    }
 +    return true;
 +  }
 +
@@ -7680,7 +7734,7 @@ index 0000000000000000000000000000000000000000..b37c1550887d467d8af0c46da96defa2
 +}
 diff --git a/source/src/common/buffer/Buffer.ts b/source/src/common/buffer/Buffer.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7408fb14535922a5aa373d77825ed715af656075
+index 0000000000000000000000000000000000000000..44f703123a2bd7d96815a0313557341301902e97
 --- /dev/null
 +++ b/source/src/common/buffer/Buffer.ts
 @@ -0,0 +1,678 @@
@@ -7720,7 +7774,7 @@ index 0000000000000000000000000000000000000000..7408fb14535922a5aa373d77825ed715
 +  public x: number = 0;
 +  public scrollBottom: number;
 +  public scrollTop: number;
-+  public tabs: { [column: number]: boolean | undefined } = {};
++  public tabs: (boolean | undefined)[] = [];
 +  public savedY: number = 0;
 +  public savedX: number = 0;
 +  public savedCurAttrData = DEFAULT_ATTR_DATA.clone();
@@ -8270,7 +8324,7 @@ index 0000000000000000000000000000000000000000..7408fb14535922a5aa373d77825ed715
 +        i = this.prevStop(i);
 +      }
 +    } else {
-+      this.tabs = {};
++      this.tabs = [];
 +      i = 0;
 +    }
 +
@@ -8364,10 +8418,10 @@ index 0000000000000000000000000000000000000000..7408fb14535922a5aa373d77825ed715
 +}
 diff --git a/source/src/common/buffer/BufferLine.ts b/source/src/common/buffer/BufferLine.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fc8b68e866bc1d5315cee740675828110c4f5def
+index 0000000000000000000000000000000000000000..24bed98a9dc96d6fbead6560c5c0657c8151ed9d
 --- /dev/null
 +++ b/source/src/common/buffer/BufferLine.ts
-@@ -0,0 +1,1280 @@
+@@ -0,0 +1,1336 @@
 +/**
 + * Copyright (c) 2018 The xterm.js authors. All rights reserved.
 + * @license MIT
@@ -8470,6 +8524,54 @@ index 0000000000000000000000000000000000000000..fc8b68e866bc1d5315cee74067582811
 +}
 +
 +
++function countUsedCells(data: Uint32Array, cols: number): number {
++  let i = cols * 3 - 3;
++  while (i >= 0 && ((data[i] ^ DEFAULT_EMPTY_CONTENT) | data[i + 1] | data[i + 2]) === 0) {
++    i -= 3;
++  }
++  return (i / 3 | 0) + 1;
++}
++
++function readCellCodes(data: Uint32Array, cols: number): number[] {
++  const codes = new Array<number>(cols);
++  for (let i = 0, at = 0; i < cols; i++, at += 3) {
++    codes[i] = data[at] & 0xFFFF;
++  }
++  return codes;
++}
++
++// The typed source only runs in Bun; its Buffer turns bytes into a string in one native call.
++declare const Buffer: { allocUnsafeSlow(size: number): Uint8Array & { latin1Slice(start: number, end: number): string } };
++const $latin1 = Buffer.allocUnsafeSlow(1024);
++
++function readLatin1Cells(data: Uint32Array, cols: number): string {
++  const bytes = $latin1;
++  for (let i = 0, at = 0; i < cols; i++, at += 3) {
++    bytes[i] = data[at];
++  }
++  return bytes.latin1Slice(0, cols);
++}
++
++/** Bits set in any code of the last run sameStyleEnd() walked. */
++let $runBits = 0;
++
++/** End of the packable run that shares the colors of cell `from`. */
++function sameStyleEnd(data: Uint32Array, from: number, to: number): number {
++  const fg = data[from * 3 + 1];
++  const bg = data[from * 3 + 2];
++  let bits = 0;
++  let i = from;
++  for (let at = from * 3; i < to; i++, at += 3) {
++    const content = data[at];
++    if (data[at + 1] !== fg || data[at + 2] !== bg || (content & ~0xFFFF) !== DEFAULT_EMPTY_CONTENT) {
++      break;
++    }
++    bits |= content;
++  }
++  $runBits = bits;
++  return i;
++}
++
 +/** Repeats one cell without extras; a single loop because AOT builds have no JIT to inline setCell(). */
 +function fillPlainCells(data: Uint32Array, from: number, to: number, content: number, fg: number, bg: number): void {
 +  const end = to * 3;
@@ -8564,24 +8666,12 @@ index 0000000000000000000000000000000000000000..fc8b68e866bc1d5315cee74067582811
 +    }
 +    const cells = this._data;
 +    const storedCols = Math.min(this.length, (this._data.length / Constants.CELL_INDICIES) | 0);
-+    let lastUsed = storedCols - 1;
-+    while (lastUsed >= 0) {
-+      const idx = lastUsed * Constants.CELL_INDICIES;
-+      if (
-+        cells[idx + Cell.CONTENT] !== DEFAULT_EMPTY_CONTENT ||
-+        cells[idx + Cell.FG] !== 0 ||
-+        cells[idx + Cell.BG] !== 0
-+      ) {
-+        break;
-+      }
-+      lastUsed--;
-+    }
-+    const usedCols = lastUsed + 1;
++    const usedCols = countUsedCells(cells, storedCols);
 +    if (usedCols === 0) {
 +      this._data = EMPTY_LINE_DATA;
 +      this._combined = EMPTY_COMBINED;
 +      this._extendedAttrs = EMPTY_EXTENDED;
-+    } else {
++    } else if (!this._packUniform(cells, usedCols)) {
 +      let canPack = true;
 +      let needsU16 = false;
 +      let paletteCount = 0;
@@ -8589,7 +8679,7 @@ index 0000000000000000000000000000000000000000..fc8b68e866bc1d5315cee74067582811
 +      let split = 0; // Zero for uniform, positive for one transition, negative for more.
 +      let lastFg = 0;
 +      let lastBg = 0;
-+      for (let i = 0; i < usedCols; i++) {
++      for (let i = 0; i < usedCols;) {
 +        const idx = i * Constants.CELL_INDICIES;
 +        const content = cells[idx + Cell.CONTENT];
 +        const bg = cells[idx + Cell.BG];
@@ -8600,7 +8690,8 @@ index 0000000000000000000000000000000000000000..fc8b68e866bc1d5315cee74067582811
 +          canPack = false;
 +          break;
 +        }
-+        if ((content & 0xFF00) !== 0) {
++        const runEnd = sameStyleEnd(cells, i, usedCols);
++        if (($runBits & 0xFF00) !== 0) {
 +          needsU16 = true;
 +        }
 +        const fg = cells[idx + Cell.FG];
@@ -8627,16 +8718,14 @@ index 0000000000000000000000000000000000000000..fc8b68e866bc1d5315cee74067582811
 +          lastFg = fg;
 +          lastBg = bg;
 +        }
++        i = runEnd;
 +      }
 +      const charsBytes = needsU16 ? usedCols * 2 : usedCols;
 +      const attrBytes = paletteCount > 1 ? usedCols + paletteCount * 8 : 0;
 +      if (canPack && (charsBytes + attrBytes) * 2 <= this._data.byteLength) {
-+        const chars = new Array<number>(usedCols);
++        const chars = readCellCodes(cells, usedCols);
 +        const singleSplit = split > 0 && usedCols <= 256;
 +        if (paletteCount === 1 || singleSplit) {
-+          for (let i = 0; i < usedCols; i++) {
-+            chars[i] = cells[i * Constants.CELL_INDICIES + Cell.CONTENT] & 0xFFFF;
-+          }
 +          this._compactAttrIdx = singleSplit ? getSplitIndices(usedCols, split) : null;
 +          this._compactPalette = singleSplit ? getSplitPalette() : null;
 +          this._compactFg = singleSplit ? 0 : $compactPalette[0];
@@ -8649,7 +8738,6 @@ index 0000000000000000000000000000000000000000..fc8b68e866bc1d5315cee74067582811
 +          let curBg = palette[1];
 +          for (let i = 0; i < usedCols; i++) {
 +            const idx = i * Constants.CELL_INDICIES;
-+            chars[i] = cells[idx + Cell.CONTENT] & 0xFFFF;
 +            const fg = cells[idx + Cell.FG];
 +            const bg = cells[idx + Cell.BG];
 +            if (fg !== curFg || bg !== curBg) {
@@ -8680,6 +8768,28 @@ index 0000000000000000000000000000000000000000..fc8b68e866bc1d5315cee74067582811
 +    }
 +    this._cache = '';
 +    this._cacheValid = false;
++  }
++
++  /** compact() for the common line in one style; false leaves the line untouched. */
++  private _packUniform(cells: Uint32Array, usedCols: number): boolean {
++    const bg = cells[2];
++    if ((bg & BgFlags.HAS_EXTENDED) !== 0 || sameStyleEnd(cells, 0, usedCols) !== usedCols) {
++      return false;
++    }
++    if (($runBits & 0xFF00 ? usedCols * 2 : usedCols) * 2 > cells.length * 4) {
++      return false;
++    }
++    this._compactFg = cells[1];
++    this._compactBg = bg;
++    this._compactAttrIdx = null;
++    this._compactPalette = null;
++    this._compactChars = ($runBits & 0xFF00) === 0 && usedCols <= $latin1.length
++      ? readLatin1Cells(cells, usedCols)
++      : compactText(readCellCodes(cells, usedCols));
++    this._data = EMPTY_LINE_DATA;
++    this._combined = EMPTY_COMBINED;
++    this._extendedAttrs = EMPTY_EXTENDED;
++    return true;
 +  }
 +
 +  private _getCompactFg(index: number): number {
@@ -12445,10 +12555,10 @@ index 0000000000000000000000000000000000000000..1b2d34835c493cdd4f1f30be71daee9a
 +}
 diff --git a/source/src/common/parser/EscapeSequenceParser.ts b/source/src/common/parser/EscapeSequenceParser.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..088b0f86851a5076851b670f2a6217a56d51a6a8
+index 0000000000000000000000000000000000000000..cbe9f9b9e2846ee7e0ab7cc4ab2b86c042d56a33
 --- /dev/null
 +++ b/source/src/common/parser/EscapeSequenceParser.ts
-@@ -0,0 +1,959 @@
+@@ -0,0 +1,963 @@
 +/**
 + * Copyright (c) 2018 The xterm.js authors. All rights reserved.
 + * @license MIT
@@ -12712,7 +12822,7 @@ index 0000000000000000000000000000000000000000..088b0f86851a5076851b670f2a6217a5
 + * TODO: implement error recovery hook via error handler return values
 + */
 +/** Prints plain text and applies common color, cursor-position and erase codes; returns the first index it did not consume. */
-+/** m H K A B C D G X */
++/** m H K A B C D G X; ESC ( 0 and ESC ( B are checked with them. */
 +const PLAIN_CSI_FINALS = [0x6d, 0x48, 0x4b, 0x41, 0x42, 0x43, 0x44, 0x47, 0x58];
 +
 +export type GroundRun = (data: Uint32Array, start: number, length: number, plainCsi: boolean) => number;
@@ -12725,7 +12835,8 @@ index 0000000000000000000000000000000000000000..088b0f86851a5076851b670f2a6217a5
 +  /** Whether xterm's own handlers are the only ones for the sequences the ground run reads. */
 +  private _plainCsi = false;
 +  private _updatePlainCsi(): void {
-+    this._plainCsi = PLAIN_CSI_FINALS.every((final) => this._csiHandlers[final]?.length === 1);
++    this._plainCsi = PLAIN_CSI_FINALS.every((final) => this._csiHandlers[final]?.length === 1)
++      && this._escHandlers[0x2830]?.length === 1 && this._escHandlers[0x2842]?.length === 1;
 +  }
 +  public precedingJoinState: number; // UnicodeJoinProperties
 +
@@ -12857,17 +12968,20 @@ index 0000000000000000000000000000000000000000..088b0f86851a5076851b670f2a6217a5
 +    this._escHandlers[ident] ??= [];
 +    const handlerList = this._escHandlers[ident];
 +    handlerList.push(handler);
++    this._updatePlainCsi();
 +    return {
 +      dispose: () => {
 +        const handlerIndex = handlerList.indexOf(handler);
 +        if (handlerIndex !== -1) {
 +          handlerList.splice(handlerIndex, 1);
++          this._updatePlainCsi();
 +        }
 +      }
 +    };
 +  }
 +  public clearEscHandler(id: IFunctionIdentifier): void {
 +    if (this._escHandlers[this._identifier(id, [0x30, 0x7e])]) delete this._escHandlers[this._identifier(id, [0x30, 0x7e])];
++    this._updatePlainCsi();
 +  }
 +  public setEscHandlerFallback(handler: EscFallbackHandlerType): void {
 +    this._escHandlerFb = handler;

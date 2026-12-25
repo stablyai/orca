@@ -20,7 +20,7 @@ vi.mock(
   })
 )
 vi.mock(
-  '../../../../bots/bot-session-tabs',
+  '../../../../bots/chats/bot-session-tabs',
   async () =>
     (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botSessionTabsMock
@@ -32,13 +32,13 @@ vi.mock(
       .botChatSessionMock
 )
 vi.mock(
-  '../../../../bots/bot-chat-mail-hold',
+  '../../../../bots/chats/bot-chat-mail-hold',
   async () =>
     (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botChatMailHoldMock
 )
 vi.mock(
-  '../../../../bots/bot-chat-status-line',
+  '../../../../bots/chats/bot-chat-status-line',
   async () =>
     (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botChatStatusLineMock
@@ -114,6 +114,6 @@ describe("a background job's exit wake to the bot chat that started it", () => {
       }),
       'device-1'
     )
-    expect(h.db.getBotRequest(idOf(resultOf(response).message))).toBeDefined()
+    expect(h.db.botRequests.getBotRequest(idOf(resultOf(response).message))).toBeDefined()
   })
 })

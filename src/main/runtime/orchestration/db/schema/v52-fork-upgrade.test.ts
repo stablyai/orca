@@ -7,6 +7,7 @@ import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import { dropDerivedDeliverySchema } from './derived-delivery-test-fixture'
 import { resolveOrchestrationMigrationStartVersion } from './orchestration-schema-version-skew'
+import { hasColumn } from './schema-column-probes'
 
 // Main shipped v52 (progress) and v53 (brief); earlier sharing previews stamped v52/v53/v54 with acts_for/starter_person.
 const SHAPES: Record<
@@ -146,7 +147,7 @@ describe('opening a v51-v55 database from main or an earlier sharing build', () 
       const db = new OrchestrationDb(path)
       try {
         expect(db.db.pragma('user_version', { simple: true })).toBe(58)
-        expect(db.hasColumn('coordinator_runs', 'starter_person')).toBe(true)
+        expect(hasColumn(db.db, 'coordinator_runs', 'starter_person')).toBe(true)
         const row = db.getDispatchContextById(dispatchId)!
         const kept = (column: string, value: unknown): unknown =>
           drop.includes(column) ? null : value
