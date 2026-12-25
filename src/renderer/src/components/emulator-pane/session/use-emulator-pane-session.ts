@@ -56,19 +56,16 @@ export function useEmulatorPaneSession({
   const [error, setError] = useState<string | null>(null)
   const [streamKey, setStreamKey] = useState<string | null>(prelaunchedState.streamKey)
   const mountedRef = useRef(true)
+  const liveUrlRef = useRef(session?.info?.wsUrl)
   const liveTargetRef = useRef<string | null>(prelaunchedState.liveTarget)
   const { devices, setDevices, refreshDevices, deviceRefreshErrorRef, markDeviceBooted } =
     useEmulatorDeviceInventory(worktreeId, mountedRef, setError)
   const suppressAutoAttachRef = useRef(requestedChoice !== null)
   const refreshStreamKey = useCallback(() => setStreamKey(String(Date.now())), [])
-  const {
-    sendTap,
-    sendButton,
-    sendGesture,
-    sendRotate,
-    visualOrientation,
-    resetVisualOrientation
-  } = useEmulatorPaneControls(worktreeId, refreshStreamKey)
+  const { resetVisualOrientation, ...controls } = useEmulatorPaneControls(
+    worktreeId,
+    refreshStreamKey
+  )
 
   const applySession = useCallback(
     (info: EmulatorPaneSession['info'], attached = true, list = devices, requested?: string) => {
@@ -77,9 +74,14 @@ export function useEmulatorPaneSession({
       }
       const target = info?.deviceUdid || info?.device
       const rows = attached ? markDeviceBooted(list, target, requested) : list
-      if (attached && target && target !== liveTargetRef.current) {
+      if (
+        attached &&
+        target &&
+        (target !== liveTargetRef.current || info?.wsUrl !== liveUrlRef.current)
+      ) {
         resetVisualOrientation()
       }
+      liveUrlRef.current = info?.wsUrl
       const row = rows.find((d) => d.udid === target || d.name === target)
       const displayName = row?.name || deviceLabel(info)
       const enriched = { ...info, displayName, state: attached ? 'Booted' : info?.state }
@@ -306,11 +308,7 @@ export function useEmulatorPaneSession({
     attach,
     markStreamLost,
     shutdown,
-    sendTap,
-    sendButton,
-    sendGesture,
-    sendRotate,
-    visualOrientation,
+    ...controls,
     displayName: formatSimulatorTabLabel(view.displayName, t),
     streamKey: streamKey ?? undefined
   }

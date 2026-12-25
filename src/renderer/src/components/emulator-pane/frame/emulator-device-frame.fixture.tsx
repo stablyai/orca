@@ -12,7 +12,8 @@ function frameFixture(frameStyle: DeviceFrameStyle) {
           loading={false}
           isLive={false}
           visualOrientation="portrait"
-          reportedOrientationRef={{ current: null }}
+          config={null}
+          reportConfig={() => {}}
           keyboardCaptureRef={{ current: null }}
           frameStyle={frameStyle}
           isActive

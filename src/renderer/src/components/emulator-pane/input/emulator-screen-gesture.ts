@@ -154,9 +154,8 @@ export function mapClientPointToSimulatorScreen(
 export function resolveEmulatorPointerAction(
   samples: PointerSample[],
   rect: RectLike,
-  streamSize: StreamSize,
-  dragThresholdPx = 8,
-  rotation: StreamRotation = 0
+  { size: streamSize, streamRotation: rotation, homeRotation = rotation }: VisualStreamGeometry,
+  dragThresholdPx = 8
 ): EmulatorPointerAction | null {
   const first = samples[0]
   const last = samples.at(-1)
@@ -177,7 +176,7 @@ export function resolveEmulatorPointerAction(
     return { kind: 'tap', point: lastPoint }
   }
 
-  const edge = resolveEmulatorHomeIndicatorEdge(firstPoint, rotation)
+  const edge = resolveEmulatorHomeIndicatorEdge(firstPoint, homeRotation)
   const middle = samples.slice(1, -1)
   const points: EmulatorGesturePoint[] = [buildEmulatorGesturePoint(firstPoint, 'begin', edge)]
   for (const sample of middle) {

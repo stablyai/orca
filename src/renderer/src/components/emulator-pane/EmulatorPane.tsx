@@ -14,7 +14,6 @@ import { EmulatorPaneNotice } from './emulator-pane-notice'
 import type { EmulatorKeyboardCapture } from './input/emulator-keyboard-submenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { EmulatorStreamOrientation } from './frame/emulator-device-frame-layout'
 import { useEffect, useMemo, useRef } from 'react'
 import { emulatorServerLabel } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { EMULATOR_STREAM_LOST_EVENT } from '@/lib/simulator/runtime/emulator-runtime-attach'
@@ -43,6 +42,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     sendTap,
     sendButton,
     sendGesture,
+    config,
+    reportConfig,
     sendRotate,
     displayName,
     deviceId,
@@ -67,14 +68,13 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     streamsFromAndroid ||
     devices.find((device) => device.udid === (deviceId ?? selectedUdid))?.backend === 'android'
   const platform = isAndroid ? 'android' : 'ios'
-  const reportedOrientationRef = useRef<EmulatorStreamOrientation | null>(null)
   const keyboardCaptureRef = useRef<EmulatorKeyboardCapture | null>(null)
   const { busy, pressButton, rotate, shake, takeScreenshot, openUrl } = useEmulatorDeviceActions({
     worktreeId,
     deviceId,
     deviceName: displayName,
     sendButton,
-    sendRotate: (direction) => sendRotate(platform, reportedOrientationRef.current, direction)
+    sendRotate: (direction) => sendRotate(platform, deviceId, direction)
   })
   const dropRootProps = useEmulatorFileDrop({
     worktreeId,
@@ -184,7 +184,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             loading={loading}
             isLive={isLive}
             visualOrientation={visualOrientation}
-            reportedOrientationRef={reportedOrientationRef}
+            config={config}
+            reportConfig={reportConfig}
             keyboardCaptureRef={keyboardCaptureRef}
             frameStyle={frame === 'match' ? platform : frame}
             isActive={isActive}

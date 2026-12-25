@@ -1,5 +1,4 @@
-import type { z } from 'zod'
-import type { RotateOrientation } from '../../../../../shared/rpc-contract/emulator/emulator-params'
+import type { ServeSimConfig } from '../streaming/serve-sim-config'
 
 export type DeviceFrameKind = 'phone' | 'tablet'
 
@@ -12,7 +11,7 @@ export type StreamSize = {
 }
 
 // The UI orientation serve-sim reports; its frames stay in the raw panel's portrait layout.
-export type EmulatorStreamOrientation = z.infer<typeof RotateOrientation>
+export type EmulatorStreamOrientation = ServeSimConfig['orientation']
 
 export type EmulatorDeviceVisualOrientation = 'portrait' | 'landscape'
 
@@ -37,6 +36,7 @@ export type DeviceFrameLayout = {
 
 export type VisualStreamGeometry = {
   aspectRatio: number
+  homeRotation?: VisualStreamGeometry['streamRotation']
   size: StreamSize | null
   streamRotation: -90 | 0 | 90 | 180
 }
@@ -58,16 +58,45 @@ export function resolveDeviceFrameKind(
   return screenAspectRatio > 0.62 && screenAspectRatio < 1.62 ? 'tablet' : 'phone'
 }
 
+const orientationDegrees = {
+  portrait: 0,
+  landscape_left: 90,
+  portrait_upside_down: 180,
+  landscape_right: -90
+} as const
+
+// The inner panel is mounted a quarter turn clockwise relative to the cover.
+const innerDegrees = {
+  portrait: 90,
+  landscape_left: 180,
+  portrait_upside_down: -90,
+  landscape_right: 0
+} as const
+
+function duoRotation(
+  size: StreamSize,
+  hinge: number,
+  view: keyof typeof innerDegrees
+): VisualStreamGeometry['streamRotation'] {
+  // The hinge can cross 90° before the video switches panels. H.264 can round odd dimensions.
+  const inner = Math.abs(size.width - 2007) <= 1 && Math.abs(size.height - 2853) <= 1
+  const cover = size.width === 1398 && size.height === 2034
+  return inner || (!cover && hinge >= 90) ? innerDegrees[view] : orientationDegrees[view]
+}
+
 export function resolveVisualStreamGeometry(
   streamSize: StreamSize | null,
   visualOrientation: EmulatorDeviceVisualOrientation,
-  reportedOrientation?: EmulatorStreamOrientation | null
+  config?: ServeSimConfig | null
 ): VisualStreamGeometry {
-  if (streamSize && reportedOrientation) {
+  if (streamSize && config) {
     const { width, height } = streamSize
+    const { orientation: reportedOrientation, hingeDegrees, duoViewOrientation } = config
+    const shouldUseDuoView = hingeDegrees !== undefined && duoViewOrientation !== undefined
     // Landscape-sized frames already carry upright pixels, matching serve-sim's own preview.
-    const streamRotation =
-      reportedOrientation === 'portrait_upside_down'
+    const streamRotation = shouldUseDuoView
+      ? duoRotation(streamSize, hingeDegrees, duoViewOrientation)
+      : reportedOrientation === 'portrait_upside_down'
         ? 180
         : width <= height && reportedOrientation === 'landscape_left'
           ? 90
@@ -76,7 +105,9 @@ export function resolveVisualStreamGeometry(
             : 0
     const quarterTurn = Math.abs(streamRotation) === 90
     const size = quarterTurn ? { width: height, height: width } : { width, height }
-    return { aspectRatio: size.width / size.height, size, streamRotation }
+    // A locked app keeps the home indicator on its UI bottom even when the device turns.
+    const homeRotation = shouldUseDuoView ? orientationDegrees[reportedOrientation] : streamRotation
+    return { aspectRatio: size.width / size.height, size, streamRotation, homeRotation }
   }
   // The physical frame/input rect must follow successful rotation even when serve-sim retains the old canvas dimensions.
   const width = streamSize?.width ?? 9

@@ -1,20 +1,23 @@
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { useCallback, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type {
-  EmulatorDeviceVisualOrientation,
-  EmulatorStreamOrientation
-} from '../frame/emulator-device-frame-layout'
+import type { EmulatorDeviceVisualOrientation } from '../frame/emulator-device-frame-layout'
+import type { ServeSimConfig } from '../streaming/serve-sim-config'
+import { createRotationSession } from './emulator-rotation-session'
 import type { EmulatorGesturePoint } from '../input/emulator-screen-gesture'
 import {
   isLandscapeOrientation,
-  nextEmulatorOrientation,
   type EmulatorPlatform,
   type EmulatorRotateDirection
 } from './emulator-rotation'
 
 export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: () => void) {
-  const orientationRef = useRef<EmulatorStreamOrientation>('portrait')
+  const [initialSession] = useState(createRotationSession)
+  const rotation = useRef(initialSession)
+  const [config, setConfig] = useState<ServeSimConfig | null>(null)
+  const reportConfig = useCallback((report: ServeSimConfig) => {
+    setConfig(rotation.current.report(report))
+  }, [])
   const visualOrientationEpochRef = useRef(0)
   const [visualOrientation, setVisualOrientation] =
     useState<EmulatorDeviceVisualOrientation>('portrait')
@@ -53,26 +56,26 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
   const sendRotate = useCallback(
     async (
       platform: EmulatorPlatform,
-      /** What the device last reported. */
-      reported: EmulatorStreamOrientation | null,
+      deviceId: string | undefined,
       direction?: EmulatorRotateDirection
     ) => {
-      const orientation = nextEmulatorOrientation(
-        reported ?? orientationRef.current,
-        platform,
-        direction
-      )
       const epoch = visualOrientationEpochRef.current
-      await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.rotate', {
-        orientation,
-        worktree: worktreeId
+      const orientation = await rotation.current.rotate(platform, direction, async (target) => {
+        if (visualOrientationEpochRef.current !== epoch) {
+          return
+        }
+        await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.rotate', {
+          orientation: target,
+          device: deviceId,
+          worktree: worktreeId
+        })
       })
       if (visualOrientationEpochRef.current !== epoch) {
         return null
       }
+      setConfig(rotation.current.getDisplayConfig())
       const nextVisualOrientation = isLandscapeOrientation(orientation) ? 'landscape' : 'portrait'
       setVisualOrientation(nextVisualOrientation)
-      orientationRef.current = orientation
       onRotateSettled?.()
       return nextVisualOrientation
     },
@@ -81,9 +84,19 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
 
   const resetVisualOrientation = useCallback(() => {
     visualOrientationEpochRef.current += 1
-    orientationRef.current = 'portrait'
+    rotation.current = createRotationSession()
+    setConfig(null)
     setVisualOrientation('portrait')
   }, [])
 
-  return { sendTap, sendButton, sendGesture, sendRotate, visualOrientation, resetVisualOrientation }
+  return {
+    config,
+    reportConfig,
+    sendTap,
+    sendButton,
+    sendGesture,
+    sendRotate,
+    visualOrientation,
+    resetVisualOrientation
+  }
 }
