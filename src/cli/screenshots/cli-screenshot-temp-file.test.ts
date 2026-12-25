@@ -7,6 +7,7 @@ import type { ComputerScreenshotData } from '#shared/computer/computer-use-runti
 import { nativeChatScratchFolderFor } from '../../main/native-chat/conversation-files/native-chat-scratch-folder'
 import { saveBrowserScreenshot } from '../browser/browser-format'
 import { saveComputerCliScreenshot } from '../computer/computer-format'
+import { isAbsoluteScreenshotProfile } from './cli-screenshot-temp-file'
 
 vi.mock('node:fs', async (importOriginal) => ({ ...(await importOriginal<typeof fs>()) }))
 
@@ -82,6 +83,22 @@ it.each([
     })
   }
 )
+
+it('accepts redirected Windows profiles without treating a drive-relative or device path as one', () => {
+  expect(isAbsoluteScreenshotProfile('C:/Users/agent/AppData', 'win32')).toBe(true)
+  expect(isAbsoluteScreenshotProfile('\\\\files\\users\\agent\\AppData', 'win32')).toBe(true)
+  expect(isAbsoluteScreenshotProfile('//files/users/agent/AppData', 'win32')).toBe(true)
+  for (const path of [
+    'C:relative',
+    '/relative',
+    '//files',
+    '//./pipe/test',
+    '//?/GLOBALROOT',
+    '//wsl$/Ubuntu/home'
+  ]) {
+    expect(isAbsoluteScreenshotProfile(path, 'win32')).toBe(false)
+  }
+})
 
 it('falls back if the chat is removed between validation and creating the capture directory', () => {
   withChat((root, folder) => {

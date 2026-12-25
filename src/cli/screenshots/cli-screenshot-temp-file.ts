@@ -8,10 +8,11 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, isAbsolute, join } from 'node:path'
+import { dirname, join, posix, win32 } from 'node:path'
 import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { hasErrorCode } from '#shared/errors/errno-code'
 import { isDrivePath } from '#shared/file-access/host-browse-paths'
+import { extractUncShareHost } from '#shared/file-access/unc-host'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../main/native-chat/conversation-files/native-chat-scratch-env'
 import { nativeChatScratchFolderFor } from '../../main/native-chat/conversation-files/native-chat-scratch-folder'
 import { getWslCallerDistro, toWslCallerPath } from '../hosts/wsl-caller-distro'
@@ -46,6 +47,19 @@ export function writeCliScreenshotTempFile(
   }
 }
 
+export function isAbsoluteScreenshotProfile(profile: string, platform: NodeJS.Platform): boolean {
+  if (platform !== 'win32') {
+    return posix.isAbsolute(profile)
+  }
+  if (isDrivePath(profile)) {
+    return win32.isAbsolute(profile)
+  }
+  // Redirected AppData may use a UNC share. Require both the server and share.
+  const root = win32.parse(profile).root
+  const share = win32.basename(root)
+  return extractUncShareHost(root) !== null && !/^(?:\.{0,2}|pipe)$/i.test(share)
+}
+
 // Only the launching chat owns this folder. A forwarded CLI may run on another machine.
 function tryWriteChatScreenshot(
   dirName: string,
@@ -59,8 +73,7 @@ function tryWriteChatScreenshot(
     return undefined
   }
   if (
-    !isAbsolute(profile) ||
-    (process.platform === 'win32' && !isDrivePath(profile)) ||
+    !isAbsoluteScreenshotProfile(profile, process.platform) ||
     nativeChatScratchFolderFor(profile, sessionId) !== folder
   ) {
     return undefined

@@ -1,4 +1,5 @@
 import { writeCliScreenshotTempFile } from '../screenshots/cli-screenshot-temp-file'
+import { COMPUTER_SCREENSHOT_DIR } from '../../main/native-chat/conversation-files/native-chat-scratch-folder'
 import { formatBase64PayloadByteCount } from '../screenshots/base64-payload-byte-count'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import type {
@@ -95,7 +96,7 @@ export function saveComputerCliScreenshot<TResult>(
 
 const COMPUTER_SCREENSHOT_TEMP_DIR = {
   envVar: 'ORCA_COMPUTER_SCREENSHOT_TMPDIR',
-  dirName: 'orca-computer-use',
+  dirName: COMPUTER_SCREENSHOT_DIR,
   preferChatScratch: true
 }
 

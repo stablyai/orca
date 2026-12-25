@@ -1,6 +1,7 @@
 import { readBrowserActionEffects } from '../../shared/browser/automation/browser-action-effects'
 import { formatBrowserPasskeyRequest } from '../../shared/browser/prompts/browser-passkey-request'
 import { writeCliScreenshotTempFile } from '../screenshots/cli-screenshot-temp-file'
+import { BROWSER_SCREENSHOT_DIR } from '../../main/native-chat/conversation-files/native-chat-scratch-folder'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatBrowserAnnotationsAsMarkdown } from '../../shared/browser/annotations/browser-annotation-output'
 import type {
@@ -104,7 +105,7 @@ export type SavedBrowserScreenshot = Omit<BrowserScreenshotResult, 'data'> & {
 
 const BROWSER_SCREENSHOT_TEMP_DIR = {
   envVar: 'ORCA_BROWSER_SCREENSHOT_TMPDIR',
-  dirName: 'orca-browser-screenshots'
+  dirName: BROWSER_SCREENSHOT_DIR
 }
 
 // Base64 is unreadable to an agent and the host's disk may be another machine, so save it here.

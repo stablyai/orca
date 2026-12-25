@@ -6,6 +6,9 @@ import { join } from 'node:path'
 const NATIVE_CHAT_SCRATCH_DIR_NAME = 'chat-scratch'
 const FOLDER_NAME = /^[0-9a-f]{32}$/
 
+export const BROWSER_SCREENSHOT_DIR = 'orca-browser-screenshots'
+export const COMPUTER_SCREENSHOT_DIR = 'orca-computer-use'
+
 export function nativeChatScratchRootFor(stateDirectory: string): string {
   return join(stateDirectory, NATIVE_CHAT_SCRATCH_DIR_NAME)
 }

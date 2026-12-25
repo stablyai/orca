@@ -1,4 +1,13 @@
-import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -6,6 +15,8 @@ import { installFakeAppEnvironment } from '../../../../config/scripts/test-runti
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
+import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
+import { requireRuntimeFileProvider } from './file-target'
 
 let base: string
 let home: string
@@ -40,10 +51,42 @@ beforeEach(async () => {
   installFakeAppEnvironment({
     getPath: (name) => (name === 'home' ? home : join(base, 'user-data'))
   })
+  initOrcaProfilePaths()
 })
 
 afterEach(async () => {
   await rm(base, { recursive: true, force: true })
+})
+
+it('keeps chat screenshots readable but protects them and their parents from runtime mutations', async () => {
+  const folder = join(base, 'user-data', 'chat-scratch', 'a'.repeat(32))
+  const store = storeWithFloatingCwd(project, [project])
+  const files = requireRuntimeFileProvider(
+    { executionHostId: 'local' },
+    { requireStore: () => store }
+  )
+  for (const name of ['orca-browser-screenshots', 'orca-computer-use']) {
+    const dir = join(folder, name)
+    const capture = join(dir, 'sample-screenshot.png')
+    await mkdir(dir, { recursive: true })
+    await writeFile(capture, 'original')
+    await expect(files.stat(capture)).resolves.toMatchObject({ type: 'file' })
+    await expect(files.deletePath(capture, false)).rejects.toThrow(/read.only/i)
+    await expect(files.deletePath(dir, true)).rejects.toThrow(/read.only/i)
+    await expect(files.renameNoClobber(dir, join(folder, 'moved'))).rejects.toThrow(/read.only/i)
+    await expect(files.writeFile(capture, 'replacement')).rejects.toThrow(/read.only/i)
+    const alias = join(project, name)
+    await symlink(dir, alias, process.platform === 'win32' ? 'junction' : 'dir')
+    await expect(files.deletePath(join(alias, 'sample-screenshot.png'), false)).rejects.toThrow(
+      /read.only/i
+    )
+    expect(await readFile(capture, 'utf8')).toBe('original')
+  }
+  await expect(files.deletePath(folder, true)).rejects.toThrow(/read.only/i)
+  const note = join(folder, 'note.md')
+  await writeFile(note, 'editable')
+  await files.deletePath(note, false)
+  await expect(readFile(note)).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
 describe('runtime file authorization for the floating workspace', () => {

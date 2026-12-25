@@ -19,6 +19,9 @@ import type {
   FileWriteResult
 } from '../../../shared/file-write/file-write-disk-precondition'
 
+// Finalizing an upload also removes its temporary source.
+const UPLOAD_ACCESS = { mutation: true }
+
 type RuntimeFileMutationHost = Pick<
   RuntimeFileCommandHost,
   'requireStore' | 'resolveRuntimeFileTarget' | 'beforeEditorSave'
@@ -200,8 +203,8 @@ export class RuntimeFileMutations {
     requireLocalRuntimeFileRoute(tempTarget)
     // Commit resolved temp/final paths, not symlink-preserving spellings.
     const store = this.host.requireStore()
-    const tempPath = await resolveRuntimeAuthorizedPath(tempTarget.path, store)
-    const finalPath = await resolveRuntimeAuthorizedPath(finalTarget.path, store)
+    const tempPath = await resolveRuntimeAuthorizedPath(tempTarget.path, store, UPLOAD_ACCESS)
+    const finalPath = await resolveRuntimeAuthorizedPath(finalTarget.path, store, UPLOAD_ACCESS)
     await assertWindowsUsableNewPath(finalPath)
     await mkdir(dirname(finalPath), { recursive: true })
     await copyFile(tempPath, finalPath, constants.COPYFILE_EXCL)
@@ -231,8 +234,8 @@ export class RuntimeFileMutations {
     )
     requireLocalRuntimeFileRoute(tempTarget)
     const store = this.host.requireStore()
-    const tempPath = await resolveRuntimeAuthorizedPath(tempTarget.path, store)
-    const finalPath = await resolveRuntimeAuthorizedPath(finalTarget.path, store)
+    const tempPath = await resolveRuntimeAuthorizedPath(tempTarget.path, store, UPLOAD_ACCESS)
+    const finalPath = await resolveRuntimeAuthorizedPath(finalTarget.path, store, UPLOAD_ACCESS)
     try {
       return await replaceLocalFileBytesIfUnchanged(
         finalPath,

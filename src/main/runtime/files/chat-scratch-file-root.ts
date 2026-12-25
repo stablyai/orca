@@ -1,33 +1,61 @@
 import { lstat } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, join, relative, sep } from 'node:path'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import type { LocalPathAuthorizationOptions } from '../../providers/filesystem/local-provider'
+import { resolveAuthorizedPath } from '../../ipc/filesystem/access/filesystem-auth'
 import {
-  resolveAuthorizedPath,
-  type ResolveAuthorizedPathOptions
-} from '../../ipc/filesystem/access/filesystem-auth'
-import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
-import { nativeChatScratchRootFor } from '../../native-chat/conversation-files/native-chat-scratch-folder'
+  isENOENT,
+  normalizeExistingPath
+} from '../../filesystem/local-file-io/filesystem-path-containment'
+import {
+  BROWSER_SCREENSHOT_DIR,
+  COMPUTER_SCREENSHOT_DIR,
+  isNativeChatScratchFolderName,
+  nativeChatScratchRootFor
+} from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { getFloatingWorkspaceFileRoots } from '../../ipc/worktrees/floating-workspace-directory'
 
 const PATH_SELECTOR_PREFIX = 'path:'
-const SCRATCH_FOLDER_NAME = /^[0-9a-f]{32}$/
 
 function chatScratchRoot(): string {
   return nativeChatScratchRootFor(getProfileUserDataPath())
 }
 
+// The runtime has no producing-chat identity. Only chat cleanup may remove a capture tree.
+function coversChatScreenshots(root: string, path: string): boolean {
+  const [session, child] = relative(root, path).toLowerCase().split(sep, 2)
+  return (
+    session === '' ||
+    (isNativeChatScratchFolderName(session) &&
+      (child === undefined ||
+        child === BROWSER_SCREENSHOT_DIR ||
+        child === COMPUTER_SCREENSHOT_DIR))
+  )
+}
+
 export async function resolveRuntimeAuthorizedPath(
   targetPath: string,
   store: RuntimeStore,
-  options: ResolveAuthorizedPathOptions = {}
+  { mutation, ...options }: LocalPathAuthorizationOptions = {}
 ): Promise<string> {
   const floating = await getFloatingWorkspaceFileRoots(store)
-  return resolveAuthorizedPath(targetPath, store, {
+  const root = chatScratchRoot()
+  const authorized = await resolveAuthorizedPath(targetPath, store, {
     ...options,
-    extraRoots: [chatScratchRoot(), ...floating.extraRoots],
+    extraRoots: [root, ...floating.extraRoots],
     exactRoots: floating.exactRoots
   })
+  if (
+    mutation &&
+    (coversChatScreenshots(root, targetPath) ||
+      coversChatScreenshots(root, authorized) ||
+      (authorized.toLowerCase().includes(basename(root)) &&
+        coversChatScreenshots(await normalizeExistingPath(root), authorized)))
+  ) {
+    throw new Error('Chat screenshots and their containing folders are read-only.')
+  }
+  return authorized
 }
 
 export function isChatScratchWorktreeId(worktreeId: string): boolean {
@@ -43,7 +71,7 @@ export async function resolveChatScratchSelectorFolder(selector: string): Promis
   // Only the canonical spelling: a trailing separator would make lstat follow a symlinked folder.
   if (
     folder !== join(chatScratchRoot(), basename(folder)) ||
-    !SCRATCH_FOLDER_NAME.test(basename(folder))
+    !isNativeChatScratchFolderName(basename(folder))
   ) {
     return null
   }
