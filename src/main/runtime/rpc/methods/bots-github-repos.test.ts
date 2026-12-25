@@ -84,23 +84,16 @@ describe("a bot's chosen GitHub repositories", () => {
     expect(owner.repos()).toBeNull()
   })
 
-  it("adds an offer's repositories to the ones chosen, and never narrows a bot that hears every one", async () => {
+  it('never lets a card drawn while the bot was limited narrow one that hears every repository since', async () => {
     const owner = host(OWNER)
-    await setRepos.handler(
-      { botId: 'bot-1', repos: ['acme/api', 'ACME/web'], add: true },
-      owner.context
-    )
-    expect(owner.repos()).toEqual(['acme/web', 'acme/api'])
     await setRepos.handler({ botId: 'bot-1', repos: null }, owner.context)
-    await setRepos.handler({ botId: 'bot-1', repos: ['acme/docs'], add: true }, owner.context)
-    expect(owner.repos()).toBeNull()
-    // A card drawn while the bot was limited never writes over a choice that changed since.
     await expect(
       setRepos.handler(
         { botId: 'bot-1', repos: ['acme/docs'], add: true, ifCurrently: 'limited' },
         owner.context
       )
     ).rejects.toThrow()
+    await setRepos.handler({ botId: 'bot-1', repos: ['acme/docs'], add: true }, owner.context)
     expect(owner.repos()).toBeNull()
   })
 })

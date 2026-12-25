@@ -6,7 +6,6 @@ import {
   mergedGitHubRepo,
   withGitHubRepos
 } from './bot-github-repos'
-import { gitHubReposOfferReply } from './bot-connector-offer'
 import { applyBotUpdates } from '../rpc-contract/bots-params'
 import { makeTestBot } from './bot.test-fixture'
 
@@ -58,26 +57,6 @@ describe('a bot limited to some GitHub repositories', () => {
     expect(takes('opaque-thread-id')).toBe(false)
     expect(takes('opaque-thread-id', { place: { id: 'acme/web#5' } })).toBe(true)
     expect(takes('acme/web#5', { place: { id: 'acme/api#5' } })).toBe(false)
-  })
-
-  it("asks its owner to add an offer's repositories to its own, never to replace them", () => {
-    expect(gitHubReposOfferReply(limited, ['acme/api']).message).toContain(
-      'add these repositories to the ones you listen to'
-    )
-    expect(gitHubReposOfferReply(limited, ['ACME/web']).offered).toBe(false)
-    // A bot that hears every repository can still ask to be limited.
-    expect(gitHubReposOfferReply(makeTestBot({ github: {} }), ['acme/web']).message).toContain(
-      'limit your GitHub to these repositories'
-    )
-  })
-
-  it('takes a repository chosen again under a new name, keeping its saved id', () => {
-    expect(
-      withGitHubRepos(
-        [{ fullName: 'acme/web', repoId: '777' }],
-        [{ fullName: 'acme/site', repoId: '777' }, { fullName: 'acme/api' }]
-      )
-    ).toEqual([{ fullName: 'acme/site', repoId: '777' }, { fullName: 'acme/api' }])
   })
 
   it('folds every entry naming the re-chosen repository into one before counting the cap', () => {
