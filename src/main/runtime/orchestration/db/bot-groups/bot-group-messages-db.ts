@@ -86,24 +86,6 @@ export function listBotGroupRoomMessages(
     .map((row) => messageRowFromDb(this, row))
 }
 
-/** The group's newest post of the room's owner between two sequences, whichever room it is in. Only
- *  that post is parsed, not the lines passed on the way to it. */
-export function getBotGroupOwnerPostBetween(
-  this: OrchestrationDbConnection,
-  groupId: string,
-  afterSequence: number,
-  beforeSequence: number
-): BotGroupMessage | null {
-  const row = this.db
-    .prepare(
-      `SELECT sequence, record FROM bot_group_messages
-         WHERE group_id = ? AND sequence > ? AND sequence < ?
-         AND json_extract(record, '$.author.kind') = 'owner' ORDER BY sequence DESC LIMIT 1`
-    )
-    .get(groupId, afterSequence, beforeSequence)
-  return row ? messageRowFromDb(this, row) : null
-}
-
 export function getBotGroupMessage(
   this: OrchestrationDbConnection,
   id: string

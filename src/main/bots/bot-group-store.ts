@@ -39,7 +39,6 @@ type BotGroupStoreBackendKeys =
   | 'deleteBotGroup'
   | 'listBotGroupMessages'
   | 'listBotGroupRoomMessages'
-  | 'getBotGroupOwnerPostBetween'
   | 'getBotGroupMessage'
   | 'getBotGroupRemoteAskMessage'
   | 'getBotGroupOperationMessage'
@@ -199,15 +198,6 @@ export class BotGroupStore {
     beforeSequence = Number.MAX_SAFE_INTEGER
   ): BotGroupMessage[] {
     return this.backend.listBotGroupRoomMessages(groupId, threadId, limit, beforeSequence)
-  }
-
-  /** The newest post of the owner's between two sequences, in any of the group's rooms. */
-  ownerPostBetween(
-    groupId: string,
-    afterSequence: number,
-    beforeSequence: number
-  ): BotGroupMessage | null {
-    return this.backend.getBotGroupOwnerPostBetween(groupId, afterSequence, beforeSequence)
   }
 
   get roomReplies(): Pick<BotGroupStoreBackend, keyof typeof botGroupReplyDbMethods> {

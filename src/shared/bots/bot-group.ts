@@ -138,6 +138,15 @@ export function isBotGroupThreadId(roomId: string | null | undefined): roomId is
   return roomId?.startsWith('bot-group-thread-') === true
 }
 
+const WOKEN_OPERATION_PREFIX = 'woken:'
+
+/** The room's operation id for a turn a member opened on its own, which no send in its chat has. */
+export const botGroupWokenOperation = (sessionId: string, turnItemId: string): string =>
+  `${WOKEN_OPERATION_PREFIX}${sessionId}:${turnItemId}`
+
+export const isBotGroupWokenOperation = (operationId: string): boolean =>
+  operationId.startsWith(WOKEN_OPERATION_PREFIX)
+
 /** The group room seat an automation's bot target runs in, if it runs in one. */
 export function botGroupRoomSeatOfTarget(
   target: { runsIn: string; chat?: { sessionId: string } } | undefined
@@ -170,13 +179,9 @@ export function botGroupCompletedReply(
   return full ? { text: sliceTailAtCodeUnitLimit(full, 16_000), full, completedAt } : null
 }
 
-/** The operation id start of a woken turn's room line: a turn no send opened, which read none of
- *  the room. */
-export const BOT_GROUP_WOKEN_OPERATION_PREFIX = 'woken:'
-
 /** What a member has not seen: posts and replies since it was last asked (all, if new), newest kept
  *  under the cap. Local replies are keyed by operation; remote answers ride on their post. A command's
- *  turn, a mail turn and a woken turn read none of the room, so they count for nothing here. */
+ *  turn read none of the room, so it counts for nothing here. */
 export function botGroupContext(
   posts: readonly BotGroupMessage[],
   completed: ReadonlyMap<string, string>,
@@ -192,15 +197,13 @@ export function botGroupContext(
           (turn) =>
             turn.sessionId === local.sessionId &&
             !turn.mailbox &&
-            !turn.operationId.startsWith(BOT_GROUP_WOKEN_OPERATION_PREFIX) &&
             !turn.error &&
             !neverReached?.has(turn.operationId)
         )
       : remoteMemberAsked(message, remoteKey)
   )
   const lines = messages.slice(Math.max(seen, 0)).flatMap((message, index) => [
-    // A bot's line whose text is its own turn's reply (a woken turn's) is quoted by that turn.
-    ...((seen !== -1 && index === 0) || isOwnTurnReplyLine(message)
+    ...(seen !== -1 && index === 0
       ? []
       : [
           {
@@ -220,14 +223,6 @@ export function botGroupContext(
     ...remoteAnswerLines(message, remoteKey)
   ])
   return fitBotGroupContext(lines)
-}
-
-function isOwnTurnReplyLine(message: BotGroupMessage): boolean {
-  const { author } = message
-  return (
-    author.kind === 'bot' &&
-    message.turns.some((turn) => turn.botId === author.id && turn.reply === message.text)
-  )
 }
 
 /** The serialized room history a member turn quotes, at most. */

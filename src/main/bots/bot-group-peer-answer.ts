@@ -6,12 +6,9 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 export async function groupAnswerTurn(
   groups: BotGroupRuntime,
   sessionId: string,
-  text: string,
-  requestRootId: string
+  text: string
 ): Promise<string | null> {
-  const operationId = text.trim()
-    ? await liveGroupOperation(groups, sessionId, requestRootId)
-    : null
+  const operationId = text.trim() ? await liveGroupOperation(groups, sessionId) : null
   return operationId && groups.store.operationMessage(operationId) ? operationId : null
 }
 

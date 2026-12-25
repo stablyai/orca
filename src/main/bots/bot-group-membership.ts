@@ -23,7 +23,6 @@ import * as remote from './bot-group-remote'
 import { closeSessions, startMembers } from './bot-group-member-sessions'
 import { publishMembershipRevocation } from './bot-group-membership-revocation'
 import { removeBotGroupHome } from './bot-home-workspace'
-import { withFormerSessions } from './bot-group-former-sessions'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
@@ -245,13 +244,9 @@ async function retireMembers(
   const reads = botChatReads(groups.runtime)
   const takesOver = groupTakesOver(groups, group.id)
   const frozen = new Map<string, BotGroupTurnStretch>()
-  // A turn that already keeps its rows (a woken reply's line, whose operation is in no journal)
-  // keeps them; reading it again would find none.
   const leavingTurns = groups.store
     .messages(group.id, Number.MAX_SAFE_INTEGER)
-    .flatMap((message) =>
-      message.turns.filter((turn) => leavingSessionIds.has(turn.sessionId) && !turn.frozenItems)
-    )
+    .flatMap((message) => message.turns.filter((turn) => leavingSessionIds.has(turn.sessionId)))
   for (const turn of leavingTurns) {
     // One turn per read, as the room reads it, so a long chat never has to fit one reply.
     const read = await reads.turnItems(turn.sessionId, [turn], undefined, takesOver)
@@ -275,9 +270,7 @@ async function retireMembers(
             return turn
           }
           // A turn posted after the reads was never read, so it freezes empty.
-          const { items, ...continuation } = frozen.get(turn.operationId) ?? {
-            items: turn.frozenItems ?? []
-          }
+          const { items, ...continuation } = frozen.get(turn.operationId) ?? { items: [] }
           return { ...turn, ...continuation, revoked: true, frozenItems: items }
         })
       })
@@ -288,4 +281,28 @@ async function retireMembers(
   await closeSessions(groups, leaving)
   groups.changed()
   return group
+}
+
+/** Each room remembers the sessions that left it, so its Session History rows still open it. */
+function withFormerSessions(previous: BotGroup, next: BotGroup): BotGroup {
+  type Room = Pick<BotGroup, 'members' | 'formerSessionIds'>
+  const remember = <T extends Room>(room: T, before: Room | undefined): T => {
+    const left = (before?.members ?? [])
+      .map((member) => member.sessionId)
+      .filter((sessionId) => !room.members.some((member) => member.sessionId === sessionId))
+    return left.length === 0
+      ? room
+      : { ...room, formerSessionIds: [...(room.formerSessionIds ?? []), ...left] }
+  }
+  return {
+    ...remember(next, previous),
+    ...(next.threads && {
+      threads: next.threads.map((thread) =>
+        remember(
+          thread,
+          previous.threads?.find((entry) => entry.id === thread.id)
+        )
+      )
+    })
+  }
 }

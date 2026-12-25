@@ -32,9 +32,8 @@ export function isBotGroupPersonPost(
   )
 }
 
-/** Whether a room operation is a person's own post, whose steer into a turn a person's post opened,
- *  or one no message opened, takes that turn's reply from there on. Absent: no operation does, and
- *  steers keep the opener's. */
+/** Whether a room operation is a person's own post, whose steer into a turn a person's post opened
+ *  takes that turn's reply from there on. Absent: no operation does, and steers keep the opener's. */
 export type BotGroupTakesOver = (operationId: string, role?: 'opener' | 'steer') => boolean
 
 /** The takeover rule over a set of person post operations; none without one. */
@@ -55,9 +54,8 @@ export type BotGroupTurnStretch = {
 
 type TurnTakeover = { operationId: string; at: number }
 
-/** The person posts steered into this turn, in row order, when a person's post opened it or no
- *  message did (the member woke on its own). Each answers from its own row on; the opener, if any,
- *  keeps the rows before the first. */
+/** The person posts steered into this turn, in row order, when a person's post opened it. Each
+ *  answers from its own row on; the opener keeps the rows before the first. */
 export function turnTakeovers(
   snapshot: Pick<GroupJournal, 'submissions'>,
   turnItemId: string,
@@ -65,7 +63,7 @@ export function turnTakeovers(
   opener: AgentJournalSubmission | undefined,
   takesOver: BotGroupTakesOver | undefined
 ): TurnTakeover[] {
-  if (!takesOver || (opener && !takesOver(botGroupSendOperation(opener), 'opener'))) {
+  if (!takesOver || !opener || !takesOver(botGroupSendOperation(opener), 'opener')) {
     return []
   }
   const takeovers: TurnTakeover[] = []
@@ -87,8 +85,8 @@ export function turnTakeovers(
     const at =
       positions.get(promptKey) ??
       (submission.providerItemId &&
-      submission.providerItemId !== opener?.providerItemId &&
-      (!opener || submission.providerItemId !== agentJournalSubmissionKey(opener.clientMessageId))
+      submission.providerItemId !== opener.providerItemId &&
+      submission.providerItemId !== agentJournalSubmissionKey(opener.clientMessageId)
         ? positions.get(submission.providerItemId)
         : undefined)
     if (at !== undefined && !seen.has(operationId)) {

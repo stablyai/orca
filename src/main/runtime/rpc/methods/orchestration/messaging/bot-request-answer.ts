@@ -85,9 +85,7 @@ export async function groupAnswerTurn(
     return null
   }
   return loadBotSubsystems()
-    .then((bots) =>
-      bots.runtimeBotGroups(runtime).answerTurn(callerSessionId, body, group.rootRequestId)
-    )
+    .then((bots) => bots.runtimeBotGroups(runtime).answerTurn(callerSessionId, body))
     .catch((error: unknown) => {
       console.warn('[bot-groups] could not find the room turn for an answer', error)
       return null

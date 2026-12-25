@@ -5,7 +5,7 @@ import {
   type BotGroup,
   type BotGroupMember
 } from '../../shared/bots/bot-group'
-import { sendingGroupOperation, unsteeredGroupOperation } from './bot-group-turn-operation'
+import { turnGroupOperation } from './bot-group-turn-operation'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { startsBotGroupRequest, type BotGroupPeerScope } from '../../shared/bots/bot-group-schema'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
@@ -57,20 +57,16 @@ export async function groupPeerScope(
   }
   const reads = await (await requireStructuredHost(groups.runtime)).journalReads(sessionId)
   const submission = await reads.acceptedSendOfRow(sending.rootItemId)
-  const sendingTurn = sending.turnItemId
-    ? await sendingGroupOperation(groups, sessionId, reads, sending.turnItemId)
+  const sent = sending.turnItemId
+    ? await turnGroupOperation(groups, sessionId, reads, sending.turnItemId)
     : null
-  const sent = sendingTurn?.operationId ?? null
   const rootOperation = submission && botGroupSendOperation(submission)
   const person = botGroupRoomTakesOver(groups, { groupId: group.id, threadId })
-  // Mail keeps its request root. A person steering another person post supplies the new instruction,
-  // as does one steered into a turn no message opened, whose root row is the turn before it.
+  // Mail keeps its request root. A person steering another person post supplies the new instruction.
   const joined =
     rootOperation && sent && sent !== rootOperation && person(rootOperation) && person(sent)
   const operationId =
-    (submission && botGroupOrcaContinue(submission)) || joined || sendingTurn?.wokenSteer
-      ? sent
-      : rootOperation
+    (submission && botGroupOrcaContinue(submission)) || joined ? sent : rootOperation
   const message = operationId ? groups.store.operationMessage(operationId) : null
   const turn = message?.turns.find(
     (turn) => turn.operationId === operationId && turn.sessionId === sessionId
@@ -275,26 +271,15 @@ export function reserveGroupMailTurn(
 }
 
 /** The group operation a member is running now (as it starts a worker or answers a peer), read
- *  from its live turn; a turn it woke itself in continues the room operation it last ran, until a
- *  person post steers into it. An answer to a request under `requestRootId` follows a post steered
- *  into a woken turn, this one or an earlier one, only where that post is the same request. */
+ *  from its live turn; a turn it woke itself in continues the room operation it last ran. */
 export async function liveGroupOperation(
   groups: BotGroupRuntime,
-  sessionId: string,
-  requestRootId?: string
+  sessionId: string
 ): Promise<string | null> {
   const host = getStructuredAgentSessionHost()
   const turnItemId = (await host?.currentWork(sessionId))?.activeTurn()?.item.itemId
   if (!host || !turnItemId) {
     return null
   }
-  const reads = await host.journalReads(sessionId)
-  const { operationId } = await sendingGroupOperation(groups, sessionId, reads, turnItemId)
-  if (requestRootId === undefined) {
-    return operationId
-  }
-  const post = operationId ? groups.store.operationMessage(operationId) : null
-  return (post?.rootRequestId ?? post?.id) === requestRootId
-    ? operationId
-    : unsteeredGroupOperation(groups, sessionId, reads, turnItemId)
+  return turnGroupOperation(groups, sessionId, await host.journalReads(sessionId), turnItemId)
 }

@@ -13,8 +13,8 @@ import {
   type BotGroupTurnStretch,
   type GroupJournal
 } from './bot-group-turn-takeovers'
-import { indexCarriedOnTurns } from './bot-group-carried-on-turns'
-import { botGroupOrcaContinue } from './bot-group-turn-operations'
+
+import { botGroupOrcaContinue, indexAnsweredTurns } from './bot-group-turn-operations'
 
 export { botGroupSendOperation, type BotGroupTakesOver } from './bot-group-turn-takeovers'
 
@@ -109,16 +109,36 @@ function buildBotGroupJournalIndex(
     takesOver,
     continues.length > 0
   )
-  const lastTakeover = (turnId: string) => takeoversOf(turnId, byTurn.get(turnId) ?? []).at(-1)
-  const { carriedOn, continuationOwners, hasTurn } = indexCarriedOnTurns({
-    continues,
-    turnAnchors,
-    openers,
-    items,
-    byTurn,
-    lastTakeover,
-    turnOf: (operationId) => readOperation(operationId).turnId
-  })
+  const carriedOn = new Map<string, AgentJournalRenderItem[][]>()
+  let turnPresence: Map<readonly AgentJournalRenderItem[], boolean> | undefined
+  function hasTurn(rows: readonly AgentJournalRenderItem[]): boolean {
+    turnPresence ??= new Map()
+    const known = turnPresence.get(rows)
+    if (known !== undefined) {
+      return known
+    }
+    const recorded = rows.some((row) => row.body.kind === 'turn')
+    turnPresence.set(rows, recorded)
+    return recorded
+  }
+  const continuationOwners = new Map<string, string>()
+  const answeredTurns = continues.length ? indexAnsweredTurns(turnAnchors, openers) : undefined
+  for (const send of continues) {
+    const { turnId } = readOperation(send.clientMessageId)
+    const answered = turnId && answeredTurns?.get(turnId)
+    const opener = answered && openers.get(answered)
+    if (opener) {
+      const takeover = takeoversOf(answered, byTurn.get(answered) ?? []).at(-1)
+      const operation = takeover?.operationId ?? botGroupSendOperation(opener)
+      const rows = byTurn.get(turnId)
+      if (rows) {
+        const turns = carriedOn.get(operation) ?? []
+        turns.push(rows)
+        carriedOn.set(operation, turns)
+      }
+      continuationOwners.set(turnId, operation)
+    }
+  }
   const fallbackSteers = new Map<string, string>()
   if (visibleOperations) {
     for (const [id, sends] of steers) {

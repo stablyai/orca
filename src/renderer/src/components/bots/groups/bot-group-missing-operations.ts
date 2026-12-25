@@ -1,5 +1,5 @@
 import {
-  BOT_GROUP_WOKEN_OPERATION_PREFIX,
+  isBotGroupWokenOperation,
   type BotGroupJournalLookup
 } from '../../../../../shared/bots/bot-group'
 import {
@@ -91,8 +91,8 @@ export function classifyMissingBotGroupOperations(
   const seen = new Set<string>()
   let admittedOnPage = false
   for (const id of operationIds) {
-    // A woken turn's line keeps its own rows; no send of this id is in any chat to page to.
-    if (id.startsWith(BOT_GROUP_WOKEN_OPERATION_PREFIX)) {
+    // No chat has a send of this id to page to; its saved reply shows until its rows are read.
+    if (isBotGroupWokenOperation(id)) {
       continue
     }
     const { submission, prompt, turnId } = journal.readOperation(id)
