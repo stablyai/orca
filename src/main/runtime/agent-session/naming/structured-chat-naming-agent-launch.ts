@@ -1,7 +1,7 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/agent-session-account-home'
+import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { overlayEnvironmentVariables } from '../../../../shared/environment-overlay'
+import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import { acpLaunchSpecFor } from '../../../acp/launch/acp-launch-registry'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
@@ -22,7 +22,8 @@ export async function chatNamingAgentTarget(
   const spec = acpLaunchSpecFor(record.provider)
   if (spec) {
     env = spec.account.environment(record.accountHome, env)
-    const deleted = spec.scrubEnvironment?.(env, process.env) ?? []
+    const launchEnv = resolveTuiAgentLaunchEnv(record.provider, settings)
+    const deleted = spec.scrubEnvironment?.(env, process.env, undefined, launchEnv) ?? []
     const targetEnv: NodeJS.ProcessEnv = { ...env }
     for (const key of deleted) {
       targetEnv[key] = undefined

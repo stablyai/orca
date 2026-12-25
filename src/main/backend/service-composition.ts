@@ -1,4 +1,4 @@
-import { startOrcadEventLoopWatchdog } from '../orcad/orcad-event-loop-watchdog'
+import { startOrcadEventLoopWatchdog } from '../orcad/diagnostics/orcad-event-loop-watchdog'
 
 export type BackendServiceCleanup = (state: { failed: boolean }) => void | Promise<void>
 
@@ -41,10 +41,13 @@ export class BackendServiceLifetime {
 /** Both hosts enter service activation here without importing an inactive service set. */
 export async function activateBackendServices<T>(options: {
   supervised: boolean
+  watchdog?: boolean
   registerCleanup: (cleanup: BackendServiceCleanup) => void
   activate: (registerCleanup: (cleanup: BackendServiceCleanup) => void) => Promise<T>
 }): Promise<T> {
-  const watchdog = startOrcadEventLoopWatchdog({ supervised: options.supervised })
-  options.registerCleanup(() => watchdog?.stop())
+  if (options.watchdog !== false) {
+    const watchdog = startOrcadEventLoopWatchdog({ supervised: options.supervised })
+    options.registerCleanup(() => watchdog?.stop())
+  }
   return options.activate(options.registerCleanup)
 }

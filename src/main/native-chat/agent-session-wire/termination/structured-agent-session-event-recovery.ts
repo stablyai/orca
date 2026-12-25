@@ -1,6 +1,14 @@
+import { classifyJournalOpenFailure } from '../../agent-session-journal/replay/journal-open-failure'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { StructuredAgentSessionLifecycleEvent } from '../providers/structured-agent-session-adapter'
-import { holdUnsentSends } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
+import type { JournalWriterSettled } from '../../agent-session-journal/journal-sql-failure'
+import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
+import {
+  structuredAgentSessionHandingOver,
+  finalizingStructuredAgentSessionInput
+} from '../delivery/structured-agent-session-handing-over'
+import { structuredAgentSessionUnrunContext } from '../operations/structured-agent-session-unrun-context'
 import { stopAgentSessionProviderRoot } from './structured-agent-session-provider-exit-proof'
 import type {
   StructuredAgentSessionHostDeps,
@@ -57,23 +65,44 @@ export class StructuredAgentSessionEventRecovery {
     return {
       ...this.context,
       logger: deps.logger,
+      unrunContext: (id) =>
+        structuredAgentSessionUnrunContext(
+          {
+            deps,
+            deliveryOrder: runtimeState.deliveryOrder,
+            serialize: this.context.serialize
+          },
+          id
+        ),
+      providerDisconnected: (id) => deps.turnContext?.providerDisconnected?.(id),
       startupAttempts: runtimeState.startupAttempts,
       startFlights: runtimeState.startFlights,
       holdUnrunSends: async (sessionId, fence, cause) => {
         const journal = this.context.sessions.get(sessionId)?.journal
         if (journal) {
-          await holdUnsentSends(journal, {
+          const commit = await journal.write({
+            kind: 'hold-unsent',
             fence,
             hold: { cause },
-            unrun: (s) => !finalizingStructuredAgentSessionInput(journal, s.clientMessageId)
+            unrun: {
+              except: [...structuredAgentSessionHandingOver(journal).keys()].filter((id) =>
+                finalizingStructuredAgentSessionInput(journal, id)
+              )
+            }
           })
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hold-unsent returns a settled sequence or serialized writer failure.
+          const result = commit.value as JournalWriterSettled<number | null>
+          if ('failure' in result) {
+            throw restoreJournalSqlFailure(result.failure)
+          }
         }
       },
       route: {
         runtimeState,
         acknowledgeRelease: (sessionId) => deps.adapter.acknowledgeSessionRelease?.(sessionId)
       },
-      abortBound: (sessionId) => runtimeState.acquireAborts.abortBound(sessionId)
+      abortBound: (sessionId, failure) => runtimeState.acquireAborts.abortBound(sessionId, failure),
+      ...(deps.onChildEnded ? { onChildEnded: deps.onChildEnded } : {})
     }
   }
 
@@ -99,8 +128,18 @@ export class StructuredAgentSessionEventRecovery {
         if (!session || session.child !== child) {
           return
         }
-        const failure = agentSessionFailureFact('hostFault')
-        const reason = `journal sink failure: ${error instanceof Error ? error.message : String(error)}`
+        // An agent that already exited, or was being closed on request, did not stop for the disk.
+        const observed = child.exitObservation?.()
+        const endedOtherwise =
+          observed?.rootExited ||
+          observed?.observedAt !== undefined ||
+          (child.close !== undefined && child.close.failure?.kind !== 'hostDiskFull')
+        const failure = agentSessionFailureFact(
+          !endedOtherwise && classifyJournalOpenFailure(error) === 'journalStorageFull'
+            ? 'hostDiskFull'
+            : 'hostFault'
+        )
+        const reason = `journal sink failure: ${errorMessage(error)}`
         child.close = {
           ...(child.close ?? {
             cause: 'host-stop',
@@ -110,7 +149,17 @@ export class StructuredAgentSessionEventRecovery {
           reason,
           failure
         }
-        const stopped = stop && (await stopAgentSessionProviderRoot(() => stop(sessionId)))
+        session.workChanged?.()
+        let observedOutcomeLost = Boolean(child.outcomeLost)
+        const stopped =
+          stop &&
+          (await stopAgentSessionProviderRoot(() =>
+            stop(sessionId, (evidence) => {
+              if (evidence?.outcomeLost) {
+                observedOutcomeLost = true
+              }
+            })
+          ))
         if (!stopped) {
           return
         }
@@ -118,6 +167,7 @@ export class StructuredAgentSessionEventRecovery {
         await this.endExitedChildUnderSerialize(sessionId, child, {
           expected: false,
           ...(stopped === 'kill-delivered' ? { deathEvidenceKind: stopped } : {}),
+          ...(observedOutcomeLost || child.outcomeLost ? { outcomeLost: true as const } : {}),
           heldSends: heldAtFailure,
           reason,
           failure
@@ -136,6 +186,23 @@ export class StructuredAgentSessionEventRecovery {
       .finally(() => this.sinkFailures.delete(sessionId))
   }
 
+  /** Mark outcomeLost synchronously before async recoveryChain queuing so concurrent closes see it. */
+  noteLost(event: StructuredAgentSessionLifecycleEvent): void {
+    if (event.type !== 'ended' || !event.outcomeLost) {
+      return
+    }
+    const child = this.context.sessions.get(event.sessionId)?.child
+    if (child && child.fence === event.fence && child.generation === event.acquisitionGeneration) {
+      child.outcomeLost = true
+      return
+    }
+    this.context.runtimeState?.startFlights.noteLost(
+      event.sessionId,
+      event.fence,
+      event.acquisitionGeneration
+    )
+  }
+
   /** Settle/report exits without automatic restart; next-send delivery owns queued work and startup. */
   async handle(event: StructuredAgentSessionLifecycleEvent): Promise<void> {
     if (event.type === 'retiring') {
@@ -148,8 +215,8 @@ export class StructuredAgentSessionEventRecovery {
         child.generation === event.acquisitionGeneration &&
         !child.close
       ) {
-        const stopped = session.journal.stopMarks.personStopDecides(
-          session.journal.runningTurn()?.turnId ?? null,
+        const stopped = await session.journal.stopMarks.personStopDecides(
+          (await session.journal.reads.runningTurn())?.turnId ?? null,
           event.observedAt
         )
         // Input joins the existing proof barrier; this records neither Stop nor root death.
@@ -160,13 +227,14 @@ export class StructuredAgentSessionEventRecovery {
           recorded: Promise.resolve(null),
           requestedAt: session.journal.cursor()
         }
+        session.workChanged?.()
       }
       return
     }
     if (event.type === 'options-reported') {
       return settleStructuredAgentSessionOptionsReported(this.context, event)
     }
+    this.noteLost(event)
     await settleStructuredAgentSessionChildExit(this.exitContext, event)
   }
 }
-import { finalizingStructuredAgentSessionInput } from '../delivery/structured-agent-session-handing-over'

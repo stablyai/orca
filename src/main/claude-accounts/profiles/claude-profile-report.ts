@@ -1,3 +1,5 @@
+import { DirectoryLinkError } from '../../filesystem/merged-directory-link'
+import { errorMessage } from '../../../shared/errors/error-message'
 /** A setup step or shared resource name, such as `hooks` or `settings.json`. */
 export type ClaudeProfileSurface = string
 
@@ -51,8 +53,11 @@ export function warnClaudeProfile(
 ): void {
   report.warnings.push({
     surface,
-    code: error instanceof ClaudeProfileSurfaceError ? error.code : 'failed',
-    detail: error instanceof Error ? error.message : String(error)
+    code:
+      error instanceof ClaudeProfileSurfaceError || error instanceof DirectoryLinkError
+        ? error.code
+        : 'failed',
+    detail: errorMessage(error)
   })
 }
 

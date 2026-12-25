@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, vi, type Mock } from 'vitest'
-import type * as WorktreeLogic from '../ipc/worktree-logic'
+import type * as WorktreeLogic from '../workspaces/paths/worktree-logic'
 import type { Store } from '../persistence/loading-store/store'
-import type { Repo } from '../../shared/repo-types'
-import { resolveWorktreeAddBaseRef } from '../../shared/worktree/base-ref'
+import type { Repo } from '../../shared/repository/repo-types'
+import { resolveWorktreeAddBaseRef } from '../../shared/worktree/base-refs/base-ref'
 
 const mocks: {
   mkdir: Mock
@@ -38,7 +38,9 @@ vi.mock('node:fs/promises', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   mkdir: mocks.mkdir
 }))
-vi.mock('../orcad/orcad-data-root-locality', () => ({ orcadDataRootIsOnLocalDisk: () => true }))
+vi.mock('../orcad/instance-lock/orcad-data-root-locality', () => ({
+  orcadDataRootIsOnLocalDisk: () => true
+}))
 
 vi.mock('../git/worktrees/catalog/worktree-scan-cache', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -62,9 +64,10 @@ vi.mock('../git/worktrees/creation/worktree-base-divergence', () => ({
 }))
 vi.mock('../workspaces/execution-host/project-runtime-git-options', () => ({
   getLocalProjectWorktreeGitOptions: mocks.getWorktreeOptions,
-  getWorktreeMirrorDistro: () => undefined
+  getWorktreeMirrorDistro: () => undefined,
+  getWorktreeCreationMirrorDistro: () => undefined
 }))
-vi.mock('../ipc/worktree-logic', async (importOriginal) => ({
+vi.mock('../workspaces/paths/worktree-logic', async (importOriginal) => ({
   isOrphanedWorktreeError: (await importOriginal<typeof WorktreeLogic>()).isOrphanedWorktreeError,
   computeWorkspaceRoot: mocks.computeWorkspaceRoot,
   computeWorkspaceRootAsync: mocks.computeWorkspaceRootAsync,
@@ -75,11 +78,6 @@ vi.mock('../ipc/worktree-logic', async (importOriginal) => ({
 }))
 
 import { _resetWorktreeCreatePreparationsForTests } from '../workspaces/creation/preparation/worktree-create-preparation'
-
-// Evictions and retries are fire-and-forget, so let them settle before asserting.
-export function flushBackgroundWork(ms = 0): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 const EXISTING_REFS = new Set([
   'refs/heads/main',

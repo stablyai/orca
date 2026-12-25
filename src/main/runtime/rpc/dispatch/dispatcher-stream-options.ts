@@ -1,5 +1,5 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { captureStructuredAgentCliSource } from '../../../native-chat/structured-agent-cli-source'
+import { captureStructuredAgentCliSource } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type { OrchestrationEntryCaller } from '../../orchestration/addressing/orchestration-caller-identity'
 import { isRegistrationFencedUnsubscribe, type RpcContext, type RpcRequest } from '../core'
 import { resolveRpcCallerIdentity } from '../callers/rpc-caller-identity'
@@ -9,21 +9,27 @@ export type RpcDispatchStreamingOptions = Pick<
   RpcContext,
   | 'authenticatedCallerFingerprint'
   | 'connectionId'
+  | 'windowKey'
   | 'signal'
   | 'clientId'
   | 'pairedDeviceId'
   | 'pairedDeviceParentId'
   | 'caller'
+  | 'plugin'
   | 'clientKind'
   | 'clientCapabilities'
   | 'capabilitySource'
   | 'updateClientCapabilities'
   | 'pairing'
-  | 'pairingOffers'
+  | 'pairingDirectEndpoints'
+  | 'pairingAdmin'
   | 'deviceSelf'
+  | 'renewPhonePass'
   | 'mobileRelayHosts'
   | 'peerDesktops'
   | 'delegatedMobileDevices'
+  | 'delegatedPhoneServerOffers'
+  | 'pairedDesktopMobileOffers'
   | 'sendBinary'
   | 'registerBinaryStreamHandler'
   | 'registerBinaryMessageHandler'
@@ -35,6 +41,8 @@ export type RpcDispatchStreamingOptions = Pick<
   /** In-process callers: runs after admission and feature waits, just before the handler; a throw
    *  refuses the call (a plugin revoked while its call waited). */
   beforeInvoke?: () => void
+  /** In-process callers: sees a unary handler's own throw before it becomes an error answer. */
+  onHandlerError?: (error: unknown) => void
 }
 
 export function rpcContextFromTransport(
@@ -49,6 +57,7 @@ export function rpcContextFromTransport(
     signal: options?.signal,
     requestId: request.id,
     connectionId: options?.connectionId,
+    windowKey: options?.windowKey,
     // Session tabs always need this fence. COMPAT(terminal request-addressed unsubscribe): terminal only for phones without `requestId`.
     // Capture before middleware yields to a replacement subscribe on the same connection.
     subscriptionRegistrationVersion: isRegistrationFencedUnsubscribe(request.method)
@@ -66,17 +75,23 @@ export function rpcContextFromTransport(
     pairedDeviceId: options?.pairedDeviceId,
     pairedDeviceParentId: options?.pairedDeviceParentId,
     caller: resolveRpcCallerIdentity(options),
+    plugin: options?.plugin,
     clientKind: options?.clientKind,
+    callerScope: options?.callerScope,
     clientCapabilities: options?.clientCapabilities,
     capabilitySource: options?.capabilitySource,
     updateClientCapabilities: options?.updateClientCapabilities,
     authenticatedCallerFingerprint: options?.authenticatedCallerFingerprint,
     pairing: options?.pairing,
-    pairingOffers: options?.pairingOffers,
+    pairingDirectEndpoints: options?.pairingDirectEndpoints,
+    pairingAdmin: options?.pairingAdmin,
     deviceSelf: options?.deviceSelf,
+    renewPhonePass: options?.renewPhonePass,
     mobileRelayHosts: options?.mobileRelayHosts,
     peerDesktops: options?.peerDesktops,
     delegatedMobileDevices: options?.delegatedMobileDevices,
+    delegatedPhoneServerOffers: options?.delegatedPhoneServerOffers,
+    pairedDesktopMobileOffers: options?.pairedDesktopMobileOffers,
     sendBinary: options?.sendBinary,
     registerBinaryStreamHandler: options?.registerBinaryStreamHandler,
     registerBinaryMessageHandler: options?.registerBinaryMessageHandler,

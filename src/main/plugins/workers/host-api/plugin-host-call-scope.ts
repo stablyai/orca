@@ -1,5 +1,6 @@
 import type { PluginErrorCode } from '../../../../shared/plugins/frames/plugin-protocol'
 import type { PluginPanelCaller } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginLinkClick } from '../../../../shared/plugins/view/plugin-view-protocol'
 
 /**
  * What one admitted call carries to its side effect. `assertActive` throws once the plugin was
@@ -14,6 +15,8 @@ export type PluginHostCallScope = {
   pluginName?: string
   /** The open panel or editor that made the call; absent for workers. */
   panel?: PluginPanelCaller
+  /** Modifier keys of the Link or Markdown link click that made the call, if one did. */
+  click?: PluginLinkClick
   /** Writes to the plugin's log (`orca plugin logs`). */
   log?: (line: string) => void
   /** Aborts when the worker that made the call cancels it or exits. */
@@ -27,11 +30,23 @@ export class PluginHostCallError extends Error {
   constructor(
     readonly code: PluginErrorCode,
     message: string,
-    readonly retryAfterMs?: number
+    readonly retryAfterMs?: number,
+    /** What actually failed, for the plugin's log only; the plugin gets `message`. */
+    readonly detail?: string,
+    options?: ErrorOptions
   ) {
-    super(message)
+    super(message, options)
   }
 }
+
+/**
+ * A runtime refusal as the plugin sees it. Its code applies from host API 1.7; a method that
+ * shipped earlier reports every runtime refusal as `action_failed`, as it always has.
+ */
+export class PluginRuntimeCallError extends PluginHostCallError {}
+
+/** The host API minor whose methods report runtime refusals with their own codes. */
+export const PLUGIN_RUNTIME_FAILURE_CODES_SINCE = 7
 
 export function pluginHostCallRevoked(): PluginHostCallError {
   return new PluginHostCallError('consent_required', 'plugin is no longer enabled')

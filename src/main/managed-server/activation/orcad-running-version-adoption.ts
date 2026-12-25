@@ -1,11 +1,13 @@
 /** Pair with an already-running foreign build before considering update; an unpaired first deploy cannot census its terminals. */
+import { orcadRecoveryRefusalError } from './orcad-launch-blocked'
 import type { ServeReadiness } from '../../server/serve-readiness'
-import type { OrcadManagedDeferral } from '../../../shared/orcad-managed-runtime'
+import type { OrcadManagedDeferral } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { orcadActivationFenceRefusal } from './orcad-activation-fence-hold'
 import { OrcadActiveReadinessError, probeActiveOrcadReadiness } from './orcad-active-readiness'
 import type { OrcadActivationRecord } from './orcad-activation-record'
 import { readOrcadActivationRecord } from './orcad-activation-record-store'
 import { wakeStoppedManagedOrcad } from '../lifecycle/orcad-managed-wake'
+import { refreshManagedOrcadSshAuthSock } from '../install/orcad-ssh-auth-sock'
 import { resolveOrcadSlotIdentity, type OrcadSlotOptions } from './orcad-recovery-slot'
 
 export type OrcadRunningAdoption = {
@@ -46,8 +48,15 @@ export async function adoptRunningOrcadVersion(
           'so it was left as it is. Try connecting again.'
       )
     case 'recovery-refused':
-      throw new Error(wake.reason)
+      throw orcadRecoveryRefusalError(wake)
     case 'serving':
+      await refreshManagedOrcadSshAuthSock({
+        connection: slot.conn,
+        host: slot.host,
+        userDataDir: slot.userDataDir,
+        signal: slot.signal
+      })
+      break
     case 'started':
       break
   }

@@ -1,10 +1,10 @@
 import { useAppStore } from '@/store/index'
-import { getTerminalPtyOwnershipIdentity } from '@/store/terminals/terminal-tab-retirement'
+import { getTerminalPtyOwnershipIdentity } from '@/store/terminals/retirement/terminal-tab-retirement'
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime,
   type TerminalNoticeLifetime
-} from '../provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { terminalPaneHasOtherOwner } from './terminal-pane-retirement-ownership'
 

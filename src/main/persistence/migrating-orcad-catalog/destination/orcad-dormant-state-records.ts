@@ -2,17 +2,17 @@ import type {
   OrcadMigrationDormantStatePayload,
   OrcadMigrationManifest
 } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { PersistedState } from '../../../../shared/persisted-state-types'
+import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { SparsePreset } from '../../../../shared/worktree/create-types'
 import type { WorkspaceLineage, WorktreeLineage } from '../../../../shared/worktree/lineage-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { omitDefaultWorktreeMetaFields } from '../../../../shared/worktree/meta-persisted-defaults'
+import { omitDefaultWorktreeMetaFields } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
 import { assertOrcadDestinationCanonicalMetadata } from './orcad-destination-worktree-metadata'
 import { assertSameValue } from '../catalog-commit/orcad-catalog-row-identity'
 import {
   mergeRetiredNameRegistries,
   type RetiredNameRegistry
-} from '../../../../shared/worktree/retired-name-registry'
+} from '../../../../shared/worktree/naming/retired-name-registry'
 import { recordRetirementNamespaceRegistry } from '../../../workspaces/removal/retirement/worktree-retirement-namespace'
 import {
   applyPreparedOrcadMigrationWorkspaceSession,
@@ -111,7 +111,10 @@ export function prepareOrcadMigrationDormantState(
         entry.registry
       )
     })),
-    workspaceSession: prepareOrcadMigrationWorkspaceSession(payload.workspaceSession, state),
+    workspaceSession: prepareOrcadMigrationWorkspaceSession(
+      payload.workspaceSession,
+      state.workspaceSession
+    ),
     automationState: prepareOrcadMigrationAutomationState(
       payload.automations,
       payload.automationRuns,

@@ -1,5 +1,5 @@
 import type { ProjectProjectionModel } from './use-mobile-tasks-project-projection'
-import { githubProjectIdentityKey as githubProjectKey } from '../../../../src/shared/github/project-identity'
+import { githubProjectIdentityKey as githubProjectKey } from '../../../../src/shared/github/projects/project-identity'
 import { useEffect, useMemo } from 'react'
 import { GITHUB_REPO_CONCURRENCY } from '../task-list/mobile-tasks-options'
 import {
@@ -187,7 +187,8 @@ export function useMobileTasksProjectRepositoryResolution(model: ProjectProjecti
     }
     return [...logins].sort().join(',')
   }, [projectRowDetail, projectRowItem?.content.assignees])
-  return Object.assign(model, {
+  return {
+    ...model,
     activeGitHubProjectKey,
     activeGitHubProjectViewId,
     activeGitHubProjectView,
@@ -199,7 +200,7 @@ export function useMobileTasksProjectRepositoryResolution(model: ProjectProjecti
     projectReviewerCandidates,
     projectSelectedReviewerLogins,
     projectMetadataSeedLogins
-  })
+  }
 }
 
 export type ProjectRepositoryResolutionModel = ReturnType<

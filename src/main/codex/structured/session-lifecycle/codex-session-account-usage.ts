@@ -1,6 +1,6 @@
-import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/agent-session-account-home'
+import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexAppServerRpc } from '../../app-server/codex-app-server-session'
-import { normalizeRuntimePathForComparison } from '../../../../shared/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import {
   resolveCodexHomeProcessLockKey,
   withCodexHomeProcessLock
@@ -66,7 +66,7 @@ export function readCodexSessionAccountUsage(
       return runCodexProviderAppServer(
         record,
         invocation,
-        { timeoutMs: COLD_USAGE_TIMEOUT_MS, signal },
+        { timeoutMs: COLD_USAGE_TIMEOUT_MS, signal, passive: true },
         (rpc) => readUsage(rpc.request)
       )
     })

@@ -1,10 +1,11 @@
-import type { GitHubOwnerRepo } from '../../../../src/shared/github/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import {
   SHOW_MOBILE_DETAIL_METADATA_EDITORS,
   SHOW_MOBILE_DETAIL_REVIEW_PANELS
 } from '../task-list/mobile-tasks-options'
-import { withGitHubTargetOperation } from '../../source-control/review/github-work-item-operation'
+import { translate } from '../../i18n/mobile-i18n'
+import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
 import { requireGitHubTaskTarget } from './github-task-identity'
 import type { ListAndDetailEffectsModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
 import { useEffect } from 'react'
@@ -107,7 +108,11 @@ export function useMobileTasksItemDetailMetadataEffects<
         })
         .catch((err) => {
           if (!stale && canPublish()) {
-            setItemLabelsError(err instanceof Error ? err.message : 'Failed to load labels')
+            setItemLabelsError(
+              err instanceof Error
+                ? err.message
+                : translate('tasks.itemActions.loadLabelsFailed', 'Failed to load labels')
+            )
           }
         })
         .finally(() => {
@@ -141,7 +146,9 @@ export function useMobileTasksItemDetailMetadataEffects<
         .catch((err) => {
           if (!stale && canPublish()) {
             setItemAssignableUsersError(
-              err instanceof Error ? err.message : 'Failed to load assignees'
+              err instanceof Error
+                ? err.message
+                : translate('tasks.itemActions.loadAssigneesFailed', 'Failed to load assignees')
             )
           }
         })

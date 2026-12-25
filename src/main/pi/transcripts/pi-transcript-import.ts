@@ -3,14 +3,18 @@ import { join } from 'node:path'
 import { sessionIdFromFileName } from '../../ai-vault/parsing/session-scanner-accumulator'
 import { walkSessionFiles } from '../../ai-vault/discovery/session-scanner-discovery'
 import { piSessionHistorySessionsDir } from '../../ai-vault/discovery/session-scanner-agent-sources'
-import { directoryTranscriptImport } from '../../native-chat/structured-agent-cli-conversations'
+import { directoryTranscriptImport } from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { readPiSessionHeader } from '../rpc/launch/rpc-launch-resolution'
 
 export const PI_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: () => piSessionHistorySessionsDir(),
   // Session History's host source is authoritative, including when the chat chose another home.
   accountHomeCandidates: () => [
-    process.env.PI_CODING_AGENT_DIR?.trim() || join(homedir(), '.pi', 'agent')
+    expandLeadingHomePath(
+      process.env.PI_CODING_AGENT_DIR?.trim() || join(homedir(), '.pi', 'agent'),
+      homedir()
+    )
   ],
   findTranscript: async ({ providerSessionId, store, strictErrors }) => {
     const files = await walkSessionFiles(store, 'pi', [], {

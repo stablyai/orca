@@ -4,11 +4,11 @@ import type {
   SpeechModelManifest,
   SpeechModelState,
   VoiceSettings
-} from '../../../../../shared/speech-types'
+} from '../../../../../shared/speech/speech-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SETTINGS_GROUP_BLEED_CLASS, SettingsGroup } from '../section-layout/SettingsGroup'
 import {
   speechModelTab,
   voiceSpeechModelRows,
@@ -20,6 +20,7 @@ import {
   VoiceSpeechModelRow
 } from './VoiceSpeechModelRow'
 import { VoiceDictationLanguageSetting } from './VoiceDictationLanguageSetting'
+import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
 import { cancelSpeechModelDownload, startSpeechModelDownload } from './speech-model-download'
 
 type VoiceSpeechModelSectionProps = {
@@ -31,6 +32,8 @@ type VoiceSpeechModelSectionProps = {
   /** The model to set up, tagged Recommended, while dictation has no usable model. */
   setUpModelId: string | undefined
   setUpPending: boolean
+  /** The team allows only models that run on this computer. */
+  cloudBlocked: boolean
   onSetUp: () => void
   onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
   onOpenCloudSetup: (modelId: string) => void
@@ -46,6 +49,7 @@ export function VoiceSpeechModelSection({
   ratingLanguage,
   setUpModelId,
   setUpPending,
+  cloudBlocked,
   onSetUp,
   onUpdateVoiceSettings,
   onOpenCloudSetup,
@@ -56,8 +60,9 @@ export function VoiceSpeechModelSection({
   const selectedModel = catalog.find((m) => m.id === voiceSettings.sttModel)
   const [chosenTab, setTab] = useState<VoiceSpeechModelTab | null>(null)
   // While a model is recommended, open on the tab that shows it.
-  const tab =
-    chosenTab ?? (selectedModel && !setUpModelId ? speechModelTab(selectedModel) : 'local')
+  const tab = cloudBlocked
+    ? 'local'
+    : (chosenTab ?? (selectedModel && !setUpModelId ? speechModelTab(selectedModel) : 'local'))
   const [pendingDeleteModelIds, setPendingDeleteModelIds] = useState<ReadonlySet<string>>(
     () => new Set()
   )
@@ -91,25 +96,36 @@ export function VoiceSpeechModelSection({
   const title = t('auto.components.settings.VoicePane.c5ea32143e', 'Speech model')
   return (
     <SettingsGroup
+      id={VOICE_SETTING_ANCHORS.speechModel}
       title={title}
-      bodyClassName="px-0"
+      description={
+        cloudBlocked
+          ? t(
+              'components.settings.voice.models.teamLocalOnly',
+              'Cloud speech models and AI cleanup are turned off by your team.'
+            )
+          : undefined
+      }
       action={
-        <SettingsSegmentedControl
-          size="sm"
-          value={tab}
-          onChange={setTab}
-          ariaLabel={t('components.settings.voice.models.where', 'Where models run')}
-          options={[
-            {
-              value: 'local',
-              label: t('components.settings.voice.models.local', 'On this computer')
-            },
-            { value: 'cloud', label: t('components.settings.voice.models.cloud', 'Cloud') }
-          ]}
-        />
+        cloudBlocked ? undefined : (
+          <SettingsSegmentedControl
+            size="sm"
+            value={tab}
+            onChange={setTab}
+            ariaLabel={t('components.settings.voice.models.where', 'Where models run')}
+            options={[
+              {
+                value: 'local',
+                label: t('components.settings.voice.models.local', 'On this computer')
+              },
+              { value: 'cloud', label: t('components.settings.voice.models.cloud', 'Cloud') }
+            ]}
+          />
+        )
       }
     >
-      <div className="@container">
+      {/* Model rows span the card so the selected row's highlight reaches its edges. */}
+      <div className={cn('@container', SETTINGS_GROUP_BLEED_CLASS)}>
         <div role="list" aria-label={title} className={SPEECH_MODEL_GRID_COLUMNS}>
           <div
             aria-hidden="true"
@@ -146,7 +162,6 @@ export function VoiceSpeechModelSection({
       </div>
       {tab === 'cloud' ? cloudSettings : null}
       <VoiceDictationLanguageSetting
-        className="px-5"
         voiceSettings={voiceSettings}
         selectedModel={selectedModel}
         onUpdateVoiceSettings={onUpdateVoiceSettings}

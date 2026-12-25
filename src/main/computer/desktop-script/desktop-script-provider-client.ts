@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type {
   ComputerActionResult,
+  ComputerLaunchAppResult,
   ComputerListAppsResult,
   ComputerListWindowsResult,
   ComputerProviderCapabilities,
   ComputerSnapshotResult
-} from '../../../shared/computer-use-runtime-types'
+} from '../../../shared/computer/computer-use-runtime-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   actionCapabilityKey,
   bridgeTool,
@@ -20,16 +22,15 @@ import {
 } from './actions/desktop-script-action'
 import { validateComputerProviderActionParams } from '../action-contracts/computer-provider-action-validation'
 import { execBridge, mapBridgeError } from './desktop-script-provider-bridge'
+import { launchBridgeApp, listBridgeApps } from './desktop-script-apps'
 import {
   optionalNumberParam,
   optionalStringParam,
+  screenshotRequestParams,
   stringParam
 } from './desktop-script-provider-params'
-import {
-  desktopScriptPlatform,
-  resolveDesktopScriptProviderPath,
-  type DesktopScriptPlatform
-} from './desktop-script-provider-paths'
+import { desktopScriptPlatform, type DesktopScriptPlatform } from './desktop-script-provider-layout'
+import { resolveDesktopScriptProviderPath } from './desktop-script-provider-paths'
 import type {
   BridgeRequest,
   BridgeResponse,
@@ -40,6 +41,7 @@ import {
   isRuntimeHostUnavailable
 } from './runtime-host/desktop-script-runtime-host'
 import { DesktopScriptSnapshotStore } from './snapshots/desktop-script-snapshot-store'
+import { readSubtreeSnapshot } from './snapshots/desktop-script-subtree-snapshot'
 import { normalizeBridgeApp, renderSnapshot } from './snapshots/desktop-script-snapshot-rendering'
 import { normalizeComputerActionResult } from '../action-contracts/computer-action-verification-normalization'
 import { RuntimeClientError } from '../runtime-client-error'
@@ -69,21 +71,16 @@ export class DesktopScriptProviderClient {
   }
 
   async listApps(): Promise<ComputerListAppsResult> {
-    const response = await this.callBridge({ tool: 'list_apps' })
-    return {
-      apps: (response.apps ?? []).map((app) => ({
-        name: app.name,
-        bundleId: app.bundleId ?? app.bundleIdentifier ?? null,
-        pid: app.pid,
-        isRunning: true,
-        lastUsedAt: null,
-        useCount: null
-      }))
-    }
+    return await listBridgeApps((request) => this.callBridge(request))
   }
 
   async capabilities(): Promise<ComputerProviderCapabilities> {
     return await this.readCapabilities()
+  }
+
+  async launchApp(params: Record<string, unknown>): Promise<ComputerLaunchAppResult> {
+    const capabilities = await this.readCapabilities()
+    return await launchBridgeApp(capabilities, (request) => this.callBridge(request), params)
   }
 
   async listWindows(params: Record<string, unknown>): Promise<ComputerListWindowsResult> {
@@ -119,12 +116,20 @@ export class DesktopScriptProviderClient {
 
   async snapshot(params: Record<string, unknown>): Promise<ComputerSnapshotResult> {
     const app = stringParam(params, 'app')
+    const rootElementIndex = optionalNumberParam(params, 'rootElementIndex')
+    if (rootElementIndex !== undefined) {
+      return await readSubtreeSnapshot(this.snapshotStore, (request) => this.callBridge(request), {
+        app,
+        rootElementIndex,
+        params
+      })
+    }
     const response = await this.callBridge({
       tool: 'get_app_state',
       app,
       windowId: optionalNumberParam(params, 'windowId'),
       windowIndex: optionalNumberParam(params, 'windowIndex'),
-      noScreenshot: params.noScreenshot === true,
+      ...screenshotRequestParams(params),
       restoreWindow: params.restoreWindow === true
     })
     return this.rememberAndRender(app, response, params.noScreenshot === true, params)
@@ -170,7 +175,7 @@ export class DesktopScriptProviderClient {
       value: optionalStringParam(params, 'value'),
       windowBounds: null,
       ...actionWindowTarget,
-      noScreenshot: params.noScreenshot === true,
+      ...screenshotRequestParams(params),
       restoreWindow: params.restoreWindow === true
     })
     const action = verifyDesktopAction(
@@ -238,7 +243,7 @@ export class DesktopScriptProviderClient {
       } catch (error) {
         throw new RuntimeClientError(
           'accessibility_error',
-          `desktop provider returned invalid JSON: ${error instanceof Error ? error.message : String(error)}`
+          `desktop provider returned invalid JSON: ${errorMessage(error)}`
         )
       }
       return checkedBridgeResponse(response, stderr)

@@ -1,4 +1,4 @@
-import type { SFTPWrapper, FileEntryWithStats } from 'ssh2'
+import type { SFTPWrapper, FileEntryWithStats, Stats } from 'ssh2'
 
 export const DEFAULT_REMOTE_CONFIG_MODE = 0o600
 
@@ -63,6 +63,42 @@ export async function writeFile(
   })
 }
 
+/** False when the path is missing. */
+export async function isSymlink(sftp: SFTPWrapper, remotePath: string): Promise<boolean> {
+  try {
+    const stats = await sftpOperation<Stats>(`lstat ${remotePath}`, (callback) => {
+      sftp.lstat(remotePath, callback)
+    })
+    return stats.isSymbolicLink()
+  } catch (err) {
+    if (isNoEntryError(err)) {
+      return false
+    }
+    throw err
+  }
+}
+
+export async function realpath(sftp: SFTPWrapper, remotePath: string): Promise<string> {
+  return await sftpOperation<string>(`realpath ${remotePath}`, (callback) => {
+    sftp.realpath(remotePath, callback)
+  })
+}
+
+export async function hasSameOwner(
+  sftp: SFTPWrapper,
+  firstPath: string,
+  secondPath: string
+): Promise<boolean> {
+  const [first, second] = await Promise.all(
+    [firstPath, secondPath].map((path) =>
+      sftpOperation<Pick<Stats, 'uid' | 'gid'>>(`stat ${path}`, (callback) => {
+        sftp.stat(path, callback)
+      })
+    )
+  )
+  return first.uid === second.uid && first.gid === second.gid
+}
+
 async function statMode(sftp: SFTPWrapper, remotePath: string): Promise<number> {
   const stats = await sftpOperation<{ mode: number }>(`stat ${remotePath}`, (callback) => {
     sftp.stat(remotePath, callback)
@@ -107,6 +143,27 @@ export async function renamePlain(sftp: SFTPWrapper, src: string, dst: string): 
   })
 }
 
+/** Publishes a staged file only when `dst` does not exist yet (hardlink@openssh.com, else SFTP v3 rename). */
+export async function publishNewFileExclusive(
+  sftp: SFTPWrapper,
+  src: string,
+  dst: string
+): Promise<void> {
+  if (typeof sftp.ext_openssh_hardlink === 'function') {
+    try {
+      await sftpOperation<void>(`openssh_hardlink ${src}`, (callback) => {
+        sftp.ext_openssh_hardlink(src, dst, callback)
+      })
+      return
+    } catch (err) {
+      if (!isUnsupportedExtensionError(err)) {
+        throw err
+      }
+    }
+  }
+  await renamePlain(sftp, src, dst)
+}
+
 async function renameOpenSsh(sftp: SFTPWrapper, src: string, dst: string): Promise<void> {
   await sftpOperation<void>(`openssh_rename ${src}`, (callback) => {
     sftp.ext_openssh_rename(src, dst, callback)
@@ -134,6 +191,15 @@ export async function readdir(
   })
 }
 
+export async function stat(
+  sftp: SFTPWrapper,
+  remotePath: string
+): Promise<{ isDirectory: () => boolean }> {
+  return sftpOperation(`stat ${remotePath}`, (callback) => {
+    sftp.stat(remotePath, callback)
+  })
+}
+
 async function mkdir(sftp: SFTPWrapper, remotePath: string): Promise<void> {
   await sftpOperation<void>(`mkdir ${remotePath}`, (callback) => {
     sftp.mkdir(remotePath, callback)
@@ -144,21 +210,33 @@ export async function mkdirpRemote(sftp: SFTPWrapper, remotePath: string): Promi
   if (remotePath === '/' || remotePath === '' || remotePath === '.') {
     return
   }
-  // Walk POSIX paths top-down to avoid rescanning the full parent chain for each segment.
+  try {
+    const existing = await stat(sftp, remotePath)
+    if (existing.isDirectory()) {
+      return
+    }
+  } catch {
+    // Missing or unreadable target; walk segments below to create any missing directories.
+  }
+  // Walk POSIX paths top-down using stat (1 RTT) instead of readdir (downloads full directory entries).
   const segments = remotePath.split('/').filter((s) => s.length > 0)
   let current = remotePath.startsWith('/') ? '' : '.'
   for (const seg of segments) {
     current = current === '' ? `/${seg}` : current === '.' ? seg : `${current}/${seg}`
     try {
-      await readdir(sftp, current)
+      const existing = await stat(sftp, current)
+      if (existing.isDirectory()) {
+        continue
+      }
     } catch {
-      try {
-        await mkdir(sftp, current)
-      } catch (err) {
-        // Concurrent mkdir may report SSH_FX_FAILURE; subsequent operations still verify the path.
-        if (!isAlreadyExistsError(err)) {
-          throw err
-        }
+      // Directory does not exist yet; create below.
+    }
+    try {
+      await mkdir(sftp, current)
+    } catch (err) {
+      // Concurrent mkdir may report SSH_FX_FAILURE; subsequent operations still verify the path.
+      if (!isAlreadyExistsError(err)) {
+        throw err
       }
     }
   }
@@ -180,6 +258,21 @@ export function isNoEntryError(err: unknown): boolean {
   return (err as { code?: unknown }).code === 2
 }
 
+/** Permission denied, or OpenSSH's generic failure, which is how it reports a read-only or busy file. */
+export function isWriteRefusedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object' || !('code' in err)) {
+    return false
+  }
+  return err.code === 3 || err.code === 4
+}
+
+export function isCreateConflictError(err: unknown): boolean {
+  if (!err || typeof err !== 'object' || !('code' in err)) {
+    return false
+  }
+  return err.code === 4 || err.code === 'EEXIST'
+}
+
 function isAlreadyExistsError(err: unknown): boolean {
   if (!err || typeof err !== 'object') {
     return false
@@ -192,7 +285,11 @@ function isUnsupportedExtensionError(err: unknown): boolean {
   if (!err || typeof err !== 'object') {
     return false
   }
-  const code = (err as { code?: unknown }).code
-  const message = (err as { message?: unknown }).message
-  return code === 8 || (typeof message === 'string' && /unsupported/i.test(message))
+  const code = 'code' in err ? err.code : undefined
+  const message = 'message' in err ? err.message : undefined
+  return (
+    code === 8 ||
+    (typeof message === 'string' &&
+      /unsupported|does not support this extended request/i.test(message))
+  )
 }

@@ -6,7 +6,7 @@ import type {
   JiraIssueSummaryGenerationResult
 } from '../../../../shared/jira/jira-issue-summary-generation'
 import { JIRA_ISSUE_SUMMARY_RUNTIME_CAPABILITY } from '../../../../shared/jira/jira-detail-capabilities'
-import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../rpc/compatibility/runtime-capability-proof'
 
@@ -37,15 +37,10 @@ export async function generateRuntimeJiraIssueSummary(
       }
     }
     return localizeTextGenerationResult(
-      await callRuntimeRpc<JiraIssueSummaryGenerationResult>(
-        target,
-        'jira.generateIssueSummary',
-        args,
-        {
-          timeoutMs: 75_000,
-          signal
-        }
-      )
+      await callRuntimeRpc(target, 'jira.generateIssueSummary', args, {
+        timeoutMs: 75_000,
+        signal
+      })
     )
   }
   if (signal.aborted) {

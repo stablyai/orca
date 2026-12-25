@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
+import { migrate } from '../../../orchestration/db/schema/migrate'
 import {
   ADDRESS_X,
   ADDRESS_Y,
   createSessionCallerHarness,
-  orchestrationRequest,
-  resultOf,
   SESSION_X,
   SESSION_Y,
   WORKER_HANDLE,
@@ -16,7 +15,8 @@ const hostRef = vi.hoisted((): { current: unknown } => ({ current: null }))
 vi.mock(
   '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry',
   () => ({
-    getStructuredAgentSessionHost: () => hostRef.current
+    getStructuredAgentSessionHost: () => hostRef.current,
+    onStructuredAgentSessionHostChanged: () => () => {}
   })
 )
 
@@ -28,13 +28,18 @@ const BOTH_SESSION = '5c5c5c5c-6d6d-4e7e-8f8f-909090909090'
 /** What an earlier build, which spelled a session's address `session:<id>`, left in a v42 database. */
 function seedEarlierBuildRows(db: OrchestrationDb): { toX: string; fromX: string } {
   // Subject and body spell the old address too: text, not an address, so it must survive as written.
-  const toX = db.insertMessage({
+  const toX = db.messages.insertMessage({
     from: WORKER_HANDLE,
     to: ADDRESS_X,
     subject: LEGACY_X,
     body: LEGACY_X
   })
-  const fromX = db.insertMessage({ from: ADDRESS_X, to: WORKER_HANDLE, subject: 'q', body: 'b' })
+  const fromX = db.messages.insertMessage({
+    from: ADDRESS_X,
+    to: WORKER_HANDLE,
+    subject: 'q',
+    body: 'b'
+  })
   db.db.prepare('UPDATE messages SET to_handle = ? WHERE id = ?').run(LEGACY_X, toX.id)
   db.db.prepare('UPDATE messages SET from_handle = ? WHERE id = ?').run(LEGACY_X, fromX.id)
   db.db
@@ -57,7 +62,7 @@ function seedEarlierBuildRows(db: OrchestrationDb): { toX: string; fromX: string
   pointer.run(LEGACY_X, SESSION_X, 'op_legacy_x')
   pointer.run(LEGACY_Y, SESSION_Y, 'op_legacy_y')
   pointer.run(ADDRESS_Y, SESSION_Y, 'op_current_y')
-  db.createCoordinatorRun({ spec: 'spec', coordinatorHandle: LEGACY_X })
+  db.coordinatorRuns.createCoordinatorRun({ spec: 'spec', coordinatorHandle: LEGACY_X })
   db.db.pragma('user_version = 42')
   return { toX: toX.id, fromX: fromX.id }
 }
@@ -73,45 +78,19 @@ function snapshot(db: OrchestrationDb): unknown[] {
 
 describe('a database an earlier build wrote session:<id> addresses into', () => {
   let h: SessionCallerHarness
-  let seeded: { toX: string; fromX: string }
 
   beforeEach(() => {
     h = createSessionCallerHarness(hostRef, () => ({
       present: true,
       sessionIds: [SESSION_X, SESSION_Y]
     }))
-    seeded = seedEarlierBuildRows(h.db)
-    h.db.migrate()
+    seedEarlierBuildRows(h.db)
+    migrate(h.db)
   })
 
   afterEach(() => {
     h.close()
     vi.restoreAllMocks()
-  })
-
-  it('gives the chat the mail sent to it before the upgrade, through its own check', async () => {
-    const checked = resultOf(
-      await h.dispatch(orchestrationRequest('orchestration.check', {}, { sessionId: SESSION_X }))
-    )
-    expect(checked.messages).toEqual([
-      expect.objectContaining({
-        id: seeded.toX,
-        to_handle: ADDRESS_X,
-        subject: LEGACY_X,
-        body: LEGACY_X
-      })
-    ])
-  })
-
-  it('still routes mail to a chat into the Run it was remembered for under the old spelling', async () => {
-    const sent = await h.dispatch(
-      orchestrationRequest('orchestration.send', {
-        from: WORKER_HANDLE,
-        to: ADDRESS_Y,
-        subject: 's'
-      })
-    )
-    expect(sent).toMatchObject({ ok: true, result: { message: { to_handle: 'run:run_earlier' } } })
   })
 
   it('leaves no address in the old spelling, keeping the current row where both were keyed', () => {

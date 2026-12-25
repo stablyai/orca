@@ -1,17 +1,16 @@
 import {
   gitlabMergeRequestHeadLocalRef,
   isSafeReviewHeadFetchRemote,
-  isValidReviewHeadNumber,
-  REVIEW_HEAD_FETCH_TIMEOUT_MS
-} from '../../../shared/review-head-tracking-ref'
-import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+  isValidReviewHeadNumber
+} from '../../../shared/worktree/hosted-review/review-head-tracking-ref'
+import { fetchReviewHead } from '../../git/remotes/compare-base-ref-fetch'
 import { getReviewHeadRemoteComponent } from '../../git/remotes/review-head-remote-identity'
 import {
   SSH_GIT_RECONNECT_MESSAGE,
   SshHostNotServedError
 } from '../../providers/ssh-host-not-served-error'
-import { getRepoRoutingConnectionId } from '../../../shared/execution-host'
-import type { Repo } from '../../../shared/repo-types'
+import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../shared/repository/repo-types'
 
 type LocalGitExecOptions = {
   cwd: string
@@ -22,8 +21,9 @@ export async function fetchGitLabMergeRequestHeadRef(
   repo: { path: string } & Pick<Repo, 'connectionId' | 'executionHostId'>,
   remote: string,
   mrIid: number,
+  targetBranch: string,
   options: { localGitExecOptions?: LocalGitExecOptions } = {}
-): Promise<string> {
+): Promise<{ localRef: string; compareBaseRef?: string }> {
   if (!isValidReviewHeadNumber(mrIid)) {
     throw new Error(`Invalid merge request iid: ${String(mrIid)}`)
   }
@@ -38,9 +38,12 @@ export async function fetchGitLabMergeRequestHeadRef(
   const remoteComponent = await getReviewHeadRemoteComponent(remote, localGitExecOptions)
   // Return the written ref so callers do not recompute its identity.
   const localRef = gitlabMergeRequestHeadLocalRef(remoteComponent, mrIid)
-  await gitExecFileAsync(
-    ['fetch', '--no-tags', remote, `+refs/merge-requests/${mrIid}/head:${localRef}`],
-    { ...localGitExecOptions, timeout: REVIEW_HEAD_FETCH_TIMEOUT_MS }
-  )
-  return localRef
+  const compareBaseRef = await fetchReviewHead({
+    remote,
+    targetBranch,
+    headRefspec: `+refs/merge-requests/${mrIid}/head:${localRef}`,
+    gitOptions: localGitExecOptions,
+    noTags: true
+  })
+  return { localRef, compareBaseRef }
 }

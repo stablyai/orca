@@ -1,8 +1,8 @@
 import {
   CLIPBOARD_TEXT_MEASURE_YIELD_CODE_UNITS,
   isClipboardTextByteLengthOverLimitWithYield
-} from '../../clipboard-text'
-import { getUtf8ChunkEndIndex, measureUtf8ByteLength } from '../../utf8-byte-limits'
+} from '../../clipboard/clipboard-text'
+import { getUtf8ChunkEndIndex, measureUtf8ByteLength } from '../../text/utf8-byte-limits'
 
 export const TERMINAL_INPUT_CHUNK_MAX_BYTES = 16 * 1024
 export const TERMINAL_INPUT_MAX_BYTES = 16 * 1024 * 1024
@@ -11,16 +11,6 @@ export const TERMINAL_INPUT_TOO_LARGE_ERROR =
 
 export function getTerminalInputByteLength(text: string): number {
   return measureUtf8ByteLength(text).byteLength
-}
-
-export function assertTerminalInputWithinLimit(
-  text: string,
-  maxBytes = TERMINAL_INPUT_MAX_BYTES
-): string {
-  if (isTerminalInputTooLarge(text, maxBytes)) {
-    throw new Error(TERMINAL_INPUT_TOO_LARGE_ERROR)
-  }
-  return text
 }
 
 export function isTerminalInputTooLarge(

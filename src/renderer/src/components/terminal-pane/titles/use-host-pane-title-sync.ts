@@ -1,10 +1,7 @@
 import { useEffect } from 'react'
-import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import '../layout/terminal-layout-leaf-traversal'
 import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { TerminalPaneLayoutController } from '../layout/persistence/use-terminal-pane-layout-persistence'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 /** Sync owner-published pane titles while retaining pending local renames until host echo. */
 export function hostPaneTitleUpdates(args: {
@@ -13,11 +10,7 @@ export function hostPaneTitleUpdates(args: {
   shownTitles: Readonly<Record<number, string>>
 }): Map<number, string | null> {
   const updates = new Map<number, string | null>()
-  const ptyIds = Object.values(args.layout.ptyIdsByLeafId ?? {})
-  // Switch point: main publishes every layout; otherwise local tabs are the window's own.
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN && !ptyIds.some((ptyId) => isRemoteRuntimePtyId(ptyId))) {
-    return updates
-  }
+  // Main publishes every layout; otherwise local tabs are the window's own.
   const hostLeafIds = new Set(collectLayoutLeafIdsInOrder(args.layout.root))
   for (const pane of args.panes) {
     if (!hostLeafIds.has(pane.leafId)) {
@@ -32,11 +25,19 @@ export function hostPaneTitleUpdates(args: {
 }
 
 /** Open panes follow pane names the host publishes, not only the ones they opened with. */
-export function useHostPaneTitleSync(controller: TerminalPaneLayoutController): void {
-  const { managerRef, paneLayoutRevision, paneTitlesRef, savedLayout, setPaneTitles } = controller
+export function useHostPaneTitleSync({
+  paneHost,
+  titles,
+  savedTab,
+  mount
+}: Pick<TerminalPaneGroups, 'paneHost' | 'titles' | 'savedTab' | 'mount'>): void {
+  const { managerRef, paneLayoutRevision } = paneHost
+  const { paneTitlesRef, setPaneTitles } = titles
+  const { savedLayout } = savedTab
+  const { terminalManager } = mount
   useEffect(() => {
     const manager = managerRef.current
-    if (!manager) {
+    if (!terminalManager || manager !== terminalManager) {
       return
     }
     const updates = hostPaneTitleUpdates({
@@ -61,5 +62,5 @@ export function useHostPaneTitleSync(controller: TerminalPaneLayoutController): 
     // The store already holds the owner's layout, so nothing is persisted or pushed back.
     paneTitlesRef.current = apply(paneTitlesRef.current)
     setPaneTitles(apply)
-  }, [managerRef, paneLayoutRevision, paneTitlesRef, savedLayout, setPaneTitles])
+  }, [terminalManager, managerRef, paneLayoutRevision, paneTitlesRef, savedLayout, setPaneTitles])
 }

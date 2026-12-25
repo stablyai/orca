@@ -1,5 +1,5 @@
 import { resolveWorktreeHostPath } from '../../../shared/git/metadata/git-metadata-path'
-import { parseWslUncPath } from '../../../shared/wsl-paths'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { loadGitHistoryRefs } from '../../../shared/git/history/git-history-revisions'
 import type {
   GitHistoryOptions,
@@ -12,6 +12,7 @@ import {
   gitOptionsForWorktree
 } from '../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import { resolveLocalCompareBase } from './comparisons/local-compare-base'
 
 export async function getHistory(
   worktreePath: string,
@@ -24,7 +25,8 @@ export async function getHistory(
         ...(stdin !== undefined ? { stdin } : {})
       }),
     worktreePath,
-    options
+    options,
+    (baseRefId) => resolveLocalCompareBase(worktreePath, baseRefId, options)
   )
 }
 

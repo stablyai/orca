@@ -11,7 +11,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
 import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
 
 export type JiraIssueWorkspaceAttachmentIndex = ReadonlyMap<string, readonly Worktree[]>
@@ -27,8 +27,7 @@ function jiraKey(item: WorkspaceAttachment): string | null {
     : (parseJiraIssueUrl(value)?.issueKey ?? null)
 }
 
-// Why: links without a taskSourceContext (from `orca reference add`) come from their workspace's
-// runtime Jira; SSH workspaces have no Jira of their own, so they fall back to the desktop.
+// Why: `orca reference add` stores no source; it used the Jira of the runtime that owns the workspace.
 function workspaceSourceHostId(workspace: Worktree): ExecutionHostId {
   const host = parseExecutionHostId(getPaletteWorktreeExecutionHostId(workspace))
   return host?.kind === 'runtime' ? host.id : LOCAL_EXECUTION_HOST_ID
@@ -57,8 +56,8 @@ function itemSite(item: WorkspaceAttachment) {
 export function jiraAttachmentMatchesIssue(
   item: WorkspaceAttachment,
   issue: JiraIssue,
-  source?: TaskSourceContext | null,
-  fallbackHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+  source: TaskSourceContext | null | undefined,
+  fallbackHostId: ExecutionHostId
 ): boolean {
   if (jiraKey(item) !== issue.key.toUpperCase() || !sameSource(item, source, fallbackHostId)) {
     return false
@@ -109,14 +108,12 @@ export function findJiraIssueWorkspaceAttachmentsInIndex(
   issue: JiraIssue,
   source?: TaskSourceContext | null
 ): readonly Worktree[] {
-  return (index.get(issue.key.toUpperCase()) ?? [])
-    .filter((workspace) => {
-      const fallbackHostId = workspaceSourceHostId(workspace)
-      return getWorkspaceAttachments(workspace).some((item) =>
-        jiraAttachmentMatchesIssue(item, issue, source, fallbackHostId)
-      )
-    })
-    .toSorted((a, b) => b.lastActivityAt - a.lastActivityAt)
+  return (index.get(issue.key.toUpperCase()) ?? []).filter((workspace) => {
+    const fallbackHostId = workspaceSourceHostId(workspace)
+    return getWorkspaceAttachments(workspace).some((item) =>
+      jiraAttachmentMatchesIssue(item, issue, source, fallbackHostId)
+    )
+  })
 }
 
 export function collectLinkedJiraIssueRefs(

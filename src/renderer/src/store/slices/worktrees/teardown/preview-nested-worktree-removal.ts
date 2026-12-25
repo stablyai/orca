@@ -7,7 +7,7 @@ import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../../../runtime/rpc/targets/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
 import type { GitWorktreeInfo } from '../../../../../../shared/worktree/types'
-import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal'
+import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
 import { qualifyRuntimeCallHost } from './dispatch-worktree-removal'
 
 /** Asks the workspace's own host which nested worktrees a delete would take with it. */
@@ -29,7 +29,7 @@ export async function previewNestedWorktreeRemoval(
     return preview({ worktreeId: target.id, hostId })
   }
   const runtimeHostId = qualifyRuntimeCallHost(runtimeTarget, hostId)
-  return callRuntimeRpc<GitWorktreeInfo[]>(runtimeTarget, 'worktree.previewNestedRemoval', {
+  return callRuntimeRpc(runtimeTarget, 'worktree.previewNestedRemoval', {
     worktree: toRuntimeWorktreeSelector(target.id),
     ...(runtimeHostId ? { hostId: runtimeHostId } : {})
   })

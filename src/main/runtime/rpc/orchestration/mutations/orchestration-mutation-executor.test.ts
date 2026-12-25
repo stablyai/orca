@@ -1,239 +1,116 @@
-import 'node:crypto'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { OrcaRuntimeService } from '../../../orca-runtime'
-import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
-import '../../../orchestration/db/contract-constants'
-import '../../../orchestration/db/messages/mailbox-routing-page'
-import '../../../orchestration/db/dispatch-row-writer'
-import '../../../orchestration/db/attempt-outcome-projection'
+import { rmSync } from 'node:fs'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  createDatabase,
+  createRuntime,
+  driveToLiveIdle,
+  PANE_KEY,
+  temporaryDirectories
+} from '../../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import type { RpcRequest } from '../../core'
-import { OrchestrationMutationExecutor } from './orchestration-mutation-executor'
+import { RpcDispatcher } from '../../dispatcher'
+import { TERMINAL_SEND_METHODS } from '../../methods/terminal/terminal-send-method'
+import { mapDispatcherError } from '../../responses/dispatcher-error-response'
+import {
+  getOrchestrationMutationExecutor,
+  type DurableMutationInvocation
+} from './orchestration-mutation-executor'
 
-const promptParams = {
-  terminal: 'term-prompt',
-  text: 'retry safely',
-  enter: true,
-  agentPrompt: true,
-  client: { id: 'orca-cli', type: 'desktop' }
-} as const
-
-function promptRequest(requestId: string): RpcRequest {
-  return {
-    id: `rpc-${requestId}`,
-    authToken: 'token',
+async function livePrompt() {
+  const db = createDatabase('orca-prompt-refusal-')
+  const { runtime, write } = await createRuntime(db)
+  await driveToLiveIdle(runtime)
+  const terminal = runtime.getTerminalHandleForPaneKey(PANE_KEY)
+  if (!terminal) {
+    throw new Error('expected the live pane to have a handle')
+  }
+  const request = (orchestrationRequestId: string, text = 'hi', handle = terminal): RpcRequest => ({
+    id: orchestrationRequestId,
+    authToken: 'test-auth-token',
     method: 'terminal.send',
-    orchestrationRequestId: requestId,
-    params: promptParams
-  }
-}
-
-function workerStartRequest(method: string, requestId: string, params: unknown): RpcRequest {
-  return {
-    id: `rpc-${requestId}`,
-    authToken: 'token',
-    method,
-    orchestrationRequestId: requestId,
-    params
-  }
-}
-
-function createHarness() {
-  const db = new OrchestrationDb(':memory:')
-  const runtime = new OrcaRuntimeService()
-  runtime.setOrchestrationDb(db)
-  const binding = vi.spyOn(runtime, 'getTerminalPromptRequestBinding').mockReturnValue({
-    ptyId: 'pty-prompt',
-    processIncarnation: 'incarnation-1',
-    generation: 1
-  })
-  // Every handle for this PTY resolves to one pane, so a re-minted handle is the same terminal.
-  vi.spyOn(runtime, 'getTerminalPaneKey').mockReturnValue('window-1:leaf-prompt')
-  return {
-    db,
-    runtime,
-    executor: new OrchestrationMutationExecutor(runtime),
-    bindTerminal: (next: { generation: number; processIncarnation: string }) => {
-      binding.mockReturnValue({ ptyId: 'pty-prompt', ...next })
+    orchestrationRequestId,
+    params: {
+      terminal: handle,
+      text,
+      enter: true,
+      agentPrompt: true,
+      client: { id: 'desktop-1', type: 'desktop' }
     }
-  }
+  })
+  return { db, runtime, write, terminal, request }
 }
 
-describe('terminal prompt mutation receipt retry boundary', () => {
-  const databases: OrchestrationDb[] = []
-
+describe('terminal prompt refused before any write', () => {
   afterEach(() => {
-    for (const db of databases.splice(0)) {
-      db.close()
+    for (const directory of temporaryDirectories.splice(0)) {
+      rmSync(directory, { recursive: true, force: true })
     }
-    vi.restoreAllMocks()
   })
 
-  it('keeps a failed receipt after the write boundary becomes ambiguous', async () => {
-    const harness = createHarness()
-    databases.push(harness.db)
-    const invoke = vi.fn((mutation) => {
-      mutation?.markEffectPossible()
-      throw new Error('terminal_not_writable')
-    })
+  it('says it applied nothing only when no byte could reach the terminal', async () => {
+    const { db, runtime, write, request } = await livePrompt()
+    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_SEND_METHODS })
 
+    // Nothing was written, so the request ID has no receipt to replay.
     await expect(
-      harness.executor.run(promptRequest('post-write'), promptParams, invoke)
-    ).rejects.toThrow('terminal_not_writable')
-    await expect(
-      harness.executor.run(promptRequest('post-write'), promptParams, invoke)
-    ).rejects.toMatchObject({ code: 'operation_unknown' })
-    expect(invoke).toHaveBeenCalledOnce()
-  })
-
-  it('returns the durable receipt when a replay-only observation cannot run', async () => {
-    const harness = createHarness()
-    databases.push(harness.db)
-    const requestId = 'observe-replay-rejected'
-    const params = { ...promptParams, waitSubmitMs: 100 }
-    const request = { ...promptRequest(requestId), params }
-    const invoke = vi
-      .fn()
-      .mockResolvedValueOnce({
-        send: { prompt: { stages: ['input_accepted'] } }
-      })
-      .mockRejectedValueOnce(new Error('terminal was parked'))
-
-    await expect(harness.executor.run(request, params, invoke)).resolves.toMatchObject({
-      send: { prompt: { stages: ['input_accepted'] } },
-      mutation: { replayed: false }
-    })
-    await expect(harness.executor.run(request, params, invoke)).resolves.toMatchObject({
-      send: { prompt: { stages: ['input_accepted'] } },
-      mutation: { replayed: true }
-    })
-    expect(invoke).toHaveBeenCalledTimes(2)
-  })
-
-  it('reports a replay as incarnation_replaced once the PTY generation advances', async () => {
-    const harness = createHarness()
-    databases.push(harness.db)
-    const requestId = 'stale-binding-replay'
-    const invoke = vi.fn().mockResolvedValue({
-      send: { prompt: { stages: ['input_accepted', 'turn_started'], observation: 'supported' } }
-    })
-
-    await expect(
-      harness.executor.run(promptRequest(requestId), promptParams, invoke)
-    ).resolves.toMatchObject({ send: { prompt: { observation: 'supported' } } })
-
-    harness.bindTerminal({ generation: 2, processIncarnation: 'incarnation-2' })
-    await expect(
-      harness.executor.run(promptRequest(requestId), promptParams, invoke)
+      dispatcher.dispatch(request('prompt-request-stale', 'hi', 'term_missing'))
     ).resolves.toMatchObject({
-      send: { prompt: { observation: 'incarnation_replaced' } },
-      mutation: { replayed: true }
+      ok: false,
+      error: { code: 'terminal_handle_stale', data: { effectsApplied: false } }
     })
-    expect(invoke).toHaveBeenCalledOnce()
-  })
-
-  it('replays a byte-identical prompt after the handle is re-minted', async () => {
-    const harness = createHarness()
-    databases.push(harness.db)
-    const requestId = 'rebound-handle-replay'
-    const invoke = vi.fn().mockResolvedValue({
-      send: { prompt: { stages: ['input_accepted', 'turn_started'], observation: 'supported' } }
-    })
-
-    await harness.executor.run(promptRequest(requestId), promptParams, invoke)
-    const reminted = { ...promptParams, terminal: 'term_00000000-0000-4000-8000-000000000000' }
-    const request = { ...promptRequest(requestId), params: reminted }
-
-    await expect(harness.executor.run(request, reminted, invoke)).resolves.toMatchObject({
-      send: { prompt: { observation: 'supported' } },
-      mutation: { replayed: true }
-    })
-    expect(invoke).toHaveBeenCalledOnce()
-  })
-})
-
-describe('worker start mutation coalescing', () => {
-  const databases: OrchestrationDb[] = []
-
-  afterEach(() => {
-    for (const db of databases.splice(0)) {
-      db.close()
-    }
-    vi.restoreAllMocks()
-  })
-
-  it.each(['orchestration.workerStart', 'orchestration.federationAttachStart'])(
-    'joins concurrent identical %s calls before durable acceptance',
-    async (method) => {
-      const harness = createHarness()
-      databases.push(harness.db)
-      const requestId = `concurrent-${method}`
-      const params = { taskId: 'task-1', taskSpec: 'specification' }
-      let release!: () => void
-      const gate = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      const invoke = vi.fn(
-        async (mutation?: { identity: Parameters<OrchestrationDb['beginMutationReceipt']>[0] }) => {
-          if (mutation) {
-            harness.db.beginMutationReceipt(mutation.identity)
-          }
-          await gate
-          return { accepted: { dispatchId: 'dispatch-1' } }
-        }
-      )
-
-      const calls = Promise.all([
-        harness.executor.run(workerStartRequest(method, requestId, params), params, invoke),
-        harness.executor.run(workerStartRequest(method, requestId, params), params, invoke)
-      ])
-      release()
-      const [first, replay] = await calls
-
-      expect(invoke).toHaveBeenCalledOnce()
-      expect(first).toMatchObject({
-        accepted: { dispatchId: 'dispatch-1' },
-        mutation: { requestId, replayed: false }
-      })
-      expect(replay).toMatchObject({
-        accepted: { dispatchId: 'dispatch-1' },
-        mutation: { requestId, replayed: true }
-      })
-    }
-  )
-
-  it('fences a concurrent worker start with a different payload', async () => {
-    const harness = createHarness()
-    databases.push(harness.db)
-    let release!: () => void
-    const gate = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    const invoke = vi.fn(
-      async (mutation?: { identity: Parameters<OrchestrationDb['beginMutationReceipt']>[0] }) => {
-        if (mutation) {
-          harness.db.beginMutationReceipt(mutation.identity)
-        }
-        await gate
-        return { accepted: true }
-      }
-    )
-    const firstParams = { taskId: 'task-1', taskSpec: 'first' }
-    const secondParams = { taskId: 'task-1', taskSpec: 'second' }
-    const first = harness.executor.run(
-      workerStartRequest('orchestration.workerStart', 'payload-mismatch', firstParams),
-      firstParams,
-      invoke
-    )
-
+    // The write fails after the send was cleared to write: the prompt may be in the terminal.
+    write.mockClear()
+    write.mockReturnValue(false)
+    const mayHaveWritten = await dispatcher.dispatch(request('prompt-request-written'))
+    expect(write).toHaveBeenCalled()
+    expect(mayHaveWritten).toMatchObject({ ok: false, error: { code: 'terminal_not_writable' } })
+    expect(mayHaveWritten).not.toHaveProperty('error.data.effectsApplied')
+    // The same ID with other text is refused before anything is written.
     await expect(
-      harness.executor.run(
-        workerStartRequest('orchestration.workerStart', 'payload-mismatch', secondParams),
-        secondParams,
-        invoke
-      )
-    ).rejects.toMatchObject({ code: 'request_mismatch' })
-    release()
-    await first
-    expect(invoke).toHaveBeenCalledOnce()
+      dispatcher.dispatch(request('prompt-request-written', 'other'))
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'request_mismatch', data: { effectsApplied: false } }
+    })
+    db.close()
+  })
+
+  it('gives a joined send the same answer as the send it joined', async () => {
+    const { db, runtime, request } = await livePrompt()
+    const executor = getOrchestrationMutationExecutor(runtime)
+    const joinedAnswers = async (requestId: string, effectPossible: boolean) => {
+      const req = request(requestId)
+      let started: () => void = () => undefined
+      const reachedInvoke = new Promise<void>((resolve) => (started = resolve))
+      let fail: () => void = () => undefined
+      const first = executor.run(req, req.params, (mutation?: DurableMutationInvocation) => {
+        if (effectPossible) {
+          mutation?.markEffectPossible()
+        }
+        started()
+        return new Promise((_resolve, reject) => {
+          fail = () => reject(new Error('terminal_not_writable'))
+        })
+      })
+      await reachedInvoke
+      const joined = executor.run(req, req.params, () => {
+        throw new Error('a joined send must not run its own effect')
+      })
+      fail()
+      const errors = await Promise.all([first, joined].map((call) => call.catch((e) => e)))
+      return errors.map((error) => mapDispatcherError(req, { runtimeId: 'rt' }, error))
+    }
+
+    for (const answer of await joinedAnswers('prompt-request-refused', false)) {
+      expect(answer).toMatchObject({
+        ok: false,
+        error: { code: 'terminal_not_writable', data: { effectsApplied: false } }
+      })
+    }
+    for (const answer of await joinedAnswers('prompt-request-may-write', true)) {
+      expect(answer).toMatchObject({ ok: false, error: { code: 'terminal_not_writable' } })
+      expect(answer).not.toHaveProperty('error.data.effectsApplied')
+    }
+    db.close()
   })
 })

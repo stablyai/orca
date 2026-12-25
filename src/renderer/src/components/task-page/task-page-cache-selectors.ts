@@ -1,14 +1,17 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { workItemsCacheKey } from '@/store/github/cache/cache-identity'
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
-import type { Repo } from '../../../../shared/repo-types'
-import { getRepoExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type {
   CacheEntry,
   WorkItemsCacheError,
   WorkItemsCacheSources
 } from '@/store/github/cache/cache-model'
-import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import {
   taskPageWorkItemKey,
   taskPageWorkItemStatusSignature,
@@ -81,15 +84,6 @@ export function getTaskPageRepoCacheRows(
       cacheKey: workItemsCacheKey(repo.id, limit, query, taskPageRepoCacheScope(repo), binding)
     }
   })
-}
-
-export function selectTaskPageWorkItemsCacheEntries(
-  workItemsCache: WorkItemsCache,
-  repos: readonly TaskPageRepoCacheRowInput[],
-  limit: number,
-  query: string
-): (CacheEntry<readonly GitHubWorkItem[]> | undefined)[] {
-  return getTaskPageRepoCacheRows(repos, limit, query).map((row) => workItemsCache[row.cacheKey])
 }
 
 type TaskPageWorkItemsCacheSelection = {

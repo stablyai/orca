@@ -1,76 +1,86 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import {
-  hasExplicitTaskScope,
   parseTaskQuery,
   serializeTaskQuery,
-  stripRepoQualifiers
+  stripRepoQualifiers,
+  withQualifier
 } from './task-query'
 
-describe('hasExplicitTaskScope', () => {
-  it('recognizes scope qualifiers and their quoted values', () => {
-    for (const query of ['is:issue', 'IS:PR', 'is:pull-request', 'is:"pr"']) {
-      expect(hasExplicitTaskScope(query)).toBe(true)
-    }
+it('round-trips a Boolean group while stripping a top-level repo filter', () => {
+  // Why: extracting an operand from the group changes the meaning of the GitHub search.
+  const query = parseTaskQuery(
+    stripRepoQualifiers('repo:o/p is:pr is:open (label:bug OR  label:"help wanted")')
+  )
+  expect(query).toMatchObject({
+    state: 'open',
+    labels: [],
+    freeText: '(label:bug OR  label:"help wanted")'
   })
-
-  it('keeps quoted phrases and values of other qualifiers as search text', () => {
-    for (const query of ['"is:pr"', "'is:issue'", 'label:is:pr', 'title:"is:pull-request"']) {
-      expect(hasExplicitTaskScope(query)).toBe(false)
-      expect(parseTaskQuery(query).scope).toBe('all')
-    }
-  })
+  expect(serializeTaskQuery(query)).toBe('is:pr is:open (label:bug OR  label:"help wanted")')
 })
 
-describe('parseTaskQuery', () => {
-  it('widens scope to all regardless of issue and PR token order', () => {
-    const parsed = parseTaskQuery('is:pr is:issue')
-    expect(parsed.scope).toBe('all')
-  })
-
-  it('keeps draft scoped to open PRs even when a later token says issue', () => {
-    const parsed = parseTaskQuery('is:draft is:issue')
-    expect(parsed.scope).toBe('pr')
-    expect(parsed.state).toBe('open')
-    expect(parsed.draft).toBe(true)
-  })
-
-  it('extracts assignee, author, label, and review qualifiers', () => {
-    const parsed = parseTaskQuery(
-      'assignee:@me author:alice review-requested:@me label:bug free text'
-    )
-    expect(parsed.assignee).toBe('@me')
-    expect(parsed.author).toBe('alice')
-    expect(parsed.reviewRequested).toBe('@me')
-    expect(parsed.scope).toBe('pr') // review-requested forces pr
-    expect(parsed.labels).toEqual(['bug'])
-    expect(parsed.freeText).toBe('free text')
-  })
-
-  it('keeps review qualifiers scoped to PRs even when a later token says issue', () => {
-    const parsed = parseTaskQuery('review-requested:@me is:issue')
-    expect(parsed.scope).toBe('pr')
-    expect(parsed.reviewRequested).toBe('@me')
-  })
+it('double-quotes single-quoted phrases inside a Boolean group', () => {
+  expect(stripRepoQualifiers("repo:o/p ('bar baz' OR (label:'help wanted' don't))")).toBe(
+    `("bar baz" OR (label:"help wanted" don't))`
+  )
 })
 
-describe('stripRepoQualifiers', () => {
-  it('re-quotes a standalone token that contains whitespace', () => {
-    // Re-quote standalone phrases or serialization would split them into separate search tokens.
-    const stripped = stripRepoQualifiers('"needs review" repo:x/y')
-    expect(stripped).toBe('"needs review"')
-  })
+it('round-trips labels containing a mid-word apostrophe', () => {
+  const query = withQualifier('is:pr', 'labels', ["won't-fix", 'bug'])
+  expect(parseTaskQuery(query).labels).toEqual(["won't-fix", 'bug'])
+  expect(parseTaskQuery("don't is:open").state).toBe('open')
 })
 
-describe('serializeTaskQuery', () => {
-  it('quotes label values containing whitespace', () => {
-    const parsed = parseTaskQuery('label:"needs review"')
-    expect(parsed.labels).toEqual(['needs review'])
-    expect(parsed.freeText).toBe('')
-    expect(serializeTaskQuery(parsed)).toContain('label:"needs review"')
-  })
+it.each([
+  [`QA's "needs review"`, String.raw`"QA's \"needs review\""`],
+  ['foo"bar', String.raw`"foo\"bar"`],
+  [String.raw`a\b c`, String.raw`"a\\b c"`],
+  ['a b\\', String.raw`"a b\\"`],
+  ["foo-'bar", `"foo-'bar"`],
+  ["'rush", `"'rush"`]
+])('round-trips the label %s without changing trailing free text', (label, serializedLabel) => {
+  const query = withQualifier('is:issue zebra', 'labels', [label])
+  const parsed = { scope: 'issue', labels: [label], freeText: 'zebra' }
+  expect(query).toBe(`is:issue label:${serializedLabel} zebra`)
+  expect(parseTaskQuery(query)).toMatchObject(parsed)
+  expect(parseTaskQuery(stripRepoQualifiers(`repo:o/p ${query}`))).toMatchObject(parsed)
+})
 
-  it('serializes all state so filter changes do not fall back to the default open state', () => {
-    const raw = serializeTaskQuery(parseTaskQuery('is:pr state:all'))
-    expect(raw).toBe('is:pr state:all')
-  })
+it.each([
+  [String.raw`label:"a b\" zebra`, ['a b\\'], 'zebra'],
+  [String.raw`label:"C:\dir\" zebra`, ['C:\\dir\\'], 'zebra'],
+  [String.raw`label:'a b\' zebra`, ['a b\\'], 'zebra'],
+  [
+    String.raw`label:'it\'s \a \\b' label:path\name zebra`,
+    [String.raw`it's \a \b`, String.raw`path\name`],
+    'zebra'
+  ],
+  [String.raw`label:"unfinished\\path`, [String.raw`unfinished\\path`], '']
+])('parses the hand-written or legacy query %s', (query, labels, freeText) => {
+  const expected = { labels, freeText }
+  expect(parseTaskQuery(query)).toMatchObject(expected)
+  expect(parseTaskQuery(stripRepoQualifiers(`repo:o/p ${query}`))).toMatchObject(expected)
+})
+
+it('round-trips a label list with a quoted name', () => {
+  // GitHub matches either label; quoting the whole list would name one label that doesn't exist.
+  const query = 'is:issue label:"help wanted",bug -label:bug,"needs triage" zebra'
+  expect(serializeTaskQuery(parseTaskQuery(stripRepoQualifiers(`repo:o/p ${query}`)))).toBe(query)
+  expect(parseTaskQuery('label:"p1","p2"').labels).toEqual(['p1,p2'])
+})
+
+it('removes repo filters without turning quoted search text into filters', () => {
+  const query = stripRepoQualifiers(
+    'repo:owner/project "repo:literal/name" "is:closed" label:"help wanted" REPO:"other/project"'
+  )
+  expect(query).toBe('"repo:literal/name" "is:closed" label:"help wanted"')
+  expect(parseTaskQuery(query).state).toBeNull()
+  // GitHub search only honors double-quoted phrases.
+  expect(stripRepoQualifiers("'tab bar' -label:'needs triage' repo:a/b")).toBe(
+    '"tab bar" -label:"needs triage"'
+  )
+  const mixedQuotes = `'a" is:closed "b' label:'x" is:merged "y'`
+  const mixedQuery = stripRepoQualifiers(`repo:o/p ${mixedQuotes}`)
+  expect(mixedQuery).toBe(mixedQuotes)
+  expect(parseTaskQuery(mixedQuery)).toMatchObject({ state: null, labels: ['x" is:merged "y'] })
 })

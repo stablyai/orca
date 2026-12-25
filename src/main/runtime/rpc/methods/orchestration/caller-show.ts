@@ -1,26 +1,33 @@
 import type {
   OrchestrationCallerShowResult,
   OrchestrationPartyLocationResult,
+  OrchestrationSessionActiveRunsResult,
   OrchestrationSessionAddressResult
 } from '../../../../../shared/orchestration/orchestration-caller-status'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../shared/orca-session-address'
+} from '../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
 import {
   PartyLocationParams,
   SessionAddressParams
-} from '../../../../../shared/rpc-contract/orchestration-params'
+} from '../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import { resolveOrcaSessionParty } from '../../../orchestration/addressing/orchestration-party'
+import { activeRunIds } from '../../../orchestration/db/runs/active-runs'
+import { localOrchestrationCliCommand } from '../../../orchestration/workers/launch/orchestration-cli-command'
+import {
+  resolveOrcaSessionParty,
+  type OrchestrationSessionParty
+} from '../../../orchestration/addressing/orchestration-party'
 import { locateOrchestrationParty } from '../../../orchestration/addressing/orchestration-party-location'
 import { readAgentSessionRecordStore } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { z } from 'zod'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import type { RpcContext } from '../../core'
 import { defineOrchestrationMethod } from './access/orchestration-method-access'
-import { openClosedWorkerTerminal } from './worker/closed-worker-terminal'
+import { workspaceTeammateOf } from '../../../../bots/team-share/agent-workspace-tracker'
+import { openClosedWorkerTerminal } from './worker/follow-up/closed-worker-terminal'
 import { ensureStructuredHostInstalled } from '../structured-sessions/creation/structured-agent-session-gate'
 
 async function locateParty(
@@ -35,7 +42,7 @@ async function locateParty(
     // Terminal routing remains usable when chat records cannot be installed.
   }
   const { runtime } = ctx
-  return locateOrchestrationParty(
+  const located = locateOrchestrationParty(
     params.address,
     {
       db: runtime.getOrchestrationDb(),
@@ -45,6 +52,14 @@ async function locateParty(
     },
     params.messageIds
   )
+  // Omit owner-pairing peer fingerprints for teammate callers.
+  if (!workspaceTeammateOf(ctx)) {
+    return located
+  }
+  const { pairedServerFingerprint: _omit, ...rest } = located
+  return rest.location?.kind === 'terminal'
+    ? { ...rest, location: { ...rest.location, peerFingerprint: undefined } }
+    : rest
 }
 
 /** The terminal worker a lookup answered with, or proved lost. */
@@ -54,14 +69,25 @@ function closedWorkerHandle(
   db: OrchestrationDb
 ): string | null {
   if (located.location?.kind === 'terminal') {
-    return located.location.handle
+    // Another server's terminal is that server's to reopen.
+    return located.location.environmentId ? null : located.location.handle
   }
   if (located.lost !== 'terminal') {
     return null
   }
   return address.startsWith('dispatch:')
-    ? (db.getDispatchContextById(address.slice('dispatch:'.length))?.assignee_handle ?? null)
+    ? (db.dispatches.getDispatchContextById(address.slice('dispatch:'.length))?.assignee_handle ??
+        null)
     : address
+}
+
+function sessionParty(sessionId: string, db: OrchestrationDb): OrchestrationSessionParty {
+  if (!isOrcaSessionId(sessionId)) {
+    throw new OrchestrationError(CODES.unknown, `${sessionId} is not an Orca session ID.`, {
+      effectsApplied: false
+    })
+  }
+  return resolveOrcaSessionParty(sessionId, db)
 }
 
 export const ORCHESTRATION_CALLER_METHODS = [
@@ -69,6 +95,7 @@ export const ORCHESTRATION_CALLER_METHODS = [
     name: 'orchestration.callerShow',
     access: { kind: 'reads', targets: {} },
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     // Dispatch already admitted the environment's session; do not resolve another caller from params.
     handler: (
@@ -94,24 +121,38 @@ export const ORCHESTRATION_CALLER_METHODS = [
     name: 'orchestration.sessionAddress',
     access: { kind: 'reads', targets: { sessionId: 'session' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: SessionAddressParams,
     // Only host records know the chat's /clear root.
     handler: (params, { runtime }): OrchestrationSessionAddressResult => {
-      if (!isOrcaSessionId(params.sessionId)) {
-        throw new OrchestrationError(
-          CODES.unknown,
-          `${params.sessionId} is not an Orca session ID.`,
-          { effectsApplied: false }
-        )
-      }
-      const party = resolveOrcaSessionParty(params.sessionId, runtime.getOrchestrationDb())
+      const party = sessionParty(params.sessionId, runtime.getOrchestrationDb())
       return { orcaSessionId: formatOrcaSessionAddress(party.orcaSessionId) }
     }
   }),
   defineOrchestrationMethod({
-    name: 'orchestration.partyLocation',
-    access: { kind: 'reads', targets: { address: 'party', messageIds: 'message' } },
+    name: 'orchestration.sessionActiveRuns',
+    access: { kind: 'localOnly', targets: { sessionId: 'session' } },
     permission: 'workspace',
+    share: 'not-shared',
+    params: SessionAddressParams,
+    handler: (params, { runtime }): OrchestrationSessionActiveRunsResult => {
+      const db = runtime.getOrchestrationDb()
+      const bound = db.runs.runsBoundToCoordinator(sessionParty(params.sessionId, db))
+      return {
+        runIds: activeRunIds(
+          db,
+          bound.map((run) => run.id)
+        ),
+        cliCommand: localOrchestrationCliCommand()
+      }
+    }
+  }),
+  defineOrchestrationMethod({
+    name: 'orchestration.partyLocation',
+    // Answered from this Orca's records, as partyOpen is: a paired server's answer is in its own terms.
+    access: { kind: 'localOnly', targets: { address: 'party', messageIds: 'message' } },
+    permission: 'workspace',
+    share: 'not-shared',
     params: PartyLocationParams,
     // Resolve the chat sender's live /clear successor on its owning host.
     handler: (params, ctx): Promise<OrchestrationPartyLocationResult> => locateParty(params, ctx)
@@ -120,6 +161,7 @@ export const ORCHESTRATION_CALLER_METHODS = [
     name: 'orchestration.partyOpen',
     access: { kind: 'localOnly', targets: { address: 'party', messageIds: 'message' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: PartyLocationParams,
     // The lookup, except that a terminal worker Orca closed resumes its conversation in a new terminal.
     handler: async (params, ctx): Promise<OrchestrationPartyLocationResult> => {

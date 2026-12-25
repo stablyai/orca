@@ -1,7 +1,7 @@
 import { fleetWorkerIdentity } from '../../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import { ORCHESTRATION_FLEET_PAGE_MAX } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { SETTLED_WORKER_STATES } from '../../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
-import type { OrchestrationDb } from '../orchestration-db'
+import type { OrchestrationDbConnection } from '../orchestration-db'
 import { WORKER_TERMINAL_HANDED_ON_SQL } from './worker-terminal-inventory-counts'
 
 const SETTLED_WORKER_STATE_LIST = [...SETTLED_WORKER_STATES].map((state) => `'${state}'`).join(', ')
@@ -56,10 +56,12 @@ const SEED_SQL = `WITH seed(id) AS (
     FROM seed CROSS JOIN dispatch_contexts d ON d.id = seed.id AND d.run_id = ?1
     ${CANDIDATE_JOINS}`
 
-/** Newest-first position in the Run, which is how worker-list pages it. */
-const RUN_POSITION_SQL = `SELECT requested.value AS database_id,
-    (SELECT COUNT(*) FROM dispatch_contexts WHERE run_id = ?2 AND rowid > requested.value) AS position
-  FROM json_each(?1) AS requested`
+/** Newest-first position in the Run, which is how worker-list pages it; one pass down to the oldest candidate (?3). */
+const RUN_POSITION_SQL = `WITH ranked AS (
+    SELECT rowid AS database_id, ROW_NUMBER() OVER (ORDER BY rowid DESC) - 1 AS position
+      FROM dispatch_contexts WHERE run_id = ?2 AND rowid >= ?3)
+  SELECT database_id, position FROM ranked
+   WHERE database_id IN (SELECT value FROM json_each(?1))`
 
 /** The row `offset` rows from `rowid` in the Run, newer or older. */
 const NEWER_ROW_SQL = `SELECT rowid AS database_id FROM dispatch_contexts
@@ -105,9 +107,12 @@ const isCandidate = (row: CandidateRow) => row.may_run === 1 || row.may_owe_acti
  * one other owner of every handle or pane its candidates use, since a page that shares an identity
  * withholds status evidence. Only pages holding a candidate are read, so settled history is not.
  */
-export function listWorkerReportWaitCandidates(this: OrchestrationDb, runId: string): string[][] {
+export function listWorkerReportWaitCandidates(
+  connection: OrchestrationDbConnection,
+  runId: string
+): string[][] {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
-  const seededRows = this.db.prepare(SEED_SQL).all(runId) as CandidateRow[]
+  const seededRows = connection.db.prepare(SEED_SQL).all(runId) as CandidateRow[]
   // UNION ALL skips four de-duplicating sorts; a row two seeds name arrives twice.
   const seeded = [...new Map(seededRows.map((row) => [row.dispatch_id, row])).values()]
   // Without a possibly running worker the hint cannot apply, so nothing needs projecting.
@@ -116,9 +121,11 @@ export function listWorkerReportWaitCandidates(this: OrchestrationDb, runId: str
   }
   const candidates = seeded.filter(isCandidate)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
-  const positions = this.db
-    .prepare(RUN_POSITION_SQL)
-    .all(JSON.stringify(candidates.map((row) => row.database_id)), runId) as {
+  const positions = connection.db.prepare(RUN_POSITION_SQL).all(
+    JSON.stringify(candidates.map((row) => row.database_id)),
+    runId,
+    candidates.reduce((min, row) => Math.min(min, row.database_id), Infinity)
+  ) as {
     database_id: number
     position: number
   }[]
@@ -138,7 +145,7 @@ export function listWorkerReportWaitCandidates(this: OrchestrationDb, runId: str
     }
     const rowAt = (sql: string, from: number, offset: number) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects one rowid.
-      (this.db.prepare(sql).get(runId, from, offset) as { database_id: number } | undefined)
+      (connection.db.prepare(sql).get(runId, from, offset) as { database_id: number } | undefined)
         ?.database_id
     const top = rowAt(
       NEWER_ROW_SQL,
@@ -152,7 +159,7 @@ export function listWorkerReportWaitCandidates(this: OrchestrationDb, runId: str
         [...keys].flatMap((key) => (key.startsWith(prefix) ? [key.slice(prefix.length)] : []))
       )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
-    const owners = this.db
+    const owners = connection.db
       .prepare(PAGE_OWNER_SQL)
       .all(
         values('handle:'),

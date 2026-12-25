@@ -1,7 +1,9 @@
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { getInputPaneSearchEntries } from './input-search'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { isDefaultPrimarySelectionMiddleClickPasteUserAgent } from '@/hooks/clipboard/primary-selection/usePrimarySelectionPaste'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -17,7 +19,7 @@ export function InputPane({ settings, updateSettings }: InputPaneProps): React.J
     isDefaultPrimarySelectionMiddleClickPasteUserAgent()
 
   return (
-    <section className="space-y-4">
+    <SettingsGroup>
       <SearchableSetting
         title={t(
           'auto.components.settings.InputPane.dc26974909',
@@ -25,21 +27,9 @@ export function InputPane({ settings, updateSettings }: InputPaneProps): React.J
         )}
         description={t(
           'auto.components.settings.InputPane.db15068196',
-          'Enabled by default on Linux and macOS. Linux uses the system selection clipboard; other platforms use a private buffer.'
+          'Uses the Linux selection clipboard or a private buffer elsewhere. On by default on Linux and macOS.'
         )}
-        keywords={[
-          'input',
-          'editing',
-          'selection',
-          'primary selection',
-          'middle click',
-          'middle mouse',
-          'paste',
-          'clipboard',
-          'x11',
-          'linux',
-          'macos'
-        ]}
+        keywords={getInputPaneSearchEntries()[0]?.keywords}
         className="flex items-center justify-between gap-4 py-2"
       >
         <div className="space-y-0.5">
@@ -52,7 +42,7 @@ export function InputPane({ settings, updateSettings }: InputPaneProps): React.J
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.InputPane.db15068196',
-              'Enabled by default on Linux and macOS. Linux uses the system selection clipboard; other platforms use a private buffer.'
+              'Uses the Linux selection clipboard or a private buffer elsewhere. On by default on Linux and macOS.'
             )}
           </p>
         </div>
@@ -69,6 +59,6 @@ export function InputPane({ settings, updateSettings }: InputPaneProps): React.J
           }
         />
       </SearchableSetting>
-    </section>
+    </SettingsGroup>
   )
 }

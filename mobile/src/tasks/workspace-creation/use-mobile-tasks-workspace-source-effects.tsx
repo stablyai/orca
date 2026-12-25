@@ -1,8 +1,10 @@
+import { translate } from '../../i18n/mobile-i18n'
+import { legacyBaseRefSearchResult } from '../../../../src/shared/worktree/base-refs/base-ref-search-result'
 import type { WorkspaceCreateProjectionModel } from '../project-board/use-mobile-tasks-workspace-create-projection'
 import type { SparsePreset } from '../../../../src/shared/worktree/create-types'
 import { useEffect } from 'react'
 import { repoSparsePresetListRead } from '../../new-workspace/creation/mobile-workspace-source-operations'
-import { repoBaseRefSearchRead } from '../../source-control/mobile-repo-base-ref-operations'
+import { repoBaseRefSearchRead } from '../../source-control/branches/mobile-repo-base-ref-operations'
 
 export type WorkspaceSourceEffectsInput = Pick<
   WorkspaceCreateProjectionModel,
@@ -21,6 +23,7 @@ export type WorkspaceSourceEffectsInput = Pick<
   | 'workspaceBaseBranchQuery'
   | 'workspaceCreateDraft'
   | 'workspaceCreateTargetRepo'
+  | 'workspaceSparseCheckoutAvailable'
   | 'workspaceSparseReloadKey'
 >
 
@@ -43,6 +46,7 @@ export function useMobileTasksWorkspaceSourceEffects<Model extends WorkspaceSour
     workspaceBaseBranchQuery,
     workspaceCreateDraft,
     workspaceCreateTargetRepo,
+    workspaceSparseCheckoutAvailable,
     workspaceSparseReloadKey
   } = model
   useEffect(() => {
@@ -51,11 +55,7 @@ export function useMobileTasksWorkspaceSourceEffects<Model extends WorkspaceSour
       setWorkspaceSparsePresetsLoading(false)
       return
     }
-    if (
-      !workspaceCreateDraft ||
-      !workspaceCreateTargetRepo ||
-      workspaceCreateTargetRepo.connectionId
-    ) {
+    if (!workspaceCreateDraft || !workspaceSparseCheckoutAvailable || !workspaceCreateTargetRepo) {
       setWorkspaceSparsePresets([])
       setWorkspaceSparsePresetsLoading(false)
       setWorkspaceSparsePresetsLoaded(false)
@@ -89,7 +89,12 @@ export function useMobileTasksWorkspaceSourceEffects<Model extends WorkspaceSour
           setWorkspaceSparsePresetsLoaded(false)
           setWorkspaceSparsePresetId(null)
           setWorkspaceSparsePresetsError(
-            err instanceof Error ? err.message : 'Failed to load sparse presets.'
+            err instanceof Error
+              ? err.message
+              : translate(
+                  'tasks.workspaceCreationErrors.loadSparsePresetsFailed',
+                  'Failed to load sparse presets.'
+                )
           )
         }
       })
@@ -107,6 +112,7 @@ export function useMobileTasksWorkspaceSourceEffects<Model extends WorkspaceSour
     tasksSupported,
     workspaceCreateDraft,
     workspaceCreateTargetRepo,
+    workspaceSparseCheckoutAvailable,
     workspaceSparseReloadKey
   ])
 
@@ -146,15 +152,19 @@ export function useMobileTasksWorkspaceSourceEffects<Model extends WorkspaceSour
         }
         const result = repoBaseRefSearchRead.interpret(reply)
         setWorkspaceBaseBranchResults(
-          result.refDetails ??
-            (result.refs ?? []).map((refName) => ({ refName, localBranchName: refName }))
+          result.refDetails ?? (result.refs ?? []).map(legacyBaseRefSearchResult)
         )
       })
       .catch((err) => {
         if (!stale) {
           setWorkspaceBaseBranchResults([])
           setWorkspaceBaseBranchError(
-            err instanceof Error ? err.message : 'Failed to search branches.'
+            err instanceof Error
+              ? err.message
+              : translate(
+                  'tasks.workspaceCreationErrors.searchBranchesFailed',
+                  'Failed to search branches.'
+                )
           )
         }
       })

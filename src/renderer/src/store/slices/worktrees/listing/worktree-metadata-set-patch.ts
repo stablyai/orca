@@ -1,14 +1,15 @@
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorkspaceMetadataSet } from '../../../../../../shared/worktree/workspace-metadata-set'
+import type { WorkspaceMetadataSet } from '../../../../../../shared/worktree/metadata/workspace-metadata-set'
 import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { getWorkspaceReferenceIdentity } from '../../../../../../shared/workspace-attachments/workspace-reference-identity'
 import type { AppState } from '../../../types'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from './worktree-host-ownership'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 
 /** Where a record came from: this app's own main, or a paired host's runtime event stream. */
 export type MetadataSetSource = { kind: 'local' } | { kind: 'environment'; environmentId: string }
@@ -77,7 +78,9 @@ export function patchWorktreeMetadataSet(
   const next = rows.slice()
   next[index] = { ...rows[index], linkedItems }
   return {
-    patch: { worktreesByRepo: { ...selectWorktreesByRepo(state), [set.repoId]: next } },
+    patch: {
+      worktreesByRepo: replaceRecordEntries(selectWorktreesByRepo(state), [[set.repoId, next]])
+    },
     applied
   }
 }

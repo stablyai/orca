@@ -1,3 +1,4 @@
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
@@ -5,9 +6,8 @@ import {
 import {
   openTranscriptReadStream,
   wslGatedReadFile
-} from '../../../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../../../native-chat/wsl-transcript-fs-error'
-import { createInterface } from 'node:readline'
+} from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   createAccumulator,
@@ -19,7 +19,7 @@ import {
   kimiPrimaryAgentWirePath,
   kimiSessionIdFromStatePath,
   kimiSessionIndexPathFromStatePath,
-  readKimiWorkDirBySessionId
+  readKimiSessionIndex
 } from './session-scanner-kimi-paths'
 import type { FileWithMtime, SessionAccumulator } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
@@ -28,7 +28,7 @@ import {
   extractContentText,
   normalizeTitleText
 } from '../../parsing/session-scanner-text-normalization'
-import { extractString } from '../../../../shared/trimmed-string'
+import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { numberValue } from '../../parsing/session-scanner-token-values'
 
@@ -64,16 +64,17 @@ export async function parseKimiSessionFile(
   const accumulator = createAccumulator({ agent: 'kimi', file, sessionId, messages })
 
   // Kimi resume requires the indexed work directory; session IDs alone are not sufficient.
-  const workDirBySessionId = await readKimiWorkDirBySessionId(
+  const sessionIndex = await readKimiSessionIndex(
     kimiSessionIndexPathFromStatePath(file.path),
     signal
   )
-  accumulator.cwd = workDirBySessionId.get(sessionId) ?? null
+  accumulator.cwd = sessionIndex.get(sessionId)?.workDir ?? null
 
   accumulator.title = normalizeTitleText(extractString(stateRecord.title) ?? '')
   accumulator.fallbackTitle = normalizeTitleText(extractString(stateRecord.lastPrompt) ?? '')
-  updateTimeline(accumulator, extractString(stateRecord.createdAt))
-  updateTimeline(accumulator, extractString(stateRecord.updatedAt))
+  // Older Kimi state stores ISO strings; v2 state stores epoch milliseconds.
+  updateTimeline(accumulator, stateRecord.createdAt)
+  updateTimeline(accumulator, stateRecord.updatedAt)
 
   await consumeKimiWireTranscript(
     accumulator,
@@ -100,7 +101,7 @@ async function consumeKimiWireTranscript(
   }
 
   const input = openTranscriptReadStream(wirePath, { encoding: 'utf-8' }, 'scan', signal)
-  const lines = createInterface({ input, crlfDelay: Infinity })
+  const lines = readTranscriptLines(input)
   try {
     for await (const line of lines) {
       await waitForAiVaultScan(accumulator.messages.drain?.() ?? Promise.resolve(), signal)
@@ -136,8 +137,7 @@ async function consumeKimiWireTranscript(
       throw error
     }
   } finally {
-    // readline.close() leaves its input open; destroy the gated stream after read failures too.
-    lines.close()
+    // Destroy the gated stream after read failures too.
     input.destroy()
   }
   flushAssistant()

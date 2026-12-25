@@ -1,5 +1,5 @@
 /**
- * The renderer's stores of a UNC Windows-drive conversion (D1c): a converted workspace's quick-open
+ * The renderer's stores of a UNC Windows-drive conversion: a converted workspace's quick-open
  * history, CSV and PDF view preferences and notebook interpreter choices gain a copy under its drive
  * path, as the WSL move's renderer rewrite does for a host (wsl-move-renderer-store-rewrites.ts).
  * Storage flushes lazily, so each startup re-applies a store unless this window's marker says it
@@ -11,11 +11,11 @@ import {
   convertedNotebookEnvironment,
   convertedQuickOpenHistoryScope,
   wslDriveUncRendererKeys
-} from '../../../../../shared/wsl-drive-unc-renderer-store-keys'
+} from '../../../../../shared/wsl-move/wsl-drive-unc-renderer-store-keys'
 import type {
   WslDriveUncPendingRendererRewrite,
   WslDriveUncRendererKeys
-} from '../../../../../shared/wsl-drive-unc-renderer-store-keys'
+} from '../../../../../shared/wsl-move/wsl-drive-unc-renderer-store-keys'
 import { WSL_MOVE_RENDERER_REWRITE_STORE_IDS } from '../../../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
 
 const APPLIED_STORAGE_KEY = 'orca.wsl-drive-unc.renderer-rewrites.v1'
@@ -33,8 +33,8 @@ const STORE_REWRITES: Record<StoreId, (keys: WslDriveUncRendererKeys) => Promise
   'file-view-preferences': async (keys) => {
     const [{ copyFileViewPreferences }, { PDF_SCALE_PREFERENCES_STORAGE_KEY }, csv] =
       await Promise.all([
-        import('../../../components/editor/file-view-preference-storage'),
-        import('../../../components/editor/pdf-scale-preference-storage'),
+        import('@/lib/editor/appearance/file-view-preference-storage'),
+        import('../../../components/editor/pdf/pdf-scale-preference-storage'),
         import('../../../components/editor/csv/grid/columns/csv-column-width-preferences')
       ])
     copyFileViewPreferences(PDF_SCALE_PREFERENCES_STORAGE_KEY, (key) =>

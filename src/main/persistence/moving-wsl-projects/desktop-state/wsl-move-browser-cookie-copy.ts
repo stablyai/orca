@@ -1,5 +1,5 @@
 /**
- * The `browser-cookies` rewrite store (owner decision 3): a committed WSL move copies the
+ * The `browser-cookies` rewrite store: a committed WSL move copies the
  * desktop's in-app browser cookies once into the WSL host's route partition, or records why the
  * host starts on a fresh partition instead. Browser profiles are global, not per project, so each
  * profile's whole jar is copied, once per host partition, by the first move into that host.
@@ -30,9 +30,11 @@ export type WslMoveBrowserCookieCopyDependencies = {
    * False until a partition may be opened (after the pending cookie import replay) and an app
    * window exists, so destroying the copy's hidden windows never closes the last one.
    */
-  sessionsReady: () => boolean
+  sessionsReady: () => boolean | Promise<boolean>
   orcaProfileId: () => string | null
-  listEnvironments: () => readonly KnownRuntimeEnvironment[]
+  listEnvironments: () =>
+    | readonly KnownRuntimeEnvironment[]
+    | Promise<readonly KnownRuntimeEnvironment[]>
   listBrowserProfiles: () => readonly { id: string; partition: string }[]
   resolveHostStorage: (
     orcaProfileId: string,
@@ -66,23 +68,23 @@ export function previewWslMoveBrowserCookieCopy(
 }
 
 /**
- * Before a move commits (R44): a WSL host without its deployment link has no stable partition, so
+ * Before a move commits: a WSL host without its deployment link has no stable partition, so
  * the live connection is re-saved once to restore the link. If logins still cannot carry, the
  * preview says so; the move is never blocked for it.
  */
-export function ensureWslMoveDestinationBrowserLogins(dependencies: {
-  resolveEnvironment: () => KnownRuntimeEnvironment
-  resaveConnection: () => void
+export async function ensureWslMoveDestinationBrowserLogins(dependencies: {
+  resolveEnvironment: () => KnownRuntimeEnvironment | Promise<KnownRuntimeEnvironment>
+  resaveConnection: () => void | Promise<void>
   orcaProfileId: () => string | null
   resolveHostStorage: WslMoveBrowserCookieCopyDependencies['resolveHostStorage']
-}): {
+}): Promise<{
   environment: KnownRuntimeEnvironment
   notCarried?: WslMoveBrowserCookieFreshPartitionReason
-} {
-  let environment = dependencies.resolveEnvironment()
+}> {
+  let environment = await dependencies.resolveEnvironment()
   if (!environment.orcadDeployment) {
-    dependencies.resaveConnection()
-    environment = dependencies.resolveEnvironment()
+    await dependencies.resaveConnection()
+    environment = await dependencies.resolveEnvironment()
   }
   const orcaProfileId = dependencies.orcaProfileId()
   if (!orcaProfileId) {
@@ -101,7 +103,7 @@ export async function runWslMoveBrowserCookieCopy(
   dependencies: WslMoveBrowserCookieCopyDependencies,
   context: Pick<WslMoveDesktopRewriteContext, 'cutover'>
 ): Promise<string[]> {
-  if (!dependencies.sessionsReady()) {
+  if (!(await dependencies.sessionsReady())) {
     // No ledger entry: the pass after the first window shows retries it.
     throw new Error('wsl_move_browser_sessions_not_ready')
   }
@@ -110,9 +112,9 @@ export async function runWslMoveBrowserCookieCopy(
     throw new Error('wsl_move_browser_sessions_not_ready')
   }
   const { cutover } = context
-  const environment = dependencies
-    .listEnvironments()
-    .find((entry) => entry.id === cutover.destinationEnvironmentId)
+  const environment = (await dependencies.listEnvironments()).find(
+    (entry) => entry.id === cutover.destinationEnvironmentId
+  )
   if (!environment) {
     recordOutcome(dependencies.userDataPath, cutover.migrationId, {
       outcome: 'fresh-partition',
