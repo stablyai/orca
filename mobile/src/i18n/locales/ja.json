@@ -475,7 +475,7 @@
     "diffCard": {
       "copyDiff": "差分をコピー",
       "diffGap": "行を省略",
-      "diffTruncated": "差分切り捨て",
+      "diffTruncated": "差分を一部省略",
       "linesAdded": "追加行数",
       "linesRemoved": "削除行数"
     },
@@ -664,7 +664,7 @@
     "permission": {
       "needsAccessTo": "アクセスが必要なパス: ",
       "newerVersionRequired": "このリクエストには新しいバージョンの Orca が必要です。",
-      "planFile": "計画ファイル: {{filePath}}",
+      "planFile": "プランファイル: {{filePath}}",
       "reason": "理由: ",
       "denyAndSend": "拒否して送信",
       "sendAndKeepPlanning": "送信してプランを続行",
@@ -727,7 +727,7 @@
       "unsent": "未送信"
     },
     "receipt": {
-      "cancelled": "キャンセル",
+      "cancelled": "キャンセル済み",
       "cancelledBy": "{{device}} でキャンセルされました",
       "emptyAnswer": "空の回答",
       "resolved": "解決済み",
@@ -788,8 +788,8 @@
       "toggleOption": "{{value0}}を切り替える",
       "ultra": "ウルトラ",
       "persistent": "持続",
-      "xhigh": "最高",
-      "xhighShort": "最高"
+      "xhigh": "超高",
+      "xhighShort": "超高"
     },
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "Agent に送信済み — 未確認",
@@ -857,11 +857,11 @@
       "progress": "{{total}} 件中 {{completed}} 件のタスクが完了しました",
       "removed": "{{task}} を削除しました",
       "reset": "保留中としてマーク: {{task}}",
-      "showAll": "完全なタスクリスト",
+      "showAll": "タスクリスト全体",
       "started": "{{task}} を開始しました",
       "taskStatus": "{{status}}：{{task}}",
       "title": "タスク",
-      "unchanged": "タスクは変更されていない",
+      "unchanged": "タスクに変更なし",
       "updated": "{{task}} を更新しました",
       "skipped": "スキップ済み",
       "failed": "失敗",
@@ -900,7 +900,7 @@
       "liveSearch_other": "{{count}} 回検索中",
       "liveSubAgentActivity_one": "{{count}} 個の Agent を実行中",
       "liveSubAgentActivity_other": "{{count}} 個の Agent を実行中",
-      "liveTodoListOnce": "計画を更新する",
+      "liveTodoListOnce": "計画を更新中",
       "liveTodoListTimes_other": "計画を {{count}} 回更新中",
       "liveUnknown_one": "{{count}} 件のコマンドを実行中",
       "liveUnknown_other": "{{count}} 件のコマンドを実行中",
@@ -919,7 +919,7 @@
       "settledOther_one": "{{count}} 個のツールを使用しました",
       "settledOther_other": "{{count}} 個のツールを使用しました",
       "settledRead_one": "{{count}} 件のファイルを読み込みました",
-      "settledRead_other": "{{count}} 件のファイルを読み込みました",
+      "settledRead_other": "{{count}} 件のファイルを読み取りました",
       "settledSearch_one": "{{count}} 回検索しました",
       "settledSearch_other": "{{count}} 回検索しました",
       "settledSubAgentActivity_one": "{{count}} 個の Agent を実行しました",
@@ -1013,7 +1013,7 @@
       "notText": "このファイルはテキストとしてプレビューできません。保存して別のアプリで開いてください。",
       "openFailed": "添付ファイルを開けませんでした。もう一度お試しください。",
       "copyTooLarge": "このファイルは大きすぎてコピーできません。代わりに保存してください。",
-      "connectionChanged": "接続が変更されました。添付ファイルをもう一度開いてください。",
+      "connectionChanged": "接続が変更されました。再試行して添付ファイルを開き直してください。",
       "hostChanged": "添付ファイルのホストが変更されました。閉じて開き直してください。",
       "readFailed": "添付ファイルを読み取れませんでした。再接続してもう一度お試しください。ファイルが削除または変更された可能性があります。",
       "copyFrame": "この添付ファイルの全内容のコピーには、今後のスマートフォンのアップデートが必要です。",
@@ -1077,14 +1077,14 @@
       "unavailable": "{{hostName}} はスマートフォンから利用できません。コンピューターでそのプロジェクトのいずれかを開いてください。"
     },
     "goal": {
-      "chip": "ゴール",
+      "chip": "目標",
       "exitMode": "ゴールモードを終了する",
       "placeholder": "目標を説明し、最良の結果を得るために測定可能な結果を定義する",
-      "pursuing": "ゴール",
-      "set": "ゴール",
-      "paused": "ゴールが一時停止中",
-      "blocked": "ゴール阻止",
-      "limited": "目標が限定されている",
+      "pursuing": "目標",
+      "set": "目標",
+      "paused": "目標が一時停止中",
+      "blocked": "目標がブロック中",
+      "limited": "目標が制限に到達",
       "clear": "目標を削除",
       "expand": "完全な目標を表示",
       "collapse": "完全な目標を非表示にする",
@@ -1114,7 +1114,7 @@
       "timeout": "このメッセージに戻った後、チャットが更新されませんでした。最新の内容を確認するには、開き直してください。",
       "pending": "会話が以前のメッセージに戻るまでお待ちください。",
       "checkpointUnavailable": "このメッセージのファイルスナップショットは利用できなくなっています。変更は行われていません。",
-      "workspaceBusy": "このワークスペースで別のチャットが実行中です。ファイルを巻き戻すには先に停止するか、ファイル変更を保持してください。",
+      "workspaceBusy": "このワークスペースで別のチャットが実行中です。ファイルを巻き戻すには先に停止してください。停止しない場合は、ファイル変更を保持してください。",
       "gitIndexLocked": "このワークスペースで Git が使用中です（.git/index.lock がロックされています）。他の Git 操作が完了してから、もう一度お試しください。",
       "fileRestoreFailed": "このメッセージのワークスペースファイルを復元できませんでした。変更は行われていません。",
       "unavailableNonGit": "このフォルダーは Git リポジトリではありません。",
@@ -2347,7 +2347,7 @@
         "files": "ファイル"
       },
       "goal": {
-        "sentAsGoal": "ゴールとして送信されました"
+        "sentAsGoal": "目標として送信"
       },
       "connectorAsker": {
         "captionPlace": "{{place}} 経由",
@@ -4034,12 +4034,12 @@
       "groupTasks": "タスク",
       "groupWorkflows": "ワークフロー",
       "monitor": "バックグラウンドモニター",
-      "reasonBlocked": "失敗した",
+      "reasonBlocked": "失敗",
       "reasonWaiting": "承認が必要です",
       "stateBlocked": "ブロックされました",
-      "stateDone": "終わり",
-      "stateIdle": "止まった",
-      "stateMonitoring": "監視",
+      "stateDone": "完了",
+      "stateIdle": "停止",
+      "stateMonitoring": "監視中",
       "stateUnverifiable": "状態を取得できません",
       "stateWaiting": "待機中",
       "stateWorking": "実行中",
