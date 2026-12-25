@@ -173,26 +173,6 @@ function localizedMobileRetryStatus(
         'Temporary error · retrying (HTTP {{httpStatus}})',
         params
       )
-    case 'agentBusyRetryingInAttempts':
-      return t(
-        'chat.turnStatus.agentBusyRetryingInAttempts',
-        'Waiting for current turn · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})',
-        params
-      )
-    case 'agentBusyRetryingIn':
-      return t(
-        'chat.turnStatus.agentBusyRetryingIn',
-        'Waiting for current turn · retrying in {{duration}}',
-        params
-      )
-    case 'agentBusyRetryingAttempts':
-      return t(
-        'chat.turnStatus.agentBusyRetryingAttempts',
-        'Waiting for current turn · retrying ({{attempt}}/{{maxAttempts}})',
-        params
-      )
-    case 'agentBusyRetrying':
-      return t('chat.turnStatus.agentBusyRetrying', 'Waiting for current turn · retrying')
   }
 }
 

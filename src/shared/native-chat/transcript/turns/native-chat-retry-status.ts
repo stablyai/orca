@@ -28,20 +28,14 @@ export const NATIVE_CHAT_RETRY_STATUS_COPY = {
     'Temporary error · retrying in {{duration}} (HTTP {{httpStatus}})',
   temporaryErrorWithHttpStatusRetryingAttempts:
     'Temporary error · retrying ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})',
-  temporaryErrorWithHttpStatusRetrying: 'Temporary error · retrying (HTTP {{httpStatus}})',
-  agentBusyRetryingInAttempts:
-    'Waiting for current turn · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})',
-  agentBusyRetryingIn: 'Waiting for current turn · retrying in {{duration}}',
-  agentBusyRetryingAttempts: 'Waiting for current turn · retrying ({{attempt}}/{{maxAttempts}})',
-  agentBusyRetrying: 'Waiting for current turn · retrying'
+  temporaryErrorWithHttpStatusRetrying: 'Temporary error · retrying (HTTP {{httpStatus}})'
 } as const
 
 const RETRY_COPY_PREFIX = {
   rate_limited: 'rateLimited',
   server_error: 'serverBusy',
   connection_error: 'connectionProblem',
-  temporary_error: 'temporaryError',
-  agent_busy: 'agentBusy'
+  temporary_error: 'temporaryError'
 } as const
 
 export type NativeChatRetryCopyKey = keyof typeof NATIVE_CHAT_RETRY_STATUS_COPY

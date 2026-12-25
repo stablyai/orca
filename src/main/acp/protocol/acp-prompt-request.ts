@@ -105,15 +105,8 @@ export class AcpPromptRequest {
           refusal = busy
           attempt += 1
         }
-        if (this.closedWith) {
-          throw this.closedWith
-        }
         if (active.signal.aborted) {
-          const result: PromptResponse = { stopReason: 'cancelled' }
-          if (refusal) {
-            cancelledRefusals.set(result, refusal)
-          }
-          return result
+          continue
         }
         setWaiting(true)
         heldByBusy = true

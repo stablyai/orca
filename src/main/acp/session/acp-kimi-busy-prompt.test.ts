@@ -74,9 +74,9 @@ it('keeps retrying Kimi busy refusals past 60s with a waiting row, ignores unrel
   expect(acpStopHasWork(session)).toBe(true)
   expect(activities.at(-1)).toMatchObject({
     turnId: expect.stringContaining('prompt%3Along-wait'),
-    text: 'Waiting for current turn · retrying',
+    text: 'Server busy · retrying',
     retry: {
-      kind: 'agent_busy',
+      kind: 'server_error',
       retryAt: expect.any(Number),
       rawMessage: BUSY_MESSAGE
     }
@@ -93,7 +93,7 @@ it('keeps retrying Kimi busy refusals past 60s with a waiting row, ignores unrel
   await tick()
   expect(activities.at(-1)).toMatchObject({
     turnId: expect.stringContaining('prompt%3Along-wait'),
-    retry: { kind: 'agent_busy' }
+    retry: { kind: 'server_error' }
   })
 
   // Keeps retrying past 60s without timing out or flickering the waiting row off between refusals.
@@ -105,7 +105,7 @@ it('keeps retrying Kimi busy refusals past 60s with a waiting row, ignores unrel
   expect(activities.filter((entry) => entry === null).length).toBe(clearsBeforeAccept)
   expect(activities.at(-1)).toMatchObject({
     turnId: expect.stringContaining('prompt%3Along-wait'),
-    retry: { kind: 'agent_busy', rawMessage: BUSY_MESSAGE }
+    retry: { kind: 'server_error', rawMessage: BUSY_MESSAGE }
   })
 
   // Once Kimi finishes its internal turn and answers the retry RPC, the waiting row clears and the turn succeeds.
@@ -160,7 +160,7 @@ it('cancels a busy-held Kimi prompt cleanly on Stop and clears its waiting row i
   expect(acpStopHasWork(session)).toBe(true)
   expect(activities.at(-1)).toMatchObject({
     turnId: expect.stringContaining('prompt%3Astop-me'),
-    retry: { kind: 'agent_busy', rawMessage: BUSY_MESSAGE }
+    retry: { kind: 'server_error', rawMessage: BUSY_MESSAGE }
   })
 
   // Retry #2 is now pending on the wire; Stop must clear the wire activity immediately before RPC settles.
@@ -220,7 +220,7 @@ it('fails a replaced busy-held Kimi prompt without steered, shows the replacemen
   expect(turns.running).toBe(true)
   expect(activities.at(-1)).toMatchObject({
     turnId: expect.stringContaining('prompt%3Afirst'),
-    retry: { kind: 'agent_busy', rawMessage: BUSY_MESSAGE }
+    retry: { kind: 'server_error', rawMessage: BUSY_MESSAGE }
   })
 
   // Replacing the waiting prompt settles `first` as failed (not steered) and shows `second`'s own waiting row.
@@ -245,7 +245,7 @@ it('fails a replaced busy-held Kimi prompt without steered, shows the replacemen
   expect(JSON.stringify(firstEndings)).not.toContain('"steered"')
   expect(activities.at(-1)).toMatchObject({
     turnId: expect.stringContaining('prompt%3Asecond'),
-    retry: { kind: 'agent_busy', rawMessage: BUSY_MESSAGE }
+    retry: { kind: 'server_error', rawMessage: BUSY_MESSAGE }
   })
 
   // Once Kimi frees up, `second` is accepted on retry, clears its waiting row, and succeeds.
@@ -325,7 +325,7 @@ it('does not falsely clear replacement waiting status on earlier-turn tool compl
   await tick()
   expect(activities.at(-1)).toMatchObject({
     turnId: expect.stringContaining('prompt%3Aprompt-b'),
-    retry: { kind: 'agent_busy', rawMessage: BUSY_MESSAGE }
+    retry: { kind: 'server_error', rawMessage: BUSY_MESSAGE }
   })
 
   // 3. B's retry #2 is now in flight; tool X completes and internal text arrives BEFORE Kimi refuses retry #2.
@@ -353,7 +353,7 @@ it('does not falsely clear replacement waiting status on earlier-turn tool compl
   expect(activities.slice(activityCountBeforeRetry)).toEqual([])
   expect(activities.at(-1)).toMatchObject({
     turnId: expect.stringContaining('prompt%3Aprompt-b'),
-    retry: { kind: 'agent_busy', rawMessage: BUSY_MESSAGE }
+    retry: { kind: 'server_error', rawMessage: BUSY_MESSAGE }
   })
 
   // 4. Prompt C replaces B while B's retry #2 is still pending -> B's waiting row clears immediately on cancel.
@@ -388,6 +388,6 @@ it('does not falsely clear replacement waiting status on earlier-turn tool compl
   expect(JSON.stringify(settlementSteps(steps))).not.toContain('"steered"')
   expect(activities.at(-1)).toMatchObject({
     turnId: expect.stringContaining('prompt%3Aprompt-c'),
-    retry: { kind: 'agent_busy', rawMessage: BUSY_MESSAGE }
+    retry: { kind: 'server_error', rawMessage: BUSY_MESSAGE }
   })
 })

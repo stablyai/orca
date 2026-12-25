@@ -4,6 +4,7 @@ import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-t
 import { AcpAgentError, AcpConnectionClosedError } from '../transport/acp-errors'
 import { AcpSteerReadPoint, type AcpSteerReadRequest } from './acp-steer-read-point'
 import { AcpWaitingSteers } from './acp-waiting-steers'
+import { createAcpBusyWaitObserver } from './acp-busy-wait-activity'
 import {
   acceptAcpSteersInto,
   failAcpTurnKeepingSend,
@@ -146,7 +147,8 @@ export class AcpTurnFlight {
     const onResult = (result: PromptResponse): void => this.onResult(entry, result)
     const onError = (error: unknown): void => this.onError(entry, error)
     const isActive = (): boolean => this.active === entry && !this.ctx.isEnded()
-    sendAcpTurnPrompt(this.ctx.deps, entry, promptId, { onResult, onError, isActive }, earlier)
+    const busyObserver = createAcpBusyWaitObserver(this.ctx.deps, isActive, promptId)
+    sendAcpTurnPrompt(this.ctx.deps, entry, promptId, { onResult, onError, busyObserver }, earlier)
   }
 
   private advanceActive(entry: AcpInFlightTurn): void {
