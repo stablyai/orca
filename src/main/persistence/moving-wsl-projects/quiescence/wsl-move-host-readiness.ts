@@ -30,7 +30,8 @@ export async function prepareWslMoveHost(
   deps: WslMoveHostReadinessDeps,
   distro: string,
   /** False once the user declined the distro (a Remove, a release) during the waits here. */
-  stillWanted: () => boolean = () => true
+  stillWanted: () => boolean = () => true,
+  connectOnly = false
 ): Promise<WslMoveHostReadiness> {
   if (await deps.removalPending(distro)) {
     return 'failed'
@@ -61,7 +62,7 @@ export async function prepareWslMoveHost(
       // The list may have gone stale since: a stopped distro must fail the step, not boot.
       // An automatic step, not the user's: it respects a held lasting launch refusal.
       await deps.connect(distro, { noBoot: true, background: true })
-    } else if (!stillWanted() || !(await deps.add(distro)).ok) {
+    } else if (connectOnly || !stillWanted() || !(await deps.add(distro)).ok) {
       return 'failed'
     }
   } catch {
