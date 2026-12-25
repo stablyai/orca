@@ -23,7 +23,7 @@ import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/ses
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { automationPlace } from './bot-automation-place'
 import { readFirstMessageActsFor } from './bot-first-message-acts-for'
-import { botRequestActsFor } from './bot-request-record'
+import { botRequestActsFor, requestIdsOfMail } from './bot-request-record'
 
 /** What a bot's chat is doing now: who its running turn is for, and the conversation it answers.
  *  With `opening`, the turn that message is about to open, read from it alone, not the journal. */
@@ -102,7 +102,7 @@ function botTurnLookups(
   people: Pick<BotActingTurnLookups, 'bot' | 'personName'>
 ): BotActingTurnLookups {
   return {
-    isBotRequest: (messageId: string) => db.getBotRequest(messageId) !== undefined,
+    requestIdsOf: (messageId: string) => requestIdsOfMail(db, messageId),
     botRequestActsFor: (messageId: string) => botRequestActsFor(db, messageId),
     conversationActsFor: actsFor,
     automationPlace: (run?: AutomationRunMessage) =>

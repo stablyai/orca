@@ -4,6 +4,7 @@ import {
   type OrcaSessionId
 } from '../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
+import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { Bot } from '../../shared/bot-types'
 import type { StructuredSendAnswer } from '../native-chat/agent-session-journal/journal-mail-observation'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -24,6 +25,7 @@ let asker: string
 let home: OrcaSessionId
 let cards: Map<string, StructuredSendAnswer>
 let sends: { sessionId: string; operationId: string }[]
+let bodies: Map<string, AgentJournalMessageItem>
 let delivery: OrchestrationStructuredMailboxPointerDelivery<never>
 let runtime: OrcaRuntimeService
 
@@ -41,6 +43,7 @@ beforeEach(() => {
   home = OLD_HOME
   cards = new Map()
   sends = []
+  bodies = new Map()
   const observe = async (_sessionId: string, operationId: string) =>
     cards.get(operationId) ?? ({ kind: 'absent' } as const)
   delivery = new OrchestrationStructuredMailboxPointerDelivery({
@@ -53,8 +56,9 @@ beforeEach(() => {
     getCliCommand: () => 'orca',
     senderSnapshot: () => ({ name: 'Asker', agent: null }),
     host: {
-      send: async ({ sessionId, operationId }) => {
+      send: async ({ sessionId, operationId, body }) => {
         sends.push({ sessionId, operationId })
+        bodies.set(operationId, body)
         cards.set(operationId, { kind: 'waiting' })
         return { kind: 'queued' }
       },
@@ -62,7 +66,7 @@ beforeEach(() => {
       observeMail: async (attempt) => ({
         epoch: '',
         state: await observe(attempt.session_id, attempt.operation_id),
-        body: null,
+        body: bodies.get(attempt.operation_id) ?? null,
         withdrawal: cards.get(attempt.operation_id)?.kind === 'withdrawn' ? 'system' : 'unknown'
       }),
       withdraw: async (_sessionId, operationId) => {
@@ -206,6 +210,26 @@ it('hands the new Home Chat a request whose card was cancelled in the old one', 
 
   expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME, NEW_HOME])
   expect(db.getBotRequestOutcome(cancelled)).toBeNull()
+})
+
+it('lists a request the old Home Chat took whole just before it was replaced', async () => {
+  const [handoff, asked] = [
+    request('msg_taken', OLD_HOME, 'handoff'),
+    request('msg_asked', OLD_HOME, 'question')
+  ]
+  await settled(OLD_HOME)
+  sends.forEach(({ operationId }) => cards.set(operationId, { kind: 'accepted' }))
+  expect([handoff, asked].map((id) => db.getMessageById(id)?.read)).toEqual([0, 0])
+
+  await replaceHome(NEW_HOME)
+
+  const notice = mailTo(NEW_HOME).find(({ id }) => id !== handoff && id !== asked)
+  expect(JSON.parse(notice?.payload ?? '{}').incomingRequestIds).toEqual([handoff, asked])
+  expect([handoff, asked].map((id) => db.getBotRequestOutcome(id))).toEqual([null, null])
+  expect(
+    db.db.prepare('SELECT taken_by, awaiting FROM bot_requests WHERE message_id = ?').get(asked)
+  ).toEqual({ taken_by: `session:${NEW_HOME}`, awaiting: 1 })
+  expect(askerTold()).toEqual([])
 })
 
 it('tells the sender of a request whose card in the old Home Chat cannot be settled', async () => {

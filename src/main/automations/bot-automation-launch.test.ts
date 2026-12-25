@@ -190,7 +190,7 @@ function runMessage(run: AutomationRunMessage, itemId = 'm1'): AgentJournalRende
 const FACTS = { id: 'a-1', name: 'Morning check' } as AutomationRunMessage['automation']
 
 const lookups = (conversationActsFor: readonly BotRequestAsker[]) => ({
-  isBotRequest: () => false,
+  requestIdsOf: () => [],
   botRequestActsFor: () => null,
   conversationActsFor,
   conversationWorkspaceId: null,

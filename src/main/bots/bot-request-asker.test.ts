@@ -72,7 +72,7 @@ const DANA: BotRequestAsker = {
   placeKind: 'public_channel'
 }
 const lookups: BotActingTurnLookups = {
-  isBotRequest: () => false,
+  requestIdsOf: () => [],
   botRequestActsFor: () => null,
   conversationActsFor: [DANA],
   conversationWorkspaceId: 'T1'
@@ -209,7 +209,7 @@ function requestTurn(record: BotRequestActsFor, steered: boolean, ownerOpened = 
     {
       ...lookups,
       conversationActsFor: OWNER_ACTS_FOR,
-      isBotRequest: (id) => id === 'req-1',
+      requestIdsOf: (id) => (id === 'req-1' ? [id] : []),
       botRequestActsFor: () => record
     },
     [

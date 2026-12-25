@@ -19,6 +19,8 @@ import {
   settleBotRequestFailure,
   settleBotRequestTurn
 } from '../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
+import { answersRequest } from '../runtime/rpc/methods/orchestration/messaging/bot-request-record'
+import { readBotTurn } from '../runtime/rpc/methods/orchestration/messaging/bot-turn-read'
 import { hasDeliverableFollowUpMail } from '../runtime/orchestration/mailbox/questions/question-reconcile'
 import { codexTurnLifecycleIdentity } from '../codex/structured/journal/codex-structured-journal-translation-turns'
 import { codexProviderHandle } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -32,6 +34,7 @@ import type * as ChatSession from './bot-chat-session'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { BotRequestRecord } from './bot-request-view'
+import { turnActsForOwner } from './bot-request-asker'
 import { handOverReplacedBotChatRuns } from './bot-chat-replacement'
 
 // When an answered handoff's work ends (bot_request_outcomes.ended_at), on the chat's real journal
@@ -113,13 +116,22 @@ const runtime = () =>
     },
     getLiveTerminalPaneKey: () => null,
     ensureStructuredAgentSessionHost: async () => {},
+    getExternalConversationSeam: () => null,
     notifyMessageArrived: () => {}
   }) as never
 
 /** Another bot's handoff to this chat, admitted as the orchestration database admits it. */
-function request(subject: string, to = MAILBOX): string {
+function request(
+  subject: string,
+  to = MAILBOX,
+  {
+    fromBotId = 'asker',
+    from = `run:${runId}`,
+    ...rest
+  }: Partial<BotRequestRecord> & { fromBotId?: string; from?: string } = {}
+): string {
   const record: BotRequestRecord = {
-    fromBotId: 'asker',
+    fromBotId,
     fromBotName: 'Asker',
     toBotId: 'helper',
     toBotName: 'Helper',
@@ -127,16 +139,17 @@ function request(subject: string, to = MAILBOX): string {
     depth: 1,
     askers: [],
     request: null,
-    conversation: null
+    conversation: null,
+    ...rest
   }
   const admitted = db.admitBotRequest({
     rootKey: subject,
-    fromBotId: 'asker',
+    fromBotId,
     toBotId: 'helper',
     purpose: 'handoff',
     depth: 1,
     record: JSON.stringify(record),
-    message: { from: `run:${runId}`, to, subject, type: 'handoff', runId }
+    message: { from, to, subject, type: 'handoff', runId }
   })
   if (admitted.kind !== 'sent') {
     throw new Error(`not admitted: ${admitted.kind}`)
@@ -529,18 +542,19 @@ it("finds the chat's reserved cards through its session index", () => {
 // above) hears of it only from the handover notice, so its turns on that notice settle the handoff.
 const OLD_HOME = testOrcaSessionId('00000000-0000-4000-8000-0000000001d0')
 const NEW_HOME = testOrcaSessionId('00000000-0000-4000-8000-00000000e3e0')
+const THIRD_HOME = testOrcaSessionId('00000000-0000-4000-8000-00000000d3e0')
 
-function readInOldHome(): string {
-  const id = request('fix login', `orca_session_id:${OLD_HOME}`)
+function readInOldHome(record?: Parameters<typeof request>[2]): string {
+  const id = request('fix login', `orca_session_id:${OLD_HOME}`, record)
   db.markAsReadAndDelivered([id], { kind: 'session', sessionId: OLD_HOME })
   return id
 }
 
 /** The new Home's handover notice. */
-async function replaceHome(): Promise<string> {
+async function replaceHome(from = OLD_HOME, to = NEW_HOME): Promise<string> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handover reads only the bot's id.
-  await handOverReplacedBotChatRuns(runtime(), { id: 'helper' } as never, OLD_HOME, NEW_HOME)
-  const mail = db.getAllMessagesForHandle(`orca_session_id:${NEW_HOME}`)
+  await handOverReplacedBotChatRuns(runtime(), { id: 'helper' } as never, from, to)
+  const mail = db.getAllMessagesForHandle(`orca_session_id:${to}`)
   return mail.find((message) => !message.read)!.id
 }
 
@@ -596,4 +610,54 @@ it('a worker the old Home started holds its handoffs open until the new Home hea
   await settleBotRequestTurn(runtime(), NEW_HOME, 'turn-r', SUCCESS)
   expect(db.getBotRequestOutcome(open)).toBe('unanswered')
   expect(endedAt(answered)).toEqual(expect.any(String))
+})
+
+const STRANGER = {
+  kind: 'person',
+  source: 'slack',
+  userId: 'U_STRANGER',
+  workspaceId: null,
+  role: null
+} as const
+
+/** Whom the new Home's newest turn acts for. */
+async function newHomeTurn() {
+  db.recordBotConversationActsFor(NEW_HOME, { actsFor: [{ kind: 'owner' }] })
+  const { turn } = await readBotTurn(runtime(), db, NEW_HOME)
+  return turn
+}
+
+it("a turn on the handover notice acts for the listed requests' askers, never the owner alone", async () => {
+  const handoff = readInOldHome({ askers: [STRANGER] })
+  const unreadable = readInOldHome()
+  db.db.prepare("UPDATE bot_requests SET record = '{' WHERE message_id = ?").run(unreadable)
+  ranTurn('turn-a', [await replaceHome()])
+
+  const acting = {
+    askers: [{ kind: 'owner' }, STRANGER, { kind: 'unknown' }],
+    requestIds: [handoff, unreadable]
+  }
+  const turn = await newHomeTurn()
+  expect(turn).toMatchObject(acting)
+  expect(turnActsForOwner(turn)).toBe(false)
+
+  // Replaced again while that turn runs: the requests move on, whom the turn acts for doesn't.
+  await replaceHome(NEW_HOME, THIRD_HOME)
+  expect(await newHomeTurn()).toMatchObject(acting)
+  await settleBotRequestTurn(runtime(), NEW_HOME, 'turn-a', SUCCESS)
+  expect(db.getBotRequestOutcome(handoff)).toBeNull()
+})
+
+it('a carried handoff the new Home passes to another bot stays open while that bot works', async () => {
+  const handoff = readInOldHome()
+  ranTurn('turn-a', [await replaceHome()])
+  const link = answersRequest(db, { turn: await newHomeTurn() })
+  expect(link).toEqual({ answersRequest: handoff })
+  request('fix login further', 'orca_session_id:third-bot', {
+    from: `orca_session_id:${NEW_HOME}`,
+    fromBotId: 'helper',
+    ...link
+  })
+  await settleBotRequestTurn(runtime(), NEW_HOME, 'turn-a', SUCCESS)
+  expect(db.getBotRequestOutcome(handoff)).toBeNull()
 })

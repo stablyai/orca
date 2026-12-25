@@ -1,18 +1,12 @@
 /** The bot requests a chat's turn worked on, whatever mail brought it to them. */
 
-import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../../../orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { botRequestsTurnAnswered } from '../../../../../bots/bot-turn-answered-requests'
-import { botRequestRecord } from './bot-request-record'
+import { botRequestRecord, requestIdsOfMail } from './bot-request-record'
 import { chatHandles } from './bot-status-waiting-ask'
 
-// No caller can send as the notice's sender, so its list is Orca's own.
-const HANDED_OVER_SQL = `SELECT r.message_id AS id FROM messages n
-  CROSS JOIN json_each(n.payload, '$.incomingRequestIds') listed
-  CROSS JOIN bot_requests r ON r.message_id = listed.value
-  CROSS JOIN messages m ON m.id = r.message_id
-  WHERE n.id = ?1 AND n.from_handle = ?2 AND r.to_bot_id = ?3
-    AND m.to_handle IN (SELECT value FROM json_each(?4))`
+const STILL_MAILED_TO_SQL = `SELECT id FROM messages
+  WHERE id IN (SELECT value FROM json_each(?)) AND to_handle IN (SELECT value FROM json_each(?))`
 
 /** The parent request answered by the child whose reply or notice this mail is, when this bot sent it. */
 function parentRequestOf(db: OrchestrationDb, botId: string, messageId: string): string | null {
@@ -48,31 +42,33 @@ export async function readBotTurnRequests(
   const wokenParentIds = new Set<string>()
   const turnMailIds = new Set<string>()
   const handles = JSON.stringify(chatHandles(sessionId))
-  const isRequest = (messageId: string) => db.getBotRequest(messageId) !== undefined
-  /** Requests a replaced Home Chat had read, listed by its handover notice and still this chat's. */
-  const handedOver = (messageId: string): string[] =>
-    db.db
-      .prepare(HANDED_OVER_SQL)
-      .all(messageId, BOT_SIDE_CHAT_NOTICE_SENDER, botId, handles)
-      .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
-  const mailIds = await botRequestsTurnAnswered(
-    reads,
-    turnId,
-    (messageId) => isRequest(messageId) || handedOver(messageId).length > 0,
-    {
-      reportFallback,
-      parentRequestOf: (messageId) => {
-        turnMailIds.add(messageId)
-        const parentId = parentRequestOf(db, botId, messageId)
-        if (parentId) {
-          wokenParentIds.add(parentId)
-        }
-        return parentId
-      }
+  const noticeIds = new Set<string>()
+  /** A handover notice stands only for requests still this chat's: a later Home Chat settles the rest. */
+  const requestIdsOf = (messageId: string): string[] => {
+    const ids = requestIdsOfMail(db, messageId)
+    if (ids.length === 0 || ids[0] === messageId) {
+      return ids
     }
-  )
-  const noticeIds = mailIds.filter((messageId) => !isRequest(messageId))
+    const own = db.db
+      .prepare(STILL_MAILED_TO_SQL)
+      .all(JSON.stringify(ids), handles)
+      .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
+    if (own.length > 0) {
+      noticeIds.add(messageId)
+    }
+    return own
+  }
+  const requestIds = await botRequestsTurnAnswered(reads, turnId, requestIdsOf, {
+    reportFallback,
+    parentRequestOf: (messageId) => {
+      turnMailIds.add(messageId)
+      const parentId = parentRequestOf(db, botId, messageId)
+      if (parentId) {
+        wokenParentIds.add(parentId)
+      }
+      return parentId
+    }
+  })
   noticeIds.forEach((messageId) => turnMailIds.add(messageId))
-  const requestIds = mailIds.flatMap((id) => (noticeIds.includes(id) ? handedOver(id) : [id]))
-  return { requestIds: [...new Set(requestIds)], noticeIds, turnMailIds, wokenParentIds }
+  return { requestIds, noticeIds: [...noticeIds], turnMailIds, wokenParentIds }
 }

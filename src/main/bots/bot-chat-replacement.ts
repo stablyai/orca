@@ -35,7 +35,7 @@ export async function handOverReplacedBotChatRuns(
     readAgentSessionRecordStore()?.getRecord(replacedSessionId)?.conversationName ?? null
   const carried = isBotHandoverSuppressed(bot.id)
     ? null
-    : carryOpenBotRequests(runtime, bot.id, replacedSessionId, nextSessionId)
+    : await carryOpenBotRequests(runtime, bot.id, replacedSessionId, nextSessionId)
   const { notified } = await handOverBotChatToHome(runtime, bot, {
     sessionIds: [replacedSessionId],
     chatId: replacedSessionId,
@@ -46,7 +46,7 @@ export async function handOverReplacedBotChatRuns(
     ...(carried ? { readRequests: carried.read } : {})
   })
   if (carried) {
-    await deliverCarriedRequests(runtime, carried, notified)
+    deliverCarriedRequests(runtime, carried, notified)
   }
   // After a handover no Run is bound here; if handover returned early, retire as before.
   retireChatRuns(runtime, replacedSessionId)

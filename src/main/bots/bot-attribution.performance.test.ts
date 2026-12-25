@@ -106,7 +106,7 @@ const requestMail: AgentJournalItemBody = {
 }
 const REQUESTER = [{ kind: 'unknown' }] satisfies BotActingTurnLookups['conversationActsFor']
 const lookups: BotActingTurnLookups = {
-  isBotRequest: (messageId) => messageId === 'req-1',
+  requestIdsOf: (messageId) => (messageId === 'req-1' ? [messageId] : []),
   botRequestActsFor: () => ({ askers: REQUESTER }),
   conversationActsFor: OWNER_ACTS_FOR,
   conversationWorkspaceId: 'T1'

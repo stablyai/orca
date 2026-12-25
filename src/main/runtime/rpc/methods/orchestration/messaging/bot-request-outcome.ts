@@ -113,7 +113,7 @@ async function tellPendingNotStarted(
   const requestIds = await botRequestsTurnAnswered(
     journal.reads,
     failure.id,
-    (messageId) => db.getBotRequest(messageId) !== undefined,
+    (messageId) => (db.getBotRequest(messageId) ? [messageId] : []),
     { reportFallback: false }
   )
   if (requestIds.length === 0) {
