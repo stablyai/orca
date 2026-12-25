@@ -82,7 +82,7 @@ export function createWebRuntimeCredentialSource(args: {
   const { environment, support, store, subtle } = args
   const recordId = webDeviceKeyId(environment.hostPublicKeyB64, environment.environmentId)
   // Why apart: this code may be used or expired, so it must not cost the browser a key that works.
-  const pendingId = `${recordId}|${environment.pairingRevision}`
+  const pendingId = `${recordId}|pending`
   let unavailable = false
   let tokenForgotten = environment.deviceToken.startsWith(MIGRATED_DEVICE_TOKEN_PREFIX)
   let sessionKey: { key: WebDeviceSigningKey; deviceId?: string } | null = null
@@ -123,6 +123,15 @@ export function createWebRuntimeCredentialSource(args: {
     if (tokenForgotten) {
       // Why: hosts always refuse the placeholder, so only a new pairing code can sign in again.
       throw createWebRuntimeUnauthorizedError('device-revoked')
+    }
+    const pending = await store.get(pendingId)
+    const pendingRevision = pending?.pairingRevision ?? -Infinity
+    // Why: another tab is pairing with a newer code; same rule as for its active key above.
+    if (pending && pendingRevision > environment.pairingRevision) {
+      return legacy()
+    }
+    if (pending && pendingRevision < environment.pairingRevision) {
+      await store.remove(pendingId)
     }
     const record = await getOrCreatePendingWebDeviceKey(
       store,
@@ -191,7 +200,6 @@ export function createWebRuntimeCredentialSource(args: {
       }
       tokenForgotten = true
       args.forgetStoredToken(existing.deviceId)
-      await store.remove(pendingId).catch(() => {})
       return true
     },
     deviceRevoked: async (deviceId) => {
