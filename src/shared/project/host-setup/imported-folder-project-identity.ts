@@ -10,6 +10,7 @@ import type {
   ProjectHostSetupExistingFolderArgs,
   ProjectProviderIdentity
 } from '../project-types'
+import { githubAvatarIcon } from '../../repository/appearance/repo-icon'
 import type { Repo } from '../../repository/repo-types'
 
 function sameOwnerAndRepo(left: ProjectProviderIdentity, right: ProjectProviderIdentity): boolean {
@@ -64,44 +65,28 @@ export function resolveExplicitFolderLink(
   return args.projectId
 }
 
-/** Supply missing project links: GitHub projects stamp upstream; remote-keyed projects record matching remotes not yet probed after cloning. */
+/** Supply missing project links: GitHub projects stamp upstream unless origin already names them; remote-keyed projects record matching remotes not yet probed after cloning. */
 export function resolveImportedFolderProjectLink(
   folder: Pick<Repo, 'id' | 'upstream' | 'repoIcon' | 'gitRemoteIdentity'>,
   projectId: string,
   providerIdentity: ProjectProviderIdentity | undefined
-): Pick<Repo, 'upstream'> | Pick<Repo, 'gitRemoteIdentity'> {
+): Pick<Partial<Repo>, 'upstream' | 'gitRemoteIdentity' | 'repoIcon'> {
   if (providerIdentity && getProjectIdForProviderIdentity(providerIdentity) === projectId) {
     assertImportedFolderRemoteMatchesProject(folder, providerIdentity)
-    // A folder whose origin already names the project links by remote identity; stamping upstream
-    // here would record the repo as a fork of itself (#74139).
-    const folderIdentity = getGitRemoteProviderIdentity(folder)
-    if (folderIdentity && sameOwnerAndRepo(folderIdentity, providerIdentity)) {
-      // An SSH alias remote (github-work) still projects to the selected host; returning only the
-      // remote drops the alias from the key and fails the caller's final key check. Full-key
-      // matches return just the remote; the fallback keeps host evidence the projection used.
-      const currentId = getProjectIdentityKey(folder)
-      if (currentId === projectId) {
-        return { gitRemoteIdentity: folder.gitRemoteIdentity }
-      }
-      // Clear stale identity evidence the projection would otherwise prefer (a leftover upstream
-      // naming another repo, or a legacy repoIcon match): this folder's origin names the project.
-      const clearsUpstream = folder.upstream !== undefined && currentId !== projectId
+    const remoteIdentity = getGitRemoteProviderIdentity(folder)
+    // The folder's own origin names the project, so stamping it as upstream would make it a fork of itself.
+    if (
+      folder.gitRemoteIdentity?.remoteName !== 'upstream' &&
+      remoteIdentity &&
+      getProjectIdForProviderIdentity(remoteIdentity) === projectId
+    ) {
       return {
         gitRemoteIdentity: folder.gitRemoteIdentity,
-        ...(clearsUpstream
-          ? {
-              upstream: null,
-              ...(folder.repoIcon?.type === 'image' && folder.repoIcon.source === 'github'
-                ? { repoIcon: null }
-                : {})
-            }
-          : {
-              upstream: {
-                owner: providerIdentity.owner,
-                repo: providerIdentity.repo,
-                ...(providerIdentity.host ? { host: providerIdentity.host } : {})
-              }
-            })
+        upstream: null,
+        // A GitHub avatar outranks the remote in the projection, so a stale one must follow it.
+        ...(folder.repoIcon?.type === 'image' && folder.repoIcon.source === 'github'
+          ? { repoIcon: githubAvatarIcon(providerIdentity) }
+          : {})
       }
     }
     return {
