@@ -24,15 +24,15 @@ import {
   journalDomainQueueRow,
   replaceJournalDomainQueueRow
 } from '../native-chat/agent-session-journal/journal-domain-queue-rows'
-import { writeJournalDomainCurrentItem } from '../native-chat/agent-session-journal/journal-domain-current-item'
+import { writeJournalDomainCurrentItem } from '../native-chat/agent-session-journal/items/journal-domain-current-item'
 import {
   placeJournalDomainDispatchItem,
   readJournalDomainDispatchItem
-} from '../native-chat/agent-session-journal/journal-domain-dispatch-placement'
+} from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch-placement'
 import {
   readJournalDomainClientForms,
   readJournalDomainItemDetail
-} from '../native-chat/agent-session-journal/journal-domain-item-presentation'
+} from '../native-chat/agent-session-journal/items/journal-domain-item-presentation'
 import { queuedMessageUpdateDecision } from '../native-chat/agent-session-journal/queued-messages/queued-message-update'
 import type { QueuedMessageRow } from '../native-chat/agent-session-journal/queued-messages/queued-message-table'
 import {

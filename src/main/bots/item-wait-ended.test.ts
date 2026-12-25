@@ -22,8 +22,8 @@ import { botItemActivity } from '../../shared/bots/bot-item-activity'
 import type { BotItemBotActor } from './bot-items-input'
 import { eventViewOf } from './bot-items-rows'
 import { BotItemsStore } from './bot-items-store'
-import { deleteAutomationRecordingCancelledWait } from './bot-wait-cancel'
-import { waitEndEffects, type WaitEndRuntime } from './bot-waits'
+import { deleteAutomationRecordingCancelledWait } from './automations/bot-wait-cancel'
+import { waitEndEffects, type WaitEndRuntime } from './automations/bot-waits'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },

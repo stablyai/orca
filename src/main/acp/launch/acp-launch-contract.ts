@@ -160,6 +160,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     env: Readonly<Record<string, string>>,
     antigravityChatAuth?: AntigravityChatAuthConfig
   ): Promise<string | undefined>
+  /** `configuredModel` can include an effort, which a chat that picked only that model inherits. */
+  configuredModelNamesEffort?: true
   /** 'verify' requires the new session to confirm the requested ID. Some CLIs resolve opaque selectors. */
   launchesWithModel?: true | 'verify'
   /** Applied after the account and user environment. */

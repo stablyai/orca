@@ -19,7 +19,7 @@ function connection(distro: string): WslOrcadConnection {
   }
 }
 
-// E9: the arm after a no-boot connect's deploy runs under a held fence, or a terminate that killed
+// The arm after a no-boot connect's deploy runs under a held fence, or a terminate that killed
 // its identity read (before any stop note) would let it open the watch and boot the distro again.
 describe("the connector's liveness connect", () => {
   it('holds a background fence through a no-boot connect, arm included', async () => {

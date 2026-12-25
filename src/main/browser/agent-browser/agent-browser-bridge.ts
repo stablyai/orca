@@ -21,7 +21,8 @@ export class AgentBrowserBridge extends AgentBrowserBridgeQueue {
   private readonly executor: AgentBrowserCommandExecutor = {
     browserManager: this.browserManager,
     sessions: this.sessions,
-    pendingInterceptRestore: this.pendingInterceptRestore,
+    enableRoutes: (...args) => this.enableRoutes(...args),
+    disableRoutes: (...args) => this.disableRoutes(...args),
     enqueueTargetedCommand: (...args) => this.enqueueTargetedCommand(...args),
     enqueuePageAction: (...args) => this.enqueuePageAction(...args),
     enqueueInertAction: (...args) => this.enqueueInertAction(...args),

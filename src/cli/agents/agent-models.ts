@@ -15,6 +15,7 @@ import {
 import { readOrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { errorMessage } from '#shared/errors/error-message'
 import { getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
@@ -203,7 +204,7 @@ function supportsModelListing(agent: TuiAgent): boolean {
 }
 
 function agentCatalogErrorMessage(agent: string, error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error)
+  const raw = errorMessage(error)
   const prefix = `${agent}: `
   return raw.startsWith(prefix) ? raw.slice(prefix.length) : raw
 }

@@ -14,6 +14,7 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { createListenerSet } from '../../../shared/collections/listener-set'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botHostTarget, type BotRef } from './bot-hosts'
@@ -254,7 +255,7 @@ export async function startBotHostSignIn(hostId: ExecutionHostId, _bot?: BotRef)
     )
   } catch (error) {
     if (entry.startAttempt === attempt) {
-      setSignIn(hostId, { phase: 'failed', error: messageOf(error) })
+      setSignIn(hostId, { phase: 'failed', error: errorMessage(error) })
     }
     return
   }
@@ -339,8 +340,4 @@ export function cancelBotHostSignIn(hostId: ExecutionHostId): void {
       () => undefined
     )
   }
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

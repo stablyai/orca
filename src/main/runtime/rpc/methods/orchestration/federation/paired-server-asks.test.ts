@@ -29,7 +29,7 @@ import { makeTestBot } from '../../../../../bots/bot.test-fixture'
 import type * as RecipientRouting from '../messaging/recipient-routing'
 import { journals, RANGER_THREAD, withChat } from '../messaging/bot-recipient.test-fixture'
 import { DANA_ASKER, DANA_OPENER, runningTurnItems } from './sending-bot-turn.test-fixture'
-import { turnActsForOwner } from '../../../../../bots/bot-request-asker'
+import { turnActsForOwner } from '../../../../../bots/access/bot-request-asker'
 import {
   ASKER,
   DOCS_HOME,

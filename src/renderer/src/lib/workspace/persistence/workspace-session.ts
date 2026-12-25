@@ -22,6 +22,7 @@ import { savedWorkspaceKey } from './workspace-session-view-routing'
 import { buildBrowserSessionData } from './workspace-session-browser-tabs'
 import { pickCloseIntents, type CloseIntentFields } from './workspace-session-close-intents'
 import { buildSanitizedTabsByWorktree } from './workspace-session-sanitized-tabs'
+import { withShownTabLabels, type SavedTitleOptions } from './workspace-session-live-titles'
 import { withStrandedEditorDrafts, type StrandedEditorDrafts } from './stranded-editor-drafts'
 import { filterPersistedActiveTabTypes } from './workspace-session-editor-filters'
 import { isEditDroppedOnClose } from '@/components/editor/save/flush/edits-dropped-on-close'
@@ -280,7 +281,8 @@ export function buildTerminalSessionData(
 }
 
 export function buildWorkspaceSessionPayload(
-  fullSnapshot: WorkspaceSessionSnapshot
+  fullSnapshot: WorkspaceSessionSnapshot,
+  options?: SavedTitleOptions
 ): WorkspaceSessionState {
   const snapshot = withoutStagedBrowserTabs(fullSnapshot)
   const terminalSessionData = buildTerminalSessionData(snapshot)
@@ -291,7 +293,7 @@ export function buildWorkspaceSessionPayload(
     activeWorkspaceExecutionHostId: snapshot.activeWorkspaceExecutionHostId,
     activeWorktreeId: snapshot.activeWorktreeId,
     activeTabId: snapshot.activeTabId,
-    tabsByWorktree: buildSanitizedTabsByWorktree(snapshot.tabsByWorktree),
+    tabsByWorktree: buildSanitizedTabsByWorktree(snapshot.tabsByWorktree, options),
     terminalLayoutsByTabId: snapshot.terminalLayoutsByTabId,
     localOnlyScrollbackByTabId: snapshot.localOnlyScrollbackByTabId,
     // Why: session:set fully replaces the persisted object, so dropping this silently disables eager terminal reconnect on restart.
@@ -316,7 +318,7 @@ export function buildWorkspaceSessionPayload(
     browserUrlHistory: normalizeBrowserHistoryEntries(snapshot.browserUrlHistory),
     workspaceDocHistory: normalizeWorkspaceDocHistoryEntries(snapshot.workspaceDocHistory ?? []),
     // Why: persist only layouts backed by real tabs so a reload can't restore a blank split pane from the split-before-tab midpoint.
-    ...buildPersistedUnifiedTabSessionData(snapshot),
+    ...withShownTabLabels(buildPersistedUnifiedTabSessionData(snapshot), options),
     activeConnectionIdsAtShutdown: buildActiveConnectionIdsAtShutdown(
       snapshot,
       terminalSessionData.remoteSessionIdsByTabId ?? null

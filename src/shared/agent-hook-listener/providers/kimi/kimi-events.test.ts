@@ -45,3 +45,29 @@ it('forwards the approval card on a Kimi PermissionRequest', () => {
     '{"approval":{"tool":"Shell","summary":"git status"}}'
   )
 })
+
+it('takes the turn end and reply from the lead’s Kimi Stop, not from a subagent’s', () => {
+  const stop = (transcriptPath: string, responseText: string) =>
+    normalizeHookPayload(
+      createHookListenerState(),
+      'kimi',
+      {
+        paneKey: 'tab-1:11111111-1111-4111-8111-111111111111',
+        env: 'env-1',
+        payload: JSON.stringify({
+          hook_event_name: 'Stop',
+          session_id: 's1',
+          transcript_path: transcriptPath,
+          response_text: responseText
+        })
+      },
+      'env-1'
+    )?.payload
+
+  expect(stop('/home/u/.kimi/sessions/s1/agents/agent-0/wire.jsonl', 'child')).toBeUndefined()
+  expect(stop('C:\\u\\.kimi\\sessions\\s1\\agents\\agent-0\\wire.jsonl', 'child')).toBeUndefined()
+  expect(stop('/home/u/.kimi/sessions/s1/agents/main/wire.jsonl', 'All done.')).toMatchObject({
+    state: 'done',
+    lastAssistantMessage: 'All done.'
+  })
+})

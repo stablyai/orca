@@ -135,7 +135,8 @@ export function useWorkItemSourcePresentation(
       githubUrlIntent,
       gitlabUrlIntent,
       mode,
-      resultLimit: RESULT_LIMIT,
+      // A Jira number search returns key matches plus text matches, each up to RESULT_LIMIT.
+      resultLimit: mode === 'jira' ? RESULT_LIMIT * 2 : RESULT_LIMIT,
       value
     })
     return foundation.typedTextEnabled

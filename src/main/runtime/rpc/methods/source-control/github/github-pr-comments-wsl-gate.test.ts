@@ -1,4 +1,4 @@
-// A paired or mobile client's comments read is passive (E9): it must not start the stopped WSL
+// A paired or mobile client's comments read is passive: it must not start the stopped WSL
 // distro a Windows-drive project's gh runs in, and must refuse rather than answer empty.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../../../../wsl/discovery/wsl-background-distro-gate'

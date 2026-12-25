@@ -55,20 +55,19 @@ function edge(vars: Record<string, string> = { FRONT_DOOR_DIRECTOR: 'resolve,ass
   const store = () => hosts.namespace.get(HOST)['store']
   // The legacy director's push: the host is on this edge at its epoch.
   const push = (assignmentEpoch = 7, userId = USER, cellId = 'edge') => store().applyAssignment({ userId, relayHostId: HOST, cellId, assignmentEpoch })
-  let clock = Date.now()
-  const gate = new RelayAssignRateGate({ now: () => clock, sleep: async (ms) => { clock += ms } })
   // A request as a given hop sends it (headers in full), straight to the Worker.
   const raw = async (path: string, init: RequestInit, headers: Record<string, string>) => {
     const response = await worker.fetch(new Request(`${EDGE_URL}${path}`, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), ...headers } }), env)
     return { status: response.status, retryAfter: response.headers.get('retry-after'), body: await response.text() }
   }
   const object = () => hosts.namespace.get(HOST)
-  return { fetch, asked, metrics, store, push, gate, raw, env, object }
+  return { fetch, asked, metrics, store, push, raw, env, object }
 }
 type Edge = ReturnType<typeof edge>
 
+// A gate per ask: a shared one makes the next ask wait out the desktop's five seconds.
 const assign = async (e: Edge, fallbackOrigin: string | null = FRONT_DOOR_URL) =>
-  requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken: await signer.mint({ user: USER, host: HOST }), relayHostId: HOST, reconnect: true, fetch: e.fetch as typeof globalThis.fetch, assignRateGate: e.gate, fallbackOrigin: fallbackOrigin ?? undefined })
+  requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken: await signer.mint({ user: USER, host: HOST }), relayHostId: HOST, reconnect: true, fetch: e.fetch as typeof globalThis.fetch, assignRateGate: new RelayAssignRateGate(), fallbackOrigin: fallbackOrigin ?? undefined })
 
 const endpoint = { v: 1, directorUrl: DIRECTOR_URL, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 7, relayHostId: HOST, e2eeFraming: 2 } as const
 const resolve = (e: Edge, resumeToken = RESUME_TOKEN, relay: typeof endpoint | { [K in keyof typeof endpoint]: (typeof endpoint)[K] | string } = endpoint) =>
@@ -148,7 +147,7 @@ describe('desktop: POST /v1/assign at the front door when the director is unreac
     await e.push(7)
     const answering = async (input: RequestInfo | URL, init?: RequestInit) =>
       String(input).startsWith(DIRECTOR_URL) ? new Response(null, { status: 503 }) : e.fetch(input, init)
-    await expect(requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken: await signer.mint({ user: USER, host: HOST }), relayHostId: HOST, fetch: answering as typeof globalThis.fetch, assignRateGate: e.gate, fallbackOrigin: FRONT_DOOR_URL })).rejects.toMatchObject({ statusCode: 503 })
+    await expect(requestRelayAssignment({ directorUrl: DIRECTOR_URL, relayToken: await signer.mint({ user: USER, host: HOST }), relayHostId: HOST, fetch: answering as typeof globalThis.fetch, assignRateGate: new RelayAssignRateGate(), fallbackOrigin: FRONT_DOOR_URL })).rejects.toMatchObject({ statusCode: 503 })
     await expect(assign(e, null)).rejects.toThrow('fetch failed')
     expect(e.asked).toEqual([DIRECTOR_URL])
   })
