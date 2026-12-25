@@ -1,7 +1,7 @@
 // A bot's fallback agents: follow the shared list, keep its own ordered list, or never move.
 import { useContext } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import {
   SettingsControlsOffContext,
   SettingsInsetGroup
