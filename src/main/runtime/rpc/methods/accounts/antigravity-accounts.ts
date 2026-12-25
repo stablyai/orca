@@ -194,19 +194,25 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
       const host = agySignInHost(ctx.runtime, intent)
       if (intent !== 'changeAccount') {
-        return chatSignIn.startAntigravityChatSignIn(host, owner, intent, signInAgain)
+        const saved = await getAntigravityAccountService({ runtime: 'host' })
+          .then((s) => s.readSelection())
+          .catch(() => null)
+        const repeat = Boolean(signInAgain || saved?.accountIds.length)
+        return chatSignIn.startAntigravityChatSignIn(host, owner, intent, repeat)
       }
       const accounts = await getAntigravityAccountService({ runtime: 'host' })
       let held = await accounts.listAccounts()
       const cur = held.currentAccount
-      if (cur && !antigravityLoginIsDead(cur)) {
+      const expired = Boolean(cur && antigravityLoginIsDead(cur))
+      if (cur && !expired) {
         held = await accounts.addCurrentAccount({ keepUnidentified: true })
       }
       const replacing =
         cur && held.activeAccountId && held.activeAccountId === held.selectedAccountId
           ? held.activeAccountId
           : null
-      const started = chatSignIn.startAntigravityChatSignIn(host, owner, intent, signInAgain)
+      const repeat = Boolean(signInAgain || expired)
+      const started = chatSignIn.startAntigravityChatSignIn(host, owner, intent, repeat)
       // A refused request throws above, and one that rejoins the running flow keeps its record.
       if (selectionSignedInOver?.flowId !== started.flowId) {
         selectionSignedInOver = { flowId: started.flowId, replacing }

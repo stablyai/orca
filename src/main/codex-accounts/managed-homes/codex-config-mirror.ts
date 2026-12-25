@@ -22,7 +22,6 @@ import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed
 import { wasWslDistroLastSeenRunningSettled } from '../../wsl/discovery/wsl-background-distro-gate'
 import { WSL_UNC_RUNNING_LEASE_MS } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { syncWslCodexConfigInDistro } from '../../codex/configuration/settings/wsl-codex-config-sync'
-import { signInError } from '../../telemetry/account-sign-in-telemetry'
 
 const WSL_MANAGED_ROOT_MARKER = '/.local/share/orca/codex-accounts/'
 
@@ -118,9 +117,8 @@ export class CodexConfigMirror {
     }
 
     // A custom-provider pin would prevent the new OAuth credentials from being used.
-    throw signInError(
-      `Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider ${JSON.stringify(modelProvider)}. Keep using the system-default account for this provider, or remove model_provider (or set it to "openai") before adding an OAuth account. Orca left your config unchanged.`,
-      'refused'
+    throw new Error(
+      `Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider ${JSON.stringify(modelProvider)}. Keep using the system-default account for this provider, or remove model_provider (or set it to "openai") before adding an OAuth account. Orca left your config unchanged.`
     )
   }
 

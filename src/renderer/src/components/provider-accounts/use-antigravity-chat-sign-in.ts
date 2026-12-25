@@ -196,7 +196,8 @@ export function useAntigravityChatSignInControls(props: {
       onStart?.()
       act(() =>
         startAntigravityChatSignIn(owner, changeAccount ? 'changeAccount' : intent, {
-          openBrowser: false
+          openBrowser: false,
+          signInAgain: !changeAccount && action === 'retry' ? undefined : false
         })
       )
     },

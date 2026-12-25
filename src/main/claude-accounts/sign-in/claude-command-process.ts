@@ -19,7 +19,7 @@ import {
 import { resolveWslExecutablePath } from '../../wsl/execution/wsl-executable-path'
 import { terminateClaudeProcess } from './claude-login-process-termination'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
-import { hasOAuthDenialText, signInError } from '../../telemetry/account-sign-in-telemetry'
+import { signInError } from '../../telemetry/account-sign-in-telemetry'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import {
   captureClaudeLoginBaseline,
@@ -34,6 +34,8 @@ import {
 export type { ClaudeCommandConfig, ClaudeCommandOptions }
 
 const MAX_COMMAND_OUTPUT_CHARS = 4_000
+const CLAUDE_AUTH_DENIED_PATTERN =
+  /\baccess_denied\b|authorization (?:request )?(?:was )?denied|sign-?in (?:was )?denied|login (?:was )?denied/i
 
 export async function runClaudeCommandProcess(
   args: string[],
@@ -151,7 +153,7 @@ export async function runClaudeCommandProcess(
       if (output.length > MAX_COMMAND_OUTPUT_CHARS) {
         output = output.slice(-MAX_COMMAND_OUTPUT_CHARS)
       }
-      if (hasOAuthDenialText(output)) {
+      if (CLAUDE_AUTH_DENIED_PATTERN.test(output)) {
         killChild(() =>
           settle(() =>
             rejectPromise(signInError('Claude sign-in was denied. Please try again.', 'refused'))

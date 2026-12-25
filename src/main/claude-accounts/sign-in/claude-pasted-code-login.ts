@@ -3,7 +3,6 @@ import type { HostAccountSignInChannel } from '../../../shared/agent-accounts/ho
 import { runAsWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
 import type { ClaudeCommandConfig, ClaudeCommandOptions } from './claude-command-process'
 import { isClaudeLocalSignInLink, prepareClaudeSignInBrowser } from './claude-sign-in-browser'
-import { signInError } from '../../telemetry/account-sign-in-telemetry'
 
 // Match the desktop login window and allow time to sign in on another device.
 const LOGIN_TIMEOUT_MS = 600_000
@@ -114,7 +113,7 @@ export async function runClaudePastedCodeLogin(
     // Translate CLI exits after code submission; retain timeout, denial, and cancellation errors.
     const exited = error instanceof Error && /^Claude command (failed|exited)/.test(error.message)
     throw codeSent && exited && !controller.signal.aborted
-      ? signInError(CLAUDE_PASTED_CODE_REJECTED_MESSAGE, 'refused', { cause: error })
+      ? new Error(CLAUDE_PASTED_CODE_REJECTED_MESSAGE, { cause: error })
       : error
   } finally {
     channel.signal.removeEventListener('abort', abort)

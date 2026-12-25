@@ -1,13 +1,15 @@
 // Closed-enum, non-throwing telemetry for finished saved-account sign-in attempts.
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE as CLAUDE_EARLY } from '../../shared/agent-accounts/claude/claude-sign-in-link'
+import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE as CLAUDE_CODE_REFUSED } from '../claude-accounts/sign-in/claude-pasted-code-login'
 import * as codex from '../../shared/agent-accounts/codex/codex-auth-errors'
 import type { AccountSignInResultProps as Props } from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import { SIGN_IN_REPLACED } from '../runtime/caller-owned-sign-in-flows'
 import { track } from './client'
 
 type Result = Props['result']
 export type SignInOutcome = Exclude<Result, 'ok'>
 type Target = { accountId?: string; runtime?: string }
-type Stoppable = { signal: AbortSignal; stopped?: () => string | null; replaced?: () => boolean }
+type Stoppable = { signal: AbortSignal; stopped?: () => string | null }
 type AccountRow = { id: string; managedAuthRuntime?: string; managedHomeRuntime?: string }
 const EARLY = [CLAUDE_EARLY, codex.CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE]
 const CANCEL = ['Claude sign-in was cancelled.', codex.CODEX_LOGIN_CANCELLED_MESSAGE]
@@ -23,16 +25,17 @@ export function classifySignInError(err: unknown, replaced = false, stopped?: st
   const [msg, name] = err instanceof Error ? [err.message, err.name] : ['', '']
   const timedOut =
     stopped === 'silent' || stopped === 'noPrompt' || name === 'CodexAppServerTimeoutError'
-  const rules: [boolean, SignInOutcome][] = [
-    [code === 'timeout' || timedOut, 'timeout'],
-    [code === 'closed_early' || EARLY.includes(msg), 'closed_early'],
-    [
-      code === 'cancelled' || stopped === 'cancelled' || CANCEL.includes(msg),
-      replaced ? 'replaced' : 'cancelled'
-    ],
-    [code === 'refused' || name === 'AgyForeignCredentialAuthority', 'refused']
-  ]
-  return rules.find(([hit]) => hit)?.[1] ?? 'error'
+  const refused = name === 'AgyForeignCredentialAuthority' || msg === CLAUDE_CODE_REFUSED
+  if (code === 'timeout' || timedOut) {
+    return 'timeout'
+  }
+  if (code === 'closed_early' || EARLY.includes(msg)) {
+    return 'closed_early'
+  }
+  if (code === 'cancelled' || stopped === 'cancelled' || CANCEL.includes(msg)) {
+    return replaced ? 'replaced' : 'cancelled'
+  }
+  return code === 'refused' || refused ? 'refused' : 'error'
 }
 
 export function createSignInAttempt(
@@ -45,8 +48,8 @@ export function createSignInAttempt(
   let activeWay = way
   return {
     setWay: (next: Props['way']) => void (activeWay = next),
-    finish: (result: Result): void => {
-      if (!done) {
+    finish: (result?: Result): void => {
+      if (!done && result) {
         done = true
         try {
           track('account_sign_in_result', { provider, kind, way: activeWay, result, runtime })
@@ -55,6 +58,7 @@ export function createSignInAttempt(
     }
   }
 }
+
 export function createSignInTracker(
   provider: 'claude' | 'codex',
   accounts: () => readonly AccountRow[]
@@ -62,15 +66,16 @@ export function createSignInTracker(
   let cancelFn: (() => boolean) | null = null
   let active: (() => void) | null = null
   const cancel = (): boolean => cancelFn?.() ?? false
-  const tag = `[${provider}-accounts]`
-  const name = provider === 'claude' ? 'Claude' : 'Codex'
+  const label = provider === 'claude' ? 'Claude' : 'Codex'
   return {
     setCancel: (fn: (() => boolean) | null) => void (cancelFn = fn),
     cancel,
     supersede: (replaced = false): void => {
       if (cancel()) {
         void (replaced && active?.())
-        console.info(`${tag} Cancelled a pending ${name} login superseded by a new request.`)
+        console.info(
+          `[${provider}-accounts] Cancelled a pending ${label} login superseded by a new request.`
+        )
       }
     },
     watch: async <T>(way: Props['way'], t: Target, p: Promise<T>, ch?: Stoppable): Promise<T> => {
@@ -86,7 +91,7 @@ export function createSignInTracker(
         attempt.finish('ok')
         return res
       } catch (err) {
-        const wasReplaced = replaced || ch?.replaced?.() === true
+        const wasReplaced = replaced || ch?.signal.reason === SIGN_IN_REPLACED
         attempt.finish(classifySignInError(err, wasReplaced, ch?.stopped?.()))
         throw err
       } finally {

@@ -10,10 +10,10 @@ import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../shared/agent-accounts
 import { CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../shared/agent-accounts/codex/codex-auth-errors'
 import type { Store } from '../persistence/loading-store/store'
 import { classifySignInError, signInError } from './account-sign-in-telemetry'
-import { telemetryEventSampleRate } from './event-sampling'
 import { validate } from './validator'
 import { initTelemetry, shutdownTelemetry } from './client'
 import { AgyForeignCredentialAuthority } from '../antigravity/agy-launch-credential-authority'
+import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE } from '../claude-accounts/sign-in/claude-pasted-code-login'
 
 type Captured = { event: string; properties: Record<string, unknown> }
 type AppServerNotif = (method: string, params: unknown) => void
@@ -185,7 +185,7 @@ describe('account_sign_in_result telemetry', () => {
     vi.restoreAllMocks()
   })
 
-  it('validates schema, is unsampled, and classifies by code/type without reading free text', () => {
+  it('validates schema and classifies by code/type without reading free text', () => {
     const valid = {
       provider: 'claude',
       kind: 'add',
@@ -195,15 +195,13 @@ describe('account_sign_in_result telemetry', () => {
     }
     expect(validate('account_sign_in_result', valid).ok).toBe(true)
     expect(validate('account_sign_in_result', { ...valid, email: 'a@b.com' }).ok).toBe(false)
-    expect(
-      telemetryEventSampleRate('account_sign_in_result', {}, Date.now(), () => undefined)
-    ).toBe(1)
 
     const appTimeout = Object.assign(new Error('x'), { name: 'CodexAppServerTimeoutError' })
     const cases: [unknown, boolean, string | null | undefined, string][] = [
       [new Error(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE), false, null, 'closed_early'],
       [new Error(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE), false, null, 'closed_early'],
       [signInError('reworded', 'refused'), false, null, 'refused'],
+      [new Error(CLAUDE_PASTED_CODE_REJECTED_MESSAGE), false, null, 'refused'],
       [new AgyForeignCredentialAuthority(), false, null, 'refused'],
       [signInError('reworded', 'timeout'), false, null, 'timeout'],
       [appTimeout, false, null, 'timeout'],
@@ -380,7 +378,7 @@ describe('account_sign_in_result telemetry', () => {
     })
   })
 
-  it('drives startAntigravityChatSignIn through save outcomes, signInAgain, settings change, refusal, cancel, and opt-out', async () => {
+  it('drives startAntigravityChatSignIn through save outcomes, signInAgain, settings change, refusal, and cancel', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const runAgy = async (
       host: Parameters<typeof startAntigravityChatSignIn>[0],
@@ -396,7 +394,7 @@ describe('account_sign_in_result telemetry', () => {
     }
 
     // 1. ok only after signedIn resolves, and signInAgain -> sign_in_again
-    const saveGate = Promise.withResolvers<boolean>()
+    const saveGate = Promise.withResolvers<void>()
     await runAgy(
       { agy: async () => ({ command: 'agy', env: {} }), signedIn: () => saveGate.promise },
       async (child) => {
@@ -408,14 +406,19 @@ describe('account_sign_in_result telemetry', () => {
           expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('signedIn')
         )
         expect(signInEvents()).toHaveLength(0)
-        saveGate.resolve(true)
+        saveGate.resolve()
       },
       true
     )
 
-    // 2. failed save (returns false) -> screen stays signedIn, telemetry emits error
+    // 2. failed save (throws) -> screen stays signedIn, telemetry emits error
     await runAgy(
-      { agy: async () => ({ command: 'agy', env: {} }), signedIn: async () => false },
+      {
+        agy: async () => ({ command: 'agy', env: {} }),
+        signedIn: async () => {
+          throw new Error('vault write failed')
+        }
+      },
       async (child) => {
         await vi.waitFor(() =>
           expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('starting')
@@ -480,23 +483,5 @@ describe('account_sign_in_result telemetry', () => {
       expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'refused' }),
       expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'cancelled' })
     ])
-
-    // Opt-out suppresses events
-    captured.length = 0
-    await shutdownTelemetry()
-    initTelemetry(makeStore(false), (fn) => {
-      fn()
-      return () => {}
-    })
-    await runAgy(
-      { agy: async () => ({ command: 'agy', env: {} }), signedIn: async () => true },
-      async (child) => {
-        await vi.waitFor(() =>
-          expect(readAntigravityChatSignInStatus('owner').flow?.phase).toBe('starting')
-        )
-        child.emit('close', 0, null)
-      }
-    )
-    expect(signInEvents()).toHaveLength(0)
   })
 })

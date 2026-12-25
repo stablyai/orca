@@ -94,14 +94,16 @@ export function createAgySignInHost(
     },
     signedIn: async (completedIntent) => {
       if (profile) {
-        return true
+        return
       }
       const outgoing = completedIntent === 'changeAccount' ? selection.readReplacing() : null
       await loginChange.forgetAgyLoginRead()
       const saved = completedIntent === 'changeAccount' ? await selection.saveCurrent() : true
       await reconcileAgyLoginWatchAfterInAppSignIn()
       void loginChange.refreshAntigravityUsageAfterSignIn(runtime, outgoing)
-      return saved
+      if (!saved) {
+        throw new Error("agy's current login wasn't saved")
+      }
     },
     afterFailedSignIn: () => loginChange.forgetAgyLoginRead()
   }

@@ -87,9 +87,7 @@ function publish(
     antigravityChatSignIn.set({ ...value, auth: auth ?? value.auth, flow })
   }
   if (settled(next.phase)) {
-    if (next.phase !== 'signedIn') {
-      current.attempt.finish(outcome ?? 'error')
-    }
+    current.attempt.finish(outcome)
     current.ended.abort()
   }
 }
@@ -127,8 +125,11 @@ export function startAntigravityChatSignIn(
     attempt: signInTelemetry.createSignInAttempt('antigravity', kind, 'pasted_code', 'local')
   }
   active = current
-  const flow = { flowId: current.id, owner, intent, phase: 'starting' as const }
-  antigravityChatSignIn.set({ ...antigravityChatSignIn.get().value, flow })
+  const { value } = antigravityChatSignIn.get()
+  antigravityChatSignIn.set({
+    ...value,
+    flow: { flowId: current.id, owner, intent, phase: 'starting' }
+  })
   current.done = runFlow(current, host)
   return { flowId: current.id, status: readAntigravityChatSignInStatus(owner) }
 }
@@ -141,14 +142,15 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
     const failure = await logIn(current, host)
     if (failure === null) {
       if (!host.profile && host.beforeSignedIn?.(current.invocation) === false) {
-        publish(current, { phase: 'cancelled' }, undefined, 'error')
+        publish(current, { phase: 'cancelled' })
       } else {
         signedIn = true
         publish(current, { phase: 'signedIn' }, host.profile ? undefined : 'signedIn')
-        current.attempt.finish((await host.signedIn(current.intent)) === false ? 'error' : 'ok')
+        await host.signedIn(current.intent)
+        current.attempt.finish('ok')
       }
     } else if (!current.ended.signal.aborted) {
-      const outcome = failure.verificationRequired || current.refused ? 'refused' : 'error'
+      const outcome = failure.verificationRequired || current.refused ? 'refused' : undefined
       publish(current, { phase: 'failed', ...failure }, undefined, outcome)
     }
   } catch (error) {
@@ -202,7 +204,7 @@ async function logIn(
       !signal.aborted &&
       signInFailure.isUnsupportedAgyLoginCommand(login.tail)
     const exit = fallback ? await run(['acp', ...acp, '--login']) : login
-    current.refused = Boolean(exit && signInFailure.isAgyLoginRefusal(exit.tail))
+    current.refused = Boolean(exit && signInFailure.agyLoginRefusal(exit.tail))
     return signInFailure.agyLoginExitFailureInfo(exit, proxyFallbackReason)
   }
 }

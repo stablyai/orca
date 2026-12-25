@@ -29,8 +29,6 @@ export type CallerOwnedSignInChannel<TPrompt, TCode> = {
   signal: AbortSignal
   /** Why `signal` aborted: the person cancelled, the device that started it stopped answering, or no prompt came in time. */
   stopped: () => SignInFlowStop | null
-  /** True when cancellation came from a newer start taking over this flow. */
-  replaced?: () => boolean
   onPrompt: (prompt: TPrompt) => void
   /** What the person sent back; rejects if the flow ends first. */
   nextCode: () => Promise<TCode>
