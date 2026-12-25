@@ -23466,8 +23466,8 @@
         "unavailable": "미리 볼 수 없습니다.",
         "retry": "다시 시도",
         "retryKeyHint": "미리보기를 사용할 수 없습니다. 다시 시도하려면 {{key}}을(를) 누르세요.",
-        "bareReferencesStopped": "Orca가 더 이상 #123 같은 숫자를 링크하지 않습니다",
-        "stopLinkingBareReferences": "#123 같은 숫자에 이 미리보기 표시 중지"
+        "bareReferencesStopped": "Orca가 더 이상 #123 같은 번호를 링크하지 않습니다",
+        "stopLinkingBareReferences": "#123 같은 번호에 이 미리보기 표시 중지"
       },
       "webPeek": {
         "unavailable": "이 페이지는 미리 볼 수 없습니다."
@@ -23607,7 +23607,7 @@
         "sourceTooltip": "{{name}}에서 분기",
         "unknownSourceTooltip": "다른 채팅에서 분기",
         "sourceRuns": "워커가 계속 원래 채팅에 보고합니다",
-        "sourceRunsDetail": "{{runs}}에 대한 워커 질문과 보고는 그곳에 남습니다. 대신 포크에서 조정하려면 {{command}}을(를) 실행하도록 요청하세요. 그러면 포크가 조정 중인 다른 실행을 해제합니다."
+        "sourceRunsDetail": "{{runs}}에 대한 워커 질문과 보고는 그곳에 남습니다. 대신 분기된 채팅에서 조정하려면 {{command}}을(를) 실행하도록 요청하세요. 그러면 분기된 채팅이 조정 중인 다른 오케스트레이션 실행을 해제합니다."
       },
       "importPlan": {
         "comes": "가져옴",
@@ -23954,7 +23954,7 @@
         "thenSlashCommand": "로그인한 뒤 {{slashCommand}}을(를) 입력하세요.",
         "signsInAgy": "브라우저에서 Google로 agy에 로그인합니다",
         "signedInNextAccount": "로그인되었습니다. 다음 메시지는 {{nextAccount}}을(를) 사용합니다.",
-        "notSignedInNextAccount": "{{account}}에서 {{agent}}이(가) 로그인되어 있지 않습니다. 다음 메시지는 {{nextAccount}}을(를) 사용합니다."
+        "notSignedInNextAccount": "{{agent}}에 ‘{{account}}’ 계정으로 로그인하지 않았습니다. 다음 메시지는 {{nextAccount}}을(를) 사용합니다."
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity는 {{method}}(으)로 로그인합니다. 변경",
@@ -24931,11 +24931,11 @@
         "backgroundCompactionSearchCompact": "압축",
         "backgroundCompactionSearchBackground": "백그라운드",
         "backgroundCompactionSearchContext": "컨텍스트",
-        "promptSuggestionsPredictorDisabledNote": "{{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 예측기를 선택할 때까지 사이드카 제안이 일시 중지됩니다.",
-        "promptSuggestionsPredictorDisabledRemoteNote": "{{host}}에서 {{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 예측기를 선택할 때까지 사이드카 제안이 일시 중지됩니다.",
+        "promptSuggestionsPredictorDisabledNote": "{{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 제안 생성 에이전트를 선택할 때까지 추가 요청 제안이 일시 중지됩니다.",
+        "promptSuggestionsPredictorDisabledRemoteNote": "{{host}}에서 {{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 제안 생성 에이전트를 선택할 때까지 추가 요청 제안이 일시 중지됩니다.",
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
         "bareGitHubReferencesTitle": "채팅에서 #123을(를) GitHub에 연결",
-        "bareGitHubReferencesCopy": "프로젝트의 이슈와 풀 리퀘스트를 엽니다. owner/repo#123 및 전체 URL은 항상 링크로 유지됩니다.",
+        "bareGitHubReferencesCopy": "프로젝트의 이슈와 PR을 엽니다. owner/repo#123 및 전체 URL은 항상 링크로 유지됩니다.",
         "bareGitHubReferencesSearchNumber": "이슈 번호",
         "bareGitHubReferencesSearchAutolink": "autolink",
         "bareGitHubReferencesSearchPreview": "미리보기"
@@ -28306,8 +28306,8 @@
         "restartNowOther": "{{count}}개 다시 시작",
         "reasonHooksOff": "Claude 상태 훅이 꺼져 있음",
         "switchedElsewhere": "명령줄 또는 다른 기기에서 {{previous}}에서 {{next}}(으)로 전환되었습니다.",
-        "heldUnsentOne": "세션 1개에 보내지 않은 텍스트가 있어 {{previous}}에 남아 있습니다.",
-        "heldUnsentOther": "세션 {{count}}개에 보내지 않은 텍스트가 있어 {{previous}}에 남아 있습니다."
+        "heldUnsentOne": "세션 1개에 보내지 않은 텍스트가 있을 수 있어 {{previous}}에 남아 있습니다.",
+        "heldUnsentOther": "세션 {{count}}개에 보내지 않은 텍스트가 있을 수 있어 {{previous}}에 남아 있습니다."
       },
       "oauthUsage": {
         "title": "Claude 사용량 확인",
@@ -30246,14 +30246,14 @@
     "imageUploadError": "GitHub가 이 이미지를 업로드할 수 없습니다.",
     "waitForImageUploads": "이미지 업로드가 끝날 때까지 기다린 뒤 PR 만들기를 다시 시도하세요.",
     "hiddenComment": {
-      "abuse": "{{author}}의 코멘트가 남용으로 표시됨",
-      "duplicate": "{{author}}의 코멘트가 중복으로 표시됨",
-      "lowQuality": "{{author}}의 코멘트가 품질 낮음으로 표시됨",
-      "offTopic": "{{author}}의 코멘트가 주제와 무관함으로 표시됨",
-      "outdated": "{{author}}의 코멘트가 오래됨으로 표시됨",
-      "resolved": "{{author}}의 코멘트가 해결됨으로 표시됨",
-      "spam": "{{author}}의 코멘트가 스팸으로 표시됨",
-      "hidden": "{{author}}의 숨겨진 코멘트"
+      "abuse": "{{author}}의 댓글이 남용으로 표시됨",
+      "duplicate": "{{author}}의 댓글이 중복으로 표시됨",
+      "lowQuality": "{{author}}의 댓글이 품질 낮음으로 표시됨",
+      "offTopic": "{{author}}의 댓글이 주제와 무관함으로 표시됨",
+      "outdated": "{{author}}의 댓글이 오래됨으로 표시됨",
+      "resolved": "{{author}}의 댓글이 해결됨으로 표시됨",
+      "spam": "{{author}}의 댓글이 스팸으로 표시됨",
+      "hidden": "{{author}}의 숨겨진 댓글"
     }
   },
   "agentPicker": {
@@ -30853,10 +30853,10 @@
         "rerunTargetNotFound": "다시 실행할 GitHub 리소스를 찾을 수 없습니다 — 만료되었거나 삭제되었을 수 있습니다.",
         "rerunRejected": "체크를 다시 실행하지 못했습니다 — {{detail}}",
         "rerunFailed": "체크를 다시 실행하지 못했습니다: {{detail}}",
-        "reviewBodyRequired": "이 검토를 제출하려면 코멘트를 작성하세요.",
-        "reviewHeadChanged": "제출하기 전에 풀 리퀘스트를 새로 고치고 최신 커밋을 검토하세요.",
-        "reviewOwnPullRequest": "GitHub에서는 본인의 풀 리퀘스트에 승인하거나 변경을 요청할 수 없습니다.",
-        "reviewPendingElsewhere": "GitHub에서 이 풀 리퀘스트에 진행 중인 검토가 있습니다. 먼저 GitHub에서 제출하거나 취소하세요."
+        "reviewBodyRequired": "이 리뷰를 제출하려면 댓글을 작성하세요.",
+        "reviewHeadChanged": "제출하기 전에 PR을 새로 고치고 최신 커밋을 리뷰하세요.",
+        "reviewOwnPullRequest": "GitHub에서는 본인의 PR을 승인하거나 변경을 요청할 수 없습니다.",
+        "reviewPendingElsewhere": "GitHub에서 이 PR에 진행 중인 리뷰가 있습니다. 먼저 GitHub에서 제출하거나 버리세요."
       },
       "gitlab": {
         "projectUnresolved": "이 저장소의 GitLab 프로젝트를 확인할 수 없습니다",
@@ -31494,8 +31494,8 @@
         "signInForPicture": "사진을 생성하려면 로그인하세요",
         "tryAgain": "다시 시도",
         "discard": "버리기",
-        "unsaved": "새 그림이 아직 저장되지 않음: {{description}}",
-        "readyFor": "{{name}}의 새 그림이 준비되었습니다",
+        "unsaved": "새 사진이 아직 저장되지 않음: {{description}}",
+        "readyFor": "{{name}}의 새 사진이 준비되었습니다",
         "checking": "확인 중…"
       }
     },
@@ -32859,7 +32859,7 @@
         "showMore": "{{count}}개 더 보기",
         "stale": "오래됨",
         "snoozed": "다시 알림 예정",
-        "showFewer": "적게 표시"
+        "showFewer": "간략히 표시"
       },
       "homeChat": "홈 채팅",
       "link": {
@@ -33974,7 +33974,7 @@
       "claimWindowFailed": "이 그룹을 이 창에 추가할 수 없습니다.",
       "attachmentsHostUnreachable": "{{host}}에 연결할 수 없습니다. 온라인 상태이고 연결되어 있는지 확인한 후 다시 시도하세요.",
       "needsTwoBots": "그룹에는 봇이 두 개 이상 필요합니다.",
-      "noBotAsked": "요청된 봇이 없습니다. @Name으로 봇을 멘션하거나 답장을 변경하세요."
+      "noBotAsked": "요청을 받은 봇이 없습니다. @이름으로 봇을 멘션하거나 답장 설정을 변경하세요."
     },
     "import": {
       "nudgeOne": "{{app}}에서 봇을 찾았습니다.",
