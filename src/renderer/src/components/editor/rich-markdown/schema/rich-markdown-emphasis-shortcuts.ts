@@ -14,8 +14,10 @@ function emphasisShortcutPatterns(delimiter: EmphasisDelimiter): {
 } {
   const mark = delimiter.replace(/[*_~]/g, '\\$&')
   const char = `\\${delimiter[0]}`
+  // A single tilde is not a strike delimiter, so a tilde in an email can sit inside one.
+  const inner = delimiter === '~~' ? '(?:[^~]|~(?!~))+' : `[^${char}]+`
   // Same groups as Tiptap's patterns: the delimited run, then the text that keeps the mark.
-  const source = `(?:^|\\s)(${mark}(?!\\s)([^${char}]+)(?<!\\s)${mark})`
+  const source = `(?:^|\\s)(${mark}(?!\\s)(${inner})(?<!\\s)${mark})`
   return { input: new RegExp(`${source}$`), paste: new RegExp(source, 'g') }
 }
 

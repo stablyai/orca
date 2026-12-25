@@ -162,19 +162,20 @@ describe('rich markdown typed links', () => {
     )
   })
 
-  it('pastes strikethrough around an email', () => {
-    for (const text of ['~~a@b.com~~', '~~a@b.com now~~']) {
-      const markdown = withEditor((editor) => {
+  it('links the address inside a pasted strikethrough span', () => {
+    const paste = (text: string): string =>
+      withEditor((editor) => {
         editor.view.pasteText(text)
       }, readMarkdown)
-      expect(markdown).toBe(text)
-    }
-    for (const text of ['~~foo~bar@example.com~~', '~~foo~bar@example.com now~~']) {
-      const markdown = withEditor((editor) => {
-        editor.view.pasteText(text)
-      }, readMarkdown)
-      expect(markdown).toBe(text.replaceAll('~', '\\~'))
-    }
+    expect(paste('foo~bar@example.com')).toBe('[foo~bar@example.com](mailto:foo~bar@example.com)')
+    expect(paste('~~a@b.com~~')).toBe('[~~a@b.com~~](mailto:a@b.com)')
+    expect(paste('~~a@b.com now~~')).toBe('~~[a@b.com](mailto:a@b.com) now~~')
+    expect(paste('~~foo~bar@example.com~~')).toBe(
+      '[~~foo~bar@example.com~~](mailto:foo~bar@example.com)'
+    )
+    expect(paste('~~foo~bar@example.com now~~')).toBe(
+      '~~[foo~bar@example.com](mailto:foo~bar@example.com) now~~'
+    )
   })
 
   it('makes an image from a typed alt text and a pasted url', () => {
@@ -325,5 +326,25 @@ describe('rich markdown typed links', () => {
   it('keeps a delimiter that ends a link label', () => {
     expect(typed('see [all *](u)a* b')).toBe('see [all *](u)a* b')
     expect(typed('see [all *](u) and b* c')).toBe('see [all *](u) and b* c')
+  })
+
+  it('keeps an opening delimiter at the start of a link label', () => {
+    for (const [mark, escaped] of [
+      ['*', '\\*'],
+      ['**', '\\*\\*'],
+      ['_', '\\_'],
+      ['__', '\\_\\_'],
+      ['~~', '\\~\\~']
+    ] as const) {
+      const markdown = withEditor(
+        (editor) => {
+          editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+          type(editor, mark)
+        },
+        readMarkdown,
+        `[${mark}a](u)`
+      )
+      expect(markdown).toBe(`[${escaped}a${escaped}](u)`)
+    }
   })
 })

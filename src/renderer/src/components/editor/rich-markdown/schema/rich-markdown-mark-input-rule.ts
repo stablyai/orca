@@ -9,12 +9,13 @@ type InputRuleProps = Parameters<InputRule['handler']>[0]
 function rangeHasExistingMark(
   { doc, storedMarks, selection }: EditorState,
   range: { from: number; to: number },
-  types: string[]
+  types: string[],
+  ignoreTypingMarks = false
 ): boolean {
   if (range.from >= range.to) {
     return false
   }
-  const typingMarks = storedMarks ?? selection.$from.marks()
+  const typingMarks = ignoreTypingMarks ? [] : (storedMarks ?? selection.$from.marks())
   let found = false
   doc.nodesBetween(range.from, range.to, (node) => {
     found ||= node.marks.some(
@@ -36,21 +37,27 @@ function delimitersAreProtected({ state, range, match }: InputRuleProps): boolea
   const linkRange = link && getMarkRange(doc.resolve(opening.from), link.type, link.attrs)
   const linkTextBefore = linkRange ? doc.textBetween(linkRange.from, opening.from) : ''
   const labelLink = linkAt(labelFrom)
+  const typingMarks = storedMarks ?? selection.$from.marks()
+  const typedLabelLink = labelLink?.isInSet(typingMarks) === true
   // A link label cannot hold another link, so an autolink that breaks into an inner link was only inherited.
   const innerLink =
     linkRange && linkRange.to < labelFrom + label.length ? linkAt(linkRange.to) : undefined
+  const innerLinkIsTyped = innerLink !== undefined && link !== undefined && !innerLink.eq(link)
+  const sameLink = link !== undefined && labelLink?.eq(link) === true
   // Typed after an autolink, or at the end of one link and closed in the next, it only inherited the link.
   const openingIsTyped =
     link !== undefined &&
     linkTextBefore !== '' &&
-    ((labelLink?.eq(link) === true &&
-      innerLink !== undefined &&
-      !innerLink.eq(link) &&
-      startsWithAutolink(linkTextBefore, link)) ||
-      labelLink?.isInSet(storedMarks ?? selection.$from.marks()) === true)
+    (sameLink
+      ? startsWithAutolink(linkTextBefore, link) && (typedLabelLink || innerLinkIsTyped)
+      : typedLabelLink)
   return (
-    rangeHasExistingMark(state, opening, openingIsTyped ? ['code'] : ['link', 'code']) ||
-    rangeHasExistingMark(state, closing, ['link', 'code'])
+    rangeHasExistingMark(
+      state,
+      opening,
+      openingIsTyped ? ['code'] : ['link', 'code'],
+      !openingIsTyped
+    ) || rangeHasExistingMark(state, closing, ['link', 'code'])
   )
 }
 
