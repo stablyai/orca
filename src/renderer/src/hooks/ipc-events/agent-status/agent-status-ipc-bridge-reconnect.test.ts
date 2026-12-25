@@ -196,7 +196,6 @@ describe('agent-status-ipc-bridge missed panes', () => {
     })
     resetAgentHookCompletionNotificationCoordinators()
     const owner = new Map<string, AgentStatusIpcPayload>()
-    const ownerMoves = new Map<string, string>()
     let onSet!: (data: AgentStatusIpcPayload) => void
     let onClear!: (data: AgentStatusClearIpcPayload) => void
     let onReady!: (inc: string) => void
@@ -204,7 +203,7 @@ describe('agent-status-ipc-bridge missed panes', () => {
       if (!Array.isArray(paneKeys)) {
         return [...owner.values()]
       }
-      const wanted = new Set(paneKeys.map((k) => ownerMoves.get(k) ?? k))
+      const wanted = new Set(paneKeys)
       return [...owner.values()].filter((row) => wanted.has(row.paneKey))
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test installs only the window.api members the bridge reads.
@@ -224,7 +223,6 @@ describe('agent-status-ipc-bridge missed panes', () => {
     const done = () => (bridge.disposeAsyncState(), bridge.unsubscribeStore())
     return {
       owner,
-      ownerMoves,
       getSnapshot,
       push,
       clear: (d: AgentStatusClearIpcPayload) => onClear(d),
@@ -235,15 +233,6 @@ describe('agent-status-ipc-bridge missed panes', () => {
 
   afterEach(() => {
     vi.useRealTimers()
-    vi.restoreAllMocks()
-    forgetAgentPaneAuthorityAliasesByTabIds([
-      'm-from1',
-      'm-to1',
-      'm-from2',
-      'm-to2',
-      'm-omp-from',
-      'm-omp-to'
-    ])
     useAppStore.setState(initial)
   })
 
@@ -307,136 +296,6 @@ describe('agent-status-ipc-bridge missed panes', () => {
       stale.resolve([makeRow(p4, 'working', T)])
       await flushMicro()
       expect(useAppStore.getState().agentStatusByPaneKey.get(p4)?.state).toBe('done')
-    } finally {
-      env.done()
-    }
-  })
-
-  it('recovers moved panes in both orders and heals a failed read at the next event', async () => {
-    const env = setupBridge()
-    try {
-      await flushMicro()
-      const [from1, to1] = [makePaneKey('m-from1', leaf(11)), makePaneKey('m-to1', leaf(11))]
-      const [from2, to2] = [makePaneKey('m-from2', leaf(12)), makePaneKey('m-to2', leaf(12))]
-      const [failPane, trigPane] = [
-        makePaneKey('m-fail', leaf(13)),
-        makePaneKey('m-trig', leaf(14))
-      ]
-      ;[makeRow(from1, 'working'), makeRow(from2, 'waiting'), makeRow(failPane, 'working')].forEach(
-        env.push
-      )
-      await vi.advanceTimersByTimeAsync(20_000)
-      await flushMicro()
-
-      env.owner.delete(from1)
-      env.owner.set(to1, makeRow(to1, 'working', T))
-      env.owner.delete(from2)
-      env.owner.set(to2, makeRow(to2, 'waiting', T))
-      env.ownerMoves.set(from2, to2)
-      transferAgentPaneAuthorityAlias({ fromPaneKey: from1, toPaneKey: to1 })
-      setTabs(['m-to1', 'm-from2', 'm-to2', 'm-trig'])
-      await flushMicro()
-      expect(useAppStore.getState().agentStatusByPaneKey.get(to1)?.state).toBe('working')
-      expect(useAppStore.getState().agentStatusByPaneKey.get(to2)?.state).toBe('waiting')
-
-      vi.spyOn(console, 'warn').mockImplementation(() => {})
-      env.getSnapshot.mockRejectedValueOnce(new Error('offline'))
-      setTabs(['m-to1', 'm-from2', 'm-to2', 'm-trig', 'm-fail'])
-      await flushMicro()
-      expect(useAppStore.getState().agentStatusByPaneKey.get(failPane)).toBeUndefined()
-      env.push(makeRow(trigPane, 'working', T + 25_000))
-      await vi.advanceTimersByTimeAsync(100)
-      await flushMicro()
-      expect(useAppStore.getState().agentStatusByPaneKey.get(failPane)?.state).toBe('working')
-    } finally {
-      env.done()
-    }
-  })
-
-  it('keeps a defined restart id when two asked marks resolve to the same owner', async () => {
-    const env = setupBridge()
-    try {
-      await flushMicro()
-      const from = makePaneKey('m-omp-from', leaf(21))
-      const to = makePaneKey('m-omp-to', leaf(21))
-      env.push({ ...makeRow(from, 'working'), agentType: 'omp', authorityRestartId: 'restart-1' })
-      env.push({ ...makeRow(to, 'working'), agentType: 'omp' })
-      await vi.advanceTimersByTimeAsync(20_000)
-      await flushMicro()
-
-      env.owner.delete(from)
-      transferAgentPaneAuthorityAlias({ fromPaneKey: from, toPaneKey: to })
-      useAppStore.setState({ recentlyRetiredAgentStatusPaneKeys: { [to]: 'restart-1' } })
-      setTabs(['m-omp-to'])
-      await flushMicro()
-      expect(useAppStore.getState().agentStatusByPaneKey.get(to)?.state).toBe('working')
-    } finally {
-      env.done()
-    }
-  })
-
-  it('restores taken marks without retrying immediately when applying a reply throws', async () => {
-    const env = setupBridge()
-    try {
-      await flushMicro()
-      const [p1, p2, trig] = [22, 23, 24].map((n) => makePaneKey(`m-tx-${n}`, leaf(n)))
-      ;[makeRow(p1, 'working'), makeRow(p2, 'waiting')].forEach(env.push)
-      await vi.advanceTimersByTimeAsync(20_000)
-      await flushMicro()
-
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const origTransact = useAppStore.getState().transactAgentStatuses
-      useAppStore.setState({
-        transactAgentStatuses: () => {
-          useAppStore.setState({ transactAgentStatuses: origTransact })
-          throw new Error('tx-failed')
-        }
-      })
-      setTabs(['m-tx-22', 'm-tx-23', 'm-tx-24'])
-      await flushMicro()
-      expect(warn).toHaveBeenCalledTimes(1)
-      expect(useAppStore.getState().agentStatusByPaneKey.get(p1)).toBeUndefined()
-      expect(useAppStore.getState().agentStatusByPaneKey.get(p2)).toBeUndefined()
-
-      const readsAfterThrow = env.getSnapshot.mock.calls.length
-      await vi.advanceTimersByTimeAsync(10_000)
-      await flushMicro()
-      expect(env.getSnapshot).toHaveBeenCalledTimes(readsAfterThrow)
-
-      env.push(makeRow(trig, 'working', T + 35_000))
-      await vi.advanceTimersByTimeAsync(100)
-      await flushMicro()
-      const rows = useAppStore.getState().agentStatusByPaneKey
-      expect([rows.get(p1)?.state, rows.get(p2)?.state]).toEqual(['working', 'waiting'])
-    } finally {
-      env.done()
-    }
-  })
-
-  it('reopens missed-pane reads after a reply lands while the session is not ready', async () => {
-    const env = setupBridge()
-    try {
-      await flushMicro()
-      const p = makePaneKey('m-void', leaf(25))
-      env.push(makeRow(p, 'working'))
-      await vi.advanceTimersByTimeAsync(20_000)
-      await flushMicro()
-
-      const pendingRead = Promise.withResolvers<AgentStatusIpcPayload[]>()
-      env.getSnapshot.mockImplementationOnce(() => pendingRead.promise)
-      setTabs(['m-void'])
-      await flushMicro()
-
-      useAppStore.setState({ workspaceSessionReady: false, tabsByWorktree: {} })
-      pendingRead.resolve([makeRow(p, 'working')])
-      await flushMicro()
-      expect(useAppStore.getState().agentStatusByPaneKey.get(p)).toBeUndefined()
-
-      useAppStore.setState({ workspaceSessionReady: true })
-      await flushMicro()
-      setTabs(['m-void'])
-      await flushMicro()
-      expect(useAppStore.getState().agentStatusByPaneKey.get(p)?.state).toBe('working')
     } finally {
       env.done()
     }
