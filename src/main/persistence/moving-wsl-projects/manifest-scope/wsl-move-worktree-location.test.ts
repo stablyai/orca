@@ -87,14 +87,16 @@ it.each([
   ['trees', 'trees']
 ])('sends the host Worktree location %s as %s', (location, sent) => {
   const repo = project(IN_DISTRO, location)
+  const state = { ...getDefaultPersistedState('/tmp'), repos: [repo] }
   const { manifest } = exportWslMoveManifest(
     {
       getRepos: () => [repo],
+      getSettings: () => state.settings,
       getFolderWorkspaces: () => [],
       getProjectGroups: () => [],
       inspectOrcadMigrationSourceDormantState: (from, catalog, environmentId, leaf) =>
         collectOrcadMigrationSourceDormantState(
-          { ...getDefaultPersistedState('/tmp'), repos: [repo] },
+          state,
           from,
           catalog,
           undefined,
