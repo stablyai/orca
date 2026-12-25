@@ -1,4 +1,5 @@
 import type { Store } from '../../persistence/loading-store/store'
+import type { AgentPermissionGlobalSettings } from '../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import type { NativeChatPromptSuggestionSettingsSlice } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
@@ -202,8 +203,6 @@ export type RuntimeStore = {
     agentLaunchChoices?: GlobalSettings['agentLaunchChoices']
     agentDefaultArgs?: GlobalSettings['agentDefaultArgs']
     agentDefaultEnv?: GlobalSettings['agentDefaultEnv']
-    agentPermissionDefault?: GlobalSettings['agentPermissionDefault']
-    agentPermissionOverrides?: GlobalSettings['agentPermissionOverrides']
     terminalWindowsShell?: GlobalSettings['terminalWindowsShell']
     // Read by the launch-line carry rule to name the shell a local line is typed into.
     terminalDefaultShell?: GlobalSettings['terminalDefaultShell']
@@ -294,7 +293,8 @@ export type RuntimeStore = {
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
-  } & NativeChatPromptSuggestionSettingsSlice &
+  } & AgentPermissionGlobalSettings &
+    NativeChatPromptSuggestionSettingsSlice &
     Pick<GlobalSettings, 'nativeChatCiResultLines' | 'nativeChatLinkBareGitHubReferences'>
   updateSettings?: (
     updates: Partial<GlobalSettings>,

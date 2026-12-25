@@ -25,6 +25,9 @@ export type AgentPermissionGlobalSettings = {
   agentPermissionDefault?: AgentPermissionChoice
   /** Agents given their own permission instead of the all-agents one. */
   agentPermissionOverrides?: Partial<Record<TuiAgent, AgentPermissionChoice>>
+  /** Opt-in per worker agent: let cross-agent workers started from non-Ask chats use this agent's
+   *  explicit `agentPermissionOverrides` row without capping it at the coordinator chat's mode. */
+  agentWorkerHonorAgentPermission?: Partial<Record<TuiAgent, boolean>>
 }
 
 export function isAgentPermissionChoice(value: unknown): value is AgentPermissionChoice {
@@ -138,11 +141,22 @@ export function normalizeAgentPermissionOverrides(
   )
 }
 
+export function normalizeAgentWorkerHonorAgentPermission(
+  value: unknown
+): NonNullable<AgentPermissionGlobalSettings['agentWorkerHonorAgentPermission']> {
+  if (!value || typeof value !== 'object') {
+    return {}
+  }
+  return Object.fromEntries(
+    Object.entries(value).filter(([agent, enabled]) => isTuiAgent(agent) && enabled === true)
+  )
+}
+
 /** Global writes own the default; explicit agent choices keep their scope. */
 export function applyAllAgentsPermission(
   settings: AgentPermissionSettings,
   choice: AgentPermissionChoice
-): Required<AgentPermissionSettings> {
+): Required<Pick<AgentPermissionSettings, 'agentPermissionDefault' | 'agentPermissionOverrides'>> {
   const overrides = { ...settings.agentPermissionOverrides }
   if (choice === 'auto') {
     for (const agent of PERMISSION_CHOICE_AGENTS) {
@@ -186,6 +200,11 @@ export function sanitizeAgentPermissionUpdates(
   if ('agentPermissionOverrides' in updates) {
     target.agentPermissionOverrides = normalizeAgentPermissionOverrides(
       updates.agentPermissionOverrides
+    )
+  }
+  if ('agentWorkerHonorAgentPermission' in updates) {
+    target.agentWorkerHonorAgentPermission = normalizeAgentWorkerHonorAgentPermission(
+      updates.agentWorkerHonorAgentPermission
     )
   }
 }
