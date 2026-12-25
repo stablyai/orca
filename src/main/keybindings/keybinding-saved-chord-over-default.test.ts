@@ -37,3 +37,28 @@ it('keeps a saved chord that a built-in default claims later, and the default lo
     'Ctrl+Alt+↑ conflicts with another shortcut (Previous item).'
   )
 })
+
+it('gives a default its chord back while the saved rival is switched off', () => {
+  const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+  onTestFinished(() => rmSync(homePath, { recursive: true, force: true }))
+  let dashboardOn = false
+  const service = new KeybindingService({
+    homePath,
+    platform: 'linux',
+    getLegacyOverrides: () => ({ 'dashboard.toggle': ['Mod+Alt+ArrowDown'] }),
+    getUnavailableActionIds: () => (dashboardOn ? [] : ['dashboard.toggle'])
+  })
+  const saved = { 'dashboard.toggle': ['Mod+Alt+ArrowDown'] }
+
+  expect(service.getSnapshot().overrides).toEqual(saved)
+  expect(() => service.setActionBindings('worktree.navigateDown', ['Mod+Alt+ArrowDown'])).toThrow(
+    'Ctrl+Alt+↓ conflicts with other shortcuts (Toggle Agent Dashboard, Next item).'
+  )
+
+  dashboardOn = true
+  expect(service.reloadForInactiveActions()?.overrides).toEqual({ ...saved, 'botItem.next': [] })
+  expect(service.reloadForInactiveActions()).toBeNull()
+
+  dashboardOn = false
+  expect(service.reloadForInactiveActions()?.overrides).toEqual(saved)
+})

@@ -40,6 +40,8 @@ export type KeybindingReadOptions = {
   floatingWorkspaceShortcutsActive?: boolean
   /** Actions Settings hides: their stored chords stay in the map but never count as conflicts. */
   hiddenActionIds?: readonly KeybindingActionId[]
+  /** Switched-off actions: on read their chords take no key; on write they still reserve it, as their row can clear it. */
+  unavailableActionIds?: readonly KeybindingActionId[]
 }
 
 function conflictIgnoredActionIds(options: KeybindingReadOptions): readonly KeybindingActionId[] {
@@ -102,7 +104,7 @@ export function readKeybindingFile(
     keybindingPlatform,
     resolveKeybindingOverrides(platform, mergedOverrides, defaultOverrides, ignoredActionIds),
     diagnostics,
-    conflictIgnoredActionIds(options)
+    [...conflictIgnoredActionIds(options), ...(options.unavailableActionIds ?? [])]
   )
 
   return {
