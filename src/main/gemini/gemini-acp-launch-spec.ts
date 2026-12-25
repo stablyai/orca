@@ -1,12 +1,16 @@
+import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { GEMINI_ACP_DIALECT } from '../acp/acp-dialects/gemini-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverGeminiInstructions } from '../acp/launch/acp-instructions'
-import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import { resolveHomeDirOverride } from '../filesystem/home-path-expansion'
 import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import { GEMINI_MODEL_LISTING_ARGS, parseGeminiModelListing } from './gemini-model-listing'
 
 // Chats and terminals share Gemini's session store; `--resume` also takes `latest` or a list index.
 const GEMINI_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -53,10 +57,19 @@ export const GEMINI_LAUNCH_SPEC: AcpLaunchSpec = {
   // 0.68.0 finishes replaying a loaded session before answering session/load; earlier releases
   // keep replaying after it, so old history could mix into the next turn.
   minimumVersions: ['0.68.0'],
-  // Only a signed-in session lists models, and Gemini cannot delete a listing session.
+  // 0.67.0+ (below minimumVersions 0.68.0) lists models with `--list-models -o json`, session-free.
   modelDiscovery: {
-    kind: 'unavailable',
-    reason: 'Gemini lists its models only inside a signed-in session'
+    kind: 'command',
+    args: GEMINI_MODEL_LISTING_ARGS,
+    parse: parseGeminiModelListing,
+    listingNamesConfiguredModel: false
+  },
+  // Project config is left out: one listing serves every folder, so it must not follow any one.
+  modelConfigFiles: ({ env, homePath }) => {
+    const root =
+      resolveHomeDirOverride(readEnvironmentVariable(env, 'GEMINI_CLI_HOME'), homePath) ?? homePath
+    const dir = join(root, '.gemini')
+    return [join(dir, 'settings.json'), join(dir, '.env')]
   },
   instructions: deliverGeminiInstructions,
   instructionsInWorkspace: true,

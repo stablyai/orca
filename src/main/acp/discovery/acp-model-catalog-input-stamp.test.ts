@@ -137,6 +137,23 @@ describe('ACP model catalog stamp follows the files an agent lists models from',
         join(home, '.env'),
         ...['.env', 'settings.yaml'].map((name) => join(home, '.dsh', name))
       ]
+    },
+    {
+      name: 'gemini',
+      agent: 'gemini',
+      env: (): Record<string, string> => ({ HOME: home, USERPROFILE: home }),
+      files: () => ['settings.json', '.env'].map((name) => join(home, '.gemini', name))
+    },
+    {
+      name: 'gemini with GEMINI_CLI_HOME',
+      agent: 'gemini',
+      env: (): Record<string, string> => ({
+        HOME: home,
+        USERPROFILE: home,
+        GEMINI_CLI_HOME: join(home, 'gemini-home')
+      }),
+      files: () =>
+        ['settings.json', '.env'].map((name) => join(home, 'gemini-home', '.gemini', name))
     }
   ]
 
