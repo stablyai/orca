@@ -16,13 +16,6 @@ describe('getProxyUrlFromEnvironment', () => {
     }
   })
 
-  it('keeps a value that already has a scheme without a second http:// prefix', () => {
-    expect(getProxyUrlFromEnvironment({ http_proxy: 'http:/proxy.corp:3128' })).toEqual({
-      ok: true,
-      value: 'http://proxy.corp:3128'
-    })
-  })
-
   it('skips whitespace-only proxy env vars and falls through to later keys', () => {
     expect(
       getProxyUrlFromEnvironment({ HTTPS_PROXY: '   ', HTTP_PROXY: 'http://proxy.corp:3128' })

@@ -36,7 +36,7 @@ import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { isAcpToolWork } from '../session/acp-tool-free-run'
-import { acpTextTaskCompletion } from './acp-text-task-policy'
+import { acpTextTaskCompletion, acpTextTaskReply } from './acp-text-task-policy'
 
 const MAX_OUTPUT_CHARS = 16_000
 
@@ -110,16 +110,11 @@ export async function executeWarmSidecarTurn(input: {
       failed.abort(new Error('Prompt suggestion sidecar attempted tool work'))
       return
     }
-    if (
-      event.kind === 'known' &&
-      event.notification.update.sessionUpdate === 'agent_message_chunk' &&
-      event.notification.update.content.type === 'text'
-    ) {
-      if (output.length + event.notification.update.content.text.length > MAX_OUTPUT_CHARS) {
-        failed.abort(new Error('Prompt suggestion output exceeded limit'))
-      } else {
-        output += event.notification.update.content.text
-      }
+    const { text } = acpTextTaskReply(spec.dialect, event)
+    if (output.length + text.length > MAX_OUTPUT_CHARS) {
+      failed.abort(new Error('Prompt suggestion output exceeded limit'))
+    } else {
+      output += text
     }
   })
 

@@ -11,7 +11,7 @@ import {
   hasPendingTerminalImeComposition
 } from '../../input/ime/terminal-ime-composition-route'
 import { isPaneReplaying } from '../../snapshots/replay-guard'
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PanePredictiveEchoControllerSession } from './pane-predictive-echo-controller-session'
 import { isRemotePredictiveEchoHost, wrapRemoteDrivingWrites } from './remote-echo-host'
 import {
   readPanePredictiveEchoConfig,
@@ -40,7 +40,7 @@ export type PanePredictiveEchoController = {
 }
 
 export function installPanePredictiveEcho(
-  session: ConnectPanePtySession
+  session: PanePredictiveEchoControllerSession
 ): PanePredictiveEchoController {
   let disposed = false
   let mode: PredictiveEchoMode = 'off'
@@ -116,7 +116,6 @@ export function installPanePredictiveEcho(
       overlay?.render(next)
     }
     overlay?.hide()
-    overlay?.invalidateMetrics()
   }
 
   const onImeStart = (): void => {

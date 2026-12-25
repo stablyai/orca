@@ -15,9 +15,14 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { diagnosticsErrorText } from './diagnostics-bundle-error-copy'
 import { PRIVACY_SETTING_ANCHORS } from './privacy-search'
+import {
+  ThisComputerScopeLabel,
+  usePickedSettingsHostName
+} from '../host-scope/setting-scope-label'
 
 export function PrivacyDiagnosticsSection(): React.JSX.Element {
   const t = useTranslate()
+  const pickedHost = usePickedSettingsHostName()
   const { announce, statusRegion, clear } = useStatusAnnouncement()
   const {
     announce: confirmRemoval,
@@ -258,6 +263,15 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         description={
           <>
             {getDiagnosticBundleDescription({ bundle, previewOpened, ticketId }, t)}
+            {pickedHost === null ? null : (
+              <span className="block">
+                {t(
+                  'components.settings.hostScope.diagnosticsThisComputer',
+                  'The file covers Orca on this computer, not on {{host}}.',
+                  { host: pickedHost }
+                )}
+              </span>
+            )}
             {removalStatus}
           </>
         }
@@ -344,7 +358,10 @@ function PrivacyDiagnosticsRow({
       <div className="flex min-w-0 grow basis-56 items-start gap-2.5">
         <div className="mt-0.5 text-muted-foreground">{icon}</div>
         <div className="min-w-0 space-y-0.5">
-          <Label className="text-sm">{title}</Label>
+          <div className="flex flex-wrap items-center gap-2">
+            <Label className="text-sm">{title}</Label>
+            <ThisComputerScopeLabel />
+          </div>
           <p className="text-xs text-muted-foreground">{description}</p>
         </div>
       </div>

@@ -18,4 +18,6 @@ export type ServeBrowserTabsDeps = {
   save: (worktreeId: string, session: WorkspaceSessionState) => void
   /** `layout.apply` on one partition. */
   applyLayout?: LayoutApply
+  /** Resolves once layout writes already queued in the store have committed. */
+  afterQueuedWrites?: () => Promise<void>
 }

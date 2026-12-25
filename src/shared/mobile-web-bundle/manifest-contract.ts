@@ -139,7 +139,7 @@ export function computeMobileWebBundleId(assets: readonly HashedAsset[]): string
 }
 
 /** Bundle screen with an expo-router pathname pattern, including dynamic segments. Missing required grants selects the native screen.
- * Optional grants enrich a complete screen (ruling 37); only session grants combine both lists. Older desktops omit them and older shells gate required grants alone.
+ * Optional grants enrich a complete screen; only session grants combine both lists. Older desktops omit them and older shells gate required grants alone.
  * Old phone pageRouteSchema is z.looseObject (verified zod 4.4.3), so unknown keys survive. Publish strict bridge pairs via page-route-policy.ts routeViewOf,
  * never forward manifest entries: optional keys would reject the entire strict pair/session. */
 export const MobileWebBundleRouteSchema = lazyZodSchema(() =>

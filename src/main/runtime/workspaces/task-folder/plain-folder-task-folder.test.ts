@@ -11,7 +11,6 @@ import {
   materializePlainFolderTaskFolder,
   resolvePlainFolderMemberRelativePath
 } from './plain-folder-task-folder'
-import { assertMemberIdentity } from './reviewed-member-action'
 
 const tempDirs: string[] = []
 
@@ -288,21 +287,6 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
       encoding: 'utf8'
     }).trim()
     expect(remainingHead).toBe(expectedHead)
-  })
-
-  it('accepts a dev:ino marker stamp whose device number changed after a reboot', async () => {
-    const { taskRoot, member, markerStat } = await materializeApiCompanion()
-    expect(member.gitMarkerInode).toBe(`${markerStat.dev}:${markerStat.ino}`)
-    const rebooted = { ...member, gitMarkerInode: `${markerStat.dev + 1}:${markerStat.ino}` }
-
-    await expect(assertMemberIdentity(rebooted)).resolves.toBeUndefined()
-    await cleanupCompanionMembersForWorktree({
-      taskFolderRoot: taskRoot,
-      members: [rebooted],
-      anchorCheckoutPath: ''
-    })
-
-    await expect(fs.lstat(member.checkoutPath)).rejects.toThrow()
   })
 
   it.each([

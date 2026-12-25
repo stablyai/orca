@@ -8,7 +8,8 @@ type QueueEntry = {
   reject: (error: Error) => void
 }
 
-const queue: QueueEntry[] = []
+type Kind = 'work' | 'refresh'
+const queues: Record<Kind, QueueEntry[]> = { work: [], refresh: [] }
 
 function githubOperationAbortError(): Error {
   const error = new Error('GitHub operation aborted')
@@ -16,8 +17,7 @@ function githubOperationAbortError(): Error {
   return error
 }
 
-/** `next` goes ahead of queued work: for one short read someone is waiting on, not for polling. */
-export function acquire(signal?: AbortSignal, { next = false } = {}): Promise<void> {
+export function acquire(signal?: AbortSignal, kind: Kind = 'work'): Promise<void> {
   if (signal?.aborted) {
     return Promise.reject(githubOperationAbortError())
   }
@@ -26,6 +26,7 @@ export function acquire(signal?: AbortSignal, { next = false } = {}): Promise<vo
     return Promise.resolve()
   }
   return new Promise((resolve, reject) => {
+    const queue = queues[kind]
     const entry: QueueEntry = {
       signal,
       reject,
@@ -44,16 +45,16 @@ export function acquire(signal?: AbortSignal, { next = false } = {}): Promise<vo
       reject(githubOperationAbortError())
     }
     signal?.addEventListener('abort', onAbort, { once: true })
-    if (next) {
-      queue.unshift(entry)
-    } else {
-      queue.push(entry)
-    }
+    queue.push(entry)
   })
+}
+
+export function hasSpareSlot(): boolean {
+  return running < MAX_CONCURRENT - 1
 }
 
 export function release(): void {
   running -= 1
-  const next = queue.shift()
+  const next = queues.work.shift() ?? queues.refresh.shift()
   next?.start()
 }
