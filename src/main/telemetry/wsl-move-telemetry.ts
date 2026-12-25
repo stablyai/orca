@@ -5,8 +5,8 @@
  */
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
 import {
-  WSL_MOVE_REFUSAL_VALUES,
-  WSL_MOVE_RESET_REASON_VALUES
+  WSL_MOVE_LEFT_OUT_REASON_VALUES,
+  WSL_MOVE_REFUSAL_VALUES
 } from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type {
   WslMoveRefusal,
@@ -14,9 +14,12 @@ import type {
   WslMoveRefusalCode,
   WslMoveResult
 } from '../../shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { WslMoveCutoverPhase, WslMoveInitiator } from '../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { track } from './client'
+import { wslMoveErrorCode } from '../../shared/wsl-move/wsl-move-error-code'
+import { wslMoveResetReason } from './wsl-move-reset-reason'
 
 type Props = EventProps<'wsl_move'>
 
@@ -80,25 +83,6 @@ function phaseValue(phase: WslMoveCutoverPhase | null): Props['phase'] {
   }
 }
 
-// Ordered: the first match names the reason, so specific codes come before generic ones.
-const RESET_REASON_PATTERNS: readonly [RegExp, Props['reset_reason']][] = [
-  [/orcad_migration_staged_claim_conflict/u, 'staged_claim_conflict'],
-  [/orcad_migration_repository_path_conflict/u, 'repository_path_conflict'],
-  [/distro_unregistered|wsl_distro_not_registered/u, 'distro_unregistered'],
-  [/terminals-started-after-pause/u, 'terminals_started'],
-  [/exit-unverifiable/u, 'exit_unverifiable'],
-  [/wsl_move_stage_not_staged/u, 'stage_rejected'],
-  [/orcad_migration_blob/u, 'blob_rejected'],
-  [/wsl_move_commit_not_committed|orcad_migration_catalog_not_staged/u, 'commit_rejected'],
-  [/destination_unreachable|ECONNREFUSED|ECONNRESET|EPIPE/u, 'host_unreachable']
-]
-
-/** Only the matched code leaves, never the detail text itself. */
-export function wslMoveResetReason(detail: string): Props['reset_reason'] {
-  const match = RESET_REASON_PATTERNS.find(([pattern]) => pattern.test(detail))
-  return pick(WSL_MOVE_RESET_REASON_VALUES, match?.[1] ?? 'other', 'other')
-}
-
 /** Why a `pause_failed` move could not pause; nothing for any other refusal. */
 export function wslMovePauseReasonProps(refusal: WslMoveRefusal): Pick<Props, 'pause_reason'> {
   return refusal.code === 'wsl_move_pause_failed'
@@ -109,10 +93,10 @@ export function wslMovePauseReasonProps(refusal: WslMoveRefusal): Pick<Props, 'p
 /** A left-out project otherwise shows only as a finished move, or as `nothing_new`. */
 export function wslMoveLeftOutReasonProps(
   refused: readonly WslMoveRefusedProject[] | undefined
-): Pick<Props, 'left_out_reason'> {
-  return refused?.some(({ reason }) => reason === 'outside-workspace-tabs')
-    ? { left_out_reason: 'outside_workspace_tabs' }
-    : {}
+): Pick<Props, 'left_out_reasons'> {
+  const codes = new Set(refused?.map(({ reason }) => reason.replaceAll('-', '_')))
+  const reasons = WSL_MOVE_LEFT_OUT_REASON_VALUES.filter((value) => codes.has(value))
+  return reasons.length > 0 ? { left_out_reasons: reasons } : {}
 }
 
 export function wslMoveOutcomeProps(
@@ -150,14 +134,14 @@ export function wslMoveOutcomeProps(
         outcome: result.outcome === 'reset' ? 'reset' : 'waiting_for_host',
         refusal: 'none',
         phase: phaseValue(observed.phase),
-        reset_reason: wslMoveResetReason(result.detail),
+        reset_reason: wslMoveResetReason(result.detail, result.errorCode),
         ...(result.outcome === 'waiting-for-host' ? wslMoveLeftOutReasonProps(result.refused) : {}),
         ...base
       }
   }
 }
 
-function safeTrack(props: Props): void {
+export function trackWslMove(props: Props): void {
   try {
     // track() applies the consent gate and validates against the strict schema.
     track('wsl_move', props)
@@ -200,7 +184,7 @@ export async function runTrackedWslMove(
       deps.progress({ ...event, initiator })
     }
   }
-  safeTrack({
+  trackWslMove({
     outcome: 'started',
     refusal: 'none',
     phase: 'none',
@@ -213,11 +197,11 @@ export async function runTrackedWslMove(
   try {
     result = await run(tracked)
   } catch (error) {
-    safeTrack({
+    trackWslMove({
       outcome: 'reset',
       refusal: 'none',
       phase: phaseValue(observed.phase),
-      reset_reason: 'other',
+      reset_reason: wslMoveResetReason(errorMessage(error), wslMoveErrorCode(error)),
       duration_bucket: durationBucket(Math.max(0, deps.now().getTime() - startedAt)),
       bytes_bucket: bytesBucket(observed.bytesTotal),
       ...unprovenChatsProps(unprovenChats.size),
@@ -225,7 +209,7 @@ export async function runTrackedWslMove(
     })
     throw error
   }
-  safeTrack({
+  trackWslMove({
     ...wslMoveOutcomeProps(result, {
       ...observed,
       durationMs: Math.max(0, deps.now().getTime() - startedAt)

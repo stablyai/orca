@@ -169,12 +169,15 @@ export type WslMoveResult =
       outcome: 'reset'
       migrationId: string
       detail: string
+      /** The failure's own code, or its error class. */
+      errorCode?: string
     }
   | {
       /** It may have reached the host; the projects stay read-only until the host answers. */
       outcome: 'waiting-for-host'
       migrationId: string
       detail: string
+      errorCode?: string
       /** As for `moved`: what this move left on this computer. */
       refused?: WslMoveRefusedProject[]
     }
