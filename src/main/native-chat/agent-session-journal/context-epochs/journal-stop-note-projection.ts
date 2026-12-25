@@ -1,4 +1,4 @@
-import type { JournalKeyedRead } from '../journal-keyed-storage'
+import type { JournalKeyedRead } from '../in-memory/journal-keyed-storage'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   isStructuredAgentSessionStopNote,

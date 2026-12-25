@@ -10,12 +10,6 @@ export function normalizeExternalWorktreeInboxPath(path: string): string {
   return normalizeRuntimePathForComparison(path)
 }
 
-export function areExternalWorktreeInboxPathsEqual(leftPath: string, rightPath: string): boolean {
-  return (
-    normalizeExternalWorktreeInboxPath(leftPath) === normalizeExternalWorktreeInboxPath(rightPath)
-  )
-}
-
 export function mergeExternalWorktreeInboxPaths(
   existing: readonly string[] | undefined,
   additions: readonly string[]
@@ -59,8 +53,14 @@ export function forgottenPathsReleasedByImport(
     : {}
 }
 
-/** The import list a client read before choosing paths: main then applies only its change. */
-export type ExternalWorktreeImportBase = { importedExternalWorktreePathsBase?: string[] }
+/**
+ * The import list a client read before choosing paths: main then applies only its change. A rollback
+ * names the forgotten paths its import released, so any it un-imports are forgotten again.
+ */
+export type ExternalWorktreeImportBase = {
+  importedExternalWorktreePathsBase?: string[]
+  forgottenWorktreePathsRestore?: string[]
+}
 
 /**
  * Applies an import-list write to the saved row. With its base, only the paths the write adds or
@@ -73,7 +73,9 @@ export function applyExternalWorktreeImport(
     ExternalWorktreeImportBase
 ): void {
   const base = updates.importedExternalWorktreePathsBase
+  const restore = updates.forgottenWorktreePathsRestore
   delete updates.importedExternalWorktreePathsBase
+  delete updates.forgottenWorktreePathsRestore
   const next = updates.importedExternalWorktreePaths
   if (base && next) {
     updates.importedExternalWorktreePaths = subtractExternalWorktreeInboxPaths(
@@ -85,6 +87,17 @@ export function applyExternalWorktreeImport(
     )
   }
   Object.assign(updates, forgottenPathsReleasedByImport(repo, updates))
+  // Merged, so a forget made since is kept; a path imported again since stays imported.
+  const reForgotten = subtractExternalWorktreeInboxPaths(
+    restore ?? [],
+    updates.importedExternalWorktreePaths ?? repo.importedExternalWorktreePaths ?? []
+  )
+  if (reForgotten.length > 0) {
+    updates.forgottenWorktreePaths = mergeExternalWorktreeInboxPaths(
+      updates.forgottenWorktreePaths ?? repo.forgottenWorktreePaths,
+      reForgotten
+    )
+  }
 }
 
 export function getHiddenExternalWorktrees(
@@ -95,17 +108,6 @@ export function getHiddenExternalWorktrees(
   }
   return detected.worktrees.filter(
     (worktree) => !worktree.visible && isUserFacingExternalWorktree(worktree)
-  )
-}
-
-export function getVisibleExternalWorktrees(
-  detected: DetectedWorktreeListResult | undefined
-): DetectedWorktree[] {
-  if (detected?.authoritative !== true) {
-    return []
-  }
-  return detected.worktrees.filter(
-    (worktree) => worktree.visible && isUserFacingExternalWorktree(worktree)
   )
 }
 

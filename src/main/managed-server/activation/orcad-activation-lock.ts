@@ -12,6 +12,7 @@ import {
   probeInstallLockExistsCommand
 } from '../install/remote-install-lock-commands'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   ORCAD_FENCE_OWNER_FILENAME,
   posixOrcadFenceOwnedTest,
@@ -128,7 +129,7 @@ export async function withOrcadActivationLock<T>(
             releaseActivationFence(options, fence).then(() => clearOrcadActivationFailure(options))
       ).catch((releaseError: unknown) => {
         console.warn(
-          `[orcad] Failed to release activation lock after an error: ${releaseError instanceof Error ? releaseError.message : String(releaseError)}`
+          `[orcad] Failed to release activation lock after an error: ${errorMessage(releaseError)}`
         )
       })
     }

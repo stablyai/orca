@@ -5,6 +5,10 @@ import { openBotHomeTab } from '@/lib/bot-catalog'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import {
+  botChangeBotIds,
+  type BotChangeScope
+} from '../../../../../../shared/bots/bot-change-scope'
+import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
@@ -15,11 +19,13 @@ import type {
   GoogleSetupKeyCandidate
 } from '../../../../../../shared/rpc-contract/google-setup-params'
 import {
+  googleSetupAnswerCopy,
   googleSetupAwaitsKey,
   type GoogleSetupCard,
   type GoogleSetupRun
 } from '../../../../../../shared/google/google-setup-run'
 import type { GoogleSetupBlocker } from '../../../../../../shared/google/google-setup-blocker'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
 type Entry = {
   bot: BotRef
@@ -39,16 +45,10 @@ type Snapshot = { run: GoogleSetupRun | null; blocker: GoogleSetupBlocker | null
 
 // By botRefKey.
 const entries = new Map<string, Entry>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 // Mounted cards across all bots; the window listens for bots-changed only while there are some.
 let attached = 0
 let stopListening: (() => void) | null = null
-
-function emit(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
 
 const sameBlocker = (a: GoogleSetupBlocker | null, b: GoogleSetupBlocker | null): boolean =>
   JSON.stringify(a) === JSON.stringify(b)
@@ -69,7 +69,7 @@ function store(key: string, ticket: number, snapshot: Snapshot): void {
   }
   entry.run = run
   entry.blocker = blocker
-  emit()
+  listeners.notify()
 }
 
 /** Calls the host and applies its reply, unless a later request's reply is already in. */
@@ -77,7 +77,13 @@ type SetupCall =
   | { method: 'bots.googleSetup.read'; params: { botId: string } }
   | {
       method: 'bots.googleSetup.answer'
-      params: { botId: string; card: GoogleSetupCard; values: string[] }
+      params: {
+        botId: string
+        card: GoogleSetupCard
+        values: string[]
+        runId?: string
+        copy?: number
+      }
     }
   | {
       method: 'bots.googleSetup.write'
@@ -85,7 +91,7 @@ type SetupCall =
     }
   | {
       method: 'bots.googleSetup.importHostKey'
-      params: { botId: string; file?: { name: string; id: string } }
+      params: { botId: string; runId: string; file?: { name: string; id: string } }
     }
 
 async function call<T extends Snapshot>(bot: BotRef, { method, params }: SetupCall): Promise<T> {
@@ -103,7 +109,17 @@ async function read(bot: BotRef): Promise<void> {
   )
 }
 
-function rereadHost(hostId: ExecutionHostId): void {
+function rereadHost(hostId: ExecutionHostId, scope: BotChangeScope | undefined): void {
+  const ids = botChangeBotIds(scope, ['settings', 'bot'])
+  if (ids) {
+    for (const id of new Set(ids)) {
+      const entry = entries.get(botRefKey({ hostId, id }))
+      if (entry?.readers) {
+        void read(entry.bot)
+      }
+    }
+    return
+  }
   for (const entry of entries.values()) {
     if (entry.readers > 0 && entry.bot.hostId === hostId) {
       void read(entry.bot)
@@ -148,11 +164,6 @@ function attach(bot: BotRef): () => void {
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 /** The bot's setup run; null until read, or when it has none. A card from a run this window hasn't
  *  seen (a setup started since) reads again, once. */
 export function useGoogleSetupRun(bot: BotRef | null, runId?: string): GoogleSetupRun | null {
@@ -160,7 +171,10 @@ export function useGoogleSetupRun(bot: BotRef | null, runId?: string): GoogleSet
   const botId = bot?.id ?? null
   const key = bot ? botRefKey(bot) : null
   useEffect(() => (hostId && botId ? attach({ hostId, id: botId }) : undefined), [hostId, botId])
-  const run = useSyncExternalStore(subscribe, () => (key ? entries.get(key)?.run : null) ?? null)
+  const run = useSyncExternalStore(
+    listeners.subscribe,
+    () => (key ? entries.get(key)?.run : null) ?? null
+  )
   useEffect(() => {
     const entry = key ? entries.get(key) : undefined
     if (!entry || !run || !runId || entry.known.has(runId)) {
@@ -175,18 +189,25 @@ export function useGoogleSetupRun(bot: BotRef | null, runId?: string): GoogleSet
 /** Where the bot's setup is stuck and what the owner can press, as the host last said. */
 export function useGoogleSetupBlocker(bot: BotRef): GoogleSetupBlocker | null {
   const key = botRefKey(bot)
-  return useSyncExternalStore(subscribe, () => entries.get(key)?.blocker ?? null)
+  return useSyncExternalStore(listeners.subscribe, () => entries.get(key)?.blocker ?? null)
 }
 
 /** Records the owner's answer and tells the bot, with no message in the chat. */
 export async function answerGoogleSetup(
   bot: BotRef,
   card: GoogleSetupCard,
-  values: string[]
+  values: string[],
+  source: GoogleSetupRun | string
 ): Promise<void> {
   await call(bot, {
     method: 'bots.googleSetup.answer',
-    params: { botId: bot.id, card, values }
+    params: {
+      botId: bot.id,
+      card,
+      values,
+      runId: typeof source === 'string' ? source : source.id,
+      copy: typeof source === 'string' ? undefined : googleSetupAnswerCopy(source, card, values)
+    }
   })
 }
 
@@ -207,6 +228,7 @@ export type HostKeyImport =
  *  that predates it, so this computer picks. */
 export async function importGoogleSetupKeyOnHost(
   bot: BotRef,
+  runId: string,
   file?: GoogleSetupKeyCandidate
 ): Promise<HostKeyImport | null> {
   if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
@@ -215,7 +237,7 @@ export async function importGoogleSetupKeyOnHost(
   try {
     const reply = await call<Snapshot & HostKeyImport>(bot, {
       method: 'bots.googleSetup.importHostKey',
-      params: { botId: bot.id, ...(file ? { file: { name: file.name, id: file.id } } : {}) }
+      params: { botId: bot.id, runId, ...(file ? { file: { name: file.name, id: file.id } } : {}) }
     })
     return reply.found ? { found: true } : { found: false, candidates: reply.candidates ?? [] }
   } catch (error) {
@@ -248,6 +270,6 @@ export async function startImportedGoogleSetupInChat(
   const run = await startGoogleSetupInChat(bot, 'add-connector')
   // A run past the key needs no import: an older host would re-run it and wake the bot.
   if (googleSetupAwaitsKey(run)) {
-    await answerGoogleSetup(bot, 'path', ['import'])
+    await answerGoogleSetup(bot, 'path', ['import'], run)
   }
 }

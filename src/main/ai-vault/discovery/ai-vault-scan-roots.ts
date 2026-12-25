@@ -128,7 +128,7 @@ export function configuredAdditionalCodexHomePaths(): readonly string[] {
   return getAiVaultSessionSources().getAdditionalCodexHomePaths?.() ?? []
 }
 
-/** Trust cached absence of any distro; otherwise a confirmed running list (E9). */
+/** Trust cached absence of any distro; otherwise a confirmed running list. */
 async function scanWslHomeDirs(): Promise<{ homes: string[]; confirmed: boolean }> {
   if (
     process.platform !== 'win32' ||

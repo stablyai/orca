@@ -61,6 +61,8 @@ import {
   withoutUnownedSecondaryPartitions
 } from './secondary-window-session-patch'
 
+import { dropWslMovedFolderChats } from '@/store/repos/wsl-moved-folder-chats'
+
 export type { SessionApi, HostPersistenceState }
 
 type DurableSessionApi = SessionApi & SnapshotSetApi & { flush: () => Promise<void> }
@@ -113,6 +115,11 @@ export function splitWorkspaceSessionForWrite(
     worktreeIdByTabId,
     emptyContainerHostIds
   })
+  if (state.wslMovedProjects?.length) {
+    for (const [, slice] of nonLocalHostSessionEntries(slices)) {
+      dropWslMovedFolderChats(slice, state.wslMovedProjects)
+    }
+  }
   attachHostSessionShadow(slices, state.contestedHostWorkspaceSessions, routing.claims, mode)
   return withoutTeammateViewSlices(slices)
 }
@@ -170,15 +177,16 @@ export function patchWorkspaceSessionByHost(
   return { localWrite, written }
 }
 
-/** Write full snapshots to each owner and force main to disk; request/reply lifecycle receipts represent durability, unlike debounced UI updates. */
+/** Write full snapshots to each owner and force main to disk; request/reply lifecycle receipts represent durability, unlike debounced UI updates. False when main refused this computer's. */
 export async function persistWorkspaceSessionByHost(
   api: DurableSessionApi,
   payload: WorkspaceSessionState,
   state: HostPersistenceState
-): Promise<void> {
+): Promise<boolean> {
   const { snapshots } = buildWorkspaceSessionHostSnapshots(payload, state)
-  await setSnapshots(api, snapshots)
+  const stored = await setSnapshots(api, snapshots)
   await api.flush()
+  return stored
 }
 
 /** Build local-first full-session snapshots for the beforeunload / quit paths. */

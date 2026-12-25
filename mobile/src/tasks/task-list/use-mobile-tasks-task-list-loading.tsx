@@ -1,22 +1,28 @@
+import { githubRowsPerRepo, refreshGitHubTasks } from './github-task-order'
 import { useQueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
 import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
-import type {
-  ProviderLoadActionsModel,
-  TasksWslWake
-} from './use-mobile-tasks-provider-load-actions'
-import {
-  listTaskSourceRepos,
-  selectGitLabTodoSourceRepo
-} from '../repositories/hosted-repo-selection'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import type { TasksWslWake } from './use-mobile-tasks-provider-load-actions'
+import type { TaskStreamsModel } from './use-task-streams'
+import { listTaskSourceRepos, reconcileRepoSelection } from '../repositories/hosted-repo-selection'
+import { useLateServerGitHubListReload } from './use-task-stream-server-repos-sync'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { readTaskListRows } from './task-list-read'
 import { readTaskList, taskListParams } from '../screen-state/task-queries'
 import { taskListKey } from '../screen-state/task-query-storage'
 import { useTaskListCache } from './use-task-list-cache'
+import {
+  activeGitHubListRepoKey,
+  buildTaskListIdentity,
+  matchesRemovedTask,
+  planPostMutationListRefresh,
+  type TaskListRefreshTarget
+} from './task-stream-state-match'
 import { recomputeOn } from '../../hooks/recompute-on'
 
-export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
+export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
   const {
     appliedQuery,
     client,
@@ -26,28 +32,23 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
     fetchGitHubItemsPage,
     githubKind,
     githubMode,
-    gitlabFilter,
-    gitlabView,
     linearConnected,
-    jiraConnection,
-    jiraFilter,
     linearFilter,
     linearOrderBy,
+    listsGitHub,
     hostId,
+    invalidateTaskStreams,
     loadGenerationRef,
     provider,
+    refreshTaskStreams,
     repoListEnsureLoaded,
+    searchText,
     resetGitHubItemsState,
     selectedLinearTeamIds,
     selectedLinearWorkspaceId,
     selectedRepoIds,
     effectiveRepoIds,
-    serverRepoList,
     setError,
-    setGithubPages,
-    setGithubRepoSources,
-    setGithubSourceErrors,
-    setGithubSourceFallbacks,
     setGithubCountedTotalPages,
     setItems,
     setLoading,
@@ -58,49 +59,39 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
   } = model
   const queryClient = useQueryClient()
   const unsettledLoadRef = useRef(0)
+  const [firstPageIncompleteRepoIds, setFirstPageIncompleteRepoIds] = useState<string[]>([])
+  // The read the loaded pages began with; a re-read that keeps them does not start a new one.
+  const pagesGenerationRef = useRef(0)
+  // Set once a kept list was re-read: a row that left moved the pages after it up.
+  const [githubPagesShifted, setGithubPagesShifted] = useState(false)
   // Tracks an in-flight user wake so a repo-list refresh in the same Refresh does not downgrade it to passive.
   const activeWakeRef = useRef<{ generation: number; wake: TasksWslWake } | null>(null)
-  const lastTodoSourceIdRef = useRef<string | null | undefined>(undefined)
   const {
     begin,
+    beginInFlight,
     shown,
     settle,
+    clearShown,
     cancelRead,
-    forgetLastList,
     rememberPageCount,
+    isListShown,
     revalidating,
     rowsReadAt
   } = useTaskListCache(model)
-  const gitlabTodos = provider === 'gitlab' && gitlabView === 'todos'
-  const selectedGitLabTodoRepoId = gitlabTodos ? (model.selectedGitLabTodoRepoId ?? null) : null
-  const resolvedGitLabTodoSourceId = useMemo(
-    () =>
-      gitlabTodos
-        ? (selectGitLabTodoSourceRepo(model.repos ?? [], selectedGitLabTodoRepoId)?.id ?? null)
-        : null,
-    [gitlabTodos, model.repos, selectedGitLabTodoRepoId]
-  )
-  const resolvedTodoSourceIdRef = useRef(resolvedGitLabTodoSourceId)
-  useLayoutEffect(() => {
-    resolvedTodoSourceIdRef.current = resolvedGitLabTodoSourceId
-  }, [resolvedGitLabTodoSourceId])
-  const readRepoIds = gitlabTodos ? undefined : effectiveRepoIds
   // By content, so re-picking the same repos (a new Set) does not re-read.
-  const savedRepoKey = gitlabTodos ? '' : [...selectedRepoIds].sort().join('\n')
+  const savedRepoKey = [...selectedRepoIds].sort().join('\n')
   const loadTasks = useMemo(
     () =>
       recomputeOn(
         [
           appliedQuery,
+          effectiveRepoIds,
           fetchGitHubItemsPage,
-          gitlabFilter,
-          gitlabView,
           githubKind,
-          jiraConnection,
-          jiraFilter,
           linearConnected,
           linearFilter,
           linearOrderBy,
+          searchText,
           selectedLinearTeamIds,
           selectedLinearWorkspaceId
         ],
@@ -110,6 +101,12 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
               silent?: boolean
               wakeWslDistro?: TasksWslWake
               preservePendingWake?: boolean
+              /** Re-read after a change to one row: the pages below stay loaded, so the list keeps its place. */
+              keepPages?: boolean
+              /** Skip still-fresh unaffected streams (e.g. post-mutation refresh). */
+              joinStreams?: boolean
+              /** The row whose change took it off this list, e.g. a closed issue. */
+              left?: TaskItem
             } = {}
           ): Promise<void> => {
             if (!client || connState !== 'connected' || !tasksSupported || !taskStateHydrated) {
@@ -117,109 +114,116 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
             }
             const generation = loadGenerationRef.current + 1
             loadGenerationRef.current = generation
+            const isCurrent = () =>
+              loadGenerationRef.current === generation && clientRef.current === client
+            // Only a tab's own list says which rows belong by their state; a typed search starts over.
+            const keepPages = options.keepPages === true && searchText === ''
+            if (!keepPages) {
+              pagesGenerationRef.current = generation
+            }
+            if (!listsGitHub) {
+              cancelRead()
+              settle()
+              setItems([])
+              resetGitHubItemsState()
+              setError('')
+              setLoading(false)
+              setTaskListSettled(true)
+              if (options.silent) {
+                // Until it settles, a load that replaces this one clears its spinner.
+                unsettledLoadRef.current = generation
+                setRefreshing(true)
+                await refreshTaskStreams({
+                  wakeWslDistro: options.wakeWslDistro,
+                  join: options.joinStreams
+                })
+                if (isCurrent()) {
+                  unsettledLoadRef.current = 0
+                  setRefreshing(false)
+                }
+              }
+              return
+            }
+            const streamsRead = options.silent
+              ? refreshTaskStreams({
+                  wakeWslDistro: options.wakeWslDistro,
+                  join: options.joinStreams
+                })
+              : null
             unsettledLoadRef.current = generation
             const wakeWslDistro =
               options.wakeWslDistro ??
               (options.preservePendingWake ? activeWakeRef.current?.wake : undefined)
             activeWakeRef.current = wakeWslDistro ? { generation, wake: wakeWslDistro } : null
             const requestClient = client
-            const isCurrent = () =>
-              loadGenerationRef.current === generation && clientRef.current === requestClient
             // Reads only inputs in this callback's dependencies.
-            let params = taskListParams(model, savedRepoKey)
-            let provisionalTodoSourceId: string | null = null
+            const params = taskListParams(model, savedRepoKey)
             setError('')
             if (options.silent) {
               setRefreshing(true)
-            } else if (gitlabTodos) {
-              provisionalTodoSourceId = resolvedTodoSourceIdRef.current
-              if (provisionalTodoSourceId !== null) {
-                params = taskListParams(model, savedRepoKey, provisionalTodoSourceId)
-                begin(params, provider)
-              } else {
-                cancelRead()
-                settle()
-                setLoading(true)
-              }
             } else {
               begin(params, provider)
             }
+            const hosted = provider === 'github'
+            const inFlightSource = hosted
+              ? beginInFlight(params, savedRepoKey, activeListRef.current?.repos)
+              : null
             try {
               if (provider !== 'github' || githubMode !== 'items') {
                 resetGitHubItemsState()
               }
-              // Jira/Linear need repos only for workspace creation, not issue reads.
+              // Linear needs repos only for workspace creation, not issue reads.
               const repoListRequest = repoListEnsureLoaded()
               void repoListRequest.catch(() => {})
-              const hosted = provider === 'github' || provider === 'gitlab'
               const hostedRepos = hosted ? await repoListRequest : []
               if (!isCurrent()) {
                 return
               }
-              const todoSource = gitlabTodos
-                ? selectGitLabTodoSourceRepo(hostedRepos, selectedGitLabTodoRepoId)
-                : undefined
-              const repos = gitlabTodos
-                ? todoSource
-                  ? [todoSource]
-                  : []
-                : readRepoIds
-                  ? listTaskSourceRepos(hostedRepos, readRepoIds)
-                  : []
-              if (gitlabTodos) {
-                const resolvedId = todoSource?.id ?? null
-                lastTodoSourceIdRef.current = resolvedId
-                // Key on the resolved checkout so cached rows never stand in for another account's inbox.
-                params = taskListParams(model, savedRepoKey, resolvedId)
-                if (
-                  !options.silent &&
-                  (resolvedId !== provisionalTodoSourceId || resolvedId === null)
-                ) {
-                  begin(params, provider)
-                }
-              }
+              const resolvedRepoIds = reconcileRepoSelection(
+                hostedRepos,
+                savedRepoKey ? savedRepoKey.split('\n') : []
+              )
+              const repos = listTaskSourceRepos(hostedRepos, resolvedRepoIds)
+              inFlightSource?.setRepos(repos)
               // Project rows match against repos without listing work items; a hosted filter with no repos has nothing to read.
               if (!params || (hosted && repos.length === 0)) {
                 setItems([])
                 resetGitHubItemsState()
-                if (gitlabTodos && selectedGitLabTodoRepoId !== null) {
-                  forgetLastList(provider)
-                  setError(
-                    translate(
-                      'tasks.listErrors.gitlabInboxSourceUnavailable',
-                      'Selected inbox source is unavailable.'
-                    )
-                  )
-                }
                 return
               }
-              const snapshot = await readTaskList(
-                queryClient,
-                { hostId, client: requestClient },
-                params,
-                (signal) =>
-                  readTaskListRows(
-                    {
-                      ...model,
-                      client: requestClient,
-                      repos,
-                      ...(wakeWslDistro ? { wakeWslDistro } : {})
-                    },
-                    signal
-                  )
-              )
+              const readRows = (signal: AbortSignal) =>
+                readTaskListRows(
+                  {
+                    ...model,
+                    client: requestClient,
+                    repos,
+                    ...(wakeWslDistro ? { wakeWslDistro } : {})
+                  },
+                  signal
+                )
+              const snapshot = await (inFlightSource
+                ? inFlightSource.read(requestClient, repos, isCurrent, readRows)
+                : readTaskList(queryClient, { hostId, client: requestClient }, params, readRows))
               if (!isCurrent()) {
                 return
               }
-              shown(provider, params)
-              setItems(snapshot.items)
-              setError(snapshot.notice ?? '')
+              shown(provider, params, hosted ? repos : undefined, snapshot, keepPages)
+              const { github, items: read } = snapshot
+              setItems((current) =>
+                github && keepPages
+                  ? refreshGitHubTasks(
+                      current.filter((item) => item.provider === 'github'),
+                      snapshot.items,
+                      githubRowsPerRepo(repos.length)
+                    ).filter((item) => !options.left || !matchesRemovedTask(item, options.left))
+                  : options.left
+                    ? read.filter((item) => !matchesRemovedTask(item, options.left!))
+                    : read
+              )
               if (snapshot.github) {
-                setGithubRepoSources((current) => ({ ...current, ...snapshot.github.sources }))
-                setGithubSourceErrors(snapshot.github.sourceErrors)
-                setGithubSourceFallbacks(snapshot.github.sourceFallbacks)
-                setGithubPages([snapshot.items])
-                if (readRepoIds?.size) {
+                setGithubPagesShifted(keepPages)
+                setFirstPageIncompleteRepoIds(snapshot.incompleteRepoIds ?? [])
+                if (resolvedRepoIds.size > 0) {
                   const listKey = taskListKey(hostId, params)
                   void countGitHubItemPages(
                     requestClient,
@@ -241,10 +245,6 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
               if (!isCurrent()) {
                 return
               }
-              if (gitlabTodos && lastTodoSourceIdRef.current === undefined) {
-                // Allow a later repo-list arrival to recover after an initial repo-list failure.
-                lastTodoSourceIdRef.current = null
-              }
               setItems([])
               resetGitHubItemsState()
               setError(
@@ -255,9 +255,11 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
                     : translate('tasks.listErrors.loadTasksFailed', 'Failed to load tasks')
               )
             } finally {
+              inFlightSource?.clear()
               if (activeWakeRef.current?.generation === generation) {
                 activeWakeRef.current = null
               }
+              await streamsRead
               if (unsettledLoadRef.current === generation) {
                 unsettledLoadRef.current = 0
               }
@@ -276,62 +278,115 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
       connState,
       countGitHubItemPages,
       fetchGitHubItemsPage,
-      gitlabFilter,
-      gitlabTodos,
-      gitlabView,
       githubKind,
       githubMode,
       hostId,
-      jiraConnection,
-      jiraFilter,
       linearConnected,
       linearFilter,
       linearOrderBy,
       begin,
+      beginInFlight,
       cancelRead,
-      forgetLastList,
       queryClient,
       rememberPageCount,
+      setError,
+      setGithubCountedTotalPages,
       settle,
       shown,
       repoListEnsureLoaded,
       provider,
-      selectedGitLabTodoRepoId,
+      searchText,
       selectedLinearTeamIds,
       selectedLinearWorkspaceId,
       savedRepoKey,
-      readRepoIds,
+      effectiveRepoIds,
+      listsGitHub,
+      refreshTaskStreams,
       taskStateHydrated,
       tasksSupported
     ]
   )
-  const currentLoader = useRef<typeof loadTasks | null>(loadTasks)
+  const knownRepos = model.repos ?? model.serverRepoList ?? []
+  const activeRepoKey = activeGitHubListRepoKey(knownRepos, savedRepoKey)
+  const activeListRef = useRef<
+    | (TaskListRefreshTarget & {
+        loadTasks: typeof loadTasks
+        params: ReturnType<typeof taskListParams>
+      })
+    | null
+  >(null)
   useLayoutEffect(() => {
-    currentLoader.current = loadTasks
-    return () => {
-      currentLoader.current = null
+    activeListRef.current = {
+      ...buildTaskListIdentity(model, savedRepoKey, activeRepoKey),
+      loadTasks,
+      items: model.items,
+      params: taskListParams(model, savedRepoKey),
+      repos: knownRepos,
+      githubRepoSources: model.githubRepoSources
     }
-  }, [loadTasks])
-  const captureTaskListRefresh = useCallback(() => {
-    const generation = client?.getGeneration?.()
-    const loadGeneration = loadGenerationRef.current
     return () => {
-      if (
-        currentLoader.current === loadTasks &&
-        loadGenerationRef.current === loadGeneration &&
-        clientRef.current === client &&
-        client?.getGeneration?.() === generation
-      ) {
-        void loadTasks({ silent: true })
+      activeListRef.current = null
+    }
+  })
+  const captureTaskListRefresh = useCallback((): ((
+    left?: TaskItem,
+    provider?: TaskProvider,
+    mutatedItem?: TaskItem
+  ) => void) => {
+    const generation = client?.getGeneration?.()
+    const captured = buildTaskListIdentity(
+      { listsGitHub, provider, githubKind, githubMode, appliedQuery },
+      savedRepoKey,
+      activeRepoKey
+    )
+    return (left, mutatedProvider, mutatedItem) => {
+      const sameConnection =
+        clientRef.current === client && client?.getGeneration?.() === generation
+      invalidateTaskStreams?.({
+        provider: mutatedProvider,
+        removed: left,
+        activeConnection: sameConnection
+      })
+      const activeList = activeListRef.current
+      if (!sameConnection || !activeList) {
+        return
+      }
+      const plan = planPostMutationListRefresh({
+        captured,
+        current: activeList,
+        sameLoader: activeList.loadTasks === loadTasks,
+        shownNow: isListShown(activeList.params),
+        isLoading: unsettledLoadRef.current !== 0,
+        left,
+        mutatedProvider,
+        mutatedItem
+      })
+      if (plan.kind === 'reload') {
+        void activeList.loadTasks({ ...plan, joinStreams: true })
+      } else {
+        void refreshTaskStreams({ join: true })
       }
     }
-  }, [client, clientRef, loadTasks, loadGenerationRef])
+  }, [
+    activeRepoKey,
+    appliedQuery,
+    client,
+    clientRef,
+    githubKind,
+    githubMode,
+    invalidateTaskStreams,
+    isListShown,
+    listsGitHub,
+    loadTasks,
+    provider,
+    refreshTaskStreams,
+    savedRepoKey
+  ])
   // Abandoning an in-flight load must release its spinners; a successor load in the same commit re-sets them.
   useEffect(
     () => () => {
       loadGenerationRef.current += 1
       activeWakeRef.current = null
-      lastTodoSourceIdRef.current = undefined
       cancelRead()
       if (unsettledLoadRef.current !== 0) {
         unsettledLoadRef.current = 0
@@ -342,43 +397,18 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
     },
     [cancelRead, loadTasks, loadGenerationRef, setLoading, setRefreshing, settle]
   )
-  // Repo changes reload unfiltered server lists and GitLab Todos whose resolved source shifted after settling.
-  const listedServerReposRef = useRef({ serverRepoList, loadTasks })
-  useEffect(() => {
-    const prev = listedServerReposRef.current
-    listedServerReposRef.current = { serverRepoList, loadTasks }
-    if (prev.loadTasks !== loadTasks || connState !== 'connected' || !taskStateHydrated) {
-      return
-    }
-    if (gitlabTodos) {
-      if (
-        lastTodoSourceIdRef.current !== undefined &&
-        lastTodoSourceIdRef.current !== resolvedGitLabTodoSourceId
-      ) {
-        setRefreshing(false)
-        void loadTasks({ silent: false })
-      }
-      return
-    }
-    if (
-      prev.serverRepoList !== serverRepoList &&
-      readRepoIds?.size === 0 &&
-      (provider === 'github' || provider === 'gitlab')
-    ) {
-      void loadTasks({ silent: true, preservePendingWake: true })
-    }
-  }, [
-    serverRepoList,
+  useLateServerGitHubListReload(model, loadTasks, clearShown)
+  return {
+    ...model,
     loadTasks,
-    gitlabTodos,
-    resolvedGitLabTodoSourceId,
-    readRepoIds?.size,
-    provider,
-    connState,
-    setRefreshing,
-    taskStateHydrated
-  ])
-  return { ...model, loadTasks, captureTaskListRefresh, revalidating, rowsReadAt }
+    captureTaskListRefresh,
+    firstPageIncompleteRepoIds,
+    githubPagesShifted,
+    setGithubPagesShifted,
+    pagesGenerationRef,
+    revalidating,
+    rowsReadAt
+  }
 }
 
 export type TaskListLoadingModel = ReturnType<typeof useMobileTasksTaskListLoading>

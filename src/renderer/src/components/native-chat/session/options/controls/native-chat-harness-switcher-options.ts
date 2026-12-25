@@ -120,9 +120,10 @@ function mergeLiveActiveCatalog(
     return entry
   }
   const hasCatalog = entry.catalog.origin !== 'unknown'
-  if (hasCatalog && independentAgentModelCatalog(entry.agent)) {
-    return entry
-  }
+  const currentValue = liveModel.fallbackModel ?? liveModel.kind.currentValue
+  // Its own listing may lack the running model; hidden aliases lack what would fold them.
+  const own = hasCatalog && independentAgentModelCatalog(entry.agent)
+  const live = liveModel.kind.choices.filter((c) => c.value === currentValue || (!own && !c.hidden))
   const toChoice = ({ value, label, description }: (typeof liveModel.kind.choices)[number]) => ({
     value,
     label,
@@ -148,7 +149,6 @@ function mergeLiveActiveCatalog(
           .filter((choice) => choice.value !== 'default')
           .map(toChoice)
       : []
-  const currentValue = liveModel.fallbackModel ?? liveModel.kind.currentValue
   const buildLiveOption = (
     choice: (typeof liveModel.kind.choices)[number]
   ): AgentSessionModelOption => {
@@ -158,6 +158,7 @@ function mergeLiveActiveCatalog(
       label: choice.label,
       ...(choice.description ? { description: choice.description } : {}),
       isDefault: !hasCatalog && isCurrent,
+      ...(hasCatalog && isCurrent ? { runningOnly: true as const } : {}),
       ...(isCurrent && defaultEffort ? { defaultEffort } : {}),
       efforts: isCurrent ? liveEfforts : [],
       ...(!isCurrent && usesModelSpecificAcpEfforts(entry.agent)
@@ -170,7 +171,7 @@ function mergeLiveActiveCatalog(
   }
   if (entry.catalog.origin !== 'unknown') {
     const existingIds = new Set(entry.catalog.models.map((row) => row.id))
-    const extras = liveModel.kind.choices
+    const extras = live
       .filter((choice) => choice.value.length > 0 && !existingIds.has(choice.value))
       .map(buildLiveOption)
     return extras.length === 0
@@ -182,7 +183,7 @@ function mergeLiveActiveCatalog(
     catalog: {
       origin: 'live-session',
       fetchedAt: 0,
-      models: liveModel.kind.choices.map(buildLiveOption)
+      models: live.map(buildLiveOption)
     },
     catalogRead: 'settled'
   }
@@ -224,21 +225,24 @@ export function buildHarnessSwitcherChatEntries(
     if (entry.agent !== activeAgent) {
       return entry
     }
-    const merged = mergeLiveActiveCatalog(
-      // The running agent is in a chat, whatever the host's roster says of its chat.
-      entry.surfaces.includes('chat') ? entry : { ...entry, surfaces: ['chat', ...entry.surfaces] },
-      liveModel,
-      liveOptions
-    )
-    return liveEffort
-      ? {
-          ...merged,
-          structured: {
-            ...merged.structured,
-            options: { ...merged.structured.options, effort: liveEffort }
-          }
-        }
-      : merged
+    const merged = mergeLiveActiveCatalog(entry, liveModel, liveOptions)
+    // A running session with its own model list does not need defaults for a new chat.
+    const useLive =
+      selectedAgent === activeAgent &&
+      entry.structuredDefaultsPending &&
+      !independentAgentModelCatalog(entry.agent) &&
+      liveModel?.settable &&
+      liveModel.valueSource !== 'unknown' &&
+      liveModel.kind.type === 'select' &&
+      liveModel.kind.choices.length > 0
+    const structured: AgentDedicatedChoices = useLive ? {} : merged.structured
+    const options = liveEffort && { ...structured.options, effort: liveEffort }
+    return {
+      ...merged,
+      surfaces: entry.surfaces.includes('chat') ? entry.surfaces : ['chat', ...entry.surfaces],
+      ...(useLive ? { structuredDefaultsPending: false, structuredDefaultsUnread: true } : {}),
+      structured: options ? { ...structured, options } : structured
+    }
   })
 }
 
