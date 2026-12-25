@@ -4,6 +4,9 @@ import type { BrowserPageAnnotation } from '../../../../../shared/browser/elemen
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { PureClientDesktopOverlayPatch } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { AppState } from '@/store/types'
+import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
+import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { recoveredDraftPatches } from './pure-client-desktop-overlay-diff'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 
 const ENV_ID = 'env-overlay-sync'
@@ -128,6 +131,7 @@ function makeBaseState(): AppState {
     projectGroups: [],
     openFiles: [],
     editorDrafts: {},
+    strandedEditorDrafts: {},
     browserTabsByWorktree: {},
     browserPagesByWorkspace: { [BROWSER_TAB_ID]: [page] },
     remoteBrowserPageHandlesByPageId: {},
@@ -187,5 +191,69 @@ describe('createPureClientDesktopOverlaySync', () => {
     overlaySync.sync(afterHandleChange)
     expect(patches).toHaveLength(4)
     expect(patches[3].browserPagesRemove).toEqual([BROWSER_TAB_ID])
+  })
+
+  it('keeps an unsaved text no tab shows until another tab holds it', () => {
+    const FILE = '/srv/ws-1/a.txt'
+    const KEY = pureClientDraftTabKey(WORKTREE_ID, FILE)
+    const stranded: PersistedOpenFile = {
+      filePath: FILE,
+      relativePath: 'a.txt',
+      worktreeId: WORKTREE_ID,
+      language: 'plaintext',
+      runtimeEnvironmentId: ENV_ID,
+      dirtyDraftContent: 'stranded'
+    }
+    const state: AppState = {
+      ...makeBaseState(),
+      openFiles: [{ ...stranded, id: FILE, mode: 'edit', isDirty: true }],
+      editorDrafts: { [FILE]: 'in the tab' },
+      strandedEditorDrafts: { [WORKTREE_ID]: [stranded] }
+    }
+    const patches: PureClientDesktopOverlayPatch[] = []
+    createPureClientDesktopOverlaySync(ENV_ID, {
+      debounceMs: 0,
+      sendPatch: (_envId, patch) => patches.push(patch)
+    }).sync(state, true)
+    expect(patches[0]?.draftsSet?.[KEY]).toMatchObject({
+      dirtyDraftContent: 'in the tab',
+      strandedDrafts: [{ dirtyDraftContent: 'stranded' }]
+    })
+
+    const after = { ...state, strandedEditorDrafts: {} }
+    const kept = recoveredDraftPatches(after, [stranded]).get(ENV_ID)?.draftsSet?.[KEY]
+    expect(kept?.dirtyDraftContent).toBe('in the tab')
+    expect(kept).not.toHaveProperty('strandedDrafts')
+    expect(
+      recoveredDraftPatches({ ...after, openFiles: [] }, [stranded]).get(ENV_ID)?.draftsRemove
+    ).toEqual([KEY])
+  })
+
+  it('remembers across a restart that a draft came with a move', () => {
+    const FILE = '/srv/ws-1/a.txt'
+    const file = {
+      filePath: FILE,
+      relativePath: 'a.txt',
+      worktreeId: WORKTREE_ID,
+      language: 'plaintext',
+      runtimeEnvironmentId: ENV_ID,
+      fromProjectMove: true as const
+    }
+    const patches: PureClientDesktopOverlayPatch[] = []
+    createPureClientDesktopOverlaySync(ENV_ID, {
+      debounceMs: 0,
+      sendPatch: (_envId, patch) => patches.push(patch)
+    }).sync(
+      {
+        ...makeBaseState(),
+        openFiles: [{ ...file, id: FILE, mode: 'edit', isDirty: true }],
+        editorDrafts: { [FILE]: 'moved' }
+      },
+      true
+    )
+    expect(patches[0]?.draftsSet?.[pureClientDraftTabKey(WORKTREE_ID, FILE)]).toMatchObject({
+      dirtyDraftContent: 'moved',
+      fromProjectMove: true
+    })
   })
 })

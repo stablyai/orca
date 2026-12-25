@@ -11,7 +11,10 @@ import type { NativeChatComposerHandle } from './composer/native-chat-composer-t
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNativeChatRewindHost } from './messages/actions/use-native-chat-rewind-host'
-import { useStructuredAgentSessionHostExecution } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
+import {
+  structuredAgentSessionHostExecutionArgs,
+  useStructuredAgentSessionHostExecution
+} from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 
 export function useNativeChatStructuredSessionController(
   props: Omit<NativeChatStructuredViewProps, 'mode'>,
@@ -37,11 +40,7 @@ export function useNativeChatStructuredSessionController(
     // Why: Stop and a queued card's Edit give text back to the conversation's draft, as the composer keeps it.
     composerScopeKey: structuredAgentSessionDraftScopeKey(props.sessionId),
     queueFollowUps,
-    hostStopping: hostExecution.stopping,
-    hostOptionStamp: hostExecution.optionStamp,
-    providerStarting: hostExecution.phase === 'starting',
-    // A start's own verdict (a signed-out agent) exists only once that start is proven.
-    providerRunning: hostExecution.phase === 'ready',
+    ...structuredAgentSessionHostExecutionArgs(hostExecution),
     rewind: rewindHost,
     transportEnabled: provisionalLaunch.transportEnabled,
     ...(provisionalLaunch.launch ? { launch: provisionalLaunch.launch } : {})

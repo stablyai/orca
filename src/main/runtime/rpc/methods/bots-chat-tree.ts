@@ -11,7 +11,7 @@ import {
   readSharedBotChatTreeParts,
   runtimeBotChatTreeHost,
   type BotChatTreeParts
-} from '../../../bots/bot-chat-tree-host'
+} from '../../../bots/chat-tree/bot-chat-tree-host'
 import { readBotWorkerHistory } from '../../../bots/bot-worker-history'
 import { readBotOwnWork } from '../../../bots/bot-own-chat-panes'
 import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
@@ -27,7 +27,7 @@ import {
   botChatTreeForViewer,
   hostChatId,
   type BotChatTreeViewer
-} from '../../../bots/bot-chat-tree-viewer'
+} from '../../../bots/chat-tree/bot-chat-tree-viewer'
 import type { RpcContext } from '../core'
 import type { BotChatHostWork } from '../../../bots/team-share/bot-share-chats'
 

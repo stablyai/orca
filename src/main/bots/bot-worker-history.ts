@@ -15,7 +15,7 @@ import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
 import { workerLaunchSelections } from '../runtime/orchestration/workers/launch/worker-launch-observation'
 import { redactFailure } from '../runtime/orchestration/workers/turn-stops/worker-turn-stop-wording'
 import { readDispatchWorkers } from '../runtime/rpc/methods/orchestration/worker/session-workers-method'
-import type { BotChatTreeParts } from './bot-chat-tree-host'
+import type { BotChatTreeParts } from './chat-tree/bot-chat-tree-host'
 
 /** Read just this bot's recent settled dispatches, independently of the Chats tab's per-chat page. */
 export async function readBotWorkerHistory(

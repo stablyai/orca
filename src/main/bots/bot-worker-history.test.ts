@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { NO_HOME_CHAT_ID, type BotChatHostTree } from '../../shared/bots/bot-chat-tree-model'
-import { botChatTreeForViewer, OWNER_UNMADE_HOME_ID } from './bot-chat-tree-viewer'
+import { botChatTreeForViewer, OWNER_UNMADE_HOME_ID } from './chat-tree/bot-chat-tree-viewer'
 import { workerLaunchSelections } from '../runtime/orchestration/workers/launch/worker-launch-observation'
 import { BotChatTreeReadSchema } from '../../shared/bots/bot-chat-tree-schema'
 import { workerHistory } from '../../shared/bots/bot-worker-history-view'

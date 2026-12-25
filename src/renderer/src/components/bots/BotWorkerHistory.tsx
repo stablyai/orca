@@ -22,7 +22,7 @@ import { BotChatTreeReadSchema } from '../../../../shared/bots/bot-chat-tree-sch
 import { formatNativeChatDuration } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { botChatTreeWorkerOpen } from './BotChatTreeWorkerRow'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
-import { useBotPeoplePick } from './BotPersonPickItems'
+import { useBotPeoplePick } from './access/BotPersonPickItems'
 import { workerHistory } from '../../../../shared/bots/bot-worker-history-view'
 
 const HISTORY_DATE: Intl.DateTimeFormatOptions = {

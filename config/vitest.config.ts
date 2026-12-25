@@ -10,7 +10,10 @@ import {
   UNIT_SETUP_FILES
 } from './scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs'
 import TimingSequencer from './scripts/ci/sharding/ci-unit-sequencer.mjs'
-import { filesSafeToShareWorker } from './scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs'
+import {
+  filesSafeToShareWorker,
+  workerFilePatterns
+} from './scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs'
 import { gitSigningOffEnv } from './scripts/test-runtime/environment/vitest-git-signing-env.mjs'
 import RuntimeSequencer from './scripts/test-runtime/execution-policy/vitest-runtime-sequencer.mjs'
 import { getNodeRuntimeInclude } from './scripts/test-runtime/sqlite-admission/vitest-node-runtime-files.mjs'
@@ -20,9 +23,10 @@ import { createWorkspaceSourceResolver } from './scripts/workspace/source-export
 import { moduleCacheResolutionKey } from './scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts'
 import { vitestReactCompiler } from './build-plugins/vitest-react-compiler.ts'
 
-const nodeRuntimeInclude = process.versions.bun
+const nodeRuntimePaths = process.versions.bun
   ? getNodeRuntimeInclude({ filters: readRunFilters() })
   : []
+const nodeRuntimeInclude = workerFilePatterns(nodeRuntimePaths)
 const balancedShards = process.env.ORCA_BALANCE_UNIT_SHARDS === '1'
 // An Orca terminal publishes its WSL hosts gate to children; empty reads as unset, so tests resolve their own.
 // Direct vitest runs must not reveal or focus windows, as `pnpm test` already ensures.
@@ -52,12 +56,12 @@ const transforms = {
           const restored = vitest.projects.map((project) => {
             const { include, exclude } = project.config
             if (include && include.length > UNIT_INCLUDE.length) {
-              project.config.include = [`(${include.length} worker-routed files)`]
+              project.config.include = [`(${include.length} worker routing patterns)`]
             }
             if (exclude && exclude.length > testOptions.exclude.length) {
               project.config.exclude = [
                 ...testOptions.exclude,
-                `(${exclude.length - testOptions.exclude.length} worker-routed files)`
+                `(${exclude.length - testOptions.exclude.length} worker routing patterns)`
               ]
             }
             return () => {
@@ -228,7 +232,7 @@ export default defineConfig(() => {
   // Windows workers that keep native addons (process tree, ConPTY) across files die of heap
   // corruption (0xC0000374); production code loads them lazily, so the file scan can't see them.
   const runtimeProject = process.versions.bun ? bunProject : nodeProject
-  const nodeRuntimeFiles = new Set(nodeRuntimeInclude.map((file) => file.replaceAll('\\', '/')))
+  const nodeRuntimeFiles = new Set(nodeRuntimePaths.map((file) => file.replaceAll('\\', '/')))
   const sharedWorkerFiles =
     process.env.ORCA_VITEST_ISOLATE_EVERY_FILE === '1' || process.platform === 'win32'
       ? []
@@ -238,19 +242,21 @@ export default defineConfig(() => {
             .map((file) => file.replaceAll('\\', '/'))
             .filter((file) => !nodeRuntimeFiles.has(file)),
           [
+            { find: '#shared', replacement: resolve('src/shared') },
             { find: '@renderer', replacement: resolve('src/renderer/src') },
             { find: '@', replacement: resolve('src/renderer/src') }
           ]
         )
+  const sharedPatterns = workerFilePatterns(sharedWorkerFiles)
   const sharedProjects =
-    sharedWorkerFiles.length > 0
+    sharedPatterns.length > 0
       ? [
           {
             ...runtimeProject,
             test: {
               ...runtimeProject.test,
               name: `${runtimeProject.test.name}-shared`,
-              include: sharedWorkerFiles,
+              include: sharedPatterns,
               isolate: false,
               runner: resolve(
                 'config/scripts/test-runtime/execution-policy/vitest-shared-worker-setup-runner.mjs'
@@ -267,7 +273,7 @@ export default defineConfig(() => {
       : []
   runtimeProject.test.exclude = [
     ...(runtimeProject.test.exclude ?? testOptions.exclude),
-    ...sharedWorkerFiles
+    ...sharedPatterns
   ]
   const projects = [...(process.versions.bun ? [bunProject] : []), nodeProject, ...sharedProjects]
 
