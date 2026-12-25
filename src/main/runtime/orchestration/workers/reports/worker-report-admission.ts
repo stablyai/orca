@@ -70,6 +70,24 @@ export function reportCorrectsUnobservedPrompt(
     (dispatch.status === 'failed' || dispatch.status === 'circuit_broken') &&
     dispatch.last_failure === AGENT_PROMPT_STALLED_ERROR &&
     task.status === 'failed' &&
-    (task.result === null || db.getDispatchContext(dispatch.task_id)?.id === dispatch.id)
+    !laterAttemptRecordedResult(db, dispatch, task.result)
   )
+}
+
+// A reported failure stores one text as both the attempt's last_failure and the task's result.
+function laterAttemptRecordedResult(
+  db: OrchestrationDb,
+  dispatch: Pick<DispatchContextRow, 'id' | 'task_id'>,
+  taskResult: string | null
+): boolean {
+  let later = taskResult === null ? undefined : db.getDispatchContext(dispatch.task_id)
+  while (later && later.id !== dispatch.id) {
+    if (later.last_failure === taskResult) {
+      return true
+    }
+    later = later.retry_of_dispatch_id
+      ? db.getDispatchContextById(later.retry_of_dispatch_id)
+      : undefined
+  }
+  return false
 }

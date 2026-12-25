@@ -52,7 +52,8 @@ describe('worker_done from a worker given a newer Dispatch', () => {
     { retry: 'reported failure on a server, then was released', corrects: false },
     { retry: 'also stalled', corrects: true },
     { retry: 'never started', corrects: true },
-    { retry: 'stalled before a third exited while starting', corrects: true }
+    { retry: 'stalled before a third exited while starting', corrects: true },
+    { retry: 'stalled before an older attempt reported failure', corrects: true }
   ])('late success of a stalled Dispatch whose retry $retry', async ({ retry, corrects }) => {
     const { db, runtime, ctx } = harness.setup()
     vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
@@ -92,7 +93,14 @@ describe('worker_done from a worker given a newer Dispatch', () => {
       })
       return dispatch.id
     }
-    const first = start(WORKER, workerPaneKey)
+    const older =
+      retry === 'stalled before an older attempt reported failure'
+        ? start('term_older', 'tab_w0:44444444-4444-4444-8444-444444444444')
+        : undefined
+    if (older) {
+      db.failWorkerStart(older, 'dispatch_input', AGENT_PROMPT_STALLED_ERROR)
+    }
+    const first = start(WORKER, workerPaneKey, older)
     db.failWorkerStart(first, 'dispatch_input', AGENT_PROMPT_STALLED_ERROR)
     const released = retry === 'reported failure on a server, then was released'
     const second = start(
@@ -130,6 +138,14 @@ describe('worker_done from a worker given a newer Dispatch', () => {
       if (retry === 'stalled before a third exited while starting') {
         const third = start('term_third', 'tab_w3:33333333-3333-4333-8333-333333333333', second)
         db.failDispatch(third, 'exited', { workerProcessExited: true })
+      }
+      if (older) {
+        db.settleWorkerReport({
+          taskId: parent.id,
+          dispatchId: older,
+          outcome: 'failed',
+          result: 'older result'
+        })
       }
     }
     expect(db.getTask(parent.id)?.status).toBe('failed')
