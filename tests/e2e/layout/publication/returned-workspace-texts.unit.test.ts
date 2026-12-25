@@ -14,6 +14,7 @@ import {
   pureClientDraftTabKey,
   type PureClientDesktopOverlayPatch
 } from '../../../../src/shared/workspace-session/pure-client-desktop-overlay'
+import { unsavedDraftFiles } from '../../../../src/shared/workspace-session/repeated-editor-files'
 import type { WorkspaceSessionState } from '../../../../src/shared/workspace-session/workspace-session-state-types'
 import type { WorkspaceLayoutChangeFrame } from '../../../../src/shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { getDefaultWorkspaceSession } from '../../../../src/shared/orca-profiles/constants'
@@ -517,4 +518,40 @@ it('shows the text of a closed second window in the tab this one has of the same
   await vi.waitFor(() => expect(patches).not.toHaveLength(0))
   expect(patches.flatMap(({ draftsRemove = [] }) => draftsRemove)).toEqual([])
   expect(keptTexts(AWAY)).toEqual(['typed in the second window'])
+})
+
+async function closeSecondWindowOverDisconnect(): Promise<void> {
+  shares = { [SECOND]: { kind: 'all' } }
+  typeInSecondWindow()
+  await disconnect()
+  shares = {}
+  partitions.onWindowClosed(SECOND, () => undefined)
+}
+
+it('keeps the text of a closed second window beside the one this window has of the same file', async () => {
+  await closeSecondWindowOverDisconnect()
+  patches.length = 0
+  await connectAgain()
+  await vi.waitFor(() => expect(patches).not.toHaveLength(0))
+  expect(shownTexts()).toEqual({ tabs: [[FILE, 'typed']], waiting: [] })
+  const kept = partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[AWAY] ?? []
+  expect(unsavedDraftFiles(kept).map(({ dirtyDraftContent }) => dirtyDraftContent)).toEqual([
+    'typed',
+    'typed in the second window'
+  ])
+})
+
+it('shows the text of a closed second window once this one discarded its own while disconnected', async () => {
+  await closeSecondWindowOverDisconnect()
+  discardShownTexts()
+  patches.length = 0
+  await connectAgain()
+  await vi.waitFor(() =>
+    expect(shownTexts()).toEqual({ tabs: [[FILE, 'typed in the second window']], waiting: [] })
+  )
+  await vi.waitFor(() => expect(patches).not.toHaveLength(0))
+  expect(keptTexts(AWAY)).toEqual(['typed in the second window'])
+
+  discardShownTexts()
+  await vi.waitFor(() => expect(keptTexts(AWAY)).toBeUndefined())
 })

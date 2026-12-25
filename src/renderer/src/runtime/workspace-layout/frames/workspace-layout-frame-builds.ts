@@ -125,7 +125,7 @@ function patchFromSlices(
         built.unifiedTabsByWorktree,
         keys,
         holds.arrivingFiles,
-        filesDrawnWithoutText(state)
+        filesDrawnWithoutText(state, built.editorDrafts)
       ),
     holds.isShownInAnotherWindow
   )

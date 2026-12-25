@@ -17,7 +17,7 @@ type TextsByFile = Map<string, ReadonlySet<string>>
 type RecoveredTextsByPage = Map<string, TextsByFile>
 
 /** `draft` without `texts`; `inTab`: its own text is a tab's, which stays. */
-function withoutTexts(
+export function withoutTexts(
   draft: StoredDraft,
   texts: ReadonlySet<string>,
   inTab: boolean

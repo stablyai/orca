@@ -21,6 +21,7 @@ import { UnreadMovedDrafts } from './remote-server-unread-moved-drafts'
 
 export class MovedDraftHandOver {
   private readonly unread = new UnreadMovedDrafts()
+  private readonly setAside = new UnreadMovedDrafts()
 
   constructor(
     private readonly overlay: {
@@ -100,17 +101,25 @@ export class MovedDraftHandOver {
     }
   }
 
-  isUnreadBy = this.unread.isUnreadBy
+  /** Kept over a Disconnect while windows are open: none of them reads these texts before it starts again. */
+  noteSetAside(environmentId: string): void {
+    this.setAside.arrived(environmentId, this.overlay.hooks().getLiveWindowKeys?.() ?? [])
+  }
+
+  isUnreadBy = (environmentId: string, windowKey: string): boolean =>
+    this.unread.isUnreadBy(environmentId, windowKey) ||
+    this.setAside.isUnreadBy(environmentId, windowKey)
 
   isReadByAllWindows = (environmentId: string): boolean =>
     !this.overlay
       .hooks()
       .getLiveWindowKeys?.()
-      .some((windowKey) => this.isUnreadBy(environmentId, windowKey))
+      .some((windowKey) => this.unread.isUnreadBy(environmentId, windowKey))
 
   /** `saved`: the session windows save to before they settle on the server; a discard there counts from now on. */
   noteWindowRead(environmentId: string, windowKey: string, saved?: WorkspaceSessionState): void {
     const entry = this.overlay.file.entries.get(environmentId)
+    this.setAside.noteRead(environmentId, windowKey)
     const isFirstRead = this.unread.noteRead(environmentId, windowKey)
     if (isFirstRead && saved && entry && !entry.draftsInitialized) {
       this.followSaved(environmentId, entry, saved)
@@ -141,9 +150,11 @@ export class MovedDraftHandOver {
 
   forgetServer(environmentId: string): void {
     this.unread.remove(environmentId)
+    this.setAside.remove(environmentId)
   }
 
   clear(): void {
     this.unread.clear()
+    this.setAside.clear()
   }
 }

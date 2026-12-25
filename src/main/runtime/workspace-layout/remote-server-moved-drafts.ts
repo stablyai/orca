@@ -24,6 +24,7 @@ import {
   type PersistedServerOverlay,
   type WindowOverlayBucket
 } from './remote-server-desktop-overlay-parse'
+import { withoutTexts } from './remote-server-recovered-texts'
 
 /** Moved edits the server's saved session holds too: before the first settle its text is the truth. */
 const SAVED_KEY_PREFIX = `${MOVED_KEY_PREFIX}saved:`
@@ -172,6 +173,28 @@ export function setMovedDraftsApart(
         const held = drafts[apartKey]
         drafts[apartKey] = held ? foldRepeatedEditorFile(held, apart) : apart
       }
+    }
+  }
+}
+
+/** A window that sends a kept text shows it, so that copy ends with the window's own. */
+export function dropShownMovedDrafts(
+  entry: PersistedServerOverlay,
+  sent: Readonly<Record<string, PersistedOpenFile>> = {}
+): void {
+  for (const [key, bucket] of Object.entries(entry.byWindow)) {
+    for (const [tabKey, file] of isMovedDraftsKey(key) ? Object.entries(sent) : []) {
+      const held = bucket.drafts[tabKey]
+      const shown = new Set(textsOf(file).flatMap((text) => text ?? []))
+      const rest = held && withoutTexts(held, shown, false)
+      if (rest) {
+        bucket.drafts[tabKey] = rest
+      } else {
+        delete bucket.drafts[tabKey]
+      }
+    }
+    if (isMovedDraftsKey(key) && isOverlayBucketEmpty(bucket)) {
+      delete entry.byWindow[key]
     }
   }
 }
