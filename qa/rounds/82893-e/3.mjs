@@ -1,2 +1,2 @@
 import { run } from '../../stayed-tabs.mjs'
-await run('unseen')
+await run('unseen','closed')
