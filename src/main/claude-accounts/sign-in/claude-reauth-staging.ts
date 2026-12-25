@@ -54,15 +54,16 @@ async function removeHostStagingDir(dirPath: string): Promise<void> {
     console.warn('[claude-accounts] Could not remove staged Keychain credentials:', error)
     return [dirPath]
   })
+  if (keychainLeft.length > 0) {
+    // The folder names its Keychain items, so keeping it lets the next sign-in's sweep retry them.
+    throw new Error(`Staged Keychain credentials were left: ${keychainLeft.join(', ')}`)
+  }
   await rm(dirPath, {
     recursive: true,
     force: true,
     maxRetries: WINDOWS_RM_MAX_RETRIES,
     retryDelay: WINDOWS_RM_RETRY_DELAY_MS
   })
-  if (keychainLeft.length > 0) {
-    throw new Error(`Staged Keychain credentials were left: ${keychainLeft.join(', ')}`)
-  }
 }
 
 async function isDefinitivelyCorruptStateFile(filePath: string): Promise<boolean> {
