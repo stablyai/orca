@@ -137,6 +137,10 @@ export function getPRFileCommentableLineNumbers(
   if (!file || fromPatch?.length !== 0 || file.additions + file.deletions === 0 || !lineChanges) {
     return fromPatch
   }
+  // Monaco also breaks lines at a bare CR, so its numbers would put the comment on the wrong GitHub line.
+  if (/\r(?!\n)/.test(modifiedContent)) {
+    return fromPatch
+  }
   // Monaco adds an empty last line after a trailing newline that GitHub's diff does not have.
   const lineCount = countLinesWithoutAllocation(modifiedContent)
   const lines = new Set<number>()
