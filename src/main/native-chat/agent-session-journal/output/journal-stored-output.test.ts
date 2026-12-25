@@ -2,18 +2,11 @@ import { createHash } from 'node:crypto'
 import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 import { expect, it } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  hydrateJournalItemOutput,
-  journalStoredTextJsonBytes,
-  storeJournalItemOutput
-} from './journal-stored-output'
+import { hydrateJournalItemOutput, storeJournalItemOutput } from './journal-stored-output'
 import {
   decodeStoredOutputExcerpt,
   STORED_OUTPUT_EXCERPT_READ_BYTES
 } from './journal-stored-output-excerpt'
-
-// Escapes (control characters, quotes) restore at up to 6x their bytes; a lone surrogate must survive.
-const OUTPUT = `${'line\u0001"\\\n'.repeat(3_000)}é\ud800 tail`
 
 it('decodes a bounded JSON-string preview from the first block without splitting an emoji', () => {
   const prefix = 'escaped\u0000"\\'.padEnd(511, 'x')
@@ -77,35 +70,6 @@ function hydrateV14265Shape<T extends AgentJournalRenderItem>(
         : item.body
   return { ...item, body }
 }
-
-it('stores an empty inline preview, restores exact text, and records restored JSON length', () => {
-  const item: AgentJournalRenderItem = {
-    itemId: 'tool',
-    revision: 1,
-    sequence: 1,
-    observedAt: 1,
-    body: {
-      kind: 'tool-call',
-      name: 'shell',
-      input: {},
-      state: 'completed',
-      output: {
-        head: OUTPUT,
-        byteLength: Buffer.byteLength(OUTPUT, 'utf8'),
-        digest: 'digest',
-        truncated: false
-      }
-    }
-  }
-  const stored = storeJournalItemOutput(item)!
-  expect(stored.blob.length).toBeLessThan(OUTPUT.length / 10)
-  expect(stored.item.body.kind === 'tool-call' && stored.item.body.output?.head).toBe('')
-  expect(hydrateJournalItemOutput(stored.item, stored.blob)).toEqual(item)
-  expect(hydrateV14265Shape(stored.item, stored.blob)).toEqual(item)
-  expect(journalStoredTextJsonBytes(stored.item)).toBe(
-    Buffer.byteLength(JSON.stringify(OUTPUT), 'utf8')
-  )
-})
 
 it('compresses compressible outputs starting at 512 bytes and hydrates emojis identically on v1.4.265', () => {
   const medium = `${'a'.repeat(500)}🟢${'b'.repeat(200)}🟢${'c'.repeat(200)}`

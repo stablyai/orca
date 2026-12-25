@@ -44,6 +44,8 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Ru
   }
 
   protected flushScheduledMobileSessionTabsChanged(worktreeId: string): void {
+    // Whichever deadline fires first delivers both changes and consumes the pending sequence.
+    this.browserMetadataChanges.flush(worktreeId)
     const changeSequence = this.pendingMobileSessionTabsChangeSequenceByWorktree.get(worktreeId)
     if (changeSequence === undefined) {
       return
@@ -198,6 +200,8 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Ru
       if (own) {
         return own
       }
+      // A new subscriber's initial frame already includes the latest browser metadata.
+      this.browserMetadataChanges.flush(worktreeId)
       const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
       const baseResult = snapshot
         ? this.toMobileSessionTabsFrame(snapshot, options?.includeAgentSenders)
