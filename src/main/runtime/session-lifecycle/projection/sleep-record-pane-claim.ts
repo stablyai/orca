@@ -122,11 +122,9 @@ export function trackPaneResume(
     throw new Error('reboot_resume_unavailable')
   }
   let sessionId: string | null = null
-  let reported = false
   function onPtyCreated(ptyId: string, result: RuntimeTerminalCreate): void {
     const fresh = !result.isReattach && result.agentSessionDisposition !== 'adopted'
-    if (sleepWake && fresh && !reported) {
-      reported = true
+    if (sleepWake && fresh) {
       const resumed =
         resume !== null &&
         !result.agentResumeRefused &&

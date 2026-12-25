@@ -59,7 +59,6 @@ async function headlessServerWithOnePane() {
   const nextSpawns: {
     error?: Error
     isReattach?: true
-    agentResumeUnavailable?: true
     stripResume?: true
   }[] = []
   // As spawn-commit-binding.ts does: a new terminal's pane binding is saved with it.
@@ -84,7 +83,6 @@ async function headlessServerWithOnePane() {
     return {
       id,
       ...(next?.isReattach ? { isReattach: true as const } : {}),
-      ...(next?.agentResumeUnavailable ? { agentResumeUnavailable: true as const } : {}),
       ...(!next?.isReattach && !next?.stripResume && resumeProviderSession
         ? { resumeProviderSession }
         : {})
@@ -209,7 +207,7 @@ describe('terminal_agent_wake_outcome telemetry', () => {
   const wakeEvents = () =>
     capturedTelemetry.filter((entry) => entry.event === 'terminal_agent_wake_outcome')
 
-  beforeEach(async () => {
+  beforeEach(() => {
     for (const envVar of 'DO_NOT_TRACK ORCA_TELEMETRY_DISABLED CI GITHUB_ACTIONS GITLAB_CI CIRCLECI TRAVIS BUILDKITE JENKINS_URL TEAMCITY_VERSION'.split(
       ' '
     )) {
@@ -235,8 +233,6 @@ describe('terminal_agent_wake_outcome telemetry', () => {
       return () => {}
     })
     start?.()
-    await Promise.resolve()
-    await Promise.resolve()
   })
 
   afterEach(async () => {
@@ -328,7 +324,7 @@ describe('terminal_agent_wake_outcome telemetry', () => {
     })
     failedThenStripped.nextSpawns.push(
       { error: new Error('host_disconnected') },
-      { agentResumeUnavailable: true, stripResume: true }
+      { stripResume: true }
     )
     await expect(failedThenStripped.activate('user')).rejects.toThrow('host_disconnected')
     await failedThenStripped.activate('user')
