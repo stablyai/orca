@@ -5,6 +5,7 @@ import type { Bot } from '../../shared/bot-types'
 import type { BotImportedFrom } from '../../shared/bots/bot-import'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
+import { freeBotName } from './bot-free-name'
 
 /** What a new bot keeps of the import it was made by; the reply itself goes in its home. */
 function importedFrom({
@@ -16,16 +17,18 @@ function importedFrom({
 
 export function newBotRecord(
   input: BotCreateParams,
-  now: number
+  now: number,
+  bots: readonly Pick<Bot, 'id' | 'name'>[] = []
 ): Omit<Bot, 'folder' | 'folderWorkspaceId'> {
+  const avatar = input.avatar === undefined ? randomMascotAvatar(null) : input.avatar
   return {
     id: randomUUID(),
-    name: input.name,
+    name: freeBotName(bots, input.name, avatar),
     hostId: LOCAL_EXECUTION_HOST_ID,
     agent: input.agent ?? 'claude',
     ...(input.launch ? { launch: input.launch } : {}),
     ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
-    avatar: input.avatar === undefined ? randomMascotAvatar(null) : input.avatar,
+    avatar,
     ...(input.avatarColor ? { avatarColor: input.avatarColor } : {}),
     ...(input.avatarOutfit ? { avatarOutfit: input.avatarOutfit } : {}),
     ...(input.projectId ? { projectId: input.projectId } : {}),

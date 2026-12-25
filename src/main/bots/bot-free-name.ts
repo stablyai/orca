@@ -1,12 +1,12 @@
 import { newBotName } from '../../shared/bot-types'
 
-/** A new bot's name: `requested`, or with none "New bot" numbered past the others; refuses one
- *  another bot holds, in any case. */
+/** Number suggested names and refuse collisions for explicit ones. */
 export function freeBotName(
   bots: readonly { id: string; name: string }[],
-  requested: string
+  requested: string,
+  avatar: string | null
 ): string {
-  const name = newBotName(requested, bots)
+  const name = newBotName(requested, bots, avatar)
   assertBotNameFree(bots, name, null)
   return name
 }
