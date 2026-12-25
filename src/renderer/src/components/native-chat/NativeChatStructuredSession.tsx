@@ -213,7 +213,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     target: props.target,
     agent: activeAgent,
     sessionId: props.sessionId,
-    isWorking: controller.isWorking || hostHeld,
+    isWorking: controller.sendsWait || hostHeld,
     reportComposerError,
     focusComposer,
     transport
