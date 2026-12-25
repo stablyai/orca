@@ -52,7 +52,7 @@ afterEach(() => {
   }
 })
 
-describe('PR 8a: path sanitization, SQL drain queries, and unlink helpers', () => {
+describe('path sanitization, SQL drain queries, and unlink helpers', () => {
   it('sanitizes local paths across all modal fields and fails closed on option collision', () => {
     const clean = sanitizeSlackItemAskPayload({
       title: 'Fix /Users/alice/secret/app.ts',

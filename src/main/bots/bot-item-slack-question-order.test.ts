@@ -147,6 +147,7 @@ it('orders Slack cards behind live work, ChatTurns settlement, outbox delivery, 
     enabled: yes,
     existingStore: async () => remote,
     accountId: () => 'acct-1',
+    knownAccountId: () => 'acct-1',
     hostId: () => 'host-1',
     cloudFeatures: () => new Set([CONNECTOR_ITEM_ASK_CARD_FEATURE]),
     bot: (id) =>

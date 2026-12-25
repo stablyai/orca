@@ -50,6 +50,7 @@ import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { installBackendAgentStatusPublisher } from './backend-core-ipc-registration'
 import { registerBackendIpcRows } from './backend-ipc-rows'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
+import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
@@ -213,6 +214,11 @@ export async function startDesktopBackendRuntimeHost(args: {
       }
       if (method === BACKEND_RUNTIME_JIRA_IMAGE_METHOD) {
         return readBackendJiraImage(params, signal)
+      }
+      if (method === BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD) {
+        const { readBackendMediaPreviewRange } =
+          await import('../media/backend-media-preview-server')
+        return readBackendMediaPreviewRange(params, signal)
       }
       if (method === BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD) {
         const invoke = BackendRuntimeTerminalInvokeParamsSchema.parse(params)

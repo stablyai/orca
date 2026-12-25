@@ -3,7 +3,7 @@
 import { View } from 'react-native'
 import { Zap } from 'lucide-react-native'
 import type { BotImportDone } from '../../../../../../src/shared/bots/bot-import-cards'
-import { useBotPanelOpener } from '../../../../bots/bot-item-open'
+import { useBotPanelOpener } from '../../../../bots/items/bot-item-open'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'

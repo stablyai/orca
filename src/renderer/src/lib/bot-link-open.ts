@@ -285,10 +285,12 @@ export function openBotLinkItem(botId: string, number: number): Promise<void> {
 
 /** The owner's "Review in Orca": each connected computer in turn, until the one with the request's bot takes it. */
 export async function openAccessRequestLink(token: string): Promise<void> {
-  const outcome = await redeemOnFirstHost(readLiveBotHostIds(), (hostId) =>
-    callRuntimeRpc<BotAccessRedeemOutcome>(botHostTarget(hostId), 'bots.access.redeem', {
-      token
-    }).catch((): BotAccessRedeemOutcome => ({ kind: 'failed' }))
+  const outcome = await redeemOnFirstHost(
+    readLiveBotHostIds(),
+    (hostId): Promise<BotAccessRedeemOutcome> =>
+      callRuntimeRpc<BotAccessRedeemOutcome>(botHostTarget(hostId), 'bots.access.redeem', {
+        token
+      }).catch((): BotAccessRedeemOutcome => ({ kind: 'failed' }))
   )
   if (outcome.kind === 'redeemed') {
     return reviewAccessRequest({ ...outcome.request, hostId: outcome.hostId })

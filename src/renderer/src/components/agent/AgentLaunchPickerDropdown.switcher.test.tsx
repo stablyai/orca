@@ -2,7 +2,10 @@
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type {
+  AgentPickerDraft,
+  AgentPickerEntry
+} from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
 import { agentLaunchSetupModelFilter } from './agent-launch-setup-option-rows'
 import { TooltipProvider } from '../ui/tooltip'
@@ -51,6 +54,7 @@ const search = () => document.querySelector<HTMLInputElement>('[cmdk-input]')!
 function renderDropdown(props: {
   agent?: AgentPickerEntry['agent']
   keptAgent?: AgentPickerEntry['agent']
+  value?: AgentPickerDraft
   variant?: 'launch' | 'switcher'
   inPopover?: boolean
   browseOnTab?: boolean
@@ -58,6 +62,7 @@ function renderDropdown(props: {
   agentDisabledReason?: (entry: AgentPickerEntry) => string | null
   onPaneChange?: (agent: AgentPickerEntry['agent']) => void
   onPick?: (...args: unknown[]) => void
+  onClose?: () => void
 }) {
   render(
     <TooltipProvider>
@@ -65,6 +70,7 @@ function renderDropdown(props: {
         entries={props.entries ?? ENTRIES}
         agent={props.agent ?? 'claude'}
         keptAgent={props.keptAgent}
+        value={props.value}
         draftScope={{}}
         variant={props.variant}
         inPopover={props.inPopover}
@@ -73,7 +79,7 @@ function renderDropdown(props: {
         agentDisabledReason={props.agentDisabledReason}
         onPaneChange={props.onPaneChange ?? vi.fn()}
         onPick={props.onPick ?? vi.fn()}
-        onClose={vi.fn()}
+        onClose={props.onClose ?? vi.fn()}
       />
     </TooltipProvider>
   )
@@ -354,4 +360,189 @@ it('does not crash when rendered with empty entries under React Compiler', () =>
     </TooltipProvider>
   )
   expect(screen.getByRole('menuitem', { name: 'Use chat default' })).toBeTruthy()
+})
+
+const CLAUDE_CATALOG_MODELS = [
+  {
+    id: 'claude-sonnet-5-5',
+    label: 'Sonnet 5.5',
+    resolvedModel: 'claude-sonnet-5-5',
+    isDefault: true
+  },
+  { id: 'claude-opus-5-6', label: 'Opus 5.6', resolvedModel: 'claude-opus-5-6', isDefault: false },
+  {
+    id: 'claude-fable-5-2',
+    label: 'Fable 5.2',
+    resolvedModel: 'claude-fable-5-2',
+    isDefault: false
+  },
+  {
+    id: 'claude-haiku-4-5',
+    label: 'Haiku 4.5',
+    resolvedModel: 'claude-haiku-4-5',
+    isDefault: false
+  },
+  // Covered short alias stays hidden while browsing.
+  { id: 'sonnet', label: 'Sonnet', resolvedModel: 'claude-sonnet-5-5', isDefault: false },
+  // Interleaved older releases verify exact family-grouped expanded order.
+  { id: 'claude-opus-4-6', label: 'Opus 4.6', resolvedModel: 'claude-opus-4-6', isDefault: false },
+  {
+    id: 'claude-sonnet-4-6',
+    label: 'Sonnet 4.6',
+    resolvedModel: 'claude-sonnet-4-6',
+    isDefault: false
+  },
+  { id: 'claude-haiku-4-0', label: 'Haiku 4', resolvedModel: 'claude-haiku-4-0', isDefault: false },
+  {
+    id: 'claude-sonnet-4-5',
+    label: 'Sonnet 4.5',
+    resolvedModel: 'claude-sonnet-4-5',
+    isDefault: false
+  }
+] as const
+
+const claudeSwitcherEntries = (): AgentPickerEntry[] => [
+  {
+    agent: 'claude',
+    label: 'Claude',
+    rows: [],
+    surfaces: ['chat'],
+    defaultSurface: 'chat',
+    terminal: {},
+    structured: { model: 'claude-sonnet-5-5' },
+    catalog: {
+      origin: 'probe',
+      fetchedAt: 1,
+      models: CLAUDE_CATALOG_MODELS.map((model) => ({
+        ...model,
+        efforts: [
+          { value: 'low', label: 'Low' },
+          { value: 'medium', label: 'Medium' },
+          { value: 'high', label: 'High' }
+        ]
+      }))
+    },
+    catalogRead: 'settled'
+  },
+  entry('codex', 'Codex')
+]
+
+it('lists all chat switcher models in one flat scrollable list while keeping Settings and launch pickers folded', async () => {
+  const entries = claudeSwitcherEntries()
+  renderDropdown({
+    variant: 'switcher',
+    browseOnTab: true,
+    entries,
+    value: { agent: 'claude', surface: 'chat', choices: { model: 'claude-sonnet-5-5' } }
+  })
+
+  expect(document.querySelector('[cmdk-item][data-value="__legacy__"]')).toBeNull()
+  expect(screen.queryByText(/More models|Fewer models/)).toBeNull()
+  expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+    'Sonnet 5.5',
+    'Opus 5.6',
+    'Fable 5.2',
+    'Haiku 4.5',
+    'Sonnet 4.6',
+    'Sonnet 4.5',
+    'Opus 4.6',
+    'Haiku 4'
+  ])
+  expect(document.querySelector('[data-legacy-tag]')).toBeNull()
+
+  // Search still orders current before legacy and marks legacy rows with the Legacy tag.
+  await act(async () => fireEvent.change(search(), { target: { value: 'Haiku' } }))
+  const haikuRows = screen.getAllByRole('option')
+  expect(haikuRows.map((option) => option.textContent)).toEqual(['Haiku 4.5', 'Haiku 4Legacy'])
+  expect(haikuRows[0].querySelector('[data-legacy-tag]')).toBeNull()
+  expect(haikuRows[1].querySelector('[data-legacy-tag]')?.textContent).toBe('Legacy')
+
+  // Bot Settings (variant="switcher" without browseOnTab) keeps folding behind More models.
+  cleanup()
+  renderDropdown({
+    variant: 'switcher',
+    entries,
+    value: { agent: 'claude', surface: 'chat', choices: { model: 'claude-sonnet-5-5' } }
+  })
+  expect(document.querySelector('[cmdk-item][data-value="__legacy__"]')).not.toBeNull()
+  expect(screen.getByText('More models (4)')).toBeTruthy()
+
+  // Launch picker (non-switcher) keeps folding behind More models.
+  cleanup()
+  renderDropdown({
+    entries,
+    value: { agent: 'claude', surface: 'chat', choices: { model: 'claude-sonnet-5-5' } }
+  })
+  expect(document.querySelector('[cmdk-item][data-value="__legacy__"]')).not.toBeNull()
+  expect(screen.getByText('More models (4)')).toBeTruthy()
+})
+
+it('reaches and picks the last older model by keyboard and mouse, and highlights it on reopen', async () => {
+  const entries = claudeSwitcherEntries()
+  const onPick = vi.fn()
+  const onClose = vi.fn()
+  renderDropdown({
+    variant: 'switcher',
+    browseOnTab: true,
+    entries,
+    value: { agent: 'claude', surface: 'chat', choices: { model: 'claude-sonnet-5-5' } },
+    onPick,
+    onClose
+  })
+
+  // Keyboard: walk straight from current row 1 to the last older row without any fold stop.
+  const input = search()
+  input.focus()
+  for (let step = 0; step < 7; step++) {
+    await act(async () => fireEvent.keyDown(input, { key: 'ArrowDown' }))
+  }
+  const lastRow = screen.getByRole('option', { name: 'Haiku 4' })
+  expect(lastRow.getAttribute('data-selected')).toBe('true')
+  await act(async () => fireEvent.keyDown(input, { key: 'Enter' }))
+  expect(onPick).toHaveBeenLastCalledWith(
+    'claude',
+    expect.objectContaining({ choices: expect.objectContaining({ model: 'claude-haiku-4-0' }) }),
+    entries[0],
+    'chat',
+    false,
+    true
+  )
+  expect(onClose).toHaveBeenCalledTimes(1)
+
+  // Mouse click on the last older model commits it directly.
+  onPick.mockClear()
+  await act(async () => fireEvent.click(lastRow))
+  expect(onPick).toHaveBeenLastCalledWith(
+    'claude',
+    expect.objectContaining({ choices: expect.objectContaining({ model: 'claude-haiku-4-0' }) }),
+    entries[0],
+    undefined,
+    false,
+    true
+  )
+
+  // Reopen with the last older model selected: highlighted, current, scrolled into view, effort intact.
+  cleanup()
+  const scrollIntoView = vi.spyOn(HTMLElement.prototype, 'scrollIntoView')
+  try {
+    renderDropdown({
+      variant: 'switcher',
+      browseOnTab: true,
+      entries,
+      value: {
+        agent: 'claude',
+        surface: 'chat',
+        choices: { model: 'claude-haiku-4-0', options: { effort: 'high' } }
+      }
+    })
+    const reopenedLast = screen.getByRole('option', { name: 'Haiku 4' })
+    expect(reopenedLast.getAttribute('data-current')).toBe('true')
+    expect(reopenedLast.getAttribute('data-selected')).toBe('true')
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-valuetext')).toBe(
+      'High'
+    )
+  } finally {
+    scrollIntoView.mockRestore()
+  }
 })

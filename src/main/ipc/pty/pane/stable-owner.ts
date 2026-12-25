@@ -9,8 +9,8 @@ import { retireTerminalSurfaceFromPersistence } from '../../../runtime/terminal/
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { getPtySshConnectionId } from '../provider/registry'
-import { ptyIncarnationById } from '../provider/ownership-state'
+import { getPtySshConnectionId } from '../../../providers/pty/registry'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
 import { spawnCommitBindingOrigin } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
 
@@ -171,7 +171,7 @@ export type StablePaneSpawnContext = {
   onOwnerReresolved?: (owner: StablePaneOwner) => void
   /** Only a spawn holding the pane's reservation: it binds next, so its bind swaps the dead id. */
   keepAbsentBinding?: (dead: ReplacedPaneOwner) => void
-  /** Layout-owner build: a window's view, which attaches or starts nothing (attach-only-view.ts). */
+  /** A window's view, which attaches or starts nothing (attach-only-view.ts). */
   attachOnlyView?: true
 }
 

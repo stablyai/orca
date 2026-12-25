@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => {
   const storeState = {
     repos: [],
     worktreesByRepo: {},
+    getKnownWorktreeById: () => undefined,
+    sleepingAgentSessionsByPaneKey: {},
     folderWorkspaces: [],
     projectGroups: [],
     tabsByWorktree: {},
@@ -184,6 +186,7 @@ function makeRestartHarness(transportPtyId: string | null) {
   const { handleRestartPane } = createPaneProcessRestart({
     clearCodexRestartNotice: () => {},
     clearExitedPanePtyLayoutBinding: () => {},
+    clearPaneProcessExit: () => {},
     clearRuntimePaneTitle: () => {},
     clearTabPtyId: () => {},
     cwd: '/tmp/wt',

@@ -6,6 +6,7 @@ import { readBots } from '@/lib/bot-catalog-snapshot'
 import { useBots } from '@/lib/bot-catalog'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
 import type { BotOwnTool, BotToolProblem, BotTools } from '../../../../../shared/bot-tools'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { subscribe, toolsRevision } from './bot-tools-revision'
 import {
   currentProblems,
@@ -179,7 +180,7 @@ export function useBotTools(
           list === read.tools &&
           setView({
             status: 'error',
-            message: error instanceof Error ? error.message : String(error)
+            message: errorMessage(error)
           })
       )
     }

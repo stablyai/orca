@@ -216,10 +216,7 @@ export function pendingWorktreeCreationIsVisible(
   return entry !== undefined && (entry.loaderVisible || entry.status === 'error')
 }
 
-/** Draft scope of the chat composer shown while this creation has no workspace yet. */
-export function pendingCreationChatDraftScopeKey(creationId: string): string {
-  return `pending-worktree-creation:${creationId}`
-}
+export { pendingCreationChatDraftScopeKey } from '#shared/native-chat/input/drafts/draft-namespace'
 
 /** The first message this creation's chat will send: one sent while pending, else the composer's auto-submit prompt. */
 export function pendingCreationHeldChatMessage(

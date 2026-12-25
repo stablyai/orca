@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { withOpenedEntry } from './activity-inbox-opened'
@@ -33,6 +34,17 @@ describe('withOpenedEntry', () => {
     const [kept] = withOpenedEntry([], opened, [working])
     expect(kept).toMatchObject({ key: 'agent:a', at: 5, ask: false })
     expect(kept.kind === 'agent' && kept.thread).toBe(working)
+  })
+
+  it('does not restore the pre-read chat snapshot when the last view closes', () => {
+    const paneKey = chatPaneKey('chat')
+    const opened = agent(thread({ paneKey, unread: true }))
+    const read = thread({ paneKey, unread: false })
+    expect(withOpenedEntry([agent(read)], opened, [read])).toEqual([agent(read)])
+    expect(withOpenedEntry([], opened, [])).toEqual([])
+
+    const unread = thread({ paneKey, unread: true, latestTimestamp: 2 })
+    expect(withOpenedEntry([agent(unread)], opened, [unread])).toEqual([agent(unread)])
   })
 
   it('keeps an opened row as it was, marked gone, once its pane or item is gone', () => {

@@ -52,7 +52,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   readonly remoteServerLayouts = new RemoteServerLayoutManager((windowKey, ws) =>
     this.windowOwnership.shareOf(windowKey, ws)
   )
-  /** Split workspaces in main: layout reads, `layout.apply` shares, S6/S7 routing and placement (§4). */
+  /** Split workspaces in main: layout reads, `layout.apply` shares, command routing across owners and placement. */
   readonly splitWorkspaces = new RuntimeSplitWorkspaces({
     ownership: this.windowOwnership,
     sessionHostOf: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
@@ -169,7 +169,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
           void this.windowOwnership.dropAllBotClaims()
         }
       })
-      // S5 prunes and §3.4's chip rebroadcast run after layout writes, only while windows hold claims.
+      // Claim pruning and the strip-chip rebroadcast run after layout writes, only while windows hold claims.
       const onCommitted = (): void => this.windowOwnership.groups.noteLayoutCommitted()
       const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(onCommitted)
       const unsubRemoteLayout = this.remoteServerLayouts.onLayoutCommitted(onCommitted)
@@ -211,7 +211,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     )
   }
 
-  /** Read this runtime's own ownership table (N1; overrides OrcaRuntimeWithSidebarTemporal when active). */
+  /** Read this runtime's own ownership table (overrides OrcaRuntimeWithSidebarTemporal when active). */
   protected resolveWorkspaceOwner(ws: WorkspaceIdentity, tabId?: string | null): string {
     return this.windowOwnership.groups.ownerOfTab(ws, tabId)
   }
@@ -219,14 +219,14 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   protected override onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
     const ws = this.resolveWorkspaceIdentity(pty.worktreeId, { connectionId: pty.connectionId })
     if (this.windowOwnership.workspaceOfPty(pty.ptyId) !== ws) {
-      // Only a split workspace needs the tab (§7); the lookup stays off every other spawn.
+      // Only a split workspace needs the tab; the lookup stays off every other spawn.
       const split = this.windowOwnership.groups.isSplitWorkspace(ws)
       const tabId = split ? this.paneOfPty(pty).tabId : null
       this.windowOwnership.bindPty(pty.ptyId, ws, tabId ?? undefined)
     }
   }
 
-  /** Apply a window command; on a split workspace S6/S7 route it and placement follows the owner (§4). */
+  /** Apply a window command; on a split workspace it is routed across owners and placement follows the owner. */
   applyLayoutCommand(
     command: WindowLayoutCommand,
     run?: RuntimeLayoutApplyRun
@@ -238,17 +238,12 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         (key) => this.resolveWorkspaceIdentity(key),
         command
       ) ??
-      this.applyRoutedLayoutCommand(command, this.splitWorkspaces.withOwnerPlacement(command, run))
+      this.applyPlacingAwaitedChat(command, this.splitWorkspaces.withOwnerPlacement(command, run))
     )
   }
 
   protected override ownerPlacementVisibilityFor = (command: WindowLayoutCommand) =>
     this.splitWorkspaces.withOwnerPlacement(command, undefined).visibility
-
-  protected abstract applyRoutedLayoutCommand(
-    command: WindowLayoutCommand,
-    run?: RuntimeLayoutApplyRun
-  ): Promise<LayoutApplyReply>
 
   hasLayoutSubscription(windowKey: string): boolean {
     return (this.layoutReadyWindowCounts.get(windowKey) ?? 0) > 0
@@ -263,7 +258,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     const previous = this.layoutReadyWindowCounts.get(windowKey) ?? 0
     this.layoutReadyWindowCounts.set(windowKey, previous + 1)
     if (previous === 0) {
-      // Rebind PTYs whose workspace already belonged to this window before it opened (F9).
+      // Rebind PTYs whose workspace already belonged to this window before it opened.
       this.windowOwnership.syncWindowPtyHolders(windowKey)
     }
     for (const listener of this.layoutReadyListeners) {
@@ -301,7 +296,9 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   override ownerWindowKeyForBrowserTarget = (target: BrowserOwnerWindowTarget): string | null =>
     resolveBrowserTargetOwnerWindowKey(this, target, this.store)
 
-  override focusLaunchedChatInHostWindow(
+  /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it.
+   *  `inPlace` selects it in its own workspace while the window stays where it is. */
+  focusLaunchedChatInHostWindow(
     worktreeId: string,
     sessionId: string,
     options: FocusEditorTabOptions = { userInitiated: true }
@@ -318,7 +315,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   subscribeWorkspaceLayouts: WorkspaceLayouts.WorkspaceLayoutStream['subscribe'] = (...args) =>
     this.getOwnershipLayoutStream().subscribe(...args)
 
-  /** Per-window filtered layout subscription with its own gapless sequence (D7). */
+  /** Per-window filtered layout subscription with its own gapless sequence. */
   subscribeWorkspaceLayoutsForWindow(
     windowKey: string,
     listener: Parameters<WorkspaceLayouts.WorkspaceLayoutStream['subscribe']>[0],

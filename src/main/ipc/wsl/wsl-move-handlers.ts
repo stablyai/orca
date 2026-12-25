@@ -143,7 +143,7 @@ function registerWslMoveDriverHandlers(
       const result = await runTrackedWslMove(driverDeps(), 'user', (deps) =>
         moveProjectsToWslHost(deps, parsed)
       )
-      // A move from a project's menu bypasses the orchestrator; R38 must still check its distro.
+      // A move from a project's menu bypasses the orchestrator, which must still watch for its distro being replaced.
       if (result.outcome === 'moved') {
         currentWslMoveOrchestrator()?.userMoveCommitted(parsed.distro)
       }

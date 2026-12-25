@@ -3,6 +3,7 @@
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import { isOpenBotItemStatus, type BotItem } from '../../shared/bots/bot-items'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { errorMessage } from '../../shared/errors/error-message'
 import { getOptionalStringFlag } from '../arguments/flags'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -54,7 +55,7 @@ export async function automationItemFlag(
   await client
     .call('bots.items.link', { ...caller, item, refs: ['automation:new'], check: true })
     .catch((error: unknown) => {
-      const why = error instanceof Error ? error.message : String(error)
+      const why = errorMessage(error)
       throw new RuntimeClientError('invalid_argument', `${why} Or leave out --item.`)
     })
   return item
@@ -69,7 +70,7 @@ export async function linkAutomationToItem(
   try {
     await client.call('bots.items.link', { ...callerChat(), item, refs: [ref] })
   } catch (error) {
-    const why = error instanceof Error ? error.message : String(error)
+    const why = errorMessage(error)
     throw new RuntimeClientError(
       'invalid_argument',
       `Created automation ${automationId}, but linking it to item ${item} failed: ${why} Link it with \`orca bot item link ${item} ${ref}\`.`
