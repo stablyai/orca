@@ -15,7 +15,7 @@
   <sub><a href="../../README.md">English</a> · <a href="README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a></sub>
 </p>
 
-<h2 align="center">Bots dentro de tu IDE de agentes.</h2>
+<h2 align="center">Bots dentro de tu ADE</h2>
 
 <p align="center">
   Código abierto. Trae todo lo tuyo: tu Claude Code o Codex, tus máquinas locales o remotas, tus herramientas. Pídelo desde Slack o desde tu teléfono. Cuando te necesite, está a una pestaña.

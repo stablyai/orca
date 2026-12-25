@@ -9,7 +9,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import type { HomeBotRow } from './home-bot-rows'
 import { MobileHomeBotFace } from './MobileHomeBotFace'
-import { BOT_LANE, type BotFaceState } from '../../bots/BotFace'
+import { BOT_LANE, type BotFaceState } from '../../bots/avatars/BotFace'
 import { useHomeBotRowLimit } from './MobileHomeBotRow'
 import { LineageRail } from '../list-style/LineageRail'
 

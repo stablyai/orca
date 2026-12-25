@@ -6,7 +6,7 @@ import { normalizeRuntimePathForComparison } from '../../../../../../shared/file
 import { canonicalizeFileExplorerWatchPath } from './file-explorer-watch-path'
 import { forEachPathPrefix, parentPathKey } from './file-explorer-path-prefixes'
 
-// dirCache is component-local; accept its setter without coupling the watch effect to Zustand (design §5.2).
+// dirCache is component-local; accept its setter without coupling the watch effect to Zustand.
 
 export function createSubtreeMatcher(
   paths: ReadonlySet<string>

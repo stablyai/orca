@@ -15,7 +15,6 @@ import type { JournalReducerState } from '../projection/journal-reducer'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalEntryChange } from '../projection/journal-transition-collections'
 import { journalEntryJson, journalStateScalars } from './journal-state-layout'
-import { journalOutcomeScalarJson, readJournalOutcomeScalars } from '../journal-outcome-scalars'
 import {
   admitOutcomeFormat1,
   JOURNAL_OUTCOME_FORMAT_1,
@@ -43,7 +42,6 @@ export type JournalOutcome = {
 export const JOURNAL_PREFIX_ORDINAL = 'b'
 
 const scalars = (state: JournalReducerState, format: 2 | 3 = 3): Record<string, unknown> =>
-  (format === 3 ? readJournalOutcomeScalars(state) : undefined) ??
   z.record(z.string(), z.unknown()).parse(JSON.parse(journalStateScalars(state, format)))
 
 /** Encoding freezes a sequence's contributions before the next input can mutate the draft;
@@ -84,14 +82,14 @@ export function encodeJournalOutcomes(
     if (
       key !== 'lastSequence' &&
       value !== before[key] &&
-      journalOutcomeScalarJson(value) !== journalOutcomeScalarJson(before[key])
+      JSON.stringify(value) !== JSON.stringify(before[key])
     ) {
       values.push({
         seq: state.lastSequence,
         field: '$',
         key: JSON.stringify(key),
         format,
-        json: journalOutcomeScalarJson(value)!,
+        json: JSON.stringify(value),
         deleted: false
       })
     }
@@ -114,16 +112,6 @@ export function journalOutcomeScalars(state: JournalReducerState): Record<string
  * damage. */
 export function decodeJournalOutcome(row: SqliteRow): JournalOutcome {
   return admitJournalOutcome(row).value
-}
-
-/** A projection pointer uses the same admission as the restore fold, including future formats. */
-export function decodeJournalOutcomeItem(row: SqliteRow): AgentJournalRenderItem {
-  const { value, admitted } = admitJournalOutcome(row)
-  if (value.field !== 'items' || value.deleted) {
-    throw new JournalOutcomeDecodeError('invalid journal item pointer')
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: items admission checked the stored item schema and its key without transforming it.
-  return admitted.kept as AgentJournalRenderItem
 }
 
 function admitJournalOutcome(row: SqliteRow): { value: JournalOutcome; admitted: AdmittedOutcome } {

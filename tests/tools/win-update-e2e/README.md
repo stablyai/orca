@@ -100,7 +100,7 @@ On a clean CI/VM the harness installs into the default per-user location
 (`%LOCALAPPDATA%\Programs\Orca`). **Isolated mode** (`--install-dir <path>`)
 installs into a separate directory instead.
 
-**It does not protect a real install.** Before installing to `/D`, the oneClick
+**It does not protect a real install.** Before installing to `/D`, the
 installer uninstalls the per-user install registered in HKCU: on a developer's box
 that deletes the real Orca and stops its running app. Preflight therefore refuses
 isolated mode while an uninstaller is registered whose target is outside

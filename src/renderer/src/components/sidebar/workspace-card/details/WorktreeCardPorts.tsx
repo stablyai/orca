@@ -46,7 +46,7 @@ export function WorktreeCardPortsTrigger({
   return (
     <button
       type="button"
-      className="inline-flex size-3.5 shrink-0 items-center justify-center rounded text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring"
+      className="inline-flex size-3.5 shrink-0 items-center justify-center rounded text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring"
       aria-label={t('auto.components.sidebar.WorktreeCardPorts.livePorts', '{{count}} live ports', {
         count: ports.length,
         defaultValue_one: '{{count}} live port'
@@ -56,7 +56,7 @@ export function WorktreeCardPortsTrigger({
         recordFeatureInteraction('ports')
       }}
     >
-      <Plug className="size-3.5" />
+      <Plug className="size-3.5 opacity-70 forced-colors:opacity-100" />
     </button>
   )
 }
