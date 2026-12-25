@@ -5,11 +5,12 @@ import {
   botOwnChatTree,
   type BotChatFold
 } from '../../../src/shared/bots/bot-chat-tree'
-import { buildBotSidebarTree } from '../../../src/shared/bots/bot-sidebar-tree'
+import { buildBotSidebarTree } from '../../../src/shared/bots/sidebar/bot-sidebar-tree'
+import type { BotLineLive } from '../../../src/shared/bots/sidebar/bot-sidebar-chat-groups'
 import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import type { MobileBotChatLineFacts } from './host-bot-row-facts'
-import type { HostBotWorkerBranch } from './host-bot-worker-lines'
-import type { HostBotChatTree } from './bot-chat-tree-reads'
+import type { HostBotWorkerBranch } from './work/host-bot-worker-lines'
+import type { HostBotChatTree } from './chat-tree/bot-chat-tree-reads'
 
 /** The bot's chat rows and their lines; null while it has no chats read (an older host, or not yet),
  *  so the bot keeps its flat workspace lines. */
@@ -25,6 +26,8 @@ export function hostBotChatItems(args: {
   folds: Readonly<Record<string, BotChatFold>>
   steps: Readonly<Record<string, number>>
   dimmed: boolean
+  /** The reader's own live workers; one whose chat is not listed shows under Home Chat. */
+  lineLive?: BotLineLive
 }): WorkspaceListItem[] | null {
   const { tree, home, hostKey, botId } = args
   if (!tree || tree.chats.length === 0) {
@@ -39,7 +42,8 @@ export function hostBotChatItems(args: {
     workspaceChats: ownTree.workspaceChats,
     foldOf: (chatId) => args.folds[keyOf(chatId)],
     stepsOf: (chatId) => args.steps[keyOf(chatId)] ?? 0,
-    activeLine: args.branches.find((branch) => branch.lines.some((line) => line.row.isActive))
+    activeLine: args.branches.find((branch) => branch.lines.some((line) => line.row.isActive)),
+    lineLive: args.lineLive
   })
   const lineItems = (
     branch: HostBotWorkerBranch,

@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useAgentCliUpdate } from '@/components/agent-cli-update/use-agent-cli-update'
@@ -9,6 +8,7 @@ import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpda
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { sentenceSeparatorAfter } from '../../../../../../shared/text/sentence-joining'
 import { Button } from '../../../ui/button'
+import { appStoreActions } from '@/store/actions'
 
 export const AGY_INSTALL_DOCS_URL = 'https://antigravity.google/docs/getting-started?tab=cli'
 
@@ -29,7 +29,7 @@ export function AntigravityAgyCliRow({
   const t = useTranslate()
   const notInstalled = t('accounts.antigravity.agyNotInstalled', 'Not installed on this host.')
   const { update } = useAgentCliUpdate(owner, 'antigravity')
-  const checkAgentCliUpdates = useAppStore((s) => s.checkAgentCliUpdates)
+  const checkAgentCliUpdates = appStoreActions.checkAgentCliUpdates
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
   // Opening Settings on a host counts as using it; the host answers from its cache.
   useEffect(() => {

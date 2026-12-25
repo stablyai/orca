@@ -12,7 +12,7 @@ import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-know
 import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
 import { pruneUnreferencedWorktreeIdentityMeta } from '../loading-store/worktree-metadata/worktree-identity-metadata'
 import {
-  addPersistedSessionWorktreeOwners,
+  addMatchingPersistedSessionWorktreeOwners,
   createWorktreeOwnerCandidateCollector,
   type WorktreeOwnerCandidateCollector
 } from '../restoring-sessions/session-worktree-ownership'
@@ -25,18 +25,18 @@ import {
 } from './local-worktree-metadata-scan-expectation'
 
 export { captureNativeLocalWorktreeMetadataScanExpectation } from './local-worktree-metadata-scan-expectation'
-export type {
-  LocalWorktreeMetadataPruneExpectation,
-  NativeLocalWorktreeMetadataScanExpectation
-} from './local-worktree-metadata-scan-expectation'
+export type { NativeLocalWorktreeMetadataScanExpectation } from './local-worktree-metadata-scan-expectation'
 
 function collectPersistedWorkspaceOwners(
   state: PersistedState,
   candidateIds: ReadonlySet<string>,
   platform: NodeJS.Platform
 ): Set<string> {
-  const collector = createWorktreeOwnerCandidateCollector(candidateIds, platform)
-  addPersistedSessionWorktreeOwners(state, collector)
+  const owners = addMatchingPersistedSessionWorktreeOwners(state, candidateIds, platform)
+  if (owners.size === candidateIds.size) {
+    return owners
+  }
+  const collector = createWorktreeOwnerCandidateCollector(candidateIds, platform, owners)
   addNonSessionWorkspaceOwners(state, collector)
   return collector.owners
 }

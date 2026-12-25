@@ -11,7 +11,10 @@ import {
   type LaunchedAgentReadinessRuntime
 } from '../../../terminal/wait/launched-agent-composer-readiness'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { assertAgentPromptRequestActive } from '../../../terminal/input/agent-prompt-signals'
+import {
+  waitForAgentPromptDelay,
+  assertAgentPromptRequestActive
+} from '../../../terminal/input/agent-prompt-signals'
 import {
   createLaunchedAgentWriteGuard,
   type LaunchedAgentWriteGuardRuntime,
@@ -69,7 +72,9 @@ async function waitThroughBlockingPrompts(
     if (!wait?.blockedReason || wait.satisfied || deadline - clock.now() <= BLOCKED_RECHECK_MS) {
       return wait
     }
-    await clock.sleep(BLOCKED_RECHECK_MS)
+    await (signal && clock === REAL_CLOCK
+      ? waitForAgentPromptDelay(BLOCKED_RECHECK_MS, signal)
+      : clock.sleep(BLOCKED_RECHECK_MS))
     assertAgentPromptRequestActive(signal)
   }
 }
@@ -106,6 +111,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   agent: TuiAgent
   /** False for a reused terminal, whose agent was already running before this launch. */
   freshLaunch: boolean
+  manualContinuation?: { unconfirmed: () => void }
   terminalCreation?: TerminalReadinessCreation
   text: string
   /** See `createLaunchedAgentWriteGuard`; default `refuse`. */
@@ -116,6 +122,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   beforePaste?: (ptyId: string) => Promise<string | undefined>
   writeBeforePaste?: (ptyId: string, data: string) => void
   assertBeforePromptWrite?: () => void
+  assertContinuation?: () => void
 }): Promise<boolean> {
   if (args.text.trim().length === 0) {
     return false
@@ -124,10 +131,11 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   const guard = createLaunchedAgentWriteGuard(args.runtime, args.agent, {
     unprovableHost: args.unprovableHost
   })
-  const { assertBeforePromptWrite } = args
+  const { assertBeforePromptWrite, assertContinuation } = args
   const checkWrite = async (ptyId: string) => {
     await guard.beforeWrite(ptyId)
     assertBeforePromptWrite?.()
+    assertContinuation?.()
   }
   let prePasteRan = false
   const beforeWrite = async (ptyId: string) => {
@@ -146,7 +154,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   }
   // Once Enter left, a later throw (an abort during verification) cannot unsend the text.
   let submitted = false
-  // An OpenCode held-paste retry outlives the send and still writes through the guard.
+  // An OpenCode or OMP held-prompt retry outlives the send and still writes through the guard.
   let heldPromptRetry: Promise<void> | undefined
   try {
     const wait = await waitThroughBlockingPrompts(
@@ -165,8 +173,18 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       )
       return false
     }
+    const created = args.terminalCreation
+    if (assertContinuation && (!created?.ptyId || !created.incarnationId)) {
+      return false
+    }
     const sent = await args.runtime.sendTerminalAgentPrompt(args.handle, args.text, {
       inputKind: 'launch',
+      ...(assertContinuation && {
+        expectedBinding: { ptyId: created!.ptyId!, processIncarnation: created!.incarnationId! },
+        assertContinuation,
+        skipSubmitRetry: !!args.manualContinuation,
+        withholdSubmitOnDialog: true
+      }),
       // A fresh launch's composer was just seen ready; a reused pane's state is only inferred.
       composerReady: args.freshLaunch,
       beforeWrite,
@@ -174,23 +192,33 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       acceptQueued: true,
       requestId: randomUUID(),
       // Once handed over, let the pane show progress; the launch receipt does not claim turn observation.
-      observationTimeoutMs: 0,
+      observationTimeoutMs: args.manualContinuation ? undefined : 0,
       onHeldPromptRetry: (retry) => {
         heldPromptRetry = retry
       },
-      ...(args.signal
+      ...(args.signal || args.manualContinuation
         ? {
             signal: args.signal,
             onSubmitWritten: () => {
               submitted = true
+              args.manualContinuation?.unconfirmed()
             }
           }
         : {})
     })
+    const submit = sent.prompt?.submit
+    if (assertContinuation && submit && 'withheldFor' in submit) {
+      return false
+    }
+    if (args.manualContinuation && sent.accepted) {
+      args.manualContinuation.unconfirmed()
+      return sent.prompt?.stages.includes('turn_started') === true
+    }
     return sent.accepted
   } catch (error) {
     if (isAgentPromptStalledError(error) || submitted) {
-      return true
+      args.manualContinuation?.unconfirmed()
+      return !args.manualContinuation
     }
     console.warn(
       '[agent-launch] the terminal agent started, its launch prompt was not delivered',

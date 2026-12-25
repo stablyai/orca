@@ -1,86 +1,87 @@
-import { describe, expect, it, vi } from 'vitest'
-import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../../../../shared/remote-runtime/paired-request-budget'
+import { LayoutReportViewParams } from '../../../../../shared/rpc-contract/workspace-layout/workspace-layout-params'
+import type { SelectionState } from '../../sync-runtime-graph/window-workspace-views'
 import { createServerViewReport } from './server-layout-view-report'
 
-const calls = vi.hoisted((): { method: string; params: unknown }[] => [])
-
-vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
+const calls = vi.hoisted((): unknown[] => [])
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: async (_target: unknown, method: string, params: unknown) => {
-    calls.push({ method, params })
+  callRuntimeRpc: async (_target: unknown, _method: string, params: unknown) => {
+    calls.push(params)
     return { ok: true }
   }
 }))
 
-describe('paired desktop view report', () => {
-  it("names tabs and terminal panes by the server's ids, not the frames' drawn ids", () => {
-    const terminal = toWebTerminalSurfaceTabId('server-terminal')
-    const report = createServerViewReport('env-1', {
-      serverTabId: (_key, desktopTabId) => (desktopTabId === terminal ? 'server-tab' : null)
-    })
-    report.update(
-      {
-        activeGroupIdByWorktree: { ws: 'group-1' },
-        groupsByWorktree: {
-          ws: [{ id: 'group-1', activeTabId: terminal, recentTabIds: ['editor-tab', terminal] }]
-        },
-        tabsByWorktree: { ws: [{ id: terminal }] },
-        terminalLayoutsByTabId: {
-          [terminal]: { activeLeafId: 'leaf-1', expandedLeafId: null }
-        }
-      },
-      new Set(['ws'])
+/** One group per listed tab id, so a workspace's view is as large as its tab ids. */
+function reportedBatches(tabIdsByWorkspace: Record<string, string[]>) {
+  const keys = Object.keys(tabIdsByWorkspace)
+  const state: SelectionState = {
+    activeGroupIdByWorktree: Object.fromEntries(keys.map((key) => [key, 'group-0'])),
+    groupsByWorktree: Object.fromEntries(
+      Object.entries(tabIdsByWorkspace).map(([key, tabIds]) => [
+        key,
+        tabIds.map((tabId, index) => ({ id: `group-${index}`, activeTabId: tabId }))
+      ])
+    ),
+    tabsByWorktree: {},
+    terminalLayoutsByTabId: {}
+  }
+  createServerViewReport('env-1', {
+    serverTabId: (_key, desktopTabId) => desktopTabId,
+    viewId: 'main',
+    liveViewIds: () => ['main', 'second']
+  }).update(state, new Set(keys))
+  return calls.map((params) => {
+    expect(Buffer.byteLength(JSON.stringify(params))).toBeLessThanOrEqual(
+      PAIRED_REQUEST_PARAMS_MAX_BYTES
     )
-    expect(calls).toHaveLength(1)
-    expect(calls[0]).toMatchObject({
-      method: 'layout.reportView',
-      params: {
-        activeGroupByWorkspace: { ws: 'group-1' },
-        viewByWorkspace: {
-          ws: {
-            activeGroupId: 'group-1',
-            activeTabByGroup: { 'group-1': 'server-tab' },
-            recentTabsByGroup: { 'group-1': ['editor-tab', 'server-tab'] },
-            focusedLeafByTab: { 'server-terminal': 'leaf-1' },
-            expandedLeafByTab: { 'server-terminal': null }
-          }
-        }
-      }
+    const batch = LayoutReportViewParams.parse(params)
+    expect(batch).toMatchObject({
+      refresh: true,
+      viewId: 'main',
+      liveViewIds: ['main', 'second']
     })
+    return batch
+  })
+}
+
+const OVERSIZED_VIEW = Array.from({ length: 600 }, (_, index) => `${'w'.repeat(2_000)}-${index}`)
+
+describe('paired desktop view report', () => {
+  beforeEach(() => {
+    calls.length = 0
   })
 
-  it('resends a workspace whose pane focus changed, and nothing when only other records did', () => {
-    calls.length = 0
-    const report = createServerViewReport('env-1', { serverTabId: () => null })
-    const drawn = new Set(['ws'])
-    const tabs = { ws: [{ id: 'tab' }] }
-    const state = {
-      activeGroupIdByWorktree: { ws: 'group-1' },
-      groupsByWorktree: { ws: [{ id: 'group-1', activeTabId: 'tab' }] },
-      tabsByWorktree: tabs,
-      terminalLayoutsByTabId: { tab: { activeLeafId: 'leaf-1', expandedLeafId: null } }
-    }
-    report.update(state, drawn)
-    report.update(
-      {
-        ...state,
-        terminalLayoutsByTabId: { tab: { activeLeafId: 'leaf-2', expandedLeafId: null } }
-      },
-      drawn
+  it('names every workspace once across batches the host accepts', () => {
+    const keys = Array.from({ length: 1_330 }, (_, index) => `ws-é-${index}`)
+    const batches = reportedBatches(
+      Object.fromEntries(keys.map((key) => [key, [`${'é'.repeat(400)}-${key}`]]))
     )
-    expect(calls).toHaveLength(2)
-    expect(calls[1]).toMatchObject({
-      params: { viewByWorkspace: { ws: { focusedLeafByTab: { tab: 'leaf-2' } } } }
-    })
+    expect(batches).toHaveLength(2)
+    expect(batches.flatMap((batch) => Object.keys(batch.activeGroupByWorkspace))).toEqual(keys)
+    expect(
+      batches.flatMap((batch) =>
+        Object.entries(batch.viewByWorkspace ?? {}).map(
+          ([key, view]) => `${key} ${view.activeTabByGroup?.['group-0']}`
+        )
+      )
+    ).toEqual(keys.map((key) => `${key} ${'é'.repeat(400)}-${key}`))
+  })
 
-    const focused = {
-      ...state,
-      terminalLayoutsByTabId: { tab: { activeLeafId: 'leaf-2', expandedLeafId: null } }
-    }
-    report.update({ ...focused, tabsByWorktree: { ...tabs, other: [{ id: 'other-tab' }] } }, drawn)
-    expect(calls).toHaveLength(2)
+  it('leaves out only a workspace whose own view the host would refuse', () => {
+    const batches = reportedBatches({ over: OVERSIZED_VIEW, ok: ['tab-ok'] })
+    expect(batches.map((batch) => Object.keys(batch.viewByWorkspace ?? {}))).toEqual([['ok']])
+  })
+
+  it('still names the live windows when no workspace fits', () => {
+    expect(reportedBatches({ over: OVERSIZED_VIEW })).toEqual([
+      {
+        activeGroupByWorkspace: {},
+        refresh: true,
+        viewId: 'main',
+        liveViewIds: ['main', 'second']
+      }
+    ])
   })
 })

@@ -12,9 +12,8 @@ import { structuredAgentSettingsEnv } from '../../../../agent-session/environmen
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 
-/** The account-home variable as `provider`'s chat launch sets it, so a sign-in terminal writes where
- *  the chat reads; only for a native-local, non-Claude/Codex chat. `launchEnv` is the
- *  agent's configured overlay; nothing else of it leaves the host. */
+/** The account-home variable and allowed edition selector as the chat sets them, so a sign-in
+ *  terminal authenticates against the same account and site. Do not expose the rest of launchEnv. */
 export function agentSessionSignInAccountEnv(
   provider: string,
   home: AgentSessionAccountHome,
@@ -39,7 +38,20 @@ export function agentSessionSignInAccountEnv(
   }
   const variable = account.pin.accountHomeVariable
   const value = account.environment(home, launchEnv)[variable]
-  return value === undefined ? {} : { [variable]: value }
+  const env: Record<string, string> = value === undefined ? {} : { [variable]: value }
+  if (provider === 'codebuddy') {
+    const edition = launchEnv.CODEBUDDY_INTERNET_ENVIRONMENT
+    // Pass only documented edition values, never arbitrary settings or credentials.
+    if (
+      edition === 'internal' ||
+      edition === 'ioa' ||
+      edition === 'cloudhosted' ||
+      edition === 'selfhosted'
+    ) {
+      env.CODEBUDDY_INTERNET_ENVIRONMENT = edition
+    }
+  }
+  return env
 }
 
 export const STRUCTURED_AGENT_SESSION_SIGN_IN_ENV_METHODS = [

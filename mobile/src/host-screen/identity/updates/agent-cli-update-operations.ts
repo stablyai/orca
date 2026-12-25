@@ -2,6 +2,7 @@
 import * as z from 'zod'
 import {
   isAgentCliUpdateAgent,
+  type AgentCliChannelLag,
   type AgentCliUpdate,
   type AgentCliUpdateAgent,
   type AgentCliUpdateCheckResult,
@@ -15,6 +16,7 @@ const UpdateSchema = z.looseObject({
   installedVersion: z.string(),
   latestVersion: z.string(),
   command: z.string(),
+  message: z.string().optional().catch(undefined),
   runnable: z.boolean(),
   models: z
     .array(z.looseObject({ id: z.string(), name: z.string(), minVersion: z.string() }))
@@ -22,36 +24,66 @@ const UpdateSchema = z.looseObject({
     .catch(undefined)
 })
 
+const ChannelLagSchema = z.looseObject({
+  agent: z.string(),
+  installedVersion: z.string(),
+  channelLatestVersion: z.string(),
+  models: z.array(z.looseObject({ id: z.string(), name: z.string(), minVersion: z.string() })),
+  switchCommand: z.string().optional().catch(undefined)
+})
+
 // One malformed or unknown-agent row drops alone, so a newer host's extra agent never hides the rest.
 const UpdatesSchema = z
   .looseObject({
     updates: z.array(z.unknown()),
-    current: z.array(z.unknown()).optional().catch(undefined)
+    current: z.array(z.unknown()).optional().catch(undefined),
+    channelLags: z.array(z.unknown()).optional().catch(undefined)
   })
-  .transform(({ updates, current }): AgentCliUpdateCheckResult => ({
-    updates: updates.flatMap(readUpdate),
-    ...(current
-      ? {
-          current: current.filter(
-            (agent): agent is AgentCliUpdateAgent =>
-              typeof agent === 'string' && isAgentCliUpdateAgent(agent)
-          )
-        }
-      : {})
-  }))
+  .transform(({ updates, current, channelLags }): AgentCliUpdateCheckResult => {
+    const lags = channelLags?.flatMap(readChannelLag)
+    return {
+      updates: updates.flatMap(readUpdate),
+      ...(current
+        ? {
+            current: current.filter(
+              (a): a is AgentCliUpdateAgent => typeof a === 'string' && isAgentCliUpdateAgent(a)
+            )
+          }
+        : {}),
+      ...(lags?.length ? { channelLags: lags } : {})
+    }
+  })
+
+function readChannelLag(raw: unknown): AgentCliChannelLag[] {
+  const parsed = ChannelLagSchema.safeParse(raw)
+  if (!parsed.success || !isAgentCliUpdateAgent(parsed.data.agent)) {
+    return []
+  }
+  const { agent, installedVersion, channelLatestVersion, models, switchCommand } = parsed.data
+  return [
+    {
+      agent,
+      installedVersion,
+      channelLatestVersion,
+      models,
+      ...(switchCommand ? { switchCommand } : {})
+    }
+  ]
+}
 
 function readUpdate(raw: unknown): AgentCliUpdate[] {
   const parsed = UpdateSchema.safeParse(raw)
   if (!parsed.success || !isAgentCliUpdateAgent(parsed.data.agent)) {
     return []
   }
-  const { agent, installedVersion, latestVersion, command, runnable, models } = parsed.data
+  const { agent, installedVersion, latestVersion, command, message, runnable, models } = parsed.data
   return [
     {
       agent,
       installedVersion,
       latestVersion,
       command,
+      ...(message ? { message } : {}),
       runnable,
       ...(models ? { models } : {})
     }
@@ -59,9 +91,21 @@ function readUpdate(raw: unknown): AgentCliUpdate[] {
 }
 
 const RunResultSchema = z
-  .looseObject({ ok: z.boolean(), output: z.string().catch(''), command: z.string().optional() })
-  .transform(({ ok, output, command }): AgentCliUpdateRunResult =>
-    ok ? { ok: true } : { ok: false, output, ...(command ? { command } : {}) }
+  .looseObject({
+    ok: z.boolean(),
+    output: z.string().catch(''),
+    command: z.string().optional(),
+    latestVersion: z.string().optional().catch(undefined)
+  })
+  .transform(({ ok, output, command, latestVersion }): AgentCliUpdateRunResult =>
+    ok
+      ? { ok: true }
+      : {
+          ok: false,
+          output,
+          ...(command ? { command } : {}),
+          ...(latestVersion ? { latestVersion } : {})
+        }
   )
 
 export const agentCliUpdatesCheck = bindDeferredRpcOperation(

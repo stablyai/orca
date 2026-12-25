@@ -8,7 +8,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { exportJWK, generateKeyPair, importJWK, type KeyLike } from 'jose'
@@ -41,6 +41,7 @@ import {
   waitFor,
   type Host
 } from './harness-mvp-object'
+import { writeDevVars } from './dev-server'
 import { drainCheck, heartbeatCheck, keepaliveCheck, keepaliveExpiredSilentCheck, keepaliveProbeCheck, objectHealthCheck } from './mvp-object-hardening'
 import { replayCheck, rotationCheck } from './mvp-object-replay'
 
@@ -70,25 +71,22 @@ async function main(): Promise<void> {
   })
   await new Promise<void>((r) => jwks.listen(0, '127.0.0.1', () => r()))
   const jwksUrl = `http://127.0.0.1:${(jwks.address() as { port: number }).port}/jwks`
-  writeFileSync(
-    new URL('../.dev.vars', import.meta.url),
-    [
-      'EDGE_BACKEND=object',
-      `ADMIN_SIGNING_KEY=${SIGNING_KEY}`,
-      `ADMIN_SIGNING_KEY_NEXT=${NEXT_SIGNING_KEY}`,
-      `ERASE_SIGNING_KEY=${ERASE_KEY}`,
-      `ERASE_ISSUER=${ERASER}`,
-      `ADMIN_ISSUER=${DIRECTOR}`,
-      `RELAY_JWKS_URL=${jwksUrl}`,
-      `RELAY_AUTH_ISSUER=${ISSUER}`,
-      'PING_INTERVAL_MS=3000',
-      'SILENCE_TIMEOUT_MS=9000',
-      'ORPHAN_GRACE_MS=4000',
-      // The daily sweep every 3 s (it then runs under the whole flow), wiping hosts gone 6 s.
-      'SWEEP_INTERVAL_MS=3000',
-      'LEFT_RETENTION_MS=6000'
-    ].join('\n')
-  )
+  const restoreDevVars = writeDevVars([
+    'EDGE_BACKEND=object',
+    `ADMIN_SIGNING_KEY=${SIGNING_KEY}`,
+    `ADMIN_SIGNING_KEY_NEXT=${NEXT_SIGNING_KEY}`,
+    `ERASE_SIGNING_KEY=${ERASE_KEY}`,
+    `ERASE_ISSUER=${ERASER}`,
+    `ADMIN_ISSUER=${DIRECTOR}`,
+    `RELAY_JWKS_URL=${jwksUrl}`,
+    `RELAY_AUTH_ISSUER=${ISSUER}`,
+    'PING_INTERVAL_MS=3000',
+    'SILENCE_TIMEOUT_MS=9000',
+    'ORPHAN_GRACE_MS=4000',
+    // The daily sweep every 3 s (it then runs under the whole flow), wiping hosts gone 6 s.
+    'SWEEP_INTERVAL_MS=3000',
+    'LEFT_RETENTION_MS=6000'
+  ])
   const stateDir = mkdtempSync(join(tmpdir(), 'relay-edge-mvp-object-'))
   const dev: ChildProcess = spawn(
     'npx',
@@ -116,6 +114,7 @@ async function main(): Promise<void> {
     console.error(devLog.split('\n').filter((l) => /error|exception/i.test(l)).slice(-20).join('\n'))
     process.exitCode = 1
   } finally {
+    restoreDevVars()
     dev.kill('SIGINT')
     jwks.close()
     await sleep(500)
@@ -130,7 +129,7 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
   const jwt = await mint(key, host.relayHostId)
   const id = host.relayHostId
 
-  // P2: admin calls are authenticated, bound to their body and op, and epochs only move forward.
+  // Admin calls are authenticated, bound to their body and op, and epochs only move forward.
   {
     const body = { userId: USER, relayHostId: id, cellId: 'edge', assignmentEpoch: EPOCH, devices: [] }
     const wrongKey = await adminCall('assign', body, { key: randomBytes(36).toString('base64url') })
@@ -148,7 +147,7 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
     record('P2 push applied; retry unchanged; older epoch 409 stale; same epoch other cell 409', ok.json?.outcome === 'applied' && again.json?.outcome === 'unchanged' && stale.status === 409 && stale.json?.outcome === 'stale' && conflict.status === 409, `${ok.json?.outcome}/${again.json?.outcome}/${stale.status}:${stale.json?.outcome}/${conflict.status}`)
   }
 
-  // E1: fetched JWKS + issuer; wrong issuer is 401 before the upgrade (local only: the deployed
+  // Fetched JWKS + issuer; wrong issuer is 401 before the upgrade (local only: the deployed
   // test Worker uses an inline JWKS without an issuer).
   if (!remote) {
     const bad = new WebSocket(`${WS_ORIGIN}/v1/host/control`, {
@@ -157,7 +156,7 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
     const status = await new Promise<number>((res) => bad.on('unexpected-response', (_q, r) => res(r.statusCode ?? 0)))
     record('E1 JWKS fetched from URL; wrong issuer refused 401', status === 401 && jwksHits() >= 1, `status=${status} jwksFetches=${jwksHits()}`)
   }
-  // E12: frames over the cells' limits close 1009 (control 1 MiB; splices 8 MiB).
+  // Frames over the cells' limits close 1009 (control 1 MiB; splices 8 MiB).
   {
     const big = new WebSocket(`${WS_ORIGIN}/v1/host/control`, { headers: { authorization: `Bearer ${jwt}` }, perMessageDeflate: false })
     big.on('error', () => {})
@@ -179,7 +178,7 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
   main.attach(ack.generation)
   record('E1 hello at the pushed epoch is accepted (shipped client)', ack.generation >= 1, `generation=${ack.generation}`)
 
-  // E2 on object storage: invite, install, resume, confirm (shipped strict parsers).
+  // On object storage: invite, install, resume, confirm (shipped strict parsers).
   const invite = await main.client.createInvite('device-a').catch((e: Error) => e)
   record('E2 invite-create returns a strict invite-created', !(invite instanceof Error) && typeof invite.inviteToken === 'string', invite instanceof Error ? invite.message : `max=${invite.maxAttempts}`)
   if (invite instanceof Error) { return }
@@ -203,7 +202,7 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
   await waitFor(() => unknown.state.closed !== null, 2000)
   record('E2 unknown credential: relay-hello{ok:false,4401} and close 4401', unknown.state.hello?.code === 4401 && unknown.state.closed === 4401, `close=${unknown.state.closed}`)
 
-  // P3: credentials survive a move away and back. The director exports (refused while the desktop
+  // Credentials survive a move away and back. The director exports (refused while the desktop
   // is connected; freezes the host), writes Postgres, places the host, then fences the edge.
   const leftover = await main.client.createInvite('device-b').catch((e: Error) => e)
   const busyExport = await adminCall('export', { relayHostId: id })
@@ -238,13 +237,13 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
     record('P3 an invite from the earlier stay is void after the move back (4401)', stalePhone.state.closed === 4401, `close=${stalePhone.state.closed}`)
   }
 
-  // E2: revoke; the revoked token is refused.
+  // Revoke; the revoked token is refused.
   const revoked = await back.client.revokeDevice('device-a').then(() => 'ok').catch((e: Error) => e.message)
   const afterRevoke = await phoneOutcome(id, resumeToken)
   await waitFor(() => afterRevoke.state.closed !== null, 2000)
   record('E2 revoke, then the revoked token is refused 4401', revoked === 'ok' && afterRevoke.state.closed === 4401, `revoke=${revoked} close=${afterRevoke.state.closed}`)
 
-  // P4: erasure refused while live; then everything goes.
+  // Erasure refused while live; then everything goes.
   const busy = await adminCall('erase', { userId: USER, relayHostId: id })
   const otherUser = await adminCall('erase', { userId: 'someone-else', relayHostId: id })
   back.client.closeNow()
@@ -262,12 +261,12 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
   await waitFor(() => ghost.events.closes.length > 0, 3000)
   record(
     'P4 erase: busy while live, mismatch for another user, then erased; no data left; hello 4409',
-    busy.json?.outcome === 'busy' && otherUser.json?.outcome === 'mismatch' && erased.json?.outcome === 'erased' && afterErase.json?.assignment === null && (afterErase.json?.devices as unknown[]).length === 0 && g instanceof Error && ghost.events.closes.includes(4409),
+    busy.json?.outcome === 'busy' && otherUser.json?.outcome === 'mismatch' && erased.json?.outcome === 'erased' && afterErase.json?.assignment === null && (afterErase.json.devices as unknown[]).length === 0 && g instanceof Error && ghost.events.closes.includes(4409),
     `${busy.json?.outcome}/${otherUser.json?.outcome}/${erased.json?.outcome} left=${JSON.stringify(afterErase.json)} hello=${ghost.events.closes}`
   )
 }
 
-// E10 (local only: short sweep and retention): a host that moved away is wiped by its sweep.
+// Local only (short sweep and retention): a host that moved away is wiped by its sweep.
 async function sweepCheck(): Promise<void> {
   const id = newHost().relayHostId
   const away = await assign(id, 'c10', 5)
@@ -276,13 +275,11 @@ async function sweepCheck(): Promise<void> {
   record('E10 sweep wipes an object whose host left past the retention (older epoch now applies)', away.json?.outcome === 'applied' && after.json?.outcome === 'applied', `${away.json?.outcome}/${after.json?.outcome}`)
 }
 
-// E11 (local only): a phone for a host nobody pushed is sent to the director without any object
+// Local only: a phone for a host nobody pushed is sent to the director without any object
 // storage; unauthenticated upgrades are limited per source (local limit 60/min).
 async function preAuthCheck(stateDir: string): Promise<void> {
   const list = () => readdirSync(stateDir, { recursive: true }).map(String).filter((f) => f.endsWith('.sqlite'))
-  const files = () => list().length
   const beforeList = new Set(list())
-  const before = files()
   const stray = await phoneOutcome(newHost().relayHostId, b64url(randomBytes(32)))
   await waitFor(() => stray.state.closed !== null, 3000)
   await sleep(500)

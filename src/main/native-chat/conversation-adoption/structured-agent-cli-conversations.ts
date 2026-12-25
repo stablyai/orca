@@ -4,10 +4,13 @@ import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { TUI_AGENT_CONFIG } from '../../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  getTuiAgentDetectCommands,
+  TUI_AGENT_CONFIG
+} from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { sessionIdFromFileName } from '../../ai-vault/parsing/session-scanner-accumulator'
 
 export type StructuredAgentTranscriptImportSettings = {
@@ -21,6 +24,8 @@ export type StructuredAgentTranscriptImport = {
   accountHomeCandidates: (input: {
     settings: StructuredAgentTranscriptImportSettings
     selectedAccountHome: AgentSessionAccountHome
+    providerSessionId?: string
+    transcriptPath?: string
   }) => AgentSessionAccountHome[] | Promise<AgentSessionAccountHome[]>
   /** Admission and lookup share one store path; null means this account has none. */
   conversationStore: (input: {
@@ -87,17 +92,27 @@ export function directoryTranscriptImport(directories: {
   }
 }
 
-/** null permits any conversation, e.g. bare --continue. */
-export type StructuredAgentResumeInvocation = { target: string | null }
+/** null permits any conversation, e.g. bare --continue.
+ *  `scope: 'cwd'` marks targetless invocations that only resume sessions in the process's
+ *  working directory (e.g. `claude --continue`).
+ *  `opensPicker` marks targetless invocations where the user picks inside the CLI, from any project
+ *  (e.g. bare `claude --resume`); only a chat that may still be writing refuses one. */
+export type StructuredAgentResumeInvocation = {
+  target: string | null
+  scope?: 'cwd'
+  opensPicker?: true
+}
 
 export type StructuredAgentSessionHistory = {
   /** One CLI may own rows under several names; these also identify terminal-resume binaries. */
   rowAgents: readonly AiVaultAgent[]
   /** Terminal-resume agents when this CLI has no Session History scanner row agent yet. */
   resumeAgents?: readonly TuiAgent[]
-  rowSessionId: (link: AgentSessionProviderHandleLink) => string
-  /** Receives only the words before the agent's `--` terminator; the rest is prompt text. */
+  rowSessionId: (link: { handle: Pick<AgentSessionProviderHandle, 'nativeId'> }) => string
+  /** Receives only the words before `--` unless `parseResumeAfterTerminator` is set. */
   parseResumeArgs: (args: readonly string[]) => StructuredAgentResumeInvocation | null
+  /** Pass full argv including `--` when the CLI can still parse resume flags after `--`. */
+  parseResumeAfterTerminator?: true
   /** Defaults to case-insensitive rowSessionId equality. */
   resumeTargetMatches?: (target: string, rowSessionId: string) => boolean
 }
@@ -112,10 +127,16 @@ export function sessionHistoryBinaryNames(history: StructuredAgentSessionHistory
   const agents: readonly TuiAgent[] = history.resumeAgents?.length
     ? [...new Set<TuiAgent>([...history.rowAgents, ...history.resumeAgents])]
     : history.rowAgents
-  return agents.flatMap((agent) => {
-    const binary = TUI_AGENT_CONFIG[agent].expectedProcess.toLowerCase()
-    return [binary, `${binary}.exe`]
-  })
+  const binaries = new Set<string>()
+  for (const agent of agents) {
+    const config = TUI_AGENT_CONFIG[agent]
+    for (const command of [config.expectedProcess, ...getTuiAgentDetectCommands(config)]) {
+      const binary = command.toLowerCase()
+      binaries.add(binary)
+      binaries.add(`${binary}.exe`)
+    }
+  }
+  return [...binaries]
 }
 
 /** Marker flags match case-insensitively; another option is never a target. */
@@ -159,6 +180,15 @@ export function resumeInvocationFromOptions(
     args,
     args.findIndex((token) => options.markers.includes(token))
   )
+}
+
+const SESSION_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** For CLIs that read a non-UUID resume value as a session title, which may name any of the folder's sessions. */
+export function titleSearchResumeAsTargetless(
+  invocation: StructuredAgentResumeInvocation | null
+): StructuredAgentResumeInvocation | null {
+  return invocation?.target && !SESSION_UUID.test(invocation.target) ? { target: null } : invocation
 }
 
 /** Match session IDs, ID prefixes or transcript paths against History’s filename ID. */

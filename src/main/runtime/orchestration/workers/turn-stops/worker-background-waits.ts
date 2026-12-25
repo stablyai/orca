@@ -291,8 +291,9 @@ export class WorkerBackgroundWaits {
     return this.workersOf(paneKey, row).filter(
       (worker) =>
         worker.target.kind !== 'local' ||
-        (worker.db.getWorkerDispatch(worker.target.dispatch.id)?.state !== 'starting' &&
-          !worker.db.isWorkerStopRequested(worker.target.dispatch.id))
+        (worker.db.workerDispatches.getWorkerDispatch(worker.target.dispatch.id)?.state !==
+          'starting' &&
+          !worker.db.workerStops.isWorkerStopRequested(worker.target.dispatch.id))
     )
   }
 

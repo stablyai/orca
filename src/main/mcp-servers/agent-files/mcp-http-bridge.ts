@@ -1,6 +1,7 @@
 import type { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
 import { normalizeMcpToolsListResult } from '../../../shared/mcp-servers/mcp-antigravity-schema'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   cancelledRequestId,
   createHttpTransport,
@@ -19,7 +20,7 @@ import {
   type UpstreamTransport
 } from './mcp-http-bridge-protocol'
 
-export type { Connect, HttpConnection, UpstreamTransport } from './mcp-http-bridge-protocol'
+export type { Connect, UpstreamTransport } from './mcp-http-bridge-protocol'
 
 /**
  * stdio to a Streamable HTTP server. When a send fails (Orca restarted, so its relay moved and its
@@ -50,7 +51,9 @@ export class HttpBridge {
   >()
 
   constructor(
-    private readonly stdio: Pick<StdioServerTransport, 'onmessage' | 'start' | 'send' | 'close'>,
+    private readonly stdio: Pick<StdioServerTransport, 'onmessage' | 'start' | 'send' | 'close'> & {
+      onerror?: StdioServerTransport['onerror']
+    },
     private readonly first: HttpConnection,
     private readonly connect: Connect,
     private readonly createTransport: (
@@ -62,6 +65,7 @@ export class HttpBridge {
 
   async run(ended: Promise<void> = waitForShutdown()): Promise<void> {
     this.install(await this.create(this.first))
+    this.stdio.onerror = (error) => console.warn('[mcp-bridge] stdio error:', error)
     this.stdio.onmessage = (message) => {
       // The handshake goes in order; everything after it goes as it comes, so a long call never
       // holds up a cancellation.
@@ -74,10 +78,8 @@ export class HttpBridge {
     await this.stdio.start()
     await ended
     this.closed = true
-    const upstream = this.upstream
-    this.upstream = null
-    const reopeningUpstream = this.reopeningUpstream
-    this.reopeningUpstream = null
+    const { upstream, reopeningUpstream } = this
+    this.upstream = this.reopeningUpstream = null
     const closeError = new Error('The MCP bridge closed.')
     if (upstream) {
       this.failPendingFor(upstream, closeError)
@@ -246,7 +248,7 @@ export class HttpBridge {
   }
 
   private sendError(id: string | number, error: unknown): void {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     void this.stdio.send({ jsonrpc: '2.0', id, error: { code: -32000, message } }).catch(() => {})
   }
 
@@ -256,14 +258,16 @@ export class HttpBridge {
     }
   }
 
+  private ensureOpen(): void {
+    if (this.closed) {
+      throw new Error('The MCP bridge closed.')
+    }
+  }
+
   private async reopen(failed: JSONRPCMessage): Promise<void> {
-    if (this.closed) {
-      throw new Error('The MCP bridge closed.')
-    }
+    this.ensureOpen()
     const connection = await this.connect()
-    if (this.closed) {
-      throw new Error('The MCP bridge closed.')
-    }
+    this.ensureOpen()
     if (!connection.on || !('url' in connection)) {
       throw new Error('This server is no longer on for this session.')
     }
@@ -298,9 +302,7 @@ export class HttpBridge {
     upstream: UpstreamTransport,
     handshake: JSONRPCMessage & { id: string | number }
   ): Promise<void> {
-    if (this.closed) {
-      throw new Error('The MCP bridge closed.')
-    }
+    this.ensureOpen()
     const id = `${RECONNECT_ID}${this.generation + 1}`
     // One deadline for the whole replay: a send that never settles would otherwise hold `reopening`,
     // and every message waiting behind it, for good.

@@ -42,7 +42,7 @@ export {
   holdClosedStructuredAgentSessionSends,
   holdRestartedStructuredAgentSessionSends
 } from '../delivery/structured-agent-session-queued-pause'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 
 export type StructuredAgentSessionLifetimeContext = {
   deps: StructuredAgentSessionHostDeps
@@ -80,6 +80,8 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
   if (onlyIf && child.close) {
     return
   }
+  const quitCuts =
+    'quit' in ending && ending.quit ? await runningRootTurnItemId(session.journal) : null
   if (!child.close) {
     const endedWork = await stopEndsWork(context, sessionId, session, ending)
     if (
@@ -92,9 +94,17 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
     const recorded = endedWork
       ? recordStopEvent(context, sessionId, session, ending, endedWork.turnId)
       : Promise.resolve(null)
+    const resting =
+      ('resting' in ending && ending.resting) ||
+      ('quit' in ending &&
+        ending.quit !== undefined &&
+        quitCuts === null &&
+        context.deps.adapter.holdsDispatch?.(sessionId) !== true)
     child.close = {
       cause,
+      ...('evictedBy' in ending && ending.evictedBy ? { evictedBy: ending.evictedBy } : {}),
       ...('quit' in ending && ending.quit ? { quit: true as const } : {}),
+      ...(resting ? { resting: true as const } : {}),
       reason: ('reason' in ending ? ending.reason : undefined) ?? null,
       ...('failure' in ending && ending.failure ? { failure: ending.failure } : {}),
       recorded,
@@ -109,8 +119,6 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
   }
   const { close } = child
   session.workChanged?.()
-  const quitCuts =
-    'quit' in ending && ending.quit ? await runningRootTurnItemId(session.journal) : null
   try {
     if (context.restartWitness) {
       await snapshotBeforeStructuredAgentSessionStop(
@@ -265,6 +273,7 @@ export async function evictOwnedStructuredAgentSessions(
           if (!(await detachKeptAgentUnderSerialize(context, sessionId))) {
             await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, {
               cause: 'evict',
+              evictedBy: `host-${trigger}`,
               quit: trigger
             })
           }

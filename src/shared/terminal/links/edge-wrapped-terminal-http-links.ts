@@ -1,5 +1,8 @@
-import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import { TERMINAL_HTTP_URL_MAX_LENGTH } from './terminal-http-link-limits'
+import {
+  hasHttpUrlWordBoundary,
+  readUnderscoreEmphasisOpener
+} from './terminal-http-url-extraction'
 import { translateLineWithColumns, type WrappedLogicalLine } from './wrapped-terminal-link-ranges'
 import type { TerminalLinkBuffer, TerminalLinkBufferLine } from './terminal-link-buffer'
 
@@ -9,6 +12,7 @@ const HTTP_STATUS_ROW_PATTERN = /^HTTP\/\d(?:\.\d)?:\d{3}(?:\s|$)/i
 const VERTICAL_LAYOUT_FRAME_PATTERN = /[│┃║╎╏┆┇┊┋|]/
 const EMPTY_LABEL_ROW_PATTERN = /^[^\s:][^:]*:$/
 const LABEL_WITH_SPACING_ROW_PATTERN = /^[^\s:][^:]*:\s/
+const LIST_VALUE_URL_ROW_PATTERN = /^ *[^\s:][^:]*:\s+https?:\/\/[^\s/?#]+[/?#]\S*$/i
 const NON_BLANK_ROW_PATTERN = /\S/
 const SINGLE_TOKEN_ROW_PATTERN = /^ *\S+\s*$/
 
@@ -32,8 +36,11 @@ type TrimmedTranslatedLine = {
 
 function trimRightTranslatedLine(line: TerminalLinkBufferLine): TrimmedTranslatedLine | null {
   const translated = translateLineWithColumns(line)
-  const endIndex = translated.text.trimEnd().length
-  if (!endIndex) {
+  let endIndex = translated.text.length
+  while (endIndex > 0 && /\s/.test(translated.text[endIndex - 1])) {
+    endIndex--
+  }
+  if (endIndex === 0) {
     return null
   }
   return {
@@ -47,8 +54,13 @@ function trimRightTranslatedLine(line: TerminalLinkBufferLine): TrimmedTranslate
   }
 }
 
-function isAsciiWordCode(code: number): boolean {
-  return /[A-Za-z0-9_]/.test(String.fromCharCode(code))
+function firstCellWidth(row: TrimmedTranslatedLine, padding: number): number {
+  const firstColumn = row.columns[padding]
+  if (firstColumn === undefined) {
+    return 0
+  }
+  const nextColumn = row.columns.find((column) => column > firstColumn)
+  return nextColumn === undefined ? 0 : nextColumn - firstColumn
 }
 
 function findHttpSchemeIndex(text: string): number {
@@ -62,7 +74,7 @@ function findHttpSchemeIndex(text: string): number {
       return -1
     }
     const schemeIndex = searchStart + relativeIndex
-    if (schemeIndex === 0 || !isAsciiWordCode(text.charCodeAt(schemeIndex - 1))) {
+    if (hasHttpUrlWordBoundary(text, schemeIndex)) {
       return schemeIndex
     }
     searchStart = schemeIndex + 1
@@ -70,111 +82,37 @@ function findHttpSchemeIndex(text: string): number {
   return -1
 }
 
-function isNonUrlContinuationRow(
+function rowsCanContinueAtTerminalEdge(
+  row: TrimmedTranslatedLine,
   nextRow: TrimmedTranslatedLine,
   padding: number,
   rightPadding: number,
-  urlText: string,
-  allowFormatListContinuation: boolean
+  listValueColumn: number | undefined
 ): boolean {
+  // A cursor-positioned label is not continuation evidence even after an edge-ending URL.
   // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView (Chrome 74) has no Array#at
   const nextColumnAfterText: number | undefined = nextRow.columns[nextRow.columns.length - 1]
   const nextRowText = nextRow.text.slice(padding)
   const nextRowReachesEdge =
     nextColumnAfterText !== undefined && nextColumnAfterText >= nextRow.lineLength - rightPadding
-  const trimmedNext = nextRowText.trimStart()
-  const isPathContinuation = trimmedNext.startsWith('//') && urlHasStartedItsPath(urlText)
   const isLabelRow =
     LABEL_WITH_SPACING_ROW_PATTERN.test(nextRowText) ||
     ((EMPTY_LABEL_ROW_PATTERN.test(nextRowText) || HTTP_STATUS_ROW_PATTERN.test(nextRowText)) &&
       !nextRowReachesEdge)
-  return (
-    isLabelRow ||
-    HTTP_SCHEME_START_PATTERN.test(trimmedNext) ||
-    (isWindowsAbsolutePathLike(trimmedNext) && !allowFormatListContinuation && !isPathContinuation)
-  )
-}
-
-function urlFragmentFromTranslatedRow(
-  translated: TrimmedTranslatedLine,
-  startIndex: number,
-  stripLeadingWhitespace: boolean
-): { text: string; columns: number[] } {
-  const rawFragment = translated.text.slice(startIndex)
-  const indent = stripLeadingWhitespace ? rawFragment.length - rawFragment.trimStart().length : 0
-  return {
-    text: rawFragment.slice(indent),
-    columns: translated.columns.slice(startIndex + indent)
+  if (isLabelRow || HTTP_SCHEME_START_PATTERN.test(nextRowText) || nextRow.padding !== padding) {
+    return false
   }
-}
-
-function urlHasStartedItsPath(url: string): boolean {
-  return /^https?:\/\/[^/?#]+[/?#]/i.test(url)
-}
-
-function isSafeAuthorityContinuation(urlText: string, nextText: string): boolean {
-  const host = /^https?:\/\/(.*)$/i.exec(urlText)?.[1]
-  return Boolean(
-    host &&
-    nextText.startsWith('.') &&
-    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?:[/?#]\S*)?$/i.test(
-      `${host}${nextText}`
-    )
-  )
-}
-
-function isPowerShellFormatListHangingIndent(
-  startRow: TrimmedTranslatedLine,
-  nextRow: TrimmedTranslatedLine,
-  padding: number,
-  urlText: string
-): boolean {
-  const schemeIndex = findHttpSchemeIndex(startRow.text)
-  const remainder = nextRow.text.slice(padding)
-  return (
-    schemeIndex > startRow.padding &&
-    LABEL_WITH_SPACING_ROW_PATTERN.test(startRow.text.slice(startRow.padding, schemeIndex)) &&
-    nextRow.padding === schemeIndex &&
-    nextRow.padding === padding &&
-    remainder.length > 0 &&
-    !/\s/.test(remainder) &&
-    urlHasStartedItsPath(urlText)
-  )
-}
-
-function rowsCanContinueAtTerminalEdge(
-  row: TrimmedTranslatedLine,
-  startRow: TrimmedTranslatedLine,
-  nextRow: TrimmedTranslatedLine,
-  padding: number,
-  rightPadding: number,
-  urlText: string
-): boolean {
   // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView (Chrome 74) has no Array#at
   const columnAfterText: number | undefined = row.columns[row.columns.length - 1]
-  const isNearTerminalEdge =
-    columnAfterText !== undefined && columnAfterText >= row.lineLength - rightPadding - 1
-  const isFormatListContinuation =
-    !row.hasWrittenRightPadding &&
-    isNearTerminalEdge &&
-    isPowerShellFormatListHangingIndent(startRow, nextRow, padding, urlText)
-  // A cursor-positioned label is not continuation evidence even after an edge-ending URL.
-  if (isNonUrlContinuationRow(nextRow, padding, rightPadding, urlText, isFormatListContinuation)) {
-    return false
-  }
-  // Format-List alignment plus an unwritten final cell near the edge identifies wrapped values.
-  if (isFormatListContinuation) {
+  // PowerShell lists never write the last column and align a wrapped value under its first character.
+  if (
+    padding === listValueColumn &&
+    columnAfterText === row.lineLength - 1 &&
+    SINGLE_TOKEN_ROW_PATTERN.test(nextRow.text)
+  ) {
     return true
   }
-  // Other hard-newline continuations need an ended authority and terminal-edge evidence.
-  if (
-    (rightPadding > 0 && !row.hasWrittenRightPadding) ||
-    (!urlHasStartedItsPath(urlText) &&
-      !isSafeAuthorityContinuation(urlText, nextRow.text.slice(padding)))
-  ) {
-    return false
-  }
-  if (nextRow.padding !== padding) {
+  if (rightPadding > 0 && !row.hasWrittenRightPadding) {
     return false
   }
   const rightEdge = row.lineLength - rightPadding
@@ -185,19 +123,14 @@ function rowsCanContinueAtTerminalEdge(
   ) {
     return false
   }
-  const firstColumn = nextRow.columns[padding]
-  const nextColumn = nextRow.columns.find((column) => column > (firstColumn ?? Infinity))
-  return (
-    columnAfterText >= rightEdge ||
-    (firstColumn !== undefined && nextColumn !== undefined && nextColumn - firstColumn > 1)
-  )
+  return columnAfterText >= rightEdge || firstCellWidth(nextRow, padding) > 1
 }
 
 export function buildEdgeWrappedHttpLogicalLineCandidates(
   buffer: TerminalLinkBuffer,
   bufferLineNumber: number
 ): WrappedLogicalLine[] {
-  // Without xterm wrap metadata, join at the terminal edge and also join PowerShell hanging-indent or cut-off remainders.
+  // Without xterm wrap metadata, accept cursor-positioned continuation only when preceding rows reach the edge.
   const currentY = bufferLineNumber - 1
   const currentLine = buffer.getLine(currentY)
   if (!currentLine) {
@@ -256,13 +189,21 @@ export function buildEdgeWrappedHttpLogicalLineCandidates(
       continue
     }
 
+    const listValueColumn = LIST_VALUE_URL_ROW_PATTERN.test(start.text)
+      ? start.columns[schemeIndex]
+      : undefined
+    // Keep any leading `_` emphasis opener so the URL scanner trims the matching closer on the last row.
+    const openerLength = readUnderscoreEmphasisOpener(start.text, schemeIndex).length
     let text = ''
     let exceedsLengthLimit = false
     const rows: WrappedLogicalLine['rows'] = []
     for (let rowY = startY; rowY < startY + maxRows; rowY++) {
       const line = buffer.getLine(rowY)
       const translated = getTranslatedLine(rowY)
-      if (!line || !translated || VERTICAL_LAYOUT_FRAME_PATTERN.test(translated.text)) {
+      if (!line || !translated) {
+        break
+      }
+      if (VERTICAL_LAYOUT_FRAME_PATTERN.test(translated.text)) {
         break
       }
       if (
@@ -270,43 +211,34 @@ export function buildEdgeWrappedHttpLogicalLineCandidates(
         !line.isWrapped &&
         !rowsCanContinueAtTerminalEdge(
           getTranslatedLine(rowY - 1)!,
-          start,
           translated,
           continuationPadding,
           rightPadding,
-          text
+          listValueColumn
         )
       ) {
         break
       }
       const fragmentStartIndex =
-        rowY === startY ? schemeIndex : line.isWrapped ? 0 : continuationPadding
-      const fragment = urlFragmentFromTranslatedRow(
-        translated,
-        fragmentStartIndex,
-        rowY > startY && !line.isWrapped
-      )
-      if (!fragment.text) {
-        break
-      }
-      const whitespaceIndex = fragment.text.search(/\s/)
-      const possibleUrlFragmentLength =
-        whitespaceIndex === -1 ? fragment.text.length : whitespaceIndex
-      if (text.length + possibleUrlFragmentLength > TERMINAL_HTTP_URL_MAX_LENGTH) {
+        rowY === startY ? schemeIndex - openerLength : line.isWrapped ? 0 : continuationPadding
+      const fragment = translated.text.slice(fragmentStartIndex)
+      const whitespaceIndex = fragment.search(/\s/)
+      const possibleUrlFragmentLength = whitespaceIndex === -1 ? fragment.length : whitespaceIndex
+      if (text.length - openerLength + possibleUrlFragmentLength > TERMINAL_HTTP_URL_MAX_LENGTH) {
         exceedsLengthLimit = true
         break
       }
 
       rows.push({
         y: rowY,
-        text: fragment.text,
+        text: fragment,
         sourceText: translated.sourceText,
-        columns: fragment.columns,
+        columns: translated.columns.slice(fragmentStartIndex),
         startIndex: text.length,
         isWrapped: line.isWrapped,
         lineLength: line.length
       })
-      text += fragment.text
+      text += fragment
       if (whitespaceIndex !== -1) {
         break
       }
