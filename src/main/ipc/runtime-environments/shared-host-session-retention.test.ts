@@ -19,6 +19,7 @@ import { closeTestStores, createStore, testState } from '../../persistence/persi
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import { getEnvironmentStorePath } from '../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import { setSharedHosts } from '../../../shared/remote-runtime/pairing/shared-host-keys'
+import { toRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   newSharedBotHostEntry,
@@ -32,6 +33,8 @@ const WORKSPACE = 'folder:555ad402-d19d-41c0-8bd5-f440de57d16b'
 const SELECTED = 'web-terminal-689a4158-7a43-483b-97a2-10d3384fbd21'
 const PAIRED = 'paired-server'
 const GONE = 'removed-server'
+const relayedThrough = (pairedEnvironmentId: string) =>
+  toRelayedWslHostEnvironmentId({ pairedEnvironmentId, hostEnvironmentId: 'wsl:Ubuntu' })
 
 /** This window's own tabs on a host: the second terminal selected, in a one-group layout. */
 function savedSelection() {
@@ -73,7 +76,13 @@ async function restartWith(
     JSON.stringify({ version: 1, environments: [{ id: PAIRED, kind: 'future' }] })
   )
   const before = createStore()
-  for (const environmentId of [entry.environmentId, PAIRED, GONE]) {
+  for (const environmentId of [
+    entry.environmentId,
+    PAIRED,
+    GONE,
+    relayedThrough(PAIRED),
+    relayedThrough(GONE)
+  ]) {
     before.setWorkspaceSession(savedSelection(), toRuntimeExecutionHostId(environmentId))
   }
   before.flush()
@@ -119,6 +128,13 @@ describe('startup cleanup of removed hosts', () => {
     ])
     expect(session(PAIRED).activeTabIdByWorktree?.[WORKSPACE]).toBe(SELECTED)
     expect(session(GONE).activeTabIdByWorktree?.[WORKSPACE]).toBeUndefined()
+  })
+
+  it("keeps the tabs of a paired machine's own WSL host until that machine is removed", async () => {
+    const { session } = await restartWith(async () => {})
+
+    expect(session(relayedThrough(PAIRED)).activeTabIdByWorktree?.[WORKSPACE]).toBe(SELECTED)
+    expect(session(relayedThrough(GONE)).activeTabIdByWorktree?.[WORKSPACE]).toBeUndefined()
   })
 
   it('removes nothing when the kept shares cannot all be read', async () => {

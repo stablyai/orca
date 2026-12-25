@@ -9,6 +9,7 @@ import {
 
 // Per paired machine: the environment ids of its hosts it listed idle.
 const idleByMachine = new Map<string, Set<string>>()
+const listedMachines = new Set<string>()
 
 /** A machine's list answer replaces what it listed before; a failed read (null) keeps it. */
 export function noteRelayedWslHostsListed(
@@ -18,6 +19,7 @@ export function noteRelayedWslHostsListed(
   if (hosts === null) {
     return
   }
+  listedMachines.add(pairedEnvironmentId)
   const idle = new Set(hosts.filter((host) => host.idle).map((host) => host.environmentId))
   if (idle.size > 0) {
     idleByMachine.set(pairedEnvironmentId, idle)
@@ -30,9 +32,9 @@ export function noteRelayedWslHostsListed(
 export function forgetRelayedWslHostIdleMarksExcept(
   pairedEnvironmentIds: ReadonlySet<string>
 ): void {
-  for (const id of idleByMachine.keys()) {
+  for (const id of listedMachines) {
     if (!pairedEnvironmentIds.has(id)) {
-      idleByMachine.delete(id)
+      forgetRelayedWslHostIdleMarks(id)
     }
   }
 }
@@ -40,6 +42,7 @@ export function forgetRelayedWslHostIdleMarksExcept(
 /** A paired machine was removed: what it listed idle goes with it. */
 export function forgetRelayedWslHostIdleMarks(pairedEnvironmentId: string): void {
   idleByMachine.delete(pairedEnvironmentId)
+  listedMachines.delete(pairedEnvironmentId)
 }
 
 export function isRelayedWslHostListedIdle(target: RelayedWslHostTarget): boolean {
@@ -49,6 +52,11 @@ export function isRelayedWslHostListedIdle(target: RelayedWslHostTarget): boolea
   )
 }
 
+/** Listed idle, or not listed yet since Orca started: a restored tab's own call must not wake it. */
+export function mayRelayedWslHostBeIdle(target: RelayedWslHostTarget): boolean {
+  return !listedMachines.has(target.pairedEnvironmentId) || isRelayedWslHostListedIdle(target)
+}
+
 /** The host itself answered, so it runs: its calls count as use again until it is listed idle. */
 export function clearRelayedWslHostIdleMark(target: RelayedWslHostTarget): void {
   idleByMachine.get(target.pairedEnvironmentId)?.delete(toRelayedWslHostEnvironmentId(target))
@@ -56,4 +64,5 @@ export function clearRelayedWslHostIdleMark(target: RelayedWslHostTarget): void 
 
 export function clearRelayedWslHostIdleMarksForTests(): void {
   idleByMachine.clear()
+  listedMachines.clear()
 }
