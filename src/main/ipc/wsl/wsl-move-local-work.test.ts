@@ -95,6 +95,19 @@ describe("Orca's own move of a distro", () => {
     expect(await connect()).toEqual({ host: 1, window: 1 })
   })
 
+  it('contacts them for a project it would only refuse, so its reason is shown', async () => {
+    repos = [repoAt('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\app')]
+    expect(await connect()).toEqual({ host: 1, window: 1 })
+  })
+
+  it('contacts them when the check itself fails', async () => {
+    const orchestrated = orchestrate()
+    orchestrated.ports.mayHaveWork = async () => {
+      throw new Error('journal unreadable')
+    }
+    expect(await connect(orchestrated)).toEqual({ host: 1, window: 1 })
+  })
+
   it('leaves a moved project alone, but not one added after the move', async () => {
     seedWslMoveCutover(userDataPath, wslMoveCutoverFixture('move-1', 'retained'))
     repos = [repoAt('\\\\wsl.localhost\\Ubuntu\\home\\me\\app')]
