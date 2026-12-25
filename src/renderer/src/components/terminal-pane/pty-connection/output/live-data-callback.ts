@@ -9,12 +9,61 @@ import { isDropSentinelMeta } from '../../pty-transport/delivery/terminal-stream
 
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 import { hasHiddenGraphicsOutputGap } from './hidden-graphics-delivery'
-import { salvageDiscardedDeliveryQueries } from './hidden-startup-renderer-query-write'
+import {
+  salvageDiscardedDeliveryQueries,
+  type HiddenStartupRendererQueryWrite
+} from './hidden-startup-renderer-query-write'
 import { registerE2eTerminalPtyDataInjection } from '../instrumentation/e2e-terminal-pty-harness'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type {
+  PaneStreamAdmission,
+  PaneSessionBase,
+  HiddenRestoreProgress
+} from '../pane-session-field-groups'
+import type { PaneCapabilityReplies } from '../emulation/pane-capability-replies'
+import type { HiddenOutputRestoreChunk } from '../output-restore/hidden-output-restore-chunk'
 
-export function bindLiveDataCallback(session: ConnectPanePtySession): void {
+export type LiveDataCallback = {
+  unregisterE2ePtyDataInjection: () => void
+  dataCallback: (data: string, meta?: PtyDataMeta, streamGeneration?: number) => void
+}
+
+type LiveDataCallbackSession = PaneSessionBase &
+  PaneStreamAdmission &
+  HiddenRestoreProgress &
+  HiddenStartupRendererQueryWrite &
+  LiveDataCallback &
+  PaneCapabilityReplies &
+  HiddenOutputRestoreChunk &
+  Pick<
+    ConnectPanePtySession,
+    | 'admitRecoveryBytes'
+    | 'deferredReattachLiveData'
+    | 'hasReceivedPtyOutput'
+    | 'agentCompletionCoordinator'
+    | 'observeStartupDraftPasteReadiness'
+    | 'resetHiddenOutputRestoreIfPtyChanged'
+    | 'observeLiveMode2031Chunk'
+    | 'isForegroundRestoreBackpressureContext'
+    | 'noteHiddenOutputRestoreFloodBackpressure'
+    | 'markHiddenOutputRestoreAfterGap'
+    | 'mainSideEffectAuthority'
+    | 'observeTerminalGitHubPRLink'
+    | 'commandLifecycle'
+    | 'commandCodeOutputStatusDetector'
+    | 'codexBackfillErrorDetector'
+    | 'reportError'
+    | 'syncHiddenRendererPtyDelivery'
+    | 'clearRestoredSnapshotBaseline'
+    | 'observeRendererOrderedSeqRegression'
+    | 'getHiddenRendererDataAfterOrderedSeq'
+    | 'schedulePendingStartupCommandDelivery'
+    | 'shouldAnswerPaneOscColorQueries'
+    | 'requestHiddenOutputRestoreIfNeeded'
+  >
+
+export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
   session.dataCallback = (
     data: string,
     meta?: PtyDataMeta,

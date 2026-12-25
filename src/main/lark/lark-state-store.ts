@@ -150,10 +150,9 @@ export class LarkStateStore {
   }
 
   upsertThread(
-    input: Pick<
-      LarkThreadRecord,
-      'appId' | 'threadId' | 'rootMessageId' | 'chatId' | 'botId' | 'replyMode'
-    > & { now?: number }
+    input: Omit<LarkThreadRecord, 'createdAt' | 'updatedAt' | 'lastHandledCreateTime'> & {
+      now?: number
+    }
   ): void {
     const { now = Date.now(), replyMode, ...fields } = input
     const key = pairKey(fields.appId, fields.threadId)

@@ -270,11 +270,6 @@ export function projectWindowSessionForRead(
     ...(stored.remoteSessionIdsByTabId !== undefined
       ? { remoteSessionIdsByTabId: filterRecordByKeys(stored.remoteSessionIdsByTabId, ownsTab) }
       : {}),
-    ...(stored.desktopRelayOwnerByTabId !== undefined
-      ? {
-          desktopRelayOwnerByTabId: filterRecordByKeys(stored.desktopRelayOwnerByTabId, ownsTab)
-        }
-      : {}),
     // Keep main's read unfiltered so paired-server saves and workspace move-backs never drop pop-out records.
     ...(!isMainSender && stored.sleepingAgentSessionsByPaneKey !== undefined
       ? {

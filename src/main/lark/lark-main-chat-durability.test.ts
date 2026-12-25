@@ -8,6 +8,11 @@ import { makeTestBot } from '../bots/bot.test-fixture'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { makeFakeJournal } from './__tests__/fake-reply-journal'
+import {
+  flushMainChatDelivery,
+  getMainChatDeliveryProgress,
+  resumeMainChatDeliveryFlush
+} from './lark-answer-delivery'
 import { LarkHostService } from './lark-host-service'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import { LarkApiError, LarkRestClient } from './lark-rest-client'
@@ -230,13 +235,14 @@ describe('Lark main_chat reply binding durability and opening serialization', ()
 
   it('keeps the outbox row unacked when stateStore flush fails after posting and retries only the flush without duplicating the answer', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const { server, service, outbox, deliveries, push, enqueueAnswer, readPersistedThreadId } =
+    const { service, outbox, deliveries, push, enqueueAnswer, readPersistedThreadId } =
       await setupMainChatHarness()
 
     await push('om_open_disk_fail', '@_user_1 start disk test')
     await vi.waitFor(() => expect(deliveries).toHaveLength(1))
     await service.stateStore.flush()
 
+    const replySpy = vi.spyOn(LarkRestClient.prototype, 'replyMessage')
     const statePath = service.stateStore.path
     const realFlush = service.stateStore.flush.bind(service.stateStore)
     let strictFlushCalls = 0
@@ -255,29 +261,25 @@ describe('Lark main_chat reply binding durability and opening serialization', ()
     enqueueAnswer('om_open_disk_fail', 'Answer posted before transient disk failure.')
     await vi.waitFor(() => expect(strictFlushCalls).toBeGreaterThanOrEqual(4))
 
-    // While disk writes fail, the row stays pending and retries must not post a second answer card.
+    // Count actual replyMessage calls (FakeLarkServer deduplicates by uuid without adding ops).
+    const countAnswerReplyCalls = () =>
+      replySpy.mock.calls.filter(
+        ([input]) => input.messageId === 'om_open_disk_fail' && input.uuid === 'om_open_disk_fail'
+      )
     expect(outbox.rows).toHaveLength(1)
-    const answerRepliesBeforeRecovery = server.ops.filter(
-      (op) =>
-        op.kind === 'reply' &&
-        op.targetId === 'om_open_disk_fail' &&
-        op.uuid === 'om_open_disk_fail'
-    )
-    expect(answerRepliesBeforeRecovery).toHaveLength(1)
+    expect(countAnswerReplyCalls()).toHaveLength(1)
 
     rmdirSync(statePath)
     await vi.waitFor(() => expect(outbox.rows).toHaveLength(0))
 
-    const answerRepliesAfterRecovery = server.ops.filter(
-      (op) =>
-        op.kind === 'reply' &&
-        op.targetId === 'om_open_disk_fail' &&
-        op.uuid === 'om_open_disk_fail'
-    )
-    expect(answerRepliesAfterRecovery).toHaveLength(1)
-    expect(await readPersistedThreadId(answerRepliesAfterRecovery[0]!.messageId)).toBe(
-      'om_open_disk_fail'
-    )
+    expect(countAnswerReplyCalls()).toHaveLength(1)
+    const answerResult = await replySpy.mock.results.find(
+      (_, idx) =>
+        replySpy.mock.calls[idx]?.[0].messageId === 'om_open_disk_fail' &&
+        replySpy.mock.calls[idx]?.[0].uuid === 'om_open_disk_fail'
+    )?.value
+    expect(answerResult?.messageId).toBeTruthy()
+    expect(await readPersistedThreadId(answerResult.messageId)).toBe('om_open_disk_fail')
   })
 
   it('persists a published main_chat preview binding before terminal acknowledgement when the attachment post is permanently refused', async () => {
@@ -390,12 +392,14 @@ describe('Lark main_chat reply binding durability and opening serialization', ()
     vi.spyOn(service.stateStore, 'flush').mockImplementation(async (options) => {
       if (options?.throwOnError) {
         strictFlushCalls += 1
-        if (strictFlushCalls === 3) {
-          rmSync(statePath, { force: true })
-          mkdirSync(statePath)
-        }
       }
-      return realFlush(options)
+      const res = await realFlush(options)
+      // Break disk right after status-card fold finishes (call 2) so both onPreviewSent and terminal refusal flush fail.
+      if (options?.throwOnError && strictFlushCalls === 2) {
+        rmSync(statePath, { force: true })
+        mkdirSync(statePath)
+      }
+      return res
     })
 
     let fileAttempts = 0
@@ -437,5 +441,157 @@ describe('Lark main_chat reply binding durability and opening serialization', ()
     )
     expect(previewReplies).toHaveLength(1)
     expect(await readPersistedThreadId(previewReplies[0]!.messageId)).toBe('om_open_perm_disk')
+  })
+
+  it('retains awaitingFlush progress entries beyond 500 failed flushes so retries do not re-send earlier answers', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const statePath = join(dir, 'eviction-state.json')
+    const store = new LarkStateStore(statePath)
+    try {
+      await store.load()
+      store.upsertThread({
+        appId: APP_ID,
+        threadId: 'om_root',
+        rootMessageId: 'om_root',
+        chatId: 'oc_grp_dur',
+        botId: 'bot-durable',
+        replyMode: 'main_chat'
+      })
+      mkdirSync(statePath)
+      for (let i = 0; i < 505; i += 1) {
+        await expect(flushMainChatDelivery(store, `${APP_ID}\0delivery_${i}`)).rejects.toThrow()
+      }
+      expect(getMainChatDeliveryProgress(store, `${APP_ID}\0delivery_0`)?.awaitingFlush).toBe(true)
+      expect(getMainChatDeliveryProgress(store, `${APP_ID}\0delivery_504`)?.awaitingFlush).toBe(
+        true
+      )
+
+      rmdirSync(statePath)
+      expect(await resumeMainChatDeliveryFlush(store, `${APP_ID}\0delivery_0`)).toBe(true)
+      expect(getMainChatDeliveryProgress(store, `${APP_ID}\0delivery_0`)).toBeUndefined()
+    } finally {
+      store.close()
+    }
+  })
+
+  it('persists the preview binding before attachment delivery so a crash before attachment followed by permanent upload refusal on restart still routes follow-ups', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const {
+      server,
+      service: firstService,
+      outbox,
+      deliveries,
+      push,
+      enqueueAnswer
+    } = await setupMainChatHarness()
+
+    await push('om_open_crash_perm', '@_user_1 start crash-restart report')
+    await vi.waitFor(() => expect(deliveries).toHaveLength(1))
+    await firstService.stateStore.flush()
+
+    const filePostStarted = Promise.withResolvers<void>()
+    const realReply = LarkRestClient.prototype.replyMessage
+    const replySpy = vi
+      .spyOn(LarkRestClient.prototype, 'replyMessage')
+      .mockImplementation(async function (this: LarkRestClient, input) {
+        if (input.msgType === 'file') {
+          filePostStarted.resolve()
+          throw new Error('simulated abrupt host disconnect during file post')
+        }
+        return realReply.call(this, input)
+      })
+
+    const extId = enqueueAnswer('om_open_crash_perm', LONG_MARKDOWN)
+    await filePostStarted.promise
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some((op) => op.kind === 'reply' && op.uuid === 'om_open_crash_perm:card')
+      ).toBe(true)
+    )
+    const previewId = server.ops.find(
+      (op) => op.kind === 'reply' && op.uuid === 'om_open_crash_perm:card'
+    )!.messageId
+
+    // Simulate abrupt stop without any extra manual flush; outbox row remains unacked.
+    firstService.stop()
+    service = null
+    replySpy.mockRestore()
+    expect(outbox.rows).toHaveLength(1)
+
+    // Restart with fresh in-memory state while uploadFile now fails permanently (230001).
+    const uploadSpy = vi.spyOn(LarkRestClient.prototype, 'uploadFile').mockRejectedValue(
+      new LarkApiError({
+        path: '/open-apis/im/v1/files',
+        httpStatus: 400,
+        code: 230001,
+        apiMessage: 'invalid file upload'
+      })
+    )
+    const bot = makeTestBot({
+      id: 'bot-durable',
+      name: 'DurableBot',
+      larkGroupReplyMode: 'main_chat',
+      members: [
+        {
+          id: 'oc_grp_dur',
+          name: 'Durable Group',
+          kind: 'group',
+          source: 'lark',
+          workspaceId: APP_ID
+        }
+      ]
+    })
+    const restartedDeliveries: {
+      kind: 'start' | 'send'
+      externalId: string
+      deliveryId: string
+    }[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal test seam for restarted follow-up capture.
+    const restartedSeam = {
+      watch: () => () => {},
+      linkedChat: (key: { externalId: string }) =>
+        key.externalId === extId ? { sessionId: `sess_${extId}` } : null,
+      start: async (_host: unknown, key: { externalId: string }, deliveryId: string) => {
+        restartedDeliveries.push({ kind: 'start', externalId: key.externalId, deliveryId })
+        return { conversation: key, initial: { outcome: 'accepted' as const } }
+      },
+      send: async (_host: unknown, key: { externalId: string }, deliveryId: string) => {
+        restartedDeliveries.push({ kind: 'send', externalId: key.externalId, deliveryId })
+        return { outcome: 'accepted' as const }
+      }
+    } as unknown as ExternalConversationSeam
+
+    service = new LarkHostService({
+      userDataPath: dir,
+      domainOverride: server.baseUrl,
+      seam: () => restartedSeam,
+      host: () => ({}),
+      replyJournal: () => outbox.journal,
+      getBots: () => [bot],
+      isEnabled: () => true,
+      outboxRetryBaseMs: 25
+    })
+    await service.start()
+    await server.waitForClient(APP_ID)
+    service.repliesFilled()
+
+    // Restarted upload permanently refused -> outbox marks done, yet preview binding survived on disk.
+    await vi.waitFor(() => expect(outbox.rows).toHaveLength(0))
+    expect(uploadSpy).toHaveBeenCalledTimes(1)
+    expect(service.stateStore.findThread(APP_ID, { replyMessageId: previewId })?.threadId).toBe(
+      'om_open_crash_perm'
+    )
+
+    // Unmentioned follow-up replying to the visible preview card still continues the saved conversation.
+    await push(
+      'om_follow_after_crash',
+      'continue from preview',
+      { parent_id: previewId, root_id: 'om_open_crash_perm' },
+      false
+    )
+    await vi.waitFor(() => expect(restartedDeliveries).toHaveLength(1))
+    expect(restartedDeliveries).toEqual([
+      { kind: 'send', externalId: extId, deliveryId: 'om_follow_after_crash' }
+    ])
   })
 })

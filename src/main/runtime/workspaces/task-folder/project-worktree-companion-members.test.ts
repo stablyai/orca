@@ -3,9 +3,12 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   cleanupCompanionMembersForWorktree,
   materializeCompanionMembersForWorktree,
+  resolveProjectPrimaryMembersForWorktree,
   type ResolvedWorktreeMember
 } from './project-worktree-companion-members'
 
@@ -32,10 +35,95 @@ function member(name: string, sourcePath: string): ResolvedWorktreeMember {
   return { memberId: name, displayName: name, kind: 'git', sourcePath, segment: name }
 }
 
+function memberFolders(names: readonly string[]): string[] {
+  const repos: Repo[] = names.map((displayName, index) => ({
+    id: `repo-${index}`,
+    path: path.resolve(`/repos/${index}`),
+    displayName,
+    badgeColor: '#000000',
+    addedAt: 0
+  }))
+  const project: Project = {
+    id: 'proj',
+    displayName: 'proj',
+    badgeColor: '#000000',
+    sourceRepoIds: repos.map((repo) => repo.id),
+    members: repos.map((repo) => ({
+      id: repo.id,
+      displayName: repo.displayName,
+      kind: 'git',
+      repoId: repo.id
+    })),
+    createdAt: 0,
+    updatedAt: 0
+  }
+  const setup: ProjectHostSetup = {
+    id: 'setup',
+    projectId: 'proj',
+    hostId: 'local',
+    repoId: 'repo-0',
+    path: repos[0].path,
+    displayName: names[0],
+    setupState: 'ready',
+    setupMethod: 'legacy-repo',
+    createdAt: 0,
+    updatedAt: 0
+  }
+  const plan = resolveProjectPrimaryMembersForWorktree(
+    {
+      getProjects: () => [project],
+      getProjectHostSetups: () => [setup],
+      getRepos: () => repos,
+      getRepo: (id) => repos.find((repo) => repo.id === id)
+    },
+    repos[0]
+  )
+  return plan ? [plan.anchor, ...plan.companions].map((entry) => entry.segment) : []
+}
+
 afterEach(async () => {
   for (const dir of tempDirs.splice(0)) {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined)
   }
+})
+
+describe('resolveProjectPrimaryMembersForWorktree', () => {
+  it('names each repo folder after the repo, in any script', () => {
+    expect(memberFolders(['商城', '后端', '接口-api', 'Café', 'Задача 1'])).toEqual([
+      '商城',
+      '后端',
+      '接口-api',
+      'Café',
+      'Задача-1'
+    ])
+    expect(memberFolders(['my--repo', 'v1..2', 'web app', '???', '。。。'])).toEqual([
+      'my--repo',
+      'v1..2',
+      'web-app',
+      'member-4',
+      'member-5'
+    ])
+  })
+
+  it('keeps folders apart when names differ only in letter case, Unicode form or past the clamp', () => {
+    expect(memberFolders(['ЗАДАЧА', 'задача', '한글', '한글'.normalize('NFD')])).toEqual([
+      'ЗАДАЧА',
+      'задача-2',
+      '한글',
+      `${'한글'.normalize('NFD')}-2`
+    ])
+    expect(memberFolders(['straße', 'strasse', 'STRAẞE', 'ﬁle', 'file'])).toEqual([
+      'straße',
+      'strasse-2',
+      'STRAẞE-3',
+      'ﬁle',
+      'file-2'
+    ])
+    expect(memberFolders(['搜'.repeat(100), '搜'.repeat(101)])).toEqual([
+      '搜'.repeat(80),
+      `${'搜'.repeat(80)}-2`
+    ])
+  })
 })
 
 describe('materializeCompanionMembersForWorktree', () => {
@@ -89,7 +177,7 @@ describe('materializeCompanionMembersForWorktree', () => {
     const anchorCheckout = path.join(taskRoot, 'api')
     git(apiPath, 'worktree', 'add', '-b', 'feat/x', anchorCheckout)
 
-    await materializeCompanionMembersForWorktree({
+    const { members } = await materializeCompanionMembersForWorktree({
       plan: {
         projectId: 'proj',
         anchor: member('api', apiPath),
@@ -106,6 +194,7 @@ describe('materializeCompanionMembersForWorktree', () => {
     expect(revParse(path.join(taskRoot, 'web'), 'HEAD')).toBe(
       revParse(webPath, 'origin/feature/foo')
     )
+    expect(members[1].baseRef).toBe('refs/remotes/origin/feature/foo')
   })
 
   it('rejects an unresolvable member base override and rolls back created companions', async () => {
@@ -165,6 +254,7 @@ describe('cleanupCompanionMembersForWorktree', () => {
         branchName
       })
       return {
+        companion: members[1],
         checkout: path.join(taskRoot, 'web'),
         remove: (options: { force?: boolean; isRetry?: boolean } = {}) =>
           cleanupCompanionMembersForWorktree({
@@ -244,6 +334,23 @@ describe('cleanupCompanionMembersForWorktree', () => {
     await remove({ isRetry: true })
     await expectRemoved(checkout)
     expect(savedBranches(webPath)).toEqual([`refs/heads/${branch} ${head}`])
+  })
+
+  it('keeps a detached checkout and leaves a replacement source repository untouched', async () => {
+    const { webPath, createWorkspace } = await createWorkspaces()
+    const { checkout, companion, remove } = await createWorkspace('replaced')
+    git(checkout, 'checkout', '--detach')
+    const head = await commit(checkout, 'only in this checkout')
+    const other = path.join(path.dirname(webPath), 'other')
+    git(webPath, 'clone', '--local', '--no-hardlinks', webPath, other)
+    git(other, 'cat-file', '-e', head)
+    companion.sourcePath = other
+
+    await expect(remove({ force: true })).rejects.toThrow(
+      'Cannot verify that the companion repository'
+    )
+    expect(git(checkout, 'rev-parse', 'HEAD')).toBe(head)
+    expect(git(other, 'branch', '--list', 'detached-*')).toBe('')
   })
 
   it('force-removes a companion whose HEAD names no readable commit', async () => {

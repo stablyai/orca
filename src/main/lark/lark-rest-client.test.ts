@@ -306,7 +306,7 @@ describe('LarkRestClient', () => {
       }
       if (req.url === '/open-apis/im/v1/messages/om_main/reply' && req.method === 'POST') {
         const parsed: unknown = JSON.parse(body)
-        expect(parsed).toMatchObject({ reply_in_thread: false })
+        expect(parsed).not.toHaveProperty('reply_in_thread')
         sendJson(res, 200, {
           code: 0,
           data: { message_id: 'om_reply_main', root_id: 'om_main' }

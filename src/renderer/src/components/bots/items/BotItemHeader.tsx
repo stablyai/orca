@@ -68,6 +68,7 @@ export function BotItemHeader({
       <fieldset disabled={offline} className="contents">
         <div>
           <h2
+            data-bot-item-title=""
             title={item.title}
             className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
           >
@@ -76,7 +77,7 @@ export function BotItemHeader({
             </span>{' '}
             {item.title}
           </h2>
-          <div className="mt-1 flex min-w-0 items-center gap-2">
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2">
             <StatusMenu
               item={item}
               waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
@@ -160,7 +161,7 @@ function StatusMenu({
             }}
           >
             <span className="flex w-4 justify-center">
-              <BotItemStatusIcon status={status} />
+              <BotItemStatusIcon status={status} size="menu" />
             </span>
             <span className="flex-1">{botItemPickName(status, t)}</span>
             {status === item.status ? <Check className="size-3" /> : null}

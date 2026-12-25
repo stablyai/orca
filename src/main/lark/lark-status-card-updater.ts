@@ -1,5 +1,4 @@
 // Builds the in-place status-card updater, turn-end settlement, and Stop helper for Lark status cards.
-import type { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -19,7 +18,6 @@ import { buildNoteCard, buildSettledStatusCard, type LarkCard2 } from './lark-ca
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { larkMentionText } from './lark-mentions'
 import { sendOwnLarkAnswer } from './lark-own-answers'
-import type { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
@@ -28,15 +26,10 @@ import {
   deletePendingStatusCard,
   updateOrRecallStatusCard
 } from './lark-status-card-patch'
-import {
-  toActiveLarkTurnUi,
-  type ClaimedLarkStatusCard,
-  type LarkTurnUi
-} from './lark-status-cards'
+import type { ClaimedLarkStatusCard, LarkTurnUi } from './lark-status-cards'
 import { recordLarkSentReply } from './lark-topic-history'
 import {
   buildDirectLarkTurnReply,
-  resolveLarkAnswerFooter,
   resolveLarkSettledStatusKind,
   resolveLarkSettledTurnFields
 } from './lark-turn-progress'
@@ -73,7 +66,8 @@ export async function deliverLarkTurnReply(params: {
   appId: string
   target: LarkDeliveryTarget
   fill: { outcome: string; answerDeliveryId: string; tookMs?: number; filledAt: number }
-  markdown: string
+  /** Null when the turn left nothing to say: only its card folds. */
+  markdown: string | null
   replyInThreadDisabled: Set<string>
   claimed?: ClaimedLarkStatusCard
   persistPatch?: boolean
@@ -100,18 +94,16 @@ export async function deliverLarkTurnReply(params: {
     if (update && (await update(buildSettledStatusCard({ kind: 'stopped', ...settled })))) {
       return
     }
-    await deliverLarkCard(
-      client,
-      target,
-      buildSettledStatusCard({ kind: 'stopped', ...settled, footerText: target.botName }),
-      replyOpts
-    )
+    const stopped = buildSettledStatusCard({ kind: 'stopped', ...settled })
+    await deliverLarkCard(client, target, stopped, replyOpts)
     await flushMainChatReplyBinding()
     return
   }
   // Before the fold, so the answer follows it at once.
   const answer =
-    outcome === 'no_answer' ? undefined : await larkMentionText(client, target, markdown)
+    outcome === 'no_answer' || markdown === null
+      ? undefined
+      : await larkMentionText(client, target, markdown)
   let folded = false
   if (claimed && !claimed.alreadyPatched) {
     folded = await updater(true)!(
@@ -120,6 +112,12 @@ export async function deliverLarkTurnReply(params: {
         ...resolveLarkSettledTurnFields(fill, claimed)
       })
     )
+    if (markdown === null && !folded && stateStore.hasPendingStatusCard(appId, claimed.messageId)) {
+      throw new Error('the status card may still show Working')
+    }
+  }
+  if (markdown === null) {
+    return
   }
   const legacyInPlace = claimed?.alreadyPatched
     ? { statusCardMessageId: claimed.messageId, updateStatusCard: updater() }
@@ -132,20 +130,22 @@ export async function deliverLarkTurnReply(params: {
     await flushMainChatReplyBinding()
     return
   }
-  const footerText = resolveLarkAnswerFooter(target.botName, fill, folded)
-  const written = { appId, botName: target.botName, requests: params.requests ?? [] }
+  const { botName } = target
+  // The folded card above already shows the time.
+  const tookMs = !folded && outcome === 'answered' ? fill.tookMs : undefined
+  const words = { ...answer, tookMs, botName }
+  const written = { appId, botName, requests: params.requests ?? [] }
   const sentId = await deliverLarkAnswerWithMainChatDurability(
     stateStore,
     progressKey,
     isMainChat,
     (durabilityOpts) =>
       sendOwnLarkAnswer(written, () =>
-        deliverLarkAnswer(
-          client,
-          target,
-          { ...answer, footerText },
-          { ...replyOpts, ...legacyInPlace, ...durabilityOpts }
-        )
+        deliverLarkAnswer(client, target, words, {
+          ...replyOpts,
+          ...legacyInPlace,
+          ...durabilityOpts
+        })
       )
   )
   recordLarkSentReply(sentId, answer.plain)
@@ -182,7 +182,7 @@ export async function deliverDirectLarkTurnEnd(params: {
   if (ended) {
     ended.statusMessageId = undefined
   }
-  if (!target || !direct || direct.markdown === null) {
+  if (!target || !direct) {
     if (cardId && ended) {
       await deletePendingStatusCard(client, stateStore, ended.appId, cardId)
     }
@@ -214,7 +214,7 @@ export async function deliverDirectLarkTurnEnd(params: {
       claimed,
       persistPatch: false
     })
-    if (!ended) {
+    if (!ended && direct.markdown !== null) {
       params.onSendOutcome?.(appId, 'sent')
     }
   } catch (err: unknown) {
@@ -266,43 +266,4 @@ export async function cancelLarkConversation(
     live ? (live.turnId ?? cardTurnId) : (cardTurnId ?? target?.turnId)
   )
   return res.outcome === 'accepted'
-}
-
-/** Keeps a multi-delivery Lark status card alive when only one delivery ended and another remains. */
-export async function settleLarkTurnEnd(
-  turnUi: LarkTurnUi,
-  ackReactions: ConnectorAckReactions<string>,
-  drainer: LarkReplyDrainer,
-  appId: string,
-  event: Extract<ConversationEvent, { kind: 'turn-ended' }>,
-  hasJournal: boolean,
-  nowMs: number
-): Promise<void> {
-  const { externalId } = event.conversation
-  const head = turnUi.turns.get(externalId)?.[0]
-  const headIdsBefore = head ? [...head.deliveryIds] : []
-  if (head && head.deliveryIds.length > 1 && event.stateOnly && hasJournal) {
-    await drainer.drain(appId)
-  }
-  const drainTrimmed = Boolean(head && headIdsBefore.some((id) => !head.deliveryIds.includes(id)))
-  if (head && turnUi.turns.get(externalId)?.[0] === head) {
-    if (drainTrimmed) {
-      return
-    }
-    const endedId =
-      event.answerDeliveryId && head.deliveryIds.includes(event.answerDeliveryId)
-        ? event.answerDeliveryId
-        : undefined
-    if (endedId && turnUi.trimSlotDeliveries(head, new Set([endedId]))) {
-      await turnUi.persist(head)
-      if (!event.stateOnly || !hasJournal) {
-        void ackReactions.clear(appId, [endedId]).catch(() => undefined)
-      }
-      await drainer.handleTurnEnded(appId, event, undefined, nowMs)
-      return
-    }
-  }
-  const ended =
-    !head || turnUi.turns.get(externalId)?.[0] === head ? turnUi.shiftTurn(externalId) : undefined
-  await drainer.handleTurnEnded(appId, event, ended ? toActiveLarkTurnUi(ended) : undefined, nowMs)
 }

@@ -61,15 +61,6 @@ export function isDashboardWorkspace(value: unknown): value is DashboardWorkspac
   )
 }
 
-export function isDashboardWorkspaceList(value: unknown): boolean {
-  return (
-    value === undefined ||
-    (Array.isArray(value) &&
-      value.length <= DASHBOARD_MAX_MAP_WORKSPACES &&
-      value.every(isDashboardWorkspace))
-  )
-}
-
 export function admitDashboardWorkspaces(value: unknown): DashboardWorkspace[] | undefined | null {
   if (value === undefined) {
     return undefined

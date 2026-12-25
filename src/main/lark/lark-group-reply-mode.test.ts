@@ -100,8 +100,11 @@ describe('Lark bot-level default group reply mode (real LarkHostService + FakeLa
         _host: unknown,
         key: { externalId: string },
         deliveryId: string,
-        input: { target: { botId: string }; prompt: string; asker?: ConnectorAsker }
+        input: { target: { botId: string }; prompt: string; asker?: ConnectorAsker },
+        prepare?: () => Promise<ConnectorAsker | { outcome: 'refused' }>
       ) => {
+        const prepared = prepare ? await prepare() : undefined
+        const asker = prepared && !('outcome' in prepared) ? prepared : input.asker
         linked.add(key.externalId)
         deliveries.push({
           kind: 'start',
@@ -109,7 +112,7 @@ describe('Lark bot-level default group reply mode (real LarkHostService + FakeLa
           externalId: key.externalId,
           deliveryId,
           text: input.prompt,
-          asker: input.asker
+          asker
         })
         return { conversation: key, initial: { outcome: 'accepted' as const } }
       },
@@ -117,14 +120,17 @@ describe('Lark bot-level default group reply mode (real LarkHostService + FakeLa
         _host: unknown,
         key: { externalId: string },
         deliveryId: string,
-        msg: { text: string; asker?: ConnectorAsker }
+        msg: { text: string; asker?: ConnectorAsker },
+        prepare?: () => Promise<ConnectorAsker | { outcome: 'refused' }>
       ) => {
+        const prepared = prepare ? await prepare() : undefined
+        const asker = prepared && !('outcome' in prepared) ? prepared : msg.asker
         deliveries.push({
           kind: 'send',
           externalId: key.externalId,
           deliveryId,
           text: msg.text,
-          asker: msg.asker
+          asker
         })
         return { outcome: 'accepted' as const }
       },
@@ -827,8 +833,8 @@ describe('Lark bot-level default group reply mode (real LarkHostService + FakeLa
 
     const opsBeforeConcurrent = srv.ops.length
     await Promise.all([
-      send('om_q1_conc_1', 'concurrent 1', { root_id: 'om_earlier', parent_id: card1 }, false),
-      send('om_q1_conc_2', 'concurrent 2', { root_id: 'om_earlier', parent_id: card1 }, false)
+      send('om_q1_conc_1', '@_user_1 concurrent 1', { root_id: 'om_earlier', parent_id: card1 }),
+      send('om_q1_conc_2', '@_user_1 concurrent 2', { root_id: 'om_earlier', parent_id: card1 })
     ])
     await vi.waitFor(() => expect(deliveries).toHaveLength(5))
     expect(deliveries[3]).toMatchObject({

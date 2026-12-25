@@ -12,7 +12,7 @@ import {
   LARK_GROUP_REPLY_MODES,
   type LarkGroupReplyMode
 } from '../../../../../shared/connector-bot-lark-contract'
-import { BotConnectorSection } from '../bot-connector-people'
+import { BotConnectorSection } from '../connectors/bot-connector-people'
 import { updateBotReporting } from '../bot-update-reporting'
 
 export function LarkGroupReplyModeRow({ bot }: { bot: Bot }): React.JSX.Element {

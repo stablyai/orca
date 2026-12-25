@@ -1,12 +1,16 @@
 // Sends a turn's final answer: a card, text when Lark refuses the card, or a preview plus reply.md.
+import { botLarkServiceName } from '../../shared/bot-types'
 import { larkActionUuid } from './lark-action-refs'
+import { withoutInlineCode } from './lark-answer-markdown'
 import {
   deliverLarkCard,
   deliverLarkMessage,
   isLarkCardContentRefusal,
+  isLarkTextRefusal,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
-import { prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
+import { fillLarkWords, larkCardText } from './lark-card-words'
+import { buildNoteCard, prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
 import type { LarkMentionText } from './lark-mentions'
 import type { LarkRestClient } from './lark-rest-client'
 import { isLarkPermanentSendFailure } from './lark-send-permission'
@@ -53,8 +57,16 @@ function setMainChatDeliveryProgress(
   const map = progressMapFor(stateStore)
   map.delete(key)
   map.set(key, entry)
-  while (map.size > MAX_MAIN_CHAT_PROGRESS) {
-    map.delete(map.keys().next().value!)
+  if (map.size > MAX_MAIN_CHAT_PROGRESS) {
+    // Never evict awaitingFlush entries that still need persistence; cap only stale preview-only entries.
+    for (const [candidateKey, candidate] of map) {
+      if (map.size <= MAX_MAIN_CHAT_PROGRESS) {
+        break
+      }
+      if (candidateKey !== key && !candidate.awaitingFlush) {
+        map.delete(candidateKey)
+      }
+    }
   }
 }
 
@@ -119,14 +131,14 @@ export async function flushMainChatPreviewOnError(
   await stateStore.flush()
 }
 
-/** Runs deliverLarkAnswer with main-chat preview resume and terminal-refusal binding flush. */
+/** Runs deliverLarkAnswer with main-chat preview persistence, resume, and terminal-refusal binding flush. */
 export async function deliverLarkAnswerWithMainChatDurability(
   stateStore: LarkStateStore,
   progressKey: string | undefined,
   isMainChat: boolean,
   run: (options: {
     resumePreview?: LarkAnswerPreviewState
-    onPreviewSent: (preview: LarkAnswerPreviewState) => void
+    onPreviewSent: (preview: LarkAnswerPreviewState) => Promise<void>
   }) => Promise<string | undefined>
 ): Promise<string | undefined> {
   const prior = progressKey ? getMainChatDeliveryProgress(stateStore, progressKey) : undefined
@@ -134,10 +146,14 @@ export async function deliverLarkAnswerWithMainChatDurability(
   try {
     return await run({
       ...(prior?.preview ? { resumePreview: prior.preview } : {}),
-      onPreviewSent: (preview) => {
+      onPreviewSent: async (preview) => {
         previewSent = true
         if (progressKey) {
           recordMainChatPreviewSent(stateStore, progressKey, preview)
+        }
+        if (isMainChat) {
+          // Persist the preview binding before posting the attachment so an abrupt crash mid-upload/send keeps it.
+          await stateStore.flush()
         }
       }
     })
@@ -149,66 +165,94 @@ export async function deliverLarkAnswerWithMainChatDurability(
   }
 }
 
-/** Delivers a final answer card (or >24KB summary + reply.md); throws on failure so the outbox retries. */
+/**
+ * Delivers a final answer card (or >24KB summary + reply.md); throws on failure so the outbox retries.
+ * Words Lark refuses go once more without inline code, then a line says so. A refused id is unused, so
+ * all forms share `options.uuid`: for the hour Lark remembers it, a retry or restart shows only one.
+ */
 export async function deliverLarkAnswer(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
-  answer: LarkMentionText & { footerText?: string },
+  answer: LarkMentionText & { tookMs?: number; botName?: string },
   options: {
     replyInThreadDisabled: Set<string>
     uuid?: string
     updateStatusCard?: (card: LarkCard2) => Promise<boolean>
     statusCardMessageId?: string
     resumePreview?: LarkAnswerPreviewState
-    onPreviewSent?: (preview: LarkAnswerPreviewState) => void
+    onPreviewSent?: (preview: LarkAnswerPreviewState) => Promise<void> | void
   }
 ): Promise<string | undefined> {
-  const delivery = await prepareAnswerDelivery(answer)
-  const sendCard = async (card: LarkCard2, opts = options) => {
-    try {
-      return await deliverLarkCard(client, target, card, opts)
-    } catch (error) {
-      if (!isLarkCardContentRefusal(error)) {
-        throw error
-      }
-      console.warn('[lark-bridge] card refused; sending the reply as text', {
-        appId: target.appId,
-        error
-      })
-      const text = delivery.mode === 'card' ? answer.message : 'Full response attached as reply.md.'
-      // Its own id: Lark wants a new one for new content, and a retry must not post twice.
-      const uuid = larkActionUuid(opts.uuid, 'text')
-      const sent = await deliverLarkMessage(client, target, 'text', { text }, { ...opts, uuid })
-      return sent.messageId || undefined
-    }
-  }
-  if (delivery.mode === 'card') {
-    return sendCard(delivery.card)
-  }
+  const textOptions = { ...options, handlesTextRefusal: true }
   const partOptions = (part: 'card' | 'file') => ({
     ...options,
     uuid: options.uuid ? `${options.uuid}:${part}` : undefined
   })
-  let preview = options.resumePreview
-  if (!preview) {
-    const uploaded = await client.uploadFile({
+  if (options.resumePreview) {
+    await deliverLarkMessage(
+      client,
+      target,
+      'file',
+      { file_key: options.resumePreview.fileKey },
+      partOptions('file')
+    )
+    return options.resumePreview.cardMessageId
+  }
+  const sendWords = async (words: typeof answer) => {
+    const delivery = await prepareAnswerDelivery(words)
+    const sendCard = async (card: LarkCard2, opts = textOptions) => {
+      try {
+        return await deliverLarkCard(client, target, card, opts)
+      } catch (error) {
+        if (!isLarkCardContentRefusal(error)) {
+          throw error
+        }
+        console.warn('[lark-bridge] card refused; sending the reply as text', {
+          appId: target.appId,
+          error
+        })
+        const text =
+          delivery.mode === 'card' ? words.message : 'Full response attached as reply.md.'
+        // Its own id: Lark wants a new one for new content, and a retry must not post twice.
+        const uuid = larkActionUuid(opts.uuid, 'text')
+        const sent = await deliverLarkMessage(client, target, 'text', { text }, { ...opts, uuid })
+        return sent.messageId || undefined
+      }
+    }
+    if (delivery.mode === 'card') {
+      return { messageId: await sendCard(delivery.card) }
+    }
+    const { fileKey } = await client.uploadFile({
       fileName: delivery.fileName,
       fileType: 'stream',
       bytes: delivery.fileBytes
     })
-    if (!uploaded.fileKey) {
+    if (!fileKey) {
       throw new Error('Lark file upload returned no file key')
     }
-    const cardMessageId = await sendCard(delivery.summaryCard, partOptions('card'))
-    preview = { cardMessageId, fileKey: uploaded.fileKey }
-    options.onPreviewSent?.(preview)
+    const cardOptions = { ...textOptions, ...partOptions('card') }
+    return { messageId: await sendCard(delivery.summaryCard, cardOptions), fileKey }
   }
-  await deliverLarkMessage(
-    client,
-    target,
-    'file',
-    { file_key: preview.fileKey },
-    partOptions('file')
-  )
-  return preview.cardMessageId
+  const orRefused = (error: unknown): null => {
+    if (!isLarkTextRefusal(error)) {
+      throw error
+    }
+    return null
+  }
+  let sent = await sendWords(answer).catch(orRefused)
+  const quoted = sent ? null : await withoutInlineCode(answer)
+  if (quoted) {
+    sent = await sendWords({ ...answer, ...quoted }).catch(orRefused)
+  }
+  if (!sent) {
+    const app = botLarkServiceName(client)
+    const line = larkCardText((words) => fillLarkWords(words.refusedAnswer, { app }))
+    const lineOptions = { ...textOptions, updateStatusCard: undefined }
+    await deliverLarkCard(client, target, buildNoteCard(line), lineOptions)
+  } else if (sent.fileKey) {
+    await options.onPreviewSent?.({ cardMessageId: sent.messageId, fileKey: sent.fileKey })
+    const content = { file_key: sent.fileKey }
+    await deliverLarkMessage(client, target, 'file', content, partOptions('file'))
+  }
+  return sent?.messageId
 }
