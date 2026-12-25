@@ -3,7 +3,7 @@
 import { translate } from '@/i18n/i18n'
 import { useCallback, useMemo } from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemStaleDays,
   filterBotItems,
@@ -11,9 +11,9 @@ import {
   type BotItemFilter,
   type BotItemGroups
 } from '../../../../../shared/bots/bot-item-groups'
-import { botItemCursorPlace, botItemReaches } from '../../../../../shared/bots/bot-item-merge'
-import type { BotItemsWhose } from '../../../../../shared/bots/bot-chat-people'
-import type { BotHostReadState } from '../use-bot-host-read'
+import { botItemCursorPlace, botItemReaches } from '../../../../../shared/bots/items/bot-item-merge'
+import type { BotItemsWhose } from '../../../../../shared/bots/chats/bot-chat-people'
+import type { BotHostReadState } from '../hosts/use-bot-host-read'
 import { readMoreBotItems, useBotChatItems, type BotItemsRead } from './use-bot-items'
 
 /** One Show more: the Closed items it loaded, and whether more remain. */

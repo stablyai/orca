@@ -3,12 +3,12 @@ import {
   mergeBotAgentSetup,
   sameBotAgentSetup,
   type BotAgentSetup
-} from '../../../shared/bots/bot-agent-setup'
+} from '../../../shared/bots/settings/bot-agent-setup'
 import {
   BotLaunchSchema,
   botLaunchFromChoices,
   type BotLaunch
-} from '../../../shared/bots/bot-launch'
+} from '../../../shared/bots/chats/bot-launch'
 import type { BotUpdateParams } from '../../../shared/rpc-contract/bots-params'
 import type { AgentSessionModelCatalogResult } from '../../../shared/agent-session/agent-session-wire'
 import { optionCatalogAgent } from '../../../shared/agent-session/options/option-catalog-agent'
