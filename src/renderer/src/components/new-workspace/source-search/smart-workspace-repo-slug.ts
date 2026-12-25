@@ -1,4 +1,4 @@
-import type { RepoSlug } from '../../../../../shared/github/repositories/links'
+import type { GitHubIssueOrPRLink, RepoSlug } from '../../../../../shared/github/repositories/links'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   getGitHubRuntimeRepoId,
@@ -89,7 +89,7 @@ export async function getRepoSlugCached(
 /** Scans every project unasked, so a stopped WSL distro's project is skipped, never started. */
 export async function findMatchingRepoForSlug(
   targets: readonly RepoSlugTarget[],
-  slug: RepoSlug,
+  { slug, type }: Pick<GitHubIssueOrPRLink, 'slug' | 'type'>,
   cache: Map<string, RepoSlug>
 ): Promise<RepoSlugTarget | null> {
   let forkTarget: RepoSlugTarget | null = null
@@ -98,7 +98,13 @@ export async function findMatchingRepoForSlug(
     if (candidate && sameSlug(candidate, slug)) {
       return target
     }
-    if (!forkTarget && candidate && upstreamMatchesSlug(target.repo.upstream, candidate, slug)) {
+    // A saved upstream does not prove the fork's checkout fetches PRs from its parent.
+    if (
+      type === 'issue' &&
+      !forkTarget &&
+      candidate &&
+      upstreamMatchesSlug(target.repo.upstream, candidate, slug)
+    ) {
       forkTarget = target
     }
   }

@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import {
   lookupGitHubWorkItemByOwnerRepoForSource,
   lookupGitHubWorkItemForSource
@@ -23,6 +23,30 @@ import {
 } from './smart-workspace-repo-slug'
 
 type DirectLink = NonNullable<ReturnType<typeof parseGitHubIssueOrPRLink>>
+
+/** A PR's start point is fetched by number alone, so the checkout's own PR source must be the link's repository. */
+async function lookupPrInCheckoutSource({
+  directLink,
+  selectedRepo,
+  githubSourceContext,
+  wake
+}: {
+  directLink: DirectLink
+  selectedRepo: RepoOption
+  githubSourceContext: TaskSourceContext | null
+  wake: boolean
+}): Promise<GitHubWorkItem | null> {
+  const item = await lookupGitHubWorkItemForSource({
+    repoPath: selectedRepo.path,
+    repoId: selectedRepo.id,
+    sourceContext: githubSourceContext,
+    number: directLink.number,
+    type: 'pr',
+    wakeWslDistro: wake
+  }).catch(() => null)
+  const found = item && parseGitHubIssueOrPRLink(item.url)
+  return found && sameSlug(found.slug, directLink.slug) ? item : null
+}
 
 export async function resolveSmartWorkspaceGithubDirectLink({
   directLink,
@@ -54,7 +78,7 @@ export async function resolveSmartWorkspaceGithubDirectLink({
         repo: target.repo,
         sourceContext: target.githubSourceContext
       })),
-      directLink.slug,
+      directLink,
       repoSlugCache
     )
     if (!matchingTarget) {
@@ -84,9 +108,9 @@ export async function resolveSmartWorkspaceGithubDirectLink({
   const selectedSlug = await getRepoSlugCached(selectedRepo, githubSourceContext, repoSlugCache, {
     wake
   })
-  if (
-    !selectedSlug ||
-    sameSlug(selectedSlug, directLink.slug) ||
+  const ownLink = !selectedSlug || sameSlug(selectedSlug, directLink.slug)
+  const parentLink =
+    !ownLink &&
     (await selectedRepoUpstreamMatchesSlug(
       selectedRepo,
       selectedSlug,
@@ -94,7 +118,18 @@ export async function resolveSmartWorkspaceGithubDirectLink({
       githubSourceContext,
       { wake }
     ))
-  ) {
+  if (parentLink && directLink.type === 'pr') {
+    const item = await lookupPrInCheckoutSource({
+      directLink,
+      selectedRepo,
+      githubSourceContext,
+      wake
+    })
+    if (item) {
+      handledCrossRepoUrlRef.current = query
+      return { items: [item], prompt: null }
+    }
+  } else if (ownLink || parentLink) {
     const item = await lookupSmartGitHubSubmitItem({
       repoPath: selectedRepo.path,
       repoId: selectedRepo.id,
@@ -126,7 +161,7 @@ export async function resolveSmartWorkspaceGithubDirectLink({
         repo
       })
     })),
-    directLink.slug,
+    directLink,
     repoSlugCache
   )
   return {
