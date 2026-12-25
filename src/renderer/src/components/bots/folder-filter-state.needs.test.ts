@@ -236,6 +236,64 @@ describe('S-DOT-7: G keeps a folder with a needs-you badge and no working bot', 
   })
 })
 
+describe('S-DOT-7 ③: pinned needs-you bot is excluded from the G needs-you keep rule', () => {
+  // A pinned bot shows its question badge on the Pinned row, not on the folder row
+  // (BotFolderRow's `asking` excludes pinned.own), so it must not keep the folder under G either.
+  const setup = () => {
+    const a = bot('pinned-a', 'h-a')
+    const b = bot('plain-b', 'h-b')
+    if (a.kind !== 'bot' || b.kind !== 'bot') {
+      throw new Error('expected bots')
+    }
+    const view = viewWithSessions({ 'h-a': ['done'], 'h-b': ['done'] })
+    return { a, b, view }
+  }
+
+  it('positive: the only needs-you member is pinned (pinnedOwn has it) => folder is dropped under G', () => {
+    const { a, view } = setup()
+    const probe = needsYouProbe(new Set([botRefKey(a.bot)]), botNeedsYouCount, new Set([a.id]))
+    const out = createRowsReader(view, [folder('f-a', [a])], filter(true), undefined, probe)()
+    expect(out).toEqual([])
+  })
+
+  it('counter-case: same probe, empty pinnedOwn => folder is kept (narrowed to no member rows)', () => {
+    const { a, view } = setup()
+    const probe = needsYouProbe(new Set([botRefKey(a.bot)]), botNeedsYouCount, new Set<string>())
+    const out = createRowsReader(view, [folder('f-a', [a])], filter(true), undefined, probe)()
+    expect(names(out)).toEqual(['[folder:f-a:]'])
+    const kept = out[0]!
+    if (kept.kind !== 'folder') {
+      throw new Error('expected folder')
+    }
+    expect(kept.members).toEqual([])
+  })
+
+  it('mixed: a pinned needs-you bot + an unpinned needs-you bot => folder stays (the unpinned one counts)', () => {
+    const { a, b, view } = setup()
+    const probe = needsYouProbe(
+      new Set([botRefKey(a.bot), botRefKey(b.bot)]),
+      botNeedsYouCount,
+      new Set([a.id])
+    )
+    const out = createRowsReader(view, [folder('f-mix', [a, b])], filter(true), undefined, probe)()
+    expect(names(out)).toEqual(['[folder:f-mix:]'])
+    const kept = out[0]!
+    if (kept.kind !== 'folder') {
+      throw new Error('expected folder')
+    }
+    // The kept row is the S-DOT-7 badge-only shape: members narrowed to [], `all` still knows both.
+    expect(kept.members).toEqual([])
+    expect(rowMembers(kept).map((m) => m.id)).toEqual(['pinned-a', 'plain-b'])
+  })
+
+  it('counter-case: a pinnedOwn entry that is not a bot (e.g. a folder id) does not exclude the bot', () => {
+    const { a, view } = setup()
+    const probe = needsYouProbe(new Set([botRefKey(a.bot)]), botNeedsYouCount, new Set(['folder:f-a']))
+    const out = createRowsReader(view, [folder('f-a', [a])], filter(true), undefined, probe)()
+    expect(names(out)).toEqual(['[folder:f-a:]'])
+  })
+})
+
 describe('WB-2: a home owned by another window is judged from the host feed', () => {
   const movedSummary = (workspaceId: string, status: 'working' | 'idle'): [string, AgentSessionStatusSummary] => {
     const sessionId = 'sess-moved-1'
