@@ -8,7 +8,6 @@ const store = createEncryptedApiKeyFileStore({
   logScope: 'composio'
 })
 
-export const hasComposioKey = store.has
 export const saveComposioKey = store.save
 export const clearComposioKey = store.clear
 /** For orcad's migration, which seals a key a headless server saved in plaintext. */

@@ -15,8 +15,8 @@ import {
 } from '../../../../shared/worktree/github-linked-item-url'
 import type { Worktree } from '../../../../shared/worktree/types'
 import {
-  blockedWslDistroForPath,
-  wslDistroForPath
+  blockedWslGitForPath,
+  wslGitDistroForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 export const HOST_PR_BACKFILL_WAIT_BUDGET_MS = 10_000
@@ -72,7 +72,7 @@ export function takeBoundedUnblockedBackfillTargets<T extends { repo: Pick<Repo,
   const selected: T[] = []
   for (let i = 0; i < sorted.length && selected.length < maxCount && !signal?.aborted; i += 1) {
     const { target } = sorted[i]!
-    if (wslDistroForPath(target.repo.path)) {
+    if (wslGitDistroForPath(target.repo.path)) {
       return finishBoundedUnblockedBackfillTargets(sorted, i, selected, maxCount, signal)
     }
     selected.push(target)
@@ -94,10 +94,10 @@ async function finishBoundedUnblockedBackfillTargets<T extends { repo: Pick<Repo
     i += 1
   ) {
     const { target } = sorted[i]!
-    if (wslDistroForPath(target.repo.path)) {
+    if (wslGitDistroForPath(target.repo.path)) {
       const blocked =
         blockedWslByRepoPath.get(target.repo.path) ??
-        (await blockedWslDistroForPath(target.repo.path)) !== null
+        (await blockedWslGitForPath(target.repo.path)) !== null
       blockedWslByRepoPath.set(target.repo.path, blocked)
       if (blocked) {
         continue

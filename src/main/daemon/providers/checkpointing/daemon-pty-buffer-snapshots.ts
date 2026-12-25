@@ -215,6 +215,7 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
     if (support === 'unsupported' || (support === 'ask' && this.focusLossReportRejected)) {
       return
     }
+    this.focusTracker.invalidate(id)
     try {
       await this.client.request('reportFocusLost', { sessionId: id })
     } catch (error) {

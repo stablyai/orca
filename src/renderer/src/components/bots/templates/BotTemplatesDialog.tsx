@@ -10,12 +10,22 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { NewBotDialog } from '../NewBotDialog'
+import { NewBotDialog } from '../create/NewBotDialog'
 import { openBotShareLink } from '../sharing/bot-share-receive-open'
-import { templateProposal } from '../../../../../shared/bots/bot-proposal'
-import type { BotTemplate, BotTemplateCategory } from '../../../../../shared/bots/bot-templates'
-import { botTemplateGroups, botTemplateMatches } from '../../../../../shared/bots/bot-template-view'
-import { botTemplateBotName, botTemplateText } from '../../../../../shared/bots/bot-template-text'
+import { templateProposal } from '../../../../../shared/bots/create/bot-proposal'
+import type {
+  BotTemplate,
+  BotTemplateCategory
+} from '../../../../../shared/bots/create/bot-templates'
+import {
+  botTemplateGroups,
+  botTemplateMatch,
+  type BotTemplateMatch
+} from '../../../../../shared/bots/create/bot-template-view'
+import {
+  botTemplateBotName,
+  botTemplateText
+} from '../../../../../shared/bots/create/bot-template-text'
 import { BotTemplateDetail } from './BotTemplateDetail'
 import { BotTemplateRow } from './BotTemplateRow'
 import { botTemplateCategoryLabel } from './bot-template-labels'
@@ -59,11 +69,15 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
   const invoker = useRef<HTMLElement | null>(null)
 
   const label = (category: BotTemplateCategory) => botTemplateCategoryLabel(category, t)
-  const groups = botTemplateGroups(
-    (template) =>
-      (!category || template.category === category) &&
-      botTemplateMatches(template, query, label, (english) => botTemplateText(english, t))
-  )
+  const results = new Map<string, BotTemplateMatch>()
+  const matches = botTemplateGroups((template) => {
+    const match = botTemplateMatch(template, query, label, (english) => botTemplateText(english, t))
+    if (match) {
+      results.set(template.id, match)
+    }
+    return match !== null
+  })
+  const groups = category ? matches.filter((group) => group.category === category) : matches
   const shown = groups.flatMap((group) => group.templates)
   const selected = shown.find((template) => template.id === picked) ?? shown[0] ?? null
   const updateFilter = (search: string, filter: BotTemplateCategory | null): void => {
@@ -292,6 +306,7 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
                               key={template.id}
                               id={`${listId}-${template.id}`}
                               template={template}
+                              match={results.get(template.id)}
                               current={template.id === selected?.id}
                               rowRef={(element) => {
                                 if (element) {

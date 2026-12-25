@@ -135,7 +135,7 @@ export async function resolveFolder(
   api: GoogleApi,
   ref: string,
   purpose: 'destination' | 'search' = 'destination'
-): Promise<{ id: string; name: string }> {
+): Promise<{ id: string; name: string; headers?: Record<string, string> }> {
   const trimmed = ref.trim()
   if (/^(root|my drive)$/i.test(trimmed)) {
     return { id: 'root', name: 'My Drive' }
@@ -143,12 +143,15 @@ export async function resolveFolder(
   const id = driveIdOf(trimmed)
   if (id) {
     // A bare id-shaped ref may be a folder's name instead; a link only ever names an id.
-    const file = id === trimmed ? await findDriveFile(api, id) : await getDriveFile(api, id)
+    const headers =
+      purpose === 'search' && id !== trimmed ? requireDriveRef(trimmed).headers : undefined
+    const file =
+      id === trimmed ? await findDriveFile(api, id) : await getDriveFile(api, id, headers)
     if (file) {
       if (file.mimeType !== FOLDER_TYPE) {
         throw new GoogleToolError(`${inlineName(file.name)} is a file, not a folder.`)
       }
-      return { id: file.id, name: file.name }
+      return { id: file.id, name: file.name, ...(headers ? { headers } : {}) }
     }
   }
   const url = allDrives(new URL(`${DRIVE}/files`))

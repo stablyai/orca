@@ -49,7 +49,7 @@ export type StoredFile = {
   olderLayout: OlderCredentialsLayout | null
 }
 
-const canSeal = (): boolean => hasSecretStore() && getSecretStore().isEncryptionAvailable()
+export const canSeal = (): boolean => hasSecretStore() && getSecretStore().isEncryptionAvailable()
 
 function seal(value: string): string {
   if (canSeal()) {

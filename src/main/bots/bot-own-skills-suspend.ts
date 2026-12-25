@@ -1,7 +1,9 @@
 // Delete-time suspension for Windows Antigravity own-skills sync so bot home removal never races.
 import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
+const pendingLookups = new Set<{ home: string; platform: NodeJS.Platform; removed: boolean }>()
 const suspendedBotSyncs = new Map<string, number>()
 const suspendedHomeSyncs = new Map<string, number>()
 const suspendListeners = new Set<
@@ -38,6 +40,30 @@ export function isBotHomeOwnSkillsSyncSuspended(
   return false
 }
 
+// A lookup can outlive a successful removal without ever reaching the link queue.
+export async function resolveBotHomeForSkills(
+  home: string,
+  platform: NodeJS.Platform
+): Promise<string | undefined> {
+  if (isBotHomeOwnSkillsSyncSuspended(home, platform)) {
+    return
+  }
+  const lookup = { home, platform, removed: false }
+  pendingLookups.add(lookup)
+  const cancelled = () => lookup.removed || isBotHomeOwnSkillsSyncSuspended(home, platform)
+  try {
+    const path = await realpath(home)
+    return cancelled() || isBotHomeOwnSkillsSyncSuspended(path, platform) ? undefined : path
+  } catch (error) {
+    if (cancelled() && isDefinitiveAbsence(error)) {
+      return
+    }
+    throw error
+  } finally {
+    pendingLookups.delete(lookup)
+  }
+}
+
 export function registerBotOwnSkillsSuspendListener(
   listener: (botId: string, homeKeys: readonly string[]) => Promise<void> | void
 ): () => void {
@@ -55,9 +81,10 @@ export async function suspendBotOwnSkillsSync<T>(
   work: () => Promise<T>
 ): Promise<T> {
   const realHome = await realpath(home).catch(() => null)
+  const homes = realHome ? [home, realHome] : [home]
   const homeKeys = [
     ...new Set(
-      [home, ...(realHome ? [realHome] : [])].flatMap((p) => [
+      homes.flatMap((p) => [
         normalizeBotHomeSuspendKey(p, process.platform),
         normalizeBotHomeSuspendKey(p, 'win32')
       ])
@@ -73,7 +100,14 @@ export async function suspendBotOwnSkillsSync<T>(
         Promise.resolve().then(() => listener(botId, homeKeys))
       )
     )
-    return await work()
+    const result = await work()
+    for (const lookup of pendingLookups) {
+      const key = normalizeBotHomeSuspendKey(lookup.home, lookup.platform)
+      if (homes.some((path) => normalizeBotHomeSuspendKey(path, lookup.platform) === key)) {
+        lookup.removed = true
+      }
+    }
+    return result
   } finally {
     const remainingBot = (suspendedBotSyncs.get(botId) ?? 1) - 1
     if (remainingBot <= 0) {

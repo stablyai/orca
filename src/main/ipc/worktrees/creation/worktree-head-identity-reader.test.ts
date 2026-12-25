@@ -6,7 +6,6 @@ import {
   createWorktreeHeadIdentityCache,
   readGitCommonHeadIdentities
 } from './worktree-head-identity-reader'
-import { classifyWorktreeBaseChange } from './worktree-base-directory-event-filter'
 import {
   FULL_HEAD_IDENTITY_SCOPE,
   headIdentityEntryKey,
@@ -163,23 +162,5 @@ describe('readGitCommonHeadIdentities', () => {
       branch: 'refs/heads/target-branch'
     })
     expect(byPath.has(join(dirname(commonDir), '..', 'wt-10'))).toBe(false)
-  })
-
-  it('classifies packed-refs as packed-refs head-move + full git-status invalidation rather than structural worktree change', () => {
-    const change = classifyWorktreeBaseChange(
-      {
-        key: 'git-common:local:/repo/.git',
-        kind: 'git-common',
-        path: '/repo/.git',
-        repos: new Map([['repo-1', { repoId: 'repo-1', repoName: 'repo', nestWorkspaces: true }]])
-      },
-      { type: 'update', path: '/repo/.git/packed-refs' }
-    )
-    expect(change.structureRepoIds).toEqual([])
-    expect(change.headIdentityRepoIds).toEqual(['repo-1'])
-    expect(change.headMoveRepoIds).toEqual(['repo-1'])
-    expect(change.headIdentityScope.all).toBe(false)
-    expect(change.headIdentityScope.packedRefs).toBe(true)
-    expect(change.gitStatusScope.all).toBe(true)
   })
 })

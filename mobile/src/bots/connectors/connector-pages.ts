@@ -12,6 +12,8 @@ export type GoogleSignInAsk = {
 export type ConnectorPage =
   | { kind: 'list' }
   | { kind: 'add' }
+  /** Who can ask for one connector the phone can't set up; `key` is its row's. */
+  | { kind: 'people'; key: string }
   /** No team: a bot whose app was removed but whose Slack people remain. */
   | { kind: 'slack'; teamId: string | undefined }
   | { kind: 'slack-setup'; teamId: string | undefined; from: ConnectorPage }
@@ -27,7 +29,12 @@ export type ConnectorPage =
   | { kind: 'google'; account?: string }
   /** `signedIn`: back from Google's sign-in, which never opens again from here; `setup` when the chat's setup
    *  asked for it, so turning Google on also answers its step. */
-  | { kind: 'google-connect'; from: ConnectorPage; signedIn?: 'connect' | 'setup' }
+  | {
+      kind: 'google-connect'
+      from: ConnectorPage
+      signedIn?: 'connect' | 'setup'
+      setupRunId?: string
+    }
   /** Google's sign-in, as Reconnect, Allow again and Add another account start it. `next`: `connect` goes
    *  on to turn Google on, `setup` also answers the chat's setup. */
   | {
@@ -35,6 +42,7 @@ export type ConnectorPage =
       ask: GoogleSignInAsk
       from: ConnectorPage
       next?: 'connect' | 'setup'
+      setupRunId?: string
       /** Google warns about an app that is the person's own and brand new. */
       newApp?: true
     }
@@ -84,12 +92,14 @@ export function connectorPageLevel(page: ConnectorPage): string {
           ? page.installationId
           : 'account' in page
             ? page.account
-            : 'app' in page
-              ? typeof page.app === 'string'
-                ? page.app
-                : page.app.slug
-              : 'name' in page
-                ? `${page.name}${page.editing ? ':edit' : ''}`
-                : ''
+            : 'key' in page
+              ? page.key
+              : 'app' in page
+                ? typeof page.app === 'string'
+                  ? page.app
+                  : page.app.slug
+                : 'name' in page
+                  ? `${page.name}${page.editing ? ':edit' : ''}`
+                  : ''
   return `${connectorPageDepth(page)}:${page.kind}:${whose ?? ''}`
 }

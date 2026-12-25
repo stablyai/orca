@@ -69,13 +69,11 @@ export const NEVER_TRANSLATE_VALUES = new Set([
   'VS Code',
   'Warp',
   'Zed',
-  'android',
   'codex',
   'gemini',
   'claude',
   'markdown',
   'gh',
-  'idle',
   'jcode',
   'anthropic',
   'Discord',
@@ -149,7 +147,6 @@ export const NEVER_TRANSLATE_VALUES = new Set([
   'CSS',
   'HTML',
   'Token',
-  'token',
   'HTTP/1.1',
   'HTTP/2',
   'true',
@@ -394,7 +391,10 @@ function applyPhraseFixes(enValue, localeValue, locale, key = '') {
     if (!phraseFixMatchesEnglish(enValue, fix)) {
       continue
     }
-    if (fix.skipKeyPrefixes?.some((prefix) => key.startsWith(prefix))) {
+    if (
+      fix.skipKeys?.includes(key) ||
+      fix.skipKeyPrefixes?.some((prefix) => key.startsWith(prefix))
+    ) {
       continue
     }
     result = result.replace(fix.pattern, fix.replacement)

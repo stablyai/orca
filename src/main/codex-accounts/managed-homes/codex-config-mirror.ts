@@ -131,7 +131,7 @@ export class CodexConfigMirror {
     for (const account of this.store.getSettings().codexManagedAccounts) {
       const distro = parseWslUncPath(account.managedHomePath)?.distro
       if (distro) {
-        // A stopped distro waits for launch preparation, which syncs that home before use (E9).
+        // A stopped distro waits for launch preparation, which syncs that home before use.
         if (wasWslDistroLastSeenRunningSettled(distro, { maxAgeMs: WSL_UNC_RUNNING_LEASE_MS })) {
           const group = wslHomes.get(distro.toLowerCase()) ?? { distro, accounts: [] }
           group.accounts.push(account)

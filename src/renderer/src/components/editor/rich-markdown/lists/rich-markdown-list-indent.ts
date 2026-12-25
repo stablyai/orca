@@ -1,4 +1,4 @@
-import type { Editor } from '@tiptap/react'
+import type { Command, Editor } from '@tiptap/react'
 import { Fragment, type Attrs, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import { readOrderedTaskListAttrs } from './rich-markdown-ordered-task-list'
@@ -40,30 +40,56 @@ function resolveListItemContext(editor: Editor): ListItemContext | null {
   return found ? { ...found, parentItemType: null } : null
 }
 
-export function indentRichMarkdownListItem(editor: Editor): boolean {
-  const context = resolveListItemContext(editor)
-  const itemType = context?.itemType ?? 'listItem'
-  if (!context || itemType !== 'taskItem') {
-    return editor.commands.sinkListItem(itemType)
-  }
-  const { $from, $to } = editor.state.selection
-  // The range sinkListItem moves. A selection that leaves a nested list moves items of the outer one.
-  const range = $from.blockRange($to, (node) => node.firstChild?.type.name === itemType)
-  const numbering = readOrderedTaskListAttrs(range?.parent.attrs)
-  const previous = range?.parent.maybeChild(range.startIndex - 1)
-  if (!range || !numbering.ordered || previous?.lastChild?.type === range.parent.type) {
-    return editor.commands.sinkListItem(itemType)
-  }
-  // Why: sinking builds the nested list with default attributes, which would turn a numbered
-  // checklist's subtasks into a bullet checklist. An ordered list nests an ordered one.
-  return editor.commands.command(({ commands, tr }) => {
+const isNumberedList = (node: ProseMirrorNode): boolean =>
+  node.type.name === 'orderedList' || readOrderedTaskListAttrs(node.attrs).ordered
+
+/** Subtasks of a numbered checklist stay numbered; sinking alone would nest them as a bullet checklist. */
+const sinkListItem =
+  (itemType: ListItemTypeName): Command =>
+  ({ commands, tr }) => {
+    const { $from, $to } = tr.selection
+    // The range that sinks. A selection that leaves a nested list moves items of the outer one.
+    const range = $from.blockRange($to, (node) => node.firstChild?.type.name === itemType)
+    const numbering = readOrderedTaskListAttrs(range?.parent.attrs)
+    const previous = range?.parent.maybeChild(range.startIndex - 1)
     if (!commands.sinkListItem(itemType)) {
       return false
     }
-    const nestedListPos = tr.selection.$from.before(range.depth + 2)
-    tr.setNodeMarkup(nestedListPos, undefined, { ...numbering, start: 1 })
+    if (range && numbering.ordered && previous?.lastChild?.type !== range.parent.type) {
+      const nestedListPos = tr.selection.$from.before(range.depth + 2)
+      tr.setNodeMarkup(nestedListPos, undefined, { ...numbering, start: 1 })
+    }
     return true
-  })
+  }
+
+export function indentRichMarkdownListItem(editor: Editor): boolean {
+  const context = resolveListItemContext(editor)
+  const itemType = context?.itemType ?? 'listItem'
+  const { $from, $to } = editor.state.selection
+  if (!context || $from.index(context.itemDepth - 1) !== 0) {
+    return editor.commands.command(sinkListItem(itemType))
+  }
+
+  const depth = context.itemDepth - 1
+  const range = $from.blockRange($to, isNumberedList)
+  const previous = $from.node(depth - 1).maybeChild($from.index(depth - 1) - 1)
+  if (range?.depth !== depth || previous?.type !== range.parent.type || !isNumberedList(previous)) {
+    return editor.commands.command(sinkListItem(itemType))
+  }
+
+  // A restarted list has no previous item to sink under. Join only the selected prefix.
+  return editor
+    .chain()
+    .command(({ tr }) => {
+      if (range.endIndex < range.parent.childCount) {
+        const { type, attrs } = range.parent
+        tr.split(range.end, 1, [{ type, attrs: withShiftedStart(attrs, range.endIndex) }])
+      }
+      tr.join($from.before(depth))
+      return true
+    })
+    .command(sinkListItem(itemType))
+    .run()
 }
 
 export function outdentRichMarkdownListItem(editor: Editor): boolean {
