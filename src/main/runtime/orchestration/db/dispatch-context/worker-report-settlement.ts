@@ -99,7 +99,7 @@ export function settleWorkerReportInTransaction(
   const expectedDispatchStatus = params.outcome === 'succeeded' ? 'completed' : 'failed'
   const expectedTaskStatus = params.outcome === 'succeeded' ? 'completed' : 'failed'
   // Check before duplicate detection (#16095).
-  const settledByUnobservedPrompt = reportCorrectsUnobservedPrompt(dispatch, task)
+  const settledByUnobservedPrompt = reportCorrectsUnobservedPrompt(this, dispatch, task)
   const reportingWorker = this.getWorkerDispatch(params.dispatchId)
   const settledDispatchStatus = dispatch.status === 'circuit_broken' ? 'failed' : dispatch.status
   if (

@@ -185,11 +185,12 @@ export async function getRemoteFileUrl(
 }
 
 export async function getRemoteCommitUrl(repoPath: string, sha: string): Promise<string | null> {
-  const remoteUrl = await getRemoteUrl(repoPath)
-  if (!remoteUrl) {
-    return null
-  }
-  const remote =
-    parseHostedRemote(remoteUrl) ?? (await resolveEnterpriseGitHubRemote(repoPath, remoteUrl))
+  const originUrl = await getRemoteUrl(repoPath)
+  const origin =
+    originUrl === null
+      ? null
+      : (parseHostedRemote(originUrl) ?? (await resolveEnterpriseGitHubRemote(repoPath, originUrl)))
+  // A repo can keep its web host under any other remote name.
+  const remote = origin ?? (await getRemoteFileTarget(repoPath, {}, sha))?.remote ?? null
   return buildHostedRemoteCommitUrl(remote, sha)
 }

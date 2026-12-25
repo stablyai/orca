@@ -14,7 +14,7 @@ it('polls floating tabs with one liveness check per terminal and no repo or proc
   const { runtime, store, session } = setupLayoutOwnerRuntime()
   const getRepos = vi.spyOn(store, 'getRepos')
   const saved = session()
-  store.setWorkspaceSession({
+  store.parts.sessionSnapshots.setWorkspaceSession({
     ...saved,
     activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
     activeTabIdByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: TAB_ID },
