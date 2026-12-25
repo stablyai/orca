@@ -22844,6 +22844,7 @@
         "close": "關閉",
         "listLabel": "代理程式",
         "untitled": "無標題代理程式",
+        "dismiss": "忽略",
         "dismissAll": "全部忽略",
         "retry": "重試",
         "stateStopped": "已停止",

@@ -24126,6 +24126,7 @@
         "close": "Fechar",
         "listLabel": "Agentes",
         "untitled": "Agente sem título",
+        "dismiss": "Descartar",
         "dismissAll": "Descartar tudo",
         "retry": "Tentar novamente",
         "stateStopped": "Parado",

@@ -23620,6 +23620,7 @@
         "close": "Закрыть",
         "listLabel": "Агенты",
         "untitled": "Агент без названия",
+        "dismiss": "Скрыть",
         "dismissAll": "Скрыть все",
         "retry": "Повторить",
         "stateStopped": "Остановлен",

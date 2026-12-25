@@ -21737,6 +21737,7 @@
         "close": "关闭",
         "listLabel": "智能体",
         "untitled": "无标题智能体",
+        "dismiss": "忽略",
         "dismissAll": "全部忽略",
         "retry": "重试",
         "stateStopped": "已停止",

@@ -22743,6 +22743,7 @@
         "close": "Kapat",
         "listLabel": "Ajanlar",
         "untitled": "Başlıksız ajan",
+        "dismiss": "Kaldır",
         "dismissAll": "Tümünü kaldır",
         "retry": "Yeniden dene",
         "stateStopped": "Durdu",

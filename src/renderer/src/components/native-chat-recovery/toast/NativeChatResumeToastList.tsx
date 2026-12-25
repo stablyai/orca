@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { resumeFailureGuidance } from '../failures/native-chat-resume-failure-guidance'
 import { resumeActivityLabel } from '../tree/native-chat-resume-activity-label'
@@ -16,12 +18,17 @@ const QUIET =
 export function NativeChatResumeToastList({
   rows,
   rowName,
+  busy,
   onOpen,
+  onDismiss,
   onDismissAll
 }: {
   rows: readonly ResumeToastRow[]
   rowName: (row: ResumeToastRow) => string
+  /** A dismissal waits for a resume in flight. */
+  busy: boolean
   onOpen: (sessionId: string) => void
+  onDismiss?: (sessionId: string) => void
   onDismissAll?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -34,9 +41,9 @@ export function NativeChatResumeToastList({
     const root = rootRef.current
     const target =
       root?.querySelector<HTMLElement>(
-        `li:nth-child(n+${FIRST_ROWS + 1}) button, :scope > button`
+        `li:nth-child(n+${FIRST_ROWS + 1}) > button:first-child, :scope > button`
       ) ??
-      [...(root?.querySelectorAll<HTMLElement>('li button') ?? [])].at(-1) ??
+      [...(root?.querySelectorAll<HTMLElement>('li > button:first-child') ?? [])].at(-1) ??
       root?.querySelector<HTMLElement>('ul')
     target?.focus()
   }
@@ -51,8 +58,15 @@ export function NativeChatResumeToastList({
         className={showAll ? 'scrollbar-sleek max-h-64 overflow-y-auto' : undefined}
       >
         {shown.map((row) => (
-          <li key={row.candidate.sessionId}>
+          <li key={row.candidate.sessionId} className="flex items-center">
             <Row row={row} name={rowName(row)} onOpen={onOpen} />
+            {onDismiss && row.state === 'needs-you' && !row.openOnly && (
+              <DismissButton
+                name={rowName(row)}
+                disabled={busy}
+                onDismiss={() => onDismiss(row.candidate.sessionId)}
+              />
+            )}
           </li>
         ))}
       </ul>
@@ -69,6 +83,41 @@ export function NativeChatResumeToastList({
         </button>
       )}
     </div>
+  )
+}
+
+function DismissButton({
+  name,
+  disabled,
+  onDismiss
+}: {
+  name: string
+  disabled: boolean
+  onDismiss: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const label = t('auto.components.NativeChatResumeToast.dismiss', 'Dismiss')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost-muted-inset"
+          size="icon-xs"
+          aria-label={`${label}: ${name}`}
+          disabled={disabled}
+          onClick={(event) => {
+            // This button leaves with its row; keep keyboard focus in the report.
+            event.currentTarget.closest('ul')?.focus()
+            onDismiss()
+          }}
+        >
+          <X />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

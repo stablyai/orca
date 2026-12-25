@@ -15,6 +15,7 @@ export type NativeChatResumeToastProps = {
   onResume: (sessionIds: readonly string[]) => void
   onOpen: (sessionId: string) => void
   /** Local only: deletes the durable offer. A server's chats can only be hidden by closing. */
+  onDismiss?: (sessionId: string) => void
   onDismissAll?: () => void
   onClose: () => void
 }
@@ -93,6 +94,7 @@ export function NativeChatResumeToast({
   defaultExpanded = false,
   onResume,
   onOpen,
+  onDismiss,
   onDismissAll,
   onClose
 }: NativeChatResumeToastProps): React.JSX.Element {
@@ -198,7 +200,9 @@ export function NativeChatResumeToast({
             <NativeChatResumeToastList
               rows={listed}
               rowName={rowName}
+              busy={view.phase === 'resuming'}
               onOpen={onOpen}
+              onDismiss={onDismiss}
               onDismissAll={offering ? onDismissAll : undefined}
             />
           )}
