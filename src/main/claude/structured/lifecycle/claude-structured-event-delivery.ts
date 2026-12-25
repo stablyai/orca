@@ -48,7 +48,12 @@ type ClaudeEventDelivery = {
   event: ClaudeStructuredSessionEvent
   deps: Pick<
     ClaudeStructuredSessionAdapterDeps,
-    'onEvent' | 'onUserRenamed' | 'requestTimeoutMs' | 'logger' | 'onDispatchSettledLate'
+    | 'onEvent'
+    | 'onBackgroundTasksChanged'
+    | 'onUserRenamed'
+    | 'requestTimeoutMs'
+    | 'logger'
+    | 'onDispatchSettledLate'
   >
   publishChildWork: (
     sessionId: string,
@@ -74,7 +79,11 @@ export function emitClaudeStructuredSessionEvent({
     session?.backgroundTasks.clear()
   } else if (event.type === 'message') {
     session?.childWork.observe(event.message, session.translator?.childToolOwner)
+    const hadSchedule = session?.schedules.any
     session?.schedules.observe(event.message)
+    if (session && hadSchedule !== session.schedules.any) {
+      deps.onBackgroundTasksChanged?.(event.sessionId)
+    }
     session?.backgroundTasks.observe(event.message, event.startsTurn === true)
   } else if (event.type === 'prompt-cancelled') {
     // Clear waiting before journaling cancellation so status cannot wait on a closed card.

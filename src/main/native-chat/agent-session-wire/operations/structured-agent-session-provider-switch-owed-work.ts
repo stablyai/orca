@@ -68,10 +68,23 @@ export async function childWorkOwesWakeUpForProviderSwitch(
   session: StructuredAgentSessionHostSession,
   newestTurnCompletedAt: number | undefined
 ): Promise<boolean> {
-  return (
+  const wake = await providerSwitchWakeUpCheck(context, sessionId, session, newestTurnCompletedAt)
+  return wake.owed
+}
+
+/** Re-read settled work at close time. The caller guards the journal and child across the wait. */
+export async function providerSwitchWakeUpCheck(
+  context: ProviderSwitchChildWorkContext,
+  sessionId: string,
+  session: StructuredAgentSessionHostSession,
+  newestTurnCompletedAt: number | undefined
+): Promise<{ owed: boolean; recheck: () => boolean }> {
+  const pending = () =>
     structuredAgentSessionChildOwesWakeUp(
       newestTurnCompletedAt,
       wakeUpChildWork(context, sessionId, session)
-    ) && !(await liveChildSpent(context, sessionId, session))
-  )
+    )
+  const settled = pending()
+  const spent = settled && (await liveChildSpent(context, sessionId, session))
+  return { owed: settled && !spent, recheck: () => !spent && pending() }
 }

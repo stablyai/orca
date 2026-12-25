@@ -1,14 +1,23 @@
 // Child-work evidence reaches the host after the frame's journal rows, and a held wake expires with
 // no frame at all, so the row is restated on a timer once its lease runs out.
 
-import type {
-  ClaudeSession,
-  ClaudeStructuredSessionAdapterDeps
-} from '../claude-structured-session-state'
+import type { ClaudeSession } from '../claude-structured-session-state'
+import type { StructuredAgentSessionChildWorkProducer } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
+import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import { drainClaudeChildWork } from '../../child-work/claude-child-work-evidence'
 import { ClaudeChildWakeExpiryTimers } from './claude-child-wake-expiry-timers'
 
-type PublisherDeps = Pick<ClaudeStructuredSessionAdapterDeps, 'now' | 'onChildWorkEvidence'>
+export type ClaudeChildWorkUpdates = {
+  onBackgroundTasksChanged?: (sessionId: string) => void
+  /** Delivered after journaling; producer writes corrections to the reporting child's rows. */
+  onChildWorkEvidence?: (
+    sessionId: string,
+    evidence: AgentChildWorkEvidence[],
+    producer?: StructuredAgentSessionChildWorkProducer
+  ) => void
+}
+
+type PublisherDeps = ClaudeChildWorkUpdates & { now?: () => number }
 
 /** Publish child records after the frame's journal rows and parent record. */
 export class ClaudeChildWorkPublisher {

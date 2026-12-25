@@ -1,5 +1,5 @@
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
-import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
+import type { ClaudeChildWorkUpdates } from './lifecycle/claude-child-work-publisher'
 import type { ClaudeStartupOutcome } from './startup/claude-structured-startup-outcome'
 import type {
   ClaudeCliFlagCheck,
@@ -19,7 +19,6 @@ import type { ClaudePromptRegistry } from './permissions/claude-prompt-registry'
 import { ClaudeJournalBoundDelivery } from './journal/claude-journal-bound-delivery'
 import { cancelProcessAcquisition } from '@orca/process-host/cancel-process-acquisition'
 import type { AgentSessionFastModeState } from '../../../shared/agent-session/agent-session-wire'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ClaudeBackgroundTaskTracker } from '../background-tasks/claude-background-task-tracker'
 import type { ClaudeChildWorkDecoder } from '../child-work/claude-child-work-decoder'
 import type { ClaudeLiveSchedules } from '../child-work/claude-live-schedules'
@@ -53,7 +52,7 @@ export type ClaudeAutoUnsettled =
   | { kind: 'time'; retryAt: number }
   | { kind: 'model'; model: string | undefined }
   | { kind: 'fast-mode'; fastMode: string | undefined }
-export type ClaudeStructuredSessionAdapterDeps = {
+export type ClaudeStructuredSessionAdapterDeps = ClaudeChildWorkUpdates & {
   namingInputs?: (record: AgentSessionRecord) => Promise<ClaudeNamingInputs>
   namingRecord?: (sessionId: string) => AgentSessionRecord | null | undefined
   atRestCommands?: ClaudeAtRestCommandCatalog
@@ -70,12 +69,6 @@ export type ClaudeStructuredSessionAdapterDeps = {
   onDispatchSettledLate?: (input: { sessionId: string } & ClaudeLateDispatchOutcome) => void
   /** The sends the child holds changed; told after the frame that changed them. */
   onHeldSendsChanged?: (input: { sessionId: string }) => void
-  /** Delivered after journaling; producer writes corrections to the reporting child's rows. */
-  onChildWorkEvidence?: (
-    sessionId: string,
-    evidence: AgentChildWorkEvidence[],
-    producer?: StructuredAgentSessionChildWorkProducer
-  ) => void
   openConnection?: typeof openClaudeStreamJsonConnection
   readProcessStartTime?: (pid: number) => Promise<number | null>
   mintLinkId?: () => string

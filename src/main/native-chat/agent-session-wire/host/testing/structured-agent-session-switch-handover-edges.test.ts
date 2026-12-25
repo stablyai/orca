@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { CancelParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
@@ -11,6 +12,7 @@ import {
 import {
   HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
+  HOST_TEST_THREAD as THREAD,
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -133,7 +135,7 @@ describe('send-bound in-chat switching edge invariants', () => {
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
   })
 
-  it.each(['cancelled', 'failed', 'retire', 'codex', 'replacement', 'manual'] as const)(
+  it.each(['cancelled', 'failed', 'retire', 'wake', 'codex', 'replacement', 'manual'] as const)(
     'releases a held switch only after confirmed cancellation or retirement of its exact source (%s)',
     async (outcome) => {
       const fromCodex = outcome === 'codex'
@@ -235,7 +237,33 @@ describe('send-bound in-chat switching edge invariants', () => {
         refusal: { details: { reason: 'backgroundTasksRunning' } }
       })
 
-      if (outcome === 'retire' || outcome === 'replacement' || outcome === 'codex') {
+      if (
+        outcome === 'retire' ||
+        outcome === 'replacement' ||
+        outcome === 'codex' ||
+        outcome === 'wake'
+      ) {
+        if (outcome === 'wake' || fromCodex) {
+          const other = { ...handle, id: 'other' }
+          current.host.publishChildWorkEvidence(SESSION, [
+            {
+              type: 'live',
+              observedAt: ++now,
+              child: {
+                handle: other,
+                kind: 'command',
+                name: 'other',
+                residency: 'background',
+                state: 'working',
+                stoppable: true
+              }
+            },
+            { type: 'ended', handle: other, observedAt: ++now, outcome: 'failed' }
+          ])
+          expect(clientDelivery.readChildWork(SESSION)).toContainEqual(
+            expect.objectContaining({ outcome: 'failed', settledAt: now })
+          )
+        }
         const review = {
           runtimeFence: 1,
           sourceGeneration: 'generation-1',
@@ -314,6 +342,34 @@ describe('send-bound in-chat switching edge invariants', () => {
           review.commands = [
             { providerId: handle.id, childWorkId: next.id, invocation: next.invocation }
           ]
+        }
+        if (outcome === 'wake') {
+          // Only Claude owes the failed watcher's follow-up, even with another command still live.
+          expect(await end()).toMatchObject({ ok: true, value: { cancelled: false } })
+          expect(
+            current.host.collaboratorsForTests().sessions.get(SESSION)?.child?.generation
+          ).toBe(generation)
+          expect(await current.handoff(messageId)).toBeUndefined()
+          expect(await card(current, messageId)).toMatchObject({ state: 'waiting' })
+          expect(taskStops).toBe(0)
+          const identity = { provider: 'claude', sessionId: THREAD, uuid: 'wake' } as const
+          const turn = { kind: 'turn', turnId: 'wake', startedAt: ++now } as const
+          const scope = { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+          const events = current.providerEvents()
+          events.appendItem(identity, { ...turn, state: 'running' }, scope)
+          await current.host.flushStreamedEvents(SESSION)
+          expect(await end()).toMatchObject({ ok: true, value: { cancelled: false } })
+          events.appendItem(
+            identity,
+            {
+              ...turn,
+              state: 'completed',
+              outcome: 'success',
+              completedAt: ++now
+            },
+            scope
+          )
+          await current.host.flushStreamedEvents(SESSION)
         }
         const first = end()
         const duplicate = end()

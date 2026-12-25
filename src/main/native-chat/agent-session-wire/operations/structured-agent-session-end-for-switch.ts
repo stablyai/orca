@@ -17,6 +17,7 @@ import {
   type StructuredAgentSessionCancelRequest
 } from './structured-agent-session-mutation-plans'
 import { openForProviderWrite } from './structured-agent-session-send-preparation'
+import { providerSwitchWakeUpCheck } from './structured-agent-session-provider-switch-owed-work'
 import { acceptStopTarget } from './structured-agent-session-stop-acceptance'
 import {
   refusalFor,
@@ -161,6 +162,12 @@ export function endRuntimeForQueuedSwitch(
         const host = { store, sessions: context.sessions }
         const { state } = await readHostStructuredAgentSessionWork(host, id, { kind: 'state' })
         const work = await readHostStructuredAgentSessionWork(host, id, { kind: 'child-work' })
+        const wake = await providerSwitchWakeUpCheck(
+          context,
+          id,
+          session,
+          work.newestTurnCompletedAt
+        )
         if (
           head?.messageId !== review.messageId ||
           head.fingerprint !== review.bodyFingerprint ||
@@ -174,6 +181,7 @@ export function endRuntimeForQueuedSwitch(
           state.commandAdmission.promptPending ||
           work.activeTurn ||
           work.actionablePrompt ||
+          wake.owed ||
           !unchanged() ||
           !available()
         ) {
@@ -183,7 +191,7 @@ export function endRuntimeForQueuedSwitch(
           cause: 'evict',
           evictedBy: 'agent-switch',
           resting: true,
-          onlyIf: () => unchanged() && available()
+          onlyIf: () => unchanged() && available() && !wake.recheck()
         })
         if (
           context.sessions.get(id) !== session ||
