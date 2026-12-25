@@ -157,6 +157,12 @@ export async function removeRecipeWorkspace(
   if (!runtime?.runtimeEnvironmentId) {
     throw new Error('Recipe workspace ownership changed. Refresh and try again.')
   }
+  if (runtime.fromVmShortcut) {
+    throw new RecipeWorkspaceRemovalError(
+      'recipe_host_desktop_confirmation_required',
+      'Delete this VM from its workspace on the Orca desktop that created it.'
+    )
+  }
   const environmentId = runtime.runtimeEnvironmentId
   const { destroyHost: _destroyHost, ...forwarded } = params
   let checkoutResult: Record<string, unknown> = {}
