@@ -134,6 +134,17 @@ describe('BotFolderRow badges', () => {
     expect(badge('running-sessions')!.getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('S-STATE-1/2: both pressed at once (G+F(a)) → both aria-pressed true; neither pressed → both false; each ignores the other', () => {
+    attention.running = { sessions: 1, runningBots: 1, doneUnread: 1 }
+    renderRow({ globalPressed: true, folderPressed: true })
+    expect(badge('running-bots')!.getAttribute('aria-pressed'), 'S-STATE-1: dot follows globalPressed only').toBe('true')
+    expect(badge('running-sessions')!.getAttribute('aria-pressed'), 'S-STATE-2: ring follows folderPressed only').toBe('true')
+    cleanup()
+    renderRow({ globalPressed: false, folderPressed: false })
+    expect(badge('running-bots')!.getAttribute('aria-pressed'), 'S-STATE-1: global false').toBe('false')
+    expect(badge('running-sessions')!.getAttribute('aria-pressed'), 'S-STATE-2: folder false').toBe('false')
+  })
+
   it('click calls each handler once, without bubbling to the folder row', () => {
     needsYou.count = 1
     attention.running = { sessions: 1, runningBots: 1, doneUnread: 1 }
