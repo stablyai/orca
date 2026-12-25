@@ -43,16 +43,20 @@ export type UsageLimitFallbackMoveOf =
   | { kind: 'due' }
   | { kind: 'none' }
 
-/** Kept for the chats seen lately, so a long-lived host never grows it without bound. */
+/** Kept for the moves made lately, so a long-lived host never grows it without bound. */
 const MAX_REMEMBERED_MOVES = 500
 
-/** The last move each chat made, by the turn whose cut it continued. */
+const moveKey = (id: string, turnItemId: string): string => JSON.stringify([id, turnItemId])
+
+/** The moves chats made, each by the turn whose cut it continued: a later move of the same chat
+ *  keeps an earlier one a run may still follow. */
 export class UsageLimitFallbackMoves {
-  private readonly moves = new Map<string, { turnItemId: string; clientMessageId: string }>()
+  private readonly moves = new Map<string, string>()
 
   note(id: string, turnItemId: string, clientMessageId: string): void {
-    this.moves.delete(id)
-    this.moves.set(id, { turnItemId, clientMessageId })
+    const key = moveKey(id, turnItemId)
+    this.moves.delete(key)
+    this.moves.set(key, clientMessageId)
     if (this.moves.size > MAX_REMEMBERED_MOVES) {
       const oldest = this.moves.keys().next().value
       if (oldest !== undefined) {
@@ -62,8 +66,7 @@ export class UsageLimitFallbackMoves {
   }
 
   sentFor(id: string, turnItemId: string): string | undefined {
-    const move = this.moves.get(id)
-    return move?.turnItemId === turnItemId ? move.clientMessageId : undefined
+    return this.moves.get(moveKey(id, turnItemId))
   }
 
   clear(): void {
@@ -91,6 +94,11 @@ export async function usageLimitFallbackMoveOf(args: {
   const raw = deps.sessions.has(id)
     ? await deps.readLoadedCut(id)
     : await cold.readForSweep(id, true)
+  // The move may have been sent while the cut was read.
+  const sentSince = moves.sentFor(id, turnItemId)
+  if (sentSince) {
+    return { kind: 'moved', clientMessageId: sentSince }
+  }
   const cut = raw === 'unreadable' || raw?.signedOut ? null : args.activeCut(id, raw)
   const record = deps.host.store.getRecord(id)
   if (!cut || cut.turnItemId !== turnItemId || !record || !isMovableCut(deps, record, cut)) {
@@ -102,7 +110,7 @@ export async function usageLimitFallbackMoveOf(args: {
     // Sent, though its id was never confirmed: the run cannot follow a move it cannot name.
     return { kind: 'none' }
   }
-  return (same?.count ?? 0) < FALLBACK_MAX_ATTEMPTS && hasNextFallbackAgent(deps, id)
+  return (same?.count ?? 0) < FALLBACK_MAX_ATTEMPTS && hasNextFallbackAgent(deps, id, same?.refused)
     ? { kind: 'due' }
     : { kind: 'none' }
 }

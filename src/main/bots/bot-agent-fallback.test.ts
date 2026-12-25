@@ -298,6 +298,17 @@ describe('bot agent fallback on a usage limit', () => {
     target = { ...pinned, useBotFallback: true }
     expect(candidates(runOn('grok'))).toEqual(named('codex', 'gemini'))
     expect(candidates(runOn('codex'))).toEqual(named('gemini'))
+    // A pin already in the bot's order moves on from there, never back to an earlier agent.
+    target = { ...pinned, agentSetup: { agent: 'gemini' }, useBotFallback: true }
+    expect(candidates(runOn('gemini'))).toEqual([])
+    // Its automation deleted mid-run: only a run on the bot's own agent still moves.
+    const deleted = createBotAgentFallback({
+      botOfRecord: () => bot,
+      bots: { update: async () => bot },
+      automationTargetOf: () => 'deleted'
+    }).fallback
+    expect(deleted.candidates(runOn('grok'))).toEqual([])
+    expect(deleted.candidates(runOn('claude'))).toEqual(named('codex', 'gemini'))
     // A run on the bot's own agent follows the bot's list whatever the flag says.
     target = { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' }
     expect(candidates(runOn('claude'))).toEqual(named('codex', 'gemini'))

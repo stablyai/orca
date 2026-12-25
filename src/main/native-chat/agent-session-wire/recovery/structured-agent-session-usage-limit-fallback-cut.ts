@@ -4,7 +4,10 @@ import {
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
-import { isCurrentFallbackEntry } from '#shared/settings/fallback-agent-entries'
+import {
+  fallbackEntryKey,
+  isCurrentFallbackEntry
+} from '#shared/settings/fallback-agent-entries'
 import { runsOnEntry } from './structured-agent-session-usage-limit-fallback-model'
 import {
   cancelsCut,
@@ -37,7 +40,9 @@ export function isMovableCut(
 /** Whether the chat has an agent it could move to now. */
 export function hasNextFallbackAgent(
   deps: Pick<UsageLimitContinueDeps, 'host' | 'canSwitchTo'>,
-  id: string
+  id: string,
+  /** Entries this cut's host already refused, which the sender skips too. */
+  refused: readonly string[] = []
 ): boolean {
   const record = deps.host.store.getRecord(id)
   if (!record) {
@@ -46,6 +51,8 @@ export function hasNextFallbackAgent(
   const runsOn = runsOnEntry(record)
   return (deps.host.usageLimitProviderFallback?.candidates(record) ?? []).some(
     (entry) =>
-      !isCurrentFallbackEntry(entry, runsOn) && deps.canSwitchTo?.(record, entry.agent) !== false
+      !isCurrentFallbackEntry(entry, runsOn) &&
+      !refused.includes(fallbackEntryKey(entry)) &&
+      deps.canSwitchTo?.(record, entry.agent) !== false
   )
 }

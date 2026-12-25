@@ -11,7 +11,10 @@ import {
   sendUsageLimitProviderFallback,
   UsageLimitProviderFallbackRunner
 } from './structured-agent-session-usage-limit-fallback'
-import type { UsageLimitFallbackAttempt } from './structured-agent-session-usage-limit-fallback-move-of'
+import {
+  UsageLimitFallbackMoves,
+  type UsageLimitFallbackAttempt
+} from './structured-agent-session-usage-limit-fallback-move-of'
 
 const RESET_AT = 1_800_000_000_000
 
@@ -405,4 +408,13 @@ describe('usage-limit provider fallback', () => {
     expect(await runner.remaining(['chat-1'])).toEqual(['chat-1'])
     expect(rig.sends).toHaveLength(1)
   })
+})
+
+it('keeps an earlier move of a chat that moved again, so a run on that turn still follows it', () => {
+  const moves = new UsageLimitFallbackMoves()
+  moves.note('chat', 'turn-a', 'move-a')
+  moves.note('chat', 'turn-b', 'move-b')
+  expect(moves.sentFor('chat', 'turn-a')).toBe('move-a')
+  expect(moves.sentFor('chat', 'turn-b')).toBe('move-b')
+  expect(moves.sentFor('other', 'turn-a')).toBeUndefined()
 })
