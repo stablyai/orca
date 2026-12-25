@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../runtime/rpc/methods/bots-chats', () => ({ readBotChats: vi.fn() }))
 vi.mock('./chat-tree/bot-chat-tree-host', () => ({ readSharedBotChatTreeParts: vi.fn() }))
-import { botRecentChatsSection, type BotRecentChat } from './bot-recent-chats'
+import {
+  botRecentChatsSection,
+  visibleBotRecentChats,
+  type BotRecentChat
+} from './bot-recent-chats'
 
 const now = 1_000_000_000
 const chat = (lastSaid: string | null): BotRecentChat => ({
@@ -12,6 +16,18 @@ const chat = (lastSaid: string | null): BotRecentChat => ({
   lastSaid,
   workers: [],
   self: false
+})
+
+describe('visibleBotRecentChats', () => {
+  it('keeps an older chat past ten quiet runs, whatever they said before a tool call', () => {
+    const other = { ...chat('Review ready'), lastActivityAt: now - 1000 }
+    const runs = Array.from({ length: 10 }, (_, i) => ({
+      ...chat("I'll check the disk usage."),
+      id: `run-${i}`
+    }))
+    const quiet = new Set(runs.map((run) => run.id))
+    expect(visibleBotRecentChats([...runs, other], now, quiet)).toEqual([other])
+  })
 })
 
 describe('botRecentChatsSection', () => {
