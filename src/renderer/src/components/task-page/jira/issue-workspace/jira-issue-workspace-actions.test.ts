@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
-import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
+import type { JiraIssue, JiraMutationResult } from '../../../../../../shared/jira/jira-types'
 import {
   deferred,
   flushPromises,
@@ -53,5 +53,33 @@ it('sends only the labels the user changed, so a label a teammate added stays', 
   const requests = runtimeMocks.jiraUpdateIssueForTarget.mock.calls.map(([, , updates]) => updates)
   expect(requests.map(({ labelOperations }) => labelOperations)).toEqual([
     { add: ['frontend'], remove: [] }
+  ])
+})
+
+it('sends the removal of a label that was still being added', async () => {
+  const request = deferred<JiraMutationResult>()
+  const saved = jiraIssue('Refund', { labels: ['backend', 'frontend'] })
+  runtimeMocks.jiraGetIssueForTarget.mockResolvedValue(saved)
+  runtimeMocks.jiraUpdateIssueForTarget
+    .mockReturnValueOnce(request.promise)
+    .mockResolvedValue({ ok: true })
+  render(
+    createElement(StoreBackedWorkspace, { initial: jiraIssue('Refund', { labels: ['backend'] }) })
+  )
+  const field = screen.getByLabelText<HTMLInputElement>('Labels')
+  const saveButton = field.nextElementSibling ?? field
+
+  fireEvent.change(field, { target: { value: 'backend, frontend' } })
+  fireEvent.click(saveButton)
+  fireEvent.change(field, { target: { value: 'backend' } })
+  await act(async () => request.resolve({ ok: true }))
+  await flushPromises()
+  fireEvent.click(saveButton)
+  await flushPromises()
+
+  const requests = runtimeMocks.jiraUpdateIssueForTarget.mock.calls.map(([, , updates]) => updates)
+  expect(requests.map(({ labelOperations }) => labelOperations)).toEqual([
+    { add: ['frontend'], remove: [] },
+    { add: [], remove: ['frontend'] }
   ])
 })

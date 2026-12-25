@@ -30,7 +30,6 @@ export function useJiraIssueWorkspaceActions({
   displayed,
   titleDraft,
   labelsDraft,
-  pendingField,
   setTitleDraft,
   setLabelsDraft,
   mutateIssue
@@ -38,7 +37,6 @@ export function useJiraIssueWorkspaceActions({
   displayed: JiraIssue | null
   titleDraft: string
   labelsDraft: string
-  pendingField: string | null
   setTitleDraft: (value: string) => void
   setLabelsDraft: (value: string) => void
   mutateIssue: (
@@ -49,11 +47,7 @@ export function useJiraIssueWorkspaceActions({
 }) {
   // The labels as last filled in, so a label a teammate adds later never counts as removed here.
   const [labelsSource, setLabelsSource] = useState('')
-  if (
-    labelsSource !== labelsDraft &&
-    labelsDraft === displayed?.labels.join(', ') &&
-    pendingField !== 'labels'
-  ) {
+  if (labelsSource !== labelsDraft && labelsDraft === displayed?.labels.join(', ')) {
     setLabelsSource(labelsDraft)
   }
 
@@ -69,7 +63,7 @@ export function useJiraIssueWorkspaceActions({
     void mutateIssue('title', { title }, { title })
   }, [displayed, mutateIssue, setTitleDraft, titleDraft])
 
-  const handleSaveLabels = useCallback(() => {
+  const handleSaveLabels = useCallback(async () => {
     if (!displayed) {
       return
     }
@@ -79,9 +73,17 @@ export function useJiraIssueWorkspaceActions({
     const remove = filled.filter((label) => !typed.includes(label))
     const kept = displayed.labels.filter((label) => !remove.includes(label))
     const labels = [...new Set([...kept, ...add])]
-    setLabelsDraft(labels.join(', '))
-    if (add.length > 0 || remove.length > 0) {
-      void mutateIssue('labels', { labels, labelOperations: { add, remove } }, { labels })
+    const unsavedText = displayed.labels.join(', ')
+    const savedText = labels.join(', ')
+    setLabelsDraft(savedText)
+    setLabelsSource(savedText)
+    if (add.length === 0 && remove.length === 0) {
+      return
+    }
+    const updates = { labels, labelOperations: { add, remove } }
+    const { ok } = await mutateIssue('labels', updates, { labels })
+    if (!ok) {
+      setLabelsSource((source) => (source === savedText ? unsavedText : source))
     }
   }, [displayed, labelsDraft, labelsSource, mutateIssue, setLabelsDraft])
 

@@ -181,7 +181,6 @@ export default function JiraIssueWorkspace({
     displayed,
     titleDraft,
     labelsDraft,
-    pendingField,
     setTitleDraft,
     setLabelsDraft,
     mutateIssue
@@ -241,7 +240,7 @@ export default function JiraIssueWorkspace({
               labelsDraft={labelsDraft}
               setLabelsDraft={setLabelsDraft}
               handleSaveTitle={handleSaveTitle}
-              handleSaveLabels={handleSaveLabels}
+              handleSaveLabels={() => void handleSaveLabels()}
               pendingField={pendingField}
               comments={comments}
               commentsError={commentsError}
