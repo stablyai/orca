@@ -2459,10 +2459,10 @@
     "openOrca": "Orca を開く",
     "quit": "終了",
     "minimizeNotice": {
-      "body": "Orca はシステムトレイで実行中です"
+      "body": "Orca はシステムトレイで引き続き実行中です"
     },
-    "activityWaiting": "Orca - アクティビティ待機中",
-    "activityWaitingSuffix": "件のアクティビティが待機中"
+    "activityWaiting": "Orca - 未読のアクティビティあり",
+    "activityWaitingSuffix": "未読のアクティビティあり"
   },
   "worktreeJumpPalette": {
     "matchLabel": {
@@ -3221,7 +3221,7 @@
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "レシピによって作成されたプロジェクトルートをランタイムに登録できませんでした。",
-        "provisionedRootRequiresSsh": "現在、プロビジョニングされたルートレシピには直接 SSH 接続が必要です。"
+        "provisionedRootRequiresSsh": "プロビジョニングされたルートを使うレシピには、現在、直接の SSH 接続が必要です。"
       },
       "blocked": {
         "notification": {
@@ -3310,10 +3310,10 @@
             "unsupportedType": "{{fileName}} は対応していない画像形式です。",
             "empty": "{{fileName}} は空です。",
             "tooLarge": "{{fileName}} は {{maxSize}} を超えています。",
-            "tooMany": "画像は最大 {{maxCount}} 件まで添付できます。",
+            "tooMany": "画像は最大 {{maxCount}} 枚まで添付できます。",
             "dimensionsTooLarge": "{{fileName}} は画像サイズが大きすぎるため、安全にプレビューできません。",
             "invalidImage": "{{fileName}} は有効な画像として読み取れません。",
-            "additionalErrors_other": "ほかに {{count}} 件の画像を添付できませんでした。",
+            "additionalErrors_other": "ほかに {{count}} 枚の画像を添付できませんでした。",
             "totalTooLarge": "{{fileName}} を追加すると添付ファイルの合計が {{maxSize}} を超えます。",
             "compressed": "{{fileName}} を添付サイズの上限に収めるため、{{originalSize}} から {{size}} に圧縮しました。",
             "additionalErrors_one": "追加の {{count}} 枚の画像を添付できませんでした。"
@@ -3343,7 +3343,7 @@
         "permissionDenied": "権限が拒否されました。"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "プロビジョニングされたルートレシピはスパースチェックアウトをサポートしません。",
+        "sparseCheckoutUnsupported": "プロビジョニングされたルートを使うレシピはスパースチェックアウトをサポートしません。",
         "hostLocalProjectUnsupported": "一時的なVMには、GitHub のようなネットワーク Git リモートを持つプロジェクトが必要です。このリポジトリにリモートを追加し、Orca の再確認後にもう一度お試しください（数分かかる場合があります）。",
         "remoteIdentityPending": "Orca はこのリポジトリの Git リモートをまだ確認しています。しばらくしてからもう一度お試しください。"
       },
@@ -3739,7 +3739,7 @@
         "nativeDropPathsTooLargeDescription": "ファイルを減らすか、より短いパス一覧を使用してください。",
         "nativeDropPathsTooLarge": "ドロップされたパス一覧が大きすぎます。",
         "ownerChanged": "このワークスペースを所有するホストを確認できませんでした。再接続してから、もう一度お試しください。",
-        "nativeDropUnresolvedPathsDescription": "まずそれらをディスクに保存してから、保存したファイルをドロップします。",
+        "nativeDropUnresolvedPathsDescription": "まずそれらをディスクに保存してから、保存したファイルをドロップしてください。",
         "nativeDropUnresolvedPaths": "Orca はドロップされたファイルのパスを読み取ることができませんでした。",
         "nativeDropTempCopyFailed_one": "ドロップされた {{count}} 個のファイルを Orca でコピーできませんでした。",
         "nativeDropTempCopyFailed_other": "ドロップされた {{count}} 個のファイルを Orca でコピーできませんでした。",
@@ -3857,8 +3857,8 @@
         "unreadableSkillSource": "スキルフォルダーが応答しなかったため、このステータスは不完全である可能性があります。"
       },
       "useMacTccAttributionSeveredNotice": {
-        "title": "macOS の権限が Orca ターミナルに届かない可能性がある",
-        "description": "実行中の Orca ターミナルは、以前の Orca インストールによって開始されたデーモンによってホストされます。 macOS は、Orca のアクセシビリティ、オートメーション、または保護されたファイルのアクセス許可をそれらに適用できない場合があります。 「セッションの管理」からデーモンを再起動して、アクセスを復元します。これにより、実行中のすべての Orca ターミナルが閉じられます。",
+        "title": "macOS の権限が Orca ターミナルに届かない可能性があります",
+        "description": "実行中の Orca ターミナルは、以前の Orca インストールによって開始されたデーモンによってホストされます。macOS は、Orca のアクセシビリティ、オートメーション、または保護されたファイルのアクセス許可をそれらに適用しない場合があります。アクセスを復元するには、「セッションの管理」からデーモンを再起動してください。これにより、実行中のすべての Orca ターミナルが閉じられます。",
         "openManageSessions": "セッションの管理を開く",
         "dismiss": "閉じる",
         "folderAccessTitle": "ターミナルが{{folder}}を読み取ることができません",
@@ -3898,7 +3898,7 @@
         "94cc673726": "了解",
         "fc5cc29955": "オプトアウト",
         "d1deebb050": "プライバシーポリシー",
-        "958d2cc31b": "使用している機能を匿名でカウントすることは、何を構築するかを優先するのに役立ちます。ファイルの内容、プロンプト、ターミナル出力など、あなたを特定するものは何もありません。 [設定] -> [プライバシーとテレメトリ]でいつでも変更できます。",
+        "958d2cc31b": "使用された機能の匿名の集計は、何を優先して構築するかを決めるのに役立ちます。ファイルの内容、プロンプト、ターミナル出力、あなたを特定できる情報は一切含まれません。[設定] -> [プライバシーとテレメトリ] でいつでも変更できます。",
         "9784b4d7bc": "次に何を構築するかを決定するのにご協力ください",
         "fcbee32f08": "テレメトリ通知"
       },
@@ -21303,7 +21303,7 @@
         "downloadManually": "手動でダウンロード",
         "checking": "確認中...",
         "53c4b8e148": "使用可能な認証 Agent が特権インストール要求に応答しませんでした。",
-        "aa57fa4f80": "コマンドがコピーされました。 Orca を終了し、システムターミナルで実行して {{value0}} をインストールし、Orca を再度開きます。",
+        "aa57fa4f80": "コマンドがコピーされました。Orca を終了し、システムターミナルで実行して {{value0}} をインストールしてから、Orca を再度開いてください。",
         "b7e7c5bc95": "Orca は、このコマンドを構築するときに、ダウンロードされたファイルをリリースメタデータと照合してチェックします。システムパッケージ自体は署名チェックされないため、それ以降、Orca はファイルを保証できません。"
       },
       "BrowserPane": {
@@ -29038,7 +29038,7 @@
         "provisioning": "VM を作成しています。",
         "suspended": "コストを節約するためにスリープしています。ワークスペースを開くと復帰します。",
         "waking": "VM を再開して再接続しています。",
-        "resumeFailed": "VM を再開できませんでした。右クリックして [VM を再開] を選択すると再試行できます。",
+        "resumeFailed": "VM を再開できませんでした。右クリックして [VM の再開を再試行] を選択してください。",
         "provisionFailed": "VM が作成されなかったか、作成が中断されました。設定を開いて、破棄または削除してください。"
       },
       "suspendFailed": "VM ワークスペースの一時停止に失敗しました"
@@ -29478,7 +29478,7 @@
     "confirm": "停止して終了",
     "cancel": "キャンセル",
     "failed": "ターミナルセッションをすべて停止できなかったため、Orca は終了しませんでした。",
-    "stopping": "ターミナルセッションを停止してから終了しています…",
+    "stopping": "ターミナルセッションを停止しています。完了後に終了します…",
     "ok": "OK",
     "unavailableMessage": "Orca は現在、すべてのターミナルセッションを停止できません。",
     "unavailableDetail": "何も停止していません。ターミナルが開いてから、もう一度お試しください。新規バージョンの Orca で開かれたと表示されているターミナルがある場合は、先に再度開いてください。ターミナルがすでに開いている場合は、Orca を終了して起動し直してから、もう一度お試しください。"
@@ -30937,11 +30937,11 @@
       "fixedDescription": "デバイスを選択してください。利用できない場合、Orca は別のデバイスを選ぶよう求めます。",
       "choose": "デバイスを選択",
       "notFound": "見つかりません",
-      "missing": "保存されたデバイスはこのコンピューターに存在しません。別のデバイスを選択してください。",
+      "missing": "保存されたデバイスはこのコンピュータにはもう存在しません。別のデバイスを選択してください。",
       "unavailable": "保存されたデバイスのランタイムを使用できません。別のデバイスを選択するか、ランタイムをインストールしてください。",
       "askPrompt": "開くデバイスを選択してください。",
       "firstUse": "最初のデバイスを選択してください。Orca はこのコンピューターで正常に選択されたデバイスを記憶します。",
-      "missingOnServer": "保存されたデバイスは {{host}} にありません。別のデバイスを選んでください。",
+      "missingOnServer": "保存されたデバイスは {{host}} にはもう存在しません。別のデバイスを選んでください。",
       "firstUseOnServer": "最初のデバイスを選んでください。選択に成功すると、Orca は {{host}} での選択を記憶します。"
     },
     "menu": {
@@ -31053,7 +31053,7 @@
       "recipeResultNotJsonObject": "レシピの stdout は単一の JSON オブジェクトである必要があります。",
       "recipeResultPairingCodeInvalid": "レシピの結果の pairingCode は有効な Orca ペアリングコードではありません。",
       "recipeResultProjectRootNotAbsolute": "レシピの結果の projectRoot はランタイム内の絶対パスである必要があります。",
-      "provisionedRootResultRequired": "プロビジョニングされたルートレシピは、schemaVersion 2 と checkoutMode \"provisioned-root\" を返す必要があります。",
+      "provisionedRootResultRequired": "プロビジョニングされたルートを使うレシピは、schemaVersion 2 と checkoutMode \"provisioned-root\" を返す必要があります。",
       "provisionedRootNotConfigured": "レシピの結果はプロビジョニングされたルートでのチェックアウトを要求していますが、レシピはそのように設定されていません。",
       "destroyExited": "破棄処理はコード {{exitCode}} で終了しました。",
       "destroyFailed": "破棄に失敗しました。",
@@ -31128,8 +31128,8 @@
     "terminalUnverifiable": "WSL ディストリビューション {{distro}} が実行中か確認できなかったため、Orca はこのターミナルを起動しませんでした。ディストリビューションを起動してから、もう一度お試しください。"
   },
   "plugins": {
-    "catalogWindowsGitMissing": "Windows 上で Git が見つかりません。WSL 内の Git だけでは動作しません。Git for Windows をインストールするか、Windows の PATH に Git を追加してから、Orca を再起動して更新してください。",
-    "catalogGitMissing": "Git が見つかりません。このコンピュータに Git をインストールするか PATH に追加してから、Orca を再起動して更新してください。",
+    "catalogWindowsGitMissing": "Windows 上で Git が見つかりません。WSL 内の Git だけでは動作しません。Git for Windows をインストールするか、Windows の PATH に Git を追加してから、Orca を再起動し、カタログを更新してください。",
+    "catalogGitMissing": "Git が見つかりません。このコンピュータに Git をインストールするか PATH に追加してから、Orca を再起動し、カタログを更新してください。",
     "blockedByTeam": "チームによってブロックされています。",
     "requiredFailures": {
       "toast": "必須プラグインをインストールできませんでした",
@@ -31179,7 +31179,7 @@
       "tb8aa98fc": "Orca 用 VS Code デフォルトテーマ",
       "tfc425a57": "Multipass VM レシピ",
       "t0f9f5503": "GitHub 公式の VS Code テーマ: Light Default、Dark Default、Dark Dimmed、およびハイコントラストのバリエーション。",
-      "t0b4f7e19": "VS Code のデフォルトのカラーテーマの非公式ポート: Dark Modern、Light Modern、Dark+、Light+。",
+      "t0b4f7e19": "VS Code のデフォルトのカラーテーマの非公式移植版: Dark Modern、Light Modern、Dark+、Light+。",
       "tc86eed7d": "使い捨ての Multipass ワークスペース向けに、レビュー済みのスターターライフサイクルを提供します。"
     }
   },
@@ -36117,7 +36117,7 @@
       "agentLaunchFailedWithReason": "{{name}} は作成されましたが、Agent が起動しませんでした：{{reason}}",
       "agentLaunchFailedDescription": "{{name}} は作成されましたが、Agent が起動しませんでした。開いて手動で起動してください。",
       "agentLaunchTimedOutTitle": "{{window}} の応答がタイムアウトしました",
-      "agentLaunchTimedOutDescription": "{{name}} は作成されましたが、{{window}} から Agent 起動の確認がありませんでした。再起動する前に {{window}} を開いて確認してください。",
+      "agentLaunchTimedOutDescription": "{{name}} は作成されましたが、{{window}} から Agent 起動の確認がありませんでした。Agent をもう一度起動する前に {{window}} を開いて確認してください。",
       "promptCopied": "プロンプトをクリップボードにコピーしました",
       "copyPrompt": "プロンプトをコピー",
       "launchUnavailable": "ウィンドウをまたいだ Agent 起動は利用できません。",
