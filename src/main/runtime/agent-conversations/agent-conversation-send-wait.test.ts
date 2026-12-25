@@ -298,6 +298,25 @@ it('--now joins the running Codex turn after the chat was set to another effort 
   expect(current.store.getRecord(CHAT)?.options).toMatchObject({ effort: 'high' })
 })
 
+it('--now waits for its own turn when the chat was set to Plan during a normal Codex turn', async () => {
+  const { send, rig: current } = await start('codex', 'xhigh')
+  await liveTurn(current, 'turn-running')
+  const record = current.store.getRecord(CHAT)!
+  await current.store.replaceSessionOptions({
+    sessionId: CHAT,
+    fence: record.lease.runtimeFence,
+    options: { ...record.options, effort: 'high', interactionMode: 'plan' },
+    now: HOST_TEST_NOW
+  })
+
+  const now = receiptOf(await send(REQUEST_A, 'plan this', { now: true }))
+
+  expect(await current.journal().queuedMessages.get(now.chat.operationId)).toMatchObject({
+    state: 'waiting',
+    options: { effort: 'high', interactionMode: 'plan' }
+  })
+})
+
 it('a send the agent refused before any turn is refused, never done', async () => {
   const { send, agentWait, rig: current } = await start()
   const sent = receiptOf(await send(REQUEST_A, 'refuse me'))

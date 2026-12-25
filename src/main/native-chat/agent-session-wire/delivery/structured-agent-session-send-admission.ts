@@ -200,7 +200,7 @@ export async function admitStructuredAgentSessionSend(
   })
   const host = { store: context.deps.store, sessions: context.sessions }
   // The drain judges this card by its turn options: a same-agent pick's own win over the captured ones.
-  const { deliveryMode, runningTurnOptions } =
+  const { deliveryMode, joinedOptions } =
     requested === 'steer' && record?.provider === 'codex'
       ? await codexSteerDelivery(
           record,
@@ -233,9 +233,9 @@ export async function admitStructuredAgentSessionSend(
             ? { usageLimitContinuation: params.usageLimitContinuation }
             : {}),
           ...(source ? { source } : {}),
-          options: { ...captured.options, ...runningTurnOptions },
+          options: joinedOptions ? { ...captured.options, ...joinedOptions } : captured.options,
           // A staged same-agent pick would bring back the settings this steer sets aside.
-          ...(targetSelection && !runningTurnOptions ? { targetSelection } : {})
+          ...(targetSelection && !joinedOptions ? { targetSelection } : {})
         },
         fromPerson,
         fromAgent,

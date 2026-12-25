@@ -71,7 +71,7 @@ export async function codexSteerNeedsNewTurn(
 }
 
 /** How a steer lands: queued when it chose other settings than the running turn's. One whose sender
- *  chose none joins on the running turn's own. */
+ *  chose none joins on the running turn's own, unless the Plan mode differs. */
 export async function codexSteerDelivery(
   record: Pick<AgentSessionRecord, 'provider' | 'sessionId'>,
   options: AgentSessionExecutionOptions | undefined,
@@ -81,7 +81,7 @@ export async function codexSteerDelivery(
   withRunningTurnOptions: boolean | undefined
 ): Promise<{
   deliveryMode: 'queue' | 'steer'
-  runningTurnOptions?: AgentSessionExecutionOptions
+  joinedOptions?: AgentSessionExecutionOptions
 }> {
   if (!child || !(await codexSteerNeedsNewTurn(record, options, child, readWork, adapter))) {
     return { deliveryMode: 'steer' }
@@ -93,8 +93,14 @@ export async function codexSteerDelivery(
         acquisitionGeneration: child.generation
       })
     : undefined
-  return input?.kind === 'codex'
-    ? { deliveryMode: 'steer', runningTurnOptions: input.compiler.activeInput }
+  if (input?.kind !== 'codex') {
+    return { deliveryMode: 'queue' }
+  }
+  const { activeInput, defaults } = input.compiler
+  // A Plan pick decides what the agent may do, so it is never set aside.
+  return ((options ?? defaults).interactionMode ?? 'default') ===
+    (activeInput.interactionMode ?? 'default')
+    ? { deliveryMode: 'steer', joinedOptions: activeInput }
     : { deliveryMode: 'queue' }
 }
 
