@@ -227,7 +227,6 @@ export class CodexHookLaunchPreparation {
       config.complete()
       return result
     }
-    config?.complete()
     return skippedLaunchHooks()
   }
 
@@ -244,8 +243,11 @@ export class CodexHookLaunchPreparation {
       readKnownCodexHookAnswer()?.kind !== 'hashes'
     ) {
       this.completedLaunchPrep.delete(key)
-      await this.mirrorConfigForLaunchPrep(configPreparation)
-      return this.refreshRuntimeUserHooksForLaunchPrep(homePath, getStatus)
+      const status = await this.refreshRuntimeUserHooksForLaunchPrep(homePath, getStatus)
+      if (status.state !== 'error') {
+        configPreparation.complete()
+      }
+      return status
     }
     const run = (): Promise<AgentHookInstallStatus> =>
       runExclusivelyForRuntimeAndSystemTrustConfig(homePath, async () => {

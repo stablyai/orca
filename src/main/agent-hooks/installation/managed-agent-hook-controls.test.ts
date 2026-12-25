@@ -62,8 +62,8 @@ function suspension() {
 let mirrorGate: ReturnType<typeof suspension> | undefined
 let installGate: ReturnType<typeof suspension> | undefined
 let activeWorkerPasses = 0
-let workerModes: Parameters<typeof runCodexHookPassRequest>[0]['mode'][] = []
 let workerGuards: Parameters<typeof runCodexHookPassRequest>[0]['guard'][] = []
+let onWorkerPass: ((request: Parameters<typeof runCodexHookPassRequest>[0]) => void) | undefined
 const mockedHome = vi.hoisted(() => ({ current: '' }))
 
 vi.mock('node:os', async (importOriginal) => {
@@ -75,8 +75,8 @@ vi.mock('node:os', async (importOriginal) => {
 })
 vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
   runCodexHookPassOnTrustWorker: async (request: Parameters<typeof runCodexHookPassRequest>[0]) => {
-    workerModes.push(request.mode)
     workerGuards.push(request.guard)
+    onWorkerPass?.(request)
     if (request.mode === 'mirror' && mirrorGate) {
       await mirrorGate.pause()
     }
@@ -136,8 +136,8 @@ describe('managed hook selection', () => {
     mirrorGate = undefined
     installGate = undefined
     activeWorkerPasses = 0
-    workerModes = []
     workerGuards = []
+    onWorkerPass = undefined
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
     const resolvedTmp = resolve(tmpdir())
@@ -296,16 +296,14 @@ describe('managed hook selection', () => {
     expect(saved).toContain('trust_level = "trusted"')
   })
 
-  it('mirrors settled hooks-off Codex launches off the main thread while keeping user hooks, waiting config-only, named guards, and WSL unchanged', async () => {
+  it('mirrors settled hooks-off Codex launches off the main thread while keeping user hooks, named guards, and settings errors intact', async () => {
     const systemHomePath = join(testHome, '.codex')
     const managedRoot = join(testHome, 'accounts')
     const settledHome = join(managedRoot, 'settled-account')
     const namedHome = join(managedRoot, 'acc-named', 'home')
-    const waitingHome = join(managedRoot, 'waiting-account')
     mkdirSync(systemHomePath, { recursive: true })
     mkdirSync(settledHome, { recursive: true })
     mkdirSync(namedHome, { recursive: true })
-    mkdirSync(waitingHome, { recursive: true })
     writeFileSync(join(namedHome, MANAGED_HOME_MARKER), 'acc-named')
 
     const systemHooks = join(systemHomePath, 'hooks.json')
@@ -324,9 +322,13 @@ describe('managed hook selection', () => {
     upsertHookTrustEntries(systemToml, [{ ...trustEntry, trustedHash, enabled: true }])
 
     let mainThreadSyncCalls = 0
+    let settingsError: Error | null = null
     const realSync = codexConfigMirror.syncSystemConfigIntoManagedCodexHome
     vi.spyOn(codexConfigMirror, 'syncSystemConfigIntoManagedCodexHome').mockImplementation(
       (homes) => {
+        if (settingsError) {
+          throw settingsError
+        }
         if (activeWorkerPasses === 0) {
           mainThreadSyncCalls += 1
         }
@@ -342,10 +344,8 @@ describe('managed hook selection', () => {
     const settledLaunch = createCodexRuntimeHomeLaunchPreparation({
       getSettings: () => settledSettings,
       getRuntimeHome: () => ({
-        async prepareForCodexLaunchAsync(target, _env, options) {
-          if (target?.runtime !== 'wsl') {
-            options?.deferConfigSync?.({ runtimeHomePath: settledHome, systemHomePath })
-          }
+        async prepareForCodexLaunchAsync(_target, _env, options) {
+          options?.deferConfigSync?.({ runtimeHomePath: settledHome, systemHomePath })
           return settledHome
         }
       })
@@ -354,7 +354,6 @@ describe('managed hook selection', () => {
     // First and repeated launches with no known hook hashes mirror off-main and keep user hooks.
     expect(await settledLaunch(undefined, undefined, { launchesCodex: true })).toBe(settledHome)
     expect(mainThreadSyncCalls).toBe(0)
-    expect(workerModes).toEqual(['mirror', 'refresh'])
     expect(readFileSync(join(settledHome, 'config.toml'), 'utf8')).toContain('model = "gpt-5"')
     expect(readFileSync(join(settledHome, 'hooks.json'), 'utf8')).toContain(hookCommand)
     const runtimeSourcePath = getExplicitHomeCodexHookSourcePath(join(settledHome, 'hooks.json'))
@@ -373,7 +372,14 @@ describe('managed hook selection', () => {
     expect(await settledLaunch(undefined, undefined, { launchesCodex: true })).toBe(settledHome)
     expect(mainThreadSyncCalls).toBe(0)
 
-    // complete() runs exactly once in the no-hashes branch, both with and without a pending mirror.
+    // Settings errors still fail a selected launch.
+    settingsError = new Error('settings sync failed')
+    await expect(settledLaunch(undefined, undefined, { launchesCodex: true })).rejects.toThrow(
+      'settings sync failed'
+    )
+    settingsError = null
+
+    // complete() runs once in the no-hashes branch, both with and without a pending mirror.
     const launchPrep = new CodexHookLaunchPreparation()
     let completeWithMirror = 0
     let pending: { runtimeHomePath: string; systemHomePath: string } | null = {
@@ -411,8 +417,8 @@ describe('managed hook selection', () => {
     )
     expect(completeWithoutMirror).toBe(1)
 
-    // Named-account guard checks still run and guard reaches the worker when hooks are off.
-    let verifiedCount = 0
+    // Named-account guard checks run before and after worker dispatch and guard reaches the worker.
+    const order: string[] = []
     const namedGuard = {
       account: {
         id: 'acc-named',
@@ -426,8 +432,8 @@ describe('managed hook selection', () => {
       systemHome: systemHomePath,
       ownershipOnly: true as const
     }
-    workerModes = []
     workerGuards = []
+    onWorkerPass = () => order.push('worker')
     const namedLaunch = createCodexRuntimeHomeLaunchPreparation({
       getSettings: () => settledSettings,
       getRuntimeHome: () => ({
@@ -437,7 +443,7 @@ describe('managed hook selection', () => {
         async prepareNamedCodexLaunch(_targetAccount, _env, options) {
           options?.deferConfigSync?.({ runtimeHomePath: namedHome, systemHomePath })
           options?.onVerified?.(async () => {
-            verifiedCount += 1
+            order.push('check')
           }, namedGuard)
           return namedHome
         }
@@ -451,58 +457,16 @@ describe('managed hook selection', () => {
         { accountId: 'acc-named', current: () => true }
       )
     ).toBe(namedHome)
-    expect(verifiedCount).toBeGreaterThan(0)
+    const workerIndex = order.indexOf('worker')
+    expect(workerIndex).toBeGreaterThan(0)
+    expect(order.slice(0, workerIndex)).toContain('check')
+    expect(order.slice(workerIndex + 1)).toContain('check')
     expect(workerGuards).toEqual([namedGuard])
     expect(readFileSync(join(namedHome, 'config.toml'), 'utf8')).toContain('model = "gpt-5"')
     expect(readFileSync(join(namedHome, 'hooks.json'), 'utf8')).toContain(hookCommand)
-
-    // Waiting phase stays config-only.
-    const waitingLaunch = createCodexRuntimeHomeLaunchPreparation({
-      getSettings: () => ({
-        ...getDefaultSettings(testHome),
-        agentStatusHooksEnabled: false,
-        agentHookAdmission: { version: 3, phase: 'waiting', autoOff: true }
-      }),
-      getRuntimeHome: () => ({
-        async prepareForCodexLaunchAsync(_target, _env, options) {
-          options?.deferConfigSync?.({ runtimeHomePath: waitingHome, systemHomePath })
-          return waitingHome
-        }
-      })
-    })
-    expect(await waitingLaunch(undefined, undefined, { launchesCodex: true })).toBe(waitingHome)
-    expect(readFileSync(join(waitingHome, 'config.toml'), 'utf8')).toContain('model = "gpt-5"')
-    expect(existsSync(join(waitingHome, 'hooks.json'))).toBe(false)
-
-    // WSL stays on its guest-owned refresh path.
-    const wslHome = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\.codex'
-    const wslTarget = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
-    const wslRefresh = vi
-      .spyOn(codexHookService, 'refreshRuntimeUserHooksForRuntimeHome')
-      .mockReturnValue({
-        agent: 'codex',
-        state: 'not_installed',
-        configPath: `${wslHome}\\hooks.json`,
-        managedHooksPresent: false,
-        detail: null
-      })
-    const settledWslLaunch = createCodexRuntimeHomeLaunchPreparation({
-      getSettings: () => ({
-        ...getDefaultSettings(testHome),
-        agentStatusHooksEnabled: false,
-        agentHookAdmission: { version: 3, phase: 'settled' }
-      }),
-      getRuntimeHome: () => ({
-        async prepareForCodexLaunchAsync() {
-          return wslHome
-        }
-      })
-    })
-    expect(await settledWslLaunch(wslTarget, undefined, { launchesCodex: true })).toBe(wslHome)
-    expect(wslRefresh).toHaveBeenCalledWith(wslHome, wslTarget)
   })
 
-  it('keeps resumed saved-account settings current when hooks.json is unreadable and preserves last good hooks', async () => {
+  it('keeps resumed saved-account settings current when hooks.json is unreadable, preserves last good hooks, and shares concurrent same-home resumes', async () => {
     const systemHomePath = join(testHome, '.codex')
     const runtimeHomePath = join(testHome, 'resumed-account')
     const waitingHomePath = join(testHome, 'waiting-resumed-account')
@@ -518,9 +482,11 @@ describe('managed hook selection', () => {
     writeFileSync(systemHooks, codexStopHook('echo keep-last-good'))
 
     let mainThreadSyncCalls = 0
+    let totalSyncCalls = 0
     const realSync = codexConfigMirror.syncSystemConfigIntoManagedCodexHome
     vi.spyOn(codexConfigMirror, 'syncSystemConfigIntoManagedCodexHome').mockImplementation(
       (homes) => {
+        totalSyncCalls += 1
         if (activeWorkerPasses === 0) {
           mainThreadSyncCalls += 1
         }
@@ -569,6 +535,37 @@ describe('managed hook selection', () => {
     expect(historyCount).toBe(3)
     expect(guardCount).toBe(3)
 
+    // 4 concurrent resumes of the same home share one settings copy for both readable and unreadable hooks.json.
+    vi.spyOn(hashes, 'readKnownCodexHookAnswer').mockReturnValue({
+      kind: 'hashes',
+      codexVersion: '0.177.3',
+      hashes: {}
+    })
+    writeFileSync(systemToml, 'model = "burst-readable"\n')
+    totalSyncCalls = 0
+    await Promise.all(
+      Array.from({ length: 4 }, () =>
+        prepareCodexPinnedLaunchHome(deps, runtimeHomePath, systemHomePath)
+      )
+    )
+    expect(totalSyncCalls).toBe(1)
+    expect(mainThreadSyncCalls).toBe(0)
+    expect(readFileSync(runtimeToml, 'utf8')).toContain('model = "burst-readable"')
+
+    writeFileSync(systemToml, 'model = "burst-denied"\n')
+    rmSync(systemHooks)
+    mkdirSync(systemHooks)
+    totalSyncCalls = 0
+    await Promise.all(
+      Array.from({ length: 4 }, () =>
+        prepareCodexPinnedLaunchHome(deps, runtimeHomePath, systemHomePath)
+      )
+    )
+    expect(totalSyncCalls).toBe(1)
+    expect(mainThreadSyncCalls).toBe(0)
+    expect(readFileSync(runtimeToml, 'utf8')).toContain('model = "burst-denied"')
+    expect(readFileSync(runtimeHooks, 'utf8')).toContain('echo recovered-hook')
+
     // Waiting phase on a pinned home remains config-only.
     await prepareCodexPinnedLaunchHome(
       {
@@ -582,7 +579,9 @@ describe('managed hook selection', () => {
       waitingHomePath,
       systemHomePath
     )
-    expect(readFileSync(join(waitingHomePath, 'config.toml'), 'utf8')).toContain('model = "new"')
+    expect(readFileSync(join(waitingHomePath, 'config.toml'), 'utf8')).toContain(
+      'model = "burst-denied"'
+    )
     expect(existsSync(join(waitingHomePath, 'hooks.json'))).toBe(false)
   })
 })

@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs'
 import type { CodexHookPassEffects } from './codex-hook-install-effects'
 import { createManagedCommandMatcher } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import {
@@ -29,6 +30,13 @@ export function writeCodexRuntimeUserHookRefreshEffects(
   const configPath = getConfigPath(runtimeHomePath)
   // Save in-Orca approvals before rewriting the runtime positions they are keyed against.
   let complete = promoteCodexRuntimeHookApprovalsToSystem(runtimeHomePath)
+  // Mirror settings before hook reads so unreadable hooks.json still delivers current settings.
+  mkdirSync(runtimeHomePath, { recursive: true })
+  const mirrored = syncSystemConfigIntoManagedCodexHome({
+    runtimeHomePath,
+    systemHomePath: getSystemCodexHomePath()
+  })
+  complete = mirrored && complete
   const { config, unparsable } = readHooksJsonWithRaw(configPath)
   if (!config) {
     // Malformed runtime hooks must not prevent legacy cleanup during disabled launch prep.
@@ -66,11 +74,6 @@ export function writeCodexRuntimeUserHookRefreshEffects(
     const tomlPath = getCodexConfigTomlPath(runtimeHomePath)
     // The enabled state goes in the first write so an interrupted pass never leaves a disable enabled.
     const trustEntries = hookPlan.trustEntries.map(({ entry, enabled }) => ({ ...entry, enabled }))
-    const mirrored = syncSystemConfigIntoManagedCodexHome({
-      runtimeHomePath,
-      systemHomePath: getSystemCodexHomePath()
-    })
-    complete = mirrored && complete
     // Write current user hashes before stale cleanup removes managed trust with status hooks unavailable.
     upsertHookTrustEntries(tomlPath, trustEntries)
     removeStaleRuntimeHookTrustEntries(tomlPath, configPath, trustEntries)
